@@ -177,7 +177,47 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 
 ### Declarations and initialization
 
-- Declaration syntax is *open*: we will experiment (`x as int`, `x = int 0`, `int x`, …).
+A declaration is **`name as Type`**, with an optional initial value:
+
+```rexx
+count as int                    -- 0
+name as string                  -- ""
+rate as decimal = 0.5m
+items as List? of Customer      -- null
+anything as dynamic = 42
+anything = "now a string"       -- fine: anything is dynamic
+
+do i as long = 1 to 10
+	say i
+end i
+```
+
+- The same form binds a name everywhere: locals, loop variables (`do c as Customer over
+	customers`), lambda parameters (`lam (x as int) to …`) and, once procedures are designed,
+	their arguments.
+- **No introducer keyword** (`var`, `let`, `dim`): `x = 5` already declares an inferred
+	local, and `as` in second position is unambiguous. A clause that is an identifier followed
+	by `as` is a declaration, the same two-token lookahead that tells `x = …` is an assignment.
+- **One declaration per clause.** `a, b as int` would leave it unclear whether `a` is an
+	`int`; use separate clauses.
+- **Declaring a name that already exists in the same scope is an error.** Whether an inner
+	block may shadow an outer name is part of the scoping design (open, §16).
+- **Constants are deferred** (`name as const int = 5`, `const name = 5`, …).
+- `as` is provisional. It is words over symbols, but VB shows where a keyword per declaration
+	part can lead (`ByRef name As String`), so the spelling may be revisited once there is real
+	code to read.
+
+Rejected:
+
+- **`int x`** (C#): with blank concatenation it reads as `int`, a blank, then `x`, and
+	`List of int x` is worse. The parser would need to know what a type is, which only the
+	binder knows.
+- **`x = int 0`**: mixes the type into the value, next to the functional cast `int(x)`.
+- **`dim x as int` / `var x as int`**: an extra keyword that buys nothing, beside a plain
+	`x = 5` that declares without one.
+
+Initialization:
+
 - Every declared variable is initialized; there is no "use of unassigned variable" error and
 	no definite-assignment analysis.
 	- Default is `default(T)`, **except `string`, which starts as `""`**.
@@ -493,7 +533,9 @@ docs/
 
 ## 16. Open questions
 
-- Declaration syntax for typed variables (experiment).
+- Revisit the `as` in declarations once there is real code to read (§4).
+- Shadowing: may an inner block declare a name an outer one already has?
+- Constants: spelling and semantics.
 - `parse` template syntax: keep classic Rexx templates as they are?
 - Type of `"ff"x` / `"0101"b`: `string` (Rexx), `byte[]`, or `ReadOnlySpan<byte>` (like `u8`)?
 - File extension: `.reqq`, `.rqq`, …?
@@ -515,3 +557,6 @@ docs/
 	Samples switched to double quotes.
 - 2026-12-08: `char` literals match C# for characters above U+FFFF (too many characters); no
 	`Rune` literal. Closes that open question.
+- 2026-12-08: §4 declaration syntax decided: `name as Type [= value]`, no introducer keyword,
+	one declaration per clause, redeclaring in the same scope is an error, constants deferred.
+	`as` is provisional. Closes that open question; shadowing and constants are new ones.

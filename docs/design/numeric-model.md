@@ -240,7 +240,7 @@ x = 2.5          -- error: cannot convert double to int
 ```
 
 Like C# `var`, the first assignment fixes the type. A local that should hold values of any
-type is declared `dynamic` (spelling depends on the declaration syntax, still open). REPL top-level variables stay dynamic so
+type is declared `dynamic`: `anything as dynamic`. REPL top-level variables stay dynamic so
 that redefining them at the prompt keeps working.
 
 ### Layout: 16 bytes, tag in the reference slot
@@ -288,7 +288,6 @@ Alternatives considered:
 1. Functional cast syntax `int(x)`.
 2. Spelling of general reference equality (beyond `is null`).
 3. A block-level opt-out for checked arithmetic, besides `#checked off`.
-4. How a local is declared `dynamic` (depends on the declaration syntax).
 
 Decided (2026-12-08): untyped locals are inferred; checked by default with `#checked off`;
 `**` is power (subject to change); compound assignment is a must-have; `= null` is an error
@@ -317,3 +316,5 @@ in favour of `is null`; culture follows C# with `#culture <name>`.
 - 2026-12-08: decided inference, checked arithmetic, `**`, compound assignment, `is null`,
 	culture.
 - 2026-12-08: samples switched to double-quoted strings (`'…'` is now a `char`, as in C#).
+- 2026-12-08: `dynamic` locals are declared `name as dynamic` (declaration syntax decided in
+	the language design, §4); closes open question 4.
