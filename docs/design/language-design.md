@@ -200,8 +200,8 @@ end i
 	by `as` is a declaration, the same two-token lookahead that tells `x = …` is an assignment.
 - **One declaration per clause.** `a, b as int` would leave it unclear whether `a` is an
 	`int`; use separate clauses.
-- **Declaring a name that already exists in the same scope is an error.** Whether an inner
-	block may shadow an outer name is part of the scoping design (open, §16).
+- **Declaring a name that already exists in the same scope is an error.** A procedure is one
+	scope ([§7](#scope)), so there is no shadowing inside it.
 - **Constants are deferred** (`name as const int = 5`, `const name = 5`, …).
 - `as` is provisional. It is words over symbols, but VB shows where a keyword per declaration
 	part can lead (`ByRef name As String`), so the spelling may be revisited once there is real
@@ -348,10 +348,62 @@ end rows
 	- an opt-in warning, `RQ0666: jump considered harmful (Dijkstra, 1968)`, suppressible per
 		statement with `jump anyway label`.
 
+### Procedures
+
+```rexx
+total = 0
+say greet("Ada")
+call log "done"
+
+procedure greet(name as string, punctuation = "!") as string expose total
+	total += 1
+	return "Hello," name || punctuation
+end greet
+
+procedure log(message as string)
+	say "log:" message
+end log
+```
+
+- **`procedure name(params) [as Type] [expose names] … end [name]` is a block**, not Rexx's
+	`label: procedure`. The signature is static, as the IL tier needs.
+- Procedures are **hoisted**: they can be called before they appear, and the main code skips
+	over them. Rexx's `exit` before the routines is not needed.
+- **Parameters use the declaration form** of [§4](#declarations-and-initialization), in the
+	header rather than in a Rexx `arg` instruction, so the signature is known without running
+	the body. A parameter without `as Type` takes the type of its default value. `parse arg`
+	remains for the script's own arguments.
+- **The return type** is `as Type` after the parameters. Left out, it is inferred from the
+	`return` statements; a procedure with no `return value` returns nothing (`void`).
+- **Calls as clauses.** A clause that is a call (it ends in an abutted argument list:
+	`greet("Ada")`, `list.Add(x)`) is an instruction, and its result, if any, is discarded.
+	Any other bare expression is still an error.
+- **`call`** stays for Rexx-style calls without parentheses: `call log "done"`,
+	`call log "a", "b"`. It is the same call; only the spelling differs. Partly for ARexx
+	nostalgia, and that is reason enough.
+
+### Scope
+
+- **A procedure is one scope** (as in Rexx and Python), not one per block, so the common
+	Rexx pattern works:
+
+	```rexx
+	procedure sign(n as int) as string
+		if n < 0 then s = "negative"
+		else s = "not negative"
+		return s
+	end sign
+	```
+
+- Because there is one scope, a name cannot shadow another inside a procedure.
+- A procedure does **not** see the script's top-level variables unless it lists them with
+	`expose`, the same word and meaning as for [`interpret`](#9-interpret).
+
 ## 8. Host commands: `address`
 
 - There are **no implicit commands** at the top level: a clause that is not a keyword
-	instruction or assignment is an error, not a command for the host.
+	instruction, an assignment or a call ([§7](#procedures)) is an error, not a command for
+	the host.
 - Commands go to a named environment:
 
 	```rexx
@@ -534,7 +586,6 @@ docs/
 ## 16. Open questions
 
 - Revisit the `as` in declarations once there is real code to read (§4).
-- Shadowing: may an inner block declare a name an outer one already has?
 - Constants: spelling and semantics.
 - `parse` template syntax: keep classic Rexx templates as they are?
 - Type of `"ff"x` / `"0101"b`: `string` (Rexx), `byte[]`, or `ReadOnlySpan<byte>` (like `u8`)?
@@ -543,7 +594,8 @@ docs/
 - Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
 - Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
-- Procedures and scoping, error handling (`signal on` vs `try/catch`), async.
+- Error handling (`signal on` vs `try/catch`), async.
+- Nested procedures and procedures in other files (modules, `#load`).
 
 ## Change log
 
@@ -560,3 +612,7 @@ docs/
 - 2026-12-08: §4 declaration syntax decided: `name as Type [= value]`, no introducer keyword,
 	one declaration per clause, redeclaring in the same scope is an error, constants deferred.
 	`as` is provisional. Closes that open question; shadowing and constants are new ones.
+- 2026-12-08: §7 procedures and scope decided: `procedure name(params) [as Type] [expose …]`
+	blocks, hoisted; parameters in the header; inferred return type; one scope per procedure
+	(answers shadowing); top-level variables only through `expose`; call clauses allowed;
+	`call` kept for Rexx-style calls. §8 updated for call clauses.

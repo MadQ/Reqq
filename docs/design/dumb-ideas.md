@@ -85,3 +85,51 @@ directions to explore:
 
 - Library (zero language cost) or syntax (shorter, checked at compile time)?
 - Only colors and styles, or cursor movement, clearing and hyperlinks too?
+
+---
+
+## 3. Return a void call
+
+**Status:** promising
+
+C# refuses `return Foo();` in a `void` method when `Foo` is `void`, so leaving early after a
+call takes three lines:
+
+```csharp
+if (whatever)
+{
+	Foo();
+	return;
+}
+```
+
+Oddly, C# already allows the same thing in expression-bodied form: `void Bar() => Foo();`
+and `Action a = () => Foo();` are fine. Only the statement form is missing.
+
+Idea:
+
+```rexx
+procedure bar(a as int, b as string)
+	if whatever then return foo()       -- foo returns nothing: call it, then return
+	if whatever then return void meh()  -- meh returns a value: discard it explicitly
+	-- more code here
+end bar
+```
+
+### How it could work
+
+- **`return call`** where the call returns nothing, in a procedure that returns nothing: the
+	call, then a plain `return`. Pure sugar; both tiers lower it the same way.
+- **A value in a procedure that returns nothing** stays an error without a marker. A call
+	clause may discard a result silently (`list.Remove(x)` as a clause), but `return meh()`
+	reads as "return what `meh` returns", and quietly dropping it would mislead.
+- With an **inferred return type** ([§7](language-design.md#procedures)), a procedure whose
+	`return`s are all void calls returns nothing.
+
+### Questions
+
+- **The discard marker.** `_` (as in C#'s `_ = M()`) does not work: `return _ meh()` is `_`
+	concatenated with `meh()`. Candidates: `return void meh()` (reads as "return void, after
+	meh"), `return after meh()`, or no marker at all and leave the two-clause form
+	(`meh(); return`).
+- Is the discard variant worth a word at all, given `then do; meh(); return; end`?
