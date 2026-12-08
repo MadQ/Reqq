@@ -19,18 +19,18 @@ Status: **draft**, living document. Part of the [language design](language-desig
 ## 1. Summary
 
 - **Numbers work exactly like C#**: the same types, literals, promotions, implicit and
-  explicit conversions, and user-defined `implicit`/`explicit` operators.
+	explicit conversions, and user-defined `implicit`/`explicit` operators.
 - **No silent coercion.** `'10' + 1` is a compile-time error (or a run-time error on dynamic
-  values). Turning a string into a number is always explicit: `int.Parse(s)`.
+	values). Turning a string into a number is always explicit: `int.Parse(s)`.
 - **Arithmetic and concatenation never share an operator.** `+` is arithmetic only;
-  concatenation is blank, abuttal or `||`. This removes both the JavaScript footgun
-  (`'10' + 1`) and the C# one (`"a" + 1 + 2` is `"a12"` but `1 + 2 + "a"` is `"3a"`).
+	concatenation is blank, abuttal or `||`. This removes both the JavaScript footgun
+	(`'10' + 1`) and the C# one (`"a" + 1 + 2` is `"a12"` but `1 + 2 + "a"` is `"3a"`).
 - Rexx's string arithmetic and `NUMERIC DIGITS` are dropped (see [§9](#9-considered-and-rejected)).
 - **Untyped locals get an inferred static type**, like C# `var`. Dynamic is opt-in.
 - **Integer arithmetic is checked by default** (opt out with `#checked off`), unlike C#.
 - Culture handling is C#'s (current culture), with `#culture <name>` to pin one per file.
 - Typed code compiles to the same IL C# would produce. Dynamic values follow C# `dynamic`
-  rules, evaluated on the run-time types.
+	rules, evaluated on the run-time types.
 
 ## 2. Literals
 
@@ -49,15 +49,15 @@ Identical to C#:
 Lexer rules:
 
 - Suffixes are case-insensitive, as in C#. (Keywords are lowercase; literal suffixes are not
-  keywords.)
+	keywords.)
 - Letters glued to a number that are not a valid suffix are an error: `1abc` is
-  `RQxxxx: invalid numeric literal`, never "number abutted to variable". Classic Rexx's
-  constant symbols such as `1abc` do not exist.
+	`RQxxxx: invalid numeric literal`, never "number abutted to variable". Classic Rexx's
+	constant symbols such as `1abc` do not exist.
 - `'ff'x` and `'0101'b` are **strings, not numbers** (see the
-  [language design](language-design.md#string-literals)). Hex and binary numbers are `0xFF`
-  and `0b0101`.
+	[language design](language-design.md#string-literals)). Hex and binary numbers are `0xFF`
+	and `0b0101`.
 - A leading `-` is the unary operator, as in C#; constant folding makes `-2147483648` an
-  `int`.
+	`int`.
 
 ## 3. Types
 
@@ -73,12 +73,12 @@ Generic math works as in C#: arithmetic on a type parameter binds to the operato
 C# rules, unchanged:
 
 - **Implicit** numeric conversions only where no information can be lost
-  (`int` → `long`, `int` → `double`, …), plus constant conversions
-  (`b as byte = 1` is fine because `1` fits).
+	(`int` → `long`, `int` → `double`, …), plus constant conversions
+	(`b as byte = 1` is fine because `1` fits).
 - **Explicit** conversions for everything else.
 - **User-defined** `implicit` and `explicit` operators on .NET types are honoured.
 - Binary numeric promotion (`int + long` → `long`, `int + double` → `double`,
-  `decimal + double` is an error) is C#'s.
+	`decimal + double` is an error) is C#'s.
 
 ### Cast syntax (proposed)
 
@@ -97,7 +97,7 @@ parses strings.
 ### Strings
 
 - Number → string happens **only** through concatenation and interpolation, and is the one
-  implicit conversion to string in the language.
+	implicit conversion to string in the language.
 - String → number is **always** an explicit call: `int.Parse`, `double.TryParse`, ….
 
 ## 5. Operators
@@ -123,11 +123,11 @@ Rexx's `//` (remainder) is dropped. There are no `++`/`--` operators: `--` start
 
 - `=` is assignment at the start of a clause and equality inside an expression, as in Rexx.
 - Strings compare **ordinally**. Rexx's numeric string comparison (`'1' = '01'` is true) is
-  gone together with string arithmetic.
+	gone together with string arithmetic.
 - Comparing values of unrelated types (`1 = '1'`) is a compile-time error where the types
-  are known.
+	are known.
 - Rexx's strict comparisons (`==`, `\==`, `>>`, …) are dropped. Writing `==` is an error:
-  `did you mean '='?`
+	`did you mean '='?`
 
 ### Null tests: `is null`, never `= null`
 
@@ -142,11 +142,11 @@ if customer = null then …        -- error: did you mean 'customer is null'?
 ```
 
 - `is null` / `is not null` always test the reference (or `HasValue`), never call
-  `operator ==`.
+	`operator ==`.
 - `is null` sees the real value: a null string is `is null` even though it *reads* as `''`
-  ([language design §5](language-design.md#5-null-and-absence)).
+	([language design §5](language-design.md#5-null-and-absence)).
 - Spelling of general reference equality (`a` and `b` are the same object) is still *open*;
-  `object.ReferenceEquals(a, b)` works meanwhile.
+	`object.ReferenceEquals(a, b)` works meanwhile.
 
 ### Logical and bitwise: words, overloaded like C#'s `&` and `|`
 
@@ -202,10 +202,10 @@ the same class of silent surprise this model is trying to remove. So:
 
 - Reqq defaults to **checked** arithmetic (`OverflowException`).
 - `#checked off` opts a file out, for code that wants wrapping (hashing, bit tricks).
-  Whether a block-level form is also needed is *open*.
+	Whether a block-level form is also needed is *open*.
 - Cost: the IL tier emits `add.ovf`/`mul.ovf`/`conv.ovf.*`, which is a branch-predicted
-  flag check. Negligible for scripts; measurable only in tight numeric loops, which can opt
-  out.
+	flag check. Negligible for scripts; measurable only in tight numeric loops, which can opt
+	out.
 - Constant expressions that overflow are compile-time errors either way (as in C#).
 
 ### Division by zero
@@ -219,9 +219,9 @@ Same as C#: formatting and parsing use the **current culture** by default, so `1
 concatenates as `1,5` on a German machine.
 
 - `#culture <name>` pins the culture for a file: `#culture invariant`, `#culture nl-BE`.
-  It applies to concatenation, interpolation and Reqq's built-in parse and format functions.
+	It applies to concatenation, interpolation and Reqq's built-in parse and format functions.
 - .NET APIs called directly (`double.Parse(s)`) keep their own .NET behaviour; Reqq does not
-  patch the BCL.
+	patch the BCL.
 - A host can set the default culture for the scripts it runs.
 
 An invariant-by-default rule was considered (see [§9](#9-considered-and-rejected)).
@@ -248,21 +248,21 @@ that redefining them at the prompt keeps working.
 ```csharp
 public readonly struct ReqqValue
 {
-    // null            → the value is null
-    // a TypeTag       → an inline primitive stored in _bits; the tag says which
-    // any other object → the value itself (string, decimal, BigInteger, user object, …)
-    private readonly object? _obj;
-    private readonly ulong _bits;
+	// null            → the value is null
+	// a TypeTag       → an inline primitive stored in bits; the tag says which
+	// any other object → the value itself (string, decimal, BigInteger, user object, …)
+	private readonly object? obj;
+	private readonly ulong bits;
 }
 ```
 
 - Inline primitives (no allocation): `bool`, `char`, `sbyte`…`ulong`, `nint`/`nuint`,
-  `float`, `double`, `Half`.
-- Boxed (in `_obj`): `string`, `decimal`, `Int128`/`UInt128`, `BigInteger`, all other value
-  types and all reference types.
+	`float`, `double`, `Half`.
+- Boxed (in `obj`): `string`, `decimal`, `Int128`/`UInt128`, `BigInteger`, all other value
+	types and all reference types.
 - A type test is a **reference comparison** against a static tag singleton
-  (`ReferenceEquals(_obj, TypeTags.Int32)`), and the tag object can carry per-type operation
-  tables.
+	(`ReferenceEquals(obj, TypeTags.Int32)`), and the tag object can carry per-type operation
+	tables.
 - 16 bytes is passed in two registers on x64 and Arm64.
 
 Caveat: a 16-byte struct is not written atomically. A `ReqqValue` shared between threads
@@ -272,16 +272,16 @@ documentation will say so.
 Alternatives considered:
 
 - **24 bytes with an explicit kind enum.** Simpler to read, 50% larger, and a kind check is
-  no faster than a reference compare.
+	no faster than a reference compare.
 - **NaN-boxing** (8 bytes). Not possible with GC references in .NET.
 
 ### Dynamic operations
 
 - A binary operation on two `ReqqValue`s applies C# rules to the **run-time** types, as C#
-  `dynamic` does: `1 + 2.5` is `3.5` (`double`); `1 + '2'` is a run-time error.
+	`dynamic` does: `1 + 2.5` is `3.5` (`double`); `1 + '2'` is a run-time error.
 - Each operation site has a **call-site cache** keyed by the pair of tags it has seen. The
-  interpreter uses it to skip type dispatch; the IL tier emits a guard plus the direct
-  operation for the cached pair, falling back to the general path when the guard fails.
+	interpreter uses it to skip type dispatch; the IL tier emits a guard plus the direct
+	operation for the cached pair, falling back to the general path when the guard fails.
 
 ## 8. Open questions
 
@@ -297,22 +297,22 @@ in favour of `is null`; culture follows C# with `#culture <name>`.
 ## 9. Considered and rejected
 
 - **Rexx string arithmetic** (`'10' + 1` = `11`). Silent coercion with rules nobody
-  remembers. Rejected.
+	remembers. Rejected.
 - **`NUMERIC DIGITS`** (arbitrary-precision decimal arithmetic for every number). Slow by
-  default and foreign to .NET. If wanted, an arbitrary-precision decimal type can come later
-  as a library type, without changing the core model.
+	default and foreign to .NET. If wanted, an arbitrary-precision decimal type can come later
+	as a library type, without changing the core model.
 - **Decimal-by-default literals** (`1.5` as `decimal`). Would make `0.1 + 0.2 = 0.3` true,
-  but breaks C# expectations and every `double`-based .NET API. Rejected in favour of C#
-  literals; `1.5m` remains one character away.
+	but breaks C# expectations and every `double`-based .NET API. Rejected in favour of C#
+	literals; `1.5m` remains one character away.
 - **`+` as string concatenation** (C#). Order-dependent results; rejected in favour of
-  separate concatenation operators.
+	separate concatenation operators.
 - **Invariant culture by default.** Avoids `1,5` surprises, but differs from every .NET API
-  a script calls. Rejected in favour of C#'s behaviour plus `#culture`.
+	a script calls. Rejected in favour of C#'s behaviour plus `#culture`.
 - **Dynamic untyped locals.** Most Rexx-like, but slower and errors move to run time.
-  Rejected in favour of inference.
+	Rejected in favour of inference.
 
 ## Change log
 
 - 2026-12-08: first draft.
 - 2026-12-08: decided inference, checked arithmetic, `**`, compound assignment, `is null`,
-  culture.
+	culture.

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      {
+        "type": "command",
+        "powershell": "madq-roslynmcp hook",
+        "bash": "madq-roslynmcp hook",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

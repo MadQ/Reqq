@@ -14,9 +14,9 @@ if pattern = '' then pattern = '*.cs'
 
 total = 0
 do f over Directory.GetFiles(dir, pattern)
-  n = File.ReadAllLines(f).Length
-  total += n
-  say f.PadRight(60) n
+	n = File.ReadAllLines(f).Length
+	total += n
+	say f.PadRight(60) n
 end
 say 'Total:' total
 ```

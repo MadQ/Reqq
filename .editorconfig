@@ -1,5 +1,8 @@
 root = true
 
+# Defaults and recommendations only. Any style is allowed (see AGENTS.md, Code Style):
+# every C# preference below is 'suggestion' severity and never a warning.
+
 # ---------------------------------------------------------------------------
 # All files
 # ---------------------------------------------------------------------------
@@ -8,17 +11,18 @@ charset = utf-8
 end_of_line = lf
 insert_final_newline = true
 trim_trailing_whitespace = true
-indent_style = space
-indent_size = 4
+# Editor default: tabs, displayed four columns wide.
+indent_style = tab
+indent_size = tab
+tab_width = 4
 
 [*.md]
 # Two trailing spaces are a Markdown line break.
 trim_trailing_whitespace = false
 
-[*.{json,yml,yaml,xml,csproj,props,targets,slnx,config,nuspec,resx}]
-indent_size = 2
-
-[*.reqq]
+[*.{yml,yaml}]
+# The one exception: YAML forbids tabs for indentation.
+indent_style = space
 indent_size = 2
 
 [*.{cmd,bat}]
@@ -30,12 +34,13 @@ end_of_line = crlf
 [*.cs]
 
 # Layout
-csharp_style_namespace_declarations = file_scoped:warning
-csharp_using_directive_placement = outside_namespace:warning
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_using_directive_placement = outside_namespace:suggestion
 dotnet_sort_system_directives_first = true
-dotnet_separate_import_directive_groups = false
-csharp_new_line_before_open_brace = all
-csharp_prefer_braces = true:warning
+dotnet_separate_import_directive_groups = true
+
+# Brace placement, braces on single statements and spacing are left out on purpose:
+# layout is each contributor's own (see AGENTS.md, Code Style).
 
 # Language features (prefer the modern forms)
 csharp_style_var_for_built_in_types = true:suggestion
@@ -53,23 +58,24 @@ csharp_prefer_static_local_function = true:suggestion
 csharp_style_prefer_readonly_struct = true:suggestion
 csharp_style_prefer_readonly_struct_member = true:suggestion
 
-# Null checks: the same rule Reqq itself enforces ('is null', never '== null')
-dotnet_style_prefer_is_null_check_over_reference_equality_method = true:warning
-csharp_style_prefer_null_check_over_type_check = true:warning
+# Null checks: 'is null' recommended (Reqq's own language makes it a rule)
+dotnet_style_prefer_is_null_check_over_reference_equality_method = true:suggestion
+csharp_style_prefer_null_check_over_type_check = true:suggestion
 csharp_style_prefer_not_pattern = true:suggestion
 
 # Qualification and modifiers
-dotnet_style_qualification_for_field = false:warning
-dotnet_style_qualification_for_property = false:warning
-dotnet_style_qualification_for_method = false:warning
-dotnet_style_qualification_for_event = false:warning
-dotnet_style_require_accessibility_modifiers = for_non_interface_members:warning
-dotnet_style_readonly_field = true:warning
-dotnet_style_predefined_type_for_locals_parameters_members = true:warning
-dotnet_style_predefined_type_for_member_access = true:warning
+dotnet_style_qualification_for_field = true:suggestion
+dotnet_style_qualification_for_property = false:suggestion
+dotnet_style_qualification_for_method = false:suggestion
+dotnet_style_qualification_for_event = false:suggestion
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:suggestion
+dotnet_style_readonly_field = true:suggestion
+dotnet_style_predefined_type_for_locals_parameters_members = true:suggestion
+dotnet_style_predefined_type_for_member_access = true:suggestion
 
 # ---------------------------------------------------------------------------
-# Naming (no SCREAMING_CASE anywhere, constants included)
+# Naming suggestions. Private fields are deliberately left out: warts or none,
+# as the author likes.
 # ---------------------------------------------------------------------------
 
 # Symbols
@@ -77,8 +83,6 @@ dotnet_naming_symbols.interfaces.applicable_kinds = interface
 dotnet_naming_symbols.type_parameters.applicable_kinds = type_parameter
 dotnet_naming_symbols.constants.applicable_kinds = field, local
 dotnet_naming_symbols.constants.required_modifiers = const
-dotnet_naming_symbols.private_fields.applicable_kinds = field
-dotnet_naming_symbols.private_fields.applicable_accessibilities = private, private_protected
 dotnet_naming_symbols.types_and_members.applicable_kinds = class, struct, enum, delegate, method, property, event, field
 dotnet_naming_symbols.types_and_members.applicable_accessibilities = public, internal, protected, protected_internal
 dotnet_naming_symbols.locals_and_parameters.applicable_kinds = parameter, local
@@ -86,8 +90,6 @@ dotnet_naming_symbols.locals_and_parameters.applicable_kinds = parameter, local
 # Styles
 dotnet_naming_style.pascal_case.capitalization = pascal_case
 dotnet_naming_style.camel_case.capitalization = camel_case
-dotnet_naming_style.underscore_camel_case.capitalization = camel_case
-dotnet_naming_style.underscore_camel_case.required_prefix = _
 dotnet_naming_style.i_prefix.capitalization = pascal_case
 dotnet_naming_style.i_prefix.required_prefix = I
 dotnet_naming_style.t_prefix.capitalization = pascal_case
@@ -96,24 +98,21 @@ dotnet_naming_style.t_prefix.required_prefix = T
 # Rules (first match wins, so specific rules come first)
 dotnet_naming_rule.interfaces_rule.symbols = interfaces
 dotnet_naming_rule.interfaces_rule.style = i_prefix
-dotnet_naming_rule.interfaces_rule.severity = warning
+dotnet_naming_rule.interfaces_rule.severity = suggestion
 
 dotnet_naming_rule.type_parameters_rule.symbols = type_parameters
 dotnet_naming_rule.type_parameters_rule.style = t_prefix
-dotnet_naming_rule.type_parameters_rule.severity = warning
+dotnet_naming_rule.type_parameters_rule.severity = suggestion
 
 dotnet_naming_rule.constants_rule.symbols = constants
 dotnet_naming_rule.constants_rule.style = pascal_case
-dotnet_naming_rule.constants_rule.severity = warning
+dotnet_naming_rule.constants_rule.severity = suggestion
 
-dotnet_naming_rule.private_fields_rule.symbols = private_fields
-dotnet_naming_rule.private_fields_rule.style = underscore_camel_case
-dotnet_naming_rule.private_fields_rule.severity = warning
 
 dotnet_naming_rule.types_and_members_rule.symbols = types_and_members
 dotnet_naming_rule.types_and_members_rule.style = pascal_case
-dotnet_naming_rule.types_and_members_rule.severity = warning
+dotnet_naming_rule.types_and_members_rule.severity = suggestion
 
 dotnet_naming_rule.locals_and_parameters_rule.symbols = locals_and_parameters
 dotnet_naming_rule.locals_and_parameters_rule.style = camel_case
-dotnet_naming_rule.locals_and_parameters_rule.severity = warning
+dotnet_naming_rule.locals_and_parameters_rule.severity = suggestion
