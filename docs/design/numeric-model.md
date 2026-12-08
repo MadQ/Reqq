@@ -20,11 +20,11 @@ Status: **draft**, living document. Part of the [language design](language-desig
 
 - **Numbers work exactly like C#**: the same types, literals, promotions, implicit and
 	explicit conversions, and user-defined `implicit`/`explicit` operators.
-- **No silent coercion.** `'10' + 1` is a compile-time error (or a run-time error on dynamic
+- **No silent coercion.** `"10" + 1` is a compile-time error (or a run-time error on dynamic
 	values). Turning a string into a number is always explicit: `int.Parse(s)`.
 - **Arithmetic and concatenation never share an operator.** `+` is arithmetic only;
 	concatenation is blank, abuttal or `||`. This removes both the JavaScript footgun
-	(`'10' + 1`) and the C# one (`"a" + 1 + 2` is `"a12"` but `1 + 2 + "a"` is `"3a"`).
+	(`"10" + 1`) and the C# one (`"a" + 1 + 2` is `"a12"` but `1 + 2 + "a"` is `"3a"`).
 - Rexx's string arithmetic and `NUMERIC DIGITS` are dropped (see [§9](#9-considered-and-rejected)).
 - **Untyped locals get an inferred static type**, like C# `var`. Dynamic is opt-in.
 - **Integer arithmetic is checked by default** (opt out with `#checked off`), unlike C#.
@@ -53,7 +53,7 @@ Lexer rules:
 - Letters glued to a number that are not a valid suffix are an error: `1abc` is
 	`RQxxxx: invalid numeric literal`, never "number abutted to variable". Classic Rexx's
 	constant symbols such as `1abc` do not exist.
-- `'ff'x` and `'0101'b` are **strings, not numbers** (see the
+- `"ff"x` and `"0101"b` are **strings, not numbers** (see the
 	[language design](language-design.md#string-literals)). Hex and binary numbers are `0xFF`
 	and `0b0101`.
 - A leading `-` is the unary operator, as in C#; constant folding makes `-2147483648` an
@@ -88,7 +88,7 @@ Proposal: a **functional cast** using the type name as a call:
 ```rexx
 n = int(3.9)           -- 3, explicit conversion
 b = byte(n)            -- explicit; overflow behaviour per §6
-s = int('10')          -- error: no conversion from string to int; did you mean int.Parse('10')?
+s = int("10")          -- error: no conversion from string to int; did you mean int.Parse("10")?
 ```
 
 `int(x)` performs exactly the conversion C#'s `(int)x` would, and nothing more. It never
@@ -122,9 +122,9 @@ Rexx's `//` (remainder) is dropped. There are no `++`/`--` operators: `--` start
 | `< > <= >=` | C# semantics |
 
 - `=` is assignment at the start of a clause and equality inside an expression, as in Rexx.
-- Strings compare **ordinally**. Rexx's numeric string comparison (`'1' = '01'` is true) is
+- Strings compare **ordinally**. Rexx's numeric string comparison (`"1" = "01"` is true) is
 	gone together with string arithmetic.
-- Comparing values of unrelated types (`1 = '1'`) is a compile-time error where the types
+- Comparing values of unrelated types (`1 = "1"`) is a compile-time error where the types
 	are known.
 - Rexx's strict comparisons (`==`, `\==`, `>>`, …) are dropped. Writing `==` is an error:
 	`did you mean '='?`
@@ -143,7 +143,7 @@ if customer = null then …        -- error: did you mean 'customer is null'?
 
 - `is null` / `is not null` always test the reference (or `HasValue`), never call
 	`operator ==`.
-- `is null` sees the real value: a null string is `is null` even though it *reads* as `''`
+- `is null` sees the real value: a null string is `is null` even though it *reads* as `""`
 	([language design §5](language-design.md#5-null-and-absence)).
 - Spelling of general reference equality (`a` and `b` are the same object) is still *open*;
 	`object.ReferenceEquals(a, b)` works meanwhile.
@@ -190,7 +190,7 @@ narrowing cast C# applies to `b += 1` on a `byte`).
 | 12 | `otherwise` |
 
 Concatenation sits below arithmetic and above comparison, as in Rexx, so
-`say 'Total:' a + b` prints the sum and `if name || suffix = expected` compares the
+`say "Total:" a + b` prints the sum and `if name || suffix = expected` compares the
 concatenation.
 
 ## 6. Overflow, division and formatting
@@ -278,7 +278,7 @@ Alternatives considered:
 ### Dynamic operations
 
 - A binary operation on two `ReqqValue`s applies C# rules to the **run-time** types, as C#
-	`dynamic` does: `1 + 2.5` is `3.5` (`double`); `1 + '2'` is a run-time error.
+	`dynamic` does: `1 + 2.5` is `3.5` (`double`); `1 + "2"` is a run-time error.
 - Each operation site has a **call-site cache** keyed by the pair of tags it has seen. The
 	interpreter uses it to skip type dispatch; the IL tier emits a guard plus the direct
 	operation for the cached pair, falling back to the general path when the guard fails.
@@ -296,7 +296,7 @@ in favour of `is null`; culture follows C# with `#culture <name>`.
 
 ## 9. Considered and rejected
 
-- **Rexx string arithmetic** (`'10' + 1` = `11`). Silent coercion with rules nobody
+- **Rexx string arithmetic** (`"10" + 1` = `11`). Silent coercion with rules nobody
 	remembers. Rejected.
 - **`NUMERIC DIGITS`** (arbitrary-precision decimal arithmetic for every number). Slow by
 	default and foreign to .NET. If wanted, an arbitrary-precision decimal type can come later
@@ -316,3 +316,4 @@ in favour of `is null`; culture follows C# with `#culture <name>`.
 - 2026-12-08: first draft.
 - 2026-12-08: decided inference, checked arithmetic, `**`, compound assignment, `is null`,
 	culture.
+- 2026-12-08: samples switched to double-quoted strings (`'…'` is now a `char`, as in C#).

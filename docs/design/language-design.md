@@ -56,7 +56,7 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 	numeric rules follow C#. Reqq differs in syntax, not in what a .NET call means.
 3. **No silent coercion.** Strings never become numbers on their own. See the
 	[numeric model](numeric-model.md).
-4. **Absence reads as empty.** A null string reads as `''`, a null sequence reads as empty,
+4. **Absence reads as empty.** A null string reads as `""`, a null sequence reads as empty,
 	a missing key reads as the default. Writes never invent values. See [§5](#5-null-and-absence).
 5. **Errors early and specific.** Prefer a targeted diagnostic ("did you mean `say`?") to a
 	permissive rule that guesses.
@@ -88,18 +88,28 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 
 ### Identifiers
 
-- Letters, digits, `_`; must not start with a digit.
+- C#'s rules, Unicode included: a letter (any script), a letter number or `_` starts one;
+	digits, combining marks, connector punctuation and format characters may follow.
 - Classic Rexx also allowed `$ @ # ! ?` in symbols. Reqq does **not**: those characters are
 	needed for string prefixes, directives and nullable types.
 
 ### Comments
 
-*Proposed:* `--` line comments and nestable `/* … */` block comments (both from ooRexx).
+- Line comments: `--` (ooRexx) and `//` (C#), to the end of the line.
+- Block comments: `/* … */`, and they **nest**, so commenting out code that holds a comment
+	works. As in Rexx, a newline inside a block comment does not end the clause.
+- Doc comments: a line comment with exactly three markers, `///` or `---`. Four or more
+	(`------`) are an ordinary comment, since rules like that are common. The lexer records doc
+	comments and flags the next token; what they contain (XML, Markdown) is *open*. The
+	spelling itself may still change.
+- Consequence: `--` is never an operator, so a double negation needs a blank: `- -x`.
 
 ### Clauses and lines
 
 - A clause ends at a newline or `;`.
-- A newline does **not** end a clause while a `(` or `[` is open (Python's rule).
+- A newline does **not** end a clause while a `(` or `[` is open (Python's rule), nor inside
+	an interpolation hole.
+- Blank lines make no empty clauses.
 - Rexx's trailing-comma line continuation is dropped; it fought with argument lists.
 
 ### Directives
@@ -114,19 +124,33 @@ because it is not an identifier character.
 
 ### String literals
 
-- `'…'` and `"…"` are both strings (Rexx). A `char` is written with a suffix: `'a'c`.
-- All C# string forms: interpolated `$"…"`, verbatim `@"…"`, `$@"…"`, raw `"""…"""`,
-	interpolated raw `$$"""…"""`. Braces inside interpolation holes are string content and do
-	not violate the no-braces rule.
+- **Strings and chars are exactly C#'s**, a deliberate break from Rexx: `"…"` is a string,
+	`'c'` is a `char`. Regular strings take C#'s escapes (`\" \\ \0 \a \b \e \f \n \r \t \v`,
+	`\xH…`, `\uHHHH`, `\UHHHHHHHH`); an unknown escape is an error, not a literal backslash.
+	In a verbatim string `@"…"` a backslash is just a backslash and `""` is a quote.
+	*Why:* escapes are needed, and two quote characters for one kind of literal left no clean
+	place for them. A Rexx habit like `'hello'` gets a specific error (RQ0005) that says to
+	use double quotes.
+- All C# string forms: interpolated `$"…"`, verbatim `@"…"`, `$@"…"` (or `@$"…"`), raw
+	`"""…"""`, interpolated raw `$$"""…"""`, with C#'s rules for raw strings (closing quotes
+	on their own line, `$` count = braces per hole). Braces inside interpolated strings are
+	string content and do not violate the no-braces rule. A hole may span lines.
 - **Suffix rule:** letters glued to a closing quote are a literal suffix, not an abutted
-	variable. Known suffixes: `x` (hex string, `'ff'x`), `b` (binary string, `'0101'b`),
-	`c` (char), `u8` (UTF-8 bytes). A blank turns it back into concatenation: `'ff' x`.
+	variable. Known suffixes: `x` (hex string, `"ff"x`) and `b` (binary string, `"0101"b`) on
+	regular strings, and `u8` (UTF-8 bytes) on any. A blank turns it back into
+	concatenation: `"ff" x`. Rexx's `'a'c` char suffix is gone; `'a'` is the char.
+- Hex and binary strings keep Rexx's grouping: digits in groups separated by blanks, no
+	blank at either end; every group after the first is whole bytes (hex: an even count) or
+	nibbles (binary: a multiple of four), while the first may be short and is padded on the
+	left: `"abc"x` is `0A BC`.
 - What type a hex or binary string has is *open* ([§16](#16-open-questions)).
+- The exact rules are in [lexical structure](../language/lexical-structure.md).
 
 ### Numeric literals
 
-C# literals: `0x1F`, `0b1010`, `1_000_000`, `1e3`, and suffixes `u`, `l`, `ul`, `f`, `d`,
-`m`. Details in the [numeric model](numeric-model.md#2-literals).
+C# literals: `0x1F`, `0b1010`, `1_000_000`, `1e3`, `.5`, and suffixes `u`, `l`, `ul`, `f`,
+`d`, `m`. Letters glued to a number that are not a suffix are an error (`10px`, RQ0008), not
+an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 
 ## 4. Types and values
 
@@ -152,7 +176,7 @@ C# literals: `0x1F`, `0b1010`, `1_000_000`, `1e3`, and suffixes `u`, `l`, `ul`, 
 - Declaration syntax is *open*: we will experiment (`x as int`, `x = int 0`, `int x`, …).
 - Every declared variable is initialized; there is no "use of unassigned variable" error and
 	no definite-assignment analysis.
-	- Default is `default(T)`, **except `string`, which starts as `''`**.
+	- Default is `default(T)`, **except `string`, which starts as `""`**.
 	- Declared sequences start empty (see [§5](#5-null-and-absence)).
 - Reading a variable that was never declared or assigned is an error. Rexx's rule that an
 	uninitialized variable evaluates to its own name in uppercase is dropped.
@@ -188,7 +212,7 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 
 | Operation | On `null` |
 |---|---|
-| Read a `string` | `''` |
+| Read a `string` | `""` |
 | `do x over items` | zero iterations |
 | Enumerable extensions: `items.Where(…)`, `.Count()`, `.Any()`, … | treated as empty |
 | Collection `Count` / `Length` | `0` |
@@ -219,7 +243,7 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 By default (`#abutment on`), Rexx rules apply:
 
 - A blank between two terms with no operator concatenates them with a single blank:
-	`say 'Total:' total`.
+	`say "Total:" total`.
 - Abuttal (no blank) concatenates without a blank, except where the
 	[suffix rule](#string-literals) applies. `||` concatenates explicitly.
 - A call needs an abutted parenthesis: `f(x)` is a call, `f (x)` is `f` concatenated with
@@ -267,7 +291,7 @@ Classic Rexx's `do until x` (tested at the bottom but written at the top) is rep
 rows: do r over table.Rows
 	do c over r.Cells
 		if c.IsEmpty then iterate rows
-		if c.Value = 'stop' then leave rows
+		if c.Value = "stop" then leave rows
 	end
 end rows
 ```
@@ -292,7 +316,7 @@ end rows
 	do address db
 		$"insert into log values ({user}, {when})"
 		rows = result
-		SAY 'done'          -- still an error: did you mean 'say'?
+		SAY "done"          -- still an error: did you mean 'say'?
 	end
 	```
 
@@ -467,10 +491,12 @@ docs/
 
 - Declaration syntax for typed variables (experiment).
 - `parse` template syntax: keep classic Rexx templates as they are?
-- Type of `'ff'x` / `'0101'b`: `string` (Rexx), `byte[]`, or `ReadOnlySpan<byte>` (like `u8`)?
+- Type of `"ff"x` / `"0101"b`: `string` (Rexx), `byte[]`, or `ReadOnlySpan<byte>` (like `u8`)?
 - File extension: `.reqq`, `.rqq`, …?
 - `jump` to a label that names a block: allow or forbid?
-- Comment syntax (proposed above).
+- Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
+- `'a'` is a UTF-16 `char`, so a character above U+FFFF cannot be one (RQ0005). Is that
+	right for a scripting language, or should Reqq also have a `Rune` literal?
 - Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
 - Procedures and scoping, error handling (`signal on` vs `try/catch`), async.
@@ -481,3 +507,7 @@ docs/
 - 2026-12-08: inferred untyped locals, `#checked`, `#culture`, `is null`; added the dumb ideas list.
 - 2026-12-08: §14 updated for the scaffolded solution (net11.0, TUnit, nuget.config, artifacts
 	output, the enforced reference table).
+- 2026-12-08: §3 settled by the lexer: strings and chars exactly as in C# (`"…"` strings with
+	C# escapes, `'c'` chars; Rexx's `'…'` strings and `'a'c` dropped), `//` comments, nesting
+	block comments, `///`/`---` doc comments, Unicode identifiers, hex/binary string grouping.
+	Samples switched to double quotes.

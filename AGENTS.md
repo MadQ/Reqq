@@ -377,7 +377,7 @@ Exit code 0 is a pass. Exit code **8** means no tests ran: expected while the pr
 
 - **Conformance suite** (`tests/Reqq.Conformance/`) — the primary test. Reqq programs with their expected output (or expected diagnostics), run on **both** execution tiers; a result that differs between the tiers is a failure in itself. A language feature is not done until it has conformance tests. The code samples in the documentation are extracted and run by the same suite.
 - **Unit tests** (`tests/Reqq.<Project>.Tests/`) — for internals that the conformance suite cannot reach well (the lexer's edge cases, the `ReqqValue` layout, the sandbox policy). The *Unit Tests* rules above apply in full.
-- **Benchmarks** (`bench/Reqq.Benchmarks/`, BenchmarkDotNet) — for every performance claim. Run them in Release, never under a debugger, and report the before and after numbers: `dotnet run -c Release --project bench\Reqq.Benchmarks -- --filter *Lexer*`.
+- **Benchmarks** (`bench/Reqq.Benchmarks/`, BenchmarkDotNet) — for every performance claim. Run them in Release, never under a debugger, and report the before and after numbers: `dotnet run -c Release --project bench\Reqq.Benchmarks -- --filter *Lexer* --inProcess`. (`--inProcess` because BenchmarkDotNet 0.15.8 does not recognize `net11.0` for its out-of-process toolchain; drop it once a release does.)
 - **Build** with `roslyn_build_project`, one call for the solution.
 
 ---
