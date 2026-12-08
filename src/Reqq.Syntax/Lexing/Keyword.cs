@@ -11,17 +11,17 @@ public enum Keyword : byte
 #pragma warning disable CS1591 // Each member is its own documentation: the keyword it spells.
 	Address, And, Anyway, Arg, As,
 	By,
-	Call,
+	Call, Catch,
 	Default, Do, Dynamic,
 	Else, End, Exit, Expose,
-	False, Forever,
+	False, Finally, Forever,
 	If, Interpret, Is, Iterate,
 	Jump,
 	Lam, Leave,
 	Nop, Not, Null,
 	Of, Or, Otherwise, Over,
 	Parse, Procedure, Pull,
-	Return,
+	Raise, Return,
 	Say, Select, Shl, Shr,
 	Then, To, Trace, True,
 	Until, Use, Using, Ushr,
@@ -56,7 +56,9 @@ public static class Keywords
 				: text.SequenceEqual("as"u8) ? Keyword.As
 				: Keyword.None,
 			(byte)'b' => text.SequenceEqual("by"u8) ? Keyword.By : Keyword.None,
-			(byte)'c' => text.SequenceEqual("call"u8) ? Keyword.Call : Keyword.None,
+			(byte)'c' => text.SequenceEqual("call"u8) ? Keyword.Call
+				: text.SequenceEqual("catch"u8) ? Keyword.Catch
+				: Keyword.None,
 			(byte)'d' => text.SequenceEqual("default"u8) ? Keyword.Default
 				: text.SequenceEqual("do"u8) ? Keyword.Do
 				: text.SequenceEqual("dynamic"u8) ? Keyword.Dynamic
@@ -67,6 +69,7 @@ public static class Keywords
 				: text.SequenceEqual("expose"u8) ? Keyword.Expose
 				: Keyword.None,
 			(byte)'f' => text.SequenceEqual("false"u8) ? Keyword.False
+				: text.SequenceEqual("finally"u8) ? Keyword.Finally
 				: text.SequenceEqual("forever"u8) ? Keyword.Forever
 				: Keyword.None,
 			(byte)'i' => text.SequenceEqual("if"u8) ? Keyword.If
@@ -91,7 +94,9 @@ public static class Keywords
 				: text.SequenceEqual("procedure"u8) ? Keyword.Procedure
 				: text.SequenceEqual("pull"u8) ? Keyword.Pull
 				: Keyword.None,
-			(byte)'r' => text.SequenceEqual("return"u8) ? Keyword.Return : Keyword.None,
+			(byte)'r' => text.SequenceEqual("raise"u8) ? Keyword.Raise
+				: text.SequenceEqual("return"u8) ? Keyword.Return
+				: Keyword.None,
 			(byte)'s' => text.SequenceEqual("say"u8) ? Keyword.Say
 				: text.SequenceEqual("select"u8) ? Keyword.Select
 				: text.SequenceEqual("shl"u8) ? Keyword.Shl

@@ -22,3 +22,19 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0016](RQ0016.md) | Closing quotes of a raw string must be on their own line | error |
 | [RQ0017](RQ0017.md) | Interpolated strings nested too deeply | error |
 | [RQ0018](RQ0018.md) | Invalid interpolated string prefix | error |
+| [RQ0019](RQ0019.md) | Expected something | error |
+| [RQ0020](RQ0020.md) | Unexpected token after a complete clause | error |
+| [RQ0021](RQ0021.md) | Keyword in the wrong case | error |
+| [RQ0022](RQ0022.md) | Not an instruction | error |
+| [RQ0023](RQ0023.md) | Invalid assignment target | error |
+| [RQ0024](RQ0024.md) | `==` is not an operator | error |
+| [RQ0025](RQ0025.md) | Keyword without a block | error |
+| [RQ0026](RQ0026.md) | Block without `end` | error |
+| [RQ0027](RQ0027.md) | `end` names another block | error |
+| [RQ0028](RQ0028.md) | `catch` or `finally` on a loop | error |
+| [RQ0029](RQ0029.md) | Blank around `.` | error |
+| [RQ0030](RQ0030.md) | Not supported yet | error |
+| [RQ0031](RQ0031.md) | `#abutment` after the first clause | error |
+| [RQ0032](RQ0032.md) | Invalid `#abutment` setting | error |
+| [RQ0033](RQ0033.md) | `do until` at the top | error |
+| [RQ0034](RQ0034.md) | Nested too deeply | error |

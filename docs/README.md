@@ -3,11 +3,11 @@
 | Folder | Purpose | Status |
 |---|---|---|
 | [design/](design/) | **Why**: design notes and decisions | in progress |
-| [language/](language/) | **What**: the normative language reference | [lexical structure](language/lexical-structure.md) |
+| [language/](language/) | **What**: the normative language reference | [lexical structure](language/lexical-structure.md), [syntax](language/syntax.md) |
 | guide/ | **How**: tutorials and walkthroughs | not started |
 | hosting/ | Embedding Reqq in a .NET application | not started |
 | repl/ | Using the REPL and its meta-commands | not started |
-| [diagnostics/](diagnostics/README.md) | One page per diagnostic ID (`RQ0001`, …) | lexer diagnostics |
+| [diagnostics/](diagnostics/README.md) | One page per diagnostic ID (`RQ0001`, …) | lexer and parser diagnostics |
 
 ## Design notes
 

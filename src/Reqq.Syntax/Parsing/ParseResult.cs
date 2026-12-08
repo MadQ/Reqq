@@ -1,0 +1,156 @@
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Lexing;
+using Reqq.Syntax.Text;
+
+namespace Reqq.Syntax.Parsing;
+
+/// <summary>
+/// What <see cref="Parser.Parse(LexResult)"/> made of a source text: its syntax tree, and what
+/// went wrong.
+/// </summary>
+/// <remarks>
+/// The tree is a flat array of <see cref="Node"/>s in postorder: a node's children are the
+/// subtrees right before it, so the root is the last node. A node's children are found from
+/// the end: the last child is the node just before the parent, and each earlier child is just
+/// before the subtree of the one after it (see <see cref="ChildrenReversed"/>).
+/// <para>
+/// No text is lost. Every token except the clause ends is owned by exactly one node, so the
+/// tokens, and the gaps between them that hold blanks and comments, give back the source.
+/// </para>
+/// </remarks>
+public sealed class ParseResult
+{
+	readonly Node[] nodes;
+
+	internal ParseResult(LexResult lex, Node[] nodes, int count, IReadOnlyList<Diagnostic> diagnostics, bool isIncomplete, bool abutment)
+	{
+		Lex = lex;
+		this.nodes = nodes;
+		Count = count;
+		Diagnostics = diagnostics;
+		IsIncomplete = isIncomplete;
+		Abutment = abutment;
+	}
+
+	/// <summary>The tokens the tree was parsed from.</summary>
+	public LexResult Lex { get; }
+
+	/// <summary>The text that was parsed.</summary>
+	public SourceText Source => Lex.Source;
+
+	/// <summary>The number of nodes.</summary>
+	public int Count { get; }
+
+	/// <summary>The nodes, in postorder.</summary>
+	public ReadOnlySpan<Node> Nodes => nodes.AsSpan(0, Count);
+
+	/// <summary>A node by its index.</summary>
+	public ref readonly Node this[int index]
+	{
+		get
+		{
+			ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Count, nameof(index));
+			return ref nodes[index];
+		}
+	}
+
+	/// <summary>The index of the root, a <see cref="NodeKind.CompilationUnit"/>.</summary>
+	public int Root => Count - 1;
+
+	/// <summary>The problems the lexer and the parser found, in source order.</summary>
+	public IReadOnlyList<Diagnostic> Diagnostics { get; }
+
+	/// <summary>
+	/// Whether the text ended inside something that can go on to another line: what makes
+	/// <see cref="LexResult.IsIncomplete"/> true, an open block (<c>do</c>, <c>select</c>,
+	/// <c>procedure</c>, a block lambda), or a <c>then</c>, <c>else</c> or <c>when … then</c>
+	/// with nothing after it. The REPL reads another line when it is set, instead of reporting
+	/// the errors.
+	/// </summary>
+	public bool IsIncomplete { get; }
+
+	/// <summary>Whether any diagnostic is an error.</summary>
+	public bool HasErrors => Diagnostics.Count > 0;
+
+	/// <summary>Whether blank concatenation and abuttal are on for the file: <c>#abutment on</c>, the default.</summary>
+	public bool Abutment { get; }
+
+	/// <summary>The children of <paramref name="node"/>, last first. Allocates nothing.</summary>
+	public ReverseChildEnumerator ChildrenReversed(int node)
+	{
+		ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)node, (uint)Count, nameof(node));
+		return new(nodes, node);
+	}
+
+	/// <summary>The children of <paramref name="node"/>, in source order. Allocates the array.</summary>
+	public int[] GetChildren(int node)
+	{
+		var count = 0;
+		foreach (var _ in ChildrenReversed(node))
+			count++;
+
+		var children = new int[count];
+		foreach (var child in ChildrenReversed(node))
+			children[--count] = child;
+		return children;
+	}
+
+	/// <summary>The token <paramref name="node"/> stands for (see <see cref="Node.Token"/>).</summary>
+	public ref readonly Token GetToken(int node) => ref Lex[this[node].Token];
+
+	/// <summary>The text of the token a node owns, or <c>""</c> for an implicit or missing node.</summary>
+	public string GetText(int node) => this[node].OwnsToken ? Lex.GetString(GetToken(node)) : "";
+
+	/// <summary>
+	/// The source a node covers: from the first token of its subtree to the last. A missing leaf
+	/// covers nothing, at the token it was expected before.
+	/// </summary>
+	public TextSpan GetSpan(int node)
+	{
+		ref readonly var n = ref this[node];
+		var start = int.MaxValue;
+		var end = int.MinValue;
+		foreach (ref readonly var descendant in nodes.AsSpan(node - n.SubtreeSize + 1, n.SubtreeSize))
+		{
+			if (!descendant.OwnsToken)
+				continue;
+			ref readonly var token = ref Lex[descendant.Token];
+			start = Math.Min(start, token.Start);
+			end = Math.Max(end, token.End);
+		}
+
+		return start == int.MaxValue ? new(Lex[n.Token].Start, 0) : TextSpan.FromBounds(start, end);
+	}
+
+	/// <summary>Enumerates a node's children from the last to the first.</summary>
+	public struct ReverseChildEnumerator
+	{
+		readonly Node[] nodes;
+		readonly int first;
+		int next;
+
+		internal ReverseChildEnumerator(Node[] nodes, int parent)
+		{
+			this.nodes = nodes;
+			first = parent - nodes[parent].SubtreeSize + 1;
+			next = parent - 1;
+			Current = -1;
+		}
+
+		/// <summary>The index of the current child.</summary>
+		public int Current { get; private set; }
+
+		/// <summary>Moves to the child before the current one.</summary>
+		public bool MoveNext()
+		{
+			if (next < first)
+				return false;
+			Current = next;
+			next -= nodes[next].SubtreeSize;
+			return true;
+		}
+
+		/// <summary>Lets <c>foreach</c> use the enumerator directly.</summary>
+		public readonly ReverseChildEnumerator GetEnumerator() => this;
+	}
+}

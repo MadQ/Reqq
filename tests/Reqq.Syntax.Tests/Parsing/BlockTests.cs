@@ -1,0 +1,151 @@
+using static Reqq.Syntax.Tests.Parsing.ParserTestHelpers;
+
+namespace Reqq.Syntax.Tests.Parsing;
+
+/// <summary>
+/// The block structures of language design § 7: <c>if</c>, every <c>do</c> form, <c>select</c>,
+/// <c>catch</c>/<c>finally</c> and <c>procedure</c>, and how <c>end</c> closes them.
+/// </summary>
+public class BlockTests
+{
+	/// <summary>
+	/// <c>if</c> on one line, with <c>then</c> and <c>else</c> each starting a line, and with an
+	/// inline <c>else</c>: all four layouts must give the same tree.
+	/// </summary>
+	[Test]
+	public async Task If_then_else_layouts()
+	{
+		const string expected = "(If Name:a (Say Literal:1) (Say Literal:2))";
+		await Assert.That(Tree("if a then say 1; else say 2")).IsEqualTo(expected);
+		await Assert.That(Tree("if a then say 1 else say 2")).IsEqualTo(expected);
+		await Assert.That(Tree("if a then\n\tsay 1\nelse\n\tsay 2")).IsEqualTo(expected);
+		await Assert.That(Tree("if a\nthen say 1\nelse say 2")).IsEqualTo(expected);
+	}
+
+	/// <summary>A dangling <c>else</c> belongs to the nearest <c>if</c>, as in Rexx and C#.</summary>
+	[Test]
+	public async Task Dangling_else_goes_to_the_nearest_if() =>
+		await Assert.That(Tree("if a then if b then say 1; else say 2"))
+			.IsEqualTo("(If Name:a (If Name:b (Say Literal:1) (Say Literal:2)))");
+
+	/// <summary>An <c>if</c> without an <c>else</c> leaves the next clause alone.</summary>
+	[Test]
+	public async Task If_without_else() =>
+		await Assert.That(Tree("if a then say 1\nsay 2")).IsEqualTo("(If Name:a (Say Literal:1)) | (Say Literal:2)");
+
+	/// <summary>
+	/// Every loop header of language design § 7: counted (with a typed control variable, <c>to</c>
+	/// and <c>by</c>), <c>over</c>, <c>while</c>, <c>forever</c>, and test-last with <c>end while</c>
+	/// / <c>end until</c>.
+	/// </summary>
+	[Test]
+	public async Task Loop_headers()
+	{
+		await Assert.That(Tree("do i = 1 to 10 by 2\n\tsay i\nend i"))
+			.IsEqualTo("(Do (Iteration Name:i Literal:1 Literal:10 Literal:2) (Say Name:i) (End Name:i))");
+		await Assert.That(Tree("do i as long = 1 to n\nend"))
+			.IsEqualTo("(Do (Iteration (Declaration:i Name:long) Literal:1 Name:n) End:end)");
+		await Assert.That(Tree("do c as Customer over customers\nend"))
+			.IsEqualTo("(Do (Over (Declaration:c Name:Customer) Name:customers) End:end)");
+		await Assert.That(Tree("do while queue.Count > 0\nend"))
+			.IsEqualTo("(Do (While (Binary:> (MemberAccess Name:queue Name:Count) Literal:0)) End:end)");
+		await Assert.That(Tree("do forever\nend")).IsEqualTo("(Do Forever:forever End:end)");
+		await Assert.That(Tree("do\n\tsay 1\nend until done")).IsEqualTo("(Do (Say Literal:1) (End (Until Name:done)))");
+	}
+
+	/// <summary>
+	/// Classic Rexx's <c>do until x</c> is replaced by <c>end until x</c> (language design § 7); the
+	/// old spelling gets a diagnostic that says where the condition goes.
+	/// </summary>
+	[Test]
+	public async Task Do_until_at_the_top_is_reported() =>
+		await Assert.That(DiagnosticIds("do until done\nend")).IsEqualTo("RQ0033");
+
+	/// <summary>
+	/// <c>end name</c> must name the block: its label, or the loop's control variable. A name the
+	/// block does not have is an error, which catches an <c>end</c> closing the wrong loop.
+	/// </summary>
+	[Test]
+	public async Task End_names_are_checked()
+	{
+		await Assert.That(DiagnosticIds("rows: do r over table\nend rows")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("do r over table\nend r")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("do r over table\nend rows")).IsEqualTo("RQ0027");
+		await Assert.That(DiagnosticIds("procedure greet()\nend greet")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("procedure greet()\nend grete")).IsEqualTo("RQ0027");
+	}
+
+	/// <summary>
+	/// <c>catch</c> and <c>finally</c> on a plain <c>do</c> (language design § 7), with every catch
+	/// form: a name and a type, a <c>when</c> filter, and a bare <c>catch</c> with a rethrow.
+	/// </summary>
+	[Test]
+	public async Task Catch_and_finally()
+	{
+		const string source = """
+			do
+				text = read(path)
+			catch e as FileNotFoundException
+				say "missing"
+			catch e as HttpRequestException when e.StatusCode = 404
+				nop
+			catch
+				raise
+			finally
+				say "done"
+			end
+			""";
+		await Assert.That(DiagnosticIds(source)).IsEqualTo("");
+		await Assert.That(Tree(source)).IsEqualTo(
+			"(Do (Assignment:= Name:text (Call Name:read Name:path))"
+			+ " (Catch Name:e Name:FileNotFoundException (Say Literal:\"missing\"))"
+			+ " (Catch Name:e Name:HttpRequestException (Binary:= (MemberAccess Name:e Name:StatusCode) Literal:404) Nop:nop)"
+			+ " (Catch Raise:raise) (Finally (Say Literal:\"done\")) End:end)");
+	}
+
+	/// <summary>
+	/// A loop cannot catch (it would be unclear whether one iteration or the whole loop is
+	/// protected), and a <c>catch</c> outside any <c>do</c> has nothing to belong to.
+	/// </summary>
+	[Test]
+	public async Task Catch_on_a_loop_or_outside_a_block_is_reported()
+	{
+		await Assert.That(DiagnosticIds("do forever\ncatch\nend")).IsEqualTo("RQ0028");
+		await Assert.That(DiagnosticIds("catch e")).IsEqualTo("RQ0025");
+	}
+
+	/// <summary><c>select</c> with <c>when</c> clauses on one line and on two, and an <c>otherwise</c> with several clauses.</summary>
+	[Test]
+	public async Task Select() =>
+		await Assert.That(Tree("select\n\twhen a then say 1\n\twhen b\n\tthen say 2\n\totherwise\n\t\tsay 3\n\t\tsay 4\nend"))
+			.IsEqualTo("(Select (When Name:a (Say Literal:1)) (When Name:b (Say Literal:2)) (Otherwise (Say Literal:3) (Say Literal:4)) End:end)");
+
+	/// <summary>
+	/// A procedure's header (language design § 7): typed and inferred parameters with defaults, a
+	/// return type and an <c>expose</c> list, then its clauses and its <c>end</c>.
+	/// </summary>
+	[Test]
+	public async Task Procedure()
+	{
+		const string source = """
+			procedure greet(name as string, punctuation = "!") as string expose total
+				total += 1
+				return "Hello," name || punctuation
+			end greet
+			""";
+		await Assert.That(DiagnosticIds(source)).IsEqualTo("");
+		await Assert.That(Tree(source)).IsEqualTo(
+			"(Procedure Name:greet (Parameter:name Name:string) (Parameter:punctuation Literal:\"!\") Name:string (Expose Name:total)"
+			+ " (Assignment:+= Name:total Literal:1)"
+			+ " (Return (Binary:|| (BlankConcatenation Literal:\"Hello,\" Name:name) Name:punctuation))"
+			+ " (End Name:greet))");
+	}
+
+	/// <summary>
+	/// <c>return</c> of a void call (language design § 7) is an ordinary <c>return</c> with an
+	/// expression; whether the call returns nothing is the binder's question.
+	/// </summary>
+	[Test]
+	public async Task Return_of_a_call() =>
+		await Assert.That(Tree("if p = \"\" then return warn(\"no path\")")).IsEqualTo("(If (Binary:= Name:p Literal:\"\") (Return (Call Name:warn Literal:\"no path\")))");
+}

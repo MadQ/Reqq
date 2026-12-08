@@ -1,0 +1,148 @@
+using static Reqq.Syntax.Tests.Parsing.ParserTestHelpers;
+
+namespace Reqq.Syntax.Tests.Parsing;
+
+/// <summary>
+/// How the parser tells clauses apart from their first one or two tokens (language design § 4,
+/// § 7 and § 8), and the one-line instructions.
+/// </summary>
+public class ClauseTests
+{
+	/// <summary>
+	/// The second token decides first: a name followed by <c>=</c> is an assignment even when the
+	/// name spells a keyword, because keywords are not reserved. <c>say = 5</c> assigns to a
+	/// variable called <c>say</c>; <c>say 5</c> is the instruction.
+	/// </summary>
+	[Test]
+	public async Task A_keyword_followed_by_equals_is_an_assignment()
+	{
+		await Assert.That(Tree("say = 5")).IsEqualTo("(Assignment:= Name:say Literal:5)");
+		await Assert.That(Tree("say 5")).IsEqualTo("(Say Literal:5)");
+	}
+
+	/// <summary>Compound assignments are assignments with their own operator token.</summary>
+	[Test]
+	public async Task Compound_assignment() =>
+		await Assert.That(Tree("total += x ** 2")).IsEqualTo("(Assignment:+= Name:total (Binary:** Name:x Literal:2))");
+
+	/// <summary>
+	/// <c>name as Type [= value]</c> is a declaration (language design § 4), with any type syntax,
+	/// and the value is optional.
+	/// </summary>
+	[Test]
+	public async Task Declarations()
+	{
+		await Assert.That(Tree("count as int")).IsEqualTo("(Declaration:count Name:int)");
+		await Assert.That(Tree("items as List? of Customer = null")).IsEqualTo("(Declaration:items (Generic (Nullable Name:List) Name:Customer) Literal:null)");
+	}
+
+	/// <summary>
+	/// A member or an indexer can be assigned to. The target is parsed as a postfix expression first,
+	/// because inside a full expression <c>=</c> would be the comparison.
+	/// </summary>
+	[Test]
+	public async Task Member_and_indexer_assignment()
+	{
+		await Assert.That(Tree("obj.Tags = x")).IsEqualTo("(Assignment:= (MemberAccess Name:obj Name:Tags) Name:x)");
+		await Assert.That(Tree("grid[x, y] = \"#\"")).IsEqualTo("(Assignment:= (Index Name:grid Name:x Name:y) Literal:\"#\")");
+	}
+
+	/// <summary>Assigning to a call's result makes no sense; the parser says what can be assigned to.</summary>
+	[Test]
+	public async Task Assigning_to_a_call_is_reported() =>
+		await Assert.That(DiagnosticIds("f(x) = 1")).IsEqualTo("RQ0023");
+
+	/// <summary>
+	/// A call is a clause on its own (language design § 7), with its result discarded; any other
+	/// expression is an error, since Reqq has no implicit host commands (§ 8).
+	/// </summary>
+	[Test]
+	public async Task A_call_is_a_clause_and_other_expressions_are_not()
+	{
+		await Assert.That(Tree("list.Add(x)")).IsEqualTo("(CallClause (Call (MemberAccess Name:list Name:Add) Name:x))");
+		await Assert.That(DiagnosticIds("a + b")).IsEqualTo("RQ0022");
+		await Assert.That(DiagnosticIds("\"rm -rf\" path")).IsEqualTo("RQ0022");
+	}
+
+	/// <summary>
+	/// The Rexx-style <c>call</c> keeps both spellings: arguments without parentheses, and a glued
+	/// argument list, which must not be read as one parenthesized argument.
+	/// </summary>
+	[Test]
+	public async Task Call_instruction_with_and_without_parentheses()
+	{
+		await Assert.That(Tree("call log \"a\", b")).IsEqualTo("(CallInstruction Name:log Literal:\"a\" Name:b)");
+		await Assert.That(FullTree("call app.log(a, b)")).IsEqualTo("(CallInstruction (MemberAccess Name:app Name:log) Token:( Name:a Token:, Name:b Token:))");
+	}
+
+	/// <summary>
+	/// A keyword in another case is an error with a "did you mean" (language design § 3), and the
+	/// clause is still parsed as that instruction, so one typo gives one error. <c>Exit(1)</c> stays a
+	/// call: a .NET method may well be called that.
+	/// </summary>
+	[Test]
+	public async Task A_keyword_in_the_wrong_case_is_reported_once()
+	{
+		await Assert.That(DiagnosticIds("SAY \"hi\"")).IsEqualTo("RQ0021");
+		await Assert.That(Tree("SAY \"hi\"")).IsEqualTo("(Say Literal:\"hi\")");
+		await Assert.That(DiagnosticIds("Exit(1)")).IsEqualTo("");
+	}
+
+	/// <summary>The single-keyword instructions, with and without their optional part.</summary>
+	[Test]
+	public async Task Simple_instructions()
+	{
+		await Assert.That(Tree("nop; return; return x; exit 1; raise; raise e; leave; iterate rows"))
+			.IsEqualTo("Nop:nop | Return:return | (Return Name:x) | (Exit Literal:1) | Raise:raise | (Raise Name:e) | Leave:leave | (Iterate Name:rows)");
+		await Assert.That(FullTree("jump anyway done")).IsEqualTo("(Jump Token:anyway Name:done)");
+	}
+
+	/// <summary>A label is its own clause, and the clause it names may follow on the same line.</summary>
+	[Test]
+	public async Task Labels() =>
+		await Assert.That(Tree("done: say 1")).IsEqualTo("(Label Name:done) | (Say Literal:1)");
+
+	/// <summary>
+	/// <c>interpret</c> lists what the code may see (language design § 9); <c>expose</c> and
+	/// <c>using</c> end the expression before them.
+	/// </summary>
+	[Test]
+	public async Task Interpret_with_expose_and_using()
+	{
+		await Assert.That(Tree("interpret code expose total, names")).IsEqualTo("(Interpret Name:code (Expose Name:total Name:names))");
+		await Assert.That(Tree("interpret code using factor")).IsEqualTo("(Interpret Name:code (Using Name:factor))");
+	}
+
+	/// <summary>
+	/// Inside <c>do address</c>, a clause that starts with a string is a command for the host;
+	/// everything else is ordinary Reqq, and outside the block the same clause is an error.
+	/// </summary>
+	[Test]
+	public async Task Commands_inside_do_address()
+	{
+		await Assert.That(Tree("address db \"delete\"")).IsEqualTo("(Address Name:db Literal:\"delete\")");
+		await Assert.That(Tree("do address db\n\t$\"insert {x}\"\n\trows = result\nend"))
+			.IsEqualTo("(Do (Address Name:db) (Command (InterpolatedString InterpolatedText:insert  (Interpolation Name:x))) (Assignment:= Name:rows Name:result) End:end)");
+	}
+
+	/// <summary>
+	/// <c>#abutment</c> applies to the whole file, so it must come first; anything but <c>on</c> or
+	/// <c>off</c> is an error. Other directives are left for the binder and the host.
+	/// </summary>
+	[Test]
+	public async Task Abutment_directive_rules()
+	{
+		await Assert.That(DiagnosticIds("say 1\n#abutment off")).IsEqualTo("RQ0031");
+		await Assert.That(DiagnosticIds("#abutment maybe")).IsEqualTo("RQ0032");
+		await Assert.That(DiagnosticIds("#checked off\n#culture nl-NL\nsay 1")).IsEqualTo("");
+		await Assert.That(Parse("#abutment off").Abutment).IsFalse();
+	}
+
+	/// <summary>
+	/// <c>parse</c>, <c>arg</c> and <c>pull</c> wait for the template design (language design § 16);
+	/// until then they get a clear "not supported yet" instead of a confusing syntax error.
+	/// </summary>
+	[Test]
+	public async Task Parse_is_not_supported_yet() =>
+		await Assert.That(DiagnosticIds("parse arg a b")).IsEqualTo("RQ0030");
+}

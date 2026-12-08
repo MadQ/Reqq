@@ -1,0 +1,1452 @@
+using System.Runtime.CompilerServices;
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Lexing;
+using Reqq.Syntax.Text;
+
+namespace Reqq.Syntax.Parsing;
+
+/// <summary>
+/// Turns tokens into a syntax tree: hand-written recursive descent for clauses, and precedence
+/// climbing for expressions. The grammar is described in <c>docs/language/syntax.md</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The parser never throws and always returns a tree. A problem gives a diagnostic and, where a
+/// token is missing, a <see cref="NodeFlags.Missing"/> node; tokens that cannot be used are kept
+/// as <see cref="NodeKind.Skipped"/> leaves, so the tree still covers every token. Only the first
+/// problem in a clause is reported, since later ones are usually caused by it.
+/// </para>
+/// <para>
+/// Keywords are not reserved. At the start of a clause the second token decides first: a name
+/// followed by <c>=</c> is an assignment and one followed by <c>as</c> a declaration, whatever the
+/// name. Inside a clause, the keywords that separate its parts (<c>then</c>, <c>to</c>,
+/// <c>over</c>, …) end an expression, because they never continue one.
+/// </para>
+/// </remarks>
+public static class Parser
+{
+	/// <summary>Lexes and parses <paramref name="text"/>.</summary>
+	public static ParseResult Parse(SourceText text) => Parse(Lexer.Lex(text));
+
+	/// <summary>Parses the tokens of <paramref name="lex"/>.</summary>
+	public static ParseResult Parse(LexResult lex)
+	{
+		var parser = new State(lex);
+		parser.ParseCompilationUnit();
+		return parser.Finish();
+	}
+
+	static ulong Bit(Keyword keyword) => 1UL << (int)keyword;
+
+	const ulong blockEnds = 1UL << (int)Keyword.End | 1UL << (int)Keyword.Catch | 1UL << (int)Keyword.Finally;
+
+	static bool Is(in Token token, Keyword keyword) =>
+		token.Keyword == keyword && token.Kind == TokenKind.Identifier && (token.Flags & TokenFlags.KeywordCaseMismatch) == 0;
+
+	/// <summary>Like <see cref="Is"/>, but also true for the keyword in another case, where the caller reports RQ0021 and goes on.</summary>
+	static bool IsLoose(in Token token, Keyword keyword) =>
+		token.Keyword == keyword && token.Kind == TokenKind.Identifier;
+
+	static bool IsAssignment(TokenKind kind) => kind is TokenKind.Equals or TokenKind.PlusEquals or TokenKind.MinusEquals
+		or TokenKind.StarEquals or TokenKind.SlashEquals or TokenKind.PercentEquals or TokenKind.StarStarEquals or TokenKind.BarBarEquals;
+
+	/// <summary>Whether a name followed by <paramref name="next"/> is being defined rather than used as a keyword: <c>end = 1</c>, <c>end:</c>, <c>end as int</c>.</summary>
+	static bool StartsDefinition(in Token next) =>
+		IsAssignment(next.Kind) || next.Kind == TokenKind.Colon || Is(next, Keyword.As);
+
+	static bool IsInstruction(Keyword keyword) => keyword is Keyword.Say or Keyword.Do or Keyword.If or Keyword.Select
+		or Keyword.Leave or Keyword.Iterate or Keyword.Jump or Keyword.Return or Keyword.Exit or Keyword.Nop or Keyword.Call
+		or Keyword.Procedure or Keyword.Raise or Keyword.Address or Keyword.Interpret or Keyword.Trace
+		or Keyword.Parse or Keyword.Arg or Keyword.Pull
+		// Not instructions, but a clause that starts with one is misplaced, which deserves its own message.
+		or Keyword.End or Keyword.Then or Keyword.Else or Keyword.When or Keyword.Otherwise or Keyword.Catch or Keyword.Finally;
+
+	/// <summary>Keywords that never start a term of a blank concatenation, so an expression ends before them: <c>if x then</c>, <c>do i = 1 to n</c>.</summary>
+	static bool EndsExpression(Keyword keyword) => keyword is Keyword.And or Keyword.Or or Keyword.Xor or Keyword.Not
+		or Keyword.Shl or Keyword.Shr or Keyword.Ushr or Keyword.Is or Keyword.Of or Keyword.Otherwise or Keyword.Default
+		or Keyword.As or Keyword.Then or Keyword.Else or Keyword.To or Keyword.By or Keyword.Over or Keyword.While
+		or Keyword.Until or Keyword.When or Keyword.Expose or Keyword.Using or Keyword.Catch or Keyword.Finally
+		or Keyword.Anyway or Keyword.Lam or Keyword.End;
+
+	static bool StartsConcatenationTerm(in Token token) => token.Kind switch
+	{
+		TokenKind.Number or TokenKind.String or TokenKind.Utf8String or TokenKind.HexString or TokenKind.BinaryString
+			or TokenKind.Char or TokenKind.InterpolatedStringStart or TokenKind.OpenParen => true,
+		TokenKind.Identifier => (token.Flags & TokenFlags.KeywordCaseMismatch) != 0 || !EndsExpression(token.Keyword),
+		_ => false,
+	};
+
+	static bool IsStringStart(TokenKind kind) => kind is TokenKind.String or TokenKind.Utf8String or TokenKind.HexString
+		or TokenKind.BinaryString or TokenKind.InterpolatedStringStart;
+
+	/// <summary>
+	/// The binding power of a binary operator, higher binding tighter; 0 when the token is not one.
+	/// The levels are those of the numeric model, § 5. Concatenation (6) has no token when it is a
+	/// blank or abuttal; <see cref="State.ParseBinaryRest"/> handles that.
+	/// </summary>
+	static int BinaryPrecedence(in Token token)
+	{
+		switch (token.Kind)
+		{
+			case TokenKind.StarStar:
+				return 10;
+			case TokenKind.Star or TokenKind.Slash or TokenKind.Percent:
+				return 9;
+			case TokenKind.Plus or TokenKind.Minus:
+				return 8;
+			case TokenKind.BarBar:
+				return 6;
+			case TokenKind.Equals or TokenKind.LessGreater or TokenKind.Less or TokenKind.Greater
+				or TokenKind.LessEquals or TokenKind.GreaterEquals or TokenKind.EqualsEquals:
+				return 5;
+			case TokenKind.Identifier when (token.Flags & TokenFlags.KeywordCaseMismatch) == 0:
+				return token.Keyword switch
+				{
+					Keyword.Shl or Keyword.Shr or Keyword.Ushr => 7,
+					Keyword.Is => 5,
+					Keyword.And => 4,
+					Keyword.Xor => 3,
+					Keyword.Or => 2,
+					Keyword.Otherwise => 1,
+					_ => 0,
+				};
+			default:
+				return 0;
+		}
+	}
+
+	const int concatenationPrecedence = 6;
+	const int powerPrecedence = 10;
+
+	static bool IsCallable(NodeKind kind) => kind is NodeKind.Name or NodeKind.MemberAccess or NodeKind.Call or NodeKind.Index or NodeKind.Generic;
+
+	static bool IsTypeName(NodeKind kind) => kind is NodeKind.Name or NodeKind.MemberAccess or NodeKind.Nullable;
+
+	ref struct State
+	{
+		readonly LexResult lex;
+		readonly ReadOnlySpan<Token> tokens;
+		readonly ReadOnlySpan<byte> text;
+		readonly List<Diagnostic> diagnostics = [];
+		Node[] nodes;
+		int count;
+		int pos;
+
+		/// <summary>Whether the current clause already has a parser diagnostic; later ones are suppressed.</summary>
+		bool reported;
+		bool incomplete;
+		bool abutment = true;
+		bool sawClause;
+
+		/// <summary>Whether the parser ran out of stack and skipped the rest of the text (see <see cref="TooDeep"/>).</summary>
+		bool tooDeep;
+
+		/// <summary>How many <c>do address</c> blocks the parser is in: inside one, a clause that starts with a string is a command.</summary>
+		int addressDepth;
+
+		/// <summary>How many brackets and interpolation holes are open.</summary>
+		int bracketDepth;
+
+		/// <summary>
+		/// The bracket depth at which a token that starts a line also starts a clause, or -1. Set in
+		/// the body of a block lambda inside brackets (<c>xs.ForEach(lam x do … end)</c>), where the
+		/// lexer, which keeps a clause open while a bracket is, gives no clause ends.
+		/// </summary>
+		int lineBreakDepth = -1;
+
+		/// <summary>The name token of a label just parsed, for the <c>do</c> or <c>select</c> it names; -1 when none.</summary>
+		int pendingLabel = -1;
+
+		public State(LexResult lex)
+		{
+			this.lex = lex;
+			tokens = lex.Tokens;
+			text = lex.Source.Utf8.Span;
+			// A node per token, more or less, plus the implicit ones.
+			nodes = new Node[lex.Count + lex.Count / 2 + 4];
+		}
+
+		readonly ref readonly Token Current => ref tokens[pos];
+
+		readonly ref readonly Token Peek(int offset) => ref tokens[Math.Min(pos + offset, tokens.Length - 1)];
+
+		/// <summary>Where a missing token is reported: the current token, or the empty span before a clause end.</summary>
+		readonly TextSpan Here => Current.Kind is TokenKind.EndOfClause or TokenKind.EndOfFile ? new(Current.Start, 0) : Current.Span;
+
+		readonly bool At(Keyword keyword) => Is(Current, keyword);
+
+		readonly bool AtLoose(Keyword keyword) => IsLoose(Current, keyword);
+
+		/// <summary>Whether a line break ends the clause here (see <see cref="lineBreakDepth"/>).</summary>
+		readonly bool AtLineBreak() => bracketDepth == lineBreakDepth && (Current.Flags & TokenFlags.FirstOnLine) != 0;
+
+		/// <summary>Whether the current clause is over: a clause end, the end of the text, or an <c>else</c> that belongs to an <c>if</c>.</summary>
+		readonly bool AtClauseEnd() =>
+			Current.Kind is TokenKind.EndOfClause or TokenKind.EndOfFile || Is(Current, Keyword.Else) || AtLineBreak();
+
+		readonly bool IsTerminator(ulong keywords) => IsTerminatorAt(pos, keywords);
+
+		/// <summary>Whether the token at <paramref name="index"/> is one of <paramref name="keywords"/> used as a keyword, not as a name being defined.</summary>
+		readonly bool IsTerminatorAt(int index, ulong keywords) =>
+			tokens[index].Kind == TokenKind.Identifier && tokens[index].Keyword != Keyword.None
+			&& (keywords & Bit(tokens[index].Keyword)) != 0 && !StartsDefinition(tokens[Math.Min(index + 1, tokens.Length - 1)]);
+
+		public ParseResult Finish()
+		{
+			IReadOnlyList<Diagnostic> all = lex.Diagnostics;
+			if (diagnostics.Count > 0)
+			{
+				// The parser's list is in source order except for an unclosed block, reported at its
+				// opener once the end of the text is reached. An insertion sort fixes that and, unlike
+				// List.Sort, keeps diagnostics at the same position in the order they were found.
+				for (var k = 1; k < diagnostics.Count; k++)
+				{
+					var d = diagnostics[k];
+					var m = k - 1;
+					for (; m >= 0 && diagnostics[m].Span.Start > d.Span.Start; m--)
+						diagnostics[m + 1] = diagnostics[m];
+					diagnostics[m + 1] = d;
+				}
+
+				var merged = new List<Diagnostic>(all.Count + diagnostics.Count);
+				int i = 0, j = 0;
+				while (i < all.Count || j < diagnostics.Count)
+				{
+					if (j == diagnostics.Count || (i < all.Count && all[i].Span.Start <= diagnostics[j].Span.Start))
+						merged.Add(all[i++]);
+					else
+						merged.Add(diagnostics[j++]);
+				}
+
+				all = merged;
+			}
+
+			return new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, abutment);
+		}
+
+		// ── Building the tree ───────────────────────────────────────────────────────
+
+		void Add(Node node)
+		{
+			if (count == nodes.Length)
+				Array.Resize(ref nodes, nodes.Length * 2);
+			nodes[count++] = node;
+		}
+
+		/// <summary>Adds a leaf that owns the current token, and moves past it.</summary>
+		void Leaf(NodeKind kind)
+		{
+			Add(new Node(pos, 1, kind));
+			pos++;
+		}
+
+		void MissingLeaf(NodeKind kind) => Add(new Node(pos, 1, kind, NodeFlags.Missing));
+
+		/// <summary>Adds a node that owns <paramref name="token"/> and has the nodes from <paramref name="start"/> on as its children.</summary>
+		void Close(NodeKind kind, int start, int token) => Add(new Node(token, count - start + 1, kind));
+
+		/// <summary>Adds an implicit node over the nodes from <paramref name="start"/> on, whose first token is <paramref name="startToken"/>.</summary>
+		void CloseImplicit(NodeKind kind, int start, int startToken) =>
+			Add(new Node(startToken, count - start + 1, kind, NodeFlags.Implicit));
+
+		/// <summary>Moves past a keyword the caller's node will own, reporting it if it is in the wrong case.</summary>
+		int TakeKeyword()
+		{
+			CheckKeywordCase();
+			return pos++;
+		}
+
+		/// <summary>Adds a <see cref="NodeKind.Token"/> leaf for a keyword, reporting it if it is in the wrong case.</summary>
+		void KeywordLeaf()
+		{
+			CheckKeywordCase();
+			Leaf(NodeKind.Token);
+		}
+
+		void CheckKeywordCase()
+		{
+			if ((Current.Flags & TokenFlags.KeywordCaseMismatch) != 0)
+				Report(DiagnosticCode.KeywordCase, Current.Span, Keywords.GetText(Current.Keyword));
+		}
+
+		void Expect(TokenKind kind, string what)
+		{
+			if (Current.Kind == kind)
+				Leaf(NodeKind.Token);
+			else
+			{
+				Report(DiagnosticCode.Expected, Here, what);
+				MissingLeaf(NodeKind.Token);
+			}
+		}
+
+		void ExpectKeyword(Keyword keyword)
+		{
+			if (AtLoose(keyword))
+				KeywordLeaf();
+			else
+			{
+				Report(DiagnosticCode.Expected, Here, $"'{Keywords.GetText(keyword)}'");
+				MissingLeaf(NodeKind.Token);
+			}
+		}
+
+		void ExpectName()
+		{
+			if (Current.Kind == TokenKind.Identifier)
+				Leaf(NodeKind.Name);
+			else
+			{
+				Report(DiagnosticCode.Expected, Here, "a name");
+				MissingLeaf(NodeKind.Name);
+			}
+		}
+
+		// ── Diagnostics ─────────────────────────────────────────────────────────────
+
+		void Report(DiagnosticCode code, TextSpan span, string? argument = null)
+		{
+			// After TooDeep, what is missing is missing only because the rest was skipped.
+			if (reported || tooDeep)
+				return;
+			reported = true;
+			diagnostics.Add(new Diagnostic(code, span, argument));
+		}
+
+		readonly string Describe(in Token token)
+		{
+			if (token.Kind == TokenKind.EndOfFile)
+				return "end of file";
+			var s = lex.GetString(token);
+			return s.Length <= 24 ? $"'{s}'" : $"'{s[..20]}…'";
+		}
+
+		/// <summary>Whether a token from <paramref name="first"/> up to the current one has a lexer diagnostic, which already explains what follows.</summary>
+		readonly bool HasLexErrorSince(int first)
+		{
+			for (var i = first; i < pos; i++)
+				if (tokens[i].Kind == TokenKind.Bad || (tokens[i].Flags & TokenFlags.HasError) != 0)
+					return true;
+			return false;
+		}
+
+		void ExpectEndOfClause()
+		{
+			if (AtClauseEnd())
+				return;
+			// A token the lexer could not make sense of was reported already.
+			if (Current.Kind != TokenKind.Bad)
+				Report(DiagnosticCode.UnexpectedToken, Current.Span, Describe(Current));
+			SkipRest();
+		}
+
+		void SkipRest()
+		{
+			while (!AtClauseEnd())
+				Leaf(NodeKind.Skipped);
+		}
+
+		/// <summary>
+		/// Whether the stack is too short to go one level deeper. Recursive descent recurses once per
+		/// nesting level, and a stack overflow cannot be caught, so for a host it would end the
+		/// process; checked where the recursion goes through (clauses, unary operands, types).
+		/// </summary>
+		bool TooDeep()
+		{
+			if (RuntimeHelpers.TryEnsureSufficientExecutionStack())
+				return false;
+
+			// Give up on the rest of the text, without recursion: every caller then meets the end of
+			// the text and unwinds.
+			if (!tooDeep)
+				diagnostics.Add(new Diagnostic(DiagnosticCode.NestedTooDeeply, Here));
+			tooDeep = true;
+			while (Current.Kind != TokenKind.EndOfFile)
+			{
+				if (Current.Kind == TokenKind.EndOfClause)
+					pos++;
+				else
+					Leaf(NodeKind.Skipped);
+			}
+
+			return true;
+		}
+
+		void SkipClauseEnds()
+		{
+			while (Current.Kind == TokenKind.EndOfClause)
+				pos++;
+		}
+
+		/// <summary>Moves past clause ends when <paramref name="keyword"/> comes after them, so it may start the next line: <c>if x</c>, newline, <c>then …</c>.</summary>
+		void SkipClauseEndsBefore(Keyword keyword)
+		{
+			var i = pos;
+			while (tokens[i].Kind == TokenKind.EndOfClause)
+				i++;
+			if (IsLoose(tokens[i], keyword))
+				pos = i;
+		}
+
+		// ── Clauses ─────────────────────────────────────────────────────────────────
+
+		public void ParseCompilationUnit()
+		{
+			ParseStatements(0);
+			Close(NodeKind.CompilationUnit, 0, pos);
+		}
+
+		/// <summary>Parses clauses until the end of the text or a keyword in <paramref name="terminators"/>, which is left for the caller.</summary>
+		void ParseStatements(ulong terminators)
+		{
+			while (true)
+			{
+				SkipClauseEnds();
+				if (Current.Kind == TokenKind.EndOfFile || IsTerminator(terminators))
+					return;
+
+				var before = pos;
+				ParseStatement();
+				if (pos == before)
+					Leaf(NodeKind.Skipped);
+			}
+		}
+
+		void ParseStatement()
+		{
+			if (TooDeep())
+				return;
+			reported = false;
+			var label = pendingLabel;
+			pendingLabel = -1;
+
+			ref readonly var first = ref Current;
+			if (first.Kind == TokenKind.Directive)
+			{
+				ParseDirective();
+				ExpectEndOfClause();
+				return;
+			}
+
+			sawClause = true;
+			if (first.Kind == TokenKind.Identifier)
+			{
+				ref readonly var next = ref Peek(1);
+				if (next.Kind == TokenKind.Colon)
+				{
+					// A label ends nothing: the clause it names may follow on the same line.
+					ParseLabel();
+					return;
+				}
+
+				if (Is(next, Keyword.As))
+					ParseDeclaration(allowValue: true);
+				else if (IsAssignment(next.Kind))
+					ParseNameAssignment();
+				else if (InstructionKeyword() is var keyword and not Keyword.None)
+					ParseInstruction(keyword, label);
+				else
+					ParseExpressionClause();
+			}
+			else
+				ParseExpressionClause();
+
+			ExpectEndOfClause();
+		}
+
+		/// <summary>
+		/// The instruction the current token starts, or <see cref="Keyword.None"/>. A keyword in the
+		/// wrong case still counts, with a diagnostic, unless a call or a member access shows it is
+		/// a name: <c>Exit(1)</c> may be a .NET method.
+		/// </summary>
+		Keyword InstructionKeyword()
+		{
+			ref readonly var token = ref Current;
+			var keyword = token.Keyword;
+			if (keyword == Keyword.None || !IsInstruction(keyword))
+				return Keyword.None;
+			if ((token.Flags & TokenFlags.KeywordCaseMismatch) == 0)
+				return keyword;
+
+			ref readonly var next = ref Peek(1);
+			if ((next.Kind == TokenKind.OpenParen && (next.Flags & TokenFlags.PrecededByBlank) == 0) || next.Kind == TokenKind.Dot)
+				return Keyword.None;
+			Report(DiagnosticCode.KeywordCase, token.Span, Keywords.GetText(keyword));
+			return keyword;
+		}
+
+		void ParseInstruction(Keyword keyword, int label)
+		{
+			switch (keyword)
+			{
+				case Keyword.Say:
+					ParseSimple(NodeKind.Say, withExpression: true);
+					break;
+				case Keyword.Nop:
+					ParseSimple(NodeKind.Nop, withExpression: false);
+					break;
+				case Keyword.Return:
+					ParseSimple(NodeKind.Return, withExpression: true);
+					break;
+				case Keyword.Exit:
+					ParseSimple(NodeKind.Exit, withExpression: true);
+					break;
+				case Keyword.Raise:
+					ParseSimple(NodeKind.Raise, withExpression: true);
+					break;
+				case Keyword.Trace:
+					ParseSimple(NodeKind.Trace, withExpression: true);
+					break;
+				case Keyword.Leave:
+					ParseLeave(NodeKind.Leave);
+					break;
+				case Keyword.Iterate:
+					ParseLeave(NodeKind.Iterate);
+					break;
+				case Keyword.Jump:
+					ParseJump();
+					break;
+				case Keyword.If:
+					ParseIf();
+					break;
+				case Keyword.Do:
+					ParseDo(label);
+					break;
+				case Keyword.Select:
+					ParseSelect(label);
+					break;
+				case Keyword.Call:
+					ParseCallInstruction();
+					break;
+				case Keyword.Procedure:
+					ParseProcedure();
+					break;
+				case Keyword.Address:
+					ParseAddress();
+					break;
+				case Keyword.Interpret:
+					ParseInterpret();
+					break;
+				case Keyword.Parse or Keyword.Arg or Keyword.Pull:
+					// Waiting for the parse template design (language design § 16).
+					Report(DiagnosticCode.NotSupportedYet, Current.Span, Keywords.GetText(keyword));
+					Leaf(NodeKind.Skipped);
+					SkipRest();
+					break;
+				default:
+					Report(DiagnosticCode.MisplacedKeyword, Current.Span, Keywords.GetText(keyword));
+					Leaf(NodeKind.Skipped);
+					SkipRest();
+					break;
+			}
+		}
+
+		void ParseSimple(NodeKind kind, bool withExpression)
+		{
+			var start = count;
+			var keyword = pos++;
+			if (withExpression && !AtClauseEnd())
+				ParseExpression();
+			Close(kind, start, keyword);
+		}
+
+		void ParseLeave(NodeKind kind)
+		{
+			var start = count;
+			var keyword = pos++;
+			if (Current.Kind == TokenKind.Identifier && !AtClauseEnd())
+				Leaf(NodeKind.Name);
+			Close(kind, start, keyword);
+		}
+
+		void ParseJump()
+		{
+			var start = count;
+			var keyword = pos++;
+			if (At(Keyword.Anyway) && Peek(1).Kind == TokenKind.Identifier)
+				Leaf(NodeKind.Token);
+			ExpectName();
+			Close(NodeKind.Jump, start, keyword);
+		}
+
+		void ParseLabel()
+		{
+			var start = count;
+			var name = pos;
+			Leaf(NodeKind.Name);
+			var colon = pos++;
+			Close(NodeKind.Label, start, colon);
+			pendingLabel = name;
+		}
+
+		void ParseDeclaration(bool allowValue)
+		{
+			var start = count;
+			var name = pos++;
+			KeywordLeaf();
+			ParseType();
+			if (allowValue && Current.Kind == TokenKind.Equals)
+			{
+				Leaf(NodeKind.Token);
+				ParseExpression();
+			}
+
+			Close(NodeKind.Declaration, start, name);
+		}
+
+		void ParseNameAssignment()
+		{
+			var start = count;
+			Leaf(NodeKind.Name);
+			var op = pos++;
+			ParseExpression();
+			Close(NodeKind.Assignment, start, op);
+		}
+
+		/// <summary>
+		/// A clause that starts with an expression: an assignment to a member or an indexer, a call,
+		/// a command inside <c>do address</c>, or an error.
+		/// </summary>
+		void ParseExpressionClause()
+		{
+			var start = count;
+			var startToken = pos;
+			var firstKind = Current.Kind;
+			if (firstKind is TokenKind.Minus or TokenKind.Plus || At(Keyword.Not))
+				ParseExpression();
+			else
+			{
+				// Only a postfix expression can be assigned to, and inside an expression '=' compares.
+				ParsePostfix();
+				if (IsAssignment(Current.Kind))
+				{
+					if (nodes[count - 1].Kind is not (NodeKind.Name or NodeKind.MemberAccess or NodeKind.Index))
+						Report(DiagnosticCode.InvalidAssignmentTarget, TextSpan.FromBounds(tokens[startToken].Start, tokens[pos - 1].End));
+					var op = pos++;
+					ParseExpression();
+					Close(NodeKind.Assignment, start, op);
+					return;
+				}
+
+				ParseBinaryRest(1, start, startToken);
+			}
+
+			if (addressDepth > 0 && IsStringStart(firstKind))
+				CloseImplicit(NodeKind.Command, start, startToken);
+			else if (nodes[count - 1].Kind == NodeKind.Call)
+				CloseImplicit(NodeKind.CallClause, start, startToken);
+			else
+			{
+				if (pos > startToken && !HasLexErrorSince(startToken))
+					Report(DiagnosticCode.NotAnInstruction, TextSpan.FromBounds(tokens[startToken].Start, tokens[pos - 1].End));
+				CloseImplicit(NodeKind.InvalidClause, start, startToken);
+			}
+		}
+
+		void ParseDirective()
+		{
+			var span = Current.Span;
+			Leaf(NodeKind.Directive);
+
+			var rest = text.Slice(span.Start + 1, span.Length - 1);
+			if (!TakeWord(ref rest).SequenceEqual("abutment"u8))
+				return; // Other directives are for the binder or the host.
+
+			if (sawClause)
+				Report(DiagnosticCode.DirectiveTooLate, span);
+			var setting = TakeWord(ref rest);
+			if (setting.SequenceEqual("on"u8))
+				abutment = true;
+			else if (setting.SequenceEqual("off"u8))
+				abutment = false;
+			else
+				Report(DiagnosticCode.InvalidAbutmentDirective, span);
+		}
+
+		static ReadOnlySpan<byte> TakeWord(ref ReadOnlySpan<byte> s)
+		{
+			var i = 0;
+			while (i < s.Length && s[i] is (byte)' ' or (byte)'\t')
+				i++;
+			var start = i;
+			while (i < s.Length && (uint)((s[i] | 0x20) - 'a') <= 'z' - 'a')
+				i++;
+			var word = s[start..i];
+			s = s[i..];
+			return word;
+		}
+
+		// ── Blocks ──────────────────────────────────────────────────────────────────
+
+		void ParseIf()
+		{
+			var start = count;
+			var keyword = pos++;
+			ParseExpression();
+			SkipClauseEndsBefore(Keyword.Then);
+			ExpectKeyword(Keyword.Then);
+			ParseClauseAfterKeyword();
+
+			var i = pos;
+			while (tokens[i].Kind == TokenKind.EndOfClause)
+				i++;
+			if (IsLoose(tokens[i], Keyword.Else) && !StartsDefinition(tokens[i + 1]))
+			{
+				pos = i;
+				KeywordLeaf();
+				ParseClauseAfterKeyword();
+			}
+
+			Close(NodeKind.If, start, keyword);
+		}
+
+		/// <summary>The clause after <c>then</c>, <c>else</c> or <c>when … then</c>: on the same line or the next.</summary>
+		void ParseClauseAfterKeyword()
+		{
+			var i = pos;
+			while (tokens[i].Kind == TokenKind.EndOfClause)
+				i++;
+
+			// Nothing after 'then': the text ends, or the 'end' (or the next 'when') of the enclosing
+			// block follows, and belongs to that block. The clause ends stay for the caller.
+			var atEnd = tokens[i].Kind == TokenKind.EndOfFile;
+			if (atEnd || IsTerminatorAt(i, blockEnds | Bit(Keyword.When) | Bit(Keyword.Otherwise)))
+			{
+				if (!tooDeep)
+				{
+					incomplete |= atEnd;
+					Report(DiagnosticCode.Expected, Here, "an instruction");
+				}
+
+				MissingLeaf(NodeKind.Nop);
+				return;
+			}
+
+			pos = i;
+			ParseStatement();
+		}
+
+		void ParseDo(int label)
+		{
+			var start = count;
+			var keyword = pos++;
+			var header = NodeKind.Do; // Do: none.
+			var control = -1;
+
+			if (!AtClauseEnd())
+			{
+				var headerStart = count;
+				var headerToken = pos;
+				if (At(Keyword.Forever))
+				{
+					Leaf(NodeKind.Forever);
+					header = NodeKind.Forever;
+				}
+				else if (At(Keyword.While) || At(Keyword.Until))
+				{
+					header = At(Keyword.While) ? NodeKind.While : NodeKind.Until;
+					if (header == NodeKind.Until)
+						Report(DiagnosticCode.TopTestedUntil, Current.Span);
+					pos++;
+					ParseExpression();
+					Close(header, headerStart, headerToken);
+				}
+				else if (At(Keyword.Address))
+				{
+					pos++;
+					ExpectName();
+					Close(NodeKind.Address, headerStart, headerToken);
+					header = NodeKind.Address;
+				}
+				else if (Current.Kind == TokenKind.Identifier)
+				{
+					control = pos;
+					if (Is(Peek(1), Keyword.As))
+						ParseDeclaration(allowValue: false);
+					else
+						Leaf(NodeKind.Name);
+
+					if (Current.Kind == TokenKind.Equals)
+					{
+						var equals = pos++;
+						ParseExpression();
+						if (AtLoose(Keyword.To))
+						{
+							KeywordLeaf();
+							ParseExpression();
+						}
+
+						if (AtLoose(Keyword.By))
+						{
+							KeywordLeaf();
+							ParseExpression();
+						}
+
+						Close(NodeKind.Iteration, headerStart, equals);
+						header = NodeKind.Iteration;
+					}
+					else if (AtLoose(Keyword.Over))
+					{
+						var over = TakeKeyword();
+						ParseExpression();
+						Close(NodeKind.Over, headerStart, over);
+						header = NodeKind.Over;
+					}
+					else
+						Report(DiagnosticCode.Expected, Here, "'=' or 'over'");
+				}
+				else
+					Report(DiagnosticCode.Expected, Here, "a loop header ('forever', 'while', 'i = …', 'x over …') or 'address'");
+			}
+
+			ExpectEndOfClause();
+
+			var isAddress = header == NodeKind.Address;
+			if (isAddress)
+				addressDepth++;
+			ParseStatements(blockEnds);
+			if (isAddress)
+				addressDepth--;
+
+			var sawFinally = false;
+			while (Current.Kind != TokenKind.EndOfFile && !AtLoose(Keyword.End))
+			{
+				reported = false;
+				var isCatch = AtLoose(Keyword.Catch);
+				if (header != NodeKind.Do)
+					Report(DiagnosticCode.CatchOnLoop, Current.Span);
+				else if (sawFinally)
+					Report(DiagnosticCode.MisplacedKeyword, Current.Span, Keywords.GetText(Current.Keyword));
+
+				if (isCatch)
+					ParseCatch();
+				else
+				{
+					ParseFinally();
+					sawFinally = true;
+				}
+			}
+
+			ParseEnd(keyword, label, control, allowCondition: header == NodeKind.Do);
+			Close(NodeKind.Do, start, keyword);
+		}
+
+		void ParseCatch()
+		{
+			var start = count;
+			var keyword = TakeKeyword();
+			if (Current.Kind == TokenKind.Identifier && !AtLoose(Keyword.As) && !AtLoose(Keyword.When) && !AtClauseEnd())
+				Leaf(NodeKind.Name);
+			if (AtLoose(Keyword.As))
+			{
+				KeywordLeaf();
+				ParseType();
+			}
+
+			if (AtLoose(Keyword.When))
+			{
+				KeywordLeaf();
+				ParseExpression();
+			}
+
+			ExpectEndOfClause();
+			ParseStatements(blockEnds);
+			Close(NodeKind.Catch, start, keyword);
+		}
+
+		void ParseFinally()
+		{
+			var start = count;
+			var keyword = TakeKeyword();
+			ExpectEndOfClause();
+			ParseStatements(blockEnds);
+			Close(NodeKind.Finally, start, keyword);
+		}
+
+		/// <summary>
+		/// The <c>end</c> of a block opened by the keyword at <paramref name="opener"/>. A name after
+		/// <c>end</c> must be the block's label or loop variable (<paramref name="label"/>,
+		/// <paramref name="control"/>; -1 for none).
+		/// </summary>
+		void ParseEnd(int opener, int label, int control, bool allowCondition)
+		{
+			if (!AtLoose(Keyword.End))
+			{
+				// Only the end of the text stops a block without its end; anything else is a clause of
+				// the block. After TooDeep, every open block is unclosed for that reason alone.
+				if (!tooDeep)
+				{
+					diagnostics.Add(new Diagnostic(DiagnosticCode.UnclosedBlock, tokens[opener].Span, lex.GetString(tokens[opener])));
+					incomplete = true;
+				}
+
+				MissingLeaf(NodeKind.End);
+				return;
+			}
+
+			reported = false;
+			var start = count;
+			var keyword = TakeKeyword();
+			if (allowCondition && (At(Keyword.While) || At(Keyword.Until)))
+			{
+				var conditionStart = count;
+				var condition = pos++;
+				var kind = Is(tokens[condition], Keyword.While) ? NodeKind.While : NodeKind.Until;
+				ParseExpression();
+				Close(kind, conditionStart, condition);
+			}
+			else if (Current.Kind == TokenKind.Identifier && !AtClauseEnd())
+			{
+				var name = pos;
+				Leaf(NodeKind.Name);
+				if (!SameText(name, label) && !SameText(name, control))
+					Report(DiagnosticCode.EndNameMismatch, tokens[name].Span, lex.GetString(tokens[name]));
+			}
+
+			Close(NodeKind.End, start, keyword);
+		}
+
+		readonly bool SameText(int a, int b) =>
+			b >= 0 && text.Slice(tokens[a].Start, tokens[a].Length).SequenceEqual(text.Slice(tokens[b].Start, tokens[b].Length));
+
+		void ParseSelect(int label)
+		{
+			var start = count;
+			var keyword = pos++;
+			ExpectEndOfClause();
+			while (true)
+			{
+				SkipClauseEnds();
+				if (Current.Kind == TokenKind.EndOfFile || IsTerminator(Bit(Keyword.End)))
+					break;
+
+				reported = false;
+				var before = pos;
+				if (IsTerminator(Bit(Keyword.When)))
+					ParseWhen();
+				else if (IsTerminator(Bit(Keyword.Otherwise)))
+					ParseOtherwise();
+				else
+				{
+					Report(DiagnosticCode.Expected, Current.Span, "'when', 'otherwise' or 'end'");
+					SkipRest();
+				}
+
+				if (pos == before)
+					Leaf(NodeKind.Skipped);
+			}
+
+			ParseEnd(keyword, label, -1, allowCondition: false);
+			Close(NodeKind.Select, start, keyword);
+		}
+
+		void ParseWhen()
+		{
+			var start = count;
+			var keyword = TakeKeyword();
+			ParseExpression();
+			SkipClauseEndsBefore(Keyword.Then);
+			ExpectKeyword(Keyword.Then);
+			ParseClauseAfterKeyword();
+			Close(NodeKind.When, start, keyword);
+		}
+
+		void ParseOtherwise()
+		{
+			var start = count;
+			var keyword = TakeKeyword();
+			ParseStatements(Bit(Keyword.End));
+			Close(NodeKind.Otherwise, start, keyword);
+		}
+
+		void ParseCallInstruction()
+		{
+			var start = count;
+			var keyword = pos++;
+
+			var callee = count;
+			ExpectName();
+			while (Current.Kind == TokenKind.Dot)
+			{
+				var dot = pos++;
+				ExpectName();
+				Close(NodeKind.MemberAccess, callee, dot);
+			}
+
+			if (Current.Kind == TokenKind.OpenParen && (Current.Flags & TokenFlags.PrecededByBlank) == 0)
+				ParseArgumentList(TokenKind.CloseParen, "')'");
+			else if (!AtClauseEnd())
+			{
+				while (true)
+				{
+					ParseExpression();
+					if (Current.Kind != TokenKind.Comma)
+						break;
+					Leaf(NodeKind.Token);
+				}
+			}
+
+			Close(NodeKind.CallInstruction, start, keyword);
+		}
+
+		void ParseProcedure()
+		{
+			var start = count;
+			var keyword = pos++;
+			var name = Current.Kind == TokenKind.Identifier ? pos : -1;
+			ExpectName();
+			if (Current.Kind == TokenKind.OpenParen)
+				ParseParameterList(allowDefaults: true);
+			if (AtLoose(Keyword.As))
+			{
+				KeywordLeaf();
+				ParseType();
+			}
+
+			if (AtLoose(Keyword.Expose))
+				ParseNameList(NodeKind.Expose);
+			ExpectEndOfClause();
+
+			// A procedure's body is not inside the 'do address' block the procedure is written in.
+			var outerAddressDepth = addressDepth;
+			addressDepth = 0;
+			ParseStatements(Bit(Keyword.End));
+			addressDepth = outerAddressDepth;
+
+			ParseEnd(keyword, name, -1, allowCondition: false);
+			Close(NodeKind.Procedure, start, keyword);
+		}
+
+		void ParseParameterList(bool allowDefaults)
+		{
+			bracketDepth++;
+			Leaf(NodeKind.Token);
+			if (Current.Kind != TokenKind.CloseParen)
+			{
+				while (true)
+				{
+					ParseParameter(allowDefaults);
+					if (Current.Kind != TokenKind.Comma)
+						break;
+					Leaf(NodeKind.Token);
+				}
+			}
+
+			Expect(TokenKind.CloseParen, "')'");
+			bracketDepth--;
+		}
+
+		void ParseParameter(bool allowDefault)
+		{
+			if (Current.Kind != TokenKind.Identifier)
+			{
+				Report(DiagnosticCode.Expected, Here, "a parameter name");
+				MissingLeaf(NodeKind.Parameter);
+				return;
+			}
+
+			var start = count;
+			var name = pos++;
+			if (AtLoose(Keyword.As))
+			{
+				KeywordLeaf();
+				ParseType();
+			}
+
+			if (allowDefault && Current.Kind == TokenKind.Equals)
+			{
+				Leaf(NodeKind.Token);
+				ParseExpression();
+			}
+
+			Close(NodeKind.Parameter, start, name);
+		}
+
+		void ParseNameList(NodeKind kind)
+		{
+			var start = count;
+			var keyword = TakeKeyword();
+			ExpectName();
+			while (Current.Kind == TokenKind.Comma)
+			{
+				Leaf(NodeKind.Token);
+				ExpectName();
+			}
+
+			Close(kind, start, keyword);
+		}
+
+		void ParseAddress()
+		{
+			var start = count;
+			var keyword = pos++;
+			ExpectName();
+			if (!AtClauseEnd())
+				ParseExpression();
+			Close(NodeKind.Address, start, keyword);
+		}
+
+		void ParseInterpret()
+		{
+			var start = count;
+			var keyword = pos++;
+			ParseExpression();
+			if (AtLoose(Keyword.Expose))
+				ParseNameList(NodeKind.Expose);
+			else if (AtLoose(Keyword.Using))
+				ParseNameList(NodeKind.Using);
+			Close(NodeKind.Interpret, start, keyword);
+		}
+
+		// ── Expressions ─────────────────────────────────────────────────────────────
+
+		void ParseExpression() => ParseBinary(1);
+
+		void ParseBinary(int minPrecedence)
+		{
+			var start = count;
+			var startToken = pos;
+			ParseUnary();
+			ParseBinaryRest(minPrecedence, start, startToken);
+		}
+
+		/// <summary>
+		/// Precedence climbing, with the left operand already parsed from node <paramref name="start"/>
+		/// and token <paramref name="startToken"/> on. Each operator's node closes over everything from
+		/// <paramref name="start"/>, which is how postorder builds left-associative chains.
+		/// </summary>
+		void ParseBinaryRest(int minPrecedence, int start, int startToken)
+		{
+			while (!AtLineBreak())
+			{
+				ref readonly var token = ref Current;
+				var precedence = BinaryPrecedence(token);
+				if (precedence == 0)
+				{
+					if (!abutment || !StartsConcatenationTerm(token) || concatenationPrecedence < minPrecedence)
+						return;
+
+					var blank = (token.Flags & TokenFlags.PrecededByBlank) != 0;
+					ParseBinary(concatenationPrecedence + 1);
+					CloseImplicit(blank ? NodeKind.BlankConcatenation : NodeKind.AbuttalConcatenation, start, startToken);
+					continue;
+				}
+
+				if (precedence < minPrecedence)
+					return;
+
+				var op = pos++;
+				if (Is(token, Keyword.Is))
+				{
+					if (At(Keyword.Not))
+						Leaf(NodeKind.Token);
+					if (At(Keyword.Null))
+						Leaf(NodeKind.Literal);
+					else
+						ParseType();
+					Close(NodeKind.Is, start, op);
+					continue;
+				}
+
+				if (token.Kind == TokenKind.EqualsEquals)
+					Report(DiagnosticCode.DoubleEquals, token.Span);
+
+				// '**' is right-associative: its right operand may hold another '**'.
+				ParseBinary(precedence == powerPrecedence ? precedence : precedence + 1);
+				Close(NodeKind.Binary, start, op);
+			}
+		}
+
+		void ParseUnary()
+		{
+			if (TooDeep())
+			{
+				MissingLeaf(NodeKind.Name);
+				return;
+			}
+
+			if (Current.Kind is TokenKind.Minus or TokenKind.Plus || At(Keyword.Not))
+			{
+				var start = count;
+				var op = pos++;
+				ParseUnary();
+				Close(NodeKind.Unary, start, op);
+				return;
+			}
+
+			ParsePostfix();
+		}
+
+		void ParsePostfix()
+		{
+			var start = count;
+			var startToken = pos;
+			ParsePrimary();
+			while (!AtLineBreak())
+			{
+				ref readonly var token = ref Current;
+				var last = nodes[count - 1].Kind;
+				if (token.Kind == TokenKind.Dot)
+				{
+					if ((token.Flags & TokenFlags.PrecededByBlank) != 0 || (Peek(1).Flags & TokenFlags.PrecededByBlank) != 0)
+						Report(DiagnosticCode.BlankAroundDot, token.Span);
+					var dot = pos++;
+					ExpectName();
+					Close(NodeKind.MemberAccess, start, dot);
+				}
+				else if (token.Kind == TokenKind.OpenParen && IsCallable(last) && (!abutment || (token.Flags & TokenFlags.PrecededByBlank) == 0))
+				{
+					// With abutment on, 'f (x)' is f concatenated with (x); only 'f(x)' is a call.
+					ParseArgumentList(TokenKind.CloseParen, "')'");
+					CloseImplicit(NodeKind.Call, start, startToken);
+				}
+				else if (token.Kind == TokenKind.OpenBracket)
+				{
+					ParseArgumentList(TokenKind.CloseBracket, "']'");
+					CloseImplicit(NodeKind.Index, start, startToken);
+				}
+				else if (token.Kind == TokenKind.Question && IsTypeName(last) && Is(Peek(1), Keyword.Of))
+				{
+					var question = pos++;
+					Close(NodeKind.Nullable, start, question);
+				}
+				else if (Is(token, Keyword.Of) && IsTypeName(last))
+				{
+					var of = pos++;
+					ParseType();
+					Close(NodeKind.Generic, start, of);
+				}
+				else if (Is(token, Keyword.Default))
+				{
+					var keyword = pos++;
+					ParseUnary();
+					Close(NodeKind.DefaultValue, start, keyword);
+				}
+				else
+					return;
+			}
+		}
+
+		void ParsePrimary()
+		{
+			ref readonly var token = ref Current;
+			switch (token.Kind)
+			{
+				case TokenKind.Identifier:
+					if ((token.Flags & TokenFlags.KeywordCaseMismatch) == 0)
+					{
+						if (token.Keyword is Keyword.True or Keyword.False or Keyword.Null)
+						{
+							Leaf(NodeKind.Literal);
+							return;
+						}
+
+						if (token.Keyword == Keyword.Lam)
+						{
+							ParseLambda();
+							return;
+						}
+					}
+
+					Leaf(NodeKind.Name);
+					return;
+				case TokenKind.Number or TokenKind.String or TokenKind.Utf8String or TokenKind.HexString or TokenKind.BinaryString or TokenKind.Char:
+					Leaf(NodeKind.Literal);
+					return;
+				case TokenKind.InterpolatedStringStart:
+					ParseInterpolatedString();
+					return;
+				case TokenKind.OpenParen:
+					ParseParenthesized();
+					return;
+				case TokenKind.Bad:
+					// The lexer reported it.
+					Leaf(NodeKind.Skipped);
+					return;
+				default:
+					Report(DiagnosticCode.Expected, Here, "an expression");
+					MissingLeaf(NodeKind.Name);
+					return;
+			}
+		}
+
+		void ParseArgumentList(TokenKind close, string closeText)
+		{
+			bracketDepth++;
+			Leaf(NodeKind.Token);
+			if (Current.Kind != close)
+			{
+				while (true)
+				{
+					ParseExpression();
+					if (Current.Kind != TokenKind.Comma)
+						break;
+					Leaf(NodeKind.Token);
+				}
+			}
+
+			Expect(close, closeText);
+			bracketDepth--;
+		}
+
+		void ParseParenthesized()
+		{
+			var start = count;
+			var startToken = pos;
+			bracketDepth++;
+			Leaf(NodeKind.Token);
+			ParseExpression();
+			var isTuple = false;
+			while (Current.Kind == TokenKind.Comma)
+			{
+				isTuple = true;
+				Leaf(NodeKind.Token);
+				ParseExpression();
+			}
+
+			Expect(TokenKind.CloseParen, "')'");
+			bracketDepth--;
+			CloseImplicit(isTuple ? NodeKind.Tuple : NodeKind.Parenthesized, start, startToken);
+		}
+
+		void ParseInterpolatedString()
+		{
+			var start = count;
+			var startToken = pos;
+			Leaf(NodeKind.Token);
+			while (true)
+			{
+				switch (Current.Kind)
+				{
+					case TokenKind.InterpolatedStringText:
+						Leaf(NodeKind.InterpolatedText);
+						continue;
+					case TokenKind.InterpolationStart:
+						ParseInterpolation();
+						continue;
+					case TokenKind.InterpolatedStringEnd:
+						Leaf(NodeKind.Token);
+						break;
+				}
+
+				// The lexer always ends an interpolated string with an end token; stop anywhere else too.
+				break;
+			}
+
+			CloseImplicit(NodeKind.InterpolatedString, start, startToken);
+		}
+
+		void ParseInterpolation()
+		{
+			var start = count;
+			var startToken = pos;
+			bracketDepth++;
+			Leaf(NodeKind.Token);
+			ParseExpression();
+			if (Current.Kind == TokenKind.Comma)
+			{
+				Leaf(NodeKind.Token);
+				ParseExpression();
+			}
+
+			if (Current.Kind == TokenKind.InterpolationFormat)
+				Leaf(NodeKind.Token);
+			Expect(TokenKind.InterpolationEnd, "'}'");
+			bracketDepth--;
+			CloseImplicit(NodeKind.Interpolation, start, startToken);
+		}
+
+		void ParseLambda()
+		{
+			var start = count;
+			var keyword = pos++;
+			if (Current.Kind == TokenKind.OpenParen)
+				ParseParameterList(allowDefaults: false);
+			else
+				ParseParameter(allowDefault: false);
+
+			if (AtLoose(Keyword.To))
+			{
+				KeywordLeaf();
+				ParseExpression();
+			}
+			else if (AtLoose(Keyword.Do))
+			{
+				var doToken = pos;
+				KeywordLeaf();
+
+				var outerReported = reported;
+				var outerLineBreakDepth = lineBreakDepth;
+				lineBreakDepth = bracketDepth > 0 ? bracketDepth : -1;
+				ParseStatements(Bit(Keyword.End));
+				ParseEnd(doToken, -1, -1, allowCondition: false);
+				lineBreakDepth = outerLineBreakDepth;
+				reported = outerReported;
+			}
+			else
+			{
+				Report(DiagnosticCode.Expected, Here, "'to' or 'do'");
+				MissingLeaf(NodeKind.Token);
+			}
+
+			Close(NodeKind.Lambda, start, keyword);
+		}
+
+		/// <summary>A type: <c>Name</c>, <c>A.B</c>, <c>(T, U)</c>, each optionally followed by <c>?</c> and <c>of</c> and a type argument.</summary>
+		void ParseType()
+		{
+			if (TooDeep())
+			{
+				MissingLeaf(NodeKind.Name);
+				return;
+			}
+
+			var start = count;
+			var startToken = pos;
+			if (Current.Kind == TokenKind.OpenParen)
+			{
+				bracketDepth++;
+				Leaf(NodeKind.Token);
+				ParseType();
+				while (Current.Kind == TokenKind.Comma)
+				{
+					Leaf(NodeKind.Token);
+					ParseType();
+				}
+
+				Expect(TokenKind.CloseParen, "')'");
+				bracketDepth--;
+				CloseImplicit(NodeKind.Tuple, start, startToken);
+			}
+			else if (Current.Kind == TokenKind.Identifier)
+			{
+				Leaf(NodeKind.Name);
+				while (Current.Kind == TokenKind.Dot)
+				{
+					var dot = pos++;
+					ExpectName();
+					Close(NodeKind.MemberAccess, start, dot);
+				}
+			}
+			else
+			{
+				Report(DiagnosticCode.Expected, Here, "a type");
+				MissingLeaf(NodeKind.Name);
+				return;
+			}
+
+			if (Current.Kind == TokenKind.Question)
+			{
+				var question = pos++;
+				Close(NodeKind.Nullable, start, question);
+			}
+
+			if (At(Keyword.Of))
+			{
+				var of = pos++;
+				ParseType();
+				Close(NodeKind.Generic, start, of);
+			}
+		}
+	}
+}

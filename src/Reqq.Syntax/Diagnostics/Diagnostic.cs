@@ -74,17 +74,66 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0018: <c>$$"</c> or more dollars on a string that is not raw.</summary>
 	InvalidInterpolatedStringPrefix = 18,
+
+	/// <summary>RQ0019: something the grammar needs is missing; the argument says what.</summary>
+	Expected = 19,
+
+	/// <summary>RQ0020: a token after a complete clause; the argument is the token.</summary>
+	UnexpectedToken = 20,
+
+	/// <summary>RQ0021: a keyword written in another case, such as <c>SAY</c>; the argument is the keyword.</summary>
+	KeywordCase = 21,
+
+	/// <summary>RQ0022: an expression on its own as a clause, when it is not a call.</summary>
+	NotAnInstruction = 22,
+
+	/// <summary>RQ0023: the left side of an assignment is not a variable, a member or an indexer.</summary>
+	InvalidAssignmentTarget = 23,
+
+	/// <summary>RQ0024: <c>==</c>, which is not a Reqq operator.</summary>
+	DoubleEquals = 24,
+
+	/// <summary>RQ0025: a clause keyword with no block to belong to, such as <c>else</c> without <c>if</c>; the argument is the keyword.</summary>
+	MisplacedKeyword = 25,
+
+	/// <summary>RQ0026: a block without its <c>end</c>; the argument is the keyword that opened it.</summary>
+	UnclosedBlock = 26,
+
+	/// <summary>RQ0027: <c>end name</c> with a name the block it closes does not have; the argument is the name.</summary>
+	EndNameMismatch = 27,
+
+	/// <summary>RQ0028: <c>catch</c> or <c>finally</c> on a loop.</summary>
+	CatchOnLoop = 28,
+
+	/// <summary>RQ0029: a blank before or after <c>.</c>.</summary>
+	BlankAroundDot = 29,
+
+	/// <summary>RQ0030: an instruction that is planned but not designed yet; the argument is its keyword.</summary>
+	NotSupportedYet = 30,
+
+	/// <summary>RQ0031: <c>#abutment</c> after the first clause.</summary>
+	DirectiveTooLate = 31,
+
+	/// <summary>RQ0032: <c>#abutment</c> with something other than <c>on</c> or <c>off</c>.</summary>
+	InvalidAbutmentDirective = 32,
+
+	/// <summary>RQ0033: <c>do until</c>; Reqq writes the condition at the bottom, <c>end until</c>.</summary>
+	TopTestedUntil = 33,
+
+	/// <summary>RQ0034: code nested so deeply that parsing it would exhaust the stack.</summary>
+	NestedTooDeeply = 34,
 }
 
 /// <summary>A problem found in source text.</summary>
 /// <param name="Code">What the problem is.</param>
 /// <param name="Span">Where it is.</param>
-public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span)
+/// <param name="Argument">What the message names, for the codes whose message names something (what was expected, which keyword).</param>
+public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, string? Argument = null)
 {
 	/// <summary>The diagnostic's ID, such as <c>RQ0002</c>.</summary>
 	public string Id => $"RQ{(int)Code:D4}";
 
-	/// <summary>How serious it is. Every diagnostic the lexer reports is an error.</summary>
+	/// <summary>How serious it is. Every diagnostic the lexer and the parser report is an error.</summary>
 	public DiagnosticSeverity Severity => DiagnosticSeverity.Error;
 
 	/// <summary>The message shown to the user.</summary>
@@ -108,6 +157,22 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span)
 		DiagnosticCode.RawStringClosingNotOnOwnLine => "The closing quotes of a multi-line raw string go on a line of their own.",
 		DiagnosticCode.InterpolationNestedTooDeeply => "Interpolated strings are nested too deeply.",
 		DiagnosticCode.InvalidInterpolatedStringPrefix => "Only a raw string (\"\"\"…\"\"\") can start with more than one '$'.",
+		DiagnosticCode.Expected => $"Expected {Argument}.",
+		DiagnosticCode.UnexpectedToken => $"Unexpected {Argument}: the clause is complete before it. Separate clauses with a new line or ';'.",
+		DiagnosticCode.KeywordCase => $"Keywords are lowercase: did you mean '{Argument}'?",
+		DiagnosticCode.NotAnInstruction => "Only an instruction, an assignment or a call can be a clause. A command for the host goes to 'address' (or inside 'do address').",
+		DiagnosticCode.InvalidAssignmentTarget => "Only a variable, a member or an indexer can be assigned to.",
+		DiagnosticCode.DoubleEquals => "'==' is not an operator: Reqq compares with '='.",
+		DiagnosticCode.MisplacedKeyword => $"'{Argument}' has no block to belong to here.",
+		DiagnosticCode.UnclosedBlock => $"This '{Argument}' has no 'end'.",
+		DiagnosticCode.EndNameMismatch => $"'end {Argument}' does not name the block it closes.",
+		DiagnosticCode.CatchOnLoop => "'catch' and 'finally' go on a plain 'do', not a loop. Put a 'do' block inside or around the loop.",
+		DiagnosticCode.BlankAroundDot => "No blank is allowed before or after '.'.",
+		DiagnosticCode.NotSupportedYet => $"'{Argument}' is not supported yet.",
+		DiagnosticCode.DirectiveTooLate => "'#abutment' must come before the first clause: it applies to the whole file.",
+		DiagnosticCode.InvalidAbutmentDirective => "'#abutment' takes 'on' or 'off'.",
+		DiagnosticCode.NestedTooDeeply => "The code is nested too deeply to parse; the rest of the text is skipped.",
+		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: start the loop with a plain 'do' and end it with 'end until …'.",
 		_ => Code.ToString(),
 	};
 

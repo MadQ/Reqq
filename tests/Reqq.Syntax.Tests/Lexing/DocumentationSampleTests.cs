@@ -1,13 +1,13 @@
 using System.Text.RegularExpressions;
-using static Reqq.Syntax.Tests.Lexing.LexerTestHelpers;
+using static Reqq.Syntax.Tests.Parsing.ParserTestHelpers;
 
 namespace Reqq.Syntax.Tests.Lexing;
 
 /// <summary>
-/// The code samples in the lexer's documentation, lexed. Until the conformance suite extracts
-/// and runs every sample, this keeps the lexical reference and the diagnostic pages honest: a
-/// sample marked <c>-- invalid: RQnnnn</c> must produce exactly that diagnostic, and every
-/// other sample none at all.
+/// The code samples in the language reference and the diagnostic pages, lexed and parsed. Until
+/// the conformance suite extracts and runs every sample, this keeps those pages honest: a sample
+/// marked <c>-- invalid: RQnnnn</c> must produce exactly that diagnostic, and every other sample
+/// none at all. The design notes are not included: their samples use <c>…</c> as a placeholder.
 /// </summary>
 /// <remarks>
 /// The documents are read from the repository (found by walking up to <c>Reqq.slnx</c>), not
@@ -24,19 +24,20 @@ public partial class DocumentationSampleTests
 	public static IEnumerable<string> Documents()
 	{
 		yield return "docs/language/lexical-structure.md";
+		yield return "docs/language/syntax.md";
 		foreach (var page in Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "docs", "diagnostics"), "RQ*.md"))
 			yield return Path.GetRelativePath(RepositoryRoot(), page).Replace('\\', '/');
 	}
 
 	/// <summary>
-	/// Every <c>rexx</c> sample of <paramref name="document"/> lexes as its marker says: an
+	/// Every <c>rexx</c> sample of <paramref name="document"/> parses as its marker says: an
 	/// invalid sample reports its diagnostic and nothing else, so it shows the error the page is
 	/// about and not some other one; a valid sample reports nothing. The samples are also the
-	/// fixes the pages recommend, so a fix that does not lex cleanly fails here.
+	/// fixes the pages recommend, so a fix that does not parse cleanly fails here.
 	/// </summary>
 	[Test]
 	[MethodDataSource(nameof(Documents))]
-	public async Task Samples_lex_as_documented(string document)
+	public async Task Samples_parse_as_documented(string document)
 	{
 		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), document)).Replace("\r\n", "\n");
 		foreach (Match sample in RexxFence().Matches(markdown))

@@ -1,0 +1,207 @@
+using static Reqq.Syntax.Tests.Parsing.ParserTestHelpers;
+
+namespace Reqq.Syntax.Tests.Parsing;
+
+/// <summary>
+/// How the parser builds expressions: precedence and associativity (numeric model § 5), Rexx's
+/// blank concatenation and abuttal (language design § 6), and the postfix forms (calls, members,
+/// indexers, generic types). Each test parses a clause such as <c>x = …</c> or <c>say …</c>,
+/// because Reqq has no bare expression clauses.
+/// </summary>
+public class ExpressionTests
+{
+	/// <summary>
+	/// <c>*</c> binds tighter than <c>+</c>, and both are left-associative: <c>a - b - c</c> is
+	/// <c>(a - b) - c</c>. A precedence-climbing bug usually shows in exactly one of these.
+	/// </summary>
+	[Test]
+	public async Task Arithmetic_precedence_and_left_associativity()
+	{
+		await Assert.That(Tree("x = a + b * c")).IsEqualTo("(Assignment:= Name:x (Binary:+ Name:a (Binary:* Name:b Name:c)))");
+		await Assert.That(Tree("x = a - b - c")).IsEqualTo("(Assignment:= Name:x (Binary:- (Binary:- Name:a Name:b) Name:c))");
+	}
+
+	/// <summary>
+	/// <c>**</c> is right-associative (<c>2 ** 3 ** 2</c> is <c>2 ** 9</c>, as in mathematics), and
+	/// the numeric model puts unary minus above it, so <c>-a ** 2</c> is <c>(-a) ** 2</c>. Both are
+	/// easy to get backwards.
+	/// </summary>
+	[Test]
+	public async Task Power_is_right_associative_and_below_unary_minus()
+	{
+		await Assert.That(Tree("x = a ** b ** c")).IsEqualTo("(Assignment:= Name:x (Binary:** Name:a (Binary:** Name:b Name:c)))");
+		await Assert.That(Tree("x = -a ** 2")).IsEqualTo("(Assignment:= Name:x (Binary:** (Unary:- Name:a) Literal:2))");
+	}
+
+	/// <summary>
+	/// The word operators keep their levels: <c>and</c> above <c>xor</c> above <c>or</c> above
+	/// <c>otherwise</c>, and comparison above all of them. <c>a or b and c = d</c> must group as
+	/// <c>a or (b and (c = d))</c>.
+	/// </summary>
+	[Test]
+	public async Task Word_operators_keep_their_levels()
+	{
+		await Assert.That(Tree("x = a or b and c = d")).IsEqualTo("(Assignment:= Name:x (Binary:or Name:a (Binary:and Name:b (Binary:= Name:c Name:d))))");
+		await Assert.That(Tree("x = a otherwise b or c")).IsEqualTo("(Assignment:= Name:x (Binary:otherwise Name:a (Binary:or Name:b Name:c)))");
+		await Assert.That(Tree("x = a shl 2 + 1")).IsEqualTo("(Assignment:= Name:x (Binary:shl Name:a (Binary:+ Literal:2 Literal:1)))");
+	}
+
+	/// <summary>
+	/// A blank between two terms concatenates them with a blank, and terms glued together concatenate
+	/// without one (Rexx). The two must be different node kinds, since they produce different
+	/// strings, and <c>||</c> is an ordinary binary operator.
+	/// </summary>
+	[Test]
+	public async Task Blank_concatenation_abuttal_and_bars()
+	{
+		await Assert.That(Tree("say \"Total:\" total")).IsEqualTo("(Say (BlankConcatenation Literal:\"Total:\" Name:total))");
+		await Assert.That(Tree("say name\"!\"")).IsEqualTo("(Say (AbuttalConcatenation Name:name Literal:\"!\"))");
+		await Assert.That(Tree("say a || b")).IsEqualTo("(Say (Binary:|| Name:a Name:b))");
+	}
+
+	/// <summary>
+	/// Concatenation sits below arithmetic and above comparison (numeric model § 5):
+	/// <c>a b + 1 = c</c> is <c>(a (b + 1)) = c</c>. A blank chain is left-associative.
+	/// </summary>
+	[Test]
+	public async Task Concatenation_sits_between_arithmetic_and_comparison()
+	{
+		await Assert.That(Tree("x = a b + 1 = c")).IsEqualTo("(Assignment:= Name:x (Binary:= (BlankConcatenation Name:a (Binary:+ Name:b Literal:1)) Name:c))");
+		await Assert.That(Tree("say a b c")).IsEqualTo("(Say (BlankConcatenation (BlankConcatenation Name:a Name:b) Name:c))");
+	}
+
+	/// <summary>
+	/// With abutment on, only a glued parenthesis makes a call: <c>f (x)</c> is <c>f</c> concatenated
+	/// with <c>(x)</c>. <c>#abutment off</c> turns blanks back into whitespace, so <c>f (x)</c> is a
+	/// call and two terms in a row are an error.
+	/// </summary>
+	[Test]
+	public async Task Abutment_decides_what_a_blank_before_a_parenthesis_means()
+	{
+		await Assert.That(Tree("say f(x)")).IsEqualTo("(Say (Call Name:f Name:x))");
+		await Assert.That(Tree("say f (x)")).IsEqualTo("(Say (BlankConcatenation Name:f (Parenthesized Name:x)))");
+		await Assert.That(Tree("#abutment off\nsay f (x)")).IsEqualTo("Directive:#abutment off | (Say (Call Name:f Name:x))");
+		await Assert.That(DiagnosticIds("#abutment off\nsay a b")).IsEqualTo("RQ0020");
+	}
+
+	/// <summary>
+	/// Postfix forms chain left to right: members, calls with several arguments, and indexers with
+	/// several indexes, as in <c>table.Rows[r, c].Value(1, 2)</c>.
+	/// </summary>
+	[Test]
+	public async Task Postfix_forms_chain()
+	{
+		await Assert.That(Tree("x = a.b[1, 2].c(3, 4)")).IsEqualTo(
+			"(Assignment:= Name:x (Call (MemberAccess (Index (MemberAccess Name:a Name:b) Literal:1 Literal:2) Name:c) Literal:3 Literal:4))");
+	}
+
+	/// <summary>
+	/// Whitespace around <c>.</c> is an error (language design § 6) that keeps <c>a .b</c> from being
+	/// ambiguous; the member access is still built, so the rest of the clause parses.
+	/// </summary>
+	[Test]
+	public async Task Blank_around_a_dot_is_reported()
+	{
+		await Assert.That(DiagnosticIds("x = a .b")).IsEqualTo("RQ0029");
+		await Assert.That(Tree("x = a .b")).IsEqualTo("(Assignment:= Name:x (MemberAccess Name:a Name:b))");
+	}
+
+	/// <summary>
+	/// Type syntax appears inside expressions: <c>of</c> builds a generic type, right-associative,
+	/// <c>?</c> before <c>of</c> makes the generic type itself nullable, and <c>default</c> gives a
+	/// collection its default value (language design § 4).
+	/// </summary>
+	[Test]
+	public async Task Generic_types_and_defaults_in_expressions()
+	{
+		await Assert.That(Tree("count = Dictionary of (string, int) default 0"))
+			.IsEqualTo("(Assignment:= Name:count (DefaultValue (Generic Name:Dictionary (Tuple Name:string Name:int)) Literal:0))");
+		await Assert.That(Tree("x = List? of List of int?"))
+			.IsEqualTo("(Assignment:= Name:x (Generic (Nullable Name:List) (Generic Name:List (Nullable Name:int))))");
+		await Assert.That(Tree("x = List of int()")).IsEqualTo("(Assignment:= Name:x (Call (Generic Name:List Name:int)))");
+	}
+
+	/// <summary>
+	/// <c>is</c> takes <c>null</c>, <c>not null</c> or a type on its right, and it compares at the
+	/// comparison level, so it binds tighter than <c>and</c>.
+	/// </summary>
+	[Test]
+	public async Task Is_null_is_not_null_and_type_tests()
+	{
+		await Assert.That(Tree("x = a is null and b is not null")).IsEqualTo("(Assignment:= Name:x (Binary:and (Is Name:a Literal:null) (Is Name:b Literal:null)))");
+		await Assert.That(FullTree("x = b is not null")).IsEqualTo("(Assignment:= Name:x (Is Name:b Token:not Literal:null))");
+		await Assert.That(Tree("x = o is List of int")).IsEqualTo("(Assignment:= Name:x (Is Name:o (Generic Name:List Name:int)))");
+	}
+
+	/// <summary>
+	/// <c>==</c> is not an operator; the parser reports it with a hint and parses it as <c>=</c> so the
+	/// rest of the clause is not lost.
+	/// </summary>
+	[Test]
+	public async Task Double_equals_is_reported_and_parsed_as_equals()
+	{
+		await Assert.That(DiagnosticIds("x = a == b")).IsEqualTo("RQ0024");
+		await Assert.That(Tree("x = a == b")).IsEqualTo("(Assignment:= Name:x (Binary:== Name:a Name:b))");
+	}
+
+	/// <summary>
+	/// The lambda forms of language design § 10: one parameter, several in parentheses, a typed
+	/// parameter, and a block body. The block body is the case that makes the expression parser call
+	/// back into the clause parser.
+	/// </summary>
+	[Test]
+	public async Task Lambdas()
+	{
+		await Assert.That(Tree("f = lam x to x * x")).IsEqualTo("(Assignment:= Name:f (Lambda Parameter:x (Binary:* Name:x Name:x)))");
+		await Assert.That(Tree("f = lam (x, i) to x + i")).IsEqualTo("(Assignment:= Name:f (Lambda Parameter:x Parameter:i (Binary:+ Name:x Name:i)))");
+		await Assert.That(Tree("f = lam (x as int) to x")).IsEqualTo("(Assignment:= Name:f (Lambda (Parameter:x Name:int) Name:x))");
+		await Assert.That(Tree("f = lam m do\n\tsay m\nend")).IsEqualTo("(Assignment:= Name:f (Lambda Parameter:m (Say Name:m) End:end))");
+	}
+
+	/// <summary>
+	/// A block lambda inside call parentheses gets no clause ends from the lexer (a newline inside
+	/// brackets ends nothing), so the parser ends its clauses at line starts instead. Without that,
+	/// <c>say x</c> would run on into the next line.
+	/// </summary>
+	[Test]
+	public async Task Block_lambda_inside_brackets_ends_clauses_at_line_starts()
+	{
+		const string source = "xs.ForEach(lam x do\n\tsay x\n\ty = x\nend)";
+		await Assert.That(DiagnosticIds(source)).IsEqualTo("");
+		await Assert.That(Tree(source)).IsEqualTo(
+			"(CallClause (Call (MemberAccess Name:xs Name:ForEach) (Lambda Parameter:x (Say Name:x) (Assignment:= Name:y Name:x) End:end)))");
+	}
+
+	/// <summary>
+	/// An interpolated string is a node whose children are its text pieces and holes; a hole holds
+	/// an expression, an optional alignment and an optional format.
+	/// </summary>
+	[Test]
+	public async Task Interpolated_strings()
+	{
+		await Assert.That(Tree("say $\"a{x + 1,5:N2}b\"")).IsEqualTo(
+			"(Say (InterpolatedString InterpolatedText:a (Interpolation (Binary:+ Name:x Literal:1) Literal:5) InterpolatedText:b))");
+	}
+
+	/// <summary>
+	/// Parentheses around one expression only group it; with a comma they make a tuple. The
+	/// difference matters to the binder, so they are different kinds.
+	/// </summary>
+	[Test]
+	public async Task Parentheses_and_tuples()
+	{
+		await Assert.That(Tree("x = (a + b) * c")).IsEqualTo("(Assignment:= Name:x (Binary:* (Parenthesized (Binary:+ Name:a Name:b)) Name:c))");
+		await Assert.That(Tree("x = (a, b)")).IsEqualTo("(Assignment:= Name:x (Tuple Name:a Name:b))");
+	}
+
+	/// <summary>
+	/// A keyword is only a keyword where it means something: at the start of a condition <c>then</c>
+	/// is a plain name, and the second <c>then</c> ends the condition (language design § 3, keywords
+	/// are not reserved).
+	/// </summary>
+	[Test]
+	public async Task Keywords_are_names_where_they_mean_nothing()
+	{
+		await Assert.That(Tree("if then = 1 then say then")).IsEqualTo("(If (Binary:= Name:then Literal:1) (Say Name:then))");
+	}
+}

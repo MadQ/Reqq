@@ -293,6 +293,10 @@ By default (`#abutment on`), Rexx rules apply:
 - A call needs an abutted parenthesis: `f(x)` is a call, `f (x)` is `f` concatenated with
 	`(x)`.
 - Whitespace around `.` is an error, so `a .b` is never ambiguous.
+- Words that separate the parts of a clause (`then`, `else`, `to`, `by`, `over`, `while`,
+	`until`, `when`, `expose`, `using`, `as`, `catch`, `finally`, `end`) and word operators never
+	start a concatenated term, so an expression ends before them: `if x then`, `do i = 1 to n`.
+	Where such a word *starts* an expression it is an ordinary name, so keywords stay unreserved.
 
 `#abutment off` switches a file to C#-like spacing: blanks are only whitespace, `f (x)` is a
 call, and concatenation needs `||`. The mode is per file and recorded in the syntax tree;
@@ -514,6 +518,9 @@ end
 
 - More than one parameter needs parentheses (the comma would clash with argument lists).
 - A lambda inside a `do` header needs parentheses, because `to` is also a `do` keyword.
+- A block lambda inside brackets (`xs.ForEach(lam x do … end)`) ends its clauses at line
+	starts. The lexer keeps a clause open while a bracket is, so it gives no clause ends there;
+	the parser, which knows it is in a lambda body, uses the line starts instead.
 
 ## 11. Execution architecture
 
@@ -533,6 +540,13 @@ Front-end performance techniques (planned): lexing over `ReadOnlySpan<byte>`,
 `SearchValues<byte>`, explicit SIMD where it measurably helps, struct tokens with offsets
 instead of strings, source-generated keyword matching, an index-based arena AST, and
 `unsafe` only where a benchmark justifies it.
+
+The syntax tree is that arena: a flat array of 12-byte nodes in postorder (children before their
+parent), each node holding its token and the size of its subtree, after Carbon's parse tree.
+Building it needs no fix-ups, since a parent is written once its children are done, and every
+token but the clause ends belongs to exactly one node, so no text is lost. Roslyn-style red-green
+trees were considered: their strength is incremental reparsing, which a REPL line or a file
+reparsed in a few milliseconds does not need yet.
 
 ## 12. Embedding
 
@@ -685,3 +699,7 @@ docs/
 	`do … end`, catch variable scoped to its clause, `raise` / bare `raise` to rethrow, Rexx's
 	`signal on` dropped. `try … end`, failed `address` commands, object construction and
 	`using` are open.
+- 2026-12-08: the parser (reference: `docs/language/syntax.md`): §6 clause-separating words end
+	expressions; §10 block lambdas inside brackets end clauses at line starts; §11 the syntax tree
+	is a postorder node array. `catch`, `finally` and `raise` are keywords. `parse`, `arg` and
+	`pull` report "not supported yet" until parse templates are designed.

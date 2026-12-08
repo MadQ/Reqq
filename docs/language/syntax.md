@@ -1,0 +1,264 @@
+# Syntax
+
+How Reqq tokens are put together into clauses, blocks and expressions. This is the reference:
+what the parser does. Why it does it is in the
+[language design](../design/language-design.md). Tokens are described in
+[lexical structure](lexical-structure.md).
+
+## Clauses
+
+A program is a sequence of **clauses**. A clause ends at a newline or `;`, except inside brackets
+(see [lexical structure](lexical-structure.md)). What a clause is depends on its first one or
+two tokens, in this order:
+
+| Starts with | Clause |
+|---|---|
+| a directive line, `#…` | directive |
+| a name and `:` | label |
+| a name and `as` | declaration |
+| a name and `=` (or `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `\|\|=`) | assignment |
+| a keyword that starts an instruction | that instruction |
+| anything else | an expression: an assignment to a member or an indexer, or a call |
+
+Keywords are not reserved. The second token decides first, so `say = 5` assigns to a variable
+called `say`, while `say 5` is the instruction.
+
+```rexx
+say = 5
+say say
+```
+
+A keyword in another case (`SAY`) is reported ([RQ0021](../diagnostics/RQ0021.md)) and parsed as
+the keyword, unless a glued `(` or a `.` shows that it is a name: `Exit(1)` calls a method.
+
+### Declarations and assignments
+
+```rexx
+count as int
+rate as decimal = 0.5m
+items as List? of string = null
+count = 3
+count += 1
+grid = Dictionary of ((int, int), char) default " "
+grid[1, 2] = "#"
+```
+
+- A declaration declares one name: `name as Type [= value]`.
+- An assignment's target is a name, a member (`a.b`) or an indexer (`a[i]`); anything else is
+	[RQ0023](../diagnostics/RQ0023.md). Inside an expression, `=` compares.
+
+### Calls and commands
+
+A call is a clause on its own, and its result is discarded. Any other expression is
+[RQ0022](../diagnostics/RQ0022.md). Inside a `do address` block, a clause that starts with a
+string is a command for the host instead.
+
+```rexx
+names = List of string()
+names.Add("Ada")
+call log "done"
+call log("done")
+
+procedure log(message as string)
+	say message
+end
+```
+
+`call` takes its arguments either without parentheses, separated by commas, or in a glued
+argument list.
+
+### Labels
+
+`name:` labels the clause after it, which may follow on the same line. A label names a `do` or a
+`select` for `leave`, `iterate` and `end`.
+
+## Instructions
+
+| Instruction | Form |
+|---|---|
+| `say` | `say [expression]` |
+| `nop` | `nop` |
+| `return`, `exit`, `raise`, `trace` | `keyword [expression]` |
+| `leave`, `iterate` | `keyword [name]` |
+| `jump` | `jump [anyway] label` |
+| `call` | `call callee [arguments]` |
+| `address` | `address environment [command]` |
+| `interpret` | `interpret expression [expose names \| using names]` |
+| `if`, `do`, `select`, `procedure` | blocks, below |
+
+`parse`, `arg` and `pull` are reserved for parse templates, which are not designed yet
+([RQ0030](../diagnostics/RQ0030.md)).
+
+## Blocks
+
+A block runs from its keyword to its `end`. A block without its `end` is
+[RQ0026](../diagnostics/RQ0026.md), reported at the keyword that opened it. `end name` must name
+the block: its label, its loop variable, or the procedure's name
+([RQ0027](../diagnostics/RQ0027.md)).
+
+### `if`
+
+`if condition then clause [else clause]`. `then` and `else` may each start a new line, and the
+clause after them may too. `else` may follow the `then` clause on the same line. An `else` goes
+with the nearest `if`.
+
+```rexx
+if a > 0 then say "positive"
+else say "not positive"
+
+if a > 0
+then say "positive"
+
+if a > 0 then do
+	say "positive"
+end
+else say "not positive"
+```
+
+### `do`
+
+```rexx
+do i = 1 to 10 by 2
+	say i
+end i
+
+do c as char over "abc"
+	say c
+end
+
+do while queue.Count > 0
+	queue.Dequeue()
+end
+
+do forever
+	leave
+end
+
+do
+	more = false
+end until not more
+```
+
+- The header is one of: nothing, `forever`, `while condition`, `name = start [to limit] [by
+	step]`, `name over collection`, or `address environment`. The loop variable may be declared
+	with a type: `do i as long = 1 to n`.
+- `end while condition` and `end until condition` test at the bottom, after a plain `do`.
+	`do until` at the top is [RQ0033](../diagnostics/RQ0033.md).
+
+### `catch` and `finally`
+
+A plain `do` (no header) may end with `catch` clauses and a `finally` clause before its `end`.
+On a loop they are [RQ0028](../diagnostics/RQ0028.md).
+
+```rexx
+do
+	text = File.ReadAllText(path)
+catch e as FileNotFoundException
+	say "missing:" path
+catch e when e.Message.Length > 0
+	say e.Message
+catch
+	raise
+finally
+	say "done"
+end
+```
+
+`catch [name] [as Type] [when condition]`: every part is optional.
+
+### `select`
+
+```rexx
+select
+	when n < 0 then say "negative"
+	when n = 0
+	then say "zero"
+	otherwise
+		say "positive"
+end
+```
+
+### `procedure`
+
+```rexx
+procedure greet(name as string, punctuation = "!") as string expose total
+	total += 1
+	return "Hello," name || punctuation
+end greet
+```
+
+`procedure name[(parameters)] [as Type] [expose names]`, then its clauses and `end`. A parameter
+is `name [as Type] [= default]`.
+
+## Expressions
+
+Operators from tightest to loosest:
+
+| Level | Operators |
+|---|---|
+| 1 | member access `.`, call `f()`, index `[ ]`, generic type `of`, nullable `?`, `default` |
+| 2 | unary `-` `+` `not` |
+| 3 | `**` (right-associative) |
+| 4 | `* / %` |
+| 5 | `+ -` |
+| 6 | `shl shr ushr` |
+| 7 | concatenation: a blank, abuttal, `\|\|` |
+| 8 | `< > <= >= = <>`, `is` |
+| 9 | `and` |
+| 10 | `xor` |
+| 11 | `or` |
+| 12 | `otherwise` |
+
+All binary operators but `**` are left-associative.
+
+### Concatenation
+
+With `#abutment on` (the default), two terms with a blank between them and no operator
+concatenate with a blank, and two glued terms concatenate without one. A call needs a glued
+`(`: `f (x)` is `f` concatenated with `(x)`. With `#abutment off`, blanks are only whitespace and
+`f (x)` is a call. `#abutment` must come before the first clause ([RQ0031](../diagnostics/RQ0031.md)).
+
+```rexx
+name = "Ada"
+say "Hello," name || "!"
+say name"!"
+```
+
+A word that separates the parts of a clause (`then`, `else`, `to`, `by`, `over`, `while`,
+`until`, `when`, `expose`, `using`, `as`, `catch`, `finally`, `end`) or that is an operator never
+starts a concatenated term, so it ends the expression before it. Where it starts an expression,
+it is an ordinary name.
+
+### Types in expressions
+
+`of` makes a generic type, `?` before `of` makes the generic type nullable, and `default` gives a
+collection its default value.
+
+```rexx
+lookup = Dictionary of (string, List of int) default null
+empty = List of int()
+known = lookup is not null and empty is List of int
+```
+
+### Lambdas
+
+```rexx
+squares = xs.Select(lam x to x * x)
+sums = pairs.Select(lam (a, b) to a + b)
+logIt = lam message do
+	say message
+end
+xs.ForEach(lam x do
+	say x
+end)
+```
+
+A block lambda inside brackets ends its clauses at line starts, since the brackets keep the
+lexer from ending them.
+
+## Errors and recovery
+
+The parser always produces a tree, and it reports the first problem in a clause only. A missing
+token is a missing node; tokens it cannot use are kept as skipped tokens, so the tree still
+covers every token. Text that ends inside a block, or right after `then`, `else` or
+`when … then`, is *incomplete*: the REPL then asks for another line.

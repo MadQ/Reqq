@@ -1,0 +1,250 @@
+namespace Reqq.Syntax.Parsing;
+
+/// <summary>
+/// One node of a syntax tree. Nodes are stored in postorder (children before their parent), and
+/// a node knows how many nodes its subtree holds, itself included, so a parent never points at
+/// its children: they are the subtrees just before it. See <see cref="ParseResult"/>.
+/// </summary>
+/// <remarks>
+/// 12 bytes, like a token. The layout is the one Carbon's toolchain uses for its parse tree:
+/// appending in postorder needs no fix-ups (a parent is written once its children are done), and
+/// a walk over the array is a walk over contiguous memory.
+/// </remarks>
+/// <param name="Token">
+/// The index of the token the node stands for: its keyword or operator, or the token of a leaf.
+/// For an <see cref="NodeFlags.Implicit"/> node, the first token of its subtree; for a
+/// <see cref="NodeFlags.Missing"/> one, the token it was expected before.
+/// </param>
+/// <param name="SubtreeSize">The number of nodes in the subtree: 1 for a leaf.</param>
+/// <param name="Kind">What the node is.</param>
+/// <param name="Flags">Whether it is missing or implicit.</param>
+public readonly record struct Node(int Token, int SubtreeSize, NodeKind Kind, NodeFlags Flags = NodeFlags.None)
+{
+	/// <summary>Whether the parser made the node up because the source lacks it.</summary>
+	public bool IsMissing => (Flags & NodeFlags.Missing) != 0;
+
+	/// <summary>Whether <see cref="Token"/> belongs to this node. Every token but clause ends belongs to exactly one node.</summary>
+	public bool OwnsToken => (Flags & (NodeFlags.Missing | NodeFlags.Implicit)) == 0;
+}
+
+/// <summary>What is special about a node.</summary>
+[Flags]
+public enum NodeFlags : byte
+{
+	/// <summary>An ordinary node: it owns its token.</summary>
+	None = 0,
+
+	/// <summary>Missing from the source; a diagnostic says so. It owns no token.</summary>
+	Missing = 1,
+
+	/// <summary>A node with no token of its own, such as a call or a blank concatenation: only its children have tokens.</summary>
+	Implicit = 2,
+}
+
+/// <summary>
+/// What a node is. The children of each kind are listed in order; <c>[…]</c> is optional,
+/// <c>…*</c> repeats, and <c>Token(x)</c> is a <see cref="Token"/> leaf for the keyword or
+/// punctuation <c>x</c>.
+/// </summary>
+public enum NodeKind : byte
+{
+	/// <summary>The root. Owns the end-of-file token. Children: the file's clauses.</summary>
+	CompilationUnit,
+
+	// ── Leaves ──────────────────────────────────────────────────────────────────────
+
+	/// <summary>A keyword or a piece of punctuation that only marks a place, such as <c>(</c>, <c>,</c> or <c>then</c>. The token says which.</summary>
+	Token,
+
+	/// <summary>A token skipped while recovering from an error. A diagnostic was reported for it or before it.</summary>
+	Skipped,
+
+	/// <summary>A name: a variable, a type, a member, a label.</summary>
+	Name,
+
+	/// <summary>A literal: a number, a string of any kind, a character, <c>true</c>, <c>false</c> or <c>null</c>.</summary>
+	Literal,
+
+	/// <summary>The literal text between the holes of an interpolated string.</summary>
+	InterpolatedText,
+
+	/// <summary>A directive line, <c>#…</c>.</summary>
+	Directive,
+
+	// ── Expressions ─────────────────────────────────────────────────────────────────
+
+	/// <summary>Implicit. <c>(x)</c>. Children: Token((), expression, Token()).</summary>
+	Parenthesized,
+
+	/// <summary>Implicit. <c>(a, b)</c>, as an expression or a type. Children: Token((), item, (Token(,), item)*, Token()).</summary>
+	Tuple,
+
+	/// <summary><c>-x</c>, <c>+x</c>, <c>not x</c>. Owns the operator. Children: operand.</summary>
+	Unary,
+
+	/// <summary>An operator between two operands, <c>||</c> included. Owns the operator. Children: left, right.</summary>
+	Binary,
+
+	/// <summary>Implicit. Two terms with a blank between them and no operator: <c>"Total:" total</c>. Children: left, right.</summary>
+	BlankConcatenation,
+
+	/// <summary>Implicit. Two terms with nothing between them: <c>name"!"</c>. Children: left, right.</summary>
+	AbuttalConcatenation,
+
+	/// <summary><c>x is null</c>, <c>x is not null</c>, <c>x is T</c>. Owns <c>is</c>. Children: left, [Token(not)], <c>null</c> literal or type.</summary>
+	Is,
+
+	/// <summary><c>a.b</c>. Owns the dot. Children: left, Name.</summary>
+	MemberAccess,
+
+	/// <summary>Implicit. <c>f(a, b)</c>. Children: callee, Token((), [argument, (Token(,), argument)*], Token()).</summary>
+	Call,
+
+	/// <summary>Implicit. <c>a[i, j]</c>. Children: target, Token([), argument, (Token(,), argument)*, Token(]).</summary>
+	Index,
+
+	/// <summary>A generic type: <c>List of int</c>. Owns <c>of</c>. Children: type, type argument (a <see cref="Tuple"/> for several).</summary>
+	Generic,
+
+	/// <summary>A nullable type: <c>int?</c>. Owns <c>?</c>. Children: type.</summary>
+	Nullable,
+
+	/// <summary>A value with a default for missing entries: <c>Dictionary of (string, int) default 0</c>. Owns <c>default</c>. Children: value, default.</summary>
+	DefaultValue,
+
+	/// <summary>Implicit. <c>$"…{x}…"</c>. Children: Token($"), (InterpolatedText or Interpolation)*, Token(").</summary>
+	InterpolatedString,
+
+	/// <summary>Implicit. One hole: <c>{x,10:N2}</c>. Children: Token({), expression, [Token(,), alignment], [Token(:N2)], Token(}).</summary>
+	Interpolation,
+
+	/// <summary>
+	/// <c>lam x to x * 2</c>, <c>lam (a, b) do … end</c>. Owns <c>lam</c>. Children: the parameters
+	/// (one Parameter, or Token((), Parameter, (Token(,), Parameter)*, Token())), then either
+	/// Token(to) and an expression, or Token(do), clauses and End.
+	/// </summary>
+	Lambda,
+
+	/// <summary>A parameter: <c>name [as Type] [= default]</c>. Owns the name. Children: [Token(as), type], [Token(=), default].</summary>
+	Parameter,
+
+	// ── Clauses ─────────────────────────────────────────────────────────────────────
+
+	/// <summary><c>name:</c>. Owns the colon. Children: Name.</summary>
+	Label,
+
+	/// <summary><c>name as Type [= value]</c>. Owns the name. Children: Token(as), type, [Token(=), value].</summary>
+	Declaration,
+
+	/// <summary><c>target = value</c>, or a compound assignment (<c>+=</c>, …). Owns the operator. Children: target, value.</summary>
+	Assignment,
+
+	/// <summary>Implicit. A call as a clause: <c>list.Add(x)</c>. Children: the <see cref="Call"/>.</summary>
+	CallClause,
+
+	/// <summary>Implicit. A command for the host inside <c>do address</c>: a clause that starts with a string. Children: the expression.</summary>
+	Command,
+
+	/// <summary>Implicit. An expression that cannot be a clause; a diagnostic says so. Children: the expression.</summary>
+	InvalidClause,
+
+	/// <summary><c>say [expression]</c>. Children: [expression].</summary>
+	Say,
+
+	/// <summary><c>nop</c>. No children.</summary>
+	Nop,
+
+	/// <summary>
+	/// <c>if condition then clause [else clause]</c>. Owns <c>if</c>. Children: condition,
+	/// Token(then), clause, [Token(else), clause].
+	/// </summary>
+	If,
+
+	/// <summary>
+	/// <c>do [header] … [catch …]* [finally …] end</c>. Owns <c>do</c>. Children: [header: Forever,
+	/// While, Until, Iteration, Over or Address], clauses, Catch*, [Finally], End.
+	/// </summary>
+	Do,
+
+	/// <summary><c>forever</c> in a <c>do</c> header. A leaf.</summary>
+	Forever,
+
+	/// <summary><c>while condition</c>, in a <c>do</c> header or after <c>end</c>. Children: condition.</summary>
+	While,
+
+	/// <summary><c>until condition</c> after <c>end</c> (in a <c>do</c> header it is an error). Children: condition.</summary>
+	Until,
+
+	/// <summary>
+	/// <c>i = start [to limit] [by step]</c> in a <c>do</c> header. Owns the <c>=</c>. Children: Name or
+	/// Declaration, start, [Token(to), limit], [Token(by), step].
+	/// </summary>
+	Iteration,
+
+	/// <summary><c>item over items</c> in a <c>do</c> header. Owns <c>over</c>. Children: Name or Declaration, collection.</summary>
+	Over,
+
+	/// <summary><c>catch [name] [as Type] [when condition]</c> and its clauses. Children: [Name], [Token(as), type], [Token(when), condition], clauses.</summary>
+	Catch,
+
+	/// <summary><c>finally</c> and its clauses. Children: clauses.</summary>
+	Finally,
+
+	/// <summary><c>end [name | while condition | until condition]</c>. Children: [Name, While or Until].</summary>
+	End,
+
+	/// <summary><c>select … end</c>. Children: When*, [Otherwise], End.</summary>
+	Select,
+
+	/// <summary><c>when condition then clause</c>. Children: condition, Token(then), clause.</summary>
+	When,
+
+	/// <summary><c>otherwise</c> and its clauses, in a <c>select</c>. Children: clauses.</summary>
+	Otherwise,
+
+	/// <summary><c>leave [name]</c>. Children: [Name].</summary>
+	Leave,
+
+	/// <summary><c>iterate [name]</c>. Children: [Name].</summary>
+	Iterate,
+
+	/// <summary><c>jump [anyway] label</c>. Children: [Token(anyway)], Name.</summary>
+	Jump,
+
+	/// <summary><c>return [expression]</c>. Children: [expression].</summary>
+	Return,
+
+	/// <summary><c>exit [expression]</c>. Children: [expression].</summary>
+	Exit,
+
+	/// <summary><c>raise [expression]</c>; without one, a rethrow. Children: [expression].</summary>
+	Raise,
+
+	/// <summary><c>trace [setting]</c>. Children: [expression].</summary>
+	Trace,
+
+	/// <summary>
+	/// The Rexx-style call: <c>call name a, b</c> or <c>call name(a, b)</c>. Owns <c>call</c>. Children:
+	/// callee (Name or MemberAccess), then the arguments with their Token(,) separators, inside
+	/// Token(() and Token()) when they were written in parentheses.
+	/// </summary>
+	CallInstruction,
+
+	/// <summary>
+	/// <c>procedure name([parameters]) [as Type] [expose names] … end [name]</c>. Children: Name,
+	/// [Token((), Parameter, (Token(,), Parameter)*, Token())], [Token(as), type], [Expose], clauses, End.
+	/// </summary>
+	Procedure,
+
+	/// <summary><c>expose a, b</c>. Children: Name, (Token(,), Name)*.</summary>
+	Expose,
+
+	/// <summary><c>using a, b</c> after <c>interpret</c>. Children: Name, (Token(,), Name)*.</summary>
+	Using,
+
+	/// <summary><c>address env [command]</c>, or <c>address env</c> in a <c>do</c> header. Children: Name, [expression].</summary>
+	Address,
+
+	/// <summary><c>interpret code [expose names | using names]</c>. Children: expression, [Expose or Using].</summary>
+	Interpret,
+}
