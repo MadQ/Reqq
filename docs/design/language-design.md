@@ -416,6 +416,47 @@ end log
 - A procedure does **not** see the script's top-level variables unless it lists them with
 	`expose`, the same word and meaning as for [`interpret`](#9-interpret).
 
+### Errors
+
+```rexx
+do
+	text = File.ReadAllText(path)
+catch e as FileNotFoundException
+	say "missing:" path
+catch e as HttpRequestException when e.StatusCode = 404
+	say "not there"
+catch e
+	say "failed:" e.Message
+	raise
+finally
+	say "done"
+end
+```
+
+- **`catch` and `finally` attach to a plain `do … end`**; there is no `try` keyword. Not to
+	loops: `do while … catch` would leave unclear whether one iteration or the whole loop is
+	protected.
+- **`catch [name] [as Type] [when condition]`** uses the declaration form of
+	[§4](#declarations-and-initialization). `when` is C#'s exception filter. A bare `catch`
+	catches everything.
+- **The catch variable is scoped to its `catch` clause**, the one exception to one scope per
+	procedure ([Scope](#scope)). Otherwise two `catch e` clauses with different types would
+	redeclare `e`.
+- **`raise expr`** throws (from Object Rexx; C# says `throw`). **`raise`** alone, inside a
+	`catch`, rethrows and keeps the stack trace. `raise ArgumentException("bad")` assumes a
+	type name can be called to construct an object, like the functional cast `int(x)`; object
+	construction is not designed yet (§16).
+- **Rexx's `signal on` is dropped.** It is a computed jump to a label when a condition fires:
+	unstructured, and nothing the IL tier can compile sensibly. Its conditions map elsewhere:
+	`syntax` → an exception, `novalue` → a compile-time error (§4), `halt` → the host's
+	cancellation. What remains of `error`/`failure` (a failed `address` command) is open (§16).
+- **As in C#:** `leave`, `iterate`, `jump` and `return` cannot leave a `finally`, and leaving a
+	protected block runs its `finally` first.
+- Spelling is open: a `do` at the top of a long block does not say "this block catches" until
+	the first `catch` scrolls into view. A `try … end` block would say it up front (§16).
+- Resource disposal (`do using f = File.OpenRead(path) … end` or similar) belongs next to this
+	and is not designed yet.
+
 ## 8. Host commands: `address`
 
 - There are **no implicit commands** at the top level: a clause that is not a keyword
@@ -611,7 +652,12 @@ docs/
 - Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
 - Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
-- Error handling (`signal on` vs `try/catch`), async.
+- `try … end` instead of `do … end` for a block with `catch`/`finally`, so the reader knows
+	from the top (§7).
+- Does a failed `address` command raise, or only set `rc` (what Rexx's `signal on error` did)?
+- Object construction: is calling a type name (`ArgumentException("bad")`) the syntax?
+- Resource disposal (`using`).
+- Async.
 - Nested procedures and procedures in other files (modules, `#load`).
 
 ## Change log
@@ -635,3 +681,7 @@ docs/
 	`call` kept for Rexx-style calls. §8 updated for call clauses.
 - 2026-12-08: §7 `return foo()` allowed for a void call in a procedure that returns nothing
 	(dumb idea 3, adopted without a discard form).
+- 2026-12-08: §7 errors decided: `catch [name] [as Type] [when …]` and `finally` on a plain
+	`do … end`, catch variable scoped to its clause, `raise` / bare `raise` to rethrow, Rexx's
+	`signal on` dropped. `try … end`, failed `address` commands, object construction and
+	`using` are open.
