@@ -22,7 +22,7 @@ var num = int.TryParse("123", out var n) ? n : otherNumber;
 Idea:
 
 ```rexx
-num = int.TryParse('123') otherwise otherNum
+num = int.TryParse("123") otherwise otherNum
 ```
 
 ### How it could work
@@ -54,3 +54,34 @@ num = int.TryParse('123') otherwise otherNum
 	`if … then … else …`.
 - **`otherwise leave`/`otherwise iterate`**: allowing control flow on the right side is
 	powerful and a little scary.
+
+---
+
+## 2. Terminal escape sequences without the pain
+
+**Status:** raw
+
+Colors, cursor movement and the like are ANSI/VT escape sequences today, and even with `\e`
+they read like line noise:
+
+```rexx
+say "\e[1;31mError:\e[0m file not found"
+```
+
+The idea is *some* way to make them easy to write and read. Nothing is designed yet; some
+directions to explore:
+
+- **Named sequences in interpolation holes**, e.g. a well-known object whose members are the
+	sequences: `$"{term.bold}{term.red}Error:{term.reset} file not found"`. Needs nothing new
+	in the language, only a library.
+- **A string suffix or prefix** that enables a markup inside the string, such as
+	`"[bold red]Error:[/] file not found"t` (Spectre.Console's markup, roughly). Lexer support
+	is small (one more suffix), but it is a second language inside strings.
+- **A `say` option**, so the markup belongs to output and not to every string.
+- **Turning it off**: whatever it is should emit nothing when output is redirected or
+	`NO_COLOR` is set, which favors something evaluated at run time over a pure literal.
+
+### Questions
+
+- Library (zero language cost) or syntax (shorter, checked at compile time)?
+- Only colors and styles, or cursor movement, clearing and hyperlinks too?
