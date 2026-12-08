@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- BenchmarkDotNet benchmarks. Run in Release, never under a debugger. -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<Optimize>true</Optimize>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\Reqq.Syntax\Reqq.Syntax.csproj" />
+		<ProjectReference Include="..\..\src\Reqq.Runtime\Reqq.Runtime.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="BenchmarkDotNet" />
+	</ItemGroup>
+</Project>

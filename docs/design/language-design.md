@@ -384,14 +384,18 @@ one way only; nothing references "upward".
 ```
 Reqq/
 ├─ Reqq.slnx
-├─ global.json                pin the (preview) SDK
-├─ Directory.Build.props      LangVersion=preview, Nullable, warnings-as-errors, analyzers
-├─ Directory.Build.targets
+├─ global.json                pins the SDK (11.0.100); tests run on Microsoft.Testing.Platform
+├─ nuget.config               nuget.org only; feeds configured on the machine are cleared
+├─ Directory.Build.props      net11.0, LangVersion=preview, Nullable, warnings-as-errors,
+│                             artifacts output in artifacts/
+├─ Directory.Build.targets    enforces the reference table below (error REQQ0001)
 ├─ Directory.Packages.props   central package management
 ├─ .editorconfig
 ├─ README.md
+├─ AGENTS.md                  working rules for AI agents
 ├─ docs/                      see §15
 ├─ src/
+│  ├─ Directory.Build.props   InternalsVisibleTo the project's own test project
 │  ├─ Reqq.Syntax/            source text, lexer, tokens, parser, syntax tree, diagnostics
 │  ├─ Reqq.Semantics/         symbols, type system, binder, bound tree, lowering
 │  ├─ Reqq.Runtime/           ReqqValue, call-site caches, built-in functions; used by both tiers
@@ -402,20 +406,22 @@ Reqq/
 │  ├─ Reqq.Cli/               `reqq` executable / dotnet tool: run scripts, start the REPL
 │  └─ Reqq.Generators/        source generators (syntax nodes, keyword tables); netstandard2.0
 ├─ tests/
-│  ├─ Reqq.<Project>.Tests/   one per src project
-│  └─ Reqq.Conformance/       .reqq programs + expected output, run on BOTH tiers
+│  ├─ Directory.Build.props   TUnit test executables
+│  ├─ Reqq.<Project>.Tests/   one per src project (Generators and Cli have none yet)
+│  └─ Reqq.Conformance/       cases/: .reqq programs + expected output, run on BOTH tiers
 ├─ bench/
 │  └─ Reqq.Benchmarks/        BenchmarkDotNet
 └─ samples/                   example scripts and an example host
 ```
 
-Project references (each project may only reference those listed):
+Project references (each project may only reference those listed; `Directory.Build.targets`
+fails the build otherwise). Generators are referenced as analyzers only, never as assemblies:
 
 | Project | References |
 |---|---|
-| Syntax | — |
-| Runtime | — |
-| Semantics | Syntax, Runtime |
+| Syntax | (Generators) |
+| Runtime | (Generators) |
+| Semantics | Syntax, Runtime, (Generators) |
 | Interpreter | Semantics, Runtime |
 | Emit | Semantics, Runtime |
 | Hosting | Interpreter, Emit |
@@ -427,8 +433,12 @@ Rules:
 - `AllowUnsafeBlocks` is enabled per project, only where needed (expected: Syntax, Runtime).
 - `InternalsVisibleTo` only for a project's own test project.
 - Every public API in `Reqq.Hosting` has XML docs; missing docs are an error there.
-- Generators target `netstandard2.0` (a Roslyn requirement); everything else targets the
-	latest preview TFM.
+- Generators target `netstandard2.0` (a Roslyn requirement); everything else targets
+	`net11.0` with `LangVersion=preview`. When a .NET 12 preview SDK is installed, the TFM and
+	`global.json` move to it.
+- The generators' `Microsoft.CodeAnalysis.CSharp` package must not be newer than the compiler
+	in the pinned SDK, or the generator does not load.
+- Tests use TUnit on Microsoft.Testing.Platform; benchmarks use BenchmarkDotNet.
 
 ## 15. Documentation
 
@@ -469,3 +479,5 @@ docs/
 
 - 2026-12-08: first draft, capturing the initial design conversation.
 - 2026-12-08: inferred untyped locals, `#checked`, `#culture`, `is null`; added the dumb ideas list.
+- 2026-12-08: §14 updated for the scaffolded solution (net11.0, TUnit, nuget.config, artifacts
+	output, the enforced reference table).

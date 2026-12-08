@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\Reqq.Runtime\Reqq.Runtime.csproj" />
+	</ItemGroup>
+</Project>

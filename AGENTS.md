@@ -39,21 +39,22 @@ When in doubt: **ask, don't assume.** A thirty-second question beats reverting s
 | | |
 |---|---|
 | **Type** | Interpreted, embeddable .NET scripting language with a REPL and an IL-compiling tier |
-| **Status** | **Design phase** — no code yet. Pre-1.0; breaking changes are expected and welcome |
-| **Runtime** | The latest .NET preview, with the SDK pinned in `global.json` (once the solution exists) |
+| **Status** | **Design phase** — the solution is scaffolded, but holds no Reqq code yet. Pre-1.0; breaking changes are expected and welcome |
+| **Runtime** | `net11.0`, with the SDK pinned in `global.json` (11.0.100). Moves to the next .NET preview once one is installed |
 | **Language** | The latest C# preview (`<LangVersion>preview</LangVersion>`) |
+| **Solution** | `Reqq.slnx`; build output goes to `artifacts/`; packages come from nuget.org only (`nuget.config`), versions in `Directory.Packages.props` |
 | **Repository** | Local only — no remote yet. Default branch: `dev` |
 | **Documentation** | [docs/](docs/README.md) — design notes in [docs/design/](docs/design/) |
 
-### Planned solution layout
+### Solution layout
 
-The full layout and its reasons are in [language design § 14](docs/design/language-design.md#14-solution-structure). The part every change must respect is the reference direction:
+The full layout and its reasons are in [language design § 14](docs/design/language-design.md#14-solution-structure). The part every change must respect is the reference direction, which `Directory.Build.targets` enforces (a reference outside the table fails the build with `REQQ0001`). Generators are referenced as analyzers only:
 
 | Project | May reference |
 |---|---|
-| `Reqq.Syntax` | — |
-| `Reqq.Runtime` | — |
-| `Reqq.Semantics` | Syntax, Runtime |
+| `Reqq.Syntax` | (Generators) |
+| `Reqq.Runtime` | (Generators) |
+| `Reqq.Semantics` | Syntax, Runtime, (Generators) |
 | `Reqq.Interpreter` | Semantics, Runtime |
 | `Reqq.Emit` | Semantics, Runtime |
 | `Reqq.Hosting` | Interpreter, Emit |
@@ -64,7 +65,8 @@ The full layout and its reasons are in [language design § 14](docs/design/langu
 - `AllowUnsafeBlocks` is enabled per project, only where needed (expected: Syntax, Runtime).
 - `InternalsVisibleTo` only for a project's own test project.
 - `Reqq.Hosting` is the public embedding API: every public member has XML docs, and public API changes are deliberate.
-- Changing the layout or a reference rule updates § 14 of the design doc first.
+- Changing the layout or a reference rule updates § 14 of the design doc first, then the table in `Directory.Build.targets`.
+- `Reqq.Generators` targets `netstandard2.0`, and its `Microsoft.CodeAnalysis.CSharp` must not be newer than the compiler in the pinned SDK, or the generator silently fails to load.
 
 Build with `roslyn_build_project` — not `dotnet build` in a terminal.
 
@@ -360,11 +362,22 @@ PowerShell session with known issues. Rules:
 
 ## Testing
 
-Nothing exists yet; this is the plan the solution will be built to (see [language design § 11 and § 14](docs/design/language-design.md#11-execution-architecture)). Exact commands are added here when the projects exist.
+The projects exist; the tests don't yet (see [language design § 11 and § 14](docs/design/language-design.md#11-execution-architecture)). Tests use **TUnit** on Microsoft.Testing.Platform (`global.json` selects it for `dotnet test`); each test project is an executable.
+
+Build first with `roslyn_build_project`, then run every test project:
+```powershell
+dotnet test --solution Reqq.slnx --no-build
+```
+One project, or a filter:
+```powershell
+dotnet test --project tests\Reqq.Syntax.Tests --no-build
+dotnet test --solution Reqq.slnx --no-build --treenode-filter "/*/*/LexerTests/*"
+```
+Exit code 0 is a pass. Exit code **8** means no tests ran: expected while the projects are empty, a failure once they are not.
 
 - **Conformance suite** (`tests/Reqq.Conformance/`) — the primary test. Reqq programs with their expected output (or expected diagnostics), run on **both** execution tiers; a result that differs between the tiers is a failure in itself. A language feature is not done until it has conformance tests. The code samples in the documentation are extracted and run by the same suite.
 - **Unit tests** (`tests/Reqq.<Project>.Tests/`) — for internals that the conformance suite cannot reach well (the lexer's edge cases, the `ReqqValue` layout, the sandbox policy). The *Unit Tests* rules above apply in full.
-- **Benchmarks** (`bench/Reqq.Benchmarks/`, BenchmarkDotNet) — for every performance claim. Run them in Release, never under a debugger, and report the before and after numbers.
+- **Benchmarks** (`bench/Reqq.Benchmarks/`, BenchmarkDotNet) — for every performance claim. Run them in Release, never under a debugger, and report the before and after numbers: `dotnet run -c Release --project bench\Reqq.Benchmarks -- --filter *Lexer*`.
 - **Build** with `roslyn_build_project`, one call for the solution.
 
 ---

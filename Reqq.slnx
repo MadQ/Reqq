@@ -1,0 +1,49 @@
+<Solution>
+	<Folder Name="/Solution Items/">
+		<File Path=".editorconfig" />
+		<File Path=".gitattributes" />
+		<File Path=".gitignore" />
+		<File Path="AGENTS.md" />
+		<File Path="Directory.Build.props" />
+		<File Path="Directory.Build.targets" />
+		<File Path="Directory.Packages.props" />
+		<File Path="global.json" />
+		<File Path="nuget.config" />
+		<File Path="README.md" />
+	</Folder>
+	<Folder Name="/src/">
+		<File Path="src/Directory.Build.props" />
+		<Project Path="src/Reqq.Syntax/Reqq.Syntax.csproj" />
+		<Project Path="src/Reqq.Runtime/Reqq.Runtime.csproj" />
+		<Project Path="src/Reqq.Semantics/Reqq.Semantics.csproj" />
+		<Project Path="src/Reqq.Interpreter/Reqq.Interpreter.csproj" />
+		<Project Path="src/Reqq.Emit/Reqq.Emit.csproj" />
+		<Project Path="src/Reqq.Hosting/Reqq.Hosting.csproj" />
+		<Project Path="src/Reqq.Repl/Reqq.Repl.csproj" />
+		<Project Path="src/Reqq.Cli/Reqq.Cli.csproj" />
+		<Project Path="src/Reqq.Generators/Reqq.Generators.csproj" />
+	</Folder>
+	<Folder Name="/tests/">
+		<File Path="tests/Directory.Build.props" />
+		<Project Path="tests/Reqq.Syntax.Tests/Reqq.Syntax.Tests.csproj" />
+		<Project Path="tests/Reqq.Runtime.Tests/Reqq.Runtime.Tests.csproj" />
+		<Project Path="tests/Reqq.Semantics.Tests/Reqq.Semantics.Tests.csproj" />
+		<Project Path="tests/Reqq.Interpreter.Tests/Reqq.Interpreter.Tests.csproj" />
+		<Project Path="tests/Reqq.Emit.Tests/Reqq.Emit.Tests.csproj" />
+		<Project Path="tests/Reqq.Hosting.Tests/Reqq.Hosting.Tests.csproj" />
+		<Project Path="tests/Reqq.Repl.Tests/Reqq.Repl.Tests.csproj" />
+		<Project Path="tests/Reqq.Conformance/Reqq.Conformance.csproj" />
+	</Folder>
+	<Folder Name="/bench/">
+		<Project Path="bench/Reqq.Benchmarks/Reqq.Benchmarks.csproj" />
+	</Folder>
+	<Folder Name="/docs/">
+		<File Path="docs/README.md" />
+		<File Path="docs/design/language-design.md" />
+		<File Path="docs/design/numeric-model.md" />
+		<File Path="docs/design/dumb-ideas.md" />
+	</Folder>
+	<Folder Name="/samples/">
+		<File Path="samples/README.md" />
+	</Folder>
+</Solution>

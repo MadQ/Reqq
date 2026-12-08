@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		The public embedding API: engine, sandbox policy, address environments,
+		collectible load contexts. Every public member has XML docs (a missing one is
+		an error), and public API changes are tracked in PublicAPI.*.txt.
+	-->
+	<PropertyGroup>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<IsPackable>true</IsPackable>
+		<PackageId>Reqq.Hosting</PackageId>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Reqq.Interpreter\Reqq.Interpreter.csproj" />
+		<ProjectReference Include="..\Reqq.Emit\Reqq.Emit.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+	</ItemGroup>
+</Project>

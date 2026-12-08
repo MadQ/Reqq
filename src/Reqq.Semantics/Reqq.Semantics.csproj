@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- Symbols, type system, binder, bound tree, lowering. -->
+	<ItemGroup>
+		<ProjectReference Include="..\Reqq.Syntax\Reqq.Syntax.csproj" />
+		<ProjectReference Include="..\Reqq.Runtime\Reqq.Runtime.csproj" />
+	</ItemGroup>
+</Project>

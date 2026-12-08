@@ -1,0 +1,19 @@
+<Project>
+	<!-- Settings shared by every project. src/ and tests/ add their own on top. -->
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<LangVersion>preview</LangVersion>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+		<AnalysisLevel>latest</AnalysisLevel>
+		<Deterministic>true</Deterministic>
+		<UseArtifactsOutput>true</UseArtifactsOutput>
+		<!-- Explicit, because src/ and tests/ have a Directory.Build.props of their own and
+		     the default would put an artifacts folder next to each of them. -->
+		<ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+		<Product>Reqq</Product>
+		<VersionPrefix>0.1.0</VersionPrefix>
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+</Project>

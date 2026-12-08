@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- The IL-compiling execution tier. -->
+	<ItemGroup>
+		<ProjectReference Include="..\Reqq.Semantics\Reqq.Semantics.csproj" />
+		<ProjectReference Include="..\Reqq.Runtime\Reqq.Runtime.csproj" />
+	</ItemGroup>
+</Project>

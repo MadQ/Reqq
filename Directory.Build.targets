@@ -1,0 +1,50 @@
+<Project>
+	<!--
+		Enforces the reference direction from docs/design/language-design.md § 14:
+		each src project may reference only the projects listed for it. A reference
+		outside the list fails the build. Changing a list is a design decision:
+		update § 14 first. Tests and benchmarks are not checked.
+	-->
+	<Choose>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Syntax'">
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Generators</ReqqAllowedReferences></PropertyGroup>
+		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Runtime'">
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Generators</ReqqAllowedReferences></PropertyGroup>
+		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Semantics'">
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Syntax;Reqq.Runtime;Reqq.Generators</ReqqAllowedReferences></PropertyGroup>
+		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Interpreter' or '$(MSBuildProjectName)' == 'Reqq.Emit'">
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Semantics;Reqq.Runtime</ReqqAllowedReferences></PropertyGroup>
+		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Hosting'">
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Interpreter;Reqq.Emit</ReqqAllowedReferences></PropertyGroup>
+		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Repl'">
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Hosting</ReqqAllowedReferences></PropertyGroup>
+		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Cli'">
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Repl</ReqqAllowedReferences></PropertyGroup>
+		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Generators'">
+			<PropertyGroup><ReqqAllowedReferences>-</ReqqAllowedReferences></PropertyGroup>
+		</When>
+	</Choose>
+
+	<!--
+		Captured at evaluation time, when ProjectReference holds only what the project file
+		declares: the SDK adds transitive references later, inside its build targets.
+	-->
+	<ItemGroup Condition="'$(ReqqAllowedReferences)' != ''">
+		<ReqqReferencedProject Include="@(ProjectReference->'%(Filename)')" />
+		<ReqqDisallowedReference Include="@(ReqqReferencedProject)" Exclude="$(ReqqAllowedReferences)" />
+	</ItemGroup>
+
+	<Target Name="ReqqCheckReferenceDirection" BeforeTargets="ResolveProjectReferences" Condition="'$(ReqqAllowedReferences)' != ''">
+		<Error
+			Condition="'@(ReqqDisallowedReference)' != ''"
+			Code="REQQ0001"
+			Text="$(MSBuildProjectName) may not reference @(ReqqDisallowedReference). Allowed: $(ReqqAllowedReferences). See docs/design/language-design.md § 14." />
+	</Target>
+</Project>

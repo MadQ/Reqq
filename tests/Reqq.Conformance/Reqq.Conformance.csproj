@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		The conformance suite: Reqq programs in cases/ with their expected output or
+		diagnostics, each run on both execution tiers through the hosting API.
+	-->
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\Reqq.Hosting\Reqq.Hosting.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="cases\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="cases" />
+	</ItemGroup>
+</Project>

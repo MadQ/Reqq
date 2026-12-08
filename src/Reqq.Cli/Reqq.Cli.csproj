@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- The `reqq` command: runs scripts and starts the REPL. Packs as a dotnet tool. -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<AssemblyName>reqq</AssemblyName>
+		<RootNamespace>Reqq.Cli</RootNamespace>
+		<IsPackable>true</IsPackable>
+		<PackAsTool>true</PackAsTool>
+		<ToolCommandName>reqq</ToolCommandName>
+		<PackageId>Reqq.Cli</PackageId>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Reqq.Repl\Reqq.Repl.csproj" />
+	</ItemGroup>
+</Project>
