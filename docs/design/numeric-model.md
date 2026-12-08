@@ -1,0 +1,318 @@
+# Reqq numeric model
+
+Status: **draft**, living document. Part of the [language design](language-design.md).
+
+## Contents
+
+1. [Summary](#1-summary)
+2. [Literals](#2-literals)
+3. [Types](#3-types)
+4. [Conversions](#4-conversions)
+5. [Operators](#5-operators)
+6. [Overflow, division and formatting](#6-overflow-division-and-formatting)
+7. [Runtime representation: `ReqqValue`](#7-runtime-representation-reqqvalue)
+8. [Open questions](#8-open-questions)
+9. [Considered and rejected](#9-considered-and-rejected)
+
+---
+
+## 1. Summary
+
+- **Numbers work exactly like C#**: the same types, literals, promotions, implicit and
+  explicit conversions, and user-defined `implicit`/`explicit` operators.
+- **No silent coercion.** `'10' + 1` is a compile-time error (or a run-time error on dynamic
+  values). Turning a string into a number is always explicit: `int.Parse(s)`.
+- **Arithmetic and concatenation never share an operator.** `+` is arithmetic only;
+  concatenation is blank, abuttal or `||`. This removes both the JavaScript footgun
+  (`'10' + 1`) and the C# one (`"a" + 1 + 2` is `"a12"` but `1 + 2 + "a"` is `"3a"`).
+- Rexx's string arithmetic and `NUMERIC DIGITS` are dropped (see [§9](#9-considered-and-rejected)).
+- **Untyped locals get an inferred static type**, like C# `var`. Dynamic is opt-in.
+- **Integer arithmetic is checked by default** (opt out with `#checked off`), unlike C#.
+- Culture handling is C#'s (current culture), with `#culture <name>` to pin one per file.
+- Typed code compiles to the same IL C# would produce. Dynamic values follow C# `dynamic`
+  rules, evaluated on the run-time types.
+
+## 2. Literals
+
+Identical to C#:
+
+| Literal | Type |
+|---|---|
+| `42` | `int` (or the first of `int`, `uint`, `long`, `ulong` that fits) |
+| `42u`, `42l`, `42ul` | `uint`, `long`, `ulong` |
+| `0x2A`, `0b10_1010` | as above |
+| `1_000_000` | digit separators anywhere between digits |
+| `1.5`, `1e3`, `1.5d` | `double` |
+| `1.5f` | `float` |
+| `1.5m` | `decimal` |
+
+Lexer rules:
+
+- Suffixes are case-insensitive, as in C#. (Keywords are lowercase; literal suffixes are not
+  keywords.)
+- Letters glued to a number that are not a valid suffix are an error: `1abc` is
+  `RQxxxx: invalid numeric literal`, never "number abutted to variable". Classic Rexx's
+  constant symbols such as `1abc` do not exist.
+- `'ff'x` and `'0101'b` are **strings, not numbers** (see the
+  [language design](language-design.md#string-literals)). Hex and binary numbers are `0xFF`
+  and `0b0101`.
+- A leading `-` is the unary operator, as in C#; constant folding makes `-2147483648` an
+  `int`.
+
+## 3. Types
+
+All .NET numeric types are available under their C# keywords:
+`sbyte byte short ushort int uint long ulong nint nuint float double decimal char`, plus
+`Half`, `Int128`, `UInt128`, `BigInteger` and `Complex` by name.
+
+Generic math works as in C#: arithmetic on a type parameter binds to the operators of its
+`INumber<T>`-family constraints. (Generic constraint syntax is not designed yet.)
+
+## 4. Conversions
+
+C# rules, unchanged:
+
+- **Implicit** numeric conversions only where no information can be lost
+  (`int` → `long`, `int` → `double`, …), plus constant conversions
+  (`b as byte = 1` is fine because `1` fits).
+- **Explicit** conversions for everything else.
+- **User-defined** `implicit` and `explicit` operators on .NET types are honoured.
+- Binary numeric promotion (`int + long` → `long`, `int + double` → `double`,
+  `decimal + double` is an error) is C#'s.
+
+### Cast syntax (proposed)
+
+C#'s `(int)x` does not fit Reqq: with blank concatenation, `(int) x` is a concatenation.
+Proposal: a **functional cast** using the type name as a call:
+
+```rexx
+n = int(3.9)           -- 3, explicit conversion
+b = byte(n)            -- explicit; overflow behaviour per §6
+s = int('10')          -- error: no conversion from string to int; did you mean int.Parse('10')?
+```
+
+`int(x)` performs exactly the conversion C#'s `(int)x` would, and nothing more. It never
+parses strings.
+
+### Strings
+
+- Number → string happens **only** through concatenation and interpolation, and is the one
+  implicit conversion to string in the language.
+- String → number is **always** an explicit call: `int.Parse`, `double.TryParse`, ….
+
+## 5. Operators
+
+### Arithmetic
+
+| Operator | Meaning | Notes |
+|---|---|---|
+| `+ - * /` | C# semantics | `/` on integers truncates: `7 / 2` = `3` |
+| `%` | remainder | C# `%`, not Rexx's integer division |
+| `**` | power *(adopted, subject to change)* | integers: exact, checked; floating: `Math.Pow`; `BigInteger.Pow` |
+| unary `-` `+` | C# semantics | |
+
+Rexx's `//` (remainder) is dropped. There are no `++`/`--` operators: `--` starts a comment.
+
+### Comparison
+
+| Operator | Meaning |
+|---|---|
+| `=` | equality: C# `==` semantics, including overloaded `operator ==` |
+| `<>` | inequality: C# `!=` |
+| `< > <= >=` | C# semantics |
+
+- `=` is assignment at the start of a clause and equality inside an expression, as in Rexx.
+- Strings compare **ordinally**. Rexx's numeric string comparison (`'1' = '01'` is true) is
+  gone together with string arithmetic.
+- Comparing values of unrelated types (`1 = '1'`) is a compile-time error where the types
+  are known.
+- Rexx's strict comparisons (`==`, `\==`, `>>`, …) are dropped. Writing `==` is an error:
+  `did you mean '='?`
+
+### Null tests: `is null`, never `= null`
+
+In C#, `foo == null` calls an overloaded `operator ==` and can give surprising results
+(the old workaround was `(object)foo == null`; today it is `foo is null`). Reqq makes the
+safe form the only form:
+
+```rexx
+if customer is null then …
+if customer is not null then …
+if customer = null then …        -- error: did you mean 'customer is null'?
+```
+
+- `is null` / `is not null` always test the reference (or `HasValue`), never call
+  `operator ==`.
+- `is null` sees the real value: a null string is `is null` even though it *reads* as `''`
+  ([language design §5](language-design.md#5-null-and-absence)).
+- Spelling of general reference equality (`a` and `b` are the same object) is still *open*;
+  `object.ReferenceEquals(a, b)` works meanwhile.
+
+### Logical and bitwise: words, overloaded like C#'s `&` and `|`
+
+| Operator | On `bool` | On integers |
+|---|---|---|
+| `and` | logical, short-circuit | bitwise and |
+| `or` | logical, short-circuit | bitwise or |
+| `xor` | logical | bitwise xor |
+| `not` | logical | bitwise complement |
+| `shl`, `shr`, `ushr` | — | shifts (`<<`, `>>`, `>>>`) |
+
+C# already overloads `&` and `|` across `bool` and integers; Reqq does the same with words,
+with the static type deciding. On dynamic values the run-time type decides.
+
+### Concatenation
+
+Blank, abuttal and `||` (see [language design §6](language-design.md#blank-concatenation-and-abutment)).
+`+` on two strings is an error: `'+' does not concatenate; use '||' or a blank`.
+
+### Compound assignment
+
+**Must-have**: developers coming from C#, C, C++ or Java expect it.
+`+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `||=`, with C# semantics (including the implicit
+narrowing cast C# applies to `b += 1` on a `byte`).
+
+### Precedence (high to low, proposed)
+
+| Level | Operators |
+|---|---|
+| 1 | member access `.`, call `f()`, index `[ ]`, functional cast `int()` |
+| 2 | unary `-` `+` `not` |
+| 3 | `**` (right-associative) |
+| 4 | `* / %` |
+| 5 | `+ -` |
+| 6 | `shl shr ushr` |
+| 7 | concatenation: abuttal, blank, `||` |
+| 8 | `< > <= >= = <>` |
+| 9 | `and` |
+| 10 | `xor` |
+| 11 | `or` |
+| 12 | `otherwise` |
+
+Concatenation sits below arithmetic and above comparison, as in Rexx, so
+`say 'Total:' a + b` prints the sum and `if name || suffix = expected` compares the
+concatenation.
+
+## 6. Overflow, division and formatting
+
+### Overflow: checked by default
+
+C# defaults to **unchecked** integer arithmetic: `int.MaxValue + 1` silently wraps. That is
+the same class of silent surprise this model is trying to remove. So:
+
+- Reqq defaults to **checked** arithmetic (`OverflowException`).
+- `#checked off` opts a file out, for code that wants wrapping (hashing, bit tricks).
+  Whether a block-level form is also needed is *open*.
+- Cost: the IL tier emits `add.ovf`/`mul.ovf`/`conv.ovf.*`, which is a branch-predicted
+  flag check. Negligible for scripts; measurable only in tight numeric loops, which can opt
+  out.
+- Constant expressions that overflow are compile-time errors either way (as in C#).
+
+### Division by zero
+
+As in C#: integers and `decimal` throw `DivideByZeroException`; `float`/`double` produce
+`±Infinity` or `NaN`.
+
+### Culture
+
+Same as C#: formatting and parsing use the **current culture** by default, so `1.5`
+concatenates as `1,5` on a German machine.
+
+- `#culture <name>` pins the culture for a file: `#culture invariant`, `#culture nl-BE`.
+  It applies to concatenation, interpolation and Reqq's built-in parse and format functions.
+- .NET APIs called directly (`double.Parse(s)`) keep their own .NET behaviour; Reqq does not
+  patch the BCL.
+- A host can set the default culture for the scripts it runs.
+
+An invariant-by-default rule was considered (see [§9](#9-considered-and-rejected)).
+
+## 7. Runtime representation: `ReqqValue`
+
+Statically typed code uses .NET types directly. Untyped locals get an inferred type, so
+`ReqqValue` only appears where a value is genuinely dynamic: locals declared `dynamic`, REPL
+top-level variables, variables exposed to `interpret`, and the hosting boundary.
+
+### Untyped locals are inferred
+
+```rexx
+x = 1            -- x is int
+x = 2.5          -- error: cannot convert double to int
+```
+
+Like C# `var`, the first assignment fixes the type. A local that should hold values of any
+type is declared `dynamic` (spelling depends on the declaration syntax, still open). REPL top-level variables stay dynamic so
+that redefining them at the prompt keeps working.
+
+### Layout: 16 bytes, tag in the reference slot
+
+```csharp
+public readonly struct ReqqValue
+{
+    // null            → the value is null
+    // a TypeTag       → an inline primitive stored in _bits; the tag says which
+    // any other object → the value itself (string, decimal, BigInteger, user object, …)
+    private readonly object? _obj;
+    private readonly ulong _bits;
+}
+```
+
+- Inline primitives (no allocation): `bool`, `char`, `sbyte`…`ulong`, `nint`/`nuint`,
+  `float`, `double`, `Half`.
+- Boxed (in `_obj`): `string`, `decimal`, `Int128`/`UInt128`, `BigInteger`, all other value
+  types and all reference types.
+- A type test is a **reference comparison** against a static tag singleton
+  (`ReferenceEquals(_obj, TypeTags.Int32)`), and the tag object can carry per-type operation
+  tables.
+- 16 bytes is passed in two registers on x64 and Arm64.
+
+Caveat: a 16-byte struct is not written atomically. A `ReqqValue` shared between threads
+without synchronization can tear. Shared state must go through synchronized types; the
+documentation will say so.
+
+Alternatives considered:
+
+- **24 bytes with an explicit kind enum.** Simpler to read, 50% larger, and a kind check is
+  no faster than a reference compare.
+- **NaN-boxing** (8 bytes). Not possible with GC references in .NET.
+
+### Dynamic operations
+
+- A binary operation on two `ReqqValue`s applies C# rules to the **run-time** types, as C#
+  `dynamic` does: `1 + 2.5` is `3.5` (`double`); `1 + '2'` is a run-time error.
+- Each operation site has a **call-site cache** keyed by the pair of tags it has seen. The
+  interpreter uses it to skip type dispatch; the IL tier emits a guard plus the direct
+  operation for the cached pair, falling back to the general path when the guard fails.
+
+## 8. Open questions
+
+1. Functional cast syntax `int(x)`.
+2. Spelling of general reference equality (beyond `is null`).
+3. A block-level opt-out for checked arithmetic, besides `#checked off`.
+4. How a local is declared `dynamic` (depends on the declaration syntax).
+
+Decided (2026-12-08): untyped locals are inferred; checked by default with `#checked off`;
+`**` is power (subject to change); compound assignment is a must-have; `= null` is an error
+in favour of `is null`; culture follows C# with `#culture <name>`.
+
+## 9. Considered and rejected
+
+- **Rexx string arithmetic** (`'10' + 1` = `11`). Silent coercion with rules nobody
+  remembers. Rejected.
+- **`NUMERIC DIGITS`** (arbitrary-precision decimal arithmetic for every number). Slow by
+  default and foreign to .NET. If wanted, an arbitrary-precision decimal type can come later
+  as a library type, without changing the core model.
+- **Decimal-by-default literals** (`1.5` as `decimal`). Would make `0.1 + 0.2 = 0.3` true,
+  but breaks C# expectations and every `double`-based .NET API. Rejected in favour of C#
+  literals; `1.5m` remains one character away.
+- **`+` as string concatenation** (C#). Order-dependent results; rejected in favour of
+  separate concatenation operators.
+- **Invariant culture by default.** Avoids `1,5` surprises, but differs from every .NET API
+  a script calls. Rejected in favour of C#'s behaviour plus `#culture`.
+- **Dynamic untyped locals.** Most Rexx-like, but slower and errors move to run time.
+  Rejected in favour of inference.
+
+## Change log
+
+- 2026-12-08: first draft.
+- 2026-12-08: decided inference, checked arithmetic, `**`, compound assignment, `is null`,
+  culture.

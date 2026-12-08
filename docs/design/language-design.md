@@ -1,0 +1,471 @@
+# Reqq language design
+
+Status: **draft**, living document. Breaking changes are expected; this file records the
+current decisions and why they were made. When a decision changes, update it here and add a
+line to the [change log](#change-log).
+
+Related design notes:
+
+- [Numeric model](numeric-model.md)
+- [Dumb ideas](dumb-ideas.md): candidates that are not decided yet
+
+## Contents
+
+1. [Goals](#1-goals)
+2. [Guiding principles](#2-guiding-principles)
+3. [Lexical structure](#3-lexical-structure)
+4. [Types and values](#4-types-and-values)
+5. [Null and absence](#5-null-and-absence)
+6. [Expressions](#6-expressions)
+7. [Control flow](#7-control-flow)
+8. [Host commands: `address`](#8-host-commands-address)
+9. [`interpret`](#9-interpret)
+10. [Lambdas](#10-lambdas)
+11. [Execution architecture](#11-execution-architecture)
+12. [Embedding](#12-embedding)
+13. [REPL](#13-repl)
+14. [Solution structure](#14-solution-structure)
+15. [Documentation](#15-documentation)
+16. [Open questions](#16-open-questions)
+17. [Change log](#change-log)
+
+---
+
+## 1. Goals
+
+Reqq (suggested pronunciation: **"reck"**, rhymes with *check*) is an interpreted .NET
+language inspired by Rexx and ARexx.
+
+- **Rexx-inspired, not Rexx-compatible.** We keep what made Rexx pleasant (terse, readable,
+  keyword-driven, brace-free) and break whatever conflicts with .NET or with good sense.
+- **An embeddable script host for .NET applications**, in the spirit of ARexx: applications
+  expose objects and command environments, and Reqq scripts glue them together.
+- **A built-in REPL** as a first-class way to use the language.
+- **A showcase for modern, high-performance .NET**: the latest C# and .NET preview features,
+  spans, SIMD, `unsafe` where it pays off, and an IL-compiling execution tier.
+
+Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
+
+## 2. Guiding principles
+
+1. **Words over symbols.** A symbol is allowed only where it carries structure that a word
+   would express worse. Today that is: `( )` calls, grouping and tuples; `[ ]` indexing; `.`
+   member access; quotes; arithmetic and comparison operators. Blocks, generics, lambdas,
+   types and conditions are spelled with keywords. No `{ }` for structure.
+2. **C# semantics where .NET is involved.** Types, conversions, overload resolution and
+   numeric rules follow C#. Reqq differs in syntax, not in what a .NET call means.
+3. **No silent coercion.** Strings never become numbers on their own. See the
+   [numeric model](numeric-model.md).
+4. **Absence reads as empty.** A null string reads as `''`, a null sequence reads as empty,
+   a missing key reads as the default. Writes never invent values. See [§5](#5-null-and-absence).
+5. **Errors early and specific.** Prefer a targeted diagnostic ("did you mean `say`?") to a
+   permissive rule that guesses.
+6. **Design for the IL tier from day one.** Every feature must have a static compilation
+   story, even if the first implementation only interprets it.
+7. **Humor is allowed.** In moderation, and never in a way that makes a diagnostic less useful.
+
+## 3. Lexical structure
+
+### Source files
+
+- UTF-8, with or without BOM. The lexer works on UTF-8 bytes directly.
+- A **shebang line** is allowed as the very first line and ignored:
+  `#!/usr/bin/env reqq`. Classic Rexx's "first line must be a comment" rule is dropped.
+- File extension: *open* (see [§16](#16-open-questions)).
+
+### Case
+
+- **Case-sensitive**, like C#.
+- **Keywords are lowercase only**: `say`, `do`, `end`, `if`, `parse`, …
+- Keywords are **not reserved**: they are recognized by position (start of a clause, or a
+  known keyword slot inside a clause), so any .NET name can be used as an identifier.
+- Writing a keyword in another case is an error with a targeted diagnostic:
+  `'SAY' is not a keyword; did you mean 'say'?`
+- **All-caps identifiers are discouraged**: declaring one (variable, procedure, type, label)
+  produces a warning. Using a .NET name such as `IO` or `UTF8` does not. Names of two
+  characters or fewer are exempt, and the warning is configurable. Constants follow the C#
+  convention (PascalCase), so SCREAMING_CASE is never needed.
+
+### Identifiers
+
+- Letters, digits, `_`; must not start with a digit.
+- Classic Rexx also allowed `$ @ # ! ?` in symbols. Reqq does **not**: those characters are
+  needed for string prefixes, directives and nullable types.
+
+### Comments
+
+*Proposed:* `--` line comments and nestable `/* … */` block comments (both from ooRexx).
+
+### Clauses and lines
+
+- A clause ends at a newline or `;`.
+- A newline does **not** end a clause while a `(` or `[` is open (Python's rule).
+- Rexx's trailing-comma line continuation is dropped; it fought with argument lists.
+
+### Directives
+
+Lines starting with `#` are directives (C#-style), scoped to the file. `#` is free for this
+because it is not an identifier character.
+
+- `#abutment on|off`: see [§6](#blank-concatenation-and-abutment).
+- `#checked off`: wrapping integer arithmetic; see the [numeric model](numeric-model.md#overflow-checked-by-default).
+- `#culture <name>`: pin the culture; see the [numeric model](numeric-model.md#culture).
+- REPL meta-commands share the same syntax (`#load`, `#r`, …): see [§13](#13-repl).
+
+### String literals
+
+- `'…'` and `"…"` are both strings (Rexx). A `char` is written with a suffix: `'a'c`.
+- All C# string forms: interpolated `$"…"`, verbatim `@"…"`, `$@"…"`, raw `"""…"""`,
+  interpolated raw `$$"""…"""`. Braces inside interpolation holes are string content and do
+  not violate the no-braces rule.
+- **Suffix rule:** letters glued to a closing quote are a literal suffix, not an abutted
+  variable. Known suffixes: `x` (hex string, `'ff'x`), `b` (binary string, `'0101'b`),
+  `c` (char), `u8` (UTF-8 bytes). A blank turns it back into concatenation: `'ff' x`.
+- What type a hex or binary string has is *open* ([§16](#16-open-questions)).
+
+### Numeric literals
+
+C# literals: `0x1F`, `0b1010`, `1_000_000`, `1e3`, and suffixes `u`, `l`, `ul`, `f`, `d`,
+`m`. Details in the [numeric model](numeric-model.md#2-literals).
+
+## 4. Types and values
+
+### Type syntax
+
+- Generics use `of`: `List of string`, `Dictionary of (string, int)`.
+  `of` is right-associative: `List of List of int`.
+- **Nullable** types use `?` placed directly after the type name it applies to, including a
+  generic type's name before `of`:
+
+  | Reqq | C# |
+  |---|---|
+  | `int?` | `int?` |
+  | `List of int?` | `List<int?>` |
+  | `List? of int` | `List<int>?` |
+  | `List? of int?` | `List<int?>?` |
+  | `Dictionary? of (string, int?)` | `Dictionary<string, int?>?` |
+
+  No parentheses are needed, and it reads left to right.
+
+### Declarations and initialization
+
+- Declaration syntax is *open*: we will experiment (`x as int`, `x = int 0`, `int x`, …).
+- Every declared variable is initialized; there is no "use of unassigned variable" error and
+  no definite-assignment analysis.
+  - Default is `default(T)`, **except `string`, which starts as `''`**.
+  - Declared sequences start empty (see [§5](#5-null-and-absence)).
+- Reading a variable that was never declared or assigned is an error. Rexx's rule that an
+  uninitialized variable evaluates to its own name in uppercase is dropped.
+
+### Stems are replaced by indexed collections
+
+Rexx stems did three jobs. Records are now .NET records, tuples and classes. Associative and
+sparse multi-dimensional arrays use `[ ]` and keep the stem's default value:
+
+```rexx
+count = Dictionary of (string, int) default 0
+do word over text.Split(' ')
+  count[word] = count[word] + 1
+end
+
+grid[x, y] = '#'
+```
+
+### Untyped locals
+
+Untyped locals get an **inferred static type**, like C# `var`: the first assignment fixes it.
+Holding values of any type needs an explicit `dynamic` declaration. REPL top-level variables
+are dynamic.
+
+### Runtime values
+
+Statically typed code uses .NET types directly. Dynamic values use a 16-byte tagged struct,
+`ReqqValue`: see the [numeric model](numeric-model.md#7-runtime-representation-reqqvalue).
+
+## 5. Null and absence
+
+**Absence reads as empty. Writes never invent values.**
+
+| Operation | On `null` |
+|---|---|
+| Read a `string` | `''` |
+| `do x over items` | zero iterations |
+| Enumerable extensions: `items.Where(…)`, `.Count()`, `.Any()`, … | treated as empty |
+| Collection `Count` / `Length` | `0` |
+| Indexer read `items[k]` | the element default |
+| `items.Add(x)`, `items[k] = v` | **error**: `'items' is null; cannot Add to it` |
+| `items is null` | `true` (the value is still null) |
+| Member access on a plain object: `customer.Name` | **error**: `'customer' is null; cannot read .Name` |
+
+- The value itself is **never replaced**: coalescing happens where the value is *read as a
+  sequence or string*. Writing a value back (`obj.Tags = obj.Tags`) stays exact, and `is null` still sees it,
+  which matters for APIs where null and empty differ (EF navigation properties, options,
+  serializers).
+- Applies to `IEnumerable`, `IEnumerable<T>`, `IAsyncEnumerable<T>`, the collection
+  interfaces, arrays and `string`.
+- Implementation: in statically typed code the binder rewrites the read to
+  `x ?? Array.Empty<T>()` (or branches around the loop). `do over` works even on fully
+  dynamic values. A null with no static type cannot resolve an extension method
+  (`x.Count()`), and gets a diagnostic suggesting a type annotation.
+- `a otherwise b` is the null-coalescing operator (C# `??`). This spelling is provisional.
+- There is no `?.`: null member access is a targeted error instead.
+- Null tests are written `x is null` / `x is not null`. `x = null` is an error, because
+  `=` may call an overloaded `operator ==` (see the [numeric model](numeric-model.md#null-tests-is-null-never--null)).
+
+## 6. Expressions
+
+### Blank concatenation and abutment
+
+By default (`#abutment on`), Rexx rules apply:
+
+- A blank between two terms with no operator concatenates them with a single blank:
+  `say 'Total:' total`.
+- Abuttal (no blank) concatenates without a blank, except where the
+  [suffix rule](#string-literals) applies. `||` concatenates explicitly.
+- A call needs an abutted parenthesis: `f(x)` is a call, `f (x)` is `f` concatenated with
+  `(x)`.
+- Whitespace around `.` is an error, so `a .b` is never ambiguous.
+
+`#abutment off` switches a file to C#-like spacing: blanks are only whitespace, `f (x)` is a
+call, and concatenation needs `||`. The mode is per file and recorded in the syntax tree;
+code run by `interpret` inherits its caller's mode unless it declares its own.
+
+Concatenation always produces a string and is the **only** implicit conversion to string.
+`+` is never concatenation (see the [numeric model](numeric-model.md#5-operators)).
+
+### Operators
+
+See the [numeric model](numeric-model.md#5-operators) for the operator table.
+
+## 7. Control flow
+
+### Blocks
+
+`do … end`, `if … then … else …`, `select / when / otherwise / end`. No braces.
+
+### Loops
+
+```rexx
+do while queue.Count > 0 … end       -- test first
+do … end while more                  -- test last (C# do { } while)
+do … end until done                  -- test last, inverted
+do i = 1 to 10 by 2 … end i
+do item over items … end
+do forever … end
+```
+
+Classic Rexx's `do until x` (tested at the bottom but written at the top) is replaced by
+`end until x`, so the condition sits where it is evaluated.
+
+### Labels, `leave`, `iterate`, `jump`
+
+- One label syntax, `name:`. What it means depends on the verb that uses it.
+- A loop's control variable also names the loop (Rexx): `leave i`, `iterate i`, `end i`.
+- `end name` is checked against the block it closes.
+
+```rexx
+rows: do r over table.Rows
+  do c over r.Cells
+    if c.IsEmpty then iterate rows
+    if c.Value = 'stop' then leave rows
+  end
+end rows
+```
+
+- `leave` = C# `break`, `iterate` = C# `continue`.
+- **`jump label`** is `goto`:
+  - may leave blocks, never enter one; `finally`/`using` cleanup runs (IL `leave`);
+  - targets are static (Rexx's computed `signal value` is dropped);
+  - jumping to a label that names a block is *open*: allow (restart) or forbid;
+  - an opt-in warning, `RQ0666: jump considered harmful (Dijkstra, 1968)`, suppressible per
+    statement with `jump anyway label`.
+
+## 8. Host commands: `address`
+
+- There are **no implicit commands** at the top level: a clause that is not a keyword
+  instruction or assignment is an error, not a command for the host.
+- Commands go to a named environment:
+
+  ```rexx
+  address db $"delete from session where id = {id}"
+
+  do address db
+    $"insert into log values ({user}, {when})"
+    rows = result
+    SAY 'done'          -- still an error: did you mean 'say'?
+  end
+  ```
+
+- Inside `do address env … end`, **only clauses starting with a string literal** are
+  commands. Everything else is ordinary Reqq.
+- Interpolated strings reach the handler as **format plus arguments** (like C# interpolated
+  string handlers), so an environment such as `db` can turn them into parameterized
+  queries. Injection is ruled out by design.
+- Results come back as `result` (a structured value from the handler) and `rc`.
+
+## 9. `interpret`
+
+Kept, because evaluating code at run time is a real advantage of a REPL-centered language.
+It is explicit about what the code can see:
+
+```rexx
+interpret code expose total, names   -- may read and write total, names
+interpret code using factor          -- may read factor
+interpret code                       -- sees no locals
+```
+
+- Listed variables are hoisted into a heap environment, exactly as C# hoists variables
+  captured by a lambda. Every other local stays in a fast slot.
+- Variables created by the interpreted code live in their own scope, discarded afterwards
+  (optionally returned as a dictionary).
+- The **REPL top level is a dynamic scope**, so `interpret` there sees everything.
+- A host can disable `interpret` entirely.
+
+## 10. Lambdas
+
+`lam` introduces a lambda; `to` reads as "goes to" (after Anders Hejlsberg's reading of `=>`).
+
+```rexx
+squares = xs.Select(lam x to x * x)
+pairs   = xs.Select(lam (x, i) to x + i)
+typed   = lam (x as int) to x * 2
+logIt   = lam msg do
+  say now() msg
+end
+```
+
+- More than one parameter needs parentheses (the comma would clash with argument lists).
+- A lambda inside a `do` header needs parentheses, because `to` is also a `do` keyword.
+
+## 11. Execution architecture
+
+```
+source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (tree-walking, self-specializing)
+                                          └─► emit IL (DynamicMethod / collectible ALC)
+```
+
+- The **bound tree** (names resolved, slots assigned, types known where possible) is the
+  contract between front end and both back ends.
+- Both back ends must give identical results; the conformance suite runs every test on both.
+- The interpreter is not a throwaway: it serves `interpret`, cold code, and Native AOT hosts
+  where `Reflection.Emit` is unavailable.
+- Dynamic operations go through call-site caches shared by both tiers.
+
+Front-end performance techniques (planned): lexing over `ReadOnlySpan<byte>`,
+`SearchValues<byte>`, explicit SIMD where it measurably helps, struct tokens with offsets
+instead of strings, source-generated keyword matching, an index-based arena AST, and
+`unsafe` only where a benchmark justifies it.
+
+## 12. Embedding
+
+The hosting API is a product surface and is designed alongside the language.
+
+- Sketch: `engine.Expose("app", obj)`, `engine.Address("db", handler)`,
+  `engine.Run(source)`.
+- **Sandboxed by default**: a host grants the assemblies, types and `address` environments a
+  script may use. Scripts do not get unrestricted reflection.
+- Scripts load into a **collectible `AssemblyLoadContext`** so hosts can unload them.
+- The public API is tracked (public API analyzers) so changes are deliberate.
+
+## 13. REPL
+
+- Syntax highlighting uses the real lexer, which is therefore resumable and incremental.
+- Continuation prompt while a `do`/`select` block or a bracket is open.
+- Tab completion from the binder and reflection over granted types.
+- Interactive `trace` (Rexx's `trace ?r`) as a built-in step debugger.
+- Meta-commands use directive syntax (`#load`, `#r`, `#abutment off`, …).
+- Top-level variables are dynamic (`ReqqValue` slots).
+
+## 14. Solution structure
+
+The goal is a layout that stays maintainable as the solution grows large. Dependencies point
+one way only; nothing references "upward".
+
+```
+Reqq/
+├─ Reqq.slnx
+├─ global.json                pin the (preview) SDK
+├─ Directory.Build.props      LangVersion=preview, Nullable, warnings-as-errors, analyzers
+├─ Directory.Build.targets
+├─ Directory.Packages.props   central package management
+├─ .editorconfig
+├─ README.md
+├─ docs/                      see §15
+├─ src/
+│  ├─ Reqq.Syntax/            source text, lexer, tokens, parser, syntax tree, diagnostics
+│  ├─ Reqq.Semantics/         symbols, type system, binder, bound tree, lowering
+│  ├─ Reqq.Runtime/           ReqqValue, call-site caches, built-in functions; used by both tiers
+│  ├─ Reqq.Interpreter/       tree-walking tier
+│  ├─ Reqq.Emit/              IL tier
+│  ├─ Reqq.Hosting/           public embedding API, sandbox policy, address environments, ALCs
+│  ├─ Reqq.Repl/              line editor, highlighting, completion (library)
+│  ├─ Reqq.Cli/               `reqq` executable / dotnet tool: run scripts, start the REPL
+│  └─ Reqq.Generators/        source generators (syntax nodes, keyword tables); netstandard2.0
+├─ tests/
+│  ├─ Reqq.<Project>.Tests/   one per src project
+│  └─ Reqq.Conformance/       .reqq programs + expected output, run on BOTH tiers
+├─ bench/
+│  └─ Reqq.Benchmarks/        BenchmarkDotNet
+└─ samples/                   example scripts and an example host
+```
+
+Project references (each project may only reference those listed):
+
+| Project | References |
+|---|---|
+| Syntax | — |
+| Runtime | — |
+| Semantics | Syntax, Runtime |
+| Interpreter | Semantics, Runtime |
+| Emit | Semantics, Runtime |
+| Hosting | Interpreter, Emit |
+| Repl | Hosting |
+| Cli | Repl |
+
+Rules:
+
+- `AllowUnsafeBlocks` is enabled per project, only where needed (expected: Syntax, Runtime).
+- `InternalsVisibleTo` only for a project's own test project.
+- Every public API in `Reqq.Hosting` has XML docs; missing docs are an error there.
+- Generators target `netstandard2.0` (a Roslyn requirement); everything else targets the
+  latest preview TFM.
+
+## 15. Documentation
+
+Documentation is maintained from the start, in the repository, as Markdown.
+
+```
+docs/
+├─ README.md          map of the documentation
+├─ design/            why: design notes and decisions (this file, numeric model, …)
+├─ language/          what: the language reference (normative)
+├─ guide/             how: tutorials and walkthroughs
+├─ hosting/           embedding API guide
+├─ repl/              REPL usage and meta-commands
+└─ diagnostics/       one page per diagnostic ID (RQ0001, …)
+```
+
+- **Design notes say why; the reference says what.** A decision lands in `design/` first and
+  is reflected in `language/` once implemented.
+- **Every diagnostic has a page**, like the C# compiler's error docs.
+- **Code samples in the docs are tested**: the conformance runner extracts and runs them, so
+  examples cannot rot.
+- API reference is generated from XML doc comments; a site generator (e.g. DocFX) can be
+  added later without moving files.
+
+## 16. Open questions
+
+- Declaration syntax for typed variables (experiment).
+- `parse` template syntax: keep classic Rexx templates as they are?
+- Type of `'ff'x` / `'0101'b`: `string` (Rexx), `byte[]`, or `ReadOnlySpan<byte>` (like `u8`)?
+- File extension: `.reqq`, `.rqq`, …?
+- `jump` to a label that names a block: allow or forbid?
+- Comment syntax (proposed above).
+- Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
+- Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
+- Procedures and scoping, error handling (`signal on` vs `try/catch`), async.
+
+## Change log
+
+- 2026-12-08: first draft, capturing the initial design conversation.
+- 2026-12-08: inferred untyped locals, `#checked`, `#culture`, `is null`; added the dumb ideas list.
