@@ -19,6 +19,7 @@ public class StringTests
 	[Arguments("\"\"")]
 	[Arguments("\"\\' \\\" \\\\ \\0 \\a \\b \\e \\f \\n \\r \\t \\v\"")]
 	[Arguments("\"\\x4 \\x41 \\u0041 \\U0001F600\"")]
+	[Arguments("\"\\ud83d\\ude00\"")]
 	public async Task Regular_strings_with_escapes(string source)
 	{
 		await Assert.That(Tokens(source)).IsEqualTo($"String:{source} | ;");
@@ -148,13 +149,17 @@ public class StringTests
 	public async Task Blank_before_a_name_is_not_a_suffix() =>
 		await Assert.That(Tokens("\"a\" x")).IsEqualTo("String:\"a\" | Identifier:x | ;");
 
-	/// <summary>One character or one escape between single quotes is a char literal, as in C#.</summary>
+	/// <summary>
+	/// One character or one escape between single quotes is a char literal, as in C#. A lone
+	/// surrogate escape (<c>'\ud83d'</c>) is one UTF-16 code unit, so it is a valid <c>char</c>.
+	/// </summary>
 	[Test]
 	[Arguments("'a'")]
 	[Arguments("'\\n'")]
 	[Arguments("'\\''")]
 	[Arguments("'é'")]
 	[Arguments("'\\u00e9'")]
+	[Arguments("'\\ud83d'")]
 	public async Task Char_literals(string source)
 	{
 		await Assert.That(Tokens(source)).IsEqualTo($"Char:{source} | ;");
@@ -164,7 +169,8 @@ public class StringTests
 	/// <summary>
 	/// Char literal errors. <c>'hello world'</c>, a Rexx string out of habit, must be one token with
 	/// one RQ0005 whose message says to use double quotes, not a cascade. A character above U+FFFF
-	/// does not fit a UTF-16 <c>char</c>, so it is "too many" too.
+	/// does not fit a UTF-16 <c>char</c>, so it is "too many" too, however it is written: literally,
+	/// as <c>\U</c>, or as a surrogate pair of <c>\u</c> escapes. That is C#'s CS1012 exactly.
 	/// </summary>
 	[Test]
 	[Arguments("''", "RQ0004")]
@@ -172,6 +178,7 @@ public class StringTests
 	[Arguments("'hello world'", "RQ0005")]
 	[Arguments("'😀'", "RQ0005")]
 	[Arguments("'\\U0001F600'", "RQ0005")]
+	[Arguments("'\\ud83d\\ude00'", "RQ0005")]
 	[Arguments("'a", "RQ0003")]
 	[Arguments("'", "RQ0003")]
 	public async Task Char_literal_errors(string source, string expected)

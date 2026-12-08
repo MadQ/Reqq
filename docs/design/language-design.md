@@ -131,6 +131,10 @@ because it is not an identifier character.
 	*Why:* escapes are needed, and two quote characters for one kind of literal left no clean
 	place for them. A Rexx habit like `'hello'` gets a specific error (RQ0005) that says to
 	use double quotes.
+- A `char` is one UTF-16 code unit, exactly as in C#. A character above U+FFFF (`'😀'`,
+	`'\U0001F600'`, `'😀'`) is two code units and is "too many characters" (RQ0005);
+	in a string it is fine (`"😀".Length` is 2). A lone surrogate (`'\ud83d'`) is a valid
+	`char`. There is no separate `Rune` literal; `Rune` is a .NET type like any other.
 - All C# string forms: interpolated `$"…"`, verbatim `@"…"`, `$@"…"` (or `@$"…"`), raw
 	`"""…"""`, interpolated raw `$$"""…"""`, with C#'s rules for raw strings (closing quotes
 	on their own line, `$` count = braces per hole). Braces inside interpolated strings are
@@ -495,8 +499,6 @@ docs/
 - File extension: `.reqq`, `.rqq`, …?
 - `jump` to a label that names a block: allow or forbid?
 - Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
-- `'a'` is a UTF-16 `char`, so a character above U+FFFF cannot be one (RQ0005). Is that
-	right for a scripting language, or should Reqq also have a `Rune` literal?
 - Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
 - Procedures and scoping, error handling (`signal on` vs `try/catch`), async.
@@ -511,3 +513,5 @@ docs/
 	C# escapes, `'c'` chars; Rexx's `'…'` strings and `'a'c` dropped), `//` comments, nesting
 	block comments, `///`/`---` doc comments, Unicode identifiers, hex/binary string grouping.
 	Samples switched to double quotes.
+- 2026-12-08: `char` literals match C# for characters above U+FFFF (too many characters); no
+	`Rune` literal. Closes that open question.
