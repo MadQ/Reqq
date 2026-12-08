@@ -375,6 +375,23 @@ end log
 	remains for the script's own arguments.
 - **The return type** is `as Type` after the parameters. Left out, it is inferred from the
 	`return` statements; a procedure with no `return value` returns nothing (`void`).
+- **`return` a void call.** In a procedure that returns nothing, `return foo()` is allowed
+	when `foo` returns nothing too: it calls `foo`, then returns. C# allows this only in
+	expression-bodied form (`void Bar() => Foo();`); Reqq allows it as a statement. Returning
+	a *value* from such a procedure stays an error: `return meh()` reads as returning what
+	`meh` returns, so it is never silently discarded (see
+	[dumb idea 3](dumb-ideas.md#3-return-a-void-call)).
+
+	```rexx
+	procedure save(path as string)
+		if path = "" then return warn("no path")
+		File.WriteAllText(path, "data")
+	end save
+
+	procedure warn(message as string)
+		say "warning:" message
+	end warn
+	```
 - **Calls as clauses.** A clause that is a call (it ends in an abutted argument list:
 	`greet("Ada")`, `list.Add(x)`) is an instruction, and its result, if any, is discarded.
 	Any other bare expression is still an error.
@@ -616,3 +633,5 @@ docs/
 	blocks, hoisted; parameters in the header; inferred return type; one scope per procedure
 	(answers shadowing); top-level variables only through `expose`; call clauses allowed;
 	`call` kept for Rexx-style calls. §8 updated for call clauses.
+- 2026-12-08: §7 `return foo()` allowed for a void call in a procedure that returns nothing
+	(dumb idea 3, adopted without a discard form).

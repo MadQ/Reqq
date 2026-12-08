@@ -90,7 +90,9 @@ directions to explore:
 
 ## 3. Return a void call
 
-**Status:** promising
+**Status:** adopted without the discard variant (2026-12-08), see
+[language design §7](language-design.md#procedures). The discard marker was left out until
+real code shows a need for it.
 
 C# refuses `return Foo();` in a `void` method when `Foo` is `void`, so leaving early after a
 call takes three lines:
