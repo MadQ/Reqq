@@ -1,4 +1,5 @@
 using System.Globalization;
+using Reqq.Emit;
 using Reqq.Interpreter;
 using Reqq.Semantics.Binding;
 using Reqq.Syntax.Diagnostics;
@@ -15,6 +16,13 @@ public enum ExecutionTier
 	/// Native AOT hosts.
 	/// </summary>
 	Interpreter,
+
+	/// <summary>
+	/// The IL tier: the script compiles to an assembly in a collectible load context, unloaded after
+	/// the run. Typed code runs as the IL C# would produce for it. Not available without dynamic code
+	/// (Native AOT): <see cref="ReqqEngine.Run"/> throws <see cref="PlatformNotSupportedException"/>.
+	/// </summary>
+	Compiled,
 }
 
 /// <summary>
@@ -62,6 +70,7 @@ public sealed class ReqqEngine
 		var exit = Tier switch
 		{
 			ExecutionTier.Interpreter => TreeWalker.Run(program, Output, culture),
+			ExecutionTier.Compiled => ScriptCompiler.Run(program, Output, culture),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), Tier, "Not an execution tier."),
 		};
 		return new RunResult(program.Diagnostics, ran: true, exit.ToObject());

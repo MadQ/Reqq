@@ -1,0 +1,18 @@
+-- 'over' walks a byte array (a hex string is a byte[]) and, through a dynamic value, a string
+-- or an array whose type is known only at run time. A null collection runs no passes.
+do b over "ff 01"x
+	say b
+end
+d as dynamic = "hi"
+do c over d
+	say c
+end
+d = "0a0b"x
+do c over d
+	say c + 1
+end
+s as string? = null
+do c over s
+	say "not reached"
+end
+say "done"

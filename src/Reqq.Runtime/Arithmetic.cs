@@ -119,7 +119,7 @@ public static class Arithmetic
 	/// <c>a ** e</c> on an integer type: exact, by squaring, checked when the file is (numeric model
 	/// §5). A negative exponent has no integer result and is RQ1001.
 	/// </summary>
-	static T IntegerPower<T>(T a, T e, bool isChecked) where T : IBinaryInteger<T>
+	public static T IntegerPower<T>(T a, T e, bool isChecked) where T : IBinaryInteger<T>
 	{
 		if (T.IsNegative(e))
 			throw ReqqException.PowerNotDefined("An integer cannot be raised to a negative power: there is no integer result. Use a floating-point base, as in 2.0 ** n.");
@@ -143,7 +143,7 @@ public static class Arithmetic
 	/// <see cref="OverflowException"/> past <c>decimal</c>'s range, 0 for a negative exponent whose
 	/// result is too small for <c>decimal</c>'s scale; a fractional exponent is RQ1001.
 	/// </summary>
-	static decimal DecimalPower(decimal a, decimal e)
+	public static decimal DecimalPower(decimal a, decimal e)
 	{
 		if (e != decimal.Truncate(e))
 			throw ReqqException.PowerNotDefined("A decimal can only be raised to a whole-number power: decimal has no exact roots. Use a double for a fractional power.");

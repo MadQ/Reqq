@@ -571,7 +571,7 @@ end
 
 ```
 source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (tree-walking, self-specializing)
-                                          └─► emit IL (DynamicMethod / collectible ALC)
+                                          └─► emit IL (PersistedAssemblyBuilder / collectible ALC)
 ```
 
 - The **bound tree** (names resolved, slots assigned, types known where possible) is the
@@ -585,8 +585,37 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	for them. Typed operations pick their operator from the bound tree's types; only `dynamic`
 	ones look at the values' type tags. Compiling the tree into typed delegates (the
 	"self-specializing" part) comes later, with benchmarks.
-- Control flow (`leave`, `iterate`, `jump`, `return`) is a status a statement returns, not an
-	exception. `exit` from inside a procedure call is the one exception-based exit.
+- In the interpreter, control flow (`leave`, `iterate`, `jump`, `return`) is a status a
+	statement returns, not an exception. `exit` from inside a procedure call is the one
+	exception-based exit, on both tiers (`ScriptExit`, caught at the top level).
+- The **IL tier**'s first slice compiles the whole program to one sealed class, `ReqqScript`,
+	derived from the runtime's `CompiledScript`. The top level is its `Run()`; each procedure is
+	an instance method with real, typed parameters; the variables of a method are IL locals,
+	except the top-level variables a procedure exposes, which are fields (shared storage, §7).
+- **Typed code is typed IL**, the IL C# would produce: an `int` variable is an `int` local and
+	`a + b` on it is `add.ovf` (`.un` for unsigned types), a narrowing conversion is
+	`conv.ovf.*`, a shift masks its count to the type's width, `decimal` calls its operator
+	methods, lifted operators test `HasValue`, and `and`/`or` are branches (three-valued on
+	`bool?`). Only `dynamic` values are `ReqqValue`s, and their operations are the runtime's
+	(`DynamicOperations`), the same code the interpreter runs. Text (`say`, concatenation,
+	interpolation) turns the value into a `ReqqValue` first and formats it with `ReqqText`, so
+	both tiers write a value alike.
+- Control flow in the IL tier is branches. A method's body is one `try`, so `return` is a
+	`leave` to the method's end, and `exit` at the top level is one too.
+- The assembly is built with `PersistedAssemblyBuilder` and saved to bytes, then loaded into a
+	**collectible `AssemblyLoadContext` per run**, which is unloaded when the run ends. The bytes
+	are also what the tests verify with ILVerify. The context hands the script the host's own
+	Reqq.Runtime, whose type tags are compared by reference.
+- **Where a run-time error happened**, on the IL tier: each method keeps the number of the
+	statement it is running in a local; its `try` catches a `ReqqException`, gives it the place
+	of that statement from a table of (line, column) pairs, and rethrows. The tiers agree on
+	every place, which the conformance runner checks: a loop's test, run again after the body,
+	is the loop's statement on both, not the body's last one.
+- Deep recursion becomes `InsufficientExecutionStackException`, which a host can catch, on
+	both tiers: a compiled procedure calls `EnsureSufficientExecutionStack` on entry.
+- **No IL tier without dynamic code.** Under Native AOT, `Tier = Compiled` throws
+	`PlatformNotSupportedException` rather than falling back to the interpreter in silence
+	(errors early and specific): a host that wants the interpreter there says so.
 
 Front-end performance techniques (planned): lexing over `ReadOnlySpan<byte>`,
 `SearchValues<byte>`, explicit SIMD where it measurably helps, struct tokens with offsets
@@ -610,12 +639,15 @@ The hosting API is a product surface and is designed alongside the language.
 	`engine.Run(source)`, which returns a `RunResult` with the diagnostics and the script's
 	`exit` value. A script with compile-time errors does not run. A run-time error is thrown to
 	the host as it is (§7, run-time errors).
-- `Tier` picks the execution tier. It is a real option, not a test hook: Native AOT hosts have
-	no `Reflection.Emit` and need the interpreter. `Culture` is the default culture of the
+- `Tier` picks the execution tier: `ExecutionTier.Interpreter` (the default) or
+	`ExecutionTier.Compiled`, the IL tier (§11). It is a real option, not a test hook: Native
+	AOT hosts have no `Reflection.Emit` and need the interpreter, and `Compiled` throws
+	`PlatformNotSupportedException` there. `Culture` is the default culture of the
 	scripts the engine runs (numeric model §6); unset, it is the current culture.
 - **Sandboxed by default**: a host grants the assemblies, types and `address` environments a
 	script may use. Scripts do not get unrestricted reflection.
-- Scripts load into a **collectible `AssemblyLoadContext`** so hosts can unload them.
+- Compiled scripts load into a **collectible `AssemblyLoadContext`**, unloaded after the run,
+	so a host that runs many scripts does not keep their code.
 - The public API is tracked (public API analyzers) so changes are deliberate.
 
 ## 13. REPL
@@ -782,3 +814,10 @@ docs/
 	status; §12 the first hosting API (`ReqqEngine`, `RunResult`, `Tier`, `Culture`). The
 	conformance case format is in `tests/Reqq.Conformance/cases/README.md`. New open question:
 	the script location of a .NET exception ([#1](https://github.com/MadQ/Reqq/issues/1)).
+- 2026-12-09: IL tier, slice 1: §11 typed code compiles to typed IL in one `ReqqScript` class
+	per program, in a collectible load context per run; `dynamic` values stay `ReqqValue`s with
+	the runtime's operations; the place of a run-time error comes from a per-method statement
+	number; a loop's repeated test is the loop's statement on both tiers (the interpreter used
+	to blame the body's last statement); no IL tier under Native AOT. §12 `ExecutionTier.Compiled`.
+	`a otherwise b` on a `dynamic` left side now converts `b` to `dynamic`, as C#'s `??` does,
+	so a boxed value on the right becomes the primitive a dynamic operator can use.

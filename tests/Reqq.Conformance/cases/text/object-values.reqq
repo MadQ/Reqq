@@ -1,0 +1,7 @@
+-- A variable of type object holds any value, a string or a boxed number, and is written as
+-- that value. Its value can be a constant the compiler works out in advance.
+o as object = "text"
+say o
+o = 5
+say o
+say o is int

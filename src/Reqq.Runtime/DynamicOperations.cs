@@ -164,6 +164,43 @@ public static class DynamicOperations
 		throw new InvalidCastException($"Cannot implicitly convert type '{ReqqText.TypeName(type)}' to '{ReqqText.TypeName(target)}'.");
 	}
 
+	/// <summary>A condition of type <c>dynamic</c> (a loop's test on a dynamic control variable): it must be a <c>bool</c> when it runs.</summary>
+	public static bool IsTrue(ReqqValue condition) => ConvertTo(condition, typeof(bool)).AsBoolean;
+
+	/// <summary>
+	/// Whether the left side of a dynamic <c>and</c> (<paramref name="isAnd"/>) or <c>or</c> settles the
+	/// result without the right side: a <c>bool</c> that is false for <c>and</c>, true for <c>or</c>.
+	/// </summary>
+	public static bool Settles(ReqqValue left, bool isAnd) => ReferenceEquals(left.Tag, TypeTag.Boolean) && left.AsBoolean != isAnd;
+
+	/// <summary>
+	/// The items of <c>do x over items</c> when <c>items</c> is <c>dynamic</c>: a string's characters or an
+	/// array's elements, as dynamic values; none for null. Anything else is <see cref="InvalidCastException"/>.
+	/// </summary>
+	public static IEnumerable<ReqqValue> Elements(ReqqValue collection) => collection.ToObject() switch
+	{
+		null => [],
+		string text => Characters(text),
+		Array array => Items(array),
+		var other => throw NotACollection(other),
+	};
+
+	static IEnumerable<ReqqValue> Characters(string text)
+	{
+		foreach (var c in text)
+			yield return ReqqValue.From(c);
+	}
+
+	static IEnumerable<ReqqValue> Items(Array array)
+	{
+		foreach (var item in array)
+			yield return ReqqValue.FromObject(item);
+	}
+
+	/// <summary>The error for <c>do x over</c> a dynamic value that is neither an array nor a string.</summary>
+	public static InvalidCastException NotACollection(object value) =>
+		new($"Cannot loop 'over' a {ReqqText.TypeName(value.GetType())}: only arrays and strings, for now.");
+
 	static ReqqException NotDefined(BinaryOperator op, ReqqValue left, ReqqValue right) =>
 		ReqqException.OperatorNotDefined(OperatorSpelling.Of(op), $"{ReqqText.TypeName(left.RuntimeType)} and {ReqqText.TypeName(right.RuntimeType)}");
 }

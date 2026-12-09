@@ -1,0 +1,6 @@
+-- 'otherwise' on a dynamic value gives a dynamic value (C#'s '??' on dynamic): an object on its
+-- right side that holds an int becomes that int, so the dynamic '+' after it finds an operator.
+d as dynamic = null
+o as object = 5
+e = d otherwise o
+say e + 1

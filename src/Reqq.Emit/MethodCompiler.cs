@@ -1,0 +1,1462 @@
+using System.Reflection;
+using System.Reflection.Emit;
+using Reqq.Runtime;
+using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
+
+namespace Reqq.Emit;
+
+/// <summary>
+/// Compiles one method of a script: the top level (<see cref="CompiledScript.Run"/>) or a
+/// procedure. Typed values are typed IL: an <c>int</c> variable is an <c>int</c> local and
+/// <c>a + b</c> on it is <c>add.ovf</c>, the IL C# would produce. Only <c>dynamic</c> values are
+/// <see cref="ReqqValue"/>s, so the operations on them are the runtime's, shared with the interpreter.
+/// </summary>
+/// <remarks>
+/// Every statement that can fail first stores its number in a local; the method body is one
+/// <c>try</c> whose handler gives a <see cref="ReqqException"/> that place (see
+/// <see cref="CompiledScript"/>). Control flow is branches: <c>leave</c>, <c>iterate</c> and
+/// <c>jump</c> are <c>br</c>, <c>return</c> is a <c>leave</c> out of the <c>try</c>.
+/// </remarks>
+sealed class MethodCompiler
+{
+	readonly ScriptBuilder script;
+	readonly ILGenerator il;
+	readonly ProcedureSymbol? procedure;
+	readonly Dictionary<VariableSymbol, LocalBuilder> locals = [];
+	readonly Dictionary<LoopSymbol, (Label Break, Label Continue)> loops = [];
+	readonly Dictionary<LabelSymbol, Label> labels = [];
+	readonly Dictionary<Type, LocalBuilder> defaults = [];
+	readonly LocalBuilder current;
+	readonly LocalBuilder? result;
+	readonly Label end;
+
+	MethodCompiler(ScriptBuilder script, ILGenerator il, ProcedureSymbol? procedure, Type returnType)
+	{
+		this.script = script;
+		this.il = il;
+		this.procedure = procedure;
+		current = il.DeclareLocal(typeof(int));
+		result = returnType == typeof(void) ? null : il.DeclareLocal(returnType);
+		end = il.DefineLabel();
+	}
+
+	/// <summary>The top level: returns its <c>exit</c> value, from wherever the <c>exit</c> was.</summary>
+	public static void CompileTopLevel(ScriptBuilder script, ILGenerator il, BoundBlock main)
+	{
+		var compiler = new MethodCompiler(script, il, null, typeof(ReqqValue));
+		compiler.CompileBody(main);
+	}
+
+	/// <summary>A procedure, with its parameters as the method's arguments 1 and up.</summary>
+	public static void CompileProcedure(ScriptBuilder script, ILGenerator il, ProcedureSymbol procedure)
+	{
+		var compiler = new MethodCompiler(script, il, procedure, ScriptBuilder.ReturnTypeOf(procedure));
+		// Deep recursion becomes InsufficientExecutionStackException, which a host can catch, rather than a stack overflow, which ends the process.
+		il.Emit(OpCodes.Call, Members.EnsureSufficientExecutionStack);
+		compiler.CompileBody(procedure.Body);
+	}
+
+	void CompileBody(BoundBlock body)
+	{
+		il.BeginExceptionBlock();
+		EmitBlock(body);
+
+		il.BeginCatchBlock(typeof(ReqqException));
+		var error = il.DeclareLocal(typeof(ReqqException));
+		il.Emit(OpCodes.Stloc, error);
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldloc, error);
+		il.Emit(OpCodes.Ldloc, current);
+		il.Emit(OpCodes.Call, Members.Locate);
+		il.Emit(OpCodes.Rethrow);
+
+		if (procedure is null)
+		{
+			// exit inside a procedure unwinds to here.
+			il.BeginCatchBlock(typeof(ScriptExit));
+			il.Emit(OpCodes.Callvirt, Members.ExitValue);
+			il.Emit(OpCodes.Stloc, result!);
+		}
+
+		il.EndExceptionBlock();
+		il.MarkLabel(end);
+		if (result is not null)
+			il.Emit(OpCodes.Ldloc, result);
+		il.Emit(OpCodes.Ret);
+	}
+
+	// ── Statements ──────────────────────────────────────────────────────────────────
+
+	/// <summary>Records that <paramref name="statement"/> is running, for the place of an error; returns its number.</summary>
+	int Mark(BoundStatement statement)
+	{
+		var number = script.AddPlace(statement.Syntax);
+		Mark(number);
+		return number;
+	}
+
+	void Mark(int number)
+	{
+		il.Emit(OpCodes.Ldc_I4, number);
+		il.Emit(OpCodes.Stloc, current);
+	}
+
+	void EmitBlock(BoundBlock block)
+	{
+		foreach (var statement in block.Statements)
+			EmitStatement(statement);
+	}
+
+	void EmitStatement(BoundStatement statement)
+	{
+		switch (statement)
+		{
+			case BoundBlock block:
+				EmitBlock(block);
+				break;
+			case BoundAssignment assignment:
+				Mark(assignment);
+				EmitStore(assignment.Variable, () => Emit(assignment.Value));
+				break;
+			case BoundExpressionStatement expression:
+				Mark(expression);
+				Emit(expression.Expression);
+				if (ClrTypeOf(expression.Expression.Type) != typeof(void))
+					il.Emit(OpCodes.Pop);
+				break;
+			case BoundSay say:
+				Mark(say);
+				il.Emit(OpCodes.Ldarg_0);
+				il.Emit(OpCodes.Ldfld, Members.Output);
+				if (say.Value is { } value)
+					EmitFormat(value);
+				else
+					il.Emit(OpCodes.Ldstr, "");
+				il.Emit(OpCodes.Callvirt, Members.WriteLine);
+				break;
+			case BoundIf branch:
+			{
+				Mark(branch);
+				var otherwise = il.DefineLabel();
+				var done = il.DefineLabel();
+				EmitCondition(branch.Condition);
+				il.Emit(OpCodes.Brfalse, otherwise);
+				EmitStatement(branch.Then);
+				il.Emit(OpCodes.Br, done);
+				il.MarkLabel(otherwise);
+				if (branch.Else is { } elseBranch)
+					EmitStatement(elseBranch);
+				il.MarkLabel(done);
+				break;
+			}
+			case BoundLoop loop:
+				EmitLoop(loop);
+				break;
+			case BoundForEach forEach:
+				EmitForEach(forEach);
+				break;
+			case BoundSelect select:
+				EmitSelect(select);
+				break;
+			case BoundLeave leave:
+				il.Emit(OpCodes.Br, loops[leave.Loop].Break);
+				break;
+			case BoundIterate iterate:
+				il.Emit(OpCodes.Br, loops[iterate.Loop].Continue);
+				break;
+			case BoundLabelStatement label:
+				il.MarkLabel(LabelOf(label.Label));
+				break;
+			case BoundJump jump:
+				il.Emit(OpCodes.Br, LabelOf(jump.Label));
+				break;
+			case BoundReturn ret:
+				Mark(ret);
+				EmitReturn(ret.Value);
+				break;
+			case BoundExit exit:
+				Mark(exit);
+				if (exit.Value is { } code)
+				{
+					Emit(code);
+					EmitToValue(code.Type);
+				}
+				else
+				{
+					EmitDefault(typeof(ReqqValue));
+				}
+
+				if (procedure is null)
+				{
+					il.Emit(OpCodes.Stloc, result!);
+					il.Emit(OpCodes.Leave, end);
+				}
+				else
+				{
+					il.Emit(OpCodes.Newobj, Members.ScriptExit);
+					il.Emit(OpCodes.Throw);
+				}
+
+				break;
+			default:
+				throw new InvalidOperationException($"Not a statement the IL tier knows: {statement.GetType().Name}.");
+		}
+	}
+
+	Label LabelOf(LabelSymbol label)
+	{
+		if (!labels.TryGetValue(label, out var target))
+			labels[label] = target = il.DefineLabel();
+		return target;
+	}
+
+	void EmitReturn(BoundExpression? value)
+	{
+		if (procedure is null)
+		{
+			// A top-level return ends the script like exit.
+			if (value is not null)
+			{
+				Emit(value);
+				EmitToValue(value.Type);
+			}
+			else
+			{
+				EmitDefault(typeof(ReqqValue));
+			}
+
+			il.Emit(OpCodes.Stloc, result!);
+		}
+		else if (value is not null)
+		{
+			Emit(value);
+			if (result is not null)
+				il.Emit(OpCodes.Stloc, result);
+			else if (ClrTypeOf(value.Type) != typeof(void))
+				il.Emit(OpCodes.Pop);
+		}
+
+		il.Emit(OpCodes.Leave, end);
+	}
+
+	/// <summary>The shape <see cref="BoundLoop"/> describes: test, body, (iterate lands here) increment, bottom test.</summary>
+	void EmitLoop(BoundLoop loop)
+	{
+		var number = Mark(loop);
+		var top = il.DefineLabel();
+		var exit = il.DefineLabel();
+		var next = il.DefineLabel();
+		loops[loop.Loop] = (exit, next);
+
+		if (loop.Initializer is { } initializer)
+			EmitStatement(initializer);
+
+		il.MarkLabel(top);
+		if (loop.Condition is { } condition)
+		{
+			// The test runs again after the body: an error in it is the loop's, not the body's last statement's.
+			Mark(number);
+			EmitCondition(condition);
+			il.Emit(OpCodes.Brfalse, exit);
+		}
+
+		EmitStatement(loop.Body);
+		il.MarkLabel(next);
+		if (loop.Increment is { } increment)
+			EmitStatement(increment);
+		if (loop.BottomCondition is { } bottom)
+		{
+			Mark(number);
+			EmitCondition(bottom);
+			il.Emit(OpCodes.Brfalse, exit);
+		}
+
+		il.Emit(OpCodes.Br, top);
+		il.MarkLabel(exit);
+	}
+
+	/// <summary><c>do x over items</c>: an index over a string or an array; an enumerator over a dynamic collection. A null collection runs no passes.</summary>
+	void EmitForEach(BoundForEach loop)
+	{
+		var number = Mark(loop);
+		var top = il.DefineLabel();
+		var exit = il.DefineLabel();
+		var next = il.DefineLabel();
+		loops[loop.Loop] = (exit, next);
+
+		var type = loop.Collection.Type;
+		Emit(loop.Collection);
+		if (type.Kind == TypeKind.Dynamic)
+		{
+			il.Emit(OpCodes.Call, Members.Elements);
+			il.Emit(OpCodes.Callvirt, Members.GetEnumerator);
+			var enumerator = il.DeclareLocal(typeof(IEnumerator<ReqqValue>));
+			il.Emit(OpCodes.Stloc, enumerator);
+			il.MarkLabel(top);
+			il.Emit(OpCodes.Ldloc, enumerator);
+			il.Emit(OpCodes.Callvirt, Members.MoveNext);
+			il.Emit(OpCodes.Brfalse, exit);
+			EmitStore(loop.Element, () =>
+			{
+				il.Emit(OpCodes.Ldloc, enumerator);
+				il.Emit(OpCodes.Callvirt, Members.Current);
+			});
+		}
+		else
+		{
+			var clrType = type.ClrType;
+			var collection = il.DeclareLocal(clrType);
+			var index = il.DeclareLocal(typeof(int));
+			il.Emit(OpCodes.Stloc, collection);
+			il.Emit(OpCodes.Ldloc, collection);
+			il.Emit(OpCodes.Brfalse, exit);
+			il.Emit(OpCodes.Ldc_I4_0);
+			il.Emit(OpCodes.Stloc, index);
+
+			il.MarkLabel(top);
+			il.Emit(OpCodes.Ldloc, index);
+			il.Emit(OpCodes.Ldloc, collection);
+			if (clrType == typeof(string))
+			{
+				il.Emit(OpCodes.Callvirt, Members.StringLength);
+			}
+			else
+			{
+				il.Emit(OpCodes.Ldlen);
+				il.Emit(OpCodes.Conv_I4);
+			}
+
+			il.Emit(OpCodes.Bge, exit);
+			EmitStore(loop.Element, () =>
+			{
+				il.Emit(OpCodes.Ldloc, collection);
+				il.Emit(OpCodes.Ldloc, index);
+				if (clrType == typeof(string))
+					il.Emit(OpCodes.Callvirt, Members.StringChars);
+				else
+					il.Emit(OpCodes.Ldelem, clrType.GetElementType()!);
+			});
+			il.Emit(OpCodes.Ldloc, index);
+			il.Emit(OpCodes.Ldc_I4_1);
+			il.Emit(OpCodes.Add);
+			il.Emit(OpCodes.Stloc, index);
+		}
+
+		EmitStatement(loop.Body);
+		il.MarkLabel(next);
+		if (loop.BottomCondition is { } bottom)
+		{
+			Mark(number);
+			EmitCondition(bottom);
+			il.Emit(OpCodes.Brfalse, exit);
+		}
+
+		il.Emit(OpCodes.Br, top);
+		il.MarkLabel(exit);
+	}
+
+	void EmitSelect(BoundSelect select)
+	{
+		var number = Mark(select);
+		var done = il.DefineLabel();
+		foreach (var when in select.Cases)
+		{
+			var next = il.DefineLabel();
+			EmitCondition(when.Condition);
+			il.Emit(OpCodes.Brfalse, next);
+			EmitStatement(when.Body);
+			il.Emit(OpCodes.Br, done);
+			il.MarkLabel(next);
+		}
+
+		if (select.Otherwise is { } otherwise)
+		{
+			EmitStatement(otherwise);
+		}
+		else
+		{
+			Mark(number);
+			il.Emit(OpCodes.Call, Members.NoMatchingWhen);
+			il.Emit(OpCodes.Throw);
+		}
+
+		il.MarkLabel(done);
+	}
+
+	// ── Variables ───────────────────────────────────────────────────────────────────
+
+	void EmitLoad(VariableSymbol variable)
+	{
+		if (variable is ParameterSymbol parameter)
+		{
+			il.Emit(OpCodes.Ldarg, (short)(procedure!.Parameters.IndexOf(parameter) + 1));
+		}
+		else if (script.FieldOf(variable) is { } field)
+		{
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldfld, field);
+		}
+		else
+		{
+			il.Emit(OpCodes.Ldloc, LocalOf(variable));
+		}
+	}
+
+	void EmitStore(VariableSymbol variable, Action emitValue)
+	{
+		if (variable is ParameterSymbol parameter)
+		{
+			emitValue();
+			il.Emit(OpCodes.Starg, (short)(procedure!.Parameters.IndexOf(parameter) + 1));
+		}
+		else if (script.FieldOf(variable) is { } field)
+		{
+			il.Emit(OpCodes.Ldarg_0);
+			emitValue();
+			il.Emit(OpCodes.Stfld, field);
+		}
+		else
+		{
+			emitValue();
+			il.Emit(OpCodes.Stloc, LocalOf(variable));
+		}
+	}
+
+	LocalBuilder LocalOf(VariableSymbol variable)
+	{
+		if (!locals.TryGetValue(variable, out var local))
+			locals[variable] = local = il.DeclareLocal(ClrTypeOf(variable.Type!));
+		return local;
+	}
+
+	/// <summary>The .NET type that holds a value of <paramref name="type"/> in IL: <see cref="ReqqValue"/> for <c>dynamic</c>.</summary>
+	public static Type ClrTypeOf(TypeSymbol type) => type.Kind switch
+	{
+		TypeKind.Dynamic => typeof(ReqqValue),
+		TypeKind.Void => typeof(void),
+		_ => type.ClrType,
+	};
+
+	// ── Expressions ─────────────────────────────────────────────────────────────────
+
+	/// <summary>Pushes the value of <paramref name="expression"/>, of <see cref="ClrTypeOf"/> its type.</summary>
+	void Emit(BoundExpression expression)
+	{
+		switch (expression)
+		{
+			case BoundVariable variable:
+				EmitLoad(variable.Variable);
+				break;
+			case BoundLiteral literal:
+				EmitConstant(literal.Value, literal.Type);
+				break;
+			case BoundBytes bytes:
+				// A fresh array each time, so the literal never changes.
+				il.Emit(OpCodes.Ldstr, Convert.ToHexString(bytes.Value.AsSpan()));
+				il.Emit(OpCodes.Call, Members.FromHexString);
+				break;
+			case BoundUnary unary:
+				EmitUnary(unary);
+				break;
+			case BoundBinary binary:
+				EmitBinary(binary);
+				break;
+			case BoundConversion conversion:
+				EmitConversion(conversion);
+				break;
+			case BoundConcatenation concatenation:
+				EmitFormat(concatenation.Left);
+				il.Emit(OpCodes.Ldstr, concatenation.Separator);
+				EmitFormat(concatenation.Right);
+				il.Emit(OpCodes.Call, Members.Concat3);
+				break;
+			case BoundCall call:
+				il.Emit(OpCodes.Ldarg_0);
+				foreach (var argument in call.Arguments)
+					Emit(argument);
+				il.Emit(OpCodes.Call, script.MethodOf(call.Procedure));
+				break;
+			case BoundInterpolatedString interpolated:
+				EmitInterpolation(interpolated);
+				break;
+			case BoundIsNull isNull:
+				EmitIsNull(isNull);
+				break;
+			case BoundIsType isType:
+				EmitIsType(isType);
+				break;
+			case BoundCoalesce coalesce:
+				EmitCoalesce(coalesce);
+				break;
+			default:
+				throw new InvalidOperationException($"Not an expression the IL tier knows: {expression.GetType().Name}.");
+		}
+	}
+
+	/// <summary>A condition: <c>bool</c>, or <c>dynamic</c> (a loop's test on a dynamic control variable), which must be a <c>bool</c> when it runs.</summary>
+	void EmitCondition(BoundExpression condition)
+	{
+		Emit(condition);
+		if (condition.Type.Kind == TypeKind.Dynamic)
+			il.Emit(OpCodes.Call, Members.IsTrue);
+	}
+
+	/// <summary>The text of <paramref name="expression"/>'s value, as <see cref="ReqqText.Format"/> writes it in the script's culture.</summary>
+	void EmitFormat(BoundExpression expression)
+	{
+		Emit(expression);
+		EmitToValue(expression.Type);
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldfld, Members.Culture);
+		il.Emit(OpCodes.Call, Members.Format);
+	}
+
+	void EmitInterpolation(BoundInterpolatedString interpolated)
+	{
+		var handler = il.DeclareLocal(typeof(System.Runtime.CompilerServices.DefaultInterpolatedStringHandler));
+		il.Emit(OpCodes.Ldloca, handler);
+		il.Emit(OpCodes.Ldc_I4_0);
+		il.Emit(OpCodes.Ldc_I4, interpolated.Parts.Length);
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldfld, Members.Culture);
+		il.Emit(OpCodes.Call, Members.HandlerConstructor);
+		foreach (var part in interpolated.Parts)
+		{
+			il.Emit(OpCodes.Ldloca, handler);
+			if (part.Value is { } value)
+			{
+				Emit(value);
+				EmitToValue(value.Type);
+				il.Emit(OpCodes.Ldc_I4, part.Alignment ?? 0);
+				if (part.Format is { } format)
+					il.Emit(OpCodes.Ldstr, format);
+				else
+					il.Emit(OpCodes.Ldnull);
+				il.Emit(OpCodes.Call, Members.AppendFormatted);
+			}
+			else
+			{
+				il.Emit(OpCodes.Ldstr, part.Text!);
+				il.Emit(OpCodes.Call, Members.AppendLiteral);
+			}
+		}
+
+		il.Emit(OpCodes.Ldloca, handler);
+		il.Emit(OpCodes.Call, Members.ToStringAndClear);
+	}
+
+	void EmitIsNull(BoundIsNull isNull)
+	{
+		var type = isNull.Operand.Type;
+		Emit(isNull.Operand);
+		if (type.Kind == TypeKind.Dynamic)
+		{
+			CallOnValue(typeof(ReqqValue), Members.IsNull);
+		}
+		else if (type.IsNullableValue)
+		{
+			CallOnValue(type.ClrType, Members.Nullable(type.ClrType, "get_HasValue"));
+			EmitNot();
+		}
+		else if (type.Kind != TypeKind.Clr || !type.ClrType.IsValueType)
+		{
+			il.Emit(OpCodes.Ldnull);
+			il.Emit(OpCodes.Ceq);
+		}
+		else
+		{
+			// A value type is never null (the binder has warned).
+			il.Emit(OpCodes.Pop);
+			il.Emit(OpCodes.Ldc_I4_0);
+		}
+
+		if (isNull.Negated)
+			EmitNot();
+	}
+
+	void EmitIsType(BoundIsType isType)
+	{
+		var type = isType.Operand.Type;
+		var target = isType.TestType.WithoutNullable.ClrType;
+		Emit(isType.Operand);
+		if (type.Kind == TypeKind.Clr && !type.ClrType.IsValueType)
+		{
+			il.Emit(OpCodes.Isinst, target);
+			il.Emit(OpCodes.Ldnull);
+			il.Emit(OpCodes.Cgt_Un);
+		}
+		else
+		{
+			EmitToValue(type);
+			il.Emit(OpCodes.Ldtoken, target);
+			il.Emit(OpCodes.Call, Members.GetTypeFromHandle);
+			il.Emit(OpCodes.Call, Members.IsOfType);
+		}
+
+		if (isType.Negated)
+			EmitNot();
+	}
+
+	void EmitCoalesce(BoundCoalesce coalesce)
+	{
+		var left = coalesce.Left;
+		var type = left.Type;
+		var done = il.DefineLabel();
+		var useRight = il.DefineLabel();
+		if (type.Kind == TypeKind.Dynamic)
+		{
+			var value = Spill(left);
+			il.Emit(OpCodes.Ldloca, value);
+			il.Emit(OpCodes.Call, Members.IsNull);
+			il.Emit(OpCodes.Brtrue, useRight);
+			il.Emit(OpCodes.Ldloc, value);
+			il.Emit(OpCodes.Br, done);
+		}
+		else if (type.IsNullableValue)
+		{
+			var value = Spill(left);
+			il.Emit(OpCodes.Ldloca, value);
+			il.Emit(OpCodes.Call, Members.Nullable(type.ClrType, "get_HasValue"));
+			il.Emit(OpCodes.Brfalse, useRight);
+			if (coalesce.Type.IsNullableValue)
+			{
+				// a otherwise b with b a T?: the result is the T? itself.
+				il.Emit(OpCodes.Ldloc, value);
+			}
+			else
+			{
+				il.Emit(OpCodes.Ldloca, value);
+				il.Emit(OpCodes.Call, Members.Nullable(type.ClrType, "GetValueOrDefault"));
+			}
+
+			il.Emit(OpCodes.Br, done);
+		}
+		else
+		{
+			Emit(left);
+			il.Emit(OpCodes.Dup);
+			il.Emit(OpCodes.Brtrue, done);
+			il.Emit(OpCodes.Pop);
+		}
+
+		il.MarkLabel(useRight);
+		Emit(coalesce.Right);
+		il.MarkLabel(done);
+	}
+
+	// ── Constants ───────────────────────────────────────────────────────────────────
+
+	void EmitConstant(object? value, TypeSymbol type)
+	{
+		if (type.Kind == TypeKind.Dynamic)
+		{
+			if (value is null)
+			{
+				EmitDefault(typeof(ReqqValue));
+			}
+			else
+			{
+				var own = TypeSymbol.From(value.GetType());
+				EmitConstant(value, own);
+				EmitToDynamic(own);
+			}
+
+			return;
+		}
+
+		var clrType = type.Kind == TypeKind.Clr ? type.ClrType : typeof(object);
+		if (value is null)
+		{
+			EmitDefault(clrType);
+			return;
+		}
+
+		if (Nullable.GetUnderlyingType(clrType) is { } underlying)
+		{
+			EmitPrimitive(value, underlying);
+			il.Emit(OpCodes.Newobj, Members.NullableConstructor(clrType));
+		}
+		else if (!clrType.IsValueType)
+		{
+			// A constant of a reference type (object x = 5, object s = "text") is its value's own constant, boxed when that is a value type.
+			var own = value.GetType();
+			EmitPrimitive(value, own);
+			if (own.IsValueType)
+				il.Emit(OpCodes.Box, own);
+		}
+		else
+		{
+			EmitPrimitive(value, clrType);
+		}
+	}
+
+	/// <summary>A constant of the primitive type <paramref name="type"/> (or a string); any other value type only as its default.</summary>
+	void EmitPrimitive(object value, Type type)
+	{
+		var invariant = System.Globalization.CultureInfo.InvariantCulture;
+		if (type == typeof(nint))
+		{
+			il.Emit(OpCodes.Ldc_I8, System.Convert.ToInt64(value, invariant));
+			il.Emit(OpCodes.Conv_I);
+			return;
+		}
+
+		if (type == typeof(nuint))
+		{
+			il.Emit(OpCodes.Ldc_I8, unchecked((long)System.Convert.ToUInt64(value, invariant)));
+			il.Emit(OpCodes.Conv_U);
+			return;
+		}
+
+		switch (Type.GetTypeCode(type))
+		{
+			case TypeCode.Boolean:
+				il.Emit((bool)value ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+				return;
+			case TypeCode.Char:
+				il.Emit(OpCodes.Ldc_I4, (int)System.Convert.ToChar(value, invariant));
+				return;
+			case TypeCode.SByte or TypeCode.Int16 or TypeCode.Int32:
+				il.Emit(OpCodes.Ldc_I4, System.Convert.ToInt32(value, invariant));
+				return;
+			case TypeCode.Byte or TypeCode.UInt16:
+				il.Emit(OpCodes.Ldc_I4, (int)System.Convert.ToUInt32(value, invariant));
+				return;
+			case TypeCode.UInt32:
+				il.Emit(OpCodes.Ldc_I4, unchecked((int)System.Convert.ToUInt32(value, invariant)));
+				return;
+			case TypeCode.Int64:
+				il.Emit(OpCodes.Ldc_I8, System.Convert.ToInt64(value, invariant));
+				return;
+			case TypeCode.UInt64:
+				il.Emit(OpCodes.Ldc_I8, unchecked((long)System.Convert.ToUInt64(value, invariant)));
+				return;
+			case TypeCode.Single:
+				il.Emit(OpCodes.Ldc_R4, System.Convert.ToSingle(value, invariant));
+				return;
+			case TypeCode.Double:
+				il.Emit(OpCodes.Ldc_R8, System.Convert.ToDouble(value, invariant));
+				return;
+			case TypeCode.Decimal:
+				var bits = decimal.GetBits(System.Convert.ToDecimal(value, invariant));
+				il.Emit(OpCodes.Ldc_I4, bits[0]);
+				il.Emit(OpCodes.Ldc_I4, bits[1]);
+				il.Emit(OpCodes.Ldc_I4, bits[2]);
+				il.Emit(bits[3] < 0 ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+				il.Emit(OpCodes.Ldc_I4, (bits[3] >> 16) & 0xFF);
+				il.Emit(OpCodes.Newobj, Members.DecimalConstructor);
+				return;
+			case TypeCode.String:
+				il.Emit(OpCodes.Ldstr, (string)value);
+				return;
+		}
+
+		if (type.IsValueType && value.Equals(Activator.CreateInstance(type)))
+		{
+			EmitDefault(type);
+			return;
+		}
+
+		throw new InvalidOperationException($"No IL constant for a {type.Name}.");
+	}
+
+	void EmitDefault(Type type)
+	{
+		if (!type.IsValueType)
+		{
+			il.Emit(OpCodes.Ldnull);
+			return;
+		}
+
+		// One temporary per type serves every default: it is dead as soon as it is loaded.
+		if (!defaults.TryGetValue(type, out var temporary))
+			defaults[type] = temporary = il.DeclareLocal(type);
+		il.Emit(OpCodes.Ldloca, temporary);
+		il.Emit(OpCodes.Initobj, type);
+		il.Emit(OpCodes.Ldloc, temporary);
+	}
+
+	// ── Values for the runtime ──────────────────────────────────────────────────────
+
+	/// <summary>
+	/// Turns the value of <paramref name="type"/> on the stack into a <see cref="ReqqValue"/> held as the
+	/// interpreter holds it: a primitive inline, a reference type's value as the reference (a box
+	/// included), a <c>T?</c> as null or its <c>T</c>.
+	/// </summary>
+	void EmitToValue(TypeSymbol type)
+	{
+		switch (type.Kind)
+		{
+			case TypeKind.Dynamic:
+				return;
+			case TypeKind.Null:
+				il.Emit(OpCodes.Pop);
+				EmitDefault(typeof(ReqqValue));
+				return;
+		}
+
+		var clrType = type.ClrType;
+		if (Nullable.GetUnderlyingType(clrType) is { } underlying)
+			il.Emit(OpCodes.Call, Members.FromNullable.MakeGenericMethod(underlying));
+		else if (clrType.IsValueType)
+			il.Emit(OpCodes.Call, Members.Of.MakeGenericMethod(clrType));
+		else
+			il.Emit(OpCodes.Call, Members.FromReference);
+	}
+
+	/// <summary>
+	/// Turns the value of <paramref name="type"/> on the stack into a <c>dynamic</c> value: as
+	/// <see cref="EmitToValue"/>, except that a box held by a reference type becomes the inline
+	/// primitive, since a dynamic value's operations look at its type tag.
+	/// </summary>
+	void EmitToDynamic(TypeSymbol type)
+	{
+		if (type.Kind == TypeKind.Clr && !type.ClrType.IsValueType)
+			il.Emit(OpCodes.Call, Members.FromObject);
+		else
+			EmitToValue(type);
+	}
+
+	/// <summary>Stores the value on the stack in a new local of its type and returns the local.</summary>
+	LocalBuilder Spill(Type type)
+	{
+		var local = il.DeclareLocal(type);
+		il.Emit(OpCodes.Stloc, local);
+		return local;
+	}
+
+	LocalBuilder Spill(BoundExpression expression)
+	{
+		Emit(expression);
+		return Spill(ClrTypeOf(expression.Type));
+	}
+
+	/// <summary>Calls the instance member <paramref name="method"/> of the value type <paramref name="type"/> on the value on the stack.</summary>
+	void CallOnValue(Type type, MethodInfo method)
+	{
+		var local = Spill(type);
+		il.Emit(OpCodes.Ldloca, local);
+		il.Emit(OpCodes.Call, method);
+	}
+
+	void EmitNot()
+	{
+		il.Emit(OpCodes.Ldc_I4_0);
+		il.Emit(OpCodes.Ceq);
+	}
+
+	// ── Operators ───────────────────────────────────────────────────────────────────
+
+	void EmitUnary(BoundUnary unary)
+	{
+		var type = unary.Operand.Type;
+		if (type.Kind == TypeKind.Dynamic)
+		{
+			il.Emit(OpCodes.Ldc_I4, (int)unary.Operator);
+			Emit(unary.Operand);
+			il.Emit(OpCodes.Ldc_I4_1);
+			il.Emit(OpCodes.Call, Members.DynamicUnary);
+			return;
+		}
+
+		if (!type.IsNullableValue)
+		{
+			Emit(unary.Operand);
+			EmitUnaryCore(unary.Operator, type);
+			return;
+		}
+
+		// A lifted operator: null stays null.
+		var nullable = type.ClrType;
+		var isNull = il.DefineLabel();
+		var done = il.DefineLabel();
+		var value = Spill(unary.Operand);
+		il.Emit(OpCodes.Ldloca, value);
+		il.Emit(OpCodes.Call, Members.Nullable(nullable, "get_HasValue"));
+		il.Emit(OpCodes.Brfalse, isNull);
+		il.Emit(OpCodes.Ldloca, value);
+		il.Emit(OpCodes.Call, Members.Nullable(nullable, "GetValueOrDefault"));
+		EmitUnaryCore(unary.Operator, type.WithoutNullable);
+		il.Emit(OpCodes.Newobj, Members.NullableConstructor(nullable));
+		il.Emit(OpCodes.Br, done);
+		il.MarkLabel(isNull);
+		EmitDefault(nullable);
+		il.MarkLabel(done);
+	}
+
+	void EmitUnaryCore(UnaryOperator op, TypeSymbol type)
+	{
+		switch (op)
+		{
+			case UnaryOperator.Plus:
+				return;
+			case UnaryOperator.LogicalNot:
+				EmitNot();
+				return;
+			case UnaryOperator.Complement:
+				il.Emit(OpCodes.Not);
+				return;
+		}
+
+		switch (type.Numeric)
+		{
+			case NumericKind.Decimal:
+				il.Emit(OpCodes.Call, Members.DecimalOperator("op_UnaryNegation"));
+				return;
+			case NumericKind.Single or NumericKind.Double:
+				il.Emit(OpCodes.Neg);
+				return;
+			default:
+				// Checked negation is 0 - x with overflow, as C# compiles checked(-x).
+				var operand = Spill(type.ClrType);
+				EmitZero(type.Numeric);
+				il.Emit(OpCodes.Ldloc, operand);
+				il.Emit(OpCodes.Sub_Ovf);
+				return;
+		}
+	}
+
+	void EmitZero(NumericKind kind)
+	{
+		il.Emit(OpCodes.Ldc_I4_0);
+		if (kind is NumericKind.Int64 or NumericKind.UInt64)
+			il.Emit(OpCodes.Conv_I8);
+		else if (kind is NumericKind.NInt or NumericKind.NUInt)
+			il.Emit(OpCodes.Conv_I);
+	}
+
+	void EmitBinary(BoundBinary binary)
+	{
+		var op = binary.Operator;
+		var type = binary.OperandType;
+		if (op is BinaryOperator.LogicalAnd or BinaryOperator.LogicalOr)
+		{
+			EmitLogical(binary);
+			return;
+		}
+
+		if (type.Kind == TypeKind.Dynamic)
+		{
+			il.Emit(OpCodes.Ldc_I4, (int)op);
+			Emit(binary.Left);
+			Emit(binary.Right);
+			il.Emit(OpCodes.Ldc_I4_1);
+			il.Emit(OpCodes.Call, Members.DynamicBinary);
+			return;
+		}
+
+		if (type.IsNullableValue)
+		{
+			EmitLifted(binary);
+			return;
+		}
+
+		Emit(binary.Left);
+		Emit(binary.Right);
+		EmitBinaryCore(op, type);
+	}
+
+	/// <summary>
+	/// C#'s lifted operators on <c>T?</c>: with both values present, the operator of <c>T</c>; with
+	/// either one null, <c>=</c> and <c>&lt;&gt;</c> compare the nulls, other comparisons are false,
+	/// and the rest are null.
+	/// </summary>
+	void EmitLifted(BoundBinary binary)
+	{
+		var op = binary.Operator;
+		var leftType = binary.Left.Type.ClrType;
+		var rightType = binary.Right.Type.ClrType;
+		var rightIsNullable = binary.Right.Type.IsNullableValue;
+		var someNull = il.DefineLabel();
+		var done = il.DefineLabel();
+
+		var left = Spill(binary.Left);
+		var right = Spill(binary.Right);
+		il.Emit(OpCodes.Ldloca, left);
+		il.Emit(OpCodes.Call, Members.Nullable(leftType, "get_HasValue"));
+		il.Emit(OpCodes.Brfalse, someNull);
+		if (rightIsNullable)
+		{
+			il.Emit(OpCodes.Ldloca, right);
+			il.Emit(OpCodes.Call, Members.Nullable(rightType, "get_HasValue"));
+			il.Emit(OpCodes.Brfalse, someNull);
+		}
+
+		il.Emit(OpCodes.Ldloca, left);
+		il.Emit(OpCodes.Call, Members.Nullable(leftType, "GetValueOrDefault"));
+		if (rightIsNullable)
+		{
+			il.Emit(OpCodes.Ldloca, right);
+			il.Emit(OpCodes.Call, Members.Nullable(rightType, "GetValueOrDefault"));
+		}
+		else
+		{
+			il.Emit(OpCodes.Ldloc, right);
+		}
+
+		EmitBinaryCore(op, binary.OperandType.WithoutNullable);
+		if (binary.Type.IsNullableValue)
+			il.Emit(OpCodes.Newobj, Members.NullableConstructor(binary.Type.ClrType));
+		il.Emit(OpCodes.Br, done);
+
+		il.MarkLabel(someNull);
+		switch (op)
+		{
+			case BinaryOperator.Equal or BinaryOperator.NotEqual:
+				// At least one is null: equal when both are, not equal when one has a value.
+				il.Emit(OpCodes.Ldloca, left);
+				il.Emit(OpCodes.Call, Members.Nullable(leftType, "get_HasValue"));
+				if (rightIsNullable)
+				{
+					il.Emit(OpCodes.Ldloca, right);
+					il.Emit(OpCodes.Call, Members.Nullable(rightType, "get_HasValue"));
+				}
+				else
+				{
+					il.Emit(OpCodes.Ldc_I4_1);
+				}
+
+				il.Emit(OpCodes.Or);
+				if (op == BinaryOperator.Equal)
+					EmitNot();
+				break;
+			case BinaryOperator.Less or BinaryOperator.LessOrEqual or BinaryOperator.Greater or BinaryOperator.GreaterOrEqual:
+				il.Emit(OpCodes.Ldc_I4_0);
+				break;
+			default:
+				EmitDefault(binary.Type.ClrType);
+				break;
+		}
+
+		il.MarkLabel(done);
+	}
+
+	/// <summary>The operator on two values of <paramref name="type"/> (for a shift, the count an <c>int</c>) on the stack.</summary>
+	void EmitBinaryCore(BinaryOperator op, TypeSymbol type)
+	{
+		if (type.IsNumeric)
+		{
+			EmitNumeric(op, type.Numeric, type.ClrType);
+			return;
+		}
+
+		if (type == TypeSymbol.Bool)
+		{
+			// = compares; <> and xor are the same test on bools.
+			il.Emit(OpCodes.Ceq);
+			if (op != BinaryOperator.Equal)
+				EmitNot();
+			return;
+		}
+
+		if (type == TypeSymbol.String)
+		{
+			// Ordinal, as Reqq compares strings (numeric model §5).
+			il.Emit(OpCodes.Call, Members.CompareOrdinal);
+			il.Emit(OpCodes.Ldc_I4_0);
+			EmitComparison(op, unsigned: false, floating: false);
+			return;
+		}
+
+		// Reference equality on two reference types, as C# allows it.
+		il.Emit(OpCodes.Ceq);
+		if (op == BinaryOperator.NotEqual)
+			EmitNot();
+	}
+
+	void EmitNumeric(BinaryOperator op, NumericKind kind, Type clrType)
+	{
+		if (kind == NumericKind.Decimal)
+		{
+			var method = op switch
+			{
+				BinaryOperator.Add => "op_Addition",
+				BinaryOperator.Subtract => "op_Subtraction",
+				BinaryOperator.Multiply => "op_Multiply",
+				BinaryOperator.Divide => "op_Division",
+				BinaryOperator.Remainder => "op_Modulus",
+				BinaryOperator.Equal => "op_Equality",
+				BinaryOperator.NotEqual => "op_Inequality",
+				BinaryOperator.Less => "op_LessThan",
+				BinaryOperator.LessOrEqual => "op_LessThanOrEqual",
+				BinaryOperator.Greater => "op_GreaterThan",
+				BinaryOperator.GreaterOrEqual => "op_GreaterThanOrEqual",
+				_ => null,
+			};
+			il.Emit(OpCodes.Call, method is null ? PowerOrThrow(op, Members.DecimalPower) : Members.DecimalOperator(method));
+			return;
+		}
+
+		var floating = kind is NumericKind.Single or NumericKind.Double;
+		var unsigned = kind is NumericKind.UInt32 or NumericKind.UInt64 or NumericKind.NUInt;
+		switch (op)
+		{
+			case BinaryOperator.Add:
+				il.Emit(floating ? OpCodes.Add : unsigned ? OpCodes.Add_Ovf_Un : OpCodes.Add_Ovf);
+				return;
+			case BinaryOperator.Subtract:
+				il.Emit(floating ? OpCodes.Sub : unsigned ? OpCodes.Sub_Ovf_Un : OpCodes.Sub_Ovf);
+				return;
+			case BinaryOperator.Multiply:
+				il.Emit(floating ? OpCodes.Mul : unsigned ? OpCodes.Mul_Ovf_Un : OpCodes.Mul_Ovf);
+				return;
+			case BinaryOperator.Divide:
+				il.Emit(unsigned ? OpCodes.Div_Un : OpCodes.Div);
+				return;
+			case BinaryOperator.Remainder:
+				il.Emit(unsigned ? OpCodes.Rem_Un : OpCodes.Rem);
+				return;
+			case BinaryOperator.Power:
+				if (floating)
+				{
+					il.Emit(OpCodes.Call, kind == NumericKind.Single ? Members.SinglePow : Members.DoublePow);
+				}
+				else
+				{
+					il.Emit(OpCodes.Ldc_I4_1); // checked (numeric model §5)
+					il.Emit(OpCodes.Call, Members.IntegerPower.MakeGenericMethod(clrType));
+				}
+
+				return;
+			case BinaryOperator.BitwiseAnd:
+				il.Emit(OpCodes.And);
+				return;
+			case BinaryOperator.BitwiseOr:
+				il.Emit(OpCodes.Or);
+				return;
+			case BinaryOperator.Xor:
+				il.Emit(OpCodes.Xor);
+				return;
+			case BinaryOperator.ShiftLeft or BinaryOperator.ShiftRight or BinaryOperator.UnsignedShiftRight:
+				// The count is masked to the type's width, as C# masks it.
+				var width = kind switch
+				{
+					NumericKind.Int64 or NumericKind.UInt64 => 64,
+					NumericKind.NInt or NumericKind.NUInt => IntPtr.Size * 8,
+					_ => 32,
+				};
+				il.Emit(OpCodes.Ldc_I4, width - 1);
+				il.Emit(OpCodes.And);
+				il.Emit(op == BinaryOperator.ShiftLeft ? OpCodes.Shl
+					: op == BinaryOperator.ShiftRight && !unsigned ? OpCodes.Shr
+					: OpCodes.Shr_Un);
+				return;
+			default:
+				EmitComparison(op, unsigned, floating);
+				return;
+		}
+	}
+
+	static MethodInfo PowerOrThrow(BinaryOperator op, MethodInfo power) =>
+		op == BinaryOperator.Power ? power : throw new InvalidOperationException($"No predefined operator {op} on decimal.");
+
+	/// <summary>
+	/// A comparison of the two values on the stack, as C# compiles it: <c>&lt;=</c> is "not greater",
+	/// with the unordered form on floating point so that NaN compares false.
+	/// </summary>
+	void EmitComparison(BinaryOperator op, bool unsigned, bool floating)
+	{
+		switch (op)
+		{
+			case BinaryOperator.Equal:
+				il.Emit(OpCodes.Ceq);
+				break;
+			case BinaryOperator.NotEqual:
+				il.Emit(OpCodes.Ceq);
+				EmitNot();
+				break;
+			case BinaryOperator.Less:
+				il.Emit(unsigned ? OpCodes.Clt_Un : OpCodes.Clt);
+				break;
+			case BinaryOperator.Greater:
+				il.Emit(unsigned ? OpCodes.Cgt_Un : OpCodes.Cgt);
+				break;
+			case BinaryOperator.LessOrEqual:
+				il.Emit(unsigned || floating ? OpCodes.Cgt_Un : OpCodes.Cgt);
+				EmitNot();
+				break;
+			case BinaryOperator.GreaterOrEqual:
+				il.Emit(unsigned || floating ? OpCodes.Clt_Un : OpCodes.Clt);
+				EmitNot();
+				break;
+			default:
+				throw new InvalidOperationException($"Not a comparison: {op}.");
+		}
+	}
+
+	/// <summary>
+	/// <c>and</c> and <c>or</c> on <c>bool</c>, short-circuit. On <c>bool?</c> they are three-valued
+	/// like C#'s <c>&amp;</c> and <c>|</c>, still skipping the right side when the left one settles the
+	/// result. On <c>dynamic</c> a <c>bool</c> left side short-circuits; anything else is the operator
+	/// of both run-time types.
+	/// </summary>
+	void EmitLogical(BoundBinary binary)
+	{
+		var isAnd = binary.Operator == BinaryOperator.LogicalAnd;
+		var type = binary.OperandType;
+		var done = il.DefineLabel();
+		if (type.Kind == TypeKind.Dynamic)
+		{
+			var settled = il.DefineLabel();
+			var left = Spill(binary.Left);
+			il.Emit(OpCodes.Ldloc, left);
+			il.Emit(isAnd ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+			il.Emit(OpCodes.Call, Members.Settles);
+			il.Emit(OpCodes.Brtrue, settled);
+			il.Emit(OpCodes.Ldc_I4, (int)binary.Operator);
+			il.Emit(OpCodes.Ldloc, left);
+			Emit(binary.Right);
+			il.Emit(OpCodes.Ldc_I4_1);
+			il.Emit(OpCodes.Call, Members.DynamicBinary);
+			il.Emit(OpCodes.Br, done);
+			il.MarkLabel(settled);
+			il.Emit(OpCodes.Ldloc, left);
+			il.MarkLabel(done);
+			return;
+		}
+
+		if (!type.IsNullableValue)
+		{
+			Emit(binary.Left);
+			il.Emit(OpCodes.Dup);
+			il.Emit(isAnd ? OpCodes.Brfalse : OpCodes.Brtrue, done);
+			il.Emit(OpCodes.Pop);
+			Emit(binary.Right);
+			il.MarkLabel(done);
+			return;
+		}
+
+		// bool?: false and …, true or … settle it; with a null left side, a right side of false (and)
+		// or true (or) settles it, anything else is null.
+		var nullable = type.ClrType;
+		var leftIsNull = il.DefineLabel();
+		var takeRight = il.DefineLabel();
+		var isNull = il.DefineLabel();
+		var leftValue = Spill(binary.Left);
+		il.Emit(OpCodes.Ldloca, leftValue);
+		il.Emit(OpCodes.Call, Members.Nullable(nullable, "get_HasValue"));
+		il.Emit(OpCodes.Brfalse, leftIsNull);
+		il.Emit(OpCodes.Ldloca, leftValue);
+		il.Emit(OpCodes.Call, Members.Nullable(nullable, "GetValueOrDefault"));
+		il.Emit(isAnd ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+		il.Emit(OpCodes.Beq, takeRight);
+		il.Emit(OpCodes.Ldloc, leftValue);
+		il.Emit(OpCodes.Br, done);
+
+		il.MarkLabel(takeRight);
+		Emit(binary.Right);
+		il.Emit(OpCodes.Br, done);
+
+		il.MarkLabel(leftIsNull);
+		var rightValue = Spill(binary.Right);
+		il.Emit(OpCodes.Ldloca, rightValue);
+		il.Emit(OpCodes.Call, Members.Nullable(nullable, "get_HasValue"));
+		il.Emit(OpCodes.Brfalse, isNull);
+		il.Emit(OpCodes.Ldloca, rightValue);
+		il.Emit(OpCodes.Call, Members.Nullable(nullable, "GetValueOrDefault"));
+		il.Emit(isAnd ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+		il.Emit(OpCodes.Beq, isNull);
+		il.Emit(OpCodes.Ldloc, rightValue);
+		il.Emit(OpCodes.Br, done);
+
+		il.MarkLabel(isNull);
+		EmitDefault(nullable);
+		il.MarkLabel(done);
+	}
+
+	// ── Conversions ─────────────────────────────────────────────────────────────────
+
+	void EmitConversion(BoundConversion conversion)
+	{
+		var from = conversion.Operand.Type;
+		var to = conversion.Type;
+		switch (conversion.Kind)
+		{
+			case ConversionKind.Identity:
+				Emit(conversion.Operand);
+				return;
+			case ConversionKind.ImplicitNumeric or ConversionKind.ImplicitConstant or ConversionKind.ExplicitNumeric:
+				Emit(conversion.Operand);
+				EmitNumericConversion(from.Numeric, to.Numeric, conversion.IsChecked);
+				return;
+			case ConversionKind.ImplicitNullable:
+				EmitToNullable(conversion);
+				return;
+			case ConversionKind.ExplicitNullable:
+				Emit(conversion.Operand);
+				CallOnValue(from.ClrType, Members.Nullable(from.ClrType, "get_Value"));
+				return;
+			case ConversionKind.NullLiteral:
+				Emit(conversion.Operand);
+				il.Emit(OpCodes.Pop);
+				EmitDefault(ClrTypeOf(to));
+				return;
+			case ConversionKind.ToObject:
+				Emit(conversion.Operand);
+				if (from.Kind == TypeKind.Clr && from.ClrType.IsValueType)
+					il.Emit(OpCodes.Box, from.ClrType);
+				return;
+			case ConversionKind.ToDynamic:
+				Emit(conversion.Operand);
+				EmitToDynamic(from);
+				return;
+			case ConversionKind.FromDynamic:
+				Emit(conversion.Operand);
+				il.Emit(OpCodes.Ldtoken, to.ClrType);
+				il.Emit(OpCodes.Call, Members.GetTypeFromHandle);
+				il.Emit(OpCodes.Call, Members.ConvertTo);
+				il.Emit(OpCodes.Call, Members.To.MakeGenericMethod(to.ClrType));
+				return;
+			default:
+				throw new InvalidOperationException($"Not a conversion the IL tier knows: {conversion.Kind}.");
+		}
+	}
+
+	/// <summary><c>T</c> or <c>U?</c> to <c>T?</c>: the value converted and wrapped; null stays null.</summary>
+	void EmitToNullable(BoundConversion conversion)
+	{
+		var from = conversion.Operand.Type;
+		var to = conversion.Type;
+		var fromKind = from.WithoutNullable.Numeric;
+		var toKind = to.WithoutNullable.Numeric;
+		if (!from.IsNullableValue)
+		{
+			Emit(conversion.Operand);
+			EmitNumericConversion(fromKind, toKind, conversion.IsChecked);
+			il.Emit(OpCodes.Newobj, Members.NullableConstructor(to.ClrType));
+			return;
+		}
+
+		var isNull = il.DefineLabel();
+		var done = il.DefineLabel();
+		var value = Spill(conversion.Operand);
+		il.Emit(OpCodes.Ldloca, value);
+		il.Emit(OpCodes.Call, Members.Nullable(from.ClrType, "get_HasValue"));
+		il.Emit(OpCodes.Brfalse, isNull);
+		il.Emit(OpCodes.Ldloca, value);
+		il.Emit(OpCodes.Call, Members.Nullable(from.ClrType, "GetValueOrDefault"));
+		EmitNumericConversion(fromKind, toKind, conversion.IsChecked);
+		il.Emit(OpCodes.Newobj, Members.NullableConstructor(to.ClrType));
+		il.Emit(OpCodes.Br, done);
+		il.MarkLabel(isNull);
+		EmitDefault(to.ClrType);
+		il.MarkLabel(done);
+	}
+
+	/// <summary>
+	/// C#'s numeric conversion of the value on the stack, as C# compiles it: <c>conv.ovf.*</c> for a
+	/// checked narrowing, <c>conv.*</c> otherwise, and <c>decimal</c>'s operators (which throw on
+	/// overflow either way). Nothing for two types that are not both numeric, or the same.
+	/// </summary>
+	void EmitNumericConversion(NumericKind from, NumericKind to, bool isChecked)
+	{
+		if (from == to || from == NumericKind.None || to == NumericKind.None)
+			return;
+
+		if (to == NumericKind.Decimal)
+		{
+			// decimal has no conversion from nint and nuint: C# widens them to long and ulong first.
+			if (from == NumericKind.NInt)
+			{
+				il.Emit(OpCodes.Conv_I8);
+				from = NumericKind.Int64;
+			}
+			else if (from == NumericKind.NUInt)
+			{
+				il.Emit(OpCodes.Conv_U8);
+				from = NumericKind.UInt64;
+			}
+
+			var fromType = ClrTypeOf(from);
+			var name = from is NumericKind.Single or NumericKind.Double ? "op_Explicit" : "op_Implicit";
+			il.Emit(OpCodes.Call, Members.DecimalOperator(name, fromType));
+			return;
+		}
+
+		if (from == NumericKind.Decimal)
+		{
+			if (to is NumericKind.NInt or NumericKind.NUInt)
+			{
+				var wide = to == NumericKind.NInt ? typeof(long) : typeof(ulong);
+				il.Emit(OpCodes.Call, Members.DecimalOperator("op_Explicit", wide, toDecimal: false));
+				il.Emit(to == NumericKind.NInt ? OpCodes.Conv_Ovf_I : OpCodes.Conv_Ovf_U_Un);
+				return;
+			}
+
+			il.Emit(OpCodes.Call, Members.DecimalOperator("op_Explicit", ClrTypeOf(to), toDecimal: false));
+			return;
+		}
+
+		var fromFloating = from is NumericKind.Single or NumericKind.Double;
+		var fromUnsigned = from is NumericKind.Byte or NumericKind.UInt16 or NumericKind.Char or NumericKind.UInt32 or NumericKind.UInt64 or NumericKind.NUInt;
+		if (to is NumericKind.Single or NumericKind.Double)
+		{
+			if (from is NumericKind.UInt32 or NumericKind.UInt64 or NumericKind.NUInt)
+				il.Emit(OpCodes.Conv_R_Un);
+			il.Emit(to == NumericKind.Single ? OpCodes.Conv_R4 : OpCodes.Conv_R8);
+			return;
+		}
+
+		if (fromFloating)
+		{
+			// Unchecked, a floating-point value saturates into the target's own range: conv.u8 for ulong, as C# compiles (ulong)d.
+			il.Emit(isChecked ? ConvOvf(to, unsigned: false) : Conv(to, fromUnsigned: to is NumericKind.UInt64 or NumericKind.NUInt));
+			return;
+		}
+
+		if (!isChecked || NumericKinds.IsImplicit(from, to))
+			il.Emit(Conv(to, fromUnsigned));
+		else
+			il.Emit(ConvOvf(to, fromUnsigned));
+	}
+
+	static Type ClrTypeOf(NumericKind kind) => kind switch
+	{
+		NumericKind.SByte => typeof(sbyte),
+		NumericKind.Byte => typeof(byte),
+		NumericKind.Int16 => typeof(short),
+		NumericKind.UInt16 => typeof(ushort),
+		NumericKind.Char => typeof(char),
+		NumericKind.Int32 => typeof(int),
+		NumericKind.UInt32 => typeof(uint),
+		NumericKind.NInt => typeof(nint),
+		NumericKind.NUInt => typeof(nuint),
+		NumericKind.Int64 => typeof(long),
+		NumericKind.UInt64 => typeof(ulong),
+		NumericKind.Single => typeof(float),
+		NumericKind.Double => typeof(double),
+		NumericKind.Decimal => typeof(decimal),
+		_ => throw new InvalidOperationException($"Not a numeric type: {kind}."),
+	};
+
+	/// <summary>The unchecked conversion to an integer type: truncating, or widening with the source's sign.</summary>
+	static OpCode Conv(NumericKind to, bool fromUnsigned) => to switch
+	{
+		NumericKind.SByte => OpCodes.Conv_I1,
+		NumericKind.Byte => OpCodes.Conv_U1,
+		NumericKind.Int16 => OpCodes.Conv_I2,
+		NumericKind.UInt16 or NumericKind.Char => OpCodes.Conv_U2,
+		NumericKind.Int32 => OpCodes.Conv_I4,
+		NumericKind.UInt32 => OpCodes.Conv_U4,
+		NumericKind.Int64 or NumericKind.UInt64 => fromUnsigned ? OpCodes.Conv_U8 : OpCodes.Conv_I8,
+		NumericKind.NInt or NumericKind.NUInt => fromUnsigned ? OpCodes.Conv_U : OpCodes.Conv_I,
+		_ => throw new InvalidOperationException($"Not an integer type: {to}."),
+	};
+
+	/// <summary>The checked conversion to an integer type, from a signed or floating-point value or (<paramref name="unsigned"/>) an unsigned one.</summary>
+	static OpCode ConvOvf(NumericKind to, bool unsigned) => to switch
+	{
+		NumericKind.SByte => unsigned ? OpCodes.Conv_Ovf_I1_Un : OpCodes.Conv_Ovf_I1,
+		NumericKind.Byte => unsigned ? OpCodes.Conv_Ovf_U1_Un : OpCodes.Conv_Ovf_U1,
+		NumericKind.Int16 => unsigned ? OpCodes.Conv_Ovf_I2_Un : OpCodes.Conv_Ovf_I2,
+		NumericKind.UInt16 or NumericKind.Char => unsigned ? OpCodes.Conv_Ovf_U2_Un : OpCodes.Conv_Ovf_U2,
+		NumericKind.Int32 => unsigned ? OpCodes.Conv_Ovf_I4_Un : OpCodes.Conv_Ovf_I4,
+		NumericKind.UInt32 => unsigned ? OpCodes.Conv_Ovf_U4_Un : OpCodes.Conv_Ovf_U4,
+		NumericKind.Int64 => unsigned ? OpCodes.Conv_Ovf_I8_Un : OpCodes.Conv_Ovf_I8,
+		NumericKind.UInt64 => unsigned ? OpCodes.Conv_Ovf_U8_Un : OpCodes.Conv_Ovf_U8,
+		NumericKind.NInt => unsigned ? OpCodes.Conv_Ovf_I_Un : OpCodes.Conv_Ovf_I,
+		NumericKind.NUInt => unsigned ? OpCodes.Conv_Ovf_U_Un : OpCodes.Conv_Ovf_U,
+		_ => throw new InvalidOperationException($"Not an integer type: {to}."),
+	};
+}

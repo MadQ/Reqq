@@ -133,6 +133,47 @@ public readonly struct ReqqValue
 		return FromObject(value);
 	}
 
+	/// <summary>A value of <c>T?</c>: null, or the <typeparamref name="T"/> inline, as <see cref="Of"/> holds it (no box).</summary>
+	public static ReqqValue FromNullable<T>(T? value) where T : struct =>
+		value.HasValue ? Of(value.GetValueOrDefault()) : default;
+
+	/// <summary>
+	/// The value as a <typeparamref name="T"/> it is known to be: the reverse of <see cref="Of"/>,
+	/// for the IL tier's conversions out of <c>dynamic</c>. A primitive is read from the bits, anything
+	/// else is cast (a <c>T?</c> included).
+	/// </summary>
+	public static T To<T>(ReqqValue value)
+	{
+		if (typeof(T) == typeof(bool)) { var v = value.AsBoolean; return Unsafe.As<bool, T>(ref v); }
+		if (typeof(T) == typeof(char)) { var v = value.AsChar; return Unsafe.As<char, T>(ref v); }
+		if (typeof(T) == typeof(sbyte)) { var v = value.AsSByte; return Unsafe.As<sbyte, T>(ref v); }
+		if (typeof(T) == typeof(byte)) { var v = value.AsByte; return Unsafe.As<byte, T>(ref v); }
+		if (typeof(T) == typeof(short)) { var v = value.AsInt16; return Unsafe.As<short, T>(ref v); }
+		if (typeof(T) == typeof(ushort)) { var v = value.AsUInt16; return Unsafe.As<ushort, T>(ref v); }
+		if (typeof(T) == typeof(int)) { var v = value.AsInt32; return Unsafe.As<int, T>(ref v); }
+		if (typeof(T) == typeof(uint)) { var v = value.AsUInt32; return Unsafe.As<uint, T>(ref v); }
+		if (typeof(T) == typeof(long)) { var v = value.AsInt64; return Unsafe.As<long, T>(ref v); }
+		if (typeof(T) == typeof(ulong)) { var v = value.AsUInt64; return Unsafe.As<ulong, T>(ref v); }
+		if (typeof(T) == typeof(nint)) { var v = value.AsNInt; return Unsafe.As<nint, T>(ref v); }
+		if (typeof(T) == typeof(nuint)) { var v = value.AsNUInt; return Unsafe.As<nuint, T>(ref v); }
+		if (typeof(T) == typeof(float)) { var v = value.AsSingle; return Unsafe.As<float, T>(ref v); }
+		if (typeof(T) == typeof(double)) { var v = value.AsDouble; return Unsafe.As<double, T>(ref v); }
+		if (typeof(T) == typeof(Half)) { var v = value.AsHalf; return Unsafe.As<Half, T>(ref v); }
+		return (T)value.ToObject()!;
+	}
+
+	/// <summary>
+	/// <c>value is T</c>: false for null; otherwise whether the value's run-time type is
+	/// <paramref name="type"/> (for <c>T?</c>, <c>T</c>) or derives from or implements it.
+	/// </summary>
+	public static bool IsOfType(ReqqValue value, Type type)
+	{
+		if (value.IsNull)
+			return false;
+		var target = Nullable.GetUnderlyingType(type) ?? type;
+		return value.Tag is { } tag ? target.IsAssignableFrom(tag.ClrType) : target.IsInstanceOfType(value.obj);
+	}
+
 	// ── Reading values ──────────────────────────────────────────────────────────────
 
 	// One per primitive type, reinterpreting the bits; the name says which.

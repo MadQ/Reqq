@@ -1,0 +1,8 @@
+-- Unary minus is checked like the other integer operators (numeric model §6): the negation of
+-- int.MinValue does not fit an int and overflows.
+a = -2147483647
+say -a
+a -= 1
+say a
+say -a
+say "not reached"

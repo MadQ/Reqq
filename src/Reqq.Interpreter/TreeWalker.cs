@@ -73,7 +73,7 @@ public sealed class TreeWalker
 			var flow = walker.ExecuteBlock(program.Main);
 			return flow == Flow.Return ? walker.returnValue : ReqqValue.Null;
 		}
-		catch (ExitSignal exit)
+		catch (ScriptExit exit)
 		{
 			return exit.Value;
 		}
@@ -89,12 +89,6 @@ public sealed class TreeWalker
 	// ── Statements ──────────────────────────────────────────────────────────────────
 
 	enum Flow : byte { Normal, Leave, Iterate, Jump, Return }
-
-	/// <summary><c>exit</c>: ends the script from anywhere, through any number of calls.</summary>
-	sealed class ExitSignal(ReqqValue value) : Exception
-	{
-		public ReqqValue Value { get; } = value;
-	}
 
 	Flow Execute(BoundStatement statement)
 	{
@@ -144,7 +138,7 @@ public sealed class TreeWalker
 				returnValue = ret.Value is { } result ? Evaluate(result) : ReqqValue.Null;
 				return Flow.Return;
 			case BoundExit exit:
-				throw new ExitSignal(exit.Value is { } code ? Evaluate(code) : ReqqValue.Null);
+				throw new ScriptExit(exit.Value is { } code ? Evaluate(code) : ReqqValue.Null);
 			default:
 				throw new InvalidOperationException($"Not a statement the interpreter knows: {statement.GetType().Name}.");
 		}
@@ -185,7 +179,7 @@ public sealed class TreeWalker
 		if (loop.Initializer is { } initializer)
 			Execute(initializer);
 
-		while (loop.Condition is null || IsTrue(loop.Condition))
+		while (loop.Condition is null || IsTrue(loop.Condition, loop))
 		{
 			var flow = Execute(loop.Body);
 			if (flow is Flow.Leave && flowLoop == loop.Loop)
@@ -195,7 +189,7 @@ public sealed class TreeWalker
 
 			if (loop.Increment is { } increment)
 				Execute(increment);
-			if (loop.BottomCondition is { } bottom && !IsTrue(bottom))
+			if (loop.BottomCondition is { } bottom && !IsTrue(bottom, loop))
 				break;
 		}
 
@@ -229,7 +223,7 @@ public sealed class TreeWalker
 				return Flow.Normal;
 			case var other:
 				// Only a dynamic collection gets here: the binder accepts arrays and strings alone.
-				throw new InvalidCastException($"Cannot loop 'over' a {ReqqText.TypeName(other.GetType())}: only arrays and strings, for now.");
+				throw DynamicOperations.NotACollection(other);
 		}
 
 		// One pass: null to go on, or the flow that ends the loop (Normal for a leave of this loop).
@@ -241,7 +235,7 @@ public sealed class TreeWalker
 				return Flow.Normal;
 			if (flow is not (Flow.Normal or Flow.Iterate) || (flow == Flow.Iterate && flowLoop != loop.Loop))
 				return flow;
-			if (loop.BottomCondition is { } bottom && !IsTrue(bottom))
+			if (loop.BottomCondition is { } bottom && !IsTrue(bottom, loop))
 				return Flow.Normal;
 			return null;
 		}
@@ -260,9 +254,14 @@ public sealed class TreeWalker
 	{
 		var value = Evaluate(condition);
 		// A loop's condition on a dynamic control variable is itself dynamic: it must be a bool when it runs.
-		if (condition.Type.Kind == TypeKind.Dynamic)
-			value = DynamicOperations.ConvertTo(value, typeof(bool));
-		return value.AsBoolean;
+		return condition.Type.Kind == TypeKind.Dynamic ? DynamicOperations.IsTrue(value) : value.AsBoolean;
+	}
+
+	/// <summary>A loop's test, which runs again after the body's statements: an error in it happens in the loop's statement, not the body's last one.</summary>
+	bool IsTrue(BoundExpression condition, BoundStatement loop)
+	{
+		current = loop;
+		return IsTrue(condition);
 	}
 
 	ReqqValue Evaluate(BoundExpression expression)
@@ -291,7 +290,7 @@ public sealed class TreeWalker
 			case BoundIsNull isNull:
 				return ReqqValue.From(Evaluate(isNull.Operand).IsNull != isNull.Negated);
 			case BoundIsType isType:
-				return ReqqValue.From(IsOfType(Evaluate(isType.Operand), isType.TestType) != isType.Negated);
+				return ReqqValue.From(ReqqValue.IsOfType(Evaluate(isType.Operand), isType.TestType.ClrType) != isType.Negated);
 			case BoundCoalesce coalesce:
 				var left = Evaluate(coalesce.Left);
 				return left.IsNull ? Evaluate(coalesce.Right) : left;
@@ -390,7 +389,7 @@ public sealed class TreeWalker
 		var type = binary.OperandType;
 		if (type.Kind == TypeKind.Dynamic)
 		{
-			if (ReferenceEquals(left.Tag, TypeTag.Boolean) && left.AsBoolean != and)
+			if (DynamicOperations.Settles(left, and))
 				return left;
 			return DynamicOperations.Binary(binary.Operator, left, Evaluate(binary.Right), IsChecked);
 		}
@@ -405,14 +404,6 @@ public sealed class TreeWalker
 		}
 
 		return right;
-	}
-
-	static bool IsOfType(ReqqValue value, TypeSymbol type)
-	{
-		if (value.IsNull)
-			return false;
-		var target = type.WithoutNullable.ClrType;
-		return value.Tag is { } tag ? target.IsAssignableFrom(tag.ClrType) : target.IsInstanceOfType(value.AsReference);
 	}
 
 	ReqqValue Convert(BoundConversion conversion)

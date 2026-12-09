@@ -1,5 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		Tests of the IL tier that the conformance suite cannot make: that the IL it emits
+		verifies, and that a script's load context unloads. They run over the conformance
+		cases, linked in from there.
+	-->
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Reqq.Emit\Reqq.Emit.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.ILVerification" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="..\Reqq.Conformance\cases\**\*.reqq" CopyToOutputDirectory="PreserveNewest" LinkBase="cases" />
 	</ItemGroup>
 </Project>

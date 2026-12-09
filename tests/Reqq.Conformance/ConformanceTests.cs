@@ -14,7 +14,7 @@ namespace Reqq.Conformance;
 /// <para>
 /// Each case runs once per <see cref="ExecutionTier"/>. A tier whose result differs from the
 /// expected one fails the case, so two tiers that disagree with each other always fail it too.
-/// Until the IL tier exists the loop has one pass.
+/// They must also agree on where a run-time error happened, which the expected files leave out.
 /// </para>
 /// <para>
 /// Everything runs with the invariant culture, so a number's text is the same on every machine,
@@ -52,9 +52,16 @@ public partial class ConformanceTests
 		var expected = File.Exists(outFile) ? File.ReadAllText(outFile).Replace("\r\n", "\n") : "";
 
 		var marker = InvalidMarker().Match(source);
-		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		var tiers = Enum.GetValues<ExecutionTier>();
+		string? firstPlace = null;
+		foreach (var tier in tiers)
 		{
-			var actual = Run(source, name, tier, out var diagnostics);
+			var actual = Run(source, name, tier, out var diagnostics, out var place);
+			// The .out file has no place for an error (it would churn with every edit above it), but the tiers must agree on it.
+			if (tier == tiers[0])
+				firstPlace = place;
+			else
+				await Assert.That(place).IsEqualTo(firstPlace).Because($"{tier}: the place of the run-time error, as {tiers[0]} gave it");
 			if (marker.Success)
 			{
 				await Assert.That(diagnostics).IsEqualTo(marker.Groups[1].Value.Trim()).Because($"{tier}: the diagnostics the marker lists");
@@ -96,7 +103,7 @@ public partial class ConformanceTests
 			var marker = InvalidMarker().Match(code);
 			foreach (var tier in Enum.GetValues<ExecutionTier>())
 			{
-				var actual = Run(code, page, tier, out var diagnostics);
+				var actual = Run(code, page, tier, out var diagnostics, out _);
 				await Assert.That(diagnostics).IsEqualTo("").Because($"{tier}: a run-time error's sample must compile\n{code}");
 				var error = actual.Split('\n').LastOrDefault(line => line.StartsWith("!! ", StringComparison.Ordinal));
 				await Assert.That(error).IsEqualTo(marker.Success ? "!! " + marker.Groups[1].Value.Trim() : null).Because($"{tier}\n{code}");
@@ -107,12 +114,14 @@ public partial class ConformanceTests
 	/// <summary>
 	/// Runs <paramref name="source"/> and returns what it wrote, followed by a <c>!! </c> line for the
 	/// error it ended with: the ID of a <see cref="ReqqException"/>, the type name of any other
-	/// exception. <paramref name="diagnostics"/> gets the IDs of the compile-time diagnostics.
+	/// exception. <paramref name="diagnostics"/> gets the IDs of the compile-time diagnostics, and
+	/// <paramref name="place"/> the line and column of a <see cref="ReqqException"/> (null for none).
 	/// </summary>
-	static string Run(string source, string path, ExecutionTier tier, out string diagnostics)
+	static string Run(string source, string path, ExecutionTier tier, out string diagnostics, out string? place)
 	{
 		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
 		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
+		place = null;
 		try
 		{
 			var result = engine.Run(source, path);
@@ -121,6 +130,7 @@ public partial class ConformanceTests
 		catch (ReqqException e)
 		{
 			diagnostics = "";
+			place = $"({e.Line},{e.Column})";
 			output.Write($"!! {e.Id}\n");
 		}
 		catch (Exception e)

@@ -299,8 +299,11 @@ sealed partial class BodyBinder
 	BoundExpression BindCoalesce(SyntaxNode node, BoundExpression left, BoundExpression right)
 	{
 		var type = left.Type;
-		if (type.IsDynamicOrError || right.Type.Kind == TypeKind.Error)
+		if (type.Kind == TypeKind.Error || right.Type.Kind == TypeKind.Error)
 			return new BoundCoalesce(node, left, right, type);
+		// On dynamic the right side becomes a dynamic value too: a box from an object becomes the primitive.
+		if (type.Kind == TypeKind.Dynamic)
+			return new BoundCoalesce(node, left, Convert(right, type, right.Syntax), type);
 		if (type.Kind == TypeKind.Null)
 			return right;
 		if (!type.CanBeNull)

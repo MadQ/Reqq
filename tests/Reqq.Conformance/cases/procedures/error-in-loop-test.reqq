@@ -1,0 +1,16 @@
+-- A run-time error inside a procedure stops the whole script. Here it is in the loop's test,
+-- the second time it runs: the body made 'limit' a string, and '<' takes no int and string
+-- (RQ1002). The error is the loop's, not the body's last statement's.
+say count(1)
+say count(5)
+say "not reached"
+
+procedure count(n as int)
+	limit as dynamic = n
+	i = 0
+	do while i < limit
+		i += 1
+		if i = 2 then limit = "two"
+	end
+	return i
+end
