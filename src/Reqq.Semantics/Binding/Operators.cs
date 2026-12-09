@@ -30,28 +30,7 @@ public static class Operators
 	static TypeSymbol[] Types(params Type[] types) => Array.ConvertAll(types, TypeSymbol.From);
 
 	/// <summary>The C# spelling of an operator, for messages.</summary>
-	public static string Spelling(BinaryOperator op) => op switch
-	{
-		BinaryOperator.Add => "+",
-		BinaryOperator.Subtract => "-",
-		BinaryOperator.Multiply => "*",
-		BinaryOperator.Divide => "/",
-		BinaryOperator.Remainder => "%",
-		BinaryOperator.Power => "**",
-		BinaryOperator.ShiftLeft => "shl",
-		BinaryOperator.ShiftRight => "shr",
-		BinaryOperator.UnsignedShiftRight => "ushr",
-		BinaryOperator.Equal => "=",
-		BinaryOperator.NotEqual => "<>",
-		BinaryOperator.Less => "<",
-		BinaryOperator.LessOrEqual => "<=",
-		BinaryOperator.Greater => ">",
-		BinaryOperator.GreaterOrEqual => ">=",
-		BinaryOperator.BitwiseAnd or BinaryOperator.LogicalAnd => "and",
-		BinaryOperator.BitwiseOr or BinaryOperator.LogicalOr => "or",
-		BinaryOperator.Xor => "xor",
-		_ => op.ToString(),
-	};
+	public static string Spelling(BinaryOperator op) => OperatorSpelling.Of(op);
 
 	/// <summary>
 	/// Resolves a binary operator. <paramref name="op"/> comes in as the arithmetic, comparison
@@ -251,25 +230,8 @@ public static class Operators
 		return IsBetterTarget(t1.Numeric, t2.Numeric);
 	}
 
-	/// <summary>
-	/// C#'s better conversion target: the type that converts to the other and not back, or the
-	/// signed one of a signed and an unsigned integer type (which is why <c>char + char</c> and
-	/// <c>byte + byte</c> are <c>int</c> additions, not ambiguous between <c>int</c> and <c>uint</c>).
-	/// </summary>
-	static bool IsBetterTarget(NumericKind t1, NumericKind t2)
-	{
-		if (Conversions.IsImplicitNumeric(t1, t2) && !Conversions.IsImplicitNumeric(t2, t1))
-			return true;
-		return t1 switch
-		{
-			NumericKind.SByte => t2 is NumericKind.Byte or NumericKind.UInt16 or NumericKind.UInt32 or NumericKind.UInt64 or NumericKind.NUInt,
-			NumericKind.Int16 => t2 is NumericKind.UInt16 or NumericKind.UInt32 or NumericKind.UInt64 or NumericKind.NUInt,
-			NumericKind.Int32 => t2 is NumericKind.UInt32 or NumericKind.UInt64 or NumericKind.NUInt,
-			NumericKind.NInt => t2 is NumericKind.UInt32 or NumericKind.UInt64 or NumericKind.NUInt,
-			NumericKind.Int64 => t2 is NumericKind.UInt64,
-			_ => false,
-		};
-	}
+	/// <summary>C#'s better conversion target; see <see cref="NumericKinds.IsBetterTarget"/>.</summary>
+	static bool IsBetterTarget(NumericKind t1, NumericKind t2) => NumericKinds.IsBetterTarget(t1, t2);
 
 	// ── Constant folding ────────────────────────────────────────────────────────────
 

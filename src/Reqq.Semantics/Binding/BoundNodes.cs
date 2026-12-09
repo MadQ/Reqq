@@ -49,22 +49,6 @@ public sealed class BoundVariable(SyntaxNode syntax, VariableSymbol variable) : 
 	public VariableSymbol Variable { get; } = variable;
 }
 
-/// <summary>A unary operator.</summary>
-public enum UnaryOperator : byte
-{
-	/// <summary><c>-x</c>.</summary>
-	Negate,
-
-	/// <summary><c>+x</c>.</summary>
-	Plus,
-
-	/// <summary><c>not x</c> on a <c>bool</c>.</summary>
-	LogicalNot,
-
-	/// <summary><c>not x</c> on an integer: the bitwise complement.</summary>
-	Complement,
-}
-
 /// <summary><c>-x</c>, <c>+x</c>, <c>not x</c>. The operand has already been converted to the operator's type.</summary>
 public sealed class BoundUnary(SyntaxNode syntax, UnaryOperator op, BoundExpression operand, TypeSymbol type) : BoundExpression(syntax, type)
 {
@@ -73,29 +57,6 @@ public sealed class BoundUnary(SyntaxNode syntax, UnaryOperator op, BoundExpress
 
 	/// <summary>The operand.</summary>
 	public BoundExpression Operand { get; } = operand;
-}
-
-/// <summary>A binary operator.</summary>
-public enum BinaryOperator : byte
-{
-	Add, Subtract, Multiply, Divide, Remainder, Power,
-	ShiftLeft, ShiftRight, UnsignedShiftRight,
-	Equal, NotEqual, Less, LessOrEqual, Greater, GreaterOrEqual,
-
-	/// <summary><c>and</c> on integers: bitwise.</summary>
-	BitwiseAnd,
-
-	/// <summary><c>or</c> on integers: bitwise.</summary>
-	BitwiseOr,
-
-	/// <summary><c>xor</c> on integers (bitwise) or on <c>bool</c> (logical; there is no short circuit to take).</summary>
-	Xor,
-
-	/// <summary><c>and</c> on <c>bool</c>: short-circuit.</summary>
-	LogicalAnd,
-
-	/// <summary><c>or</c> on <c>bool</c>: short-circuit.</summary>
-	LogicalOr,
 }
 
 /// <summary>

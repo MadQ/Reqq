@@ -23,17 +23,6 @@ public enum TypeKind : byte
 }
 
 /// <summary>
-/// The numeric types C# has predefined operators for, plus <c>char</c> and the small integers
-/// that promote to them. Ordered so <c>&lt;= Int64</c> style tests are not needed: use the helpers.
-/// </summary>
-public enum NumericKind : byte
-{
-	/// <summary>Not a predefined numeric type.</summary>
-	None,
-	SByte, Byte, Int16, UInt16, Char, Int32, UInt32, NInt, NUInt, Int64, UInt64, Single, Double, Decimal,
-}
-
-/// <summary>
 /// A type, as the binder sees it. A .NET type is a <see cref="TypeSymbol"/> of kind
 /// <see cref="TypeKind.Clr"/>, one instance per <see cref="Type"/>, so types compare by reference.
 /// </summary>
@@ -70,7 +59,7 @@ public sealed class TypeSymbol
 		Kind = kind;
 		ClrType = clrType;
 		Name = name;
-		Numeric = kind == TypeKind.Clr ? NumericKindOf(clrType) : NumericKind.None;
+		Numeric = kind == TypeKind.Clr ? NumericKinds.Of(clrType) : NumericKind.None;
 	}
 
 	/// <summary>What sort of type it is.</summary>
@@ -151,26 +140,6 @@ public sealed class TypeSymbol
 
 	/// <inheritdoc/>
 	public override string ToString() => Name;
-
-	static NumericKind NumericKindOf(Type type) => Type.GetTypeCode(type) switch
-	{
-		_ when type == typeof(nint) => NumericKind.NInt,
-		_ when type == typeof(nuint) => NumericKind.NUInt,
-		_ when type.IsEnum => NumericKind.None,
-		TypeCode.SByte => NumericKind.SByte,
-		TypeCode.Byte => NumericKind.Byte,
-		TypeCode.Int16 => NumericKind.Int16,
-		TypeCode.UInt16 => NumericKind.UInt16,
-		TypeCode.Char => NumericKind.Char,
-		TypeCode.Int32 => NumericKind.Int32,
-		TypeCode.UInt32 => NumericKind.UInt32,
-		TypeCode.Int64 => NumericKind.Int64,
-		TypeCode.UInt64 => NumericKind.UInt64,
-		TypeCode.Single => NumericKind.Single,
-		TypeCode.Double => NumericKind.Double,
-		TypeCode.Decimal => NumericKind.Decimal,
-		_ => NumericKind.None,
-	};
 
 	static string NameOf(Type type)
 	{

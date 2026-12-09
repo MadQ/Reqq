@@ -1,1 +1,16 @@
 #nullable enable
+Reqq.Hosting.ExecutionTier
+Reqq.Hosting.ExecutionTier.Interpreter = 0 -> Reqq.Hosting.ExecutionTier
+Reqq.Hosting.ReqqEngine
+Reqq.Hosting.ReqqEngine.Culture.get -> System.Globalization.CultureInfo?
+Reqq.Hosting.ReqqEngine.Culture.set -> void
+Reqq.Hosting.ReqqEngine.Output.get -> System.IO.TextWriter!
+Reqq.Hosting.ReqqEngine.Output.set -> void
+Reqq.Hosting.ReqqEngine.ReqqEngine() -> void
+Reqq.Hosting.ReqqEngine.Run(string! source, string! path = "") -> Reqq.Hosting.RunResult!
+Reqq.Hosting.ReqqEngine.Tier.get -> Reqq.Hosting.ExecutionTier
+Reqq.Hosting.ReqqEngine.Tier.set -> void
+Reqq.Hosting.RunResult
+Reqq.Hosting.RunResult.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Reqq.Syntax.Diagnostics.Diagnostic>!
+Reqq.Hosting.RunResult.ExitValue.get -> object?
+Reqq.Hosting.RunResult.Ran.get -> bool

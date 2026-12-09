@@ -1,0 +1,15 @@
+-- 'select' runs the first 'when' whose condition is true, else its 'otherwise'. An empty
+-- 'otherwise' says on purpose that nothing is to be done (language design §7).
+do n = -1 to 1
+	select
+		when n < 0 then say n "is negative"
+		when n = 0 then say n "is zero"
+		otherwise say n "is positive"
+	end
+end
+x = 5
+select
+	when x > 10 then say "big"
+	otherwise
+end
+say "done"

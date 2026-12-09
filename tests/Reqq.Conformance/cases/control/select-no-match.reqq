@@ -1,0 +1,9 @@
+-- A 'select' with no matching 'when' and no 'otherwise' is run-time error RQ1000 (language
+-- design §7). The line before it shows the script ran up to the 'select'.
+n = 0
+say "before"
+select
+	when n < 0 then say "negative"
+	when n > 0 then say "positive"
+end
+say "not reached"

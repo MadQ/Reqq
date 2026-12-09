@@ -1,0 +1,12 @@
+-- A dynamic variable holds a value of any type, and its operators resolve on the run-time
+-- types with C#'s promotion (numeric model §7): int + double is a double, int + long a long,
+-- so int.MaxValue + 1 does not overflow there. Strings compare and test as strings.
+d as dynamic = 1
+say d + 2.5
+d = 2147483647
+one as long = 1
+say d + one
+d = "text"
+say d || "!"
+say d = "text"
+say d is string

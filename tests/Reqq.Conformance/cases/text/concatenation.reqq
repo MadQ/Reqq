@@ -1,0 +1,15 @@
+-- Blank concatenation puts one blank between its sides, abuttal and '||' none (language design
+-- §6). Any value becomes text, numbers in the engine's culture; a null string reads as empty
+-- (§5); a bool is written as .NET writes it.
+given = "Ada"
+family = "Lovelace"
+say given family
+say given"!"
+say given || family
+n = 3
+say "n =" n
+say "half:" n / 2.0
+s as string? = null
+say "[" || s || "]"
+say 'x' || 'y'
+say n > 2

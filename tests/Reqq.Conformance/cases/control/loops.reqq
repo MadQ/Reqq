@@ -1,0 +1,35 @@
+-- Every loop shape (language design §7): a counted loop up and down (a constant negative step
+-- counts down), 'while' tested first, 'end until' tested last, 'forever' with 'iterate' and
+-- 'leave', a named outer loop that an inner one iterates and leaves, and 'over' a string.
+do i = 1 to 3
+	say "i" i
+end
+do i = 10 to 1 by -4
+	say "down" i
+end
+k = 0
+do while k < 2
+	k += 1
+	say "while" k
+end
+do
+	k -= 1
+	say "until" k
+end until k = 0
+do forever
+	k += 1
+	if k = 2 then iterate
+	if k > 3 then leave
+	say "forever" k
+end
+outer: do r = 1 to 3
+	do c = 1 to 3
+		if c = 2 then iterate outer
+		if r = 3 then leave outer
+		say r c
+	end
+end
+say "after" r
+do ch over "abc"
+	say ch
+end

@@ -1,8 +1,26 @@
 # Conformance cases
 
 Reqq programs with their expected results. The conformance suite runs every case on
-both execution tiers (interpreter and IL), and a case passes only when both give the
-expected result.
+every execution tier, and a case passes only when each tier gives the expected result.
+Until the IL tier exists, that is the interpreter alone.
 
-The file format (where the expected output or expected diagnostics are written) is
-decided together with the first cases, once Reqq can parse anything.
+## Format
+
+A case is a `.reqq` file, in a folder per area (`cases/loops/`, `cases/numbers/`, …), with
+what it should do next to it:
+
+- **`<name>.out`** holds the output the program must write, exactly. Lines end with LF. A case
+	with no `.out` file must write nothing.
+- **A run-time error** is the last line of the `.out` file: `!! RQ1000` for one of Reqq's own
+	errors (its ID), `!! OverflowException` for a .NET exception (the type's name). The output
+	written before the error comes first.
+- **Compile-time errors** are a first line of the `.reqq` file of the form
+	`-- invalid: RQ0102 RQ0100`: the IDs of every diagnostic the program must report, in source
+	order. Such a case does not run, so it has no `.out` file. It is the marker the pages in
+	`docs/diagnostics/` use.
+
+Cases run with the invariant culture (`Culture` on the engine), so `1.5` is written `1.5`
+everywhere.
+
+Keep a case to one subject, and say in a comment at its top what it checks and why the
+expected output is what it is.

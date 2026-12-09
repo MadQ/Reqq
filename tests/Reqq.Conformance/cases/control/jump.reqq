@@ -1,0 +1,15 @@
+-- 'jump' goes to a label in its own block or in a block around it, backward or forward,
+-- leaving every loop on the way (language design §7). The first part loops three times by
+-- jumping back; the second leaves two nested loops at the first i * j = 6.
+n = 0
+again:
+n += 1
+if n < 3 then jump again
+say "n is" n
+do i = 1 to 10
+	do j = 1 to 10
+		if i * j = 6 then jump found
+	end
+end
+found:
+say "found" i j

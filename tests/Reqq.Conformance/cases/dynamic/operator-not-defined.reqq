@@ -1,0 +1,4 @@
+-- '+' on a dynamic string and an int: no operator takes those run-time types, so it is
+-- run-time error RQ1002. '+' never concatenates, not even here.
+d as dynamic = "2"
+say d + 1

@@ -1,0 +1,4 @@
+-- An integer divided by zero throws DivideByZeroException, as in C#. (A double divided by
+-- zero is Infinity instead; see floating-and-decimal.reqq.)
+n = 0
+say 10 / n

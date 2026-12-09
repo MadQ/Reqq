@@ -1,0 +1,20 @@
+-- Integer arithmetic is C#'s: '/' truncates toward zero, '%' keeps the sign of the left side,
+-- '**' multiplies exactly, shifts and the word operators work on the bits. The operands are
+-- variables, so nothing is folded at compile time and the tier does the work.
+a = 7
+b = 2
+say a + b
+say a - b
+say a * b
+say a / b
+say -a / b
+say a % b
+say -a % b
+say a ** b
+say b ** 10
+say a shl 2
+say -a shr 1
+say a and 3
+say a or 8
+say a xor 5
+say not a

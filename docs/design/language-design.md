@@ -493,6 +493,19 @@ end
 - Resource disposal (`do using f = File.OpenRead(path) … end` or similar) belongs next to this
 	and is not designed yet.
 
+### Run-time errors
+
+- **A .NET exception stays a .NET exception.** Overflow is `OverflowException`, an integer
+	division by zero `DivideByZeroException`, a `dynamic` value that does not convert
+	`InvalidCastException`: what C# would throw, so `catch e as OverflowException` works.
+- **Reqq's own run-time errors** throw `ReqqException`, which carries an ID like a diagnostic
+	and the place in the script. Run-time IDs start at **RQ1000**, so the compile-time ranges
+	(RQ0001–RQ0099 lexer and parser, RQ0100–RQ0999 binder) can grow without colliding. Each has
+	a page in `docs/diagnostics/`. The first ones:
+	- RQ1000: a `select` with no matching `when` and no `otherwise`.
+	- RQ1001: a power the numeric type cannot give (an integer to a negative power).
+	- RQ1002: an operator not defined for the run-time types of `dynamic` values.
+
 ## 8. Host commands: `address`
 
 - There are **no implicit commands** at the top level: a clause that is not a keyword
@@ -567,6 +580,13 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 - The interpreter is not a throwaway: it serves `interpret`, cold code, and Native AOT hosts
 	where `Reflection.Emit` is unavailable.
 - Dynamic operations go through call-site caches shared by both tiers.
+- The interpreter's first slice keeps every variable in a `ReqqValue` slot and evaluates every
+	expression to a `ReqqValue`: primitives are stored inline, so typed code allocates nothing
+	for them. Typed operations pick their operator from the bound tree's types; only `dynamic`
+	ones look at the values' type tags. Compiling the tree into typed delegates (the
+	"self-specializing" part) comes later, with benchmarks.
+- Control flow (`leave`, `iterate`, `jump`, `return`) is a status a statement returns, not an
+	exception. `exit` from inside a procedure call is the one exception-based exit.
 
 Front-end performance techniques (planned): lexing over `ReadOnlySpan<byte>`,
 `SearchValues<byte>`, explicit SIMD where it measurably helps, struct tokens with offsets
@@ -586,6 +606,13 @@ The hosting API is a product surface and is designed alongside the language.
 
 - Sketch: `engine.Expose("app", obj)`, `engine.Address("db", handler)`,
 	`engine.Run(source)`.
+- What exists (slice 1): `new ReqqEngine { Output = writer, Culture = …, Tier = … }` and
+	`engine.Run(source)`, which returns a `RunResult` with the diagnostics and the script's
+	`exit` value. A script with compile-time errors does not run. A run-time error is thrown to
+	the host as it is (§7, run-time errors).
+- `Tier` picks the execution tier. It is a real option, not a test hook: Native AOT hosts have
+	no `Reflection.Emit` and need the interpreter. `Culture` is the default culture of the
+	scripts the engine runs (numeric model §6); unset, it is the current culture.
 - **Sandboxed by default**: a host grants the assemblies, types and `address` environments a
 	script may use. Scripts do not get unrestricted reflection.
 - Scripts load into a **collectible `AssemblyLoadContext`** so hosts can unload them.
@@ -746,3 +773,7 @@ docs/
 - 2026-12-09: §7 a `select` with no matching `when` and no `otherwise` raises a run-time error
 	(Rexx, C#'s `switch` expression); an empty `otherwise` does nothing on purpose. Closes that
 	open question.
+- 2026-12-09: interpreter, slice 1: §7 run-time errors (.NET exceptions stay .NET exceptions;
+	Reqq's own are `ReqqException`, IDs from RQ1000); §11 `ReqqValue` slots and control flow as a
+	status; §12 the first hosting API (`ReqqEngine`, `RunResult`, `Tier`, `Culture`). The
+	conformance case format is in `tests/Reqq.Conformance/cases/README.md`.

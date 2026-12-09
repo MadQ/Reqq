@@ -4,4 +4,9 @@
 		<ProjectReference Include="..\Reqq.Syntax\Reqq.Syntax.csproj" />
 		<ProjectReference Include="..\Reqq.Runtime\Reqq.Runtime.csproj" />
 	</ItemGroup>
+
+	<ItemGroup>
+		<!-- NumericKind and the operator enums live in the runtime, which applies them. -->
+		<Using Include="Reqq.Runtime" />
+	</ItemGroup>
 </Project>

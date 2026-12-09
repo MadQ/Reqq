@@ -5,39 +5,8 @@ namespace Reqq.Semantics.Binding;
 /// <summary>Which conversions exist between two types: C#'s rules, for the types this slice binds.</summary>
 public static class Conversions
 {
-	// C#'s implicit numeric conversions (spec §10.2.3), one bit per target NumericKind.
-	static readonly ushort[] implicitNumeric = Table();
-
-	static ushort[] Table()
-	{
-		var t = new ushort[16];
-		void Add(NumericKind from, params NumericKind[] to)
-		{
-			foreach (var k in to)
-				t[(int)from] |= (ushort)(1 << (int)k);
-		}
-
-		const NumericKind sh = NumericKind.Int16, us = NumericKind.UInt16, i = NumericKind.Int32, ui = NumericKind.UInt32,
-			l = NumericKind.Int64, ul = NumericKind.UInt64, f = NumericKind.Single, d = NumericKind.Double, m = NumericKind.Decimal,
-			ni = NumericKind.NInt, nu = NumericKind.NUInt;
-		Add(NumericKind.SByte, sh, i, l, f, d, m, ni);
-		Add(NumericKind.Byte, sh, us, i, ui, l, ul, f, d, m, ni, nu);
-		Add(sh, i, l, f, d, m, ni);
-		Add(us, i, ui, l, ul, f, d, m, ni, nu);
-		Add(NumericKind.Char, us, i, ui, l, ul, f, d, m, ni, nu);
-		Add(i, l, f, d, m, ni);
-		Add(ui, l, ul, f, d, m, nu);
-		Add(ni, l, f, d, m);
-		Add(nu, ul, f, d, m);
-		Add(l, f, d, m);
-		Add(ul, f, d, m);
-		Add(f, d);
-		return t;
-	}
-
 	/// <summary>Whether C# converts <paramref name="from"/> to <paramref name="to"/> implicitly.</summary>
-	public static bool IsImplicitNumeric(NumericKind from, NumericKind to) =>
-		from != NumericKind.None && to != NumericKind.None && (implicitNumeric[(int)from] & (1 << (int)to)) != 0;
+	public static bool IsImplicitNumeric(NumericKind from, NumericKind to) => NumericKinds.IsImplicit(from, to);
 
 	/// <summary>
 	/// The implicit conversion from <paramref name="from"/> to <paramref name="to"/>, or

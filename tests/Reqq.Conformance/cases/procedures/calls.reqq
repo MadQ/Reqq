@@ -1,0 +1,31 @@
+-- Procedures (language design §7): recursion, a default argument, a return type inferred from
+-- the first 'return', 'expose' sharing a top-level variable (the procedure changes the top
+-- level's own count, not a copy), and 'exit' ending the whole script from inside a call.
+say factorial(10)
+say greet("Ada")
+say greet("Ada", "Ahoy")
+count = 0
+call bump
+call bump
+say "count" count
+call stop
+say "not reached"
+
+procedure factorial(n as long) as long
+	if n <= 1 then return 1
+	return n * factorial(n - 1)
+end
+
+procedure greet(name as string, greeting = "Hello")
+	return greeting name
+end
+
+procedure bump() expose count
+	count += 1
+end
+
+procedure stop()
+	say "stopping"
+	exit
+	say "not reached either"
+end

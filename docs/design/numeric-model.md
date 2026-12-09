@@ -113,6 +113,15 @@ parses strings.
 
 Rexx's `//` (remainder) is dropped. There are no `++`/`--` operators: `--` starts a comment.
 
+`**` in detail (no C# operator to copy):
+
+- On integers it multiplies exactly, checked by `#checked` like `*`. A negative exponent has no
+	integer result and is run-time error RQ1001; `2.0 ** -1` is how to ask for `0.5`.
+- On `float` and `double` it is `MathF.Pow` / `Math.Pow`.
+- On `decimal` it multiplies exactly for a whole-number exponent (a negative one divides:
+	`2m ** -2` is `0.25`) and throws `OverflowException` past `decimal`'s range. A fractional
+	exponent is RQ1001: `decimal` has no exact root.
+
 ### Comparison
 
 | Operator | Meaning |
@@ -318,3 +327,5 @@ in favour of `is null`; culture follows C# with `#culture <name>`.
 - 2026-12-08: samples switched to double-quoted strings (`'…'` is now a `char`, as in C#).
 - 2026-12-08: `dynamic` locals are declared `name as dynamic` (declaration syntax decided in
 	the language design, §4); closes open question 4.
+- 2026-12-09: §5 `**` at run time, with the interpreter: integers exact and checked, a negative
+	integer exponent is RQ1001; `decimal` exact for whole-number exponents, RQ1001 otherwise.

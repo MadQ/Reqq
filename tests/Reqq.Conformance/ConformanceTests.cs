@@ -1,0 +1,142 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Reqq.Hosting;
+using Reqq.Runtime;
+
+namespace Reqq.Conformance;
+
+/// <summary>
+/// The conformance suite: Reqq programs with their expected results, run through the hosting API
+/// on every execution tier. What a program writes, and the error it ends with, is what the language
+/// does, stated in Reqq itself; the format is in <c>cases/README.md</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Each case runs once per <see cref="ExecutionTier"/>. A tier whose result differs from the
+/// expected one fails the case, so two tiers that disagree with each other always fail it too.
+/// Until the IL tier exists the loop has one pass.
+/// </para>
+/// <para>
+/// Everything runs with the invariant culture, so a number's text is the same on every machine,
+/// and with <c>\n</c> line ends, so the expected files need no conversion.
+/// </para>
+/// </remarks>
+public partial class ConformanceTests
+{
+	[GeneratedRegex(@"\A-- invalid:((?: RQ\d{4})+)")]
+	private static partial Regex InvalidMarker();
+
+	[GeneratedRegex(@"```rexx\n(.*?)```", RegexOptions.Singleline)]
+	private static partial Regex RexxFence();
+
+	static string CasesRoot => Path.Combine(AppContext.BaseDirectory, "cases");
+
+	/// <summary>Every case, as its path under <c>cases/</c>.</summary>
+	public static IEnumerable<string> Cases() =>
+		Directory.EnumerateFiles(CasesRoot, "*.reqq", SearchOption.AllDirectories)
+			.Select(file => Path.GetRelativePath(CasesRoot, file).Replace('\\', '/'))
+			.Order(StringComparer.Ordinal);
+
+	/// <summary>
+	/// A case gives exactly its expected result on every tier: the output in its <c>.out</c> file
+	/// (with the run-time error it ends with, if any), or, for a case marked <c>-- invalid:</c>, exactly
+	/// the diagnostics the marker lists and no run.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(Cases))]
+	public async Task Case_gives_its_expected_result(string name)
+	{
+		var file = Path.Combine(CasesRoot, name);
+		var source = File.ReadAllText(file).Replace("\r\n", "\n");
+		var outFile = Path.ChangeExtension(file, ".out");
+		var expected = File.Exists(outFile) ? File.ReadAllText(outFile).Replace("\r\n", "\n") : "";
+
+		var marker = InvalidMarker().Match(source);
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var actual = Run(source, name, tier, out var diagnostics);
+			if (marker.Success)
+			{
+				await Assert.That(diagnostics).IsEqualTo(marker.Groups[1].Value.Trim()).Because($"{tier}: the diagnostics the marker lists");
+				await Assert.That(actual).IsEqualTo("").Because($"{tier}: a case with errors must not run");
+			}
+			else
+			{
+				await Assert.That(diagnostics).IsEqualTo("").Because($"{tier}: a case without a marker must compile");
+				await Assert.That(actual).IsEqualTo(expected).Because($"{tier}: the output in {Path.GetFileName(outFile)}");
+			}
+		}
+	}
+
+	/// <summary>The pages of the run-time diagnostics (RQ1000 and up), whose samples are run here.</summary>
+	public static IEnumerable<string> RunTimeDiagnosticPages() =>
+		Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "docs", "diagnostics"), "RQ1*.md")
+			.Select(page => Path.GetRelativePath(RepositoryRoot(), page).Replace('\\', '/'))
+			.Order(StringComparer.Ordinal);
+
+	/// <summary>
+	/// Every sample of a run-time diagnostic's page runs as the page says: the invalid one, marked
+	/// <c>-- invalid: RQ1nnn</c>, compiles and ends with exactly that error; the fix the page
+	/// recommends runs without one. The binder's pages are bound by the Semantics tests; these can
+	/// only be checked by running them.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(RunTimeDiagnosticPages))]
+	public async Task Run_time_diagnostic_samples_fail_as_documented(string page)
+	{
+		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n");
+		var samples = RexxFence().Matches(markdown);
+		// A page whose fences stopped matching would otherwise pass with nothing run.
+		var invalidSamples = samples.Count(sample => InvalidMarker().IsMatch(sample.Groups[1].Value));
+		await Assert.That(invalidSamples).IsGreaterThanOrEqualTo(1).Because("every run-time diagnostic's page shows the error");
+
+		foreach (System.Text.RegularExpressions.Match sample in samples)
+		{
+			var code = sample.Groups[1].Value;
+			var marker = InvalidMarker().Match(code);
+			foreach (var tier in Enum.GetValues<ExecutionTier>())
+			{
+				var actual = Run(code, page, tier, out var diagnostics);
+				await Assert.That(diagnostics).IsEqualTo("").Because($"{tier}: a run-time error's sample must compile\n{code}");
+				var error = actual.Split('\n').LastOrDefault(line => line.StartsWith("!! ", StringComparison.Ordinal));
+				await Assert.That(error).IsEqualTo(marker.Success ? "!! " + marker.Groups[1].Value.Trim() : null).Because($"{tier}\n{code}");
+			}
+		}
+	}
+
+	/// <summary>
+	/// Runs <paramref name="source"/> and returns what it wrote, followed by a <c>!! </c> line for the
+	/// error it ended with: the ID of a <see cref="ReqqException"/>, the type name of any other
+	/// exception. <paramref name="diagnostics"/> gets the IDs of the compile-time diagnostics.
+	/// </summary>
+	static string Run(string source, string path, ExecutionTier tier, out string diagnostics)
+	{
+		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
+		try
+		{
+			var result = engine.Run(source, path);
+			diagnostics = string.Join(" ", result.Diagnostics.Select(d => d.Id));
+		}
+		catch (ReqqException e)
+		{
+			diagnostics = "";
+			output.Write($"!! {e.Id}\n");
+		}
+		catch (Exception e)
+		{
+			diagnostics = "";
+			output.Write($"!! {e.GetType().Name}\n");
+		}
+
+		return output.ToString();
+	}
+
+	static string RepositoryRoot()
+	{
+		for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+			if (File.Exists(Path.Combine(dir.FullName, "Reqq.slnx")))
+				return dir.FullName;
+		throw new InvalidOperationException("Reqq.slnx not found above " + AppContext.BaseDirectory);
+	}
+}

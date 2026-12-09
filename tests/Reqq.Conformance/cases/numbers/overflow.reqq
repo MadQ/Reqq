@@ -1,0 +1,8 @@
+-- Arithmetic is checked by default (numeric model §6): an int that overflows throws
+-- OverflowException, as C# does in a checked context. The first line shows the last value
+-- that fits.
+big = 2147483646
+big = big + 1
+say big
+big = big + 1
+say "not reached"

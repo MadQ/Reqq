@@ -1,0 +1,4 @@
+-- invalid: RQ0106
+-- '+' never concatenates (numeric model §5): a compile-time error, so the script does not run
+-- and writes nothing.
+say "a" + "b"

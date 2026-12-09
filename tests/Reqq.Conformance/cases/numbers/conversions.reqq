@@ -1,0 +1,13 @@
+-- Implicit conversions widen without loss (int to long, int to double). A compound assignment
+-- narrows back to the variable's type, as C#'s 'b += 1' does on a byte, and the narrowing is
+-- checked: a byte that outgrows 255 overflows.
+i = 40
+l as long = i
+say l * 100000000
+d as double = i
+say d / 16
+b as byte = 250
+b += 5
+say b
+b += 1
+say "not reached"

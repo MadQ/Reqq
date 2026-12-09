@@ -1,0 +1,4 @@
+-- An integer to a negative power has no integer result: run-time error RQ1001
+-- (numeric model §5). The exponent is a variable, so the binder cannot fold it.
+e = -2
+say 2 ** e

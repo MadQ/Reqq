@@ -39,7 +39,8 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0033](RQ0033.md) | `do until` at the top | error |
 | [RQ0034](RQ0034.md) | Nested too deeply | error |
 
-RQ0001–RQ0099 come from the lexer and the parser; RQ0100 and up from the binder.
+RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000 and
+up are run-time errors, thrown as `ReqqException` while a script runs.
 
 | ID | Title | Severity |
 |---|---|---|
@@ -72,3 +73,9 @@ RQ0001–RQ0099 come from the lexer and the parser; RQ0100 and up from the binde
 | [RQ0126](RQ0126.md) | Required parameter after an optional one | error |
 | [RQ0127](RQ0127.md) | Ambiguous operator | error |
 | [RQ0128](RQ0128.md) | Constant required | error |
+
+| ID | Title | Severity |
+|---|---|---|
+| [RQ1000](RQ1000.md) | No `when` matched | error |
+| [RQ1001](RQ1001.md) | Power not defined | error |
+| [RQ1002](RQ1002.md) | Operator not defined for the run-time types | error |

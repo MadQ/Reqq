@@ -1,0 +1,9 @@
+-- Interpolated strings format their holes as C#'s $"…" does: an alignment pads (right for a
+-- positive width, left for a negative one), a format string picks the format, all in the
+-- engine's culture.
+name = "Ada"
+n = 3.14159
+say $"[{name,6}]"
+say $"[{name,-6}]"
+say $"{n:F2}"
+say $"{n * 2:F1} and {42:X}"
