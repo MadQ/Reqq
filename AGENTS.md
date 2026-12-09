@@ -238,7 +238,7 @@ When you deviate from convention because you've *thought it through*, that's not
 
 ### Per-Task Loop
 
-**Starting the loop.** Any prompt that says to start work on a task starts this loop — there is no fixed phrase. "Let's build the lexer", "start on that" (the task last mentioned, by either side) all count. Work out the task from context; ask only when it is ambiguous which task is meant. Starting the loop is the go-ahead for the commits on that task's branch. (Once there is an issue tracker, a task is an issue.)
+**Starting the loop.** Any prompt that says to start work on a task starts this loop — there is no fixed phrase. "Let's build the lexer", "start on that" (the task last mentioned, by either side) all count. Work out the task from context; ask only when it is ambiguous which task is meant. Starting the loop is the go-ahead for the commits on that task's branch. (Tasks are tracked as [GitHub issues](https://github.com/MadQ/Reqq/issues); "start on #12" names one.)
 
 **The usual shape.** Steps in parentheses are the user's:
 
@@ -292,7 +292,7 @@ A **local** review loop may follow the commit, before the merge. It is the user'
 	- **Tangential fixes** found along the way ride along when they can be verified (by a test or the conformance suite) and do not raise the branch's risk.
 	- A folded-in fix outside the task's own scope gets its own commit. Say what was bundled in the report.
 - **A follow-up is still right** for work that needs a design decision of its own, a new feature surface, a higher risk tier than the branch, or enough size to bury the branch's own change. When in doubt, ask. When each fix exposes the next case of the same thing, the answer is a better rule on this branch, not another follow-up.
-- **Where follow-ups go:** a design question goes to the open questions of the right design note; an idea goes to [dumb-ideas.md](docs/design/dumb-ideas.md); other deferred work is listed in the report. Once there is an issue tracker, follow-ups become issues.
+- **Where follow-ups go:** a design question goes to the open questions of the right design note; an idea goes to [dumb-ideas.md](docs/design/dumb-ideas.md); other deferred work becomes a GitHub issue, filed with the report and linked in it (see *GitHub* below for how to write the body).
 
 ### What may not break
 
@@ -313,8 +313,10 @@ The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private),
 | Merge, rebase, amend, reset, force anything | ❌ Never — the user merges, and history is not rewritten |
 | Fetch, `pull --ff-only` | ✅ Free |
 | Push, add a remote | ❌ Only when the user asks |
+| File an issue for a follow-up, comment on the task's issue | ✅ Free |
+| Close, relabel or edit someone else's issue | ❌ Ask first |
 
-**Branch naming:** `feat/short-description` for features; `fix/`, `chore/`, `docs/` prefixes for other change types. With an issue tracker: `feat/issue-NNN-short-description`.
+**Branch naming:** `feat/short-description` for features; `fix/`, `chore/`, `docs/` prefixes for other change types. Work on an issue: `feat/issue-NNN-short-description`.
 
 **Line endings** are LF for everything except `.cmd`/`.bat` (`.gitattributes`). Reqq scripts can start with a shebang line, which breaks with CRLF.
 
