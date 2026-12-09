@@ -616,9 +616,10 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	§12), and each run is a new instance of `ReqqScript`, which holds that run's state (output,
 	culture, call depth, exposed variables). Loading the assembly and JIT-compiling its methods
 	cost about 0.9 ms, which a script run again does not pay a second time
-	([#3](https://github.com/MadQ/Reqq/issues/3)). The context is unloaded when its program
-	leaves the cache, and, as a net, when nothing holds the loaded script any more. A program
-	run outside the engine is loaded and unloaded around its one run.
+	([#3](https://github.com/MadQ/Reqq/issues/3)). Once its program has left the cache and no
+	run uses it, nothing refers to the context, and the collector unloads it; unloading it
+	explicitly would only start that one collection sooner, at the price of counting runs. A
+	program run outside the engine is loaded and unloaded around its one run.
 - **Tiering, later:** a script starts on the interpreter and only its hot code is compiled, so
 	a short script never pays for loading IL at all (§16).
 - **Where a run-time error happened**, on the IL tier: each method keeps the number of the

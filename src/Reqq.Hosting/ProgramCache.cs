@@ -1,3 +1,6 @@
+using System.Globalization;
+using Reqq.Emit;
+using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Syntax.Parsing;
 using Reqq.Syntax.Text;
@@ -6,24 +9,25 @@ namespace Reqq.Hosting;
 
 /// <summary>
 /// The programs an engine compiled lately, by source and path, the most recently used last. A host
-/// or a REPL that runs the same script again gets the same <see cref="BoundProgram"/>, and with it
-/// the IL tier's compiled image, which <see cref="Emit.ScriptCompiler"/> keeps for as long as the
-/// program lives.
+/// or a REPL that runs the same script again gets the same <see cref="CachedProgram"/>: the bound
+/// program, and on the IL tier the script loaded once, so it is not parsed, bound, emitted, loaded
+/// or JIT-compiled again (language design §11, §12).
 /// </summary>
 /// <remarks>
 /// A short list searched in order: with this few entries a scan beats hashing whole sources, and a
 /// match compares the (short) path before the source. Thread-safe; two threads that compile the same
-/// new script at once both compile it, and both results are correct.
+/// new script at once both compile it, and both results are correct. A program pushed out of the
+/// list has its script unloaded by the collector (see <see cref="CachedProgram"/>).
 /// </remarks>
 sealed class ProgramCache
 {
 	const int Capacity = 16;
 
-	readonly List<(string Source, string Path, BoundProgram Program)> entries = [];
+	readonly List<CachedProgram> entries = [];
 	readonly Lock gate = new();
 
 	/// <summary>The program for <paramref name="source"/> at <paramref name="path"/>: the cached one, or a new one, cached.</summary>
-	public BoundProgram Get(string source, string path)
+	public CachedProgram Get(string source, string path)
 	{
 		lock (gate)
 		{
@@ -34,19 +38,51 @@ sealed class ProgramCache
 				{
 					entries.RemoveAt(i);
 					entries.Add(entry);
-					return entry.Program;
+					return entry;
 				}
 			}
 		}
 
-		var program = Binder.Bind(Parser.Parse(SourceText.From(source, path)));
+		var added = new CachedProgram(source, path, Binder.Bind(Parser.Parse(SourceText.From(source, path))));
 		lock (gate)
 		{
-			entries.Add((source, path, program));
+			entries.Add(added);
 			if (entries.Count > Capacity)
 				entries.RemoveAt(0);
 		}
 
-		return program;
+		return added;
+	}
+}
+
+/// <summary>A program in a <see cref="ProgramCache"/>, with its script for the IL tier once a run needs it.</summary>
+/// <remarks>
+/// Nothing unloads the script explicitly: once the program has left the cache and the last run using
+/// it has ended, nothing refers to the script's load context any more, and a collectible context that
+/// nothing refers to is finalized, which unloads it. An explicit <see cref="LoadedScript.Dispose"/>
+/// would only start that one collection sooner, and would need the runs counted, so that a run that
+/// took the program just before it left the cache is not left holding unloaded code.
+/// </remarks>
+sealed class CachedProgram(string source, string path, BoundProgram program)
+{
+	public readonly string Source = source;
+	public readonly string Path = path;
+	public readonly BoundProgram Program = program;
+
+	LoadedScript? script;
+
+	/// <summary>Runs the program on the IL tier, loading it the first time.</summary>
+	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
+	public ReqqValue RunCompiled(TextWriter output, CultureInfo culture)
+	{
+		// Two first runs at once may both load it; the copy that loses the race is collected.
+		var loaded = Volatile.Read(ref script);
+		if (loaded is null)
+		{
+			var fresh = ScriptCompiler.Load(Program);
+			loaded = Interlocked.CompareExchange(ref script, fresh, null) ?? fresh;
+		}
+
+		return loaded.Run(output, culture);
 	}
 }

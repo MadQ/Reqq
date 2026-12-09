@@ -9,8 +9,8 @@ namespace Reqq.Emit;
 
 /// <summary>
 /// The IL tier: compiles a <see cref="BoundProgram"/> to an assembly and runs it (language design
-/// §11). Each run loads its assembly into a collectible <see cref="AssemblyLoadContext"/> of its own
-/// and unloads it afterwards, so a host that runs many scripts does not keep their code.
+/// §11). <see cref="Load"/> loads it into a collectible <see cref="AssemblyLoadContext"/> of its own
+/// for as many runs as the host wants; <see cref="Run"/> loads, runs once and unloads.
 /// </summary>
 /// <remarks>
 /// The assembly is built with <see cref="System.Reflection.Emit.PersistedAssemblyBuilder"/> and loaded
@@ -26,40 +26,37 @@ public static class ScriptCompiler
 	static readonly ConditionalWeakTable<BoundProgram, CompiledImage> Images = new();
 
 	/// <summary>
-	/// Compiles and runs <paramref name="program"/>, writing what it says to <paramref name="output"/>
-	/// and formatting with <paramref name="culture"/>. Returns the value of its <c>exit</c> (or top-level
-	/// <c>return</c>), null when it has none. A run-time error is thrown: a <see cref="ReqqException"/>
-	/// knows where it happened, a .NET exception is what C# would have thrown.
+	/// Compiles and runs <paramref name="program"/> once, writing what it says to <paramref name="output"/>
+	/// and formatting with <paramref name="culture"/>, then unloads it. Returns the value of its <c>exit</c>
+	/// (or top-level <c>return</c>), null when it has none. A run-time error is thrown: a
+	/// <see cref="ReqqException"/> knows where it happened, a .NET exception is what C# would have thrown.
+	/// A host that runs a program again should <see cref="Load"/> it once instead: every load
+	/// JIT-compiles the script again.
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
 	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture)
 	{
+		using var script = Load(program);
+		return script.Run(output, culture);
+	}
+
+	/// <summary>
+	/// Compiles <paramref name="program"/> (once for as long as the program lives) and loads it, to be
+	/// run any number of times. The caller disposes it to unload the code.
+	/// </summary>
+	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
+	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
+	public static LoadedScript Load(BoundProgram program)
+	{
 		if (!RuntimeFeature.IsDynamicCodeSupported)
 			throw new PlatformNotSupportedException("The IL tier needs dynamic code, which this process does not support (Native AOT): use the interpreter.");
 
-		var image = Images.GetValue(program, ScriptBuilder.Build);
-		var context = new ScriptLoadContext();
-		try
-		{
-			return Load(image, context, output, culture).Run();
-		}
-		finally
-		{
-			context.Unload();
-		}
+		return new LoadedScript(Images.GetValue(program, ScriptBuilder.Build));
 	}
 
 	/// <summary>Compiles <paramref name="program"/> without running it.</summary>
 	internal static CompiledImage Compile(BoundProgram program) => ScriptBuilder.Build(program);
-
-	/// <summary>Loads a compiled script into <paramref name="context"/> and makes the object that runs it.</summary>
-	internal static CompiledScript Load(CompiledImage image, AssemblyLoadContext context, TextWriter output, CultureInfo culture)
-	{
-		var assembly = context.LoadFromStream(new MemoryStream(image.Assembly));
-		var type = assembly.GetType(ScriptBuilder.TypeName, throwOnError: true)!;
-		return (CompiledScript)Activator.CreateInstance(type, output, culture, image.Path, image.Places)!;
-	}
 }
 
 /// <summary>

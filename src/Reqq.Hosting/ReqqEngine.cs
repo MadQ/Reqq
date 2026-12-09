@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Runtime.ExceptionServices;
-using Reqq.Emit;
 using Reqq.Interpreter;
 using Reqq.Semantics.Binding;
 using Reqq.Syntax.Diagnostics;
@@ -130,14 +129,15 @@ public sealed class ReqqEngine
 
 	RunResult RunHere(string source, string path, TextWriter output, CultureInfo culture, ExecutionTier tier)
 	{
-		var program = programs.Get(source, path);
+		var cached = programs.Get(source, path);
+		var program = cached.Program;
 		if (program.HasErrors)
 			return new RunResult(program.Diagnostics, ran: false, exitValue: null);
 
 		var exit = tier switch
 		{
 			ExecutionTier.Interpreter => TreeWalker.Run(program, output, culture),
-			ExecutionTier.Compiled => ScriptCompiler.Run(program, output, culture),
+			ExecutionTier.Compiled => cached.RunCompiled(output, culture),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
 		return new RunResult(program.Diagnostics, ran: true, exit.ToObject());

@@ -1,0 +1,54 @@
+using System.Globalization;
+using System.Reflection;
+using Reqq.Runtime;
+
+namespace Reqq.Emit;
+
+/// <summary>
+/// A compiled script loaded into a collectible load context of its own, ready to run any number of
+/// times: each <see cref="Run"/> is a new instance of the script's class, so runs share no state and
+/// may overlap. Loading and JIT-compiling the script is paid once, by the first run (language design
+/// §11, <see href="https://github.com/MadQ/Reqq/issues/3">#3</see>).
+/// </summary>
+/// <remarks>
+/// <see cref="Dispose"/> unloads the context; a run still in progress keeps the code alive until it
+/// returns, since a collectible context unloads only once nothing refers to it. A loaded script that
+/// is never disposed is unloaded too, once nothing holds it: the context is then finalized, and that
+/// starts the unload. <see cref="Dispose"/> only makes it sooner.
+/// </remarks>
+public sealed class LoadedScript : IDisposable
+{
+	readonly ScriptLoadContext context = new();
+	readonly ConstructorInvoker constructor;
+	readonly CompiledImage image;
+	int disposed;
+
+	internal LoadedScript(CompiledImage image)
+	{
+		this.image = image;
+		var assembly = context.LoadFromStream(new MemoryStream(image.Assembly));
+		var type = assembly.GetType(ScriptBuilder.TypeName, throwOnError: true)!;
+		constructor = ConstructorInvoker.Create(type.GetConstructor(Members.ScriptConstructorParameters)!);
+	}
+
+	/// <summary>
+	/// Runs the script, writing what it says to <paramref name="output"/> and formatting with
+	/// <paramref name="culture"/>. Returns the value of its <c>exit</c> (or top-level <c>return</c>),
+	/// null when it has none. A run-time error is thrown: a <see cref="ReqqException"/> knows where it
+	/// happened, a .NET exception is what C# would have thrown.
+	/// </summary>
+	/// <exception cref="ObjectDisposedException">The script was disposed.</exception>
+	public ReqqValue Run(TextWriter output, CultureInfo culture)
+	{
+		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
+		var script = (CompiledScript)constructor.Invoke(output, culture, image.Path, image.Places);
+		return script.Run();
+	}
+
+	/// <summary>Unloads the script's code, once no run is using it any more.</summary>
+	public void Dispose()
+	{
+		if (Interlocked.Exchange(ref disposed, 1) == 0)
+			context.Unload();
+	}
+}
