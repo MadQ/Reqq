@@ -120,7 +120,8 @@ Rexx's `//` (remainder) is dropped. There are no `++`/`--` operators: `--` start
 - On `float` and `double` it is `MathF.Pow` / `Math.Pow`.
 - On `decimal` it multiplies exactly for a whole-number exponent (a negative one divides:
 	`2m ** -2` is `0.25`) and throws `OverflowException` past `decimal`'s range. A negative exponent whose result is too
-	small for `decimal`'s scale gives `0` (`2m ** -96`), not an overflow. A fractional
+	small for `decimal`'s scale gives `0` (`2m ** -96`), not an overflow; one too large is
+	`OverflowException` (`0.5m ** -200`), not a division by zero. A fractional
 	exponent is RQ1001: `decimal` has no exact root.
 
 ### Comparison
@@ -331,4 +332,4 @@ in favour of `is null`; culture follows C# with `#culture <name>`.
 - 2026-12-09: §5 `**` at run time, with the interpreter: integers exact and checked, a negative
 	integer exponent is RQ1001; `decimal` exact for whole-number exponents, RQ1001 otherwise.
 - 2026-12-09: §5 a `decimal` to a negative power too small for its scale gives `0`, not an
-	overflow (review of the interpreter branch).
+	overflow, and one too large `OverflowException` (review of the interpreter branch).

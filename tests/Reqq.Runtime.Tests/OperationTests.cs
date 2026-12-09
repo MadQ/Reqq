@@ -85,7 +85,9 @@ public class OperationTests
 	/// <c>double</c> would not promise. A fractional exponent has no exact result and is RQ1001.
 	/// <c>2m ** -96</c> is 0: 2^96 is one past <see cref="decimal.MaxValue"/>, so it overflows before
 	/// 1 can be divided by it, yet the true result (about 1.26e-29) is under half of <c>decimal</c>'s
-	/// smallest step and rounds to 0. It used to be an <see cref="OverflowException"/>.
+	/// smallest step and rounds to 0. It used to be an <see cref="OverflowException"/>. The mirror
+	/// case, <c>0.5m ** -200</c>, is 2^200, far past the range: <see cref="OverflowException"/>, not
+	/// the <see cref="DivideByZeroException"/> that dividing by the rounded-away 0.5^200 would give.
 	/// </summary>
 	[Test]
 	public async Task Decimal_power_is_exact_for_whole_exponents()
@@ -93,6 +95,7 @@ public class OperationTests
 		await Assert.That(Power(1.5m, 2m).AsDecimal).IsEqualTo(2.25m);
 		await Assert.That(Power(2m, -2m).AsDecimal).IsEqualTo(0.25m);
 		await Assert.That(Power(2m, -96m).AsDecimal).IsEqualTo(0m);
+		await Assert.That(ErrorOf(() => Power(0.5m, -200m))).IsEqualTo(nameof(OverflowException));
 		await Assert.That(ErrorOf(() => Power(2m, 0.5m))).IsEqualTo("RQ1001");
 
 		static ReqqValue Power(decimal a, decimal b) =>

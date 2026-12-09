@@ -171,6 +171,11 @@ public static class Arithmetic
 			return 0m;
 		}
 
+		// The mirror case: a ** |n| rounded to 0 for a nonzero base, so a ** n is past 2e28. Mostly
+		// past decimal's range too; the sliver up to 7.9e28 is lost with the digits that rounded away.
+		if (negative && result == 0m && a != 0m)
+			throw new OverflowException("Value was either too large or too small for a Decimal.");
+
 		return negative ? 1m / result : result;
 	}
 
