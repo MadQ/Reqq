@@ -6,6 +6,10 @@ Reqq is an interpreted, embeddable .NET scripting language inspired by Rexx and 
 terse, readable, keyword-driven and brace-free, with full access to .NET, a built-in REPL,
 and an execution engine that compiles hot code to IL.
 
+#### Do we really need yet another programming language?
+No, we absolutely do not. Good-bye.
+
+---
 ```rexx
 use System.IO
 
