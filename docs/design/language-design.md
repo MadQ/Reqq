@@ -609,9 +609,18 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 - Control flow in the IL tier is branches. A method's body is one `try`, so `return` is a
 	`leave` to the method's end, and `exit` at the top level is one too.
 - The assembly is built with `PersistedAssemblyBuilder` and saved to bytes, then loaded into a
-	**collectible `AssemblyLoadContext` per run**, which is unloaded when the run ends. The bytes
-	are also what the tests verify with ILVerify. The context hands the script the host's own
-	Reqq.Runtime, whose type tags are compared by reference.
+	**collectible `AssemblyLoadContext`**. The bytes are also what the tests verify with
+	ILVerify. The context hands the script the host's own Reqq.Runtime, whose type tags are
+	compared by reference.
+- **A loaded script stays loaded while its program is kept** (the engine keeps its last 16,
+	§12), and each run is a new instance of `ReqqScript`, which holds that run's state (output,
+	culture, call depth, exposed variables). Loading the assembly and JIT-compiling its methods
+	cost about 0.9 ms, which a script run again does not pay a second time
+	([#3](https://github.com/MadQ/Reqq/issues/3)). The context is unloaded when its program
+	leaves the cache, and, as a net, when nothing holds the loaded script any more. A program
+	run outside the engine is loaded and unloaded around its one run.
+- **Tiering, later:** a script starts on the interpreter and only its hot code is compiled, so
+	a short script never pays for loading IL at all (§16).
 - **Where a run-time error happened**, on the IL tier: each method keeps the number of the
 	statement it is running in a local; its `try` has an exception filter that gives a
 	`ReqqException` the place of that statement from a table of (line, column) pairs and never
@@ -660,8 +669,9 @@ The hosting API is a product surface and is designed alongside the language.
 	scripts the engine runs (numeric model §6); unset, it is the current culture.
 - **Sandboxed by default**: a host grants the assemblies, types and `address` environments a
 	script may use. Scripts do not get unrestricted reflection.
-- Compiled scripts load into a **collectible `AssemblyLoadContext`**, unloaded after the run,
-	so a host that runs many scripts does not keep their code.
+- Compiled scripts load into a **collectible `AssemblyLoadContext`**, kept while the engine
+	keeps the program and unloaded when the program leaves its cache (§11), so a host that runs
+	many scripts keeps the code of its recent 16 only.
 - **`Run` runs the script on a thread of its own** with a 16 MB stack, and waits for it. Both
 	tiers then reach the 1,000-call limit (§7) whatever thread the host calls from, so a deep
 	recursion is RQ1003 on both rather than a stack error on one. The thread takes the caller's
@@ -669,8 +679,8 @@ The hosting API is a product surface and is designed alongside the language.
 	exception comes back to the caller with its stack trace. In a browser or under WASI, where
 	there may be no thread to start, the script runs on the caller's thread instead.
 - The engine **keeps the last 16 programs** it compiled, by source and path, so a script run
-	again is not parsed or bound again; the IL tier keeps each program's compiled image for as
-	long as the program lives, so it is not emitted again either.
+	again is not parsed or bound again; on the IL tier it is not emitted, loaded or JIT-compiled
+	again either.
 - The public API is tracked (public API analyzers) so changes are deliberate.
 
 ## 13. REPL
@@ -794,6 +804,9 @@ docs/
 - Where a .NET exception thrown by a script happened: a `ReqqException` carries its line and
 	column, a .NET exception reaches the host without them (§7). Wrap it, annotate it, or report
 	the place through `RunResult`? ([#1](https://github.com/MadQ/Reqq/issues/1))
+- Tiering (§11): what makes code hot (calls, loop iterations, time), what is compiled (the
+	script, a procedure, a loop), and does a running script switch tiers, or only its next run?
+	([#3](https://github.com/MadQ/Reqq/issues/3))
 
 ## Change log
 
@@ -848,3 +861,7 @@ docs/
 	at depths some 35 times apart, with the host thread's stack). §12 `Run` runs a script on
 	its own 16 MB thread and keeps its last 16 programs. §11 error places by exception filter;
 	checked arithmetic carried on the bound nodes.
+- 2026-12-09: §11, §12 a compiled script stays loaded while the engine keeps its program, and
+	each run is a new instance; it used to be loaded, JIT-compiled and unloaded around every run,
+	about 0.9 ms a run ([#3](https://github.com/MadQ/Reqq/issues/3)). Tiering (start on the
+	interpreter, compile hot code) is the direction, for later; its questions are in §16.
