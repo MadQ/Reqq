@@ -318,6 +318,23 @@ See the [numeric model](numeric-model.md#5-operators) for the operator table.
 
 `do … end`, `if … then … else …`, `select / when / otherwise / end`. No braces.
 
+A `select` runs the first `when` whose condition is true, else its `otherwise`. When no `when`
+matches and there is no `otherwise`, it **raises** a run-time error, as in Rexx and as C#'s
+`switch` expression throws: an unhandled case is usually a bug, and doing nothing would hide it.
+To do nothing on purpose, say so with an empty `otherwise`:
+
+```rexx
+n = 0
+select
+	when n < 0 then say "negative"
+	when n > 0 then say "positive"
+	otherwise
+end
+```
+
+A `select` expression, if Reqq gets one, raises the same way. The error's ID comes with the
+interpreter's run-time diagnostics.
+
 ### Loops
 
 ```rexx
@@ -689,8 +706,6 @@ docs/
 - Nested procedures and procedures in other files (modules, `#load`).
 - Array type syntax: there is no way to write `byte[]` or `int[]` as a type yet, so arrays can
 	only be inferred (`data = "ff"x`). `as byte[]` like C#, or `as array of byte` in words?
-- `select` with no matching `when` and no `otherwise`: Rexx raises an error; the binder lets it
-	do nothing for now. Raise (like C#'s `switch` expression), or do nothing (like its statement)?
 - The `#checked` and `#culture` directives (numeric model) are not parsed yet; the binder
 	treats every file as checked, and `say` uses the current culture.
 
@@ -728,3 +743,6 @@ docs/
 	first `return` and a cycle is an error, `expose` shares storage. Binder diagnostics are
 	RQ0100–RQ0128. New open questions: array type syntax, `select` with no match, the
 	`#checked`/`#culture` directives.
+- 2026-12-09: §7 a `select` with no matching `when` and no `otherwise` raises a run-time error
+	(Rexx, C#'s `switch` expression); an empty `otherwise` does nothing on purpose. Closes that
+	open question.
