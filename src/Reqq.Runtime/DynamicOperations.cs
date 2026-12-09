@@ -97,6 +97,10 @@ public static class DynamicOperations
 
 		var a = left.ToObject()!;
 		var b = right.ToObject()!;
+		// Half has no NumericKind, so it reaches here; its == is IEEE (NaN is not NaN), Equals is not.
+		if (a is Half ha && b is Half hb)
+			return ha == hb;
+
 		var ta = a.GetType();
 		var tb = b.GetType();
 		if (ta == tb)

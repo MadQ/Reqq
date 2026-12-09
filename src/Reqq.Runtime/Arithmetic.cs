@@ -140,7 +140,8 @@ public static class Arithmetic
 
 	/// <summary>
 	/// <c>a ** e</c> on <c>decimal</c>: exact for a whole-number exponent (a negative one divides),
-	/// <see cref="OverflowException"/> past <c>decimal</c>'s range; a fractional exponent is RQ1001.
+	/// <see cref="OverflowException"/> past <c>decimal</c>'s range, 0 for a negative exponent whose
+	/// result is too small for <c>decimal</c>'s scale; a fractional exponent is RQ1001.
 	/// </summary>
 	static decimal DecimalPower(decimal a, decimal e)
 	{
@@ -152,13 +153,22 @@ public static class Arithmetic
 		var m = negative ? (ulong)(-(n + 1)) + 1 : (ulong)n;
 		var result = 1m;
 		var square = a;
-		while (m != 0)
+		try
 		{
-			if ((m & 1) != 0)
-				result *= square;
-			m >>= 1;
-			if (m != 0)
-				square *= square;
+			while (m != 0)
+			{
+				if ((m & 1) != 0)
+					result *= square;
+				m >>= 1;
+				if (m != 0)
+					square *= square;
+			}
+		}
+		catch (OverflowException) when (negative)
+		{
+			// a ** |n| is past decimal's range (7.9e28), so a ** n is below 1.3e-29: under half of
+			// decimal's smallest step (1e-28), it rounds to 0.
+			return 0m;
 		}
 
 		return negative ? 1m / result : result;

@@ -1,7 +1,7 @@
 -- double is IEEE 754 and prints the shortest text that reads back as the same value, so
 -- 0.1 + 0.2 shows its rounding; decimal is exact. A double divided by zero is Infinity, '**'
 -- on a double is Math.Pow, and on a decimal it multiplies exactly, dividing for a negative
--- exponent (numeric model §5).
+-- exponent; one too small for decimal's scale is 0 (numeric model §5).
 x = 0.1
 y = 0.2
 say x + y
@@ -15,4 +15,5 @@ say 1.0 / z
 say 2.0 ** -1
 two = 2m
 say two ** -2
+say two ** -96
 say 10m / 4

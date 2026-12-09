@@ -83,12 +83,16 @@ public class OperationTests
 	/// <c>**</c> on <c>decimal</c> is exact for a whole-number exponent and divides for a negative
 	/// one: <c>1.5m ** 2</c> is exactly 2.25 and <c>2m ** -2</c> exactly 0.25, which a detour through
 	/// <c>double</c> would not promise. A fractional exponent has no exact result and is RQ1001.
+	/// <c>2m ** -96</c> is 0: 2^96 is one past <see cref="decimal.MaxValue"/>, so it overflows before
+	/// 1 can be divided by it, yet the true result (about 1.26e-29) is under half of <c>decimal</c>'s
+	/// smallest step and rounds to 0. It used to be an <see cref="OverflowException"/>.
 	/// </summary>
 	[Test]
 	public async Task Decimal_power_is_exact_for_whole_exponents()
 	{
 		await Assert.That(Power(1.5m, 2m).AsDecimal).IsEqualTo(2.25m);
 		await Assert.That(Power(2m, -2m).AsDecimal).IsEqualTo(0.25m);
+		await Assert.That(Power(2m, -96m).AsDecimal).IsEqualTo(0m);
 		await Assert.That(ErrorOf(() => Power(2m, 0.5m))).IsEqualTo("RQ1001");
 
 		static ReqqValue Power(decimal a, decimal b) =>
@@ -144,6 +148,23 @@ public class OperationTests
 	}
 
 	/// <summary>
+	/// <summary>
+	/// <c>=</c> on two dynamic <c>Half</c> values is IEEE equality, as C#'s <c>Half ==</c> is: NaN is
+	/// not equal to itself. <c>Half</c> has no <see cref="NumericKind"/>, so it takes the generic
+	/// equality path, where <c>object.Equals</c> would call NaN equal to NaN. The oracle is C#'s own
+	/// <c>==</c> on the same values; 1 = 1 checks that ordinary values still compare equal.
+	/// </summary>
+	[Test]
+	public async Task Dynamic_Half_equality_is_IEEE_equality()
+	{
+		Half nan = Half.NaN, otherNan = Half.NaN, one = (Half)1, otherOne = (Half)1;
+		await Assert.That(Equal(nan, otherNan)).IsEqualTo(nan == otherNan);
+		await Assert.That(Equal(one, otherOne)).IsEqualTo(one == otherOne);
+
+		static bool Equal(Half a, Half b) =>
+			DynamicOperations.Binary(BinaryOperator.Equal, ReqqValue.From(a), ReqqValue.From(b), isChecked: true).AsBoolean;
+	}
+
 	/// A dynamic value converts to a static type the way C# converts a <c>dynamic</c>: by an
 	/// implicit conversion of its run-time type. <c>int</c> to <c>long</c> widens; <c>long</c> to
 	/// <c>int</c> has only an explicit conversion and fails; null goes to <c>int?</c> but not to
