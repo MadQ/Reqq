@@ -1,0 +1,12 @@
+-- 'exit' at the top level (language design §7) ends the script from inside nested loops and a
+-- select, as it does from inside a call: nothing after it runs, not even the rest of the loops.
+do i = 1 to 3
+	do j = 1 to 3
+		select
+			when i = 2 and j = 2 then exit
+			otherwise say i j
+		end
+	end
+	say "row" i
+end
+say "not reached"

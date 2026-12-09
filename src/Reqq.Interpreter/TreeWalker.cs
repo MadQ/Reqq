@@ -20,8 +20,8 @@ namespace Reqq.Interpreter;
 /// <para>
 /// A statement returns a <see cref="Flow"/> that says how control leaves it: <c>leave</c>,
 /// <c>iterate</c>, <c>jump</c> and <c>return</c> are statuses passed outward until the loop, block or
-/// call they target takes them. Only <c>exit</c>, which may end the script from inside nested calls,
-/// is an exception.
+/// call they target takes them. Only <c>exit</c> inside a procedure call, which ends the script from
+/// however deep, is an exception; at the top level it is a <c>return</c>.
 /// </para>
 /// <para>
 /// Whether arithmetic is checked comes from each operator and conversion (<c>IsChecked</c> on the
@@ -140,7 +140,12 @@ public sealed class TreeWalker
 				returnValue = ret.Value is { } result ? Evaluate(result) : ReqqValue.Null;
 				return Flow.Return;
 			case BoundExit exit:
-				throw new ScriptExit(exit.Value is { } code ? Evaluate(code) : ReqqValue.Null);
+				var exitValue = exit.Value is { } code ? Evaluate(code) : ReqqValue.Null;
+				if (depth > 0)
+					throw new ScriptExit(exitValue);
+				// At the top level there is no call to unwind: exit is a top-level return, as on the IL tier.
+				returnValue = exitValue;
+				return Flow.Return;
 			default:
 				throw new InvalidOperationException($"Not a statement the interpreter knows: {statement.GetType().Name}.");
 		}
