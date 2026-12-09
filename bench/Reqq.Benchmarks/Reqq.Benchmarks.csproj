@@ -9,6 +9,8 @@
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Reqq.Syntax\Reqq.Syntax.csproj" />
 		<ProjectReference Include="..\..\src\Reqq.Runtime\Reqq.Runtime.csproj" />
+		<!-- Both execution tiers, directly and through the engine. -->
+		<ProjectReference Include="..\..\src\Reqq.Hosting\Reqq.Hosting.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

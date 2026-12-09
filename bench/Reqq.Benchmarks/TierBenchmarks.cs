@@ -1,0 +1,130 @@
+using System.Globalization;
+using BenchmarkDotNet.Attributes;
+using Reqq.Emit;
+using Reqq.Hosting;
+using Reqq.Interpreter;
+using Reqq.Runtime;
+using Reqq.Semantics.Binding;
+using Reqq.Syntax.Parsing;
+using Reqq.Syntax.Text;
+
+namespace Reqq.Benchmarks;
+
+/// <summary>
+/// The interpreter against the IL tier (language design §11), on the same programs, three ways:
+/// <list type="bullet">
+/// <item><see cref="Execute"/>: running a program already bound, on this thread. On the IL tier the
+/// image is already emitted, so this is loading it into a fresh collectible context, running it and
+/// unloading the context, which every run pays.</item>
+/// <item><see cref="Engine"/>: what a host pays for a script it ran before: <see cref="ReqqEngine.Run"/>,
+/// with its own thread and its cached program.</item>
+/// <item><see cref="FirstRun"/>: parsing, binding and running new source, and on the IL tier emitting
+/// the assembly too: what a script run once costs.</item>
+/// </list>
+/// </summary>
+/// <remarks>
+/// <see cref="Workload.Empty"/> does next to nothing, so it measures each tier's fixed cost per run;
+/// the others each stress one part of the runtime. Every program ends with <c>exit</c>, and the setup
+/// checks that both tiers return the same value, so a benchmark never measures a broken program.
+/// </remarks>
+[MemoryDiagnoser]
+public class TierBenchmarks
+{
+	public enum Workload
+	{
+		/// <summary>One statement: the fixed cost of a run.</summary>
+		Empty,
+		/// <summary>A million iterations of typed integer arithmetic.</summary>
+		Arithmetic,
+		/// <summary>Recursive Fibonacci: some 75,000 procedure calls.</summary>
+		Calls,
+		/// <summary>200,000 operations on a <c>dynamic</c> variable.</summary>
+		Dynamic,
+		/// <summary>100,000 interpolations and concatenations.</summary>
+		Text,
+	}
+
+	static readonly Dictionary<Workload, string> sources = new()
+	{
+		[Workload.Empty] = """
+			exit 1
+			""",
+		[Workload.Arithmetic] = """
+			total as long = 0
+			do i = 1 to 1000000
+				total += i * 3 % 7
+			end
+			exit total
+			""",
+		[Workload.Calls] = """
+			exit fib(24)
+
+			procedure fib(n as int) as int
+				if n < 2 then return n
+				return fib(n - 1) + fib(n - 2)
+			end
+			""",
+		[Workload.Dynamic] = """
+			d as dynamic = 0
+			do i = 1 to 200000
+				d = d + i % 3
+			end
+			exit d
+			""",
+		[Workload.Text] = """
+			s = ""
+			do i = 1 to 100000
+				s = $"item {i,6}" "of" i
+			end
+			exit s
+			""",
+	};
+
+	static readonly CultureInfo culture = CultureInfo.InvariantCulture;
+
+	[ParamsAllValues]
+	public Workload Script { get; set; }
+
+	[ParamsAllValues]
+	public ExecutionTier Tier { get; set; }
+
+	string source = null!;
+	BoundProgram program = null!;
+	readonly ReqqEngine engine = new() { Output = TextWriter.Null, Culture = culture };
+
+	[GlobalSetup]
+	public void Setup()
+	{
+		source = sources[Script];
+		program = Bind(source);
+		if (program.HasErrors)
+			throw new InvalidOperationException($"The {Script} program does not compile: {program.Diagnostics[0]}");
+
+		// Also emits the IL image once, so Execute measures running it, not emitting it.
+		var interpreted = TreeWalker.Run(program, TextWriter.Null, culture).ToObject();
+		var compiled = ScriptCompiler.Run(program, TextWriter.Null, culture).ToObject();
+		if (!Equals(interpreted, compiled))
+			throw new InvalidOperationException($"The tiers disagree on {Script}: {interpreted} and {compiled}.");
+
+		engine.Tier = Tier;
+		engine.Run(source);
+	}
+
+	[Benchmark]
+	public ReqqValue Execute() => Run(program);
+
+	[Benchmark]
+	public object? Engine() => engine.Run(source).ExitValue;
+
+	[Benchmark]
+	public ReqqValue FirstRun() => Run(Bind(source));
+
+	ReqqValue Run(BoundProgram bound) => Tier switch
+	{
+		ExecutionTier.Interpreter => TreeWalker.Run(bound, TextWriter.Null, culture),
+		ExecutionTier.Compiled => ScriptCompiler.Run(bound, TextWriter.Null, culture),
+		_ => throw new ArgumentOutOfRangeException(nameof(Tier), Tier, null),
+	};
+
+	static BoundProgram Bind(string text) => Binder.Bind(Parser.Parse(SourceText.From(text)));
+}
