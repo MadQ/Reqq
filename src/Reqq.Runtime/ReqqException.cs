@@ -60,4 +60,15 @@ public sealed class ReqqException : Exception
 	/// <summary>RQ1002: no operator for the run-time types of <c>dynamic</c> operands.</summary>
 	public static ReqqException OperatorNotDefined(string op, string types) =>
 		new(1002, $"Operator '{op}' is not defined for {types}.");
+
+	/// <summary>RQ1003: a procedure call deeper than <see cref="MaxCallDepth"/>.</summary>
+	public static ReqqException CallTooDeep() =>
+		new(1003, $"More than {MaxCallDepth:N0} procedure calls deep: is a recursion missing its end?");
+
+	/// <summary>
+	/// How many procedure calls a script may nest (language design §7). The same on every tier, so a
+	/// deep recursion ends the same way on each: each run has a stack large enough for both to
+	/// reach it.
+	/// </summary>
+	public const int MaxCallDepth = 1000;
 }

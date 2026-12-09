@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using Reqq.Emit;
 using Reqq.Interpreter;
 using Reqq.Semantics.Binding;
@@ -49,29 +50,95 @@ public sealed class ReqqEngine
 	public ExecutionTier Tier { get; set; } = ExecutionTier.Interpreter;
 
 	/// <summary>
+	/// The stack of the thread a script runs on: room for <see cref="Runtime.ReqqException.MaxCallDepth"/>
+	/// calls on either tier, several times over (the interpreter takes some 2.4 KB of stack a call), so
+	/// a deep recursion ends with RQ1003 on both rather than with the host thread's stack.
+	/// </summary>
+	const int ScriptStackSize = 16 * 1024 * 1024;
+
+	readonly ProgramCache programs = new();
+
+	/// <summary>
 	/// Compiles and runs <paramref name="source"/>. A script with compile-time errors does not run:
 	/// the result has its diagnostics. A run-time error is thrown to the caller as it is (language
 	/// design §7): a <see cref="Runtime.ReqqException"/> for Reqq's own errors, which says where it
 	/// happened, or the .NET exception C# would have thrown.
 	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The script runs on a thread of its own with a 16 MB stack, and this method waits for it: both
+	/// tiers then reach <see cref="Runtime.ReqqException.MaxCallDepth"/> nested calls whatever thread
+	/// the host calls from, and the next call is RQ1003 on both (language design §7). The thread has
+	/// the caller's culture, and is a background thread: a script still running does not keep the
+	/// process alive by itself.
+	/// </para>
+	/// <para>
+	/// In a browser or under WASI, where a thread may not be available, the script runs on the
+	/// caller's thread instead, and a deep recursion may end with
+	/// <see cref="InsufficientExecutionStackException"/> before it reaches RQ1003.
+	/// </para>
+	/// <para>
+	/// The engine keeps the last 16 programs it compiled, by source and path, so a script run again
+	/// is not parsed, bound or (on <see cref="ExecutionTier.Compiled"/>) compiled to IL again.
+	/// </para>
+	/// </remarks>
 	/// <param name="source">The script.</param>
 	/// <param name="path">The script's file name, for diagnostics and run-time errors; empty for none.</param>
 	/// <returns>The diagnostics, and the value the script passed to <c>exit</c>.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
+	/// <exception cref="ArgumentOutOfRangeException"><see cref="Tier"/> is not an execution tier.</exception>
+	/// <exception cref="PlatformNotSupportedException">
+	/// <see cref="Tier"/> is <see cref="ExecutionTier.Compiled"/> and the process cannot run generated code (Native AOT).
+	/// </exception>
 	public RunResult Run(string source, string path = "")
 	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
 
-		var program = Binder.Bind(Parser.Parse(SourceText.From(source, path)));
+		// Read on the caller's thread: its cultures, and the properties as they are when the run starts.
+		var callerCulture = CultureInfo.CurrentCulture;
+		var callerUICulture = CultureInfo.CurrentUICulture;
+		var culture = Culture ?? callerCulture;
+		var output = Output;
+		var tier = Tier;
+
+		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
+			return RunHere(source, path, output, culture, tier);
+
+		RunResult? result = null;
+		ExceptionDispatchInfo? error = null;
+		var thread = new Thread(() =>
+		{
+			CultureInfo.CurrentCulture = callerCulture;
+			CultureInfo.CurrentUICulture = callerUICulture;
+			try
+			{
+				result = RunHere(source, path, output, culture, tier);
+			}
+			catch (Exception e)
+			{
+				error = ExceptionDispatchInfo.Capture(e);
+			}
+		}, ScriptStackSize) { Name = "Reqq script", IsBackground = true };
+		thread.Start();
+		thread.Join();
+
+		// The script's own exception, with its stack trace, as if it had run on this thread.
+		error?.Throw();
+		return result!;
+	}
+
+	RunResult RunHere(string source, string path, TextWriter output, CultureInfo culture, ExecutionTier tier)
+	{
+		var program = programs.Get(source, path);
 		if (program.HasErrors)
 			return new RunResult(program.Diagnostics, ran: false, exitValue: null);
 
-		var culture = Culture ?? CultureInfo.CurrentCulture;
-		var exit = Tier switch
+		var exit = tier switch
 		{
-			ExecutionTier.Interpreter => TreeWalker.Run(program, Output, culture),
-			ExecutionTier.Compiled => ScriptCompiler.Run(program, Output, culture),
-			_ => throw new ArgumentOutOfRangeException(nameof(Tier), Tier, "Not an execution tier."),
+			ExecutionTier.Interpreter => TreeWalker.Run(program, output, culture),
+			ExecutionTier.Compiled => ScriptCompiler.Run(program, output, culture),
+			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
 		return new RunResult(program.Diagnostics, ran: true, exit.ToObject());
 	}

@@ -164,14 +164,14 @@ public readonly struct ReqqValue
 
 	/// <summary>
 	/// <c>value is T</c>: false for null; otherwise whether the value's run-time type is
-	/// <paramref name="type"/> (for <c>T?</c>, <c>T</c>) or derives from or implements it.
+	/// <paramref name="type"/> or derives from or implements it. For <c>is T?</c> the caller passes
+	/// <c>T</c>, which the binder already knows, so no tier asks reflection for it on every test.
 	/// </summary>
 	public static bool IsOfType(ReqqValue value, Type type)
 	{
 		if (value.IsNull)
 			return false;
-		var target = Nullable.GetUnderlyingType(type) ?? type;
-		return value.Tag is { } tag ? target.IsAssignableFrom(tag.ClrType) : target.IsInstanceOfType(value.obj);
+		return value.Tag is { } tag ? type.IsAssignableFrom(tag.ClrType) : type.IsInstanceOfType(value.obj);
 	}
 
 	// ── Reading values ──────────────────────────────────────────────────────────────

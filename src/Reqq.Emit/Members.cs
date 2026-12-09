@@ -17,34 +17,39 @@ static class Members
 	public static readonly Type[] ScriptConstructorParameters = [typeof(TextWriter), typeof(CultureInfo), typeof(string), typeof(int[])];
 	public static readonly ConstructorInfo ScriptConstructor = typeof(CompiledScript).GetConstructor(AnyInstance, ScriptConstructorParameters)!;
 	public static readonly MethodInfo Run = typeof(CompiledScript).GetMethod(nameof(CompiledScript.Run))!;
-	public static readonly MethodInfo Locate = typeof(CompiledScript).GetMethod("Locate", AnyInstance)!;
+	public static readonly MethodInfo Locate = typeof(CompiledScript).GetMethod("Locate", AnyInstance, [typeof(object), typeof(int)])!;
+	public static readonly MethodInfo Enter = typeof(CompiledScript).GetMethod("Enter", AnyInstance, Type.EmptyTypes)!;
+	public static readonly MethodInfo Exit = typeof(CompiledScript).GetMethod("Exit", AnyInstance, Type.EmptyTypes)!;
 	public static readonly FieldInfo Output = typeof(CompiledScript).GetField("Output", AnyInstance)!;
 	public static readonly FieldInfo Culture = typeof(CompiledScript).GetField("Culture", AnyInstance)!;
 
 	// ── Runtime ─────────────────────────────────────────────────────────────────────
+	// Every lookup names its parameter types, so a new overload of a runtime helper cannot make it ambiguous.
 
-	public static readonly MethodInfo FromReference = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromReference))!;
-	public static readonly MethodInfo FromObject = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromObject))!;
-	public static readonly MethodInfo Of = typeof(ReqqValue).GetMethod(nameof(ReqqValue.Of))!;
-	public static readonly MethodInfo FromNullable = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromNullable))!;
-	public static readonly MethodInfo To = typeof(ReqqValue).GetMethod(nameof(ReqqValue.To))!;
-	public static readonly MethodInfo IsOfType = typeof(ReqqValue).GetMethod(nameof(ReqqValue.IsOfType))!;
+	static readonly Type T0 = Type.MakeGenericMethodParameter(0);
+
+	public static readonly MethodInfo FromReference = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromReference), [typeof(object)])!;
+	public static readonly MethodInfo FromObject = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromObject), [typeof(object)])!;
+	public static readonly MethodInfo Of = typeof(ReqqValue).GetMethod(nameof(ReqqValue.Of), 1, PublicStatic, [T0])!;
+	public static readonly MethodInfo FromNullable = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromNullable), 1, PublicStatic, [typeof(Nullable<>).MakeGenericType(T0)])!;
+	public static readonly MethodInfo To = typeof(ReqqValue).GetMethod(nameof(ReqqValue.To), 1, PublicStatic, [typeof(ReqqValue)])!;
+	public static readonly MethodInfo IsOfType = typeof(ReqqValue).GetMethod(nameof(ReqqValue.IsOfType), [typeof(ReqqValue), typeof(Type)])!;
 	public static readonly MethodInfo IsNull = typeof(ReqqValue).GetProperty(nameof(ReqqValue.IsNull))!.GetMethod!;
 
-	public static readonly MethodInfo DynamicBinary = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Binary))!;
-	public static readonly MethodInfo DynamicUnary = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Unary))!;
-	public static readonly MethodInfo ConvertTo = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.ConvertTo))!;
-	public static readonly MethodInfo IsTrue = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.IsTrue))!;
-	public static readonly MethodInfo Settles = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Settles))!;
-	public static readonly MethodInfo Elements = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Elements))!;
+	public static readonly MethodInfo DynamicBinary = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Binary), [typeof(BinaryOperator), typeof(ReqqValue), typeof(ReqqValue), typeof(bool)])!;
+	public static readonly MethodInfo DynamicUnary = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Unary), [typeof(UnaryOperator), typeof(ReqqValue), typeof(bool)])!;
+	public static readonly MethodInfo ConvertTo = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.ConvertTo), [typeof(ReqqValue), typeof(Type)])!;
+	public static readonly MethodInfo IsTrue = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.IsTrue), [typeof(ReqqValue)])!;
+	public static readonly MethodInfo Settles = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Settles), [typeof(ReqqValue), typeof(bool)])!;
+	public static readonly MethodInfo Elements = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Elements), [typeof(ReqqValue)])!;
 
-	public static readonly MethodInfo IntegerPower = typeof(Arithmetic).GetMethod(nameof(Arithmetic.IntegerPower))!;
-	public static readonly MethodInfo DecimalPower = typeof(Arithmetic).GetMethod(nameof(Arithmetic.DecimalPower))!;
+	public static readonly MethodInfo IntegerPower = typeof(Arithmetic).GetMethod(nameof(Arithmetic.IntegerPower), 1, PublicStatic, [T0, T0, typeof(bool)])!;
+	public static readonly MethodInfo DecimalPower = typeof(Arithmetic).GetMethod(nameof(Arithmetic.DecimalPower), [typeof(decimal), typeof(decimal)])!;
 
-	public static readonly MethodInfo Format = typeof(ReqqText).GetMethod(nameof(ReqqText.Format))!;
-	public static readonly MethodInfo AppendFormatted = typeof(ReqqText).GetMethod(nameof(ReqqText.AppendFormatted))!;
+	public static readonly MethodInfo Format = typeof(ReqqText).GetMethod(nameof(ReqqText.Format), [typeof(ReqqValue), typeof(IFormatProvider)])!;
+	public static readonly MethodInfo AppendFormatted = typeof(ReqqText).GetMethod(nameof(ReqqText.AppendFormatted), [typeof(DefaultInterpolatedStringHandler).MakeByRefType(), typeof(ReqqValue), typeof(int), typeof(string)])!;
 
-	public static readonly MethodInfo NoMatchingWhen = typeof(ReqqException).GetMethod(nameof(ReqqException.NoMatchingWhen))!;
+	public static readonly MethodInfo NoMatchingWhen = typeof(ReqqException).GetMethod(nameof(ReqqException.NoMatchingWhen), Type.EmptyTypes)!;
 	public static readonly ConstructorInfo ScriptExit = typeof(ScriptExit).GetConstructor([typeof(ReqqValue)])!;
 	public static readonly MethodInfo ExitValue = typeof(ScriptExit).GetProperty(nameof(Runtime.ScriptExit.Value))!.GetMethod!;
 
@@ -56,14 +61,13 @@ static class Members
 	public static readonly MethodInfo StringLength = typeof(string).GetProperty(nameof(string.Length))!.GetMethod!;
 	public static readonly MethodInfo StringChars = typeof(string).GetMethod("get_Chars", [typeof(int)])!;
 	public static readonly MethodInfo FromHexString = typeof(Convert).GetMethod(nameof(Convert.FromHexString), [typeof(string)])!;
-	public static readonly MethodInfo GetTypeFromHandle = typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!;
-	public static readonly MethodInfo EnsureSufficientExecutionStack = typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.EnsureSufficientExecutionStack))!;
+	public static readonly MethodInfo GetTypeFromHandle = typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle), [typeof(RuntimeTypeHandle)])!;
 	public static readonly MethodInfo SinglePow = typeof(float).GetMethod(nameof(float.Pow), PublicStatic, [typeof(float), typeof(float)])!;
 	public static readonly MethodInfo DoublePow = typeof(double).GetMethod(nameof(double.Pow), PublicStatic, [typeof(double), typeof(double)])!;
 
 	public static readonly ConstructorInfo HandlerConstructor = typeof(DefaultInterpolatedStringHandler).GetConstructor([typeof(int), typeof(int), typeof(IFormatProvider)])!;
-	public static readonly MethodInfo AppendLiteral = typeof(DefaultInterpolatedStringHandler).GetMethod(nameof(DefaultInterpolatedStringHandler.AppendLiteral))!;
-	public static readonly MethodInfo ToStringAndClear = typeof(DefaultInterpolatedStringHandler).GetMethod(nameof(DefaultInterpolatedStringHandler.ToStringAndClear))!;
+	public static readonly MethodInfo AppendLiteral = typeof(DefaultInterpolatedStringHandler).GetMethod(nameof(DefaultInterpolatedStringHandler.AppendLiteral), [typeof(string)])!;
+	public static readonly MethodInfo ToStringAndClear = typeof(DefaultInterpolatedStringHandler).GetMethod(nameof(DefaultInterpolatedStringHandler.ToStringAndClear), Type.EmptyTypes)!;
 
 	public static readonly MethodInfo GetEnumerator = typeof(IEnumerable<ReqqValue>).GetMethod(nameof(IEnumerable<ReqqValue>.GetEnumerator))!;
 	public static readonly MethodInfo MoveNext = typeof(IEnumerator).GetMethod(nameof(IEnumerator.MoveNext))!;

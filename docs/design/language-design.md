@@ -505,6 +505,12 @@ end
 	- RQ1000: a `select` with no matching `when` and no `otherwise`.
 	- RQ1001: a power the numeric type cannot give (an integer to a negative power).
 	- RQ1002: an operator not defined for the run-time types of `dynamic` values.
+	- RQ1003: a procedure call more than 1,000 deep.
+- **At most 1,000 nested procedure calls**, on every tier: the next call is RQ1003. A limit,
+	rather than whatever the stack allows, because the tiers use very different amounts of
+	stack per call (the interpreter about 2.4 KB, compiled code a few dozen bytes), so "as deep
+	as the stack goes" would end a deep recursion at a different depth on each. Each run gets a
+	stack with room for 1,000 calls on both (§12).
 
 ## 8. Host commands: `address`
 
@@ -607,12 +613,20 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	are also what the tests verify with ILVerify. The context hands the script the host's own
 	Reqq.Runtime, whose type tags are compared by reference.
 - **Where a run-time error happened**, on the IL tier: each method keeps the number of the
-	statement it is running in a local; its `try` catches a `ReqqException`, gives it the place
-	of that statement from a table of (line, column) pairs, and rethrows. The tiers agree on
-	every place, which the conformance runner checks: a loop's test, run again after the body,
-	is the loop's statement on both, not the body's last one.
-- Deep recursion becomes `InsufficientExecutionStackException`, which a host can catch, on
-	both tiers: a compiled procedure calls `EnsureSufficientExecutionStack` on entry.
+	statement it is running in a local; its `try` has an exception filter that gives a
+	`ReqqException` the place of that statement from a table of (line, column) pairs and never
+	catches, so the error is thrown once, however deep, rather than rethrown at every level.
+	The tiers agree on every place, which the conformance runner checks: a loop's test, run
+	again after the body, is the loop's statement on both, not the body's last one.
+- **Call depth** (§7): both tiers count procedure calls the same way, and the 1,001st is
+	RQ1003, placed at the calling statement on both, and counted after the call's arguments
+	are evaluated, as in C#. A compiled procedure counts in a `try` /
+	`finally` around its body. Both still call `EnsureSufficientExecutionStack`, as a net for a
+	host that runs a tier on a small stack of its own: a stack overflow ends the process, an
+	`InsufficientExecutionStackException` can be caught.
+- **Whether arithmetic is checked** is on each bound operator and conversion, set by the
+	binder (always checked until `#checked` exists); both tiers read it there, so they cannot
+	disagree on overflow.
 - **No IL tier without dynamic code.** Under Native AOT, `Tier = Compiled` throws
 	`PlatformNotSupportedException` rather than falling back to the interpreter in silence
 	(errors early and specific): a host that wants the interpreter there says so.
@@ -648,6 +662,15 @@ The hosting API is a product surface and is designed alongside the language.
 	script may use. Scripts do not get unrestricted reflection.
 - Compiled scripts load into a **collectible `AssemblyLoadContext`**, unloaded after the run,
 	so a host that runs many scripts does not keep their code.
+- **`Run` runs the script on a thread of its own** with a 16 MB stack, and waits for it. Both
+	tiers then reach the 1,000-call limit (§7) whatever thread the host calls from, so a deep
+	recursion is RQ1003 on both rather than a stack error on one. The thread takes the caller's
+	culture, is a background thread (a runaway script does not keep the process alive), and an
+	exception comes back to the caller with its stack trace. In a browser or under WASI, where
+	there may be no thread to start, the script runs on the caller's thread instead.
+- The engine **keeps the last 16 programs** it compiled, by source and path, so a script run
+	again is not parsed or bound again; the IL tier keeps each program's compiled image for as
+	long as the program lives, so it is not emitted again either.
 - The public API is tracked (public API analyzers) so changes are deliberate.
 
 ## 13. REPL
@@ -821,3 +844,7 @@ docs/
 	to blame the body's last statement); no IL tier under Native AOT. §12 `ExecutionTier.Compiled`.
 	`a otherwise b` on a `dynamic` left side now converts `b` to `dynamic`, as C#'s `??` does,
 	so a boxed value on the right becomes the primitive a dynamic operator can use.
+- 2026-12-09: §7 at most 1,000 nested calls on every tier, RQ1003 past it (the tiers used to fail
+	at depths some 35 times apart, with the host thread's stack). §12 `Run` runs a script on
+	its own 16 MB thread and keeps its last 16 programs. §11 error places by exception filter;
+	checked arithmetic carried on the bound nodes.

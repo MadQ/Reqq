@@ -24,14 +24,13 @@ namespace Reqq.Interpreter;
 /// is an exception.
 /// </para>
 /// <para>
-/// Arithmetic is checked: <c>#checked</c> is not parsed yet, and the binder treats every file as
-/// checked (numeric model §6).
+/// Whether arithmetic is checked comes from each operator and conversion (<c>IsChecked</c> on the
+/// bound node), as the IL tier reads it: <c>#checked</c> is not parsed yet, and the binder makes
+/// every one checked (numeric model §6).
 /// </para>
 /// </remarks>
 public sealed class TreeWalker
 {
-	const bool IsChecked = true;
-
 	readonly BoundProgram program;
 	readonly TextWriter output;
 	readonly CultureInfo culture;
@@ -45,6 +44,9 @@ public sealed class TreeWalker
 
 	/// <summary>The statement running, for the place of a run-time error.</summary>
 	BoundStatement? current;
+
+	/// <summary>How many procedure calls are running, against <see cref="ReqqException.MaxCallDepth"/>.</summary>
+	int depth;
 
 	TreeWalker(BoundProgram program, TextWriter output, CultureInfo culture)
 	{
@@ -290,7 +292,7 @@ public sealed class TreeWalker
 			case BoundIsNull isNull:
 				return ReqqValue.From(Evaluate(isNull.Operand).IsNull != isNull.Negated);
 			case BoundIsType isType:
-				return ReqqValue.From(ReqqValue.IsOfType(Evaluate(isType.Operand), isType.TestType.ClrType) != isType.Negated);
+				return ReqqValue.From(ReqqValue.IsOfType(Evaluate(isType.Operand), isType.TestType.WithoutNullable.ClrType) != isType.Negated);
 			case BoundCoalesce coalesce:
 				var left = Evaluate(coalesce.Left);
 				return left.IsNull ? Evaluate(coalesce.Right) : left;
@@ -312,12 +314,12 @@ public sealed class TreeWalker
 		var operand = Evaluate(unary.Operand);
 		var type = unary.Operand.Type;
 		if (type.Kind == TypeKind.Dynamic)
-			return DynamicOperations.Unary(unary.Operator, operand, IsChecked);
+			return DynamicOperations.Unary(unary.Operator, operand, unary.IsChecked);
 		if (operand.IsNull)
 			return ReqqValue.Null; // a lifted operator on a T? that is null
 		if (unary.Operator == UnaryOperator.LogicalNot)
 			return ReqqValue.From(!operand.AsBoolean);
-		return Arithmetic.Unary(unary.Operator, operand, type.WithoutNullable.Numeric, IsChecked);
+		return Arithmetic.Unary(unary.Operator, operand, type.WithoutNullable.Numeric, unary.IsChecked);
 	}
 
 	ReqqValue EvaluateBinary(BoundBinary binary)
@@ -330,7 +332,7 @@ public sealed class TreeWalker
 		var left = Evaluate(binary.Left);
 		var right = Evaluate(binary.Right);
 		if (type.Kind == TypeKind.Dynamic)
-			return DynamicOperations.Binary(op, left, right, IsChecked);
+			return DynamicOperations.Binary(op, left, right, binary.IsChecked);
 
 		if (type.IsNullableValue && (left.IsNull || right.IsNull))
 		{
@@ -346,7 +348,7 @@ public sealed class TreeWalker
 
 		var underlying = type.WithoutNullable;
 		if (underlying.IsNumeric)
-			return Arithmetic.Binary(op, left, right, underlying.Numeric, IsChecked);
+			return Arithmetic.Binary(op, left, right, underlying.Numeric, binary.IsChecked);
 
 		if (underlying == TypeSymbol.Bool)
 		{
@@ -391,7 +393,7 @@ public sealed class TreeWalker
 		{
 			if (DynamicOperations.Settles(left, and))
 				return left;
-			return DynamicOperations.Binary(binary.Operator, left, Evaluate(binary.Right), IsChecked);
+			return DynamicOperations.Binary(binary.Operator, left, Evaluate(binary.Right), binary.IsChecked);
 		}
 
 		if (!left.IsNull && left.AsBoolean != and)
@@ -457,18 +459,23 @@ public sealed class TreeWalker
 	/// <summary>A call: the arguments, evaluated in the caller's frame, become the first slots of a new frame.</summary>
 	ReqqValue Call(BoundCall call)
 	{
-		// Deep recursion becomes InsufficientExecutionStackException, which a host can catch, rather than a stack overflow, which ends the process.
-		RuntimeHelpers.EnsureSufficientExecutionStack();
-
 		var procedure = call.Procedure;
 		var frame = new ReqqValue[procedure.Variables.Count];
 		var parameters = procedure.Parameters;
 		for (var i = 0; i < parameters.Length; i++)
 			frame[parameters[i].Slot] = Evaluate(call.Arguments[i]);
 
+		// Past the limit is RQ1003 on both tiers, after the arguments as in C# (and in compiled code, where the callee counts the
+		// call): an argument that fails at the limit fails the same way on both. The stack check is a net for a host that runs a
+		// script on a small stack of its own: a stack overflow would end the process, InsufficientExecutionStackException can be caught.
+		if (depth == ReqqException.MaxCallDepth)
+			throw ReqqException.CallTooDeep();
+		RuntimeHelpers.EnsureSufficientExecutionStack();
+
 		var caller = locals;
 		var statement = current;
 		locals = frame;
+		depth++;
 		try
 		{
 			var flow = ExecuteBlock(procedure.Body);
@@ -480,6 +487,7 @@ public sealed class TreeWalker
 		finally
 		{
 			locals = caller;
+			depth--;
 		}
 	}
 }

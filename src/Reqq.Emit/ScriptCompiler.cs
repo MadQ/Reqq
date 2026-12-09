@@ -20,6 +20,12 @@ namespace Reqq.Emit;
 public static class ScriptCompiler
 {
 	/// <summary>
+	/// The image of each program compiled, for as long as the program lives: a host that runs a bound
+	/// program again (<c>ReqqEngine</c> keeps its recent ones) loads the same bytes without emitting them again.
+	/// </summary>
+	static readonly ConditionalWeakTable<BoundProgram, CompiledImage> Images = new();
+
+	/// <summary>
 	/// Compiles and runs <paramref name="program"/>, writing what it says to <paramref name="output"/>
 	/// and formatting with <paramref name="culture"/>. Returns the value of its <c>exit</c> (or top-level
 	/// <c>return</c>), null when it has none. A run-time error is thrown: a <see cref="ReqqException"/>
@@ -32,7 +38,7 @@ public static class ScriptCompiler
 		if (!RuntimeFeature.IsDynamicCodeSupported)
 			throw new PlatformNotSupportedException("The IL tier needs dynamic code, which this process does not support (Native AOT): use the interpreter.");
 
-		var image = ScriptBuilder.Build(program);
+		var image = Images.GetValue(program, ScriptBuilder.Build);
 		var context = new ScriptLoadContext();
 		try
 		{

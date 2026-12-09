@@ -27,6 +27,9 @@ sealed class MethodCompiler
 	readonly Dictionary<LoopSymbol, (Label Break, Label Continue)> loops = [];
 	readonly Dictionary<LabelSymbol, Label> labels = [];
 	readonly Dictionary<Type, LocalBuilder> defaults = [];
+
+	/// <summary>Temporaries no expression is using, by type: see <see cref="Rent"/>.</summary>
+	readonly Dictionary<Type, Stack<LocalBuilder>> freeTemporaries = [];
 	readonly LocalBuilder current;
 	readonly LocalBuilder? result;
 	readonly Label end;
@@ -52,23 +55,37 @@ sealed class MethodCompiler
 	public static void CompileProcedure(ScriptBuilder script, ILGenerator il, ProcedureSymbol procedure)
 	{
 		var compiler = new MethodCompiler(script, il, procedure, ScriptBuilder.ReturnTypeOf(procedure));
-		// Deep recursion becomes InsufficientExecutionStackException, which a host can catch, rather than a stack overflow, which ends the process.
-		il.Emit(OpCodes.Call, Members.EnsureSufficientExecutionStack);
 		compiler.CompileBody(procedure.Body);
 	}
 
+	/// <summary>
+	/// The body in a <c>try</c> whose filter gives a <see cref="ReqqException"/> the place of the
+	/// running statement and never catches it, so the error is thrown once, however deep. A
+	/// procedure first counts the call (RQ1003 past the limit, as the interpreter counts it), and a
+	/// <c>finally</c> counts it off.
+	/// </summary>
 	void CompileBody(BoundBlock body)
 	{
+		if (procedure is not null)
+		{
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Call, Members.Enter);
+			il.BeginExceptionBlock();
+		}
+
 		il.BeginExceptionBlock();
 		EmitBlock(body);
 
-		il.BeginCatchBlock(typeof(ReqqException));
-		var error = il.DeclareLocal(typeof(ReqqException));
+		il.BeginExceptFilterBlock();
+		var error = il.DeclareLocal(typeof(object));
 		il.Emit(OpCodes.Stloc, error);
 		il.Emit(OpCodes.Ldarg_0);
 		il.Emit(OpCodes.Ldloc, error);
 		il.Emit(OpCodes.Ldloc, current);
 		il.Emit(OpCodes.Call, Members.Locate);
+		// The filter always says no, so its handler never runs; IL still needs one.
+		il.BeginCatchBlock(null!);
+		il.Emit(OpCodes.Pop);
 		il.Emit(OpCodes.Rethrow);
 
 		if (procedure is null)
@@ -80,6 +97,14 @@ sealed class MethodCompiler
 		}
 
 		il.EndExceptionBlock();
+		if (procedure is not null)
+		{
+			il.BeginFinallyBlock();
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Call, Members.Exit);
+			il.EndExceptionBlock();
+		}
+
 		il.MarkLabel(end);
 		if (result is not null)
 			il.Emit(OpCodes.Ldloc, result);
@@ -514,7 +539,7 @@ sealed class MethodCompiler
 
 	void EmitInterpolation(BoundInterpolatedString interpolated)
 	{
-		var handler = il.DeclareLocal(typeof(System.Runtime.CompilerServices.DefaultInterpolatedStringHandler));
+		var handler = Rent(typeof(System.Runtime.CompilerServices.DefaultInterpolatedStringHandler));
 		il.Emit(OpCodes.Ldloca, handler);
 		il.Emit(OpCodes.Ldc_I4_0);
 		il.Emit(OpCodes.Ldc_I4, interpolated.Parts.Length);
@@ -544,6 +569,7 @@ sealed class MethodCompiler
 
 		il.Emit(OpCodes.Ldloca, handler);
 		il.Emit(OpCodes.Call, Members.ToStringAndClear);
+		Free(handler);
 	}
 
 	void EmitIsNull(BoundIsNull isNull)
@@ -612,6 +638,7 @@ sealed class MethodCompiler
 			il.Emit(OpCodes.Brtrue, useRight);
 			il.Emit(OpCodes.Ldloc, value);
 			il.Emit(OpCodes.Br, done);
+			Free(value);
 		}
 		else if (type.IsNullableValue)
 		{
@@ -631,6 +658,7 @@ sealed class MethodCompiler
 			}
 
 			il.Emit(OpCodes.Br, done);
+			Free(value);
 		}
 		else
 		{
@@ -818,12 +846,29 @@ sealed class MethodCompiler
 			EmitToValue(type);
 	}
 
-	/// <summary>Stores the value on the stack in a new local of its type and returns the local.</summary>
+	/// <summary>Stores the value on the stack in a temporary of its type (<see cref="Rent"/>) and returns it.</summary>
 	LocalBuilder Spill(Type type)
 	{
-		var local = il.DeclareLocal(type);
+		var local = Rent(type);
 		il.Emit(OpCodes.Stloc, local);
 		return local;
+	}
+
+	/// <summary>
+	/// A temporary of <paramref name="type"/>: one an earlier expression gave back, or a new local.
+	/// The renter gives it back with <see cref="Free"/> after the last instruction it emits that uses
+	/// it. Expressions nest and never jump into one another, and every use of a temporary follows
+	/// the store that gave it its value, so a temporary freed in emission order is dead in every
+	/// path that could reach its next renter. Without this, a method gets a local per operator.
+	/// </summary>
+	LocalBuilder Rent(Type type) =>
+		freeTemporaries.TryGetValue(type, out var free) && free.TryPop(out var local) ? local : il.DeclareLocal(type);
+
+	void Free(LocalBuilder local)
+	{
+		if (!freeTemporaries.TryGetValue(local.LocalType, out var free))
+			freeTemporaries[local.LocalType] = free = new Stack<LocalBuilder>();
+		free.Push(local);
 	}
 
 	LocalBuilder Spill(BoundExpression expression)
@@ -838,7 +883,10 @@ sealed class MethodCompiler
 		var local = Spill(type);
 		il.Emit(OpCodes.Ldloca, local);
 		il.Emit(OpCodes.Call, method);
+		Free(local);
 	}
+
+	void EmitBool(bool value) => il.Emit(value ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
 
 	void EmitNot()
 	{
@@ -855,7 +903,7 @@ sealed class MethodCompiler
 		{
 			il.Emit(OpCodes.Ldc_I4, (int)unary.Operator);
 			Emit(unary.Operand);
-			il.Emit(OpCodes.Ldc_I4_1);
+			EmitBool(unary.IsChecked);
 			il.Emit(OpCodes.Call, Members.DynamicUnary);
 			return;
 		}
@@ -863,7 +911,7 @@ sealed class MethodCompiler
 		if (!type.IsNullableValue)
 		{
 			Emit(unary.Operand);
-			EmitUnaryCore(unary.Operator, type);
+			EmitUnaryCore(unary.Operator, type, unary.IsChecked);
 			return;
 		}
 
@@ -877,7 +925,8 @@ sealed class MethodCompiler
 		il.Emit(OpCodes.Brfalse, isNull);
 		il.Emit(OpCodes.Ldloca, value);
 		il.Emit(OpCodes.Call, Members.Nullable(nullable, "GetValueOrDefault"));
-		EmitUnaryCore(unary.Operator, type.WithoutNullable);
+		Free(value);
+		EmitUnaryCore(unary.Operator, type.WithoutNullable, unary.IsChecked);
 		il.Emit(OpCodes.Newobj, Members.NullableConstructor(nullable));
 		il.Emit(OpCodes.Br, done);
 		il.MarkLabel(isNull);
@@ -885,7 +934,7 @@ sealed class MethodCompiler
 		il.MarkLabel(done);
 	}
 
-	void EmitUnaryCore(UnaryOperator op, TypeSymbol type)
+	void EmitUnaryCore(UnaryOperator op, TypeSymbol type, bool isChecked)
 	{
 		switch (op)
 		{
@@ -907,12 +956,16 @@ sealed class MethodCompiler
 			case NumericKind.Single or NumericKind.Double:
 				il.Emit(OpCodes.Neg);
 				return;
+			case var _ when !isChecked:
+				il.Emit(OpCodes.Neg);
+				return;
 			default:
 				// Checked negation is 0 - x with overflow, as C# compiles checked(-x).
 				var operand = Spill(type.ClrType);
 				EmitZero(type.Numeric);
 				il.Emit(OpCodes.Ldloc, operand);
 				il.Emit(OpCodes.Sub_Ovf);
+				Free(operand);
 				return;
 		}
 	}
@@ -941,7 +994,7 @@ sealed class MethodCompiler
 			il.Emit(OpCodes.Ldc_I4, (int)op);
 			Emit(binary.Left);
 			Emit(binary.Right);
-			il.Emit(OpCodes.Ldc_I4_1);
+			EmitBool(binary.IsChecked);
 			il.Emit(OpCodes.Call, Members.DynamicBinary);
 			return;
 		}
@@ -954,7 +1007,7 @@ sealed class MethodCompiler
 
 		Emit(binary.Left);
 		Emit(binary.Right);
-		EmitBinaryCore(op, type);
+		EmitBinaryCore(op, type, binary.IsChecked);
 	}
 
 	/// <summary>
@@ -995,7 +1048,7 @@ sealed class MethodCompiler
 			il.Emit(OpCodes.Ldloc, right);
 		}
 
-		EmitBinaryCore(op, binary.OperandType.WithoutNullable);
+		EmitBinaryCore(op, binary.OperandType.WithoutNullable, binary.IsChecked);
 		if (binary.Type.IsNullableValue)
 			il.Emit(OpCodes.Newobj, Members.NullableConstructor(binary.Type.ClrType));
 		il.Emit(OpCodes.Br, done);
@@ -1030,14 +1083,16 @@ sealed class MethodCompiler
 		}
 
 		il.MarkLabel(done);
+		Free(left);
+		Free(right);
 	}
 
 	/// <summary>The operator on two values of <paramref name="type"/> (for a shift, the count an <c>int</c>) on the stack.</summary>
-	void EmitBinaryCore(BinaryOperator op, TypeSymbol type)
+	void EmitBinaryCore(BinaryOperator op, TypeSymbol type, bool isChecked)
 	{
 		if (type.IsNumeric)
 		{
-			EmitNumeric(op, type.Numeric, type.ClrType);
+			EmitNumeric(op, type.Numeric, type.ClrType, isChecked);
 			return;
 		}
 
@@ -1065,7 +1120,7 @@ sealed class MethodCompiler
 			EmitNot();
 	}
 
-	void EmitNumeric(BinaryOperator op, NumericKind kind, Type clrType)
+	void EmitNumeric(BinaryOperator op, NumericKind kind, Type clrType, bool isChecked)
 	{
 		if (kind == NumericKind.Decimal)
 		{
@@ -1093,13 +1148,13 @@ sealed class MethodCompiler
 		switch (op)
 		{
 			case BinaryOperator.Add:
-				il.Emit(floating ? OpCodes.Add : unsigned ? OpCodes.Add_Ovf_Un : OpCodes.Add_Ovf);
+				il.Emit(floating || !isChecked ? OpCodes.Add : unsigned ? OpCodes.Add_Ovf_Un : OpCodes.Add_Ovf);
 				return;
 			case BinaryOperator.Subtract:
-				il.Emit(floating ? OpCodes.Sub : unsigned ? OpCodes.Sub_Ovf_Un : OpCodes.Sub_Ovf);
+				il.Emit(floating || !isChecked ? OpCodes.Sub : unsigned ? OpCodes.Sub_Ovf_Un : OpCodes.Sub_Ovf);
 				return;
 			case BinaryOperator.Multiply:
-				il.Emit(floating ? OpCodes.Mul : unsigned ? OpCodes.Mul_Ovf_Un : OpCodes.Mul_Ovf);
+				il.Emit(floating || !isChecked ? OpCodes.Mul : unsigned ? OpCodes.Mul_Ovf_Un : OpCodes.Mul_Ovf);
 				return;
 			case BinaryOperator.Divide:
 				il.Emit(unsigned ? OpCodes.Div_Un : OpCodes.Div);
@@ -1114,7 +1169,7 @@ sealed class MethodCompiler
 				}
 				else
 				{
-					il.Emit(OpCodes.Ldc_I4_1); // checked (numeric model §5)
+					EmitBool(isChecked);
 					il.Emit(OpCodes.Call, Members.IntegerPower.MakeGenericMethod(clrType));
 				}
 
@@ -1207,12 +1262,13 @@ sealed class MethodCompiler
 			il.Emit(OpCodes.Ldc_I4, (int)binary.Operator);
 			il.Emit(OpCodes.Ldloc, left);
 			Emit(binary.Right);
-			il.Emit(OpCodes.Ldc_I4_1);
+			EmitBool(binary.IsChecked);
 			il.Emit(OpCodes.Call, Members.DynamicBinary);
 			il.Emit(OpCodes.Br, done);
 			il.MarkLabel(settled);
 			il.Emit(OpCodes.Ldloc, left);
 			il.MarkLabel(done);
+			Free(left);
 			return;
 		}
 
@@ -1243,6 +1299,7 @@ sealed class MethodCompiler
 		il.Emit(OpCodes.Beq, takeRight);
 		il.Emit(OpCodes.Ldloc, leftValue);
 		il.Emit(OpCodes.Br, done);
+		Free(leftValue);
 
 		il.MarkLabel(takeRight);
 		Emit(binary.Right);
@@ -1259,6 +1316,7 @@ sealed class MethodCompiler
 		il.Emit(OpCodes.Beq, isNull);
 		il.Emit(OpCodes.Ldloc, rightValue);
 		il.Emit(OpCodes.Br, done);
+		Free(rightValue);
 
 		il.MarkLabel(isNull);
 		EmitDefault(nullable);
@@ -1336,6 +1394,7 @@ sealed class MethodCompiler
 		il.Emit(OpCodes.Brfalse, isNull);
 		il.Emit(OpCodes.Ldloca, value);
 		il.Emit(OpCodes.Call, Members.Nullable(from.ClrType, "GetValueOrDefault"));
+		Free(value);
 		EmitNumericConversion(fromKind, toKind, conversion.IsChecked);
 		il.Emit(OpCodes.Newobj, Members.NullableConstructor(to.ClrType));
 		il.Emit(OpCodes.Br, done);

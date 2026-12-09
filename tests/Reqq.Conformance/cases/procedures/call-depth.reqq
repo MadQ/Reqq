@@ -1,0 +1,12 @@
+-- Nested calls (language design §7): 1,000 are allowed, and the 1,001st is RQ1003 on every
+-- tier. The interpreter takes far more stack per call than compiled code; the engine runs each
+-- script on a thread with room for both to reach the limit, so neither tier fails earlier with
+-- the host's stack.
+say depth(1000)
+say depth(1001)
+say "not reached"
+
+procedure depth(n as int)
+	if n = 1 then return 1
+	return 1 + depth(n - 1)
+end

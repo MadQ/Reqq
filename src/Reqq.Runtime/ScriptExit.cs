@@ -1,9 +1,9 @@
 namespace Reqq.Runtime;
 
 /// <summary>
-/// <c>exit</c> from inside a procedure: it ends the script through any number of calls, so it
-/// unwinds as an exception. Both tiers throw it and catch it where the script started. An
-/// <c>exit</c> at the top level needs no exception and the tiers do not throw one for it.
+/// <c>exit</c>: it ends the script through any number of calls, so it unwinds as an exception, and
+/// the tier catches it where the script started. The interpreter throws it for every <c>exit</c>;
+/// the IL tier only for one inside a procedure, since at the top level a branch to the end does.
 /// </summary>
 public sealed class ScriptExit(ReqqValue value) : Exception("exit")
 {

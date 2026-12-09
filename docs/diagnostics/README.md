@@ -79,3 +79,4 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ1000](RQ1000.md) | No `when` matched | error |
 | [RQ1001](RQ1001.md) | Power not defined | error |
 | [RQ1002](RQ1002.md) | Operator not defined for the run-time types | error |
+| [RQ1003](RQ1003.md) | Calls nested too deeply | error |

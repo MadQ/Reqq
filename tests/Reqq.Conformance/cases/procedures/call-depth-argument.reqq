@@ -1,0 +1,11 @@
+-- At the call-depth limit (language design §7), the arguments of the 1,001st call are evaluated
+-- before the call is counted, as in C#: an argument that fails there fails with its own error on
+-- every tier, not with RQ1003. down(1000, 0) is the 1,000th call when n is 1.
+say down(1000, 0)
+say "not reached"
+
+procedure down(n as int, zero as int)
+	if n = 0 then return 0
+	if n = 1 then return down(1 / zero, zero)
+	return down(n - 1, zero)
+end

@@ -12,6 +12,13 @@ namespace Reqq.Semantics.Binding;
 /// </summary>
 sealed partial class BodyBinder
 {
+	/// <summary>
+	/// Whether arithmetic and numeric conversions are checked (numeric model §6): always, until the
+	/// <c>#checked</c> directive is designed. Every operator and conversion carries it, and the tiers
+	/// read it from there, so they cannot disagree on overflow.
+	/// </summary>
+	const bool IsChecked = true;
+
 	readonly ProgramBinder program;
 	readonly ProcedureSymbol? owner;
 	readonly Dictionary<string, VariableSymbol> scope;
@@ -360,7 +367,7 @@ sealed partial class BodyBinder
 		var kind = Conversions.ClassifyExplicit(result.Type, type);
 		if (kind == ConversionKind.ExplicitNumeric && result is BoundBinary
 			&& Conversions.ClassifyImplicit(operand.Type, type, operand as BoundLiteral) != ConversionKind.None)
-			return new BoundConversion(result.Syntax, result, type, kind, isChecked: true);
+			return new BoundConversion(result.Syntax, result, type, kind, IsChecked);
 
 		return Convert(result, type, where); // reports
 	}
@@ -494,7 +501,7 @@ sealed partial class BodyBinder
 		var next = BindBinary(header, BinaryOperator.Add, current, step);
 		// The implicit step narrows back without ConvertCompound's operand check, which an int 1 fails for char.
 		var narrowed = header.After(Keyword.By) is null && next.Type != type && next.Type.IsNumeric && type.IsNumeric
-			? new BoundConversion(header, next, type, ConversionKind.ExplicitNumeric, isChecked: true)
+			? new BoundConversion(header, next, type, ConversionKind.ExplicitNumeric, IsChecked)
 			: ConvertCompound(next, type, step, header);
 		var increment = new BoundAssignment(header, variable, narrowed);
 		return (variable.Name, condition, increment);

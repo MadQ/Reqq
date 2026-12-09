@@ -50,13 +50,16 @@ public sealed class BoundVariable(SyntaxNode syntax, VariableSymbol variable) : 
 }
 
 /// <summary><c>-x</c>, <c>+x</c>, <c>not x</c>. The operand has already been converted to the operator's type.</summary>
-public sealed class BoundUnary(SyntaxNode syntax, UnaryOperator op, BoundExpression operand, TypeSymbol type) : BoundExpression(syntax, type)
+public sealed class BoundUnary(SyntaxNode syntax, UnaryOperator op, BoundExpression operand, TypeSymbol type, bool isChecked) : BoundExpression(syntax, type)
 {
 	/// <summary>The operator.</summary>
 	public UnaryOperator Operator { get; } = op;
 
 	/// <summary>The operand.</summary>
 	public BoundExpression Operand { get; } = operand;
+
+	/// <summary>Whether an integer negation that overflows throws (C#'s <c>checked</c>).</summary>
+	public bool IsChecked { get; } = isChecked;
 }
 
 /// <summary>
@@ -64,7 +67,7 @@ public sealed class BoundUnary(SyntaxNode syntax, UnaryOperator op, BoundExpress
 /// (for a shift, only the left one; the count is an <c>int</c>), so a tier only needs to know
 /// the operator and that one type.
 /// </summary>
-public sealed class BoundBinary(SyntaxNode syntax, BinaryOperator op, BoundExpression left, BoundExpression right, TypeSymbol operandType, TypeSymbol type)
+public sealed class BoundBinary(SyntaxNode syntax, BinaryOperator op, BoundExpression left, BoundExpression right, TypeSymbol operandType, TypeSymbol type, bool isChecked)
 	: BoundExpression(syntax, type)
 {
 	/// <summary>The operator.</summary>
@@ -78,6 +81,9 @@ public sealed class BoundBinary(SyntaxNode syntax, BinaryOperator op, BoundExpre
 
 	/// <summary>The type the operator works on: <c>int</c>, <c>double</c>, <c>string</c>, <c>bool</c>, <c>dynamic</c>, ….</summary>
 	public TypeSymbol OperandType { get; } = operandType;
+
+	/// <summary>Whether integer arithmetic that overflows throws (C#'s <c>checked</c>).</summary>
+	public bool IsChecked { get; } = isChecked;
 }
 
 /// <summary>

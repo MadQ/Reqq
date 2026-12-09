@@ -179,7 +179,7 @@ sealed partial class BodyBinder
 				return new BoundLiteral(node, value, type);
 		}
 
-		return new BoundUnary(node, op, converted, type);
+		return new BoundUnary(node, op, converted, type, IsChecked);
 	}
 
 	/// <summary><c>not x</c> on a bound condition, for <c>until</c>.</summary>
@@ -283,7 +283,7 @@ sealed partial class BodyBinder
 				return new BoundLiteral(node, value, resultType);
 		}
 
-		return new BoundBinary(node, op, l, r, operandType, resultType);
+		return new BoundBinary(node, op, l, r, operandType, resultType, IsChecked);
 	}
 
 	/// <summary>Concatenation: any two values become text. Constant strings and characters fold; numbers do not, as their text depends on the culture at run time.</summary>
@@ -495,6 +495,6 @@ sealed partial class BodyBinder
 				break;
 		}
 
-		return new BoundConversion(expression.Syntax, expression, type, kind, isChecked: true);
+		return new BoundConversion(expression.Syntax, expression, type, kind, IsChecked);
 	}
 }
