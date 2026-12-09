@@ -43,7 +43,7 @@ When in doubt: **ask, don't assume.** A thirty-second question beats reverting s
 | **Runtime** | `net11.0`, with the SDK pinned in `global.json` (11.0.100). Moves to the next .NET preview once one is installed |
 | **Language** | The latest C# preview (`<LangVersion>preview</LangVersion>`) |
 | **Solution** | `Reqq.slnx`; build output goes to `artifacts/`; packages come from nuget.org only (`nuget.config`), versions in `Directory.Packages.props` |
-| **Repository** | Local only — no remote yet. Default branch: `dev` |
+| **Repository** | [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private), remote `origin`. Default branch: `dev` |
 | **Documentation** | [docs/](docs/README.md) — design notes in [docs/design/](docs/design/) |
 
 ### Solution layout
@@ -302,7 +302,7 @@ Nothing yet: Reqq is pre-1.0 and in design, and breaking changes are expected. W
 
 ## Git Rules
 
-The repository is **local only**: there is no remote, so nothing is pushed and there are no pull requests yet.
+The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private), with `origin` as its remote. Merges still happen locally, by the user; there are no pull requests yet. The owner may also edit on GitHub directly, so `git pull --ff-only` on `dev` before branching off it.
 
 | Operation | Rule |
 |-----------|------|
@@ -311,7 +311,8 @@ The repository is **local only**: there is no remote, so nothing is pushed and t
 | Commit | ✅ Free once the user starts work on a task (see *Starting the loop*) — no per-commit approval needed |
 | Commit outside task work | ❌ Ask first — except a trivial change on `dev`, owner's sessions only (see *Trivial changes go straight to `dev`*), reported afterwards |
 | Merge, rebase, amend, reset, force anything | ❌ Never — the user merges, and history is not rewritten |
-| Add a remote, push | ❌ Only when the user asks |
+| Fetch, `pull --ff-only` | ✅ Free |
+| Push, add a remote | ❌ Only when the user asks |
 
 **Branch naming:** `feat/short-description` for features; `fix/`, `chore/`, `docs/` prefixes for other change types. With an issue tracker: `feat/issue-NNN-short-description`.
 
@@ -334,7 +335,7 @@ Get-ChildItem $dir -Recurse |
 
 Backup naming: `{originalFileName}_{unixMs}_{nonce}.pre.bak` (pre-write) or `{originalFileName}_{unixMs}_{nonce}.post.bak` (post-write) — some backups may themselves be 0 bytes (taken after truncation); always filter `Length -gt 0` and sort descending. **Read and validate the backup content before copying** — confirm it contains the expected type names and reflects the correct version (not a stale draft). Cross-reference `LastWriteTime` against `git log` to pick the right snapshot. Only after validation: `Copy-Item $best.FullName "path\to\MyFile.cs"`. **After copying, read the restored file with `roslyn_get_file_outline` or `roslyn_get_member_body` and reason explicitly about whether it reflects the correct state for the work in progress** — the backup predates the write that caused the zeroing, so in-session edits may be missing and need to be re-applied before committing. If no usable backup exists, fall back to `git checkout <sha> -- path/to/file.cs`. Run the same check after merges — merges are a common trigger.
 
-### GitHub (once there is a remote)
+### GitHub
 
 **⚠️ Never use `gh issue create --body "..."` or `gh issue edit --body "..."` with inline text.** The `gh` CLI passes the body string through JSON serialization, which interprets `\r`, `\n`, `\v`, `\f` as control characters and eats letters out of backtick-wrapped names. Write the body to a file and use `--body-file`.
 
