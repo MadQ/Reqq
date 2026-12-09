@@ -45,7 +45,8 @@ public partial class DocumentationSampleTests
 			// Indented samples in list items carry the list's tab.
 			var code = Regex.Replace(sample.Groups[1].Value, @"^\t", "", RegexOptions.Multiline);
 			var marker = InvalidMarker().Match(code);
-			var expected = marker.Success ? marker.Groups[1].Value : "";
+			// RQ0100 and up are the binder's: their samples parse cleanly, and the Semantics tests bind them.
+			var expected = marker.Success && string.CompareOrdinal(marker.Groups[1].Value, "RQ0100") < 0 ? marker.Groups[1].Value : "";
 			await Assert.That(DiagnosticIds(code)).IsEqualTo(expected).Because(code);
 		}
 	}

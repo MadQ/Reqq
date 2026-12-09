@@ -1,0 +1,813 @@
+using System.Collections.Immutable;
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Lexing;
+using Reqq.Syntax.Parsing;
+
+namespace Reqq.Semantics.Binding;
+
+/// <summary>
+/// Binds one body: the top level, or one procedure. A body is one scope (§7), with loops and
+/// label blocks nested in it. This part binds statements; <c>BodyBinder.Expressions.cs</c> the rest.
+/// </summary>
+sealed partial class BodyBinder
+{
+	readonly ProgramBinder program;
+	readonly ProcedureSymbol? owner;
+	readonly Dictionary<string, VariableSymbol> scope;
+	readonly List<VariableSymbol> slots;
+	readonly List<LoopSymbol> loops = [];
+	readonly List<Dictionary<string, LabelSymbol>> labelBlocks = [];
+	readonly HashSet<string> labelNames = new(StringComparer.Ordinal);
+
+	/// <summary>Bare <c>return</c>s in a procedure whose return type is inferred: errors if a later <c>return value</c> makes it non-void.</summary>
+	readonly List<SyntaxNode> bareReturns = [];
+	int temporaries;
+
+	public BodyBinder(ProgramBinder program, ProcedureSymbol? owner)
+	{
+		this.program = program;
+		this.owner = owner;
+		if (owner is null)
+		{
+			scope = program.Globals;
+			slots = program.GlobalSlots;
+		}
+		else
+		{
+			scope = new(StringComparer.Ordinal);
+			slots = owner.Variables;
+			foreach (var parameter in owner.Parameters)
+				scope.TryAdd(parameter.Name, parameter);
+		}
+	}
+
+	// ── Bodies ──────────────────────────────────────────────────────────────────────
+
+	/// <summary>The top level: every clause but the procedures, which are bound on their own.</summary>
+	public BoundBlock BindTopLevel(SyntaxNode[] clauses, SyntaxNode root)
+	{
+		var list = new List<SyntaxNode>(clauses.Length);
+		foreach (var clause in clauses)
+			if (clause.Kind != NodeKind.Procedure)
+				list.Add(clause);
+		return BindStatements(list, root);
+	}
+
+	/// <summary>Binds the parameters and the declared return type. Runs before any body is bound, so calls see every signature.</summary>
+	public void BindSignature()
+	{
+		var procedure = owner!;
+		var parameters = ImmutableArray.CreateBuilder<ParameterSymbol>();
+		var sawDefault = false;
+		foreach (var node in procedure.Declaration.Children)
+		{
+			if (node.Kind != NodeKind.Parameter)
+				continue;
+
+			var name = node.Text;
+			var typeNode = node.After(Keyword.As);
+			var defaultNode = node.After(TokenKind.Equals);
+			TypeSymbol? type = typeNode is { } t ? BindType(t) : null;
+			BoundLiteral? defaultValue = null;
+			if (defaultNode is { } d)
+			{
+				var value = BindExpression(d);
+				if (type is not null)
+					value = Convert(value, type, d);
+				if (value is BoundLiteral literal)
+					defaultValue = literal;
+				else if (value.Type.Kind != TypeKind.Error)
+					Report(DiagnosticCode.DefaultNotConstant, d);
+				if (type is null)
+				{
+					type = value.Type;
+					if (type.Kind == TypeKind.Null)
+					{
+						Report(DiagnosticCode.CannotInferFromNull, node, name);
+						type = TypeSymbol.Error;
+					}
+				}
+
+				defaultValue ??= new BoundLiteral(d, null, TypeSymbol.Error);
+				sawDefault = true;
+			}
+			else if (sawDefault)
+			{
+				Report(DiagnosticCode.OptionalBeforeRequired, node, name);
+			}
+
+			if (type is null)
+			{
+				Report(DiagnosticCode.ParameterNeedsType, node, name);
+				type = TypeSymbol.Error;
+			}
+
+			var parameter = new ParameterSymbol(name, type, procedure, slots.Count, defaultValue);
+			if (!scope.TryAdd(name, parameter))
+				Report(DiagnosticCode.AlreadyDeclared, node, name);
+			slots.Add(parameter);
+			parameters.Add(parameter);
+		}
+
+		procedure.Parameters = parameters.ToImmutable();
+		if (procedure.Declaration.After(Keyword.As) is { } returnType)
+		{
+			procedure.ReturnType = BindType(returnType);
+			procedure.HasDeclaredReturnType = true;
+		}
+	}
+
+	/// <summary>Binds the procedure's <c>expose</c> list and body, and settles its return type.</summary>
+	public void BindProcedure()
+	{
+		var procedure = owner!;
+		var children = procedure.Declaration.Children;
+		var body = new List<SyntaxNode>();
+		for (var i = 1; i < children.Length; i++)
+		{
+			var child = children[i];
+			if (child.Is(Keyword.As))
+				i++; // and the return type after it
+			else if (child.Kind == NodeKind.Expose)
+				BindExpose(child);
+			else if (child.Kind is not (NodeKind.Token or NodeKind.Parameter or NodeKind.End))
+				body.Add(child);
+		}
+
+		procedure.Body = BindStatements(body, procedure.Declaration);
+		procedure.ReturnType ??= TypeSymbol.Void;
+		if (procedure.ReturnType.Kind is TypeKind.Void or TypeKind.Error)
+			return;
+
+		foreach (var bare in bareReturns)
+			Report(DiagnosticCode.ReturnNeedsValue, bare, procedure.Name, procedure.ReturnType.Name);
+		if (!EndsFlow(procedure.Body))
+			Report(DiagnosticCode.NotAllPathsReturn, children[0], procedure.Name);
+	}
+
+	/// <summary><c>expose a, b</c>: the procedure shares the top-level variables (§7), which are hoisted out of the top level's slots.</summary>
+	void BindExpose(SyntaxNode expose)
+	{
+		foreach (var name in expose.Children)
+		{
+			if (name.Kind != NodeKind.Name || name.IsMissing)
+				continue;
+
+			if (!program.Globals.TryGetValue(name.Text, out var variable))
+			{
+				// Not assigned yet at the top level: it may be later, or by this procedure first.
+				variable = new VariableSymbol(name.Text, null, VariableKind.TopLevel, null, program.GlobalSlots.Count);
+				program.Globals.Add(variable.Name, variable);
+				program.GlobalSlots.Add(variable);
+			}
+
+			variable.IsHoisted = true;
+			if (!scope.TryAdd(variable.Name, variable))
+			{
+				Report(DiagnosticCode.AlreadyDeclared, name, variable.Name);
+				continue;
+			}
+
+			owner!.Exposed.Add(variable);
+			program.Exposes.Add((variable, name));
+		}
+	}
+
+	// ── Statement lists, labels ─────────────────────────────────────────────────────
+
+	/// <summary>
+	/// A list of clauses: a body, or the clauses of a block. Its labels are collected first, so a
+	/// <c>jump</c> can go forward, and they are in reach of every <c>jump</c> inside the list.
+	/// </summary>
+	BoundBlock BindStatements(IReadOnlyList<SyntaxNode> clauses, SyntaxNode syntax)
+	{
+		var labels = new Dictionary<string, LabelSymbol>(StringComparer.Ordinal);
+		for (var i = 0; i < clauses.Count; i++)
+		{
+			if (clauses[i].Kind != NodeKind.Label || LabelName(clauses[i]) is not { } name)
+				continue;
+			if (!labelNames.Add(name.Text))
+			{
+				Report(DiagnosticCode.LabelAlreadyDeclared, name, name.Text);
+				continue;
+			}
+
+			labels[name.Text] = new LabelSymbol(name.Text) { NamesBlock = i + 1 < clauses.Count && clauses[i + 1].Kind is NodeKind.Do or NodeKind.Select };
+		}
+
+		labelBlocks.Add(labels);
+		var statements = ImmutableArray.CreateBuilder<BoundStatement>(clauses.Count);
+		string? label = null;
+		foreach (var clause in clauses)
+		{
+			if (clause.Kind == NodeKind.Label)
+			{
+				var name = LabelName(clause);
+				if (name is not null && labels.TryGetValue(name.Value.Text, out var symbol))
+					statements.Add(new BoundLabelStatement(clause, symbol));
+				label = name?.Text;
+				continue;
+			}
+
+			if (BindStatement(clause, label) is { } statement)
+				statements.Add(statement);
+			label = null;
+		}
+
+		labelBlocks.RemoveAt(labelBlocks.Count - 1);
+		return new BoundBlock(syntax, statements.ToImmutable());
+
+		static SyntaxNode? LabelName(SyntaxNode label) =>
+			label.Children is [var name] && name.Kind == NodeKind.Name && !name.IsMissing ? name : null;
+	}
+
+	/// <summary>One clause, which may be missing (a <c>then</c> with nothing after it): never <see langword="null"/>.</summary>
+	BoundStatement BindClause(SyntaxNode? clause) =>
+		clause is { } c && BindStatement(c, null) is { } statement ? statement : new BoundBlock(clause ?? default, []);
+
+	/// <summary>A clause; <see langword="null"/> for one that does nothing (<c>nop</c>, a directive) or could not be bound.</summary>
+	BoundStatement? BindStatement(SyntaxNode clause, string? label)
+	{
+		if (clause.IsMissing)
+			return null;
+
+		switch (clause.Kind)
+		{
+			case NodeKind.Declaration:
+				return BindDeclaration(clause);
+			case NodeKind.Assignment:
+				return BindAssignment(clause);
+			case NodeKind.CallClause:
+				return new BoundExpressionStatement(clause, BindCall(clause.Children[0]));
+			case NodeKind.CallInstruction:
+				return BindCallInstruction(clause);
+			case NodeKind.Say:
+				return new BoundSay(clause, clause.Children is [var value, ..] ? BindExpression(value) : null);
+			case NodeKind.If:
+				return new BoundIf(clause, BindCondition(clause.Children[0]), BindClause(clause.After(Keyword.Then)),
+					clause.After(Keyword.Else) is { } otherwise ? BindClause(otherwise) : null);
+			case NodeKind.Do:
+				return BindDo(clause, label);
+			case NodeKind.Select:
+				return BindSelect(clause);
+			case NodeKind.Leave or NodeKind.Iterate:
+				return BindLeaveOrIterate(clause);
+			case NodeKind.Jump:
+				return BindJump(clause);
+			case NodeKind.Return:
+				return BindReturn(clause);
+			case NodeKind.Exit:
+				return new BoundExit(clause, clause.Children is [var result, ..] ? BindExpression(result) : null);
+			case NodeKind.Nop or NodeKind.Directive or NodeKind.InvalidClause or NodeKind.Skipped or NodeKind.Token or NodeKind.Label:
+				return null;
+			case NodeKind.Command:
+				return NotSupported(clause, "a host command ('address')");
+			case NodeKind.Procedure:
+				return NotSupported(clause.Children[0], "a procedure inside a block");
+			case NodeKind.Raise or NodeKind.Trace or NodeKind.Address or NodeKind.Interpret:
+				return NotSupported(clause, clause.Text);
+			default:
+				return NotSupported(clause, clause.Kind.ToString());
+		}
+	}
+
+	// ── Declarations and assignments ───────────────────────────────────────────────
+
+	/// <summary><c>name as Type [= value]</c>. Running the clause sets the value: the one given, or the type's default (<c>""</c> for a string).</summary>
+	BoundStatement BindDeclaration(SyntaxNode clause)
+	{
+		var type = clause.After(Keyword.As) is { } typeNode ? BindType(typeNode) : TypeSymbol.Error;
+		var value = clause.After(TokenKind.Equals) is { } valueNode
+			? Convert(BindExpression(valueNode), type, valueNode)
+			: DefaultValue(clause, type);
+		var variable = Declare(clause.Text, type, clause);
+		return new BoundAssignment(clause, variable, value);
+	}
+
+	/// <summary><c>x = value</c> (declaring <c>x</c> with the value's type the first time) or a compound assignment.</summary>
+	BoundStatement? BindAssignment(SyntaxNode clause)
+	{
+		var children = clause.Children;
+		if (children.Length < 2)
+			return null;
+		var target = children[0];
+		var valueNode = children[1];
+		if (target.Kind != NodeKind.Name || target.IsMissing)
+		{
+			BindExpression(valueNode);
+			return target.IsMissing ? null : NotSupported(target, "assigning to a member or an index");
+		}
+
+		var name = target.Text;
+		var variable = Lookup(name);
+		if (clause.TokenKind == TokenKind.Equals)
+		{
+			var value = BindExpression(valueNode);
+			if (variable?.Type is null)
+			{
+				var type = value.Type;
+				if (type.Kind == TypeKind.Null)
+				{
+					Report(DiagnosticCode.CannotInferFromNull, target, name);
+					type = TypeSymbol.Error;
+				}
+
+				variable = Define(name, type, variable);
+			}
+			else if (owner is null)
+			{
+				program.DefinedAtTopLevel.Add(variable);
+			}
+
+			return new BoundAssignment(clause, variable, Convert(value, variable.Type!, valueNode));
+		}
+
+		var operand = BindExpression(valueNode);
+		if (variable?.Type is null)
+		{
+			Report(DiagnosticCode.UndefinedName, target, name);
+			return null;
+		}
+
+		var current = new BoundVariable(target, variable);
+		var result = clause.TokenKind == TokenKind.BarBarEquals
+			? Concatenate(clause, current, operand, "")
+			: BindBinary(clause, CompoundOperator(clause.TokenKind), current, operand);
+		return new BoundAssignment(clause, variable, ConvertCompound(result, variable.Type, operand, clause));
+	}
+
+	static BinaryOperator CompoundOperator(TokenKind kind) => kind switch
+	{
+		TokenKind.PlusEquals => BinaryOperator.Add,
+		TokenKind.MinusEquals => BinaryOperator.Subtract,
+		TokenKind.StarEquals => BinaryOperator.Multiply,
+		TokenKind.SlashEquals => BinaryOperator.Divide,
+		TokenKind.PercentEquals => BinaryOperator.Remainder,
+		_ => BinaryOperator.Power,
+	};
+
+	/// <summary>
+	/// The value of a compound assignment converted back to the variable's type, with C#'s rule:
+	/// where only an explicit conversion exists (<c>b += 1</c> on a <c>byte</c> gives an
+	/// <c>int</c>), it is applied when the right operand converts to the variable's type implicitly.
+	/// </summary>
+	BoundExpression ConvertCompound(BoundExpression result, TypeSymbol type, BoundExpression operand, SyntaxNode where)
+	{
+		if (Conversions.ClassifyImplicit(result.Type, type, result as BoundLiteral) != ConversionKind.None)
+			return Convert(result, type, where);
+
+		var kind = Conversions.ClassifyExplicit(result.Type, type);
+		if (kind == ConversionKind.ExplicitNumeric && result is BoundBinary
+			&& Conversions.ClassifyImplicit(operand.Type, type, operand as BoundLiteral) != ConversionKind.None)
+			return new BoundConversion(result.Syntax, result, type, kind, isChecked: true);
+
+		return Convert(result, type, where); // reports
+	}
+
+	// ── Blocks and loops ────────────────────────────────────────────────────────────
+
+	/// <summary>
+	/// <c>do … end</c>: a plain block, or a loop when it has a header or ends with <c>while</c> or
+	/// <c>until</c>. A loop is named by <paramref name="label"/> and by its control variable.
+	/// </summary>
+	BoundStatement BindDo(SyntaxNode clause, string? label)
+	{
+		var children = clause.Children;
+		var header = children.Length > 0 && children[0].Kind is NodeKind.Forever or NodeKind.While or NodeKind.Until
+			or NodeKind.Iteration or NodeKind.Over or NodeKind.Address ? children[0] : (SyntaxNode?)null;
+		var end = children.Length > 0 && children[^1].Kind == NodeKind.End ? children[^1] : (SyntaxNode?)null;
+
+		var body = new List<SyntaxNode>();
+		for (var i = header is null ? 0 : 1; i < children.Length - (end is null ? 0 : 1); i++)
+		{
+			var child = children[i];
+			if (child.Kind is NodeKind.Catch or NodeKind.Finally)
+				NotSupported(child, child.Kind == NodeKind.Catch ? "catch" : "finally");
+			else
+				body.Add(child);
+		}
+
+		var bottomNode = end?.First(NodeKind.While) ?? end?.First(NodeKind.Until);
+		if (header is null && bottomNode is null)
+			return BindStatements(body, clause);
+
+		if (header?.Kind == NodeKind.Address)
+		{
+			NotSupported(header.Value, "address");
+			return BindStatements(body, clause);
+		}
+
+		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
+		BoundExpression? condition = null;
+		BoundStatement? increment = null;
+		VariableSymbol? element = null;
+		BoundExpression? collection = null;
+		string? control = null;
+		switch (header?.Kind)
+		{
+			case NodeKind.While:
+				condition = BindCondition(header.Value.Children[0]);
+				break;
+			case NodeKind.Until:
+				// Already reported by the parser (RQ0033); bound as written so its names are checked.
+				condition = Not(BindCondition(header.Value.Children[0]));
+				break;
+			case NodeKind.Iteration:
+				(control, condition, increment) = BindIteration(header.Value, statements);
+				break;
+			case NodeKind.Over:
+				(control, element, collection) = BindOver(header.Value, statements);
+				break;
+		}
+
+		var loop = new LoopSymbol(label, control);
+		loops.Add(loop);
+		var loopBody = BindStatements(body, clause);
+		if (statements.Count > 0 && element is not null)
+		{
+			// do x over items where x is not of the element type: convert at the top of each pass.
+			loopBody = new BoundBlock(clause, [.. statements, .. loopBody.Statements]);
+			statements.Clear();
+		}
+
+		BoundExpression? bottom = null;
+		if (bottomNode is { } b && b.Children is [var test, ..])
+		{
+			bottom = BindCondition(test);
+			if (b.Kind == NodeKind.Until)
+				bottom = Not(bottom);
+		}
+
+		loops.RemoveAt(loops.Count - 1);
+		if (collection is not null)
+			return new BoundForEach(clause, loop, element!, collection, loopBody, bottom);
+
+		var initializer = statements.Count > 0 ? new BoundBlock(clause, statements.ToImmutable()) : null;
+		return new BoundLoop(clause, loop, initializer, condition, loopBody, increment, bottom);
+	}
+
+	/// <summary>
+	/// <c>i = start [to limit] [by step]</c>: the limit and step are evaluated once, before the first
+	/// pass. A constant step decides the direction of the test; otherwise its sign does each time.
+	/// </summary>
+	(string? Control, BoundExpression? Condition, BoundStatement? Increment) BindIteration(SyntaxNode header, ImmutableArray<BoundStatement>.Builder initializer)
+	{
+		var children = header.Children;
+		var start = BindExpression(children[1]);
+		var variable = BindControlVariable(children[0], start.Type);
+		if (variable is null)
+			return (null, null, null);
+
+		var type = variable.Type!;
+		if (!type.IsNumeric && !type.IsDynamicOrError)
+		{
+			Report(DiagnosticCode.OperatorNotDefined, header, "+", type.Name);
+			return (variable.Name, null, null);
+		}
+
+		initializer.Add(new BoundAssignment(header, variable, Convert(start, type, children[1])));
+		var limit = header.After(Keyword.To) is { } limitNode ? Once(Convert(BindExpression(limitNode), type, limitNode), initializer) : null;
+		var step = header.After(Keyword.By) is { } stepNode
+			? Once(Convert(BindExpression(stepNode), type, stepNode), initializer)
+			// The default step stays an int, as in C#'s 'c += 1': converting it would reject a char loop.
+			: new BoundLiteral(header, 1, TypeSymbol.Int);
+
+		var current = new BoundVariable(header, variable);
+		BoundExpression? condition = null;
+		if (limit is not null)
+		{
+			if (step is BoundLiteral { Value: { } value })
+			{
+				var up = System.Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture) >= 0;
+				condition = BindBinary(header, up ? BinaryOperator.LessOrEqual : BinaryOperator.GreaterOrEqual, current, limit);
+			}
+			else
+			{
+				var zero = new BoundLiteral(header, 0, TypeSymbol.Int);
+				condition = BindBinary(header, BinaryOperator.BitwiseOr,
+					BindBinary(header, BinaryOperator.BitwiseAnd, BindBinary(header, BinaryOperator.GreaterOrEqual, step, zero), BindBinary(header, BinaryOperator.LessOrEqual, current, limit)),
+					BindBinary(header, BinaryOperator.BitwiseAnd, BindBinary(header, BinaryOperator.Less, step, zero), BindBinary(header, BinaryOperator.GreaterOrEqual, current, limit)));
+			}
+		}
+
+		var next = BindBinary(header, BinaryOperator.Add, current, step);
+		// The implicit step narrows back without ConvertCompound's operand check, which an int 1 fails for char.
+		var narrowed = header.After(Keyword.By) is null && next.Type != type && next.Type.IsNumeric && type.IsNumeric
+			? new BoundConversion(header, next, type, ConversionKind.ExplicitNumeric, isChecked: true)
+			: ConvertCompound(next, type, step, header);
+		var increment = new BoundAssignment(header, variable, narrowed);
+		return (variable.Name, condition, increment);
+	}
+
+	/// <summary>A value evaluated once: a constant as it is, anything else into a temporary assigned in <paramref name="initializer"/>.</summary>
+	BoundExpression Once(BoundExpression value, ImmutableArray<BoundStatement>.Builder initializer)
+	{
+		if (value is BoundLiteral or BoundError)
+			return value;
+		var temporary = new VariableSymbol($"<t{temporaries++}>", value.Type, VariableKind.Temporary, owner, slots.Count);
+		slots.Add(temporary);
+		initializer.Add(new BoundAssignment(value.Syntax, temporary, value));
+		return new BoundVariable(value.Syntax, temporary);
+	}
+
+	/// <summary><c>item over items</c>: an array (its element type) or a string (<c>char</c>); <c>dynamic</c> gives <c>dynamic</c> items.</summary>
+	(string? Control, VariableSymbol? Element, BoundExpression? Collection) BindOver(SyntaxNode header, ImmutableArray<BoundStatement>.Builder conversion)
+	{
+		var children = header.Children;
+		var collection = BindExpression(children[1]);
+		var type = collection.Type;
+		TypeSymbol elementType;
+		if (type.Kind == TypeKind.Clr && type.ClrType.IsArray && type.ClrType.GetArrayRank() == 1)
+			elementType = TypeSymbol.From(type.ClrType.GetElementType()!);
+		else if (type == TypeSymbol.String)
+			elementType = TypeSymbol.From(typeof(char));
+		else if (type.IsDynamicOrError)
+			elementType = type;
+		else
+		{
+			NotSupported(children[1], $"'do over' a {type.Name}");
+			elementType = TypeSymbol.Error;
+		}
+
+		var variable = BindControlVariable(children[0], elementType);
+		if (variable is null)
+			return (null, null, collection);
+		if (ReferenceEquals(variable.Type, elementType))
+			return (variable.Name, variable, collection);
+
+		var element = new VariableSymbol($"<t{temporaries++}>", elementType, VariableKind.Temporary, owner, slots.Count);
+		slots.Add(element);
+		conversion.Add(new BoundAssignment(children[0], variable, Convert(new BoundVariable(children[0], element), variable.Type!, children[0])));
+		return (variable.Name, element, collection);
+	}
+
+	/// <summary>A loop's control variable: declared (<c>i as long</c>), existing, or new with <paramref name="inferred"/> as its type.</summary>
+	VariableSymbol? BindControlVariable(SyntaxNode node, TypeSymbol inferred)
+	{
+		if (node.IsMissing)
+			return null;
+		if (node.Kind == NodeKind.Declaration)
+			return Declare(node.Text, node.After(Keyword.As) is { } t ? BindType(t) : TypeSymbol.Error, node);
+
+		var variable = Lookup(node.Text);
+		if (variable?.Type is not null)
+		{
+			if (owner is null)
+				program.DefinedAtTopLevel.Add(variable);
+			return variable;
+		}
+
+		if (inferred.Kind == TypeKind.Null)
+		{
+			Report(DiagnosticCode.CannotInferFromNull, node, node.Text);
+			inferred = TypeSymbol.Error;
+		}
+
+		return Define(node.Text, inferred, variable);
+	}
+
+	BoundStatement BindSelect(SyntaxNode clause)
+	{
+		var cases = ImmutableArray.CreateBuilder<BoundWhen>();
+		BoundStatement? otherwise = null;
+		foreach (var child in clause.Children)
+		{
+			if (child.Kind == NodeKind.When && child.Children is [var condition, ..])
+				cases.Add(new BoundWhen(BindCondition(condition), BindClause(child.After(Keyword.Then))));
+			else if (child.Kind == NodeKind.Otherwise)
+				otherwise = BindStatements(child.Children, child);
+		}
+
+		return new BoundSelect(clause, cases.ToImmutable(), otherwise);
+	}
+
+	BoundStatement? BindLeaveOrIterate(SyntaxNode clause)
+	{
+		var verb = clause.Kind == NodeKind.Leave ? "leave" : "iterate";
+		if (loops.Count == 0)
+		{
+			Report(DiagnosticCode.NotInLoop, clause, verb);
+			return null;
+		}
+
+		var loop = loops[^1];
+		if (clause.Children is [var name, ..] && !name.IsMissing)
+		{
+			loop = null!;
+			for (var i = loops.Count - 1; i >= 0; i--)
+			{
+				if (loops[i].IsNamed(name.Text))
+				{
+					loop = loops[i];
+					break;
+				}
+			}
+
+			if (loop is null)
+			{
+				Report(DiagnosticCode.UnknownLoop, name, name.Text);
+				return null;
+			}
+		}
+
+		return clause.Kind == NodeKind.Leave ? new BoundLeave(clause, loop) : new BoundIterate(clause, loop);
+	}
+
+	BoundStatement? BindJump(SyntaxNode clause)
+	{
+		var name = clause.Children[^1];
+		if (name.IsMissing)
+			return null;
+		for (var i = labelBlocks.Count - 1; i >= 0; i--)
+		{
+			if (!labelBlocks[i].TryGetValue(name.Text, out var label))
+				continue;
+			if (label.NamesBlock)
+			{
+				Report(DiagnosticCode.JumpToBlockLabel, name, name.Text);
+				return null;
+			}
+
+			return new BoundJump(clause, label);
+		}
+
+		Report(DiagnosticCode.UnknownLabel, name, name.Text);
+		return null;
+	}
+
+	// ── Calls and returns ───────────────────────────────────────────────────────────
+
+	/// <summary><c>call name a, b</c> or <c>call name(a, b)</c>: the same call as <c>name(a, b)</c>, its result discarded.</summary>
+	BoundStatement? BindCallInstruction(SyntaxNode clause)
+	{
+		var children = clause.Children;
+		var callee = children[0];
+		var arguments = new List<SyntaxNode>();
+		for (var i = 1; i < children.Length; i++)
+			if (children[i].Kind != NodeKind.Token)
+				arguments.Add(children[i]);
+
+		if (callee.Kind != NodeKind.Name)
+		{
+			foreach (var argument in arguments)
+				BindExpression(argument);
+			return callee.IsMissing ? null : NotSupported(callee, "calling a member of a .NET object");
+		}
+
+		return new BoundExpressionStatement(clause, BindProcedureCall(clause, callee, arguments));
+	}
+
+	/// <summary>
+	/// <c>return [value]</c>. In a procedure with an inferred return type the first <c>return
+	/// value</c> gives the type, and later ones convert to it. <c>return f()</c> of a call that
+	/// returns nothing is a bare <c>return</c> after the call (§7).
+	/// </summary>
+	BoundStatement BindReturn(SyntaxNode clause)
+	{
+		var valueNode = clause.Children is [var v, ..] ? v : (SyntaxNode?)null;
+		if (owner is null)
+			return new BoundReturn(clause, valueNode is { } top ? BindExpression(top) : null);
+
+		var declared = owner.HasDeclaredReturnType;
+		if (valueNode is null)
+		{
+			BareReturn(clause);
+			return new BoundReturn(clause, null);
+		}
+
+		var value = BindExpression(valueNode.Value, allowVoid: true);
+		if (value.Type.Kind == TypeKind.Void)
+		{
+			BareReturn(clause);
+			return new BoundBlock(clause, [new BoundExpressionStatement(valueNode.Value, value), new BoundReturn(clause, null)]);
+		}
+
+		// A declared return type is never void: there is no 'as void'.
+		if (declared)
+			return new BoundReturn(clause, Convert(value, owner.ReturnType!, valueNode.Value));
+
+		if (owner.ReturnType is null)
+		{
+			if (value.Type.Kind == TypeKind.Null)
+			{
+				Report(DiagnosticCode.CannotInferFromNull, valueNode.Value, owner.Name);
+				owner.ReturnType = TypeSymbol.Error;
+			}
+			else
+			{
+				owner.ReturnType = value.Type;
+			}
+
+			return new BoundReturn(clause, value);
+		}
+
+		return new BoundReturn(clause, Convert(value, owner.ReturnType, valueNode.Value));
+
+		void BareReturn(SyntaxNode at)
+		{
+			if (owner.ReturnType is { Kind: not (TypeKind.Void or TypeKind.Error) } type)
+				Report(DiagnosticCode.ReturnNeedsValue, at, owner.Name, type.Name);
+			else if (!declared)
+				bareReturns.Add(at);
+		}
+	}
+
+	/// <summary>
+	/// Whether control never gets past <paramref name="statement"/>: it returns, exits or jumps on
+	/// every path, or loops forever. Conservative: a label makes what follows reachable again.
+	/// </summary>
+	static bool EndsFlow(BoundStatement statement) => statement switch
+	{
+		BoundReturn or BoundExit or BoundJump or BoundLeave or BoundIterate => true,
+		BoundBlock block => EndsFlow(block),
+		BoundIf { Else: { } otherwise } branch => EndsFlow(branch.Then) && EndsFlow(otherwise),
+		BoundSelect { Otherwise: { } otherwise } select => EndsFlow(otherwise) && select.Cases.All(c => EndsFlow(c.Body)),
+		BoundLoop { Condition: null, BottomCondition: null } loop => !Leaves(loop.Body, loop.Loop),
+		_ => false,
+	};
+
+	static bool EndsFlow(BoundBlock block)
+	{
+		var ended = false;
+		foreach (var statement in block.Statements)
+		{
+			if (statement is BoundLabelStatement)
+				ended = false;
+			else if (!ended)
+				ended = EndsFlow(statement);
+		}
+
+		return ended;
+	}
+
+	/// <summary>Whether anything in <paramref name="statement"/> leaves <paramref name="loop"/>: a <c>leave</c> of it, or a <c>jump</c>, which may land outside.</summary>
+	static bool Leaves(BoundStatement statement, LoopSymbol loop) => statement switch
+	{
+		BoundLeave leave => leave.Loop == loop,
+		BoundJump => true,
+		BoundBlock block => block.Statements.Any(s => Leaves(s, loop)),
+		BoundIf branch => Leaves(branch.Then, loop) || (branch.Else is { } e && Leaves(e, loop)),
+		BoundSelect select => select.Cases.Any(c => Leaves(c.Body, loop)) || (select.Otherwise is { } o && Leaves(o, loop)),
+		BoundLoop inner => Leaves(inner.Body, loop),
+		BoundForEach inner => Leaves(inner.Body, loop),
+		_ => false,
+	};
+
+	// ── Names ───────────────────────────────────────────────────────────────────────
+
+	VariableSymbol? Lookup(string name) => scope.TryGetValue(name, out var variable) ? variable : null;
+
+	/// <summary>
+	/// Gives a variable its type the first time something assigns it: a new variable, or one a
+	/// procedure exposed before the top level assigned it (<paramref name="existing"/>).
+	/// </summary>
+	VariableSymbol Define(string name, TypeSymbol type, VariableSymbol? existing)
+	{
+		if (existing is not null)
+		{
+			existing.Type = type;
+			if (owner is null)
+				program.DefinedAtTopLevel.Add(existing);
+			return existing;
+		}
+
+		var variable = new VariableSymbol(name, type, owner is null ? VariableKind.TopLevel : VariableKind.Local, owner, slots.Count);
+		slots.Add(variable);
+		scope.Add(name, variable);
+		if (owner is null)
+			program.DefinedAtTopLevel.Add(variable);
+		return variable;
+	}
+
+	/// <summary><c>name as Type</c>: a new variable; declaring a name the scope already has is an error.</summary>
+	VariableSymbol Declare(string name, TypeSymbol type, SyntaxNode at)
+	{
+		var existing = Lookup(name);
+		if (existing is null || existing.Type is null)
+			return Define(name, type, existing);
+
+		Report(DiagnosticCode.AlreadyDeclared, at, name);
+		return existing;
+	}
+
+	/// <summary>The value a declaration without one starts with: <c>""</c> for a string, otherwise the type's default.</summary>
+	static BoundLiteral DefaultValue(SyntaxNode syntax, TypeSymbol type)
+	{
+		object? value = type == TypeSymbol.String ? ""
+			: type.Kind == TypeKind.Clr && type.ClrType.IsValueType ? Activator.CreateInstance(type.ClrType)
+			: null;
+		return new BoundLiteral(syntax, value, type);
+	}
+
+	// ── Reporting ───────────────────────────────────────────────────────────────────
+
+	void Report(DiagnosticCode code, SyntaxNode at, string? argument = null, string? argument2 = null) =>
+		program.Diagnostics.Add(new Diagnostic(code, at.Span, argument, argument2));
+
+	BoundStatement? NotSupported(SyntaxNode at, string what)
+	{
+		Report(DiagnosticCode.NotSupportedYet, at, what);
+		return null;
+	}
+}

@@ -1,0 +1,118 @@
+using System.Collections.Immutable;
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Parsing;
+
+namespace Reqq.Semantics.Binding;
+
+/// <summary>
+/// Turns a syntax tree into a <see cref="BoundProgram"/>: resolves names, works out types, makes
+/// conversions explicit, folds constants and reports what is wrong.
+/// </summary>
+/// <remarks>
+/// <para>
+/// This is slice 1 of the binder: the core language. .NET members, constructors, <c>catch</c>,
+/// <c>raise</c>, lambdas, <c>address</c> and <c>interpret</c> report "not supported yet".
+/// </para>
+/// <para>
+/// Order: procedures are collected first (they are hoisted) and their signatures bound; then the
+/// top level, in source order; then the procedures not bound yet, in source order. A procedure
+/// whose return type is inferred is bound when a call first needs that type, so a variable's type
+/// comes from its first assignment in that order.
+/// </para>
+/// </remarks>
+public static class Binder
+{
+	/// <summary>Binds <paramref name="tree"/>. Binds even when the tree has errors, so one pass reports as much as it can.</summary>
+	public static BoundProgram Bind(ParseResult tree) => new ProgramBinder(tree).Bind();
+}
+
+/// <summary>Where a procedure's binding stands.</summary>
+enum BindState : byte { NotStarted, InProgress, Done }
+
+/// <summary>The binder's state for the whole program: procedures, top-level variables, diagnostics.</summary>
+sealed class ProgramBinder(ParseResult tree)
+{
+	public readonly ParseResult Tree = tree;
+	public readonly List<Diagnostic> Diagnostics = [];
+	public readonly Dictionary<string, ProcedureSymbol> Procedures = new(StringComparer.Ordinal);
+	public readonly Dictionary<string, VariableSymbol> Globals = new(StringComparer.Ordinal);
+	public readonly List<VariableSymbol> GlobalSlots = [];
+
+	/// <summary>Top-level variables the top level itself declares or assigns: what <c>expose</c> may name.</summary>
+	public readonly HashSet<VariableSymbol> DefinedAtTopLevel = [];
+
+	/// <summary>Every <c>expose</c>d name, checked against <see cref="DefinedAtTopLevel"/> at the end.</summary>
+	public readonly List<(VariableSymbol Variable, SyntaxNode Name)> Exposes = [];
+
+	readonly List<ProcedureSymbol> order = [];
+	readonly Dictionary<ProcedureSymbol, BindState> states = [];
+
+	public BoundProgram Bind()
+	{
+		var root = SyntaxNode.RootOf(Tree);
+		var clauses = root.Children;
+		foreach (var clause in clauses)
+			if (clause.Kind == NodeKind.Procedure)
+				Declare(clause);
+		foreach (var procedure in order)
+			new BodyBinder(this, procedure).BindSignature();
+
+		var main = new BodyBinder(this, null).BindTopLevel(clauses, root);
+		foreach (var procedure in order)
+			EnsureBound(procedure);
+
+		foreach (var (variable, name) in Exposes)
+			if (!DefinedAtTopLevel.Contains(variable))
+				Diagnostics.Add(new(DiagnosticCode.ExposeUnknown, name.Span, variable.Name));
+		foreach (var variable in GlobalSlots)
+			variable.Type ??= TypeSymbol.Error;
+
+		// Stable: diagnostics at one place stay in the order they were found.
+		Diagnostic[] all = [.. Tree.Diagnostics, .. Diagnostics];
+		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)]);
+	}
+
+	void Declare(SyntaxNode declaration)
+	{
+		var name = declaration.Children[0];
+		if (name.IsMissing)
+			return;
+		var procedure = new ProcedureSymbol(name.Text, declaration);
+		if (!Procedures.TryAdd(procedure.Name, procedure))
+		{
+			Diagnostics.Add(new(DiagnosticCode.ProcedureAlreadyDeclared, name.Span, procedure.Name));
+			return;
+		}
+
+		order.Add(procedure);
+		states[procedure] = BindState.NotStarted;
+	}
+
+	/// <summary>Binds a procedure's body if that has not happened yet.</summary>
+	public void EnsureBound(ProcedureSymbol procedure)
+	{
+		if (states[procedure] != BindState.NotStarted)
+			return;
+		states[procedure] = BindState.InProgress;
+		new BodyBinder(this, procedure).BindProcedure();
+		states[procedure] = BindState.Done;
+	}
+
+	/// <summary>
+	/// The return type of <paramref name="procedure"/>, binding its body to infer it when needed.
+	/// A call made while the body is being bound, before a <c>return</c> has given the type, is
+	/// <see cref="DiagnosticCode.ReturnTypeCycle"/>.
+	/// </summary>
+	public TypeSymbol ReturnTypeOf(ProcedureSymbol procedure, SyntaxNode call)
+	{
+		if (procedure.ReturnType is { } known)
+			return known;
+		EnsureBound(procedure);
+		if (procedure.ReturnType is { } inferred)
+			return inferred;
+
+		Diagnostics.Add(new(DiagnosticCode.ReturnTypeCycle, call.Span, procedure.Name));
+		return TypeSymbol.Error;
+	}
+}

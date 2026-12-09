@@ -122,18 +122,108 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0034: code nested so deeply that parsing it would exhaust the stack.</summary>
 	NestedTooDeeply = 34,
+
+	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
+
+	/// <summary>RQ0100: a variable read before anything declares or assigns it.</summary>
+	UndefinedName = 100,
+
+	/// <summary>RQ0101: a type name the binder does not know.</summary>
+	UnknownType = 101,
+
+	/// <summary>RQ0102: a value whose type has no implicit conversion to the type needed.</summary>
+	CannotConvert = 102,
+
+	/// <summary>RQ0103: a parameter with neither a type nor a default value.</summary>
+	ParameterNeedsType = 103,
+
+	/// <summary>RQ0104: a name declared twice in one scope.</summary>
+	AlreadyDeclared = 104,
+
+	/// <summary>RQ0105: an operator applied to operand types it is not defined for.</summary>
+	OperatorNotDefined = 105,
+
+	/// <summary>RQ0106: <c>+</c> between strings.</summary>
+	PlusDoesNotConcatenate = 106,
+
+	/// <summary>RQ0107: <c>= null</c> or <c>&lt;&gt; null</c>.</summary>
+	EqualsNull = 107,
+
+	/// <summary>RQ0108: a constant that does not fit its type.</summary>
+	ConstantOverflow = 108,
+
+	/// <summary>RQ0109: an integer division by a constant zero.</summary>
+	DivisionByConstantZero = 109,
+
+	/// <summary>RQ0110: a call to a procedure that does not exist.</summary>
+	UnknownProcedure = 110,
+
+	/// <summary>RQ0111: a call with too many or too few arguments.</summary>
+	ArgumentCount = 111,
+
+	/// <summary>RQ0112: two procedures with one name.</summary>
+	ProcedureAlreadyDeclared = 112,
+
+	/// <summary>RQ0113: a bare <c>return</c> in a procedure that returns a value.</summary>
+	ReturnNeedsValue = 113,
+
+	/// <summary>RQ0114: a return type needed before the first <c>return</c> infers it.</summary>
+	ReturnTypeCycle = 114,
+
+	/// <summary>RQ0115: <c>leave</c> or <c>iterate</c> outside a loop.</summary>
+	NotInLoop = 115,
+
+	/// <summary>RQ0116: <c>leave name</c> or <c>iterate name</c> with no enclosing loop of that name.</summary>
+	UnknownLoop = 116,
+
+	/// <summary>RQ0117: <c>expose</c> of a name the top level never declares or assigns.</summary>
+	ExposeUnknown = 117,
+
+	/// <summary>RQ0118: the result of a call that returns nothing, used as a value.</summary>
+	NoValue = 118,
+
+	/// <summary>RQ0119: a variable whose type would be inferred from <c>null</c>.</summary>
+	CannotInferFromNull = 119,
+
+	/// <summary>RQ0120: <c>jump</c> to a label that is not in the block or a block around it.</summary>
+	UnknownLabel = 120,
+
+	/// <summary>RQ0121: <c>jump</c> to a label that names a block (an open question).</summary>
+	JumpToBlockLabel = 121,
+
+	/// <summary>RQ0122: two labels with one name in a procedure.</summary>
+	LabelAlreadyDeclared = 122,
+
+	/// <summary>RQ0123: <c>is null</c> on a value that can never be null.</summary>
+	NeverNull = 123,
+
+	/// <summary>RQ0124: a procedure that returns a value and can reach its <c>end</c>.</summary>
+	NotAllPathsReturn = 124,
+
+	/// <summary>RQ0125: a parameter default that is not a constant.</summary>
+	DefaultNotConstant = 125,
+
+	/// <summary>RQ0126: a parameter without a default after one with a default.</summary>
+	OptionalBeforeRequired = 126,
+
+	/// <summary>RQ0127: an operator with several equally good meanings for its operand types.</summary>
+	AmbiguousOperator = 127,
+
+	/// <summary>RQ0128: a value that must be known before the program runs, and is not a constant.</summary>
+	ConstantRequired = 128,
 }
 
 /// <summary>A problem found in source text.</summary>
 /// <param name="Code">What the problem is.</param>
 /// <param name="Span">Where it is.</param>
 /// <param name="Argument">What the message names, for the codes whose message names something (what was expected, which keyword).</param>
-public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, string? Argument = null)
+/// <param name="Argument2">A second thing the message names, such as the target type of a conversion.</param>
+public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, string? Argument = null, string? Argument2 = null)
 {
 	/// <summary>The diagnostic's ID, such as <c>RQ0002</c>.</summary>
 	public string Id => $"RQ{(int)Code:D4}";
 
-	/// <summary>How serious it is. Every diagnostic the lexer and the parser report is an error.</summary>
+	/// <summary>How serious it is. Every diagnostic Reqq reports so far is an error.</summary>
 	public DiagnosticSeverity Severity => DiagnosticSeverity.Error;
 
 	/// <summary>The message shown to the user.</summary>
@@ -173,6 +263,35 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.InvalidAbutmentDirective => "'#abutment' takes 'on' or 'off'.",
 		DiagnosticCode.NestedTooDeeply => "The code is nested too deeply to parse; the rest of the text is skipped.",
 		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: start the loop with a plain 'do' and end it with 'end until …'.",
+		DiagnosticCode.UndefinedName => $"'{Argument}' has not been declared or assigned before this.",
+		DiagnosticCode.UnknownType => $"Unknown type '{Argument}'.",
+		DiagnosticCode.CannotConvert => $"Cannot convert {Argument} to {Argument2}.",
+		DiagnosticCode.ParameterNeedsType => $"Parameter '{Argument}' needs a type or a default value: '{Argument} as Type', or '{Argument} as dynamic' to take any value.",
+		DiagnosticCode.AlreadyDeclared => $"'{Argument}' is already declared here; a procedure is one scope.",
+		DiagnosticCode.OperatorNotDefined => $"Operator '{Argument}' is not defined for {Argument2}.",
+		DiagnosticCode.PlusDoesNotConcatenate => "'+' does not concatenate; use '||' or a blank.",
+		DiagnosticCode.EqualsNull => "'=' may call an overloaded operator; test for null with 'is null' or 'is not null'.",
+		DiagnosticCode.ConstantOverflow => $"The constant does not fit in {Argument}.",
+		DiagnosticCode.DivisionByConstantZero => "Division by a constant zero.",
+		DiagnosticCode.UnknownProcedure => $"There is no procedure '{Argument}'.",
+		DiagnosticCode.ArgumentCount => $"'{Argument}' takes {Argument2}.",
+		DiagnosticCode.ProcedureAlreadyDeclared => $"A procedure '{Argument}' is already declared.",
+		DiagnosticCode.ReturnNeedsValue => $"'{Argument}' returns {Argument2}, so 'return' needs a value.",
+		DiagnosticCode.ReturnTypeCycle => $"The return type of '{Argument}' is needed before a 'return' gives it one; write it after the parameters: 'as Type'.",
+		DiagnosticCode.NotInLoop => $"'{Argument}' must be inside a loop.",
+		DiagnosticCode.UnknownLoop => $"No loop around this is called '{Argument}'.",
+		DiagnosticCode.ExposeUnknown => $"'{Argument}' is exposed, but the top level never declares or assigns it.",
+		DiagnosticCode.NoValue => $"'{Argument}' returns nothing, so it has no value to use.",
+		DiagnosticCode.CannotInferFromNull => $"Cannot infer a type for '{Argument}' from null; give it one with 'as Type'.",
+		DiagnosticCode.UnknownLabel => $"There is no label '{Argument}' in this block or a block around it; 'jump' can leave blocks, never enter one.",
+		DiagnosticCode.JumpToBlockLabel => $"'{Argument}' names a block; whether 'jump' may go to one is not decided yet.",
+		DiagnosticCode.LabelAlreadyDeclared => $"A label '{Argument}' is already declared here.",
+		DiagnosticCode.NeverNull => $"A value of type {Argument} is never null.",
+		DiagnosticCode.NotAllPathsReturn => $"'{Argument}' returns a value, but can reach its 'end' without 'return'.",
+		DiagnosticCode.DefaultNotConstant => "A parameter's default value must be a constant.",
+		DiagnosticCode.OptionalBeforeRequired => $"Parameter '{Argument}' needs a default value: a parameter before it has one.",
+		DiagnosticCode.AmbiguousOperator => $"Operator '{Argument}' is ambiguous for {Argument2}.",
+		DiagnosticCode.ConstantRequired => $"{Argument} must be a constant.",
 		_ => Code.ToString(),
 	};
 

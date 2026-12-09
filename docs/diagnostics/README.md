@@ -38,3 +38,37 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0032](RQ0032.md) | Invalid `#abutment` setting | error |
 | [RQ0033](RQ0033.md) | `do until` at the top | error |
 | [RQ0034](RQ0034.md) | Nested too deeply | error |
+
+RQ0001–RQ0099 come from the lexer and the parser; RQ0100 and up from the binder.
+
+| ID | Title | Severity |
+|---|---|---|
+| [RQ0100](RQ0100.md) | Not declared or assigned | error |
+| [RQ0101](RQ0101.md) | Unknown type | error |
+| [RQ0102](RQ0102.md) | Cannot convert | error |
+| [RQ0103](RQ0103.md) | Parameter needs a type | error |
+| [RQ0104](RQ0104.md) | Already declared | error |
+| [RQ0105](RQ0105.md) | Operator not defined | error |
+| [RQ0106](RQ0106.md) | `+` does not concatenate | error |
+| [RQ0107](RQ0107.md) | `= null` | error |
+| [RQ0108](RQ0108.md) | Constant does not fit | error |
+| [RQ0109](RQ0109.md) | Division by a constant zero | error |
+| [RQ0110](RQ0110.md) | No such procedure | error |
+| [RQ0111](RQ0111.md) | Wrong number of arguments | error |
+| [RQ0112](RQ0112.md) | Procedure already declared | error |
+| [RQ0113](RQ0113.md) | `return` needs a value | error |
+| [RQ0114](RQ0114.md) | Return type needed before it is known | error |
+| [RQ0115](RQ0115.md) | Not inside a loop | error |
+| [RQ0116](RQ0116.md) | No loop of that name | error |
+| [RQ0117](RQ0117.md) | Exposed variable not at the top level | error |
+| [RQ0118](RQ0118.md) | No value | error |
+| [RQ0119](RQ0119.md) | Cannot infer a type from null | error |
+| [RQ0120](RQ0120.md) | No such label in reach | error |
+| [RQ0121](RQ0121.md) | `jump` to a block's label | error |
+| [RQ0122](RQ0122.md) | Label already declared | error |
+| [RQ0123](RQ0123.md) | Never null | error |
+| [RQ0124](RQ0124.md) | Not all paths return a value | error |
+| [RQ0125](RQ0125.md) | Default value not constant | error |
+| [RQ0126](RQ0126.md) | Required parameter after an optional one | error |
+| [RQ0127](RQ0127.md) | Ambiguous operator | error |
+| [RQ0128](RQ0128.md) | Constant required | error |

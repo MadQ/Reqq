@@ -1,0 +1,497 @@
+using System.Collections.Immutable;
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Lexing;
+using Reqq.Syntax.Parsing;
+
+namespace Reqq.Semantics.Binding;
+
+sealed partial class BodyBinder
+{
+	/// <summary>
+	/// An expression. Unless <paramref name="allowVoid"/>, it must have a value: a call to a
+	/// procedure that returns nothing is <see cref="DiagnosticCode.NoValue"/>.
+	/// </summary>
+	BoundExpression BindExpression(SyntaxNode node, bool allowVoid = false)
+	{
+		var expression = BindExpressionCore(node);
+		if (allowVoid || expression.Type.Kind != TypeKind.Void)
+			return expression;
+
+		Report(DiagnosticCode.NoValue, node, expression is BoundCall call ? call.Procedure.Name : node.Text);
+		return new BoundError(node);
+	}
+
+	BoundExpression BindCondition(SyntaxNode node) => Convert(BindExpression(node), TypeSymbol.Bool, node);
+
+	BoundExpression BindExpressionCore(SyntaxNode node)
+	{
+		if (node.IsMissing)
+			return new BoundError(node);
+
+		switch (node.Kind)
+		{
+			case NodeKind.Literal:
+				return BindLiteral(node);
+			case NodeKind.Name:
+				return BindName(node);
+			case NodeKind.Parenthesized:
+				return node.Children is [_, var inner, ..] ? BindExpressionCore(inner) : new BoundError(node);
+			case NodeKind.Unary:
+				return BindUnary(node);
+			case NodeKind.Binary:
+				return BindBinaryNode(node);
+			case NodeKind.BlankConcatenation or NodeKind.AbuttalConcatenation:
+			{
+				var children = node.Children;
+				return Concatenate(node, BindExpression(children[0]), BindExpression(children[1]), node.Kind == NodeKind.BlankConcatenation ? " " : "");
+			}
+			case NodeKind.Is:
+				return BindIs(node);
+			case NodeKind.Call:
+				return BindCall(node);
+			case NodeKind.InterpolatedString:
+				return BindInterpolatedString(node);
+			case NodeKind.Tuple:
+				return Unsupported(node, "tuples");
+			case NodeKind.MemberAccess:
+				return Unsupported(node, "members of .NET objects");
+			case NodeKind.Index:
+				return Unsupported(node, "indexers");
+			case NodeKind.Lambda:
+				return Unsupported(node, "lambdas");
+			case NodeKind.DefaultValue:
+				return Unsupported(node, "'default'");
+			default:
+				// Skipped tokens and the like: the parser has reported them.
+				return new BoundError(node);
+		}
+	}
+
+	BoundExpression Unsupported(SyntaxNode node, string what)
+	{
+		NotSupported(node, what);
+		return new BoundError(node);
+	}
+
+	BoundExpression BindLiteral(SyntaxNode node)
+	{
+		var token = node.Token;
+		var lex = program.Tree.Lex;
+		if (token.Has(TokenFlags.HasError))
+			return new BoundError(node); // the lexer has reported it
+
+		switch (token.Kind)
+		{
+			case TokenKind.Number:
+				var value = Literals.DecodeNumber(lex.GetText(token));
+				if (value is null)
+				{
+					Report(DiagnosticCode.ConstantOverflow, node, "any type of its kind");
+					return new BoundError(node);
+				}
+
+				return new BoundLiteral(node, value, TypeSymbol.From(value.GetType()));
+			case TokenKind.String:
+				return new BoundLiteral(node, Literals.DecodeString(lex, token), TypeSymbol.String);
+			case TokenKind.Utf8String or TokenKind.HexString or TokenKind.BinaryString:
+				return new BoundBytes(node, Literals.DecodeBytes(lex, token));
+			case TokenKind.Char:
+				return new BoundLiteral(node, Literals.DecodeChar(lex, token), TypeSymbol.From(typeof(char)));
+		}
+
+		return token.Keyword switch
+		{
+			Keyword.True => new BoundLiteral(node, true, TypeSymbol.Bool),
+			Keyword.False => new BoundLiteral(node, false, TypeSymbol.Bool),
+			Keyword.Null => new BoundLiteral(node, null, TypeSymbol.Null),
+			_ => new BoundError(node),
+		};
+	}
+
+	BoundExpression BindName(SyntaxNode node)
+	{
+		var variable = Lookup(node.Text);
+		if (variable?.Type is null)
+		{
+			Report(DiagnosticCode.UndefinedName, node, node.Text);
+			return new BoundError(node);
+		}
+
+		return new BoundVariable(node, variable);
+	}
+
+	// ── Operators ───────────────────────────────────────────────────────────────────
+
+	BoundExpression BindUnary(SyntaxNode node)
+	{
+		var operandNode = node.Children[0];
+		var op = node.TokenKind switch
+		{
+			TokenKind.Minus => UnaryOperator.Negate,
+			TokenKind.Plus => UnaryOperator.Plus,
+			_ => UnaryOperator.LogicalNot,
+		};
+
+		// C#'s special case: -2147483648 is an int and -9223372036854775808 a long, though the
+		// literals alone are a uint and a ulong.
+		if (op == UnaryOperator.Negate && operandNode.Kind == NodeKind.Literal && operandNode.TokenKind == TokenKind.Number)
+		{
+			switch (Literals.DecodeNumber(program.Tree.Lex.GetText(operandNode.Token)))
+			{
+				case 2147483648u:
+					return new BoundLiteral(node, int.MinValue, TypeSymbol.Int);
+				case 9223372036854775808ul:
+					return new BoundLiteral(node, long.MinValue, TypeSymbol.From(typeof(long)));
+			}
+		}
+
+		var operand = BindExpression(operandNode);
+		return MakeUnary(node, op, operand);
+	}
+
+	BoundExpression MakeUnary(SyntaxNode node, UnaryOperator op, BoundExpression operand)
+	{
+		switch (Operators.ResolveUnary(ref op, operand, out var type))
+		{
+			case OperatorResolution.NotDefined:
+				Report(DiagnosticCode.OperatorNotDefined, node, op == UnaryOperator.Negate ? "-" : op == UnaryOperator.Plus ? "+" : "not", operand.Type.Name);
+				return new BoundError(node);
+			case OperatorResolution.Ambiguous:
+				Report(DiagnosticCode.AmbiguousOperator, node, op == UnaryOperator.Negate ? "-" : "+", operand.Type.Name);
+				return new BoundError(node);
+		}
+
+		if (type.Kind == TypeKind.Error)
+			return new BoundError(node);
+
+		var converted = Convert(operand, type, operand.Syntax);
+		if (converted is BoundLiteral literal)
+		{
+			var value = Operators.FoldUnary(op, literal.Value, type, out var error);
+			if (error != Operators.FoldError.None)
+			{
+				Report(DiagnosticCode.ConstantOverflow, node, type.Name);
+				return new BoundError(node);
+			}
+
+			if (value is not null)
+				return new BoundLiteral(node, value, type);
+		}
+
+		return new BoundUnary(node, op, converted, type);
+	}
+
+	/// <summary><c>not x</c> on a bound condition, for <c>until</c>.</summary>
+	BoundExpression Not(BoundExpression condition) => MakeUnary(condition.Syntax, UnaryOperator.LogicalNot, condition);
+
+	BoundExpression BindBinaryNode(SyntaxNode node)
+	{
+		var children = node.Children;
+		var left = BindExpression(children[0]);
+		var right = BindExpression(children[1]);
+		if (node.TokenKind == TokenKind.BarBar)
+			return Concatenate(node, left, right, "");
+		if (node.Keyword == Keyword.Otherwise)
+			return BindCoalesce(node, left, right);
+
+		BinaryOperator op;
+		switch (node.TokenKind)
+		{
+			case TokenKind.Plus: op = BinaryOperator.Add; break;
+			case TokenKind.Minus: op = BinaryOperator.Subtract; break;
+			case TokenKind.Star: op = BinaryOperator.Multiply; break;
+			case TokenKind.Slash: op = BinaryOperator.Divide; break;
+			case TokenKind.Percent: op = BinaryOperator.Remainder; break;
+			case TokenKind.StarStar: op = BinaryOperator.Power; break;
+			case TokenKind.Equals or TokenKind.EqualsEquals: op = BinaryOperator.Equal; break;
+			case TokenKind.LessGreater: op = BinaryOperator.NotEqual; break;
+			case TokenKind.Less: op = BinaryOperator.Less; break;
+			case TokenKind.LessEquals: op = BinaryOperator.LessOrEqual; break;
+			case TokenKind.Greater: op = BinaryOperator.Greater; break;
+			case TokenKind.GreaterEquals: op = BinaryOperator.GreaterOrEqual; break;
+			default:
+				switch (node.Keyword)
+				{
+					case Keyword.And: op = BinaryOperator.BitwiseAnd; break;
+					case Keyword.Or: op = BinaryOperator.BitwiseOr; break;
+					case Keyword.Xor: op = BinaryOperator.Xor; break;
+					case Keyword.Shl: op = BinaryOperator.ShiftLeft; break;
+					case Keyword.Shr: op = BinaryOperator.ShiftRight; break;
+					case Keyword.Ushr: op = BinaryOperator.UnsignedShiftRight; break;
+					default: return new BoundError(node);
+				}
+
+				break;
+		}
+
+		return BindBinary(node, op, left, right);
+	}
+
+	/// <summary>
+	/// A binary operator on bound operands: picks C#'s predefined operator, converts both operands
+	/// to its type and folds constants. <c>and</c>/<c>or</c>/<c>xor</c> come in as the bitwise
+	/// operators and become logical ones on <c>bool</c>.
+	/// </summary>
+	BoundExpression BindBinary(SyntaxNode node, BinaryOperator op, BoundExpression left, BoundExpression right)
+	{
+		if (left.Type.Kind == TypeKind.Error || right.Type.Kind == TypeKind.Error)
+			return new BoundError(node);
+
+		if (op == BinaryOperator.Add && (left.Type == TypeSymbol.String || right.Type == TypeSymbol.String))
+		{
+			Report(DiagnosticCode.PlusDoesNotConcatenate, node);
+			return new BoundError(node);
+		}
+
+		if (op is BinaryOperator.Equal or BinaryOperator.NotEqual && (left.Type.Kind == TypeKind.Null || right.Type.Kind == TypeKind.Null))
+		{
+			Report(DiagnosticCode.EqualsNull, node);
+			return new BoundError(node);
+		}
+
+		switch (Operators.ResolveBinary(ref op, left, right, out var operandType, out var resultType))
+		{
+			case OperatorResolution.NotDefined:
+				Report(DiagnosticCode.OperatorNotDefined, node, Operators.Spelling(op), $"{left.Type.Name} and {right.Type.Name}");
+				return new BoundError(node);
+			case OperatorResolution.Ambiguous:
+				Report(DiagnosticCode.AmbiguousOperator, node, Operators.Spelling(op), $"{left.Type.Name} and {right.Type.Name}");
+				return new BoundError(node);
+		}
+
+		var shift = op is BinaryOperator.ShiftLeft or BinaryOperator.ShiftRight or BinaryOperator.UnsignedShiftRight;
+		var l = Convert(left, operandType, left.Syntax);
+		var r = Convert(right, shift && !operandType.IsDynamicOrError
+			? right.Type.IsNullableValue ? TypeSymbol.NullableOf(TypeSymbol.Int) : TypeSymbol.Int
+			: operandType, right.Syntax);
+
+		if (l is BoundLiteral a && r is BoundLiteral b)
+		{
+			var value = Operators.FoldBinary(op, a.Value, b.Value, operandType, out var error);
+			switch (error)
+			{
+				case Operators.FoldError.Overflow:
+					Report(DiagnosticCode.ConstantOverflow, node, resultType.Name);
+					return new BoundError(node);
+				case Operators.FoldError.DivisionByZero:
+					Report(DiagnosticCode.DivisionByConstantZero, node);
+					return new BoundError(node);
+			}
+
+			if (value is not null)
+				return new BoundLiteral(node, value, resultType);
+		}
+
+		return new BoundBinary(node, op, l, r, operandType, resultType);
+	}
+
+	/// <summary>Concatenation: any two values become text. Constant strings and characters fold; numbers do not, as their text depends on the culture at run time.</summary>
+	static BoundExpression Concatenate(SyntaxNode node, BoundExpression left, BoundExpression right, string separator)
+	{
+		if (left is BoundLiteral { Value: string or char or null } a && right is BoundLiteral { Value: string or char or null } b
+			&& a.Type.Kind != TypeKind.Error && b.Type.Kind != TypeKind.Error)
+			return new BoundLiteral(node, $"{a.Value}{separator}{b.Value}", TypeSymbol.String);
+		return new BoundConcatenation(node, left, right, separator);
+	}
+
+	/// <summary><c>a otherwise b</c>: C#'s <c>??</c>, with its result type (<c>T</c> for a <c>T?</c> left side when <c>b</c> converts to <c>T</c>).</summary>
+	BoundExpression BindCoalesce(SyntaxNode node, BoundExpression left, BoundExpression right)
+	{
+		var type = left.Type;
+		if (type.IsDynamicOrError || right.Type.Kind == TypeKind.Error)
+			return new BoundCoalesce(node, left, right, type);
+		if (type.Kind == TypeKind.Null)
+			return right;
+		if (!type.CanBeNull)
+		{
+			Report(DiagnosticCode.NeverNull, left.Syntax, type.Name);
+			return new BoundError(node);
+		}
+
+		var underlying = type.WithoutNullable;
+		if (type.IsNullableValue && Conversions.ClassifyImplicit(right.Type, underlying, right as BoundLiteral) != ConversionKind.None)
+			return new BoundCoalesce(node, left, Convert(right, underlying, right.Syntax), underlying);
+		return new BoundCoalesce(node, left, Convert(right, type, right.Syntax), type);
+	}
+
+	/// <summary><c>x is [not] null</c> and <c>x is [not] T</c>.</summary>
+	BoundExpression BindIs(SyntaxNode node)
+	{
+		var children = node.Children;
+		var operand = BindExpression(children[0]);
+		var negated = children.Any(c => c.Is(Keyword.Not));
+		var target = children[^1];
+		if (target.Kind == NodeKind.Literal && target.Token.Keyword == Keyword.Null)
+		{
+			if (!operand.Type.CanBeNull)
+				Report(DiagnosticCode.NeverNull, children[0], operand.Type.Name);
+			return new BoundIsNull(node, operand, negated);
+		}
+
+		return new BoundIsType(node, operand, BindType(target), negated);
+	}
+
+	// ── Calls ───────────────────────────────────────────────────────────────────────
+
+	/// <summary>A <see cref="NodeKind.Call"/>: in this slice, a call to a procedure. It may return nothing; <see cref="BindExpression"/> checks that where a value is needed.</summary>
+	BoundExpression BindCall(SyntaxNode call)
+	{
+		var children = call.Children;
+		var callee = children[0];
+		var arguments = new List<SyntaxNode>();
+		for (var i = 1; i < children.Length; i++)
+			if (children[i].Kind != NodeKind.Token)
+				arguments.Add(children[i]);
+
+		if (callee.Kind != NodeKind.Name || callee.IsMissing
+			|| (!program.Procedures.ContainsKey(callee.Text) && TypeSymbol.FromKeyword(callee.Text) is not null))
+		{
+			foreach (var argument in arguments)
+				BindExpression(argument);
+			if (callee.IsMissing)
+				return new BoundError(call);
+			return Unsupported(callee, callee.Kind == NodeKind.Name ? $"the functional cast '{callee.Text}(…)'" : "calling a member of a .NET object");
+		}
+
+		return BindProcedureCall(call, callee, arguments);
+	}
+
+	/// <summary>A call to the procedure <paramref name="callee"/> names: arguments converted to the parameter types, defaults for the ones left out.</summary>
+	BoundExpression BindProcedureCall(SyntaxNode syntax, SyntaxNode callee, List<SyntaxNode> argumentNodes)
+	{
+		var arguments = new List<BoundExpression>(argumentNodes.Count);
+		foreach (var node in argumentNodes)
+			arguments.Add(BindExpression(node));
+
+		if (!program.Procedures.TryGetValue(callee.Text, out var procedure))
+		{
+			Report(DiagnosticCode.UnknownProcedure, callee, callee.Text);
+			return new BoundError(syntax);
+		}
+
+		var parameters = procedure.Parameters;
+		var required = procedure.RequiredParameters;
+		if (arguments.Count > parameters.Length || arguments.Count < required)
+		{
+			var count = required == parameters.Length
+				? parameters.Length switch { 0 => "no arguments", 1 => "1 argument", var n => $"{n} arguments" }
+				: $"{required} to {parameters.Length} arguments";
+			Report(DiagnosticCode.ArgumentCount, callee, procedure.Name, count);
+			return new BoundError(syntax);
+		}
+
+		var converted = ImmutableArray.CreateBuilder<BoundExpression>(parameters.Length);
+		for (var i = 0; i < parameters.Length; i++)
+		{
+			converted.Add(i < arguments.Count
+				? Convert(arguments[i], parameters[i].Type!, argumentNodes[i])
+				: parameters[i].Default!);
+		}
+
+		return new BoundCall(syntax, procedure, converted.MoveToImmutable(), program.ReturnTypeOf(procedure, callee));
+	}
+
+	// ── Interpolated strings ────────────────────────────────────────────────────────
+
+	BoundExpression BindInterpolatedString(SyntaxNode node)
+	{
+		var children = node.Children;
+		var tree = program.Tree;
+		var start = tree[children[0].Index].Token;
+		var end = tree[children[^1].Index].Token;
+		var parts = ImmutableArray.CreateBuilder<BoundInterpolationPart>();
+		var allText = true;
+		foreach (var child in children)
+		{
+			if (child.Kind == NodeKind.InterpolatedText)
+			{
+				parts.Add(new BoundInterpolationPart(Literals.DecodeInterpolatedText(tree.Lex, start, tree[child.Index].Token, end), null, null, null));
+			}
+			else if (child.Kind == NodeKind.Interpolation && child.Children is [_, var valueNode, ..])
+			{
+				allText = false;
+				var value = BindExpression(valueNode);
+				int? alignment = null;
+				if (child.After(TokenKind.Comma) is { } alignmentNode)
+				{
+					var bound = Convert(BindExpression(alignmentNode), TypeSymbol.Int, alignmentNode);
+					if (bound is BoundLiteral { Value: int a })
+						alignment = a;
+					else if (bound.Type.Kind != TypeKind.Error)
+						Report(DiagnosticCode.ConstantRequired, alignmentNode, "The alignment");
+				}
+
+				string? format = null;
+				foreach (var part in child.Children)
+					if (part.Is(TokenKind.InterpolationFormat))
+						format = part.Text[1..];
+				parts.Add(new BoundInterpolationPart(null, value, alignment, format));
+			}
+		}
+
+		if (allText)
+			return new BoundLiteral(node, string.Concat(parts.Select(p => p.Text)), TypeSymbol.String);
+		return new BoundInterpolatedString(node, parts.ToImmutable());
+	}
+
+	// ── Types and conversions ───────────────────────────────────────────────────────
+
+	/// <summary>A type written in the source. In this slice: C#'s keyword types, <c>dynamic</c>, the numeric model's named types, and <c>T?</c>.</summary>
+	TypeSymbol BindType(SyntaxNode node)
+	{
+		if (node.IsMissing)
+			return TypeSymbol.Error;
+
+		switch (node.Kind)
+		{
+			case NodeKind.Name:
+				if (TypeSymbol.FromKeyword(node.Text) is { } type)
+					return type;
+				Report(DiagnosticCode.UnknownType, node, node.Text);
+				return TypeSymbol.Error;
+			case NodeKind.Nullable:
+				return TypeSymbol.NullableOf(BindType(node.Children[0]));
+			case NodeKind.Generic:
+				NotSupported(node, "generic types");
+				return TypeSymbol.Error;
+			case NodeKind.Tuple:
+				NotSupported(node, "tuple types");
+				return TypeSymbol.Error;
+			default:
+				NotSupported(node, "qualified type names");
+				return TypeSymbol.Error;
+		}
+	}
+
+	/// <summary>
+	/// <paramref name="expression"/> converted implicitly to <paramref name="type"/>, or
+	/// <see cref="DiagnosticCode.CannotConvert"/> at <paramref name="where"/>. Constant numeric
+	/// conversions are folded, so <c>b as byte = 1</c> stores a <c>byte</c> constant.
+	/// </summary>
+	BoundExpression Convert(BoundExpression expression, TypeSymbol type, SyntaxNode where)
+	{
+		if (ReferenceEquals(expression.Type, type))
+			return expression;
+
+		var literal = expression as BoundLiteral;
+		var kind = Conversions.ClassifyImplicit(expression.Type, type, literal);
+		switch (kind)
+		{
+			case ConversionKind.None:
+				Report(DiagnosticCode.CannotConvert, where, expression.Type.Name, type.Name);
+				return new BoundError(expression.Syntax);
+			case ConversionKind.Identity:
+				return expression;
+			case ConversionKind.NullLiteral:
+				return new BoundLiteral(expression.Syntax, null, type);
+			case ConversionKind.ImplicitNumeric or ConversionKind.ImplicitConstant when literal?.Value is { } value:
+				var converted = Operators.ConvertConstant(value, type, out _);
+				if (converted is not null)
+					return new BoundLiteral(expression.Syntax, converted, type);
+				break;
+		}
+
+		return new BoundConversion(expression.Syntax, expression, type, kind, isChecked: true);
+	}
+}

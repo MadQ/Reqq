@@ -1,0 +1,46 @@
+using System.Collections.Immutable;
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Parsing;
+
+namespace Reqq.Semantics.Binding;
+
+/// <summary>What <see cref="Binder.Bind"/> made of a syntax tree: the program's meaning, and what is wrong with it.</summary>
+public sealed class BoundProgram
+{
+	internal BoundProgram(ParseResult syntax, BoundBlock main, ImmutableArray<ProcedureSymbol> procedures, ImmutableArray<VariableSymbol> variables, IReadOnlyList<Diagnostic> diagnostics)
+	{
+		Syntax = syntax;
+		Main = main;
+		Procedures = procedures;
+		Variables = variables;
+		Diagnostics = diagnostics;
+	}
+
+	/// <summary>The syntax tree it was bound from.</summary>
+	public ParseResult Syntax { get; }
+
+	/// <summary>The top level: every clause outside a procedure, in order.</summary>
+	public BoundBlock Main { get; }
+
+	/// <summary>The procedures, in source order.</summary>
+	public ImmutableArray<ProcedureSymbol> Procedures { get; }
+
+	/// <summary>The top level's variables and temporaries, in slot order. Hoisted ones (<see cref="VariableSymbol.IsHoisted"/>) are among them.</summary>
+	public ImmutableArray<VariableSymbol> Variables { get; }
+
+	/// <summary>The problems the lexer, the parser and the binder found, in source order.</summary>
+	public IReadOnlyList<Diagnostic> Diagnostics { get; }
+
+	/// <summary>Whether any diagnostic is an error, so the program cannot run.</summary>
+	public bool HasErrors
+	{
+		get
+		{
+			foreach (var d in Diagnostics)
+				if (d.Severity == DiagnosticSeverity.Error)
+					return true;
+			return false;
+		}
+	}
+}

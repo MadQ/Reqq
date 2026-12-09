@@ -147,7 +147,10 @@ because it is not an identifier character.
 	blank at either end; every group after the first is whole bytes (hex: an even count) or
 	nibbles (binary: a multiple of four), while the first may be short and is padded on the
 	left: `"abc"x` is `0A BC`.
-- What type a hex or binary string has is *open* ([§16](#16-open-questions)).
+- **Hex, binary and UTF-8 strings are `byte[]`**, a fresh array each time one is evaluated.
+	C#'s `u8` gives a `ReadOnlySpan<byte>`, but a span cannot live in a `ReqqValue`, a field or
+	a lambda's closure, and Reqq values go to all three. A deliberate break from C#; Rexx's
+	`string` would be a silent text/bytes confusion.
 - The exact rules are in [lexical structure](../language/lexical-structure.md).
 
 ### Numeric literals
@@ -377,8 +380,16 @@ end log
 	header rather than in a Rexx `arg` instruction, so the signature is known without running
 	the body. A parameter without `as Type` takes the type of its default value. `parse arg`
 	remains for the script's own arguments.
+- **A parameter needs a type or a default.** `procedure log(message)` is an error (RQ0103)
+	that suggests `as Type` or `as dynamic`. Making it `dynamic` silently would be slow and
+	invisible; making the procedure generic would surprise. `dynamic` stays a word you can see.
 - **The return type** is `as Type` after the parameters. Left out, it is inferred from the
 	`return` statements; a procedure with no `return value` returns nothing (`void`).
+	The `return` values must share one type: the type of the first, which the others must
+	convert to implicitly (one direction only, as for a declaration). The first `return`
+	fixes the type, so recursion after a base case works (`if n <= 1 then return 1` before
+	`return n * fact(n - 1)`). A call that needs the type before any `return` has given it
+	is an error asking for `as Type` (RQ0114), like C#'s rule for a lambda that uses itself.
 - **`return` a void call.** In a procedure that returns nothing, `return foo()` is allowed
 	when `foo` returns nothing too: it calls `foo`, then returns. C# allows this only in
 	expression-bodied form (`void Bar() => Foo();`); Reqq allows it as a statement. Returning
@@ -419,6 +430,10 @@ end log
 - Because there is one scope, a name cannot shadow another inside a procedure.
 - A procedure does **not** see the script's top-level variables unless it lists them with
 	`expose`, the same word and meaning as for [`interpret`](#9-interpret).
+- An exposed variable is **shared storage**, not a copy: the procedure reads and writes the
+	top-level variable itself. Only exposed variables are hoisted out of the top level's local
+	slots (the same hoisting `interpret` needs, §9); the rest stay fast locals. Exposing a
+	name the top level never declares or assigns is an error.
 
 ### Errors
 
@@ -660,7 +675,6 @@ docs/
 - Revisit the `as` in declarations once there is real code to read (§4).
 - Constants: spelling and semantics.
 - `parse` template syntax: keep classic Rexx templates as they are?
-- Type of `"ff"x` / `"0101"b`: `string` (Rexx), `byte[]`, or `ReadOnlySpan<byte>` (like `u8`)?
 - File extension: `.reqq`, `.rqq`, …?
 - `jump` to a label that names a block: allow or forbid?
 - Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
@@ -673,6 +687,12 @@ docs/
 - Resource disposal (`using`).
 - Async.
 - Nested procedures and procedures in other files (modules, `#load`).
+- Array type syntax: there is no way to write `byte[]` or `int[]` as a type yet, so arrays can
+	only be inferred (`data = "ff"x`). `as byte[]` like C#, or `as array of byte` in words?
+- `select` with no matching `when` and no `otherwise`: Rexx raises an error; the binder lets it
+	do nothing for now. Raise (like C#'s `switch` expression), or do nothing (like its statement)?
+- The `#checked` and `#culture` directives (numeric model) are not parsed yet; the binder
+	treats every file as checked, and `say` uses the current culture.
 
 ## Change log
 
@@ -703,3 +723,8 @@ docs/
 	expressions; §10 block lambdas inside brackets end clauses at line starts; §11 the syntax tree
 	is a postorder node array. `catch`, `finally` and `raise` are keywords. `parse`, `arg` and
 	`pull` report "not supported yet" until parse templates are designed.
+- 2026-12-08: binder, slice 1: §3 hex, binary and `u8` strings are `byte[]` (closes that open
+	question); §7 a parameter needs a type or a default, return types are inferred from the
+	first `return` and a cycle is an error, `expose` shares storage. Binder diagnostics are
+	RQ0100–RQ0128. New open questions: array type syntax, `select` with no match, the
+	`#checked`/`#culture` directives.
