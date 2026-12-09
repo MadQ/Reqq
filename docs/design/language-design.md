@@ -734,7 +734,11 @@ docs/
 - Array type syntax: there is no way to write `byte[]` or `int[]` as a type yet, so arrays can
 	only be inferred (`data = "ff"x`). `as byte[]` like C#, or `as array of byte` in words?
 - The `#checked` and `#culture` directives (numeric model) are not parsed yet; the binder
-	treats every file as checked, and `say` uses the current culture.
+	treats every file as checked, and scripts format in the engine's culture (`ReqqEngine.Culture`,
+	the current culture unless the host sets one).
+- Where a .NET exception thrown by a script happened: a `ReqqException` carries its line and
+	column, a .NET exception reaches the host without them (§7). Wrap it, annotate it, or report
+	the place through `RunResult`? ([#1](https://github.com/MadQ/Reqq/issues/1))
 
 ## Change log
 
@@ -776,4 +780,5 @@ docs/
 - 2026-12-09: interpreter, slice 1: §7 run-time errors (.NET exceptions stay .NET exceptions;
 	Reqq's own are `ReqqException`, IDs from RQ1000); §11 `ReqqValue` slots and control flow as a
 	status; §12 the first hosting API (`ReqqEngine`, `RunResult`, `Tier`, `Culture`). The
-	conformance case format is in `tests/Reqq.Conformance/cases/README.md`.
+	conformance case format is in `tests/Reqq.Conformance/cases/README.md`. New open question:
+	the script location of a .NET exception ([#1](https://github.com/MadQ/Reqq/issues/1)).
