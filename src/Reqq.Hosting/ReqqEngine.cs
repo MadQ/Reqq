@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.ExceptionServices;
 using Reqq.Interpreter;
 using Reqq.Semantics.Binding;
 using Reqq.Syntax.Diagnostics;
@@ -48,13 +47,6 @@ public sealed class ReqqEngine
 	/// <summary>The execution tier that runs scripts. <see cref="ExecutionTier.Interpreter"/> unless set.</summary>
 	public ExecutionTier Tier { get; set; } = ExecutionTier.Interpreter;
 
-	/// <summary>
-	/// The stack of the thread a script runs on: room for <see cref="Runtime.ReqqException.MaxCallDepth"/>
-	/// calls on either tier, several times over (the interpreter takes some 2.4 KB of stack a call), so
-	/// a deep recursion ends with RQ1003 on both rather than with the host thread's stack.
-	/// </summary>
-	const int ScriptStackSize = 16 * 1024 * 1024;
-
 	readonly ProgramCache programs = new();
 
 	/// <summary>
@@ -65,11 +57,14 @@ public sealed class ReqqEngine
 	/// </summary>
 	/// <remarks>
 	/// <para>
-	/// The script runs on a thread of its own with a 16 MB stack, and this method waits for it: both
-	/// tiers then reach <see cref="Runtime.ReqqException.MaxCallDepth"/> nested calls whatever thread
-	/// the host calls from, and the next call is RQ1003 on both (language design §7). The thread has
-	/// the caller's culture, and is a background thread: a script still running does not keep the
-	/// process alive by itself.
+	/// The script runs on a script thread with a 16 MB stack, and this method waits for it: both tiers
+	/// then reach <see cref="Runtime.ReqqException.MaxCallDepth"/> nested calls whatever thread the host
+	/// calls from, and the next call is RQ1003 on both (language design §7). The run has the caller's
+	/// cultures and execution context (so its <see cref="AsyncLocal{T}"/> values), and its thread is a
+	/// background thread: a script still running does not keep the process alive by itself. Script
+	/// threads are reused from run to run, by every engine in the process, and one idle for 30 seconds
+	/// ends; a run that finds none idle starts one, so runs from several threads at once never wait
+	/// for one another.
 	/// </para>
 	/// <para>
 	/// In a browser or under WASI, where a thread may not be available, the script runs on the
@@ -104,26 +99,14 @@ public sealed class ReqqEngine
 		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
 			return RunHere(source, path, output, culture, tier);
 
+		// The script's own exception comes back with its stack trace, as if it had run on this thread.
 		RunResult? result = null;
-		ExceptionDispatchInfo? error = null;
-		var thread = new Thread(() =>
+		ScriptThreads.Run(() =>
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			try
-			{
-				result = RunHere(source, path, output, culture, tier);
-			}
-			catch (Exception e)
-			{
-				error = ExceptionDispatchInfo.Capture(e);
-			}
-		}, ScriptStackSize) { Name = "Reqq script", IsBackground = true };
-		thread.Start();
-		thread.Join();
-
-		// The script's own exception, with its stack trace, as if it had run on this thread.
-		error?.Throw();
+			result = RunHere(source, path, output, culture, tier);
+		});
 		return result!;
 	}
 

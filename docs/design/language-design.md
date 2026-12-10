@@ -673,12 +673,19 @@ The hosting API is a product surface and is designed alongside the language.
 - Compiled scripts load into a **collectible `AssemblyLoadContext`**, kept while the engine
 	keeps the program and unloaded when the program leaves its cache (§11), so a host that runs
 	many scripts keeps the code of its recent 16 only.
-- **`Run` runs the script on a thread of its own** with a 16 MB stack, and waits for it. Both
+- **`Run` runs the script on a script thread** with a 16 MB stack, and waits for it. Both
 	tiers then reach the 1,000-call limit (§7) whatever thread the host calls from, so a deep
-	recursion is RQ1003 on both rather than a stack error on one. The thread takes the caller's
-	culture, is a background thread (a runaway script does not keep the process alive), and an
-	exception comes back to the caller with its stack trace. In a browser or under WASI, where
-	there may be no thread to start, the script runs on the caller's thread instead.
+	recursion is RQ1003 on both rather than a stack error on one. The run takes the caller's
+	culture and execution context (its `AsyncLocal` values), the thread is a background thread
+	(a runaway script does not keep the process alive), and an exception comes back to the
+	caller with its stack trace. In a browser or under WASI, where there may be no thread to
+	start, the script runs on the caller's thread instead.
+- **Script threads are reused**, by every engine in the process: starting a thread with that
+	stack costs about 0.75 ms, which a run that finds one idle does not pay
+	([#4](https://github.com/MadQ/Reqq/issues/4)). A thread idle for 30 seconds ends. There is
+	no limit on their number: a run that finds none idle starts one, so runs from several host
+	threads at once never wait for one another, and a run started from inside a run (a host
+	callback, once scripts can call the host) cannot deadlock waiting for its caller's thread.
 - The engine **keeps the last 16 programs** it compiled, by source and path, so a script run
 	again is not parsed or bound again; on the IL tier it is not emitted, loaded or JIT-compiled
 	again either.
@@ -866,3 +873,6 @@ docs/
 	each run is a new instance; it used to be loaded, JIT-compiled and unloaded around every run,
 	about 0.9 ms a run ([#3](https://github.com/MadQ/Reqq/issues/3)). Tiering (start on the
 	interpreter, compile hot code) is the direction, for later; its questions are in §16.
+- 2026-12-09: §12 script threads are reused across runs and engines, unbounded, ending after 30
+	seconds idle; a run carries its caller's execution context. Starting one per run cost about
+	0.75 ms ([#4](https://github.com/MadQ/Reqq/issues/4)).

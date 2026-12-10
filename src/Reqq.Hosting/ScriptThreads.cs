@@ -1,0 +1,182 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
+
+namespace Reqq.Hosting;
+
+/// <summary>
+/// The threads scripts run on (language design §12): each has a 16 MB stack, room for
+/// <see cref="Runtime.ReqqException.MaxCallDepth"/> calls on either tier several times over (the
+/// interpreter takes some 2.4 KB of stack a call). A thread that finishes a run waits for the next,
+/// and ends after <see cref="IdleTimeout"/> without one: a host that runs scripts often starts a
+/// thread rarely, and starting one costs about 0.75 ms (<see href="https://github.com/MadQ/Reqq/issues/4">#4</see>).
+/// </summary>
+/// <remarks>
+/// <para>
+/// There is no limit on the number of threads: a run that finds no idle thread starts a new one, as
+/// every run once did. So runs from several host threads at once never wait for one another, and a
+/// run started from inside another (a host callback that runs a script) cannot deadlock waiting for
+/// a thread its own caller holds.
+/// </para>
+/// <para>
+/// Shared by every engine in the process. The threads are background threads, so they never keep
+/// the process alive. Each run carries its caller's <see cref="ExecutionContext"/>, as a new thread
+/// would, so a host's <see cref="AsyncLocal{T}"/> values reach the script; a thread itself is
+/// started without one, so nothing of the host that started it stays with it.
+/// </para>
+/// <para>
+/// Lock order: a worker's own lock, then <see cref="gate"/>, never the other way.
+/// </para>
+/// </remarks>
+static class ScriptThreads
+{
+	const int StackSize = 16 * 1024 * 1024;
+
+	/// <summary>How long a thread waits for another run before it ends.</summary>
+	static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(30);
+
+	static readonly Lock gate = new();
+
+	/// <summary>The idle threads, the most recently idle last: busy threads stay warm, and rarely used ones time out.</summary>
+	static readonly List<Worker> idle = [];
+
+	/// <summary>Runs <paramref name="work"/> on a script thread and waits for it; rethrows what it threw, with its stack trace.</summary>
+	public static void Run(Action work)
+	{
+		var job = new Job(work, ExecutionContext.Capture());
+		Worker? worker = null;
+		lock (gate)
+		{
+			if (idle.Count > 0)
+			{
+				worker = idle[^1];
+				idle.RemoveAt(idle.Count - 1);
+			}
+		}
+
+		if (worker is null)
+			Worker.Start(job);
+		else
+			worker.Hand(job);
+
+		job.Wait();
+		job.Error?.Throw();
+	}
+
+	/// <summary>One run: the work, the caller's context, and what it threw.</summary>
+	sealed class Job(Action work, ExecutionContext? context)
+	{
+		// A plain object: Monitor.Wait and Pulse need its monitor, which a System.Threading.Lock does not take.
+		readonly object done = new();
+		bool finished;
+
+		public ExceptionDispatchInfo? Error { get; private set; }
+
+		public void Execute()
+		{
+			try
+			{
+				if (context is null)
+					work();
+				else
+					ExecutionContext.Run(context, static state => ((Action)state!)(), work);
+			}
+			catch (Exception e)
+			{
+				Error = ExceptionDispatchInfo.Capture(e);
+			}
+		}
+
+		public void Complete()
+		{
+			lock (done)
+			{
+				finished = true;
+				Monitor.PulseAll(done);
+			}
+		}
+
+		public void Wait()
+		{
+			lock (done)
+			{
+				while (!finished)
+					Monitor.Wait(done);
+			}
+		}
+	}
+
+	/// <summary>A script thread: runs the job it is handed, goes idle, and ends when idle too long.</summary>
+	sealed class Worker
+	{
+		readonly object handOver = new();
+		Job? next;
+
+		Worker(Job first) => next = first;
+
+		/// <summary>Starts a new thread on <paramref name="first"/>.</summary>
+		public static void Start(Job first)
+		{
+			var worker = new Worker(first);
+			// UnsafeStart: the thread takes no execution context of its own, each job brings one.
+			new Thread(worker.Loop, StackSize) { Name = "Reqq script", IsBackground = true }.UnsafeStart();
+		}
+
+		/// <summary>Hands <paramref name="job"/> to this idle thread, which the caller has just taken off the idle list.</summary>
+		public void Hand(Job job)
+		{
+			lock (handOver)
+			{
+				next = job;
+				Monitor.Pulse(handOver);
+			}
+		}
+
+		void Loop()
+		{
+			while (RunNext())
+			{
+			}
+		}
+
+		/// <summary>
+		/// Waits for a job and runs it; false when the thread has been idle too long and is to end.
+		/// </summary>
+		/// <remarks>
+		/// A method of its own, never inlined, so that nothing of a finished job stays on the stack of an
+		/// idle thread: a job's work refers to its engine, and through it to the engine's loaded
+		/// scripts, which would stay loaded for as long as the thread waits.
+		/// </remarks>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool RunNext()
+		{
+			Job job;
+			lock (handOver)
+			{
+				while (next is null)
+				{
+					// Timed out: end, unless a caller took this thread off the idle list meanwhile and is
+					// about to hand it a job (it waits for this lock, released by the next Wait).
+					if (!Monitor.Wait(handOver, IdleTimeout) && next is null && Retire())
+						return false;
+				}
+
+				job = next;
+				next = null;
+			}
+
+			job.Execute();
+			// Idle before the caller wakes, so a host that runs scripts one after another finds this thread.
+			lock (gate)
+				idle.Add(this);
+			job.Complete();
+			return true;
+		}
+
+		/// <summary>Takes this thread off the idle list; false when a caller already took it.</summary>
+		bool Retire()
+		{
+			lock (gate)
+				return idle.Remove(this);
+		}
+	}
+}
