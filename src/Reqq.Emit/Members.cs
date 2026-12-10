@@ -50,6 +50,7 @@ static class Members
 	public static readonly MethodInfo AppendFormatted = typeof(ReqqText).GetMethod(nameof(ReqqText.AppendFormatted), [typeof(DefaultInterpolatedStringHandler).MakeByRefType(), typeof(ReqqValue), typeof(int), typeof(string)])!;
 
 	public static readonly MethodInfo NoMatchingWhen = typeof(ReqqException).GetMethod(nameof(ReqqException.NoMatchingWhen), Type.EmptyTypes)!;
+	public static readonly MethodInfo NullReceiver = typeof(ReqqException).GetMethod(nameof(ReqqException.NullReceiver))!;
 	public static readonly ConstructorInfo ScriptExit = typeof(ScriptExit).GetConstructor([typeof(ReqqValue)])!;
 	public static readonly MethodInfo ExitValue = typeof(ScriptExit).GetProperty(nameof(Runtime.ScriptExit.Value))!.GetMethod!;
 

@@ -1,0 +1,24 @@
+-- A struct is a value, as in C#: assigning it copies it, and so does passing it to a procedure,
+-- so changing the copy leaves the original alone ('u.Item1 = 9' leaves t.Item1 at 11). A member
+-- used on a variable changes that variable in place: 't.Item1 += 10' and MoveNext on an
+-- enumerator, which is a struct, advance the variable itself. f starts as a copy of e after one
+-- MoveNext, so after one more of its own it is a step ahead.
+t = ValueTuple of (int, int)(1, 2)
+t.Item1 += 10
+u = t
+u.Item1 = 9
+say t.Item1 u.Item1 t.Item2
+say bump(t) t.Item1
+items = List of string()
+items.Add("p")
+items.Add("q")
+e = items.GetEnumerator()
+e.MoveNext()
+f = e
+f.MoveNext()
+say e.Current f.Current
+
+procedure bump(p as ValueTuple of (int, int)) as int
+	p.Item1 = 100
+	return p.Item1
+end

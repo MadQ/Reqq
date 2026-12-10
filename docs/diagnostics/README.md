@@ -73,6 +73,22 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0126](RQ0126.md) | Required parameter after an optional one | error |
 | [RQ0127](RQ0127.md) | Ambiguous operator | error |
 | [RQ0128](RQ0128.md) | Constant required | error |
+| [RQ0129](RQ0129.md) | Unknown member | error |
+| [RQ0130](RQ0130.md) | No matching overload | error |
+| [RQ0131](RQ0131.md) | Ambiguous call | error |
+| [RQ0132](RQ0132.md) | Ambiguous type name | error |
+| [RQ0133](RQ0133.md) | Type not granted | error |
+| [RQ0134](RQ0134.md) | Method not called | error |
+| [RQ0135](RQ0135.md) | Static member through a value | error |
+| [RQ0136](RQ0136.md) | Instance member through a type | error |
+| [RQ0137](RQ0137.md) | Read-only member | error |
+| [RQ0138](RQ0138.md) | Changing a copy | error |
+| [RQ0139](RQ0139.md) | Cannot make an object | error |
+| [RQ0140](RQ0140.md) | Not a value | error |
+| [RQ0141](RQ0141.md) | Wrong number of type arguments | error |
+| [RQ0142](RQ0142.md) | Type arguments break a constraint | error |
+| [RQ0143](RQ0143.md) | Not indexable | error |
+| [RQ0144](RQ0144.md) | Not a method | error |
 
 | ID | Title | Severity |
 |---|---|---|
@@ -80,3 +96,4 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ1001](RQ1001.md) | Power not defined | error |
 | [RQ1002](RQ1002.md) | Operator not defined for the run-time types | error |
 | [RQ1003](RQ1003.md) | Calls nested too deeply | error |
+| [RQ1004](RQ1004.md) | Member of a null value | error |

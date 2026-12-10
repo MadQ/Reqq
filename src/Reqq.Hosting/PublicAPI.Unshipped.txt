@@ -3,6 +3,7 @@ Reqq.Hosting.ExecutionTier
 Reqq.Hosting.ExecutionTier.Compiled = 1 -> Reqq.Hosting.ExecutionTier
 Reqq.Hosting.ExecutionTier.Interpreter = 0 -> Reqq.Hosting.ExecutionTier
 Reqq.Hosting.ReqqEngine
+Reqq.Hosting.ReqqEngine.Allow(params System.ReadOnlySpan<System.Type!> types) -> void
 Reqq.Hosting.ReqqEngine.Culture.get -> System.Globalization.CultureInfo?
 Reqq.Hosting.ReqqEngine.Culture.set -> void
 Reqq.Hosting.ReqqEngine.Output.get -> System.IO.TextWriter!

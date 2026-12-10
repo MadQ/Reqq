@@ -1,0 +1,8 @@
+-- The members of a T? (Nullable of T is the same type): HasValue, Value and GetValueOrDefault
+-- work on a null one without an error, except Value, which .NET answers with an
+-- InvalidOperationException, as it does in C#.
+x as int? = 5
+y as Nullable of int = null
+say x.HasValue x.Value x.GetValueOrDefault()
+say y.HasValue y.GetValueOrDefault() y.GetValueOrDefault(4)
+say y.Value

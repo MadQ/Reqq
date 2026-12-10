@@ -1,0 +1,4 @@
+-- An exception a .NET member throws reaches the host as itself, as from C#: int.Parse throws
+-- a FormatException, not a reflection wrapper around one.
+say int.Parse("42") + 1
+say int.Parse("nope")

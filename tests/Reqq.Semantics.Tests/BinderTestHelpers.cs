@@ -25,10 +25,10 @@ namespace Reqq.Semantics.Tests;
 /// </remarks>
 static class BinderTestHelpers
 {
-	public static BoundProgram Bind(string source) => Binder.Bind(Parser.Parse(SourceText.From(source)));
+	public static BoundProgram Bind(string source, TypeScope? types = null) => Binder.Bind(Parser.Parse(SourceText.From(source)), types);
 
-	/// <summary>The IDs of every diagnostic for <paramref name="source"/> (lexer, parser and binder), in source order, separated by blanks.</summary>
-	public static string DiagnosticIds(string source) => string.Join(" ", Bind(source).Diagnostics.Select(d => d.Id));
+	/// <summary>The IDs of every diagnostic for <paramref name="source"/> (lexer, parser and binder), in source order, separated by blanks; bound with the safe core, or with <paramref name="types"/>.</summary>
+	public static string DiagnosticIds(string source, TypeScope? types = null) => string.Join(" ", Bind(source, types).Diagnostics.Select(d => d.Id));
 
 	/// <summary>The messages of the diagnostics for <paramref name="source"/>, one per line.</summary>
 	public static string Messages(string source) => string.Join("\n", Bind(source).Diagnostics.Select(d => $"{d.Id}: {d.Message}"));

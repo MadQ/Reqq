@@ -22,7 +22,7 @@ sealed partial class ClosureCompiler
 
 	Eval<ReqqValue> Untyped(BoundExpression expression) => expression switch
 	{
-		BoundVariable variable => Load(variable.Variable),
+		BoundVariable variable => Variable(variable.Variable),
 		BoundLiteral literal => Literal(literal),
 		BoundBinary binary => Binary(binary),
 		BoundConversion conversion => Conversion(conversion),
@@ -34,6 +34,13 @@ sealed partial class ClosureCompiler
 		BoundIsType isType => IsType(isType),
 		BoundCoalesce coalesce => Coalesce(coalesce),
 		BoundBytes bytes => Bytes(bytes),
+		BoundDefault node => Default(node),
+		BoundFieldAccess access => FieldAccess(access),
+		BoundPropertyAccess access => PropertyAccess(access),
+		BoundArrayElement element => ArrayElement(element),
+		BoundMethodCall call => MethodCall(call),
+		BoundObjectCreation creation => ObjectCreation(creation),
+		BoundArrayCreation creation => ArrayCreation(creation),
 		_ => throw new InvalidOperationException($"Not an expression the interpreter knows: {expression.GetType().Name}."),
 	};
 
@@ -237,8 +244,10 @@ sealed partial class ClosureCompiler
 					operand(m);
 					return ReqqValue.Null;
 				};
-			case ConversionKind.ToObject:
+			case ConversionKind.ToObject or ConversionKind.Boxing:
 				return m => ReqqValue.FromReference(operand(m).ToObject());
+			case ConversionKind.ImplicitReference:
+				return operand;
 			case ConversionKind.ToDynamic:
 				// A box held as an object becomes the inline primitive a dynamic value holds.
 				if (IsReference(from))

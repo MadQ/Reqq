@@ -211,6 +211,56 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0128: a value that must be known before the program runs, and is not a constant.</summary>
 	ConstantRequired = 128,
+
+	// ── .NET interop ──
+
+	/// <summary>RQ0129: a member a .NET type does not have; the arguments are the type and the member.</summary>
+	UnknownMember = 129,
+
+	/// <summary>RQ0130: no overload of a method or constructor takes the arguments given; the arguments are its name and the argument types.</summary>
+	NoMatchingOverload = 130,
+
+	/// <summary>RQ0131: two or more overloads fit the arguments equally well; the arguments are two of them.</summary>
+	AmbiguousCall = 131,
+
+	/// <summary>RQ0132: a simple type name that several granted types have; the arguments are the name and the types.</summary>
+	AmbiguousType = 132,
+
+	/// <summary>RQ0133: a .NET type the host has not granted; the argument is its full name.</summary>
+	TypeNotGranted = 133,
+
+	/// <summary>RQ0134: a method named without the parentheses that call it.</summary>
+	MethodNotCalled = 134,
+
+	/// <summary>RQ0135: a static member used through a value; the arguments are the member and its type.</summary>
+	StaticThroughValue = 135,
+
+	/// <summary>RQ0136: an instance member used through its type; the arguments are the member and the type.</summary>
+	InstanceThroughType = 136,
+
+	/// <summary>RQ0137: an assignment to a member that cannot be written.</summary>
+	ReadOnlyMember = 137,
+
+	/// <summary>RQ0138: an assignment to a member of a value-type value that is not a variable; the arguments are the member and the type.</summary>
+	CopyNotAssignable = 138,
+
+	/// <summary>RQ0139: a type called to make an object that cannot be made; the arguments are the type and why.</summary>
+	CannotCreate = 139,
+
+	/// <summary>RQ0140: a type or a namespace where a value is needed; the arguments are the name and what it is.</summary>
+	NotAValue = 140,
+
+	/// <summary>RQ0141: a generic type with the wrong number of type arguments, or a non-generic one with some; the arguments are the name and the count it takes.</summary>
+	TypeArgumentCount = 141,
+
+	/// <summary>RQ0142: type arguments that break a generic type's constraints; the arguments are the type and the reason.</summary>
+	TypeArgumentConstraint = 142,
+
+	/// <summary>RQ0143: brackets on a value whose type has no indexer; the argument is the type.</summary>
+	NotIndexable = 143,
+
+	/// <summary>RQ0144: parentheses after a field or a property, which cannot be called; the argument is its name.</summary>
+	NotAMethod = 144,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -292,6 +342,22 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.OptionalBeforeRequired => $"Parameter '{Argument}' needs a default value: a parameter before it has one.",
 		DiagnosticCode.AmbiguousOperator => $"Operator '{Argument}' is ambiguous for {Argument2}.",
 		DiagnosticCode.ConstantRequired => $"{Argument} must be a constant.",
+		DiagnosticCode.UnknownMember => $"{Argument} has no member '{Argument2}'.",
+		DiagnosticCode.NoMatchingOverload => $"No overload of '{Argument}' takes ({Argument2}).",
+		DiagnosticCode.AmbiguousCall => $"The call is ambiguous between {Argument} and {Argument2}.",
+		DiagnosticCode.AmbiguousType => $"'{Argument}' could be {Argument2}; write the qualified name.",
+		DiagnosticCode.TypeNotGranted => $"'{Argument}' is not granted to this script; the host decides which .NET types a script may use.",
+		DiagnosticCode.MethodNotCalled => $"'{Argument}' is a method: call it with parentheses, '{Argument}()'.",
+		DiagnosticCode.StaticThroughValue => $"'{Argument}' is static: use it through its type, '{Argument2}.{Argument}'.",
+		DiagnosticCode.InstanceThroughType => $"'{Argument}' belongs to a value of type {Argument2}, not to the type itself.",
+		DiagnosticCode.ReadOnlyMember => $"'{Argument}' is read-only.",
+		DiagnosticCode.CopyNotAssignable => $"This {Argument2} is a copy, so changing its '{Argument}' would change nothing. Assign it to a variable, change that, and assign it back.",
+		DiagnosticCode.CannotCreate => $"Cannot make an object of {Argument}: {Argument2}.",
+		DiagnosticCode.NotAValue => $"'{Argument}' is {Argument2}, not a value.",
+		DiagnosticCode.TypeArgumentCount => $"'{Argument}' takes {Argument2}.",
+		DiagnosticCode.TypeArgumentConstraint => $"The type arguments do not fit {Argument}: {Argument2}",
+		DiagnosticCode.NotIndexable => $"A value of type {Argument} cannot be indexed.",
+		DiagnosticCode.NotAMethod => $"'{Argument}' is not a method, so it cannot be called.",
 		_ => Code.ToString(),
 	};
 

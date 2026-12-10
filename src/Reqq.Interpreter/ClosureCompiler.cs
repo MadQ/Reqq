@@ -54,6 +54,7 @@ sealed partial class ClosureCompiler
 	{
 		BoundBlock block => Block(block),
 		BoundAssignment assignment => Assignment(assignment),
+		BoundMemberAssignment assignment => MemberAssignment(assignment),
 		BoundExpressionStatement expression => ExpressionStatement(expression),
 		BoundSay say => Say(say),
 		BoundIf branch => If(branch),

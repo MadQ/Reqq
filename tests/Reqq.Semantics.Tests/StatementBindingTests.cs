@@ -154,14 +154,15 @@ public class StatementBindingTests
 			.IsEqualTo("(= n int:1) | (select (when (< int n int:0) (say string:\"neg\")) (when (= int n int:0) (say string:\"zero\")) (otherwise (block (say string:\"pos\"))))");
 
 	/// <summary>
-	/// What this slice does not bind yet says so, rather than binding to something wrong: .NET
-	/// members, <c>catch</c>, lambdas, generic types, host commands.
+	/// What this slice does not bind yet says so, rather than binding to something wrong: a member
+	/// of a <c>dynamic</c> value and a generic method (.NET interop slices 2 and 3), <c>catch</c>,
+	/// lambdas, host commands, a keyword type called as a conversion.
 	/// </summary>
 	[Test]
-	[Arguments("x = \"a\".Length")]
+	[Arguments("d as dynamic = \"a\"\nx = d.Length")]
 	[Arguments("do\nnop\ncatch e\nnop\nend")]
 	[Arguments("f = lam x to x")]
-	[Arguments("x as List of int")]
+	[Arguments("x = Enumerable.Repeat(\"a\", 2)")]
 	[Arguments("address db \"select 1\"")]
 	[Arguments("x = int(1.5)")]
 	public async Task Not_supported_yet(string source) =>

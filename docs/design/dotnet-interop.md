@@ -10,7 +10,7 @@ empty ([language design §2](language-design.md#2-guiding-principles)).
 ## Contents
 
 1. [Decided](#1-decided)
-2. [Proposed](#2-proposed)
+2. [How it works](#2-how-it-works)
 3. [Slices](#3-slices)
 4. [Open questions](#4-open-questions)
 
@@ -56,13 +56,19 @@ counts = Dictionary of (string, int)()
 
 ### What a script may use by default: a safe core
 
-With no grants, a script may use a safe core of .NET:
+With no grants, a script may use a safe core of .NET (`TypeScope.SafeCore`):
 
-- the primitive types, `string`, `object`, `Math`, `MathF`, `Convert`, `BitConverter`;
-- `StringBuilder`, `Encoding`, `StringComparer`;
-- `System.Collections.Generic`, LINQ (`Enumerable`), arrays, tuples;
-- `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `Guid`;
-- `Regex`.
+- C#'s keyword types, `Half`, `Int128`, `UInt128`, `BigInteger`, `Complex`, and `Nullable<T>`
+	(what `int?` means);
+- `Math`, `MathF`, `MidpointRounding`, `Convert`, `BitConverter`;
+- `StringBuilder`, `Encoding`, `Rune`, `StringComparer`, `StringComparison`, `StringSplitOptions`;
+- `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `DayOfWeek`, `DateTimeKind`,
+	`Guid`;
+- `Array`, `Enumerable`, `ValueTuple` of every arity;
+- the non-generic `IEnumerable`, `IEnumerator`, `ICollection`, `IList` and `IDictionary`, and
+	`IComparable`, `IComparable<T>`, `IEquatable<T>`, `IFormattable`, which collections and values
+	are seen through;
+- every public type of `System.Collections.Generic` and `System.Text.RegularExpressions`.
 
 Nothing that reaches outside the script: no file system, processes, network, environment,
 reflection or threads, until the host grants them. The exact list is a public part of the
@@ -72,9 +78,21 @@ hosting API, and changing it is a deliberate change.
 	granting everything with sandboxing as an opt-in (it reverses "sandboxed by default",
 	[language design §12](language-design.md#12-embedding)).
 
-## 2. Proposed
+### Granting a type: `ReqqEngine.Allow`
 
-How the decisions above would work. These are proposals for review, not decisions yet.
+A host grants types with `engine.Allow(typeof(File), typeof(Path))`, on top of the safe core.
+
+- **By type, for now.** Granting a namespace or an assembly stays an open question (§4).
+- A generic type is granted by its definition, `typeof(List<>)`, and an array by its element
+	type. A constructed generic, an array, a pointer or a by-ref type is an `ArgumentException`.
+- The types nested in a granted type come with it.
+- Grants only add. A script compiled before a grant is compiled again on its next run: the
+	program cache keys on the grants as well as the source.
+
+## 2. How it works
+
+How the decisions above work. Proposed in the first draft, approved with slice 1 and implemented
+in it, except where a point says otherwise.
 
 ### Binding is static
 
@@ -92,12 +110,22 @@ knows. Members of `dynamic` values are resolved at run time by the same rules, l
 	- static, through the type: `Math.Max(a, b)`, `Math.PI`, `int.MaxValue`;
 	- instance, through a value: `s.Length`, `s.ToUpper()`, `sb.Append(x)`;
 	- an indexer: `list[0]`, `dict["k"] = 1`.
-- **Properties and fields can be assigned:** `sb.Capacity = 64`. That replaces today's
+- **Properties and fields can be assigned:** `sb.Capacity = 64`. It replaced the earlier
 	"assigning to a member or an index is not supported yet".
 - **A method needs its parentheses.** `s.ToUpper` without `()` is an error that says so.
 	Method groups come with lambdas and delegates.
 - **A call as a clause** (`list.Add(x)`) discards its result, as for procedures
 	([language design §7](language-design.md#procedures)).
+- **A variable wins over a type** of the same name, C#'s rule for a local. (`Color Color` stays
+	open, §4.)
+- **What a method cannot be called with yet** says so (RQ0030) rather than binding to the wrong
+	overload: a generic method, `ref` and `out` parameters, spans and pointers, and a `dynamic`
+	argument or receiver.
+- **Overload resolution in slice 1** is C#'s for the cases it covers: applicability in normal and
+	expanded (`params`) form, the better conversion (identity, then the better target, then signed
+	over unsigned), and the tie-breakers for identical parameter types (normal form over expanded,
+	no defaults over defaults). Members of the most derived type hide the base type's.
+- **Diagnostics:** RQ0129–RQ0144, each with a page in [diagnostics](../diagnostics/README.md).
 
 ### The sandbox checks members, not just types
 
@@ -111,15 +139,28 @@ inherited members through itself.
 
 - **On the IL tier** this is free: a struct is a struct.
 - **The interpreter** holds a struct that is not a primitive as a box in a `ReqqValue`. A
-	mutating member called on a variable changes that variable's box. Every copy (an
-	assignment, an argument, a return) makes a new box, except for `readonly` structs
-	(`DateTime`, `TimeSpan`, `Guid`, …), which nothing can change, so a box can be shared.
+	member used on a variable uses that variable's own box, so a mutating method changes the
+	variable. Every other read of the variable clones the box, so no two variables share one,
+	except for `readonly` structs (`DateTime`, `TimeSpan`, `Guid`, …), which nothing can change.
+- **On the IL tier** a variable receiver goes by address (`ldloca`, `ldarga`, `ldflda` for a
+	global); any other value-type receiver is copied to a temporary first, as C# does. A method the
+	struct inherits or implements is called through `constrained.`.
+- **Assigning to a member of a copy** (a list element, a call's result, a property) is RQ0138,
+	as in C#.
+- **Known gaps from C#**, the same on both tiers:
+	- an array element of a struct type is a copy too, so `points[0].X = 5` is RQ0138 where C#
+		changes the element in place;
+	- a mutating method called on a struct field of a struct (`outer.Inner.Grow()`) changes a copy.
+
+	Both need the address of an element or a field (`ldelema`, `ldflda`, and the matching
+	read-change-write in the interpreter); they come when a script needs them.
 
 ### Null receivers
 
 A member read or call on a null value is RQ1004: `'customer' is null; cannot read .Name`
 ([language design §5](language-design.md#5-null-and-absence)), not a
-`NullReferenceException`. §5's absence rules (a null `string` reads as `""`, `.Count` of a
+`NullReferenceException`. The receiver is checked before the arguments are evaluated, so a call
+among them does not run. §5's absence rules (a null `string` reads as `""`, `.Count` of a
 null collection is 0) come in a later slice, because each is a rewrite of its own in the
 binder.
 
@@ -132,10 +173,12 @@ binder.
 	docs will say how.
 - **A .NET exception** reaches the script as itself: the interpreter unwraps
 	`TargetInvocationException`, so `catch e as FormatException` works the same on both tiers.
+- **Members of `T?`** are lowered by the binder: `HasValue` is a null test, `Value` the explicit
+	conversion to `T`, `GetValueOrDefault` an `otherwise`. Both tiers then share one path.
 
 ## 3. Slices
 
-1. **Static members of granted types:**
+1. **Static members of granted types** (done, 2026-12-10):
 	- type names and grants, with `ReqqEngine.Allow(…)` and the safe core;
 	- `.NET` types in declarations (`sb as StringBuilder`, `items as List of int`);
 	- making objects;
@@ -163,11 +206,10 @@ binder.
 
 ## 4. Open questions
 
-- **A name that is both a variable or procedure and a type.** Does the variable win (C#'s
-	local-over-type rule)? And when a variable and its type share a name (`Color Color`), is
-	`Color.Red` the type's member, as in C#?
-- **The hosting API for grants:**
-	- by type (`Allow<T>()`), namespace (`Allow("System.IO")`) or assembly;
+- **A variable and its type sharing a name** (`Color Color`). The variable wins (§2); is
+	`Color.Red` then the type's member, as in C#?
+- **The hosting API for grants:** by type is implemented (`Allow(typeof(File))`). Still open:
+	- by namespace (`Allow("System.IO")`) or assembly;
 	- whether a grant can take members away again (`File.Delete`);
 	- whether `Expose("app", obj)` grants the object's type.
 - **Regex in the safe core.** A pattern can backtrack for a very long time. Should scripts get a
@@ -186,3 +228,11 @@ binder.
 
 	The binding rules, the member-level sandbox, value-type copies and null receivers are
 	proposed; the slices are listed.
+- 2026-12-10: Slice 1 implemented; §2's proposals approved. Decided along the way:
+	- the exact safe core, `Nullable<T>` included (§1);
+	- grants by type, `ReqqEngine.Allow(params ReadOnlySpan<Type>)`, which recompile cached
+		scripts (§1);
+	- a variable wins over a type of the same name (§2);
+	- the receiver is null-checked before the arguments (§2);
+	- two known gaps from C#'s struct semantics: struct array elements and fields of struct
+		fields (§2).

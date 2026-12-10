@@ -300,10 +300,12 @@ sealed partial class BodyBinder
 			return null;
 		var target = children[0];
 		var valueNode = children[1];
+		if (target.Kind is NodeKind.MemberAccess or NodeKind.Index)
+			return BindMemberAssignment(clause, target, valueNode);
 		if (target.Kind != NodeKind.Name || target.IsMissing)
 		{
 			BindExpression(valueNode);
-			return target.IsMissing ? null : NotSupported(target, "assigning to a member or an index");
+			return null; // the parser has reported it
 		}
 
 		var name = target.Text;
@@ -655,14 +657,7 @@ sealed partial class BodyBinder
 			if (children[i].Kind != NodeKind.Token)
 				arguments.Add(children[i]);
 
-		if (callee.Kind != NodeKind.Name)
-		{
-			foreach (var argument in arguments)
-				BindExpression(argument);
-			return callee.IsMissing ? null : NotSupported(callee, "calling a member of a .NET object");
-		}
-
-		return new BoundExpressionStatement(clause, BindProcedureCall(clause, callee, arguments));
+		return new BoundExpressionStatement(clause, BindCall(clause, callee, arguments));
 	}
 
 	/// <summary>
@@ -798,13 +793,20 @@ sealed partial class BodyBinder
 		return existing;
 	}
 
-	/// <summary>The value a declaration without one starts with: <c>""</c> for a string, otherwise the type's default.</summary>
-	static BoundLiteral DefaultValue(SyntaxNode syntax, TypeSymbol type)
+	/// <summary>
+	/// The value a declaration without one starts with: <c>""</c> for a string, otherwise the type's
+	/// default. A constant for the predefined types; for other value types a
+	/// <see cref="BoundDefault"/>, so a struct's default is never one shared box.
+	/// </summary>
+	static BoundExpression DefaultValue(SyntaxNode syntax, TypeSymbol type)
 	{
-		object? value = type == TypeSymbol.String ? ""
-			: type.Kind == TypeKind.Clr && type.ClrType.IsValueType ? Activator.CreateInstance(type.ClrType)
-			: null;
-		return new BoundLiteral(syntax, value, type);
+		if (type == TypeSymbol.String)
+			return new BoundLiteral(syntax, "", type);
+		if (type.Kind != TypeKind.Clr || !type.ClrType.IsValueType || type.IsNullableValue)
+			return new BoundLiteral(syntax, null, type);
+		if (type.IsNumeric || type == TypeSymbol.Bool)
+			return new BoundLiteral(syntax, Activator.CreateInstance(type.ClrType), type);
+		return new BoundDefault(syntax, type);
 	}
 
 	// ── Reporting ───────────────────────────────────────────────────────────────────

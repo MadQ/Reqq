@@ -151,6 +151,22 @@ public sealed class TypeSymbol
 			return "nint";
 		if (type == typeof(nuint))
 			return "nuint";
+		if (type.IsEnum)
+			return type.Name;
+		if (type.IsConstructedGenericType)
+		{
+			// As Reqq writes it: List of int, Dictionary of (string, int).
+			// A type nested in a generic one (List of int's Enumerator) has no arity of its own.
+			var tick = type.Name.IndexOf('`');
+			if (tick < 0)
+				return type.Name;
+			var name = type.Name[..tick];
+			var arguments = type.GenericTypeArguments;
+			return arguments.Length == 1
+				? $"{name} of {NameOf(arguments[0])}"
+				: $"{name} of ({string.Join(", ", arguments.Select(NameOf))})";
+		}
+
 		return Type.GetTypeCode(type) switch
 		{
 			TypeCode.Boolean => "bool",
