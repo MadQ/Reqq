@@ -121,6 +121,13 @@ knows. Members of `dynamic` values are resolved at run time by the same rules, l
 - **What a method cannot be called with yet** says so (RQ0030) rather than binding to the wrong
 	overload: a generic method, `ref` and `out` parameters, spans and pointers, and a `dynamic`
 	argument or receiver.
+- **A value no variable can hold** is RQ0030 wherever it would enter one: a ref struct (a span)
+	lives only on the stack, which the interpreter's slots are not on, and a pointer is unsafe
+	code. That covers a type annotation (a type argument included), calling the type, and reading
+	or writing a field or property of such a type; methods and indexers that return one were
+	already refused.
+- **Static abstract and static virtual interface members** are RQ0030: C# reaches them only
+	through a type parameter (CS8926), and a direct call has no body to run.
 - **Overload resolution in slice 1** is C#'s for the cases it covers: applicability in normal and
 	expanded (`params`) form, the better conversion (identity, then the better target, then signed
 	over unsigned), and the tie-breakers for identical parameter types (normal form over expanded,
@@ -154,6 +161,11 @@ inherited members through itself.
 
 	Both need the address of an element or a field (`ldelema`, `ldflda`, and the matching
 	read-change-write in the interpreter); they come when a script needs them.
+- **A variable starts at `default(T)`** on both tiers, as
+	[language design §4](language-design.md) says: the interpreter fills each value-type slot of a
+	frame (and of the top level) when it is made, so one whose only assignment never ran reads as
+	`0`, `false` or a struct of zeros, not as empty. A struct taken out of a `dynamic` value is a
+	copy, as unboxing it is in IL.
 
 ### Null receivers
 
@@ -236,3 +248,9 @@ binder.
 	- the receiver is null-checked before the arguments (§2);
 	- two known gaps from C#'s struct semantics: struct array elements and fields of struct
 		fields (§2).
+- 2026-12-10: Slice 1 review. Decided:
+	- ref structs and pointers are refused wherever a value would enter a variable, and static
+		abstract and static virtual interface members are refused (§2);
+	- the interpreter starts every value-type variable at `default(T)`, which the IL tier
+		already did (§2; it fixes `int` and `bool` too, which predate interop);
+	- a struct read out of a `dynamic` value is a copy (§2).
