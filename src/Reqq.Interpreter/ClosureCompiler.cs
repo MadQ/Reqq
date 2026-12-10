@@ -374,10 +374,10 @@ sealed partial class ClosureCompiler
 	/// <summary>A condition: a <c>bool</c>, or a <c>dynamic</c> one (a loop's on a dynamic control variable) that must be a bool when it runs.</summary>
 	Eval<bool> Condition(BoundExpression condition)
 	{
+		if (condition.Type.Kind != TypeKind.Dynamic)
+			return Bool(condition);
 		var value = Expression(condition);
-		if (condition.Type.Kind == TypeKind.Dynamic)
-			return m => DynamicOperations.IsTrue(value(m));
-		return m => value(m).AsBoolean;
+		return m => DynamicOperations.IsTrue(value(m));
 	}
 
 	// ── Variables ───────────────────────────────────────────────────────────────────

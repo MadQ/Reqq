@@ -1,0 +1,26 @@
+-- Comparisons on numbers are C#'s, NaN included: every ordered comparison with NaN is false
+-- and '<>' is true, so NaN = NaN is false. Each numeric type compares as itself: a long past
+-- int's range, a uint past int's, a decimal with more digits than a double holds. The operators
+-- on bool are C#'s too: '=', '<>', 'xor', 'not', and 'and'/'or'. The operands are variables, so
+-- nothing is folded at compile time and the tier does the work.
+z = 0.0
+nan = z / z
+say (nan = nan) (nan <> nan) (nan < 1.0) (nan >= 1.0)
+one = 1.0
+say (one < 2.0) (one <= 1.0) (one > 1.0) (one >= 1.0)
+big as long = 5000000000
+small as long = 4999999999
+say (big > small) (big = small) (small < big)
+u as uint = 4000000000
+v as uint = 3
+say (u > v) (u - v)
+m = 0.1000000000000000000000000001m
+n = 0.1m
+say (m > n) (m = n) (m <> n)
+i = 7
+j = 7
+say (i = j) (i <> j) (i <= j) (i < j)
+t = i < 8
+f = i > 8
+say (t = f) (t <> f) (t xor f) (t xor t) (not f)
+say (t and not f) (f or t) (f and t) (f or f)

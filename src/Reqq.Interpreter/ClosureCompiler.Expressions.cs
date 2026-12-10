@@ -7,7 +7,20 @@ namespace Reqq.Interpreter;
 
 sealed partial class ClosureCompiler
 {
-	Eval<ReqqValue> Expression(BoundExpression expression) => expression switch
+	Eval<ReqqValue> Expression(BoundExpression expression)
+	{
+		if (IsTypedNumeric(expression))
+			return Boxed(expression);
+		if (IsTypedBool(expression))
+		{
+			var value = Bool(expression);
+			return m => ReqqValue.From(value(m));
+		}
+
+		return Untyped(expression);
+	}
+
+	Eval<ReqqValue> Untyped(BoundExpression expression) => expression switch
 	{
 		BoundVariable variable => Load(variable.Variable),
 		BoundLiteral literal => Literal(literal),
@@ -27,9 +40,12 @@ sealed partial class ClosureCompiler
 	static Eval<ReqqValue> Literal(BoundLiteral literal)
 	{
 		// Made once: a literal is a constant, and one held as a reference (a string) cannot change.
-		var value = IsReference(literal.Type) ? ReqqValue.FromReference(literal.Value) : ReqqValue.FromObject(literal.Value);
+		var value = LiteralValue(literal);
 		return m => value;
 	}
+
+	static ReqqValue LiteralValue(BoundLiteral literal) =>
+		IsReference(literal.Type) ? ReqqValue.FromReference(literal.Value) : ReqqValue.FromObject(literal.Value);
 
 	static Eval<ReqqValue> Bytes(BoundBytes bytes)
 	{
