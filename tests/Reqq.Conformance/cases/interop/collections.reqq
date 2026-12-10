@@ -1,0 +1,23 @@
+-- Generic collections through their indexers: a list's and a dictionary's are read, assigned and
+-- compound-assigned ('+=' reads and writes the same element, with the receiver and key evaluated
+-- once). Split takes its separators as 'params char[]', so two separators build the array.
+names = List of string()
+names.Add("b")
+names.Add("a")
+names[0] = "z"
+names.Sort()
+say names.Count names[0] names[1]
+counts = Dictionary of (string, int)()
+counts["k"] = 1
+counts["k"] += 2
+counts["k"] *= 5
+say counts["k"] counts.ContainsKey("q")
+nested = Dictionary of (string, List of int)()
+nested["a"] = List of int()
+nested["a"].Add(7)
+nested["a"][0] += 1
+say nested["a"][0]
+parts = "x,y;z".Split(',', ';')
+say parts.Length parts[2]
+parts[2] = "w"
+say string.Join("", parts)

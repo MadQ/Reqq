@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Reqq.Semantics.Symbols;
 using static Reqq.Semantics.Tests.BinderTestHelpers;
 
 namespace Reqq.Semantics.Tests;
@@ -9,9 +10,18 @@ namespace Reqq.Semantics.Tests;
 /// and the fix the page recommends binds with none.
 /// </summary>
 /// <remarks>
+/// <para>
+/// A sample binds with the safe core of .NET types every script has. One that needs more, as the
+/// page on two granted types of one name (RQ0132) does, says so in a line
+/// <c>-- grants: System.Timers.Timer, System.ComponentModel.TypeConverter; System.Threading.Timer</c>:
+/// the types the host is to grant, as <see cref="Type.GetType(string)"/> finds them, separated by
+/// semicolons. The line doubles as the page's note on what the host granted.
+/// </para>
+/// <para>
 /// The language reference is not bound here yet: its samples use .NET members and names they do not
 /// declare, which this slice of the binder does not handle. The conformance suite will take over
 /// once samples run.
+/// </para>
 /// </remarks>
 public partial class DocumentationSampleTests
 {
@@ -20,6 +30,9 @@ public partial class DocumentationSampleTests
 
 	[GeneratedRegex(@"^-- invalid: (RQ\d{4})")]
 	private static partial Regex InvalidMarker();
+
+	[GeneratedRegex(@"^-- grants: (.*)$", RegexOptions.Multiline)]
+	private static partial Regex GrantsMarker();
 
 	public static IEnumerable<string> Documents() =>
 		Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "docs", "diagnostics"), "RQ01*.md")
@@ -40,7 +53,10 @@ public partial class DocumentationSampleTests
 			var code = sample.Groups[1].Value;
 			var marker = InvalidMarker().Match(code);
 			var expected = marker.Success ? marker.Groups[1].Value : "";
-			await Assert.That(DiagnosticIds(code)).IsEqualTo(expected).Because(code);
+			var types = TypeScope.SafeCore;
+			foreach (Match grants in GrantsMarker().Matches(code))
+				types = types.With(grants.Groups[1].Value.Split(';', StringSplitOptions.TrimEntries).Select(name => Type.GetType(name, throwOnError: true)!));
+			await Assert.That(DiagnosticIds(code, types)).IsEqualTo(expected).Because(code);
 		}
 	}
 

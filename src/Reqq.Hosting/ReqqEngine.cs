@@ -1,6 +1,7 @@
 using System.Globalization;
 using Reqq.Interpreter;
 using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Parsing;
 using Reqq.Syntax.Text;
@@ -28,9 +29,9 @@ public enum ExecutionTier
 /// Runs Reqq scripts: the entry point of the embedding API (language design §12).
 /// </summary>
 /// <remarks>
-/// This is the first slice of the API: a script's output, its culture and its tier. Exposing host
-/// objects, <c>address</c> environments and the sandbox policy come with the language features
-/// that need them.
+/// A script's output, its culture, its tier and the .NET types it may use (<see cref="Allow"/>).
+/// Exposing host objects and <c>address</c> environments come with the language features that
+/// need them.
 /// </remarks>
 public sealed class ReqqEngine
 {
@@ -48,6 +49,41 @@ public sealed class ReqqEngine
 	public ExecutionTier Tier { get; set; } = ExecutionTier.Interpreter;
 
 	readonly ProgramCache programs = new();
+	readonly Lock grants = new();
+	TypeScope types = TypeScope.SafeCore;
+
+	/// <summary>
+	/// Grants scripts the use of <paramref name="types"/>, on top of the safe core every script has
+	/// (.NET interop §1): their members become usable, and each is in scope by its simple name, as
+	/// if by a C# global using, as well as by its qualified name.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The safe core is C#'s keyword types, <see cref="Math"/>, <see cref="MathF"/>,
+	/// <see cref="Convert"/>, <see cref="BitConverter"/>, <see cref="System.Text.StringBuilder"/>,
+	/// <see cref="System.Text.Encoding"/>, <see cref="System.Text.Rune"/>, <see cref="StringComparer"/>,
+	/// the generic collections, <see cref="Enumerable"/>, <see cref="Array"/>, value tuples, the date
+	/// and time types, <see cref="Guid"/> and <see cref="System.Text.RegularExpressions.Regex"/>, with
+	/// the enums and interfaces they use. Nothing in it reaches outside the script: no file system,
+	/// processes, network, environment, reflection or threads.
+	/// </para>
+	/// <para>
+	/// A generic type is granted by its definition, <c>typeof(List&lt;&gt;)</c>; the types nested in a
+	/// granted type come with it. A value of a type that is not granted can be held and passed on, but
+	/// its members cannot be used. A script compiled before a grant is compiled again on its next run.
+	/// </para>
+	/// </remarks>
+	/// <param name="types">The types to grant.</param>
+	/// <exception cref="ArgumentException">
+	/// A type is null, a constructed generic type, an array, a pointer or a by-ref type: grant a generic
+	/// type by its definition and an array by its element type.
+	/// </exception>
+	public void Allow(params ReadOnlySpan<Type> types)
+	{
+		var granted = types.ToArray();
+		lock (grants)
+			this.types = this.types.With(granted);
+	}
 
 	/// <summary>
 	/// Compiles and runs <paramref name="source"/>. A script with compile-time errors does not run:
@@ -95,9 +131,10 @@ public sealed class ReqqEngine
 		var culture = Culture ?? callerCulture;
 		var output = Output;
 		var tier = Tier;
+		var scope = Volatile.Read(ref types);
 
 		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
-			return RunHere(source, path, output, culture, tier);
+			return RunHere(source, path, output, culture, tier, scope);
 
 		// The script's own exception comes back with its stack trace, as if it had run on this thread.
 		RunResult? result = null;
@@ -105,14 +142,14 @@ public sealed class ReqqEngine
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			result = RunHere(source, path, output, culture, tier);
+			result = RunHere(source, path, output, culture, tier, scope);
 		});
 		return result!;
 	}
 
-	RunResult RunHere(string source, string path, TextWriter output, CultureInfo culture, ExecutionTier tier)
+	RunResult RunHere(string source, string path, TextWriter output, CultureInfo culture, ExecutionTier tier, TypeScope scope)
 	{
-		var cached = programs.Get(source, path);
+		var cached = programs.Get(source, path, scope);
 		var program = cached.Program;
 		if (program.HasErrors)
 			return new RunResult(program.Diagnostics, ran: false, exitValue: null);

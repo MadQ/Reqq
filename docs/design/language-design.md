@@ -7,6 +7,7 @@ line to the [change log](#change-log).
 Related design notes:
 
 - [Numeric model](numeric-model.md)
+- [.NET interop](dotnet-interop.md): naming types, making objects, members, the sandbox's grants
 - [Dumb ideas](dumb-ideas.md): candidates that are not decided yet
 
 ## Contents
@@ -480,8 +481,8 @@ end
 	redeclare `e`.
 - **`raise expr`** throws (from Object Rexx; C# says `throw`). **`raise`** alone, inside a
 	`catch`, rethrows and keeps the stack trace. `raise ArgumentException("bad")` assumes a
-	type name can be called to construct an object, like the functional cast `int(x)`; object
-	construction is not designed yet (§16).
+	type name can be called to construct an object, like the functional cast `int(x)`, which is
+	how objects are made ([.NET interop](dotnet-interop.md#making-an-object-call-the-type)).
 - **Rexx's `signal on` is dropped.** It is a computed jump to a label when a condition fires:
 	unstructured, and nothing the IL tier can compile sensibly. Its conditions map elsewhere:
 	`syntax` → an exception, `novalue` → a compile-time error (§4), `halt` → the host's
@@ -685,7 +686,9 @@ The hosting API is a product surface and is designed alongside the language.
 	`PlatformNotSupportedException` there. `Culture` is the default culture of the
 	scripts the engine runs (numeric model §6); unset, it is the current culture.
 - **Sandboxed by default**: a host grants the assemblies, types and `address` environments a
-	script may use. Scripts do not get unrestricted reflection.
+	script may use. Scripts do not get unrestricted reflection. Without grants a script gets a
+	safe core of .NET, and every granted type is in scope by its simple name
+	([.NET interop](dotnet-interop.md#1-decided)).
 - Compiled scripts load into a **collectible `AssemblyLoadContext`**, kept while the engine
 	keeps the program and unloaded when the program leaves its cache (§11), so a host that runs
 	many scripts keeps the code of its recent 16 only.
@@ -816,7 +819,7 @@ docs/
 - `try … end` instead of `do … end` for a block with `catch`/`finally`, so the reader knows
 	from the top (§7).
 - Does a failed `address` command raise, or only set `rc` (what Rexx's `signal on error` did)?
-- Object construction: is calling a type name (`ArgumentException("bad")`) the syntax?
+- .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
 - Resource disposal (`using`).
 - Async.
 - Nested procedures and procedures in other files (modules, `#load`).
@@ -896,3 +899,6 @@ docs/
 	typed for numeric and `bool` work, with procedure frames on one stack per run; it walked the
 	tree and decided every node's operation on every evaluation. About 7.5 times faster on typed
 	arithmetic, 3 times on calls, a third of the stack per call ([#2](https://github.com/MadQ/Reqq/issues/2)).
+- 2026-12-10: .NET interop gets its own note, [dotnet-interop.md](dotnet-interop.md). Calling a
+	type makes an object (closes that open question in §16); what the host grants is in scope by
+	simple name; with no grants a script gets a safe core of .NET (§12).

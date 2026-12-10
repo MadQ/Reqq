@@ -65,6 +65,10 @@ public sealed class ReqqException : Exception
 	public static ReqqException CallTooDeep() =>
 		new(1003, $"More than {MaxCallDepth:N0} procedure calls deep: is a recursion missing its end?");
 
+	/// <summary>RQ1004: a member of a null value used: <c>'customer' is null; cannot read .Name</c>.</summary>
+	public static ReqqException NullReceiver(string receiver, string action) =>
+		new(1004, $"'{receiver}' is null; cannot {action}.");
+
 	/// <summary>
 	/// How many procedure calls a script may nest (language design §7). The same on every tier, so a
 	/// deep recursion ends the same way on each: each run has a stack large enough for both to

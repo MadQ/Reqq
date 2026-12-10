@@ -18,7 +18,7 @@ namespace Reqq.Emit;
 /// <see cref="CompiledScript"/>). Control flow is branches: <c>leave</c>, <c>iterate</c> and
 /// <c>jump</c> are <c>br</c>, <c>return</c> is a <c>leave</c> out of the <c>try</c>.
 /// </remarks>
-sealed class MethodCompiler
+sealed partial class MethodCompiler
 {
 	readonly ScriptBuilder script;
 	readonly ILGenerator il;
@@ -143,6 +143,10 @@ sealed class MethodCompiler
 			case BoundAssignment assignment:
 				Mark(assignment);
 				EmitStore(assignment.Variable, () => Emit(assignment.Value));
+				break;
+			case BoundMemberAssignment assignment:
+				Mark(assignment);
+				EmitMemberAssignment(assignment);
 				break;
 			case BoundExpressionStatement expression:
 				Mark(expression);
@@ -513,6 +517,29 @@ sealed class MethodCompiler
 				break;
 			case BoundCoalesce coalesce:
 				EmitCoalesce(coalesce);
+				break;
+			case BoundDefault node:
+				EmitDefault(ClrTypeOf(node.Type));
+				break;
+			case BoundFieldAccess access:
+				EmitFieldAccess(access);
+				break;
+			case BoundPropertyAccess access:
+				EmitMemberCall(access, access.Property.GetMethod!, access.Arguments, []);
+				break;
+			case BoundArrayElement element:
+				EmitArrayElement(element, null);
+				break;
+			case BoundMethodCall call:
+				EmitMemberCall(call, call.Method, call.Arguments, []);
+				break;
+			case BoundObjectCreation creation:
+				foreach (var argument in creation.Arguments)
+					Emit(argument);
+				il.Emit(OpCodes.Newobj, creation.Constructor);
+				break;
+			case BoundArrayCreation creation:
+				EmitArrayCreation(creation);
 				break;
 			default:
 				throw new InvalidOperationException($"Not an expression the IL tier knows: {expression.GetType().Name}.");
@@ -1350,10 +1377,13 @@ sealed class MethodCompiler
 				il.Emit(OpCodes.Pop);
 				EmitDefault(ClrTypeOf(to));
 				return;
-			case ConversionKind.ToObject:
+			case ConversionKind.ToObject or ConversionKind.Boxing:
 				Emit(conversion.Operand);
 				if (from.Kind == TypeKind.Clr && from.ClrType.IsValueType)
 					il.Emit(OpCodes.Box, from.ClrType);
+				return;
+			case ConversionKind.ImplicitReference:
+				Emit(conversion.Operand);
 				return;
 			case ConversionKind.ToDynamic:
 				Emit(conversion.Operand);

@@ -1,0 +1,16 @@
+-- .NET members of the safe core (.NET interop §2): an object made by calling its type, instance
+-- methods that return the object itself (so calls chain), properties, static members and
+-- constants, and members of the keyword types. StringBuilder.Append has an overload per type,
+-- so each Append picks its own: 'True' and '1.5' are .NET's text for a bool and a double.
+sb = StringBuilder()
+sb.Append("ahoy").Append(' ').Append(42)
+sb.Append(true).Append(1.5)
+say sb.ToString() sb.Length
+say Math.Max(3, 7) Math.PI int.MaxValue
+s = "a,b,c"
+say s.Length s.ToUpper() s.IndexOf('c') s[2]
+say string.Join("-", "x", "y", 3)
+launch = DateTime(2026, 12, 10)
+say launch.Year launch.DayOfWeek launch.AddDays(1).Day
+say TimeSpan.FromMinutes(90).TotalHours
+say DayOfWeek.Friday Guid.Empty

@@ -22,7 +22,7 @@ sealed partial class ClosureCompiler
 
 	Eval<ReqqValue> Untyped(BoundExpression expression) => expression switch
 	{
-		BoundVariable variable => Load(variable.Variable),
+		BoundVariable variable => Variable(variable.Variable),
 		BoundLiteral literal => Literal(literal),
 		BoundBinary binary => Binary(binary),
 		BoundConversion conversion => Conversion(conversion),
@@ -34,6 +34,13 @@ sealed partial class ClosureCompiler
 		BoundIsType isType => IsType(isType),
 		BoundCoalesce coalesce => Coalesce(coalesce),
 		BoundBytes bytes => Bytes(bytes),
+		BoundDefault node => Default(node),
+		BoundFieldAccess access => FieldAccess(access),
+		BoundPropertyAccess access => PropertyAccess(access),
+		BoundArrayElement element => ArrayElement(element),
+		BoundMethodCall call => MethodCall(call),
+		BoundObjectCreation creation => ObjectCreation(creation),
+		BoundArrayCreation creation => ArrayCreation(creation),
 		_ => throw new InvalidOperationException($"Not an expression the interpreter knows: {expression.GetType().Name}."),
 	};
 
@@ -237,8 +244,10 @@ sealed partial class ClosureCompiler
 					operand(m);
 					return ReqqValue.Null;
 				};
-			case ConversionKind.ToObject:
+			case ConversionKind.ToObject or ConversionKind.Boxing:
 				return m => ReqqValue.FromReference(operand(m).ToObject());
+			case ConversionKind.ImplicitReference:
+				return operand;
 			case ConversionKind.ToDynamic:
 				// A box held as an object becomes the inline primitive a dynamic value holds.
 				if (IsReference(from))
@@ -247,7 +256,15 @@ sealed partial class ClosureCompiler
 			case ConversionKind.FromDynamic:
 			{
 				var clrType = to.ClrType;
-				return m => DynamicOperations.ConvertTo(operand(m), clrType);
+				if (!NeedsCopy(to))
+					return m => DynamicOperations.ConvertTo(operand(m), clrType);
+
+				// The struct a dynamic value holds is its box: the typed value gets its own, as unboxing does in IL.
+				return m =>
+				{
+					var value = DynamicOperations.ConvertTo(operand(m), clrType);
+					return value.IsNull ? value : ReqqValue.FromObject(CloneBox(value.AsReference!));
+				};
 			}
 			default:
 				throw new InvalidOperationException($"Not a conversion the interpreter knows: {conversion.Kind}.");
@@ -342,6 +359,9 @@ sealed partial class ClosureCompiler
 					var value = arguments[i](m); // before m.Stack is read: the argument can grow it
 					m.Stack[frame + slots[i]] = value;
 				}
+
+				foreach (var (slot, value) in procedure.Defaults)
+					m.Stack[frame + slot] = value(m);
 
 				// Past the limit is RQ1003 on both tiers, after the arguments as in C# (and in compiled code, where the callee counts the
 				// call): an argument that fails at the limit fails the same way on both. The stack check is a net for a host that runs a

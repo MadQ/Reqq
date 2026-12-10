@@ -1,0 +1,799 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Lexing;
+using Reqq.Syntax.Parsing;
+
+namespace Reqq.Semantics.Binding;
+
+// .NET interop (.NET interop §1, §2): type names, members, constructors, indexers and overload
+// resolution, all from the metadata of the types the host granted. C#'s rules, for the members
+// this slice binds: no generic methods, no ref or out parameters, no spans, no members of
+// dynamic values.
+sealed partial class BodyBinder
+{
+	const BindingFlags MemberFlags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy;
+
+	/// <summary>
+	/// What a name, a dotted name or a generic type stands for where a value, a type or a namespace
+	/// may stand: exactly one of the three. A namespace is <see cref="Known"/> when a granted type is
+	/// in it; an unknown one is only kept to say which type was meant when it turns out not granted.
+	/// </summary>
+	readonly record struct Target(BoundExpression? Value, TypeSymbol? Type, string? Namespace, bool Known = true)
+	{
+		public static Target Of(BoundExpression value) => new(value, null, null);
+		public static Target Of(TypeSymbol type) => new(null, type, null);
+	}
+
+	/// <summary>
+	/// <paramref name="node"/> as a value, a type or a namespace. A variable wins over a type of the
+	/// same name, as a local does in C#.
+	/// </summary>
+	Target BindTarget(SyntaxNode node)
+	{
+		if (node.IsMissing)
+			return Target.Of(new BoundError(node));
+
+		switch (node.Kind)
+		{
+			case NodeKind.Name:
+			{
+				var name = node.Text;
+				if (Lookup(name) is { Type: not null } variable)
+					return Target.Of(new BoundVariable(node, variable));
+				if (TypeSymbol.FromKeyword(name) is { Kind: TypeKind.Clr } keyword)
+					return Target.Of(keyword);
+				var types = program.Types.Find(name, 0);
+				if (types.Length == 1)
+					return Target.Of(TypeSymbol.From(types[0]));
+				if (types.Length > 1)
+				{
+					ReportAmbiguousType(node, name, types);
+					return Target.Of(new BoundError(node));
+				}
+
+				if (program.Types.IsNamespace(name))
+					return new Target(null, null, name);
+				if (name == "System" || name == "Microsoft")
+					return new Target(null, null, name, Known: false);
+				return Target.Of(BindName(node));
+			}
+			case NodeKind.MemberAccess:
+				return BindMemberTarget(node);
+			case NodeKind.Generic:
+				return Target.Of(BindType(node));
+			default:
+				return Target.Of(BindExpression(node));
+		}
+	}
+
+	/// <summary><c>a.b</c>: a type or namespace in a namespace, a nested type or static member of a type, or an instance member of a value.</summary>
+	Target BindMemberTarget(SyntaxNode node)
+	{
+		var children = node.Children;
+		var nameNode = children[^1];
+		var target = BindTarget(children[0]);
+		if (nameNode.IsMissing || nameNode.Kind != NodeKind.Name)
+			return Target.Of(new BoundError(node));
+		var name = nameNode.Text;
+
+		if (target.Namespace is { } ns)
+		{
+			if (program.Types.FindQualified(ns, name, 0) is { } type)
+				return Target.Of(TypeSymbol.From(type));
+			var qualified = $"{ns}.{name}";
+			if (program.Types.IsNamespace(qualified))
+				return new Target(null, null, qualified);
+			if (TypeScope.FindLoaded(qualified, 0) is { } notGranted)
+			{
+				Report(DiagnosticCode.TypeNotGranted, node, notGranted.FullName);
+				return Target.Of(new BoundError(node));
+			}
+
+			// Perhaps a namespace with nothing granted in it: what is in it says.
+			return new Target(null, null, qualified, Known: false);
+		}
+
+		if (target.Type is { } owner)
+			return BindStaticMember(node, owner, nameNode);
+		return Target.Of(BindInstanceMember(node, target.Value!, nameNode));
+	}
+
+	/// <summary>A value where only a type or a namespace was found: <see cref="DiagnosticCode.NotAValue"/>, or for a namespace nothing granted is in, what it is not.</summary>
+	BoundExpression ValueOf(Target target, SyntaxNode node)
+	{
+		if (target.Value is { } value)
+			return value;
+		if (target.Type is { } type)
+		{
+			if (type.Kind != TypeKind.Error)
+				Report(DiagnosticCode.NotAValue, node, type.Name, "a type");
+		}
+		else if (target.Known)
+		{
+			Report(DiagnosticCode.NotAValue, node, target.Namespace, "a namespace");
+		}
+		else
+		{
+			Report(DiagnosticCode.UndefinedName, node, target.Namespace);
+		}
+
+		return new BoundError(node);
+	}
+
+	/// <summary>A member access in a value's place: <c>s.Length</c>, <c>Math.PI</c>.</summary>
+	BoundExpression BindMemberAccess(SyntaxNode node) => ValueOf(BindMemberTarget(node), node);
+
+	// ── Types ───────────────────────────────────────────────────────────────────────
+
+	/// <summary>The granted type <paramref name="name"/> with <paramref name="arity"/> type parameters, or a diagnostic that says why there is none.</summary>
+	Type? ResolveTypeName(SyntaxNode at, string name, int arity)
+	{
+		var types = program.Types.Find(name, arity);
+		if (types.Length == 1)
+			return types[0];
+		if (types.Length > 1)
+		{
+			ReportAmbiguousType(at, name, types);
+			return null;
+		}
+
+		for (var other = 0; other <= 8; other++)
+		{
+			if (other != arity && program.Types.Find(name, other).Length > 0)
+			{
+				Report(DiagnosticCode.TypeArgumentCount, at, name, other switch
+				{
+					0 => "no type arguments",
+					1 => $"1 type argument: '{name} of T'",
+					_ => $"{other} type arguments: '{name} of ({string.Join(", ", Enumerable.Range(1, other).Select(i => $"T{i}"))})'",
+				});
+				return null;
+			}
+		}
+
+		if (TypeScope.FindNotGranted(name, arity) is { } notGranted)
+			Report(DiagnosticCode.TypeNotGranted, at, notGranted.FullName);
+		else
+			Report(DiagnosticCode.UnknownType, at, name);
+		return null;
+	}
+
+	/// <summary>A type name that is qualified (<c>System.Text.StringBuilder</c>) or nested, with <paramref name="arity"/> type parameters.</summary>
+	Type? ResolveQualifiedType(SyntaxNode node, int arity)
+	{
+		var children = node.Children;
+		var nameNode = children[^1];
+		if (nameNode.IsMissing)
+			return null;
+		var name = nameNode.Text;
+		var target = BindTarget(children[0]);
+		if (target.Namespace is { } ns)
+		{
+			if (program.Types.FindQualified(ns, name, arity) is { } type)
+				return type;
+			if (TypeScope.FindLoaded($"{ns}.{name}", arity) is { } notGranted)
+				Report(DiagnosticCode.TypeNotGranted, node, notGranted.FullName);
+			else
+				Report(DiagnosticCode.UnknownType, node, $"{ns}.{name}");
+			return null;
+		}
+
+		if (target.Type is { Kind: TypeKind.Clr } owner && NestedType(owner.ClrType, name, arity) is { } nested)
+			return nested;
+		if (target.Type?.Kind != TypeKind.Error && target.Value is not BoundError)
+			Report(DiagnosticCode.UnknownType, node, $"{Text(children[0])}.{name}");
+		return null;
+	}
+
+	/// <summary>A public type nested in <paramref name="owner"/>; in a constructed generic type, constructed with its type arguments.</summary>
+	static Type? NestedType(Type owner, string name, int arity)
+	{
+		var nested = owner.GetNestedType(arity == 0 ? name : $"{name}`{arity}", BindingFlags.Public);
+		if (nested is null || !nested.IsGenericTypeDefinition || !owner.IsConstructedGenericType)
+			return nested;
+		// A type nested in List<T> is generic in T too: List<int>.Enumerator is Enumerator made with int.
+		var outer = owner.GenericTypeArguments;
+		return nested.GetGenericArguments().Length == outer.Length ? nested.MakeGenericType(outer) : nested;
+	}
+
+	/// <summary><c>List of int</c>, <c>Dictionary of (string, int)</c>: a granted generic type made with its type arguments.</summary>
+	TypeSymbol BindGenericType(SyntaxNode node)
+	{
+		var children = node.Children;
+		var nameNode = children[0];
+		var argumentNode = children[^1];
+		var arguments = new List<TypeSymbol>();
+		if (argumentNode.Kind == NodeKind.Tuple)
+		{
+			foreach (var child in argumentNode.Children)
+				if (child.Kind != NodeKind.Token)
+					arguments.Add(BindType(child));
+		}
+		else
+		{
+			arguments.Add(BindType(argumentNode));
+		}
+
+		var definition = nameNode.Kind switch
+		{
+			NodeKind.Name when !nameNode.IsMissing => ResolveTypeName(nameNode, nameNode.Text, arguments.Count),
+			NodeKind.MemberAccess => ResolveQualifiedType(nameNode, arguments.Count),
+			_ => null,
+		};
+		if (definition is null || arguments.Any(a => a.Kind == TypeKind.Error))
+			return TypeSymbol.Error;
+
+		try
+		{
+			// dynamic as a type argument is object, as in C#.
+			return TypeSymbol.From(definition.MakeGenericType([.. arguments.Select(a => a.ClrType)]));
+		}
+		catch (ArgumentException)
+		{
+			Report(DiagnosticCode.TypeArgumentConstraint, node, Text(nameNode), $"{string.Join(", ", arguments.Select(a => a.Name))} does not meet the constraints on its type parameters.");
+			return TypeSymbol.Error;
+		}
+	}
+
+	void ReportAmbiguousType(SyntaxNode at, string name, ReadOnlySpan<Type> types)
+	{
+		var names = new List<string>(types.Length);
+		foreach (var type in types)
+			names.Add($"'{type.FullName}'");
+		names.Sort(StringComparer.Ordinal);
+		Report(DiagnosticCode.AmbiguousType, at, name, string.Join(" or ", names));
+	}
+
+	/// <summary>Whether a script may use the members of <paramref name="type"/>; reports <see cref="DiagnosticCode.TypeNotGranted"/> when not.</summary>
+	bool CheckGranted(TypeSymbol type, SyntaxNode at)
+	{
+		if (program.Types.IsGranted(type.ClrType))
+			return true;
+		Report(DiagnosticCode.TypeNotGranted, at, type.ClrType.FullName ?? type.Name);
+		return false;
+	}
+
+	string Text(SyntaxNode node) => program.Tree.Source.ToString(node.Span);
+
+	// ── Members ─────────────────────────────────────────────────────────────────────
+
+	/// <summary>The public members called <paramref name="name"/> that a value or type of <paramref name="type"/> has: inherited ones included, and for an interface, those of the interfaces it extends and of <see cref="object"/>.</summary>
+	static List<MemberInfo> FindMembers(Type type, string name)
+	{
+		var members = new List<MemberInfo>();
+		foreach (var member in type.GetMember(name, MemberFlags))
+			if (IsUsable(member))
+				members.Add(member);
+		if (type.IsInterface)
+		{
+			foreach (var inherited in type.GetInterfaces())
+				foreach (var member in inherited.GetMember(name, BindingFlags.Public | BindingFlags.Instance))
+					if (IsUsable(member))
+						members.Add(member);
+			foreach (var member in typeof(object).GetMember(name, BindingFlags.Public | BindingFlags.Instance))
+				members.Add(member);
+		}
+
+		return members;
+
+		static bool IsUsable(MemberInfo member) => member switch
+		{
+			MethodInfo method => !method.IsSpecialName,
+			PropertyInfo property => property.GetIndexParameters().Length == 0 && property.GetMethod is { IsPublic: true },
+			_ => true,
+		};
+	}
+
+	static bool IsStatic(MemberInfo member) => member switch
+	{
+		FieldInfo field => field.IsStatic,
+		PropertyInfo property => property.GetMethod!.IsStatic,
+		MethodBase method => method.IsStatic,
+		EventInfo e => e.AddMethod?.IsStatic == true,
+		_ => true, // a nested type
+	};
+
+	/// <summary>The fields, properties and methods of <paramref name="members"/> that are static, or with <paramref name="isStatic"/> false, that are not.</summary>
+	static List<MemberInfo> OfStaticness(List<MemberInfo> members, bool isStatic)
+	{
+		var result = new List<MemberInfo>(members.Count);
+		foreach (var member in members)
+			if (IsStatic(member) == isStatic)
+				result.Add(member);
+		return result;
+	}
+
+	/// <summary>The methods of <paramref name="members"/> that are static, or with <paramref name="isStatic"/> false, that are not.</summary>
+	static List<MethodInfo> MethodsOf(List<MemberInfo> members, bool isStatic)
+	{
+		var result = new List<MethodInfo>(members.Count);
+		foreach (var member in members)
+			if (member is MethodInfo method && method.IsStatic == isStatic)
+				result.Add(method);
+		return result;
+	}
+
+	/// <summary>
+	/// Why a value of <paramref name="type"/> cannot be held in this slice: a ref struct (a span)
+	/// lives only on the stack, which a variable's slot is not in the interpreter, and a pointer is
+	/// unsafe code; <see langword="null"/> when it can.
+	/// </summary>
+	static string? Unholdable(Type type) =>
+		type.IsByRefLike ? "ref struct types such as spans"
+		: type.IsPointer || type.IsFunctionPointer ? "pointer types"
+		: null;
+
+	/// <summary><paramref name="type"/> when a value of it can be held, else <see cref="TypeSymbol.Error"/> with a diagnostic that says why not.</summary>
+	TypeSymbol Holdable(SyntaxNode at, TypeSymbol type)
+	{
+		if (type.Kind != TypeKind.Clr || Unholdable(type.ClrType) is not { } why)
+			return type;
+		NotSupported(at, why);
+		return TypeSymbol.Error;
+	}
+
+	/// <summary>
+	/// Why this slice cannot read or write <paramref name="member"/>, as <see cref="Unusable"/> says
+	/// for a method: a static abstract or virtual interface property, which C# reaches only through a
+	/// type parameter (CS8926), or one whose value cannot be held (<see cref="Unholdable"/>).
+	/// </summary>
+	static string? UnusableMember(MemberInfo member) => member switch
+	{
+		FieldInfo field => Unholdable(field.FieldType),
+		// Either accessor says: both have the property's modifiers. FindMembers keeps only properties
+		// with a public getter today, so a write-only one never gets here; this does not depend on it.
+		PropertyInfo property when (property.GetMethod ?? property.SetMethod) is { IsStatic: true, DeclaringType.IsInterface: true } accessor
+			&& (accessor.IsAbstract || accessor.IsVirtual)
+			=> "static abstract and static virtual interface members",
+		PropertyInfo property => property.PropertyType.IsByRef ? "properties that return a reference" : Unholdable(property.PropertyType),
+		_ => null,
+	};
+
+	/// <summary>Of several fields or properties of one name (one hiding another), the one declared in the most derived type.</summary>
+	static MemberInfo MostDerived(IEnumerable<MemberInfo> members)
+	{
+		MemberInfo? best = null;
+		foreach (var member in members)
+			if (best is null || best.DeclaringType!.IsAssignableFrom(member.DeclaringType))
+				best = member;
+		return best!;
+	}
+
+	/// <summary><c>Type.Name</c>: a nested type, or a static field, property or constant.</summary>
+	Target BindStaticMember(SyntaxNode node, TypeSymbol type, SyntaxNode nameNode)
+	{
+		var name = nameNode.Text;
+		if (type.Kind != TypeKind.Clr || !CheckGranted(type, node))
+			return Target.Of(new BoundError(node));
+
+		if (NestedType(type.ClrType, name, 0) is { } nested)
+			return Target.Of(TypeSymbol.From(nested));
+
+		var members = FindMembers(type.ClrType, name);
+		var statics = OfStaticness(members, isStatic: true);
+		if (statics.Count == 0)
+		{
+			if (members.Count > 0)
+				Report(DiagnosticCode.InstanceThroughType, node, name, type.Name);
+			else
+				Report(DiagnosticCode.UnknownMember, node, type.Name, name);
+			return Target.Of(new BoundError(node));
+		}
+
+		return Target.Of(ReadMember(node, null, type, name, statics));
+	}
+
+	/// <summary><c>value.Name</c>: an instance field or property.</summary>
+	BoundExpression BindInstanceMember(SyntaxNode node, BoundExpression receiver, SyntaxNode nameNode)
+	{
+		var name = nameNode.Text;
+		var type = receiver.Type;
+		switch (type.Kind)
+		{
+			case TypeKind.Error:
+				return new BoundError(node);
+			case TypeKind.Dynamic:
+				return Unsupported(node, "members of a dynamic value");
+			case TypeKind.Null or TypeKind.Void:
+				Report(DiagnosticCode.UnknownMember, node, type.Name, name);
+				return new BoundError(node);
+		}
+
+		if (type.IsNullableValue)
+		{
+			// The members of T? that C# code uses, as the operations Reqq already has for them.
+			switch (name)
+			{
+				case "HasValue":
+					return new BoundIsNull(node, receiver, negated: true);
+				case "Value":
+					return new BoundConversion(node, receiver, type.WithoutNullable, ConversionKind.ExplicitNullable, IsChecked);
+			}
+		}
+
+		if (!CheckGranted(type, node))
+			return new BoundError(node);
+
+		var members = FindMembers(type.ClrType, name);
+		var instance = OfStaticness(members, isStatic: false);
+		if (instance.Count == 0 || type.IsNullableValue)
+		{
+			if (type.IsNullableValue && members.Count > 0)
+				return Unsupported(node, $"'.{name}' of a nullable value (use '.Value.{name}')");
+			if (members.Count > 0)
+				Report(DiagnosticCode.StaticThroughValue, node, name, TypeSymbol.From(members[0].DeclaringType!).Name);
+			else
+				Report(DiagnosticCode.UnknownMember, node, type.Name, name);
+			return new BoundError(node);
+		}
+
+		return ReadMember(node, receiver, type, name, instance);
+	}
+
+	/// <summary>A read of one of <paramref name="members"/>, which all have one name: a field, a property, or an error for a method group or an event.</summary>
+	BoundExpression ReadMember(SyntaxNode node, BoundExpression? receiver, TypeSymbol type, string name, List<MemberInfo> members)
+	{
+		if (members.Any(m => m is MethodInfo))
+		{
+			Report(DiagnosticCode.MethodNotCalled, node, name);
+			return new BoundError(node);
+		}
+
+		if (members.Any(m => m is EventInfo))
+			return Unsupported(node, "events");
+
+		var member = MostDerived(members.Where(m => m is FieldInfo or PropertyInfo));
+		if (UnusableMember(member) is { } why)
+			return Unsupported(node, $"'{name}': {why}");
+		switch (member)
+		{
+			case FieldInfo { IsLiteral: true } constant:
+				// A const: its value, so int.MaxValue folds like a literal.
+				return new BoundLiteral(node, constant.GetValue(null), TypeSymbol.From(constant.FieldType));
+			case FieldInfo field:
+				return new BoundFieldAccess(node, receiver, field);
+			case PropertyInfo property:
+				return new BoundPropertyAccess(node, receiver, property, []);
+			default:
+				Report(DiagnosticCode.UnknownMember, node, type.Name, name);
+				return new BoundError(node);
+		}
+	}
+
+	// ── Calls ───────────────────────────────────────────────────────────────────────
+
+	/// <summary><c>receiver.Name(arguments)</c> or <c>Type.Name(arguments)</c>: a method, or a type in a namespace or a type, made.</summary>
+	BoundExpression BindMemberCall(SyntaxNode call, SyntaxNode callee, List<SyntaxNode> argumentNodes)
+	{
+		var children = callee.Children;
+		var nameNode = children[^1];
+		var target = BindTarget(children[0]);
+		if (nameNode.IsMissing || nameNode.Kind != NodeKind.Name)
+			return BindArgumentsOnly(call, argumentNodes);
+		var name = nameNode.Text;
+
+		if (target.Namespace is not null)
+		{
+			var made = BindMemberTarget(callee);
+			if (made.Type is { } madeType)
+				return BindObjectCreation(call, callee, madeType, argumentNodes);
+			ValueOf(made, callee);
+			return BindArgumentsOnly(call, argumentNodes);
+		}
+
+		if (target.Type is { } type)
+		{
+			if (type.Kind != TypeKind.Clr || !CheckGranted(type, callee))
+				return BindArgumentsOnly(call, argumentNodes);
+			if (NestedType(type.ClrType, name, 0) is { } nested)
+				return BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
+
+			var members = FindMembers(type.ClrType, name);
+			var methods = MethodsOf(members, isStatic: true);
+			if (methods.Count == 0)
+				return NoMethod(call, callee, type, name, members, argumentNodes, isStatic: true);
+			return BindMethodCall(call, callee, null, name, methods, argumentNodes);
+		}
+
+		var receiver = target.Value!;
+		var receiverType = receiver.Type;
+		switch (receiverType.Kind)
+		{
+			case TypeKind.Error:
+				return BindArgumentsOnly(call, argumentNodes);
+			case TypeKind.Dynamic:
+				BindArgumentsOnly(call, argumentNodes);
+				return Unsupported(callee, "members of a dynamic value");
+			case TypeKind.Null or TypeKind.Void:
+				Report(DiagnosticCode.UnknownMember, callee, receiverType.Name, name);
+				return BindArgumentsOnly(call, argumentNodes);
+		}
+
+		if (receiverType.IsNullableValue)
+			return BindNullableCall(call, callee, receiver, name, argumentNodes);
+		if (!CheckGranted(receiverType, callee))
+			return BindArgumentsOnly(call, argumentNodes);
+
+		var found = FindMembers(receiverType.ClrType, name);
+		var instance = MethodsOf(found, isStatic: false);
+		if (instance.Count == 0)
+			return NoMethod(call, callee, receiverType, name, found, argumentNodes, isStatic: false);
+		return BindMethodCall(call, callee, receiver, name, instance, argumentNodes);
+	}
+
+	/// <summary>A call that names no method it can use: the reason, after the arguments are bound for their own errors.</summary>
+	BoundExpression NoMethod(SyntaxNode call, SyntaxNode callee, TypeSymbol type, string name, List<MemberInfo> members, List<SyntaxNode> argumentNodes, bool isStatic)
+	{
+		if (members.Any(m => m is MethodInfo method && method.IsStatic != isStatic))
+		{
+			var declaring = TypeSymbol.From(members.First(m => m is MethodInfo).DeclaringType!).Name;
+			if (isStatic)
+				Report(DiagnosticCode.InstanceThroughType, callee, name, type.Name);
+			else
+				Report(DiagnosticCode.StaticThroughValue, callee, name, declaring);
+		}
+		else if (members.Count > 0)
+		{
+			Report(DiagnosticCode.NotAMethod, callee, name);
+		}
+		else
+		{
+			Report(DiagnosticCode.UnknownMember, callee, type.Name, name);
+		}
+
+		return BindArgumentsOnly(call, argumentNodes);
+	}
+
+	/// <summary>The methods of <c>T?</c> that C# code uses, as the operations Reqq already has: <c>GetValueOrDefault()</c> and <c>GetValueOrDefault(d)</c>.</summary>
+	BoundExpression BindNullableCall(SyntaxNode call, SyntaxNode callee, BoundExpression receiver, string name, List<SyntaxNode> argumentNodes)
+	{
+		var underlying = receiver.Type.WithoutNullable;
+		if (name == "GetValueOrDefault" && argumentNodes.Count <= 1)
+		{
+			var fallback = argumentNodes.Count == 0
+				? new BoundDefault(call, underlying)
+				: Convert(BindExpression(argumentNodes[0]), underlying, argumentNodes[0]);
+			return new BoundCoalesce(call, receiver, fallback, underlying);
+		}
+
+		BindArgumentsOnly(call, argumentNodes);
+		return Unsupported(callee, $"'.{name}' of a nullable value (use '.Value.{name}')");
+	}
+
+	BoundExpression BindArgumentsOnly(SyntaxNode call, List<SyntaxNode> argumentNodes)
+	{
+		foreach (var argument in argumentNodes)
+			BindExpression(argument);
+		return new BoundError(call);
+	}
+
+	BoundExpression BindMethodCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<SyntaxNode> argumentNodes)
+	{
+		var resolved = ResolveOverload(at, name, [.. methods], argumentNodes);
+		if (resolved is not var (method, arguments))
+			return new BoundError(call);
+		return new BoundMethodCall(call, receiver, (MethodInfo)method, arguments);
+	}
+
+	/// <summary>
+	/// A type called: its constructor, chosen by overload resolution. A value type called with no
+	/// arguments and no parameterless constructor of its own is its default value, as in C#.
+	/// </summary>
+	BoundExpression BindObjectCreation(SyntaxNode call, SyntaxNode at, TypeSymbol type, List<SyntaxNode> argumentNodes)
+	{
+		if (type.Kind != TypeKind.Clr || !CheckGranted(type, at))
+			return BindArgumentsOnly(call, argumentNodes);
+
+		var clr = type.ClrType;
+		if (Unholdable(clr) is { } unholdable)
+		{
+			NotSupported(at, unholdable);
+			return BindArgumentsOnly(call, argumentNodes);
+		}
+
+		string? why = clr switch
+		{
+			{ IsInterface: true } => "it is an interface",
+			{ IsAbstract: true, IsSealed: true } => "it is a static class",
+			{ IsAbstract: true } => "it is abstract",
+			_ when typeof(Delegate).IsAssignableFrom(clr) => "it is a delegate type; delegates come with lambdas",
+			_ => null,
+		};
+		if (why is not null)
+		{
+			Report(DiagnosticCode.CannotCreate, at, type.Name, why);
+			return BindArgumentsOnly(call, argumentNodes);
+		}
+
+		var constructors = clr.GetConstructors();
+		if (clr.IsValueType && argumentNodes.Count == 0 && !constructors.Any(c => c.GetParameters().Length == 0))
+			return new BoundDefault(call, type);
+		if (constructors.Length == 0)
+		{
+			Report(DiagnosticCode.CannotCreate, at, type.Name, "it has no public constructor");
+			return BindArgumentsOnly(call, argumentNodes);
+		}
+
+		var resolved = ResolveOverload(at, type.Name, constructors, argumentNodes);
+		if (resolved is not var (constructor, arguments))
+			return new BoundError(call);
+		return new BoundObjectCreation(call, (ConstructorInfo)constructor, arguments);
+	}
+
+	// ── Indexers ────────────────────────────────────────────────────────────────────
+
+	/// <summary><c>target[arguments]</c>: an array element, or an indexer chosen by overload resolution.</summary>
+	BoundExpression BindIndex(SyntaxNode node)
+	{
+		var children = node.Children;
+		var argumentNodes = new List<SyntaxNode>();
+		for (var i = 1; i < children.Length; i++)
+			if (children[i].Kind != NodeKind.Token)
+				argumentNodes.Add(children[i]);
+
+		var target = ValueOf(BindTarget(children[0]), children[0]);
+		var type = target.Type;
+		switch (type.Kind)
+		{
+			case TypeKind.Error:
+				return BindArgumentsOnly(node, argumentNodes);
+			case TypeKind.Dynamic:
+				BindArgumentsOnly(node, argumentNodes);
+				return Unsupported(node, "indexing a dynamic value");
+		}
+
+		if (type.Kind == TypeKind.Clr && type.ClrType.IsArray)
+		{
+			var rank = type.ClrType.GetArrayRank();
+			if (argumentNodes.Count != rank)
+			{
+				Report(DiagnosticCode.ArgumentCount, node, type.Name, rank == 1 ? "1 index" : $"{rank} indexes");
+				return BindArgumentsOnly(node, argumentNodes);
+			}
+
+			var indices = ImmutableArray.CreateBuilder<BoundExpression>(rank);
+			foreach (var argument in argumentNodes)
+				indices.Add(Convert(BindExpression(argument), TypeSymbol.Int, argument));
+			return new BoundArrayElement(node, target, indices.MoveToImmutable());
+		}
+
+		if (type.Kind != TypeKind.Clr || type.IsNullableValue || Indexers(type.ClrType) is not { Count: > 0 } indexers)
+		{
+			Report(DiagnosticCode.NotIndexable, node, type.Name);
+			return BindArgumentsOnly(node, argumentNodes);
+		}
+
+		if (!CheckGranted(type, node))
+			return BindArgumentsOnly(node, argumentNodes);
+
+		var resolved = ResolveOverload(node, "this[]", [.. indexers.Select(p => p.GetMethod!)], argumentNodes);
+		if (resolved is not var (getter, arguments))
+			return new BoundError(node);
+		return new BoundPropertyAccess(node, target, indexers.First(p => p.GetMethod == getter), arguments);
+	}
+
+	/// <summary>The indexers of <paramref name="type"/> with a public getter: its default members, an interface's inherited ones included.</summary>
+	static List<PropertyInfo> Indexers(Type type)
+	{
+		var indexers = new List<PropertyInfo>();
+		Add(type);
+		if (type.IsInterface)
+			foreach (var inherited in type.GetInterfaces())
+				Add(inherited);
+		return indexers;
+
+		void Add(Type t)
+		{
+			foreach (var member in t.GetDefaultMembers())
+				if (member is PropertyInfo { GetMethod.IsPublic: true } property && property.GetIndexParameters().Length > 0)
+					indexers.Add(property);
+		}
+	}
+
+	// ── Assignment to members ───────────────────────────────────────────────────────
+
+	/// <summary>
+	/// <c>a.b = value</c> or <c>a[i] = value</c>, and the compound forms. In a compound assignment the
+	/// receiver and the indexes are evaluated once, into temporaries, as C# does.
+	/// </summary>
+	BoundStatement? BindMemberAssignment(SyntaxNode clause, SyntaxNode targetNode, SyntaxNode valueNode)
+	{
+		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
+		var target = BindAssignmentTarget(targetNode, clause.TokenKind != TokenKind.Equals ? statements : null);
+		if (target is null)
+		{
+			BindExpression(valueNode);
+			return null;
+		}
+
+		BoundExpression value;
+		if (clause.TokenKind == TokenKind.Equals)
+		{
+			value = Convert(BindExpression(valueNode), target.Type, valueNode);
+		}
+		else
+		{
+			var operand = BindExpression(valueNode);
+			var result = clause.TokenKind == TokenKind.BarBarEquals
+				? Concatenate(clause, target, operand, "")
+				: BindBinary(clause, CompoundOperator(clause.TokenKind), target, operand);
+			value = ConvertCompound(result, target.Type, operand, clause);
+		}
+
+		var assignment = new BoundMemberAssignment(clause, target, value);
+		if (statements.Count == 0)
+			return assignment;
+		statements.Add(assignment);
+		return new BoundBlock(clause, statements.ToImmutable());
+	}
+
+	/// <summary>
+	/// The member or element an assignment writes, checked for being writable; <see langword="null"/>
+	/// when it is not (a diagnostic says why). With <paramref name="once"/>, a receiver or index that
+	/// is not a variable or a constant is evaluated into a temporary first, so a compound assignment
+	/// reads and writes the same place.
+	/// </summary>
+	BoundExpression? BindAssignmentTarget(SyntaxNode node, ImmutableArray<BoundStatement>.Builder? once)
+	{
+		var bound = node.Kind == NodeKind.Index ? BindIndex(node) : BindMemberAccess(node);
+		switch (bound)
+		{
+			case BoundError:
+				return null;
+			case BoundFieldAccess field:
+				if (field.Field.IsInitOnly)
+					return ReadOnly(node, field.Field.Name);
+				if (!IsWritableReceiver(field.Receiver, node, field.Field.Name))
+					return null;
+				return once is null ? field : new BoundFieldAccess(node, Spill(field.Receiver, once), field.Field);
+			case BoundPropertyAccess property:
+			{
+				var setter = property.Property.SetMethod;
+				var name = property.Arguments.IsEmpty ? property.Property.Name : "this[]";
+				if (setter is not { IsPublic: true } || IsInitOnly(setter))
+					return ReadOnly(node, name);
+				if (!IsWritableReceiver(property.Receiver, node, name))
+					return null;
+				return once is null ? property
+					: new BoundPropertyAccess(node, Spill(property.Receiver, once), property.Property, [.. property.Arguments.Select(a => Spill(a, once)!)]);
+			}
+			case BoundArrayElement element:
+				return once is null ? element : new BoundArrayElement(node, Spill(element.Array, once)!, [.. element.Indices.Select(i => Spill(i, once)!)]);
+			case BoundLiteral:
+				return ReadOnly(node, node.Children[^1].Text);
+			default:
+				Report(DiagnosticCode.InvalidAssignmentTarget, node);
+				return null;
+		}
+
+		BoundExpression? ReadOnly(SyntaxNode at, string name)
+		{
+			Report(DiagnosticCode.ReadOnlyMember, at, name);
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// Whether a member of <paramref name="receiver"/> may be assigned: a reference, or a value-type
+	/// variable. A value type anywhere else is a copy, and assigning to its member would be lost
+	/// (C#'s CS1612): <see cref="DiagnosticCode.CopyNotAssignable"/>.
+	/// </summary>
+	bool IsWritableReceiver(BoundExpression? receiver, SyntaxNode at, string member)
+	{
+		if (receiver is null or BoundVariable || !receiver.Type.ClrType.IsValueType || receiver.Type.Kind != TypeKind.Clr)
+			return true;
+		Report(DiagnosticCode.CopyNotAssignable, at, member, receiver.Type.Name);
+		return false;
+	}
+
+	/// <summary>A value evaluated once into a temporary, unless it is a variable or a constant already; a value-type receiver is always a variable here.</summary>
+	BoundExpression? Spill(BoundExpression? value, ImmutableArray<BoundStatement>.Builder once) =>
+		value is null or BoundVariable or BoundLiteral ? value : Once(value, once);
+
+	/// <summary>Whether <paramref name="setter"/> is an <c>init</c> accessor, which only an object initializer may call.</summary>
+	static bool IsInitOnly(MethodInfo setter) =>
+		setter.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit));
+}

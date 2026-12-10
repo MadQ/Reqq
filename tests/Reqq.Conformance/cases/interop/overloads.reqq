@@ -1,0 +1,10 @@
+-- Overloads resolve as in C#. Math.Round(2.5) takes the double overload and rounds to even, 2;
+-- the overload with a MidpointRounding rounds away from zero, 3. Math.Abs and Math.Min pick the
+-- overload of their arguments' type (int, double, uint), and Math.Max(1, 2L) the long one.
+-- Split(',') leaves its optional StringSplitOptions at None, so the empty middle part counts;
+-- with RemoveEmptyEntries it does not. String.Concat with five strings is its 'params' form.
+say Math.Round(2.5) Math.Round(2.5, MidpointRounding.AwayFromZero)
+say Math.Abs(-3) Math.Abs(-3.5) Math.Min(2u, 7u) Math.Max(1, 2L)
+say "a,,b".Split(',').Length "a,,b".Split(',', StringSplitOptions.RemoveEmptyEntries).Length
+say string.Concat("a", "b", "c", "d", "e")
+say Math.Clamp(15, 0, 10) "x".PadLeft(3) || "|"

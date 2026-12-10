@@ -1,0 +1,186 @@
+using System.Collections;
+using System.Collections.Frozen;
+using System.Numerics;
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Reqq.Semantics.Symbols;
+
+/// <summary>
+/// The .NET types a script may use: the ones its host granted (.NET interop §1). Every granted
+/// type is in scope by its simple name, like a C# global using, and by its qualified name.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A generic type is granted as its definition (<c>typeof(List&lt;&gt;)</c>); a constructed type is
+/// granted when its definition and every type argument are. A nested type is granted with the type
+/// it is declared in, an array with its element type. C#'s keyword types are always granted.
+/// </para>
+/// <para>
+/// Immutable: <see cref="With"/> makes a new scope, so a program bound with one scope keeps it.
+/// </para>
+/// </remarks>
+public sealed class TypeScope
+{
+	/// <summary>
+	/// The safe core: what a script may use when its host grants nothing more. Nothing in it reaches
+	/// outside the script: no file system, processes, network, environment, reflection or threads.
+	/// </summary>
+	public static TypeScope SafeCore { get; } = new(SafeCoreTypes());
+
+	readonly FrozenSet<Type> granted;
+	readonly FrozenDictionary<string, Type[]> byName;
+	readonly FrozenDictionary<string, Type> byFullName;
+	readonly FrozenSet<string> namespaces;
+
+	TypeScope(IEnumerable<Type> types)
+	{
+		granted = types.ToFrozenSet();
+		byName = granted.Where(t => !t.IsNested)
+			.GroupBy(t => t.Name, StringComparer.Ordinal)
+			.ToFrozenDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+		byFullName = granted.Where(t => !t.IsNested && t.FullName is not null)
+			.ToFrozenDictionary(t => t.FullName!, StringComparer.Ordinal);
+		var names = new HashSet<string>(StringComparer.Ordinal);
+		foreach (var type in granted)
+		{
+			for (var ns = type.Namespace; !string.IsNullOrEmpty(ns); ns = ns.LastIndexOf('.') is var dot and > 0 ? ns[..dot] : null)
+				if (!names.Add(ns))
+					break;
+		}
+
+		namespaces = names.ToFrozenSet(StringComparer.Ordinal);
+	}
+
+	/// <summary>The types granted by name: the non-generic types and generic type definitions, nested ones not listed.</summary>
+	public IReadOnlyCollection<Type> Granted => granted;
+
+	/// <summary>This scope with <paramref name="types"/> granted as well.</summary>
+	/// <exception cref="ArgumentException">A type is a constructed generic type, an open generic parameter, a pointer, a by-ref or an array: grant its definition or element type.</exception>
+	public TypeScope With(IEnumerable<Type> types)
+	{
+		var all = new HashSet<Type>(granted);
+		foreach (var type in types)
+		{
+			ArgumentNullException.ThrowIfNull(type, nameof(types));
+			if (type.IsConstructedGenericType || type.IsGenericParameter || type.IsPointer || type.IsByRef || type.IsArray)
+				throw new ArgumentException($"Grant '{type}' by its definition or element type: a generic type as typeof(List<>), an array by its element type.", nameof(types));
+			all.Add(type);
+		}
+
+		return all.Count == granted.Count ? this : new TypeScope(all);
+	}
+
+	/// <summary>Whether a script may use the members of <paramref name="type"/>.</summary>
+	public bool IsGranted(Type type)
+	{
+		if (type.IsPrimitive || type == typeof(string) || type == typeof(object) || type == typeof(decimal))
+			return true;
+		if (type.IsArray)
+			return IsGranted(type.GetElementType()!);
+		if (type.IsPointer || type.IsByRef || type.IsGenericParameter)
+			return false;
+		if (type.IsConstructedGenericType)
+		{
+			if (!IsGranted(type.GetGenericTypeDefinition()))
+				return false;
+			foreach (var argument in type.GenericTypeArguments)
+				if (!IsGranted(argument))
+					return false;
+			return true;
+		}
+
+		if (granted.Contains(type))
+			return true;
+		return type.DeclaringType is { } outer && IsGranted(outer.IsGenericType ? outer.GetGenericTypeDefinition() : outer);
+	}
+
+	/// <summary>The granted types called <paramref name="name"/> with <paramref name="arity"/> type parameters: none, one, or several (an ambiguity).</summary>
+	public ReadOnlySpan<Type> Find(string name, int arity) =>
+		byName.TryGetValue(arity == 0 ? name : $"{name}`{arity}", out var types) ? types : [];
+
+	/// <summary>The granted type <paramref name="name"/> in namespace <paramref name="ns"/>, with <paramref name="arity"/> type parameters.</summary>
+	public Type? FindQualified(string ns, string name, int arity) =>
+		byFullName.GetValueOrDefault(arity == 0 ? $"{ns}.{name}" : $"{ns}.{name}`{arity}");
+
+	/// <summary>Whether <paramref name="name"/> is a namespace that holds a granted type, or one of its parents.</summary>
+	public bool IsNamespace(string name) => namespaces.Contains(name);
+
+	/// <summary>
+	/// A public type called <paramref name="name"/> that is loaded but not granted, for a diagnostic
+	/// that says so rather than "unknown". Only for errors: it searches every loaded assembly.
+	/// </summary>
+	public static Type? FindNotGranted(string name, int arity)
+	{
+		var metadataName = arity == 0 ? name : $"{name}`{arity}";
+		foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+		{
+			if (assembly.IsDynamic)
+				continue;
+			Type[] types;
+			try
+			{
+				types = assembly.GetExportedTypes();
+			}
+			catch (Exception e) when (e is NotSupportedException or ReflectionTypeLoadException or FileNotFoundException)
+			{
+				continue;
+			}
+
+			foreach (var type in types)
+				if (!type.IsNested && type.Name == metadataName && type.Namespace?.StartsWith("System", StringComparison.Ordinal) == true)
+					return type;
+		}
+
+		return null;
+	}
+
+	/// <summary>The loaded public type <paramref name="fullName"/> (with <paramref name="arity"/> type parameters), granted or not. Only for errors, as <see cref="FindNotGranted"/>.</summary>
+	public static Type? FindLoaded(string fullName, int arity)
+	{
+		var metadataName = arity == 0 ? fullName : $"{fullName}`{arity}";
+		foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+			if (!assembly.IsDynamic && assembly.GetType(metadataName) is { IsPublic: true } type)
+				return type;
+		return null;
+	}
+
+	/// <summary>The public types of <paramref name="assembly"/> in namespace <paramref name="ns"/>, nested ones left to their declaring type.</summary>
+	static IEnumerable<Type> Namespace(Assembly assembly, string ns) =>
+		assembly.GetExportedTypes().Where(t => !t.IsNested && t.Namespace == ns);
+
+	static IEnumerable<Type> SafeCoreTypes()
+	{
+		Type[] types =
+		[
+			// C#'s keyword types and the numeric model's named types.
+			typeof(bool), typeof(byte), typeof(sbyte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long),
+			typeof(ulong), typeof(nint), typeof(nuint), typeof(char), typeof(float), typeof(double), typeof(decimal), typeof(string),
+			typeof(object), typeof(Half), typeof(Int128), typeof(UInt128), typeof(BigInteger), typeof(Complex),
+
+			// What 'int?' means, so that 'Nullable of int' is the same type by its own name.
+			typeof(Nullable<>),
+
+			// Arithmetic, conversions and text.
+			typeof(Math), typeof(MathF), typeof(MidpointRounding), typeof(Convert), typeof(BitConverter),
+			typeof(StringBuilder), typeof(Encoding), typeof(Rune), typeof(StringComparer), typeof(StringComparison),
+			typeof(StringSplitOptions),
+
+			// Dates, times and identifiers.
+			typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly), typeof(TimeSpan), typeof(DayOfWeek),
+			typeof(DateTimeKind), typeof(Guid),
+
+			// Arrays, tuples, LINQ and the interfaces collections are seen through.
+			typeof(Array), typeof(Enumerable), typeof(ValueTuple), typeof(ValueTuple<>), typeof(ValueTuple<,>), typeof(ValueTuple<,,>),
+			typeof(ValueTuple<,,,>), typeof(ValueTuple<,,,,>), typeof(ValueTuple<,,,,,>), typeof(ValueTuple<,,,,,,>), typeof(ValueTuple<,,,,,,,>),
+			typeof(IEnumerable), typeof(IEnumerator), typeof(ICollection), typeof(IList), typeof(IDictionary),
+			typeof(IComparable), typeof(IComparable<>), typeof(IEquatable<>), typeof(IFormattable),
+		];
+
+		return types
+			.Concat(Namespace(typeof(List<>).Assembly, "System.Collections.Generic"))
+			.Concat(Namespace(typeof(LinkedList<>).Assembly, "System.Collections.Generic"))
+			.Concat(Namespace(typeof(Regex).Assembly, "System.Text.RegularExpressions"));
+	}
+}

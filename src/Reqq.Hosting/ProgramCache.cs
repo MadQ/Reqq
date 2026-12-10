@@ -2,6 +2,7 @@ using System.Globalization;
 using Reqq.Emit;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Parsing;
 using Reqq.Syntax.Text;
 
@@ -27,14 +28,15 @@ sealed class ProgramCache
 	readonly Lock gate = new();
 
 	/// <summary>The program for <paramref name="source"/> at <paramref name="path"/>: the cached one, or a new one, cached.</summary>
-	public CachedProgram Get(string source, string path)
+	public CachedProgram Get(string source, string path, TypeScope types)
 	{
 		lock (gate)
 		{
 			for (var i = entries.Count - 1; i >= 0; i--)
 			{
 				var entry = entries[i];
-				if (entry.Path == path && entry.Source == source)
+				// A program bound before a grant changed its scope is bound again.
+				if (entry.Types == types && entry.Path == path && entry.Source == source)
 				{
 					entries.RemoveAt(i);
 					entries.Add(entry);
@@ -43,7 +45,7 @@ sealed class ProgramCache
 			}
 		}
 
-		var added = new CachedProgram(source, path, Binder.Bind(Parser.Parse(SourceText.From(source, path))));
+		var added = new CachedProgram(source, path, types, Binder.Bind(Parser.Parse(SourceText.From(source, path)), types));
 		lock (gate)
 		{
 			entries.Add(added);
@@ -63,10 +65,11 @@ sealed class ProgramCache
 /// would only start that one collection sooner, and would need the runs counted, so that a run that
 /// took the program just before it left the cache is not left holding unloaded code.
 /// </remarks>
-sealed class CachedProgram(string source, string path, BoundProgram program)
+sealed class CachedProgram(string source, string path, TypeScope types, BoundProgram program)
 {
 	public readonly string Source = source;
 	public readonly string Path = path;
+	public readonly TypeScope Types = types;
 	public readonly BoundProgram Program = program;
 
 	LoadedScript? script;

@@ -11,8 +11,9 @@ namespace Reqq.Semantics.Binding;
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is slice 1 of the binder: the core language. .NET members, constructors, <c>catch</c>,
-/// <c>raise</c>, lambdas, <c>address</c> and <c>interpret</c> report "not supported yet".
+/// The core language, and the members of the .NET types the host grants (.NET interop, slice 1).
+/// <c>catch</c>, <c>raise</c>, lambdas, <c>address</c>, <c>interpret</c>, generic methods and
+/// members of <c>dynamic</c> values report "not supported yet".
 /// </para>
 /// <para>
 /// Order: procedures are collected first (they are hoisted) and their signatures bound; then the
@@ -23,17 +24,22 @@ namespace Reqq.Semantics.Binding;
 /// </remarks>
 public static class Binder
 {
-	/// <summary>Binds <paramref name="tree"/>. Binds even when the tree has errors, so one pass reports as much as it can.</summary>
-	public static BoundProgram Bind(ParseResult tree) => new ProgramBinder(tree).Bind();
+	/// <summary>
+	/// Binds <paramref name="tree"/>, with the .NET types of <paramref name="types"/> in scope
+	/// (<see cref="TypeScope.SafeCore"/> when it is <see langword="null"/>). Binds even when the tree
+	/// has errors, so one pass reports as much as it can.
+	/// </summary>
+	public static BoundProgram Bind(ParseResult tree, TypeScope? types = null) => new ProgramBinder(tree, types ?? TypeScope.SafeCore).Bind();
 }
 
 /// <summary>Where a procedure's binding stands.</summary>
 enum BindState : byte { NotStarted, InProgress, Done }
 
 /// <summary>The binder's state for the whole program: procedures, top-level variables, diagnostics.</summary>
-sealed class ProgramBinder(ParseResult tree)
+sealed class ProgramBinder(ParseResult tree, TypeScope types)
 {
 	public readonly ParseResult Tree = tree;
+	public readonly TypeScope Types = types;
 	public readonly List<Diagnostic> Diagnostics = [];
 	public readonly Dictionary<string, ProcedureSymbol> Procedures = new(StringComparer.Ordinal);
 	public readonly Dictionary<string, VariableSymbol> Globals = new(StringComparer.Ordinal);

@@ -1,0 +1,318 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
+using Reqq.Runtime;
+using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
+
+namespace Reqq.Interpreter;
+
+// .NET members (.NET interop §2). Methods, constructors and property accessors are called through
+// MethodInvoker and ConstructorInvoker: reflection without most of its cost, and without
+// Reflection.Emit, so this tier still runs under Native AOT. Arguments are boxed on the way in;
+// a typed fast path for common shapes can come later, with benchmarks.
+//
+// A value type that is not a primitive is held as a box in a ReqqValue. A member called on a
+// variable uses the variable's own box, so a method that changes the struct changes the variable,
+// as in C#. Every other read of such a variable copies the box (see Variable), so two variables
+// never share one.
+sealed partial class ClosureCompiler
+{
+	static readonly Func<object, object> CloneBox =
+		typeof(object).GetMethod("MemberwiseClone", BindingFlags.NonPublic | BindingFlags.Instance)!.CreateDelegate<Func<object, object>>();
+
+	/// <summary>A variable read as a value: a mutable struct is copied, so the reader gets its own box.</summary>
+	static Eval<ReqqValue> Variable(VariableSymbol variable)
+	{
+		var load = Load(variable);
+		if (!NeedsCopy(variable.Type!))
+			return load;
+		return m =>
+		{
+			var value = load(m);
+			return value.IsNull ? value : ReqqValue.FromObject(CloneBox(value.AsReference!));
+		};
+	}
+
+	/// <summary>
+	/// Whether a value of the type is a box something could change: a struct that is not a
+	/// primitive (held inline), an enum or <c>decimal</c>, and is not <c>readonly</c>.
+	/// </summary>
+	static bool NeedsCopy(TypeSymbol type)
+	{
+		if (type.Kind != TypeKind.Clr)
+			return false;
+		var clr = Nullable.GetUnderlyingType(type.ClrType) ?? type.ClrType;
+		return clr.IsValueType && !clr.IsPrimitive && !clr.IsEnum && clr != typeof(decimal)
+			&& !clr.IsDefined(typeof(IsReadOnlyAttribute), inherit: false);
+	}
+
+	/// <summary>A receiver: a variable in place (its own box, for a struct), anything else as a value.</summary>
+	Eval<ReqqValue> Receiver(BoundExpression receiver) =>
+		receiver is BoundVariable variable ? Load(variable.Variable) : Expression(receiver);
+
+	/// <summary>The receiver of <paramref name="use"/> as the object a member is used on, null-checked (RQ1004) for a reference type; <see langword="null"/> for a static member.</summary>
+	Func<Machine, object?>? Target(IBoundMemberUse use)
+	{
+		if (use.Receiver is not { } receiver)
+			return null;
+		var value = Receiver(receiver);
+		if (!IsReference(receiver.Type))
+			return m => value(m).ToObject();
+
+		var text = use.ReceiverText;
+		var action = use.Action;
+		return m =>
+		{
+			var target = value(m);
+			if (target.IsNull)
+				throw ReqqException.NullReceiver(text, action);
+			return target.AsReference;
+		};
+	}
+
+	/// <summary>The arguments of a call, evaluated in order into one array.</summary>
+	Func<Machine, object?[]> Arguments(IReadOnlyList<BoundExpression> arguments)
+	{
+		var values = new Eval<ReqqValue>[arguments.Count];
+		for (var i = 0; i < values.Length; i++)
+			values[i] = Expression(arguments[i]);
+		return m =>
+		{
+			var result = new object?[values.Length];
+			for (var i = 0; i < result.Length; i++)
+				result[i] = values[i](m).ToObject();
+			return result;
+		};
+	}
+
+	/// <summary>What a member gave back, as a value of its static type.</summary>
+	static Func<object?, ReqqValue> Wrap(TypeSymbol type) =>
+		IsReference(type) ? ReqqValue.FromReference : ReqqValue.FromObject;
+
+	static Eval<ReqqValue> Default(BoundDefault node) => DefaultOf(node.Type);
+
+	/// <summary>
+	/// The slots of <paramref name="variables"/> that start at their type's default rather than null:
+	/// every variable of a value type but a parameter (language design §4: every declared variable is
+	/// initialized, to <c>default(T)</c>), as the IL tier's locals and fields do. A cleared slot is
+	/// null, which reads as empty, not as <c>0</c> or <c>false</c>, and a struct's members need a box.
+	/// </summary>
+	static (int Slot, Eval<ReqqValue> Value)[] SlotDefaults(IEnumerable<VariableSymbol> variables)
+	{
+		List<(int, Eval<ReqqValue>)>? defaults = null;
+		foreach (var variable in variables)
+			if (variable is not ParameterSymbol && variable.Type is { Kind: TypeKind.Clr } type && type.ClrType.IsValueType && !type.IsNullableValue)
+				(defaults ??= []).Add((variable.Slot, DefaultOf(type)));
+		return defaults is null ? [] : [.. defaults];
+	}
+
+	/// <summary>The default value of <paramref name="symbol"/>: null for a reference or nullable type, a fresh box each time for a struct something could change.</summary>
+	static Eval<ReqqValue> DefaultOf(TypeSymbol symbol)
+	{
+		var type = symbol.ClrType;
+		if (!type.IsValueType || Nullable.GetUnderlyingType(type) is not null)
+			return m => ReqqValue.Null;
+		if (!NeedsCopy(symbol))
+		{
+			var value = ReqqValue.FromObject(RuntimeHelpers.GetUninitializedObject(type));
+			return m => value;
+		}
+
+		// A fresh box each time: a struct's default is never shared.
+		return m => ReqqValue.FromObject(RuntimeHelpers.GetUninitializedObject(type));
+	}
+
+	Eval<ReqqValue> FieldAccess(BoundFieldAccess access)
+	{
+		var field = access.Field;
+		var target = Target(access);
+		var wrap = Wrap(access.Type);
+		if (target is null)
+			return m => wrap(field.GetValue(null));
+		return m => wrap(field.GetValue(target(m)));
+	}
+
+	Eval<ReqqValue> PropertyAccess(BoundPropertyAccess access)
+	{
+		var getter = MethodInvoker.Create(access.Property.GetMethod!);
+		var target = Target(access);
+		var wrap = Wrap(access.Type);
+		if (access.Arguments.IsEmpty)
+			return m => wrap(Invoke(getter, target?.Invoke(m)));
+
+		var arguments = Arguments(access.Arguments);
+		return m =>
+		{
+			var obj = target?.Invoke(m);
+			return wrap(Invoke(getter, obj, arguments(m)));
+		};
+	}
+
+	Eval<ReqqValue> ArrayElement(BoundArrayElement element)
+	{
+		var target = Target(element)!;
+		var wrap = Wrap(element.Type);
+		if (element.Indices.Length == 1)
+		{
+			var index = Expression(element.Indices[0]);
+			return m =>
+			{
+				var array = (Array)target(m)!;
+				return wrap(array.GetValue(index(m).AsInt32));
+			};
+		}
+
+		var indices = Indices(element);
+		return m =>
+		{
+			var array = (Array)target(m)!;
+			return wrap(array.GetValue(indices(m)));
+		};
+	}
+
+	Func<Machine, int[]> Indices(BoundArrayElement element)
+	{
+		var indices = new Eval<ReqqValue>[element.Indices.Length];
+		for (var i = 0; i < indices.Length; i++)
+			indices[i] = Expression(element.Indices[i]);
+		return m =>
+		{
+			var result = new int[indices.Length];
+			for (var i = 0; i < result.Length; i++)
+				result[i] = indices[i](m).AsInt32;
+			return result;
+		};
+	}
+
+	Eval<ReqqValue> MethodCall(BoundMethodCall call)
+	{
+		var invoker = MethodInvoker.Create(call.Method);
+		var target = Target(call);
+		var wrap = Wrap(call.Type.Kind == TypeKind.Void ? TypeSymbol.Object : call.Type);
+		var arguments = Arguments(call.Arguments);
+		return m =>
+		{
+			var obj = target?.Invoke(m);
+			return wrap(Invoke(invoker, obj, arguments(m)));
+		};
+	}
+
+	Eval<ReqqValue> ObjectCreation(BoundObjectCreation creation)
+	{
+		var invoker = ConstructorInvoker.Create(creation.Constructor);
+		var wrap = Wrap(creation.Type);
+		var arguments = Arguments(creation.Arguments);
+		return m =>
+		{
+			var values = arguments(m);
+			try
+			{
+				return wrap(invoker.Invoke(values));
+			}
+			catch (TargetInvocationException e) when (e.InnerException is { } inner)
+			{
+				ExceptionDispatchInfo.Throw(inner);
+				throw;
+			}
+		};
+	}
+
+	Eval<ReqqValue> ArrayCreation(BoundArrayCreation creation)
+	{
+		var arrayType = creation.Type.ClrType;
+		var elements = Arguments(creation.Elements);
+		return m =>
+		{
+			var values = elements(m);
+			var array = Array.CreateInstanceFromArrayType(arrayType, values.Length);
+			for (var i = 0; i < values.Length; i++)
+				array.SetValue(values[i], i);
+			return ReqqValue.FromReference(array);
+		};
+	}
+
+	/// <summary>
+	/// A call through <paramref name="invoker"/>. An exception the member throws reaches the script as
+	/// itself, as it would from C#: an invoker that wraps it in <see cref="TargetInvocationException"/>
+	/// is unwrapped, stack trace kept.
+	/// </summary>
+	static object? Invoke(MethodInvoker invoker, object? target, object?[]? arguments = null)
+	{
+		try
+		{
+			return arguments is null or { Length: 0 } ? invoker.Invoke(target) : invoker.Invoke(target, arguments.AsSpan());
+		}
+		catch (TargetInvocationException e) when (e.InnerException is { } inner)
+		{
+			ExceptionDispatchInfo.Throw(inner);
+			throw;
+		}
+	}
+
+	// ── Assignment ──────────────────────────────────────────────────────────────────
+
+	/// <summary><c>target = value</c> for a member or an element: the receiver and indexes first, then the value, then the store.</summary>
+	Code MemberAssignment(BoundMemberAssignment assignment)
+	{
+		var value = Expression(assignment.Value);
+		switch (assignment.Target)
+		{
+			case BoundFieldAccess access:
+			{
+				var field = access.Field;
+				var target = Target(access);
+				return m =>
+				{
+					m.Current = assignment;
+					var obj = target?.Invoke(m);
+					field.SetValue(obj, value(m).ToObject());
+					return Flow.Normal;
+				};
+			}
+			case BoundPropertyAccess access:
+			{
+				var setter = MethodInvoker.Create(access.Property.SetMethod!);
+				var target = Target(access);
+				var arguments = new List<BoundExpression>(access.Arguments) { assignment.Value };
+				var values = Arguments(arguments);
+				return m =>
+				{
+					m.Current = assignment;
+					var obj = target?.Invoke(m);
+					Invoke(setter, obj, values(m));
+					return Flow.Normal;
+				};
+			}
+			case BoundArrayElement element:
+			{
+				var target = Target(element)!;
+				var indices = Indices(element);
+				return m =>
+				{
+					m.Current = assignment;
+					var array = (Array)target(m)!;
+					var at = indices(m);
+					var item = value(m).ToObject();
+					// A covariant array (a string[] seen as object[]) refuses an item of another type with the
+					// exception stelem.ref throws in the IL tier, where SetValue throws InvalidCastException.
+					// SetValue checks the index first, as stelem.ref does, so only its type failure is renamed.
+					try
+					{
+						if (at.Length == 1)
+							array.SetValue(item, at[0]);
+						else
+							array.SetValue(item, at);
+					}
+					catch (InvalidCastException)
+					{
+						throw new ArrayTypeMismatchException();
+					}
+					return Flow.Normal;
+				};
+			}
+			default:
+				throw new InvalidOperationException($"Not an assignment target the interpreter knows: {assignment.Target.GetType().Name}.");
+		}
+	}
+}

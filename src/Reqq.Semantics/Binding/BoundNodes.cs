@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Reflection;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Parsing;
 
@@ -177,6 +178,12 @@ public enum ConversionKind : byte
 	/// <summary>To <c>dynamic</c>.</summary>
 	ToDynamic,
 
+	/// <summary>A reference to a base class, an interface it implements, or a variant interface: nothing changes when it runs.</summary>
+	ImplicitReference,
+
+	/// <summary>A value type to an interface it implements, or to <see cref="ValueType"/>: boxing.</summary>
+	Boxing,
+
 	/// <summary>From <c>dynamic</c>: an implicit conversion of the value's run-time type, checked when it runs.</summary>
 	FromDynamic,
 
@@ -212,6 +219,113 @@ public sealed class BoundCall(SyntaxNode syntax, ProcedureSymbol procedure, Immu
 	public ImmutableArray<BoundExpression> Arguments { get; } = arguments;
 }
 
+// ── .NET members ────────────────────────────────────────────────────────────────────
+//
+// Bound from the metadata of granted types (.NET interop §2), so each names the member a tier
+// calls. A receiver of a reference type is checked for null before anything else, the arguments
+// included: a null receiver is RQ1004, not a NullReferenceException. A receiver of a value type
+// that is a variable is used in place, so a member that changes it changes the variable; any
+// other value-type receiver is a copy, as in C#.
+
+/// <summary>A node that uses a member of a value: what a null receiver is reported as.</summary>
+public interface IBoundMemberUse
+{
+	/// <summary>The value whose member is used; <see langword="null"/> for a static member.</summary>
+	BoundExpression? Receiver { get; }
+
+	/// <summary>What RQ1004 says could not be done: <c>read .Name</c>, <c>call .Append</c>, <c>index it</c>.</summary>
+	string Action { get; }
+
+	/// <summary>The receiver as the script writes it, for RQ1004: <c>customer</c>, <c>order.Customer</c>.</summary>
+	string ReceiverText => Receiver is { Syntax: var syntax } ? syntax.Tree.Source.ToString(syntax.Span) : "";
+}
+
+/// <summary>The default value of a type: <c>default(T)</c>. A fresh value each time, so a struct's default is never shared.</summary>
+public sealed class BoundDefault(SyntaxNode syntax, TypeSymbol type) : BoundExpression(syntax, type);
+
+/// <summary>A field read: <c>t.Item1</c>, <c>DateTime.MinValue</c>. A <c>const</c> field is bound as a <see cref="BoundLiteral"/> instead.</summary>
+public sealed class BoundFieldAccess(SyntaxNode syntax, BoundExpression? receiver, FieldInfo field)
+	: BoundExpression(syntax, TypeSymbol.From(field.FieldType)), IBoundMemberUse
+{
+	/// <inheritdoc/>
+	public BoundExpression? Receiver { get; } = receiver;
+
+	/// <summary>The field.</summary>
+	public FieldInfo Field { get; } = field;
+
+	/// <inheritdoc/>
+	public string Action => $"read .{Field.Name}";
+}
+
+/// <summary>A property read, an indexer's included: <c>s.Length</c>, <c>list[0]</c>.</summary>
+public sealed class BoundPropertyAccess(SyntaxNode syntax, BoundExpression? receiver, PropertyInfo property, ImmutableArray<BoundExpression> arguments)
+	: BoundExpression(syntax, TypeSymbol.From(property.PropertyType)), IBoundMemberUse
+{
+	/// <inheritdoc/>
+	public BoundExpression? Receiver { get; } = receiver;
+
+	/// <summary>The property.</summary>
+	public PropertyInfo Property { get; } = property;
+
+	/// <summary>An indexer's arguments, converted to its parameters; empty for a property.</summary>
+	public ImmutableArray<BoundExpression> Arguments { get; } = arguments;
+
+	/// <inheritdoc/>
+	public string Action => Arguments.IsEmpty ? $"read .{Property.Name}" : "index it";
+}
+
+/// <summary>An array element: <c>parts[0]</c>, <c>grid[x, y]</c>.</summary>
+public sealed class BoundArrayElement(SyntaxNode syntax, BoundExpression array, ImmutableArray<BoundExpression> indices)
+	: BoundExpression(syntax, TypeSymbol.From(array.Type.ClrType.GetElementType()!)), IBoundMemberUse
+{
+	/// <summary>The array.</summary>
+	public BoundExpression Array { get; } = array;
+
+	/// <summary>One <c>int</c> index per dimension.</summary>
+	public ImmutableArray<BoundExpression> Indices { get; } = indices;
+
+	/// <inheritdoc/>
+	public BoundExpression? Receiver => Array;
+
+	/// <inheritdoc/>
+	public string Action => "index it";
+}
+
+/// <summary>A call to a .NET method: <c>sb.Append(x)</c>, <c>Math.Max(a, b)</c>.</summary>
+public sealed class BoundMethodCall(SyntaxNode syntax, BoundExpression? receiver, MethodInfo method, ImmutableArray<BoundExpression> arguments)
+	: BoundExpression(syntax, method.ReturnType == typeof(void) ? TypeSymbol.Void : TypeSymbol.From(method.ReturnType)), IBoundMemberUse
+{
+	/// <inheritdoc/>
+	public BoundExpression? Receiver { get; } = receiver;
+
+	/// <summary>The method overload resolution chose.</summary>
+	public MethodInfo Method { get; } = method;
+
+	/// <summary>One argument per parameter, converted to its type: a <c>params</c> array made, defaults filled in.</summary>
+	public ImmutableArray<BoundExpression> Arguments { get; } = arguments;
+
+	/// <inheritdoc/>
+	public string Action => $"call .{Method.Name}";
+}
+
+/// <summary>A new object: calling a type, <c>StringBuilder()</c>.</summary>
+public sealed class BoundObjectCreation(SyntaxNode syntax, ConstructorInfo constructor, ImmutableArray<BoundExpression> arguments)
+	: BoundExpression(syntax, TypeSymbol.From(constructor.DeclaringType!))
+{
+	/// <summary>The constructor overload resolution chose.</summary>
+	public ConstructorInfo Constructor { get; } = constructor;
+
+	/// <summary>One argument per parameter, as for <see cref="BoundMethodCall.Arguments"/>.</summary>
+	public ImmutableArray<BoundExpression> Arguments { get; } = arguments;
+}
+
+/// <summary>A one-dimensional array of the given elements: the arguments of a <c>params</c> parameter.</summary>
+public sealed class BoundArrayCreation(SyntaxNode syntax, TypeSymbol arrayType, ImmutableArray<BoundExpression> elements) : BoundExpression(syntax, arrayType)
+{
+	/// <summary>The elements, converted to the element type.</summary>
+	public ImmutableArray<BoundExpression> Elements { get; } = elements;
+}
+
 /// <summary>An expression that could not be bound; a diagnostic says why.</summary>
 public sealed class BoundError(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.Error);
 
@@ -244,6 +358,20 @@ public sealed class BoundAssignment(SyntaxNode syntax, VariableSymbol variable, 
 	public VariableSymbol Variable { get; } = variable;
 
 	/// <summary>The value, already converted to the variable's type.</summary>
+	public BoundExpression Value { get; } = value;
+}
+
+/// <summary>
+/// <c>target = value</c> where the target is a field, a property, an indexer or an array element.
+/// The target's receiver and arguments are evaluated first, then the value, then the store. A
+/// receiver of a value type is always a variable, changed in place.
+/// </summary>
+public sealed class BoundMemberAssignment(SyntaxNode syntax, BoundExpression target, BoundExpression value) : BoundStatement(syntax)
+{
+	/// <summary>Where the value goes: a <see cref="BoundFieldAccess"/>, <see cref="BoundPropertyAccess"/> or <see cref="BoundArrayElement"/>.</summary>
+	public BoundExpression Target { get; } = target;
+
+	/// <summary>The value, already converted to the target's type.</summary>
 	public BoundExpression Value { get; } = value;
 }
 

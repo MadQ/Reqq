@@ -154,16 +154,63 @@ public class StatementBindingTests
 			.IsEqualTo("(= n int:1) | (select (when (< int n int:0) (say string:\"neg\")) (when (= int n int:0) (say string:\"zero\")) (otherwise (block (say string:\"pos\"))))");
 
 	/// <summary>
-	/// What this slice does not bind yet says so, rather than binding to something wrong: .NET
-	/// members, <c>catch</c>, lambdas, generic types, host commands.
+	/// What this slice does not bind yet says so, rather than binding to something wrong: a member
+	/// of a <c>dynamic</c> value and a generic method (.NET interop slices 2 and 3), <c>catch</c>,
+	/// lambdas, host commands, a keyword type called as a conversion.
 	/// </summary>
 	[Test]
-	[Arguments("x = \"a\".Length")]
+	[Arguments("d as dynamic = \"a\"\nx = d.Length")]
 	[Arguments("do\nnop\ncatch e\nnop\nend")]
 	[Arguments("f = lam x to x")]
-	[Arguments("x as List of int")]
+	[Arguments("x = Enumerable.Repeat(\"a\", 2)")]
 	[Arguments("address db \"select 1\"")]
 	[Arguments("x = int(1.5)")]
+	[Arguments("x = Encoding.UTF8.Preamble")]
 	public async Task Not_supported_yet(string source) =>
 		await Assert.That(DiagnosticIds(source)).IsEqualTo("RQ0030");
+
+	/// <summary>
+	/// Members and types this slice cannot run are refused when the script is bound, not when it
+	/// runs, even once the host grants them: a variable cannot hold a ref struct (a span lives only
+	/// on the stack, and the interpreter's slots are not on it), whether it is declared with the type,
+	/// made by calling the type, or read from a property (<c>Encoding.Preamble</c> is the safe core's
+	/// own case, in <see cref="Not_supported_yet"/>); and a static abstract interface property has no
+	/// body to call, which C# reaches only through a type parameter (CS8926). Each binds to RQ0030
+	/// alone, where it used to bind and then fail on the first run, or crash the interpreter's
+	/// compilation for a variable that was only declared.
+	/// </summary>
+	/// <remarks>
+	/// The scope is the safe core with <see cref="ReadOnlySpan{T}"/> and <see cref="IHasZero"/>
+	/// granted, so that RQ0133 (not granted) cannot be what each case reports.
+	/// </remarks>
+	[Test]
+	[Arguments("x as ReadOnlySpan of byte")]
+	[Arguments("x = ReadOnlySpan of byte()")]
+	[Arguments("x = IHasZero.Zero")]
+	public async Task Not_supported_even_when_granted(string source) =>
+		await Assert.That(DiagnosticIds(source, Symbols.TypeScope.SafeCore.With([typeof(ReadOnlySpan<>), typeof(IHasZero)]))).IsEqualTo("RQ0030");
+
+	/// <summary>
+	/// A static abstract interface property with only a setter is not something a script can reach:
+	/// the binder knows the properties a script can read, so assigning <c>IHasZero.Sink</c> is "no
+	/// such member" (RQ0129) when the script is bound, never a call to an abstract setter when it
+	/// runs, where each tier would fail its own way.
+	/// </summary>
+	[Test]
+	public async Task Write_only_static_abstract_property_is_not_a_member() =>
+		await Assert.That(DiagnosticIds("IHasZero.Sink = 1", Symbols.TypeScope.SafeCore.With([typeof(IHasZero)]))).IsEqualTo("RQ0129");
+}
+
+/// <summary>
+/// An interface with a static abstract property, for
+/// <see cref="StatementBindingTests.Not_supported_even_when_granted"/>. Top-level, because a script
+/// names a granted type by its simple name only when it is not nested.
+/// </summary>
+public interface IHasZero
+{
+	/// <summary>The property a script cannot call through the interface.</summary>
+	static abstract int Zero { get; }
+
+	/// <summary>A write-only one, which a script cannot see at all.</summary>
+	static abstract int Sink { set; }
 }

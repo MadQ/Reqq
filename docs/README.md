@@ -15,6 +15,8 @@
 	architecture, solution and documentation structure.
 - [Numeric model](design/numeric-model.md): literals, conversions, operators, overflow,
 	and the `ReqqValue` runtime representation.
+- [.NET interop](design/dotnet-interop.md): naming .NET types, making objects, calling
+	members, and what the host grants a script.
 - [Dumb ideas](design/dumb-ideas.md): ideas that might be brilliant or terrible, before
 	they are adopted or rejected.
 

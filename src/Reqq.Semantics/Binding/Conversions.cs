@@ -27,6 +27,8 @@ public static class Conversions
 			return ConversionKind.FromDynamic;
 		if (to.ClrType == typeof(object))
 			return ConversionKind.ToObject;
+		if (IsReferenceOrBoxing(from, to) is var reference and not ConversionKind.None)
+			return reference;
 
 		if (IsImplicitNumeric(from.Numeric, to.Numeric))
 			return ConversionKind.ImplicitNumeric;
@@ -56,6 +58,23 @@ public static class Conversions
 		if (from.IsNullableValue && ReferenceEquals(from.WithoutNullable, to))
 			return ConversionKind.ExplicitNullable;
 		return ConversionKind.None;
+	}
+
+	/// <summary>
+	/// C#'s implicit reference conversions (to a base class or an implemented interface, variance and
+	/// array covariance included) and boxing conversions (a value type to an interface it implements).
+	/// A nullable value type is left out: it boxes as its value, which needs a conversion of its own.
+	/// </summary>
+	static ConversionKind IsReferenceOrBoxing(TypeSymbol from, TypeSymbol to)
+	{
+		if (from.Kind != TypeKind.Clr || to.Kind != TypeKind.Clr || to.ClrType.IsValueType || from.IsNullableValue)
+			return ConversionKind.None;
+		if (!to.ClrType.IsAssignableFrom(from.ClrType))
+			return ConversionKind.None;
+		// The runtime lets int[] pass as uint[]; C# does not: arrays of value types convert only to themselves.
+		if (from.ClrType.IsArray && to.ClrType.IsArray && from.ClrType.GetElementType()!.IsValueType)
+			return ConversionKind.None;
+		return from.ClrType.IsValueType ? ConversionKind.Boxing : ConversionKind.ImplicitReference;
 	}
 
 	/// <summary>C#'s implicit constant conversions: an <c>int</c> constant to a smaller or unsigned integer type it fits, a <c>long</c> one to <c>ulong</c>.</summary>

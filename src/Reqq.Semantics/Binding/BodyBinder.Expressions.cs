@@ -18,7 +18,12 @@ sealed partial class BodyBinder
 		if (allowVoid || expression.Type.Kind != TypeKind.Void)
 			return expression;
 
-		Report(DiagnosticCode.NoValue, node, expression is BoundCall call ? call.Procedure.Name : node.Text);
+		Report(DiagnosticCode.NoValue, node, expression switch
+		{
+			BoundCall call => call.Procedure.Name,
+			BoundMethodCall call => call.Method.Name,
+			_ => node.Text,
+		});
 		return new BoundError(node);
 	}
 
@@ -55,9 +60,11 @@ sealed partial class BodyBinder
 			case NodeKind.Tuple:
 				return Unsupported(node, "tuples");
 			case NodeKind.MemberAccess:
-				return Unsupported(node, "members of .NET objects");
+				return BindMemberAccess(node);
 			case NodeKind.Index:
-				return Unsupported(node, "indexers");
+				return BindIndex(node);
+			case NodeKind.Generic:
+				return ValueOf(Target.Of(BindType(node)), node);
 			case NodeKind.Lambda:
 				return Unsupported(node, "lambdas");
 			case NodeKind.DefaultValue:
@@ -111,14 +118,21 @@ sealed partial class BodyBinder
 
 	BoundExpression BindName(SyntaxNode node)
 	{
-		var variable = Lookup(node.Text);
-		if (variable?.Type is null)
-		{
-			Report(DiagnosticCode.UndefinedName, node, node.Text);
-			return new BoundError(node);
-		}
+		var name = node.Text;
+		var variable = Lookup(name);
+		if (variable?.Type is not null)
+			return new BoundVariable(node, variable);
 
-		return new BoundVariable(node, variable);
+		// Not a variable: say what it is, if it is anything.
+		if (TypeSymbol.FromKeyword(name) is not null || program.Types.Find(name, 0).Length > 0)
+			Report(DiagnosticCode.NotAValue, node, name, "a type");
+		else if (program.Types.IsNamespace(name))
+			Report(DiagnosticCode.NotAValue, node, name, "a namespace");
+		else if (variable is null && char.IsUpper(name[0]) && TypeScope.FindNotGranted(name, 0) is { } notGranted)
+			Report(DiagnosticCode.TypeNotGranted, node, notGranted.FullName);
+		else
+			Report(DiagnosticCode.UndefinedName, node, name);
+		return new BoundError(node);
 	}
 
 	// ── Operators ───────────────────────────────────────────────────────────────────
@@ -337,7 +351,12 @@ sealed partial class BodyBinder
 
 	// ── Calls ───────────────────────────────────────────────────────────────────────
 
-	/// <summary>A <see cref="NodeKind.Call"/>: in this slice, a call to a procedure. It may return nothing; <see cref="BindExpression"/> checks that where a value is needed.</summary>
+	/// <summary>
+	/// A <see cref="NodeKind.Call"/>: a procedure, a .NET method (<c>sb.Append(x)</c>,
+	/// <c>Math.Max(a, b)</c>), or a type, which makes an object (<c>StringBuilder()</c>,
+	/// <c>List of int()</c>). It may return nothing; <see cref="BindExpression"/> checks that where
+	/// a value is needed.
+	/// </summary>
 	BoundExpression BindCall(SyntaxNode call)
 	{
 		var children = call.Children;
@@ -346,15 +365,52 @@ sealed partial class BodyBinder
 		for (var i = 1; i < children.Length; i++)
 			if (children[i].Kind != NodeKind.Token)
 				arguments.Add(children[i]);
+		return BindCall(call, callee, arguments);
+	}
 
-		if (callee.Kind != NodeKind.Name || callee.IsMissing
-			|| (!program.Procedures.ContainsKey(callee.Text) && TypeSymbol.FromKeyword(callee.Text) is not null))
+	BoundExpression BindCall(SyntaxNode call, SyntaxNode callee, List<SyntaxNode> arguments)
+	{
+		if (callee.IsMissing)
+			return BindArgumentsOnly(call, arguments);
+
+		switch (callee.Kind)
 		{
-			foreach (var argument in arguments)
-				BindExpression(argument);
-			if (callee.IsMissing)
-				return new BoundError(call);
-			return Unsupported(callee, callee.Kind == NodeKind.Name ? $"the functional cast '{callee.Text}(…)'" : "calling a member of a .NET object");
+			case NodeKind.MemberAccess:
+				return BindMemberCall(call, callee, arguments);
+			case NodeKind.Generic:
+				return BindObjectCreation(call, callee, BindType(callee), arguments);
+			case NodeKind.Name:
+				break;
+			default:
+				BindArgumentsOnly(call, arguments);
+				return Unsupported(callee, "calling a value");
+		}
+
+		// A procedure first, then a keyword type (the functional cast), then a granted .NET type.
+		var name = callee.Text;
+		if (program.Procedures.ContainsKey(name))
+			return BindProcedureCall(call, callee, arguments);
+		if (TypeSymbol.FromKeyword(name) is not null)
+		{
+			BindArgumentsOnly(call, arguments);
+			return Unsupported(callee, $"the functional cast '{name}(…)'");
+		}
+
+		var types = program.Types.Find(name, 0);
+		if (types.Length == 1)
+			return BindObjectCreation(call, callee, TypeSymbol.From(types[0]), arguments);
+		if (types.Length > 1)
+		{
+			ReportAmbiguousType(callee, name, types);
+			return BindArgumentsOnly(call, arguments);
+		}
+
+		// A generic type called without its type arguments, or one that is not granted: say so, rather than "no procedure".
+		if (char.IsUpper(name[0]) && (Enumerable.Range(1, 8).Any(arity => program.Types.Find(name, arity).Length > 0)
+			|| TypeScope.FindNotGranted(name, 0) is not null))
+		{
+			ResolveTypeName(callee, name, 0);
+			return BindArgumentsOnly(call, arguments);
 		}
 
 		return BindProcedureCall(call, callee, arguments);
@@ -440,7 +496,7 @@ sealed partial class BodyBinder
 
 	// ── Types and conversions ───────────────────────────────────────────────────────
 
-	/// <summary>A type written in the source. In this slice: C#'s keyword types, <c>dynamic</c>, the numeric model's named types, and <c>T?</c>.</summary>
+	/// <summary>A type written in the source: C#'s keyword types, <c>dynamic</c>, the numeric model's named types, granted .NET types (simple, qualified, nested or generic), and <c>T?</c>.</summary>
 	TypeSymbol BindType(SyntaxNode node)
 	{
 		if (node.IsMissing)
@@ -451,18 +507,18 @@ sealed partial class BodyBinder
 			case NodeKind.Name:
 				if (TypeSymbol.FromKeyword(node.Text) is { } type)
 					return type;
-				Report(DiagnosticCode.UnknownType, node, node.Text);
-				return TypeSymbol.Error;
+				return ResolveTypeName(node, node.Text, 0) is { } clr ? Holdable(node, TypeSymbol.From(clr)) : TypeSymbol.Error;
+			case NodeKind.MemberAccess:
+				return ResolveQualifiedType(node, 0) is { } qualified ? Holdable(node, TypeSymbol.From(qualified)) : TypeSymbol.Error;
 			case NodeKind.Nullable:
 				return TypeSymbol.NullableOf(BindType(node.Children[0]));
 			case NodeKind.Generic:
-				NotSupported(node, "generic types");
-				return TypeSymbol.Error;
+				return Holdable(node, BindGenericType(node));
 			case NodeKind.Tuple:
 				NotSupported(node, "tuple types");
 				return TypeSymbol.Error;
 			default:
-				NotSupported(node, "qualified type names");
+				NotSupported(node, node.Kind.ToString());
 				return TypeSymbol.Error;
 		}
 	}

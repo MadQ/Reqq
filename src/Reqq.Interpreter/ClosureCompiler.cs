@@ -29,19 +29,31 @@ sealed partial class ClosureCompiler
 		// The bodies once every procedure has its holder: a body can call any of them, itself included.
 		foreach (var procedure in program.Procedures)
 			compiler.procedures[procedure].Body = compiler.Block(procedure.Body);
-		return compiler.Block(program.Main);
+		var main = compiler.Block(program.Main);
+
+		var defaults = SlotDefaults(program.Variables);
+		if (defaults.Length == 0)
+			return main;
+		return m =>
+		{
+			foreach (var (slot, value) in defaults)
+				m.Globals[slot] = value(m);
+			return main(m);
+		};
 	}
 
-	/// <summary>What a call needs: the size of the callee's frame, the slots of its parameters, and its body.</summary>
+	/// <summary>What a call needs: the size of the callee's frame, the slots of its parameters and of its variables that start at a default (<see cref="SlotDefaults"/>), and its body.</summary>
 	sealed class Procedure
 	{
 		public readonly int FrameSize;
 		public readonly int[] ParameterSlots;
+		public readonly (int Slot, Eval<ReqqValue> Value)[] Defaults;
 		public Code Body = static m => Flow.Normal;
 
 		public Procedure(ProcedureSymbol symbol)
 		{
 			FrameSize = symbol.Variables.Count;
+			Defaults = SlotDefaults(symbol.Variables);
 			ParameterSlots = new int[symbol.Parameters.Length];
 			for (var i = 0; i < ParameterSlots.Length; i++)
 				ParameterSlots[i] = symbol.Parameters[i].Slot;
@@ -54,6 +66,7 @@ sealed partial class ClosureCompiler
 	{
 		BoundBlock block => Block(block),
 		BoundAssignment assignment => Assignment(assignment),
+		BoundMemberAssignment assignment => MemberAssignment(assignment),
 		BoundExpressionStatement expression => ExpressionStatement(expression),
 		BoundSay say => Say(say),
 		BoundIf branch => If(branch),

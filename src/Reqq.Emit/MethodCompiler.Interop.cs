@@ -1,0 +1,228 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Reflection.Emit;
+using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
+
+namespace Reqq.Emit;
+
+// .NET members (.NET interop §2) as C# compiles them: call, callvirt and newobj on the member the
+// binder chose. A receiver of a reference type is checked for null first (RQ1004, as in the
+// interpreter, before the arguments). A receiver of a value type is passed by address: a variable's
+// own, so a member that changes the struct changes the variable, or a temporary copy of any other
+// value, as C# does.
+sealed partial class MethodCompiler
+{
+	/// <summary>
+	/// Pushes the receiver of <paramref name="use"/> as a member of it needs it: a reference, null-checked,
+	/// or a value type's address. Returns the temporary that holds a value-type copy, for the caller to
+	/// <see cref="Free"/> after the member is used; <see langword="null"/> when there is none.
+	/// </summary>
+	LocalBuilder? EmitReceiver(IBoundMemberUse use)
+	{
+		if (use.Receiver is not { } receiver)
+			return null;
+
+		var type = ClrTypeOf(receiver.Type);
+		if (type.IsValueType)
+		{
+			if (receiver is BoundVariable variable)
+			{
+				EmitAddress(variable.Variable);
+				return null;
+			}
+
+			var copy = Spill(receiver);
+			il.Emit(OpCodes.Ldloca, copy);
+			return copy;
+		}
+
+		Emit(receiver);
+		var ok = il.DefineLabel();
+		il.Emit(OpCodes.Dup);
+		il.Emit(OpCodes.Brtrue, ok);
+		il.Emit(OpCodes.Ldstr, use.ReceiverText);
+		il.Emit(OpCodes.Ldstr, use.Action);
+		il.Emit(OpCodes.Call, Members.NullReceiver);
+		il.Emit(OpCodes.Throw);
+		il.MarkLabel(ok);
+		return null;
+	}
+
+	/// <summary>The address of a variable: of the parameter, the script's field, or the local.</summary>
+	void EmitAddress(VariableSymbol variable)
+	{
+		if (variable is ParameterSymbol parameter)
+		{
+			il.Emit(OpCodes.Ldarga, (short)(procedure!.Parameters.IndexOf(parameter) + 1));
+		}
+		else if (script.FieldOf(variable) is { } field)
+		{
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldflda, field);
+		}
+		else
+		{
+			il.Emit(OpCodes.Ldloca, LocalOf(variable));
+		}
+	}
+
+	/// <summary>
+	/// Calls <paramref name="method"/> on the receiver on the stack (none for a static method): a
+	/// value type's own method directly, one it inherits or implements through <c>constrained.</c>,
+	/// a reference's through <c>callvirt</c>.
+	/// </summary>
+	void EmitCall(MethodInfo method, BoundExpression? receiver)
+	{
+		if (receiver is null)
+		{
+			il.Emit(OpCodes.Call, method);
+			return;
+		}
+
+		var type = ClrTypeOf(receiver.Type);
+		if (!type.IsValueType)
+		{
+			il.Emit(OpCodes.Callvirt, method);
+		}
+		else if (method.DeclaringType == type)
+		{
+			il.Emit(OpCodes.Call, method);
+		}
+		else
+		{
+			il.Emit(OpCodes.Constrained, type);
+			il.Emit(OpCodes.Callvirt, method);
+		}
+	}
+
+	/// <summary>A method, a property's getter or setter, or an indexer's: the receiver, the arguments, then <paramref name="trailing"/> (a setter's value), then the call.</summary>
+	void EmitMemberCall(IBoundMemberUse use, MethodInfo method, ImmutableArray<BoundExpression> arguments, ImmutableArray<BoundExpression> trailing)
+	{
+		var copy = EmitReceiver(use);
+		foreach (var argument in arguments)
+			Emit(argument);
+		foreach (var argument in trailing)
+			Emit(argument);
+		EmitCall(method, use.Receiver);
+		if (copy is not null)
+			Free(copy);
+	}
+
+	void EmitFieldAccess(BoundFieldAccess access)
+	{
+		if (access.Receiver is null)
+		{
+			il.Emit(OpCodes.Ldsfld, access.Field);
+			return;
+		}
+
+		var copy = EmitReceiver(access);
+		il.Emit(OpCodes.Ldfld, access.Field);
+		if (copy is not null)
+			Free(copy);
+	}
+
+	/// <summary>An array element read, or with <paramref name="store"/>, written.</summary>
+	void EmitArrayElement(BoundArrayElement element, BoundExpression? store)
+	{
+		EmitReceiver(element);
+		foreach (var index in element.Indices)
+			Emit(index);
+		if (store is not null)
+			Emit(store);
+
+		var arrayType = element.Array.Type.ClrType;
+		var elementType = arrayType.GetElementType()!;
+		if (arrayType.IsSZArray && store is null)
+			EmitLoadElement(elementType);
+		else if (arrayType.IsSZArray)
+			EmitStoreElement(elementType);
+		else
+			il.Emit(OpCodes.Call, arrayType.GetMethod(store is null ? "Get" : "Set")!);
+	}
+
+	void EmitArrayCreation(BoundArrayCreation creation)
+	{
+		var elementType = creation.Type.ClrType.GetElementType()!;
+		il.Emit(OpCodes.Ldc_I4, creation.Elements.Length);
+		il.Emit(OpCodes.Newarr, elementType);
+		for (var i = 0; i < creation.Elements.Length; i++)
+		{
+			il.Emit(OpCodes.Dup);
+			il.Emit(OpCodes.Ldc_I4, i);
+			Emit(creation.Elements[i]);
+			EmitStoreElement(elementType);
+		}
+	}
+
+	// The typed element opcodes, as Roslyn emits them. ILVerify rejects 'stelem char' with an int32 on
+	// the stack, which is what every value narrower than int32 is there; 'stelem.i2' takes it.
+	void EmitLoadElement(Type elementType)
+	{
+		if (ElementOpCode(elementType, load: true) is { } op)
+			il.Emit(op);
+		else
+			il.Emit(OpCodes.Ldelem, elementType);
+	}
+
+	void EmitStoreElement(Type elementType)
+	{
+		if (ElementOpCode(elementType, load: false) is { } op)
+			il.Emit(op);
+		else
+			il.Emit(OpCodes.Stelem, elementType);
+	}
+
+	/// <summary>The opcode for an element of a primitive or reference type; <see langword="null"/> for a struct, which takes the token form.</summary>
+	static OpCode? ElementOpCode(Type type, bool load)
+	{
+		if (!type.IsValueType)
+			return load ? OpCodes.Ldelem_Ref : OpCodes.Stelem_Ref;
+		if (type.IsEnum)
+			type = Enum.GetUnderlyingType(type);
+		if (type == typeof(nint) || type == typeof(nuint))
+			return load ? OpCodes.Ldelem_I : OpCodes.Stelem_I;
+		return Type.GetTypeCode(type) switch
+		{
+			TypeCode.Boolean or TypeCode.Byte => load ? OpCodes.Ldelem_U1 : OpCodes.Stelem_I1,
+			TypeCode.SByte => load ? OpCodes.Ldelem_I1 : OpCodes.Stelem_I1,
+			TypeCode.Char or TypeCode.UInt16 => load ? OpCodes.Ldelem_U2 : OpCodes.Stelem_I2,
+			TypeCode.Int16 => load ? OpCodes.Ldelem_I2 : OpCodes.Stelem_I2,
+			TypeCode.Int32 => load ? OpCodes.Ldelem_I4 : OpCodes.Stelem_I4,
+			TypeCode.UInt32 => load ? OpCodes.Ldelem_U4 : OpCodes.Stelem_I4,
+			TypeCode.Int64 or TypeCode.UInt64 => load ? OpCodes.Ldelem_I8 : OpCodes.Stelem_I8,
+			TypeCode.Single => load ? OpCodes.Ldelem_R4 : OpCodes.Stelem_R4,
+			TypeCode.Double => load ? OpCodes.Ldelem_R8 : OpCodes.Stelem_R8,
+			_ => null,
+		};
+	}
+
+	/// <summary><c>target = value</c> for a field, a property or indexer, or an array element: the receiver and indexes, the value, the store.</summary>
+	void EmitMemberAssignment(BoundMemberAssignment assignment)
+	{
+		switch (assignment.Target)
+		{
+			case BoundFieldAccess access when access.Receiver is null:
+				Emit(assignment.Value);
+				il.Emit(OpCodes.Stsfld, access.Field);
+				return;
+			case BoundFieldAccess access:
+			{
+				// The binder allows only a variable as a value-type receiver here, so there is no copy to free.
+				EmitReceiver(access);
+				Emit(assignment.Value);
+				il.Emit(OpCodes.Stfld, access.Field);
+				return;
+			}
+			case BoundPropertyAccess access:
+				EmitMemberCall(access, access.Property.SetMethod!, access.Arguments, [assignment.Value]);
+				return;
+			case BoundArrayElement element:
+				EmitArrayElement(element, assignment.Value);
+				return;
+			default:
+				throw new InvalidOperationException($"Not an assignment target the IL tier knows: {assignment.Target.GetType().Name}.");
+		}
+	}
+}
