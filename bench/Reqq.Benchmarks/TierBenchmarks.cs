@@ -101,7 +101,7 @@ public class TierBenchmarks
 			throw new InvalidOperationException($"The {Script} program does not compile: {program.Diagnostics[0]}");
 
 		// Also emits the IL image once, so Execute measures running it, not emitting it.
-		var interpreted = TreeWalker.Run(program, TextWriter.Null, culture).ToObject();
+		var interpreted = ScriptInterpreter.Run(program, TextWriter.Null, culture).ToObject();
 		var compiled = ScriptCompiler.Run(program, TextWriter.Null, culture).ToObject();
 		if (!Equals(interpreted, compiled))
 			throw new InvalidOperationException($"The tiers disagree on {Script}: {interpreted} and {compiled}.");
@@ -121,7 +121,7 @@ public class TierBenchmarks
 
 	ReqqValue Run(BoundProgram bound) => Tier switch
 	{
-		ExecutionTier.Interpreter => TreeWalker.Run(bound, TextWriter.Null, culture),
+		ExecutionTier.Interpreter => ScriptInterpreter.Run(bound, TextWriter.Null, culture),
 		ExecutionTier.Compiled => ScriptCompiler.Run(bound, TextWriter.Null, culture),
 		_ => throw new ArgumentOutOfRangeException(nameof(Tier), Tier, null),
 	};

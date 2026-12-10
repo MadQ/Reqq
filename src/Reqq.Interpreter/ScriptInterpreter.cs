@@ -1,0 +1,70 @@
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using Reqq.Runtime;
+using Reqq.Semantics.Binding;
+
+namespace Reqq.Interpreter;
+
+/// <summary>
+/// The interpreter tier: runs a <see cref="BoundProgram"/> without generating code (language design
+/// §11), so it also runs where dynamic code cannot.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A program is first turned into closures, one per node of its bound tree (<see cref="ClosureCompiler"/>).
+/// What the tree already says (which operator, on what type, checked or not, whether a variable is the
+/// top level's) is settled then, once, so running a node is its work alone. The closures are kept as
+/// long as the program is, and hold nothing of a run: a <see cref="Machine"/> does.
+/// </para>
+/// <para>
+/// Every variable lives in a <see cref="ReqqValue"/> slot: the top level's in one array, each call's
+/// in an array of its own. A procedure reaches the top-level variables it exposes through the top
+/// level's array, so <c>expose</c> shares storage without boxes.
+/// </para>
+/// <para>
+/// A statement returns a <see cref="Flow"/> that says how control leaves it: <c>leave</c>,
+/// <c>iterate</c>, <c>jump</c> and <c>return</c> are statuses passed outward until the loop, block or
+/// call they target takes them. Only <c>exit</c> inside a procedure call, which ends the script from
+/// however deep, is an exception; at the top level it is a <c>return</c>.
+/// </para>
+/// <para>
+/// Whether arithmetic is checked comes from each operator and conversion (<c>IsChecked</c> on the
+/// bound node), as the IL tier reads it: <c>#checked</c> is not parsed yet, and the binder makes
+/// every one checked (numeric model §6).
+/// </para>
+/// </remarks>
+public static class ScriptInterpreter
+{
+	static readonly ConditionalWeakTable<BoundProgram, Code> Programs = new();
+
+	/// <summary>
+	/// Runs <paramref name="program"/>, writing what it says to <paramref name="output"/> and
+	/// formatting with <paramref name="culture"/>. Returns the value of its <c>exit</c> (or top-level
+	/// <c>return</c>), null when it has none. A run-time error is thrown: a <see cref="ReqqException"/>
+	/// knows where it happened, a .NET exception is what C# would have thrown.
+	/// </summary>
+	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture)
+	{
+		if (program.HasErrors)
+			throw new InvalidOperationException("A program with errors cannot run.");
+
+		var main = Programs.GetValue(program, ClosureCompiler.Compile);
+		var machine = new Machine(output, culture, program.Variables.Length);
+		try
+		{
+			return main(machine) == Flow.Return ? machine.ReturnValue : ReqqValue.Null;
+		}
+		catch (ScriptExit exit)
+		{
+			return exit.Value;
+		}
+		catch (ReqqException error) when (machine.Current is { } statement)
+		{
+			var source = program.Syntax.Source;
+			var position = source.GetLinePosition(statement.Syntax.Span.Start);
+			error.Locate(source.Path, position.Line + 1, position.Character + 1);
+			throw;
+		}
+	}
+}

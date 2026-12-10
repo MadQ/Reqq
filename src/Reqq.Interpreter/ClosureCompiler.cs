@@ -1,0 +1,396 @@
+using System.Collections.Immutable;
+using Reqq.Runtime;
+using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
+
+namespace Reqq.Interpreter;
+
+/// <summary>
+/// Turns a bound program into closures (see <see cref="ScriptInterpreter"/>): one per node, made
+/// once, which does that node's work and calls the closures of its children.
+/// </summary>
+/// <remarks>
+/// A closure captures only what the tree says (its children's closures, slots, operators, and its
+/// statement for the place of an error), never anything of a run. A statement that can fail sets
+/// <see cref="Machine.Current"/> first; <c>leave</c>, <c>iterate</c>, <c>jump</c> and labels cannot
+/// fail, and do not.
+/// </remarks>
+sealed partial class ClosureCompiler
+{
+	readonly Dictionary<ProcedureSymbol, Procedure> procedures = [];
+
+	/// <summary>The closures of <paramref name="program"/>: its top level, which reaches its procedures through its calls.</summary>
+	public static Code Compile(BoundProgram program)
+	{
+		var compiler = new ClosureCompiler();
+		foreach (var procedure in program.Procedures)
+			compiler.procedures.Add(procedure, new Procedure(procedure));
+
+		// The bodies once every procedure has its holder: a body can call any of them, itself included.
+		foreach (var procedure in program.Procedures)
+			compiler.procedures[procedure].Body = compiler.Block(procedure.Body);
+		return compiler.Block(program.Main);
+	}
+
+	/// <summary>What a call needs: the size of the callee's frame, the slots of its parameters, and its body.</summary>
+	sealed class Procedure
+	{
+		public readonly int FrameSize;
+		public readonly int[] ParameterSlots;
+		public Code Body = static m => Flow.Normal;
+
+		public Procedure(ProcedureSymbol symbol)
+		{
+			FrameSize = symbol.Variables.Count;
+			ParameterSlots = new int[symbol.Parameters.Length];
+			for (var i = 0; i < ParameterSlots.Length; i++)
+				ParameterSlots[i] = symbol.Parameters[i].Slot;
+		}
+	}
+
+	// ── Statements ──────────────────────────────────────────────────────────────────
+
+	Code Statement(BoundStatement statement) => statement switch
+	{
+		BoundBlock block => Block(block),
+		BoundAssignment assignment => Assignment(assignment),
+		BoundExpressionStatement expression => ExpressionStatement(expression),
+		BoundSay say => Say(say),
+		BoundIf branch => If(branch),
+		BoundLoop loop => Loop(loop),
+		BoundForEach forEach => ForEach(forEach),
+		BoundSelect select => Select(select),
+		BoundLeave leave => Leave(leave.Loop),
+		BoundIterate iterate => Iterate(iterate.Loop),
+		BoundLabelStatement => static m => Flow.Normal,
+		BoundJump jump => Jump(jump.Label),
+		BoundReturn ret => Return(ret),
+		BoundExit exit => Exit(exit),
+		_ => throw new InvalidOperationException($"Not a statement the interpreter knows: {statement.GetType().Name}."),
+	};
+
+	/// <summary>The statements in order. A <c>jump</c> to a label of this block continues after the label; one to a label further out leaves.</summary>
+	Code Block(BoundBlock block)
+	{
+		var statements = block.Statements;
+		if (statements.Length == 0)
+			return static m => Flow.Normal;
+
+		var code = new Code[statements.Length];
+		Dictionary<LabelSymbol, int>? labels = null;
+		for (var i = 0; i < statements.Length; i++)
+		{
+			code[i] = Statement(statements[i]);
+			if (statements[i] is BoundLabelStatement label)
+				(labels ??= []).TryAdd(label.Label, i);
+		}
+
+		if (labels is null)
+		{
+			if (code.Length == 1)
+				return code[0];
+			return m =>
+			{
+				foreach (var statement in code)
+				{
+					var flow = statement(m);
+					if (flow != Flow.Normal)
+						return flow;
+				}
+
+				return Flow.Normal;
+			};
+		}
+
+		return m =>
+		{
+			for (var i = 0; i < code.Length; i++)
+			{
+				var flow = code[i](m);
+				if (flow == Flow.Normal)
+					continue;
+				if (flow == Flow.Jump && labels.TryGetValue(m.FlowLabel!, out var at))
+				{
+					i = at; // the loop's i++ moves past the label
+					continue;
+				}
+
+				return flow;
+			}
+
+			return Flow.Normal;
+		};
+	}
+
+	Code Assignment(BoundAssignment assignment)
+	{
+		var value = Expression(assignment.Value);
+		var slot = assignment.Variable.Slot;
+		if (assignment.Variable.Owner is null)
+		{
+			return m =>
+			{
+				m.Current = assignment;
+				m.Globals[slot] = value(m);
+				return Flow.Normal;
+			};
+		}
+
+		return m =>
+		{
+			m.Current = assignment;
+			m.Locals[slot] = value(m);
+			return Flow.Normal;
+		};
+	}
+
+	Code ExpressionStatement(BoundExpressionStatement statement)
+	{
+		var expression = Expression(statement.Expression);
+		return m =>
+		{
+			m.Current = statement;
+			expression(m);
+			return Flow.Normal;
+		};
+	}
+
+	Code Say(BoundSay say)
+	{
+		if (say.Value is null)
+		{
+			return m =>
+			{
+				m.Current = say;
+				m.Output.WriteLine("");
+				return Flow.Normal;
+			};
+		}
+
+		var value = Expression(say.Value);
+		return m =>
+		{
+			m.Current = say;
+			m.Output.WriteLine(ReqqText.Format(value(m), m.Culture));
+			return Flow.Normal;
+		};
+	}
+
+	Code If(BoundIf branch)
+	{
+		var condition = Condition(branch.Condition);
+		var then = Statement(branch.Then);
+		if (branch.Else is null)
+		{
+			return m =>
+			{
+				m.Current = branch;
+				return condition(m) ? then(m) : Flow.Normal;
+			};
+		}
+
+		var otherwise = Statement(branch.Else);
+		return m =>
+		{
+			m.Current = branch;
+			return condition(m) ? then(m) : otherwise(m);
+		};
+	}
+
+	/// <summary>
+	/// The shape <see cref="BoundLoop"/> describes: test, body, (iterate lands here) increment, bottom
+	/// test. The tests run again after the body's statements: an error in one happens in the loop's
+	/// statement, not the body's last one.
+	/// </summary>
+	Code Loop(BoundLoop loop)
+	{
+		var initializer = loop.Initializer is { } i ? Statement(i) : null;
+		var condition = loop.Condition is { } c ? Condition(c) : null;
+		var body = Statement(loop.Body);
+		var increment = loop.Increment is { } n ? Statement(n) : null;
+		var bottom = loop.BottomCondition is { } b ? Condition(b) : null;
+		var symbol = loop.Loop;
+		return m =>
+		{
+			m.Current = loop;
+			initializer?.Invoke(m);
+			while (true)
+			{
+				if (condition is not null)
+				{
+					m.Current = loop;
+					if (!condition(m))
+						break;
+				}
+
+				var flow = body(m);
+				if (flow != Flow.Normal)
+				{
+					if (flow == Flow.Leave && m.FlowLoop == symbol)
+						break;
+					if (flow != Flow.Iterate || m.FlowLoop != symbol)
+						return flow;
+				}
+
+				increment?.Invoke(m);
+				if (bottom is not null)
+				{
+					m.Current = loop;
+					if (!bottom(m))
+						break;
+				}
+			}
+
+			return Flow.Normal;
+		};
+	}
+
+	/// <summary><c>do x over items</c>: an array's elements or a string's characters; a null collection runs no passes (§5).</summary>
+	Code ForEach(BoundForEach loop)
+	{
+		var collection = Expression(loop.Collection);
+		var body = Statement(loop.Body);
+		var bottom = loop.BottomCondition is { } b ? Condition(b) : null;
+		var symbol = loop.Loop;
+		var slot = loop.Element.Slot;
+		var global = loop.Element.Owner is null;
+		var elementIsReference = IsReference(loop.Element.Type!);
+		return m =>
+		{
+			m.Current = loop;
+			switch (collection(m).ToObject())
+			{
+				case null:
+					return Flow.Normal;
+				case string text:
+					foreach (var c in text)
+						if (Pass(m, ReqqValue.From(c)) is { } flow)
+							return flow;
+					return Flow.Normal;
+				case byte[] bytes:
+					foreach (var x in bytes)
+						if (Pass(m, ReqqValue.From(x)) is { } flow)
+							return flow;
+					return Flow.Normal;
+				case Array array:
+					foreach (var item in array)
+						if (Pass(m, elementIsReference ? ReqqValue.FromReference(item) : ReqqValue.FromObject(item)) is { } flow)
+							return flow;
+					return Flow.Normal;
+				case var other:
+					// Only a dynamic collection gets here: the binder accepts arrays and strings alone.
+					throw DynamicOperations.NotACollection(other);
+			}
+		};
+
+		// One pass: null to go on, or the flow that ends the loop (Normal for a leave of this loop).
+		Flow? Pass(Machine m, ReqqValue value)
+		{
+			(global ? m.Globals : m.Locals)[slot] = value;
+			var flow = body(m);
+			if (flow == Flow.Leave && m.FlowLoop == symbol)
+				return Flow.Normal;
+			if (flow is not (Flow.Normal or Flow.Iterate) || (flow == Flow.Iterate && m.FlowLoop != symbol))
+				return flow;
+			if (bottom is not null)
+			{
+				m.Current = loop;
+				if (!bottom(m))
+					return Flow.Normal;
+			}
+
+			return null;
+		}
+	}
+
+	Code Select(BoundSelect select)
+	{
+		var conditions = new Eval<bool>[select.Cases.Length];
+		var bodies = new Code[select.Cases.Length];
+		for (var i = 0; i < conditions.Length; i++)
+		{
+			conditions[i] = Condition(select.Cases[i].Condition);
+			bodies[i] = Statement(select.Cases[i].Body);
+		}
+
+		var otherwise = select.Otherwise is { } o ? Statement(o) : null;
+		return m =>
+		{
+			m.Current = select;
+			for (var i = 0; i < conditions.Length; i++)
+				if (conditions[i](m))
+					return bodies[i](m);
+			if (otherwise is not null)
+				return otherwise(m);
+			m.Current = select;
+			throw ReqqException.NoMatchingWhen();
+		};
+	}
+
+	static Code Leave(LoopSymbol loop) => m =>
+	{
+		m.FlowLoop = loop;
+		return Flow.Leave;
+	};
+
+	static Code Iterate(LoopSymbol loop) => m =>
+	{
+		m.FlowLoop = loop;
+		return Flow.Iterate;
+	};
+
+	static Code Jump(LabelSymbol label) => m =>
+	{
+		m.FlowLabel = label;
+		return Flow.Jump;
+	};
+
+	Code Return(BoundReturn ret)
+	{
+		var value = ret.Value is { } v ? Expression(v) : null;
+		return m =>
+		{
+			m.Current = ret;
+			m.ReturnValue = value is null ? ReqqValue.Null : value(m);
+			return Flow.Return;
+		};
+	}
+
+	Code Exit(BoundExit exit)
+	{
+		var value = exit.Value is { } v ? Expression(v) : null;
+		return m =>
+		{
+			m.Current = exit;
+			var result = value is null ? ReqqValue.Null : value(m);
+			if (m.Depth > 0)
+				throw new ScriptExit(result);
+			// At the top level there is no call to unwind: exit is a top-level return, as on the IL tier.
+			m.ReturnValue = result;
+			return Flow.Return;
+		};
+	}
+
+	/// <summary>A condition: a <c>bool</c>, or a <c>dynamic</c> one (a loop's on a dynamic control variable) that must be a bool when it runs.</summary>
+	Eval<bool> Condition(BoundExpression condition)
+	{
+		var value = Expression(condition);
+		if (condition.Type.Kind == TypeKind.Dynamic)
+			return m => DynamicOperations.IsTrue(value(m));
+		return m => value(m).AsBoolean;
+	}
+
+	// ── Variables ───────────────────────────────────────────────────────────────────
+
+	// A variable without an owner is the top level's, also when a procedure reads it through 'expose'.
+	static Eval<ReqqValue> Load(VariableSymbol variable)
+	{
+		var slot = variable.Slot;
+		if (variable.Owner is null)
+			return m => m.Globals[slot];
+		return m => m.Locals[slot];
+	}
+
+	/// <summary>Whether values of the type are held as references (see <see cref="ReqqValue"/>): reference types, <c>object</c> included.</summary>
+	static bool IsReference(TypeSymbol type) => type.Kind == TypeKind.Clr && !type.ClrType.IsValueType;
+}

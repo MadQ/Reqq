@@ -119,7 +119,7 @@ public sealed class ReqqEngine
 
 		var exit = tier switch
 		{
-			ExecutionTier.Interpreter => TreeWalker.Run(program, output, culture),
+			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture),
 			ExecutionTier.Compiled => cached.RunCompiled(output, culture),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};

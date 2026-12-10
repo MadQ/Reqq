@@ -1,0 +1,346 @@
+using System.Runtime.CompilerServices;
+using Reqq.Runtime;
+using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
+
+namespace Reqq.Interpreter;
+
+sealed partial class ClosureCompiler
+{
+	Eval<ReqqValue> Expression(BoundExpression expression) => expression switch
+	{
+		BoundVariable variable => Load(variable.Variable),
+		BoundLiteral literal => Literal(literal),
+		BoundBinary binary => Binary(binary),
+		BoundConversion conversion => Conversion(conversion),
+		BoundUnary unary => Unary(unary),
+		BoundConcatenation concatenation => Concatenation(concatenation),
+		BoundCall call => Call(call),
+		BoundInterpolatedString interpolated => Interpolation(interpolated),
+		BoundIsNull isNull => IsNull(isNull),
+		BoundIsType isType => IsType(isType),
+		BoundCoalesce coalesce => Coalesce(coalesce),
+		BoundBytes bytes => Bytes(bytes),
+		_ => throw new InvalidOperationException($"Not an expression the interpreter knows: {expression.GetType().Name}."),
+	};
+
+	static Eval<ReqqValue> Literal(BoundLiteral literal)
+	{
+		// Made once: a literal is a constant, and one held as a reference (a string) cannot change.
+		var value = IsReference(literal.Type) ? ReqqValue.FromReference(literal.Value) : ReqqValue.FromObject(literal.Value);
+		return m => value;
+	}
+
+	static Eval<ReqqValue> Bytes(BoundBytes bytes)
+	{
+		var value = bytes.Value;
+		return m => ReqqValue.FromReference(value.ToArray()); // a fresh copy each time, so the literal never changes
+	}
+
+	Eval<ReqqValue> Unary(BoundUnary unary)
+	{
+		var operand = Expression(unary.Operand);
+		var type = unary.Operand.Type;
+		var op = unary.Operator;
+		var isChecked = unary.IsChecked;
+		if (type.Kind == TypeKind.Dynamic)
+			return m => DynamicOperations.Unary(op, operand(m), isChecked);
+
+		// A lifted operator on a T? that is null is null.
+		if (op == UnaryOperator.LogicalNot)
+		{
+			return m =>
+			{
+				var value = operand(m);
+				return value.IsNull ? ReqqValue.Null : ReqqValue.From(!value.AsBoolean);
+			};
+		}
+
+		var kind = type.WithoutNullable.Numeric;
+		return m =>
+		{
+			var value = operand(m);
+			return value.IsNull ? ReqqValue.Null : Arithmetic.Unary(op, value, kind, isChecked);
+		};
+	}
+
+	Eval<ReqqValue> Binary(BoundBinary binary)
+	{
+		var op = binary.Operator;
+		if (op is BinaryOperator.LogicalAnd or BinaryOperator.LogicalOr)
+			return Logical(binary);
+
+		var left = Expression(binary.Left);
+		var right = Expression(binary.Right);
+		var type = binary.OperandType;
+		var isChecked = binary.IsChecked;
+		if (type.Kind == TypeKind.Dynamic)
+			return m => DynamicOperations.Binary(op, left(m), right(m), isChecked);
+
+		var underlying = type.WithoutNullable;
+		if (!type.IsNullableValue && underlying.IsNumeric)
+		{
+			var kind = underlying.Numeric;
+			return m => Arithmetic.Binary(op, left(m), right(m), kind, isChecked);
+		}
+
+		var apply = Operator(op, underlying, isChecked);
+		if (!type.IsNullableValue)
+			return m => apply(left(m), right(m));
+
+		// C#'s lifted operators: = and <> compare the nulls, other comparisons are false, the rest null.
+		Func<ReqqValue, ReqqValue, ReqqValue> lifted = op switch
+		{
+			BinaryOperator.Equal => static (a, b) => ReqqValue.From(a.IsNull && b.IsNull),
+			BinaryOperator.NotEqual => static (a, b) => ReqqValue.From(a.IsNull != b.IsNull),
+			BinaryOperator.Less or BinaryOperator.LessOrEqual or BinaryOperator.Greater or BinaryOperator.GreaterOrEqual => static (a, b) => ReqqValue.From(false),
+			_ => static (a, b) => ReqqValue.Null,
+		};
+		return m =>
+		{
+			var a = left(m);
+			var b = right(m);
+			return a.IsNull || b.IsNull ? lifted(a, b) : apply(a, b);
+		};
+	}
+
+	/// <summary>The operator on two values of <paramref name="type"/>, neither of them a null <c>T?</c>.</summary>
+	static Func<ReqqValue, ReqqValue, ReqqValue> Operator(BinaryOperator op, TypeSymbol type, bool isChecked)
+	{
+		if (type.IsNumeric)
+		{
+			var kind = type.Numeric;
+			return (a, b) => Arithmetic.Binary(op, a, b, kind, isChecked);
+		}
+
+		if (type == TypeSymbol.Bool)
+		{
+			if (op == BinaryOperator.Equal)
+				return static (a, b) => ReqqValue.From(a.AsBoolean == b.AsBoolean);
+			return static (a, b) => ReqqValue.From(a.AsBoolean != b.AsBoolean); // <> and xor
+		}
+
+		if (type == TypeSymbol.String)
+		{
+			return op switch
+			{
+				BinaryOperator.Equal => static (a, b) => ReqqValue.From(string.Equals((string?)a.AsReference, (string?)b.AsReference)),
+				BinaryOperator.NotEqual => static (a, b) => ReqqValue.From(!string.Equals((string?)a.AsReference, (string?)b.AsReference)),
+				BinaryOperator.Less => static (a, b) => ReqqValue.From(Order(a, b) < 0),
+				BinaryOperator.LessOrEqual => static (a, b) => ReqqValue.From(Order(a, b) <= 0),
+				BinaryOperator.Greater => static (a, b) => ReqqValue.From(Order(a, b) > 0),
+				_ => static (a, b) => ReqqValue.From(Order(a, b) >= 0),
+			};
+		}
+
+		// Reference equality on two reference types, as C# allows it.
+		if (op == BinaryOperator.Equal)
+			return static (a, b) => ReqqValue.From(ReferenceEquals(a.AsReference, b.AsReference));
+		return static (a, b) => ReqqValue.From(!ReferenceEquals(a.AsReference, b.AsReference));
+
+		static int Order(ReqqValue a, ReqqValue b) => string.CompareOrdinal((string?)a.AsReference, (string?)b.AsReference);
+	}
+
+	/// <summary>
+	/// <c>and</c> and <c>or</c> on <c>bool</c>, short-circuit. On <c>bool?</c> they are three-valued
+	/// like C#'s <c>&amp;</c> and <c>|</c> (<c>false and null</c> is false, <c>true and null</c> null),
+	/// still skipping the right side when the left one settles the result. On <c>dynamic</c> a
+	/// <c>bool</c> left side short-circuits; anything else is the operator of both run-time types.
+	/// </summary>
+	Eval<ReqqValue> Logical(BoundBinary binary)
+	{
+		var and = binary.Operator == BinaryOperator.LogicalAnd;
+		var left = Expression(binary.Left);
+		var right = Expression(binary.Right);
+		if (binary.OperandType.Kind == TypeKind.Dynamic)
+		{
+			var op = binary.Operator;
+			var isChecked = binary.IsChecked;
+			return m =>
+			{
+				var l = left(m);
+				if (DynamicOperations.Settles(l, and))
+					return l;
+				return DynamicOperations.Binary(op, l, right(m), isChecked);
+			};
+		}
+
+		return m =>
+		{
+			var l = left(m);
+			if (!l.IsNull && l.AsBoolean != and)
+				return l; // false and …, true or …
+			var r = right(m);
+			if (l.IsNull)
+			{
+				// null and false = false, null or true = true; otherwise null.
+				return !r.IsNull && r.AsBoolean != and ? r : ReqqValue.Null;
+			}
+
+			return r;
+		};
+	}
+
+	Eval<ReqqValue> Conversion(BoundConversion conversion)
+	{
+		var operand = Expression(conversion.Operand);
+		var from = conversion.Operand.Type;
+		var to = conversion.Type;
+		var isChecked = conversion.IsChecked;
+		switch (conversion.Kind)
+		{
+			case ConversionKind.Identity:
+				return operand;
+			case ConversionKind.ImplicitNumeric or ConversionKind.ImplicitConstant or ConversionKind.ExplicitNumeric:
+			{
+				if (from.Numeric == to.Numeric)
+					return operand;
+				var (source, target) = (from.Numeric, to.Numeric);
+				return m => NumericConversions.Convert(operand(m), source, target, isChecked);
+			}
+			case ConversionKind.ImplicitNullable:
+			{
+				var (source, target) = (from.WithoutNullable.Numeric, to.WithoutNullable.Numeric);
+				return m =>
+				{
+					var value = operand(m);
+					return value.IsNull ? value : NumericConversions.Convert(value, source, target, isChecked);
+				};
+			}
+			case ConversionKind.ExplicitNullable:
+				return m =>
+				{
+					var value = operand(m);
+					if (value.IsNull)
+						throw new InvalidOperationException("Nullable object must have a value.");
+					return value;
+				};
+			case ConversionKind.NullLiteral:
+				return m =>
+				{
+					operand(m);
+					return ReqqValue.Null;
+				};
+			case ConversionKind.ToObject:
+				return m => ReqqValue.FromReference(operand(m).ToObject());
+			case ConversionKind.ToDynamic:
+				// A box held as an object becomes the inline primitive a dynamic value holds.
+				if (IsReference(from))
+					return m => ReqqValue.FromObject(operand(m).AsReference);
+				return operand;
+			case ConversionKind.FromDynamic:
+			{
+				var clrType = to.ClrType;
+				return m => DynamicOperations.ConvertTo(operand(m), clrType);
+			}
+			default:
+				throw new InvalidOperationException($"Not a conversion the interpreter knows: {conversion.Kind}.");
+		}
+	}
+
+	Eval<ReqqValue> Concatenation(BoundConcatenation concatenation)
+	{
+		var left = Expression(concatenation.Left);
+		var right = Expression(concatenation.Right);
+		var separator = concatenation.Separator;
+		return m => ReqqValue.FromReference(string.Concat(
+			ReqqText.Format(left(m), m.Culture),
+			separator,
+			ReqqText.Format(right(m), m.Culture)));
+	}
+
+	/// <summary>One part of an interpolated string: <see cref="Text"/>, or a hole whose <see cref="Value"/> is set.</summary>
+	readonly record struct Part(string? Text, Eval<ReqqValue>? Value, int Alignment, string? Format);
+
+	Eval<ReqqValue> Interpolation(BoundInterpolatedString interpolated)
+	{
+		var parts = new Part[interpolated.Parts.Length];
+		for (var i = 0; i < parts.Length; i++)
+		{
+			var part = interpolated.Parts[i];
+			parts[i] = new Part(part.Text, part.Value is { } value ? Expression(value) : null, part.Alignment ?? 0, part.Format);
+		}
+
+		return m =>
+		{
+			var handler = new DefaultInterpolatedStringHandler(0, parts.Length, m.Culture);
+			foreach (var part in parts)
+			{
+				if (part.Value is { } value)
+					ReqqText.AppendFormatted(ref handler, value(m), part.Alignment, part.Format);
+				else
+					handler.AppendLiteral(part.Text!);
+			}
+
+			return ReqqValue.FromReference(handler.ToStringAndClear());
+		};
+	}
+
+	Eval<ReqqValue> IsNull(BoundIsNull isNull)
+	{
+		var operand = Expression(isNull.Operand);
+		if (isNull.Negated)
+			return m => ReqqValue.From(!operand(m).IsNull);
+		return m => ReqqValue.From(operand(m).IsNull);
+	}
+
+	Eval<ReqqValue> IsType(BoundIsType isType)
+	{
+		var operand = Expression(isType.Operand);
+		var type = isType.TestType.WithoutNullable.ClrType;
+		var negated = isType.Negated;
+		return m => ReqqValue.From(ReqqValue.IsOfType(operand(m), type) != negated);
+	}
+
+	Eval<ReqqValue> Coalesce(BoundCoalesce coalesce)
+	{
+		var left = Expression(coalesce.Left);
+		var right = Expression(coalesce.Right);
+		return m =>
+		{
+			var value = left(m);
+			return value.IsNull ? right(m) : value;
+		};
+	}
+
+	/// <summary>A call: the arguments, evaluated in the caller's frame, become the first slots of a new frame.</summary>
+	Eval<ReqqValue> Call(BoundCall call)
+	{
+		var procedure = procedures[call.Procedure];
+		var arguments = new Eval<ReqqValue>[call.Arguments.Length];
+		for (var i = 0; i < arguments.Length; i++)
+			arguments[i] = Expression(call.Arguments[i]);
+
+		return m =>
+		{
+			var frame = new ReqqValue[procedure.FrameSize];
+			var slots = procedure.ParameterSlots;
+			for (var i = 0; i < arguments.Length; i++)
+				frame[slots[i]] = arguments[i](m);
+
+			// Past the limit is RQ1003 on both tiers, after the arguments as in C# (and in compiled code, where the callee counts the
+			// call): an argument that fails at the limit fails the same way on both. The stack check is a net for a host that runs a
+			// script on a small stack of its own: a stack overflow would end the process, InsufficientExecutionStackException can be caught.
+			if (m.Depth == ReqqException.MaxCallDepth)
+				throw ReqqException.CallTooDeep();
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
+			var caller = m.Locals;
+			var statement = m.Current;
+			m.Locals = frame;
+			m.Depth++;
+			try
+			{
+				var result = procedure.Body(m) == Flow.Return ? m.ReturnValue : ReqqValue.Null;
+				m.ReturnValue = default;
+				m.Current = statement;
+				return result;
+			}
+			finally
+			{
+				m.Locals = caller;
+				m.Depth--;
+			}
+		};
+	}
+}
