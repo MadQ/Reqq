@@ -90,12 +90,30 @@ sealed partial class ClosureCompiler
 	static Func<object?, ReqqValue> Wrap(TypeSymbol type) =>
 		IsReference(type) ? ReqqValue.FromReference : ReqqValue.FromObject;
 
-	static Eval<ReqqValue> Default(BoundDefault node)
+	static Eval<ReqqValue> Default(BoundDefault node) => DefaultOf(node.Type);
+
+	/// <summary>
+	/// The slots of <paramref name="variables"/> that start at their type's default rather than null:
+	/// every variable of a value type but a parameter (language design §4: every declared variable is
+	/// initialized, to <c>default(T)</c>), as the IL tier's locals and fields do. A cleared slot is
+	/// null, which reads as empty, not as <c>0</c> or <c>false</c>, and a struct's members need a box.
+	/// </summary>
+	static (int Slot, Eval<ReqqValue> Value)[] SlotDefaults(IEnumerable<VariableSymbol> variables)
 	{
-		var type = node.Type.ClrType;
+		List<(int, Eval<ReqqValue>)>? defaults = null;
+		foreach (var variable in variables)
+			if (variable is not ParameterSymbol && variable.Type is { Kind: TypeKind.Clr } type && type.ClrType.IsValueType && !type.IsNullableValue)
+				(defaults ??= []).Add((variable.Slot, DefaultOf(type)));
+		return defaults is null ? [] : [.. defaults];
+	}
+
+	/// <summary>The default value of <paramref name="symbol"/>: null for a reference or nullable type, a fresh box each time for a struct something could change.</summary>
+	static Eval<ReqqValue> DefaultOf(TypeSymbol symbol)
+	{
+		var type = symbol.ClrType;
 		if (!type.IsValueType || Nullable.GetUnderlyingType(type) is not null)
 			return m => ReqqValue.Null;
-		if (!NeedsCopy(node.Type))
+		if (!NeedsCopy(symbol))
 		{
 			var value = ReqqValue.FromObject(RuntimeHelpers.GetUninitializedObject(type));
 			return m => value;
@@ -276,6 +294,10 @@ sealed partial class ClosureCompiler
 					var array = (Array)target(m)!;
 					var at = indices(m);
 					var item = value(m).ToObject();
+					// A covariant array (a string[] seen as object[]) refuses an item of another type with the
+					// exception stelem.ref throws in the IL tier; Array.SetValue would throw InvalidCastException.
+					if (item is not null && !array.GetType().GetElementType()!.IsInstanceOfType(item))
+						throw new ArrayTypeMismatchException();
 					if (at.Length == 1)
 						array.SetValue(item, at[0]);
 					else

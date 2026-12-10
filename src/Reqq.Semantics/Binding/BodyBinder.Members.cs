@@ -296,6 +296,26 @@ sealed partial class BodyBinder
 		_ => true, // a nested type
 	};
 
+	/// <summary>The fields, properties and methods of <paramref name="members"/> that are static, or with <paramref name="isStatic"/> false, that are not.</summary>
+	static List<MemberInfo> OfStaticness(List<MemberInfo> members, bool isStatic)
+	{
+		var result = new List<MemberInfo>(members.Count);
+		foreach (var member in members)
+			if (IsStatic(member) == isStatic)
+				result.Add(member);
+		return result;
+	}
+
+	/// <summary>The methods of <paramref name="members"/> that are static, or with <paramref name="isStatic"/> false, that are not.</summary>
+	static List<MethodInfo> MethodsOf(List<MemberInfo> members, bool isStatic)
+	{
+		var result = new List<MethodInfo>(members.Count);
+		foreach (var member in members)
+			if (member is MethodInfo method && method.IsStatic == isStatic)
+				result.Add(method);
+		return result;
+	}
+
 	/// <summary>Of several fields or properties of one name (one hiding another), the one declared in the most derived type.</summary>
 	static MemberInfo MostDerived(IEnumerable<MemberInfo> members)
 	{
@@ -317,7 +337,7 @@ sealed partial class BodyBinder
 			return Target.Of(TypeSymbol.From(nested));
 
 		var members = FindMembers(type.ClrType, name);
-		var statics = members.Where(IsStatic).ToList();
+		var statics = OfStaticness(members, isStatic: true);
 		if (statics.Count == 0)
 		{
 			if (members.Count > 0)
@@ -362,7 +382,7 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 
 		var members = FindMembers(type.ClrType, name);
-		var instance = members.Where(m => !IsStatic(m)).ToList();
+		var instance = OfStaticness(members, isStatic: false);
 		if (instance.Count == 0 || type.IsNullableValue)
 		{
 			if (type.IsNullableValue && members.Count > 0)
@@ -434,7 +454,7 @@ sealed partial class BodyBinder
 				return BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
 
 			var members = FindMembers(type.ClrType, name);
-			var methods = members.OfType<MethodInfo>().Where(m => m.IsStatic).ToList();
+			var methods = MethodsOf(members, isStatic: true);
 			if (methods.Count == 0)
 				return NoMethod(call, callee, type, name, members, argumentNodes, isStatic: true);
 			return BindMethodCall(call, callee, null, name, methods, argumentNodes);
@@ -460,7 +480,7 @@ sealed partial class BodyBinder
 			return BindArgumentsOnly(call, argumentNodes);
 
 		var found = FindMembers(receiverType.ClrType, name);
-		var instance = found.OfType<MethodInfo>().Where(m => !m.IsStatic).ToList();
+		var instance = MethodsOf(found, isStatic: false);
 		if (instance.Count == 0)
 			return NoMethod(call, callee, receiverType, name, found, argumentNodes, isStatic: false);
 		return BindMethodCall(call, callee, receiver, name, instance, argumentNodes);

@@ -70,8 +70,25 @@ sealed partial class BodyBinder
 		}
 
 		// Only the methods of the most derived types stay: a method declared in a base type loses to one declared in a type that derives from it.
-		applicable.RemoveAll(c => applicable.Any(other => other.Method.DeclaringType != c.Method.DeclaringType
-			&& c.Method.DeclaringType!.IsAssignableFrom(other.Method.DeclaringType)));
+		// Each is judged against the whole list before any is dropped.
+		var kept = new List<Candidate>(applicable.Count);
+		foreach (var candidate in applicable)
+		{
+			var hidden = false;
+			foreach (var other in applicable)
+			{
+				if (other.Method.DeclaringType != candidate.Method.DeclaringType && candidate.Method.DeclaringType!.IsAssignableFrom(other.Method.DeclaringType))
+				{
+					hidden = true;
+					break;
+				}
+			}
+
+			if (!hidden)
+				kept.Add(candidate);
+		}
+
+		applicable = kept;
 
 		var best = applicable[0];
 		foreach (var candidate in applicable)
@@ -94,6 +111,9 @@ sealed partial class BodyBinder
 	{
 		if (method.IsGenericMethodDefinition)
 			return "generic methods";
+		// C# reaches these only through a type parameter (CS8926); a direct call is invalid IL.
+		if (method is { IsStatic: true, DeclaringType.IsInterface: true } && (method.IsAbstract || method.IsVirtual))
+			return "static abstract and static virtual interface members";
 		foreach (var parameter in method.GetParameters())
 		{
 			var type = parameter.ParameterType;

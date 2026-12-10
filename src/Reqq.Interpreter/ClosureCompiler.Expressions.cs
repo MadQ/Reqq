@@ -256,7 +256,15 @@ sealed partial class ClosureCompiler
 			case ConversionKind.FromDynamic:
 			{
 				var clrType = to.ClrType;
-				return m => DynamicOperations.ConvertTo(operand(m), clrType);
+				if (!NeedsCopy(to))
+					return m => DynamicOperations.ConvertTo(operand(m), clrType);
+
+				// The struct a dynamic value holds is its box: the typed value gets its own, as unboxing does in IL.
+				return m =>
+				{
+					var value = DynamicOperations.ConvertTo(operand(m), clrType);
+					return value.IsNull ? value : ReqqValue.FromObject(CloneBox(value.AsReference!));
+				};
 			}
 			default:
 				throw new InvalidOperationException($"Not a conversion the interpreter knows: {conversion.Kind}.");
@@ -351,6 +359,9 @@ sealed partial class ClosureCompiler
 					var value = arguments[i](m); // before m.Stack is read: the argument can grow it
 					m.Stack[frame + slots[i]] = value;
 				}
+
+				foreach (var (slot, value) in procedure.Defaults)
+					m.Stack[frame + slot] = value(m);
 
 				// Past the limit is RQ1003 on both tiers, after the arguments as in C# (and in compiled code, where the callee counts the
 				// call): an argument that fails at the limit fails the same way on both. The stack check is a net for a host that runs a

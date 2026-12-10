@@ -27,9 +27,7 @@ public sealed class TypeScope
 	/// The safe core: what a script may use when its host grants nothing more. Nothing in it reaches
 	/// outside the script: no file system, processes, network, environment, reflection or threads.
 	/// </summary>
-	public static TypeScope SafeCore => safeCore ??= new TypeScope(SafeCoreTypes());
-
-	static TypeScope? safeCore;
+	public static TypeScope SafeCore { get; } = new(SafeCoreTypes());
 
 	readonly FrozenSet<Type> granted;
 	readonly FrozenDictionary<string, Type[]> byName;

@@ -1,0 +1,18 @@
+-- Every variable starts at its type's default (language design §4), one whose only assignment
+-- never runs included: 0, false, an enum's zero value, a struct of zeros. In a procedure each
+-- call starts afresh, so the struct the first call of fresh changed is back at its default in
+-- the second.
+if 1 = 2 then do
+	i = 5
+	b = 1 = 1
+	k = DayOfWeek.Monday
+	t = ValueTuple of (int, int)(1, 2)
+end
+say i b k t.Item1
+say fresh() fresh()
+
+procedure fresh() as int
+	if 1 = 2 then p = ValueTuple of (int, int)(7, 8)
+	p.Item1 += 1
+	return p.Item1
+end
