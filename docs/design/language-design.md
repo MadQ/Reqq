@@ -576,7 +576,7 @@ end
 ## 11. Execution architecture
 
 ```
-source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (tree-walking, self-specializing)
+source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (closures, typed where the tree is)
                                           └─► emit IL (PersistedAssemblyBuilder / collectible ALC)
 ```
 
@@ -586,11 +586,27 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 - The interpreter is not a throwaway: it serves `interpret`, cold code, and Native AOT hosts
 	where `Reflection.Emit` is unavailable.
 - Dynamic operations go through call-site caches shared by both tiers.
-- The interpreter's first slice keeps every variable in a `ReqqValue` slot and evaluates every
-	expression to a `ReqqValue`: primitives are stored inline, so typed code allocates nothing
-	for them. Typed operations pick their operator from the bound tree's types; only `dynamic`
-	ones look at the values' type tags. Compiling the tree into typed delegates (the
-	"self-specializing" part) comes later, with benchmarks.
+- **The interpreter compiles the bound tree into closures** before it runs it, once per
+	program, kept as long as the program. Each closure has made its node's decisions (which
+	operator, on what type, checked or not, a top-level variable or a local one), so running it
+	is the work alone; walking the tree instead decided them again on every evaluation, and
+	took about 70% of the time doing so. The closures hold nothing of a run: a `Machine` passed
+	to each does, so runs on several threads share them.
+- **Typed where the tree is typed:** an operator, negation or conversion on numeric types that
+	are not nullable evaluates to its own .NET type (`int`, `double`, …), generic over the type
+	with C#'s operators, as `Arithmetic` and `NumericConversions` are, so the results are theirs;
+	comparisons, the `bool` operators and conditions evaluate to a `bool`. Everything else, and
+	every variable, is a `ReqqValue` (primitives inline, so typed code allocates nothing). Only
+	`dynamic` operations look at the values' type tags.
+- **A call's variables are a frame of one stack per run**, taken before the arguments run and
+	cleared when given back, so a call allocates nothing. The stack grows by copying: a store
+	into it evaluates its value first.
+- Against the tree walker, on the tier benchmarks (Release, back to back): a typed loop of
+	arithmetic 7.5 times faster (130 to 17 ms), calls 3 times (12.2 to 3.9 ms, and no
+	allocation per call), `dynamic` code 2.4 times, text 1.7 times; the stack per Reqq call is
+	about a third (2.3 KB to 0.7 KB on code the JIT has not optimized yet). Compiled code is
+	still 8 times faster on typed arithmetic and 2.3 times on calls, and about even on text,
+	where both run the same runtime code.
 - In the interpreter, control flow (`leave`, `iterate`, `jump`, `return`) is a status a
 	statement returns, not an exception. `exit` from inside a procedure call is the one
 	exception-based exit, on both tiers (`ScriptExit`, caught at the top level).
@@ -723,7 +739,7 @@ Reqq/
 │  ├─ Reqq.Syntax/            source text, lexer, tokens, parser, syntax tree, diagnostics
 │  ├─ Reqq.Semantics/         symbols, type system, binder, bound tree, lowering
 │  ├─ Reqq.Runtime/           ReqqValue, call-site caches, built-in functions; used by both tiers
-│  ├─ Reqq.Interpreter/       tree-walking tier
+│  ├─ Reqq.Interpreter/       interpreter tier (closures over the bound tree)
 │  ├─ Reqq.Emit/              IL tier
 │  ├─ Reqq.Hosting/           public embedding API, sandbox policy, address environments, ALCs
 │  ├─ Reqq.Repl/              line editor, highlighting, completion (library)
@@ -876,3 +892,7 @@ docs/
 - 2026-12-09: §12 script threads are reused across runs and engines, unbounded, ending after 30
 	seconds idle; a run carries its caller's execution context. Starting one per run cost about
 	0.75 ms ([#4](https://github.com/MadQ/Reqq/issues/4)).
+- 2026-12-10: §11 the interpreter compiles the bound tree into closures once per program,
+	typed for numeric and `bool` work, with procedure frames on one stack per run; it walked the
+	tree and decided every node's operation on every evaluation. About 7.5 times faster on typed
+	arithmetic, 3 times on calls, a third of the stack per call ([#2](https://github.com/MadQ/Reqq/issues/2)).
