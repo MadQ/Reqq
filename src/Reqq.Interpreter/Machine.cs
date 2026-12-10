@@ -30,8 +30,19 @@ sealed class Machine
 	/// <summary>The top level's variables, also when a procedure reads them through <c>expose</c>.</summary>
 	public readonly ReqqValue[] Globals;
 
-	/// <summary>The running procedure's variables; the top level's at the top level.</summary>
-	public ReqqValue[] Locals;
+	/// <summary>
+	/// The frames of the running procedure calls, one after another: a call's variables are
+	/// <c>Stack[Base + slot]</c>. Grown when a call needs more, so read it again after anything that can
+	/// call. Above <see cref="Top"/> it is always cleared, so a new frame starts out null and a returned
+	/// one holds on to nothing.
+	/// </summary>
+	public ReqqValue[] Stack = [];
+
+	/// <summary>Where the running procedure's frame starts in <see cref="Stack"/>.</summary>
+	public int Base;
+
+	/// <summary>Where the next frame goes in <see cref="Stack"/>.</summary>
+	public int Top;
 
 	/// <summary>Where a leave or iterate is going, while its <see cref="Flow"/> travels outward.</summary>
 	public LoopSymbol? FlowLoop;
@@ -53,6 +64,23 @@ sealed class Machine
 		Output = output;
 		Culture = culture;
 		Globals = new ReqqValue[globals];
-		Locals = Globals;
+	}
+
+	/// <summary>Takes <paramref name="size"/> slots at <see cref="Top"/> for a frame, and returns where they start.</summary>
+	public int Push(int size)
+	{
+		var frame = Top;
+		var top = frame + size;
+		if (top > Stack.Length)
+			Array.Resize(ref Stack, Math.Max(top, Math.Max(Stack.Length * 2, 64)));
+		Top = top;
+		return frame;
+	}
+
+	/// <summary>Gives back the frame <see cref="Push"/> took, cleared.</summary>
+	public void Pop(int frame, int size)
+	{
+		Stack.AsSpan(frame, size).Clear();
+		Top = frame;
 	}
 }

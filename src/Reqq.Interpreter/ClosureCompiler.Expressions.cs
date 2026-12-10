@@ -329,24 +329,30 @@ sealed partial class ClosureCompiler
 
 		return m =>
 		{
-			var frame = new ReqqValue[procedure.FrameSize];
-			var slots = procedure.ParameterSlots;
-			for (var i = 0; i < arguments.Length; i++)
-				frame[slots[i]] = arguments[i](m);
-
-			// Past the limit is RQ1003 on both tiers, after the arguments as in C# (and in compiled code, where the callee counts the
-			// call): an argument that fails at the limit fails the same way on both. The stack check is a net for a host that runs a
-			// script on a small stack of its own: a stack overflow would end the process, InsufficientExecutionStackException can be caught.
-			if (m.Depth == ReqqException.MaxCallDepth)
-				throw ReqqException.CallTooDeep();
-			RuntimeHelpers.EnsureSufficientExecutionStack();
-
-			var caller = m.Locals;
-			var statement = m.Current;
-			m.Locals = frame;
-			m.Depth++;
+			// The frame is taken before the arguments run, so a call among them gets a frame above it.
+			var size = procedure.FrameSize;
+			var frame = m.Push(size);
+			var caller = m.Base;
+			var depth = m.Depth;
 			try
 			{
+				var slots = procedure.ParameterSlots;
+				for (var i = 0; i < arguments.Length; i++)
+				{
+					var value = arguments[i](m); // before m.Stack is read: the argument can grow it
+					m.Stack[frame + slots[i]] = value;
+				}
+
+				// Past the limit is RQ1003 on both tiers, after the arguments as in C# (and in compiled code, where the callee counts the
+				// call): an argument that fails at the limit fails the same way on both. The stack check is a net for a host that runs a
+				// script on a small stack of its own: a stack overflow would end the process, InsufficientExecutionStackException can be caught.
+				if (depth == ReqqException.MaxCallDepth)
+					throw ReqqException.CallTooDeep();
+				RuntimeHelpers.EnsureSufficientExecutionStack();
+
+				var statement = m.Current;
+				m.Base = frame;
+				m.Depth = depth + 1;
 				var result = procedure.Body(m) == Flow.Return ? m.ReturnValue : ReqqValue.Null;
 				m.ReturnValue = default;
 				m.Current = statement;
@@ -354,8 +360,9 @@ sealed partial class ClosureCompiler
 			}
 			finally
 			{
-				m.Locals = caller;
-				m.Depth--;
+				m.Base = caller;
+				m.Depth = depth;
+				m.Pop(frame, size);
 			}
 		};
 	}

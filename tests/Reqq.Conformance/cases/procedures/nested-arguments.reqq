@@ -1,0 +1,24 @@
+-- A call among the arguments of another runs before the outer call starts, and each call's
+-- variables are its own. pair's second argument is a call that recurses 200 deep with locals of
+-- its own at every level, while pair's first argument has already been evaluated, and sum keeps
+-- its own n across the call in 'rest = sum(n - 1)'. sum(200) is 200 * 201 / 2 = 20100.
+say pair(1, sum(200))
+say pair(sum(3), twice(sum(4)))
+say twice(twice(twice(1)))
+
+procedure pair(a as int, b as int)
+	first = a
+	second = b
+	return first "&" second
+end
+
+procedure sum(n as int) as int
+	here = n
+	if n = 0 then return 0
+	rest = sum(n - 1)
+	return here + rest
+end
+
+procedure twice(x as int) as int
+	return x * 2
+end

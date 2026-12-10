@@ -139,7 +139,9 @@ sealed partial class ClosureCompiler
 		return m =>
 		{
 			m.Current = assignment;
-			m.Locals[slot] = value(m);
+			// The value first: a call in it can grow the stack, and m.Stack[…] = would write to the old one.
+			var result = value(m);
+			m.Stack[m.Base + slot] = result;
 			return Flow.Normal;
 		};
 	}
@@ -286,7 +288,10 @@ sealed partial class ClosureCompiler
 		// One pass: null to go on, or the flow that ends the loop (Normal for a leave of this loop).
 		Flow? Pass(Machine m, ReqqValue value)
 		{
-			(global ? m.Globals : m.Locals)[slot] = value;
+			if (global)
+				m.Globals[slot] = value;
+			else
+				m.Stack[m.Base + slot] = value;
 			var flow = body(m);
 			if (flow == Flow.Leave && m.FlowLoop == symbol)
 				return Flow.Normal;
@@ -388,7 +393,7 @@ sealed partial class ClosureCompiler
 		var slot = variable.Slot;
 		if (variable.Owner is null)
 			return m => m.Globals[slot];
-		return m => m.Locals[slot];
+		return m => m.Stack[m.Base + slot];
 	}
 
 	/// <summary>Whether values of the type are held as references (see <see cref="ReqqValue"/>): reference types, <c>object</c> included.</summary>

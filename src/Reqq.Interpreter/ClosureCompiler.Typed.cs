@@ -50,7 +50,7 @@ sealed partial class ClosureCompiler
 				var slot = variable.Slot;
 				if (variable.Owner is null)
 					return m => ReqqValue.To<T>(m.Globals[slot]);
-				return m => ReqqValue.To<T>(m.Locals[slot]);
+				return m => ReqqValue.To<T>(m.Stack[m.Base + slot]);
 			}
 			case BoundLiteral literal:
 			{

@@ -18,8 +18,8 @@ namespace Reqq.Interpreter;
 /// </para>
 /// <para>
 /// Every variable lives in a <see cref="ReqqValue"/> slot: the top level's in one array, each call's
-/// in an array of its own. A procedure reaches the top-level variables it exposes through the top
-/// level's array, so <c>expose</c> shares storage without boxes.
+/// in a frame of one stack per run, so a call allocates nothing. A procedure reaches the top-level
+/// variables it exposes through the top level's array, so <c>expose</c> shares storage without boxes.
 /// </para>
 /// <para>
 /// A statement returns a <see cref="Flow"/> that says how control leaves it: <c>leave</c>,
