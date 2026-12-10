@@ -38,6 +38,8 @@ public class TierBenchmarks
 		Arithmetic,
 		/// <summary>Recursive Fibonacci: some 75,000 procedure calls.</summary>
 		Calls,
+		/// <summary>100,000 calls of a procedure with locals of value types, an <c>int</c> and a struct among them: what a frame costs to set up.</summary>
+		Frames,
 		/// <summary>200,000 operations on a <c>dynamic</c> variable.</summary>
 		Dynamic,
 		/// <summary>100,000 interpolations and concatenations.</summary>
@@ -62,6 +64,21 @@ public class TierBenchmarks
 			procedure fib(n as int) as int
 				if n < 2 then return n
 				return fib(n - 1) + fib(n - 2)
+			end
+			""",
+		[Workload.Frames] = """
+			total = 0
+			do i = 1 to 100000
+				total += step(i)
+			end
+			exit total
+
+			procedure step(n as int) as int
+				a = n * 2
+				b = a + 1
+				t as ValueTuple of (int, int)
+				t.Item1 = b
+				return t.Item1 % 7
 			end
 			""",
 		[Workload.Dynamic] = """
