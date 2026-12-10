@@ -316,6 +316,39 @@ sealed partial class BodyBinder
 		return result;
 	}
 
+	/// <summary>
+	/// Why a value of <paramref name="type"/> cannot be held in this slice: a ref struct (a span)
+	/// lives only on the stack, which a variable's slot is not in the interpreter, and a pointer is
+	/// unsafe code; <see langword="null"/> when it can.
+	/// </summary>
+	static string? Unholdable(Type type) =>
+		type.IsByRefLike ? "ref struct types such as spans"
+		: type.IsPointer || type.IsFunctionPointer ? "pointer types"
+		: null;
+
+	/// <summary><paramref name="type"/> when a value of it can be held, else <see cref="TypeSymbol.Error"/> with a diagnostic that says why not.</summary>
+	TypeSymbol Holdable(SyntaxNode at, TypeSymbol type)
+	{
+		if (type.Kind != TypeKind.Clr || Unholdable(type.ClrType) is not { } why)
+			return type;
+		NotSupported(at, why);
+		return TypeSymbol.Error;
+	}
+
+	/// <summary>
+	/// Why this slice cannot read or write <paramref name="member"/>, as <see cref="Unusable"/> says
+	/// for a method: a static abstract or virtual interface property, which C# reaches only through a
+	/// type parameter (CS8926), or one whose value cannot be held (<see cref="Unholdable"/>).
+	/// </summary>
+	static string? UnusableMember(MemberInfo member) => member switch
+	{
+		FieldInfo field => Unholdable(field.FieldType),
+		PropertyInfo { GetMethod: { IsStatic: true, DeclaringType.IsInterface: true } getter } when getter.IsAbstract || getter.IsVirtual
+			=> "static abstract and static virtual interface members",
+		PropertyInfo property => property.PropertyType.IsByRef ? "properties that return a reference" : Unholdable(property.PropertyType),
+		_ => null,
+	};
+
 	/// <summary>Of several fields or properties of one name (one hiding another), the one declared in the most derived type.</summary>
 	static MemberInfo MostDerived(IEnumerable<MemberInfo> members)
 	{
@@ -410,6 +443,8 @@ sealed partial class BodyBinder
 			return Unsupported(node, "events");
 
 		var member = MostDerived(members.Where(m => m is FieldInfo or PropertyInfo));
+		if (UnusableMember(member) is { } why)
+			return Unsupported(node, $"'{name}': {why}");
 		switch (member)
 		{
 			case FieldInfo { IsLiteral: true } constant:
@@ -550,6 +585,12 @@ sealed partial class BodyBinder
 			return BindArgumentsOnly(call, argumentNodes);
 
 		var clr = type.ClrType;
+		if (Unholdable(clr) is { } unholdable)
+		{
+			NotSupported(at, unholdable);
+			return BindArgumentsOnly(call, argumentNodes);
+		}
+
 		string? why = clr switch
 		{
 			{ IsInterface: true } => "it is an interface",

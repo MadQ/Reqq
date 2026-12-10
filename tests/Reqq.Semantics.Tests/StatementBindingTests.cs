@@ -165,6 +165,39 @@ public class StatementBindingTests
 	[Arguments("x = Enumerable.Repeat(\"a\", 2)")]
 	[Arguments("address db \"select 1\"")]
 	[Arguments("x = int(1.5)")]
+	[Arguments("x = Encoding.UTF8.Preamble")]
 	public async Task Not_supported_yet(string source) =>
 		await Assert.That(DiagnosticIds(source)).IsEqualTo("RQ0030");
+
+	/// <summary>
+	/// Members and types this slice cannot run are refused when the script is bound, not when it
+	/// runs, even once the host grants them: a variable cannot hold a ref struct (a span lives only
+	/// on the stack, and the interpreter's slots are not on it), whether it is declared with the type,
+	/// made by calling the type, or read from a property (<c>Encoding.Preamble</c> is the safe core's
+	/// own case, in <see cref="Not_supported_yet"/>); and a static abstract interface property has no
+	/// body to call, which C# reaches only through a type parameter (CS8926). Each binds to RQ0030
+	/// alone, where it used to bind and then fail on the first run, or crash the interpreter's
+	/// compilation for a variable that was only declared.
+	/// </summary>
+	/// <remarks>
+	/// The scope is the safe core with <see cref="ReadOnlySpan{T}"/> and <see cref="IHasZero"/>
+	/// granted, so that RQ0133 (not granted) cannot be what each case reports.
+	/// </remarks>
+	[Test]
+	[Arguments("x as ReadOnlySpan of byte")]
+	[Arguments("x = ReadOnlySpan of byte()")]
+	[Arguments("x = IHasZero.Zero")]
+	public async Task Not_supported_even_when_granted(string source) =>
+		await Assert.That(DiagnosticIds(source, Symbols.TypeScope.SafeCore.With([typeof(ReadOnlySpan<>), typeof(IHasZero)]))).IsEqualTo("RQ0030");
+}
+
+/// <summary>
+/// An interface with a static abstract property, for
+/// <see cref="StatementBindingTests.Not_supported_even_when_granted"/>. Top-level, because a script
+/// names a granted type by its simple name only when it is not nested.
+/// </summary>
+public interface IHasZero
+{
+	/// <summary>The property a script cannot call through the interface.</summary>
+	static abstract int Zero { get; }
 }

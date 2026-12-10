@@ -507,13 +507,13 @@ sealed partial class BodyBinder
 			case NodeKind.Name:
 				if (TypeSymbol.FromKeyword(node.Text) is { } type)
 					return type;
-				return ResolveTypeName(node, node.Text, 0) is { } clr ? TypeSymbol.From(clr) : TypeSymbol.Error;
+				return ResolveTypeName(node, node.Text, 0) is { } clr ? Holdable(node, TypeSymbol.From(clr)) : TypeSymbol.Error;
 			case NodeKind.MemberAccess:
-				return ResolveQualifiedType(node, 0) is { } qualified ? TypeSymbol.From(qualified) : TypeSymbol.Error;
+				return ResolveQualifiedType(node, 0) is { } qualified ? Holdable(node, TypeSymbol.From(qualified)) : TypeSymbol.Error;
 			case NodeKind.Nullable:
 				return TypeSymbol.NullableOf(BindType(node.Children[0]));
 			case NodeKind.Generic:
-				return BindGenericType(node);
+				return Holdable(node, BindGenericType(node));
 			case NodeKind.Tuple:
 				NotSupported(node, "tuple types");
 				return TypeSymbol.Error;

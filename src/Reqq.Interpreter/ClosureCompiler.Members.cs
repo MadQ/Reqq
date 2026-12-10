@@ -295,13 +295,19 @@ sealed partial class ClosureCompiler
 					var at = indices(m);
 					var item = value(m).ToObject();
 					// A covariant array (a string[] seen as object[]) refuses an item of another type with the
-					// exception stelem.ref throws in the IL tier; Array.SetValue would throw InvalidCastException.
-					if (item is not null && !array.GetType().GetElementType()!.IsInstanceOfType(item))
+					// exception stelem.ref throws in the IL tier, where SetValue throws InvalidCastException.
+					// SetValue checks the index first, as stelem.ref does, so only its type failure is renamed.
+					try
+					{
+						if (at.Length == 1)
+							array.SetValue(item, at[0]);
+						else
+							array.SetValue(item, at);
+					}
+					catch (InvalidCastException)
+					{
 						throw new ArrayTypeMismatchException();
-					if (at.Length == 1)
-						array.SetValue(item, at[0]);
-					else
-						array.SetValue(item, at);
+					}
 					return Flow.Normal;
 				};
 			}
