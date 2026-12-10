@@ -189,6 +189,16 @@ public class StatementBindingTests
 	[Arguments("x = IHasZero.Zero")]
 	public async Task Not_supported_even_when_granted(string source) =>
 		await Assert.That(DiagnosticIds(source, Symbols.TypeScope.SafeCore.With([typeof(ReadOnlySpan<>), typeof(IHasZero)]))).IsEqualTo("RQ0030");
+
+	/// <summary>
+	/// A static abstract interface property with only a setter is not something a script can reach:
+	/// the binder knows the properties a script can read, so assigning <c>IHasZero.Sink</c> is "no
+	/// such member" (RQ0129) when the script is bound, never a call to an abstract setter when it
+	/// runs, where each tier would fail its own way.
+	/// </summary>
+	[Test]
+	public async Task Write_only_static_abstract_property_is_not_a_member() =>
+		await Assert.That(DiagnosticIds("IHasZero.Sink = 1", Symbols.TypeScope.SafeCore.With([typeof(IHasZero)]))).IsEqualTo("RQ0129");
 }
 
 /// <summary>
@@ -200,4 +210,7 @@ public interface IHasZero
 {
 	/// <summary>The property a script cannot call through the interface.</summary>
 	static abstract int Zero { get; }
+
+	/// <summary>A write-only one, which a script cannot see at all.</summary>
+	static abstract int Sink { set; }
 }

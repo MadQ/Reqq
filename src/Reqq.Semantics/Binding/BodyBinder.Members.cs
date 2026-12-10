@@ -343,7 +343,10 @@ sealed partial class BodyBinder
 	static string? UnusableMember(MemberInfo member) => member switch
 	{
 		FieldInfo field => Unholdable(field.FieldType),
-		PropertyInfo { GetMethod: { IsStatic: true, DeclaringType.IsInterface: true } getter } when getter.IsAbstract || getter.IsVirtual
+		// Either accessor says: both have the property's modifiers. FindMembers keeps only properties
+		// with a public getter today, so a write-only one never gets here; this does not depend on it.
+		PropertyInfo property when (property.GetMethod ?? property.SetMethod) is { IsStatic: true, DeclaringType.IsInterface: true } accessor
+			&& (accessor.IsAbstract || accessor.IsVirtual)
 			=> "static abstract and static virtual interface members",
 		PropertyInfo property => property.PropertyType.IsByRef ? "properties that return a reference" : Unholdable(property.PropertyType),
 		_ => null,
