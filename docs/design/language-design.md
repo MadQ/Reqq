@@ -284,9 +284,10 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 	where it would otherwise be RQ1004, its arguments not evaluated, as with RQ1004. Writing,
 	assigning and passing the value stay exact. A comparison with a `dynamic` operand reads a null
 	as `""` when the other side holds a string at run time (`s = d`, `d` holding `""`, is true),
-	so it agrees with a comparison of two declared strings. A declared string against a `dynamic`
-	is read as `""` by the binder first, since a null keeps no run-time type, so `s < n` with both
-	null is false, as `s < t` is. Two `dynamic` nulls are equal, as before, and ordering them has
+	so it agrees with a comparison of two declared strings. A declared string *ordered* against a
+	`dynamic` is read as `""` by the binder first, since a null keeps no run-time type, so `s < n`
+	with both null is false, as `s < t` is. `=` and `<>` are left to the run time, where a null
+	still equals only null against a value that is not a string (`s = d`, `d` holding `5`, is false). Two `dynamic` nulls are equal, as before, and ordering them has
 	no string to go by, so it stays an error; a null against a non-string value is compared as
 	before. `do over` works even on fully dynamic values;
 	other reads of a `dynamic` value come with dynamic member access (interop slice 3). A null
@@ -948,5 +949,6 @@ docs/
 	`=` compared with `string.Equals`, so a null string equaled nothing but another null.
 - 2026-12-11: slice 2b review: a comparison with a `dynamic` operand reads a null as `""` against
 	a run-time string too (§5), and a declared string against a `dynamic` reads as `""` in the
-	binder, so `s = d` and `s < n` agree with `s = t` and `s < t`. §16 asks whether §5 reaches a
+	binder when ordered, so `s = d` and `s < n` agree with `s = t` and `s < t`, while `s = d` with `d`
+	holding `5` stays false. §16 asks whether §5 reaches a
 	string method's arguments.
