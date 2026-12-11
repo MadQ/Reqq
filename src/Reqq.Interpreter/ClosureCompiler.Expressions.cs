@@ -68,8 +68,8 @@ sealed partial class ClosureCompiler
 		var type = unary.Operand.Type;
 		var op = unary.Operator;
 		var isChecked = unary.IsChecked;
-		if (type.Kind == TypeKind.Dynamic)
-			return m => DynamicOperations.Unary(op, operand(m), isChecked);
+		if (unary.Site is { } site)
+			return m => site.Unary(operand(m));
 
 		// A lifted operator on a T? that is null is null.
 		if (op == UnaryOperator.LogicalNot)
@@ -99,8 +99,8 @@ sealed partial class ClosureCompiler
 		var right = Expression(binary.Right);
 		var type = binary.OperandType;
 		var isChecked = binary.IsChecked;
-		if (type.Kind == TypeKind.Dynamic)
-			return m => DynamicOperations.Binary(op, left(m), right(m), isChecked);
+		if (binary.Site is { } site)
+			return m => site.Binary(left(m), right(m));
 
 		var underlying = type.WithoutNullable;
 		if (!type.IsNullableValue && underlying.IsNumeric)
@@ -177,16 +177,14 @@ sealed partial class ClosureCompiler
 		var and = binary.Operator == BinaryOperator.LogicalAnd;
 		var left = Expression(binary.Left);
 		var right = Expression(binary.Right);
-		if (binary.OperandType.Kind == TypeKind.Dynamic)
+		if (binary.Site is { } site)
 		{
-			var op = binary.Operator;
-			var isChecked = binary.IsChecked;
 			return m =>
 			{
 				var l = left(m);
 				if (DynamicOperations.Settles(l, and))
 					return l;
-				return DynamicOperations.Binary(op, l, right(m), isChecked);
+				return site.Binary(l, right(m));
 			};
 		}
 
@@ -311,14 +309,14 @@ sealed partial class ClosureCompiler
 				return operand;
 			case ConversionKind.FromDynamic:
 			{
-				var clrType = to.ClrType;
+				var site = conversion.Site!;
 				if (!NeedsCopy(to))
-					return m => DynamicOperations.ConvertTo(operand(m), clrType);
+					return m => site.Convert(operand(m));
 
 				// The struct a dynamic value holds is its box: the typed value gets its own, as unboxing does in IL.
 				return m =>
 				{
-					var value = DynamicOperations.ConvertTo(operand(m), clrType);
+					var value = site.Convert(operand(m));
 					return value.IsNull ? value : ReqqValue.FromObject(CloneBox(value.AsReference!));
 				};
 			}

@@ -52,8 +52,11 @@ public sealed class BoundVariable(SyntaxNode syntax, VariableSymbol variable) : 
 }
 
 /// <summary><c>-x</c>, <c>+x</c>, <c>not x</c>. The operand has already been converted to the operator's type.</summary>
-public sealed class BoundUnary(SyntaxNode syntax, UnaryOperator op, BoundExpression operand, TypeSymbol type, bool isChecked) : BoundExpression(syntax, type)
+public sealed class BoundUnary(SyntaxNode syntax, UnaryOperator op, BoundExpression operand, TypeSymbol type, bool isChecked, DynamicSite? site = null) : BoundExpression(syntax, type)
 {
+	/// <summary>On a <c>dynamic</c> operand, the site that chooses the operator when it runs (<see cref="DynamicSite.Unary"/>); otherwise <see langword="null"/>.</summary>
+	public DynamicSite? Site { get; } = site;
+
 	/// <summary>The operator.</summary>
 	public UnaryOperator Operator { get; } = op;
 
@@ -69,9 +72,12 @@ public sealed class BoundUnary(SyntaxNode syntax, UnaryOperator op, BoundExpress
 /// (for a shift, only the left one; the count is an <c>int</c>), so a tier only needs to know
 /// the operator and that one type.
 /// </summary>
-public sealed class BoundBinary(SyntaxNode syntax, BinaryOperator op, BoundExpression left, BoundExpression right, TypeSymbol operandType, TypeSymbol type, bool isChecked)
+public sealed class BoundBinary(SyntaxNode syntax, BinaryOperator op, BoundExpression left, BoundExpression right, TypeSymbol operandType, TypeSymbol type, bool isChecked, DynamicSite? site = null)
 	: BoundExpression(syntax, type)
 {
+	/// <summary>When <see cref="OperandType"/> is <c>dynamic</c>, the site that chooses the operator when it runs (<see cref="DynamicSite.Binary"/>); otherwise <see langword="null"/>.</summary>
+	public DynamicSite? Site { get; } = site;
+
 	/// <summary>The operator.</summary>
 	public BinaryOperator Operator { get; } = op;
 
@@ -257,9 +263,12 @@ public enum ConversionKind : byte
 }
 
 /// <summary>A conversion made explicit by the binder.</summary>
-public sealed class BoundConversion(SyntaxNode syntax, BoundExpression operand, TypeSymbol type, ConversionKind kind, bool isChecked)
+public sealed class BoundConversion(SyntaxNode syntax, BoundExpression operand, TypeSymbol type, ConversionKind kind, bool isChecked, DynamicSite? site = null)
 	: BoundExpression(syntax, type)
 {
+	/// <summary>For <see cref="ConversionKind.FromDynamic"/>, the site that finds the conversion of the run-time type (<see cref="DynamicSite.Convert"/>); otherwise <see langword="null"/>.</summary>
+	public DynamicSite? Site { get; } = site;
+
 	/// <summary>The value converted.</summary>
 	public BoundExpression Operand { get; } = operand;
 

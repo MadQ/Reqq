@@ -1048,12 +1048,11 @@ sealed partial class MethodCompiler
 	void EmitUnary(BoundUnary unary)
 	{
 		var type = unary.Operand.Type;
-		if (type.Kind == TypeKind.Dynamic)
+		if (unary.Site is { } site)
 		{
-			il.Emit(OpCodes.Ldc_I4, (int)unary.Operator);
+			EmitSite(site);
 			Emit(unary.Operand);
-			EmitBool(unary.IsChecked);
-			il.Emit(OpCodes.Call, Members.DynamicUnary);
+			il.Emit(OpCodes.Callvirt, Members.SiteUnary);
 			return;
 		}
 
@@ -1138,13 +1137,12 @@ sealed partial class MethodCompiler
 			return;
 		}
 
-		if (type.Kind == TypeKind.Dynamic)
+		if (binary.Site is { } site)
 		{
-			il.Emit(OpCodes.Ldc_I4, (int)op);
+			EmitSite(site);
 			Emit(binary.Left);
 			Emit(binary.Right);
-			EmitBool(binary.IsChecked);
-			il.Emit(OpCodes.Call, Members.DynamicBinary);
+			il.Emit(OpCodes.Callvirt, Members.SiteBinary);
 			return;
 		}
 
@@ -1408,11 +1406,10 @@ sealed partial class MethodCompiler
 			il.Emit(isAnd ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
 			il.Emit(OpCodes.Call, Members.Settles);
 			il.Emit(OpCodes.Brtrue, settled);
-			il.Emit(OpCodes.Ldc_I4, (int)binary.Operator);
+			EmitSite(binary.Site!);
 			il.Emit(OpCodes.Ldloc, left);
 			Emit(binary.Right);
-			EmitBool(binary.IsChecked);
-			il.Emit(OpCodes.Call, Members.DynamicBinary);
+			il.Emit(OpCodes.Callvirt, Members.SiteBinary);
 			il.Emit(OpCodes.Br, done);
 			il.MarkLabel(settled);
 			il.Emit(OpCodes.Ldloc, left);
@@ -1528,10 +1525,9 @@ sealed partial class MethodCompiler
 				EmitToDynamic(from);
 				return;
 			case ConversionKind.FromDynamic:
+				EmitSite(conversion.Site!);
 				Emit(conversion.Operand);
-				il.Emit(OpCodes.Ldtoken, to.ClrType);
-				il.Emit(OpCodes.Call, Members.GetTypeFromHandle);
-				il.Emit(OpCodes.Call, Members.ConvertTo);
+				il.Emit(OpCodes.Callvirt, Members.SiteConvert);
 				il.Emit(OpCodes.Call, Members.To.MakeGenericMethod(to.ClrType));
 				return;
 			default:

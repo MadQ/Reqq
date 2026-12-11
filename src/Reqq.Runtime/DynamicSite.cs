@@ -3,11 +3,19 @@ using System.Runtime.CompilerServices;
 namespace Reqq.Runtime;
 
 /// <summary>
-/// A place in a script whose member or overload is found when it runs (.NET interop §2,
-/// <i>Members of <c>dynamic</c> values</i>): a member of a <c>dynamic</c> value read, written or
-/// called, or a call with a <c>dynamic</c> argument. It is resolved by the binder's own rules, with
-/// the run-time types, and remembers what it found for each set of run-time types it has seen.
+/// A place in a script whose member, overload or operator is found when it runs (.NET interop §2,
+/// <i>Members of <c>dynamic</c> values</i> and <i>Operators and conversions on <c>dynamic</c>
+/// values</i>): a member of a <c>dynamic</c> value read, written or called, a call with a
+/// <c>dynamic</c> argument, an operator with a <c>dynamic</c> operand, or a conversion from
+/// <c>dynamic</c>. It is resolved by the binder's own rules, with the run-time types, and remembers
+/// what it found for each set of run-time types it has seen.
 /// </summary>
+/// <remarks>
+/// A site does one of these, and the tiers call the method for it: <see cref="Invoke"/> for a
+/// member or a call, <see cref="Binary"/>, <see cref="Unary"/> or <see cref="Convert"/> for an
+/// operator or a conversion. The others throw. They are virtual on one class, not split into
+/// classes, so the IL tier keeps one array of sites and calls them without a cast.
+/// </remarks>
 /// <remarks>
 /// One site per place in the program, shared by both tiers, by every run of the program and by
 /// every thread that runs it: what it remembers depends only on the types it has seen. The binder
@@ -28,6 +36,12 @@ public abstract class DynamicSite
 		this.receiver = receiver;
 		this.action = action;
 		this.emptyOf = emptyOf;
+	}
+
+	/// <summary>A site without a receiver: an operator or a conversion.</summary>
+	protected DynamicSite()
+		: this(null, "")
+	{
 	}
 
 	/// <summary>Whether the site has a receiver, which the tiers evaluate first and pass to <see cref="Receive"/>.</summary>
@@ -69,5 +83,20 @@ public abstract class DynamicSite
 	/// </summary>
 	/// <remarks>The receiver has been through <see cref="Receive"/> already, or read as <see cref="Empty"/>; the site checks it again, for a caller that did not.</remarks>
 	/// <exception cref="ReqqException">RQ1004 for a null receiver, RQ1005 for a member the run-time type does not have, RQ1006 for an overload that cannot be chosen.</exception>
-	public abstract ReqqValue Invoke(ReqqValue receiver, ReqqValue[] arguments);
+	public virtual ReqqValue Invoke(ReqqValue receiver, ReqqValue[] arguments) => throw NotThisSite(nameof(Invoke));
+
+	/// <summary>The site's binary operator on <paramref name="left"/> and <paramref name="right"/>, one of them or both <c>dynamic</c>.</summary>
+	/// <exception cref="ReqqException">RQ1002 when no operator takes the run-time types, RQ1006 when two take them equally well.</exception>
+	public virtual ReqqValue Binary(ReqqValue left, ReqqValue right) => throw NotThisSite(nameof(Binary));
+
+	/// <summary>The site's unary operator on a <c>dynamic</c> <paramref name="operand"/>.</summary>
+	/// <exception cref="ReqqException">RQ1002 when no operator takes the run-time type, RQ1006 when two take it equally well.</exception>
+	public virtual ReqqValue Unary(ReqqValue operand) => throw NotThisSite(nameof(Unary));
+
+	/// <summary>A <c>dynamic</c> <paramref name="value"/> converted implicitly to the site's type, by the conversion of its run-time type.</summary>
+	/// <exception cref="InvalidCastException">The run-time type does not convert implicitly to the site's type.</exception>
+	public virtual ReqqValue Convert(ReqqValue value) => throw NotThisSite(nameof(Convert));
+
+	InvalidOperationException NotThisSite(string method) =>
+		new($"{GetType().Name} is not a site that is called with {method}.");
 }

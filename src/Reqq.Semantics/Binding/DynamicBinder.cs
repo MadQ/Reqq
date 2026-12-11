@@ -203,7 +203,10 @@ sealed class DynamicBinder : DynamicSite
 	// ── Members ─────────────────────────────────────────────────────────────────────
 
 	/// <summary>The type whose members a value of <paramref name="runtime"/> shows: itself when granted, else its nearest granted base class (<see cref="object"/> at the last).</summary>
-	Type Visible(Type runtime)
+	Type Visible(Type runtime) => Visible(scope, runtime);
+
+	/// <summary>The type a value of <paramref name="runtime"/> is seen as by a script that may use <paramref name="scope"/>: itself when granted, else its nearest granted base class.</summary>
+	internal static Type Visible(TypeScope scope, Type runtime)
 	{
 		var type = runtime;
 		while (!scope.IsGranted(type))
@@ -488,7 +491,7 @@ sealed class DynamicBinder : DynamicSite
 	/// itself, as it does from the interpreter's own calls: a <see cref="TargetInvocationException"/>
 	/// is unwrapped, stack trace kept.
 	/// </summary>
-	static object? Call(MethodInvoker invoker, object? target, object?[] arguments)
+	internal static object? Call(MethodInvoker invoker, object? target, object?[] arguments)
 	{
 		try
 		{
@@ -536,10 +539,10 @@ sealed class DynamicBinder : DynamicSite
 	/// becomes, a type's own <c>implicit</c> operator called. A value whose type converts no way is
 	/// the <see cref="InvalidCastException"/> a conversion from <c>dynamic</c> throws.
 	/// </summary>
-	static Func<object?, object?> Converter(BoundExpression argument, TypeSymbol to) =>
+	internal static Func<object?, object?> Converter(BoundExpression argument, TypeSymbol to) =>
 		Converter(argument.Type, to, argument as BoundLiteral);
 
-	static Func<object?, object?> Converter(TypeSymbol from, TypeSymbol to, BoundLiteral? constant)
+	internal static Func<object?, object?> Converter(TypeSymbol from, TypeSymbol to, BoundLiteral? constant)
 	{
 		if (ReferenceEquals(from, to))
 			return Same;

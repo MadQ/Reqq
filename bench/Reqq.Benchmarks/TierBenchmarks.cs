@@ -48,6 +48,10 @@ public class TierBenchmarks
 		StaticMembers,
 		/// <summary>The work of <see cref="StaticMembers"/> on a <c>dynamic</c> list: every call and read goes through a call site, found in its cache after the first.</summary>
 		DynamicMembers,
+		/// <summary>100,000 additions and comparisons of <c>TimeSpan</c>s whose type is static, by TimeSpan's own operators: the baseline for <see cref="DynamicOperators"/>.</summary>
+		StaticOperators,
+		/// <summary>The work of <see cref="StaticOperators"/> on <c>dynamic</c> TimeSpans: every operator goes through its site, found in its cache after the first.</summary>
+		DynamicOperators,
 	}
 
 	static readonly Dictionary<Workload, string> sources = new()
@@ -122,6 +126,26 @@ public class TierBenchmarks
 				total += items[i]
 			end
 			exit total
+			""",
+		[Workload.StaticOperators] = """
+			t = TimeSpan.Zero
+			step = TimeSpan.FromSeconds(1)
+			limit = TimeSpan.FromDays(1)
+			do i = 1 to 100000
+				t = t + step
+				if t > limit then t = TimeSpan.Zero
+			end
+			exit t.TotalSeconds
+			""",
+		[Workload.DynamicOperators] = """
+			t as dynamic = TimeSpan.Zero
+			step as dynamic = TimeSpan.FromSeconds(1)
+			limit as dynamic = TimeSpan.FromDays(1)
+			do i = 1 to 100000
+				t = t + step
+				if t > limit then t = TimeSpan.Zero
+			end
+			exit t.TotalSeconds
 			""",
 	};
 

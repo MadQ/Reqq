@@ -196,7 +196,8 @@ sealed partial class BodyBinder
 				return new BoundLiteral(node, value, type);
 		}
 
-		return new BoundUnary(node, op, converted, type, IsChecked);
+		var site = type.Kind == TypeKind.Dynamic ? DynamicOperatorBinder.ForUnary(program.Types, op, IsChecked) : null;
+		return new BoundUnary(node, op, converted, type, IsChecked, site);
 	}
 
 	/// <summary><c>not x</c> on a bound condition, for <c>until</c>.</summary>
@@ -320,7 +321,9 @@ sealed partial class BodyBinder
 				return new BoundLiteral(node, value, resultType);
 		}
 
-		return new BoundBinary(node, op, l, r, operandType, resultType, IsChecked);
+		// On dynamic, the site keeps each static operand as it was before its conversion to dynamic: its type chooses a type's operator.
+		var site = operandType.Kind == TypeKind.Dynamic ? DynamicOperatorBinder.ForBinary(program.Types, op, left, right, IsChecked) : null;
+		return new BoundBinary(node, op, l, r, operandType, resultType, IsChecked, site);
 	}
 
 	/// <summary>Concatenation: any two values become text. Constant strings and characters fold; numbers do not, as their text depends on the culture at run time.</summary>
@@ -571,6 +574,8 @@ sealed partial class BodyBinder
 				return new BoundLiteral(expression.Syntax, null, type);
 			case ConversionKind.UserDefined:
 				return UserConversion(expression, type, Conversions.FindUserDefined(expression.Type, type, literal, isExplicit: false, isChecked: false)!.Value, where);
+			case ConversionKind.FromDynamic:
+				return FromDynamic(expression, type);
 			case ConversionKind.ImplicitConstant when Conversions.IsEnum(type):
 				// The constant 0, which converts to any enum.
 				return new BoundLiteral(expression.Syntax, Enum.ToObject(type.ClrType, 0), type);

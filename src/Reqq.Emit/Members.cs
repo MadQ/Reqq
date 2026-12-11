@@ -26,6 +26,9 @@ static class Members
 	public static readonly MethodInfo SiteReceive = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Receive), [typeof(ReqqValue)])!;
 	public static readonly MethodInfo SiteEmpty = typeof(DynamicSite).GetProperty(nameof(DynamicSite.Empty))!.GetMethod!;
 	public static readonly MethodInfo SiteInvoke = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Invoke), [typeof(ReqqValue), typeof(ReqqValue[])])!;
+	public static readonly MethodInfo SiteBinary = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Binary), [typeof(ReqqValue), typeof(ReqqValue)])!;
+	public static readonly MethodInfo SiteUnary = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Unary), [typeof(ReqqValue)])!;
+	public static readonly MethodInfo SiteConvert = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Convert), [typeof(ReqqValue)])!;
 
 	// ── Runtime ─────────────────────────────────────────────────────────────────────
 	// Every lookup names its parameter types, so a new overload of a runtime helper cannot make it ambiguous.
@@ -40,9 +43,6 @@ static class Members
 	public static readonly MethodInfo IsOfType = typeof(ReqqValue).GetMethod(nameof(ReqqValue.IsOfType), [typeof(ReqqValue), typeof(Type)])!;
 	public static readonly MethodInfo IsNull = typeof(ReqqValue).GetProperty(nameof(ReqqValue.IsNull))!.GetMethod!;
 
-	public static readonly MethodInfo DynamicBinary = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Binary), [typeof(BinaryOperator), typeof(ReqqValue), typeof(ReqqValue), typeof(bool)])!;
-	public static readonly MethodInfo DynamicUnary = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Unary), [typeof(UnaryOperator), typeof(ReqqValue), typeof(bool)])!;
-	public static readonly MethodInfo ConvertTo = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.ConvertTo), [typeof(ReqqValue), typeof(Type)])!;
 	public static readonly MethodInfo IsTrue = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.IsTrue), [typeof(ReqqValue)])!;
 	public static readonly MethodInfo Settles = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Settles), [typeof(ReqqValue), typeof(bool)])!;
 	public static readonly MethodInfo Elements = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Elements), [typeof(ReqqValue)])!;
