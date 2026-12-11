@@ -149,8 +149,8 @@ public static class Conversions
 		if (from.Kind != TypeKind.Clr || to.Kind != TypeKind.Clr || from.ClrType == typeof(object) || to.ClrType == typeof(object))
 			return null;
 		// A constant matters only where a constant conversion reaches the operator's source (an int literal to a byte operand,
-		// a long one to ulong, 0 to an enum): only an int or long constant can, and any other shares the cached answer.
-		if (constant is not null && from.Numeric is NumericKind.Int32 or NumericKind.Int64)
+		// a long one to ulong, a zero of any integer type to an enum): only those can, and any other shares the cached answer.
+		if (constant is not null && (from.Numeric is NumericKind.Int32 or NumericKind.Int64 || IsZero(constant.Value)))
 			return Find(from, to, constant, isExplicit, isChecked);
 		return userConversions.GetOrAdd((from, to, isExplicit, isChecked), static key => Find(key.Item1, key.Item2, null, key.Item3, key.Item4));
 

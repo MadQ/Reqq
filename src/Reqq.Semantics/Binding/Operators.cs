@@ -260,7 +260,8 @@ public static class Operators
 		var target = to.WithoutNullable;
 		var numeric = Conversions.IsEnum(target) ? Conversions.UnderlyingOf(target) : target;
 		var converted = ConvertConstant(number, numeric, out error);
-		if (error == FoldError.Overflow && !isChecked && TypeSymbol.From(number.GetType()).Numeric is var from and not NumericKind.None)
+		// Only an integer wraps: C# keeps a decimal or floating-point constant that does not fit an error, unchecked too.
+		if (error == FoldError.Overflow && !isChecked && TypeSymbol.From(number.GetType()).Numeric is var from && from.IsIntegral())
 		{
 			converted = NumericConversions.Convert(ReqqValue.FromObject(number), from, numeric.Numeric, isChecked: false).ToObject();
 			error = FoldError.None;

@@ -146,6 +146,31 @@ public class GrantedTypeTests
 			"""));
 	}
 
+	/// <summary>
+	/// A constant zero of any integer type converts to any enum, as in C# (spec §10.2.4), and that
+	/// conversion may lead into a user-defined one: <c>byte(0)</c> is a <c>byte</c> constant, which
+	/// converts to <see cref="DayOfWeek"/> (Sunday), which <see cref="Weekday"/>'s implicit operator
+	/// takes.
+	/// </summary>
+	/// <remarks>
+	/// The binder caches user-defined conversions by type and looks again with the constant only
+	/// where a constant can matter. A first version of that cache counted only <c>int</c> and
+	/// <c>long</c> constants, so this zero, a <c>byte</c>, got the cached answer for any byte (none)
+	/// and the assignment did not bind.
+	/// </remarks>
+	[Test]
+	public async Task A_zero_of_any_integer_type_reaches_a_user_conversion_from_an_enum()
+	{
+		const string script = """
+			w as Weekday = byte(0)
+			say w.Day
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Weekday))).IsEqualTo(Twice("""
+			Sunday
+			"""));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -169,6 +194,19 @@ public class GrantedTypeTests
 		text = text.ReplaceLineEndings("\n");
 		return $"{text}\n{text}\n";
 	}
+}
+
+/// <summary>
+/// A day, made from a <see cref="DayOfWeek"/> by an implicit conversion.
+/// </summary>
+/// <param name="day">The day.</param>
+public sealed class Weekday(DayOfWeek day)
+{
+	/// <summary>The day.</summary>
+	public DayOfWeek Day { get; } = day;
+
+	/// <summary>The day as a Weekday.</summary>
+	public static implicit operator Weekday(DayOfWeek day) => new(day);
 }
 
 /// <summary>

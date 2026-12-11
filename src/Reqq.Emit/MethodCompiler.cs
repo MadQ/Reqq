@@ -405,7 +405,7 @@ sealed partial class MethodCompiler
 
 	/// <summary>
 	/// The passes over <paramref name="enumerator"/> in a <c>try</c> whose <c>finally</c> disposes it,
-	/// as C#'s <c>foreach</c> does. The loop's own exits leave the block; a struct enumerator stays in
+	/// as C#'s <c>foreach</c> does; with nothing to dispose (<see cref="EnumeratorDisposal.None"/>), no <c>try</c>. The loop's own exits leave the block; a struct enumerator stays in
 	/// its local, never boxed, so MoveNext changes the enumerator the next pass reads.
 	/// </summary>
 	void EmitEnumeration(BoundForEach loop, int number, Label top, Label exit, Label next, LocalBuilder enumerator,
