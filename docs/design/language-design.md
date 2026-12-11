@@ -287,10 +287,10 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 	so it agrees with a comparison of two declared strings. A declared string *ordered* against a
 	`dynamic` is read as `""` by the binder first, since a null keeps no run-time type, so `s < n`
 	with both null is false, as `s < t` is. `=` and `<>` are left to the run time, where a null
-	still equals only null against a value that is not a string (`s = d`, `d` holding `5`, is false). Two `dynamic` nulls are equal, as before, and ordering them has
-	no string to go by, so it stays an error; a null against a non-string value is compared as
-	before. `do over` works even on fully dynamic values;
-	other reads of a `dynamic` value come with dynamic member access (interop slice 3). A null
+	still equals only null against a value that is not a string (`s = d`, `d` holding `5`, is
+	false). Two `dynamic` nulls are equal, as before, and ordering them has no string to go by,
+	so it stays an error; a null against a non-string value is compared as before. `do over`
+	works even on fully dynamic values; other reads of a `dynamic` value come with dynamic member access (interop slice 3). A null
 	with no static type cannot resolve an extension method (`x.Count()`), and gets a diagnostic
 	suggesting a type annotation (with extension methods, interop slice 4).
 - `a otherwise b` is the null-coalescing operator (C# `??`). This spelling is provisional.

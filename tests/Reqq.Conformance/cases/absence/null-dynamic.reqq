@@ -1,8 +1,9 @@
 -- A null string compared with a dynamic string reads as "" too (language design §5): the dynamic
 -- comparison sees a null against a string and compares "" with it, as the binder does when both
 -- sides are declared strings. A null against a null is still equal, and a null dynamic against
--- a string also reads as "". A declared string that is null is read as "" before the dynamic
--- comparison sees it, so it orders against a null dynamic as against a null declared string.
+-- a string also reads as "". When ordered, a declared string that is null is read as "" before
+-- the dynamic comparison sees it, so it orders against a null dynamic as against a null declared
+-- string.
 -- Against a dynamic that holds no string, a null still equals only null.
 s as string? = null
 d as dynamic = ""
