@@ -295,7 +295,11 @@ say d.Length d.ToString()
 	included: a null has no run-time type, so nothing says it is a collection
 	([language design §5](language-design.md#5-null-and-absence)). A receiver whose type is
 	static keeps its rule: a null `List of int` read with a `dynamic` index reads as `0`, its index
-	not evaluated, as with a static one. The site carries the element type's default for it.
+	not evaluated, as with a static one. The site carries the element type and makes its default
+	on every read: a struct's default is a box a `dynamic` changes in place, so it is never shared.
+	Writing an element of a struct that is not a variable is RQ0138 with a `dynamic` index as with
+	a static one; a value the script makes `dynamic` itself, `dynamic(x)`, is a `dynamic` like any
+	other, and a write through it changes its box.
 - **A struct in a `dynamic`** is its box, and a member called or assigned through the `dynamic`
 	changes the box in place, as C# changes a boxed struct through an interface. `d2 = d1` shares
 	the box, as two `object` references do; converting it to a typed variable copies it.
@@ -367,6 +371,9 @@ say d.Length d.ToString()
 	default match timeout, or should the host decide?
 - **Named arguments.** C#'s `f(x, name: value)` uses a symbol, and `name = value` would read as a
 	comparison. Is there a word for it, or are they left out?
+- **`GetValueOrDefault(d)` on a `T?`** with a `dynamic` argument converts it to `T` statically,
+	where every other call with one is chosen when it runs. Keep the lowering, or send it to a
+	site? ([#5](https://github.com/MadQ/Reqq/issues/5))
 
 ## Change log
 
@@ -433,3 +440,9 @@ say d.Length d.ToString()
 		a static index (found in the critic pass: it was RQ1004);
 	- a cached call passes up to four arguments to `MethodInvoker` one by one, with no array:
 		−28% allocated on the `DynamicMembers` benchmark.
+- 2026-12-11: Review loop on slice 3a:
+	- the default a null collection reads as is made on every read, not shared by the site;
+	- an indexer of a static struct type that is not a variable, written with a `dynamic` index,
+		is RQ0138, as with a static index; an explicit `dynamic(x)` is not checked;
+	- `GetValueOrDefault` on a `T?` with a `dynamic` argument still binds statically: an open
+		question, [#5](https://github.com/MadQ/Reqq/issues/5).

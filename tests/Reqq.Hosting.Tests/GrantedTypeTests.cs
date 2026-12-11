@@ -238,6 +238,31 @@ public class GrantedTypeTests
 		}
 	}
 
+	/// <summary>
+	/// An element of a struct that is not a variable cannot be written, with a <c>dynamic</c> index
+	/// as with a static one: <c>Cells.Make()</c> is a copy, so writing its element would change
+	/// nothing (C#'s CS1612), and both are RQ0138 when the script is compiled. Before the review loop
+	/// on slice 3a, the dynamic one bound, and its write went to a box of the copy and was lost.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Cells"/> is a granted struct with a settable indexer, which the safe core does not
+	/// have (its structs with indexers are read-only or spans). The test counts the diagnostics rather
+	/// than matching their text: two per tier, one for each write, shows that neither form slipped
+	/// through.
+	/// </remarks>
+	[Test]
+	public async Task A_dynamic_index_into_a_struct_copy_cannot_be_written()
+	{
+		const string script = """
+			i as dynamic = 0
+			Cells.Make()[0] = 1
+			Cells.Make()[i] = 1
+			""";
+
+		var output = RunOnBothTiers(script, typeof(Cells));
+		await Assert.That(output.Split("RQ0138").Length - 1).IsEqualTo(4).Because(output);
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -292,6 +317,18 @@ public static class NullArrays
 
 	/// <summary>Index 0, counted.</summary>
 	public static int Count() => Counted++ * 0;
+}
+
+/// <summary>A struct with a settable indexer, handed out as a copy.</summary>
+public struct Cells
+{
+	int first;
+
+	/// <summary>Any index reads and writes the one cell.</summary>
+	public int this[int index] { readonly get => first; set => first = value; }
+
+	/// <summary>A new, empty Cells: a value, not a variable.</summary>
+	public static Cells Make() => default;
 }
 
 /// <summary>A class a test grants, as the base of one it does not (<see cref="Hidden"/>).</summary>

@@ -77,9 +77,9 @@ sealed class DynamicBinder : DynamicSite
 	/// <param name="arguments">Each argument as the binder bound it; <see langword="null"/> for one that is <c>dynamic</c>, whose run-time type counts.</param>
 	/// <param name="receiver">The receiver as the script writes it, for RQ1004; <see langword="null"/> when there is none.</param>
 	/// <param name="action">What RQ1004 says could not be done: <c>read .Name</c>.</param>
-	/// <param name="empty">What a null receiver reads as, for a read of a collection whose type is static; <see langword="null"/> when it is RQ1004.</param>
-	public DynamicBinder(TypeScope scope, DynamicKind kind, string name, MethodBase[]? candidates, ImmutableArray<BoundExpression?> arguments, string? receiver, string action, ReqqValue? empty = null)
-		: base(receiver, action, empty)
+	/// <param name="emptyOf">For a read of a collection whose type is static, the element type, whose default a null receiver reads as; <see langword="null"/> when it is RQ1004.</param>
+	public DynamicBinder(TypeScope scope, DynamicKind kind, string name, MethodBase[]? candidates, ImmutableArray<BoundExpression?> arguments, string? receiver, string action, Type? emptyOf = null)
+		: base(receiver, action, emptyOf)
 	{
 		this.scope = scope;
 		this.kind = kind;
@@ -92,6 +92,9 @@ sealed class DynamicBinder : DynamicSite
 
 	/// <summary>What the site does.</summary>
 	internal DynamicKind Kind => kind;
+
+	/// <summary>Whether the binder found the site's candidates on a receiver whose type is static, rather than leaving them to the run-time type.</summary>
+	internal bool HasStaticCandidates => candidates is not null;
 
 	/// <summary>
 	/// The site that writes what this one reads (a member or an indexer), with

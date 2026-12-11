@@ -804,7 +804,14 @@ sealed partial class BodyBinder
 			case BoundArrayElement element:
 				return once is null ? element : new BoundArrayElement(node, Spill(element.Array, once)!, [.. element.Indices.Select(i => Spill(i, once)!)]);
 			case BoundDynamicOperation { Site: DynamicBinder { Kind: DynamicKind.GetMember or DynamicKind.GetIndex } } dynamic:
-				// Whether it can be written is known only when it runs (RQ1005).
+				// Whether it can be written is known only when it runs (RQ1005). An indexer of a receiver whose
+				// type is static, read with a dynamic index, is checked as with a static index: a struct that is
+				// not a variable is a copy, and the write would be lost. A value the script made dynamic itself,
+				// dynamic(x), is a dynamic like any other: its box is what is written.
+				if (dynamic.Site is DynamicBinder { Kind: DynamicKind.GetIndex, HasStaticCandidates: true }
+					&& dynamic.Receiver is BoundConversion { Kind: ConversionKind.ToDynamic, Operand: var original }
+					&& !IsWritableReceiver(original, node, "this[]"))
+					return null;
 				return once is null ? dynamic
 					: new BoundDynamicOperation(node, dynamic.Site, Spill(dynamic.Receiver, once), [.. dynamic.Arguments.Select(a => Spill(a, once)!)]);
 			case BoundLiteral:

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Reqq.Runtime;
 
 /// <summary>
@@ -16,16 +18,16 @@ public abstract class DynamicSite
 {
 	readonly string? receiver;
 	readonly string action;
+	readonly Type? emptyOf;
 
 	/// <param name="receiver">The receiver as the script writes it, for RQ1004; <see langword="null"/> for a site without one (a static method, a constructor).</param>
 	/// <param name="action">What RQ1004 says could not be done: <c>read .Name</c>, <c>call .Append</c>, <c>index it</c>.</param>
-	/// <param name="empty">What a null receiver reads as, for a read of a collection whose type is static, which reads as empty when null (language design §5); <see langword="null"/> when a null receiver is RQ1004.</param>
-	protected DynamicSite(string? receiver, string action, ReqqValue? empty = null)
+	/// <param name="emptyOf">For a read of a collection whose type is static, which reads as empty when null (language design §5), the element type, whose default a null receiver reads as; <see langword="null"/> when a null receiver is RQ1004.</param>
+	protected DynamicSite(string? receiver, string action, Type? emptyOf = null)
 	{
 		this.receiver = receiver;
 		this.action = action;
-		NullReadsAsEmpty = empty.HasValue;
-		Empty = empty.GetValueOrDefault();
+		this.emptyOf = emptyOf;
 	}
 
 	/// <summary>Whether the site has a receiver, which the tiers evaluate first and pass to <see cref="Receive"/>.</summary>
@@ -37,10 +39,17 @@ public abstract class DynamicSite
 	/// Only a read of a collection whose type is static: a null <c>dynamic</c> value has no type to
 	/// say it is one.
 	/// </summary>
-	public bool NullReadsAsEmpty { get; }
+	public bool NullReadsAsEmpty => emptyOf is not null;
 
-	/// <summary>What a null receiver reads as when <see cref="NullReadsAsEmpty"/>: the element type's default.</summary>
-	public ReqqValue Empty { get; }
+	/// <summary>
+	/// What a null receiver reads as when <see cref="NullReadsAsEmpty"/>: the element type's default,
+	/// a new one on every read. A struct's default is never shared: the read is a <c>dynamic</c>,
+	/// which is its box, changed in place, and the site is shared by every run and thread.
+	/// </summary>
+	public ReqqValue Empty =>
+		emptyOf is { IsValueType: true } type && Nullable.GetUnderlyingType(type) is null
+			? ReqqValue.FromObject(RuntimeHelpers.GetUninitializedObject(type))
+			: ReqqValue.Null;
 
 	/// <summary>
 	/// <paramref name="value"/>, the receiver, checked before the arguments are evaluated, as a

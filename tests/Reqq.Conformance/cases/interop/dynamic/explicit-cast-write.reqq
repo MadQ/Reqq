@@ -1,0 +1,6 @@
+-- A value the script makes dynamic itself, dynamic(x), is a dynamic like any other: a member
+-- written through it is written to its box, as C#'s ((dynamic)x).Item1 = 5 is. It is not the copy
+-- a struct that is not a variable would be (RQ0138), which only an indexer of a static type is.
+p = ValueTuple of (int, int)(1, 2)
+dynamic(p).Item1 = 5
+say p.Item1
