@@ -171,6 +171,36 @@ public class GrantedTypeTests
 			"""));
 	}
 
+	/// <summary>
+	/// A null array reads as empty (language design §5): its <c>Length</c> is 0 and an element read
+	/// gives the element default, for a one-dimensional array of strings (null, which a concatenation
+	/// writes as nothing, so <c>[]</c>) and a two-dimensional one of <c>int</c>s (0). The index is not
+	/// evaluated, as with any read of a null receiver: <see cref="NullArrays.Count"/> would add one to
+	/// <see cref="NullArrays.Counted"/>, which the script prints after the reads: 0 on each tier.
+	/// The counter is static, so the script sets it to 0 first: each tier's run then counts only its
+	/// own reads, and a repeated run in the same process starts from 0 too.
+	/// (An element write is RQ1004; the conformance suite shows that for a list.)
+	/// </summary>
+	/// <remarks>
+	/// Reqq has no syntax for an array type, so a script cannot declare a null array; a granted type
+	/// hands it one. The two tiers read a null array differently (the interpreter tests the value, the
+	/// IL tier branches past <c>ldelem</c>), so both are run.
+	/// </remarks>
+	[Test]
+	public async Task A_null_array_reads_as_empty_on_both_tiers()
+	{
+		const string script = """
+			NullArrays.Counted = 0
+			words = NullArrays.Words()
+			grid = NullArrays.Grid()
+			say words.Length "[" || words[NullArrays.Count()] || "]" grid.Length grid[1, NullArrays.Count()] NullArrays.Counted
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(NullArrays))).IsEqualTo(Twice("""
+			0 [] 0 0 0
+			"""));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -207,6 +237,24 @@ public sealed class Weekday(DayOfWeek day)
 
 	/// <summary>The day as a Weekday.</summary>
 	public static implicit operator Weekday(DayOfWeek day) => new(day);
+}
+
+/// <summary>
+/// Null arrays, which a script cannot declare itself, and an index that counts its uses.
+/// </summary>
+public static class NullArrays
+{
+	/// <summary>How many times <see cref="Count"/> ran.</summary>
+	public static int Counted { get; set; }
+
+	/// <summary>A null array of strings.</summary>
+	public static string[]? Words() => null;
+
+	/// <summary>A null two-dimensional array of <c>int</c>s.</summary>
+	public static int[,]? Grid() => null;
+
+	/// <summary>Index 0, counted.</summary>
+	public static int Count() => Counted++ * 0;
 }
 
 /// <summary>

@@ -136,8 +136,22 @@ sealed partial class ClosureCompiler
 	Eval<ReqqValue> PropertyAccess(BoundPropertyAccess access)
 	{
 		var getter = MethodInvoker.Create(access.Property.GetMethod!);
-		var target = Target(access);
 		var wrap = Wrap(access.Type);
+		if (access.NullReadsAsEmpty)
+		{
+			var receiver = Receiver(access.Receiver!);
+			var empty = DefaultOf(access.Type);
+			var values = access.Arguments.IsEmpty ? null : Arguments(access.Arguments);
+			return m =>
+			{
+				var obj = receiver(m);
+				if (obj.IsNull)
+					return empty(m);
+				return wrap(Invoke(getter, obj.AsReference, values?.Invoke(m)));
+			};
+		}
+
+		var target = Target(access);
 		if (access.Arguments.IsEmpty)
 			return m => wrap(Invoke(getter, target?.Invoke(m)));
 
@@ -151,14 +165,18 @@ sealed partial class ClosureCompiler
 
 	Eval<ReqqValue> ArrayElement(BoundArrayElement element)
 	{
-		var target = Target(element)!;
+		// A null array that reads as empty gives the element default; its indices are not evaluated.
+		var target = element.NullReadsAsEmpty ? null : Target(element)!;
+		var receiver = element.NullReadsAsEmpty ? Receiver(element.Array) : null;
+		var empty = DefaultOf(element.Type);
 		var wrap = Wrap(element.Type);
 		if (element.Indices.Length == 1)
 		{
 			var index = Expression(element.Indices[0]);
 			return m =>
 			{
-				var array = (Array)target(m)!;
+				if (ArrayOf(m) is not { } array)
+					return empty(m);
 				return wrap(array.GetValue(index(m).AsInt32));
 			};
 		}
@@ -166,9 +184,12 @@ sealed partial class ClosureCompiler
 		var indices = Indices(element);
 		return m =>
 		{
-			var array = (Array)target(m)!;
+			if (ArrayOf(m) is not { } array)
+				return empty(m);
 			return wrap(array.GetValue(indices(m)));
 		};
+
+		Array? ArrayOf(Machine m) => target is not null ? (Array)target(m)! : (Array?)receiver!(m).AsReference;
 	}
 
 	Func<Machine, int[]> Indices(BoundArrayElement element)

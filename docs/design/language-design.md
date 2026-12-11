@@ -260,14 +260,14 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 
 | Operation | On `null` |
 |---|---|
-| Read a `string` | `""` |
+| Read a `string`: write it, concatenate it, call its methods (`s.ToUpper()`), compare it (`s = ""`) | `""` |
 | `do x over items` | zero iterations |
 | Enumerable extensions: `items.Where(…)`, `.Count()`, `.Any()`, … | treated as empty |
 | Collection `Count` / `Length` | `0` |
-| Indexer read `items[k]` | the element default |
-| `items.Add(x)`, `items[k] = v` | **error**: `'items' is null; cannot Add to it` |
+| Indexer read `items[k]`, array element `parts[0]` | the element default; the index is not evaluated |
+| `items.Add(x)`, `items[k] = v`, `items[k] += 1` | **error** RQ1004: `'items' is null; cannot call .Add` |
 | `items is null` | `true` (the value is still null) |
-| Member access on a plain object: `customer.Name` | **error**: `'customer' is null; cannot read .Name` |
+| Member access on a plain object: `customer.Name` | **error** RQ1004: `'customer' is null; cannot read .Name` |
 
 - The value itself is **never replaced**: coalescing happens where the value is *read as a
 	sequence or string*. Writing a value back (`obj.Tags = obj.Tags`) stays exact, and `is null` still sees it,
@@ -275,10 +275,24 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 	serializers).
 - Applies to `IEnumerable`, `IEnumerable<T>`, `IAsyncEnumerable<T>`, the collection
 	interfaces, arrays and `string`.
-- Implementation: in statically typed code the binder rewrites the read to
-	`x ?? Array.Empty<T>()` (or branches around the loop). `do over` works even on fully
-	dynamic values. A null with no static type cannot resolve an extension method
-	(`x.Count()`), and gets a diagnostic suggesting a type annotation.
+- Only `Count` and `Length` read a null collection as empty. They are the members whose default,
+	`0`, is what an empty collection answers; any other member's default is not (`IsEmpty` would
+	read `false`), so a null collection's other members are RQ1004, as a plain object's are.
+- Implementation (.NET interop slice 2b): in statically typed code the binder rewrites each
+	read, so both tiers run the same tree. A string read as text becomes `s otherwise ""`. A
+	`Count`, `Length`, indexer or array element read on a null receiver gives the element default
+	where it would otherwise be RQ1004, its arguments not evaluated, as with RQ1004. Writing,
+	assigning and passing the value stay exact. A comparison with a `dynamic` operand reads a null
+	as `""` when the other side holds a string at run time (`s = d`, `d` holding `""`, is true),
+	so it agrees with a comparison of two declared strings. A declared string *ordered* against a
+	`dynamic` is read as `""` by the binder first, since a null keeps no run-time type, so `s < n`
+	with both null is false, as `s < t` is. `=` and `<>` are left to the run time, where a null
+	still equals only null against a value that is not a string (`s = d`, `d` holding `5`, is
+	false). Two `dynamic` nulls are equal, as before, and ordering them has no string to go by,
+	so it stays an error; a null against a non-string value is compared as before. `do over`
+	works even on fully dynamic values; other reads of a `dynamic` value come with dynamic member access (interop slice 3). A null
+	with no static type cannot resolve an extension method (`x.Count()`), and gets a diagnostic
+	suggesting a type annotation (with extension methods, interop slice 4).
 - `a otherwise b` is the null-coalescing operator (C# `??`). This spelling is provisional.
 - There is no `?.`: null member access is a targeted error instead.
 - Null tests are written `x is null` / `x is not null`. `x = null` is an error, because
@@ -825,6 +839,21 @@ docs/
 - Does a failed `address` command raise, or only set `rc` (what Rexx's `signal on error` did)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
 - Resource disposal (`using`).
+- "Declared sequences start empty" (§4) is decided but not implemented: `items as List of int`
+	starts as null today, as `items as List? of int` does. It means making a value at the
+	declaration, so it needs rules of its own: what "empty" is for an interface type
+	(`IList of int`) or a type without a parameterless constructor, and keeping the `?` on a
+	reference type, which the binder drops today. Implement as written, or drop it in favor of
+	§5's absence reads?
+- "A missing key reads as the default" (§2, principle 4): `counts["nope"]` on a dictionary that
+	exists throws `KeyNotFoundException`, as in C#; §5 covers only a null dictionary. Rewrite a
+	dictionary's indexer read to `TryGetValue`, or keep C#'s semantics where .NET is involved and
+	reword the principle?
+- Does §5 reach a string method's **arguments**? Only the receiver reads as text today:
+	`s.StartsWith("a")` works on a null `s`, but `"abc".StartsWith(s)` throws .NET's
+	`ArgumentNullException`, and `s.Equals(t)` is false for two null strings while `s = t` is
+	true. Reading string arguments as `""` too would change what .NET methods receive (some treat
+	null and `""` differently on purpose); keeping receivers only keeps passing a value exact.
 - Async.
 - Nested procedures and procedures in other files (modules, `#load`).
 - Array type syntax: there is no way to write `byte[]` or `int[]` as a type yet, so arrays can
@@ -908,3 +937,18 @@ docs/
 	simple name; with no grants a script gets a safe core of .NET (§12).
 - 2026-12-11: §16 lists whether `end while`/`end until` may follow a loop with a header, found
 	while testing `do over` collections (interop slice 2a).
+- 2026-12-11: §5's absence reads implemented (interop slice 2b): a null string's methods and
+	comparisons read it as `""`; `Count`, `Length`, indexers and array elements of a null
+	collection give `0` or the element default. Decided along the way: only `Count` and `Length`
+	read as empty (`IsEmpty` would read `false`); an index on a null collection is not evaluated;
+	the error row's wording is RQ1004's. §16 lists "declared sequences start empty" (§4) and "a
+	missing key reads as the default" (§2) as open, neither being implemented. `List? of T` (§4)
+	now binds; it gave an error type without a diagnostic, so its members crashed both tiers.
+
+	**Breaking:** `s = ""` is true for a null `s`, and `s < "a"` compares it as `""`; before,
+	`=` compared with `string.Equals`, so a null string equaled nothing but another null.
+- 2026-12-11: slice 2b review: a comparison with a `dynamic` operand reads a null as `""` against
+	a run-time string too (§5), and a declared string against a `dynamic` reads as `""` in the
+	binder when ordered, so `s = d` and `s < n` agree with `s = t` and `s < t`, while `s = d` with `d`
+	holding `5` stays false. §16 asks whether §5 reaches a
+	string method's arguments.

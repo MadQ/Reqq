@@ -331,6 +331,13 @@ public sealed class BoundPropertyAccess(SyntaxNode syntax, BoundExpression? rece
 	/// <summary>An indexer's arguments, converted to its parameters; empty for a property.</summary>
 	public ImmutableArray<BoundExpression> Arguments { get; } = arguments;
 
+	/// <summary>
+	/// Whether a null receiver reads as an empty sequence (language design §5): the read gives the
+	/// property's default (<c>0</c> for <c>Count</c>, the element default for an indexer), its
+	/// arguments not evaluated, where it would otherwise be RQ1004. A write ignores it.
+	/// </summary>
+	public bool NullReadsAsEmpty { get; init; }
+
 	/// <inheritdoc/>
 	public string Action => Arguments.IsEmpty ? $"read .{Property.Name}" : "index it";
 }
@@ -344,6 +351,9 @@ public sealed class BoundArrayElement(SyntaxNode syntax, BoundExpression array, 
 
 	/// <summary>One <c>int</c> index per dimension.</summary>
 	public ImmutableArray<BoundExpression> Indices { get; } = indices;
+
+	/// <summary>Whether a null array reads as empty, giving the element default (as <see cref="BoundPropertyAccess.NullReadsAsEmpty"/>). A write ignores it.</summary>
+	public bool NullReadsAsEmpty { get; init; }
 
 	/// <inheritdoc/>
 	public BoundExpression? Receiver => Array;

@@ -63,10 +63,15 @@ public static class DynamicOperations
 			};
 		}
 
-		if (left.ToObject() is string ls && right.ToObject() is string rs)
+		// A string against a string, or against a null: the null reads as "" (absence reads as empty,
+		// language design §5), as the binder makes a null of a declared string read when both sides
+		// are declared strings. Two nulls are left to AreEqual, which gives the same answer.
+		var lo = left.ToObject();
+		var ro = right.ToObject();
+		if ((lo is string || ro is string) && (lo is string or null) && (ro is string or null))
 		{
 			// Ordinal, as Reqq compares strings (numeric model §5). '+' does not concatenate.
-			var order = string.CompareOrdinal(ls, rs);
+			var order = string.CompareOrdinal((string?)lo ?? "", (string?)ro ?? "");
 			return op switch
 			{
 				BinaryOperator.Equal => ReqqValue.From(order == 0),

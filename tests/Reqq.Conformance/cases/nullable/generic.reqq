@@ -1,0 +1,12 @@
+-- 'List? of int' (language design §4) puts the '?' on the name and makes the whole type
+-- nullable: a list that may be null, and a nullable struct for 'KeyValuePair? of (string, int)'.
+-- Its members bind as the type's own; the list's used to bind to an error with no diagnostic.
+items as List? of int = null
+say items is null
+items = List of int()
+items.Add(3)
+say items.Count
+p as KeyValuePair? of (string, int) = null
+say p is null
+p = KeyValuePair of (string, int)("a", 1)
+say p.Value.Key

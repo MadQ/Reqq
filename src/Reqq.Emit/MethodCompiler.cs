@@ -641,7 +641,7 @@ sealed partial class MethodCompiler
 				EmitFieldAccess(access);
 				break;
 			case BoundPropertyAccess access:
-				EmitMemberCall(access, access.Property.GetMethod!, access.Arguments, []);
+				EmitPropertyAccess(access);
 				break;
 			case BoundArrayElement element:
 				EmitArrayElement(element, null);

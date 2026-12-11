@@ -267,6 +267,23 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		}
 
+		// Two strings compare as text: a null one as "" (language design §5). So does a string ordered
+		// against a dynamic value: a null string has no run-time type left to say it is one, so it is
+		// read as "" here. Not for = and <>: DynamicOperations already reads a null as "" against a
+		// run-time string, and against anything else a null equals only null, which "" would not.
+		var ordering = op is BinaryOperator.Less or BinaryOperator.LessOrEqual or BinaryOperator.Greater or BinaryOperator.GreaterOrEqual;
+		if ((ordering || op is BinaryOperator.Equal or BinaryOperator.NotEqual)
+			&& (left.Type == TypeSymbol.String && right.Type == TypeSymbol.String
+				|| ordering && IsTextOrDynamic(left.Type) && IsTextOrDynamic(right.Type) && (left.Type == TypeSymbol.String || right.Type == TypeSymbol.String)))
+		{
+			if (left.Type == TypeSymbol.String)
+				left = ReadAsText(left);
+			if (right.Type == TypeSymbol.String)
+				right = ReadAsText(right);
+		}
+
+		static bool IsTextOrDynamic(TypeSymbol type) => type == TypeSymbol.String || type.Kind == TypeKind.Dynamic;
+
 		if ((BindEnumBinary(node, op, left, right) ?? BindUserBinary(node, op, left, right)) is { } special)
 			return special;
 
