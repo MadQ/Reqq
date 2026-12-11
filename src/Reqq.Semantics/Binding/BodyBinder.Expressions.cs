@@ -267,12 +267,20 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		}
 
-		// Two strings compare as text: a null one as "" (language design §5).
-		if (op is >= BinaryOperator.Equal and <= BinaryOperator.GreaterOrEqual && left.Type == TypeSymbol.String && right.Type == TypeSymbol.String)
+		// Two strings compare as text: a null one as "" (language design §5). So does a string against
+		// a dynamic value: a null string has no run-time type left to say it is one, so it is read as
+		// "" here, and DynamicOperations compares "" with whatever the dynamic side holds.
+		if (op is >= BinaryOperator.Equal and <= BinaryOperator.GreaterOrEqual
+			&& IsTextOrDynamic(left.Type) && IsTextOrDynamic(right.Type)
+			&& (left.Type == TypeSymbol.String || right.Type == TypeSymbol.String))
 		{
-			left = ReadAsText(left);
-			right = ReadAsText(right);
+			if (left.Type == TypeSymbol.String)
+				left = ReadAsText(left);
+			if (right.Type == TypeSymbol.String)
+				right = ReadAsText(right);
 		}
+
+		static bool IsTextOrDynamic(TypeSymbol type) => type == TypeSymbol.String || type.Kind == TypeKind.Dynamic;
 
 		if ((BindEnumBinary(node, op, left, right) ?? BindUserBinary(node, op, left, right)) is { } special)
 			return special;
