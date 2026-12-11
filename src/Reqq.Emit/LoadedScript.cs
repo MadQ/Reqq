@@ -41,7 +41,7 @@ public sealed class LoadedScript : IDisposable
 	public ReqqValue Run(TextWriter output, CultureInfo culture)
 	{
 		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-		var script = (CompiledScript)constructor.Invoke(output, culture, image.Path, image.Places);
+		var script = (CompiledScript)constructor.Invoke([output, culture, image.Path, image.Places, image.Sites]);
 		return script.Run();
 	}
 

@@ -1,0 +1,10 @@
+-- A struct in a dynamic is its box: a member written through the dynamic changes the box in place,
+-- and a second dynamic given the first shares the box, as two object references do. Converting it
+-- to a typed variable copies it.
+p as dynamic = ValueTuple of (int, int)(1, 2)
+q = p
+p.Item1 = 5
+say p.Item1 q.Item1
+r as ValueTuple of (int, int) = p
+p.Item1 = 9
+say r.Item1 p.Item1 q.Item1

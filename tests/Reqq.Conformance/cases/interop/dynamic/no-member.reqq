@@ -1,0 +1,4 @@
+-- A member the run-time type does not have is RQ1005 when the line runs.
+d as dynamic = StringBuilder()
+say d.Length
+say d.Lenght

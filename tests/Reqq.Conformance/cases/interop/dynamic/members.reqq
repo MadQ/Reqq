@@ -1,0 +1,32 @@
+-- Members of a dynamic value are found when the line runs, by the value's run-time type: reading
+-- and writing properties, calling methods (a call's dynamic result called again), and reading and
+-- writing indexers and array elements, compound assignments included.
+d as dynamic = StringBuilder()
+d.Append("ahoy").Append(5)
+say d.Length d.ToString()
+d.Capacity = 64
+d.Capacity += 1
+say d.Capacity
+
+items as dynamic = List of int()
+items.Add(3)
+items.Add(4)
+say items.Count items[0] items[1]
+items[0] = 7
+items[1] += 10
+say items[0] items[1]
+
+ages as dynamic = Dictionary of (string, int)()
+ages["ann"] = 30
+ages["ann"] += 1
+say ages["ann"] ages.ContainsKey("bob")
+
+parts as dynamic = "a,b,c".Split(",")
+parts[2] = "z"
+say parts.Length parts[0] parts[2]
+
+-- A string in a dynamic has the string's members, and an enum its enum's (Enum's HasFlag).
+s as dynamic = "Ahoy"
+say s.Length s.ToUpper() s.Substring(1, 2)
+e as dynamic = DayOfWeek.Friday
+say e.ToString() e.HasFlag(DayOfWeek.Friday) e.HasFlag(DayOfWeek.Tuesday)

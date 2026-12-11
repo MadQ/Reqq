@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Emit;
+using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
 
@@ -304,6 +305,62 @@ sealed partial class MethodCompiler
 			TypeCode.Double => load ? OpCodes.Ldelem_R8 : OpCodes.Stelem_R8,
 			_ => null,
 		};
+	}
+
+	/// <summary>
+	/// A member of a dynamic value, or a call with a dynamic argument: the program's site for it,
+	/// called as the interpreter calls it. The receiver is evaluated first and passed through
+	/// <see cref="DynamicSite.Receive"/> (RQ1004 before the arguments), then the arguments into an
+	/// array. A receiver that is a variable is its value as it is, so a struct in it is changed in place.
+	/// </summary>
+	void EmitDynamicOperation(BoundDynamicOperation operation)
+	{
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldfld, Members.Sites);
+		il.Emit(OpCodes.Ldc_I4, script.SiteOf(operation.Site));
+		il.Emit(OpCodes.Ldelem_Ref);
+		Label? end = null;
+		if (operation.Receiver is { } receiver)
+		{
+			il.Emit(OpCodes.Dup);
+			Emit(receiver);
+			if (operation.Site.NullReadsAsEmpty)
+			{
+				// A null collection whose type is static reads as the site's Empty, its indexes not evaluated (language design §5).
+				var value = Spill(typeof(ReqqValue));
+				var present = il.DefineLabel();
+				end = il.DefineLabel();
+				il.Emit(OpCodes.Ldloca, value);
+				il.Emit(OpCodes.Call, Members.IsNull);
+				il.Emit(OpCodes.Brfalse, present);
+				il.Emit(OpCodes.Pop);
+				il.Emit(OpCodes.Callvirt, Members.SiteEmpty);
+				il.Emit(OpCodes.Br, end.Value);
+				il.MarkLabel(present);
+				il.Emit(OpCodes.Ldloc, value);
+				Free(value);
+			}
+
+			il.Emit(OpCodes.Call, Members.SiteReceive);
+		}
+		else
+		{
+			EmitDefault(typeof(ReqqValue));
+		}
+
+		il.Emit(OpCodes.Ldc_I4, operation.Arguments.Length);
+		il.Emit(OpCodes.Newarr, typeof(ReqqValue));
+		for (var i = 0; i < operation.Arguments.Length; i++)
+		{
+			il.Emit(OpCodes.Dup);
+			il.Emit(OpCodes.Ldc_I4, i);
+			Emit(operation.Arguments[i]);
+			il.Emit(OpCodes.Stelem, typeof(ReqqValue));
+		}
+
+		il.Emit(OpCodes.Callvirt, Members.SiteInvoke);
+		if (end is { } label)
+			il.MarkLabel(label);
 	}
 
 	/// <summary><c>target = value</c> for a field, a property or indexer, or an array element: the receiver and indexes, the value, the store.</summary>

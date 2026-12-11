@@ -1,0 +1,14 @@
+-- A null collection whose type is static reads as empty with a dynamic index too: the receiver's
+-- type is known, so the absence rule of language design §5 applies as it does for a static index,
+-- and the index is not evaluated ('pick' would write a line). Writing an element of one is still
+-- RQ1004.
+items as List? of int = null
+i as dynamic = 0
+say items[0] items[i] items.Count
+say items[pick()]
+items[i] = 1
+
+procedure pick() as dynamic
+	say "picked"
+	return 0
+end

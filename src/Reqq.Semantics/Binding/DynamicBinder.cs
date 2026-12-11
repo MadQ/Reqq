@@ -1,0 +1,589 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
+using Reqq.Runtime;
+using Reqq.Semantics.Symbols;
+
+namespace Reqq.Semantics.Binding;
+
+/// <summary>What a <see cref="DynamicBinder"/> does.</summary>
+enum DynamicKind : byte
+{
+	/// <summary><c>d.Name</c>: a field or property read.</summary>
+	GetMember,
+
+	/// <summary><c>d.Name = value</c>: a field or property written; the value is the last argument.</summary>
+	SetMember,
+
+	/// <summary><c>d.Name(arguments)</c>, or a method called with a <c>dynamic</c> argument.</summary>
+	Call,
+
+	/// <summary><c>d[indexes]</c>, or an indexer read with a <c>dynamic</c> index.</summary>
+	GetIndex,
+
+	/// <summary><c>d[indexes] = value</c>, or an indexer written with a <c>dynamic</c> index; the value is the last argument.</summary>
+	SetIndex,
+
+	/// <summary><c>Type(arguments)</c> with a <c>dynamic</c> argument: a constructor.</summary>
+	Create,
+}
+
+/// <summary>
+/// The run-time binder (.NET interop §2, <i>Members of <c>dynamic</c> values</i>): a
+/// <see cref="DynamicSite"/> that finds its member, or its overload, with the run-time types of the
+/// values it is given, by the binder's own member lookup (<see cref="BodyBinder.FindMembers"/>),
+/// overload resolution (<see cref="BodyBinder.Resolve"/>) and conversions
+/// (<see cref="Conversions"/>), so a call means the same whether its types are known when the
+/// script is compiled or only when it runs.
+/// </summary>
+/// <remarks>
+/// <para>
+/// What it found is kept per set of run-time types, as a <see cref="Plan"/>: the member and a
+/// converter per argument. The cache is an array replaced whole, most recent first, so a thread
+/// reading it never sees one half-written; two threads that resolve the same types at once both
+/// add an entry, and the later one wins, which costs one resolution and nothing else.
+/// </para>
+/// <para>
+/// The sandbox applies to the run-time type: one that is not granted is used as its nearest
+/// granted base class, and a member that class lacks is looked for in the granted interfaces the
+/// type implements.
+/// </para>
+/// </remarks>
+sealed class DynamicBinder : DynamicSite
+{
+	/// <summary>How many sets of run-time types a site remembers; past that, the oldest is forgotten.</summary>
+	const int CacheSize = 16;
+
+	/// <summary>A member, or an overload, found for one set of run-time types: what to do with the receiver and the arguments.</summary>
+	delegate ReqqValue Plan(object? target, ReqqValue[] arguments);
+
+	/// <summary>A <see cref="Plan"/> and the run-time types it was found for: the receiver's (null when the site does not look at it) and each <c>dynamic</c> argument's (null for a null value, and for an argument whose type is static).</summary>
+	sealed record Entry(Type? Receiver, Type?[] Arguments, Plan Plan);
+
+	readonly TypeScope scope;
+	readonly DynamicKind kind;
+	readonly string name;
+	readonly MethodBase[]? candidates;
+	readonly ImmutableArray<BoundExpression?> arguments;
+	readonly string? receiverText;
+	readonly string action;
+	Entry[] cache = [];
+
+	/// <param name="scope">The types the script may use, for the run-time type's members.</param>
+	/// <param name="kind">What the site does.</param>
+	/// <param name="name">The member's name, or the type's for a constructor.</param>
+	/// <param name="candidates">The methods, indexer accessors or constructors the binder found, when the receiver's type is static; <see langword="null"/> to look on the receiver's run-time type.</param>
+	/// <param name="arguments">Each argument as the binder bound it; <see langword="null"/> for one that is <c>dynamic</c>, whose run-time type counts.</param>
+	/// <param name="receiver">The receiver as the script writes it, for RQ1004; <see langword="null"/> when there is none.</param>
+	/// <param name="action">What RQ1004 says could not be done: <c>read .Name</c>.</param>
+	/// <param name="emptyOf">For a read of a collection whose type is static, the element type, whose default a null receiver reads as; <see langword="null"/> when it is RQ1004.</param>
+	public DynamicBinder(TypeScope scope, DynamicKind kind, string name, MethodBase[]? candidates, ImmutableArray<BoundExpression?> arguments, string? receiver, string action, Type? emptyOf = null)
+		: base(receiver, action, emptyOf)
+	{
+		this.scope = scope;
+		this.kind = kind;
+		this.name = name;
+		this.candidates = candidates;
+		this.arguments = arguments;
+		receiverText = receiver;
+		this.action = action;
+	}
+
+	/// <summary>What the site does.</summary>
+	internal DynamicKind Kind => kind;
+
+	/// <summary>Whether the binder found the site's candidates on a receiver whose type is static, rather than leaving them to the run-time type.</summary>
+	internal bool HasStaticCandidates => candidates is not null;
+
+	/// <summary>
+	/// The site that writes what this one reads (a member or an indexer), with
+	/// <paramref name="value"/> as the binder bound it, or <see langword="null"/> when it is
+	/// <c>dynamic</c>: the value written is its last argument.
+	/// </summary>
+	internal DynamicBinder ForWrite(BoundExpression? value) => kind switch
+	{
+		DynamicKind.GetMember => new(scope, DynamicKind.SetMember, name, candidates, arguments.Add(value), receiverText, $"write .{name}"),
+		DynamicKind.GetIndex => new(scope, DynamicKind.SetIndex, name, candidates, arguments.Add(value), receiverText, action),
+		_ => throw new InvalidOperationException($"A {kind} site writes nothing."),
+	};
+
+	/// <inheritdoc/>
+	public override ReqqValue Invoke(ReqqValue receiver, ReqqValue[] values)
+	{
+		object? target = null;
+		Type? receiverType = null;
+		if (HasReceiver)
+		{
+			if (receiver.IsNull && NullReadsAsEmpty)
+				return Empty;
+			// A struct is used as its box, in place: a member that changes it changes the dynamic value (§2).
+			target = Receive(receiver).ToObject()!;
+			if (candidates is null)
+				receiverType = target.GetType();
+		}
+
+		foreach (var entry in Volatile.Read(ref cache))
+			if (entry.Receiver == receiverType && Matches(entry.Arguments, values))
+				return entry.Plan(target, values);
+
+		var types = new Type?[values.Length];
+		for (var i = 0; i < types.Length; i++)
+			if (arguments[i] is null)
+				types[i] = values[i].IsNull ? null : values[i].RuntimeType;
+		var plan = Resolve(receiverType, types);
+
+		var old = Volatile.Read(ref cache);
+		var updated = new Entry[Math.Min(old.Length + 1, CacheSize)];
+		updated[0] = new Entry(receiverType, types, plan);
+		Array.Copy(old, 0, updated, 1, updated.Length - 1);
+		Volatile.Write(ref cache, updated);
+		return plan(target, values);
+	}
+
+	/// <summary>Whether the <c>dynamic</c> arguments have the run-time <paramref name="types"/> a cache entry was found for.</summary>
+	bool Matches(Type?[] types, ReqqValue[] values)
+	{
+		for (var i = 0; i < types.Length; i++)
+		{
+			if (arguments[i] is not null)
+				continue;
+			var value = values[i];
+			if (value.IsNull ? types[i] is not null : types[i] != value.RuntimeType)
+				return false;
+		}
+
+		return true;
+	}
+
+	/// <summary>What the site does for these run-time types: RQ1005 or RQ1006 when it cannot be done, thrown, not kept.</summary>
+	Plan Resolve(Type? receiverType, Type?[] types)
+	{
+		// The arguments as overload resolution sees them: a dynamic one as its run-time type, the others as bound.
+		var view = new List<BoundExpression>(types.Length);
+		for (var i = 0; i < types.Length; i++)
+			view.Add(arguments[i] ?? new BoundRunTimeValue(types[i] is { } type ? TypeSymbol.From(type) : TypeSymbol.Null));
+
+		switch (kind)
+		{
+			case DynamicKind.GetMember:
+				return GetMember(receiverType!);
+			case DynamicKind.SetMember:
+				return SetMember(receiverType!, view[0]);
+			case DynamicKind.Call:
+			{
+				var methods = candidates ?? Methods(receiverType!);
+				return CallPlan(Choose(methods, view), view);
+			}
+			case DynamicKind.Create:
+				return CallPlan(Choose(candidates!, view), view);
+			case DynamicKind.GetIndex or DynamicKind.SetIndex:
+			{
+				var isSet = kind == DynamicKind.SetIndex;
+				var indexes = isSet ? view.GetRange(0, view.Count - 1) : view;
+				if (receiverType is { IsArray: true })
+					return ArrayPlan(receiverType, indexes, isSet ? view[^1] : null);
+				var chosen = Choose(candidates ?? Indexers(receiverType!), indexes);
+				if (!isSet)
+					return CallPlan(chosen, indexes);
+				// The getter's own property: by metadata, since a getter found through a derived type is not == the one its declaring type gives.
+				var getter = (MethodInfo)chosen.Method;
+				var property = getter.DeclaringType!.GetProperties().First(p => p.GetMethod?.HasSameMetadataDefinitionAs(getter) == true);
+				if (property.SetMethod is not { IsPublic: true } setter || BodyBinder.IsInitOnly(setter))
+					throw ReqqException.NoUsableMember($"'this[]' of {TypeSymbol.From(getter.DeclaringType!).Name} is read-only.");
+				if (BodyBinder.Resolve([setter], view).Best is not { } write)
+					throw new InvalidCastException($"Cannot implicitly convert type '{view[^1].Type.Name}' to '{TypeSymbol.From(property.PropertyType).Name}'.");
+				return CallPlan(write, view);
+			}
+			default:
+				throw new InvalidOperationException($"Not a dynamic operation: {kind}.");
+		}
+	}
+
+	// ── Members ─────────────────────────────────────────────────────────────────────
+
+	/// <summary>The type whose members a value of <paramref name="runtime"/> shows: itself when granted, else its nearest granted base class (<see cref="object"/> at the last).</summary>
+	Type Visible(Type runtime)
+	{
+		var type = runtime;
+		while (!scope.IsGranted(type))
+			type = type.BaseType ?? typeof(object);
+		return type;
+	}
+
+	/// <summary>
+	/// The public members called <see cref="name"/> of a value of <paramref name="runtime"/>, as the
+	/// sandbox shows them: those of <see cref="Visible"/>, or when it has no instance member of the
+	/// name and is not the run-time type itself, those of the granted interfaces the type implements.
+	/// </summary>
+	List<MemberInfo> Members(Type runtime)
+	{
+		var visible = Visible(runtime);
+		var members = BodyBinder.FindMembers(visible, name);
+		if (visible == runtime || BodyBinder.OfStaticness(members, isStatic: false).Count > 0)
+			return members;
+
+		foreach (var face in runtime.GetInterfaces())
+			if (scope.IsGranted(face))
+				foreach (var member in BodyBinder.FindMembers(face, name))
+					if (member.DeclaringType != typeof(object) && !members.Contains(member))
+						members.Add(member);
+		return members;
+	}
+
+	/// <summary>How a run-time error names a value of <paramref name="runtime"/>: its type, and the granted type it is seen as when it is not granted.</summary>
+	string Describe(Type runtime)
+	{
+		var visible = Visible(runtime);
+		var described = $"A dynamic value of type {TypeSymbol.From(runtime).Name}";
+		return visible == runtime ? described : $"{described} (not granted, so seen as {TypeSymbol.From(visible).Name})";
+	}
+
+	/// <summary>The field or property <see cref="name"/> of <paramref name="runtime"/>, or RQ1005 saying why there is none to use.</summary>
+	MemberInfo FieldOrProperty(Type runtime)
+	{
+		var members = Members(runtime);
+		var instance = BodyBinder.OfStaticness(members, isStatic: false);
+		if (instance.Count == 0)
+			throw NoMember(runtime, members);
+		if (instance.Any(m => m is MethodInfo))
+			throw ReqqException.NoUsableMember($"'{name}' is a method: call it with parentheses, '{name}()'.");
+		if (instance.Any(m => m is EventInfo))
+			throw ReqqException.NoUsableMember($"'{name}' is an event; events are not supported yet.");
+
+		var fields = instance.Where(m => m is FieldInfo or PropertyInfo).ToList();
+		var member = BodyBinder.MostDerived(fields);
+		// Two interfaces that both have it, neither deriving from the other: no way to choose.
+		if (fields.FirstOrDefault(m => !m.DeclaringType!.IsAssignableFrom(member.DeclaringType)) is { } other)
+			throw ReqqException.NoSingleOverload($"'{name}' is ambiguous between {TypeSymbol.From(member.DeclaringType!).Name}.{name} and {TypeSymbol.From(other.DeclaringType!).Name}.{name}.");
+		if (BodyBinder.UnusableMember(member) is { } why)
+			throw ReqqException.NoUsableMember($"'{name}': {why} are not supported yet.");
+		return member;
+	}
+
+	/// <summary>RQ1005 for a member that is not there as asked: static where a value was given, not a method where one is called, or not there at all.</summary>
+	ReqqException NoMember(Type runtime, List<MemberInfo> members)
+	{
+		if (members.Count > 0 && BodyBinder.OfStaticness(members, isStatic: true).Count == members.Count)
+			return ReqqException.NoUsableMember($"'{name}' is static: use it through its type, '{TypeSymbol.From(members[0].DeclaringType!).Name}.{name}'.");
+		if (members.Count > 0)
+			return ReqqException.NoUsableMember($"'{name}' is not a method, so it cannot be called.");
+		return ReqqException.NoUsableMember($"{Describe(runtime)} has no member '{name}'.");
+	}
+
+	Plan GetMember(Type runtime)
+	{
+		switch (FieldOrProperty(runtime))
+		{
+			case FieldInfo field:
+				return (target, _) => ReqqValue.FromObject(field.GetValue(target));
+			case PropertyInfo property:
+				var getter = MethodInvoker.Create(property.GetMethod!);
+				return (target, _) => ReqqValue.FromObject(Call(getter, target, []));
+			default:
+				throw new InvalidOperationException("Not a field or property.");
+		}
+	}
+
+	Plan SetMember(Type runtime, BoundExpression value)
+	{
+		switch (FieldOrProperty(runtime))
+		{
+			case FieldInfo field:
+			{
+				if (field.IsInitOnly || field.IsLiteral)
+					throw ReqqException.NoUsableMember($"'{name}' is read-only.");
+				var convert = Converter(value, TypeSymbol.From(field.FieldType));
+				return (target, values) =>
+				{
+					field.SetValue(target, convert(values[^1].ToObject()));
+					return ReqqValue.Null;
+				};
+			}
+			case PropertyInfo property:
+			{
+				if (property.SetMethod is not { IsPublic: true } setter || BodyBinder.IsInitOnly(setter))
+					throw ReqqException.NoUsableMember($"'{name}' is read-only.");
+				var invoker = MethodInvoker.Create(setter);
+				var convert = Converter(value, TypeSymbol.From(property.PropertyType));
+				return (target, values) =>
+				{
+					Call(invoker, target, [convert(values[^1].ToObject())]);
+					return ReqqValue.Null;
+				};
+			}
+			default:
+				throw new InvalidOperationException("Not a field or property.");
+		}
+	}
+
+	/// <summary>The instance methods called <see cref="name"/> of <paramref name="runtime"/>, or RQ1005 when it has none.</summary>
+	MethodBase[] Methods(Type runtime)
+	{
+		var members = Members(runtime);
+		var methods = BodyBinder.MethodsOf(members, isStatic: false);
+		if (methods.Count == 0)
+			throw NoMember(runtime, members);
+		return [.. methods];
+	}
+
+	/// <summary>The getters of the indexers of <paramref name="runtime"/>, as the sandbox shows it, or RQ1005 when it has none.</summary>
+	MethodBase[] Indexers(Type runtime)
+	{
+		var visible = Visible(runtime);
+		var indexers = BodyBinder.Indexers(visible);
+		if (indexers.Count == 0 && visible != runtime)
+			foreach (var face in runtime.GetInterfaces())
+				if (scope.IsGranted(face))
+					indexers.AddRange(BodyBinder.Indexers(face));
+		if (indexers.Count == 0)
+			throw ReqqException.NoUsableMember($"{Describe(runtime)} cannot be indexed.");
+		return [.. indexers.Select(p => p.GetMethod!).Distinct()];
+	}
+
+	/// <summary>The candidate that best takes <paramref name="view"/>, or RQ1005 (none can be called) or RQ1006 (none or two take them).</summary>
+	BodyBinder.Candidate Choose(MethodBase[] methods, List<BoundExpression> view)
+	{
+		var resolution = BodyBinder.Resolve(methods, view);
+		if (resolution.Best is not { } best)
+		{
+			if (resolution.Unusable is { } why)
+				throw ReqqException.NoUsableMember($"'{name}': {why} are not supported yet.");
+			throw ReqqException.NoSingleOverload($"No overload of '{name}' takes ({string.Join(", ", view.Select(a => a.Type.Name))}).");
+		}
+
+		if (resolution.Tie is { } other)
+			throw ReqqException.NoSingleOverload($"The call is ambiguous between {BodyBinder.Signature(best.Method)} and {BodyBinder.Signature(other.Method)} for ({string.Join(", ", view.Select(a => a.Type.Name))}).");
+		return best;
+	}
+
+	// ── Calls ───────────────────────────────────────────────────────────────────────
+
+	/// <summary>
+	/// How to call <paramref name="chosen"/> with arguments like <paramref name="view"/>: each one
+	/// converted to its parameter, a <c>params</c> array made in the expanded form, and the
+	/// parameters left out given their defaults, as the binder's <c>Arguments</c> does.
+	/// </summary>
+	static Plan CallPlan(BodyBinder.Candidate chosen, List<BoundExpression> view)
+	{
+		var parameters = chosen.Parameters;
+		var fixedCount = chosen.Expanded ? parameters.Length - 1 : parameters.Length;
+		var steps = new Func<ReqqValue[], object?>[parameters.Length];
+		for (var i = 0; i < fixedCount; i++)
+		{
+			if (i < view.Count)
+			{
+				var index = i;
+				var convert = Converter(view[i], chosen.Targets[i]);
+				steps[i] = values => convert(values[index].ToObject());
+			}
+			else
+			{
+				var value = DefaultArgument(parameters[i]);
+				steps[i] = _ => value;
+			}
+		}
+
+		if (chosen.Expanded)
+		{
+			var arrayType = parameters[^1].ParameterType;
+			var converters = new Func<object?, object?>[view.Count - fixedCount];
+			for (var i = 0; i < converters.Length; i++)
+				converters[i] = Converter(view[fixedCount + i], chosen.Targets[fixedCount + i]);
+			steps[^1] = values =>
+			{
+				var array = Array.CreateInstanceFromArrayType(arrayType, converters.Length);
+				for (var i = 0; i < converters.Length; i++)
+					array.SetValue(converters[i](values[fixedCount + i].ToObject()), i);
+				return array;
+			};
+		}
+
+		switch (chosen.Method)
+		{
+			case ConstructorInfo constructor:
+			{
+				var invoker = ConstructorInvoker.Create(constructor);
+				return (_, values) =>
+				{
+					var args = Evaluate(steps, values);
+					try
+					{
+						return ReqqValue.FromObject(invoker.Invoke(args.AsSpan()));
+					}
+					catch (TargetInvocationException e) when (e.InnerException is { } inner)
+					{
+						ExceptionDispatchInfo.Throw(inner);
+						throw;
+					}
+				};
+			}
+			case MethodInfo method:
+			{
+				var invoker = MethodInvoker.Create(method);
+				var returnsNothing = method.ReturnType == typeof(void);
+				var isStatic = method.IsStatic;
+				return (target, values) =>
+				{
+					var result = Call(invoker, isStatic ? null : target, steps, values);
+					return returnsNothing ? ReqqValue.Null : ReqqValue.FromObject(result);
+				};
+			}
+			default:
+				throw new InvalidOperationException("Not a method or constructor.");
+		}
+	}
+
+	static object?[] Evaluate(Func<ReqqValue[], object?>[] steps, ReqqValue[] values)
+	{
+		var args = new object?[steps.Length];
+		for (var i = 0; i < args.Length; i++)
+			args[i] = steps[i](values);
+		return args;
+	}
+
+	/// <summary>An array element read or written: each index converted to <c>int</c>, the value to the element type.</summary>
+	Plan ArrayPlan(Type arrayType, List<BoundExpression> indexes, BoundExpression? value)
+	{
+		var rank = arrayType.GetArrayRank();
+		if (indexes.Count != rank)
+			throw ReqqException.NoSingleOverload($"A value of type {TypeSymbol.From(arrayType).Name} takes {(rank == 1 ? "1 index" : $"{rank} indexes")}, not {indexes.Count}.");
+		var toInt = new Func<object?, object?>[rank];
+		for (var i = 0; i < rank; i++)
+		{
+			if (Conversions.ClassifyImplicit(indexes[i].Type, TypeSymbol.Int, indexes[i] as BoundLiteral) == ConversionKind.None)
+				throw ReqqException.NoSingleOverload($"An array index is an int, not {indexes[i].Type.Name}.");
+			toInt[i] = Converter(indexes[i], TypeSymbol.Int);
+		}
+
+		var convert = value is null ? null : Converter(value, TypeSymbol.From(arrayType.GetElementType()!));
+		return (target, values) =>
+		{
+			var array = (Array)target!;
+			var at = new int[rank];
+			for (var i = 0; i < rank; i++)
+				at[i] = (int)toInt[i](values[i].ToObject())!;
+			if (convert is null)
+				return ReqqValue.FromObject(array.GetValue(at));
+			array.SetValue(convert(values[^1].ToObject()), at);
+			return ReqqValue.Null;
+		};
+	}
+
+	/// <summary>The value an optional parameter takes when its argument is left out, as the binder's <c>DefaultArgument</c> gives it.</summary>
+	static object? DefaultArgument(ParameterInfo parameter)
+	{
+		var type = parameter.ParameterType;
+		var value = parameter.HasDefaultValue ? parameter.DefaultValue : null;
+		if (value is null or DBNull or Missing)
+			return type.IsValueType && Nullable.GetUnderlyingType(type) is null ? RuntimeHelpers.GetUninitializedObject(type) : null;
+		var enumType = Nullable.GetUnderlyingType(type) ?? type;
+		if (enumType.IsEnum)
+			return value is Enum ? value : Enum.ToObject(enumType, value);
+		return DynamicOperations.ConvertTo(ReqqValue.FromObject(value), type).ToObject();
+	}
+
+	/// <summary>
+	/// A call through <paramref name="invoker"/>. An exception the member throws reaches the script as
+	/// itself, as it does from the interpreter's own calls: a <see cref="TargetInvocationException"/>
+	/// is unwrapped, stack trace kept.
+	/// </summary>
+	static object? Call(MethodInvoker invoker, object? target, object?[] arguments)
+	{
+		try
+		{
+			return invoker.Invoke(target, arguments.AsSpan());
+		}
+		catch (TargetInvocationException e) when (e.InnerException is { } inner)
+		{
+			ExceptionDispatchInfo.Throw(inner);
+			throw;
+		}
+	}
+
+	/// <summary>
+	/// A call with the arguments <paramref name="steps"/> make of <paramref name="values"/>, in order.
+	/// Up to four are passed one by one, through <see cref="MethodInvoker"/>'s own overloads, which
+	/// spares an array on every call of a cached site.
+	/// </summary>
+	static object? Call(MethodInvoker invoker, object? target, Func<ReqqValue[], object?>[] steps, ReqqValue[] values)
+	{
+		try
+		{
+			return steps.Length switch
+			{
+				0 => invoker.Invoke(target),
+				1 => invoker.Invoke(target, steps[0](values)),
+				2 => invoker.Invoke(target, steps[0](values), steps[1](values)),
+				3 => invoker.Invoke(target, steps[0](values), steps[1](values), steps[2](values)),
+				4 => invoker.Invoke(target, steps[0](values), steps[1](values), steps[2](values), steps[3](values)),
+				_ => invoker.Invoke(target, Evaluate(steps, values).AsSpan()),
+			};
+		}
+		catch (TargetInvocationException e) when (e.InnerException is { } inner)
+		{
+			ExceptionDispatchInfo.Throw(inner);
+			throw;
+		}
+	}
+
+	// ── Conversions ─────────────────────────────────────────────────────────────────
+
+	/// <summary>
+	/// How a value of <paramref name="argument"/>'s type becomes a <paramref name="to"/> when it runs,
+	/// by the implicit conversion overload resolution found for it, as the binder's <c>Convert</c>
+	/// would bind it: a reference as it is, a number converted, a constant as the constant it
+	/// becomes, a type's own <c>implicit</c> operator called. A value whose type converts no way is
+	/// the <see cref="InvalidCastException"/> a conversion from <c>dynamic</c> throws.
+	/// </summary>
+	static Func<object?, object?> Converter(BoundExpression argument, TypeSymbol to) =>
+		Converter(argument.Type, to, argument as BoundLiteral);
+
+	static Func<object?, object?> Converter(TypeSymbol from, TypeSymbol to, BoundLiteral? constant)
+	{
+		if (ReferenceEquals(from, to))
+			return Same;
+		switch (Conversions.ClassifyImplicit(from, to, constant))
+		{
+			case ConversionKind.None:
+				return _ => throw new InvalidCastException($"Cannot implicitly convert type '{from.Name}' to '{to.Name}'.");
+			case ConversionKind.Identity or ConversionKind.NullLiteral or ConversionKind.ToObject or ConversionKind.ToDynamic
+				or ConversionKind.ImplicitReference or ConversionKind.Boxing:
+				return Same;
+			case ConversionKind.ImplicitConstant when Conversions.IsEnum(to):
+			{
+				var zero = Enum.ToObject(to.WithoutNullable.ClrType, 0);
+				return _ => zero;
+			}
+			case ConversionKind.ImplicitConstant or ConversionKind.ImplicitNumeric when constant?.Value is { } value
+				&& Operators.ConvertConstant(value, to, out _) is { } converted:
+				return _ => converted;
+			case ConversionKind.UserDefined:
+			{
+				var user = Conversions.FindUserDefined(from, to, constant, isExplicit: false, isChecked: false)!.Value;
+				var before = Converter(from, user.Source, constant);
+				var invoker = MethodInvoker.Create(user.Method);
+				var after = Converter(user.Lifted ? user.Target : TypeSymbol.From(user.Method.ReturnType), to, null);
+				return value =>
+				{
+					var source = before(value);
+					return after(source is null && user.Lifted ? null : Call(invoker, null, [source]));
+				};
+			}
+			default:
+			{
+				// A numeric conversion that loses nothing, or a nullable one around it or around nothing.
+				var target = to.ClrType;
+				return value => value is null ? null : DynamicOperations.ConvertTo(ReqqValue.FromObject(value), target).ToObject();
+			}
+		}
+	}
+
+	static readonly Func<object?, object?> Same = static value => value;
+}
+
+/// <summary>
+/// An argument as the run-time binder sees one whose value is <c>dynamic</c>: only its run-time
+/// type, for overload resolution (<see cref="BodyBinder.Resolve"/>). Never in a bound tree.
+/// </summary>
+sealed class BoundRunTimeValue(TypeSymbol type) : BoundExpression(default, type);

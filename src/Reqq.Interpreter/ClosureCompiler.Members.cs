@@ -265,6 +265,38 @@ sealed partial class ClosureCompiler
 		};
 	}
 
+	/// <summary>
+	/// A member of a dynamic value, or a call with a dynamic argument: the receiver first, checked
+	/// for null before the arguments, then the arguments, then the site, which the IL tier calls too.
+	/// A receiver that is a variable is its own value, so a struct in it is changed in place.
+	/// </summary>
+	Eval<ReqqValue> DynamicOperation(BoundDynamicOperation operation)
+	{
+		var site = operation.Site;
+		var receiver = operation.Receiver is { } r ? Receiver(r) : null;
+		var arguments = new Eval<ReqqValue>[operation.Arguments.Length];
+		for (var i = 0; i < arguments.Length; i++)
+			arguments[i] = Expression(operation.Arguments[i]);
+		var empty = site.NullReadsAsEmpty;
+		return m =>
+		{
+			var target = ReqqValue.Null;
+			if (receiver is not null)
+			{
+				target = receiver(m);
+				// A null collection whose type is static reads as empty, its indexes not evaluated (language design §5).
+				if (empty && target.IsNull)
+					return site.Empty;
+				target = site.Receive(target);
+			}
+
+			var values = new ReqqValue[arguments.Length];
+			for (var i = 0; i < values.Length; i++)
+				values[i] = arguments[i](m);
+			return site.Invoke(target, values);
+		};
+	}
+
 	Eval<ReqqValue> ArrayCreation(BoundArrayCreation creation)
 	{
 		var arrayType = creation.Type.ClrType;

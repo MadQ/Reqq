@@ -201,6 +201,68 @@ public class GrantedTypeTests
 			"""));
 	}
 
+	/// <summary>
+	/// The sandbox applies to a <c>dynamic</c> value's run-time type (.NET interop §2, <i>Members of
+	/// <c>dynamic</c> values</i>). <see cref="Hidden"/> is not granted, so a dynamic holding one
+	/// shows the members of its nearest granted base class, <see cref="Shown"/>: <c>Name</c>, and
+	/// <c>Speak()</c>, which runs Hidden's override, as a call through the base class does in C#.
+	/// <c>CompareTo</c> is not Shown's, so it is looked for in the granted interfaces Hidden
+	/// implements, and found in <see cref="IComparable"/> (safe core). <see cref="Faceless"/> has no
+	/// granted base but <see cref="object"/>, and is reached through the interface alone. Hidden's
+	/// own <c>Secret</c> is in neither, so reading it is RQ1005 on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// Only <see cref="Hider"/>, which hands the objects out as <see cref="object"/>, and Shown are
+	/// granted. The values 42 and 7 are what each type's <c>CompareTo</c> returns, so the output says
+	/// whose method ran.
+	/// </remarks>
+	[Test]
+	public async Task A_dynamic_value_of_a_type_not_granted_shows_its_granted_base_and_interfaces()
+	{
+		const string script = """
+			h as dynamic = Hider.Hidden()
+			f as dynamic = Hider.Faceless()
+			say h.Name h.Speak() h.CompareTo(h) f.CompareTo(f)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Hider), typeof(Shown))).IsEqualTo(Twice("""
+			shown hidden 42 7
+			"""));
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier };
+			engine.Allow(typeof(Hider), typeof(Shown));
+			var error = Assert.Throws<Runtime.ReqqException>(() => engine.Run("h as dynamic = Hider.Hidden()\nsay h.Secret"));
+			await Assert.That(error.Id).IsEqualTo("RQ1005").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// An element of a struct that is not a variable cannot be written, with a <c>dynamic</c> index
+	/// as with a static one: <c>Cells.Make()</c> is a copy, so writing its element would change
+	/// nothing (C#'s CS1612), and both are RQ0138 when the script is compiled. Before the review loop
+	/// on slice 3a, the dynamic one bound, and its write went to a box of the copy and was lost.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Cells"/> is a granted struct with a settable indexer, which the safe core does not
+	/// have (its structs with indexers are read-only or spans). The test counts the diagnostics rather
+	/// than matching their text: two per tier, one for each write, shows that neither form slipped
+	/// through.
+	/// </remarks>
+	[Test]
+	public async Task A_dynamic_index_into_a_struct_copy_cannot_be_written()
+	{
+		const string script = """
+			i as dynamic = 0
+			Cells.Make()[0] = 1
+			Cells.Make()[i] = 1
+			""";
+
+		var output = RunOnBothTiers(script, typeof(Cells));
+		await Assert.That(output.Split("RQ0138").Length - 1).IsEqualTo(4).Because(output);
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -255,6 +317,58 @@ public static class NullArrays
 
 	/// <summary>Index 0, counted.</summary>
 	public static int Count() => Counted++ * 0;
+}
+
+/// <summary>A struct with a settable indexer, handed out as a copy.</summary>
+public struct Cells
+{
+	int first;
+
+	/// <summary>Any index reads and writes the one cell.</summary>
+	public int this[int index] { readonly get => first; set => first = value; }
+
+	/// <summary>A new, empty Cells: a value, not a variable.</summary>
+	public static Cells Make() => default;
+}
+
+/// <summary>A class a test grants, as the base of one it does not (<see cref="Hidden"/>).</summary>
+public class Shown
+{
+	/// <summary>Always <c>shown</c>.</summary>
+	public string Name => "shown";
+
+	/// <summary><c>base</c> here; a derived class says otherwise.</summary>
+	public virtual string Speak() => "base";
+}
+
+/// <summary>A class no test grants, seen by a script through <see cref="Shown"/> and <see cref="IComparable"/>.</summary>
+public sealed class Hidden : Shown, IComparable
+{
+	/// <summary>Hidden's own, which a script cannot reach.</summary>
+	public string Secret => "secret";
+
+	/// <summary>Always <c>hidden</c>.</summary>
+	public override string Speak() => "hidden";
+
+	/// <summary>Always 42, to show this one ran.</summary>
+	public int CompareTo(object? other) => 42;
+}
+
+/// <summary>A class no test grants, with no base but <see cref="object"/>, seen by a script through <see cref="IComparable"/> alone.</summary>
+public sealed class Faceless : IComparable
+{
+	/// <summary>Always 7, to show this one ran.</summary>
+	public int CompareTo(object? other) => 7;
+}
+
+/// <summary>Hands out objects of types a test does not grant, as <see cref="object"/>.</summary>
+public static class Hider
+{
+	/// <summary>A <see cref="Hidden"/>.</summary>
+	public static object Hidden() => new Hidden();
+
+	/// <summary>A <see cref="Faceless"/>.</summary>
+	public static object Faceless() => new Faceless();
 }
 
 /// <summary>

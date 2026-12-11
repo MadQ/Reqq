@@ -44,6 +44,10 @@ public class TierBenchmarks
 		Dynamic,
 		/// <summary>100,000 interpolations and concatenations.</summary>
 		Text,
+		/// <summary>100,000 <c>Add</c> calls and 100,000 indexer reads on a <c>List of int</c> whose type is static: the baseline for <see cref="DynamicMembers"/>.</summary>
+		StaticMembers,
+		/// <summary>The work of <see cref="StaticMembers"/> on a <c>dynamic</c> list: every call and read goes through a call site, found in its cache after the first.</summary>
+		DynamicMembers,
 	}
 
 	static readonly Dictionary<Workload, string> sources = new()
@@ -94,6 +98,30 @@ public class TierBenchmarks
 				s = $"item {i,6}" "of" i
 			end
 			exit s
+			""",
+		[Workload.StaticMembers] = """
+			items = List of int()
+			do i = 1 to 100000
+				items.Add(i % 7)
+			end
+			n as int = items.Count
+			total = 0
+			do i = 0 to n - 1
+				total += items[i]
+			end
+			exit total
+			""",
+		[Workload.DynamicMembers] = """
+			items as dynamic = List of int()
+			do i = 1 to 100000
+				items.Add(i % 7)
+			end
+			n as int = items.Count
+			total = 0
+			do i = 0 to n - 1
+				total += items[i]
+			end
+			exit total
 			""",
 	};
 

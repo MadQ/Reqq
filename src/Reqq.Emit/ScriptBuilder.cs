@@ -7,8 +7,8 @@ using Reqq.Syntax.Parsing;
 
 namespace Reqq.Emit;
 
-/// <summary>A compiled script: the bytes of its assembly, and the place of each statement number.</summary>
-sealed record CompiledImage(byte[] Assembly, int[] Places, string Path);
+/// <summary>A compiled script: the bytes of its assembly, the place of each statement number, and the dynamic sites its code calls by index.</summary>
+sealed record CompiledImage(byte[] Assembly, int[] Places, string Path, DynamicSite[] Sites);
 
 /// <summary>
 /// Builds the assembly a script compiles to: one sealed class, <see cref="TypeName"/>, derived from
@@ -25,6 +25,8 @@ sealed class ScriptBuilder
 	readonly Dictionary<VariableSymbol, FieldBuilder> fields = [];
 	readonly Dictionary<ProcedureSymbol, MethodBuilder> methods = [];
 	readonly List<int> places = [];
+	readonly Dictionary<DynamicSite, int> siteIndexes = [];
+	readonly List<DynamicSite> sites = [];
 
 	ScriptBuilder(BoundProgram program) => this.program = program;
 
@@ -50,6 +52,7 @@ sealed class ScriptBuilder
 		il.Emit(OpCodes.Ldarg_2);
 		il.Emit(OpCodes.Ldarg_3);
 		il.Emit(OpCodes.Ldarg_S, (byte)4);
+		il.Emit(OpCodes.Ldarg_S, (byte)5);
 		il.Emit(OpCodes.Call, Members.ScriptConstructor);
 		il.Emit(OpCodes.Ret);
 
@@ -81,11 +84,23 @@ sealed class ScriptBuilder
 		type.CreateType();
 		using var stream = new MemoryStream();
 		assembly.Save(stream);
-		return new CompiledImage(stream.ToArray(), [.. places], program.Syntax.Source.Path);
+		return new CompiledImage(stream.ToArray(), [.. places], program.Syntax.Source.Path, [.. sites]);
 	}
 
 	/// <summary>The field that holds a top-level variable a procedure exposes; null for any other variable.</summary>
 	public FieldBuilder? FieldOf(VariableSymbol variable) => fields.GetValueOrDefault(variable);
+
+	/// <summary>The index of <paramref name="site"/> in the script's <see cref="CompiledScript"/> sites, given it the first time it is asked for.</summary>
+	public int SiteOf(DynamicSite site)
+	{
+		if (!siteIndexes.TryGetValue(site, out var index))
+		{
+			siteIndexes[site] = index = sites.Count;
+			sites.Add(site);
+		}
+
+		return index;
+	}
 
 	/// <summary>The method a procedure compiles to.</summary>
 	public MethodBuilder MethodOf(ProcedureSymbol procedure) => methods[procedure];

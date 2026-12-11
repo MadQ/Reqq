@@ -1,0 +1,101 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Parsing;
+
+namespace Reqq.Semantics.Binding;
+
+// Members of dynamic values, and calls with a dynamic argument (.NET interop §2, Members of
+// dynamic values): each is bound to a DynamicBinder, a site that finds the member or the overload
+// when the line runs, by this binder's rules applied to the run-time types. The site keeps each
+// argument as bound here, so a static one keeps its type and a constant its value; the tiers pass
+// every value to it as a dynamic.
+sealed partial class BodyBinder
+{
+	/// <summary>The arguments of a call, bound in order.</summary>
+	List<BoundExpression> BindArguments(List<SyntaxNode> nodes)
+	{
+		var arguments = new List<BoundExpression>(nodes.Count);
+		foreach (var node in nodes)
+			arguments.Add(BindExpression(node));
+		return arguments;
+	}
+
+	/// <summary>Whether one of <paramref name="arguments"/> is <c>dynamic</c>, which makes the call's overload a run-time choice.</summary>
+	static bool HasDynamic(List<BoundExpression> arguments) => arguments.Any(a => a.Type.Kind == TypeKind.Dynamic);
+
+	/// <summary>
+	/// A site that does <paramref name="kind"/> when it runs: on <paramref name="receiver"/>'s
+	/// run-time type when <paramref name="candidates"/> is <see langword="null"/>, else choosing
+	/// among them. A null receiver reads as the default of <paramref name="emptyOf"/> when it is given.
+	/// </summary>
+	BoundExpression BindDynamic(SyntaxNode node, DynamicKind kind, string name, MethodBase[]? candidates, BoundExpression? receiver, List<BoundExpression> arguments, string action, Type? emptyOf = null)
+	{
+		if (arguments.Any(a => a.Type.Kind == TypeKind.Error))
+			return new BoundError(node);
+
+		var site = new DynamicBinder(program.Types, kind, name, candidates, [.. arguments.Select(a => a.Type.Kind == TypeKind.Dynamic ? null : a)],
+			receiver is null ? null : Text(receiver.Syntax), action, emptyOf);
+		return new BoundDynamicOperation(node, site,
+			receiver is null ? null : Convert(receiver, TypeSymbol.Dynamic, receiver.Syntax),
+			[.. arguments.Select(a => Convert(a, TypeSymbol.Dynamic, a.Syntax))]);
+	}
+
+	/// <summary><c>d.Name</c> on a <c>dynamic</c> value.</summary>
+	BoundExpression BindDynamicMember(SyntaxNode node, BoundExpression receiver, string name) =>
+		BindDynamic(node, DynamicKind.GetMember, name, null, receiver, [], $"read .{name}");
+
+	/// <summary>
+	/// A method called with a <c>dynamic</c> argument, among <paramref name="methods"/>: static ones
+	/// when <paramref name="receiver"/> is <see langword="null"/>. A method of a mutable struct
+	/// variable is RQ0030: the IL tier would call it on a copy, where the interpreter changes the
+	/// variable.
+	/// </summary>
+	BoundExpression BindDynamicArgumentCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<BoundExpression> arguments)
+	{
+		if (receiver is not null && !CheckDynamicReceiver(receiver, at))
+			return new BoundError(call);
+		return BindDynamic(call, DynamicKind.Call, name, [.. methods], receiver, arguments, $"call .{name}");
+	}
+
+	/// <summary>
+	/// An indexer of a static type read with a <c>dynamic</c> index, among the getters of
+	/// <paramref name="indexers"/>. Written, it becomes the matching write (<see cref="BindAssignmentTarget"/>).
+	/// A null collection reads as empty, as with a static index (language design §5): the element
+	/// type's default, or null when the indexers do not agree on one.
+	/// </summary>
+	BoundExpression BindDynamicIndexer(SyntaxNode node, BoundExpression receiver, List<PropertyInfo> indexers, List<BoundExpression> arguments)
+	{
+		if (!CheckDynamicReceiver(receiver, node))
+			return new BoundError(node);
+
+		Type? element = null;
+		if (ReadsAsSequence(receiver.Type))
+			foreach (var indexer in indexers)
+				element = element is null || element == indexer.PropertyType ? indexer.PropertyType : typeof(object);
+
+		return BindDynamic(node, DynamicKind.GetIndex, "this[]", [.. indexers.Select(p => p.GetMethod!)], receiver, arguments, "index it", element);
+	}
+
+	/// <summary>A type called with a <c>dynamic</c> argument: its constructor chosen when it runs, the object converted back to the type.</summary>
+	BoundExpression BindDynamicCreation(SyntaxNode call, TypeSymbol type, ConstructorInfo[] constructors, List<BoundExpression> arguments)
+	{
+		var created = BindDynamic(call, DynamicKind.Create, type.Name, constructors, null, arguments, "");
+		return created is BoundError ? created : new BoundConversion(call, created, type, ConversionKind.FromDynamic, IsChecked);
+	}
+
+	/// <summary>Whether a member of <paramref name="receiver"/> may be called through a site; RQ0030 for a mutable struct variable.</summary>
+	bool CheckDynamicReceiver(BoundExpression receiver, SyntaxNode at)
+	{
+		var type = receiver.Type;
+		if (receiver is not BoundVariable || type.Kind != TypeKind.Clr || !IsMutableStruct(type.ClrType))
+			return true;
+		NotSupported(at, "a dynamic argument to a member of a mutable struct variable");
+		return false;
+	}
+
+	/// <summary>A struct whose members could change it: not a primitive, an enum, <c>decimal</c>, a <c>T?</c> or a <c>readonly</c> struct.</summary>
+	static bool IsMutableStruct(Type type) =>
+		type.IsValueType && !type.IsPrimitive && !type.IsEnum && type != typeof(decimal) && Nullable.GetUnderlyingType(type) is null
+		&& !type.IsDefined(typeof(IsReadOnlyAttribute), inherit: false);
+}

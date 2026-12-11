@@ -1,0 +1,9 @@
+-- A null collection of structs read with a dynamic index gives a new default each time: the read
+-- is a dynamic, which is its box, changed in place, so a shared default would carry a change made
+-- through one read into the next, and into every later run of the program.
+items as List? of ValueTuple of (int, int) = null
+i as dynamic = 0
+first as dynamic = items[i]
+first.Item1 = 5
+again as dynamic = items[i]
+say first.Item1 again.Item1

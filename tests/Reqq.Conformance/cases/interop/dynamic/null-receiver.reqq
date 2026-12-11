@@ -1,0 +1,10 @@
+-- A member of a null dynamic value is RQ1004, raised before the call's arguments are evaluated:
+-- 'shout' would write a line, and does not.
+d as dynamic = null
+say "before"
+d.Append(shout())
+
+procedure shout() as string
+	say "shouted"
+	return "!"
+end

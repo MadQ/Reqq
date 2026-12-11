@@ -290,7 +290,9 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 	still equals only null against a value that is not a string (`s = d`, `d` holding `5`, is
 	false). Two `dynamic` nulls are equal, as before, and ordering them has no string to go by,
 	so it stays an error; a null against a non-string value is compared as before. `do over`
-	works even on fully dynamic values; other reads of a `dynamic` value come with dynamic member access (interop slice 3). A null
+	works even on fully dynamic values. A member of a null `dynamic` value is RQ1004, `Count` and
+	`Length` included, since a null has no run-time type to say it is a collection (interop slice
+	3a). A null
 	with no static type cannot resolve an extension method (`x.Count()`), and gets a diagnostic
 	suggesting a type annotation (with extension methods, interop slice 4).
 - `a otherwise b` is the null-coalescing operator (C# `??`). This spelling is provisional.
@@ -952,3 +954,5 @@ docs/
 	binder when ordered, so `s = d` and `s < n` agree with `s = t` and `s < t`, while `s = d` with `d`
 	holding `5` stays false. §16 asks whether §5 reaches a
 	string method's arguments.
+- 2026-12-11: a member of a null `dynamic` value is RQ1004, `Count` and `Length` included (§5):
+	a null has no run-time type to say it is a collection (interop slice 3a).

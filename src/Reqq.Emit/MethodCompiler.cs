@@ -660,6 +660,9 @@ sealed partial class MethodCompiler
 			case BoundArrayCreation creation:
 				EmitArrayCreation(creation);
 				break;
+			case BoundDynamicOperation operation:
+				EmitDynamicOperation(operation);
+				break;
 			default:
 				throw new InvalidOperationException($"Not an expression the IL tier knows: {expression.GetType().Name}.");
 		}
