@@ -77,8 +77,9 @@ sealed class DynamicBinder : DynamicSite
 	/// <param name="arguments">Each argument as the binder bound it; <see langword="null"/> for one that is <c>dynamic</c>, whose run-time type counts.</param>
 	/// <param name="receiver">The receiver as the script writes it, for RQ1004; <see langword="null"/> when there is none.</param>
 	/// <param name="action">What RQ1004 says could not be done: <c>read .Name</c>.</param>
-	public DynamicBinder(TypeScope scope, DynamicKind kind, string name, MethodBase[]? candidates, ImmutableArray<BoundExpression?> arguments, string? receiver, string action)
-		: base(receiver, action)
+	/// <param name="empty">What a null receiver reads as, for a read of a collection whose type is static; <see langword="null"/> when it is RQ1004.</param>
+	public DynamicBinder(TypeScope scope, DynamicKind kind, string name, MethodBase[]? candidates, ImmutableArray<BoundExpression?> arguments, string? receiver, string action, ReqqValue? empty = null)
+		: base(receiver, action, empty)
 	{
 		this.scope = scope;
 		this.kind = kind;
@@ -111,6 +112,8 @@ sealed class DynamicBinder : DynamicSite
 		Type? receiverType = null;
 		if (HasReceiver)
 		{
+			if (receiver.IsNull && NullReadsAsEmpty)
+				return Empty;
 			// A struct is used as its box, in place: a member that changes it changes the dynamic value (§2).
 			target = Receive(receiver).ToObject()!;
 			if (candidates is null)
@@ -416,9 +419,10 @@ sealed class DynamicBinder : DynamicSite
 			{
 				var invoker = MethodInvoker.Create(method);
 				var returnsNothing = method.ReturnType == typeof(void);
+				var isStatic = method.IsStatic;
 				return (target, values) =>
 				{
-					var result = Call(invoker, method.IsStatic ? null : target, Evaluate(steps, values));
+					var result = Call(invoker, isStatic ? null : target, steps, values);
 					return returnsNothing ? ReqqValue.Null : ReqqValue.FromObject(result);
 				};
 			}
@@ -486,6 +490,32 @@ sealed class DynamicBinder : DynamicSite
 		try
 		{
 			return invoker.Invoke(target, arguments.AsSpan());
+		}
+		catch (TargetInvocationException e) when (e.InnerException is { } inner)
+		{
+			ExceptionDispatchInfo.Throw(inner);
+			throw;
+		}
+	}
+
+	/// <summary>
+	/// A call with the arguments <paramref name="steps"/> make of <paramref name="values"/>, in order.
+	/// Up to four are passed one by one, through <see cref="MethodInvoker"/>'s own overloads, which
+	/// spares an array on every call of a cached site.
+	/// </summary>
+	static object? Call(MethodInvoker invoker, object? target, Func<ReqqValue[], object?>[] steps, ReqqValue[] values)
+	{
+		try
+		{
+			return steps.Length switch
+			{
+				0 => invoker.Invoke(target),
+				1 => invoker.Invoke(target, steps[0](values)),
+				2 => invoker.Invoke(target, steps[0](values), steps[1](values)),
+				3 => invoker.Invoke(target, steps[0](values), steps[1](values), steps[2](values)),
+				4 => invoker.Invoke(target, steps[0](values), steps[1](values), steps[2](values), steps[3](values)),
+				_ => invoker.Invoke(target, Evaluate(steps, values).AsSpan()),
+			};
 		}
 		catch (TargetInvocationException e) when (e.InnerException is { } inner)
 		{

@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Reqq.Runtime;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Parsing;
 
@@ -27,15 +28,15 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// A site that does <paramref name="kind"/> when it runs: on <paramref name="receiver"/>'s
 	/// run-time type when <paramref name="candidates"/> is <see langword="null"/>, else choosing
-	/// among them.
+	/// among them. A null receiver reads as <paramref name="empty"/> when it is given.
 	/// </summary>
-	BoundExpression BindDynamic(SyntaxNode node, DynamicKind kind, string name, MethodBase[]? candidates, BoundExpression? receiver, List<BoundExpression> arguments, string action)
+	BoundExpression BindDynamic(SyntaxNode node, DynamicKind kind, string name, MethodBase[]? candidates, BoundExpression? receiver, List<BoundExpression> arguments, string action, ReqqValue? empty = null)
 	{
 		if (arguments.Any(a => a.Type.Kind == TypeKind.Error))
 			return new BoundError(node);
 
 		var site = new DynamicBinder(program.Types, kind, name, candidates, [.. arguments.Select(a => a.Type.Kind == TypeKind.Dynamic ? null : a)],
-			receiver is null ? null : Text(receiver.Syntax), action);
+			receiver is null ? null : Text(receiver.Syntax), action, empty);
 		return new BoundDynamicOperation(node, site,
 			receiver is null ? null : Convert(receiver, TypeSymbol.Dynamic, receiver.Syntax),
 			[.. arguments.Select(a => Convert(a, TypeSymbol.Dynamic, a.Syntax))]);
@@ -61,12 +62,26 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// An indexer of a static type read with a <c>dynamic</c> index, among the getters of
 	/// <paramref name="indexers"/>. Written, it becomes the matching write (<see cref="BindAssignmentTarget"/>).
+	/// A null collection reads as empty, as with a static index (language design §5): the element
+	/// type's default, or null when the indexers do not agree on one.
 	/// </summary>
 	BoundExpression BindDynamicIndexer(SyntaxNode node, BoundExpression receiver, List<PropertyInfo> indexers, List<BoundExpression> arguments)
 	{
 		if (!CheckDynamicReceiver(receiver, node))
 			return new BoundError(node);
-		return BindDynamic(node, DynamicKind.GetIndex, "this[]", [.. indexers.Select(p => p.GetMethod!)], receiver, arguments, "index it");
+
+		ReqqValue? empty = null;
+		if (ReadsAsSequence(receiver.Type))
+		{
+			Type? element = null;
+			foreach (var indexer in indexers)
+				element = element is null || element == indexer.PropertyType ? indexer.PropertyType : typeof(object);
+			empty = element!.IsValueType && Nullable.GetUnderlyingType(element) is null
+				? ReqqValue.FromObject(RuntimeHelpers.GetUninitializedObject(element))
+				: ReqqValue.Null;
+		}
+
+		return BindDynamic(node, DynamicKind.GetIndex, "this[]", [.. indexers.Select(p => p.GetMethod!)], receiver, arguments, "index it", empty);
 	}
 
 	/// <summary>A type called with a <c>dynamic</c> argument: its constructor chosen when it runs, the object converted back to the type.</summary>

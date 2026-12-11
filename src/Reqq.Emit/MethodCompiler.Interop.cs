@@ -319,10 +319,28 @@ sealed partial class MethodCompiler
 		il.Emit(OpCodes.Ldfld, Members.Sites);
 		il.Emit(OpCodes.Ldc_I4, script.SiteOf(operation.Site));
 		il.Emit(OpCodes.Ldelem_Ref);
+		Label? end = null;
 		if (operation.Receiver is { } receiver)
 		{
 			il.Emit(OpCodes.Dup);
 			Emit(receiver);
+			if (operation.Site.NullReadsAsEmpty)
+			{
+				// A null collection whose type is static reads as the site's Empty, its indexes not evaluated (language design §5).
+				var value = Spill(typeof(ReqqValue));
+				var present = il.DefineLabel();
+				end = il.DefineLabel();
+				il.Emit(OpCodes.Ldloca, value);
+				il.Emit(OpCodes.Call, Members.IsNull);
+				il.Emit(OpCodes.Brfalse, present);
+				il.Emit(OpCodes.Pop);
+				il.Emit(OpCodes.Callvirt, Members.SiteEmpty);
+				il.Emit(OpCodes.Br, end.Value);
+				il.MarkLabel(present);
+				il.Emit(OpCodes.Ldloc, value);
+				Free(value);
+			}
+
 			il.Emit(OpCodes.Call, Members.SiteReceive);
 		}
 		else
@@ -341,6 +359,8 @@ sealed partial class MethodCompiler
 		}
 
 		il.Emit(OpCodes.Callvirt, Members.SiteInvoke);
+		if (end is { } label)
+			il.MarkLabel(label);
 	}
 
 	/// <summary><c>target = value</c> for a field, a property or indexer, or an array element: the receiver and indexes, the value, the store.</summary>

@@ -293,7 +293,9 @@ say d.Length d.ToString()
 	`IEnumerable of int` still has `GetEnumerator()`. A member found in two interfaces is ambiguous.
 - **A null `dynamic` receiver** is RQ1004 for every member, `Count`, `Length` and indexers
 	included: a null has no run-time type, so nothing says it is a collection
-	([language design §5](language-design.md#5-null-and-absence)).
+	([language design §5](language-design.md#5-null-and-absence)). A receiver whose type is
+	static keeps its rule: a null `List of int` read with a `dynamic` index reads as `0`, its index
+	not evaluated, as with a static one. The site carries the element type's default for it.
 - **A struct in a `dynamic`** is its box, and a member called or assigned through the `dynamic`
 	changes the box in place, as C# changes a boxed struct through an interface. `d2 = d1` shares
 	the box, as two `object` references do; converting it to a typed variable copies it.
@@ -426,4 +428,8 @@ say d.Length d.ToString()
 	- a value written through a `dynamic` (a member or an element) that does not convert to its
 		type is the `InvalidCastException` a conversion from `dynamic` throws, as `x as int = d` is;
 	- the binder's overload resolution is split into a part that reports and a part that only
-		chooses, by the arguments' types and constants, which the run-time binder calls too.
+		chooses, by the arguments' types and constants, which the run-time binder calls too;
+	- a null collection whose type is static, read with a `dynamic` index, reads as empty as with
+		a static index (found in the critic pass: it was RQ1004);
+	- a cached call passes up to four arguments to `MethodInvoker` one by one, with no array:
+		−28% allocated on the `DynamicMembers` benchmark.

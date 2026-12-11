@@ -24,6 +24,7 @@ static class Members
 	public static readonly FieldInfo Culture = typeof(CompiledScript).GetField("Culture", AnyInstance)!;
 	public static readonly FieldInfo Sites = typeof(CompiledScript).GetField("Sites", AnyInstance)!;
 	public static readonly MethodInfo SiteReceive = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Receive), [typeof(ReqqValue)])!;
+	public static readonly MethodInfo SiteEmpty = typeof(DynamicSite).GetProperty(nameof(DynamicSite.Empty))!.GetMethod!;
 	public static readonly MethodInfo SiteInvoke = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Invoke), [typeof(ReqqValue), typeof(ReqqValue[])])!;
 
 	// ── Runtime ─────────────────────────────────────────────────────────────────────

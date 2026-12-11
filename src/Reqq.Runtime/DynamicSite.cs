@@ -19,14 +19,28 @@ public abstract class DynamicSite
 
 	/// <param name="receiver">The receiver as the script writes it, for RQ1004; <see langword="null"/> for a site without one (a static method, a constructor).</param>
 	/// <param name="action">What RQ1004 says could not be done: <c>read .Name</c>, <c>call .Append</c>, <c>index it</c>.</param>
-	protected DynamicSite(string? receiver, string action)
+	/// <param name="empty">What a null receiver reads as, for a read of a collection whose type is static, which reads as empty when null (language design §5); <see langword="null"/> when a null receiver is RQ1004.</param>
+	protected DynamicSite(string? receiver, string action, ReqqValue? empty = null)
 	{
 		this.receiver = receiver;
 		this.action = action;
+		NullReadsAsEmpty = empty.HasValue;
+		Empty = empty.GetValueOrDefault();
 	}
 
 	/// <summary>Whether the site has a receiver, which the tiers evaluate first and pass to <see cref="Receive"/>.</summary>
 	public bool HasReceiver => receiver is not null;
+
+	/// <summary>
+	/// Whether a null receiver reads as <see cref="Empty"/>: the tiers then give that, without
+	/// evaluating the arguments, as a static read of a null collection does (language design §5).
+	/// Only a read of a collection whose type is static: a null <c>dynamic</c> value has no type to
+	/// say it is one.
+	/// </summary>
+	public bool NullReadsAsEmpty { get; }
+
+	/// <summary>What a null receiver reads as when <see cref="NullReadsAsEmpty"/>: the element type's default.</summary>
+	public ReqqValue Empty { get; }
 
 	/// <summary>
 	/// <paramref name="value"/>, the receiver, checked before the arguments are evaluated, as a
@@ -44,7 +58,7 @@ public abstract class DynamicSite
 	/// written, last. Returns the result, <see cref="ReqqValue.Null"/> for a write or a method that
 	/// returns nothing.
 	/// </summary>
-	/// <remarks>The receiver has been through <see cref="Receive"/> already; the site checks it again, for a caller that did not.</remarks>
+	/// <remarks>The receiver has been through <see cref="Receive"/> already, or read as <see cref="Empty"/>; the site checks it again, for a caller that did not.</remarks>
 	/// <exception cref="ReqqException">RQ1004 for a null receiver, RQ1005 for a member the run-time type does not have, RQ1006 for an overload that cannot be chosen.</exception>
 	public abstract ReqqValue Invoke(ReqqValue receiver, ReqqValue[] arguments);
 }

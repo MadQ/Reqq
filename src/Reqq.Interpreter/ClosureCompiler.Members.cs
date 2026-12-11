@@ -277,9 +277,19 @@ sealed partial class ClosureCompiler
 		var arguments = new Eval<ReqqValue>[operation.Arguments.Length];
 		for (var i = 0; i < arguments.Length; i++)
 			arguments[i] = Expression(operation.Arguments[i]);
+		var empty = site.NullReadsAsEmpty;
 		return m =>
 		{
-			var target = receiver is null ? ReqqValue.Null : site.Receive(receiver(m));
+			var target = ReqqValue.Null;
+			if (receiver is not null)
+			{
+				target = receiver(m);
+				// A null collection whose type is static reads as empty, its indexes not evaluated (language design §5).
+				if (empty && target.IsNull)
+					return site.Empty;
+				target = site.Receive(target);
+			}
+
 			var values = new ReqqValue[arguments.Length];
 			for (var i = 0; i < values.Length; i++)
 				values[i] = arguments[i](m);
