@@ -135,3 +135,61 @@ end bar
 	meh"), `return after meh()`, or no marker at all and leave the two-clause form
 	(`meh(); return`).
 - Is the discard variant worth a word at all, given `then do; meh(); return; end`?
+
+---
+
+## 4. Enum members without the enum's name
+
+**Status:** raw
+
+Where the type a value must have is already an enum, its members could be named alone. Given
+a .NET enum
+
+```csharp
+[Flags] enum Foo { None = 0, Bar = 1, Meh = 2 }
+```
+
+the idea is that both of these work:
+
+```rexx
+thing as Foo = Bar or Meh          -- the target type says which enum
+thing as Foo = Foo.Bar or Foo.Meh  -- the old way, still fine
+```
+
+The same goes for a field or property of type `Foo`, and for an argument to a `Foo`
+parameter. Swift does this with a leading dot (`.bar`); Reqq would leave the dot out, since
+it prefers words to symbols.
+
+### How it could work
+
+- **Binder only.** The binder knows the target type, so it rewrites `Bar` to `Foo.Bar`, and
+	neither tier ever sees the short form. It costs nothing at run time, and the tiers cannot
+	disagree about it.
+- **The target type flows through the enum's own operators.** `Bar or Meh` has no type of its
+	own, so the target `Foo` passes into both operands of `or`, `and` and `xor`, and into
+	`not Bar`.
+- **Places a target type comes from:**
+	- an assignment to a typed variable, field or property;
+	- an argument to a parameter;
+	- a `return` in a procedure with a declared type;
+	- the other operand of `=`/`<>` (`if thing = Bar`);
+	- a `when` in a `select` on an enum value.
+- **Shadowing: an error, not a silent choice.** Suppose `Bar` is both a member of the target
+	enum and a variable in scope. Choosing either one silently would let a new variable change
+	what an old line means. So that case is an error that asks for `Foo.Bar`, following "errors
+	early and specific" ([§2](language-design.md#2-guiding-principles)).
+- **Message-level diagnostics** (once they exist) could offer a code fix each way: shorten
+	`Foo.Bar` to `Bar`, or spell `Bar` out as `Foo.Bar`. The REPL's completion could list the
+	members once it knows the target type.
+
+### Questions
+
+- **Overloads.** When the overloads of a method take different enums at the same position,
+	`M(Bar)` needs overload resolution with the bare name as a candidate in each one, as C#
+	does for lambdas. Either try every overload, or allow the bare name only when all
+	candidates agree on the parameter's type.
+- **`dynamic` and `object` targets** have no enum to look in, so `Bar` is the ordinary "not
+	found" error there. That is probably right, but the message should say why.
+- **How far it reaches.** Should it cover static members of any type (`x as TimeSpan =
+	Zero`)? C# has discussed "target-typed member access" along these lines. Limiting it to
+	enums keeps it predictable.
