@@ -89,6 +89,8 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0142](RQ0142.md) | Type arguments break a constraint | error |
 | [RQ0143](RQ0143.md) | Not indexable | error |
 | [RQ0144](RQ0144.md) | Not a method | error |
+| [RQ0145](RQ0145.md) | A cast does not read text | error |
+| [RQ0146](RQ0146.md) | Not a collection | error |
 
 | ID | Title | Severity |
 |---|---|---|

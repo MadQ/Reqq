@@ -1,0 +1,5 @@
+-- Unboxing is exact, as in C#: a boxed int unboxes as an int (or an enum whose number is an
+-- int), never as a long, so long(o) is InvalidCastException at run time, on both tiers.
+o = object(5)
+say DayOfWeek(o)
+say long(o)

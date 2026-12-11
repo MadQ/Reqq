@@ -813,6 +813,10 @@ docs/
 - `parse` template syntax: keep classic Rexx templates as they are?
 - File extension: `.reqq`, `.rqq`, …?
 - `jump` to a label that names a block: allow or forbid?
+- `end while` / `end until` after a loop that has a header (`do i = 1 to 3 … end until x`,
+	`do c over xs … end until x`): the parser reads the word as the block's name today (RQ0027),
+	though the binder and both tiers already test a condition at the bottom of any loop. Allow
+	it, as Rexx's `do i = 1 to 3 until x` did, or keep the bottom test to a plain `do`?
 - Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
 - Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
@@ -902,3 +906,5 @@ docs/
 - 2026-12-10: .NET interop gets its own note, [dotnet-interop.md](dotnet-interop.md). Calling a
 	type makes an object (closes that open question in §16); what the host grants is in scope by
 	simple name; with no grants a script gets a safe core of .NET (§12).
+- 2026-12-11: §16 lists whether `end while`/`end until` may follow a loop with a header, found
+	while testing `do over` collections (interop slice 2a).

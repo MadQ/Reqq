@@ -1,0 +1,58 @@
+-- 'do over' takes any collection C#'s foreach takes. A List's struct enumerator comes from its
+-- own GetEnumerator; a dictionary gives KeyValuePairs; a Stack walks from the top. Through a
+-- variable typed IEnumerable of int it is the interface's enumerator, and through a dynamic
+-- value any IEnumerable. 'leave', 'iterate', 'jump' and 'return' leave the loop early, which
+-- disposes the enumerator. A null collection runs no passes. A list changed while it is walked
+-- throws the List's own InvalidOperationException at the next step, on both tiers.
+numbers = List of int()
+numbers.Add(3)
+numbers.Add(1)
+numbers.Add(4)
+numbers.Add(1)
+numbers.Add(5)
+total = 0
+do n over numbers
+	if n = 1 then iterate
+	if n = 5 then leave
+	total += n
+end
+say total
+counts = Dictionary of (string, int)()
+counts["a"] = 1
+counts["b"] = 2
+do pair over counts
+	say pair.Key pair.Value
+end
+stack = Stack of string()
+stack.Push("x")
+stack.Push("y")
+do s over stack
+	say s
+end
+seq as IEnumerable of int = numbers
+do n over seq
+	if n > 3 then jump found
+end
+say "not reached"
+found:
+say "found"
+say firstEven(numbers)
+d as dynamic = numbers
+do n over d
+	say n + 0.5
+	leave
+end
+none as List of int = null
+do n over none
+	say "not reached"
+end
+do n over numbers
+	if n = 4 then numbers.Add(9)
+end
+
+procedure firstEven(xs as List of int) as int
+	do x over xs
+		if x % 2 = 0 then return x
+	end
+	return -1
+end

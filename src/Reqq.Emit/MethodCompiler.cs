@@ -188,17 +188,20 @@ sealed partial class MethodCompiler
 			case BoundSelect select:
 				EmitSelect(select);
 				break;
+			// leave, not br: a 'do over' that disposes its enumerator is a try block, which only
+			// leave may exit (running its finally). Within one block leave is a plain branch, and a
+			// jump never enters a block, since a label is visible only in its own block and inner ones.
 			case BoundLeave leave:
-				il.Emit(OpCodes.Br, loops[leave.Loop].Break);
+				il.Emit(OpCodes.Leave, loops[leave.Loop].Break);
 				break;
 			case BoundIterate iterate:
-				il.Emit(OpCodes.Br, loops[iterate.Loop].Continue);
+				il.Emit(OpCodes.Leave, loops[iterate.Loop].Continue);
 				break;
 			case BoundLabelStatement label:
 				il.MarkLabel(LabelOf(label.Label));
 				break;
 			case BoundJump jump:
-				il.Emit(OpCodes.Br, LabelOf(jump.Label));
+				il.Emit(OpCodes.Leave, LabelOf(jump.Label));
 				break;
 			case BoundReturn ret:
 				Mark(ret);
@@ -305,7 +308,10 @@ sealed partial class MethodCompiler
 		il.MarkLabel(exit);
 	}
 
-	/// <summary><c>do x over items</c>: an index over a string or an array; an enumerator over a dynamic collection. A null collection runs no passes.</summary>
+	/// <summary>
+	/// <c>do x over items</c>: an index over a string or an array; an enumerator, disposed in a
+	/// <c>finally</c>, over any other collection. A null collection runs no passes.
+	/// </summary>
 	void EmitForEach(BoundForEach loop)
 	{
 		var number = Mark(loop);
@@ -322,17 +328,29 @@ sealed partial class MethodCompiler
 			il.Emit(OpCodes.Callvirt, Members.GetEnumerator);
 			var enumerator = il.DeclareLocal(typeof(IEnumerator<ReqqValue>));
 			il.Emit(OpCodes.Stloc, enumerator);
-			il.MarkLabel(top);
-			il.Emit(OpCodes.Ldloc, enumerator);
-			il.Emit(OpCodes.Callvirt, Members.MoveNext);
-			il.Emit(OpCodes.Brfalse, exit);
-			EmitStore(loop.Element, () =>
-			{
-				il.Emit(OpCodes.Ldloc, enumerator);
-				il.Emit(OpCodes.Callvirt, Members.Current);
-			});
+			EmitEnumeration(loop, number, top, exit, next, enumerator, Members.MoveNext, Members.Current, EnumeratorDisposal.Always);
+			return;
 		}
-		else
+
+		if (loop.Enumerator is { } info)
+		{
+			var clrType = type.ClrType;
+			var collection = il.DeclareLocal(clrType);
+			il.Emit(OpCodes.Stloc, collection);
+			if (!clrType.IsValueType)
+			{
+				il.Emit(OpCodes.Ldloc, collection);
+				il.Emit(OpCodes.Brfalse, exit);
+			}
+
+			CallOn(collection, info.GetEnumerator);
+			var enumerator = il.DeclareLocal(info.Type);
+			il.Emit(OpCodes.Stloc, enumerator);
+			EmitEnumeration(loop, number, top, exit, next, enumerator, info.MoveNext, info.Current, info.Disposal);
+			return;
+		}
+
+		// A string or an array: an index, with nothing to dispose.
 		{
 			var clrType = type.ClrType;
 			var collection = il.DeclareLocal(clrType);
@@ -383,6 +401,104 @@ sealed partial class MethodCompiler
 
 		il.Emit(OpCodes.Br, top);
 		il.MarkLabel(exit);
+	}
+
+	/// <summary>
+	/// The passes over <paramref name="enumerator"/> in a <c>try</c> whose <c>finally</c> disposes it,
+	/// as C#'s <c>foreach</c> does; with nothing to dispose (<see cref="EnumeratorDisposal.None"/>), no <c>try</c>. The loop's own exits leave the block; a struct enumerator stays in
+	/// its local, never boxed, so MoveNext changes the enumerator the next pass reads.
+	/// </summary>
+	void EmitEnumeration(BoundForEach loop, int number, Label top, Label exit, Label next, LocalBuilder enumerator,
+		MethodInfo moveNext, MethodInfo current, EnumeratorDisposal disposal)
+	{
+		var done = il.DefineLabel();
+		// Nothing to dispose, nothing to protect: the loop's leaves then branch as br would.
+		var protect = disposal != EnumeratorDisposal.None;
+		if (protect)
+			il.BeginExceptionBlock();
+		il.MarkLabel(top);
+		Mark(number);
+		CallOn(enumerator, moveNext);
+		il.Emit(OpCodes.Brfalse, done);
+		EmitStore(loop.Element, () => CallOn(enumerator, current));
+		EmitStatement(loop.Body);
+		il.MarkLabel(next);
+		if (loop.BottomCondition is { } bottom)
+		{
+			Mark(number);
+			EmitCondition(bottom);
+			il.Emit(OpCodes.Brfalse, done);
+		}
+
+		il.Emit(OpCodes.Br, top);
+		il.MarkLabel(done);
+		if (!protect)
+		{
+			il.MarkLabel(exit);
+			return;
+		}
+
+		il.Emit(OpCodes.Leave, exit);
+
+		il.BeginFinallyBlock();
+		var skip = il.DefineLabel();
+		var type = enumerator.LocalType;
+		switch (disposal)
+		{
+			case EnumeratorDisposal.Always when type.IsValueType:
+				il.Emit(OpCodes.Ldloca, enumerator);
+				il.Emit(OpCodes.Constrained, type);
+				il.Emit(OpCodes.Callvirt, Members.Dispose);
+				break;
+			case EnumeratorDisposal.Always:
+				il.Emit(OpCodes.Ldloc, enumerator);
+				il.Emit(OpCodes.Brfalse, skip);
+				il.Emit(OpCodes.Ldloc, enumerator);
+				il.Emit(OpCodes.Callvirt, Members.Dispose);
+				break;
+			case EnumeratorDisposal.WhenDisposable:
+			{
+				var disposable = il.DeclareLocal(typeof(IDisposable));
+				il.Emit(OpCodes.Ldloc, enumerator);
+				il.Emit(OpCodes.Isinst, typeof(IDisposable));
+				il.Emit(OpCodes.Stloc, disposable);
+				il.Emit(OpCodes.Ldloc, disposable);
+				il.Emit(OpCodes.Brfalse, skip);
+				il.Emit(OpCodes.Ldloc, disposable);
+				il.Emit(OpCodes.Callvirt, Members.Dispose);
+				break;
+			}
+		}
+
+		il.MarkLabel(skip);
+		il.EndExceptionBlock();
+		il.MarkLabel(exit);
+	}
+
+	/// <summary>
+	/// Calls the instance member <paramref name="method"/> on the value in <paramref name="local"/>:
+	/// on a struct in place (its own method directly, an interface's through <c>constrained.</c>), so
+	/// it is never boxed or copied; on a reference with <c>callvirt</c>.
+	/// </summary>
+	void CallOn(LocalBuilder local, MethodInfo method)
+	{
+		var type = local.LocalType;
+		if (!type.IsValueType)
+		{
+			il.Emit(OpCodes.Ldloc, local);
+			il.Emit(OpCodes.Callvirt, method);
+		}
+		else if (method.DeclaringType == type)
+		{
+			il.Emit(OpCodes.Ldloca, local);
+			il.Emit(OpCodes.Call, method);
+		}
+		else
+		{
+			il.Emit(OpCodes.Ldloca, local);
+			il.Emit(OpCodes.Constrained, type);
+			il.Emit(OpCodes.Callvirt, method);
+		}
 	}
 
 	void EmitSelect(BoundSelect select)
@@ -532,6 +648,9 @@ sealed partial class MethodCompiler
 				break;
 			case BoundMethodCall call:
 				EmitMemberCall(call, call.Method, call.Arguments, []);
+				break;
+			case BoundLiftedOperator lifted:
+				EmitLiftedOperator(lifted);
 				break;
 			case BoundObjectCreation creation:
 				foreach (var argument in creation.Arguments)
@@ -1372,6 +1491,22 @@ sealed partial class MethodCompiler
 				Emit(conversion.Operand);
 				CallOnValue(from.ClrType, Members.Nullable(from.ClrType, "get_Value"));
 				return;
+			case ConversionKind.ExplicitEnum when to.IsNullableValue:
+				EmitToNullable(conversion);
+				return;
+			case ConversionKind.Unboxing:
+				Emit(conversion.Operand);
+				il.Emit(OpCodes.Unbox_Any, to.ClrType);
+				return;
+			case ConversionKind.ExplicitReference:
+				Emit(conversion.Operand);
+				il.Emit(OpCodes.Castclass, to.ClrType);
+				return;
+			case ConversionKind.ExplicitEnum:
+				// On the stack an enum is its underlying number, so this is a numeric conversion.
+				Emit(conversion.Operand);
+				EmitNumericConversion(NumericOf(from), NumericOf(to), conversion.IsChecked);
+				return;
 			case ConversionKind.NullLiteral:
 				Emit(conversion.Operand);
 				il.Emit(OpCodes.Pop);
@@ -1401,13 +1536,17 @@ sealed partial class MethodCompiler
 		}
 	}
 
+	/// <summary>The numeric kind of a number, or of an enum's underlying number, which is what an enum is on the stack.</summary>
+	static NumericKind NumericOf(TypeSymbol type) =>
+		Conversions.IsEnum(type) ? Conversions.UnderlyingOf(type).Numeric : type.Numeric;
+
 	/// <summary><c>T</c> or <c>U?</c> to <c>T?</c>: the value converted and wrapped; null stays null.</summary>
 	void EmitToNullable(BoundConversion conversion)
 	{
 		var from = conversion.Operand.Type;
 		var to = conversion.Type;
-		var fromKind = from.WithoutNullable.Numeric;
-		var toKind = to.WithoutNullable.Numeric;
+		var fromKind = NumericOf(from.WithoutNullable);
+		var toKind = NumericOf(to.WithoutNullable);
 		if (!from.IsNullableValue)
 		{
 			Emit(conversion.Operand);

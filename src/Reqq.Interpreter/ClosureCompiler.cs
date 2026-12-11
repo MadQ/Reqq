@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Reflection;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
@@ -260,7 +261,10 @@ sealed partial class ClosureCompiler
 		};
 	}
 
-	/// <summary><c>do x over items</c>: an array's elements or a string's characters; a null collection runs no passes (§5).</summary>
+	/// <summary>
+	/// <c>do x over items</c>: an array's elements, a string's characters, or what the collection's
+	/// enumerator gives, which is disposed however the loop ends; a null collection runs no passes (§5).
+	/// </summary>
 	Code ForEach(BoundForEach loop)
 	{
 		var collection = Expression(loop.Collection);
@@ -270,6 +274,38 @@ sealed partial class ClosureCompiler
 		var slot = loop.Element.Slot;
 		var global = loop.Element.Owner is null;
 		var elementIsReference = IsReference(loop.Element.Type!);
+		if (loop.Enumerator is { } info)
+		{
+			// The enumerator is a box for a struct one: MoveNext changes that box, as C# changes its local.
+			var getEnumerator = MethodInvoker.Create(info.GetEnumerator);
+			var moveNext = MethodInvoker.Create(info.MoveNext);
+			var current = MethodInvoker.Create(info.Current);
+			var wrap = Wrap(loop.Element.Type!);
+			return m =>
+			{
+				m.Current = loop;
+				if (collection(m).ToObject() is not { } items)
+					return Flow.Normal;
+				var enumerator = Invoke(getEnumerator, items) ?? throw new NullReferenceException();
+				try
+				{
+					while ((bool)Invoke(moveNext, enumerator)!)
+					{
+						if (Pass(m, wrap(Invoke(current, enumerator))) is { } flow)
+							return flow;
+						m.Current = loop;
+					}
+
+					return Flow.Normal;
+				}
+				finally
+				{
+					// What each EnumeratorDisposal comes to once the enumerator exists.
+					(enumerator as IDisposable)?.Dispose();
+				}
+			};
+		}
+
 		return m =>
 		{
 			m.Current = loop;
@@ -292,8 +328,17 @@ sealed partial class ClosureCompiler
 						if (Pass(m, elementIsReference ? ReqqValue.FromReference(item) : ReqqValue.FromObject(item)) is { } flow)
 							return flow;
 					return Flow.Normal;
+				case System.Collections.IEnumerable items:
+					// Only a dynamic collection gets here; C#'s foreach disposes the enumerator, as dynamic's does.
+					foreach (var item in items)
+					{
+						if (Pass(m, ReqqValue.FromObject(item)) is { } flow)
+							return flow;
+						m.Current = loop;
+					}
+
+					return Flow.Normal;
 				case var other:
-					// Only a dynamic collection gets here: the binder accepts arrays and strings alone.
 					throw DynamicOperations.NotACollection(other);
 			}
 		};

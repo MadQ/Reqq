@@ -1,0 +1,6 @@
+-- invalid: RQ0146
+-- 'do over' needs a collection: a StringBuilder has no GetEnumerator and is not IEnumerable.
+sb = StringBuilder("abc")
+do c over sb
+	say c
+end

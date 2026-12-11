@@ -39,6 +39,7 @@ sealed partial class ClosureCompiler
 		BoundPropertyAccess access => PropertyAccess(access),
 		BoundArrayElement element => ArrayElement(element),
 		BoundMethodCall call => MethodCall(call),
+		BoundLiftedOperator lifted => LiftedOperator(lifted),
 		BoundObjectCreation creation => ObjectCreation(creation),
 		BoundArrayCreation creation => ArrayCreation(creation),
 		_ => throw new InvalidOperationException($"Not an expression the interpreter knows: {expression.GetType().Name}."),
@@ -204,6 +205,10 @@ sealed partial class ClosureCompiler
 		};
 	}
 
+	/// <summary>The numeric kind of a number, or of an enum's underlying number.</summary>
+	static NumericKind NumericOf(TypeSymbol type) =>
+		Conversions.IsEnum(type) ? Conversions.UnderlyingOf(type).Numeric : type.Numeric;
+
 	Eval<ReqqValue> Conversion(BoundConversion conversion)
 	{
 		var operand = Expression(conversion.Operand);
@@ -228,6 +233,56 @@ sealed partial class ClosureCompiler
 				{
 					var value = operand(m);
 					return value.IsNull ? value : NumericConversions.Convert(value, source, target, isChecked);
+				};
+			}
+			case ConversionKind.ExplicitEnum:
+			{
+				// An enum is held as its box; its number is the underlying value, converted as numbers convert.
+				var (source, target) = (NumericOf(from.WithoutNullable), NumericOf(to.WithoutNullable));
+				var enumType = Conversions.IsEnum(to.WithoutNullable) ? to.WithoutNullable.ClrType : null;
+				return m =>
+				{
+					var value = operand(m);
+					if (value.IsNull)
+						return value;
+					if (value.Numeric == NumericKind.None && value.AsReference is Enum e)
+						value = ReqqValue.FromObject(System.Convert.ChangeType(e, Enum.GetUnderlyingType(e.GetType())));
+					if (source != target)
+						value = NumericConversions.Convert(value, source, target, isChecked);
+					return enumType is null ? value : ReqqValue.FromObject(Enum.ToObject(enumType, value.ToObject()!));
+				};
+			}
+			case ConversionKind.Unboxing:
+			{
+				// What unbox.any does: the box must hold the type, an enum and its underlying number standing in for each other.
+				var target = to.WithoutNullable.ClrType;
+				var nullable = to.IsNullableValue;
+				var copy = NeedsCopy(to);
+				return m =>
+				{
+					var box = operand(m).ToObject();
+					if (box is null)
+						return nullable ? ReqqValue.Null : throw new NullReferenceException();
+					var held = box.GetType();
+					if (held != target && !(UnderlyingOrSelf(held) == UnderlyingOrSelf(target) && (held.IsEnum || target.IsEnum)))
+						throw new InvalidCastException($"Unable to cast object of type '{held}' to type '{target}'.");
+					if (held != target)
+						box = target.IsEnum ? Enum.ToObject(target, box) : System.Convert.ChangeType(box, target);
+					return ReqqValue.FromObject(copy ? CloneBox(box) : box);
+				};
+
+				static Type UnderlyingOrSelf(Type type) => type.IsEnum ? Enum.GetUnderlyingType(type) : type;
+			}
+			case ConversionKind.ExplicitReference:
+			{
+				var target = to.ClrType;
+				return m =>
+				{
+					var value = operand(m);
+					var reference = value.ToObject();
+					if (reference is not null && !target.IsInstanceOfType(reference))
+						throw new InvalidCastException($"Unable to cast object of type '{reference.GetType()}' to type '{target}'.");
+					return value;
 				};
 			}
 			case ConversionKind.ExplicitNullable:

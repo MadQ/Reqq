@@ -1,0 +1,7 @@
+3 -3 3.5
+Friday 5 9
+12345678902 2
+42 2147483647 a-b
+43
+A 65
+!! OverflowException

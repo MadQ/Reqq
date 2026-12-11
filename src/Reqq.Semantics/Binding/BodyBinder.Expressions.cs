@@ -166,6 +166,9 @@ sealed partial class BodyBinder
 
 	BoundExpression MakeUnary(SyntaxNode node, UnaryOperator op, BoundExpression operand)
 	{
+		if ((BindEnumUnary(node, op, operand) ?? BindUserUnary(node, op, operand)) is { } special)
+			return special;
+
 		switch (Operators.ResolveUnary(ref op, operand, out var type))
 		{
 			case OperatorResolution.NotDefined:
@@ -263,6 +266,9 @@ sealed partial class BodyBinder
 			Report(DiagnosticCode.EqualsNull, node);
 			return new BoundError(node);
 		}
+
+		if ((BindEnumBinary(node, op, left, right) ?? BindUserBinary(node, op, left, right)) is { } special)
+			return special;
 
 		switch (Operators.ResolveBinary(ref op, left, right, out var operandType, out var resultType))
 		{
@@ -390,10 +396,12 @@ sealed partial class BodyBinder
 		var name = callee.Text;
 		if (program.Procedures.ContainsKey(name))
 			return BindProcedureCall(call, callee, arguments);
-		if (TypeSymbol.FromKeyword(name) is not null)
+		if (TypeSymbol.FromKeyword(name) is { } keywordType)
 		{
-			BindArgumentsOnly(call, arguments);
-			return Unsupported(callee, $"the functional cast '{name}(…)'");
+			// BigInteger(1, 2)-like calls of the named numeric types with constructors make objects; one value is a cast.
+			if (arguments.Count != 1 && keywordType.Kind == TypeKind.Clr && keywordType.ClrType.GetConstructors().Length > 0)
+				return BindObjectCreation(call, callee, keywordType, arguments);
+			return BindCast(call, callee, keywordType, arguments);
 		}
 
 		var types = program.Types.Find(name, 0);
@@ -544,6 +552,11 @@ sealed partial class BodyBinder
 				return expression;
 			case ConversionKind.NullLiteral:
 				return new BoundLiteral(expression.Syntax, null, type);
+			case ConversionKind.UserDefined:
+				return UserConversion(expression, type, Conversions.FindUserDefined(expression.Type, type, literal, isExplicit: false, isChecked: false)!.Value, where);
+			case ConversionKind.ImplicitConstant when Conversions.IsEnum(type):
+				// The constant 0, which converts to any enum.
+				return new BoundLiteral(expression.Syntax, Enum.ToObject(type.ClrType, 0), type);
 			case ConversionKind.ImplicitNumeric or ConversionKind.ImplicitConstant when literal?.Value is { } value:
 				var converted = Operators.ConvertConstant(value, type, out _);
 				if (converted is not null)
@@ -552,5 +565,79 @@ sealed partial class BodyBinder
 		}
 
 		return new BoundConversion(expression.Syntax, expression, type, kind, IsChecked);
+	}
+
+	/// <summary>
+	/// The functional cast <c>int(x)</c>, <c>DayOfWeek(3)</c> (numeric model §4): one value,
+	/// converted as C#'s <c>(int)x</c> converts it. Text is never parsed: that is RQ0145, which
+	/// points to the type's <c>Parse</c>.
+	/// </summary>
+	BoundExpression BindCast(SyntaxNode call, SyntaxNode callee, TypeSymbol type, List<SyntaxNode> arguments)
+	{
+		if (arguments.Count != 1)
+		{
+			BindArgumentsOnly(call, arguments);
+			Report(DiagnosticCode.ArgumentCount, callee, type.Name, "one value");
+			return new BoundError(call);
+		}
+
+		var operand = BindExpression(arguments[0]);
+		if (operand.Type == TypeSymbol.String && type != TypeSymbol.String && type.Kind == TypeKind.Clr
+			&& type.WithoutNullable.ClrType.GetMethod("Parse", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, [typeof(string)]) is not null)
+		{
+			Report(DiagnosticCode.CastIsNotParse, call, type.WithoutNullable.Name);
+			return new BoundError(call);
+		}
+
+		return ConvertExplicitly(operand, type, call);
+	}
+
+	/// <summary>
+	/// <paramref name="expression"/> converted to <paramref name="type"/> as C#'s cast
+	/// <c>(type)expression</c> does: an implicit conversion, else a standard explicit one, else a
+	/// user-defined one (C# spec §10.3). A constant folds where it fits.
+	/// </summary>
+	BoundExpression ConvertExplicitly(BoundExpression expression, TypeSymbol type, SyntaxNode where)
+	{
+		if (ReferenceEquals(expression.Type, type) || expression.Type.Kind == TypeKind.Error || type.Kind == TypeKind.Error)
+			return expression;
+
+		var literal = expression as BoundLiteral;
+		if (Conversions.ClassifyImplicit(expression.Type, type, literal) != ConversionKind.None)
+			return Convert(expression, type, where);
+
+		var kind = Conversions.ClassifyExplicit(expression.Type, type);
+		if (kind != ConversionKind.None)
+		{
+			if (literal?.Value is { } value && Conversions.FoldsExplicitly(kind) && !type.IsNullableValue)
+			{
+				var converted = kind == ConversionKind.ExplicitEnum
+					? Operators.ConvertEnumConstant(value, type, out var error, IsChecked)
+					: Operators.ConvertConstant(value, type, out error);
+				if (error != Operators.FoldError.None)
+				{
+					Report(DiagnosticCode.ConstantOverflow, where, type.Name);
+					return new BoundError(expression.Syntax);
+				}
+
+				if (converted is not null)
+					return new BoundLiteral(expression.Syntax, converted, type);
+			}
+
+			return new BoundConversion(expression.Syntax, expression, type, kind, IsChecked);
+		}
+
+		// C#'s explicit nullable conversion from S? to T: the value (InvalidOperationException for
+		// null), then S's own conversion to T, so int(x) takes a long? or a DayOfWeek? as (int)x does.
+		if (expression.Type.IsNullableValue && !type.IsNullableValue && expression.Type.WithoutNullable is var underlying
+			&& (Conversions.ClassifyExplicit(underlying, type) != ConversionKind.None
+				|| Conversions.ClassifyImplicit(underlying, type) is not (ConversionKind.None or ConversionKind.UserDefined)))
+			return ConvertExplicitly(new BoundConversion(expression.Syntax, expression, underlying, ConversionKind.ExplicitNullable, IsChecked), type, where);
+
+		if (Conversions.FindUserDefined(expression.Type, type, literal, isExplicit: true, IsChecked) is { } user)
+			return UserConversion(expression, type, user, where, isExplicit: true);
+
+		Report(DiagnosticCode.CannotConvert, where, expression.Type.Name, type.Name);
+		return new BoundError(expression.Syntax);
 	}
 }

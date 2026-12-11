@@ -1,0 +1,11 @@
+-- A cast from a nullable value takes its value, then converts it as the cast from the value's own
+-- type would, as C#'s (int)x does: a long? to int, a DayOfWeek? to its number, an int? to the
+-- enum. A null has no value to take: InvalidOperationException, on both tiers.
+x as long? = 5
+say int(x)
+d as DayOfWeek? = DayOfWeek.Friday
+say int(d) long(d)
+e as int? = 3
+say DayOfWeek(e)
+n as long? = null
+say int(n)

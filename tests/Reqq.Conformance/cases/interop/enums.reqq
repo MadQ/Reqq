@@ -1,0 +1,25 @@
+-- Enums as C# has them. Two values of one enum compare by their numbers (Monday < Friday).
+-- E + n and E - n give the enum, E - E its underlying number (Friday - Monday is 4). 'or',
+-- 'and', 'xor' and 'not' work bit by bit, so two [Flags] options combine, and a combination
+-- prints as its names joined by ", ". HasFlag is Enum's own method. The constant 0 converts to
+-- any enum, so 'none = 0' is the empty set. Every operator lifts: with a null operand '+' gives
+-- null and '=' compares the nulls. A constant expression folds, on both tiers alike.
+d = DayOfWeek.Monday
+f = DayOfWeek.Friday
+say (d < f) (d = f) (d <> f) (f >= d)
+say d + 2 f - 1 f - d
+d += 1
+say d
+o = StringSplitOptions.RemoveEmptyEntries or StringSplitOptions.TrimEntries
+say o
+say o.HasFlag(StringSplitOptions.TrimEntries) (o and StringSplitOptions.TrimEntries)
+say o xor StringSplitOptions.TrimEntries
+none as StringSplitOptions = 0
+say none (none = 0)
+r = not RegexOptions.None
+say r and RegexOptions.IgnoreCase
+n as DayOfWeek?
+say (n + 1) is null (n = n) (n = d)
+m as DayOfWeek? = DayOfWeek.Sunday
+say m + 6
+say DayOfWeek.Saturday - DayOfWeek.Sunday

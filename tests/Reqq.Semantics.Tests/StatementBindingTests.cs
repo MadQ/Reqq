@@ -106,13 +106,15 @@ public class StatementBindingTests
 	/// <summary>
 	/// <c>do x over items</c> walks an array or a string, the loop variable getting the element
 	/// type; a declared variable of another type gets each element converted at the top of the pass.
+	/// An <c>int</c> is no collection: it has no GetEnumerator and is not IEnumerable, so that is
+	/// RQ0146 (C#'s foreach rejects it the same way), not a loop of zero passes.
 	/// </summary>
 	[Test]
 	public async Task Over_loops()
 	{
 		await Assert.That(TopLevel("do c over \"ab\"\nsay c\nend")).IsEqualTo("(over c c string:\"ab\" (block (say c)))");
 		await Assert.That(TopLevel("do b as int over \"ff\"x\nend")).IsEqualTo("(over b <t0> bytes:FF (block (= b (conv int ImplicitNumeric <t0>))))");
-		await Assert.That(DiagnosticIds("n = 1\ndo x over n\nend")).IsEqualTo("RQ0030");
+		await Assert.That(DiagnosticIds("n = 1\ndo x over n\nend")).IsEqualTo("RQ0146");
 	}
 
 	/// <summary>
@@ -156,7 +158,7 @@ public class StatementBindingTests
 	/// <summary>
 	/// What this slice does not bind yet says so, rather than binding to something wrong: a member
 	/// of a <c>dynamic</c> value and a generic method (.NET interop slices 2 and 3), <c>catch</c>,
-	/// lambdas, host commands, a keyword type called as a conversion.
+	/// lambdas, host commands, a member whose type is a span.
 	/// </summary>
 	[Test]
 	[Arguments("d as dynamic = \"a\"\nx = d.Length")]
@@ -164,7 +166,6 @@ public class StatementBindingTests
 	[Arguments("f = lam x to x")]
 	[Arguments("x = Enumerable.Repeat(\"a\", 2)")]
 	[Arguments("address db \"select 1\"")]
-	[Arguments("x = int(1.5)")]
 	[Arguments("x = Encoding.UTF8.Preamble")]
 	public async Task Not_supported_yet(string source) =>
 		await Assert.That(DiagnosticIds(source)).IsEqualTo("RQ0030");

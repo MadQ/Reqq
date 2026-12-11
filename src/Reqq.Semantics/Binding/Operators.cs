@@ -249,6 +249,29 @@ public static class Operators
 	}
 
 	/// <summary>
+	/// An explicit enumeration conversion of a constant: through the underlying numbers, as
+	/// <see cref="ConvertConstant"/> converts them, the result an enum value when
+	/// <paramref name="to"/> is an enum. Unchecked (<paramref name="isChecked"/> false), a number
+	/// that does not fit wraps, as C# folds <c>~E.A</c> on a <c>byte</c> enum to 254.
+	/// </summary>
+	public static object? ConvertEnumConstant(object value, TypeSymbol to, out FoldError error, bool isChecked = true)
+	{
+		var number = value is Enum e ? System.Convert.ChangeType(e, Enum.GetUnderlyingType(e.GetType())) : value;
+		var target = to.WithoutNullable;
+		var numeric = Conversions.IsEnum(target) ? Conversions.UnderlyingOf(target) : target;
+		var converted = ConvertConstant(number, numeric, out error);
+		// Only an integer wraps. A decimal that does not fit stays an error, as in C# (CS0031); so does a
+		// floating-point one, by Reqq's choice (errors early), where C# would compile the conversion.
+		if (error == FoldError.Overflow && !isChecked && TypeSymbol.From(number.GetType()).Numeric is var from && from.IsIntegral())
+		{
+			converted = NumericConversions.Convert(ReqqValue.FromObject(number), from, numeric.Numeric, isChecked: false).ToObject();
+			error = FoldError.None;
+		}
+
+		return converted is not null && Conversions.IsEnum(target) ? Enum.ToObject(target.ClrType, converted) : converted;
+	}
+
+	/// <summary>
 	/// The value of a numeric conversion of a constant, checked: <see langword="null"/> with
 	/// <see cref="FoldError.Overflow"/> when it does not fit.
 	/// </summary>

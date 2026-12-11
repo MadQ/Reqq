@@ -87,6 +87,42 @@ public sealed class BoundBinary(SyntaxNode syntax, BinaryOperator op, BoundExpre
 	public bool IsChecked { get; } = isChecked;
 }
 
+/// <summary>What the lifted form of a user-defined operator gives when an operand is null.</summary>
+public enum LiftedNull
+{
+	/// <summary>Null: arithmetic and the other operators that return a value type.</summary>
+	Null,
+
+	/// <summary><see langword="false"/>: <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c>, <c>&gt;=</c>.</summary>
+	False,
+
+	/// <summary><c>=</c>: <see langword="true"/> when both are null, <see langword="false"/> when one is.</summary>
+	Equal,
+
+	/// <summary><c>&lt;&gt;</c>: <see langword="false"/> when both are null, <see langword="true"/> when one is.</summary>
+	NotEqual,
+}
+
+/// <summary>
+/// The lifted form of a user-defined operator (C# spec §12.4.8): <paramref name="method"/> takes
+/// and returns non-nullable value types, and the operands are their nullable forms. With a value
+/// in every operand the method is called on the values (and its result wrapped, when
+/// <see cref="BoundExpression.Type"/> is nullable); otherwise the result is <see cref="WhenNull"/>.
+/// Both operands are evaluated first, as C# does.
+/// </summary>
+public sealed class BoundLiftedOperator(SyntaxNode syntax, MethodInfo method, ImmutableArray<BoundExpression> operands, TypeSymbol type, LiftedNull whenNull)
+	: BoundExpression(syntax, type)
+{
+	/// <summary>The operator's method, on non-nullable types.</summary>
+	public MethodInfo Method { get; } = method;
+
+	/// <summary>One operand per parameter, each of the parameter's nullable type.</summary>
+	public ImmutableArray<BoundExpression> Operands { get; } = operands;
+
+	/// <summary>The result when an operand is null.</summary>
+	public LiftedNull WhenNull { get; } = whenNull;
+}
+
 /// <summary>
 /// Concatenation: blank, abuttal or <c>||</c>. Each operand is turned into text as concatenation
 /// does (the current culture, or the file's <c>#culture</c>; <c>null</c> reads as <c>""</c>).
@@ -192,6 +228,31 @@ public enum ConversionKind : byte
 
 	/// <summary><c>T?</c> to <c>T</c>: fails on null.</summary>
 	ExplicitNullable,
+
+	/// <summary>
+	/// C#'s explicit enumeration conversion: between an enum and a number, or two enums, through
+	/// their underlying numbers (checked or not, as the conversion says). Either both types are
+	/// nullable, null staying null, or only the target is. The binder also uses it for the
+	/// numeric step of an enum operator's result (<c>int?</c> to <c>byte?</c>).
+	/// </summary>
+	ExplicitEnum,
+
+	/// <summary>
+	/// From a reference type (<c>object</c>, an interface) to a value type or its nullable form, as
+	/// IL's <c>unbox.any</c>: the box must hold that type (an enum and its underlying number unbox
+	/// as each other); null is <see cref="NullReferenceException"/>, or null for a nullable target.
+	/// </summary>
+	Unboxing,
+
+	/// <summary>A reference to a type derived from its own, or across an interface: checked when it runs (<see cref="InvalidCastException"/>); null stays null.</summary>
+	ExplicitReference,
+
+	/// <summary>
+	/// A user-defined conversion: a type's own <c>implicit</c> or <c>explicit</c> operator. The
+	/// binder turns it into a call of the operator, with a standard conversion before and after,
+	/// so no <see cref="BoundConversion"/> carries this kind.
+	/// </summary>
+	UserDefined,
 }
 
 /// <summary>A conversion made explicit by the binder.</summary>
@@ -432,16 +493,48 @@ public sealed class BoundLoop(
 	public BoundExpression? BottomCondition { get; } = bottomCondition;
 }
 
+/// <summary>When <c>do over</c> disposes its enumerator, as C#'s <c>foreach</c> does.</summary>
+public enum EnumeratorDisposal
+{
+	/// <summary>Never: a sealed class or a struct that is not <see cref="IDisposable"/>.</summary>
+	None,
+
+	/// <summary>Always (when not null): the enumerator's type is <see cref="IDisposable"/>.</summary>
+	Always,
+
+	/// <summary>When the enumerator turns out to be <see cref="IDisposable"/> as it runs: a type that is not sealed.</summary>
+	WhenDisposable,
+}
+
 /// <summary>
-/// <c>do item over items</c>. In this slice the collection is an array or a string; <c>null</c>
-/// reads as empty, so it runs no passes (§5). Each pass assigns the next element to
-/// <see cref="Element"/>, which has the element type; when the loop variable has another type,
-/// the body starts with the assignment that converts it.
+/// How <c>do over</c> walks a collection that is neither an array nor a string, found as C#'s
+/// <c>foreach</c> finds it: a public <c>GetEnumerator()</c> whose result has <c>MoveNext()</c> and
+/// <c>Current</c>, else <see cref="IEnumerable{T}"/>, else <see cref="System.Collections.IEnumerable"/>.
+/// </summary>
+/// <param name="GetEnumerator">Called once, on the collection.</param>
+/// <param name="MoveNext">Called on the enumerator before each pass.</param>
+/// <param name="Current">The getter of the enumerator's <c>Current</c>; its type is the element type.</param>
+/// <param name="Disposal">Whether the enumerator is disposed when the loop ends, however it ends.</param>
+public sealed record EnumeratorInfo(MethodInfo GetEnumerator, MethodInfo MoveNext, MethodInfo Current, EnumeratorDisposal Disposal)
+{
+	/// <summary>The enumerator's type, as <see cref="GetEnumerator"/> gives it.</summary>
+	public Type Type => GetEnumerator.ReturnType;
+}
+
+/// <summary>
+/// <c>do item over items</c>: an array, a string, or any collection C#'s <c>foreach</c> takes
+/// (<see cref="Enumerator"/>); <c>null</c> reads as empty, so it runs no passes (§5). Each pass
+/// assigns the next element to <see cref="Element"/>, which has the element type; when the loop
+/// variable has another type, the body starts with the assignment that converts it.
 /// </summary>
 public sealed class BoundForEach(
-	SyntaxNode syntax, LoopSymbol loop, VariableSymbol element, BoundExpression collection, BoundStatement body, BoundExpression? bottomCondition)
+	SyntaxNode syntax, LoopSymbol loop, VariableSymbol element, BoundExpression collection, BoundStatement body, BoundExpression? bottomCondition,
+	EnumeratorInfo? enumerator = null)
 	: BoundStatement(syntax)
 {
+	/// <summary>How to walk the collection, when it is neither an array, a string nor <c>dynamic</c>.</summary>
+	public EnumeratorInfo? Enumerator { get; } = enumerator;
+
 	/// <summary>The loop, the target of <c>leave</c> and <c>iterate</c>.</summary>
 	public LoopSymbol Loop { get; } = loop;
 

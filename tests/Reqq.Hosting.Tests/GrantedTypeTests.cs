@@ -1,0 +1,278 @@
+using System.Globalization;
+
+namespace Reqq.Hosting.Tests;
+
+/// <summary>
+/// Language behaviour that needs a type outside the safe core, which the conformance suite cannot
+/// grant: its cases run with the safe core alone. Each test grants its types to an engine, runs one
+/// script on both tiers, and expects the same output from each, as a conformance case would.
+/// </summary>
+public class GrantedTypeTests
+{
+	/// <summary>
+	/// <c>=</c> and <c>&lt;&gt;</c> on a reference type that defines <c>operator ==</c> call it, as C#'s
+	/// <c>==</c> does (numeric model §5): two <see cref="Version"/> objects made from the same text
+	/// are equal although they are different objects. The operator also handles null, so a
+	/// <c>Version?</c> that is null equals another null and differs from a version. A plain
+	/// <c>object</c> has no such operator, so its <c>=</c> stays a reference comparison: a copy of
+	/// the reference is equal, a new object is not.
+	/// </summary>
+	/// <remarks>
+	/// Version is the type here because it is a class with <c>operator ==</c> that the safe core
+	/// leaves out, which is why the conformance suite cannot show this. Before slice 2a, <c>a = b</c>
+	/// on two Versions compared references and printed False.
+	/// </remarks>
+	[Test]
+	public async Task Equality_on_a_reference_type_calls_its_operator_on_both_tiers()
+	{
+		const string script = """
+			a = Version("1.2")
+			b = Version("1.2")
+			say (a = b) (a <> b) (a = Version("1.3"))
+			n as Version? = null
+			m as Version? = null
+			say (n = m) (a = n) (n <> a)
+			o = object()
+			p = o
+			say (o = p) (o = object())
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Version))).IsEqualTo(Twice("""
+			True False False
+			True False True
+			True False
+			"""));
+	}
+
+	/// <summary>
+	/// <c>do over</c> disposes the collection's enumerator however the loop ends, as C#'s
+	/// <c>foreach</c> does: after its last pass, at a <c>leave</c>, and at a <c>return</c> from
+	/// inside the loop. <see cref="Countdown"/> counts the disposals of its enumerator, so the count
+	/// after each loop shows that it ran exactly once per loop: 1, 2, 3.
+	/// </summary>
+	/// <remarks>
+	/// Countdown's enumerator is a mutable struct found by the GetEnumerator pattern, as List's is.
+	/// That also checks that the IL tier keeps it in its local rather than boxing or copying it for
+	/// each call: a copy would lose what MoveNext changed, so the countdown would never end, and
+	/// <c>3 2 1</c> would not be printed.
+	/// </remarks>
+	[Test]
+	public async Task Do_over_disposes_the_enumerator_however_the_loop_ends_on_both_tiers()
+	{
+		const string script = """
+			c = Countdown(3)
+			do n over c
+				say n
+			end
+			say c.Disposed
+			do n over c
+				if n = 2 then leave
+			end
+			say c.Disposed
+			say first(c) c.Disposed
+
+			procedure first(c as Countdown) as int
+				do n over c
+					return n
+				end
+				return 0
+			end
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Countdown))).IsEqualTo(Twice("""
+			3
+			2
+			1
+			1
+			2
+			3 3
+			"""));
+	}
+
+	/// <summary>
+	/// <c>not</c> on an enum stored as a <c>byte</c> complements its number within the byte, as
+	/// C#'s <c>~</c> does: <c>not Small.A</c> (A is 1) is 254, whether the operand is the constant or a
+	/// variable holding it. The operator works on the promoted <c>int</c> (giving -2) and converts
+	/// back unchecked, as C# defines it, so the constant must fold the same way the variable runs.
+	/// </summary>
+	/// <remarks>
+	/// Before the fix the constant was folded as a checked conversion, so -2 did not fit the byte and
+	/// the script failed to compile with RQ0108, while the variable printed 254. <see cref="Small"/> is
+	/// declared here because no enum of the safe core is stored as a byte.
+	/// </remarks>
+	[Test]
+	public async Task Not_on_a_byte_enum_wraps_for_a_constant_as_for_a_variable_on_both_tiers()
+	{
+		const string script = """
+			s = Small.A
+			say int(not Small.A) int(not s) int(not Small.A and Small.B)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Small))).IsEqualTo(Twice("""
+			254 254 2
+			"""));
+	}
+
+	/// <summary>
+	/// <c>do over</c> a multi-dimensional array gives its elements as its element type, as C#'s
+	/// <c>foreach</c> does, though its enumerator (Array's own) gives them as <c>object</c>: each is
+	/// unboxed to the element type, then converted to the loop variable's type as any element is.
+	/// <see cref="Grid.Of"/> gives the 2×2 array 1, 2, 3, 4, so doubling each <c>int</c> sums to 20,
+	/// and the same elements as <c>long</c> sum to 10.
+	/// </summary>
+	/// <remarks>
+	/// Before the fix the elements were <c>object</c>, so <c>v * 2</c> did not bind. Reqq has no syntax
+	/// for a multi-dimensional array, which is why the conformance suite cannot show this: a granted
+	/// type has to make one.
+	/// </remarks>
+	[Test]
+	public async Task Do_over_a_multidimensional_array_gives_its_element_type_on_both_tiers()
+	{
+		const string script = """
+			g = Grid.Of()
+			s = 0
+			do v over g
+				s += v * 2
+			end
+			total as long = 0
+			do w as long over g
+				total += w
+			end
+			say s total
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Grid))).IsEqualTo(Twice("""
+			20 10
+			"""));
+	}
+
+	/// <summary>
+	/// A constant zero of any integer type converts to any enum, as in C# (spec §10.2.4), and that
+	/// conversion may lead into a user-defined one: <c>byte(0)</c> is a <c>byte</c> constant, which
+	/// converts to <see cref="DayOfWeek"/> (Sunday), which <see cref="Weekday"/>'s implicit operator
+	/// takes.
+	/// </summary>
+	/// <remarks>
+	/// The binder caches user-defined conversions by type and looks again with the constant only
+	/// where a constant can matter. A first version of that cache counted only <c>int</c> and
+	/// <c>long</c> constants, so this zero, a <c>byte</c>, got the cached answer for any byte (none)
+	/// and the assignment did not bind.
+	/// </remarks>
+	[Test]
+	public async Task A_zero_of_any_integer_type_reaches_a_user_conversion_from_an_enum()
+	{
+		const string script = """
+			w as Weekday = byte(0)
+			say w.Day
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Weekday))).IsEqualTo(Twice("""
+			Sunday
+			"""));
+	}
+
+	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
+	static string RunOnBothTiers(string script, params Type[] grants)
+	{
+		var output = new StringWriter();
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
+			engine.Allow(grants);
+			var result = engine.Run(script);
+			foreach (var diagnostic in result.Diagnostics)
+				output.WriteLine(diagnostic);
+		}
+
+		return output.ToString().ReplaceLineEndings("\n");
+	}
+
+	/// <summary><paramref name="text"/> as each of the two tiers prints it, one after the other.</summary>
+	static string Twice(string text)
+	{
+		// A raw string's lines end as the source file's do; the output's are normalized to LF.
+		text = text.ReplaceLineEndings("\n");
+		return $"{text}\n{text}\n";
+	}
+}
+
+/// <summary>
+/// A day, made from a <see cref="DayOfWeek"/> by an implicit conversion.
+/// </summary>
+/// <param name="day">The day.</param>
+public sealed class Weekday(DayOfWeek day)
+{
+	/// <summary>The day.</summary>
+	public DayOfWeek Day { get; } = day;
+
+	/// <summary>The day as a Weekday.</summary>
+	public static implicit operator Weekday(DayOfWeek day) => new(day);
+}
+
+/// <summary>
+/// A maker of a multi-dimensional array, which Reqq cannot write itself.
+/// </summary>
+public static class Grid
+{
+	/// <summary>The 2×2 array of 1 and 2, then 3 and 4.</summary>
+	public static int[,] Of() => new[,] { { 1, 2 }, { 3, 4 } };
+}
+
+/// <summary>
+/// An enum stored as a byte, for <c>not</c>'s wrap within it.
+/// </summary>
+[Flags]
+public enum Small : byte
+{
+	/// <summary>The first bit.</summary>
+	A = 1,
+
+	/// <summary>The second bit.</summary>
+	B = 2,
+}
+
+/// <summary>
+/// A collection of the numbers from a start down to 1, walked by the GetEnumerator pattern with a
+/// mutable struct enumerator, that counts how often an enumerator of it is disposed.
+/// </summary>
+/// <param name="from">The first number.</param>
+public sealed class Countdown(int from)
+{
+	/// <summary>How many of its enumerators have been disposed.</summary>
+	public int Disposed { get; private set; }
+
+	/// <summary>
+	/// How often MoveNext has been called on any enumerator of it. It is kept here, not in the
+	/// struct, because a tier that copied the enumerator for each call would lose a count kept there
+	/// as it loses <c>next</c>.
+	/// </summary>
+	int moves;
+
+	/// <summary>A new enumerator, which gives <c>from</c>, then each number below it down to 1.</summary>
+	public Enumerator GetEnumerator() => new(this, from);
+
+	/// <summary>The enumerator: a struct, as List's is, so <c>do over</c> must not copy it between calls.</summary>
+	public struct Enumerator(Countdown owner, int next) : IDisposable
+	{
+		/// <summary>The number of this pass.</summary>
+		public int Current { get; private set; }
+
+		/// <summary>
+		/// Moves to the next number; false once 1 has been given. A tier that copied the enumerator
+		/// would call it forever, since <c>next</c> would never go down: past 100 calls it throws, so
+		/// that regression fails the test instead of hanging the run (the test calls it 7 times).
+		/// </summary>
+		public bool MoveNext()
+		{
+			if (++owner.moves > 100)
+				throw new InvalidOperationException("MoveNext was called over 100 times: the enumerator is being copied between calls.");
+			if (next == 0)
+				return false;
+			Current = next--;
+			return true;
+		}
+
+		/// <summary>Counts the disposal on the collection.</summary>
+		public readonly void Dispose() => owner.Disposed++;
+	}
+}
