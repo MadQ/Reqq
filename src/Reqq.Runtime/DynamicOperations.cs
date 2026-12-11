@@ -211,9 +211,6 @@ public static class DynamicOperations
 	public static bool IsPredefined(ReqqValue value) =>
 		value.Numeric != NumericKind.None || value.IsNull || ReferenceEquals(value.Tag, TypeTag.Boolean) || (value.Tag is null && value.AsReference is string);
 
-	/// <summary>A condition of type <c>dynamic</c> (a loop's test on a dynamic control variable): it must be a <c>bool</c> when it runs.</summary>
-	public static bool IsTrue(ReqqValue condition) => ConvertTo(condition, typeof(bool)).AsBoolean;
-
 	/// <summary>
 	/// Whether the left side of a dynamic <c>and</c> (<paramref name="isAnd"/>) or <c>or</c> settles the
 	/// result without the right side: a <c>bool</c> that is false for <c>and</c>, true for <c>or</c>.

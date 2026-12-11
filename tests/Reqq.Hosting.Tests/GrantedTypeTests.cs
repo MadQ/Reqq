@@ -323,6 +323,40 @@ public class GrantedTypeTests
 		}
 	}
 
+	/// <summary>
+	/// The test of a <c>do</c> loop whose control variable is <c>dynamic</c> is converted to
+	/// <c>bool</c> as every other conversion from <c>dynamic</c> is: by the run-time type's own
+	/// <c>implicit</c> operator where it has one. <see cref="Step"/>'s <c>&lt;=</c> gives a
+	/// <see cref="Verdict"/>, not a <c>bool</c>, and Verdict becomes a bool only through its own
+	/// <c>implicit operator bool</c>; the loop must run 1, 2, 3 on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// Before, the loop test was made a bool by the predefined conversions alone, so this loop threw
+	/// <see cref="InvalidCastException"/> while <c>b as bool = i &lt;= e</c> worked: the two
+	/// conversions disagreed. <see cref="Hider"/> hands the Steps out as <see cref="object"/>, so the
+	/// control variable is <c>dynamic</c> and every operator in the loop is resolved when it runs:
+	/// Step's <c>+ int</c> for the default step of 1, its <c>&lt;=</c> for the test (the step is a
+	/// positive constant, so the test is <c>i &lt;= e</c>). Verdict is granted too, or the sandbox
+	/// would show it as an <see cref="object"/>, which has no conversion to bool.
+	/// </remarks>
+	[Test]
+	public async Task A_dynamic_loop_test_converts_to_bool_by_the_type_own_operator()
+	{
+		const string script = """
+			s as dynamic = Hider.Step(1)
+			e as dynamic = Hider.Step(3)
+			do i = s to e
+				say i
+			end
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Hider), typeof(Step), typeof(Verdict))).IsEqualTo(Twice("""
+			1
+			2
+			3
+			"""));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -435,6 +469,36 @@ public sealed class Tally(int count)
 	public override string ToString() => Count.ToString(CultureInfo.InvariantCulture);
 }
 
+/// <summary>A loop counter whose comparisons give a <see cref="Verdict"/>, not a <c>bool</c>.</summary>
+/// <param name="value">The count.</param>
+public sealed class Step(int value)
+{
+	/// <summary>The count.</summary>
+	public int Value { get; } = value;
+
+	/// <summary>The count moved on by <paramref name="by"/>.</summary>
+	public static Step operator +(Step a, int by) => new(a.Value + by);
+
+	/// <summary>Whether <paramref name="a"/> is at most <paramref name="b"/>, as a Verdict.</summary>
+	public static Verdict operator <=(Step a, Step b) => new(a.Value <= b.Value);
+
+	/// <summary>Whether <paramref name="a"/> is at least <paramref name="b"/>, as a Verdict.</summary>
+	public static Verdict operator >=(Step a, Step b) => new(a.Value >= b.Value);
+
+	/// <summary>The count, as text.</summary>
+	public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
+}
+
+/// <summary>A yes or no that is not a <c>bool</c>, and becomes one only by its own implicit conversion.</summary>
+/// <param name="holds">Yes or no.</param>
+public readonly struct Verdict(bool holds)
+{
+	readonly bool holds = holds;
+
+	/// <summary>The verdict as a bool.</summary>
+	public static implicit operator bool(Verdict verdict) => verdict.holds;
+}
+
 /// <summary>Hands out objects of types a test does not grant, as <see cref="object"/>.</summary>
 public static class Hider
 {
@@ -446,6 +510,9 @@ public static class Hider
 
 	/// <summary>A <see cref="Tally"/> of 1.</summary>
 	public static object Tally() => new Tally(1);
+
+	/// <summary>A <see cref="Step"/> of <paramref name="value"/>.</summary>
+	public static object Step(int value) => new Step(value);
 }
 
 /// <summary>

@@ -668,13 +668,8 @@ sealed partial class MethodCompiler
 		}
 	}
 
-	/// <summary>A condition: <c>bool</c>, or <c>dynamic</c> (a loop's test on a dynamic control variable), which must be a <c>bool</c> when it runs.</summary>
-	void EmitCondition(BoundExpression condition)
-	{
-		Emit(condition);
-		if (condition.Type.Kind == TypeKind.Dynamic)
-			il.Emit(OpCodes.Call, Members.IsTrue);
-	}
+	/// <summary>A condition: a <c>bool</c>. The binder converts a <c>dynamic</c> one (a loop's test on a dynamic control variable) by a site.</summary>
+	void EmitCondition(BoundExpression condition) => Emit(condition);
 
 	/// <summary>The text of <paramref name="expression"/>'s value, as <see cref="ReqqText.Format"/> writes it in the script's culture.</summary>
 	void EmitFormat(BoundExpression expression)

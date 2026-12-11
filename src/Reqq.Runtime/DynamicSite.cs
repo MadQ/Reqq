@@ -11,16 +11,18 @@ namespace Reqq.Runtime;
 /// what it found for each set of run-time types it has seen.
 /// </summary>
 /// <remarks>
+/// <para>
 /// A site does one of these, and the tiers call the method for it: <see cref="Invoke"/> for a
 /// member or a call, <see cref="Binary"/>, <see cref="Unary"/> or <see cref="Convert"/> for an
 /// operator or a conversion. The others throw. They are virtual on one class, not split into
 /// classes, so the IL tier keeps one array of sites and calls them without a cast.
-/// </remarks>
-/// <remarks>
+/// </para>
+/// <para>
 /// One site per place in the program, shared by both tiers, by every run of the program and by
 /// every thread that runs it: what it remembers depends only on the types it has seen. The binder
 /// makes it; Reqq.Runtime only declares it, so that the compiled code, which refers to Reqq.Runtime
 /// alone, can call it.
+/// </para>
 /// </remarks>
 public abstract class DynamicSite
 {

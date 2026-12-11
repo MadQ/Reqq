@@ -434,14 +434,8 @@ sealed partial class ClosureCompiler
 		};
 	}
 
-	/// <summary>A condition: a <c>bool</c>, or a <c>dynamic</c> one (a loop's on a dynamic control variable) that must be a bool when it runs.</summary>
-	Eval<bool> Condition(BoundExpression condition)
-	{
-		if (condition.Type.Kind != TypeKind.Dynamic)
-			return Bool(condition);
-		var value = Expression(condition);
-		return m => DynamicOperations.IsTrue(value(m));
-	}
+	/// <summary>A condition: a <c>bool</c>. The binder converts a <c>dynamic</c> one (a loop's test on a dynamic control variable) by a site.</summary>
+	Eval<bool> Condition(BoundExpression condition) => Bool(condition);
 
 	// ── Variables ───────────────────────────────────────────────────────────────────
 

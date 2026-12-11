@@ -43,7 +43,6 @@ static class Members
 	public static readonly MethodInfo IsOfType = typeof(ReqqValue).GetMethod(nameof(ReqqValue.IsOfType), [typeof(ReqqValue), typeof(Type)])!;
 	public static readonly MethodInfo IsNull = typeof(ReqqValue).GetProperty(nameof(ReqqValue.IsNull))!.GetMethod!;
 
-	public static readonly MethodInfo IsTrue = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.IsTrue), [typeof(ReqqValue)])!;
 	public static readonly MethodInfo Settles = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Settles), [typeof(ReqqValue), typeof(bool)])!;
 	public static readonly MethodInfo Elements = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.Elements), [typeof(ReqqValue)])!;
 

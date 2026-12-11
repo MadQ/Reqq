@@ -162,9 +162,11 @@ Slice 2a. A .NET type's own operators and conversions work as they do in C#.
 	open question 1.
 - **On `dynamic` operands** they are chosen when the line runs, by the same rules (slice 3b,
 	*Operators and conversions on `dynamic` values* below).
-- **Not yet:** `=` on tuples, and `op_True`/`op_False`, which make a type usable as a condition.
-	With them will come a type's implicit conversion to `bool` in a condition on a `dynamic`
-	value (`if d`), which takes only a `bool` for now.
+- **A condition on a `dynamic` value** (`if d`, and the test of a `do` loop whose control
+	variable is `dynamic`) is a conversion to `bool` like any other: a type's own implicit
+	conversion to `bool` applies.
+- **Not yet:** `=` on tuples, and `op_True`/`op_False`, which make a type usable as a condition
+	without a conversion to `bool`.
 
 ### Enums
 
@@ -505,4 +507,8 @@ say (finish - start).Days
 	- the predefined operators on two `dynamic` numbers cost what they did, within the noise of
 		the run (`Dynamic` benchmark); a `TimeSpan` `+` and `>` through their sites run 1.15× the
 		static interpreter's time on the interpreter and 6.5× the IL tier's static code on the IL
-		tier (`DynamicOperators` against `StaticOperators`).
+		tier (`DynamicOperators` against `StaticOperators`);
+	- the test of a `do` loop on a `dynamic` control variable goes through a conversion site to
+		`bool` too (found by the review loop: it took only the predefined conversions, so a type's
+		comparison giving something with an implicit `bool` worked in `b = i <= e` and threw in
+		the loop). `DynamicOperations.IsTrue` is gone.
