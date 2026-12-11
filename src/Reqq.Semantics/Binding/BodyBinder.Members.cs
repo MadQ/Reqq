@@ -204,6 +204,11 @@ sealed partial class BodyBinder
 	{
 		var children = node.Children;
 		var nameNode = children[0];
+
+		// 'List? of int' (language design §4): the '?' is on the name, and makes the whole type nullable.
+		var nullable = nameNode.Kind == NodeKind.Nullable;
+		if (nullable)
+			nameNode = nameNode.Children[0];
 		var argumentNode = children[^1];
 		var arguments = new List<TypeSymbol>();
 		if (argumentNode.Kind == NodeKind.Tuple)
@@ -229,7 +234,8 @@ sealed partial class BodyBinder
 		try
 		{
 			// dynamic as a type argument is object, as in C#.
-			return TypeSymbol.From(definition.MakeGenericType([.. arguments.Select(a => a.ClrType)]));
+			var type = TypeSymbol.From(definition.MakeGenericType([.. arguments.Select(a => a.ClrType)]));
+			return nullable ? TypeSymbol.NullableOf(type) : type;
 		}
 		catch (ArgumentException)
 		{
