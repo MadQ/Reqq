@@ -252,6 +252,39 @@ sealed partial class ClosureCompiler
 					return enumType is null ? value : ReqqValue.FromObject(Enum.ToObject(enumType, value.ToObject()!));
 				};
 			}
+			case ConversionKind.Unboxing:
+			{
+				// What unbox.any does: the box must hold the type, an enum and its underlying number standing in for each other.
+				var target = to.WithoutNullable.ClrType;
+				var nullable = to.IsNullableValue;
+				var copy = NeedsCopy(to);
+				return m =>
+				{
+					var box = operand(m).ToObject();
+					if (box is null)
+						return nullable ? ReqqValue.Null : throw new NullReferenceException();
+					var held = box.GetType();
+					if (held != target && !(UnderlyingOrSelf(held) == UnderlyingOrSelf(target) && (held.IsEnum || target.IsEnum)))
+						throw new InvalidCastException($"Unable to cast object of type '{held}' to type '{target}'.");
+					if (held != target)
+						box = target.IsEnum ? Enum.ToObject(target, box) : System.Convert.ChangeType(box, target);
+					return ReqqValue.FromObject(copy ? CloneBox(box) : box);
+				};
+
+				static Type UnderlyingOrSelf(Type type) => type.IsEnum ? Enum.GetUnderlyingType(type) : type;
+			}
+			case ConversionKind.ExplicitReference:
+			{
+				var target = to.ClrType;
+				return m =>
+				{
+					var value = operand(m);
+					var reference = value.ToObject();
+					if (reference is not null && !target.IsInstanceOfType(reference))
+						throw new InvalidCastException($"Unable to cast object of type '{reference.GetType()}' to type '{target}'.");
+					return value;
+				};
+			}
 			case ConversionKind.ExplicitNullable:
 				return m =>
 				{

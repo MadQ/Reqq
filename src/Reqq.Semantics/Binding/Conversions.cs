@@ -72,6 +72,20 @@ public static class Conversions
 			return ConversionKind.ExplicitNullable;
 		if (IsEnumConversion(from.WithoutNullable, to.WithoutNullable) && (to.IsNullableValue || !from.IsNullableValue))
 			return ConversionKind.ExplicitEnum;
+		if (from.Kind != TypeKind.Clr || to.Kind != TypeKind.Clr || from.ClrType.IsValueType)
+			return ConversionKind.None;
+
+		var source = from.ClrType;
+		var target = to.WithoutNullable.ClrType;
+		if (target.IsValueType)
+			return source.IsAssignableFrom(target) && !target.IsByRefLike ? ConversionKind.Unboxing : ConversionKind.None;
+
+		// C#'s explicit reference conversions: to a derived type, or across an interface a class
+		// could still implement (a sealed class that does not is the one case left out).
+		if (source.IsAssignableFrom(target)
+			|| (target.IsInterface && (source.IsInterface || !source.IsSealed))
+			|| (source.IsInterface && (!target.IsSealed || source.IsAssignableFrom(target))))
+			return ConversionKind.ExplicitReference;
 		return ConversionKind.None;
 
 		// C#'s explicit enumeration conversions: a number or an enum to an enum, an enum to a number.

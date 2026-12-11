@@ -94,8 +94,10 @@ s = int("10")          -- error: no conversion from string to int; did you mean 
 `int(x)` performs exactly the conversion C#'s `(int)x` would, and nothing more. It never
 parses strings.
 
-- It works for every keyword type, and a user-defined `explicit` operator to a keyword type
-	counts: `long(big)` on a `BigInteger`, `double(h)` on a `Half`.
+- It works for every keyword type, the named numeric types of §3 (`Half`, `Int128`, `UInt128`,
+	`BigInteger`, `Complex`) included, and a user-defined `explicit` operator counts:
+	`long(big)` on a `BigInteger`, `Half(1.5)`. With more than one value, a named numeric type
+	with constructors makes an object instead: `Complex(1, 2)`.
 - Calling an **enum** type is its cast: `DayOfWeek(3)`, and `int(DayOfWeek.Monday)` back. An
 	enum has no constructors, so this cannot be mistaken for making an object
 	([interop §1](dotnet-interop.md#making-an-object-call-the-type)).
@@ -304,7 +306,7 @@ Alternatives considered:
 
 ## 8. Open questions
 
-1. The functional cast on .NET types that are not keywords or enums (`Half(1.5)`,
+1. The functional cast on .NET types that are not keyword types or enums (`TimeSpan(x)`,
 	conversions defined by the host's types): constructors first and the cast as a fallback, a
 	word of its own, or not at all.
 2. Spelling of general reference equality (beyond `is null`).
@@ -344,5 +346,6 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 	integer exponent is RQ1001; `decimal` exact for whole-number exponents, RQ1001 otherwise.
 - 2026-12-09: §5 a `decimal` to a negative power too small for its scale gives `0`, not an
 	overflow, and one too large `OverflowException` (review of the interpreter branch).
-- 2026-12-11: §4 the functional cast is decided for keyword types (user-defined explicit
-	operators to them included) and enums; other .NET types stay open (open question 1).
+- 2026-12-11: §4 the functional cast is decided for keyword types (the named numeric types and
+	user-defined explicit operators included) and enums; other .NET types stay open (open
+	question 1). A string is never cast: RQ0145 points to `Parse`.

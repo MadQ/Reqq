@@ -1,0 +1,16 @@
+-- The functional cast does what C#'s cast does (numeric model §4). int(3.9) truncates toward
+-- zero; byte(n) of 300 overflows, as Reqq checks by default. An enum's cast goes through its
+-- number both ways, and a number that names no member prints as the number. long() of a
+-- BigInteger and int() of an Int128 are the types' explicit operators. A keyword type's
+-- statics are the .NET type's: int.Parse reads text (the cast does not), int.MaxValue is a
+-- constant. object() boxes and int() unboxes.
+say int(3.9) int(-3.9) double(7) / 2
+say DayOfWeek(5) int(DayOfWeek.Friday) DayOfWeek(9)
+b as BigInteger = 12345678901
+say long(b) + 1 int(Int128.One + Int128.One)
+say int.Parse("41") + 1 int.MaxValue string.Join("-", "a", "b")
+o = object(42)
+say int(o) + 1
+say char(65) int('A')
+n = 300
+say byte(n)

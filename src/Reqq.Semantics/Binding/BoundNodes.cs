@@ -238,6 +238,16 @@ public enum ConversionKind : byte
 	ExplicitEnum,
 
 	/// <summary>
+	/// From a reference type (<c>object</c>, an interface) to a value type or its nullable form, as
+	/// IL's <c>unbox.any</c>: the box must hold that type (an enum and its underlying number unbox
+	/// as each other); null is <see cref="NullReferenceException"/>, or null for a nullable target.
+	/// </summary>
+	Unboxing,
+
+	/// <summary>A reference to a type derived from its own, or across an interface: checked when it runs (<see cref="InvalidCastException"/>); null stays null.</summary>
+	ExplicitReference,
+
+	/// <summary>
 	/// A user-defined conversion: a type's own <c>implicit</c> or <c>explicit</c> operator. The
 	/// binder turns it into a call of the operator, with a standard conversion before and after,
 	/// so no <see cref="BoundConversion"/> carries this kind.

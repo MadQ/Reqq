@@ -156,7 +156,7 @@ public class StatementBindingTests
 	/// <summary>
 	/// What this slice does not bind yet says so, rather than binding to something wrong: a member
 	/// of a <c>dynamic</c> value and a generic method (.NET interop slices 2 and 3), <c>catch</c>,
-	/// lambdas, host commands, a keyword type called as a conversion.
+	/// lambdas, host commands, a member whose type is a span.
 	/// </summary>
 	[Test]
 	[Arguments("d as dynamic = \"a\"\nx = d.Length")]
@@ -164,7 +164,6 @@ public class StatementBindingTests
 	[Arguments("f = lam x to x")]
 	[Arguments("x = Enumerable.Repeat(\"a\", 2)")]
 	[Arguments("address db \"select 1\"")]
-	[Arguments("x = int(1.5)")]
 	[Arguments("x = Encoding.UTF8.Preamble")]
 	public async Task Not_supported_yet(string source) =>
 		await Assert.That(DiagnosticIds(source)).IsEqualTo("RQ0030");

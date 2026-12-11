@@ -594,6 +594,10 @@ sealed partial class BodyBinder
 			return BindArgumentsOnly(call, argumentNodes);
 		}
 
+		// An enum has no constructors: calling one is its cast (numeric model §4).
+		if (clr.IsEnum)
+			return BindCast(call, at, type, argumentNodes);
+
 		string? why = clr switch
 		{
 			{ IsInterface: true } => "it is an interface",

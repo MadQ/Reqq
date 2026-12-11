@@ -396,10 +396,12 @@ sealed partial class BodyBinder
 		var name = callee.Text;
 		if (program.Procedures.ContainsKey(name))
 			return BindProcedureCall(call, callee, arguments);
-		if (TypeSymbol.FromKeyword(name) is not null)
+		if (TypeSymbol.FromKeyword(name) is { } keywordType)
 		{
-			BindArgumentsOnly(call, arguments);
-			return Unsupported(callee, $"the functional cast '{name}(…)'");
+			// BigInteger(1, 2)-like calls of the named numeric types with constructors make objects; one value is a cast.
+			if (arguments.Count != 1 && keywordType.Kind == TypeKind.Clr && keywordType.ClrType.GetConstructors().Length > 0)
+				return BindObjectCreation(call, callee, keywordType, arguments);
+			return BindCast(call, callee, keywordType, arguments);
 		}
 
 		var types = program.Types.Find(name, 0);
@@ -563,6 +565,31 @@ sealed partial class BodyBinder
 		}
 
 		return new BoundConversion(expression.Syntax, expression, type, kind, IsChecked);
+	}
+
+	/// <summary>
+	/// The functional cast <c>int(x)</c>, <c>DayOfWeek(3)</c> (numeric model §4): one value,
+	/// converted as C#'s <c>(int)x</c> converts it. Text is never parsed: that is RQ0145, which
+	/// points to the type's <c>Parse</c>.
+	/// </summary>
+	BoundExpression BindCast(SyntaxNode call, SyntaxNode callee, TypeSymbol type, List<SyntaxNode> arguments)
+	{
+		if (arguments.Count != 1)
+		{
+			BindArgumentsOnly(call, arguments);
+			Report(DiagnosticCode.ArgumentCount, callee, type.Name, "one value");
+			return new BoundError(call);
+		}
+
+		var operand = BindExpression(arguments[0]);
+		if (operand.Type == TypeSymbol.String && type != TypeSymbol.String && type.Kind == TypeKind.Clr
+			&& type.WithoutNullable.ClrType.GetMethod("Parse", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, [typeof(string)]) is not null)
+		{
+			Report(DiagnosticCode.CastIsNotParse, call, type.WithoutNullable.Name);
+			return new BoundError(call);
+		}
+
+		return ConvertExplicitly(operand, type, call);
 	}
 
 	/// <summary>

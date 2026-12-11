@@ -1378,6 +1378,14 @@ sealed partial class MethodCompiler
 			case ConversionKind.ExplicitEnum when to.IsNullableValue:
 				EmitToNullable(conversion);
 				return;
+			case ConversionKind.Unboxing:
+				Emit(conversion.Operand);
+				il.Emit(OpCodes.Unbox_Any, to.ClrType);
+				return;
+			case ConversionKind.ExplicitReference:
+				Emit(conversion.Operand);
+				il.Emit(OpCodes.Castclass, to.ClrType);
+				return;
 			case ConversionKind.ExplicitEnum:
 				// On the stack an enum is its underlying number, so this is a numeric conversion.
 				Emit(conversion.Operand);
