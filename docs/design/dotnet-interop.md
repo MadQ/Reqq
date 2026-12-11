@@ -202,12 +202,14 @@ binder.
 	- RQ1004 on a null receiver;
 	- struct copy semantics;
 	- conformance cases on both tiers, and a page for each new diagnostic.
-2. **Operators and absence:**
-	- user-defined operators and conversions (`date2 - date1`, `=` on a type with
-		`operator ==`);
-	- enums, `Flags` included;
-	- §5's absence reads;
-	- `do over` any `IEnumerable`.
+2. **Operators and absence**, in two parts:
+	- **2a** (in progress):
+		- user-defined operators and conversions (`date2 - date1`, `=` on a type with
+			`operator ==`);
+		- enums, `Flags` included;
+		- the functional cast, and statics on keyword types;
+		- `do over` any `IEnumerable`.
+	- **2b:** §5's absence reads.
 3. **`dynamic` member access:** the same rules applied to run-time types, with call-site caches,
 	and the same sandbox check.
 4. **Later:**
@@ -228,8 +230,6 @@ binder.
 	default match timeout, or should the host decide?
 - **Named arguments.** C#'s `f(x, name: value)` uses a symbol, and `name = value` would read as a
 	comparison. Is there a word for it, or are they left out?
-- **Statics on keyword types.** `int.Parse(s)` and `string.Join(",", items)` mean the keyword's
-	.NET type. The proposal is that keyword types work wherever a type name does.
 
 ## Change log
 
@@ -254,3 +254,9 @@ binder.
 	- the interpreter starts every value-type variable at `default(T)`, which the IL tier
 		already did (§2; it fixes `int` and `bool` too, which predate interop);
 	- a struct read out of a `dynamic` value is a copy (§2).
+- 2026-12-11: Slice 2 split into 2a (operators, conversions, enums, `do over`) and 2b (§5's
+	absence reads). Decided for 2a:
+	- a keyword type works wherever its .NET type's name does: `int.Parse(s)`, `int.MaxValue`,
+		`string.Join(",", items)` (closes the open question);
+	- the functional cast covers keyword types and enums
+		([numeric model §4](numeric-model.md#cast-syntax-the-functional-cast)).

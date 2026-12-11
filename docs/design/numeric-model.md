@@ -80,10 +80,10 @@ C# rules, unchanged:
 - Binary numeric promotion (`int + long` → `long`, `int + double` → `double`,
 	`decimal + double` is an error) is C#'s.
 
-### Cast syntax (proposed)
+### Cast syntax: the functional cast
 
 C#'s `(int)x` does not fit Reqq: with blank concatenation, `(int) x` is a concatenation.
-Proposal: a **functional cast** using the type name as a call:
+Instead, a **functional cast** uses the type name as a call:
 
 ```rexx
 n = int(3.9)           -- 3, explicit conversion
@@ -93,6 +93,14 @@ s = int("10")          -- error: no conversion from string to int; did you mean 
 
 `int(x)` performs exactly the conversion C#'s `(int)x` would, and nothing more. It never
 parses strings.
+
+- It works for every keyword type, and a user-defined `explicit` operator to a keyword type
+	counts: `long(big)` on a `BigInteger`, `double(h)` on a `Half`.
+- Calling an **enum** type is its cast: `DayOfWeek(3)`, and `int(DayOfWeek.Monday)` back. An
+	enum has no constructors, so this cannot be mistaken for making an object
+	([interop §1](dotnet-interop.md#making-an-object-call-the-type)).
+- Other .NET types are left out for now: a type with both a constructor and an explicit
+	conversion from the argument's type would make `Foo(x)` ambiguous ([open question 1](#8-open-questions)).
 
 ### Strings
 
@@ -296,13 +304,16 @@ Alternatives considered:
 
 ## 8. Open questions
 
-1. Functional cast syntax `int(x)`.
+1. The functional cast on .NET types that are not keywords or enums (`Half(1.5)`,
+	conversions defined by the host's types): constructors first and the cast as a fallback, a
+	word of its own, or not at all.
 2. Spelling of general reference equality (beyond `is null`).
 3. A block-level opt-out for checked arithmetic, besides `#checked off`.
 
 Decided (2026-12-08): untyped locals are inferred; checked by default with `#checked off`;
 `**` is power (subject to change); compound assignment is a must-have; `= null` is an error
 in favour of `is null`; culture follows C# with `#culture <name>`.
+Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 
 ## 9. Considered and rejected
 
@@ -333,3 +344,5 @@ in favour of `is null`; culture follows C# with `#culture <name>`.
 	integer exponent is RQ1001; `decimal` exact for whole-number exponents, RQ1001 otherwise.
 - 2026-12-09: §5 a `decimal` to a negative power too small for its scale gives `0`, not an
 	overflow, and one too large `OverflowException` (review of the interpreter branch).
+- 2026-12-11: §4 the functional cast is decided for keyword types (user-defined explicit
+	operators to them included) and enums; other .NET types stay open (open question 1).
