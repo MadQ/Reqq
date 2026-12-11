@@ -228,6 +228,13 @@ public enum ConversionKind : byte
 
 	/// <summary><c>T?</c> to <c>T</c>: fails on null.</summary>
 	ExplicitNullable,
+
+	/// <summary>
+	/// A user-defined conversion: a type's own <c>implicit</c> or <c>explicit</c> operator. The
+	/// binder turns it into a call of the operator, with a standard conversion before and after,
+	/// so no <see cref="BoundConversion"/> carries this kind.
+	/// </summary>
+	UserDefined,
 }
 
 /// <summary>A conversion made explicit by the binder.</summary>

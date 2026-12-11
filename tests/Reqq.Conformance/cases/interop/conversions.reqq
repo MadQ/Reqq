@@ -1,0 +1,21 @@
+-- A .NET type's implicit operators convert as C#'s do: an int becomes a BigInteger, a Complex
+-- or an Int128 wherever one is expected (a declaration, an operand, an argument), through the
+-- type's own 'implicit' operator. A nullable target takes the conversion to the underlying type
+-- and then the nullable one. 2 ** 100 on a BigInteger is BigInteger.Pow, exact. A DateTime
+-- becomes a DateTimeOffset implicitly, so it compares with one. Int128 arithmetic uses the
+-- type's checked operator, as Reqq checks by default, so MaxValue + 1 overflows.
+b as BigInteger = 5
+say b * 3 + 1
+two as BigInteger = 2
+c = two ** 100
+say c
+z as Complex = 1.5
+say z.Real z.Imaginary
+n as BigInteger? = 7
+say n + 1
+d = DateTime(2026, 12, 11)
+o as DateTimeOffset = d
+say o.Year (o = d)
+big as Int128 = 1
+say big + 41
+say Int128.MaxValue + big

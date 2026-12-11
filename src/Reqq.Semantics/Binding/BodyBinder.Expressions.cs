@@ -550,6 +550,8 @@ sealed partial class BodyBinder
 				return expression;
 			case ConversionKind.NullLiteral:
 				return new BoundLiteral(expression.Syntax, null, type);
+			case ConversionKind.UserDefined:
+				return UserConversion(expression, type, Conversions.FindUserDefined(expression.Type, type, literal, isExplicit: false, isChecked: false)!.Value, where);
 			case ConversionKind.ImplicitNumeric or ConversionKind.ImplicitConstant when literal?.Value is { } value:
 				var converted = Operators.ConvertConstant(value, type, out _);
 				if (converted is not null)
@@ -558,5 +560,45 @@ sealed partial class BodyBinder
 		}
 
 		return new BoundConversion(expression.Syntax, expression, type, kind, IsChecked);
+	}
+
+	/// <summary>
+	/// <paramref name="expression"/> converted to <paramref name="type"/> as C#'s cast
+	/// <c>(type)expression</c> does: an implicit conversion, else a standard explicit one, else a
+	/// user-defined one (C# spec §10.3). A constant folds where it fits.
+	/// </summary>
+	BoundExpression ConvertExplicitly(BoundExpression expression, TypeSymbol type, SyntaxNode where)
+	{
+		if (ReferenceEquals(expression.Type, type) || expression.Type.Kind == TypeKind.Error || type.Kind == TypeKind.Error)
+			return expression;
+
+		var literal = expression as BoundLiteral;
+		if (Conversions.ClassifyImplicit(expression.Type, type, literal) != ConversionKind.None)
+			return Convert(expression, type, where);
+
+		var kind = Conversions.ClassifyExplicit(expression.Type, type);
+		if (kind != ConversionKind.None)
+		{
+			if (literal?.Value is { } value && Conversions.FoldsExplicitly(kind))
+			{
+				var converted = Operators.ConvertConstant(value, type, out var error);
+				if (error != Operators.FoldError.None)
+				{
+					Report(DiagnosticCode.ConstantOverflow, where, type.Name);
+					return new BoundError(expression.Syntax);
+				}
+
+				if (converted is not null)
+					return new BoundLiteral(expression.Syntax, converted, type);
+			}
+
+			return new BoundConversion(expression.Syntax, expression, type, kind, IsChecked);
+		}
+
+		if (Conversions.FindUserDefined(expression.Type, type, literal, isExplicit: true, IsChecked) is { } user)
+			return UserConversion(expression, type, user, where, isExplicit: true);
+
+		Report(DiagnosticCode.CannotConvert, where, expression.Type.Name, type.Name);
+		return new BoundError(expression.Syntax);
 	}
 }

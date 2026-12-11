@@ -225,6 +225,23 @@ sealed partial class BodyBinder
 		return best;
 	}
 
+	/// <summary>
+	/// A user-defined conversion as the calls it is: a standard conversion to the operator's
+	/// source type, the operator (or its lifted form), and a standard conversion to
+	/// <paramref name="type"/>. For an explicit conversion the standard ones may be explicit too.
+	/// </summary>
+	BoundExpression UserConversion(BoundExpression expression, TypeSymbol type, Conversions.UserConversion conversion, SyntaxNode where, bool isExplicit = false)
+	{
+		var source = isExplicit ? ConvertExplicitly(expression, conversion.Source, where) : Convert(expression, conversion.Source, where);
+		if (source.Type.Kind == TypeKind.Error)
+			return source;
+
+		BoundExpression call = conversion.Lifted
+			? new BoundLiftedOperator(expression.Syntax, conversion.Method, [source], conversion.Target, LiftedNull.Null)
+			: new BoundMethodCall(expression.Syntax, null, conversion.Method, [source]);
+		return isExplicit ? ConvertExplicitly(call, type, where) : Convert(call, type, where);
+	}
+
 	/// <summary>The call of the chosen operator: a static method call, or its lifted form.</summary>
 	BoundExpression MakeUserOperator(SyntaxNode node, Candidate chosen, bool lifted, List<BoundExpression> operands, LiftedNull whenNull)
 	{
