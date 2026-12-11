@@ -1,0 +1,6 @@
+-- An overload chosen when the line runs, which none takes for the run-time types, is RQ1006:
+-- Math.Abs takes numbers, not a string.
+n as dynamic = -4
+say Math.Abs(n)
+n = "four"
+say Math.Abs(n)

@@ -99,3 +99,5 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ1002](RQ1002.md) | Operator not defined for the run-time types | error |
 | [RQ1003](RQ1003.md) | Calls nested too deeply | error |
 | [RQ1004](RQ1004.md) | Member of a null value | error |
+| [RQ1005](RQ1005.md) | No usable member of a dynamic value | error |
+| [RQ1006](RQ1006.md) | No single overload for the run-time types | error |

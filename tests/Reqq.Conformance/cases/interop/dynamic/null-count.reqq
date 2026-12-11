@@ -1,0 +1,6 @@
+-- A null dynamic value has no run-time type to say it is a collection, so even its Count is
+-- RQ1004, where a null List's Count reads as 0 (language design §5).
+items as List? of int = null
+say items.Count
+d as dynamic = null
+say d.Count

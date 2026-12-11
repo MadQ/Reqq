@@ -98,7 +98,8 @@ in it, except where a point says otherwise.
 
 Members are resolved by the binder, from the .NET metadata of the granted types, so the IL tier
 emits a direct `call`, `callvirt` or `newobj`, and the interpreter calls a member it already
-knows. Members of `dynamic` values are resolved at run time by the same rules, later (§3).
+knows. Members of `dynamic` values are resolved at run time by the same rules (*Members of
+`dynamic` values*, below).
 
 - **Overload resolution is C#'s:**
 	- a candidate is applicable when every argument converts to its parameter implicitly (the
@@ -119,8 +120,7 @@ knows. Members of `dynamic` values are resolved at run time by the same rules, l
 - **A variable wins over a type** of the same name, C#'s rule for a local. (`Color Color` stays
 	open, §4.)
 - **What a method cannot be called with yet** says so (RQ0030) rather than binding to the wrong
-	overload: a generic method, `ref` and `out` parameters, spans and pointers, and a `dynamic`
-	argument or receiver.
+	overload: a generic method, `ref` and `out` parameters, and spans and pointers.
 - **A value no variable can hold** is RQ0030 wherever it would enter one: a ref struct (a span)
 	lives only on the stack, which the interpreter's slots are not on, and a pointer is unsafe
 	code. That covers a type annotation (a type argument included), calling the type, and reading
@@ -160,7 +160,7 @@ Slice 2a. A .NET type's own operators and conversions work as they do in C#.
 	([numeric model §4](numeric-model.md#cast-syntax-the-functional-cast)), and so for now only to
 	a keyword type or an enum: `long(big)`. To any other type they wait for the numeric model's
 	open question 1.
-- **Not yet:** a type's operators on a `dynamic` operand (slice 3), `=` on tuples, and
+- **Not yet:** a type's operators on a `dynamic` operand (slice 3b), `=` on tuples, and
 	`op_True`/`op_False`, which make a type usable as a condition.
 
 ### Enums
@@ -264,6 +264,49 @@ Slice 2b. A receiver that §5 reads as empty is not an error:
 	whose read is part of the write), any other member of a collection, any member of a plain
 	object.
 
+### Members of `dynamic` values
+
+Slice 3a. A member of a `dynamic` value is found when the line runs, by the rules above applied
+to the value's run-time type, as C#'s `dynamic` does:
+
+```rexx
+d as dynamic = StringBuilder()
+d.Append("ahoy").Append(5)
+say d.Length d.ToString()
+```
+
+- **What works:** reading and writing a field or property (`d.Name`, `d.Name = v`, `d.Count += 1`),
+	calling a method (`d.Append(x)`), and reading and writing an indexer or an array element
+	(`d[0]`, `d["k"] = v`). The result is `dynamic`.
+- **A `dynamic` argument** makes a call choose its overload at run time, among the candidates the
+	binder found: `Math.Max(d, 1)`, `sb.Append(d)`, `list[d]`, `StringBuilder(d)`. A `dynamic`
+	argument counts as its run-time type (a null one as the null type); every other argument keeps
+	its static type, a constant its constant-ness. The result is `dynamic`, except a constructor's,
+	which is its type. A method of a mutable struct called with a `dynamic` argument is RQ0030 for
+	now: the IL tier would call it on a copy, where the interpreter changes the variable.
+- **One set of rules.** The run-time binder is the binder's own member lookup, overload
+	resolution and conversions, called with run-time types, so a call means the same whether its
+	types are known when the script is compiled or only when it runs.
+- **The sandbox** applies to the run-time type. A type that is not granted is used as its nearest
+	granted base class (C#'s rule for a type it cannot see); a member that class does not have is
+	looked for in the granted interfaces the type implements, so a private iterator behind an
+	`IEnumerable of int` still has `GetEnumerator()`. A member found in two interfaces is ambiguous.
+- **A null `dynamic` receiver** is RQ1004 for every member, `Count`, `Length` and indexers
+	included: a null has no run-time type, so nothing says it is a collection
+	([language design §5](language-design.md#5-null-and-absence)).
+- **A struct in a `dynamic`** is its box, and a member called or assigned through the `dynamic`
+	changes the box in place, as C# changes a boxed struct through an interface. `d2 = d1` shares
+	the box, as two `object` references do; converting it to a typed variable copies it.
+- **What cannot be found** is a run-time error: RQ1005 when the run-time type has no member of
+	that name that a script can use (a method read without `()`, a static member through a value,
+	an event, a generic method, a write to a read-only member), RQ1006 when no overload takes the
+	arguments' run-time types or two take them equally well.
+- **Call-site caches.** Each place in the script has one site, shared by both tiers, by every run
+	of the program and by every thread. It keeps what it resolved for each set of run-time types it
+	has seen, so a loop over one type resolves once.
+- **In each tier:** the interpreter's closure holds the site; the IL tier gets the program's sites
+	as an array when the script is loaded, and calls the site at its index.
+
 ### Calls in each tier
 
 - **The interpreter** calls through `MethodInvoker` and `ConstructorInvoker`, which are
@@ -298,8 +341,12 @@ Slice 2b. A receiver that §5 reads as empty is not an error:
 		- the functional cast, and statics on keyword types;
 		- `do over` any collection, its enumerator disposed.
 	- **2b** (done, 2026-12-11): §5's absence reads.
-3. **`dynamic` member access:** the same rules applied to run-time types, with call-site caches,
-	and the same sandbox check.
+3. **`dynamic`**, in two parts:
+	- **3a** (done, 2026-12-11): member access on `dynamic` values and calls with `dynamic`
+		arguments, the same rules applied to run-time types, with call-site caches and the same
+		sandbox check;
+	- **3b:** a type's operators on `dynamic` operands (`d1 - d2` on two `DateTime`s), and its
+		implicit conversions when a `dynamic` value converts to a static type.
 4. **Later:**
 	- lambdas and delegates, and with them extension methods and LINQ;
 	- generic method type inference;
@@ -366,3 +413,17 @@ Slice 2b. A receiver that §5 reads as empty is not an error:
 - 2026-12-11: Slice 2b implemented: §5's absence reads (§2, *Null receivers*). Its decisions
 	and its break (`s = ""` on a null `s`) are in the
 	[language design change log](language-design.md#change-log).
+- 2026-12-11: Slice 3 split into 3a (member access and `dynamic` arguments) and 3b (operators
+	and conversions on `dynamic` operands). Decided for 3a (§2, *Members of `dynamic` values*):
+	- a type that is not granted is used as its nearest granted base class, then through the
+		granted interfaces it implements;
+	- a null `dynamic` receiver is RQ1004 for every member, collections' included;
+	- a struct in a `dynamic` is changed in place, its box shared as C# shares a box;
+	- new run-time errors RQ1005 (no usable member) and RQ1006 (no single overload).
+- 2026-12-11: Slice 3a implemented (§2, *Members of `dynamic` values*). Decided along the way:
+	- the interfaces are looked in only for a type that is not granted, as the base-class rule is
+		only for one; a granted type shows its own members, as it does to code that names it;
+	- a value written through a `dynamic` (a member or an element) that does not convert to its
+		type is the `InvalidCastException` a conversion from `dynamic` throws, as `x as int = d` is;
+	- the binder's overload resolution is split into a part that reports and a part that only
+		chooses, by the arguments' types and constants, which the run-time binder calls too.

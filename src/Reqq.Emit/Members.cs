@@ -14,7 +14,7 @@ static class Members
 
 	// ── The script's base class ─────────────────────────────────────────────────────
 
-	public static readonly Type[] ScriptConstructorParameters = [typeof(TextWriter), typeof(CultureInfo), typeof(string), typeof(int[])];
+	public static readonly Type[] ScriptConstructorParameters = [typeof(TextWriter), typeof(CultureInfo), typeof(string), typeof(int[]), typeof(DynamicSite[])];
 	public static readonly ConstructorInfo ScriptConstructor = typeof(CompiledScript).GetConstructor(AnyInstance, ScriptConstructorParameters)!;
 	public static readonly MethodInfo Run = typeof(CompiledScript).GetMethod(nameof(CompiledScript.Run))!;
 	public static readonly MethodInfo Locate = typeof(CompiledScript).GetMethod("Locate", AnyInstance, [typeof(object), typeof(int)])!;
@@ -22,6 +22,9 @@ static class Members
 	public static readonly MethodInfo Exit = typeof(CompiledScript).GetMethod("Exit", AnyInstance, Type.EmptyTypes)!;
 	public static readonly FieldInfo Output = typeof(CompiledScript).GetField("Output", AnyInstance)!;
 	public static readonly FieldInfo Culture = typeof(CompiledScript).GetField("Culture", AnyInstance)!;
+	public static readonly FieldInfo Sites = typeof(CompiledScript).GetField("Sites", AnyInstance)!;
+	public static readonly MethodInfo SiteReceive = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Receive), [typeof(ReqqValue)])!;
+	public static readonly MethodInfo SiteInvoke = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Invoke), [typeof(ReqqValue), typeof(ReqqValue[])])!;
 
 	// ── Runtime ─────────────────────────────────────────────────────────────────────
 	// Every lookup names its parameter types, so a new overload of a runtime helper cannot make it ambiguous.

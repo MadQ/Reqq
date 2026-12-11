@@ -1,0 +1,29 @@
+-- A dynamic argument counts as its run-time type when the overload is chosen, and the choice is
+-- made again for each new type: one call site in a loop takes Append(int), Append(string),
+-- Append(bool) and Append(long) in turn, then the first again, from its cache.
+things = List of object()
+things.Add(1)
+things.Add("two")
+things.Add(true)
+things.Add(5000000000)
+things.Add(6)
+sb = StringBuilder()
+do t over things
+	d as dynamic = t
+	sb.Append(d).Append(";")
+end
+say sb.ToString()
+
+-- A static method, a constructor and a params array, each with dynamic arguments. The other
+-- arguments keep their static types; the constructor's result has its type.
+big as dynamic = 10000000000
+small as dynamic = 7
+say Math.Max(big, 2) Math.Max(small, 2)
+n as dynamic = 3
+made = StringBuilder(n)
+say made.Capacity
+text as dynamic = "x"
+say StringBuilder(text).ToString()
+a as dynamic = "a"
+b as dynamic = "b"
+say string.Join("-", a, b, "c")

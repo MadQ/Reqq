@@ -1,0 +1,5 @@
+-- The sandbox applies to the run-time type: a Type is not granted, so a dynamic holding one shows
+-- only what its nearest granted base class has, object. ToString is object's; Name is not.
+t as dynamic = "abc".GetType()
+say t.ToString()
+say t.Name

@@ -156,12 +156,13 @@ public class StatementBindingTests
 			.IsEqualTo("(= n int:1) | (select (when (< int n int:0) (say string:\"neg\")) (when (= int n int:0) (say string:\"zero\")) (otherwise (block (say string:\"pos\"))))");
 
 	/// <summary>
-	/// What this slice does not bind yet says so, rather than binding to something wrong: a member
-	/// of a <c>dynamic</c> value and a generic method (.NET interop slices 2 and 3), <c>catch</c>,
-	/// lambdas, host commands, a member whose type is a span.
+	/// What this slice does not bind yet says so, rather than binding to something wrong: a
+	/// <c>dynamic</c> argument to a method of a mutable struct variable, which the IL tier would call
+	/// on a copy (.NET interop §2), a generic method (slice 4), <c>catch</c>, lambdas, host commands,
+	/// a member whose type is a span.
 	/// </summary>
 	[Test]
-	[Arguments("d as dynamic = \"a\"\nx = d.Length")]
+	[Arguments("p = ValueTuple of (int, int)(1, 2)\no as dynamic = 1\nx = p.Equals(o)")]
 	[Arguments("do\nnop\ncatch e\nnop\nend")]
 	[Arguments("f = lam x to x")]
 	[Arguments("x = Enumerable.Repeat(\"a\", 2)")]

@@ -1,0 +1,6 @@
+-- invalid: RQ0030
+-- A dynamic argument to a method of a mutable struct variable is not supported yet: the IL tier
+-- would call the method on a copy, where the interpreter changes the variable.
+p = ValueTuple of (int, int)(1, 2)
+other as dynamic = ValueTuple of (int, int)(1, 2)
+say p.Equals(other)

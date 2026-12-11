@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using Reqq.Runtime;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Parsing;
 
@@ -395,6 +396,25 @@ public sealed class BoundArrayCreation(SyntaxNode syntax, TypeSymbol arrayType, 
 {
 	/// <summary>The elements, converted to the element type.</summary>
 	public ImmutableArray<BoundExpression> Elements { get; } = elements;
+}
+
+/// <summary>
+/// A member of a <c>dynamic</c> value read, written or called, or a call with a <c>dynamic</c>
+/// argument: done by <see cref="Site"/> when it runs, which finds the member or overload by the
+/// run-time types (.NET interop §2, <i>Members of <c>dynamic</c> values</i>). Its value is
+/// <c>dynamic</c>; a constructor's is converted to the type by the binder.
+/// </summary>
+public sealed class BoundDynamicOperation(SyntaxNode syntax, DynamicSite site, BoundExpression? receiver, ImmutableArray<BoundExpression> arguments)
+	: BoundExpression(syntax, TypeSymbol.Dynamic)
+{
+	/// <summary>What finds and does the work. One per place in the program, shared by both tiers.</summary>
+	public DynamicSite Site { get; } = site;
+
+	/// <summary>The value whose member is used, as a <c>dynamic</c>; <see langword="null"/> for a static method or a constructor. Evaluated first; the site checks it for null.</summary>
+	public BoundExpression? Receiver { get; } = receiver;
+
+	/// <summary>The arguments, indexes or value written, each as a <c>dynamic</c>, in the order the script evaluates them: a written value last.</summary>
+	public ImmutableArray<BoundExpression> Arguments { get; } = arguments;
 }
 
 /// <summary>An expression that could not be bound; a diagnostic says why.</summary>

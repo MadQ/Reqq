@@ -10,8 +10,9 @@ namespace Reqq.Semantics.Binding;
 
 // .NET interop (.NET interop §1, §2): type names, members, constructors, indexers and overload
 // resolution, all from the metadata of the types the host granted. C#'s rules, for the members
-// this slice binds: no generic methods, no ref or out parameters, no spans, no members of
-// dynamic values.
+// this slice binds: no generic methods, no ref or out parameters, no spans. A member of a dynamic
+// value, or a call with a dynamic argument, is bound to a site that applies these rules when it
+// runs (BodyBinder.Dynamic.cs).
 sealed partial class BodyBinder
 {
 	const BindingFlags MemberFlags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy;
@@ -267,7 +268,7 @@ sealed partial class BodyBinder
 	// ── Members ─────────────────────────────────────────────────────────────────────
 
 	/// <summary>The public members called <paramref name="name"/> that a value or type of <paramref name="type"/> has: inherited ones included, and for an interface, those of the interfaces it extends and of <see cref="object"/>.</summary>
-	static List<MemberInfo> FindMembers(Type type, string name)
+	internal static List<MemberInfo> FindMembers(Type type, string name)
 	{
 		var members = new List<MemberInfo>();
 		foreach (var member in type.GetMember(name, MemberFlags))
@@ -303,7 +304,7 @@ sealed partial class BodyBinder
 	};
 
 	/// <summary>The fields, properties and methods of <paramref name="members"/> that are static, or with <paramref name="isStatic"/> false, that are not.</summary>
-	static List<MemberInfo> OfStaticness(List<MemberInfo> members, bool isStatic)
+	internal static List<MemberInfo> OfStaticness(List<MemberInfo> members, bool isStatic)
 	{
 		var result = new List<MemberInfo>(members.Count);
 		foreach (var member in members)
@@ -313,7 +314,7 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>The methods of <paramref name="members"/> that are static, or with <paramref name="isStatic"/> false, that are not.</summary>
-	static List<MethodInfo> MethodsOf(List<MemberInfo> members, bool isStatic)
+	internal static List<MethodInfo> MethodsOf(List<MemberInfo> members, bool isStatic)
 	{
 		var result = new List<MethodInfo>(members.Count);
 		foreach (var member in members)
@@ -346,7 +347,7 @@ sealed partial class BodyBinder
 	/// for a method: a static abstract or virtual interface property, which C# reaches only through a
 	/// type parameter (CS8926), or one whose value cannot be held (<see cref="Unholdable"/>).
 	/// </summary>
-	static string? UnusableMember(MemberInfo member) => member switch
+	internal static string? UnusableMember(MemberInfo member) => member switch
 	{
 		FieldInfo field => Unholdable(field.FieldType),
 		// Either accessor says: both have the property's modifiers. FindMembers keeps only properties
@@ -359,7 +360,7 @@ sealed partial class BodyBinder
 	};
 
 	/// <summary>Of several fields or properties of one name (one hiding another), the one declared in the most derived type.</summary>
-	static MemberInfo MostDerived(IEnumerable<MemberInfo> members)
+	internal static MemberInfo MostDerived(IEnumerable<MemberInfo> members)
 	{
 		MemberInfo? best = null;
 		foreach (var member in members)
@@ -402,7 +403,7 @@ sealed partial class BodyBinder
 			case TypeKind.Error:
 				return new BoundError(node);
 			case TypeKind.Dynamic:
-				return Unsupported(node, "members of a dynamic value");
+				return BindDynamicMember(node, receiver, name);
 			case TypeKind.Null or TypeKind.Void:
 				Report(DiagnosticCode.UnknownMember, node, type.Name, name);
 				return new BoundError(node);
@@ -514,8 +515,7 @@ sealed partial class BodyBinder
 			case TypeKind.Error:
 				return BindArgumentsOnly(call, argumentNodes);
 			case TypeKind.Dynamic:
-				BindArgumentsOnly(call, argumentNodes);
-				return Unsupported(callee, "members of a dynamic value");
+				return BindDynamic(call, DynamicKind.Call, name, null, receiver, BindArguments(argumentNodes), $"call .{name}");
 			case TypeKind.Null or TypeKind.Void:
 				Report(DiagnosticCode.UnknownMember, callee, receiverType.Name, name);
 				return BindArgumentsOnly(call, argumentNodes);
@@ -583,10 +583,13 @@ sealed partial class BodyBinder
 
 	BoundExpression BindMethodCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<SyntaxNode> argumentNodes)
 	{
-		var resolved = ResolveOverload(at, name, [.. methods], argumentNodes);
-		if (resolved is not var (method, arguments))
+		var arguments = BindArguments(argumentNodes);
+		if (HasDynamic(arguments))
+			return BindDynamicArgumentCall(call, at, receiver, name, methods, arguments);
+		var resolved = ResolveOverload(at, name, [.. methods], arguments, argumentNodes);
+		if (resolved is not var (method, converted))
 			return new BoundError(call);
-		return new BoundMethodCall(call, receiver, (MethodInfo)method, arguments);
+		return new BoundMethodCall(call, receiver, (MethodInfo)method, converted);
 	}
 
 	/// <summary>
@@ -632,10 +635,13 @@ sealed partial class BodyBinder
 			return BindArgumentsOnly(call, argumentNodes);
 		}
 
-		var resolved = ResolveOverload(at, type.Name, constructors, argumentNodes);
-		if (resolved is not var (constructor, arguments))
+		var arguments = BindArguments(argumentNodes);
+		if (HasDynamic(arguments))
+			return BindDynamicCreation(call, type, constructors, arguments);
+		var resolved = ResolveOverload(at, type.Name, constructors, arguments, argumentNodes);
+		if (resolved is not var (constructor, converted))
 			return new BoundError(call);
-		return new BoundObjectCreation(call, (ConstructorInfo)constructor, arguments);
+		return new BoundObjectCreation(call, (ConstructorInfo)constructor, converted);
 	}
 
 	// ── Indexers ────────────────────────────────────────────────────────────────────
@@ -656,8 +662,7 @@ sealed partial class BodyBinder
 			case TypeKind.Error:
 				return BindArgumentsOnly(node, argumentNodes);
 			case TypeKind.Dynamic:
-				BindArgumentsOnly(node, argumentNodes);
-				return Unsupported(node, "indexing a dynamic value");
+				return BindDynamic(node, DynamicKind.GetIndex, "this[]", null, target, BindArguments(argumentNodes), "index it");
 		}
 
 		if (type.Kind == TypeKind.Clr && type.ClrType.IsArray)
@@ -684,7 +689,10 @@ sealed partial class BodyBinder
 		if (!CheckGranted(type, node))
 			return BindArgumentsOnly(node, argumentNodes);
 
-		var resolved = ResolveOverload(node, "this[]", [.. indexers.Select(p => p.GetMethod!)], argumentNodes);
+		var bound = BindArguments(argumentNodes);
+		if (HasDynamic(bound))
+			return BindDynamicIndexer(node, target, indexers, bound);
+		var resolved = ResolveOverload(node, "this[]", [.. indexers.Select(p => p.GetMethod!)], bound, argumentNodes);
 		if (resolved is not var (getter, arguments))
 			return new BoundError(node);
 		return new BoundPropertyAccess(node, target, indexers.First(p => p.GetMethod == getter), arguments)
@@ -694,7 +702,7 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>The indexers of <paramref name="type"/> with a public getter: its default members, an interface's inherited ones included.</summary>
-	static List<PropertyInfo> Indexers(Type type)
+	internal static List<PropertyInfo> Indexers(Type type)
 	{
 		var indexers = new List<PropertyInfo>();
 		Add(type);
@@ -728,20 +736,35 @@ sealed partial class BodyBinder
 		}
 
 		BoundExpression value;
+		BoundExpression? operand = null;
 		if (clause.TokenKind == TokenKind.Equals)
 		{
-			value = Convert(BindExpression(valueNode), target.Type, valueNode);
+			value = BindExpression(valueNode);
 		}
 		else
 		{
-			var operand = BindExpression(valueNode);
-			var result = clause.TokenKind == TokenKind.BarBarEquals
+			operand = BindExpression(valueNode);
+			value = clause.TokenKind == TokenKind.BarBarEquals
 				? Concatenate(clause, target, operand, "")
 				: BindBinary(clause, CompoundOperator(clause.TokenKind), target, operand);
-			value = ConvertCompound(result, target.Type, operand, clause);
 		}
 
-		var assignment = new BoundMemberAssignment(clause, target, value);
+		BoundStatement assignment;
+		if (target is BoundDynamicOperation { Site: DynamicBinder read } dynamic)
+		{
+			// A member or element of a dynamic value, or an indexer with a dynamic index: written by the
+			// matching site, which converts the value to the member's type when it runs.
+			if (value.Type.Kind == TypeKind.Error)
+				return null;
+			var write = read.ForWrite(value.Type.Kind == TypeKind.Dynamic ? null : value);
+			assignment = new BoundExpressionStatement(clause,
+				new BoundDynamicOperation(clause, write, dynamic.Receiver, [.. dynamic.Arguments, Convert(value, TypeSymbol.Dynamic, valueNode)]));
+		}
+		else
+		{
+			value = operand is null ? Convert(value, target.Type, valueNode) : ConvertCompound(value, target.Type, operand, clause);
+			assignment = new BoundMemberAssignment(clause, target, value);
+		}
 		if (statements.Count == 0)
 			return assignment;
 		statements.Add(assignment);
@@ -780,6 +803,10 @@ sealed partial class BodyBinder
 			}
 			case BoundArrayElement element:
 				return once is null ? element : new BoundArrayElement(node, Spill(element.Array, once)!, [.. element.Indices.Select(i => Spill(i, once)!)]);
+			case BoundDynamicOperation { Site: DynamicBinder { Kind: DynamicKind.GetMember or DynamicKind.GetIndex } } dynamic:
+				// Whether it can be written is known only when it runs (RQ1005).
+				return once is null ? dynamic
+					: new BoundDynamicOperation(node, dynamic.Site, Spill(dynamic.Receiver, once), [.. dynamic.Arguments.Select(a => Spill(a, once)!)]);
 			case BoundLiteral:
 				return ReadOnly(node, node.Children[^1].Text);
 			default:
@@ -812,6 +839,6 @@ sealed partial class BodyBinder
 		value is null or BoundVariable or BoundLiteral ? value : Once(value, once);
 
 	/// <summary>Whether <paramref name="setter"/> is an <c>init</c> accessor, which only an object initializer may call.</summary>
-	static bool IsInitOnly(MethodInfo setter) =>
+	internal static bool IsInitOnly(MethodInfo setter) =>
 		setter.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit));
 }

@@ -69,6 +69,12 @@ public sealed class ReqqException : Exception
 	public static ReqqException NullReceiver(string receiver, string action) =>
 		new(1004, $"'{receiver}' is null; cannot {action}.");
 
+	/// <summary>RQ1005: a member of a <c>dynamic</c> value that its run-time type does not have, or that a script cannot use: <paramref name="why"/> says which.</summary>
+	public static ReqqException NoUsableMember(string why) => new(1005, why);
+
+	/// <summary>RQ1006: a call resolved when it runs, which no overload takes or two take equally well: <paramref name="why"/> says which.</summary>
+	public static ReqqException NoSingleOverload(string why) => new(1006, why);
+
 	/// <summary>
 	/// How many procedure calls a script may nest (language design §7). The same on every tier, so a
 	/// deep recursion ends the same way on each: each run has a stack large enough for both to

@@ -13,26 +13,64 @@ namespace Reqq.Semantics.Binding;
 sealed partial class BodyBinder
 {
 	/// <summary>A candidate that takes the arguments: in which form, and the parameter type each argument goes to.</summary>
-	sealed record Candidate(MethodBase Method, ParameterInfo[] Parameters, bool Expanded, bool UsesDefaults, TypeSymbol[] Targets);
+	internal sealed record Candidate(MethodBase Method, ParameterInfo[] Parameters, bool Expanded, bool UsesDefaults, TypeSymbol[] Targets);
 
 	/// <summary>
 	/// The method of <paramref name="candidates"/> that best takes the arguments, with the arguments
 	/// converted to its parameters; <see langword="null"/> when none does, or several do equally
-	/// well (a diagnostic says which).
+	/// well (a diagnostic says which). No argument is <c>dynamic</c>: a call with one is resolved
+	/// when it runs (<see cref="BindDynamic"/>).
 	/// </summary>
-	(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? ResolveOverload(SyntaxNode at, string name, MethodBase[] candidates, List<SyntaxNode> argumentNodes)
+	(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? ResolveOverload(SyntaxNode at, string name, MethodBase[] candidates, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes)
 	{
-		var arguments = new List<BoundExpression>(argumentNodes.Count);
-		foreach (var node in argumentNodes)
-			arguments.Add(BindExpression(node));
 		if (arguments.Any(a => a.Type.Kind == TypeKind.Error))
 			return null;
-		if (arguments.FirstOrDefault(a => a.Type.Kind == TypeKind.Dynamic) is { } dynamicArgument)
+
+		var resolution = Resolve(candidates, arguments);
+		if (resolution.Best is not { } best)
 		{
-			Report(DiagnosticCode.NotSupportedYet, dynamicArgument.Syntax, "a dynamic argument to a .NET method");
+			if (resolution.Unusable is { } why)
+			{
+				Report(DiagnosticCode.NotSupportedYet, at, $"'{name}': {why}");
+				return null;
+			}
+
+			// One candidate that takes this many arguments: say which argument does not fit, as C# does.
+			if (candidates.Where(c => Unusable(c) is null).ToList() is [var only] && only.GetParameters() is var parameters
+				&& parameters.Length == arguments.Count && !(parameters.Length > 0 && IsParams(parameters[^1])))
+			{
+				for (var i = 0; i < arguments.Count; i++)
+					Convert(arguments[i], TypeSymbol.From(parameters[i].ParameterType), argumentNodes[i]);
+				return null;
+			}
+
+			Report(DiagnosticCode.NoMatchingOverload, at, name, string.Join(", ", arguments.Select(a => a.Type.Name)));
 			return null;
 		}
 
+		if (resolution.Tie is { } other)
+		{
+			Report(DiagnosticCode.AmbiguousCall, at, Signature(best.Method), Signature(other.Method));
+			return null;
+		}
+
+		return (best.Method, Arguments(at, best, arguments, argumentNodes));
+	}
+
+	/// <summary>
+	/// What overload resolution found: the <see cref="Best"/> candidate, unless <see cref="Tie"/>
+	/// takes the arguments as well; or no candidate, with <see cref="Unusable"/> saying why when not
+	/// one of them could be called at all.
+	/// </summary>
+	internal readonly record struct Resolution(Candidate? Best, Candidate? Tie, string? Unusable);
+
+	/// <summary>
+	/// Overload resolution by the arguments' types (and constants) alone, reporting nothing: the
+	/// binder's for the arguments it binds, the run-time binder's for the run-time types of
+	/// <c>dynamic</c> arguments (<see cref="DynamicBinder"/>), so a call means the same either way.
+	/// </summary>
+	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments)
+	{
 		var usable = new List<MethodBase>(candidates.Length);
 		string? unusable = null;
 		foreach (var candidate in candidates)
@@ -44,30 +82,14 @@ sealed partial class BodyBinder
 		}
 
 		if (usable.Count == 0)
-		{
-			Report(DiagnosticCode.NotSupportedYet, at, $"'{name}': {unusable}");
-			return null;
-		}
+			return new(null, null, unusable);
 
 		var applicable = new List<Candidate>();
 		foreach (var method in usable)
 			if ((Applicable(method, arguments, expanded: false) ?? Applicable(method, arguments, expanded: true)) is { } candidate)
 				applicable.Add(candidate);
-
 		if (applicable.Count == 0)
-		{
-			// One candidate that takes this many arguments: say which argument does not fit, as C# does.
-			if (usable.Count == 1 && usable[0].GetParameters() is var parameters && parameters.Length == arguments.Count
-				&& !(parameters.Length > 0 && IsParams(parameters[^1])))
-			{
-				for (var i = 0; i < arguments.Count; i++)
-					Convert(arguments[i], TypeSymbol.From(parameters[i].ParameterType), argumentNodes[i]);
-				return null;
-			}
-
-			Report(DiagnosticCode.NoMatchingOverload, at, name, string.Join(", ", arguments.Select(a => a.Type.Name)));
-			return null;
-		}
+			return new(null, null, null);
 
 		// Only the methods of the most derived types stay: a method declared in a base type loses to one declared in a type that derives from it.
 		// Each is judged against the whole list before any is dropped.
@@ -95,19 +117,13 @@ sealed partial class BodyBinder
 			if (Compare(candidate, best, arguments) > 0)
 				best = candidate;
 		foreach (var other in applicable)
-		{
 			if (other != best && Compare(best, other, arguments) <= 0)
-			{
-				Report(DiagnosticCode.AmbiguousCall, at, Signature(best.Method), Signature(other.Method));
-				return null;
-			}
-		}
-
-		return (best.Method, Arguments(at, best, arguments, argumentNodes));
+				return new(best, other, null);
+		return new(best, null, null);
 	}
 
 	/// <summary>Why this slice cannot call <paramref name="method"/>, or <see langword="null"/> when it can.</summary>
-	static string? Unusable(MethodBase method)
+	internal static string? Unusable(MethodBase method)
 	{
 		if (method.IsGenericMethodDefinition)
 			return "generic methods";
@@ -263,7 +279,7 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>How a diagnostic names a method or constructor: <c>Append(string)</c>, <c>StringBuilder(int)</c>.</summary>
-	static string Signature(MethodBase method)
+	internal static string Signature(MethodBase method)
 	{
 		var name = method is ConstructorInfo ? TypeSymbol.From(method.DeclaringType!).Name : method.Name;
 		return $"'{name}({string.Join(", ", method.GetParameters().Select(p => TypeSymbol.From(p.ParameterType).Name))})'";
