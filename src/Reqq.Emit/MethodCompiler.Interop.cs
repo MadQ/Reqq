@@ -307,6 +307,15 @@ sealed partial class MethodCompiler
 		};
 	}
 
+	/// <summary>Loads <paramref name="site"/>: the program's sites are an array on the script, and each place has its index.</summary>
+	void EmitSite(DynamicSite site)
+	{
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldfld, Members.Sites);
+		il.Emit(OpCodes.Ldc_I4, script.SiteOf(site));
+		il.Emit(OpCodes.Ldelem_Ref);
+	}
+
 	/// <summary>
 	/// A member of a dynamic value, or a call with a dynamic argument: the program's site for it,
 	/// called as the interpreter calls it. The receiver is evaluated first and passed through
@@ -315,10 +324,7 @@ sealed partial class MethodCompiler
 	/// </summary>
 	void EmitDynamicOperation(BoundDynamicOperation operation)
 	{
-		il.Emit(OpCodes.Ldarg_0);
-		il.Emit(OpCodes.Ldfld, Members.Sites);
-		il.Emit(OpCodes.Ldc_I4, script.SiteOf(operation.Site));
-		il.Emit(OpCodes.Ldelem_Ref);
+		EmitSite(operation.Site);
 		Label? end = null;
 		if (operation.Receiver is { } receiver)
 		{

@@ -501,6 +501,11 @@ sealed partial class BodyBinder
 			}
 		}
 
+		// On a dynamic control variable the test is dynamic: converted to bool by a site, like any
+		// other condition, so a type's comparison that gives something with an implicit bool works.
+		if (condition is { Type.Kind: TypeKind.Dynamic })
+			condition = FromDynamic(condition, TypeSymbol.Bool);
+
 		var next = BindBinary(header, BinaryOperator.Add, current, step);
 		// The implicit step narrows back without ConvertCompound's operand check, which an int 1 fails for char.
 		var narrowed = header.After(Keyword.By) is null && next.Type != type && next.Type.IsNumeric && type.IsNumeric

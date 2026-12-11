@@ -18,6 +18,33 @@ sealed partial class BodyBinder
 	/// <summary><c>x op y</c> on an enum, or <see langword="null"/> when neither operand is one, or no enum operator takes them.</summary>
 	BoundExpression? BindEnumBinary(SyntaxNode node, BinaryOperator op, BoundExpression left, BoundExpression right)
 	{
+		if (FindEnumBinary(op, left, right) is not { } found)
+			return null;
+		var (e, lt, rt, result, lifted) = found;
+
+		var u = Conversions.UnderlyingOf(e);
+		var value = BindBinary(node, op, ToNumber(left, lt), ToNumber(right, rt));
+		if (value.Type.Kind == TypeKind.Error || ReferenceEquals(result, TypeSymbol.Bool))
+			return value;
+		return EnumConversion(value, lifted ? TypeSymbol.NullableOf(result) : result, op is BinaryOperator.Add or BinaryOperator.Subtract && IsChecked);
+
+		// The operand converted to its parameter type, and from the enum to its number.
+		BoundExpression ToNumber(BoundExpression operand, TypeSymbol type)
+		{
+			var converted = Convert(operand, lifted ? TypeSymbol.NullableOf(type) : type, operand.Syntax);
+			return ReferenceEquals(type, e) ? EnumConversion(converted, lifted ? TypeSymbol.NullableOf(u) : u, isChecked: false) : converted;
+		}
+	}
+
+	/// <summary>
+	/// The enum operator C# has for <c>x op y</c> (its enum, its parameter types without
+	/// <c>?</c>, its result, and whether the operands take its lifted form), by the operands'
+	/// types and constants alone, reporting nothing: the binder's and the run-time binder's
+	/// (<see cref="DynamicOperatorBinder"/>). <see langword="null"/> when neither operand is an enum,
+	/// or no enum operator takes them.
+	/// </summary>
+	internal static (TypeSymbol Enum, TypeSymbol Left, TypeSymbol Right, TypeSymbol Result, bool Lifted)? FindEnumBinary(BinaryOperator op, BoundExpression left, BoundExpression right)
+	{
 		var le = EnumOf(left.Type);
 		var re = EnumOf(right.Type);
 		if ((le is null && re is null) || left.Type.IsDynamicOrError || right.Type.IsDynamicOrError)
@@ -26,45 +53,26 @@ sealed partial class BodyBinder
 		var lifted = left.Type.IsNullableValue || right.Type.IsNullableValue;
 		var e = le ?? re!;
 		var u = Conversions.UnderlyingOf(e);
-		TypeSymbol lt, rt, result;
 		switch (op)
 		{
 			case >= BinaryOperator.Equal and <= BinaryOperator.GreaterOrEqual or BinaryOperator.BitwiseAnd or BinaryOperator.BitwiseOr or BinaryOperator.Xor:
 				if (!Fits(left, e) || !Fits(right, e))
 					return null;
-				lt = rt = e;
-				result = op is >= BinaryOperator.Equal and <= BinaryOperator.GreaterOrEqual ? TypeSymbol.Bool : e;
-				break;
+				return (e, e, e, op is >= BinaryOperator.Equal and <= BinaryOperator.GreaterOrEqual ? TypeSymbol.Bool : e, lifted);
 			case BinaryOperator.Add when le is not null && Fits(right, u):
-				(lt, rt, result) = (e, u, e);
-				break;
+				return (e, e, u, e, lifted);
 			case BinaryOperator.Add when re is not null && Fits(left, u):
-				(lt, rt, result) = (u, e, e);
-				break;
+				return (e, u, e, e, lifted);
 			case BinaryOperator.Subtract when le is not null && re is not null && Fits(right, e):
-				(lt, rt, result) = (e, e, u);
-				break;
+				return (e, e, e, u, lifted);
 			case BinaryOperator.Subtract when le is not null && Fits(right, u):
-				(lt, rt, result) = (e, u, e);
-				break;
+				return (e, e, u, e, lifted);
 			default:
 				return null;
 		}
 
-		var value = BindBinary(node, op, ToNumber(left, lt), ToNumber(right, rt));
-		if (value.Type.Kind == TypeKind.Error || ReferenceEquals(result, TypeSymbol.Bool))
-			return value;
-		return EnumConversion(value, lifted ? TypeSymbol.NullableOf(result) : result, op is BinaryOperator.Add or BinaryOperator.Subtract && IsChecked);
-
 		bool Fits(BoundExpression operand, TypeSymbol type) =>
 			Conversions.ClassifyImplicit(operand.Type, lifted ? TypeSymbol.NullableOf(type) : type, operand as BoundLiteral) != ConversionKind.None;
-
-		// The operand converted to its parameter type, and from the enum to its number.
-		BoundExpression ToNumber(BoundExpression operand, TypeSymbol type)
-		{
-			var converted = Convert(operand, lifted ? TypeSymbol.NullableOf(type) : type, operand.Syntax);
-			return ReferenceEquals(type, e) ? EnumConversion(converted, lifted ? TypeSymbol.NullableOf(u) : u, isChecked: false) : converted;
-		}
 	}
 
 	/// <summary><c>not x</c> on an enum: the complement of its number, as an enum again. <see langword="null"/> for any other operator or operand.</summary>

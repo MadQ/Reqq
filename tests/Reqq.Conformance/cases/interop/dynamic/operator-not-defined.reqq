@@ -1,0 +1,4 @@
+-- No '+' of DateTime takes an int, and int has none that takes a DateTime: run-time error
+-- RQ1002, from the run-time types, as for two dynamic primitives.
+a as dynamic = DateTime(2026, 12, 11)
+say a + 1

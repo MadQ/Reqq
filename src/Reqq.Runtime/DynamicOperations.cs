@@ -6,8 +6,10 @@ namespace Reqq.Runtime;
 /// <c>dynamic</c>. Shared by both tiers.
 /// </summary>
 /// <remarks>
-/// Slice 1 resolves each operation every time. The call-site caches the design asks for (keyed by
-/// the pair of tags an operation has seen) come with the performance work, measured.
+/// These are the predefined operators and conversions, resolved from the values' tags every time,
+/// which costs less than a cache lookup. An operator or conversion whose run-time types define
+/// their own is the site's (<see cref="DynamicSite"/>), which resolves it once per pair of types and
+/// comes here for the rest.
 /// </remarks>
 public static class DynamicOperations
 {
@@ -138,39 +140,76 @@ public static class DynamicOperations
 
 	/// <summary>
 	/// A dynamic value converted implicitly to <paramref name="target"/>, as C# converts a
-	/// <c>dynamic</c>: the conversion of its run-time type, or <see cref="InvalidCastException"/>.
-	/// A reference type's value comes back as the reference (see <see cref="ReqqValue"/>).
+	/// <c>dynamic</c>, by a predefined conversion of its run-time type, or
+	/// <see cref="InvalidCastException"/>. A reference type's value comes back as the reference
+	/// (see <see cref="ReqqValue"/>). The conversions a type defines are its site's
+	/// (<see cref="DynamicSite.Convert"/>), which tries this first.
 	/// </summary>
-	public static ReqqValue ConvertTo(ReqqValue value, Type target)
+	public static ReqqValue ConvertTo(ReqqValue value, Type target) =>
+		TryConvertTo(value, target, out var result) ? result : throw NotImplicit(value.RuntimeType!, target);
+
+	/// <summary>
+	/// <see cref="ConvertTo"/> without the exception for a value whose run-time type has no
+	/// predefined implicit conversion to <paramref name="target"/>: <see langword="false"/>, so a
+	/// conversion the type defines can be looked for. A null is converted or thrown for here: no
+	/// conversion a type defines makes a null into a value type.
+	/// </summary>
+	/// <exception cref="InvalidCastException">A null converted to a value type that is not a <c>T?</c>.</exception>
+	public static bool TryConvertTo(ReqqValue value, Type target, out ReqqValue result)
 	{
+		result = value;
 		if (target == typeof(object))
-			return ReqqValue.FromReference(value.ToObject());
+		{
+			result = ReqqValue.FromReference(value.ToObject());
+			return true;
+		}
 
 		var underlying = Nullable.GetUnderlyingType(target);
 		if (value.IsNull)
 		{
 			if (!target.IsValueType || underlying is not null)
-				return ReqqValue.Null;
+				return true;
 			throw new InvalidCastException($"Cannot convert null to '{ReqqText.TypeName(target)}' because it is a non-nullable value type.");
 		}
 
 		underlying ??= target;
 		var type = value.RuntimeType!;
 		if (type == underlying)
-			return underlying.IsValueType ? value : ReqqValue.FromReference(value.ToObject());
+		{
+			if (!underlying.IsValueType)
+				result = ReqqValue.FromReference(value.ToObject());
+			return true;
+		}
 
 		var from = value.Numeric;
 		var to = NumericKinds.Of(underlying);
 		if (NumericKinds.IsImplicit(from, to))
-			return NumericConversions.Convert(value, from, to, isChecked: true);
-		if (!underlying.IsValueType && underlying.IsInstanceOfType(value.ToObject()))
-			return ReqqValue.FromReference(value.ToObject());
+		{
+			result = NumericConversions.Convert(value, from, to, isChecked: true);
+			return true;
+		}
 
-		throw new InvalidCastException($"Cannot implicitly convert type '{ReqqText.TypeName(type)}' to '{ReqqText.TypeName(target)}'.");
+		if (!underlying.IsValueType && underlying.IsInstanceOfType(value.ToObject()))
+		{
+			result = ReqqValue.FromReference(value.ToObject());
+			return true;
+		}
+
+		return false;
 	}
 
-	/// <summary>A condition of type <c>dynamic</c> (a loop's test on a dynamic control variable): it must be a <c>bool</c> when it runs.</summary>
-	public static bool IsTrue(ReqqValue condition) => ConvertTo(condition, typeof(bool)).AsBoolean;
+	/// <summary>The error for a value of type <paramref name="from"/> that does not convert implicitly to <paramref name="to"/>.</summary>
+	public static InvalidCastException NotImplicit(Type from, Type to) =>
+		new($"Cannot implicitly convert type '{ReqqText.TypeName(from)}' to '{ReqqText.TypeName(to)}'.");
+
+	/// <summary>
+	/// Whether C#'s predefined operators are the only ones for <paramref name="value"/>: null, a
+	/// number, a <c>bool</c> or a string. An operator whose operands are all such is
+	/// <see cref="Binary"/> or <see cref="Unary"/> directly; any other run-time type (<c>Half</c>
+	/// among them, whose operators are its own) is resolved by the site.
+	/// </summary>
+	public static bool IsPredefined(ReqqValue value) =>
+		value.Numeric != NumericKind.None || value.IsNull || ReferenceEquals(value.Tag, TypeTag.Boolean) || (value.Tag is null && value.AsReference is string);
 
 	/// <summary>
 	/// Whether the left side of a dynamic <c>and</c> (<paramref name="isAnd"/>) or <c>or</c> settles the

@@ -1,0 +1,30 @@
+-- A type's own operators on dynamic operands, chosen when the line runs by the rules a static
+-- operand follows (interop/operators): DateTime - DateTime is a TimeSpan, DateTime + TimeSpan a
+-- DateTime, and the comparisons are DateTime's. A static operand keeps its static type: in
+-- 'a + week' the week is a TimeSpan whatever 'a' holds. -t is TimeSpan's unary minus, t * 2 its
+-- (TimeSpan, double) operator, and 'total += t' on a dynamic total its '+'. A static DateTime?
+-- that is null takes DateTime's lifted operators: '-' gives null, '<' and '=' false, also when
+-- the dynamic operand is null too, as its static type says. Half's arithmetic and comparisons
+-- are its own operators, and '**' on a BigInteger is BigInteger.Pow.
+a as dynamic = DateTime(2026, 12, 11)
+b as dynamic = DateTime(2026, 12, 25)
+span = b - a
+say span span.Days
+say a + span
+say (a < b) (a = b) (a <> b) (b >= a)
+week = TimeSpan.FromDays(7)
+say a + week
+t as dynamic = TimeSpan.FromHours(1.5)
+say t * 2 (-t)
+total as dynamic = TimeSpan.Zero
+total += t
+total += t
+say total
+n as DateTime?
+say (a - n) is null (n < a) (n = a)
+nothing as dynamic
+say (nothing - n) is null (nothing < n)
+h as dynamic = Half.One
+say h + h (h < h + h)
+two as dynamic = BigInteger.One + BigInteger.One
+say two ** 100

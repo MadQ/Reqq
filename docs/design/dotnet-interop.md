@@ -160,8 +160,13 @@ Slice 2a. A .NET type's own operators and conversions work as they do in C#.
 	([numeric model §4](numeric-model.md#cast-syntax-the-functional-cast)), and so for now only to
 	a keyword type or an enum: `long(big)`. To any other type they wait for the numeric model's
 	open question 1.
-- **Not yet:** a type's operators on a `dynamic` operand (slice 3b), `=` on tuples, and
-	`op_True`/`op_False`, which make a type usable as a condition.
+- **On `dynamic` operands** they are chosen when the line runs, by the same rules (slice 3b,
+	*Operators and conversions on `dynamic` values* below).
+- **A condition on a `dynamic` value** (`if d`, and the test of a `do` loop whose control
+	variable is `dynamic`) is a conversion to `bool` like any other: a type's own implicit
+	conversion to `bool` applies.
+- **Not yet:** `=` on tuples, and `op_True`/`op_False`, which make a type usable as a condition
+	without a conversion to `bool`.
 
 ### Enums
 
@@ -313,6 +318,37 @@ say d.Length d.ToString()
 - **In each tier:** the interpreter's closure holds the site; the IL tier gets the program's sites
 	as an array when the script is loaded, and calls the site at its index.
 
+### Operators and conversions on `dynamic` values
+
+Slice 3b. An operator with a `dynamic` operand, and a conversion from `dynamic` to a static type,
+are chosen when the line runs, by the rules of *Operators and conversions a type defines* and
+*Enums* applied to the run-time types, as C#'s run-time binder does:
+
+```rexx
+start as dynamic = DateTime(2026, 12, 1)
+finish as dynamic = DateTime(2026, 12, 11)
+say (finish - start).Days
+```
+
+- **What works:** a type's own operators (checked and lifted forms included), `**` on a
+	`BigInteger`, `-`, `+` and `not` on a type, the enum operators (`day + 1`, `day1 < day2`,
+	`flags and mask`), and a type's implicit conversions, the source type's and the target
+	type's: `b as BigInteger = d` with an `int` in `d`.
+- **A static operand keeps its static type** while the operator is chosen, as in C#: in
+	`d + span`, `span` is a `TimeSpan` whatever `d` holds. The predefined operators on numbers,
+	`bool` and strings look at the values, as they did before slice 3b.
+- **`=` and `<>` on a reference type** call its `operator ==` when it has one, as they do on
+	static types: two `Version`s made from one text are equal. A type without one compares
+	references.
+- **One place, one site.** The site first tries the predefined operators on numbers, `bool`,
+	strings and null, without a lookup; only other run-time types resolve, once per pair of
+	types, and it keeps what it found as the member sites do.
+- **What cannot be done** is a run-time error: RQ1002 when no operator takes the run-time types,
+	RQ1006 when two take them equally well (`d1 - null` on a `DateTime`, as in C#), and the
+	`InvalidCastException` of a conversion that does not exist.
+- **The sandbox** applies as to members: a run-time type that is not granted is seen as its
+	nearest granted base class, whose operators are the ones that count.
+
 ### Calls in each tier
 
 - **The interpreter** calls through `MethodInvoker` and `ConstructorInvoker`, which are
@@ -351,8 +387,8 @@ say d.Length d.ToString()
 	- **3a** (done, 2026-12-11): member access on `dynamic` values and calls with `dynamic`
 		arguments, the same rules applied to run-time types, with call-site caches and the same
 		sandbox check;
-	- **3b:** a type's operators on `dynamic` operands (`d1 - d2` on two `DateTime`s), and its
-		implicit conversions when a `dynamic` value converts to a static type.
+	- **3b** (done, 2026-12-11): a type's operators on `dynamic` operands (`d1 - d2` on two
+		`DateTime`s), and its implicit conversions when a `dynamic` value converts to a static type.
 4. **Later:**
 	- lambdas and delegates, and with them extension methods and LINQ;
 	- generic method type inference;
@@ -374,6 +410,9 @@ say d.Length d.ToString()
 - **`GetValueOrDefault(d)` on a `T?`** with a `dynamic` argument converts it to `T` statically,
 	where every other call with one is chosen when it runs. Keep the lowering, or send it to a
 	site? ([#5](https://github.com/MadQ/Reqq/issues/5))
+- **`=` on two `dynamic` structs without `operator ==`** (a tuple, a `KeyValuePair`) compares
+	them by `Equals`, where the same code on static types is RQ0105. Make it RQ1002, as C# does,
+	or keep the comparison (it predates slice 3b)?
 
 ## Change log
 
@@ -446,3 +485,30 @@ say d.Length d.ToString()
 		is RQ0138, as with a static index; an explicit `dynamic(x)` is not checked;
 	- `GetValueOrDefault` on a `T?` with a `dynamic` argument still binds statically: an open
 		question, [#5](https://github.com/MadQ/Reqq/issues/5).
+- 2026-12-11: Slice 3b planned (§2, *Operators and conversions on `dynamic` values*). Decided:
+	- every operator with a `dynamic` operand, and every conversion from `dynamic`, has a site,
+		which tries the predefined operators on the values first and resolves the rest by the
+		binder's own operator and conversion rules, cached per pair of run-time types;
+	- a static operand keeps its static type while a type's operator is chosen;
+	- two operators that take the run-time types equally well are RQ1006; none is still RQ1002;
+	- `=` on two structs without `operator ==` keeps comparing by `Equals` for now (§4).
+
+	**Breaking:** `=` and `<>` on `dynamic` values of a reference type that defines
+	`operator ==` now call it, as they do on static types since slice 2a. Before, they compared
+	references.
+- 2026-12-11: Slice 3b implemented. Decided along the way:
+	- the binder's enum and user-defined operator rules are split into a part that reports and a
+		part that only chooses, which the run-time binder calls, as overload resolution was in 3a;
+	- a site whose static operand's type has operators of its own, or is an enum, skips the
+		shortcut through the predefined operators, so a null `DateTime?` keeps its lifted `-` when
+		the `dynamic` operand is null too (found in the critic pass: it was RQ1002);
+	- `DynamicSite` has one virtual method per kind of site, so the IL tier keeps one array of
+		sites and calls them without a cast;
+	- the predefined operators on two `dynamic` numbers cost what they did, within the noise of
+		the run (`Dynamic` benchmark); a `TimeSpan` `+` and `>` through their sites run 1.15× the
+		static interpreter's time on the interpreter and 6.5× the IL tier's static code on the IL
+		tier (`DynamicOperators` against `StaticOperators`);
+	- the test of a `do` loop on a `dynamic` control variable goes through a conversion site to
+		`bool` too (found by the review loop: it took only the predefined conversions, so a type's
+		comparison giving something with an implicit `bool` worked in `b = i <= e` and threw in
+		the loop). `DynamicOperations.IsTrue` is gone.

@@ -1,0 +1,6 @@
+-- '-' on a DateTime and a dynamic null: DateTime has two '-' operators, (DateTime, DateTime) and
+-- (DateTime, TimeSpan), and a null converts to the lifted form of each, so neither is better.
+-- That is run-time error RQ1006, where C# says the operator is ambiguous.
+a as dynamic = DateTime(2026, 12, 11)
+n as dynamic
+say a - n

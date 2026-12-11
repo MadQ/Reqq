@@ -1,0 +1,16 @@
+-- The enum operators on dynamic operands, as on static ones (interop/enums): two values of one
+-- enum compare by their numbers, E + n and E - n give the enum, E - E its underlying number, and
+-- 'd += 1' on a dynamic d is E + n. 'or', 'and', 'xor' and 'not' work bit by bit on a [Flags]
+-- enum, an 'or' of two enums too: only a bool settles it from its left side.
+d as dynamic = DayOfWeek.Monday
+f as dynamic = DayOfWeek.Friday
+say (d < f) (d = f) (d <> f) (f >= d)
+say d + 2 f - 1 f - d
+d += 1
+say d
+o as dynamic = StringSplitOptions.RemoveEmptyEntries
+o = o or StringSplitOptions.TrimEntries
+say o
+say o and StringSplitOptions.TrimEntries
+say o xor StringSplitOptions.TrimEntries
+say (not o) and StringSplitOptions.TrimEntries

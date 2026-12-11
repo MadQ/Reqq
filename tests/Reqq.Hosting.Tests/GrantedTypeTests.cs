@@ -263,6 +263,100 @@ public class GrantedTypeTests
 		await Assert.That(output.Split("RQ0138").Length - 1).IsEqualTo(4).Because(output);
 	}
 
+	/// <summary>
+	/// <c>=</c> and <c>&lt;&gt;</c> on <c>dynamic</c> values of a reference type call its
+	/// <c>operator ==</c>, as they do on static ones (.NET interop §2, <i>Operators and conversions
+	/// on <c>dynamic</c> values</i>): two <see cref="Version"/> objects made from the same text are
+	/// equal, in a dynamic and against a static Version alike. <see cref="System.Text.StringBuilder"/>
+	/// has no such operator, so its <c>=</c> stays a reference comparison: a copy of the reference is
+	/// equal, a new builder is not.
+	/// </summary>
+	/// <remarks>
+	/// The break slice 3b records: before it, a dynamic <c>a = b</c> on two Versions compared
+	/// references and printed False, where the same line on static Versions printed True. Version is
+	/// outside the safe core, which is why this is not a conformance case.
+	/// </remarks>
+	[Test]
+	public async Task Equality_on_dynamic_values_calls_the_type_operator_on_both_tiers()
+	{
+		const string script = """
+			a as dynamic = Version("1.2")
+			b as dynamic = Version("1.2")
+			say (a = b) (a <> b) (a = Version("1.2")) (a = Version("1.3"))
+			s as dynamic = StringBuilder()
+			t = s
+			say (s = t) (s = StringBuilder())
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Version))).IsEqualTo(Twice("""
+			True False True False
+			True False
+			"""));
+	}
+
+	/// <summary>
+	/// The sandbox applies to the operators of a <c>dynamic</c> value's run-time type as to its
+	/// members: <see cref="Tally"/>'s own <c>+</c> is used when Tally is granted, and when it is not,
+	/// the value is seen as its nearest granted base, <see cref="object"/>, which has no <c>+</c>, so
+	/// <c>x + x</c> is RQ1002 on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Hider"/> hands the Tally out as an <see cref="object"/>, so the script never names
+	/// its type: only the grant decides. 1 + 1 printing <c>2</c> shows that Tally's operator ran.
+	/// </remarks>
+	[Test]
+	public async Task The_operators_of_a_dynamic_value_follow_the_sandbox()
+	{
+		const string script = """
+			x as dynamic = Hider.Tally()
+			say x + x
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Hider), typeof(Tally))).IsEqualTo(Twice("2"));
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier };
+			engine.Allow(typeof(Hider));
+			var error = Assert.Throws<Runtime.ReqqException>(() => engine.Run(script));
+			await Assert.That(error.Id).IsEqualTo("RQ1002").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// The test of a <c>do</c> loop whose control variable is <c>dynamic</c> is converted to
+	/// <c>bool</c> as every other conversion from <c>dynamic</c> is: by the run-time type's own
+	/// <c>implicit</c> operator where it has one. <see cref="Step"/>'s <c>&lt;=</c> gives a
+	/// <see cref="Verdict"/>, not a <c>bool</c>, and Verdict becomes a bool only through its own
+	/// <c>implicit operator bool</c>; the loop must run 1, 2, 3 on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// Before, the loop test was made a bool by the predefined conversions alone, so this loop threw
+	/// <see cref="InvalidCastException"/> while <c>b as bool = i &lt;= e</c> worked: the two
+	/// conversions disagreed. <see cref="Hider"/> hands the Steps out as <see cref="object"/>, so the
+	/// control variable is <c>dynamic</c> and every operator in the loop is resolved when it runs:
+	/// Step's <c>+ int</c> for the default step of 1, its <c>&lt;=</c> for the test (the step is a
+	/// positive constant, so the test is <c>i &lt;= e</c>). Verdict is granted too, or the sandbox
+	/// would show it as an <see cref="object"/>, which has no conversion to bool.
+	/// </remarks>
+	[Test]
+	public async Task A_dynamic_loop_test_converts_to_bool_by_the_type_own_operator()
+	{
+		const string script = """
+			s as dynamic = Hider.Step(1)
+			e as dynamic = Hider.Step(3)
+			do i = s to e
+				say i
+			end
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Hider), typeof(Step), typeof(Verdict))).IsEqualTo(Twice("""
+			1
+			2
+			3
+			"""));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -361,6 +455,50 @@ public sealed class Faceless : IComparable
 	public int CompareTo(object? other) => 7;
 }
 
+/// <summary>A count with its own <c>+</c>, which a script may use only when the type is granted.</summary>
+/// <param name="count">The count.</param>
+public sealed class Tally(int count)
+{
+	/// <summary>The count.</summary>
+	public int Count { get; } = count;
+
+	/// <summary>The sum of two tallies.</summary>
+	public static Tally operator +(Tally a, Tally b) => new(a.Count + b.Count);
+
+	/// <summary>The count, as text.</summary>
+	public override string ToString() => Count.ToString(CultureInfo.InvariantCulture);
+}
+
+/// <summary>A loop counter whose comparisons give a <see cref="Verdict"/>, not a <c>bool</c>.</summary>
+/// <param name="value">The count.</param>
+public sealed class Step(int value)
+{
+	/// <summary>The count.</summary>
+	public int Value { get; } = value;
+
+	/// <summary>The count moved on by <paramref name="by"/>.</summary>
+	public static Step operator +(Step a, int by) => new(a.Value + by);
+
+	/// <summary>Whether <paramref name="a"/> is at most <paramref name="b"/>, as a Verdict.</summary>
+	public static Verdict operator <=(Step a, Step b) => new(a.Value <= b.Value);
+
+	/// <summary>Whether <paramref name="a"/> is at least <paramref name="b"/>, as a Verdict.</summary>
+	public static Verdict operator >=(Step a, Step b) => new(a.Value >= b.Value);
+
+	/// <summary>The count, as text.</summary>
+	public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
+}
+
+/// <summary>A yes or no that is not a <c>bool</c>, and becomes one only by its own implicit conversion.</summary>
+/// <param name="holds">Yes or no.</param>
+public readonly struct Verdict(bool holds)
+{
+	readonly bool holds = holds;
+
+	/// <summary>The verdict as a bool.</summary>
+	public static implicit operator bool(Verdict verdict) => verdict.holds;
+}
+
 /// <summary>Hands out objects of types a test does not grant, as <see cref="object"/>.</summary>
 public static class Hider
 {
@@ -369,6 +507,12 @@ public static class Hider
 
 	/// <summary>A <see cref="Faceless"/>.</summary>
 	public static object Faceless() => new Faceless();
+
+	/// <summary>A <see cref="Tally"/> of 1.</summary>
+	public static object Tally() => new Tally(1);
+
+	/// <summary>A <see cref="Step"/> of <paramref name="value"/>.</summary>
+	public static object Step(int value) => new Step(value);
 }
 
 /// <summary>

@@ -1,0 +1,17 @@
+-- A dynamic value converts to a static type by the conversion of its run-time type, a type's
+-- own included: an int in a dynamic becomes a BigInteger or a Complex through the target's
+-- 'implicit' operator, a BigInteger? through it and then the nullable conversion, and a DateTime
+-- becomes a DateTimeOffset through DateTimeOffset's. As an operand, the int converts to the
+-- BigInteger that BigInteger's '*' takes.
+d as dynamic = 5
+b as BigInteger = d
+say b * 3 + 1
+z as Complex = d
+say z.Real z.Imaginary
+n as BigInteger? = d
+say n + 1
+day as dynamic = DateTime(2026, 12, 11)
+o as DateTimeOffset = day
+say o.Year
+big = BigInteger.One
+say big * d

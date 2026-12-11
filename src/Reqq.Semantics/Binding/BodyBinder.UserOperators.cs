@@ -22,7 +22,7 @@ sealed partial class BodyBinder
 	/// from the predefined ones: a .NET type that is not a number, <c>bool</c>, <c>string</c>, an
 	/// enum or <c>object</c>.
 	/// </summary>
-	static bool HasUserOperators(TypeSymbol type)
+	internal static bool HasUserOperators(TypeSymbol type)
 	{
 		var t = type.WithoutNullable;
 		return t.Kind == TypeKind.Clr && t.Numeric == NumericKind.None && !t.ClrType.IsEnum
@@ -30,7 +30,7 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>The metadata names of a binary operator's methods, the checked one first where there is one and the context is checked.</summary>
-	string[] OperatorNames(BinaryOperator op)
+	static string[] OperatorNames(BinaryOperator op, bool isChecked)
 	{
 		var (regular, @checked) = op switch
 		{
@@ -55,7 +55,7 @@ sealed partial class BodyBinder
 		};
 		if (regular is null)
 			return [];
-		return @checked is not null && IsChecked ? [@checked, regular] : [regular];
+		return @checked is not null && isChecked ? [@checked, regular] : [regular];
 	}
 
 	/// <summary>
@@ -64,29 +64,47 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression? BindUserBinary(SyntaxNode node, BinaryOperator op, BoundExpression left, BoundExpression right)
 	{
-		if (left.Type.IsDynamicOrError || right.Type.IsDynamicOrError || !(HasUserOperators(left.Type) || HasUserOperators(right.Type)))
-			return null;
-
 		List<BoundExpression> operands = [left, right];
-		var candidates = new List<(Candidate Candidate, bool Lifted)>();
-		var names = OperatorNames(op);
-		AddOperators(candidates, left.Type, names, operands, op, PowerMethods(op, left.Type));
-		if (!ReferenceEquals(left.Type.WithoutNullable, right.Type.WithoutNullable))
-			AddOperators(candidates, right.Type, names, operands, op, []);
-		if (candidates.Count == 0)
+		if (FindUserBinary(op, operands, IsChecked) is not { } chosen)
+			return null;
+		if (chosen.Tie is not null)
+		{
+			Report(DiagnosticCode.AmbiguousOperator, node, Operators.Spelling(op), $"{left.Type.Name} and {right.Type.Name}");
+			return new BoundError(node);
+		}
+
+		return MakeUserOperator(node, chosen.Candidate, chosen.Lifted, operands, WhenNull(op));
+	}
+
+	/// <summary>
+	/// The user-defined operator for <c>x op y</c> that best takes <paramref name="operands"/>, by
+	/// their types (and constants) alone, reporting nothing: the binder's for the operands it binds,
+	/// the run-time binder's for the run-time types of <c>dynamic</c> ones
+	/// (<see cref="DynamicOperatorBinder"/>), so an operator means the same either way.
+	/// <see langword="null"/> when neither type has one that takes them.
+	/// </summary>
+	internal static OperatorChoice? FindUserBinary(BinaryOperator op, List<BoundExpression> operands, bool isChecked)
+	{
+		var (left, right) = (operands[0].Type, operands[1].Type);
+		if (left.IsDynamicOrError || right.IsDynamicOrError || !(HasUserOperators(left) || HasUserOperators(right)))
 			return null;
 
-		var chosen = Choose(node, candidates, operands, Operators.Spelling(op), $"{left.Type.Name} and {right.Type.Name}");
-		if (chosen is not { } c)
-			return new BoundError(node);
-		return MakeUserOperator(node, c.Candidate, c.Lifted, operands, op switch
-		{
-			BinaryOperator.Equal => LiftedNull.Equal,
-			BinaryOperator.NotEqual => LiftedNull.NotEqual,
-			BinaryOperator.Less or BinaryOperator.LessOrEqual or BinaryOperator.Greater or BinaryOperator.GreaterOrEqual => LiftedNull.False,
-			_ => LiftedNull.Null,
-		});
+		var candidates = new List<(Candidate Candidate, bool Lifted)>();
+		var names = OperatorNames(op, isChecked);
+		AddOperators(candidates, left, names, operands, op, PowerMethods(op, left));
+		if (!ReferenceEquals(left.WithoutNullable, right.WithoutNullable))
+			AddOperators(candidates, right, names, operands, op, []);
+		return candidates.Count == 0 ? null : ChooseOperator(candidates, operands);
 	}
+
+	/// <summary>What a lifted form of <paramref name="op"/> gives when an operand is null: C#'s rule.</summary>
+	internal static LiftedNull WhenNull(BinaryOperator op) => op switch
+	{
+		BinaryOperator.Equal => LiftedNull.Equal,
+		BinaryOperator.NotEqual => LiftedNull.NotEqual,
+		BinaryOperator.Less or BinaryOperator.LessOrEqual or BinaryOperator.Greater or BinaryOperator.GreaterOrEqual => LiftedNull.False,
+		_ => LiftedNull.Null,
+	};
 
 	/// <summary>
 	/// <c>-x</c>, <c>+x</c> or <c>not x</c> by a user-defined operator of the operand's type, or
@@ -95,12 +113,29 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression? BindUserUnary(SyntaxNode node, UnaryOperator op, BoundExpression operand)
 	{
+		if (FindUserUnary(op, operand, IsChecked) is not { } chosen)
+			return null;
+		if (chosen.Tie is not null)
+		{
+			Report(DiagnosticCode.AmbiguousOperator, node, OperatorSpelling.Of(op), operand.Type.Name);
+			return new BoundError(node);
+		}
+
+		return MakeUserOperator(node, chosen.Candidate, chosen.Lifted, [operand], LiftedNull.Null);
+	}
+
+	/// <summary>
+	/// The user-defined operator for <c>op x</c> that best takes <paramref name="operand"/>, reporting
+	/// nothing, for the binder and the run-time binder alike (see <see cref="FindUserBinary"/>).
+	/// </summary>
+	internal static OperatorChoice? FindUserUnary(UnaryOperator op, BoundExpression operand, bool isChecked)
+	{
 		if (operand.Type.IsDynamicOrError || !HasUserOperators(operand.Type))
 			return null;
 
 		string[][] tries = op switch
 		{
-			UnaryOperator.Negate => [IsChecked ? ["op_CheckedUnaryNegation", "op_UnaryNegation"] : ["op_UnaryNegation"]],
+			UnaryOperator.Negate => [isChecked ? ["op_CheckedUnaryNegation", "op_UnaryNegation"] : ["op_UnaryNegation"]],
 			UnaryOperator.Plus => [["op_UnaryPlus"]],
 			_ => [["op_OnesComplement"], ["op_LogicalNot"]],
 		};
@@ -110,14 +145,8 @@ sealed partial class BodyBinder
 		{
 			var candidates = new List<(Candidate Candidate, bool Lifted)>();
 			AddOperators(candidates, operand.Type, names, operands, null, []);
-			if (candidates.Count == 0)
-				continue;
-
-			var spelling = op switch { UnaryOperator.Negate => "-", UnaryOperator.Plus => "+", _ => "not" };
-			var chosen = Choose(node, candidates, operands, spelling, operand.Type.Name);
-			if (chosen is not { } c)
-				return new BoundError(node);
-			return MakeUserOperator(node, c.Candidate, c.Lifted, operands, LiftedNull.Null);
+			if (candidates.Count > 0)
+				return ChooseOperator(candidates, operands);
 		}
 
 		return null;
@@ -206,23 +235,20 @@ sealed partial class BodyBinder
 		static bool IsPlainValueType(Type type) => type.IsValueType && Nullable.GetUnderlyingType(type) is null && type != typeof(void);
 	}
 
-	/// <summary>The best of the candidates for the operands; <see langword="null"/>, with a diagnostic, when several are equally good.</summary>
-	(Candidate Candidate, bool Lifted)? Choose(SyntaxNode node, List<(Candidate Candidate, bool Lifted)> candidates, List<BoundExpression> operands, string spelling, string types)
+	/// <summary>An operator overload resolution chose, its lifted form or not, and another as good when there is one: then the choice is ambiguous.</summary>
+	internal readonly record struct OperatorChoice(Candidate Candidate, bool Lifted, Candidate? Tie);
+
+	/// <summary>The best of the candidates for the operands, with a tie when another is as good.</summary>
+	static OperatorChoice ChooseOperator(List<(Candidate Candidate, bool Lifted)> candidates, List<BoundExpression> operands)
 	{
 		var best = candidates[0];
 		foreach (var candidate in candidates)
 			if (Compare(candidate.Candidate, best.Candidate, operands) > 0)
 				best = candidate;
 		foreach (var other in candidates)
-		{
 			if (other != best && Compare(best.Candidate, other.Candidate, operands) <= 0)
-			{
-				Report(DiagnosticCode.AmbiguousOperator, node, spelling, types);
-				return null;
-			}
-		}
-
-		return best;
+				return new(best.Candidate, best.Lifted, other.Candidate);
+		return new(best.Candidate, best.Lifted, null);
 	}
 
 	/// <summary>
