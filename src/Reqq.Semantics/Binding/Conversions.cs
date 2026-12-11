@@ -172,9 +172,10 @@ public static class Conversions
 	/// <summary>The most specific user-defined conversion operator from <paramref name="from"/> to <paramref name="to"/>, or <see langword="null"/>.</summary>
 	static UserConversion? Specific(TypeSymbol from, TypeSymbol to, BoundLiteral? constant, bool isExplicit, bool isChecked)
 	{
+		// The types of a nullable's underlying type (C# spec §10.5.5's S0 and T0), never Nullable<T>'s own operators.
 		var types = new List<Type>();
-		AddWithBases(types, from.ClrType);
-		AddWithBases(types, to.ClrType);
+		AddWithBases(types, from.WithoutNullable.ClrType);
+		AddWithBases(types, to.WithoutNullable.ClrType);
 
 		// The operators of those types that convert from a type the source reaches (or, explicitly, one that reaches the source) to a type that reaches the target (or the other way).
 		var operators = new List<(MethodInfo Method, TypeSymbol Source, TypeSymbol Target)>();
