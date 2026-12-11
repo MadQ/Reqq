@@ -87,7 +87,7 @@ sealed partial class BodyBinder
 			return expression;
 		if (expression is BoundLiteral { Value: { } value } && !type.IsNullableValue)
 		{
-			var converted = Operators.ConvertEnumConstant(value, type, out var error);
+			var converted = Operators.ConvertEnumConstant(value, type, out var error, isChecked);
 			if (error != Operators.FoldError.None)
 			{
 				Report(DiagnosticCode.ConstantOverflow, expression.Syntax, type.Name);

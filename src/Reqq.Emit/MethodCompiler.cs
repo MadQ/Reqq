@@ -412,7 +412,10 @@ sealed partial class MethodCompiler
 		MethodInfo moveNext, MethodInfo current, EnumeratorDisposal disposal)
 	{
 		var done = il.DefineLabel();
-		il.BeginExceptionBlock();
+		// Nothing to dispose, nothing to protect: the loop's leaves then branch as br would.
+		var protect = disposal != EnumeratorDisposal.None;
+		if (protect)
+			il.BeginExceptionBlock();
 		il.MarkLabel(top);
 		Mark(number);
 		CallOn(enumerator, moveNext);
@@ -429,6 +432,12 @@ sealed partial class MethodCompiler
 
 		il.Emit(OpCodes.Br, top);
 		il.MarkLabel(done);
+		if (!protect)
+		{
+			il.MarkLabel(exit);
+			return;
+		}
+
 		il.Emit(OpCodes.Leave, exit);
 
 		il.BeginFinallyBlock();

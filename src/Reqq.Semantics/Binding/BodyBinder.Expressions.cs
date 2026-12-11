@@ -612,7 +612,7 @@ sealed partial class BodyBinder
 			if (literal?.Value is { } value && Conversions.FoldsExplicitly(kind) && !type.IsNullableValue)
 			{
 				var converted = kind == ConversionKind.ExplicitEnum
-					? Operators.ConvertEnumConstant(value, type, out var error)
+					? Operators.ConvertEnumConstant(value, type, out var error, IsChecked)
 					: Operators.ConvertConstant(value, type, out error);
 				if (error != Operators.FoldError.None)
 				{
@@ -626,6 +626,13 @@ sealed partial class BodyBinder
 
 			return new BoundConversion(expression.Syntax, expression, type, kind, IsChecked);
 		}
+
+		// C#'s explicit nullable conversion from S? to T: the value (InvalidOperationException for
+		// null), then S's own conversion to T, so int(x) takes a long? or a DayOfWeek? as (int)x does.
+		if (expression.Type.IsNullableValue && !type.IsNullableValue && expression.Type.WithoutNullable is var underlying
+			&& (Conversions.ClassifyExplicit(underlying, type) != ConversionKind.None
+				|| Conversions.ClassifyImplicit(underlying, type) is not (ConversionKind.None or ConversionKind.UserDefined)))
+			return ConvertExplicitly(new BoundConversion(expression.Syntax, expression, underlying, ConversionKind.ExplicitNullable, IsChecked), type, where);
 
 		if (Conversions.FindUserDefined(expression.Type, type, literal, isExplicit: true, IsChecked) is { } user)
 			return UserConversion(expression, type, user, where, isExplicit: true);

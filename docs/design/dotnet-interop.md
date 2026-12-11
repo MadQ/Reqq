@@ -190,6 +190,9 @@ Slice 2a. `do x over items` takes what C#'s `foreach` takes, found the way C# fi
 2. else `IEnumerable<T>`, for exactly one `T` (a variable typed `IEnumerable of int`);
 3. else `IEnumerable`, whose elements are `object`.
 
+A multi-dimensional array is walked by Array's own enumerator, as in C#, and its elements still
+have the element type: each `object` the enumerator gives is unboxed to it.
+
 - **The enumerator is disposed** however the loop ends: after the last pass, at a `leave`, an
 	`iterate` of an outer loop, a `jump`, a `return` or an error. C#'s rule decides whether: an
 	`IDisposable` enumerator always, a sealed or struct one that is not, never, any other when
@@ -345,3 +348,6 @@ binder.
 
 	**Breaking:** `=` and `<>` on a reference type that defines `operator ==` now call it, as
 	C#'s `==` does. Before, they compared references, so two equal `Version`s were unequal.
+- 2026-12-11: Review of slice 2a: `do over` a multi-dimensional array gives the element type,
+	not `object`; a constant enum operator folds unchecked where C# does (`not` on a `byte` enum
+	is 254, not an overflow).

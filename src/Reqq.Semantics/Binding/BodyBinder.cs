@@ -539,7 +539,8 @@ sealed partial class BodyBinder
 		else if (type.Kind == TypeKind.Clr && Enumerators.Find(type.ClrType, out why) is { } found)
 		{
 			enumerator = found;
-			elementType = TypeSymbol.From(found.Current.ReturnType);
+			// A multi-dimensional array's enumerator gives objects; C#'s foreach converts each to the element type.
+			elementType = TypeSymbol.From(type.ClrType.IsArray ? type.ClrType.GetElementType()! : found.Current.ReturnType);
 		}
 		else
 		{
@@ -550,12 +551,16 @@ sealed partial class BodyBinder
 		var variable = BindControlVariable(children[0], elementType);
 		if (variable is null)
 			return (null, null, collection, enumerator);
-		if (ReferenceEquals(variable.Type, elementType))
+		var yielded = enumerator is null ? elementType : TypeSymbol.From(enumerator.Current.ReturnType);
+		if (ReferenceEquals(variable.Type, yielded))
 			return (variable.Name, variable, collection, enumerator);
 
-		var element = new VariableSymbol($"<t{temporaries++}>", elementType, VariableKind.Temporary, owner, slots.Count);
+		var element = new VariableSymbol($"<t{temporaries++}>", yielded, VariableKind.Temporary, owner, slots.Count);
 		slots.Add(element);
-		conversion.Add(new BoundAssignment(children[0], variable, Convert(new BoundVariable(children[0], element), variable.Type!, children[0])));
+		BoundExpression value = new BoundVariable(children[0], element);
+		if (!ReferenceEquals(yielded, elementType))
+			value = ConvertExplicitly(value, elementType, children[0]);
+		conversion.Add(new BoundAssignment(children[0], variable, Convert(value, variable.Type!, children[0])));
 		return (variable.Name, element, collection, enumerator);
 	}
 

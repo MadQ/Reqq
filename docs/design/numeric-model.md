@@ -104,6 +104,9 @@ parses strings.
 - It covers C#'s other explicit conversions to those types: unboxing (`int(o)` of an `object`
 	holding an `int`; the box must hold exactly that type, or an enum of it) and the reference
 	downcast (`string(o)`), each checked as it runs (`InvalidCastException`).
+- A **nullable value** is cast through its value, as C#'s explicit nullable conversion does:
+	`int(x)` of a `long?` or a `DayOfWeek?`, `DayOfWeek(e)` of an `int?`. A null has no value to
+	take: `InvalidOperationException`.
 - One value only: `int(1, 2)` is RQ0111.
 - Other .NET types are left out for now: a type with both a constructor and an explicit
 	conversion from the argument's type would make `Foo(x)` ambiguous ([open question 1](#8-open-questions)).
@@ -355,3 +358,4 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 	question 1). A string is never cast: RQ0145 points to `Parse`.
 - 2026-12-11: §4 implemented, with unboxing and the reference downcast, which C#'s cast also
 	does.
+- 2026-12-11: §4 a cast takes a nullable value too, through its value (review of slice 2a).

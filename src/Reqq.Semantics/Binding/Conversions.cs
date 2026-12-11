@@ -148,8 +148,9 @@ public static class Conversions
 	{
 		if (from.Kind != TypeKind.Clr || to.Kind != TypeKind.Clr || from.ClrType == typeof(object) || to.ClrType == typeof(object))
 			return null;
-		// A constant matters only where a constant conversion reaches the operator's source (an int literal to a byte operand).
-		if (constant is not null)
+		// A constant matters only where a constant conversion reaches the operator's source (an int literal to a byte operand,
+		// a long one to ulong, 0 to an enum): only an int or long constant can, and any other shares the cached answer.
+		if (constant is not null && from.Numeric is NumericKind.Int32 or NumericKind.Int64)
 			return Find(from, to, constant, isExplicit, isChecked);
 		return userConversions.GetOrAdd((from, to, isExplicit, isChecked), static key => Find(key.Item1, key.Item2, null, key.Item3, key.Item4));
 
@@ -181,11 +182,10 @@ public static class Conversions
 		var operators = new List<(MethodInfo Method, TypeSymbol Source, TypeSymbol Target)>();
 		foreach (var type in types)
 		{
-			var declared = type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+			var declared = ConversionOperators(type);
 			foreach (var method in declared)
 			{
-				if (!method.IsSpecialName || method.GetParameters() is not [var parameter])
-					continue;
+				var parameter = method.GetParameters()[0];
 				var explicitName = method.Name is "op_Explicit" or "op_CheckedExplicit";
 				if (method.Name is not "op_Implicit" && !(isExplicit && explicitName))
 					continue;
@@ -244,6 +244,17 @@ public static class Conversions
 
 		static bool IsHoldable(Type type) => !type.IsByRefLike && !type.IsPointer && !type.IsByRef && !type.IsFunctionPointer;
 	}
+
+	static readonly ConcurrentDictionary<Type, MethodInfo[]> conversionOperators = new();
+
+	/// <summary>
+	/// The conversion operators <paramref name="type"/> declares, looked up once per type: overload
+	/// resolution asks for a user-defined conversion for every candidate that a standard one does not
+	/// fit, mostly of types that have none.
+	/// </summary>
+	static MethodInfo[] ConversionOperators(Type type) => conversionOperators.GetOrAdd(type, static t =>
+		[.. t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+			.Where(m => m.IsSpecialName && m.Name is "op_Implicit" or "op_Explicit" or "op_CheckedExplicit" && m.GetParameters().Length == 1)]);
 
 	/// <summary>Whether <paramref name="outer"/> encompasses <paramref name="inner"/>: a standard implicit conversion takes <paramref name="inner"/> (or the constant) to it.</summary>
 	static bool Encompasses(TypeSymbol outer, TypeSymbol inner, BoundLiteral? constant) =>

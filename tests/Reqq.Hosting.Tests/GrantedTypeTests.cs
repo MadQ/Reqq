@@ -89,6 +89,63 @@ public class GrantedTypeTests
 			"""));
 	}
 
+	/// <summary>
+	/// <c>not</c> on an enum stored as a <c>byte</c> complements its number within the byte, as
+	/// C#'s <c>~</c> does: <c>not Small.A</c> (A is 1) is 254, whether the operand is the constant or a
+	/// variable holding it. The operator works on the promoted <c>int</c> (giving -2) and converts
+	/// back unchecked, as C# defines it, so the constant must fold the same way the variable runs.
+	/// </summary>
+	/// <remarks>
+	/// Before the fix the constant was folded as a checked conversion, so -2 did not fit the byte and
+	/// the script failed to compile with RQ0108, while the variable printed 254. <see cref="Small"/> is
+	/// declared here because no enum of the safe core is stored as a byte.
+	/// </remarks>
+	[Test]
+	public async Task Not_on_a_byte_enum_wraps_for_a_constant_as_for_a_variable_on_both_tiers()
+	{
+		const string script = """
+			s = Small.A
+			say int(not Small.A) int(not s) int(not Small.A and Small.B)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Small))).IsEqualTo(Twice("""
+			254 254 2
+			"""));
+	}
+
+	/// <summary>
+	/// <c>do over</c> a multi-dimensional array gives its elements as its element type, as C#'s
+	/// <c>foreach</c> does, though its enumerator (Array's own) gives them as <c>object</c>: each is
+	/// unboxed to the element type, then converted to the loop variable's type as any element is.
+	/// <see cref="Grid.Of"/> gives the 2×2 array 1, 2, 3, 4, so doubling each <c>int</c> sums to 20,
+	/// and the same elements as <c>long</c> sum to 10.
+	/// </summary>
+	/// <remarks>
+	/// Before the fix the elements were <c>object</c>, so <c>v * 2</c> did not bind. Reqq has no syntax
+	/// for a multi-dimensional array, which is why the conformance suite cannot show this: a granted
+	/// type has to make one.
+	/// </remarks>
+	[Test]
+	public async Task Do_over_a_multidimensional_array_gives_its_element_type_on_both_tiers()
+	{
+		const string script = """
+			g = Grid.Of()
+			s = 0
+			do v over g
+				s += v * 2
+			end
+			total as long = 0
+			do w as long over g
+				total += w
+			end
+			say s total
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Grid))).IsEqualTo(Twice("""
+			20 10
+			"""));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -115,6 +172,28 @@ public class GrantedTypeTests
 }
 
 /// <summary>
+/// A maker of a multi-dimensional array, which Reqq cannot write itself.
+/// </summary>
+public static class Grid
+{
+	/// <summary>The 2×2 array of 1 and 2, then 3 and 4.</summary>
+	public static int[,] Of() => new[,] { { 1, 2 }, { 3, 4 } };
+}
+
+/// <summary>
+/// An enum stored as a byte, for <c>not</c>'s wrap within it.
+/// </summary>
+[Flags]
+public enum Small : byte
+{
+	/// <summary>The first bit.</summary>
+	A = 1,
+
+	/// <summary>The second bit.</summary>
+	B = 2,
+}
+
+/// <summary>
 /// A collection of the numbers from a start down to 1, walked by the GetEnumerator pattern with a
 /// mutable struct enumerator, that counts how often an enumerator of it is disposed.
 /// </summary>
@@ -123,6 +202,13 @@ public sealed class Countdown(int from)
 {
 	/// <summary>How many of its enumerators have been disposed.</summary>
 	public int Disposed { get; private set; }
+
+	/// <summary>
+	/// How often MoveNext has been called on any enumerator of it. It is kept here, not in the
+	/// struct, because a tier that copied the enumerator for each call would lose a count kept there
+	/// as it loses <c>next</c>.
+	/// </summary>
+	int moves;
 
 	/// <summary>A new enumerator, which gives <c>from</c>, then each number below it down to 1.</summary>
 	public Enumerator GetEnumerator() => new(this, from);
@@ -133,9 +219,15 @@ public sealed class Countdown(int from)
 		/// <summary>The number of this pass.</summary>
 		public int Current { get; private set; }
 
-		/// <summary>Moves to the next number; false once 1 has been given.</summary>
+		/// <summary>
+		/// Moves to the next number; false once 1 has been given. A tier that copied the enumerator
+		/// would call it forever, since <c>next</c> would never go down: past 100 calls it throws, so
+		/// that regression fails the test instead of hanging the run (the test calls it 7 times).
+		/// </summary>
 		public bool MoveNext()
 		{
+			if (++owner.moves > 100)
+				throw new InvalidOperationException("MoveNext was called over 100 times: the enumerator is being copied between calls.");
 			if (next == 0)
 				return false;
 			Current = next--;

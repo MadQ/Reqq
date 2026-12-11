@@ -251,13 +251,21 @@ public static class Operators
 	/// <summary>
 	/// An explicit enumeration conversion of a constant: through the underlying numbers, as
 	/// <see cref="ConvertConstant"/> converts them, the result an enum value when
-	/// <paramref name="to"/> is an enum.
+	/// <paramref name="to"/> is an enum. Unchecked (<paramref name="isChecked"/> false), a number
+	/// that does not fit wraps, as C# folds <c>~E.A</c> on a <c>byte</c> enum to 254.
 	/// </summary>
-	public static object? ConvertEnumConstant(object value, TypeSymbol to, out FoldError error)
+	public static object? ConvertEnumConstant(object value, TypeSymbol to, out FoldError error, bool isChecked = true)
 	{
 		var number = value is Enum e ? System.Convert.ChangeType(e, Enum.GetUnderlyingType(e.GetType())) : value;
 		var target = to.WithoutNullable;
-		var converted = ConvertConstant(number, Conversions.IsEnum(target) ? Conversions.UnderlyingOf(target) : target, out error);
+		var numeric = Conversions.IsEnum(target) ? Conversions.UnderlyingOf(target) : target;
+		var converted = ConvertConstant(number, numeric, out error);
+		if (error == FoldError.Overflow && !isChecked && TypeSymbol.From(number.GetType()).Numeric is var from and not NumericKind.None)
+		{
+			converted = NumericConversions.Convert(ReqqValue.FromObject(number), from, numeric.Numeric, isChecked: false).ToObject();
+			error = FoldError.None;
+		}
+
 		return converted is not null && Conversions.IsEnum(target) ? Enum.ToObject(target.ClrType, converted) : converted;
 	}
 
