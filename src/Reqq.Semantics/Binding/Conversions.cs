@@ -45,6 +45,8 @@ public static class Conversions
 			return ConversionKind.ImplicitNumeric;
 		if (constant is not null && IsConstantConversion(constant.Value, to.Numeric))
 			return ConversionKind.ImplicitConstant;
+		if (constant is not null && IsEnum(to) && IsZero(constant.Value))
+			return ConversionKind.ImplicitConstant;
 
 		if (to.IsNullableValue)
 		{
@@ -68,11 +70,26 @@ public static class Conversions
 			return ConversionKind.ExplicitNumeric;
 		if (from.IsNullableValue && ReferenceEquals(from.WithoutNullable, to))
 			return ConversionKind.ExplicitNullable;
+		if (IsEnumConversion(from.WithoutNullable, to.WithoutNullable) && (to.IsNullableValue || !from.IsNullableValue))
+			return ConversionKind.ExplicitEnum;
 		return ConversionKind.None;
+
+		// C#'s explicit enumeration conversions: a number or an enum to an enum, an enum to a number.
+		static bool IsEnumConversion(TypeSymbol from, TypeSymbol to) =>
+			(IsEnum(from) || IsEnum(to)) && (IsEnum(from) || from.IsNumeric) && (IsEnum(to) || to.IsNumeric);
 	}
 
+	/// <summary>Whether <paramref name="type"/> is an enum (not a nullable one).</summary>
+	public static bool IsEnum(TypeSymbol type) => type.Kind == TypeKind.Clr && type.ClrType.IsEnum;
+
+	/// <summary>The numeric type an enum is stored as: <c>int</c> for most.</summary>
+	public static TypeSymbol UnderlyingOf(TypeSymbol enumType) => TypeSymbol.From(Enum.GetUnderlyingType(enumType.ClrType));
+
+	/// <summary>Whether <paramref name="value"/> is an integer constant zero, which C# converts to any enum implicitly.</summary>
+	static bool IsZero(object? value) => value is int or long or uint or ulong or short or ushort or byte or sbyte && System.Convert.ToDecimal(value) == 0;
+
 	/// <summary>Whether a constant converted by an explicit conversion of this kind folds to a constant of the target type.</summary>
-	public static bool FoldsExplicitly(ConversionKind kind) => kind == ConversionKind.ExplicitNumeric;
+	public static bool FoldsExplicitly(ConversionKind kind) => kind is ConversionKind.ExplicitNumeric or ConversionKind.ExplicitEnum;
 
 	/// <summary>
 	/// C#'s implicit reference conversions (to a base class or an implemented interface, variance and

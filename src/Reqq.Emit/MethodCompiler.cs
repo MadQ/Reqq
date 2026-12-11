@@ -1375,6 +1375,14 @@ sealed partial class MethodCompiler
 				Emit(conversion.Operand);
 				CallOnValue(from.ClrType, Members.Nullable(from.ClrType, "get_Value"));
 				return;
+			case ConversionKind.ExplicitEnum when to.IsNullableValue:
+				EmitToNullable(conversion);
+				return;
+			case ConversionKind.ExplicitEnum:
+				// On the stack an enum is its underlying number, so this is a numeric conversion.
+				Emit(conversion.Operand);
+				EmitNumericConversion(NumericOf(from), NumericOf(to), conversion.IsChecked);
+				return;
 			case ConversionKind.NullLiteral:
 				Emit(conversion.Operand);
 				il.Emit(OpCodes.Pop);
@@ -1404,13 +1412,17 @@ sealed partial class MethodCompiler
 		}
 	}
 
+	/// <summary>The numeric kind of a number, or of an enum's underlying number, which is what an enum is on the stack.</summary>
+	static NumericKind NumericOf(TypeSymbol type) =>
+		Conversions.IsEnum(type) ? Conversions.UnderlyingOf(type).Numeric : type.Numeric;
+
 	/// <summary><c>T</c> or <c>U?</c> to <c>T?</c>: the value converted and wrapped; null stays null.</summary>
 	void EmitToNullable(BoundConversion conversion)
 	{
 		var from = conversion.Operand.Type;
 		var to = conversion.Type;
-		var fromKind = from.WithoutNullable.Numeric;
-		var toKind = to.WithoutNullable.Numeric;
+		var fromKind = NumericOf(from.WithoutNullable);
+		var toKind = NumericOf(to.WithoutNullable);
 		if (!from.IsNullableValue)
 		{
 			Emit(conversion.Operand);

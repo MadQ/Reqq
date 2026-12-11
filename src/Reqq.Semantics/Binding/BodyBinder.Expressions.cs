@@ -166,8 +166,8 @@ sealed partial class BodyBinder
 
 	BoundExpression MakeUnary(SyntaxNode node, UnaryOperator op, BoundExpression operand)
 	{
-		if (BindUserUnary(node, op, operand) is { } user)
-			return user;
+		if ((BindEnumUnary(node, op, operand) ?? BindUserUnary(node, op, operand)) is { } special)
+			return special;
 
 		switch (Operators.ResolveUnary(ref op, operand, out var type))
 		{
@@ -267,8 +267,8 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		}
 
-		if (BindUserBinary(node, op, left, right) is { } user)
-			return user;
+		if ((BindEnumBinary(node, op, left, right) ?? BindUserBinary(node, op, left, right)) is { } special)
+			return special;
 
 		switch (Operators.ResolveBinary(ref op, left, right, out var operandType, out var resultType))
 		{
@@ -552,6 +552,9 @@ sealed partial class BodyBinder
 				return new BoundLiteral(expression.Syntax, null, type);
 			case ConversionKind.UserDefined:
 				return UserConversion(expression, type, Conversions.FindUserDefined(expression.Type, type, literal, isExplicit: false, isChecked: false)!.Value, where);
+			case ConversionKind.ImplicitConstant when Conversions.IsEnum(type):
+				// The constant 0, which converts to any enum.
+				return new BoundLiteral(expression.Syntax, Enum.ToObject(type.ClrType, 0), type);
 			case ConversionKind.ImplicitNumeric or ConversionKind.ImplicitConstant when literal?.Value is { } value:
 				var converted = Operators.ConvertConstant(value, type, out _);
 				if (converted is not null)
@@ -579,9 +582,11 @@ sealed partial class BodyBinder
 		var kind = Conversions.ClassifyExplicit(expression.Type, type);
 		if (kind != ConversionKind.None)
 		{
-			if (literal?.Value is { } value && Conversions.FoldsExplicitly(kind))
+			if (literal?.Value is { } value && Conversions.FoldsExplicitly(kind) && !type.IsNullableValue)
 			{
-				var converted = Operators.ConvertConstant(value, type, out var error);
+				var converted = kind == ConversionKind.ExplicitEnum
+					? Operators.ConvertEnumConstant(value, type, out var error)
+					: Operators.ConvertConstant(value, type, out error);
 				if (error != Operators.FoldError.None)
 				{
 					Report(DiagnosticCode.ConstantOverflow, where, type.Name);

@@ -249,6 +249,19 @@ public static class Operators
 	}
 
 	/// <summary>
+	/// An explicit enumeration conversion of a constant: through the underlying numbers, as
+	/// <see cref="ConvertConstant"/> converts them, the result an enum value when
+	/// <paramref name="to"/> is an enum.
+	/// </summary>
+	public static object? ConvertEnumConstant(object value, TypeSymbol to, out FoldError error)
+	{
+		var number = value is Enum e ? System.Convert.ChangeType(e, Enum.GetUnderlyingType(e.GetType())) : value;
+		var target = to.WithoutNullable;
+		var converted = ConvertConstant(number, Conversions.IsEnum(target) ? Conversions.UnderlyingOf(target) : target, out error);
+		return converted is not null && Conversions.IsEnum(target) ? Enum.ToObject(target.ClrType, converted) : converted;
+	}
+
+	/// <summary>
 	/// The value of a numeric conversion of a constant, checked: <see langword="null"/> with
 	/// <see cref="FoldError.Overflow"/> when it does not fit.
 	/// </summary>

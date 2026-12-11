@@ -230,6 +230,14 @@ public enum ConversionKind : byte
 	ExplicitNullable,
 
 	/// <summary>
+	/// C#'s explicit enumeration conversion: between an enum and a number, or two enums, through
+	/// their underlying numbers (checked or not, as the conversion says). Either both types are
+	/// nullable, null staying null, or only the target is. The binder also uses it for the
+	/// numeric step of an enum operator's result (<c>int?</c> to <c>byte?</c>).
+	/// </summary>
+	ExplicitEnum,
+
+	/// <summary>
 	/// A user-defined conversion: a type's own <c>implicit</c> or <c>explicit</c> operator. The
 	/// binder turns it into a call of the operator, with a standard conversion before and after,
 	/// so no <see cref="BoundConversion"/> carries this kind.

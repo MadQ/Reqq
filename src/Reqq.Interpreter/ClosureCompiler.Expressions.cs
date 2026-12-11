@@ -205,6 +205,10 @@ sealed partial class ClosureCompiler
 		};
 	}
 
+	/// <summary>The numeric kind of a number, or of an enum's underlying number.</summary>
+	static NumericKind NumericOf(TypeSymbol type) =>
+		Conversions.IsEnum(type) ? Conversions.UnderlyingOf(type).Numeric : type.Numeric;
+
 	Eval<ReqqValue> Conversion(BoundConversion conversion)
 	{
 		var operand = Expression(conversion.Operand);
@@ -229,6 +233,23 @@ sealed partial class ClosureCompiler
 				{
 					var value = operand(m);
 					return value.IsNull ? value : NumericConversions.Convert(value, source, target, isChecked);
+				};
+			}
+			case ConversionKind.ExplicitEnum:
+			{
+				// An enum is held as its box; its number is the underlying value, converted as numbers convert.
+				var (source, target) = (NumericOf(from.WithoutNullable), NumericOf(to.WithoutNullable));
+				var enumType = Conversions.IsEnum(to.WithoutNullable) ? to.WithoutNullable.ClrType : null;
+				return m =>
+				{
+					var value = operand(m);
+					if (value.IsNull)
+						return value;
+					if (value.Numeric == NumericKind.None && value.AsReference is Enum e)
+						value = ReqqValue.FromObject(System.Convert.ChangeType(e, Enum.GetUnderlyingType(e.GetType())));
+					if (source != target)
+						value = NumericConversions.Convert(value, source, target, isChecked);
+					return enumType is null ? value : ReqqValue.FromObject(Enum.ToObject(enumType, value.ToObject()!));
 				};
 			}
 			case ConversionKind.ExplicitNullable:
