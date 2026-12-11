@@ -88,7 +88,7 @@ Instead, a **functional cast** uses the type name as a call:
 ```rexx
 n = int(3.9)           -- 3, explicit conversion
 b = byte(n)            -- explicit; overflow behaviour per §6
-s = int("10")          -- error: no conversion from string to int; did you mean int.Parse("10")?
+s = int("10")          -- error RQ0145: no conversion from string to int; did you mean int.Parse("10")?
 ```
 
 `int(x)` performs exactly the conversion C#'s `(int)x` would, and nothing more. It never
@@ -101,6 +101,10 @@ parses strings.
 - Calling an **enum** type is its cast: `DayOfWeek(3)`, and `int(DayOfWeek.Monday)` back. An
 	enum has no constructors, so this cannot be mistaken for making an object
 	([interop §1](dotnet-interop.md#making-an-object-call-the-type)).
+- It covers C#'s other explicit conversions to those types: unboxing (`int(o)` of an `object`
+	holding an `int`; the box must hold exactly that type, or an enum of it) and the reference
+	downcast (`string(o)`), each checked as it runs (`InvalidCastException`).
+- One value only: `int(1, 2)` is RQ0111.
 - Other .NET types are left out for now: a type with both a constructor and an explicit
 	conversion from the argument's type would make `Foo(x)` ambiguous ([open question 1](#8-open-questions)).
 
@@ -349,3 +353,5 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 - 2026-12-11: §4 the functional cast is decided for keyword types (the named numeric types and
 	user-defined explicit operators included) and enums; other .NET types stay open (open
 	question 1). A string is never cast: RQ0145 points to `Parse`.
+- 2026-12-11: §4 implemented, with unboxing and the reference downcast, which C#'s cast also
+	does.

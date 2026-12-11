@@ -132,7 +132,80 @@ knows. Members of `dynamic` values are resolved at run time by the same rules, l
 	expanded (`params`) form, the better conversion (identity, then the better target, then signed
 	over unsigned), and the tie-breakers for identical parameter types (normal form over expanded,
 	no defaults over defaults). Members of the most derived type hide the base type's.
-- **Diagnostics:** RQ0129–RQ0144, each with a page in [diagnostics](../diagnostics/README.md).
+- **Diagnostics:** RQ0129–RQ0146, each with a page in [diagnostics](../diagnostics/README.md).
+
+### Operators and conversions a type defines
+
+Slice 2a. A .NET type's own operators and conversions work as they do in C#.
+
+- **Operators are resolved as C# resolves them.** The candidates are the operators of both
+	operands' types, or of the nearest base type that has one that applies; the better one wins by
+	the rules of overload resolution, and the predefined operators count only when no type defines
+	one. So `date2 - date1` is a `TimeSpan`, and `date + span` a `DateTime`.
+- **Lifted forms** come with them, as in C#: an operator on value types takes their nullable
+	forms too. A null operand gives null for arithmetic, `false` for `<` and the other orderings,
+	and for `=` and `<>` compares the nulls, without calling the operator.
+- **In a checked context** (the default, numeric model §6) a type's `checked` operator is
+	chosen over its plain one, as in C#.
+- **`not`** on a type calls its `~` (`op_OnesComplement`), or else its `!` (`op_LogicalNot`):
+	Reqq has one word for both. `**` on a `BigInteger` is `BigInteger.Pow`.
+- **`=` and `<>` on a reference type** call its `operator ==` and `operator !=` when it defines
+	them, as C# does: two `Version`s made from one text are equal. A type without them (`object`,
+	`StringBuilder`) compares references. A string compares ordinally, as before.
+- **Implicit conversions a type defines** apply wherever an implicit conversion does: an
+	assignment, an argument, an operand. They follow C#'s algorithm (the most specific source
+	and target type, a standard conversion on each side, lifted between nullable types), so
+	`b as BigInteger = 2` works.
+- **Explicit conversions a type defines** are reached through the functional cast
+	([numeric model §4](numeric-model.md#cast-syntax-the-functional-cast)), and so for now only to
+	a keyword type or an enum: `long(big)`. To any other type they wait for the numeric model's
+	open question 1.
+- **Not yet:** a type's operators on a `dynamic` operand (slice 3), `=` on tuples, and
+	`op_True`/`op_False`, which make a type usable as a condition.
+
+### Enums
+
+Enums work as in C#, on both tiers.
+
+- **Operators:** two values of one enum compare (`<`, `=`, …); `E + n` and `E - n` give an `E`,
+	and `E - E` its underlying number; `and`, `or`, `xor` and `not` work bit by bit, as C#'s `&`,
+	`|`, `^` and `~`. Each lifts to `E?`. In a checked context only `+` and `-` check their result,
+	as in C#; the bitwise ones cannot leave the underlying type's range.
+- **Conversions:** the constant `0` converts to any enum (`none as StringSplitOptions = 0`); an
+	enum and a number convert to each other only explicitly, through the cast: `DayOfWeek(5)`,
+	`int(d)`. A constant enum expression folds, and a constant out of range is RQ0108.
+- **Text:** an enum prints as its name, a `[Flags]` combination as its names joined by `, `
+	(`RemoveEmptyEntries, TrimEntries`), and a number no member names as the number. `HasFlag`
+	is `Enum`'s own method.
+- **How each tier holds one:** on the IL tier an enum is its underlying number, as in C#. The
+	interpreter holds it as a box of the enum type, so that it prints by name; its operators go
+	through the underlying number and back.
+
+### `do over` a collection
+
+Slice 2a. `do x over items` takes what C#'s `foreach` takes, found the way C# finds it:
+
+1. a public `GetEnumerator()` whose result has `MoveNext()` and `Current` (the pattern: a
+	`List`'s struct enumerator);
+2. else `IEnumerable<T>`, for exactly one `T` (a variable typed `IEnumerable of int`);
+3. else `IEnumerable`, whose elements are `object`.
+
+- **The enumerator is disposed** however the loop ends: after the last pass, at a `leave`, an
+	`iterate` of an outer loop, a `jump`, a `return` or an error. C#'s rule decides whether: an
+	`IDisposable` enumerator always, a sealed or struct one that is not, never, any other when
+	it turns out to be at run time.
+- **On the IL tier** that is a `try`/`finally`. `leave`, `iterate` and `jump` are emitted as IL's
+	`leave` opcode, the only branch that may exit a protected block; a jump never enters one,
+	since a label is visible only in its own block and the blocks inside it. A struct enumerator
+	stays in its local and is called in place, never boxed or copied.
+- **In the interpreter** the enumerator is a box for a struct one, which `MoveNext` changes in
+	place, as C# changes its local.
+- **A null collection runs no passes** (language design §5), where C#'s `foreach` throws.
+- **A change to the collection while it is walked** is the collection's own business: a `List`
+	throws its `InvalidOperationException` at the next step, on both tiers alike.
+- **A `dynamic` collection** may be any `IEnumerable`, its enumerator disposed too.
+- **Anything else is RQ0146**, which says why: no `GetEnumerator()` and no `IEnumerable`,
+	`IEnumerable<T>` for two element types, or an enumerator that is a ref struct (a span's).
 
 ### The sandbox checks members, not just types
 
@@ -203,12 +276,12 @@ binder.
 	- struct copy semantics;
 	- conformance cases on both tiers, and a page for each new diagnostic.
 2. **Operators and absence**, in two parts:
-	- **2a** (in progress):
+	- **2a** (done, 2026-12-11):
 		- user-defined operators and conversions (`date2 - date1`, `=` on a type with
 			`operator ==`);
 		- enums, `Flags` included;
 		- the functional cast, and statics on keyword types;
-		- `do over` any `IEnumerable`.
+		- `do over` any collection, its enumerator disposed.
 	- **2b:** §5's absence reads.
 3. **`dynamic` member access:** the same rules applied to run-time types, with call-site caches,
 	and the same sandbox check.
@@ -260,3 +333,15 @@ binder.
 		`string.Join(",", items)` (closes the open question);
 	- the functional cast covers keyword types and enums
 		([numeric model §4](numeric-model.md#cast-syntax-the-functional-cast)).
+- 2026-12-11: Slice 2a implemented (§2). Decided along the way:
+	- `not` on a .NET type calls its `~`, else its `!`;
+	- a type's implicit conversions apply wherever implicit conversions do; its explicit ones
+		only through the functional cast, so to keyword types and enums for now;
+	- in a checked context only an enum's `+` and `-` check, as in C#;
+	- the functional cast includes C#'s unboxing (`int(o)`) and explicit reference conversions
+		(`string(o)`), checked at run time;
+	- `do over` disposes the enumerator by C#'s rule; a null collection still runs no passes;
+	- new diagnostics: RQ0145 (a cast does not read text) and RQ0146 (not a collection).
+
+	**Breaking:** `=` and `<>` on a reference type that defines `operator ==` now call it, as
+	C#'s `==` does. Before, they compared references, so two equal `Version`s were unequal.
