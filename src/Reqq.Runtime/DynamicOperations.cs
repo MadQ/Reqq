@@ -174,14 +174,16 @@ public static class DynamicOperations
 	public static bool Settles(ReqqValue left, bool isAnd) => ReferenceEquals(left.Tag, TypeTag.Boolean) && left.AsBoolean != isAnd;
 
 	/// <summary>
-	/// The items of <c>do x over items</c> when <c>items</c> is <c>dynamic</c>: a string's characters or an
-	/// array's elements, as dynamic values; none for null. Anything else is <see cref="InvalidCastException"/>.
+	/// The items of <c>do x over items</c> when <c>items</c> is <c>dynamic</c>: a string's characters, or
+	/// what any other <see cref="System.Collections.IEnumerable"/> gives, as dynamic values; none for
+	/// null. Anything else is <see cref="InvalidCastException"/>. Disposing the enumerator of the
+	/// result disposes the collection's own, as C#'s <c>foreach</c> does.
 	/// </summary>
 	public static IEnumerable<ReqqValue> Elements(ReqqValue collection) => collection.ToObject() switch
 	{
 		null => [],
 		string text => Characters(text),
-		Array array => Items(array),
+		System.Collections.IEnumerable items => Items(items),
 		var other => throw NotACollection(other),
 	};
 
@@ -191,15 +193,15 @@ public static class DynamicOperations
 			yield return ReqqValue.From(c);
 	}
 
-	static IEnumerable<ReqqValue> Items(Array array)
+	static IEnumerable<ReqqValue> Items(System.Collections.IEnumerable items)
 	{
-		foreach (var item in array)
+		foreach (var item in items)
 			yield return ReqqValue.FromObject(item);
 	}
 
-	/// <summary>The error for <c>do x over</c> a dynamic value that is neither an array nor a string.</summary>
+	/// <summary>The error for <c>do x over</c> a dynamic value that is not a collection.</summary>
 	public static InvalidCastException NotACollection(object value) =>
-		new($"Cannot loop 'over' a {ReqqText.TypeName(value.GetType())}: only arrays and strings, for now.");
+		new($"Cannot loop 'over' a {ReqqText.TypeName(value.GetType())}: it is not a collection.");
 
 	static ReqqException NotDefined(BinaryOperator op, ReqqValue left, ReqqValue right) =>
 		ReqqException.OperatorNotDefined(OperatorSpelling.Of(op), $"{ReqqText.TypeName(left.RuntimeType)} and {ReqqText.TypeName(right.RuntimeType)}");

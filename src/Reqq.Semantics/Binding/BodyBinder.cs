@@ -412,6 +412,7 @@ sealed partial class BodyBinder
 		BoundStatement? increment = null;
 		VariableSymbol? element = null;
 		BoundExpression? collection = null;
+		EnumeratorInfo? enumerator = null;
 		string? control = null;
 		switch (header?.Kind)
 		{
@@ -426,7 +427,7 @@ sealed partial class BodyBinder
 				(control, condition, increment) = BindIteration(header.Value, statements);
 				break;
 			case NodeKind.Over:
-				(control, element, collection) = BindOver(header.Value, statements);
+				(control, element, collection, enumerator) = BindOver(header.Value, statements);
 				break;
 		}
 
@@ -450,7 +451,7 @@ sealed partial class BodyBinder
 
 		loops.RemoveAt(loops.Count - 1);
 		if (collection is not null)
-			return new BoundForEach(clause, loop, element!, collection, loopBody, bottom);
+			return new BoundForEach(clause, loop, element!, collection, loopBody, bottom, enumerator);
 
 		var initializer = statements.Count > 0 ? new BoundBlock(clause, statements.ToImmutable()) : null;
 		return new BoundLoop(clause, loop, initializer, condition, loopBody, increment, bottom);
@@ -521,34 +522,41 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary><c>item over items</c>: an array (its element type) or a string (<c>char</c>); <c>dynamic</c> gives <c>dynamic</c> items.</summary>
-	(string? Control, VariableSymbol? Element, BoundExpression? Collection) BindOver(SyntaxNode header, ImmutableArray<BoundStatement>.Builder conversion)
+	(string? Control, VariableSymbol? Element, BoundExpression? Collection, EnumeratorInfo? Enumerator) BindOver(SyntaxNode header, ImmutableArray<BoundStatement>.Builder conversion)
 	{
 		var children = header.Children;
 		var collection = BindExpression(children[1]);
 		var type = collection.Type;
 		TypeSymbol elementType;
+		EnumeratorInfo? enumerator = null;
+		string? why = null;
 		if (type.Kind == TypeKind.Clr && type.ClrType.IsArray && type.ClrType.GetArrayRank() == 1)
 			elementType = TypeSymbol.From(type.ClrType.GetElementType()!);
 		else if (type == TypeSymbol.String)
 			elementType = TypeSymbol.From(typeof(char));
 		else if (type.IsDynamicOrError)
 			elementType = type;
+		else if (type.Kind == TypeKind.Clr && Enumerators.Find(type.ClrType, out why) is { } found)
+		{
+			enumerator = found;
+			elementType = TypeSymbol.From(found.Current.ReturnType);
+		}
 		else
 		{
-			NotSupported(children[1], $"'do over' a {type.Name}");
+			Report(DiagnosticCode.NotACollection, children[1], type.Name, why ?? "it is not a .NET type");
 			elementType = TypeSymbol.Error;
 		}
 
 		var variable = BindControlVariable(children[0], elementType);
 		if (variable is null)
-			return (null, null, collection);
+			return (null, null, collection, enumerator);
 		if (ReferenceEquals(variable.Type, elementType))
-			return (variable.Name, variable, collection);
+			return (variable.Name, variable, collection, enumerator);
 
 		var element = new VariableSymbol($"<t{temporaries++}>", elementType, VariableKind.Temporary, owner, slots.Count);
 		slots.Add(element);
 		conversion.Add(new BoundAssignment(children[0], variable, Convert(new BoundVariable(children[0], element), variable.Type!, children[0])));
-		return (variable.Name, element, collection);
+		return (variable.Name, element, collection, enumerator);
 	}
 
 	/// <summary>A loop's control variable: declared (<c>i as long</c>), existing, or new with <paramref name="inferred"/> as its type.</summary>

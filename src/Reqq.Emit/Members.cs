@@ -73,6 +73,7 @@ static class Members
 	public static readonly MethodInfo GetEnumerator = typeof(IEnumerable<ReqqValue>).GetMethod(nameof(IEnumerable<ReqqValue>.GetEnumerator))!;
 	public static readonly MethodInfo MoveNext = typeof(IEnumerator).GetMethod(nameof(IEnumerator.MoveNext))!;
 	public static readonly MethodInfo Current = typeof(IEnumerator<ReqqValue>).GetProperty(nameof(IEnumerator<ReqqValue>.Current))!.GetMethod!;
+	public static readonly MethodInfo Dispose = typeof(IDisposable).GetMethod(nameof(IDisposable.Dispose))!;
 
 	public static readonly ConstructorInfo DecimalConstructor = typeof(decimal).GetConstructor([typeof(int), typeof(int), typeof(int), typeof(bool), typeof(byte)])!;
 

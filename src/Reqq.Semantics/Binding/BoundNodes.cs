@@ -493,16 +493,48 @@ public sealed class BoundLoop(
 	public BoundExpression? BottomCondition { get; } = bottomCondition;
 }
 
+/// <summary>When <c>do over</c> disposes its enumerator, as C#'s <c>foreach</c> does.</summary>
+public enum EnumeratorDisposal
+{
+	/// <summary>Never: a sealed class or a struct that is not <see cref="IDisposable"/>.</summary>
+	None,
+
+	/// <summary>Always (when not null): the enumerator's type is <see cref="IDisposable"/>.</summary>
+	Always,
+
+	/// <summary>When the enumerator turns out to be <see cref="IDisposable"/> as it runs: a type that is not sealed.</summary>
+	WhenDisposable,
+}
+
 /// <summary>
-/// <c>do item over items</c>. In this slice the collection is an array or a string; <c>null</c>
-/// reads as empty, so it runs no passes (§5). Each pass assigns the next element to
-/// <see cref="Element"/>, which has the element type; when the loop variable has another type,
-/// the body starts with the assignment that converts it.
+/// How <c>do over</c> walks a collection that is neither an array nor a string, found as C#'s
+/// <c>foreach</c> finds it: a public <c>GetEnumerator()</c> whose result has <c>MoveNext()</c> and
+/// <c>Current</c>, else <see cref="IEnumerable{T}"/>, else <see cref="System.Collections.IEnumerable"/>.
+/// </summary>
+/// <param name="GetEnumerator">Called once, on the collection.</param>
+/// <param name="MoveNext">Called on the enumerator before each pass.</param>
+/// <param name="Current">The getter of the enumerator's <c>Current</c>; its type is the element type.</param>
+/// <param name="Disposal">Whether the enumerator is disposed when the loop ends, however it ends.</param>
+public sealed record EnumeratorInfo(MethodInfo GetEnumerator, MethodInfo MoveNext, MethodInfo Current, EnumeratorDisposal Disposal)
+{
+	/// <summary>The enumerator's type, as <see cref="GetEnumerator"/> gives it.</summary>
+	public Type Type => GetEnumerator.ReturnType;
+}
+
+/// <summary>
+/// <c>do item over items</c>: an array, a string, or any collection C#'s <c>foreach</c> takes
+/// (<see cref="Enumerator"/>); <c>null</c> reads as empty, so it runs no passes (§5). Each pass
+/// assigns the next element to <see cref="Element"/>, which has the element type; when the loop
+/// variable has another type, the body starts with the assignment that converts it.
 /// </summary>
 public sealed class BoundForEach(
-	SyntaxNode syntax, LoopSymbol loop, VariableSymbol element, BoundExpression collection, BoundStatement body, BoundExpression? bottomCondition)
+	SyntaxNode syntax, LoopSymbol loop, VariableSymbol element, BoundExpression collection, BoundStatement body, BoundExpression? bottomCondition,
+	EnumeratorInfo? enumerator = null)
 	: BoundStatement(syntax)
 {
+	/// <summary>How to walk the collection, when it is neither an array, a string nor <c>dynamic</c>.</summary>
+	public EnumeratorInfo? Enumerator { get; } = enumerator;
+
 	/// <summary>The loop, the target of <c>leave</c> and <c>iterate</c>.</summary>
 	public LoopSymbol Loop { get; } = loop;
 

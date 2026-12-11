@@ -264,6 +264,9 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0145: a functional cast of text to a type that parses it instead; the argument is the type.</summary>
 	CastIsNotParse = 145,
+
+	/// <summary>RQ0146: <c>do over</c> a value that is not a collection; the arguments are its type and why.</summary>
+	NotACollection = 146,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -361,6 +364,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.TypeArgumentConstraint => $"The type arguments do not fit {Argument}: {Argument2}",
 		DiagnosticCode.NotIndexable => $"A value of type {Argument} cannot be indexed.",
 		DiagnosticCode.NotAMethod => $"'{Argument}' is not a method, so it cannot be called.",
+		DiagnosticCode.NotACollection => $"Cannot loop over a {Argument}: {Argument2}.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
 		_ => Code.ToString(),
 	};
