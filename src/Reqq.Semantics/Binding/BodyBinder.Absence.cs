@@ -14,10 +14,11 @@ sealed partial class BodyBinder
 {
 	/// <summary>
 	/// <paramref name="text"/> read as text: <c>text otherwise ""</c>, so that a null string reads
-	/// as <c>""</c>. A non-null literal is left as it is.
+	/// as <c>""</c>. What is never null is left as it is: a non-null literal, a concatenation and an
+	/// interpolated string.
 	/// </summary>
 	static BoundExpression ReadAsText(BoundExpression text) =>
-		text is BoundLiteral { Value: not null }
+		text is BoundLiteral { Value: not null } or BoundConcatenation or BoundInterpolatedString
 			? text
 			: new BoundCoalesce(text.Syntax, text, new BoundLiteral(text.Syntax, "", TypeSymbol.String), TypeSymbol.String);
 

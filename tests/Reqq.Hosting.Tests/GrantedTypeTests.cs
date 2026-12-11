@@ -177,6 +177,8 @@ public class GrantedTypeTests
 	/// writes as nothing, so <c>[]</c>) and a two-dimensional one of <c>int</c>s (0). The index is not
 	/// evaluated, as with any read of a null receiver: <see cref="NullArrays.Count"/> would add one to
 	/// <see cref="NullArrays.Counted"/>, which the script prints after the reads: 0 on each tier.
+	/// The counter is static, so the script sets it to 0 first: each tier's run then counts only its
+	/// own reads, and a repeated run in the same process starts from 0 too.
 	/// (An element write is RQ1004; the conformance suite shows that for a list.)
 	/// </summary>
 	/// <remarks>
@@ -188,6 +190,7 @@ public class GrantedTypeTests
 	public async Task A_null_array_reads_as_empty_on_both_tiers()
 	{
 		const string script = """
+			NullArrays.Counted = 0
 			words = NullArrays.Words()
 			grid = NullArrays.Grid()
 			say words.Length "[" || words[NullArrays.Count()] || "]" grid.Length grid[1, NullArrays.Count()] NullArrays.Counted

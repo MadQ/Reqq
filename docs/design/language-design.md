@@ -282,7 +282,10 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 	read, so both tiers run the same tree. A string read as text becomes `s otherwise ""`. A
 	`Count`, `Length`, indexer or array element read on a null receiver gives the element default
 	where it would otherwise be RQ1004, its arguments not evaluated, as with RQ1004. Writing,
-	assigning and passing the value stay exact. `do over` works even on fully dynamic values;
+	assigning and passing the value stay exact. A comparison with a `dynamic` operand reads a null
+	as `""` when the other side holds a string at run time (`s = d`, `d` holding `""`, is true),
+	so it agrees with a comparison of two declared strings; two nulls are equal, as before, and
+	a null against a non-string value is compared as before. `do over` works even on fully dynamic values;
 	other reads of a `dynamic` value come with dynamic member access (interop slice 3). A null
 	with no static type cannot resolve an extension method (`x.Count()`), and gets a diagnostic
 	suggesting a type annotation (with extension methods, interop slice 4).
@@ -842,6 +845,11 @@ docs/
 	exists throws `KeyNotFoundException`, as in C#; §5 covers only a null dictionary. Rewrite a
 	dictionary's indexer read to `TryGetValue`, or keep C#'s semantics where .NET is involved and
 	reword the principle?
+- Does §5 reach a string method's **arguments**? Only the receiver reads as text today:
+	`s.StartsWith("a")` works on a null `s`, but `"abc".StartsWith(s)` throws .NET's
+	`ArgumentNullException`, and `s.Equals(t)` is false for two null strings while `s = t` is
+	true. Reading string arguments as `""` too would change what .NET methods receive (some treat
+	null and `""` differently on purpose); keeping receivers only keeps passing a value exact.
 - Async.
 - Nested procedures and procedures in other files (modules, `#load`).
 - Array type syntax: there is no way to write `byte[]` or `int[]` as a type yet, so arrays can
@@ -935,3 +943,6 @@ docs/
 
 	**Breaking:** `s = ""` is true for a null `s`, and `s < "a"` compares it as `""`; before,
 	`=` compared with `string.Equals`, so a null string equaled nothing but another null.
+- 2026-12-11: slice 2b review: a comparison with a `dynamic` operand reads a null as `""` against
+	a run-time string too (§5), so `s = d` agrees with `s = t`. §16 asks whether §5 reaches a
+	string method's arguments.
