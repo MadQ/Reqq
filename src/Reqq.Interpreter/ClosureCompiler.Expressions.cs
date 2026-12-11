@@ -39,6 +39,7 @@ sealed partial class ClosureCompiler
 		BoundPropertyAccess access => PropertyAccess(access),
 		BoundArrayElement element => ArrayElement(element),
 		BoundMethodCall call => MethodCall(call),
+		BoundLiftedOperator lifted => LiftedOperator(lifted),
 		BoundObjectCreation creation => ObjectCreation(creation),
 		BoundArrayCreation creation => ArrayCreation(creation),
 		_ => throw new InvalidOperationException($"Not an expression the interpreter knows: {expression.GetType().Name}."),

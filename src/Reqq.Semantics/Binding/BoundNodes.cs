@@ -87,6 +87,42 @@ public sealed class BoundBinary(SyntaxNode syntax, BinaryOperator op, BoundExpre
 	public bool IsChecked { get; } = isChecked;
 }
 
+/// <summary>What the lifted form of a user-defined operator gives when an operand is null.</summary>
+public enum LiftedNull
+{
+	/// <summary>Null: arithmetic and the other operators that return a value type.</summary>
+	Null,
+
+	/// <summary><see langword="false"/>: <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c>, <c>&gt;=</c>.</summary>
+	False,
+
+	/// <summary><c>=</c>: <see langword="true"/> when both are null, <see langword="false"/> when one is.</summary>
+	Equal,
+
+	/// <summary><c>&lt;&gt;</c>: <see langword="false"/> when both are null, <see langword="true"/> when one is.</summary>
+	NotEqual,
+}
+
+/// <summary>
+/// The lifted form of a user-defined operator (C# spec §12.4.8): <paramref name="method"/> takes
+/// and returns non-nullable value types, and the operands are their nullable forms. With a value
+/// in every operand the method is called on the values (and its result wrapped, when
+/// <see cref="BoundExpression.Type"/> is nullable); otherwise the result is <see cref="WhenNull"/>.
+/// Both operands are evaluated first, as C# does.
+/// </summary>
+public sealed class BoundLiftedOperator(SyntaxNode syntax, MethodInfo method, ImmutableArray<BoundExpression> operands, TypeSymbol type, LiftedNull whenNull)
+	: BoundExpression(syntax, type)
+{
+	/// <summary>The operator's method, on non-nullable types.</summary>
+	public MethodInfo Method { get; } = method;
+
+	/// <summary>One operand per parameter, each of the parameter's nullable type.</summary>
+	public ImmutableArray<BoundExpression> Operands { get; } = operands;
+
+	/// <summary>The result when an operand is null.</summary>
+	public LiftedNull WhenNull { get; } = whenNull;
+}
+
 /// <summary>
 /// Concatenation: blank, abuttal or <c>||</c>. Each operand is turned into text as concatenation
 /// does (the current culture, or the file's <c>#culture</c>; <c>null</c> reads as <c>""</c>).

@@ -166,6 +166,9 @@ sealed partial class BodyBinder
 
 	BoundExpression MakeUnary(SyntaxNode node, UnaryOperator op, BoundExpression operand)
 	{
+		if (BindUserUnary(node, op, operand) is { } user)
+			return user;
+
 		switch (Operators.ResolveUnary(ref op, operand, out var type))
 		{
 			case OperatorResolution.NotDefined:
@@ -263,6 +266,9 @@ sealed partial class BodyBinder
 			Report(DiagnosticCode.EqualsNull, node);
 			return new BoundError(node);
 		}
+
+		if (BindUserBinary(node, op, left, right) is { } user)
+			return user;
 
 		switch (Operators.ResolveBinary(ref op, left, right, out var operandType, out var resultType))
 		{

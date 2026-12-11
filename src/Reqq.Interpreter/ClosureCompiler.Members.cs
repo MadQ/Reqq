@@ -198,6 +198,32 @@ sealed partial class ClosureCompiler
 		};
 	}
 
+	/// <summary>The lifted form of a user-defined operator: a null operand gives <see cref="BoundLiftedOperator.WhenNull"/>, and the method sees only values.</summary>
+	Eval<ReqqValue> LiftedOperator(BoundLiftedOperator node)
+	{
+		var invoker = MethodInvoker.Create(node.Method);
+		var wrap = Wrap(TypeSymbol.From(node.Method.ReturnType));
+		var arguments = Arguments(node.Operands);
+		var whenNull = node.WhenNull;
+		return m =>
+		{
+			var values = arguments(m);
+			var nulls = 0;
+			foreach (var value in values)
+				if (value is null)
+					nulls++;
+			if (nulls == 0)
+				return wrap(Invoke(invoker, null, values));
+			return whenNull switch
+			{
+				LiftedNull.Null => ReqqValue.Null,
+				LiftedNull.False => ReqqValue.From(false),
+				LiftedNull.Equal => ReqqValue.From(nulls == values.Length),
+				_ => ReqqValue.From(nulls != values.Length),
+			};
+		};
+	}
+
 	Eval<ReqqValue> ObjectCreation(BoundObjectCreation creation)
 	{
 		var invoker = ConstructorInvoker.Create(creation.Constructor);

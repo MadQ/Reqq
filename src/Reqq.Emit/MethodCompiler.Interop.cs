@@ -142,6 +142,76 @@ sealed partial class MethodCompiler
 			il.Emit(OpCodes.Call, arrayType.GetMethod(store is null ? "Get" : "Set")!);
 	}
 
+	/// <summary>
+	/// The lifted form of a user-defined operator, as C# compiles it: every operand into a local,
+	/// the method called on their values when all have one, <see cref="BoundLiftedOperator.WhenNull"/>
+	/// otherwise.
+	/// </summary>
+	void EmitLiftedOperator(BoundLiftedOperator node)
+	{
+		var operands = node.Operands;
+		var locals = new LocalBuilder[operands.Length];
+		for (var i = 0; i < operands.Length; i++)
+		{
+			Emit(operands[i]);
+			locals[i] = il.DeclareLocal(ClrTypeOf(operands[i].Type));
+			il.Emit(OpCodes.Stloc, locals[i]);
+		}
+
+		var someNull = il.DefineLabel();
+		var done = il.DefineLabel();
+		foreach (var local in locals)
+		{
+			il.Emit(OpCodes.Ldloca, local);
+			il.Emit(OpCodes.Call, HasValue(local));
+			il.Emit(OpCodes.Brfalse, someNull);
+		}
+
+		foreach (var local in locals)
+		{
+			il.Emit(OpCodes.Ldloca, local);
+			il.Emit(OpCodes.Call, local.LocalType.GetMethod(nameof(Nullable<int>.GetValueOrDefault), Type.EmptyTypes)!);
+		}
+
+		il.Emit(OpCodes.Call, node.Method);
+		var resultType = ClrTypeOf(node.Type);
+		if (node.WhenNull == LiftedNull.Null)
+			il.Emit(OpCodes.Newobj, resultType.GetConstructor([node.Method.ReturnType])!);
+		il.Emit(OpCodes.Br, done);
+
+		il.MarkLabel(someNull);
+		switch (node.WhenNull)
+		{
+			case LiftedNull.Null:
+				EmitDefault(resultType);
+				break;
+			case LiftedNull.False:
+				il.Emit(OpCodes.Ldc_I4_0);
+				break;
+			default:
+				// At least one operand is null here: '=' is true when none has a value, '<>' when one has.
+				for (var i = 0; i < locals.Length; i++)
+				{
+					il.Emit(OpCodes.Ldloca, locals[i]);
+					il.Emit(OpCodes.Call, HasValue(locals[i]));
+					if (i > 0)
+						il.Emit(OpCodes.Or);
+				}
+
+				if (node.WhenNull == LiftedNull.Equal)
+				{
+					il.Emit(OpCodes.Ldc_I4_0);
+					il.Emit(OpCodes.Ceq);
+				}
+
+				break;
+		}
+
+		il.MarkLabel(done);
+
+		static MethodInfo HasValue(LocalBuilder local) => local.LocalType.GetProperty(nameof(Nullable<int>.HasValue))!.GetMethod!;
+	}
+
 	void EmitArrayCreation(BoundArrayCreation creation)
 	{
 		var elementType = creation.Type.ClrType.GetElementType()!;

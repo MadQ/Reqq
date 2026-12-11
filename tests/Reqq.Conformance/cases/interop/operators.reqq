@@ -1,0 +1,23 @@
+-- A .NET type's own operators, as C# picks them: DateTime - DateTime is a TimeSpan (14 days),
+-- DateTime + TimeSpan a DateTime, and the comparisons are DateTime's. TimeSpan * 2 takes the
+-- int to TimeSpan's (TimeSpan, double) operator; -t and t += t are its unary minus and its +.
+-- An operator on value types lifts to their nullable forms: with a null operand, '-' gives null,
+-- '<' false, '=' true only when both are null, and '<>' the opposite.
+a = DateTime(2026, 12, 11)
+b = DateTime(2026, 12, 25)
+span = b - a
+say span span.Days
+say a + span
+say (a < b) (a = b) (a <> b) (b >= a)
+t = TimeSpan.FromHours(1.5)
+say t * 2 (-t)
+total = TimeSpan.Zero
+total += t
+total += t
+say total
+n as DateTime?
+m as DateTime? = a
+say (n - a) is null (m - a)
+say (n < a) (m < b)
+say (n = n) (n = m) (m = a)
+say (n <> n) (n <> m) (m <> a)
