@@ -267,6 +267,13 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		}
 
+		// Two strings compare as text: a null one as "" (language design §5).
+		if (op is >= BinaryOperator.Equal and <= BinaryOperator.GreaterOrEqual && left.Type == TypeSymbol.String && right.Type == TypeSymbol.String)
+		{
+			left = ReadAsText(left);
+			right = ReadAsText(right);
+		}
+
 		if ((BindEnumBinary(node, op, left, right) ?? BindUserBinary(node, op, left, right)) is { } special)
 			return special;
 

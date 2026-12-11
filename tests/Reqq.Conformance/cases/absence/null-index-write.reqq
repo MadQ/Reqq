@@ -1,0 +1,5 @@
+-- A compound assignment to an element of a null list is a write, so it is RQ1004, though its
+-- read alone would give the default (language design §5).
+items as List? of int = null
+say items[0]
+items[0] += 1

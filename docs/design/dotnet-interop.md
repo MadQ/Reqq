@@ -248,9 +248,21 @@ inherited members through itself.
 A member read or call on a null value is RQ1004: `'customer' is null; cannot read .Name`
 ([language design §5](language-design.md#5-null-and-absence)), not a
 `NullReferenceException`. The receiver is checked before the arguments are evaluated, so a call
-among them does not run. §5's absence rules (a null `string` reads as `""`, `.Count` of a
-null collection is 0) come in a later slice, because each is a rewrite of its own in the
-binder.
+among them does not run.
+
+Slice 2b. A receiver that §5 reads as empty is not an error:
+
+- **A `string`** that a method is called on, or that is compared with another, reads as `""`:
+	the binder rewrites it to `s otherwise ""`.
+- **A collection** (an array, a string, anything `IEnumerable`, `IAsyncEnumerable<T>` included)
+	gives `0` for `Count` and `Length`, and the element default for an indexer or an array
+	element. The bound read carries a flag rather than a rewrite, so the receiver is evaluated
+	once: where it would be RQ1004, the interpreter returns the default, and the IL tier's null
+	test pops the receiver and branches to a default instead of the throw. As with RQ1004, the
+	index is not evaluated.
+- **Anything else** stays RQ1004: a write (`items.Add(x)`, `items[0] = 1`, and `items[0] += 1`,
+	whose read is part of the write), any other member of a collection, any member of a plain
+	object.
 
 ### Calls in each tier
 
@@ -285,7 +297,7 @@ binder.
 		- enums, `Flags` included;
 		- the functional cast, and statics on keyword types;
 		- `do over` any collection, its enumerator disposed.
-	- **2b:** §5's absence reads.
+	- **2b** (done, 2026-12-11): §5's absence reads.
 3. **`dynamic` member access:** the same rules applied to run-time types, with call-site caches,
 	and the same sandbox check.
 4. **Later:**
@@ -351,3 +363,6 @@ binder.
 - 2026-12-11: Review of slice 2a: `do over` a multi-dimensional array gives the element type,
 	not `object`; a constant enum operator folds unchecked where C# does (`not` on a `byte` enum
 	is 254, not an overflow).
+- 2026-12-11: Slice 2b implemented: §5's absence reads (§2, *Null receivers*). Its decisions
+	and its break (`s = ""` on a null `s`) are in the
+	[language design change log](language-design.md#change-log).

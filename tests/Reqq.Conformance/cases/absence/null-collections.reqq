@@ -1,0 +1,16 @@
+-- A null collection reads as empty (language design §5): its Count is 0, and an indexer gives the
+-- element default without evaluating its index ('shout' would write a line, and does not). A read
+-- through a null element reads as empty too, so 'd["k"].Count' is 0. The collection itself stays
+-- null.
+items as List? of int = null
+say items.Count items[shout()]
+dates as List? of DateTime = null
+say dates[0].Year
+d as Dictionary? of (string, List of int) = null
+say d.Count d["k"].Count
+say items is null
+
+procedure shout() as int
+	say "shouted"
+	return 0
+end

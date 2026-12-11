@@ -16,9 +16,11 @@ sealed partial class MethodCompiler
 	/// <summary>
 	/// Pushes the receiver of <paramref name="use"/> as a member of it needs it: a reference, null-checked,
 	/// or a value type's address. Returns the temporary that holds a value-type copy, for the caller to
-	/// <see cref="Free"/> after the member is used; <see langword="null"/> when there is none.
+	/// <see cref="Free"/> after the member is used; <see langword="null"/> when there is none. A null
+	/// reference is RQ1004, or with <paramref name="whenNull"/> popped and branched there (a read
+	/// that reads null as empty, <see cref="EmptyRead"/>).
 	/// </summary>
-	LocalBuilder? EmitReceiver(IBoundMemberUse use)
+	LocalBuilder? EmitReceiver(IBoundMemberUse use, Label? whenNull = null)
 	{
 		if (use.Receiver is not { } receiver)
 			return null;
@@ -41,6 +43,14 @@ sealed partial class MethodCompiler
 		var ok = il.DefineLabel();
 		il.Emit(OpCodes.Dup);
 		il.Emit(OpCodes.Brtrue, ok);
+		if (whenNull is { } empty)
+		{
+			il.Emit(OpCodes.Pop);
+			il.Emit(OpCodes.Br, empty);
+			il.MarkLabel(ok);
+			return null;
+		}
+
 		il.Emit(OpCodes.Ldstr, use.ReceiverText);
 		il.Emit(OpCodes.Ldstr, use.Action);
 		il.Emit(OpCodes.Call, Members.NullReceiver);
@@ -97,9 +107,9 @@ sealed partial class MethodCompiler
 	}
 
 	/// <summary>A method, a property's getter or setter, or an indexer's: the receiver, the arguments, then <paramref name="trailing"/> (a setter's value), then the call.</summary>
-	void EmitMemberCall(IBoundMemberUse use, MethodInfo method, ImmutableArray<BoundExpression> arguments, ImmutableArray<BoundExpression> trailing)
+	void EmitMemberCall(IBoundMemberUse use, MethodInfo method, ImmutableArray<BoundExpression> arguments, ImmutableArray<BoundExpression> trailing, Label? whenNull = null)
 	{
-		var copy = EmitReceiver(use);
+		var copy = EmitReceiver(use, whenNull);
 		foreach (var argument in arguments)
 			Emit(argument);
 		foreach (var argument in trailing)
@@ -126,7 +136,8 @@ sealed partial class MethodCompiler
 	/// <summary>An array element read, or with <paramref name="store"/>, written.</summary>
 	void EmitArrayElement(BoundArrayElement element, BoundExpression? store)
 	{
-		EmitReceiver(element);
+		var empty = store is null ? EmptyRead(element.NullReadsAsEmpty) : null;
+		EmitReceiver(element, empty);
 		foreach (var index in element.Indices)
 			Emit(index);
 		if (store is not null)
@@ -140,6 +151,33 @@ sealed partial class MethodCompiler
 			EmitStoreElement(elementType);
 		else
 			il.Emit(OpCodes.Call, arrayType.GetMethod(store is null ? "Get" : "Set")!);
+		EndEmptyRead(empty, element.Type);
+	}
+
+	/// <summary>A property read, an indexer's included; a null receiver that reads as empty gives the default.</summary>
+	void EmitPropertyAccess(BoundPropertyAccess access)
+	{
+		var empty = EmptyRead(access.NullReadsAsEmpty);
+		EmitMemberCall(access, access.Property.GetMethod!, access.Arguments, [], empty);
+		EndEmptyRead(empty, access.Type);
+	}
+
+	/// <summary>
+	/// The label a read branches to when its receiver is null and reads as empty (language design
+	/// §5), with the receiver popped; <see langword="null"/> when a null receiver is RQ1004.
+	/// </summary>
+	Label? EmptyRead(bool nullReadsAsEmpty) => nullReadsAsEmpty ? il.DefineLabel() : null;
+
+	/// <summary>Ends a read begun with <see cref="EmptyRead"/>: the read's value, or at <paramref name="empty"/> the default of <paramref name="type"/>.</summary>
+	void EndEmptyRead(Label? empty, TypeSymbol type)
+	{
+		if (empty is not { } label)
+			return;
+		var end = il.DefineLabel();
+		il.Emit(OpCodes.Br, end);
+		il.MarkLabel(label);
+		EmitDefault(ClrTypeOf(type));
+		il.MarkLabel(end);
 	}
 
 	/// <summary>

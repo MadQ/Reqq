@@ -1,0 +1,11 @@
+-- A null string reads as "" wherever it is read as text (language design §5): a method of it
+-- works on "", its Length is 0, and it compares as "", so it equals "" and sorts before "a".
+-- Reading it never replaces it: 'is null' still sees the null, and so does a copy.
+s as string? = null
+say "[" || s.ToUpper() || "]" s.Contains("a") s.Length
+say (s = "") (s <> "") (s < "a")
+copy = s
+say copy is null
+names = List of string()
+names.Add(null)
+say names[0].Length names[0].StartsWith("x")

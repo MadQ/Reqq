@@ -1,0 +1,5 @@
+-- Writes never invent values (language design §5): adding to a null list is RQ1004, not an
+-- empty list made on the spot.
+items as List? of int = null
+say items.Count
+items.Add(1)

@@ -462,7 +462,10 @@ sealed partial class BodyBinder
 			case FieldInfo field:
 				return new BoundFieldAccess(node, receiver, field);
 			case PropertyInfo property:
-				return new BoundPropertyAccess(node, receiver, property, []);
+				return new BoundPropertyAccess(node, receiver, property, [])
+				{
+					NullReadsAsEmpty = receiver is not null && CountsElements(property) && ReadsAsSequence(receiver.Type),
+				};
 			default:
 				Report(DiagnosticCode.UnknownMember, node, type.Name, name);
 				return new BoundError(node);
@@ -527,6 +530,8 @@ sealed partial class BodyBinder
 		var instance = MethodsOf(found, isStatic: false);
 		if (instance.Count == 0)
 			return NoMethod(call, callee, receiverType, name, found, argumentNodes, isStatic: false);
+		if (receiverType == TypeSymbol.String)
+			receiver = ReadAsText(receiver);
 		return BindMethodCall(call, callee, receiver, name, instance, argumentNodes);
 	}
 
@@ -667,7 +672,7 @@ sealed partial class BodyBinder
 			var indices = ImmutableArray.CreateBuilder<BoundExpression>(rank);
 			foreach (var argument in argumentNodes)
 				indices.Add(Convert(BindExpression(argument), TypeSymbol.Int, argument));
-			return new BoundArrayElement(node, target, indices.MoveToImmutable());
+			return new BoundArrayElement(node, target, indices.MoveToImmutable()) { NullReadsAsEmpty = true };
 		}
 
 		if (type.Kind != TypeKind.Clr || type.IsNullableValue || Indexers(type.ClrType) is not { Count: > 0 } indexers)
@@ -682,7 +687,10 @@ sealed partial class BodyBinder
 		var resolved = ResolveOverload(node, "this[]", [.. indexers.Select(p => p.GetMethod!)], argumentNodes);
 		if (resolved is not var (getter, arguments))
 			return new BoundError(node);
-		return new BoundPropertyAccess(node, target, indexers.First(p => p.GetMethod == getter), arguments);
+		return new BoundPropertyAccess(node, target, indexers.First(p => p.GetMethod == getter), arguments)
+		{
+			NullReadsAsEmpty = ReadsAsSequence(type),
+		};
 	}
 
 	/// <summary>The indexers of <paramref name="type"/> with a public getter: its default members, an interface's inherited ones included.</summary>
