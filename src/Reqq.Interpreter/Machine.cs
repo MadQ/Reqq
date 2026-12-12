@@ -2,6 +2,7 @@ using System.Globalization;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Text;
 
 namespace Reqq.Interpreter;
 
@@ -59,11 +60,60 @@ sealed class Machine
 	/// <summary>How many procedure calls are running, against <see cref="ReqqException.MaxCallDepth"/>.</summary>
 	public int Depth;
 
-	public Machine(TextWriter output, CultureInfo culture, int globals)
+	/// <summary>The thread the run is on: a lambda called on another one runs on a machine of its own (<see cref="ForThisThread"/>).</summary>
+	readonly int thread = Environment.CurrentManagedThreadId;
+
+	/// <summary>The run's machines for other threads, one each, so the calls on a thread count together.</summary>
+	ThreadLocal<Machine>? otherThreads;
+
+	/// <summary>The program's source, for the place of a run-time error (<see cref="Locate"/>).</summary>
+	readonly SourceText source;
+
+	public Machine(TextWriter output, CultureInfo culture, int globals, SourceText source)
 	{
 		Output = output;
 		Culture = culture;
 		Globals = new ReqqValue[globals];
+		this.source = source;
+	}
+
+	Machine(Machine run)
+	{
+		Output = run.Output;
+		Culture = run.Culture;
+		Globals = run.Globals;
+		source = run.source;
+	}
+
+	/// <summary>
+	/// Gives <paramref name="error"/> the place of the statement running, <see cref="Current"/>, unless
+	/// it has one (<see cref="ReqqException.Locate"/> keeps the first). Returns false, to be an
+	/// exception filter that never catches.
+	/// </summary>
+	public bool Locate(ReqqException error)
+	{
+		if (Current is { } statement)
+		{
+			var position = source.GetLinePosition(statement.Syntax.Span.Start);
+			error.Locate(source.Path, position.Line + 1, position.Character + 1);
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// The machine for a lambda of this run called on the current thread: this one on the run's own
+	/// thread, otherwise the one for the current thread, made at its first call there, with a stack
+	/// and a call depth of its own; it shares the top level's variables and the output, as a C#
+	/// lambda on another thread shares what it captured (.NET interop §2).
+	/// </summary>
+	public Machine ForThisThread()
+	{
+		if (Environment.CurrentManagedThreadId == thread)
+			return this;
+		if (otherThreads is null)
+			Interlocked.CompareExchange(ref otherThreads, new ThreadLocal<Machine>(() => new Machine(this)), null);
+		return otherThreads.Value!;
 	}
 
 	/// <summary>Takes <paramref name="size"/> slots at <see cref="Top"/> for a frame, and returns where they start.</summary>

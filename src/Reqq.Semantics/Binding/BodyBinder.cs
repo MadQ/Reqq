@@ -21,6 +21,9 @@ sealed partial class BodyBinder
 
 	readonly ProgramBinder program;
 	readonly ProcedureSymbol? owner;
+
+	/// <summary>For a lambda, the binder of the body it is written in, whose variables it can use (captures).</summary>
+	readonly BodyBinder? parent;
 	readonly Dictionary<string, VariableSymbol> scope;
 	readonly List<VariableSymbol> slots;
 	readonly List<LoopSymbol> loops = [];
@@ -31,10 +34,11 @@ sealed partial class BodyBinder
 	readonly List<SyntaxNode> bareReturns = [];
 	int temporaries;
 
-	public BodyBinder(ProgramBinder program, ProcedureSymbol? owner)
+	public BodyBinder(ProgramBinder program, ProcedureSymbol? owner, BodyBinder? parent = null)
 	{
 		this.program = program;
 		this.owner = owner;
+		this.parent = parent;
 		if (owner is null)
 		{
 			scope = program.Globals;
@@ -286,7 +290,7 @@ sealed partial class BodyBinder
 	{
 		var type = clause.After(Keyword.As) is { } typeNode ? BindType(typeNode) : TypeSymbol.Error;
 		var value = clause.After(TokenKind.Equals) is { } valueNode
-			? Convert(BindExpression(valueNode), type, valueNode)
+			? Convert(BindValue(valueNode), type, valueNode)
 			: DefaultValue(clause, type);
 		var variable = Declare(clause.Text, type, clause);
 		return new BoundAssignment(clause, variable, value);
@@ -312,9 +316,10 @@ sealed partial class BodyBinder
 		var variable = Lookup(name);
 		if (clause.TokenKind == TokenKind.Equals)
 		{
-			var value = BindExpression(valueNode);
+			var value = BindValue(valueNode);
 			if (variable?.Type is null)
 			{
+				value = Natural(value);
 				var type = value.Type;
 				if (type.Kind == TypeKind.Null)
 				{
@@ -696,14 +701,23 @@ sealed partial class BodyBinder
 			return new BoundReturn(clause, null);
 		}
 
-		var value = BindExpression(valueNode.Value, allowVoid: true);
+		var value = BindValue(valueNode.Value, allowVoid: true);
+		if (!declared)
+			value = Natural(value);
 		if (value.Type.Kind == TypeKind.Void)
 		{
 			BareReturn(clause);
 			return new BoundBlock(clause, [new BoundExpressionStatement(valueNode.Value, value), new BoundReturn(clause, null)]);
 		}
 
-		// A declared return type is never void: there is no 'as void'.
+		// A procedure's declared return type is never void, as there is no 'as void'; a lambda's is when its delegate returns nothing.
+		if (declared && owner.ReturnType!.Kind == TypeKind.Void)
+		{
+			if (value.Type.Kind != TypeKind.Error || value is BoundUnboundLambda)
+				Report(DiagnosticCode.LambdaReturnsValue, valueNode.Value, ((LambdaSymbol)owner).DelegateType.Name);
+			return new BoundReturn(clause, null);
+		}
+
 		if (declared)
 			return new BoundReturn(clause, Convert(value, owner.ReturnType!, valueNode.Value));
 
@@ -776,7 +790,19 @@ sealed partial class BodyBinder
 
 	// ── Names ───────────────────────────────────────────────────────────────────────
 
-	VariableSymbol? Lookup(string name) => scope.TryGetValue(name, out var variable) ? variable : null;
+	/// <summary>
+	/// The variable a name stands for: one of this body, or, in a lambda, one of a body it is written
+	/// in that has a type by now, which the lambda then captures.
+	/// </summary>
+	VariableSymbol? Lookup(string name)
+	{
+		if (scope.TryGetValue(name, out var variable))
+			return variable;
+		if (parent?.Lookup(name) is not { Type: not null } outer)
+			return null;
+		Capture(outer);
+		return outer;
+	}
 
 	/// <summary>
 	/// Gives a variable its type the first time something assigns it: a new variable, or one a

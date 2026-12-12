@@ -1,0 +1,10 @@
+-- A run-time error in a lambda is placed in the lambda, on both tiers (the suite checks that the
+-- tiers agree on the place), though the lambda runs inside a .NET method: the second element is
+-- null, so its Append is RQ1004.
+builders = List of StringBuilder()
+builders.Add(StringBuilder())
+builders.Add(null)
+builders.ForEach(lam b do
+	b.Append("x")
+	say "appended"
+end)

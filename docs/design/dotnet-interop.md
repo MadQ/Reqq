@@ -65,6 +65,7 @@ With no grants, a script may use a safe core of .NET (`TypeScope.SafeCore`):
 - `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `DayOfWeek`, `DateTimeKind`,
 	`Guid`;
 - `Array`, `Enumerable`, `ValueTuple` of every arity;
+- the delegates `Action` and `Func` of every arity, `Predicate`, `Comparison` and `Converter`;
 - the non-generic `IEnumerable`, `IEnumerator`, `ICollection`, `IList` and `IDictionary`, and
 	`IComparable`, `IComparable<T>`, `IEquatable<T>`, `IFormattable`, which collections and values
 	are seen through;
@@ -349,6 +350,77 @@ say (finish - start).Days
 - **The sandbox** applies as to members: a run-time type that is not granted is seen as its
 	nearest granted base class, whose operators are the ones that count.
 
+### Lambdas and delegates
+
+Slice 4a. A lambda ([language design §10](language-design.md#10-lambdas)) is a .NET delegate,
+on both tiers, so a script can hand one to any method that takes a delegate:
+
+```rexx
+items = List of int()
+items.Add(3)
+items.Add(1)
+items.Add(2)
+items.Sort(lam (a, b) to b - a)
+items.ForEach(lam (n as int) do
+	say n
+end)
+double = lam (x as int) to x * 2
+say double(21)
+```
+
+- **A lambda takes the delegate type it goes to:** a parameter's type, an assigned variable's,
+	field's or property's type, or the declared return type of the procedure it is returned from.
+- **A lambda whose parameters all have types has a natural type**, as in C# 10: `Func` when it
+	returns a value, `Action` when it does not. Its return type is inferred as a procedure's is:
+	the expression's type, or the first `return`'s. So `double = lam (x as int) to x * 2` makes
+	`double` a `Func of (int, int)`.
+- **A lambda with nothing to type it is an error:** a parameter with no type, and no delegate
+	type to take one from. Reqq does not make the parameter `dynamic` silently, for the reason
+	RQ0103 gives for procedures.
+- **A lambda captures variables by reference,** as in C#: it reads and writes the variable
+	itself, so a change after the lambda is made is seen by it, and a change it makes is seen
+	outside. A procedure is one scope, so one activation has one of each variable: a `do` loop's
+	control variable is shared by every lambda made in the loop, `do x over items` included,
+	where C#'s `foreach` makes a new variable on each pass. Python and JavaScript's `var` work
+	this way too.
+- **A lambda's own names:** its parameters, and in a block lambda any name it assigns that the
+	enclosing scope does not have. It sees what the scope it is written in sees: in a procedure,
+	the procedure's variables and the ones it exposes. A parameter with the name of a variable it
+	can see is an error, since nothing shadows in Reqq.
+- **Calling a delegate:** `f(x)` calls a variable of a delegate type, and the variable wins over
+	a procedure of the same name, as a C# local wins over a method. Any value of a delegate type
+	can be called (`make()(3)`), and a `dynamic` one is called through a site.
+- **In overload resolution** a lambda is applicable to a delegate parameter as in C#: the same
+	number of parameters, its declared parameter types identical to the delegate's, and its body
+	binding with a result that converts to the delegate's return type. A lambda passed to a call
+	chosen at run time (one with a `dynamic` argument or receiver) is an error, as in C#.
+- **In a block lambda** `return` leaves the lambda; `leave`, `iterate` and `jump` cannot cross
+	its edge; `exit` still ends the script, even from inside a .NET method that called the
+	lambda. `procedure` and `expose` are not allowed in a lambda.
+- **The safe core** has `Action` and `Func` of every arity, `Predicate`, `Comparison` and
+	`Converter`.
+- **Calling a delegate field or property** of an object or a type, `x.Handler(a)`, calls the
+	delegate, as in C#, where a method of that name would be called otherwise. Parentheses after
+	any other value that is not a delegate are RQ0154.
+- **In each tier:** a captured variable of a procedure lives in a box made when the procedure
+	starts (a parameter's from its argument), and the procedure and every lambda made in that
+	activation share the box. A top-level variable needs no box: it is a field of the script
+	already, as an exposed one is.
+	- The IL tier does what C# does with the boxes: a `StrongBox<T>` per variable, and a closure
+		class per lambda holding the script and the boxes it uses. The lambda's body is a method of
+		the script, which the closure's `Invoke` calls; the delegate is made with `ldftn` and
+		`newobj` over `Invoke`.
+	- The interpreter keeps a cell for each captured variable in the procedure's frame, and the
+		lambda's frame gets the cells it uses in a slot of its own. The delegate of the target
+		type is made over a generic thunk that runs the lambda, without `Reflection.Emit`. Under
+		Native AOT a thunk over value types needs that generic instantiation kept by the host,
+		like the granted types themselves.
+	- A lambda called on a thread other than the script's gets a stack of its own and shares
+		the script's variables and output. Its calls count toward the call limit (RQ1003) of that
+		thread, so runaway recursion there is a script error, not a crash of the process.
+- **Not yet:** method groups (`items.ForEach(show)`, `s.ToUpper` as a `Func of string`), with
+	generic methods in 4b; `+` and `-` on delegates, with events in 4d.
+
 ### Calls in each tier
 
 - **The interpreter** calls through `MethodInvoker` and `ConstructorInvoker`, which are
@@ -389,11 +461,13 @@ say (finish - start).Days
 		sandbox check;
 	- **3b** (done, 2026-12-11): a type's operators on `dynamic` operands (`d1 - d2` on two
 		`DateTime`s), and its implicit conversions when a `dynamic` value converts to a static type.
-4. **Later:**
-	- lambdas and delegates, and with them extension methods and LINQ;
-	- generic method type inference;
-	- try-calls for `out` parameters ([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise));
-	- events, `async`, `using`, and named arguments.
+4. **Delegates and the rest**, in four parts:
+	- **4a** (done, 2026-12-11): lambdas and delegates, closures, calling a delegate;
+	- **4b:** generic methods with type inference (from lambdas too), method groups, extension
+		methods, and with them LINQ;
+	- **4c:** `ref` and `out` parameters, and try-calls
+		([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise));
+	- **4d:** `using`, events (and `+` and `-` on delegates), `async`, and named arguments.
 
 ## 4. Open questions
 
@@ -512,3 +586,36 @@ say (finish - start).Days
 		`bool` too (found by the review loop: it took only the predefined conversions, so a type's
 		comparison giving something with an implicit `bool` worked in `b = i <= e` and threw in
 		the loop). `DynamicOperations.IsTrue` is gone.
+- 2026-12-11: Slice 4 split into 4a (lambdas and delegates), 4b (generic methods, method groups,
+	extension methods, LINQ), 4c (`ref`, `out`, try-calls) and 4d (`using`, events, `async`,
+	named arguments). Decided for 4a (§2, *Lambdas and delegates*):
+	- a lambda is target-typed, and one whose parameters all have types has a natural type,
+		`Func` or `Action`;
+	- a lambda with an untyped parameter and nothing to type it is an error, not `dynamic`;
+	- captures are by reference, one variable per activation, so a `do` loop's control variable
+		is shared by the lambdas made in it, unlike C#'s `foreach`;
+	- a variable of a delegate type wins over a procedure of the same name in a call;
+	- a lambda argument to a call chosen at run time is an error, as in C#;
+	- the safe core gains `Action`, `Func`, `Predicate`, `Comparison` and `Converter`.
+- 2026-12-11: Slice 4a implemented (§2, *Lambdas and delegates*). Decided along the way:
+	- parentheses after a variable that is not a delegate, with no procedure of that name, are
+		RQ0154 (*not callable*) rather than "no such procedure"; a procedure still wins over a
+		variable that is not a delegate;
+	- a delegate field or property is called with `x.Handler(a)`, as in C#;
+	- a captured variable lives in a box (`StrongBox<T>` on the IL tier, a cell in the
+		interpreter) made when its procedure starts; top-level variables are hoisted instead;
+	- each lambda gets a closure type of its own on the IL tier, top-level in the script's
+		module, and its body is a method of the script;
+	- the call limit (RQ1003) is counted per thread on both tiers, so a lambda that recurses
+		without end on another thread is a script error there, placed in the lambda, and not a
+		stack overflow of the process;
+	- with one candidate of the call's argument count, overload resolution reports which argument
+		does not fit, as before when there was only one candidate at all: a lambda that fails to
+		bind then shows its own error rather than RQ0130;
+	- a bare `return` in a lambda that must return a value is RQ0113, naming it "lambda";
+		`expose` in a lambda is still RQ0030 (not supported yet) rather than an error of its own;
+	- measured (`LambdaBenchmarks`, 100,000 calls with a capture): the IL tier calls a lambda as
+		fast as a procedure (2.33 ms against 2.31 ms). The interpreter takes 2.4× its procedure
+		call (7.2 ms against 3.0 ms) and allocates some 80 bytes a call, as it calls the delegate's
+		`Invoke` through `MethodInvoker`; a direct path is
+		[#6](https://github.com/MadQ/Reqq/issues/6).

@@ -1,0 +1,10 @@
+-- 'exit' in a lambda ends the script, however deep, as in a procedure: the list's ForEach does not
+-- get to its next element, and the line after it does not run.
+items = List of int()
+items.Add(1)
+items.Add(2)
+items.ForEach(lam n do
+	say n
+	exit
+end)
+say "not reached"

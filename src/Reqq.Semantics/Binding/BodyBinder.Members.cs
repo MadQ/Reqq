@@ -503,6 +503,8 @@ sealed partial class BodyBinder
 
 			var members = FindMembers(type.ClrType, name);
 			var methods = MethodsOf(members, isStatic: true);
+			if (methods.Count == 0 && IsDelegateMember(OfStaticness(members, isStatic: true)))
+				return BindDelegateCall(call, callee, ReadMember(callee, null, type, name, OfStaticness(members, isStatic: true)), argumentNodes);
 			if (methods.Count == 0)
 				return NoMethod(call, callee, type, name, members, argumentNodes, isStatic: true);
 			return BindMethodCall(call, callee, null, name, methods, argumentNodes);
@@ -528,12 +530,23 @@ sealed partial class BodyBinder
 
 		var found = FindMembers(receiverType.ClrType, name);
 		var instance = MethodsOf(found, isStatic: false);
+		if (instance.Count == 0 && IsDelegateMember(OfStaticness(found, isStatic: false)))
+			return BindDelegateCall(call, callee, ReadMember(callee, receiver, receiverType, name, OfStaticness(found, isStatic: false)), argumentNodes);
 		if (instance.Count == 0)
 			return NoMethod(call, callee, receiverType, name, found, argumentNodes, isStatic: false);
 		if (receiverType == TypeSymbol.String)
 			receiver = ReadAsText(receiver);
 		return BindMethodCall(call, callee, receiver, name, instance, argumentNodes);
 	}
+
+	/// <summary>Whether <paramref name="members"/> is a field or a property of a delegate type, which <c>x.Handler(a)</c> calls, as in C#.</summary>
+	static bool IsDelegateMember(List<MemberInfo> members) =>
+		members.Count > 0 && members.TrueForAll(m => m is FieldInfo or PropertyInfo) && MostDerived(members) switch
+		{
+			FieldInfo field => TypeSymbol.From(field.FieldType).IsDelegate,
+			PropertyInfo property => property.GetIndexParameters().Length == 0 && TypeSymbol.From(property.PropertyType).IsDelegate,
+			_ => false,
+		};
 
 	/// <summary>A call that names no method it can use: the reason, after the arguments are bound for their own errors.</summary>
 	BoundExpression NoMethod(SyntaxNode call, SyntaxNode callee, TypeSymbol type, string name, List<MemberInfo> members, List<SyntaxNode> argumentNodes, bool isStatic)
@@ -576,8 +589,9 @@ sealed partial class BodyBinder
 
 	BoundExpression BindArgumentsOnly(SyntaxNode call, List<SyntaxNode> argumentNodes)
 	{
+		// A lambda among them is left unbound: it has nothing to take a type from.
 		foreach (var argument in argumentNodes)
-			BindExpression(argument);
+			BindValue(argument);
 		return new BoundError(call);
 	}
 
@@ -739,7 +753,9 @@ sealed partial class BodyBinder
 		BoundExpression? operand = null;
 		if (clause.TokenKind == TokenKind.Equals)
 		{
-			value = BindExpression(valueNode);
+			value = BindValue(valueNode);
+			if (target is BoundDynamicOperation)
+				value = Natural(value);
 		}
 		else
 		{

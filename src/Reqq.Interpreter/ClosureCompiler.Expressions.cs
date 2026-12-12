@@ -43,6 +43,7 @@ sealed partial class ClosureCompiler
 		BoundObjectCreation creation => ObjectCreation(creation),
 		BoundDynamicOperation operation => DynamicOperation(operation),
 		BoundArrayCreation creation => ArrayCreation(creation),
+		BoundLambda lambda => Lambda(lambda),
 		_ => throw new InvalidOperationException($"Not an expression the interpreter knows: {expression.GetType().Name}."),
 	};
 
@@ -416,6 +417,8 @@ sealed partial class ClosureCompiler
 
 				foreach (var (slot, value) in procedure.Defaults)
 					m.Stack[frame + slot] = value(m);
+				foreach (var slot in procedure.CapturedSlots)
+					m.Stack[frame + slot] = ReqqValue.FromReference(new Cell(m.Stack[frame + slot]));
 
 				// Past the limit is RQ1003 on both tiers, after the arguments as in C# (and in compiled code, where the callee counts the
 				// call): an argument that fails at the limit fails the same way on both. The stack check is a net for a host that runs a

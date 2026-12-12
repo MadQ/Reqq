@@ -150,6 +150,12 @@ public sealed class TypeScope
 	static IEnumerable<Type> Namespace(Assembly assembly, string ns) =>
 		assembly.GetExportedTypes().Where(t => !t.IsNested && t.Namespace == ns);
 
+	/// <summary><c>Action</c> with <paramref name="parameters"/> type parameters, 1 to 16.</summary>
+	internal static Type GenericAction(int parameters) => typeof(Action).Assembly.GetType("System.Action`" + parameters, throwOnError: true)!;
+
+	/// <summary><c>Func</c> with <paramref name="parameters"/> parameters and a result, 0 to 16 parameters.</summary>
+	internal static Type GenericFunc(int parameters) => typeof(Action).Assembly.GetType("System.Func`" + (parameters + 1), throwOnError: true)!;
+
 	static IEnumerable<Type> SafeCoreTypes()
 	{
 		Type[] types =
@@ -176,9 +182,14 @@ public sealed class TypeScope
 			typeof(ValueTuple<,,,>), typeof(ValueTuple<,,,,>), typeof(ValueTuple<,,,,,>), typeof(ValueTuple<,,,,,,>), typeof(ValueTuple<,,,,,,,>),
 			typeof(IEnumerable), typeof(IEnumerator), typeof(ICollection), typeof(IList), typeof(IDictionary),
 			typeof(IComparable), typeof(IComparable<>), typeof(IEquatable<>), typeof(IFormattable),
+
+			// The delegates lambdas are made into (.NET interop §2, Lambdas and delegates); Action and Func of every arity below.
+			typeof(Action), typeof(Predicate<>), typeof(Comparison<>), typeof(Converter<,>),
 		];
 
 		return types
+			.Concat(Enumerable.Range(1, 16).Select(GenericAction))
+			.Concat(Enumerable.Range(0, 17).Select(GenericFunc))
 			.Concat(Namespace(typeof(List<>).Assembly, "System.Collections.Generic"))
 			.Concat(Namespace(typeof(LinkedList<>).Assembly, "System.Collections.Generic"))
 			.Concat(Namespace(typeof(Regex).Assembly, "System.Text.RegularExpressions"));

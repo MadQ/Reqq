@@ -1,0 +1,24 @@
+-- Lambdas in lambdas: the inner one uses the outer one's parameter and the procedure's, so each
+-- lives as long as a lambda that uses it. The outer lambda's natural type is a Func of
+-- (int, Func of (int, int)), and add(1)(2) calls the lambda add(1) returns. The block lambda
+-- shows a lambda made in a lambda sharing that lambda's own variable.
+add = curry(100)
+say add(1)(2) add(10)(20)
+say pairs()
+
+procedure curry(base as int)
+	return lam (a as int) to lam (b as int) to base + a + b
+end
+
+procedure pairs()
+	make = lam (x as int) do
+		seen = 0
+		count = lam () do
+			seen += x
+			return seen
+		end
+		count()
+		return count()
+	end
+	return make(7)
+end

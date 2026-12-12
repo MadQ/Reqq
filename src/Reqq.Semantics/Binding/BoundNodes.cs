@@ -429,6 +429,17 @@ public sealed class BoundDynamicOperation(SyntaxNode syntax, DynamicSite site, B
 /// <summary>An expression that could not be bound; a diagnostic says why.</summary>
 public sealed class BoundError(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.Error);
 
+/// <summary>
+/// A lambda, bound to its delegate type (.NET interop §2, <i>Lambdas and delegates</i>): its value
+/// is a new delegate, which carries the cells of <see cref="LambdaSymbol.Captures"/> as they are where
+/// it is made.
+/// </summary>
+public sealed class BoundLambda(SyntaxNode syntax, LambdaSymbol lambda) : BoundExpression(syntax, lambda.DelegateType)
+{
+	/// <summary>The lambda: its parameters, body and captured variables.</summary>
+	public LambdaSymbol Lambda { get; } = lambda;
+}
+
 // ── Statements ──────────────────────────────────────────────────────────────────────
 
 /// <summary>A statement.</summary>

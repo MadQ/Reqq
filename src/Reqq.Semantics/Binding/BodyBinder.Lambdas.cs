@@ -1,0 +1,388 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Lexing;
+using Reqq.Syntax.Parsing;
+
+namespace Reqq.Semantics.Binding;
+
+// Lambdas (.NET interop §2, Lambdas and delegates). A lambda is bound when something gives it a
+// delegate type: a conversion to a parameter's, a variable's or a return type, or its natural type,
+// Func or Action, when all its parameters have types. Until then it is a BoundUnboundLambda, which
+// overload resolution asks whether it converts to each candidate's parameter type by binding it to
+// that type on trial, its diagnostics taken back. A lambda's body is bound by a binder of its own,
+// whose names fall back to the binder it is written in: a name found there is captured.
+sealed partial class BodyBinder
+{
+	/// <summary>The parts of a <see cref="NodeKind.Lambda"/>: its parameters, and its body, an expression (<c>to</c>) or clauses (<c>do</c>).</summary>
+	readonly record struct LambdaShape(List<SyntaxNode> Parameters, SyntaxNode? Expression, List<SyntaxNode>? Statements);
+
+	static LambdaShape ShapeOf(SyntaxNode lambda)
+	{
+		var parameters = new List<SyntaxNode>();
+		SyntaxNode? expression = null;
+		List<SyntaxNode>? statements = null;
+		var children = lambda.Children;
+		for (var i = 0; i < children.Length; i++)
+		{
+			var child = children[i];
+			if (child.Kind == NodeKind.Parameter)
+			{
+				parameters.Add(child);
+			}
+			else if (child.Is(Keyword.To))
+			{
+				if (i + 1 < children.Length)
+					expression = children[i + 1];
+				break;
+			}
+			else if (child.Is(Keyword.Do))
+			{
+				statements = [];
+				for (var j = i + 1; j < children.Length; j++)
+					if (children[j].Kind is not (NodeKind.Token or NodeKind.End))
+						statements.Add(children[j]);
+				break;
+			}
+		}
+
+		return new(parameters, expression, statements);
+	}
+
+	static bool AllParametersTyped(SyntaxNode lambda) => ShapeOf(lambda).Parameters.TrueForAll(p => p.After(Keyword.As) is not null);
+
+	static SyntaxNode Unparenthesized(SyntaxNode node)
+	{
+		while (node.Kind == NodeKind.Parenthesized && node.Children is [_, var inner, ..])
+			node = inner;
+		return node;
+	}
+
+	/// <summary>
+	/// A value on its way to a conversion: an argument, an assigned value, a returned one. A lambda
+	/// stays unbound, for the conversion to give it its delegate type; anything else is
+	/// <see cref="BindExpression"/>.
+	/// </summary>
+	BoundExpression BindValue(SyntaxNode node, bool allowVoid = false) =>
+		Unparenthesized(node) is { Kind: NodeKind.Lambda, IsMissing: false } lambda
+			? new BoundUnboundLambda(lambda, this)
+			: BindExpression(node, allowVoid);
+
+	/// <summary>A value that needs its own type: an unbound lambda gets its natural type, or a diagnostic says why it has none.</summary>
+	static BoundExpression Natural(BoundExpression value) =>
+		value is BoundUnboundLambda lambda ? lambda.Binder.BindLambda(lambda.Syntax, null) : value;
+
+	/// <summary>
+	/// An unbound lambda converted to <paramref name="type"/>: bound to it when it is a delegate
+	/// type; otherwise its natural type converted, as C# converts a lambda to <c>object</c>.
+	/// </summary>
+	static BoundExpression ConvertLambda(BoundUnboundLambda lambda, TypeSymbol type, SyntaxNode where)
+	{
+		var binder = lambda.Binder;
+		if (type.Kind == TypeKind.Error)
+			return new BoundError(lambda.Syntax);
+		if (type.IsDelegate)
+			return binder.BindLambda(lambda.Syntax, type);
+		if (!AllParametersTyped(lambda.Syntax))
+		{
+			binder.Report(DiagnosticCode.LambdaNotDelegate, where, type.Name);
+			return new BoundError(lambda.Syntax);
+		}
+
+		var natural = binder.BindLambda(lambda.Syntax, null);
+		return natural is BoundError ? natural : binder.Convert(natural, type, where);
+	}
+
+	/// <summary>
+	/// Binds the lambda at <paramref name="syntax"/> to the delegate type <paramref name="target"/>,
+	/// or to its natural type when that is <see langword="null"/>. With <paramref name="inferReturn"/>
+	/// its parameters take the target's types, but its return type is inferred from its body, as for
+	/// a natural type: C#'s inferred return type, which the better conversion compares.
+	/// </summary>
+	internal BoundExpression BindLambda(SyntaxNode syntax, TypeSymbol? target, bool inferReturn = false)
+	{
+		var shape = ShapeOf(syntax);
+		if (shape.Expression is null && shape.Statements is null || shape.Parameters.Exists(p => p.IsMissing))
+			return new BoundError(syntax); // the parser has reported it
+
+		MethodInfo? invoke = null;
+		ParameterInfo[]? given = null;
+		if (target is not null)
+		{
+			invoke = target.ClrType.GetMethod("Invoke")!;
+			if (Unusable(invoke) is { } why)
+			{
+				Report(DiagnosticCode.NotSupportedYet, syntax, $"a lambda as a {target.Name}: {why}");
+				return new BoundError(syntax);
+			}
+
+			given = invoke.GetParameters();
+			if (given.Length != shape.Parameters.Count)
+			{
+				Report(DiagnosticCode.LambdaParameterCount, syntax, target.Name, given.Length switch
+				{
+					0 => "no parameters",
+					1 => "1 parameter",
+					var n => $"{n} parameters",
+				});
+				return new BoundError(syntax);
+			}
+		}
+
+		var lambda = new LambdaSymbol(syntax, owner);
+		var binder = new BodyBinder(program, lambda, this);
+		var parameters = ImmutableArray.CreateBuilder<ParameterSymbol>(shape.Parameters.Count);
+		var ok = true;
+		for (var i = 0; i < shape.Parameters.Count; i++)
+		{
+			var node = shape.Parameters[i];
+			var name = node.Text;
+			var declared = node.After(Keyword.As) is { } typeNode ? BindType(typeNode) : null;
+			TypeSymbol type;
+			if (given is not null)
+			{
+				type = TypeSymbol.From(given[i].ParameterType);
+				// dynamic is object to .NET, as in C#: a dynamic parameter takes the object the delegate passes.
+				if (declared is { Kind: TypeKind.Dynamic } && type == TypeSymbol.Object)
+				{
+					type = declared;
+				}
+				else if (declared is not null && declared.Kind != TypeKind.Error && !ReferenceEquals(declared, type))
+				{
+					Report(DiagnosticCode.LambdaParameterType, node, name, type.Name);
+					ok = false;
+				}
+			}
+			else if (declared is null)
+			{
+				Report(DiagnosticCode.LambdaNeedsType, node, name);
+				type = TypeSymbol.Error;
+				ok = false;
+			}
+			else
+			{
+				type = declared;
+			}
+
+			// Nothing shadows (language design §7): not a name the lambda can see, nor another parameter.
+			if (Sees(name) || binder.scope.ContainsKey(name))
+				Report(DiagnosticCode.AlreadyDeclared, node, name);
+			var parameter = new ParameterSymbol(name, type, lambda, lambda.Variables.Count, null);
+			binder.scope[name] = parameter;
+			lambda.Variables.Add(parameter);
+			parameters.Add(parameter);
+		}
+
+		lambda.Parameters = parameters.MoveToImmutable();
+		if (invoke is not null && !inferReturn)
+		{
+			lambda.DelegateType = target!;
+			lambda.ReturnType = invoke.ReturnType == typeof(void) ? TypeSymbol.Void : TypeSymbol.From(invoke.ReturnType);
+			lambda.HasDeclaredReturnType = true;
+		}
+
+		lambda.Body = binder.BindLambdaBody(shape, syntax);
+		if (!ok || lambda.ReturnType is not { Kind: not TypeKind.Error })
+			return new BoundError(syntax);
+		if (target is null)
+		{
+			if (NaturalType(lambda) is not { } natural)
+				return Unsupported(syntax, "a lambda with more than 16 parameters");
+			lambda.DelegateType = natural;
+		}
+		else if (inferReturn)
+		{
+			lambda.DelegateType = target;
+		}
+
+		return new BoundLambda(syntax, lambda);
+	}
+
+	/// <summary>
+	/// The body of the lambda this binder binds. An expression is returned, or, for a delegate that
+	/// returns nothing, run as a call; clauses run as a procedure's do, <c>return</c> leaving the lambda.
+	/// </summary>
+	BoundBlock BindLambdaBody(LambdaShape shape, SyntaxNode syntax)
+	{
+		var lambda = (LambdaSymbol)owner!;
+		if (shape.Expression is { } expression)
+		{
+			if (lambda.HasDeclaredReturnType && lambda.ReturnType!.Kind == TypeKind.Void)
+			{
+				var call = BindExpression(expression, allowVoid: true);
+				if (Unparenthesized(expression).Kind != NodeKind.Call && call.Type.Kind != TypeKind.Error)
+					Report(DiagnosticCode.LambdaBodyNotCall, expression, lambda.DelegateType.Name);
+				return new BoundBlock(expression, [new BoundExpressionStatement(expression, call)]);
+			}
+
+			if (lambda.HasDeclaredReturnType)
+				return new BoundBlock(expression, [new BoundReturn(expression, Convert(BindValue(expression), lambda.ReturnType!, expression))]);
+
+			var value = Natural(BindValue(expression, allowVoid: true));
+			if (value.Type.Kind == TypeKind.Void)
+			{
+				lambda.ReturnType = TypeSymbol.Void;
+				return new BoundBlock(expression, [new BoundExpressionStatement(expression, value)]);
+			}
+
+			if (value.Type.Kind == TypeKind.Null)
+			{
+				Report(DiagnosticCode.CannotInferFromNull, expression, "the lambda's result");
+				lambda.ReturnType = TypeSymbol.Error;
+			}
+			else
+			{
+				lambda.ReturnType = value.Type;
+			}
+
+			return new BoundBlock(expression, [new BoundReturn(expression, value)]);
+		}
+
+		var body = BindStatements(shape.Statements!, syntax);
+		lambda.ReturnType ??= TypeSymbol.Void;
+		if (lambda.ReturnType.Kind is TypeKind.Void or TypeKind.Error)
+			return body;
+
+		foreach (var bare in bareReturns)
+			Report(DiagnosticCode.ReturnNeedsValue, bare, lambda.Name, lambda.ReturnType.Name);
+		if (!EndsFlow(body))
+			Report(DiagnosticCode.NotAllPathsReturn, syntax, lambda.Name);
+		return body;
+	}
+
+	/// <summary><c>Func</c> or <c>Action</c> of the lambda's parameter types and return type, <c>dynamic</c> as <c>object</c>; null past 16 parameters.</summary>
+	static TypeSymbol? NaturalType(LambdaSymbol lambda)
+	{
+		var types = new List<Type>(lambda.Parameters.Length + 1);
+		foreach (var parameter in lambda.Parameters)
+			types.Add(parameter.Type!.ClrType);
+		var count = types.Count;
+		if (count > 16)
+			return null;
+		if (lambda.ReturnType!.Kind == TypeKind.Void)
+			return TypeSymbol.From(count == 0 ? typeof(Action) : TypeScope.GenericAction(count).MakeGenericType([.. types]));
+		types.Add(lambda.ReturnType.ClrType);
+		return TypeSymbol.From(TypeScope.GenericFunc(count).MakeGenericType([.. types]));
+	}
+
+	/// <summary>
+	/// Whether the lambda at <paramref name="syntax"/> converts to <paramref name="type"/>, and, for a
+	/// delegate type, the return type its body infers with that type's parameters. Bound on trial:
+	/// what it reports is taken back, and what it binds is dropped.
+	/// </summary>
+	internal (bool Converts, TypeSymbol? Returns) ProbeLambda(SyntaxNode syntax, TypeSymbol type)
+	{
+		var start = program.Diagnostics.Count;
+		try
+		{
+			if (type.IsDelegate)
+			{
+				if (BindLambda(syntax, type) is not BoundLambda || HasErrorsIn(syntax, start))
+					return (false, null);
+				var inferred = BindLambda(syntax, type, inferReturn: true) is BoundLambda { Lambda.ReturnType: { } returns } ? returns : null;
+				return (true, inferred);
+			}
+
+			if (type.Kind != TypeKind.Clr || !AllParametersTyped(syntax))
+				return (false, null);
+			var natural = BindLambda(syntax, null);
+			return (natural is BoundLambda && !HasErrorsIn(syntax, start) && Conversions.ClassifyImplicit(natural.Type, type) != ConversionKind.None, null);
+		}
+		finally
+		{
+			// Only what lies in the lambda: a procedure bound early on the way (for its return type) keeps its diagnostics.
+			var diagnostics = program.Diagnostics;
+			for (var i = diagnostics.Count - 1; i >= start; i--)
+				if (Within(diagnostics[i], syntax))
+					diagnostics.RemoveAt(i);
+		}
+	}
+
+	bool HasErrorsIn(SyntaxNode syntax, int start)
+	{
+		var diagnostics = program.Diagnostics;
+		for (var i = start; i < diagnostics.Count; i++)
+			if (Within(diagnostics[i], syntax))
+				return true;
+		return false;
+	}
+
+	static bool Within(Diagnostic diagnostic, SyntaxNode syntax) =>
+		diagnostic.Span.Start >= syntax.Span.Start && diagnostic.Span.End <= syntax.Span.End;
+
+	// ── Names a lambda uses ─────────────────────────────────────────────────────────
+
+	/// <summary>Whether a variable of that name is in reach here, in this body or one it is written in, without capturing it.</summary>
+	bool Sees(string name) =>
+		scope.TryGetValue(name, out var variable) && variable.Type is not null || parent is not null && parent.Sees(name);
+
+	/// <summary>
+	/// A variable of a body around this lambda, used in it: a top-level one is hoisted, so every
+	/// method of the script reaches it; any other lives in a cell, which this lambda carries.
+	/// </summary>
+	void Capture(VariableSymbol variable)
+	{
+		if (variable.Kind == VariableKind.TopLevel)
+		{
+			variable.IsHoisted = true;
+			return;
+		}
+
+		variable.IsCaptured = true;
+		var lambda = (LambdaSymbol)owner!;
+		if (!lambda.Captures.Contains(variable))
+			lambda.Captures.Add(variable);
+	}
+
+	// ── Calling a delegate ──────────────────────────────────────────────────────────
+
+	/// <summary>
+	/// <paramref name="target"/> called: a delegate's <c>Invoke</c>, its overload resolution like any
+	/// method's; a <c>dynamic</c> value's <c>Invoke</c>, found when the line runs.
+	/// </summary>
+	BoundExpression BindDelegateCall(SyntaxNode call, SyntaxNode callee, BoundExpression target, List<SyntaxNode> argumentNodes)
+	{
+		var type = target.Type;
+		if (type.Kind == TypeKind.Error)
+			return BindArgumentsOnly(call, argumentNodes);
+		if (type.Kind == TypeKind.Dynamic)
+			return BindDynamic(call, DynamicKind.Call, "Invoke", null, target, BindArguments(argumentNodes), "call it");
+		if (!type.IsDelegate)
+		{
+			Report(DiagnosticCode.NotCallable, callee, type.Name);
+			return BindArgumentsOnly(call, argumentNodes);
+		}
+
+		if (!CheckGranted(type, callee))
+			return BindArgumentsOnly(call, argumentNodes);
+		return BindMethodCall(call, callee, target, "Invoke", [type.ClrType.GetMethod("Invoke")!], argumentNodes);
+	}
+}
+
+/// <summary>
+/// A lambda before something gives it a delegate type (.NET interop §2, <i>Lambdas and
+/// delegates</i>): an argument, or a value on its way to a conversion. Overload resolution asks it
+/// whether it converts to a candidate's parameter type; the conversion binds it. Never in a bound
+/// program.
+/// </summary>
+sealed class BoundUnboundLambda(SyntaxNode syntax, BodyBinder binder) : BoundExpression(syntax, TypeSymbol.Lambda)
+{
+	readonly Dictionary<TypeSymbol, (bool Converts, TypeSymbol? Returns)> probes = [];
+
+	/// <summary>The binder of the body the lambda is written in, which binds it.</summary>
+	public BodyBinder Binder { get; } = binder;
+
+	/// <summary>Whether the lambda converts to <paramref name="type"/>: a delegate type it binds to without errors, or a type its natural type converts to.</summary>
+	public bool ConvertsTo(TypeSymbol type) => Probe(type).Converts;
+
+	/// <summary>The return type the lambda's body infers with the parameter types of <paramref name="delegateType"/>; null when it has none.</summary>
+	public TypeSymbol? InferredReturnType(TypeSymbol delegateType) => Probe(delegateType).Returns;
+
+	(bool Converts, TypeSymbol? Returns) Probe(TypeSymbol type)
+	{
+		if (!probes.TryGetValue(type, out var probe))
+			probes[type] = probe = Binder.ProbeLambda(Syntax, type);
+		return probe;
+	}
+}

@@ -245,7 +245,7 @@ known = lookup is not null and empty is List of int
 ```rexx
 squares = xs.Select(lam x to x * x)
 sums = pairs.Select(lam (a, b) to a + b)
-logIt = lam message do
+logIt = lam (message as string) do
 	say message
 end
 xs.ForEach(lam x do

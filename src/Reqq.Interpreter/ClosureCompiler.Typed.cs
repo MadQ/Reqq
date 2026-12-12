@@ -45,7 +45,7 @@ sealed partial class ClosureCompiler
 	{
 		switch (expression)
 		{
-			case BoundVariable { Variable: var variable }:
+			case BoundVariable { Variable: { IsCaptured: false } variable }:
 			{
 				var slot = variable.Slot;
 				if (variable.Owner is null)

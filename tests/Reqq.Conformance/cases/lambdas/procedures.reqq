@@ -1,0 +1,26 @@
+-- A lambda made in a procedure keeps the procedure's variables after the call returns, and each
+-- call has its own (one set per call): two counters count apart. A captured parameter is shared
+-- the same way. The procedures' return types are their lambdas' natural types (a Func of int, a
+-- Func of (int, int)), and any value of a delegate type can be called, a call's result included.
+first = counter(0)
+second = counter(100)
+say first() first() second() first()
+add = adder(5)
+say add(1) add(2)
+say square()(3)
+
+procedure counter(start as int)
+	count = start
+	return lam () do
+		count += 1
+		return count
+	end
+end
+
+procedure adder(step as int)
+	return lam (x as int) to x + step
+end
+
+procedure square()
+	return lam (x as int) to x * x
+end

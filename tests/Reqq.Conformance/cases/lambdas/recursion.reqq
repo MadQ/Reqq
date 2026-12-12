@@ -1,0 +1,9 @@
+-- A lambda calls itself through a variable it captures. The variable is declared first, so it has
+-- its type (Func of (int, int)) when the lambda is bound, which also types 'n'; it is read when
+-- the lambda runs, by which time it holds the lambda.
+fact as Func of (int, int)
+fact = lam n do
+	if n <= 1 then return 1
+	return n * fact(n - 1)
+end
+say fact(10)

@@ -37,6 +37,7 @@ static class Members
 
 	public static readonly MethodInfo FromReference = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromReference), [typeof(object)])!;
 	public static readonly MethodInfo FromObject = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromObject), [typeof(object)])!;
+	public static readonly MethodInfo ToObject = typeof(ReqqValue).GetMethod(nameof(ReqqValue.ToObject), Type.EmptyTypes)!;
 	public static readonly MethodInfo Of = typeof(ReqqValue).GetMethod(nameof(ReqqValue.Of), 1, PublicStatic, [T0])!;
 	public static readonly MethodInfo FromNullable = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromNullable), 1, PublicStatic, [typeof(Nullable<>).MakeGenericType(T0)])!;
 	public static readonly MethodInfo To = typeof(ReqqValue).GetMethod(nameof(ReqqValue.To), 1, PublicStatic, [typeof(ReqqValue)])!;
