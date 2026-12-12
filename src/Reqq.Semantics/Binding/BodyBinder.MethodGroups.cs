@@ -36,13 +36,15 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// The method of <paramref name="methods"/> a delegate whose <c>Invoke</c> is <paramref name="invoke"/>
 	/// is made of, as C# chooses it: overload resolution with arguments of the delegate's parameter
-	/// types, in the normal form and with no default left out; then the method must take each of
+	/// types, among the candidates applicable in their normal form with no default left out (so
+	/// <c>string.Join</c> as a <c>Func of (string, string, string)</c> is <c>Join of char</c>, not
+	/// the <c>params</c> one); then the method must take each of
 	/// those types by identity or a reference conversion, and its result must be the delegate's
 	/// the same way. <see langword="null"/> when none does.
 	/// </summary>
 	internal static MethodInfo? Matching(MethodInfo[] methods, MethodInfo invoke)
 	{
-		if (Chosen(methods, invoke) is not { Expanded: false, UsesDefaults: false } best)
+		if (Chosen(methods, invoke) is not { } best)
 			return null;
 		var method = (MethodInfo)best.Method;
 		var given = invoke.GetParameters();
@@ -60,7 +62,7 @@ sealed partial class BodyBinder
 		var arguments = new List<BoundExpression>(parameters.Length);
 		foreach (var parameter in parameters)
 			arguments.Add(new BoundRunTimeValue(TypeSymbol.From(parameter.ParameterType)));
-		var resolution = Resolve([.. methods], arguments);
+		var resolution = Resolve([.. methods], arguments, normalFormOnly: true);
 		return resolution.Tie is null ? resolution.Best : null;
 	}
 

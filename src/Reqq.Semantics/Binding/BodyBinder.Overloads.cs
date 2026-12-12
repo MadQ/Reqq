@@ -29,10 +29,7 @@ sealed partial class BodyBinder
 
 		if (typeArguments is not null && !candidates.Any(c => GenericArity(c) == typeArguments.Length))
 		{
-			var arities = candidates.Select(GenericArity).Where(n => n > 0).Distinct().Order().ToList();
-			Report(DiagnosticCode.TypeArgumentCount, at, name, arities.Count == 0
-				? "no type arguments"
-				: $"{string.Join(" or ", arities)} type argument{(arities[^1] == 1 ? "" : "s")}");
+			ReportTypeArgumentCount(at, name, candidates);
 			return null;
 		}
 
@@ -87,6 +84,15 @@ sealed partial class BodyBinder
 		return (best.Method, Arguments(at, best, arguments, argumentNodes));
 	}
 
+	/// <summary>RQ0141: no method of the name takes as many type arguments as were written; the message lists the counts that would do.</summary>
+	void ReportTypeArgumentCount(SyntaxNode at, string name, IEnumerable<MethodBase> candidates)
+	{
+		var arities = candidates.Select(GenericArity).Where(n => n > 0).Distinct().Order().ToList();
+		Report(DiagnosticCode.TypeArgumentCount, at, name, arities.Count == 0
+			? "no type arguments"
+			: $"{string.Join(" or ", arities)} type argument{(arities[^1] == 1 ? "" : "s")}");
+	}
+
 	/// <summary>
 	/// What overload resolution found: the <see cref="Best"/> candidate, unless <see cref="Tie"/>
 	/// takes the arguments as well; or no candidate, with <see cref="Unusable"/> saying why when not
@@ -100,9 +106,12 @@ sealed partial class BodyBinder
 	/// <c>dynamic</c> arguments (<see cref="DynamicBinder"/>), so a call means the same either way.
 	/// With <paramref name="extension"/>, the candidates are extension methods and the first argument
 	/// is the receiver, which converts to the <c>this</c> parameter only by identity, a reference
-	/// conversion or boxing, as in C#.
+	/// conversion or boxing, as in C#. With <paramref name="normalFormOnly"/>, a candidate is
+	/// applicable only in its normal form with no default left out, as for C#'s method group
+	/// conversions: a <c>params</c> expansion or a default never wins over a method that takes the
+	/// arguments as they are.
 	/// </summary>
-	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null, bool extension = false)
+	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null, bool extension = false, bool normalFormOnly = false)
 	{
 		var usable = new List<MethodBase>(candidates.Length);
 		string? unusable = null;
@@ -122,8 +131,15 @@ sealed partial class BodyBinder
 
 		var applicable = new List<Candidate>();
 		foreach (var method in usable)
-			if ((ApplicableForm(method, arguments, typeArguments, false, extension) ?? ApplicableForm(method, arguments, typeArguments, true, extension)) is { } candidate)
+		{
+			var candidate = ApplicableForm(method, arguments, typeArguments, false, extension);
+			if (normalFormOnly)
+				candidate = candidate is { UsesDefaults: true } ? null : candidate;
+			else
+				candidate ??= ApplicableForm(method, arguments, typeArguments, true, extension);
+			if (candidate is not null)
 				applicable.Add(candidate);
+		}
 		if (applicable.Count == 0)
 			return new(null, null, null);
 

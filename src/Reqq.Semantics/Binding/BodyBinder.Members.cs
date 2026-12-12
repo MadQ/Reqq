@@ -634,9 +634,11 @@ sealed partial class BodyBinder
 		if (HasDynamic(arguments))
 		{
 			// As C#'s run-time binder: the instance methods when there are any, else the extension methods, chosen at run time too.
+			if (MadeWith(callee, name, instance.Count > 0 ? instance : [.. extensions], typeArguments) is not { } made)
+				return new BoundError(call);
 			if (instance.Count > 0)
-				return BindDynamicArgumentCall(call, callee, receiver, name, MadeWith(instance, typeArguments), arguments);
-			return BindDynamic(call, DynamicKind.Call, name, [.. MadeWith([.. extensions], typeArguments)], null, withReceiver, $"call .{name}", extension: true);
+				return BindDynamicArgumentCall(call, callee, receiver, name, made, arguments);
+			return BindDynamic(call, DynamicKind.Call, name, [.. made], null, withReceiver, $"call .{name}", extension: true);
 		}
 
 		// The instance methods' own errors when neither they nor an extension method take the arguments.
@@ -661,12 +663,55 @@ sealed partial class BodyBinder
 		return new BoundMethodCall(call, null, (MethodInfo)extension, ReceiverReadsAsEmpty((MethodInfo)extension, receiver, withThis));
 	}
 
-	/// <summary><paramref name="methods"/> as candidates for a site: those with as many type parameters as <paramref name="typeArguments"/>, made with them; all of them when none are written.</summary>
-	static List<MethodInfo> MadeWith(List<MethodInfo> methods, Type[]? typeArguments) => typeArguments is null
-		? methods
-		: [.. methods.Where(m => GenericArity(m) == typeArguments.Length).Select(m => MakeGeneric(m, typeArguments, out _, out _)).OfType<MethodInfo>()];
+	/// <summary>
+	/// <paramref name="methods"/> as candidates for a site: those with as many type parameters as
+	/// <paramref name="typeArguments"/>, made with them; all of them when none are written. When
+	/// none is left, the error the call would have without a <c>dynamic</c> argument is reported
+	/// now (RQ0141 for the count, RQ0142 for a constraint), not left to the run time, and the
+	/// answer is <see langword="null"/>.
+	/// </summary>
+	List<MethodInfo>? MadeWith(SyntaxNode at, string name, List<MethodInfo> methods, Type[]? typeArguments)
+	{
+		if (typeArguments is null)
+			return methods;
+
+		var made = new List<MethodInfo>(methods.Count);
+		var sameArity = false;
+		string? broken = null;
+		foreach (var method in methods)
+		{
+			if (GenericArity(method) != typeArguments.Length)
+				continue;
+			sameArity = true;
+			if (MakeGeneric(method, typeArguments, out _, out var why) is { } generic)
+				made.Add(generic);
+			else
+				broken ??= why;
+		}
+
+		if (!sameArity)
+			ReportTypeArgumentCount(at, name, methods);
+		else if (made.Count == 0)
+			Report(DiagnosticCode.TypeArgumentConstraint, at, $"'{name}'", broken);
+		return made.Count == 0 ? null : made;
+	}
 
 	static readonly MethodInfo EmptyArray = typeof(Array).GetMethod(nameof(Array.Empty))!;
+
+	/// <summary>
+	/// The element type of the empty array a null receiver of an extension method reads as, when its
+	/// <c>this</c> parameter is <c>IEnumerable</c> or <c>IEnumerable&lt;T&gt;</c> and the receiver's
+	/// static type can hold a null and is not a string; otherwise <see langword="null"/>, and the
+	/// receiver is passed as it is. One rule for the binder and the run-time binder, so a call means
+	/// the same whether an argument is <c>dynamic</c> or not.
+	/// </summary>
+	internal static Type? EmptyElementOf(Type thisParameter, TypeSymbol receiver)
+	{
+		var element = thisParameter == typeof(System.Collections.IEnumerable) ? typeof(object)
+			: thisParameter.IsConstructedGenericType && thisParameter.GetGenericTypeDefinition() == typeof(IEnumerable<>) ? thisParameter.GenericTypeArguments[0]
+			: null;
+		return element is null || !receiver.CanBeNull || receiver == TypeSymbol.String ? null : element;
+	}
 
 	/// <summary>
 	/// The arguments of an extension method, the first of which, the receiver, reads as empty when
@@ -677,10 +722,7 @@ sealed partial class BodyBinder
 	ImmutableArray<BoundExpression> ReceiverReadsAsEmpty(MethodInfo method, BoundExpression receiver, ImmutableArray<BoundExpression> arguments)
 	{
 		var type = method.GetParameters()[0].ParameterType;
-		var element = type == typeof(System.Collections.IEnumerable) ? typeof(object)
-			: type.IsConstructedGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>) ? type.GenericTypeArguments[0]
-			: null;
-		if (element is null || !receiver.Type.CanBeNull || receiver.Type == TypeSymbol.String)
+		if (EmptyElementOf(type, receiver.Type) is not { } element)
 			return arguments;
 
 		var first = arguments[0];
@@ -785,7 +827,9 @@ sealed partial class BodyBinder
 		if (HasDynamic(arguments))
 		{
 			// The site chooses among methods already given their type arguments, so it infers nothing.
-			return BindDynamicArgumentCall(call, at, receiver, name, MadeWith(methods, typeArguments), arguments);
+			if (MadeWith(at, name, methods, typeArguments) is not { } made)
+				return new BoundError(call);
+			return BindDynamicArgumentCall(call, at, receiver, name, made, arguments);
 		}
 
 		var resolved = ResolveOverload(at, name, [.. methods], arguments, argumentNodes, typeArguments);

@@ -1,0 +1,11 @@
+-- A null receiver reads as empty for an IEnumerable 'this' parameter whether the extension
+-- method is chosen when the script is compiled or, with a dynamic argument, when it runs: the
+-- same call means the same either way.
+items as List? of int = null
+say items.Skip(1).Count()
+n as dynamic = 1
+skipped as IEnumerable of int = items.Skip(n)
+say skipped.Count()
+d as Dictionary? of (string, int) = null
+key as dynamic = "k"
+say d.GetValueOrDefault(key)

@@ -463,7 +463,8 @@ say none.Count()
 	`TResult` in `Enumerable.Empty()`), RQ0141 for the wrong number written, RQ0142 for a broken
 	constraint.
 - **On `dynamic` arguments** the site infers from the run-time types, through the same resolution.
-	Type arguments written with `of` on a `dynamic` receiver are RQ0030.
+	Type arguments written with `of` are still checked when the script is compiled (RQ0141, RQ0142):
+	the site chooses among methods already given them. On a `dynamic` receiver they are RQ0030.
 
 ### Extension methods
 
@@ -492,6 +493,8 @@ end
 	`IEnumerable of T` ([language design §5](language-design.md#5-null-and-absence)): the binder
 	passes `receiver otherwise <an empty array>`, so `items.Where(…)` on a null `items` is empty.
 	Any other `this` parameter is given the null, as in C#, and the method says what it makes of it.
+	The run-time binder applies the same rule to the method it chooses, so a `dynamic` argument
+	does not change what a null receiver means.
 - **On `dynamic`:** an extension method is chosen at run time when an argument is `dynamic` and the
 	receiver's type is static. On a `dynamic` receiver none is found, as in C#'s run-time binder:
 	RQ1005, whose message says to declare the receiver's type. A call with a `dynamic` argument has a
@@ -793,3 +796,8 @@ end
 		constraint `string` breaks) are reported as broken constraints rather than throwing.
 	- **The IL tier** writes a coalesce whose type is an interface through a local of that type,
 		for the verifier.
+	- **From the first critic pass:** a lambda's inferred return type no longer depends on its
+		converting to the trial delegate type (`SelectMany(lam w to w)` was refused); a method
+		group's method is chosen among normal forms only, as C# chooses it; a null receiver reads
+		as empty on the run-time binder's path too; and type arguments written with `of` beside a
+		`dynamic` argument are checked when the script is compiled.

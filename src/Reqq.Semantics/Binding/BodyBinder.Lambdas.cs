@@ -281,10 +281,15 @@ sealed partial class BodyBinder
 		{
 			if (type.IsDelegate)
 			{
-				if (BindLambda(syntax, type) is not BoundLambda || HasErrorsIn(syntax, start))
-					return (false, null);
-				var inferred = BindLambda(syntax, type, inferReturn: true) is BoundLambda { Lambda.ReturnType: { } returns } ? returns : null;
-				return (true, inferred);
+				var converts = BindLambda(syntax, type) is BoundLambda && !HasErrorsIn(syntax, start);
+				// The body's own return type, whether or not it converts to the delegate's: type inference asks with a delegate
+				// whose unfixed result is object, and a lambda giving a string still says TResult is IEnumerable of char (C#'s
+				// output type inference uses the inferred return type, not the conversion).
+				var bodyStart = program.Diagnostics.Count;
+				var inferred = BindLambda(syntax, type, inferReturn: true) is BoundLambda { Lambda.ReturnType: { } returns } && !HasErrorsIn(syntax, bodyStart)
+					? returns
+					: null;
+				return (converts, inferred);
 			}
 
 			if (type.Kind != TypeKind.Clr || !AllParametersTyped(syntax))

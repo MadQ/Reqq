@@ -16,3 +16,8 @@ n = 7
 text as Func of string = n.ToString
 n = 8
 say text()
+-- Only methods that take the delegate's arguments as they are compete: string.Join's params
+-- overloads would take two strings only expanded, so Join of char, over an IEnumerable of char,
+-- is chosen, as C# chooses it.
+join as Func of (string, string, string) = string.Join
+say join(",", "abc")

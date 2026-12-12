@@ -1,0 +1,9 @@
+-- A lambda's result type is inferred from its body even where it does not convert to the
+-- delegate type inference first tries it with: SelectMany's TResult is char for a lambda giving
+-- a string (an IEnumerable of char), and int for one giving Enumerable.Repeat of an int.
+words = "ab cd".Split(" ")
+say string.Concat(words.SelectMany(lam w to w))
+items = List of int()
+items.Add(1)
+items.Add(2)
+say items.SelectMany(lam n to Enumerable.Repeat(n, 2)).Count()

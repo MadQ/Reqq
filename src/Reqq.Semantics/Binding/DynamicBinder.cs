@@ -178,7 +178,7 @@ sealed class DynamicBinder : DynamicSite
 				if (candidates is null && IsDelegateMember(receiverType!))
 					return DelegateMemberCall(receiverType!, view);
 				var methods = candidates ?? Methods(receiverType!);
-				return CallPlan(Choose(methods, view), view);
+				return CallPlan(Choose(methods, view), view, extension);
 			}
 			case DynamicKind.Create:
 				return CallPlan(Choose(candidates!, view), view);
@@ -402,7 +402,7 @@ sealed class DynamicBinder : DynamicSite
 	/// converted to its parameter, a <c>params</c> array made in the expanded form, and the
 	/// parameters left out given their defaults, as the binder's <c>Arguments</c> does.
 	/// </summary>
-	static Plan CallPlan(BodyBinder.Candidate chosen, List<BoundExpression> view)
+	static Plan CallPlan(BodyBinder.Candidate chosen, List<BoundExpression> view, bool extension = false)
 	{
 		var parameters = chosen.Parameters;
 		var fixedCount = chosen.Expanded ? parameters.Length - 1 : parameters.Length;
@@ -413,7 +413,14 @@ sealed class DynamicBinder : DynamicSite
 			{
 				var index = i;
 				var convert = Converter(view[i], chosen.Targets[i]);
-				steps[i] = values => convert(values[index].ToObject());
+				// An extension method's receiver reads as empty where the binder would read it so (BodyBinder.ReceiverReadsAsEmpty).
+				if (i == 0 && extension && BodyBinder.EmptyElementOf(parameters[0].ParameterType, view[0].Type) is { } element)
+				{
+					var empty = Array.CreateInstance(element, 0);
+					steps[i] = values => values[0].ToObject() is { } receiver ? convert(receiver) : empty;
+				}
+				else
+					steps[i] = values => convert(values[index].ToObject());
 			}
 			else
 			{
