@@ -713,7 +713,7 @@ sealed partial class BodyBinder
 		// A procedure's declared return type is never void, as there is no 'as void'; a lambda's is when its delegate returns nothing.
 		if (declared && owner.ReturnType!.Kind == TypeKind.Void)
 		{
-			if (value.Type.Kind != TypeKind.Error || value is BoundUnboundLambda)
+			if (value.Type.Kind != TypeKind.Error || value is BoundUnboundFunction)
 				Report(DiagnosticCode.LambdaReturnsValue, valueNode.Value, ((LambdaSymbol)owner).DelegateType.Name);
 			return new BoundReturn(clause, null);
 		}

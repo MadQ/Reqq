@@ -158,13 +158,13 @@ public class StatementBindingTests
 	/// <summary>
 	/// What this slice does not bind yet says so, rather than binding to something wrong: a
 	/// <c>dynamic</c> argument to a method of a mutable struct variable, which the IL tier would call
-	/// on a copy (.NET interop §2), a generic method (slice 4b), <c>catch</c>, host commands, a
+	/// on a copy (.NET interop §2), an <c>out</c> parameter (slice 4c), <c>catch</c>, host commands, a
 	/// member whose type is a span.
 	/// </summary>
 	[Test]
 	[Arguments("p = ValueTuple of (int, int)(1, 2)\no as dynamic = 1\nx = p.Equals(o)")]
 	[Arguments("do\nnop\ncatch e\nnop\nend")]
-	[Arguments("x = Enumerable.Repeat(\"a\", 2)")]
+	[Arguments("n = 0\nok = int.TryParse(\"5\", n)")]
 	[Arguments("address db \"select 1\"")]
 	[Arguments("x = Encoding.UTF8.Preamble")]
 	public async Task Not_supported_yet(string source) =>

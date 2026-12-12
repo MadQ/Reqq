@@ -1,0 +1,7 @@
+-- invalid: RQ0155 RQ0141 RQ0142
+-- Each generic-method diagnostic once, in source order: Empty with nothing to say what its T
+-- is; Empty given two type arguments where it takes one; CreateChecked given string, which is
+-- not an INumberBase of string, as its constraint requires.
+a = Enumerable.Empty()
+b = Enumerable.Empty of (int, string)()
+c = int.CreateChecked of string("5")

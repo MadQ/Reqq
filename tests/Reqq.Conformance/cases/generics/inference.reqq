@@ -1,0 +1,18 @@
+-- Generic methods take their type arguments from the arguments, as in C# (.NET interop §2,
+-- Generic methods). Max's TSource comes from a List of int through IEnumerable of int, and the
+-- Max that takes an IEnumerable of int, which is not generic, wins over Max of TSource. Repeat's
+-- T comes from "ho". Select's TResult comes from what the lambda returns once its parameter's
+-- type is known: an int, then a double. Join of T beats Join's params object[], as in C#.
+items = List of int()
+items.Add(3)
+items.Add(1)
+items.Add(2)
+say Enumerable.Max(items)
+say string.Join(" ", Enumerable.Repeat("ho", 3))
+tens = Enumerable.Select(items, lam n to n * 10)
+say string.Join(",", tens)
+halves = Enumerable.Select(Enumerable.Repeat("abc", 2), lam s to s.Length + 0.5)
+say string.Join(",", halves)
+pair = KeyValuePair.Create("k", 5)
+say pair.Key pair.Value
+say int.CreateChecked(7L) + 1

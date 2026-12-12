@@ -1,0 +1,13 @@
+-- Type arguments written with 'of', as for a generic type: Empty has nothing to infer them
+-- from, so it needs them; Cast and OfType take them where the arguments cannot give them. A
+-- call with them still infers nothing else: the types written are the ones used.
+none = Enumerable.Empty of string()
+say Enumerable.Count(none)
+things = List of object()
+things.Add(1)
+things.Add("two")
+things.Add(3)
+numbers = Enumerable.OfType of int(things)
+say string.Join(",", numbers)
+longs = Enumerable.Select of (int, long)(numbers, lam n to n * 1000000000L)
+say Enumerable.Sum(longs)

@@ -488,8 +488,12 @@ sealed partial class BodyBinder
 
 	// ── Calls ───────────────────────────────────────────────────────────────────────
 
-	/// <summary><c>receiver.Name(arguments)</c> or <c>Type.Name(arguments)</c>: a method, or a type in a namespace or a type, made.</summary>
-	BoundExpression BindMemberCall(SyntaxNode call, SyntaxNode callee, List<SyntaxNode> argumentNodes)
+	/// <summary>
+	/// <c>receiver.Name(arguments)</c> or <c>Type.Name(arguments)</c>: a method, or a type in a
+	/// namespace or a type, made. With <paramref name="generic"/>, the <c>Name of T</c> around
+	/// <paramref name="callee"/>: a generic method given its type arguments, or a generic type made.
+	/// </summary>
+	BoundExpression BindMemberCall(SyntaxNode call, SyntaxNode callee, List<SyntaxNode> argumentNodes, SyntaxNode? generic = null)
 	{
 		var children = callee.Children;
 		var nameNode = children[^1];
@@ -500,6 +504,8 @@ sealed partial class BodyBinder
 
 		if (target.Namespace is not null)
 		{
+			if (generic is not null)
+				return BindObjectCreation(call, generic.Value, BindType(generic.Value), argumentNodes);
 			var made = BindMemberTarget(callee);
 			if (made.Type is { } madeType)
 				return BindObjectCreation(call, callee, madeType, argumentNodes);
@@ -507,20 +513,31 @@ sealed partial class BodyBinder
 			return BindArgumentsOnly(call, argumentNodes);
 		}
 
+		Type[]? typeArguments = null;
+		if (generic is not null)
+		{
+			// A nested generic type of a type is made, as Outer.Inner of int() always was; a method is given the type arguments.
+			if (target.Type is { Kind: TypeKind.Clr } outer && NestedType(outer.ClrType, name, TypeArgumentNodes(generic.Value).Count) is not null)
+				return BindObjectCreation(call, generic.Value, BindType(generic.Value), argumentNodes);
+			if (BindTypeArguments(generic.Value) is not { } bound)
+				return BindArgumentsOnly(call, argumentNodes);
+			typeArguments = bound;
+		}
+
 		if (target.Type is { } type)
 		{
 			if (type.Kind != TypeKind.Clr || !CheckGranted(type, callee))
 				return BindArgumentsOnly(call, argumentNodes);
-			if (NestedType(type.ClrType, name, 0) is { } nested)
+			if (generic is null && NestedType(type.ClrType, name, 0) is { } nested)
 				return BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
 
 			var members = FindStaticMembers(type.ClrType, name);
 			var methods = MethodsOf(members, isStatic: true);
-			if (methods.Count == 0 && IsDelegateMember(OfStaticness(members, isStatic: true)))
+			if (generic is null && methods.Count == 0 && IsDelegateMember(OfStaticness(members, isStatic: true)))
 				return BindDelegateCall(call, callee, ReadMember(callee, null, type, name, OfStaticness(members, isStatic: true)), argumentNodes);
 			if (methods.Count == 0)
 				return NoMethod(call, callee, type, name, members, argumentNodes, isStatic: true);
-			return BindMethodCall(call, callee, null, name, methods, argumentNodes);
+			return BindMethodCall(call, callee, null, name, methods, argumentNodes, typeArguments);
 		}
 
 		var receiver = target.Value!;
@@ -529,6 +546,9 @@ sealed partial class BodyBinder
 		{
 			case TypeKind.Error:
 				return BindArgumentsOnly(call, argumentNodes);
+			case TypeKind.Dynamic when typeArguments is not null:
+				BindArgumentsOnly(call, argumentNodes);
+				return Unsupported(generic.GetValueOrDefault(), "type arguments on a call chosen when it runs");
 			case TypeKind.Dynamic:
 				return BindDynamic(call, DynamicKind.Call, name, null, receiver, BindArguments(argumentNodes), $"call .{name}");
 			case TypeKind.Null or TypeKind.Void:
@@ -543,13 +563,42 @@ sealed partial class BodyBinder
 
 		var found = FindMembers(receiverType.ClrType, name);
 		var instance = MethodsOf(found, isStatic: false);
-		if (instance.Count == 0 && IsDelegateMember(OfStaticness(found, isStatic: false)))
+		if (instance.Count == 0 && generic is null && IsDelegateMember(OfStaticness(found, isStatic: false)))
 			return BindDelegateCall(call, callee, ReadMember(callee, receiver, receiverType, name, OfStaticness(found, isStatic: false)), argumentNodes);
 		if (instance.Count == 0)
 			return NoMethod(call, callee, receiverType, name, found, argumentNodes, isStatic: false);
 		if (receiverType == TypeSymbol.String)
 			receiver = ReadAsText(receiver);
-		return BindMethodCall(call, callee, receiver, name, instance, argumentNodes);
+		return BindMethodCall(call, callee, receiver, name, instance, argumentNodes, typeArguments);
+	}
+
+	/// <summary>The type nodes after <c>of</c> in a generic name: one, or those of a list in parentheses.</summary>
+	static List<SyntaxNode> TypeArgumentNodes(SyntaxNode generic)
+	{
+		var node = generic.Children[^1];
+		if (node.Kind != NodeKind.Tuple)
+			return [node];
+		var nodes = new List<SyntaxNode>();
+		foreach (var child in node.Children)
+			if (child.Kind != NodeKind.Token)
+				nodes.Add(child);
+		return nodes;
+	}
+
+	/// <summary>The type arguments a generic method is given with <c>of</c>, <c>dynamic</c> as <see cref="object"/>; null when one is not known (a diagnostic says why).</summary>
+	Type[]? BindTypeArguments(SyntaxNode generic)
+	{
+		var nodes = TypeArgumentNodes(generic);
+		var types = new Type[nodes.Count];
+		var ok = true;
+		for (var i = 0; i < types.Length; i++)
+		{
+			var type = BindType(nodes[i]);
+			ok &= type.Kind is TypeKind.Clr or TypeKind.Dynamic;
+			types[i] = type.ClrType;
+		}
+
+		return ok ? types : null;
 	}
 
 	/// <summary>Whether <paramref name="members"/> is a field or a property of a delegate type, which <c>x.Handler(a)</c> calls, as in C#.</summary>
@@ -608,12 +657,18 @@ sealed partial class BodyBinder
 		return new BoundError(call);
 	}
 
-	BoundExpression BindMethodCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<SyntaxNode> argumentNodes)
+	BoundExpression BindMethodCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<SyntaxNode> argumentNodes, Type[]? typeArguments = null)
 	{
 		var arguments = BindArguments(argumentNodes);
 		if (HasDynamic(arguments))
+		{
+			// The site chooses among methods already given their type arguments, so it infers nothing.
+			if (typeArguments is not null)
+				methods = [.. methods.Where(m => GenericArity(m) == typeArguments.Length).Select(m => MakeGeneric(m, typeArguments, out _, out _)).OfType<MethodInfo>()];
 			return BindDynamicArgumentCall(call, at, receiver, name, methods, arguments);
-		var resolved = ResolveOverload(at, name, [.. methods], arguments, argumentNodes);
+		}
+
+		var resolved = ResolveOverload(at, name, [.. methods], arguments, argumentNodes, typeArguments);
 		if (resolved is not var (method, converted))
 			return new BoundError(call);
 		return new BoundMethodCall(call, receiver, (MethodInfo)method, converted);

@@ -21,13 +21,22 @@ sealed partial class BodyBinder
 	/// well (a diagnostic says which). No argument is <c>dynamic</c>: a call with one is resolved
 	/// when it runs (<see cref="BindDynamic"/>).
 	/// </summary>
-	(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? ResolveOverload(SyntaxNode at, string name, MethodBase[] candidates, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes)
+	(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? ResolveOverload(SyntaxNode at, string name, MethodBase[] candidates, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes, Type[]? typeArguments = null)
 	{
 		// A lambda's type is of the error kind until a candidate gives it one.
-		if (arguments.Any(a => a.Type.Kind == TypeKind.Error && a is not BoundUnboundLambda))
+		if (arguments.Any(a => a.Type.Kind == TypeKind.Error && a is not BoundUnboundFunction))
 			return null;
 
-		var resolution = Resolve(candidates, arguments);
+		if (typeArguments is not null && !candidates.Any(c => GenericArity(c) == typeArguments.Length))
+		{
+			var arities = candidates.Select(GenericArity).Where(n => n > 0).Distinct().Order().ToList();
+			Report(DiagnosticCode.TypeArgumentCount, at, name, arities.Count == 0
+				? "no type arguments"
+				: $"{string.Join(" or ", arities)} type argument{(arities[^1] == 1 ? "" : "s")}");
+			return null;
+		}
+
+		var resolution = Resolve(candidates, arguments, typeArguments);
 		if (resolution.Best is not { } best)
 		{
 			if (resolution.Unusable is { } why)
@@ -36,13 +45,33 @@ sealed partial class BodyBinder
 				return null;
 			}
 
-			// One candidate that takes this many arguments: say which argument does not fit, as C# does.
-			if (candidates.Where(c => Unusable(c) is null && c.GetParameters().Length == arguments.Count).ToList() is [var only]
+			// One candidate that takes this many arguments: say which argument does not fit, as C# does; for a generic one,
+			// first whether its type arguments can be found.
+			if (candidates.Where(c => Unusable(c) is null && (typeArguments is null || GenericArity(c) == typeArguments.Length) && c.GetParameters().Length == arguments.Count).ToList() is [var only]
 				&& only.GetParameters() is var parameters && !(parameters.Length > 0 && IsParams(parameters[^1])))
 			{
+				if (only is MethodInfo { IsGenericMethodDefinition: true } definition)
+				{
+					var made = typeArguments is not null
+						? MakeGeneric(definition, typeArguments, out var failure, out var broken)
+						: InferTypeArguments(definition, ParameterTypes(definition, arguments.Count, expanded: false)!, arguments, out failure, out broken);
+					if (made is null)
+					{
+						if (failure == InferenceFailure.CannotInfer)
+							Report(DiagnosticCode.CannotInferTypeArguments, at, name);
+						else
+							Report(DiagnosticCode.TypeArgumentConstraint, at, $"'{name}'", broken);
+						return null;
+					}
+
+					parameters = made.GetParameters();
+				}
+
+				var reported = program.Diagnostics.Count;
 				for (var i = 0; i < arguments.Count; i++)
 					Convert(arguments[i], TypeSymbol.From(parameters[i].ParameterType), argumentNodes[i]);
-				return null;
+				if (program.Diagnostics.Count > reported)
+					return null;
 			}
 
 			Report(DiagnosticCode.NoMatchingOverload, at, name, string.Join(", ", arguments.Select(a => a.Type.Name)));
@@ -70,12 +99,15 @@ sealed partial class BodyBinder
 	/// binder's for the arguments it binds, the run-time binder's for the run-time types of
 	/// <c>dynamic</c> arguments (<see cref="DynamicBinder"/>), so a call means the same either way.
 	/// </summary>
-	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments)
+	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null)
 	{
 		var usable = new List<MethodBase>(candidates.Length);
 		string? unusable = null;
 		foreach (var candidate in candidates)
 		{
+			// Type arguments written with 'of' pick the generic methods with that many, as in C#.
+			if (typeArguments is not null && (candidate is not MethodInfo { IsGenericMethodDefinition: true } generic || generic.GetGenericArguments().Length != typeArguments.Length))
+				continue;
 			if (Unusable(candidate) is { } why)
 				unusable ??= why;
 			else
@@ -87,7 +119,7 @@ sealed partial class BodyBinder
 
 		var applicable = new List<Candidate>();
 		foreach (var method in usable)
-			if ((Applicable(method, arguments, expanded: false) ?? Applicable(method, arguments, expanded: true)) is { } candidate)
+			if ((ApplicableForm(method, arguments, typeArguments, expanded: false) ?? ApplicableForm(method, arguments, typeArguments, expanded: true)) is { } candidate)
 				applicable.Add(candidate);
 		if (applicable.Count == 0)
 			return new(null, null, null);
@@ -126,8 +158,6 @@ sealed partial class BodyBinder
 	/// <summary>Why this slice cannot call <paramref name="method"/>, or <see langword="null"/> when it can.</summary>
 	internal static string? Unusable(MethodBase method)
 	{
-		if (method.IsGenericMethodDefinition)
-			return "generic methods";
 		// C# reaches these only through a type parameter (CS8926); a direct call is invalid IL.
 		if (method is { IsStatic: true, DeclaringType.IsInterface: true } && (method.IsAbstract || method.IsVirtual))
 			return "static abstract and static virtual interface members";
@@ -145,7 +175,56 @@ sealed partial class BodyBinder
 		return null;
 	}
 
+	/// <summary>How many type parameters <paramref name="method"/> has of its own: 0 for one that is not generic.</summary>
+	static int GenericArity(MethodBase method) =>
+		method is MethodInfo { IsGenericMethodDefinition: true } generic ? generic.GetGenericArguments().Length : 0;
+
 	static bool IsParams(ParameterInfo parameter) => parameter.ParameterType.IsArray && parameter.IsDefined(typeof(ParamArrayAttribute));
+
+	/// <summary>
+	/// <paramref name="method"/> as a candidate in one form: a generic method made first, with the
+	/// type arguments written with <c>of</c>, or else those inferred from the arguments in that form.
+	/// </summary>
+	static Candidate? ApplicableForm(MethodBase method, List<BoundExpression> arguments, Type[]? typeArguments, bool expanded)
+	{
+		if (method is MethodInfo { IsGenericMethodDefinition: true } definition)
+		{
+			MethodInfo? made;
+			if (typeArguments is not null)
+				made = MakeGeneric(definition, typeArguments, out _, out _);
+			else if (ParameterTypes(definition, arguments.Count, expanded) is { } types)
+				made = InferTypeArguments(definition, types, arguments, out _, out _);
+			else
+				return null;
+			if (made is null || Unusable(made) is not null)
+				return null;
+			method = made;
+		}
+
+		return Applicable(method, arguments, expanded);
+	}
+
+	/// <summary>The parameter type each of <paramref name="count"/> arguments goes to in one form, an element type in a <c>params</c> array; null when the form does not take that many.</summary>
+	internal static Type[]? ParameterTypes(MethodBase method, int count, bool expanded)
+	{
+		var parameters = method.GetParameters();
+		var types = new Type[count];
+		if (!expanded)
+		{
+			if (count > parameters.Length)
+				return null;
+			for (var i = 0; i < count; i++)
+				types[i] = parameters[i].ParameterType;
+			return types;
+		}
+
+		if (parameters.Length == 0 || !IsParams(parameters[^1]) || count < parameters.Length - 1)
+			return null;
+		var element = parameters[^1].ParameterType.GetElementType()!;
+		for (var i = 0; i < count; i++)
+			types[i] = i < parameters.Length - 1 ? parameters[i].ParameterType : element;
+		return types;
+	}
 
 	/// <summary><paramref name="method"/> as a candidate for <paramref name="arguments"/> in one form, or <see langword="null"/> when it does not take them in that form.</summary>
 	static Candidate? Applicable(MethodBase method, List<BoundExpression> arguments, bool expanded)
@@ -206,11 +285,67 @@ sealed partial class BodyBinder
 			return 0;
 
 		// The tie-breaks, for parameter types that are the same for every argument.
+		var (aGeneric, bGeneric) = (a.Method.IsGenericMethod, b.Method.IsGenericMethod);
+		if (aGeneric != bGeneric)
+			return aGeneric ? -1 : 1;
 		if (a.Expanded != b.Expanded)
 			return a.Expanded ? -1 : 1;
 		if (a.UsesDefaults != b.UsesDefaults)
 			return a.UsesDefaults ? -1 : 1;
-		return 0;
+		return MoreSpecific(a, b, arguments.Count);
+	}
+
+	/// <summary>
+	/// C#'s tie-break by the parameter types as declared, before type arguments were put in: above
+	/// zero when <paramref name="a"/>'s are more specific (a type parameter is less specific than any
+	/// other type, and a constructed type more so when one of its type arguments is and none is less),
+	/// below zero when <paramref name="b"/>'s are, zero when neither's are.
+	/// </summary>
+	static int MoreSpecific(Candidate a, Candidate b, int count)
+	{
+		if (Declared(a.Method) is not { } pa || Declared(b.Method) is not { } pb)
+			return 0;
+		var (ta, tb) = (ParameterTypes(pa, count, a.Expanded), ParameterTypes(pb, count, b.Expanded));
+		if (ta is null || tb is null)
+			return 0;
+		return Specific(ta, tb);
+
+		static MethodBase? Declared(MethodBase method)
+		{
+			if (method is MethodInfo { IsGenericMethod: true } generic)
+				method = generic.GetGenericMethodDefinition();
+			if (method.DeclaringType is { IsConstructedGenericType: true } type)
+				return type.GetGenericTypeDefinition().GetMemberWithSameMetadataDefinitionAs(method) as MethodBase;
+			return method;
+		}
+
+		static int Specific(Type[] xs, Type[] ys)
+		{
+			bool xMore = false, yMore = false;
+			for (var i = 0; i < xs.Length; i++)
+			{
+				switch (Compare(xs[i], ys[i]))
+				{
+					case > 0: xMore = true; break;
+					case < 0: yMore = true; break;
+				}
+			}
+
+			return xMore == yMore ? 0 : xMore ? 1 : -1;
+		}
+
+		static int Compare(Type x, Type y)
+		{
+			if (x == y)
+				return 0;
+			if (x.IsGenericParameter != y.IsGenericParameter)
+				return x.IsGenericParameter ? -1 : 1;
+			if (x.HasElementType && y.HasElementType && x.IsArray == y.IsArray)
+				return Compare(x.GetElementType()!, y.GetElementType()!);
+			if (x.IsGenericType && y.IsGenericType && x.GetGenericTypeDefinition() == y.GetGenericTypeDefinition())
+				return Specific(x.GetGenericArguments(), y.GetGenericArguments());
+			return 0;
+		}
 	}
 
 	/// <summary>Which of two parameter types the argument converts to better: an exact match, then the better conversion target.</summary>

@@ -649,3 +649,24 @@ say double(21)
 		for every bind of the one around it.
 	- Calling a procedure from a lambda no longer captures a variable that has the procedure's
 		name.
+- 2026-12-12: Slice 4b planned, one branch for all three parts. Decided:
+	- **Generic methods:** C#'s two-phase type inference, lambdas with untyped parameters
+		included; a candidate whose inferred types break a constraint is not applicable; a method
+		that is not generic beats a generic one with the same parameter types, as in C#. Explicit
+		type arguments are written with `of`, as for types: `Enumerable.Empty of int()`,
+		`items.OfType of string()`. A call with a `dynamic` argument infers from the run-time
+		types, as C#'s run-time binder does.
+	- **Extension methods:** every extension method of every granted static class, in one flat
+		scope, as types are; considered only when no instance method applies, as in C#. A null
+		receiver reads as empty where the `this` parameter is `IEnumerable` or `IEnumerable<T>`
+		(language design §5); any other null receiver is passed on, as C# passes it, since some
+		extension methods are written to take one. Not found on a `dynamic` value, as in C#
+		(RQ1005, with a hint to declare a type).
+	- **LINQ:** method syntax only; query syntax is not planned. The safe core gains
+		`IGrouping`, `ILookup`, `Lookup` and `IOrderedEnumerable`, so what `GroupBy` and `OrderBy`
+		return can be used.
+	- **Method groups:** `s.ToUpper`, `int.Parse` or a procedure's name convert to a delegate
+		type, inference included; a group with one usable method (every procedure) has `Func` or
+		`Action` as its natural type. The receiver is evaluated when the delegate is made, as in
+		C#. A procedure's group is a lambda that calls it, so both tiers share one path. An
+		extension method's group is not supported yet.

@@ -293,6 +293,11 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0154: parentheses after a value that is not a delegate; the argument is its type.</summary>
 	NotCallable = 154,
+
+	// ── Generic methods, extension methods, method groups ──
+
+	/// <summary>RQ0155: a generic method whose type arguments the arguments do not say; the argument is the method's name.</summary>
+	CannotInferTypeArguments = 155,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -399,6 +404,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.LambdaBodyNotCall => $"The lambda is a {Argument}, which returns nothing, so its body must be a call, not a value. A block lambda ('do … end') can do more.",
 		DiagnosticCode.LambdaInDynamicCall => "A lambda cannot be passed to a call that is chosen when it runs (it has a dynamic argument or receiver): assign the lambda to a variable of a delegate type first.",
 		DiagnosticCode.NotCallable => $"A value of type {Argument} cannot be called: only a delegate can.",
+		DiagnosticCode.CannotInferTypeArguments => $"The arguments do not say what the type arguments of '{Argument}' are; give them with 'of': '{Argument} of Type(…)'.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
 		_ => Code.ToString(),
 	};

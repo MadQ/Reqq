@@ -404,6 +404,9 @@ sealed partial class BodyBinder
 		{
 			case NodeKind.MemberAccess:
 				return BindMemberCall(call, callee, arguments);
+			case NodeKind.Generic when callee.Children[0].Kind == NodeKind.MemberAccess:
+				// a.Name of T(…): a generic method given its type arguments, or a generic type in a namespace or a type, made.
+				return BindMemberCall(call, callee.Children[0], arguments, callee);
 			case NodeKind.Generic:
 				return BindObjectCreation(call, callee, BindType(callee), arguments);
 			case NodeKind.Name:
@@ -566,8 +569,8 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression Convert(BoundExpression expression, TypeSymbol type, SyntaxNode where)
 	{
-		if (expression is BoundUnboundLambda lambda)
-			return ConvertLambda(lambda, type, where);
+		if (expression is BoundUnboundFunction function)
+			return function.ConvertTo(type, where);
 		if (ReferenceEquals(expression.Type, type))
 			return expression;
 
