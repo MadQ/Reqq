@@ -416,8 +416,9 @@ sealed partial class BodyBinder
 		// A variable of a delegate type (or dynamic) first, as a C# local wins over a method; then a procedure, a keyword
 		// type (the functional cast), and a granted .NET type.
 		var name = callee.Text;
-		if (Lookup(name) is { Type: { } variableType } variable && (variableType.IsDelegate || variableType.Kind == TypeKind.Dynamic))
-			return BindDelegateCall(call, callee, new BoundVariable(callee, variable), arguments);
+		// Peek, not Lookup: a lambda that calls a procedure named like a variable around it does not capture that variable.
+		if (Peek(name) is { Type: { } variableType } && (variableType.IsDelegate || variableType.Kind == TypeKind.Dynamic))
+			return BindDelegateCall(call, callee, new BoundVariable(callee, Lookup(name)!), arguments);
 		if (program.Procedures.ContainsKey(name))
 			return BindProcedureCall(call, callee, arguments);
 		if (TypeSymbol.FromKeyword(name) is { } keywordType)

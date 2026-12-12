@@ -51,6 +51,11 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 	/// <summary>Every <c>expose</c>d name, checked against <see cref="DefinedAtTopLevel"/> at the end.</summary>
 	public readonly List<(VariableSymbol Variable, SyntaxNode Name)> Exposes = [];
 
+	/// <summary>
+	/// What trial binding found for a lambda and a delegate type (<see cref="BodyBinder.ProbeLambda"/>), so
+	/// a lambda in a lambda is not bound again for each candidate each time the one around it is.
+	/// </summary>
+	public readonly Dictionary<LambdaProbe, (bool Converts, TypeSymbol? Returns)> LambdaProbes = [];
 	readonly List<ProcedureSymbol> order = [];
 	readonly Dictionary<ProcedureSymbol, BindState> states = [];
 

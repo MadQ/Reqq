@@ -218,11 +218,17 @@ have the element type: each `object` the enumerator gives is unboxed to it.
 
 ### The sandbox checks members, not just types
 
-Granting a type grants its members, inherited ones included, but a value of a type that is not
-granted can only be held and passed on, never used. So `x.GetType()` is allowed, since it is a
-member of `object`, but the `Type` it returns has no usable members, and reflection stays out
-of reach through any granted type. A host type that derives from an ungranted one exposes the
-inherited members through itself.
+Granting a type grants its members, inherited instance members included, but a value of a type
+that is not granted can only be held and passed on, never used. So `x.GetType()` is allowed,
+since it is a member of `object`, but the `Type` it returns has no usable members, and
+reflection stays out of reach through any granted type. A host type that derives from an
+ungranted one exposes the inherited instance members through itself.
+
+Static members are the exception: `Type.Name` reaches only the statics of granted types, not
+those a granted type inherits from an ungranted base. A static takes no value of the type, so
+inheriting it says nothing about the type; and `Action.CreateDelegate`, which `Delegate`
+declares, would make a delegate to any public method of any type, `File.Delete` included,
+which was reachable this way until the slice 4a review.
 
 ### Value types keep C#'s copy semantics
 
@@ -396,12 +402,16 @@ say double(21)
 	chosen at run time (one with a `dynamic` argument or receiver) is an error, as in C#.
 - **In a block lambda** `return` leaves the lambda; `leave`, `iterate` and `jump` cannot cross
 	its edge; `exit` still ends the script, even from inside a .NET method that called the
-	lambda. `procedure` and `expose` are not allowed in a lambda.
+	lambda, and even when that method wraps what its callback throws (`List.Sort` makes it an
+	`InvalidOperationException`): each tier unwraps an `exit` or a Reqq error where the script
+	started, and the error keeps the place the lambda gave it. `procedure` and `expose` are not
+	allowed in a lambda.
 - **The safe core** has `Action` and `Func` of every arity, `Predicate`, `Comparison` and
 	`Converter`.
 - **Calling a delegate field or property** of an object or a type, `x.Handler(a)`, calls the
-	delegate, as in C#, where a method of that name would be called otherwise. Parentheses after
-	any other value that is not a delegate are RQ0154.
+	delegate, as in C#, where a method of that name would be called otherwise; on a `dynamic`
+	value too, where the site finds no method of the name. Parentheses after any other value that
+	is not a delegate are RQ0154.
 - **In each tier:** a captured variable of a procedure lives in a box made when the procedure
 	starts (a parameter's from its argument), and the procedure and every lambda made in that
 	activation share the box. A top-level variable needs no box: it is a field of the script
@@ -417,7 +427,8 @@ say double(21)
 		like the granted types themselves.
 	- A lambda called on a thread other than the script's gets a stack of its own and shares
 		the script's variables and output. Its calls count toward the call limit (RQ1003) of that
-		thread, so runaway recursion there is a script error, not a crash of the process.
+		thread, so runaway recursion there is a script error, not a crash of the process. On the
+		script's own thread every lambda counts with the script, whichever thread made it.
 - **Not yet:** method groups (`items.ForEach(show)`, `s.ToUpper` as a `Func of string`), with
 	generic methods in 4b; `+` and `-` on delegates, with events in 4d.
 
@@ -619,3 +630,22 @@ say double(21)
 		call (7.2 ms against 3.0 ms) and allocates some 80 bytes a call, as it calls the delegate's
 		`Invoke` through `MethodInvoker`; a direct path is
 		[#6](https://github.com/MadQ/Reqq/issues/6).
+- 2026-12-12: Slice 4a review (§2, *The sandbox checks members*, *Lambdas and delegates*):
+	- **Sandbox:** `Type.Name` no longer reaches a static member a granted type inherits from an
+		ungranted base. With `Action` in the safe core, `Action.CreateDelegate` gave every script
+		a delegate to any public method. The rule was open before 4a for any granted type with an
+		ungranted base; 4a made it reachable by default.
+	- **Call limit across threads:** a lambda made on another thread and called on the script's
+		thread counts with the script in the interpreter too. It used to get a machine of its own
+		that counted from 0, so the tiers disagreed on where RQ1003 came.
+	- **Wrapped `exit` and errors:** an `exit` or Reqq error that a .NET caller wrapped
+		(`List.Sort`, `Parallel.For`) is unwrapped where the run started, on both tiers. The
+		interpreter's lambda now places an error on every thread, not only on others, so the place
+		survives the wrapping.
+		- A future `catch` must unwrap the same way, or a script would see the wrapper.
+	- `x.Handler(a)` calls a delegate field or property of a `dynamic` value too.
+	- Overload resolution keeps what trial binding found for a lambda, by the lambda, the type and
+		the parameter types of the lambdas around it. So a nested lambda is no longer bound again
+		for every bind of the one around it.
+	- Calling a procedure from a lambda no longer captures a variable that has the procedure's
+		name.

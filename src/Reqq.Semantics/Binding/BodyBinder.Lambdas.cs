@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
@@ -299,6 +300,27 @@ sealed partial class BodyBinder
 		}
 	}
 
+	/// <summary>
+	/// <see cref="ProbeLambda"/>, once per lambda, type and parameter types of the lambdas it is
+	/// written in. Those are all a trial depends on besides the lambda and the type: the variables it
+	/// can see have the types they had where it is written, which its own text and those parameters
+	/// decide. Without this, a lambda nested <c>d</c> deep under overloads of <c>k</c> candidates each
+	/// would be bound some <c>(2k + 1)^d</c> times, as each bind of the one around it makes it anew.
+	/// </summary>
+	internal (bool Converts, TypeSymbol? Returns) CachedProbe(SyntaxNode syntax, TypeSymbol type)
+	{
+		var context = new List<TypeSymbol>();
+		for (var binder = this; binder is not null; binder = binder.parent)
+			if (binder.owner is LambdaSymbol lambda)
+				foreach (var parameter in lambda.Parameters)
+					context.Add(parameter.Type!);
+
+		var key = new LambdaProbe(syntax, type, [.. context]);
+		if (!program.LambdaProbes.TryGetValue(key, out var probe))
+			program.LambdaProbes[key] = probe = ProbeLambda(syntax, type);
+		return probe;
+	}
+
 	bool HasErrorsIn(SyntaxNode syntax, int start)
 	{
 		var diagnostics = program.Diagnostics;
@@ -382,7 +404,34 @@ sealed class BoundUnboundLambda(SyntaxNode syntax, BodyBinder binder) : BoundExp
 	(bool Converts, TypeSymbol? Returns) Probe(TypeSymbol type)
 	{
 		if (!probes.TryGetValue(type, out var probe))
-			probes[type] = probe = Binder.ProbeLambda(Syntax, type);
+			probes[type] = probe = Binder.CachedProbe(Syntax, type);
 		return probe;
+	}
+}
+
+/// <summary>
+/// A trial of a lambda: its syntax, the type it is tried as, and the parameter types of the lambdas
+/// it is written in, innermost first (<see cref="BodyBinder.CachedProbe"/>).
+/// </summary>
+sealed class LambdaProbe(SyntaxNode syntax, TypeSymbol type, TypeSymbol[] context) : IEquatable<LambdaProbe>
+{
+	readonly SyntaxNode syntax = syntax;
+	readonly TypeSymbol type = type;
+	readonly TypeSymbol[] context = context;
+
+	public bool Equals(LambdaProbe? other) =>
+		other is not null && syntax.Equals(other.syntax) && ReferenceEquals(type, other.type)
+		&& context.AsSpan().SequenceEqual(other.context, ReferenceEqualityComparer.Instance);
+
+	public override bool Equals(object? obj) => Equals(obj as LambdaProbe);
+
+	public override int GetHashCode()
+	{
+		var hash = new HashCode();
+		hash.Add(syntax);
+		hash.Add(RuntimeHelpers.GetHashCode(type));
+		foreach (var t in context)
+			hash.Add(RuntimeHelpers.GetHashCode(t));
+		return hash.ToHashCode();
 	}
 }

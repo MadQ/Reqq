@@ -804,6 +804,12 @@ sealed partial class BodyBinder
 		return outer;
 	}
 
+	/// <summary>The variable <see cref="Lookup"/> would find for a name, without capturing it: for a name that may turn out to be something else.</summary>
+	VariableSymbol? Peek(string name) =>
+		scope.TryGetValue(name, out var variable) ? variable
+		: parent?.Peek(name) is { Type: not null } outer ? outer
+		: null;
+
 	/// <summary>
 	/// Gives a variable its type the first time something assigns it: a new variable, or one a
 	/// procedure exposed before the top level assigned it (<paramref name="existing"/>).

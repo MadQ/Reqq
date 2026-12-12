@@ -172,6 +172,8 @@ sealed class DynamicBinder : DynamicSite
 				return SetMember(receiverType!, view[0]);
 			case DynamicKind.Call:
 			{
+				if (candidates is null && IsDelegateMember(receiverType!))
+					return DelegateMemberCall(receiverType!, view);
 				var methods = candidates ?? Methods(receiverType!);
 				return CallPlan(Choose(methods, view), view);
 			}
@@ -328,6 +330,33 @@ sealed class DynamicBinder : DynamicSite
 		if (methods.Count == 0)
 			throw NoMember(runtime, members);
 		return [.. methods];
+	}
+
+	/// <summary>Whether <see cref="name"/> of <paramref name="runtime"/> is no method but a field or property of a delegate type, which <c>x.Handler(a)</c> calls, as the binder does for a typed value.</summary>
+	bool IsDelegateMember(Type runtime)
+	{
+		var instance = BodyBinder.OfStaticness(Members(runtime), isStatic: false);
+		return BodyBinder.MethodsOf(instance, isStatic: false).Count == 0 && BodyBinder.IsDelegateMember(instance);
+	}
+
+	/// <summary>
+	/// <c>x.Handler(a)</c> where <c>Handler</c> is a field or property of a delegate type: the
+	/// delegate read, then its <c>Invoke</c> called with the arguments, chosen and converted as for any
+	/// method; RQ1004 when the delegate is null.
+	/// </summary>
+	Plan DelegateMemberCall(Type runtime, List<BoundExpression> view)
+	{
+		var read = GetMember(runtime);
+		var member = FieldOrProperty(runtime);
+		var delegateType = member is FieldInfo field ? field.FieldType : ((PropertyInfo)member).PropertyType;
+		var call = CallPlan(Choose([delegateType.GetMethod("Invoke")!], view), view);
+		return (target, values) =>
+		{
+			var handler = read(target, values);
+			if (handler.IsNull)
+				throw ReqqException.NullReceiver(name, "call it");
+			return call(handler.ToObject(), values);
+		};
 	}
 
 	/// <summary>The getters of the indexers of <paramref name="runtime"/>, as the sandbox shows it, or RQ1005 when it has none.</summary>

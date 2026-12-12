@@ -1,0 +1,11 @@
+-- 'exit' in a lambda that a .NET method calls ends the script, though the method wraps what its
+-- callback throws: List.Sort turns it into an InvalidOperationException, which the run unwraps.
+-- The comparison runs once, and the line after the sort does not run.
+items = List of int()
+items.Add(2)
+items.Add(1)
+items.Sort(lam (a, b) do
+	say "compared"
+	exit
+end)
+say "not reached"

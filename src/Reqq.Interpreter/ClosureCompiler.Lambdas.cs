@@ -179,9 +179,10 @@ sealed partial class ClosureCompiler
 				m.Current = statement;
 				return result;
 			}
-			catch (ReqqException error) when (m != run && m.Locate(error))
+			catch (ReqqException error) when (m.Locate(error))
 			{
-				// On another thread the run's own filter never sees the statement that failed: this machine's says where.
+				// The place, here: on another thread the run's own filter never sees the statement that failed, and .NET code
+				// that called the lambda may wrap the error (List.Sort), which the run then unwraps (ScriptErrors).
 				throw; // never: Locate is a filter that says no
 			}
 			finally

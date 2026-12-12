@@ -68,6 +68,37 @@ public class LambdaBindingTests
 		await Assert.That(top.IsHoisted).IsTrue();
 		await Assert.That(top.IsCaptured).IsFalse();
 	}
+	/// <summary>
+	/// A lambda that calls a procedure is not using a variable that has the procedure's name: the
+	/// call only looks to see whether that variable is a delegate, which would win over the
+	/// procedure, and an <c>int</c> is not. So the variable is not captured, and stays an ordinary
+	/// local, rather than living in a cell for nothing.
+	/// </summary>
+	/// <remarks>
+	/// In <c>make</c>, <c>twice</c> is an <c>int</c> variable and also the name of a procedure the
+	/// lambda calls. The lambda uses <c>step</c>, which is captured, as the control that shows the
+	/// lambda's captures are recorded at all.
+	/// </remarks>
+	[Test]
+	public async Task Calling_a_procedure_does_not_capture_a_variable_of_its_name()
+	{
+		var program = Bind("""
+			f = make(2)
+			procedure make(step as int)
+				twice = 0
+				return lam () to twice(step)
+			end
+			procedure twice(n as int)
+				return n * 2
+			end
+			""");
+		await Assert.That(program.Diagnostics.Count).IsEqualTo(0);
+
+		var make = program.Procedures.Single(p => p.Name == "make");
+		var captured = string.Join(" ", make.Variables.Where(v => v.IsCaptured).Select(v => v.Name));
+		await Assert.That(captured).IsEqualTo("step");
+	}
+
 
 	/// <summary>
 	/// Nothing shadows in Reqq (language design §7), lambdas included: a parameter cannot repeat a

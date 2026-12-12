@@ -89,6 +89,84 @@ public class LambdaTests
 	}
 
 	/// <summary>
+	/// A lambda made on another thread and called back on the run's own thread counts its calls with
+	/// the run's, as compiled code does: one call limit per thread, whichever thread made the lambda.
+	/// (Before this was fixed the interpreter gave such a lambda a machine of its own for the run's
+	/// thread, which counted from 0, so it went deeper than compiled code before RQ1003, and the tiers
+	/// disagreed.)
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Elsewhere.Make"/> runs the outer lambda on a new thread, so the inner one, which
+	/// calls itself through <c>deep</c>, is made there. <c>probe</c> calls itself 10 times first, so 11
+	/// calls are running when <see cref="Elsewhere.Swallow"/> calls <c>deep(0)</c> on the run's thread,
+	/// and <c>deep(n)</c> is call 12 + n. The limit is 1000 calls (<see cref="ReqqException.MaxCallDepth"/>),
+	/// so <c>deep(989)</c> is RQ1003 and the last <c>n</c> recorded is 988. Counting from 0, the
+	/// interpreter would have reached 999. <see cref="Elsewhere.Swallow"/> catches the error, as a host
+	/// that recovers from it would, so the script goes on to say how deep it got.
+	/// </remarks>
+	[Test]
+	public async Task A_lambda_made_on_another_thread_counts_its_calls_with_the_run_on_the_runs_thread_on_both_tiers()
+	{
+		const string script = """
+			reached = 0
+			deep as Func of (int, int)
+			deep = Elsewhere.Make(lam () to lam (n as int) do
+				reached = n
+				return deep(n + 1)
+			end)
+			probe(10, deep)
+			say reached
+
+			procedure probe(k as int, f as Func of (int, int)) as int
+				if k > 0 then return probe(k - 1, f)
+				say Elsewhere.Swallow(f)
+				return 0
+			end
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Elsewhere))).IsEqualTo(Twice("""
+			RQ1003
+			988
+			"""));
+	}
+
+	/// <summary>
+	/// A field or property of a delegate type is called with parentheses, <c>x.Handler(a)</c>, as in C#,
+	/// whether <c>x</c> has its type or is <c>dynamic</c>: a dynamic value finds no method of the name,
+	/// sees the delegate member, reads it and invokes it. A null delegate is RQ1004 when it is called.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Holder"/> has a delegate property, <c>Handler</c>, and a delegate field, <c>Doubler</c>.
+	/// The typed calls bind at compile time; the dynamic ones are chosen when the line runs, and must
+	/// give the same results (3 + 1 and 3 * 2). <c>Spare</c> is never assigned, so calling it fails;
+	/// the error is placed at the statement that makes the call, line 9, column 1, as for any
+	/// dynamic call, the same place on both tiers.
+	/// </remarks>
+	[Test]
+	public async Task A_delegate_field_or_property_is_called_through_a_typed_or_dynamic_value_on_both_tiers()
+	{
+		const string script = """
+			h = Holder()
+			h.Handler = lam (n as int) to n + 1
+			h.Doubler = lam (n as int) to n * 2
+			say h.Handler(3) h.Doubler(3)
+			d as dynamic = h
+			say d.Handler(3) d.Doubler(3)
+			say d.Handler(d.Doubler(10))
+			say "spare"
+			say d.Spare(1)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Holder))).IsEqualTo(Twice("""
+			4 6
+			4 6
+			21
+			spare
+			!! RQ1004 (9,1)
+			"""));
+	}
+
+	/// <summary>
 	/// Runs <paramref name="script"/> on the interpreter, then compiled, with <paramref name="grants"/>
 	/// granted, into one output; a diagnostic is written as itself, a run-time error as its ID and place.
 	/// </summary>
@@ -142,6 +220,16 @@ public static class Overloads
 	public static string Count(Func<int, bool> func) => "func " + (func(3) ? 1 : 0);
 }
 
+/// <summary>Delegates held in members: a property, and fields, one of which is never assigned.</summary>
+public sealed class Holder
+{
+	public Func<int, int>? Handler { get; set; }
+
+	public Func<int, int>? Doubler;
+
+	public Func<int, int>? Spare;
+}
+
 /// <summary>Runs a delegate on a thread of its own, as a host's background work would.</summary>
 public static class Elsewhere
 {
@@ -166,5 +254,28 @@ public static class Elsewhere
 		if (error is not null)
 			ExceptionDispatchInfo.Throw(error);
 		return result;
+	}
+
+	/// <summary>What <paramref name="make"/> gives, made on a new thread: a delegate the script made there.</summary>
+	public static Func<int, int> Make(Func<Func<int, int>> make)
+	{
+		Func<int, int>? made = null;
+		var thread = new Thread(() => made = make());
+		thread.Start();
+		thread.Join();
+		return made!;
+	}
+
+	/// <summary><paramref name="work"/> of 0, on this thread; a script's run-time error is caught, and its ID is the result.</summary>
+	public static string Swallow(Func<int, int> work)
+	{
+		try
+		{
+			return work(0).ToString(CultureInfo.InvariantCulture);
+		}
+		catch (ReqqException e)
+		{
+			return e.Id;
+		}
 	}
 }

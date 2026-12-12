@@ -303,6 +303,19 @@ sealed partial class BodyBinder
 		_ => true, // a nested type
 	};
 
+	/// <summary>
+	/// <see cref="FindMembers"/> for <c>Type.Name</c>, without the static members <paramref name="type"/>
+	/// inherits from a type the script may not use. Granting a type grants what it declares, not what
+	/// its bases do: <c>Action.CreateDelegate</c> is <see cref="Delegate"/>'s, and would make a delegate
+	/// to any public method, which the sandbox exists to stop.
+	/// </summary>
+	List<MemberInfo> FindStaticMembers(Type type, string name)
+	{
+		var members = FindMembers(type, name);
+		members.RemoveAll(m => IsStatic(m) && !program.Types.IsGranted(m.DeclaringType!));
+		return members;
+	}
+
 	/// <summary>The fields, properties and methods of <paramref name="members"/> that are static, or with <paramref name="isStatic"/> false, that are not.</summary>
 	internal static List<MemberInfo> OfStaticness(List<MemberInfo> members, bool isStatic)
 	{
@@ -379,7 +392,7 @@ sealed partial class BodyBinder
 		if (NestedType(type.ClrType, name, 0) is { } nested)
 			return Target.Of(TypeSymbol.From(nested));
 
-		var members = FindMembers(type.ClrType, name);
+		var members = FindStaticMembers(type.ClrType, name);
 		var statics = OfStaticness(members, isStatic: true);
 		if (statics.Count == 0)
 		{
@@ -501,7 +514,7 @@ sealed partial class BodyBinder
 			if (NestedType(type.ClrType, name, 0) is { } nested)
 				return BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
 
-			var members = FindMembers(type.ClrType, name);
+			var members = FindStaticMembers(type.ClrType, name);
 			var methods = MethodsOf(members, isStatic: true);
 			if (methods.Count == 0 && IsDelegateMember(OfStaticness(members, isStatic: true)))
 				return BindDelegateCall(call, callee, ReadMember(callee, null, type, name, OfStaticness(members, isStatic: true)), argumentNodes);
@@ -540,7 +553,7 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>Whether <paramref name="members"/> is a field or a property of a delegate type, which <c>x.Handler(a)</c> calls, as in C#.</summary>
-	static bool IsDelegateMember(List<MemberInfo> members) =>
+	internal static bool IsDelegateMember(List<MemberInfo> members) =>
 		members.Count > 0 && members.TrueForAll(m => m is FieldInfo or PropertyInfo) && MostDerived(members) switch
 		{
 			FieldInfo field => TypeSymbol.From(field.FieldType).IsDelegate,

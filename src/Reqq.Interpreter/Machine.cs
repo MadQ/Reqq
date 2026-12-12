@@ -63,8 +63,15 @@ sealed class Machine
 	/// <summary>The thread the run is on: a lambda called on another one runs on a machine of its own (<see cref="ForThisThread"/>).</summary>
 	readonly int thread = Environment.CurrentManagedThreadId;
 
-	/// <summary>The run's machines for other threads, one each, so the calls on a thread count together.</summary>
+	/// <summary>The run's machines for other threads, one each, so the calls on a thread count together. Only the run's own machine has them.</summary>
 	ThreadLocal<Machine>? otherThreads;
+
+	/// <summary>
+	/// The run's own machine: this one, or the one this machine for another thread was made for. A
+	/// lambda made on another thread carries that thread's machine, and is still called on the run's
+	/// thread with the run's machine, whose calls it counts with, as compiled code counts them.
+	/// </summary>
+	readonly Machine root;
 
 	/// <summary>The program's source, for the place of a run-time error (<see cref="Locate"/>).</summary>
 	readonly SourceText source;
@@ -75,6 +82,7 @@ sealed class Machine
 		Culture = culture;
 		Globals = new ReqqValue[globals];
 		this.source = source;
+		root = this;
 	}
 
 	Machine(Machine run)
@@ -83,6 +91,7 @@ sealed class Machine
 		Culture = run.Culture;
 		Globals = run.Globals;
 		source = run.source;
+		root = run;
 	}
 
 	/// <summary>
@@ -109,11 +118,12 @@ sealed class Machine
 	/// </summary>
 	public Machine ForThisThread()
 	{
-		if (Environment.CurrentManagedThreadId == thread)
-			return this;
-		if (otherThreads is null)
-			Interlocked.CompareExchange(ref otherThreads, new ThreadLocal<Machine>(() => new Machine(this)), null);
-		return otherThreads.Value!;
+		var run = root;
+		if (Environment.CurrentManagedThreadId == run.thread)
+			return run;
+		if (run.otherThreads is null)
+			Interlocked.CompareExchange(ref run.otherThreads, new ThreadLocal<Machine>(() => new Machine(run)), null);
+		return run.otherThreads.Value!;
 	}
 
 	/// <summary>Takes <paramref name="size"/> slots at <see cref="Top"/> for a frame, and returns where they start.</summary>

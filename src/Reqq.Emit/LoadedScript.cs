@@ -42,7 +42,15 @@ public sealed class LoadedScript : IDisposable
 	{
 		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
 		var script = (CompiledScript)constructor.Invoke([output, culture, image.Path, image.Places, image.Sites]);
-		return script.Run();
+		try
+		{
+			return script.Run();
+		}
+		catch (Exception error) when (ScriptErrors.Unwrap(error) is { } inner)
+		{
+			// exit or an error in a lambda that .NET code wrapped (List.Sort): the lambda body's filter gave the error its place.
+			return ScriptErrors.Finish(inner);
+		}
 	}
 
 	/// <summary>Unloads the script's code, once no run is using it any more.</summary>
