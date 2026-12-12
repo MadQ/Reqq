@@ -269,8 +269,24 @@ sealed class BoundProcedureGroup(SyntaxNode syntax, BodyBinder binder, Procedure
 	/// <summary>The procedure's name.</summary>
 	public string Name => Procedure.Name;
 
-	/// <summary>The procedure's parameter types and result; <see langword="null"/> when its result cannot be inferred.</summary>
-	public (TypeSymbol[] Parameters, TypeSymbol Returns)? Signature() => binder.ProcedureSignature(Procedure, Syntax);
+	(TypeSymbol[] Parameters, TypeSymbol Returns)? signature;
+	bool signatureKnown;
+
+	/// <summary>
+	/// The procedure's parameter types and result; <see langword="null"/> when its result cannot be
+	/// inferred. Found once: overload resolution asks for it once per candidate and per try, and
+	/// inferring the result may report a diagnostic (RQ0114), which must be reported only once.
+	/// </summary>
+	public (TypeSymbol[] Parameters, TypeSymbol Returns)? Signature()
+	{
+		if (!signatureKnown)
+		{
+			signature = binder.ProcedureSignature(Procedure, Syntax);
+			signatureKnown = true;
+		}
+
+		return signature;
+	}
 
 	/// <inheritdoc/>
 	public override TypeSymbol[]? ExplicitParameterTypes => null;

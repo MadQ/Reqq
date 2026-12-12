@@ -489,8 +489,9 @@ end
 	parameter cannot take the receiver's type at all is no candidate, so `n.Count()` on an `int` is
 	RQ0129, as in C#, and `separator.Join(…)` stays RQ0135 (string's `Join` is static).
 - **Two equally good extension methods** are ambiguous (RQ0131).
-- **A null receiver reads as empty** when the `this` parameter is `IEnumerable` or
-	`IEnumerable of T` ([language design §5](language-design.md#5-null-and-absence)): the binder
+- **A null receiver reads as empty** when the `this` parameter is `IEnumerable`,
+	`IEnumerable of T` or an array (`Reverse` has an overload for arrays;
+	[language design §5](language-design.md#5-null-and-absence)): the binder
 	passes `receiver otherwise <an empty array>`, so `items.Where(…)` on a null `items` is empty.
 	Any other `this` parameter is given the null, as in C#, and the method says what it makes of it.
 	The run-time binder applies the same rule to the method it chooses, so a `dynamic` argument
@@ -609,6 +610,9 @@ end
 - **`=` on two `dynamic` structs without `operator ==`** (a tuple, a `KeyValuePair`) compares
 	them by `Equals`, where the same code on static types is RQ0105. Make it RQ1002, as C# does,
 	or keep the comparison (it predates slice 3b)?
+- **Which candidate a lambda with errors is bound against** when overload resolution fails, so
+	its own error is reported instead of RQ0130 or RQ0155
+	([#8](https://github.com/MadQ/Reqq/issues/8)).
 
 ## Change log
 
@@ -801,3 +805,6 @@ end
 		group's method is chosen among normal forms only, as C# chooses it; a null receiver reads
 		as empty on the run-time binder's path too; and type arguments written with `of` beside a
 		`dynamic` argument are checked when the script is compiled.
+	- **From the second critic pass:** a `this` parameter that is an array reads a null receiver
+		as empty too, since `Enumerable.Reverse` has an array overload that an array receiver
+		prefers; a procedure's group reports a cycle in its result type once.

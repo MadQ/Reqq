@@ -700,15 +700,17 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// The element type of the empty array a null receiver of an extension method reads as, when its
-	/// <c>this</c> parameter is <c>IEnumerable</c> or <c>IEnumerable&lt;T&gt;</c> and the receiver's
+	/// <c>this</c> parameter is <c>IEnumerable</c>, <c>IEnumerable&lt;T&gt;</c> or an array, and the receiver's
 	/// static type can hold a null and is not a string; otherwise <see langword="null"/>, and the
 	/// receiver is passed as it is. One rule for the binder and the run-time binder, so a call means
 	/// the same whether an argument is <c>dynamic</c> or not.
 	/// </summary>
 	internal static Type? EmptyElementOf(Type thisParameter, TypeSymbol receiver)
 	{
+		// An array too: .NET 10 gives Enumerable.Reverse an overload for T[], which an array receiver prefers.
 		var element = thisParameter == typeof(System.Collections.IEnumerable) ? typeof(object)
 			: thisParameter.IsConstructedGenericType && thisParameter.GetGenericTypeDefinition() == typeof(IEnumerable<>) ? thisParameter.GenericTypeArguments[0]
+			: thisParameter.IsSZArray ? thisParameter.GetElementType()
 			: null;
 		return element is null || !receiver.CanBeNull || receiver == TypeSymbol.String ? null : element;
 	}

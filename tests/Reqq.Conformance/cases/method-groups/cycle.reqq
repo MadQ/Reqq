@@ -1,0 +1,8 @@
+-- invalid: RQ0130 RQ0114
+-- A procedure passed as a delegate inside its own body, before its result type is known: the
+-- cycle is reported once, however many overloads of Select try the group.
+say f(2)
+procedure f(n as int)
+	x = Enumerable.Range(1, n).Select(f).Count()
+	return n
+end
