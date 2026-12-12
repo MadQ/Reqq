@@ -1,0 +1,11 @@
+-- A null receiver reads as empty where an extension method's 'this' parameter is an IEnumerable
+-- (language design §5): Count() is 0, Where gives nothing, Select an empty sequence, and the
+-- list itself stays null. Any other 'this' parameter is given the null, as in C#: the
+-- IReadOnlyDictionary of GetValueOrDefault throws ArgumentNullException for it.
+items as List? of int = null
+say items.Count()
+say items.Where(lam n to n > 1).Any()
+say "[" || string.Join(",", items.Select(lam n to n * 2)) || "]"
+say items is null
+d as Dictionary? of (string, int) = null
+say d.GetValueOrDefault("k")

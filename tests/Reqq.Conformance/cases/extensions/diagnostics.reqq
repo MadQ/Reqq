@@ -1,0 +1,8 @@
+-- invalid: RQ0129 RQ0155
+-- An int is not a sequence, so no Count extension method can be given it: an int has no member
+-- Count, RQ0129, as in C#. OfType's TResult is not in its arguments, so the arguments do not say
+-- what it is: RQ0155, which asks for it with 'of'.
+n = 5
+a = n.Count()
+words = "a b".Split(" ")
+b = words.OfType()

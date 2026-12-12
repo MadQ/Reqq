@@ -21,7 +21,7 @@ sealed partial class BodyBinder
 	/// well (a diagnostic says which). No argument is <c>dynamic</c>: a call with one is resolved
 	/// when it runs (<see cref="BindDynamic"/>).
 	/// </summary>
-	(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? ResolveOverload(SyntaxNode at, string name, MethodBase[] candidates, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes, Type[]? typeArguments = null)
+	(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? ResolveOverload(SyntaxNode at, string name, MethodBase[] candidates, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes, Type[]? typeArguments = null, bool extension = false)
 	{
 		// A lambda's type is of the error kind until a candidate gives it one.
 		if (arguments.Any(a => a.Type.Kind == TypeKind.Error && a is not BoundUnboundFunction))
@@ -36,7 +36,7 @@ sealed partial class BodyBinder
 			return null;
 		}
 
-		var resolution = Resolve(candidates, arguments, typeArguments);
+		var resolution = Resolve(candidates, arguments, typeArguments, extension);
 		if (resolution.Best is not { } best)
 		{
 			if (resolution.Unusable is { } why)
@@ -98,8 +98,11 @@ sealed partial class BodyBinder
 	/// Overload resolution by the arguments' types (and constants) alone, reporting nothing: the
 	/// binder's for the arguments it binds, the run-time binder's for the run-time types of
 	/// <c>dynamic</c> arguments (<see cref="DynamicBinder"/>), so a call means the same either way.
+	/// With <paramref name="extension"/>, the candidates are extension methods and the first argument
+	/// is the receiver, which converts to the <c>this</c> parameter only by identity, a reference
+	/// conversion or boxing, as in C#.
 	/// </summary>
-	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null)
+	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null, bool extension = false)
 	{
 		var usable = new List<MethodBase>(candidates.Length);
 		string? unusable = null;
@@ -119,7 +122,7 @@ sealed partial class BodyBinder
 
 		var applicable = new List<Candidate>();
 		foreach (var method in usable)
-			if ((ApplicableForm(method, arguments, typeArguments, expanded: false) ?? ApplicableForm(method, arguments, typeArguments, expanded: true)) is { } candidate)
+			if ((ApplicableForm(method, arguments, typeArguments, false, extension) ?? ApplicableForm(method, arguments, typeArguments, true, extension)) is { } candidate)
 				applicable.Add(candidate);
 		if (applicable.Count == 0)
 			return new(null, null, null);
@@ -185,7 +188,17 @@ sealed partial class BodyBinder
 	/// <paramref name="method"/> as a candidate in one form: a generic method made first, with the
 	/// type arguments written with <c>of</c>, or else those inferred from the arguments in that form.
 	/// </summary>
-	static Candidate? ApplicableForm(MethodBase method, List<BoundExpression> arguments, Type[]? typeArguments, bool expanded)
+	static Candidate? ApplicableForm(MethodBase method, List<BoundExpression> arguments, Type[]? typeArguments, bool expanded, bool extension = false)
+	{
+		var candidate = MadeApplicable(method, arguments, typeArguments, expanded);
+		// C#: an extension method's receiver converts to its 'this' parameter by identity, a reference conversion or boxing only.
+		if (extension && candidate is not null && Conversions.ClassifyImplicit(arguments[0].Type, candidate.Targets[0], null)
+			is not (ConversionKind.Identity or ConversionKind.ImplicitReference or ConversionKind.Boxing or ConversionKind.ToObject))
+			return null;
+		return candidate;
+	}
+
+	static Candidate? MadeApplicable(MethodBase method, List<BoundExpression> arguments, Type[]? typeArguments, bool expanded)
 	{
 		if (method is MethodInfo { IsGenericMethodDefinition: true } definition)
 		{
@@ -256,8 +269,8 @@ sealed partial class BodyBinder
 
 		return new Candidate(method, parameters, true, false, targets);
 
-		static bool Converts(BoundExpression argument, TypeSymbol type) => argument is BoundUnboundLambda lambda
-			? lambda.ConvertsTo(type)
+		static bool Converts(BoundExpression argument, TypeSymbol type) => argument is BoundUnboundFunction function
+			? function.ConvertsTo(type)
 			: Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None;
 	}
 
@@ -353,8 +366,8 @@ sealed partial class BodyBinder
 	{
 		if (ReferenceEquals(t1, t2))
 			return 0;
-		if (argument is BoundUnboundLambda lambda)
-			return BetterLambdaConversion(lambda, t1, t2);
+		if (argument is BoundUnboundFunction function)
+			return BetterLambdaConversion(function, t1, t2);
 		if (ReferenceEquals(argument.Type, t1))
 			return 1;
 		if (ReferenceEquals(argument.Type, t2))
@@ -386,7 +399,7 @@ sealed partial class BodyBinder
 	/// one that returns a value over one that returns nothing, else the better conversion of the
 	/// return type the lambda's body infers to each one's return type.
 	/// </summary>
-	static int BetterLambdaConversion(BoundUnboundLambda lambda, TypeSymbol t1, TypeSymbol t2)
+	static int BetterLambdaConversion(BoundUnboundFunction lambda, TypeSymbol t1, TypeSymbol t2)
 	{
 		if (!t1.IsDelegate || !t2.IsDelegate)
 			return 0;

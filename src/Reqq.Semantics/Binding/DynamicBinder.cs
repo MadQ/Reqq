@@ -68,6 +68,7 @@ sealed class DynamicBinder : DynamicSite
 	readonly ImmutableArray<BoundExpression?> arguments;
 	readonly string? receiverText;
 	readonly string action;
+	readonly bool extension;
 	Entry[] cache = [];
 
 	/// <param name="scope">The types the script may use, for the run-time type's members.</param>
@@ -78,9 +79,11 @@ sealed class DynamicBinder : DynamicSite
 	/// <param name="receiver">The receiver as the script writes it, for RQ1004; <see langword="null"/> when there is none.</param>
 	/// <param name="action">What RQ1004 says could not be done: <c>read .Name</c>.</param>
 	/// <param name="emptyOf">For a read of a collection whose type is static, the element type, whose default a null receiver reads as; <see langword="null"/> when it is RQ1004.</param>
-	public DynamicBinder(TypeScope scope, DynamicKind kind, string name, MethodBase[]? candidates, ImmutableArray<BoundExpression?> arguments, string? receiver, string action, Type? emptyOf = null)
+	/// <param name="extension">Whether the candidates are extension methods, the first argument their receiver.</param>
+	public DynamicBinder(TypeScope scope, DynamicKind kind, string name, MethodBase[]? candidates, ImmutableArray<BoundExpression?> arguments, string? receiver, string action, Type? emptyOf = null, bool extension = false)
 		: base(receiver, action, emptyOf)
 	{
+		this.extension = extension;
 		this.scope = scope;
 		this.kind = kind;
 		this.name = name;
@@ -273,6 +276,9 @@ sealed class DynamicBinder : DynamicSite
 			return ReqqException.NoUsableMember($"'{name}' is static: use it through its type, '{TypeSymbol.From(members[0].DeclaringType!).Name}.{name}'.");
 		if (members.Count > 0)
 			return ReqqException.NoUsableMember($"'{name}' is not a method, so it cannot be called.");
+		// C#'s run-time binder does not look for extension methods either: say so when the name is one.
+		if (scope.FindExtensions(name).Length > 0)
+			return ReqqException.NoUsableMember($"{Describe(runtime)} has no member '{name}'; the extension method '{name}' needs a value whose type is known when the script is compiled: declare it with 'as Type'.");
 		return ReqqException.NoUsableMember($"{Describe(runtime)} has no member '{name}'.");
 	}
 
@@ -376,7 +382,7 @@ sealed class DynamicBinder : DynamicSite
 	/// <summary>The candidate that best takes <paramref name="view"/>, or RQ1005 (none can be called) or RQ1006 (none or two take them).</summary>
 	BodyBinder.Candidate Choose(MethodBase[] methods, List<BoundExpression> view)
 	{
-		var resolution = BodyBinder.Resolve(methods, view);
+		var resolution = BodyBinder.Resolve(methods, view, null, extension);
 		if (resolution.Best is not { } best)
 		{
 			if (resolution.Unusable is { } why)

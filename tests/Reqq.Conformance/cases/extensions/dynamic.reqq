@@ -1,0 +1,13 @@
+-- An extension method called with a dynamic argument is chosen when the line runs, among the
+-- extension methods, with the receiver's static type: Skip's and Take's TSource still come from
+-- the string array, and Take(int) is chosen over Take(Range) for the int in 'n'. The result is
+-- dynamic, as in C#, so it is given a type before an extension method is called on it. On a
+-- dynamic receiver no extension method is found, as in C#: RQ1005, whose message says to
+-- declare a type.
+words = "a bb ccc".Split(" ")
+n as dynamic = 2
+say string.Join(",", words.Skip(n))
+taken as IEnumerable of string = words.Take(n)
+say taken.Last()
+d as dynamic = words
+say d.Count()
