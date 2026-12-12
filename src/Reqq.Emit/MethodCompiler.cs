@@ -66,6 +66,7 @@ sealed partial class MethodCompiler
 	/// </summary>
 	void CompileBody(BoundBlock body)
 	{
+		MakeBoxes();
 		if (procedure is not null)
 		{
 			il.Emit(OpCodes.Ldarg_0);
@@ -533,9 +534,14 @@ sealed partial class MethodCompiler
 
 	void EmitLoad(VariableSymbol variable)
 	{
-		if (variable is ParameterSymbol parameter)
+		if (variable.IsCaptured)
 		{
-			il.Emit(OpCodes.Ldarg, (short)(procedure!.Parameters.IndexOf(parameter) + 1));
+			EmitBox(variable);
+			il.Emit(OpCodes.Ldfld, ValueOf(variable));
+		}
+		else if (variable is ParameterSymbol parameter)
+		{
+			il.Emit(OpCodes.Ldarg, ArgumentOf(parameter));
 		}
 		else if (script.FieldOf(variable) is { } field)
 		{
@@ -550,10 +556,16 @@ sealed partial class MethodCompiler
 
 	void EmitStore(VariableSymbol variable, Action emitValue)
 	{
-		if (variable is ParameterSymbol parameter)
+		if (variable.IsCaptured)
+		{
+			EmitBox(variable);
+			emitValue();
+			il.Emit(OpCodes.Stfld, ValueOf(variable));
+		}
+		else if (variable is ParameterSymbol parameter)
 		{
 			emitValue();
-			il.Emit(OpCodes.Starg, (short)(procedure!.Parameters.IndexOf(parameter) + 1));
+			il.Emit(OpCodes.Starg, ArgumentOf(parameter));
 		}
 		else if (script.FieldOf(variable) is { } field)
 		{
@@ -592,6 +604,9 @@ sealed partial class MethodCompiler
 		{
 			case BoundVariable variable:
 				EmitLoad(variable.Variable);
+				break;
+			case BoundLambda lambda:
+				EmitLambda(lambda);
 				break;
 			case BoundLiteral literal:
 				EmitConstant(literal.Value, literal.Type);

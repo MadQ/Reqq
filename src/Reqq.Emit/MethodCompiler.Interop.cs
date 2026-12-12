@@ -63,9 +63,14 @@ sealed partial class MethodCompiler
 	/// <summary>The address of a variable: of the parameter, the script's field, or the local.</summary>
 	void EmitAddress(VariableSymbol variable)
 	{
-		if (variable is ParameterSymbol parameter)
+		if (variable.IsCaptured)
 		{
-			il.Emit(OpCodes.Ldarga, (short)(procedure!.Parameters.IndexOf(parameter) + 1));
+			EmitBox(variable);
+			il.Emit(OpCodes.Ldflda, ValueOf(variable));
+		}
+		else if (variable is ParameterSymbol parameter)
+		{
+			il.Emit(OpCodes.Ldarga, ArgumentOf(parameter));
 		}
 		else if (script.FieldOf(variable) is { } field)
 		{

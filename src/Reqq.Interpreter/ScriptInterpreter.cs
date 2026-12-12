@@ -50,7 +50,7 @@ public static class ScriptInterpreter
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
-		var machine = new Machine(output, culture, program.Variables.Length);
+		var machine = new Machine(output, culture, program.Variables.Length, program.Syntax.Source);
 		try
 		{
 			return main(machine) == Flow.Return ? machine.ReturnValue : ReqqValue.Null;
@@ -59,12 +59,14 @@ public static class ScriptInterpreter
 		{
 			return exit.Value;
 		}
-		catch (ReqqException error) when (machine.Current is { } statement)
+		catch (ReqqException error) when (machine.Locate(error))
 		{
-			var source = program.Syntax.Source;
-			var position = source.GetLinePosition(statement.Syntax.Span.Start);
-			error.Locate(source.Path, position.Line + 1, position.Character + 1);
-			throw;
+			throw; // never: Locate is a filter that says no
+		}
+		catch (Exception error) when (ScriptErrors.Unwrap(error) is { } inner)
+		{
+			// exit or an error in a lambda that .NET code wrapped (List.Sort): the lambda's own filter gave the error its place.
+			return ScriptErrors.Finish(inner);
 		}
 	}
 }

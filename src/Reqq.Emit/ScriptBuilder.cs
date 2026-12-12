@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
@@ -9,6 +10,14 @@ namespace Reqq.Emit;
 
 /// <summary>A compiled script: the bytes of its assembly, the place of each statement number, and the dynamic sites its code calls by index.</summary>
 sealed record CompiledImage(byte[] Assembly, int[] Places, string Path, DynamicSite[] Sites);
+
+/// <summary>
+/// A lambda's closure class (its constructor, its field for the script, its fields for the boxes of
+/// the captured variables, in <see cref="LambdaSymbol.Captures"/> order, and the <c>Invoke</c> its
+/// delegate calls), the script's method that is its body, and the delegate type's constructor.
+/// </summary>
+sealed record LambdaBuilder(TypeBuilder Closure, ConstructorBuilder Constructor, FieldBuilder Script, FieldBuilder[] Captures,
+	MethodBuilder Body, MethodBuilder Invoke, ConstructorInfo DelegateConstructor);
 
 /// <summary>
 /// Builds the assembly a script compiles to: one sealed class, <see cref="TypeName"/>, derived from
@@ -27,6 +36,12 @@ sealed class ScriptBuilder
 	readonly List<int> places = [];
 	readonly Dictionary<DynamicSite, int> siteIndexes = [];
 	readonly List<DynamicSite> sites = [];
+	readonly Dictionary<LambdaSymbol, LambdaBuilder> lambdas = [];
+
+	/// <summary>Lambdas defined but not compiled yet: compiling one body can define more.</summary>
+	readonly Queue<LambdaSymbol> pendingLambdas = [];
+	ModuleBuilder module = null!;
+	TypeBuilder type = null!;
 
 	ScriptBuilder(BoundProgram program) => this.program = program;
 
@@ -42,8 +57,8 @@ sealed class ScriptBuilder
 	{
 		var name = new AssemblyName(TypeName);
 		var assembly = new PersistedAssemblyBuilder(name, typeof(object).Assembly);
-		var module = assembly.DefineDynamicModule(TypeName);
-		var type = module.DefineType(TypeName, TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class, typeof(CompiledScript));
+		module = assembly.DefineDynamicModule(TypeName);
+		type = module.DefineType(TypeName, TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class, typeof(CompiledScript));
 
 		var constructor = type.DefineConstructor(MethodAttributes.Public | MethodAttributes.HideBySig, CallingConventions.Standard, Members.ScriptConstructorParameters);
 		var il = constructor.GetILGenerator();
@@ -80,8 +95,12 @@ sealed class ScriptBuilder
 		MethodCompiler.CompileTopLevel(this, run.GetILGenerator(), program.Main);
 		foreach (var procedure in program.Procedures)
 			MethodCompiler.CompileProcedure(this, methods[procedure].GetILGenerator(), procedure);
+		while (pendingLambdas.TryDequeue(out var lambda))
+			MethodCompiler.CompileProcedure(this, lambdas[lambda].Body.GetILGenerator(), lambda);
 
 		type.CreateType();
+		foreach (var lambda in lambdas.Values)
+			lambda.Closure.CreateType();
 		using var stream = new MemoryStream();
 		assembly.Save(stream);
 		return new CompiledImage(stream.ToArray(), [.. places], program.Syntax.Source.Path, [.. sites]);
@@ -104,6 +123,70 @@ sealed class ScriptBuilder
 
 	/// <summary>The method a procedure compiles to.</summary>
 	public MethodBuilder MethodOf(ProcedureSymbol procedure) => methods[procedure];
+
+	/// <summary>
+	/// What a lambda compiles to, defined the first time it is asked for, its body compiled after the
+	/// procedures (.NET interop §2, <i>Lambdas and delegates</i>). As C# compiles one: a closure
+	/// class with a field for the script and one for each captured variable's box
+	/// (<see cref="StrongBox{T}"/>), whose <c>Invoke</c>, of the delegate's signature, is what the
+	/// delegate calls. <c>Invoke</c> calls the body, a method of the script, so the body has the
+	/// script as <c>this</c> as a procedure has, and the closure as its first argument.
+	/// </summary>
+	public LambdaBuilder LambdaOf(LambdaSymbol lambda)
+	{
+		if (lambdas.TryGetValue(lambda, out var built))
+			return built;
+
+		var name = $"<lambda>{lambdas.Count}";
+		var closure = module.DefineType(name, TypeAttributes.NotPublic | TypeAttributes.Sealed | TypeAttributes.Class);
+		var scriptField = closure.DefineField("script", type, FieldAttributes.Assembly);
+		var captures = new FieldBuilder[lambda.Captures.Count];
+		for (var i = 0; i < captures.Length; i++)
+			captures[i] = closure.DefineField(lambda.Captures[i].Name, MethodCompiler.BoxOf(lambda.Captures[i]), FieldAttributes.Assembly);
+		var constructor = closure.DefineDefaultConstructor(MethodAttributes.Public);
+
+		var parameters = lambda.Parameters;
+		var bodyParameters = new Type[parameters.Length + 1];
+		bodyParameters[0] = closure;
+		for (var i = 0; i < parameters.Length; i++)
+			bodyParameters[i + 1] = MethodCompiler.ClrTypeOf(parameters[i].Type!);
+		var returnType = ReturnTypeOf(lambda);
+		var body = type.DefineMethod(name, MethodAttributes.Assembly | MethodAttributes.HideBySig, returnType, bodyParameters);
+		for (var i = 0; i < parameters.Length; i++)
+			body.DefineParameter(i + 2, ParameterAttributes.None, parameters[i].Name);
+
+		// Invoke: the delegate's signature, where a dynamic parameter or result is an object.
+		var signature = lambda.DelegateType.ClrType.GetMethod("Invoke")!;
+		var delegateParameters = Array.ConvertAll(signature.GetParameters(), p => p.ParameterType);
+		var invoke = closure.DefineMethod("Invoke", MethodAttributes.Public | MethodAttributes.HideBySig, signature.ReturnType, delegateParameters);
+		var il = invoke.GetILGenerator();
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldfld, scriptField);
+		il.Emit(OpCodes.Ldarg_0);
+		for (var i = 0; i < parameters.Length; i++)
+		{
+			il.Emit(OpCodes.Ldarg, (short)(i + 1));
+			if (bodyParameters[i + 1] != delegateParameters[i])
+				il.Emit(OpCodes.Call, Members.FromObject);
+		}
+
+		il.Emit(OpCodes.Call, body);
+		if (returnType != signature.ReturnType)
+		{
+			var value = il.DeclareLocal(returnType);
+			il.Emit(OpCodes.Stloc, value);
+			il.Emit(OpCodes.Ldloca, value);
+			il.Emit(OpCodes.Call, Members.ToObject);
+		}
+
+		il.Emit(OpCodes.Ret);
+
+		built = new LambdaBuilder(closure, constructor, scriptField, captures, body, invoke,
+			lambda.DelegateType.ClrType.GetConstructor([typeof(object), typeof(IntPtr)])!);
+		lambdas[lambda] = built;
+		pendingLambdas.Enqueue(lambda);
+		return built;
+	}
 
 	/// <summary>Gives the statement at <paramref name="node"/> a number, for the place of a run-time error.</summary>
 	public int AddPlace(SyntaxNode node)

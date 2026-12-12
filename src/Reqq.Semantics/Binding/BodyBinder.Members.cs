@@ -303,6 +303,19 @@ sealed partial class BodyBinder
 		_ => true, // a nested type
 	};
 
+	/// <summary>
+	/// <see cref="FindMembers"/> for <c>Type.Name</c>, without the static members <paramref name="type"/>
+	/// inherits from a type the script may not use. Granting a type grants what it declares, not what
+	/// its bases do: <c>Action.CreateDelegate</c> is <see cref="Delegate"/>'s, and would make a delegate
+	/// to any public method, which the sandbox exists to stop.
+	/// </summary>
+	List<MemberInfo> FindStaticMembers(Type type, string name)
+	{
+		var members = FindMembers(type, name);
+		members.RemoveAll(m => IsStatic(m) && !program.Types.IsGranted(m.DeclaringType!));
+		return members;
+	}
+
 	/// <summary>The fields, properties and methods of <paramref name="members"/> that are static, or with <paramref name="isStatic"/> false, that are not.</summary>
 	internal static List<MemberInfo> OfStaticness(List<MemberInfo> members, bool isStatic)
 	{
@@ -379,7 +392,7 @@ sealed partial class BodyBinder
 		if (NestedType(type.ClrType, name, 0) is { } nested)
 			return Target.Of(TypeSymbol.From(nested));
 
-		var members = FindMembers(type.ClrType, name);
+		var members = FindStaticMembers(type.ClrType, name);
 		var statics = OfStaticness(members, isStatic: true);
 		if (statics.Count == 0)
 		{
@@ -501,8 +514,10 @@ sealed partial class BodyBinder
 			if (NestedType(type.ClrType, name, 0) is { } nested)
 				return BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
 
-			var members = FindMembers(type.ClrType, name);
+			var members = FindStaticMembers(type.ClrType, name);
 			var methods = MethodsOf(members, isStatic: true);
+			if (methods.Count == 0 && IsDelegateMember(OfStaticness(members, isStatic: true)))
+				return BindDelegateCall(call, callee, ReadMember(callee, null, type, name, OfStaticness(members, isStatic: true)), argumentNodes);
 			if (methods.Count == 0)
 				return NoMethod(call, callee, type, name, members, argumentNodes, isStatic: true);
 			return BindMethodCall(call, callee, null, name, methods, argumentNodes);
@@ -528,12 +543,23 @@ sealed partial class BodyBinder
 
 		var found = FindMembers(receiverType.ClrType, name);
 		var instance = MethodsOf(found, isStatic: false);
+		if (instance.Count == 0 && IsDelegateMember(OfStaticness(found, isStatic: false)))
+			return BindDelegateCall(call, callee, ReadMember(callee, receiver, receiverType, name, OfStaticness(found, isStatic: false)), argumentNodes);
 		if (instance.Count == 0)
 			return NoMethod(call, callee, receiverType, name, found, argumentNodes, isStatic: false);
 		if (receiverType == TypeSymbol.String)
 			receiver = ReadAsText(receiver);
 		return BindMethodCall(call, callee, receiver, name, instance, argumentNodes);
 	}
+
+	/// <summary>Whether <paramref name="members"/> is a field or a property of a delegate type, which <c>x.Handler(a)</c> calls, as in C#.</summary>
+	internal static bool IsDelegateMember(List<MemberInfo> members) =>
+		members.Count > 0 && members.TrueForAll(m => m is FieldInfo or PropertyInfo) && MostDerived(members) switch
+		{
+			FieldInfo field => TypeSymbol.From(field.FieldType).IsDelegate,
+			PropertyInfo property => property.GetIndexParameters().Length == 0 && TypeSymbol.From(property.PropertyType).IsDelegate,
+			_ => false,
+		};
 
 	/// <summary>A call that names no method it can use: the reason, after the arguments are bound for their own errors.</summary>
 	BoundExpression NoMethod(SyntaxNode call, SyntaxNode callee, TypeSymbol type, string name, List<MemberInfo> members, List<SyntaxNode> argumentNodes, bool isStatic)
@@ -576,8 +602,9 @@ sealed partial class BodyBinder
 
 	BoundExpression BindArgumentsOnly(SyntaxNode call, List<SyntaxNode> argumentNodes)
 	{
+		// A lambda among them is left unbound: it has nothing to take a type from.
 		foreach (var argument in argumentNodes)
-			BindExpression(argument);
+			BindValue(argument);
 		return new BoundError(call);
 	}
 
@@ -739,7 +766,9 @@ sealed partial class BodyBinder
 		BoundExpression? operand = null;
 		if (clause.TokenKind == TokenKind.Equals)
 		{
-			value = BindExpression(valueNode);
+			value = BindValue(valueNode);
+			if (target is BoundDynamicOperation)
+				value = Natural(value);
 		}
 		else
 		{

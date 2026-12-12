@@ -1,0 +1,22 @@
+-- Lambdas passed to .NET methods take their delegate types from the parameters: ForEach's
+-- Action of int, RemoveAll's Predicate of int, Sort's Comparison of int, so 'a' and 'b' need no
+-- types. The comparison sorts largest first; RemoveAll drops the two 1s and returns how many.
+items = List of int()
+items.Add(3)
+items.Add(1)
+items.Add(4)
+items.Add(1)
+items.Add(5)
+say items.RemoveAll(lam n to n = 1)
+items.Sort(lam (a, b) to b - a)
+items.ForEach(lam n do
+	say n
+end)
+copy = List of int()
+items.ForEach(lam (n as int) to copy.Add(n * 10))
+say copy[0]
+total = 0
+items.ForEach(lam n do
+	total += n
+end)
+say total

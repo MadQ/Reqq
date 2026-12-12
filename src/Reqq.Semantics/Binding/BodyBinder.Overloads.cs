@@ -23,7 +23,8 @@ sealed partial class BodyBinder
 	/// </summary>
 	(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? ResolveOverload(SyntaxNode at, string name, MethodBase[] candidates, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes)
 	{
-		if (arguments.Any(a => a.Type.Kind == TypeKind.Error))
+		// A lambda's type is of the error kind until a candidate gives it one.
+		if (arguments.Any(a => a.Type.Kind == TypeKind.Error && a is not BoundUnboundLambda))
 			return null;
 
 		var resolution = Resolve(candidates, arguments);
@@ -36,8 +37,8 @@ sealed partial class BodyBinder
 			}
 
 			// One candidate that takes this many arguments: say which argument does not fit, as C# does.
-			if (candidates.Where(c => Unusable(c) is null).ToList() is [var only] && only.GetParameters() is var parameters
-				&& parameters.Length == arguments.Count && !(parameters.Length > 0 && IsParams(parameters[^1])))
+			if (candidates.Where(c => Unusable(c) is null && c.GetParameters().Length == arguments.Count).ToList() is [var only]
+				&& only.GetParameters() is var parameters && !(parameters.Length > 0 && IsParams(parameters[^1])))
 			{
 				for (var i = 0; i < arguments.Count; i++)
 					Convert(arguments[i], TypeSymbol.From(parameters[i].ParameterType), argumentNodes[i]);
@@ -176,8 +177,9 @@ sealed partial class BodyBinder
 
 		return new Candidate(method, parameters, true, false, targets);
 
-		static bool Converts(BoundExpression argument, TypeSymbol type) =>
-			Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None;
+		static bool Converts(BoundExpression argument, TypeSymbol type) => argument is BoundUnboundLambda lambda
+			? lambda.ConvertsTo(type)
+			: Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None;
 	}
 
 	/// <summary>
@@ -216,6 +218,8 @@ sealed partial class BodyBinder
 	{
 		if (ReferenceEquals(t1, t2))
 			return 0;
+		if (argument is BoundUnboundLambda lambda)
+			return BetterLambdaConversion(lambda, t1, t2);
 		if (ReferenceEquals(argument.Type, t1))
 			return 1;
 		if (ReferenceEquals(argument.Type, t2))
@@ -240,6 +244,27 @@ sealed partial class BodyBinder
 			NumericKind.Int64 => unsigned is NumericKind.UInt64,
 			_ => false,
 		};
+	}
+
+	/// <summary>
+	/// C#'s better conversion from a lambda, between two delegate types with the same parameter types:
+	/// one that returns a value over one that returns nothing, else the better conversion of the
+	/// return type the lambda's body infers to each one's return type.
+	/// </summary>
+	static int BetterLambdaConversion(BoundUnboundLambda lambda, TypeSymbol t1, TypeSymbol t2)
+	{
+		if (!t1.IsDelegate || !t2.IsDelegate)
+			return 0;
+		var (invoke1, invoke2) = (t1.ClrType.GetMethod("Invoke")!, t2.ClrType.GetMethod("Invoke")!);
+		if (!invoke1.GetParameters().Select(p => p.ParameterType).SequenceEqual(invoke2.GetParameters().Select(p => p.ParameterType)))
+			return 0;
+
+		var (returns1, returns2) = (invoke1.ReturnType, invoke2.ReturnType);
+		if ((returns1 == typeof(void)) != (returns2 == typeof(void)))
+			return returns1 == typeof(void) ? -1 : 1;
+		if (returns1 == typeof(void) || lambda.InferredReturnType(t1) is not { } inferred)
+			return 0;
+		return BetterConversion(new BoundDefault(lambda.Syntax, inferred), TypeSymbol.From(returns1), TypeSymbol.From(returns2));
 	}
 
 	/// <summary>The arguments of the chosen candidate, one per parameter: converted, a <c>params</c> array made in the expanded form, the defaults of the parameters left out.</summary>

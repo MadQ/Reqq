@@ -1,0 +1,7 @@
+-- A run-time error in a lambda that List.Sort calls keeps its ID and its place in the lambda (the
+-- suite checks that the tiers agree on it), though Sort wraps it in an InvalidOperationException:
+-- one of the two builders is null, so its Append is RQ1004.
+builders = List of StringBuilder()
+builders.Add(StringBuilder())
+builders.Add(null)
+builders.Sort(lam (a, b) to a.Append("x").Length - b.Append("x").Length)

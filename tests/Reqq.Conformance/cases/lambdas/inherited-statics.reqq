@@ -1,0 +1,6 @@
+-- invalid: RQ0129 RQ0129
+-- Granting a type grants what it declares, not the statics it inherits from a type the script may
+-- not use: Action is granted for lambdas, but Delegate.CreateDelegate, which would make a delegate
+-- to any public method, is not one of its members, whether called or read.
+f = Action.CreateDelegate((lam () to 1).GetType(), "abcde", "get_Length")
+g = Action.Combine

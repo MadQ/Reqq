@@ -28,7 +28,11 @@ public abstract class CompiledScript
 
 	readonly string? path;
 	readonly int[] places;
+
+	/// <summary>The thread the script was made on, whose calls <see cref="depth"/> counts; a lambda called on another thread counts in <see cref="otherThreads"/>.</summary>
+	readonly int thread = Environment.CurrentManagedThreadId;
 	int depth;
+	ThreadLocal<StrongBox<int>>? otherThreads;
 
 	/// <summary>
 	/// A script that writes to <paramref name="output"/> and formats with <paramref name="culture"/>.
@@ -70,12 +74,26 @@ public abstract class CompiledScript
 	/// </summary>
 	protected void Enter()
 	{
-		if (depth == ReqqException.MaxCallDepth)
+		ref var calls = ref Depth();
+		if (calls == ReqqException.MaxCallDepth)
 			throw ReqqException.CallTooDeep();
 		RuntimeHelpers.EnsureSufficientExecutionStack();
-		depth++;
+		calls++;
 	}
 
 	/// <summary>The end of a procedure call, however it ended.</summary>
-	protected void Exit() => depth--;
+	protected void Exit() => Depth()--;
+
+	/// <summary>
+	/// The count of the calls running on this thread: a lambda the script made, called on another
+	/// thread, counts there from 0, as the interpreter's machine for that thread does.
+	/// </summary>
+	ref int Depth()
+	{
+		if (Environment.CurrentManagedThreadId == thread)
+			return ref depth;
+		if (otherThreads is null)
+			Interlocked.CompareExchange(ref otherThreads, new ThreadLocal<StrongBox<int>>(static () => new StrongBox<int>()), null);
+		return ref otherThreads.Value!.Value;
+	}
 }

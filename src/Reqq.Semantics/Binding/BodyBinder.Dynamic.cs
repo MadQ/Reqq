@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Parsing;
 
 namespace Reqq.Semantics.Binding;
@@ -17,7 +18,7 @@ sealed partial class BodyBinder
 	{
 		var arguments = new List<BoundExpression>(nodes.Count);
 		foreach (var node in nodes)
-			arguments.Add(BindExpression(node));
+			arguments.Add(BindValue(node));
 		return arguments;
 	}
 
@@ -31,6 +32,13 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression BindDynamic(SyntaxNode node, DynamicKind kind, string name, MethodBase[]? candidates, BoundExpression? receiver, List<BoundExpression> arguments, string action, Type? emptyOf = null)
 	{
+		// C#'s CS1977: a run-time choice of overload cannot give a lambda its delegate type.
+		if (arguments.Find(a => a is BoundUnboundLambda) is { } lambda)
+		{
+			Report(DiagnosticCode.LambdaInDynamicCall, lambda.Syntax);
+			return new BoundError(node);
+		}
+
 		if (arguments.Any(a => a.Type.Kind == TypeKind.Error))
 			return new BoundError(node);
 

@@ -1,0 +1,202 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Reqq.Runtime;
+using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
+
+namespace Reqq.Interpreter;
+
+// Lambdas (.NET interop §2, Lambdas and delegates). A lambda's value is a real delegate of its
+// type, made without Reflection.Emit: a Thunk instantiated for the delegate's parameter and return
+// types, whose Invoke runs the lambda's closures in a frame of its own, as a procedure call does.
+//
+// A variable a lambda captures lives in a Cell, which its owner's frame holds in the variable's
+// slot from the start of each call: every lambda made in that call shares it (by reference, as in
+// C#), and it outlives the frame. A lambda's frame has one more slot, after its variables, for the
+// cells it was made with (its LambdaSymbol.Captures, in order). Top-level variables need no cell:
+// they live in Machine.Globals, which every lambda of the run reaches.
+sealed partial class ClosureCompiler
+{
+	/// <summary>The procedure or lambda whose body is being compiled; <see langword="null"/> for the top level. Says where a captured variable's cell is.</summary>
+	ProcedureSymbol? context;
+
+	/// <summary>
+	/// The cell of a captured variable, from the body being compiled: in the variable's own slot when
+	/// the body is its owner's, else among the cells the lambda was made with.
+	/// </summary>
+	Func<Machine, Cell> CellOf(VariableSymbol variable)
+	{
+		var slot = variable.Slot;
+		if (ReferenceEquals(variable.Owner, context))
+			return m => Unsafe.As<Cell>(m.Stack[m.Base + slot].AsReference)!;
+
+		var lambda = (LambdaSymbol)context!;
+		var closure = lambda.Variables.Count;
+		var index = lambda.Captures.IndexOf(variable);
+		return m => Unsafe.As<Cell[]>(m.Stack[m.Base + closure].AsReference)![index];
+	}
+
+	/// <summary>The slots of the variables of <paramref name="owner"/> that lambdas capture, which a call puts in cells.</summary>
+	static int[] CapturedSlots(ProcedureSymbol owner)
+	{
+		List<int>? slots = null;
+		foreach (var variable in owner.Variables)
+			if (variable.IsCaptured)
+				(slots ??= []).Add(variable.Slot);
+		return slots is null ? [] : [.. slots];
+	}
+
+	/// <summary>A lambda: a new delegate each time, with the cells of its captured variables as they are here.</summary>
+	Eval<ReqqValue> Lambda(BoundLambda node)
+	{
+		var lambda = node.Lambda;
+		var outer = context;
+		context = lambda;
+		Code body;
+		try
+		{
+			body = Block(lambda.Body);
+		}
+		finally
+		{
+			context = outer;
+		}
+
+		var code = new LambdaCode(lambda, body);
+		var captures = lambda.Captures;
+		if (captures.Count == 0)
+			return m => ReqqValue.FromReference(code.Create(m, []));
+
+		var cells = new Func<Machine, Cell>[captures.Count];
+		for (var i = 0; i < cells.Length; i++)
+			cells[i] = CellOf(captures[i]);
+		return m =>
+		{
+			var closure = new Cell[cells.Length];
+			for (var i = 0; i < closure.Length; i++)
+				closure[i] = cells[i](m);
+			return ReqqValue.FromReference(code.Create(m, closure));
+		};
+	}
+
+	/// <summary>What a lambda's delegate needs to run it, made once per lambda: its frame's shape, its body, and the thunk type for its delegate type.</summary>
+	internal sealed class LambdaCode
+	{
+		readonly int frameSize;
+		readonly int closureSlot;
+		readonly int[] parameterSlots;
+		readonly (int Slot, Eval<ReqqValue> Value)[] defaults;
+		readonly int[] capturedSlots;
+		readonly Code body;
+
+		/// <summary>Bit <c>i</c> set: parameter <c>i</c> is <c>dynamic</c>, an <c>object</c> to .NET whose primitive values are held inline.</summary>
+		readonly ulong dynamicParameters;
+
+		readonly Type delegateType;
+		readonly ConstructorInvoker newThunk;
+		readonly MethodInfo invoke;
+
+		/// <summary>Whether the delegate type is the thunk's own <c>Func</c> or <c>Action</c>, which it makes without reflection.</summary>
+		readonly bool natural;
+
+		public LambdaCode(LambdaSymbol lambda, Code body)
+		{
+			this.body = body;
+			frameSize = lambda.Variables.Count + 1;
+			closureSlot = lambda.Variables.Count;
+			defaults = SlotDefaults(lambda.Variables);
+			capturedSlots = CapturedSlots(lambda);
+			parameterSlots = new int[lambda.Parameters.Length];
+			for (var i = 0; i < parameterSlots.Length; i++)
+			{
+				parameterSlots[i] = lambda.Parameters[i].Slot;
+				if (lambda.Parameters[i].Type!.Kind == TypeKind.Dynamic)
+					dynamicParameters |= 1UL << i;
+			}
+
+			delegateType = lambda.DelegateType.ClrType;
+			var signature = delegateType.GetMethod("Invoke")!;
+			var types = new List<Type>(parameterSlots.Length + 1);
+			foreach (var parameter in signature.GetParameters())
+				types.Add(parameter.ParameterType);
+			var n = types.Count;
+			Type thunk;
+			if (signature.ReturnType == typeof(void))
+			{
+				thunk = n == 0 ? typeof(ActionThunk) : Thunks.Actions[n].MakeGenericType([.. types]);
+				natural = n == 0 ? delegateType == typeof(Action) : delegateType.IsGenericType && delegateType.GetGenericTypeDefinition() == Thunks.ActionTypes[n];
+			}
+			else
+			{
+				types.Add(signature.ReturnType);
+				thunk = Thunks.Funcs[n].MakeGenericType([.. types]);
+				natural = delegateType.IsGenericType && delegateType.GetGenericTypeDefinition() == Thunks.FuncTypes[n];
+			}
+
+			newThunk = ConstructorInvoker.Create(thunk.GetConstructors()[0]);
+			invoke = thunk.GetMethod("Invoke")!;
+		}
+
+		public bool IsDynamic(int parameter) => (dynamicParameters >> parameter & 1) != 0;
+
+		/// <summary>A delegate of the lambda's type, for <paramref name="run"/>, with <paramref name="cells"/>.</summary>
+		public Delegate Create(Machine run, Cell[] cells)
+		{
+			var thunk = (Thunk)newThunk.Invoke(this, run, cells);
+			return natural ? thunk.Natural() : invoke.CreateDelegate(delegateType, thunk);
+		}
+
+		/// <summary>
+		/// One call of the lambda, as <see cref="ClosureCompiler.Call"/> runs a procedure: a frame with the
+		/// arguments, the defaults and the cells, the depth checked, the body, the frame given back.
+		/// </summary>
+		public ReqqValue Run(Machine run, Cell[] cells, scoped ReadOnlySpan<ReqqValue> arguments)
+		{
+			var m = run.ForThisThread();
+			var frame = m.Push(frameSize);
+			var caller = m.Base;
+			var depth = m.Depth;
+			try
+			{
+				var stack = m.Stack;
+				for (var i = 0; i < arguments.Length; i++)
+					stack[frame + parameterSlots[i]] = arguments[i];
+				foreach (var (slot, value) in defaults)
+					stack[frame + slot] = value(m);
+				foreach (var slot in capturedSlots)
+					stack[frame + slot] = ReqqValue.FromReference(new Cell(stack[frame + slot]));
+				stack[frame + closureSlot] = ReqqValue.FromReference(cells);
+
+				if (depth == ReqqException.MaxCallDepth)
+					throw ReqqException.CallTooDeep();
+				RuntimeHelpers.EnsureSufficientExecutionStack();
+
+				var statement = m.Current;
+				m.Base = frame;
+				m.Depth = depth + 1;
+				var result = body(m) == Flow.Return ? m.ReturnValue : ReqqValue.Null;
+				m.ReturnValue = default;
+				m.Current = statement;
+				return result;
+			}
+			catch (ReqqException error) when (m.Locate(error))
+			{
+				// The place, here: on another thread the run's own filter never sees the statement that failed, and .NET code
+				// that called the lambda may wrap the error (List.Sort), which the run then unwraps (ScriptErrors).
+				throw; // never: Locate is a filter that says no
+			}
+			finally
+			{
+				m.Base = caller;
+				m.Depth = depth;
+				m.Pop(frame, frameSize);
+			}
+		}
+	}
+}
+
+/// <summary>Where a captured variable lives: shared by its owner's frame and every lambda made in that call, and outliving them.</summary>
+sealed class Cell(ReqqValue value)
+{
+	public ReqqValue Value = value;
+}

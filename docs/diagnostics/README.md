@@ -91,6 +91,14 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0144](RQ0144.md) | Not a method | error |
 | [RQ0145](RQ0145.md) | A cast does not read text | error |
 | [RQ0146](RQ0146.md) | Not a collection | error |
+| [RQ0147](RQ0147.md) | A lambda parameter needs a type | error |
+| [RQ0148](RQ0148.md) | A lambda where no delegate is expected | error |
+| [RQ0149](RQ0149.md) | A lambda with the wrong number of parameters | error |
+| [RQ0150](RQ0150.md) | A lambda parameter of the wrong type | error |
+| [RQ0151](RQ0151.md) | A value returned from a lambda that returns nothing | error |
+| [RQ0152](RQ0152.md) | A value as the body of a lambda that returns nothing | error |
+| [RQ0153](RQ0153.md) | A lambda passed to a call chosen at run time | error |
+| [RQ0154](RQ0154.md) | Not callable | error |
 
 | ID | Title | Severity |
 |---|---|---|

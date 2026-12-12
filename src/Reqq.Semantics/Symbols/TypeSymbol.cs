@@ -42,6 +42,13 @@ public sealed class TypeSymbol
 	/// <summary>The type of <c>null</c>.</summary>
 	public static readonly TypeSymbol Null = new(TypeKind.Null, typeof(object), "null");
 
+	/// <summary>
+	/// What a lambda is before something gives it a delegate type: an argument or a value on its way
+	/// to a conversion, which binds it (.NET interop §2, <i>Lambdas and delegates</i>). Of the error
+	/// kind, so nothing else goes on with it; the binder never leaves one in a bound tree.
+	/// </summary>
+	public static readonly TypeSymbol Lambda = new(TypeKind.Error, typeof(object), "lambda");
+
 	/// <summary><c>bool</c>.</summary>
 	public static readonly TypeSymbol Bool = From(typeof(bool));
 
@@ -85,6 +92,9 @@ public sealed class TypeSymbol
 
 	/// <summary>For <c>T?</c>, <c>T</c>; otherwise the type itself.</summary>
 	public TypeSymbol WithoutNullable => Nullable.GetUnderlyingType(ClrType) is { } underlying && Kind == TypeKind.Clr ? From(underlying) : this;
+
+	/// <summary>Whether it is a delegate type, which a lambda converts to and a call invokes: not <see cref="Delegate"/> or <see cref="MulticastDelegate"/> themselves.</summary>
+	public bool IsDelegate => Kind == TypeKind.Clr && ClrType.IsSubclassOf(typeof(MulticastDelegate));
 
 	/// <summary>Whether a value of the type can be null: a reference type, <c>T?</c>, <c>dynamic</c>.</summary>
 	public bool CanBeNull => Kind != TypeKind.Clr || !ClrType.IsValueType || IsNullableValue;

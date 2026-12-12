@@ -61,10 +61,19 @@ public class VariableSymbol : Symbol
 	public int Slot { get; }
 
 	/// <summary>
-	/// Whether a procedure exposes it, so it must live where both the top level and that procedure
-	/// reach it, not in a top-level slot (§7: shared storage, not a copy).
+	/// Whether a procedure exposes it, or a lambda of the top level uses it, so it must live where
+	/// both the top level and that procedure or lambda reach it, not in a top-level slot (§7: shared
+	/// storage, not a copy).
 	/// </summary>
 	public bool IsHoisted { get; internal set; }
+
+	/// <summary>
+	/// Whether a lambda written in its owner uses it (.NET interop §2, <i>Lambdas and delegates</i>):
+	/// a variable of a procedure or of a lambda, never one of the top level, which is
+	/// <see cref="IsHoisted"/> instead. Such a variable lives in a cell its owner makes when it
+	/// starts, which every lambda that uses it shares.
+	/// </summary>
+	public bool IsCaptured { get; internal set; }
 }
 
 /// <summary>A parameter of a procedure.</summary>
@@ -77,13 +86,13 @@ public sealed class ParameterSymbol : VariableSymbol
 	public BoundLiteral? Default { get; }
 }
 
-/// <summary>A procedure: <c>procedure name(parameters) … end</c>.</summary>
-public sealed class ProcedureSymbol : Symbol
+/// <summary>A procedure: <c>procedure name(parameters) … end</c>. A lambda is one too (<see cref="LambdaSymbol"/>).</summary>
+public class ProcedureSymbol : Symbol
 {
 	internal ProcedureSymbol(string name, SyntaxNode declaration)
 		: base(name) => Declaration = declaration;
 
-	/// <summary>The <see cref="NodeKind.Procedure"/> node.</summary>
+	/// <summary>The <see cref="NodeKind.Procedure"/> node, or a lambda's <see cref="NodeKind.Lambda"/> node.</summary>
 	public SyntaxNode Declaration { get; }
 
 	/// <summary>The parameters, in order.</summary>
@@ -120,6 +129,29 @@ public sealed class ProcedureSymbol : Symbol
 			return n;
 		}
 	}
+}
+
+/// <summary>
+/// A lambda bound to one delegate type (.NET interop §2, <i>Lambdas and delegates</i>): a
+/// procedure with no name, whose body may use the variables of the body it is written in.
+/// </summary>
+public sealed class LambdaSymbol : ProcedureSymbol
+{
+	internal LambdaSymbol(SyntaxNode declaration, ProcedureSymbol? enclosing)
+		: base("lambda", declaration) => Enclosing = enclosing;
+
+	/// <summary>The procedure or lambda it is written in; <see langword="null"/> for the top level.</summary>
+	public ProcedureSymbol? Enclosing { get; }
+
+	/// <summary>The delegate type it makes.</summary>
+	public TypeSymbol DelegateType { get; internal set; } = TypeSymbol.Error;
+
+	/// <summary>
+	/// The variables of the procedures and lambdas around it that it uses, its nested lambdas'
+	/// included, in the order it first used them: a lambda's value carries their cells, in this
+	/// order. Top-level variables are not among them: they are <see cref="VariableSymbol.IsHoisted"/>.
+	/// </summary>
+	public List<VariableSymbol> Captures { get; } = [];
 }
 
 /// <summary>

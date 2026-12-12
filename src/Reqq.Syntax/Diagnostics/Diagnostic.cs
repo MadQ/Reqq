@@ -267,6 +267,32 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0146: <c>do over</c> a value that is not a collection; the arguments are its type and why.</summary>
 	NotACollection = 146,
+
+	// ── Lambdas and delegates ──
+
+	/// <summary>RQ0147: a lambda parameter with no type, and no delegate type for the lambda to take one from; the argument is its name.</summary>
+	LambdaNeedsType = 147,
+
+	/// <summary>RQ0148: a lambda where a value of a type that is not a delegate is needed; the argument is that type.</summary>
+	LambdaNotDelegate = 148,
+
+	/// <summary>RQ0149: a lambda with another number of parameters than its delegate type; the arguments are the delegate type and its count.</summary>
+	LambdaParameterCount = 149,
+
+	/// <summary>RQ0150: a lambda parameter declared with another type than its delegate type gives it; the arguments are the parameter and the delegate's type for it.</summary>
+	LambdaParameterType = 150,
+
+	/// <summary>RQ0151: <c>return value</c> in a lambda whose delegate type returns nothing; the argument is the delegate type.</summary>
+	LambdaReturnsValue = 151,
+
+	/// <summary>RQ0152: a lambda that returns nothing whose body is an expression but not a call; the argument is the delegate type.</summary>
+	LambdaBodyNotCall = 152,
+
+	/// <summary>RQ0153: a lambda passed to a call that is chosen when it runs.</summary>
+	LambdaInDynamicCall = 153,
+
+	/// <summary>RQ0154: parentheses after a value that is not a delegate; the argument is its type.</summary>
+	NotCallable = 154,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -365,6 +391,14 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.NotIndexable => $"A value of type {Argument} cannot be indexed.",
 		DiagnosticCode.NotAMethod => $"'{Argument}' is not a method, so it cannot be called.",
 		DiagnosticCode.NotACollection => $"Cannot loop over a {Argument}: {Argument2}.",
+		DiagnosticCode.LambdaNeedsType => $"The lambda's parameter '{Argument}' needs a type: nothing here gives the lambda a delegate type to take it from. Write '({Argument} as Type)', or pass the lambda where a delegate is expected.",
+		DiagnosticCode.LambdaNotDelegate => $"A lambda converts to a delegate type, not to {Argument}.",
+		DiagnosticCode.LambdaParameterCount => $"{Argument} takes {Argument2}; the lambda must take as many.",
+		DiagnosticCode.LambdaParameterType => $"The lambda's parameter '{Argument}' must have the type its delegate gives it, {Argument2}.",
+		DiagnosticCode.LambdaReturnsValue => $"The lambda is a {Argument}, which returns nothing, so 'return' cannot give a value.",
+		DiagnosticCode.LambdaBodyNotCall => $"The lambda is a {Argument}, which returns nothing, so its body must be a call, not a value. A block lambda ('do … end') can do more.",
+		DiagnosticCode.LambdaInDynamicCall => "A lambda cannot be passed to a call that is chosen when it runs (it has a dynamic argument or receiver): assign the lambda to a variable of a delegate type first.",
+		DiagnosticCode.NotCallable => $"A value of type {Argument} cannot be called: only a delegate can.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
 		_ => Code.ToString(),
 	};

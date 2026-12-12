@@ -1,0 +1,18 @@
+-- invalid: RQ0147 RQ0148 RQ0149 RQ0150 RQ0151 RQ0152 RQ0153 RQ0154
+-- Each lambda diagnostic once, in source order: a parameter with no type and nothing to give it
+-- one; a lambda where an int is needed; a lambda with two parameters for a Func of (int, int),
+-- which has one; a parameter declared string where the delegate gives int; 'return 1' in an
+-- Action; a value as the body of an Action of int; a lambda passed to a call chosen at run time;
+-- a call of an int.
+f = lam x to x
+n as int = lam x to x
+g as Func of (int, int) = lam (a, b) to a
+h as Func of (int, int) = lam (a as string) to 1
+a as Action = lam () do
+	return 1
+end
+b as Action of int = lam m to m + 1
+d as dynamic = List of int()
+d.ForEach(lam (m as int) to m)
+k = 5
+say k(3)

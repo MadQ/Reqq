@@ -1,0 +1,9 @@
+-- A dynamic value that holds a delegate is called through a site, which finds Invoke when the line
+-- runs. A lambda's dynamic parameter is an object to .NET (its natural type is a Func of
+-- (object, string)), and the lambda gets what is passed as dynamic: an int stays an int, so
+-- 'v + 1' adds.
+f as dynamic = lam (x as int) to x + 1
+say f(41)
+show = lam (v as dynamic) to "got " || (v + 1)
+say show(5)
+say show(1.5)

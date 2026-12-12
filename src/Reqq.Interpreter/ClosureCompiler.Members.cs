@@ -22,7 +22,7 @@ sealed partial class ClosureCompiler
 		typeof(object).GetMethod("MemberwiseClone", BindingFlags.NonPublic | BindingFlags.Instance)!.CreateDelegate<Func<object, object>>();
 
 	/// <summary>A variable read as a value: a mutable struct is copied, so the reader gets its own box.</summary>
-	static Eval<ReqqValue> Variable(VariableSymbol variable)
+	Eval<ReqqValue> Variable(VariableSymbol variable)
 	{
 		var load = Load(variable);
 		if (!NeedsCopy(variable.Type!))

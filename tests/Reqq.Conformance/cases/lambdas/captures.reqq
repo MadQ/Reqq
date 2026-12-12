@@ -1,0 +1,15 @@
+-- A lambda shares the variables it uses with the code around it, by reference as in C#: a change
+-- made after the lambda is made shows when it runs, and what the lambda assigns shows outside.
+-- With its parameters typed a lambda has a natural type, Func or Action, so it can be assigned
+-- to a new variable; calling the variable calls the lambda.
+n = 1
+times = lam (x as int) to x * n
+n = 10
+say times(4)
+bump = lam () do
+	n += 1
+end
+bump()
+bump()
+say n
+say times(4)

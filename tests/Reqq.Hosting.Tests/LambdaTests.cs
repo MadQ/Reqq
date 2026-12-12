@@ -1,0 +1,281 @@
+using System.Globalization;
+using System.Runtime.ExceptionServices;
+using Reqq.Runtime;
+
+namespace Reqq.Hosting.Tests;
+
+/// <summary>
+/// Lambdas with .NET types outside the safe core (.NET interop §2, <i>Lambdas and delegates</i>),
+/// which the conformance suite cannot grant: overloads that differ only in their delegate types,
+/// and lambdas called on another thread. Each script runs on both tiers, which must write the same.
+/// </summary>
+public class LambdaTests
+{
+	/// <summary>
+	/// Overload resolution with a lambda argument follows C#'s rules. A lambda converts to a
+	/// delegate type when it has as many parameters, its typed parameters match, and its body binds
+	/// and gives what the delegate returns: so a body that uses <c>s.Length</c> converts to
+	/// <c>Predicate of string</c> but not to <c>Func of (int, bool)</c>, and that trial's errors are
+	/// taken back. Between two that fit, a delegate that returns a value beats one that returns
+	/// nothing, and otherwise the better conversion of the return type the body gives (an
+	/// <c>int</c>) decides: <c>Func of (int, int)</c> over <c>Func of (int, long)</c>.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Overloads"/> writes which overload ran, so the output names the choice. The
+	/// block lambda without <c>return</c> returns nothing, so only <c>Action</c> fits it; the
+	/// one with <c>return 2</c> fits only <c>Func of int</c>. <c>5000000000</c> is a <c>long</c>,
+	/// which converts to no <c>int</c>, so only the <c>long</c> overload fits that lambda.
+	/// </remarks>
+	[Test]
+	public async Task Overloads_with_lambdas_are_chosen_as_in_CSharp_on_both_tiers()
+	{
+		const string script = """
+			say Overloads.Run(lam () to 1)
+			say Overloads.Run(lam () do
+				nop
+			end)
+			say Overloads.Run(lam () do
+				return 2
+			end)
+			say Overloads.Pick(lam x to x + 1)
+			say Overloads.Pick(lam x to 5000000000)
+			say Overloads.Count(lam s to s.Length > 2)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Overloads))).IsEqualTo(Twice("""
+			func 1
+			action
+			func 2
+			int 2
+			long 5000000000
+			predicate 1
+			"""));
+	}
+
+	/// <summary>
+	/// A lambda called on another thread runs there with a stack of its own and shares the top
+	/// level's variables and the output (.NET interop §2): it adds to <c>total</c> and says a line,
+	/// and both show on the run's own thread afterwards. Its calls are counted on that thread: a
+	/// lambda that calls itself without end there is RQ1003 at the call limit, not a stack overflow
+	/// that would end the process, and the error is placed in the lambda, on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Elsewhere.Run"/> runs the delegate on a new thread, waits for it, and rethrows
+	/// what it threw, as awaiting a task would. The place (line 9, column 17: the call in the
+	/// lambda's body, which makes the call past the limit) is the same on both tiers: the IL tier's
+	/// filter in the lambda's method gives it, and the interpreter's machine for that thread does.
+	/// </remarks>
+	[Test]
+	public async Task A_lambda_on_another_thread_shares_variables_and_counts_its_own_calls_on_both_tiers()
+	{
+		const string script = """
+			total = 1
+			f = lam (n as int) do
+				total += n
+				say "elsewhere" n
+				return n * 2
+			end
+			say Elsewhere.Run(f, 21) total
+			deep as Func of (int, int)
+			deep = lam n to deep(n + 1)
+			say Elsewhere.Run(deep, 0)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Elsewhere))).IsEqualTo(Twice("""
+			elsewhere 21
+			42 22
+			!! RQ1003 (9,17)
+			"""));
+	}
+
+	/// <summary>
+	/// A lambda made on another thread and called back on the run's own thread counts its calls with
+	/// the run's, as compiled code does: one call limit per thread, whichever thread made the lambda.
+	/// (Before this was fixed the interpreter gave such a lambda a machine of its own for the run's
+	/// thread, which counted from 0, so it went deeper than compiled code before RQ1003, and the tiers
+	/// disagreed.)
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Elsewhere.Make"/> runs the outer lambda on a new thread, so the inner one, which
+	/// calls itself through <c>deep</c>, is made there. <c>probe</c> calls itself 10 times first, so 11
+	/// calls are running when <see cref="Elsewhere.Swallow"/> calls <c>deep(0)</c> on the run's thread,
+	/// and <c>deep(n)</c> is call 12 + n. The limit is 1000 calls (<see cref="ReqqException.MaxCallDepth"/>),
+	/// so <c>deep(989)</c> is RQ1003 and the last <c>n</c> recorded is 988. Counting from 0, the
+	/// interpreter would have reached 999. <see cref="Elsewhere.Swallow"/> catches the error, as a host
+	/// that recovers from it would, so the script goes on to say how deep it got.
+	/// </remarks>
+	[Test]
+	public async Task A_lambda_made_on_another_thread_counts_its_calls_with_the_run_on_the_runs_thread_on_both_tiers()
+	{
+		const string script = """
+			reached = 0
+			deep as Func of (int, int)
+			deep = Elsewhere.Make(lam () to lam (n as int) do
+				reached = n
+				return deep(n + 1)
+			end)
+			probe(10, deep)
+			say reached
+
+			procedure probe(k as int, f as Func of (int, int)) as int
+				if k > 0 then return probe(k - 1, f)
+				say Elsewhere.Swallow(f)
+				return 0
+			end
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Elsewhere))).IsEqualTo(Twice("""
+			RQ1003
+			988
+			"""));
+	}
+
+	/// <summary>
+	/// A field or property of a delegate type is called with parentheses, <c>x.Handler(a)</c>, as in C#,
+	/// whether <c>x</c> has its type or is <c>dynamic</c>: a dynamic value finds no method of the name,
+	/// sees the delegate member, reads it and invokes it. A null delegate is RQ1004 when it is called.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Holder"/> has a delegate property, <c>Handler</c>, and a delegate field, <c>Doubler</c>.
+	/// The typed calls bind at compile time; the dynamic ones are chosen when the line runs, and must
+	/// give the same results (3 + 1 and 3 * 2). <c>Spare</c> is never assigned, so calling it fails;
+	/// the error is placed at the statement that makes the call, line 9, column 1, as for any
+	/// dynamic call, the same place on both tiers.
+	/// </remarks>
+	[Test]
+	public async Task A_delegate_field_or_property_is_called_through_a_typed_or_dynamic_value_on_both_tiers()
+	{
+		const string script = """
+			h = Holder()
+			h.Handler = lam (n as int) to n + 1
+			h.Doubler = lam (n as int) to n * 2
+			say h.Handler(3) h.Doubler(3)
+			d as dynamic = h
+			say d.Handler(3) d.Doubler(3)
+			say d.Handler(d.Doubler(10))
+			say "spare"
+			say d.Spare(1)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Holder))).IsEqualTo(Twice("""
+			4 6
+			4 6
+			21
+			spare
+			!! RQ1004 (9,1)
+			"""));
+	}
+
+	/// <summary>
+	/// Runs <paramref name="script"/> on the interpreter, then compiled, with <paramref name="grants"/>
+	/// granted, into one output; a diagnostic is written as itself, a run-time error as its ID and place.
+	/// </summary>
+	static string RunOnBothTiers(string script, params Type[] grants)
+	{
+		var output = new StringWriter();
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
+			engine.Allow(grants);
+			try
+			{
+				var result = engine.Run(script);
+				foreach (var diagnostic in result.Diagnostics)
+					output.WriteLine(diagnostic);
+			}
+			catch (ReqqException e)
+			{
+				output.WriteLine($"!! {e.Id} ({e.Line},{e.Column})");
+			}
+		}
+
+		return output.ToString().ReplaceLineEndings("\n");
+	}
+
+	static string Twice(string text)
+	{
+		// A raw string's lines end as the source file's do; the output's are normalized to LF.
+		text = text.ReplaceLineEndings("\n");
+		return $"{text}\n{text}\n";
+	}
+}
+
+/// <summary>Overloads that differ in their delegate types; each says which ran, and what the delegate gave.</summary>
+public static class Overloads
+{
+	public static string Run(Action action)
+	{
+		action();
+		return "action";
+	}
+
+	public static string Run(Func<int> func) => "func " + func();
+
+	public static string Pick(Func<int, int> func) => "int " + func(1);
+
+	public static string Pick(Func<int, long> func) => "long " + func(1);
+
+	public static string Count(Predicate<string> predicate) => "predicate " + new List<string> { "ab", "abc" }.FindAll(predicate).Count;
+
+	public static string Count(Func<int, bool> func) => "func " + (func(3) ? 1 : 0);
+}
+
+/// <summary>Delegates held in members: a property, and fields, one of which is never assigned.</summary>
+public sealed class Holder
+{
+	public Func<int, int>? Handler { get; set; }
+
+	public Func<int, int>? Doubler;
+
+	public Func<int, int>? Spare;
+}
+
+/// <summary>Runs a delegate on a thread of its own, as a host's background work would.</summary>
+public static class Elsewhere
+{
+	/// <summary><paramref name="work"/> of <paramref name="value"/>, on a new thread; what it throws is rethrown here.</summary>
+	public static int Run(Func<int, int> work, int value)
+	{
+		var result = 0;
+		Exception? error = null;
+		var thread = new Thread(() =>
+		{
+			try
+			{
+				result = work(value);
+			}
+			catch (Exception e)
+			{
+				error = e;
+			}
+		}, maxStackSize: 16 * 1024 * 1024);
+		thread.Start();
+		thread.Join();
+		if (error is not null)
+			ExceptionDispatchInfo.Throw(error);
+		return result;
+	}
+
+	/// <summary>What <paramref name="make"/> gives, made on a new thread: a delegate the script made there.</summary>
+	public static Func<int, int> Make(Func<Func<int, int>> make)
+	{
+		Func<int, int>? made = null;
+		var thread = new Thread(() => made = make());
+		thread.Start();
+		thread.Join();
+		return made!;
+	}
+
+	/// <summary><paramref name="work"/> of 0, on this thread; a script's run-time error is caught, and its ID is the result.</summary>
+	public static string Swallow(Func<int, int> work)
+	{
+		try
+		{
+			return work(0).ToString(CultureInfo.InvariantCulture);
+		}
+		catch (ReqqException e)
+		{
+			return e.Id;
+		}
+	}
+}

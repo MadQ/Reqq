@@ -579,11 +579,15 @@ interpret code                       -- sees no locals
 squares = xs.Select(lam x to x * x)
 pairs   = xs.Select(lam (x, i) to x + i)
 typed   = lam (x as int) to x * 2
-logIt   = lam msg do
+logIt   = lam (msg as string) do
 	say now() msg
 end
 ```
 
+- A lambda is a .NET delegate. It takes the delegate type it goes to (a parameter's, a typed
+	variable's), or, when all its parameters have types, `Func` or `Action`. A parameter with no
+	type and nothing to take one from is an error, as for a procedure (RQ0103). How lambdas
+	capture variables and are called: [.NET interop §2](dotnet-interop.md#lambdas-and-delegates).
 - More than one parameter needs parentheses (the comma would clash with argument lists).
 - A lambda inside a `do` header needs parentheses, because `to` is also a `do` keyword.
 - A block lambda inside brackets (`xs.ForEach(lam x do … end)`) ends its clauses at line
@@ -956,3 +960,6 @@ docs/
 	string method's arguments.
 - 2026-12-11: a member of a null `dynamic` value is RQ1004, `Count` and `Length` included (§5):
 	a null has no run-time type to say it is a collection (interop slice 3a).
+- 2026-12-11: §10 lambdas are .NET delegates, target-typed or `Func`/`Action` when typed; an untyped
+	parameter with nothing to type it is an error, so the `logIt` sample types its parameter (interop
+	slice 4a).

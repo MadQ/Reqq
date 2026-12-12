@@ -108,6 +108,13 @@ public sealed class ReqqEngine
 	/// <see cref="InsufficientExecutionStackException"/> before it reaches RQ1003.
 	/// </para>
 	/// <para>
+	/// The same holds for a lambda of the script that .NET or the host calls on a thread of its own: it
+	/// runs on that thread's stack, and the calls it makes there count from 0, apart from the run's
+	/// (.NET interop §2, <i>Lambdas and delegates</i>). On a small stack a deep recursion in it may end
+	/// with <see cref="InsufficientExecutionStackException"/> before it reaches RQ1003; a thread with a
+	/// large stack reaches RQ1003, on both tiers alike.
+	/// </para>
+	/// <para>
 	/// The engine keeps the last 16 programs it compiled, by source and path, so a script run again
 	/// is not parsed, bound or (on <see cref="ExecutionTier.Compiled"/>) compiled to IL again.
 	/// </para>

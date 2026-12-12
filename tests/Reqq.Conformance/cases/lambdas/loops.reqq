@@ -1,0 +1,24 @@
+-- A loop's control variable is one variable, as every variable of a call is: lambdas made in the
+-- loop share it, and see the value it has when they run, not the one it had when each was made.
+-- (C#'s foreach makes a variable per pass; Reqq does not.) The loop leaves at "bob", so both
+-- lambdas say "bob". In the counted loop each pass's lambda runs while i still has that pass's
+-- value: three names times (1 + 2 + 3) is 18.
+names = List of string()
+names.Add("ann")
+names.Add("bob")
+names.Add("cy")
+shows = List of (Func of string)()
+do name over names
+	shows.Add(lam () to name)
+	if name = "bob" then leave
+end
+shows.ForEach(lam show do
+	say show()
+end)
+total = 0
+do i = 1 to 3
+	names.ForEach(lam n do
+		total += i
+	end)
+end
+say total

@@ -29,7 +29,12 @@ sealed partial class ClosureCompiler
 
 		// The bodies once every procedure has its holder: a body can call any of them, itself included.
 		foreach (var procedure in program.Procedures)
+		{
+			compiler.context = procedure;
 			compiler.procedures[procedure].Body = compiler.Block(procedure.Body);
+		}
+
+		compiler.context = null;
 		var main = compiler.Block(program.Main);
 
 		var defaults = SlotDefaults(program.Variables);
@@ -43,18 +48,20 @@ sealed partial class ClosureCompiler
 		};
 	}
 
-	/// <summary>What a call needs: the size of the callee's frame, the slots of its parameters and of its variables that start at a default (<see cref="SlotDefaults"/>), and its body.</summary>
+	/// <summary>What a call needs: the size of the callee's frame, the slots of its parameters, of its variables that start at a default (<see cref="SlotDefaults"/>) and of those that live in cells (<see cref="CapturedSlots"/>), and its body.</summary>
 	sealed class Procedure
 	{
 		public readonly int FrameSize;
 		public readonly int[] ParameterSlots;
 		public readonly (int Slot, Eval<ReqqValue> Value)[] Defaults;
+		public readonly int[] CapturedSlots;
 		public Code Body = static m => Flow.Normal;
 
 		public Procedure(ProcedureSymbol symbol)
 		{
 			FrameSize = symbol.Variables.Count;
 			Defaults = SlotDefaults(symbol.Variables);
+			CapturedSlots = ClosureCompiler.CapturedSlots(symbol);
 			ParameterSlots = new int[symbol.Parameters.Length];
 			for (var i = 0; i < ParameterSlots.Length; i++)
 				ParameterSlots[i] = symbol.Parameters[i].Slot;
@@ -140,6 +147,18 @@ sealed partial class ClosureCompiler
 	{
 		var value = Expression(assignment.Value);
 		var slot = assignment.Variable.Slot;
+		if (assignment.Variable.IsCaptured)
+		{
+			var cell = CellOf(assignment.Variable);
+			return m =>
+			{
+				m.Current = assignment;
+				var result = value(m);
+				cell(m).Value = result;
+				return Flow.Normal;
+			};
+		}
+
 		if (assignment.Variable.Owner is null)
 		{
 			return m =>
@@ -273,6 +292,7 @@ sealed partial class ClosureCompiler
 		var symbol = loop.Loop;
 		var slot = loop.Element.Slot;
 		var global = loop.Element.Owner is null;
+		var cell = loop.Element.IsCaptured ? CellOf(loop.Element) : null;
 		var elementIsReference = IsReference(loop.Element.Type!);
 		if (loop.Enumerator is { } info)
 		{
@@ -346,7 +366,9 @@ sealed partial class ClosureCompiler
 		// One pass: null to go on, or the flow that ends the loop (Normal for a leave of this loop).
 		Flow? Pass(Machine m, ReqqValue value)
 		{
-			if (global)
+			if (cell is not null)
+				cell(m).Value = value; // one cell for the whole loop: every lambda made in it shares the variable
+			else if (global)
 				m.Globals[slot] = value;
 			else
 				m.Stack[m.Base + slot] = value;
@@ -439,10 +461,17 @@ sealed partial class ClosureCompiler
 
 	// ── Variables ───────────────────────────────────────────────────────────────────
 
-	// A variable without an owner is the top level's, also when a procedure reads it through 'expose'.
-	static Eval<ReqqValue> Load(VariableSymbol variable)
+	// A variable without an owner is the top level's, also when a procedure or a lambda reads it; a
+	// captured one is in a cell (ClosureCompiler.Lambdas.cs); any other is in the running frame.
+	Eval<ReqqValue> Load(VariableSymbol variable)
 	{
 		var slot = variable.Slot;
+		if (variable.IsCaptured)
+		{
+			var cell = CellOf(variable);
+			return m => cell(m).Value;
+		}
+
 		if (variable.Owner is null)
 			return m => m.Globals[slot];
 		return m => m.Stack[m.Base + slot];
