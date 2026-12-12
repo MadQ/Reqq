@@ -32,10 +32,10 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression BindDynamic(SyntaxNode node, DynamicKind kind, string name, MethodBase[]? candidates, BoundExpression? receiver, List<BoundExpression> arguments, string action, Type? emptyOf = null, bool extension = false)
 	{
-		// C#'s CS1977: a run-time choice of overload cannot give a lambda its delegate type.
-		if (arguments.Find(a => a is BoundUnboundLambda) is { } lambda)
+		// C#'s CS1977 and CS1976: a run-time choice of overload cannot give a lambda or a method group its delegate type.
+		if (arguments.Find(a => a is BoundUnboundFunction) is { } function)
 		{
-			Report(DiagnosticCode.LambdaInDynamicCall, lambda.Syntax);
+			Report(DiagnosticCode.LambdaInDynamicCall, function.Syntax);
 			return new BoundError(node);
 		}
 

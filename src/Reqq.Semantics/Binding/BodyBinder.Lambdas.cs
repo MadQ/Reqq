@@ -62,13 +62,15 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// A value on its way to a conversion: an argument, an assigned value, a returned one. A lambda
-	/// stays unbound, for the conversion to give it its delegate type; anything else is
-	/// <see cref="BindExpression"/>.
+	/// or a method group stays unbound, for the conversion to give it its delegate type; anything
+	/// else is <see cref="BindExpression"/>.
 	/// </summary>
-	BoundExpression BindValue(SyntaxNode node, bool allowVoid = false) =>
-		Unparenthesized(node) is { Kind: NodeKind.Lambda, IsMissing: false } lambda
-			? new BoundUnboundLambda(lambda, this)
-			: BindExpression(node, allowVoid);
+	BoundExpression BindValue(SyntaxNode node, bool allowVoid = false) => Unparenthesized(node) switch
+	{
+		{ Kind: NodeKind.Lambda, IsMissing: false } lambda => new BoundUnboundLambda(lambda, this),
+		{ Kind: NodeKind.MemberAccess or NodeKind.Name } inner => BindPossibleGroup(node, inner, allowVoid),
+		_ => BindExpression(node, allowVoid),
+	};
 
 	/// <summary>A value that needs its own type: an unbound lambda or method group gets its natural type, or a diagnostic says why it has none.</summary>
 	static BoundExpression Natural(BoundExpression value) =>

@@ -125,6 +125,47 @@ sealed partial class MethodCompiler
 			Free(copy);
 	}
 
+	/// <summary>
+	/// A delegate of a .NET method (.NET interop §2, <i>Method groups</i>), as C# makes one: the
+	/// receiver (null-checked, RQ1004; a value type's boxed, a copy), or null for a static method,
+	/// then <c>ldftn</c>, or <c>ldvirtftn</c> for a virtual method so the receiver's override is
+	/// bound, then the delegate's constructor.
+	/// </summary>
+	void EmitDelegateCreation(BoundDelegateCreation creation)
+	{
+		var method = creation.Method;
+		if (creation.Receiver is not { } receiver)
+		{
+			il.Emit(OpCodes.Ldnull);
+			il.Emit(OpCodes.Ldftn, method);
+		}
+		else
+		{
+			var type = ClrTypeOf(receiver.Type);
+			if (type.IsValueType)
+			{
+				Emit(receiver);
+				il.Emit(OpCodes.Box, type);
+			}
+			else
+			{
+				EmitReceiver(creation);
+			}
+
+			if (method.IsVirtual && !method.IsFinal && !(type.IsValueType && method.DeclaringType == type))
+			{
+				il.Emit(OpCodes.Dup);
+				il.Emit(OpCodes.Ldvirtftn, method);
+			}
+			else
+			{
+				il.Emit(OpCodes.Ldftn, method);
+			}
+		}
+
+		il.Emit(OpCodes.Newobj, creation.Type.ClrType.GetConstructor([typeof(object), typeof(IntPtr)])!);
+	}
+
 	void EmitFieldAccess(BoundFieldAccess access)
 	{
 		if (access.Receiver is null)

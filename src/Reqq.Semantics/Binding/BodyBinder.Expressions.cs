@@ -123,6 +123,8 @@ sealed partial class BodyBinder
 		var variable = Lookup(name);
 		if (variable?.Type is not null)
 			return new BoundVariable(node, variable);
+		if (variable is null && IsGroupSite(node) && program.Procedures.TryGetValue(name, out var procedure))
+			return new BoundProcedureGroup(node, this, procedure);
 
 		// Not a variable: say what it is, if it is anything.
 		if (TypeSymbol.FromKeyword(name) is not null || program.Types.Find(name, 0).Length > 0)

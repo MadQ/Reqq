@@ -1,0 +1,18 @@
+-- A method named without parentheses becomes a delegate where it is converted to a delegate type
+-- (.NET interop §2, Method groups). int.Parse's overloads are chosen by the delegate's parameter
+-- types. The receiver is evaluated when the delegate is made, so 'upper' keeps "Ahoy" after 's'
+-- changes. A virtual method is bound to the receiver's override: 'o' is an object holding a
+-- string, and its ToString is string's. Func of string picks n.ToString() among int's ToStrings.
+parse as Func of (string, int) = int.Parse
+say parse("42") + 1
+s = "Ahoy"
+upper as Func of string = s.ToUpper
+s = "changed"
+say upper()
+o as object = "abc"
+show as Func of string = o.ToString
+say show()
+n = 7
+text as Func of string = n.ToString
+n = 8
+say text()

@@ -439,6 +439,15 @@ sealed partial class BodyBinder
 
 		var members = FindMembers(type.ClrType, name);
 		var instance = OfStaticness(members, isStatic: false);
+		if (members.Count == 0 && !type.IsNullableValue && Receiving(program.Types.FindExtensions(name), type.ClrType).Length > 0)
+		{
+			// An extension method named without parentheses: a method group of its own, which is not done yet.
+			if (IsGroupSite(node))
+				return Unsupported(node, "an extension method as a delegate");
+			Report(DiagnosticCode.MethodNotCalled, node, name);
+			return new BoundError(node);
+		}
+
 		if (instance.Count == 0 || type.IsNullableValue)
 		{
 			if (type.IsNullableValue && members.Count > 0)
@@ -458,6 +467,8 @@ sealed partial class BodyBinder
 	{
 		if (members.Any(m => m is MethodInfo))
 		{
+			if (IsGroupSite(node))
+				return new BoundMethodGroup(node, this, receiver is { Type: var t } && t == TypeSymbol.String ? ReadAsText(receiver) : receiver, name, [.. members.OfType<MethodInfo>()]);
 			Report(DiagnosticCode.MethodNotCalled, node, name);
 			return new BoundError(node);
 		}

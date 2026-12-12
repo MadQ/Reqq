@@ -664,6 +664,9 @@ sealed partial class MethodCompiler
 			case BoundMethodCall call:
 				EmitMemberCall(call, call.Method, call.Arguments, []);
 				break;
+			case BoundDelegateCreation creation:
+				EmitDelegateCreation(creation);
+				break;
 			case BoundLiftedOperator lifted:
 				EmitLiftedOperator(lifted);
 				break;

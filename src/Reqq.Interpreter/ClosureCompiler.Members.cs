@@ -206,6 +206,32 @@ sealed partial class ClosureCompiler
 		};
 	}
 
+	/// <summary>
+	/// A delegate of a .NET method (.NET interop §2, <i>Method groups</i>), made by reflection as the
+	/// IL tier's <c>ldftn</c> and <c>newobj</c> make it: on the receiver, evaluated now and checked for
+	/// null (RQ1004), a value type's as a boxed copy. A virtual method is bound to the receiver's
+	/// override, as <c>ldvirtftn</c> binds it.
+	/// </summary>
+	Eval<ReqqValue> DelegateCreation(BoundDelegateCreation creation)
+	{
+		var type = creation.Type.ClrType;
+		var method = creation.Method;
+		if (creation.Receiver is not { } receiver)
+			return m => ReqqValue.FromReference(method.CreateDelegate(type));
+
+		// Expression, not Receiver: a struct variable is copied, as C# boxes a copy for the delegate.
+		var value = Expression(receiver);
+		var text = ((IBoundMemberUse)creation).ReceiverText;
+		var action = creation.Action;
+		return m =>
+		{
+			var target = value(m);
+			if (target.IsNull)
+				throw ReqqException.NullReceiver(text, action);
+			return ReqqValue.FromReference(method.CreateDelegate(type, target.ToObject()));
+		};
+	}
+
 	Eval<ReqqValue> MethodCall(BoundMethodCall call)
 	{
 		var invoker = MethodInvoker.Create(call.Method);
