@@ -97,8 +97,10 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0150](RQ0150.md) | A lambda parameter of the wrong type | error |
 | [RQ0151](RQ0151.md) | A value returned from a lambda that returns nothing | error |
 | [RQ0152](RQ0152.md) | A value as the body of a lambda that returns nothing | error |
-| [RQ0153](RQ0153.md) | A lambda passed to a call chosen at run time | error |
+| [RQ0153](RQ0153.md) | A lambda or a method group passed to a call chosen at run time | error |
 | [RQ0154](RQ0154.md) | Not callable | error |
+| [RQ0155](RQ0155.md) | Type arguments cannot be inferred | error |
+| [RQ0156](RQ0156.md) | No overload matches the delegate type | error |
 
 | ID | Title | Severity |
 |---|---|---|

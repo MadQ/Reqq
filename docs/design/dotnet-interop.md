@@ -64,7 +64,8 @@ With no grants, a script may use a safe core of .NET (`TypeScope.SafeCore`):
 - `StringBuilder`, `Encoding`, `Rune`, `StringComparer`, `StringComparison`, `StringSplitOptions`;
 - `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `DayOfWeek`, `DateTimeKind`,
 	`Guid`;
-- `Array`, `Enumerable`, `ValueTuple` of every arity;
+- `Array`, `Enumerable`, `ValueTuple` of every arity, and the types LINQ's results are seen
+	through: `IGrouping`, `ILookup`, `Lookup` and `IOrderedEnumerable`;
 - the delegates `Action` and `Func` of every arity, `Predicate`, `Comparison` and `Converter`;
 - the non-generic `IEnumerable`, `IEnumerator`, `ICollection`, `IList` and `IDictionary`, and
 	`IComparable`, `IComparable<T>`, `IEquatable<T>`, `IFormattable`, which collections and values
@@ -114,14 +115,16 @@ knows. Members of `dynamic` values are resolved at run time by the same rules (*
 	- an indexer: `list[0]`, `dict["k"] = 1`.
 - **Properties and fields can be assigned:** `sb.Capacity = 64`. It replaced the earlier
 	"assigning to a member or an index is not supported yet".
-- **A method needs its parentheses.** `s.ToUpper` without `()` is an error that says so.
-	Method groups come with lambdas and delegates.
+- **A method needs its parentheses** to be called. Without them it is a method group, which
+	becomes a delegate where it is given a delegate type (*Method groups*, below), and is RQ0134
+	anywhere else.
 - **A call as a clause** (`list.Add(x)`) discards its result, as for procedures
 	([language design §7](language-design.md#procedures)).
 - **A variable wins over a type** of the same name, C#'s rule for a local. (`Color Color` stays
 	open, §4.)
 - **What a method cannot be called with yet** says so (RQ0030) rather than binding to the wrong
-	overload: a generic method, `ref` and `out` parameters, and spans and pointers.
+	overload: `ref` and `out` parameters, and spans and pointers. (Generic methods were on this
+	list until slice 4b.)
 - **A value no variable can hold** is RQ0030 wherever it would enter one: a ref struct (a span)
 	lives only on the stack, which the interpreter's slots are not on, and a pointer is unsafe
 	code. That covers a type annotation (a type argument included), calling the type, and reading
@@ -317,8 +320,9 @@ say d.Length d.ToString()
 	the box, as two `object` references do; converting it to a typed variable copies it.
 - **What cannot be found** is a run-time error: RQ1005 when the run-time type has no member of
 	that name that a script can use (a method read without `()`, a static member through a value,
-	an event, a generic method, a write to a read-only member), RQ1006 when no overload takes the
-	arguments' run-time types or two take them equally well.
+	an event, a write to a read-only member, an extension method, which C#'s run-time binder does
+	not look for either), RQ1006 when no overload takes the arguments' run-time types or two take
+	them equally well. A generic method's type arguments are inferred from the run-time types.
 - **Call-site caches.** Each place in the script has one site, shared by both tiers, by every run
 	of the program and by every thread. It keeps what it resolved for each set of run-time types it
 	has seen, so a loop over one type resolves once.
@@ -429,8 +433,112 @@ say double(21)
 		the script's variables and output. Its calls count toward the call limit (RQ1003) of that
 		thread, so runaway recursion there is a script error, not a crash of the process. On the
 		script's own thread every lambda counts with the script, whichever thread made it.
-- **Not yet:** method groups (`items.ForEach(show)`, `s.ToUpper` as a `Func of string`), with
-	generic methods in 4b; `+` and `-` on delegates, with events in 4d.
+- **Not yet:** `+` and `-` on delegates, with events in 4d. (Method groups came in 4b, below.)
+
+### Generic methods
+
+Slice 4b. A generic method is called as C# calls it, its type arguments inferred from the
+arguments, or written with `of` after its name:
+
+```rexx
+items = "3 1 2".Split(" ")
+say Enumerable.Max(items)
+say string.Join(",", Enumerable.Select(items, lam s to s.Length))
+none = Enumerable.Empty of string()
+say none.Count()
+```
+
+- **Inference is C#'s two phases** (C# spec §12.6.3): bounds from the arguments' types (exact,
+	lower and upper, through arrays, nullables, base classes, interfaces and variance), exact
+	bounds from a lambda's declared parameter types, then, once a lambda's or a method group's
+	delegate parameter types are fixed, a lower bound from what it returns. So a lambda with
+	untyped parameters can still be inferred: `Select(items, lam s to s.Length)` makes `TResult` an
+	`int`. A `dynamic` argument gives a lower bound of `object`.
+- **A broken constraint** on inferred type arguments makes the method no candidate, as in C#; when
+	it is the only one, or the type arguments are written, it is RQ0142.
+- **Tie-breaks:** a method that is not generic beats a generic one with the same parameter types,
+	then the one whose declared parameter types are more specific (`Max(IEnumerable of int)` over
+	`Max of TSource`), then C#'s others.
+- **Diagnostics:** RQ0155 when the arguments do not say what a type argument is (nothing mentions
+	`TResult` in `Enumerable.Empty()`), RQ0141 for the wrong number written, RQ0142 for a broken
+	constraint.
+- **On `dynamic` arguments** the site infers from the run-time types, through the same resolution.
+	Type arguments written with `of` on a `dynamic` receiver are RQ0030.
+
+### Extension methods
+
+Slice 4b. The extension methods of every granted static class are in scope, as the types are, and
+are called on the value they extend; this is what makes LINQ work:
+
+```rexx
+words = "pear fig apple kiwi".Split(" ")
+say words.Count()
+say string.Join(" ", words.Where(lam w to w.Length > 3).OrderBy(lam w to w))
+groups = words.GroupBy(lam w to w.Length).OrderBy(lam g to g.Key)
+do g over groups
+	say g.Key string.Join(",", g)
+end
+```
+
+- **Instance methods first,** as in C#: an extension method is considered only when no instance
+	method of the name takes the arguments. `list.Reverse()` is `List`'s own; `list.Count()` is
+	`Enumerable`'s, since `Count` is a property there, not a method.
+- **The receiver goes to the `this` parameter** by identity, a reference conversion or boxing,
+	never by a numeric or user-defined conversion (C#'s rule). An extension method whose `this`
+	parameter cannot take the receiver's type at all is no candidate, so `n.Count()` on an `int` is
+	RQ0129, as in C#, and `separator.Join(…)` stays RQ0135 (string's `Join` is static).
+- **Two equally good extension methods** are ambiguous (RQ0131).
+- **A null receiver reads as empty** when the `this` parameter is `IEnumerable` or
+	`IEnumerable of T` ([language design §5](language-design.md#5-null-and-absence)): the binder
+	passes `receiver otherwise <an empty array>`, so `items.Where(…)` on a null `items` is empty.
+	Any other `this` parameter is given the null, as in C#, and the method says what it makes of it.
+- **On `dynamic`:** an extension method is chosen at run time when an argument is `dynamic` and the
+	receiver's type is static. On a `dynamic` receiver none is found, as in C#'s run-time binder:
+	RQ1005, whose message says to declare the receiver's type. A call with a `dynamic` argument has a
+	`dynamic` result, so a chained call needs a typed variable in between.
+- **Method syntax only.** Query syntax (`from w in words where …`) is not planned.
+- **The safe core** gains `IGrouping`, `ILookup`, `Lookup` and `IOrderedEnumerable`, which
+	`GroupBy`, `ToLookup` and `OrderBy` return. `ParallelEnumerable` (threads) and `Queryable`
+	(expression trees) stay out.
+- **In the IL tier**, a null-as-empty receiver is a coalesce whose type is an interface, which goes
+	through a local of that type: the verifier would otherwise merge the two arms (a `List` and an
+	array) to their common base class, `object`.
+
+### Method groups
+
+Slice 4b. A method or a procedure named without parentheses, where a value goes to a conversion,
+becomes a delegate of the type it is converted to:
+
+```rexx
+parse as Func of (string, int) = int.Parse
+say parse("42") + 1
+numbers = "3 1 2".Split(" ").Select(int.Parse)
+say Enumerable.Range(1, 4).Where(isEven).Sum()
+f = isEven
+say f(3)
+
+procedure isEven(n as int) as bool
+	return n % 2 = 0
+end
+```
+
+- **The method is chosen as C# chooses it:** overload resolution with arguments of the delegate's
+	parameter types, normal form only; it must then take each of them by identity or a reference
+	conversion and return the delegate's result the same way. Otherwise RQ0156.
+- **In type inference** a method group gives its result type once its delegate's parameter types
+	are fixed, as a lambda does: `Select(int.Parse)` makes `TResult` an `int`.
+- **A natural type,** `Func` or `Action`, when the group is one method that is not generic, as in
+	C# 10; every procedure has one. With several overloads and no delegate type, it is RQ0134, which
+	says how to give one.
+- **The receiver is evaluated when the delegate is made,** checked for null (RQ1004) and, for a
+	struct, boxed as a copy, as in C#: `upper as Func of string = s.ToUpper` keeps the string `s`
+	held then. A virtual method is bound to the receiver's override.
+- **A procedure's group** is lowered to a lambda that calls the procedure.
+- **Not yet:** an extension method as a delegate (RQ0030). A method group passed to a call chosen
+	at run time is RQ0153, as a lambda is (C#'s CS1976).
+- **In each tier:** the IL tier makes the delegate as C# does, `ldftn` (or `ldvirtftn` for a
+	virtual method) and `newobj`; the interpreter uses `MethodInfo.CreateDelegate`, which binds a
+	virtual method to the target's override in the same way.
 
 ### Calls in each tier
 
@@ -474,8 +582,8 @@ say double(21)
 		`DateTime`s), and its implicit conversions when a `dynamic` value converts to a static type.
 4. **Delegates and the rest**, in four parts:
 	- **4a** (done, 2026-12-11): lambdas and delegates, closures, calling a delegate;
-	- **4b:** generic methods with type inference (from lambdas too), method groups, extension
-		methods, and with them LINQ;
+	- **4b** (done, 2026-12-12): generic methods with type inference (from lambdas too), method
+		groups, extension methods, and with them LINQ;
 	- **4c:** `ref` and `out` parameters, and try-calls
 		([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise));
 	- **4d:** `using`, events (and `+` and `-` on delegates), `async`, and named arguments.
@@ -670,3 +778,18 @@ say double(21)
 		`Action` as its natural type. The receiver is evaluated when the delegate is made, as in
 		C#. A procedure's group is a lambda that calls it, so both tiers share one path. An
 		extension method's group is not supported yet.
+- 2026-12-12: Slice 4b done (§2, *Generic methods*, *Extension methods*, *Method groups*). What
+	the work added to the plan:
+	- **RQ0156** (*no overload matches the delegate type*) for a method group given a delegate type
+		none of its methods fits: C#'s CS0123 and CS0407 in one diagnostic.
+	- **An extension method whose `this` parameter cannot take the receiver's type is no
+		candidate,** before inference: `n.Count()` on an `int` is RQ0129, not RQ0155. When no
+		extension method applies and the name is a static method of the type, that is the error
+		(RQ0135), as before extension methods.
+	- **A procedure's name without parentheses** is now a method group where a value goes to a
+		conversion: `f = twice` makes `f` a `Func`, where it was RQ0100 (*undefined name*). Elsewhere
+		it is still an error. A breaking change, recorded here.
+	- **Broken constraints that cannot even be constructed** (`INumberBase of string`, whose own
+		constraint `string` breaks) are reported as broken constraints rather than throwing.
+	- **The IL tier** writes a coalesce whose type is an interface through a local of that type,
+		for the verifier.
