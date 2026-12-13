@@ -1,0 +1,13 @@
+-- invalid: RQ0162 RQ0162 RQ0162
+-- The variable of a 'do using' header holds what the block disposes, so nothing in the block may
+-- assign it (.NET interop §2, Disposing: do using): not a lambda made there, not an 'out'
+-- argument, and not a loop that would use it as its control variable.
+numbers = List of int()
+do using e = numbers.GetEnumerator()
+	g as Action = lam () do
+		e = numbers.GetEnumerator()
+	end
+	ok = int.TryParse("1", out e)
+	do e over numbers
+	end
+end

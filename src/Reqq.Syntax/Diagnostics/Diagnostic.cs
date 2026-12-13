@@ -317,6 +317,14 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0160: an event used other than on the left of <c>+=</c> or <c>-=</c>; the argument is its name.</summary>
 	EventUse = 160,
+
+	// ── Disposing ──
+
+	/// <summary>RQ0161: a <c>do using</c> value whose type does not convert to <see cref="System.IDisposable"/>; the argument is the type.</summary>
+	NotDisposable = 161,
+
+	/// <summary>RQ0162: the variable of a <c>do using</c> header assigned in its block; the argument is its name.</summary>
+	UsingReadOnly = 162,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -428,6 +436,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ByReferenceNotVariable => $"Only a variable can follow '{Argument}': the method writes to it. Put the value in a variable first.",
 		DiagnosticCode.ByReferenceType => $"'{Argument}' must have the parameter's type, {Argument2}, to be passed with 'out' or 'ref': a reference to a variable cannot be converted.",
 		DiagnosticCode.ByReferenceMismatch => $"{Argument}.",
+		DiagnosticCode.NotDisposable => $"'{Argument}' is not disposable: 'do using' takes a value whose type implements IDisposable.",
+		DiagnosticCode.UsingReadOnly => $"'{Argument}' holds what 'do using' disposes, so the block cannot assign it. Use another variable.",
 		DiagnosticCode.EventUse => $"'{Argument}' is an event: add a handler with '+=' and remove one with '-='. Only the type that declares it can read or raise it.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
 		_ => Code.ToString(),

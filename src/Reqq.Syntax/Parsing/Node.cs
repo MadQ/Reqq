@@ -165,7 +165,7 @@ public enum NodeKind : byte
 
 	/// <summary>
 	/// <c>do [header] … [catch …]* [finally …] end</c>. Owns <c>do</c>. Children: [header: Forever,
-	/// While, Until, Iteration, Over or Address], clauses, Catch*, [Finally], End.
+	/// While, Until, Iteration, Over, Address or UsingResource], clauses, Catch*, [Finally], End.
 	/// </summary>
 	Do,
 
@@ -250,4 +250,11 @@ public enum NodeKind : byte
 
 	/// <summary><c>interpret code [expose names | using names]</c>. Children: expression, [Expose or Using].</summary>
 	Interpret,
+
+	/// <summary>
+	/// <c>using name [as Type] = value</c> or <c>using value</c> in a <c>do</c> header: a value the
+	/// block disposes when it ends. Owns <c>using</c>. Children: Name, Token(=), value; or a
+	/// Declaration with its value; or the value alone.
+	/// </summary>
+	UsingResource,
 }

@@ -81,6 +81,7 @@ sealed partial class ClosureCompiler
 		BoundLoop loop => Loop(loop),
 		BoundForEach forEach => ForEach(forEach),
 		BoundSelect select => Select(select),
+		BoundTryFinally protectedBlock => TryFinally(protectedBlock),
 		BoundLeave leave => Leave(leave.Loop),
 		BoundIterate iterate => Iterate(iterate.Loop),
 		BoundLabelStatement => static m => Flow.Normal,
@@ -140,6 +141,28 @@ sealed partial class ClosureCompiler
 			}
 
 			return Flow.Normal;
+		};
+	}
+
+	/// <summary>
+	/// The body, then the finally block however the body ends: a flow it returns (leave, jump,
+	/// return, exit) or an exception passes through C#'s own finally. An error's place is taken by
+	/// an exception filter before any finally runs, so the finally block does not move it.
+	/// </summary>
+	Code TryFinally(BoundTryFinally statement)
+	{
+		var body = Statement(statement.Body);
+		var @finally = Statement(statement.Finally);
+		return m =>
+		{
+			try
+			{
+				return body(m);
+			}
+			finally
+			{
+				@finally(m);
+			}
 		};
 	}
 

@@ -105,6 +105,8 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0158](RQ0158.md) | A variable of the wrong type passed by reference | error |
 | [RQ0159](RQ0159.md) | `out` or `ref` where it does not fit | error |
 | [RQ0160](RQ0160.md) | An event used other than with `+=` or `-=` | error |
+| [RQ0161](RQ0161.md) | A `do using` value that is not disposable | error |
+| [RQ0162](RQ0162.md) | The variable of `do using` assigned in its block | error |
 
 | ID | Title | Severity |
 |---|---|---|

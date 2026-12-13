@@ -189,6 +189,14 @@ sealed partial class MethodCompiler
 			case BoundSelect select:
 				EmitSelect(select);
 				break;
+			case BoundTryFinally protectedBlock:
+				// Every way out of the body is a leave (below, and EmitReturn), which runs the finally.
+				il.BeginExceptionBlock();
+				EmitBlock(protectedBlock.Body);
+				il.BeginFinallyBlock();
+				EmitBlock(protectedBlock.Finally);
+				il.EndExceptionBlock();
+				break;
 			// leave, not br: a 'do over' that disposes its enumerator is a try block, which only
 			// leave may exit (running its finally). Within one block leave is a plain branch, and a
 			// jump never enters a block, since a label is visible only in its own block and inner ones.

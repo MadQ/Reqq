@@ -54,6 +54,25 @@ public class BlockTests
 	}
 
 	/// <summary>
+	/// <c>do using</c> (.NET interop §2, <i>Disposing: do using</i>) in its three forms: a name and a
+	/// value, a declaration with a type and a value, and a value alone. <c>using</c> followed by
+	/// <c>=</c> is a loop over a variable called <c>using</c>, as before. A declaration without a value
+	/// has nothing to dispose (RQ0019). The block is not a loop, so <c>catch</c> may follow it as it
+	/// follows a plain <c>do</c>, and <c>end while</c> may not.
+	/// </summary>
+	[Test]
+	public async Task Do_using_headers()
+	{
+		await Assert.That(Tree("do using r = open(p)\nend")).IsEqualTo("(Do (UsingResource Name:r (Call Name:open Name:p)) End:end)");
+		await Assert.That(Tree("do using r as Stream = open(p)\nend")).IsEqualTo("(Do (UsingResource (Declaration:r Name:Stream (Call Name:open Name:p))) End:end)");
+		await Assert.That(Tree("do using guard.Enter()\nend")).IsEqualTo("(Do (UsingResource (Call (MemberAccess Name:guard Name:Enter))) End:end)");
+		await Assert.That(Tree("do using = 1 to 2\nend")).IsEqualTo("(Do (Iteration Name:using Literal:1 Literal:2) End:end)");
+		await Assert.That(DiagnosticIds("do using r as Stream\nend")).IsEqualTo("RQ0019");
+		await Assert.That(DiagnosticIds("do using r = open(p)\ncatch\n\tnop\nend")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("do using r = open(p)\nend while more")).IsNotEqualTo("");
+	}
+
+	/// <summary>
 	/// Classic Rexx's <c>do until x</c> is replaced by <c>end until x</c> (language design § 7); the
 	/// old spelling gets a diagnostic that says where the condition goes.
 	/// </summary>

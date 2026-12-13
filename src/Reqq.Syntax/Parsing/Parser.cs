@@ -758,6 +758,12 @@ public static class Parser
 					Close(NodeKind.Address, headerStart, headerToken);
 					header = NodeKind.Address;
 				}
+				// 'using' followed by '=', 'over' or 'as' is a loop over a variable that happens to be called using.
+				else if (At(Keyword.Using) && Peek(1).Kind != TokenKind.Equals && !Is(Peek(1), Keyword.Over) && !Is(Peek(1), Keyword.As))
+				{
+					ParseUsingResource();
+					header = NodeKind.UsingResource;
+				}
 				else if (Current.Kind == TokenKind.Identifier)
 				{
 					control = pos;
@@ -796,7 +802,7 @@ public static class Parser
 						Report(DiagnosticCode.Expected, Here, "'=' or 'over'");
 				}
 				else
-					Report(DiagnosticCode.Expected, Here, "a loop header ('forever', 'while', 'i = …', 'x over …') or 'address'");
+					Report(DiagnosticCode.Expected, Here, "a loop header ('forever', 'while', 'i = …', 'x over …'), 'using' or 'address'");
 			}
 
 			ExpectEndOfClause();
@@ -813,7 +819,8 @@ public static class Parser
 			{
 				reported = false;
 				var isCatch = AtLoose(Keyword.Catch);
-				if (header != NodeKind.Do)
+				// 'do using' is not a loop: catch and finally attach to it as to a plain 'do'.
+				if (header is not (NodeKind.Do or NodeKind.UsingResource))
 					Report(DiagnosticCode.CatchOnLoop, Current.Span);
 				else if (sawFinally)
 					Report(DiagnosticCode.MisplacedKeyword, Current.Span, Keywords.GetText(Current.Keyword));
@@ -829,6 +836,48 @@ public static class Parser
 
 			ParseEnd(keyword, label, control, allowCondition: header == NodeKind.Do);
 			Close(NodeKind.Do, start, keyword);
+		}
+
+		/// <summary>
+		/// <c>using name [as Type] = value</c> or <c>using value</c> in a <c>do</c> header. A name is
+		/// declared when '=' or 'as' follows it; anything else is the value, which the block holds in a
+		/// variable of its own (C#'s <c>using (value)</c>).
+		/// </summary>
+		void ParseUsingResource()
+		{
+			var start = count;
+			var keyword = TakeKeyword();
+			if (Current.Kind == TokenKind.Identifier && Is(Peek(1), Keyword.As))
+			{
+				// ParseDeclaration's shape, with the value required: without one there is nothing to dispose.
+				var declaration = count;
+				var name = pos++;
+				KeywordLeaf();
+				ParseType();
+				if (Current.Kind == TokenKind.Equals)
+				{
+					Leaf(NodeKind.Token);
+					ParseExpression();
+				}
+				else
+				{
+					Report(DiagnosticCode.Expected, Here, "'=' and the value to dispose");
+				}
+
+				Close(NodeKind.Declaration, declaration, name);
+			}
+			else if (Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.Equals)
+			{
+				Leaf(NodeKind.Name);
+				Leaf(NodeKind.Token);
+				ParseExpression();
+			}
+			else
+			{
+				ParseExpression();
+			}
+
+			Close(NodeKind.UsingResource, start, keyword);
 		}
 
 		void ParseCatch()

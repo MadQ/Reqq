@@ -26,6 +26,12 @@ sealed partial class BodyBinder
 	readonly BodyBinder? parent;
 	readonly Dictionary<string, VariableSymbol> scope;
 	readonly List<VariableSymbol> slots;
+
+	/// <summary>
+	/// The variables of the <c>do using</c> blocks being bound, innermost last: each lives only in its
+	/// block, an exception to one scope per procedure, as a catch variable will be (language design §7).
+	/// </summary>
+	readonly List<(string Name, VariableSymbol Variable)> blockVariables = [];
 	readonly List<LoopSymbol> loops = [];
 	readonly List<Dictionary<string, LabelSymbol>> labelBlocks = [];
 	readonly HashSet<string> labelNames = new(StringComparer.Ordinal);
@@ -314,6 +320,12 @@ sealed partial class BodyBinder
 
 		var name = target.Text;
 		var variable = Lookup(name);
+		if (variable is not null && !Writable(variable, target))
+		{
+			BindExpression(valueNode);
+			return null;
+		}
+
 		if (clause.TokenKind == TokenKind.Equals)
 		{
 			var value = BindValue(valueNode);
@@ -390,7 +402,7 @@ sealed partial class BodyBinder
 	{
 		var children = clause.Children;
 		var header = children.Length > 0 && children[0].Kind is NodeKind.Forever or NodeKind.While or NodeKind.Until
-			or NodeKind.Iteration or NodeKind.Over or NodeKind.Address ? children[0] : (SyntaxNode?)null;
+			or NodeKind.Iteration or NodeKind.Over or NodeKind.Address or NodeKind.UsingResource ? children[0] : (SyntaxNode?)null;
 		var end = children.Length > 0 && children[^1].Kind == NodeKind.End ? children[^1] : (SyntaxNode?)null;
 
 		var body = new List<SyntaxNode>();
@@ -406,6 +418,9 @@ sealed partial class BodyBinder
 		var bottomNode = end?.First(NodeKind.While) ?? end?.First(NodeKind.Until);
 		if (header is null && bottomNode is null)
 			return BindStatements(body, clause);
+
+		if (header?.Kind == NodeKind.UsingResource)
+			return BindUsing(header.Value, body, clause);
 
 		if (header?.Kind == NodeKind.Address)
 		{
@@ -595,6 +610,9 @@ sealed partial class BodyBinder
 		var variable = Lookup(node.Text);
 		if (variable?.Type is not null)
 		{
+			// Treated as a missing control variable: its type would only give a second error.
+			if (!Writable(variable, node))
+				return null;
 			if (owner is null)
 				program.DefinedAtTopLevel.Add(variable);
 			return variable;
@@ -768,6 +786,7 @@ sealed partial class BodyBinder
 		BoundIf { Else: { } otherwise } branch => EndsFlow(branch.Then) && EndsFlow(otherwise),
 		BoundSelect { Otherwise: { } otherwise } select => EndsFlow(otherwise) && select.Cases.All(c => EndsFlow(c.Body)),
 		BoundLoop { Condition: null, BottomCondition: null } loop => !Leaves(loop.Body, loop.Loop),
+		BoundTryFinally protectedBlock => EndsFlow(protectedBlock.Body),
 		_ => false,
 	};
 
@@ -795,6 +814,7 @@ sealed partial class BodyBinder
 		BoundSelect select => select.Cases.Any(c => Leaves(c.Body, loop)) || (select.Otherwise is { } o && Leaves(o, loop)),
 		BoundLoop inner => Leaves(inner.Body, loop),
 		BoundForEach inner => Leaves(inner.Body, loop),
+		BoundTryFinally protectedBlock => Leaves(protectedBlock.Body, loop) || Leaves(protectedBlock.Finally, loop),
 		_ => false,
 	};
 
@@ -806,6 +826,8 @@ sealed partial class BodyBinder
 	/// </summary>
 	VariableSymbol? Lookup(string name)
 	{
+		if (BlockVariable(name) is { } block)
+			return block;
 		if (scope.TryGetValue(name, out var variable))
 			return variable;
 		if (parent?.Lookup(name) is not { Type: not null } outer)
@@ -816,9 +838,31 @@ sealed partial class BodyBinder
 
 	/// <summary>The variable <see cref="Lookup"/> would find for a name, without capturing it: for a name that may turn out to be something else.</summary>
 	VariableSymbol? Peek(string name) =>
-		scope.TryGetValue(name, out var variable) ? variable
+		BlockVariable(name) is { } block ? block
+		: scope.TryGetValue(name, out var variable) ? variable
 		: parent?.Peek(name) is { Type: not null } outer ? outer
 		: null;
+
+	/// <summary>The variable of a <c>do using</c> block around the code being bound, called <paramref name="name"/>.</summary>
+	VariableSymbol? BlockVariable(string name)
+	{
+		for (var i = blockVariables.Count - 1; i >= 0; i--)
+			if (blockVariables[i].Name == name)
+				return blockVariables[i].Variable;
+		return null;
+	}
+
+	/// <summary>
+	/// Whether <paramref name="variable"/> may be assigned at <paramref name="at"/>: not the variable of
+	/// a <c>do using</c> header (RQ0162), which holds what its block disposes.
+	/// </summary>
+	bool Writable(VariableSymbol variable, SyntaxNode at)
+	{
+		if (!variable.IsReadOnly)
+			return true;
+		Report(DiagnosticCode.UsingReadOnly, at, variable.Name);
+		return false;
+	}
 
 	/// <summary>
 	/// Gives a variable its type the first time something assigns it: a new variable, or one a

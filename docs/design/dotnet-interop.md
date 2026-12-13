@@ -628,6 +628,56 @@ say items.Count
 	handler that is itself `dynamic` is still RQ1005 on an event: `+=` with it reads the member,
 	which an event does not allow.
 
+### Disposing: `do using`
+
+Slice 4d2 (done, 2026-12-13). A `do` block with a `using` header disposes its value when the
+block ends, however it ends, as C#'s `using` statement does:
+
+```rexx
+numbers = List of int()
+numbers.Add(7)
+do using e = numbers.GetEnumerator()
+	if e.MoveNext() then say e.Current
+end
+do using e as IEnumerator of int = numbers.GetEnumerator()
+	say e.MoveNext()
+end
+do using numbers.GetEnumerator()
+	say "no name needed"
+end
+```
+
+- **Three forms:** `do using name = value`, `do using name as Type = value`, and
+	`do using value` with no name, whose value is held where the script cannot see it.
+	`do using = 1 to 3`, `do using over items` and `do using as int = …` stay loops over a variable
+	called `using`, as before.
+- **It is not a loop.** The block runs once; `end while` and `end until` are refused, and `leave`
+	and `iterate` belong to the loop around it.
+- **The value must convert to `IDisposable`** (RQ0161 otherwise), as in C#. `object` is refused,
+	though it might hold something disposable: the binder goes by the type it sees. A `dynamic`
+	value is converted when the block starts, and one that is not disposable is an
+	`InvalidCastException` before the block runs. A struct is disposed through a box; a nullable
+	struct when it has a value; null is not disposed.
+- **Every way out disposes it:** the end of the block, `leave`, `iterate`, `jump`, `return`,
+	`exit`, and an error, which goes on after `Dispose` has run. An error in `Dispose` itself is
+	placed at the `do` line.
+- **The variable lives only in its block,** an exception to one scope per procedure, as the
+	catch variable will be ([language design §7](language-design.md#7-control-flow)). After `end` the name is free, so
+	the next block can use it again, with another type. A name the body already has is RQ0104, as
+	C# refuses a local that hides another. A procedure cannot `expose` it.
+- **The variable is read-only** in its block (RQ0162): no `=`, compound assignment, `out` or
+	`ref`, loop control, or assignment from a lambda. Assigning it would leave its first value
+	undisposed. Calls on it are allowed, including ones that change a struct it holds.
+- **What is disposed** is what C# disposes. A class or interface value is converted to
+	`IDisposable` when the block starts and kept; the variable cannot change, so that is still its
+	value at the end. A struct in a variable is boxed at the end instead, so `Dispose` sees what
+	the block's calls did to it, as C# disposes the variable itself.
+- **Lowered in the binder** to the assignments, a hidden `IDisposable` variable, and a general
+	try/finally whose finally calls `Dispose` when it is not null. Both tiers know try/finally and a
+	call, and nothing of `using`, so they cannot disagree about it.
+- **`catch` and `finally`** may follow the block, as on a plain `do`, once those are built; for
+	now they are RQ0030, as there.
+
 ### `ref` and `out` arguments
 
 Slice 4c (done, 2026-12-13). An argument passed by reference has C#'s word before it:
@@ -746,8 +796,8 @@ say ages.TryGetValue("ann") otherwise 0
 		([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise));
 	- **4d**, in four parts:
 		- **4d1** (done, 2026-12-13): events, and `+` and `-` on delegates;
-		- **4d2:** `using`, as a `do using r = expr … end` header that disposes `r` when the block
-			ends, however it ends;
+		- **4d2** (done, 2026-12-13): `using`, as a `do using r = expr … end` header that disposes
+			`r` when the block ends, however it ends;
 		- **4d3:** named arguments, as C#'s `name: value`, only inside an argument list;
 		- **4d4:** `await expr`, which blocks the script until the task is done: any `Task`,
 			`ValueTask` or awaitable, the same on both tiers. Async procedures and a host
@@ -774,6 +824,14 @@ say ages.TryGetValue("ann") otherwise 0
 - **`=` on two `dynamic` structs without `operator ==`** (a tuple, a `KeyValuePair`) compares
 	them by `Equals`, where the same code on static types is RQ0105. Make it RQ1002, as C# does,
 	or keep the comparison (it predates slice 3b)?
+- **Several resources in one `do using`** (`do using a = …, b = …`), disposed in the reverse
+	order, as C# does for several declarations. Today it takes nested blocks.
+- **`catch` on a `do using` block,** once `catch` is built: in C#, `try { using (…) { } } catch`
+	disposes before the catch runs. A `catch` on the block reads as the same thing, so it should
+	dispose first; confirm when catch is designed.
+- **A struct's members assigned through a `do using` variable** (`e.Field = 1` on a struct): C#
+	refuses it (CS1654), as the variable is read-only; Reqq allows it, as it allows calls that
+	change the struct. Refuse it too?
 - **Which candidate a lambda with errors is bound against** when overload resolution fails, so
 	its own error is reported instead of RQ0130 or RQ0155
 	([#8](https://github.com/MadQ/Reqq/issues/8)).
@@ -1026,3 +1084,13 @@ say ages.TryGetValue("ann") otherwise 0
 	is RQ0105, as in C# and as the run-time site says (it was RQ0102 on the other operand); on a
 	`dynamic` value's member of a type that holds no delegate (`int`, `string`), `+=`/`-=` is
 	RQ1002, no operator, as its spelled-out `d.Volume = d.Volume + handler` is (it was a cast error).
+- 2026-12-13: Slice 4d2 implemented (§2, *Disposing: `do using`*): `do using name [as Type] =
+	value … end` and `do using value … end` dispose the value however the block ends, lowered in the
+	binder to a try/finally both tiers share. Decided: the variable lives only in its block and is
+	read-only there (RQ0162); the value must convert to `IDisposable` statically (RQ0161), a
+	`dynamic` one when the block starts; a struct is disposed as the block left it, as in C#; the
+	nameless form is allowed; `catch` and `finally` may attach later, as to a plain `do`. Several
+	resources in one header, `catch` order and assigning a struct's members are open questions.
+- 2026-12-13: Slice 4d2 review: a lambda parameter cannot hide a `do using` variable (RQ0104; it
+	silently shadowed it); two top-level `do using` blocks with one name, each captured by a lambda,
+	no longer give the compiled script two fields of the same name.
