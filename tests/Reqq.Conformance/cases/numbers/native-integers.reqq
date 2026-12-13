@@ -1,0 +1,22 @@
+-- nint and nuint are integers the size of a pointer. IntPtr does not implement IConvertible, so
+-- neither tier may convert one through it (issue 9): not a constant, not a conversion, not
+-- arithmetic or a comparison.
+a as nint = 5
+say a
+b as nuint = 7
+say b
+say a + 1
+say a * a
+say b - 1
+say a < 6
+say a = 5
+l as long = a
+say l
+u as ulong = b
+say u
+c = int(a)
+say c
+d = nint(42)
+say d + a
+say nint(nuint(3))
+say nuint(nint(4))
