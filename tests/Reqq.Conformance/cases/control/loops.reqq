@@ -1,6 +1,7 @@
 -- Every loop shape (language design §7): a counted loop up and down (a constant negative step
 -- counts down), 'while' tested first, 'end until' tested last, 'forever' with 'iterate' and
--- 'leave', a named outer loop that an inner one iterates and leaves, and 'over' a string.
+-- 'leave', a named outer loop that an inner one iterates and leaves, 'over' a string, and a char
+-- loop with a constant char step.
 do i = 1 to 3
 	say "i" i
 end
@@ -32,4 +33,7 @@ end
 say "after" r
 do ch over "abc"
 	say ch
+end
+do letter = char(97) to char(101) by char(2)
+	say "char" letter
 end

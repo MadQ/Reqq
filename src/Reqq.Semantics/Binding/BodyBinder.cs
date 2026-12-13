@@ -494,7 +494,16 @@ sealed partial class BodyBinder
 		{
 			if (step is BoundLiteral { Value: { } value })
 			{
-				var up = System.Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture) >= 0;
+				// A folded nint or nuint step is an IntPtr or UIntPtr, which is not IConvertible (issue 9),
+				// and Convert.ToDouble refuses a char. Neither nuint nor char can be negative. After an
+				// error the step is left as written, which may be no number at all.
+				var up = value switch
+				{
+					_ when type.IsDynamicOrError => true,
+					nint n => n >= 0,
+					nuint or char => true,
+					_ => System.Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture) >= 0,
+				};
 				condition = BindBinary(header, up ? BinaryOperator.LessOrEqual : BinaryOperator.GreaterOrEqual, current, limit);
 			}
 			else

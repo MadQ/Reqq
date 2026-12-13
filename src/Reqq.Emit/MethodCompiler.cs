@@ -904,14 +904,15 @@ sealed partial class MethodCompiler
 		var invariant = System.Globalization.CultureInfo.InvariantCulture;
 		if (type == typeof(nint))
 		{
-			il.Emit(OpCodes.Ldc_I8, System.Convert.ToInt64(value, invariant));
+			// A folded constant is already an IntPtr, which is not IConvertible (issue 9).
+			il.Emit(OpCodes.Ldc_I8, value is nint n ? (long)n : System.Convert.ToInt64(value, invariant));
 			il.Emit(OpCodes.Conv_I);
 			return;
 		}
 
 		if (type == typeof(nuint))
 		{
-			il.Emit(OpCodes.Ldc_I8, unchecked((long)System.Convert.ToUInt64(value, invariant)));
+			il.Emit(OpCodes.Ldc_I8, unchecked((long)(value is nuint u ? (ulong)u : System.Convert.ToUInt64(value, invariant))));
 			il.Emit(OpCodes.Conv_U);
 			return;
 		}
