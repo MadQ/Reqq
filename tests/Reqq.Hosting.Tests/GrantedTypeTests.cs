@@ -405,6 +405,30 @@ public class GrantedTypeTests
 			"""));
 	}
 
+	/// <summary>
+	/// A plain value given to a method with two overloads that differ only in that one takes the
+	/// parameter by value and the other as <c>in</c> (<see cref="Refs.Pick(int)"/> and
+	/// <see cref="Refs.Pick(in int)"/>) goes to the by-value one, as C# chooses it, instead of being
+	/// an ambiguous call: both overloads take the value, with the same parameter type, so only that
+	/// last tie-break tells them apart. A literal and a variable are both tried, since the IL tier
+	/// would pass either to the <c>in</c> overload by a temporary's address; each must print
+	/// <c>value</c>, on both tiers.
+	/// </summary>
+	[Test]
+	public async Task A_value_goes_to_the_by_value_overload_rather_than_the_in_one()
+	{
+		const string script = """
+			seven = 7
+			say Refs.Pick(1)
+			say Refs.Pick(seven)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Refs))).IsEqualTo(Twice("""
+			value 1
+			value 7
+			"""));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -444,6 +468,12 @@ public static class Refs
 
 	/// <summary>Swaps the two variables.</summary>
 	public static void Swap<T>(ref T a, ref T b) => (a, b) = (b, a);
+
+	/// <summary>Says it took its argument by value; the overload a plain value goes to, by C#'s last tie-break.</summary>
+	public static string Pick(int value) => $"value {value}";
+
+	/// <summary>Says it took its argument as <c>in</c>: the same parameter type as the other <c>Pick</c>, by reference.</summary>
+	public static string Pick(in int value) => $"in {value}";
 }
 
 /// <summary>

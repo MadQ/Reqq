@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Parsing;
@@ -387,10 +386,21 @@ sealed partial class BodyBinder
 		return IsReadOnlyReference(parameter) && Converts(argument, target);
 	}
 
-	/// <summary>Whether a reference parameter is <c>in</c> or <c>ref readonly</c>: the method only reads it, so C# lets an ordinary value go to it.</summary>
-	internal static bool IsReadOnlyReference(ParameterInfo parameter) =>
-		parameter.ParameterType.IsByRef && !parameter.IsOut
-		&& (parameter.IsDefined(typeof(IsReadOnlyAttribute), false) || parameter.IsDefined(typeof(RequiresLocationAttribute), false));
+	/// <summary>
+	/// Whether a reference parameter is <c>in</c> or <c>ref readonly</c>: the method only reads it, so
+	/// C# lets an ordinary value go to it. The attributes are matched by name, as Roslyn matches them:
+	/// an assembly built against a library without them (netstandard2.0, .NET Framework) carries its
+	/// own copies, which are not the runtime's types.
+	/// </summary>
+	internal static bool IsReadOnlyReference(ParameterInfo parameter)
+	{
+		if (!parameter.ParameterType.IsByRef || parameter.IsOut)
+			return false;
+		foreach (var attribute in parameter.CustomAttributes)
+			if (attribute.AttributeType.FullName is "System.Runtime.CompilerServices.IsReadOnlyAttribute" or "System.Runtime.CompilerServices.RequiresLocationAttribute")
+				return true;
+		return false;
+	}
 
 	/// <summary>
 	/// Above zero when <paramref name="a"/> is the better function member for the arguments, below
@@ -423,7 +433,33 @@ sealed partial class BodyBinder
 			return a.Expanded ? -1 : 1;
 		if (a.UsesDefaults != b.UsesDefaults)
 			return a.UsesDefaults ? -1 : 1;
-		return MoreSpecific(a, b, arguments.Count);
+		var specific = MoreSpecific(a, b, arguments.Count);
+		return specific != 0 ? specific : ByValue(a, b, arguments);
+	}
+
+	/// <summary>
+	/// C#'s last tie-break: a value goes better to a by-value parameter than to an <c>in</c> one, so
+	/// <c>M(x)</c> calls <c>M(int)</c> over <c>M(in int)</c>. Above zero when <paramref name="a"/>
+	/// takes more of the values by value, below zero when <paramref name="b"/> does, zero otherwise.
+	/// </summary>
+	static int ByValue(Candidate a, Candidate b, List<BoundExpression> arguments)
+	{
+		bool aBetter = false, bBetter = false;
+		for (var i = 0; i < arguments.Count && i < a.Parameters.Length && i < b.Parameters.Length; i++)
+		{
+			if (arguments[i] is BoundByReference)
+				continue;
+			var (aReference, bReference) = (a.Parameters[i].ParameterType.IsByRef, b.Parameters[i].ParameterType.IsByRef);
+			if (aReference != bReference)
+			{
+				if (aReference)
+					bBetter = true;
+				else
+					aBetter = true;
+			}
+		}
+
+		return aBetter == bBetter ? 0 : aBetter ? 1 : -1;
 	}
 
 	/// <summary>

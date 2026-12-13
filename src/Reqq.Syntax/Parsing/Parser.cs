@@ -1291,7 +1291,8 @@ public static class Parser
 
 		/// <summary>
 		/// One argument of a call or an index. <c>out</c> or <c>ref</c> followed by a blank and a name
-		/// on the same line passes that by reference; the binder says when what follows is not a
+		/// passes that by reference, unless a line break between them ends the clause (inside brackets
+		/// a line break is only a blank, as anywhere in them); the binder says when what follows is not a
 		/// variable, or the argument cannot be passed so. Otherwise the word is a name like any other:
 		/// <c>f(out)</c>, <c>f(out + 1)</c>.
 		/// </summary>

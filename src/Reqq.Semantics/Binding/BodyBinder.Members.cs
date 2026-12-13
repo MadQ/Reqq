@@ -973,6 +973,15 @@ sealed partial class BodyBinder
 		if (!CheckGranted(type, node))
 			return BindArgumentsOnly(node, argumentNodes);
 
+		// 'out' and 'ref' pass a variable to a method's or a constructor's parameter only: an indexer takes neither in C#,
+		// and one from another language that did would need the interpreter to copy back through it too (RQ0159).
+		if (argumentNodes.Any(a => a.Kind == NodeKind.ByReference))
+		{
+			foreach (var argument in argumentNodes)
+				BindValue(argument);
+			return new BoundError(node);
+		}
+
 		var bound = BindArguments(argumentNodes);
 		if (HasDynamic(bound))
 			return BindDynamicIndexer(node, target, indexers, bound);

@@ -578,7 +578,11 @@ say words.Length
 	parameter of any type, and the chosen method gives the variable its type. A type argument is
 	inferred from a `ref` or `out` argument by an exact bound, as in C#.
 - **An `in` or `ref readonly` parameter** takes an ordinary value, as C# lets one be passed
-	without `in`.
+	without `in`. Its attributes are recognised by name, as Roslyn does, so an assembly built for
+	netstandard2.0 or .NET Framework, which carries its own copies of them, counts too. Between
+	`M(int)` and `M(in int)` a value goes to the by-value one, C#'s last tie-break.
+- **Only methods and constructors** take `out` and `ref`: an indexer's argument with either is
+	RQ0159, as C# allows no `ref` or `out` indexer parameter.
 - **A call chosen at run time** (a `dynamic` argument or receiver) with a `ref` or `out` argument is
 	RQ0030 for now.
 - **`out` and `ref` are not reserved:** at the start of an argument and followed by a name, they
@@ -908,3 +912,7 @@ say ages.TryGetValue("ann") otherwise 0
 - 2026-12-13: Slice 4c implemented, as planned above: RQ0157, RQ0158 and RQ0159 are new; `ref` and
 	`out` in a call chosen at run time, and in a method group or a lambda's delegate type, are
 	still refused.
+- 2026-12-13: Slice 4c review: `in` and `ref readonly` are recognised by attribute name, so older
+	assemblies' copies of the attributes count; `M(int)` wins over `M(in int)` for a value, as in
+	C#; `out` and `ref` in an indexer's arguments are RQ0159 (the interpreter does not copy back
+	through an indexer, and C# has no such indexer).

@@ -258,9 +258,11 @@ lexer from ending them.
 
 ### Arguments passed by reference
 
-An argument of a call (also of `call`) that is `out` or `ref`, a blank, then a name on the same
-line passes that variable by reference. Followed by anything else, the word is an ordinary name:
-`f(out)` and `f(out + 1)` read a variable called `out`.
+An argument of a call (also of `call`) that is `out` or `ref`, a blank, then a name passes that
+variable by reference. A line break between the word and the name is a blank inside brackets, as
+anywhere in them; one that ends the clause, as among a `call` instruction's arguments, leaves the
+word on its own. Followed by anything else, the word is an ordinary name: `f(out)` and `f(out + 1)` read
+a variable called `out`.
 
 ```rexx
 quotient = Math.DivRem(17, 5, out remainder)
