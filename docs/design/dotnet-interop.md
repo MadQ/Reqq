@@ -434,7 +434,8 @@ say double(21)
 		the script's variables and output. Its calls count toward the call limit (RQ1003) of that
 		thread, so runaway recursion there is a script error, not a crash of the process. On the
 		script's own thread every lambda counts with the script, whichever thread made it.
-- **Not yet:** `+` and `-` on delegates, with events in 4d. (Method groups came in 4b, below.)
+- **`+` and `-` on delegates** came in 4d1 (*Events and delegate arithmetic*, below). (Method
+	groups came in 4b, below.)
 
 ### Generic methods
 
@@ -556,6 +557,37 @@ end
 	the interpreter, and 1.9 ms rather than 13.2 ms in the IL tier (`LambdaBenchmarks`,
 	*MethodGroup*).
 
+### Events and delegate arithmetic
+
+Slice 4d1 (done, 2026-12-13). An event takes handlers with `+=` and gives them up with `-=`, as
+in C#:
+
+```rexx
+items = List of int()
+add as Action of int = items.Add
+add += lam n do
+	say "added" n
+end
+add(5)
+say items.Count
+```
+
+- **`+` and `-` on delegates** are C#'s: both operands of one delegate type (a lambda, a method
+	group or `null` takes the other's type), combined by `Delegate.Combine` and removed by
+	`Delegate.Remove`. The combined delegate calls each in order, and a `Func` returns what the
+	last one returns. Removing every handler leaves null. `d += handler` and `d -= handler` on a
+	variable, field or property are the same operators.
+- **An event** is a target of `+=` and `-=` only, which call its add and remove accessors: an
+	instance event through a value, a static one through its type. Anything else, reading it,
+	assigning it with `=` or calling it to raise it, is RQ0160, as C# allows only the type that
+	declares an event to see its handlers.
+- **To remove a lambda,** keep it in a variable: two lambdas written alike are two delegates, and
+	`-=` removes only the one it is given, as in C#.
+- **Both lowered in the binder,** to calls of the accessors and of `Delegate.Combine` and
+	`Remove`, followed by a cast back to the delegate type. Neither tier has anything of its own
+	to do, so they cannot disagree.
+- **Not yet:** an event of a `dynamic` value is RQ1005 when it runs, as before.
+
 ### `ref` and `out` arguments
 
 Slice 4c (done, 2026-12-13). An argument passed by reference has C#'s word before it:
@@ -673,7 +705,7 @@ say ages.TryGetValue("ann") otherwise 0
 	- **4c** (done, 2026-12-13): `ref` and `out` parameters, and try-calls
 		([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise));
 	- **4d**, in four parts:
-		- **4d1:** events, and `+` and `-` on delegates;
+		- **4d1** (done, 2026-12-13): events, and `+` and `-` on delegates;
 		- **4d2:** `using`, as a `do using r = expr … end` header that disposes `r` when the block
 			ends, however it ends;
 		- **4d3:** named arguments, as C#'s `name: value`, only inside an argument list;
@@ -929,3 +961,6 @@ say ages.TryGetValue("ann") otherwise 0
 - 2026-12-13: Slice 4d planned in four parts (§3). Decided: `using` is a `do using r = expr`
 	header; named arguments are C#'s `name: value` (closes that open question); `await` blocks
 	the script for now, and async procedures and `RunAsync` are open.
+- 2026-12-13: Slice 4d1 implemented (§2, *Events and delegate arithmetic*): `+=` and `-=` on an
+	event call its accessors, `+` and `-` on delegates are `Delegate.Combine` and `Remove`, both lowered in
+	the binder; RQ0160 is new. Events of `dynamic` values are still RQ1005.

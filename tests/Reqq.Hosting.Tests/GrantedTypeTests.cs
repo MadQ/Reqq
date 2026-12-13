@@ -429,6 +429,52 @@ public class GrantedTypeTests
 			"""));
 	}
 
+	/// <summary>
+	/// Events (.NET interop §2, <i>Events and delegate arithmetic</i>) take handlers with <c>+=</c>
+	/// and give them up with <c>-=</c>, on an instance event and a static one, the same on both tiers.
+	/// The safe core has no type with an event, so <see cref="Alarm"/> is granted:
+	/// <list type="bullet">
+	/// <item>a handler kept in a variable, <c>note</c>, and an untyped lambda that takes the event's
+	/// type, <c>Action of string</c>, both hear the first ring (<c>one(one)</c>);</item>
+	/// <item><c>-=</c> with the same variable removes <c>note</c>, so the second ring reaches only the
+	/// lambda (<c>(two)</c>), and the event is left with 1 handler;</item>
+	/// <item>the static event, written through the type, hears both rings (2), and is emptied again
+	/// at the end (0 listeners), so the second tier's run starts as the first did; if <c>-=</c> on a
+	/// static event did nothing, the IL tier's line would differ.</item>
+	/// </list>
+	/// </summary>
+	[Test]
+	public async Task Handlers_are_added_to_and_removed_from_events_on_both_tiers()
+	{
+		const string script = """
+			alarm = Alarm()
+			heard = ""
+			note = lam (what as string) do
+				heard ||= what
+			end
+			alarm.Rang += note
+			alarm.Rang += lam w do
+				heard ||= "(" || w || ")"
+			end
+			rings = 0
+			count = lam (n as int) do
+				rings += n
+			end
+			Alarm.Counted += count
+			alarm.Ring("one")
+			alarm.Rang -= note
+			alarm.Ring("two")
+			Alarm.Counted -= count
+			say heard
+			say alarm.Handlers rings Alarm.Listeners
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Alarm))).IsEqualTo(Twice("""
+			one(one)(two)
+			1 2 0
+			"""));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -451,6 +497,29 @@ public class GrantedTypeTests
 		// A raw string's lines end as the source file's do; the output's are normalized to LF.
 		text = text.ReplaceLineEndings("\n");
 		return $"{text}\n{text}\n";
+	}
+}
+
+/// <summary>An object with an instance event and a static one, which the safe core has no example of.</summary>
+public sealed class Alarm
+{
+	/// <summary>Raised by <see cref="Ring"/> with what rang.</summary>
+	public event Action<string>? Rang;
+
+	/// <summary>Raised by every alarm's <see cref="Ring"/> with 1.</summary>
+	public static event Action<int>? Counted;
+
+	/// <summary>How many handlers <see cref="Rang"/> has.</summary>
+	public int Handlers => Rang?.GetInvocationList().Length ?? 0;
+
+	/// <summary>How many handlers <see cref="Counted"/> has.</summary>
+	public static int Listeners => Counted?.GetInvocationList().Length ?? 0;
+
+	/// <summary>Raises both events.</summary>
+	public void Ring(string what)
+	{
+		Rang?.Invoke(what);
+		Counted?.Invoke(1);
 	}
 }
 

@@ -1,0 +1,34 @@
+-- '+' combines delegates and '-' removes one, as Delegate.Combine and Delegate.Remove do: the
+-- combined delegate calls each in order, a removed one no longer runs, and removing everything
+-- leaves null. A lambda or a method group added to a delegate takes the delegate's type, and a Func
+-- made of several returns what the last one returns.
+calls = ""
+one = lam (x as int) do
+	calls ||= "a" || x
+end
+two = lam (x as int) do
+	calls ||= "b" || x
+end
+both = one + two
+both(1)
+say calls
+calls = ""
+both -= one
+both(2)
+say calls
+calls = ""
+both += lam x do
+	calls ||= "c" || x
+end
+both(3)
+say calls
+none = both - both
+say none is null
+f = lam () to 1
+g = f + lam () to 2
+say g()
+items = List of int()
+add as Action of int = items.Add
+add += items.Add
+add(5)
+say items.Count items[1]

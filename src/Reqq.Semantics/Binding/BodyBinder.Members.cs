@@ -473,8 +473,8 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		}
 
-		if (members.Any(m => m is EventInfo))
-			return Unsupported(node, "events");
+		if (members.Find(m => m is EventInfo) is EventInfo @event)
+			return ReadEvent(node, receiver, @event);
 
 		var member = MostDerived(members.Where(m => m is FieldInfo or PropertyInfo));
 		if (UnusableMember(member) is { } why)
@@ -1021,12 +1021,20 @@ sealed partial class BodyBinder
 	BoundStatement? BindMemberAssignment(SyntaxNode clause, SyntaxNode targetNode, SyntaxNode valueNode)
 	{
 		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
+		var adds = clause.TokenKind is TokenKind.PlusEquals or TokenKind.MinusEquals;
+		var saved = eventSite;
+		if (adds && targetNode.Kind == NodeKind.MemberAccess)
+			eventSite = targetNode;
 		var target = BindAssignmentTarget(targetNode, clause.TokenKind != TokenKind.Equals ? statements : null);
+		eventSite = saved;
 		if (target is null)
 		{
 			BindExpression(valueNode);
 			return null;
 		}
+
+		if (target is BoundEventAccess @event)
+			return BindEventAssignment(clause, @event, valueNode);
 
 		BoundExpression value;
 		BoundExpression? operand = null;
@@ -1038,7 +1046,8 @@ sealed partial class BodyBinder
 		}
 		else
 		{
-			operand = BindExpression(valueNode);
+			// A lambda or a method group added to a delegate takes the delegate's type (BindDelegateBinary).
+			operand = adds ? BindValue(valueNode) : BindExpression(valueNode);
 			value = clause.TokenKind == TokenKind.BarBarEquals
 				? Concatenate(clause, target, operand, "")
 				: BindBinary(clause, CompoundOperator(clause.TokenKind), target, operand);
@@ -1079,6 +1088,9 @@ sealed partial class BodyBinder
 		{
 			case BoundError:
 				return null;
+			case BoundEventAccess @event:
+				// Its accessor is called once, with the receiver evaluated once: nothing to spill.
+				return @event;
 			case BoundFieldAccess field:
 				if (field.Field.IsInitOnly)
 					return ReadOnly(node, field.Field.Name);

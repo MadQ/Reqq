@@ -337,7 +337,8 @@ sealed partial class BodyBinder
 			return new BoundAssignment(clause, variable, Convert(value, variable.Type!, valueNode));
 		}
 
-		var operand = BindExpression(valueNode);
+		// A lambda or a method group added to a delegate takes the delegate's type (BindDelegateBinary).
+		var operand = clause.TokenKind is TokenKind.PlusEquals or TokenKind.MinusEquals ? BindValue(valueNode) : BindExpression(valueNode);
 		if (variable?.Type is null)
 		{
 			Report(DiagnosticCode.UndefinedName, target, name);
