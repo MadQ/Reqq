@@ -1,0 +1,6 @@
+-- invalid: RQ0119
+-- A counted loop whose control variable has no type after an error leaves its step as written,
+-- here a string. The binder must report the error it found, not throw on the step (issue 9).
+do i = null to 5 by "x"
+	say i
+end

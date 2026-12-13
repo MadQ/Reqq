@@ -16,3 +16,6 @@ after 3
 a
 b
 c
+char a
+char c
+char e
