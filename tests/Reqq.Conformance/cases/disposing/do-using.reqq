@@ -1,0 +1,22 @@
+-- 'do using' holds a disposable value for its block (.NET interop §2, Disposing: do using). A
+-- List's enumerator is a disposable struct in the safe core; its disposal cannot be seen from a
+-- script (the hosting tests show it), but everything around it can: the block runs once, as it
+-- is not a loop; calls on the variable change the struct it holds, as in C#, so MoveNext steps
+-- through the list; the nameless form runs its block too; and the name is free again after
+-- 'end', so the next block declares it again, with a type of its own.
+numbers = List of int()
+numbers.Add(10)
+numbers.Add(20)
+do using e = numbers.GetEnumerator()
+	if e.MoveNext() then say e.Current
+	if e.MoveNext() then say e.Current
+	say e.MoveNext()
+end
+do using numbers.GetEnumerator()
+	say "nameless"
+end
+words = List of string()
+words.Add("ahoy")
+do using e as IEnumerator of string = words.GetEnumerator()
+	if e.MoveNext() then say e.Current
+end

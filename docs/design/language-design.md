@@ -466,6 +466,10 @@ end log
 	```
 
 - Because there is one scope, a name cannot shadow another inside a procedure.
+- **Two variables live in a block instead:** a catch variable in its `catch` clause
+	([Errors](#errors)) and the variable of a `do using` header in its block
+	([Resources](#resources-do-using)). Their name is free again after the block, and cannot be one
+	the procedure already has.
 - A procedure does **not** see the script's top-level variables unless it lists them with
 	`expose`, the same word and meaning as for [`interpret`](#9-interpret).
 - An exposed variable is **shared storage**, not a copy: the procedure reads and writes the
@@ -496,8 +500,8 @@ end
 - **`catch [name] [as Type] [when condition]`** uses the declaration form of
 	[§4](#declarations-and-initialization). `when` is C#'s exception filter. A bare `catch`
 	catches everything.
-- **The catch variable is scoped to its `catch` clause**, the one exception to one scope per
-	procedure ([Scope](#scope)). Otherwise two `catch e` clauses with different types would
+- **The catch variable is scoped to its `catch` clause**, an exception to one scope per
+	procedure ([Scope](#scope)), as a `do using` variable is. Otherwise two `catch e` clauses with different types would
 	redeclare `e`.
 - **`raise expr`** throws (from Object Rexx; C# says `throw`). **`raise`** alone, inside a
 	`catch`, rethrows and keeps the stack trace. `raise ArgumentException("bad")` assumes a
@@ -511,8 +515,23 @@ end
 	protected block runs its `finally` first.
 - Spelling is open: a `do` at the top of a long block does not say "this block catches" until
 	the first `catch` scrolls into view. A `try … end` block would say it up front (§16).
-- Resource disposal (`do using f = File.OpenRead(path) … end` or similar) belongs next to this
-	and is not designed yet.
+
+### Resources: `do using`
+
+```rexx
+numbers = List of int()
+numbers.Add(5)
+do using e = numbers.GetEnumerator()
+	if e.MoveNext() then say e.Current
+end
+```
+
+- **`do using name [as Type] = value`, or `do using value`,** disposes the value when the block
+	ends, however it ends: normally, by `leave`, `iterate`, `jump`, `return`, `exit`, or an error.
+	It is C#'s `using` statement as a block header, and not a loop.
+- **The variable lives only in its block and is read-only there** (RQ0162), as in C#; the value
+	must be disposable (RQ0161).
+- The rules in full are in [.NET interop §2](dotnet-interop.md#disposing-do-using).
 
 ### Run-time errors
 
@@ -974,3 +993,5 @@ docs/
 	empty too (`Enumerable.Reverse` has an array overload) (interop slice 4b).
 - 2026-12-13: resource disposal and async leave the open questions: `using` is a `do using r = expr`
 	header, and `await` blocks the script for now (interop slice 4d, §3 of the interop note).
+- 2026-12-13: §7 *Resources: `do using`* is implemented (interop slice 4d2): the variable lives
+	in its block and is read-only there, a second exception to one scope per procedure (*Scope*).

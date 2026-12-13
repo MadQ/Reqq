@@ -74,6 +74,12 @@ public class VariableSymbol : Symbol
 	/// starts, which every lambda that uses it shares.
 	/// </summary>
 	public bool IsCaptured { get; internal set; }
+
+	/// <summary>
+	/// Whether the script may not assign it: the variable of a <c>do using</c> header, which holds
+	/// what the block disposes (.NET interop §2, <i>Disposing: do using</i>).
+	/// </summary>
+	public bool IsReadOnly { get; internal set; }
 }
 
 /// <summary>A parameter of a procedure.</summary>

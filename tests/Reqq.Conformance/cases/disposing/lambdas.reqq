@@ -1,0 +1,12 @@
+-- A lambda made in a 'do using' block sees the block's variable, as any lambda sees the
+-- variables around it: one given its type by a declaration, and one passed to a method, whose
+-- type comes from the method's overloads.
+numbers = List of int()
+numbers.Add(3)
+numbers.Add(4)
+do using e = numbers.GetEnumerator()
+	if e.MoveNext() then nop
+	f as Func of int = lam () to e.Current * 10
+	say f()
+	say numbers.Count(lam n to n > e.Current)
+end

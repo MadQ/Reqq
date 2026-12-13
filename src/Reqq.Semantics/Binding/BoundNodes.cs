@@ -661,6 +661,21 @@ public sealed class BoundForEach(
 	public BoundExpression? BottomCondition { get; } = bottomCondition;
 }
 
+/// <summary>
+/// <see cref="Body"/>, then <see cref="Finally"/> however the body ends: normally, by <c>leave</c>,
+/// <c>iterate</c>, <c>jump</c>, <c>return</c> or <c>exit</c>, or by an exception, which goes on after
+/// it. C#'s <c>try/finally</c>. Made by the binder for <c>do using</c>; nothing in
+/// <see cref="Finally"/> leaves it.
+/// </summary>
+public sealed class BoundTryFinally(SyntaxNode syntax, BoundBlock body, BoundBlock @finally) : BoundStatement(syntax)
+{
+	/// <summary>The protected statements.</summary>
+	public BoundBlock Body { get; } = body;
+
+	/// <summary>What runs when <see cref="Body"/> ends.</summary>
+	public BoundBlock Finally { get; } = @finally;
+}
+
 /// <summary>One <c>when condition then clause</c> of a <c>select</c>.</summary>
 public readonly record struct BoundWhen(BoundExpression Condition, BoundStatement Body);
 
