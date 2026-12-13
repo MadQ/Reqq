@@ -555,6 +555,67 @@ end
 	the interpreter, and 1.9 ms rather than 13.2 ms in the IL tier (`LambdaBenchmarks`,
 	*MethodGroup*).
 
+### `ref` and `out` arguments
+
+Slice 4c, decided 2026-12-13 and not implemented yet. An argument passed by reference has C#'s
+word before it:
+
+```rexx
+quotient = Math.DivRem(17, 5, out remainder)
+say quotient remainder
+words = "a b".Split(" ")
+Array.Resize(ref words, 3)
+say words.Length
+```
+
+- **Only a variable** follows `out` or `ref`: a name, not a member, an element or any other
+	expression.
+- **`out n` declares `n`** when there is no variable of that name yet, with the parameter's
+	type. A variable that exists must have the parameter's type exactly, as in C#: no conversion
+	either way. `ref` needs a variable that exists, of the parameter's type exactly.
+- **In overload resolution** a `ref` argument fits only a `ref` parameter and an `out` argument
+	only an `out` parameter, by identity. An `out` argument that declares its variable fits a
+	parameter of any type, and the chosen method gives the variable its type. A type argument is
+	inferred from a `ref` or `out` argument by an exact bound, as in C#.
+- **An `in` or `ref readonly` parameter** takes an ordinary value, as C# lets one be passed
+	without `in`.
+- **A call chosen at run time** (a `dynamic` argument or receiver) with a `ref` or `out` argument is
+	RQ0030 for now.
+- **`out` and `ref` are not reserved:** at the start of an argument and followed by a name, they
+	are the keyword. **Breaking:** `f(out x)` used to pass a variable named `out` concatenated with
+	`x`.
+- **How a reference is passed** in each tier is open (§4).
+
+### Try-calls
+
+Slice 4c, decided 2026-12-13 and not implemented yet
+([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise)).
+A call to a method shaped `bool M(…, out T value)` may leave out the last argument:
+
+```rexx
+port = int.TryParse("80x") otherwise 8080
+say port
+ages = Dictionary of (string, int)()
+ages["ann"] = 42
+say ages.TryGetValue("ann") otherwise 0
+```
+
+- **Its value is a `T?`:** the `out` value when the method returns `true`, absent when it returns
+	`false`. So `int.TryParse(s)` is an `int?`; for a reference type it is the type itself, null
+	when absent.
+- **`otherwise` handles a failed try-call** as it handles any absent value, with no rule of its
+	own. Without `otherwise` the `T?` is simply the value: not an error, and not a throw (making
+	every `TryX` an `X` that throws was considered and rejected as surprising).
+- **A real overload wins:** a method that takes the arguments as written is chosen by overload
+	resolution as usual, and leaving out the `out` argument is tried only when none does.
+- **Only the last parameter** is left out, and only when the method returns `bool`. Other `ref`
+	and `out` parameters are written as above.
+- **A null that the method gives on success** (a dictionary entry that holds null) reads as absent,
+	like a failure. A script that needs the difference writes the `out` argument.
+- **Deferred:** binding and testing at once in a condition (`if int.TryParse(s) gives n then`), a
+	tuple for several `out` parameters, and control flow after `otherwise` (`otherwise leave`).
+	They are dumb idea 1's remaining questions.
+
 ### Calls in each tier
 
 - **The interpreter** calls through `MethodInvoker` and `ConstructorInvoker`, which are
@@ -624,6 +685,12 @@ end
 - **Which candidate a lambda with errors is bound against** when overload resolution fails, so
 	its own error is reported instead of RQ0130 or RQ0155
 	([#8](https://github.com/MadQ/Reqq/issues/8)).
+- **How a `ref` or `out` argument is passed.** The IL tier can pass a real reference (`ldloca`,
+	`ldflda`), but the interpreter calls through `MethodInvoker`, which can only copy the value in
+	and copy it back after the call. The tiers must agree. Proposed: copy in and copy back on both
+	tiers. That differs from C# only where something else sees the variable during the call: a
+	lambda the method calls, another thread (`Interlocked.Increment(ref count)` would not be
+	atomic), or a write the method made before it threw.
 
 ## Change log
 
@@ -825,3 +892,15 @@ end
 		instance methods, so `items.Contains of int(1)` is no longer RQ0141; a method group of one
 		method converts to `object` in overload resolution only when it has a natural type, as the
 		conversion itself requires.
+- 2026-12-13: Slice 4c planned (§2, *`ref` and `out` arguments*, *Try-calls*). Decided:
+	- `out` and `ref` are written before the argument, as in C#, and take only a variable;
+		`out n` declares `n` when it does not exist, with the parameter's type, and an existing
+		variable must have that type exactly;
+	- an `in` or `ref readonly` parameter takes an ordinary value;
+	- a try-call leaves out the last `out` argument of a method that returns `bool`, and is a
+		`T?`: absent on failure, handled by `otherwise`, neither an error nor a throw without it;
+	- a real overload that takes the arguments as written wins over a try-call;
+	- open: how a reference is passed in each tier (§4).
+
+	**Breaking:** `f(out x)` and `f(ref x)` no longer concatenate a variable named `out` or
+	`ref` with `x`.
