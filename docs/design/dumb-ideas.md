@@ -11,7 +11,10 @@ Status values: **raw** (just written down), **promising**, **adopted**, **reject
 
 ## 1. Try-calls: drop the `out` parameter, handle failure with `otherwise`
 
-**Status:** promising
+**Status:** adopted for slice 4c (2026-12-13), as
+[.NET interop §2, *Try-calls*](dotnet-interop.md#try-calls) describes. Decided: a try-call is a
+`T?` without `otherwise`, neither an error nor a throw, and a real overload wins. Binding in a
+condition, several `out` parameters and `otherwise leave` are still open, below.
 
 C# today:
 

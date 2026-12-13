@@ -477,6 +477,21 @@ sealed partial class ClosureCompiler
 		return m => m.Stack[m.Base + slot];
 	}
 
+	/// <summary>Writes a variable, wherever <see cref="Load"/> reads it from.</summary>
+	Action<Machine, ReqqValue> Store(VariableSymbol variable)
+	{
+		var slot = variable.Slot;
+		if (variable.IsCaptured)
+		{
+			var cell = CellOf(variable);
+			return (m, value) => cell(m).Value = value;
+		}
+
+		if (variable.Owner is null)
+			return (m, value) => m.Globals[slot] = value;
+		return (m, value) => m.Stack[m.Base + slot] = value;
+	}
+
 	/// <summary>Whether values of the type are held as references (see <see cref="ReqqValue"/>): reference types, <c>object</c> included.</summary>
 	static bool IsReference(TypeSymbol type) => type.Kind == TypeKind.Clr && !type.ClrType.IsValueType;
 }

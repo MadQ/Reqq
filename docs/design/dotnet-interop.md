@@ -123,8 +123,9 @@ knows. Members of `dynamic` values are resolved at run time by the same rules (*
 - **A variable wins over a type** of the same name, C#'s rule for a local. (`Color Color` stays
 	open, §4.)
 - **What a method cannot be called with yet** says so (RQ0030) rather than binding to the wrong
-	overload: `ref` and `out` parameters, and spans and pointers. (Generic methods were on this
-	list until slice 4b.)
+	overload: spans and pointers. (Generic methods were on this list until slice 4b, `ref` and
+	`out` parameters until slice 4c; a method group, a lambda and a call chosen at run time still
+	take none.)
 - **A value no variable can hold** is RQ0030 wherever it would enter one: a ref struct (a span)
 	lives only on the stack, which the interpreter's slots are not on, and a pointer is unsafe
 	code. That covers a type annotation (a type argument included), calling the type, and reading
@@ -555,6 +556,76 @@ end
 	the interpreter, and 1.9 ms rather than 13.2 ms in the IL tier (`LambdaBenchmarks`,
 	*MethodGroup*).
 
+### `ref` and `out` arguments
+
+Slice 4c (done, 2026-12-13). An argument passed by reference has C#'s word before it:
+
+```rexx
+quotient = Math.DivRem(17, 5, out remainder)
+say quotient remainder
+words = "a b".Split(" ")
+Array.Resize(ref words, 3)
+say words.Length
+```
+
+- **Only a variable** follows `out` or `ref`: a name, not a member, an element or any other
+	expression.
+- **`out n` declares `n`** when there is no variable of that name yet, with the parameter's
+	type. A variable that exists must have the parameter's type exactly, as in C#: no conversion
+	either way. `ref` needs a variable that exists, of the parameter's type exactly.
+- **In overload resolution** a `ref` argument fits only a `ref` parameter and an `out` argument
+	only an `out` parameter, by identity. An `out` argument that declares its variable fits a
+	parameter of any type, and the chosen method gives the variable its type. A type argument is
+	inferred from a `ref` or `out` argument by an exact bound, as in C#.
+- **An `in` or `ref readonly` parameter** takes an ordinary value, as C# lets one be passed
+	without `in`. Its attributes are recognised by name, as Roslyn does, so an assembly built for
+	netstandard2.0 or .NET Framework, which carries its own copies of them, counts too. Between
+	`M(int)` and `M(in int)` a value goes to the by-value one, C#'s last tie-break.
+- **Only methods and constructors** take `out` and `ref`: an indexer's argument with either is
+	RQ0159, as C# allows no `ref` or `out` indexer parameter.
+- **A call chosen at run time** (a `dynamic` argument or receiver) with a `ref` or `out` argument is
+	RQ0030 for now.
+- **`out` and `ref` are not reserved:** at the start of an argument and followed by a name, they
+	are the keyword. **Breaking:** `f(out x)` used to pass a variable named `out` concatenated with
+	`x`.
+- **The variable is copied in and copied back,** on both tiers: the method gets a reference to a
+	copy, and the variable takes the copy's value when the method returns. The interpreter calls
+	through `MethodInvoker`, which can pass nothing else, and the IL tier does the same with a
+	temporary local so the tiers agree. It differs from C# only where something else sees the
+	variable during the call: a lambda the method calls sees the old value, another thread does
+	too (`Interlocked.Increment(ref count)` is not atomic), and a value the method wrote before it
+	threw is lost.
+
+### Try-calls
+
+Slice 4c (done, 2026-12-13;
+[dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise)).
+A call to a method shaped `bool M(…, out T value)` may leave out the last argument:
+
+```rexx
+port = int.TryParse("80x") otherwise 8080
+say port
+ages = Dictionary of (string, int)()
+ages["ann"] = 42
+say ages.TryGetValue("ann") otherwise 0
+```
+
+- **Its value is a `T?`:** the `out` value when the method returns `true`, absent when it returns
+	`false`. So `int.TryParse(s)` is an `int?`; for a reference type it is the type itself, null
+	when absent.
+- **`otherwise` handles a failed try-call** as it handles any absent value, with no rule of its
+	own. Without `otherwise` the `T?` is simply the value: not an error, and not a throw (making
+	every `TryX` an `X` that throws was considered and rejected as surprising).
+- **A real overload wins:** a method that takes the arguments as written is chosen by overload
+	resolution as usual, and leaving out the `out` argument is tried only when none does.
+- **Only the last parameter** is left out, and only when the method returns `bool`. Other `ref`
+	and `out` parameters are written as above.
+- **A null that the method gives on success** (a dictionary entry that holds null) reads as absent,
+	like a failure. A script that needs the difference writes the `out` argument.
+- **Deferred:** binding and testing at once in a condition (`if int.TryParse(s) gives n then`), a
+	tuple for several `out` parameters, and control flow after `otherwise` (`otherwise leave`).
+	They are dumb idea 1's remaining questions.
+
 ### Calls in each tier
 
 - **The interpreter** calls through `MethodInvoker` and `ConstructorInvoker`, which are
@@ -599,7 +670,7 @@ end
 	- **4a** (done, 2026-12-11): lambdas and delegates, closures, calling a delegate;
 	- **4b** (done, 2026-12-12): generic methods with type inference (from lambdas too), method
 		groups, extension methods, and with them LINQ;
-	- **4c:** `ref` and `out` parameters, and try-calls
+	- **4c** (done, 2026-12-13): `ref` and `out` parameters, and try-calls
 		([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise));
 	- **4d:** `using`, events (and `+` and `-` on delegates), `async`, and named arguments.
 
@@ -825,3 +896,23 @@ end
 		instance methods, so `items.Contains of int(1)` is no longer RQ0141; a method group of one
 		method converts to `object` in overload resolution only when it has a natural type, as the
 		conversion itself requires.
+- 2026-12-13: Slice 4c planned (§2, *`ref` and `out` arguments*, *Try-calls*). Decided:
+	- `out` and `ref` are written before the argument, as in C#, and take only a variable;
+		`out n` declares `n` when it does not exist, with the parameter's type, and an existing
+		variable must have that type exactly;
+	- an `in` or `ref readonly` parameter takes an ordinary value;
+	- a try-call leaves out the last `out` argument of a method that returns `bool`, and is a
+		`T?`: absent on failure, handled by `otherwise`, neither an error nor a throw without it;
+	- a real overload that takes the arguments as written wins over a try-call;
+	- a `ref` or `out` argument is copied in and copied back on both tiers, so they agree; it
+		differs from C# only where something sees the variable during the call (§2).
+
+	**Breaking:** `f(out x)` and `f(ref x)` no longer concatenate a variable named `out` or
+	`ref` with `x`.
+- 2026-12-13: Slice 4c implemented, as planned above: RQ0157, RQ0158 and RQ0159 are new; `ref` and
+	`out` in a call chosen at run time, and in a method group or a lambda's delegate type, are
+	still refused.
+- 2026-12-13: Slice 4c review: `in` and `ref readonly` are recognised by attribute name, so older
+	assemblies' copies of the attributes count; `M(int)` wins over `M(in int)` for a value, as in
+	C#; `out` and `ref` in an indexer's arguments are RQ0159 (the interpreter does not copy back
+	through an indexer, and C# has no such indexer).

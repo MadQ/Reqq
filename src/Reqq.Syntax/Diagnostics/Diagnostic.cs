@@ -301,6 +301,17 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0156: a method group converted to a delegate type none of its methods matches; the arguments are the method's name and the delegate type.</summary>
 	MethodGroupMismatch = 156,
+
+	// ── ref and out arguments ──
+
+	/// <summary>RQ0157: something other than a variable after <c>out</c> or <c>ref</c>; the argument is the word.</summary>
+	ByReferenceNotVariable = 157,
+
+	/// <summary>RQ0158: a variable passed with <c>out</c> or <c>ref</c> whose type is not the parameter's; the arguments are its name and the parameter's type.</summary>
+	ByReferenceType = 158,
+
+	/// <summary>RQ0159: an <c>out</c> or <c>ref</c> argument where it cannot go, or a parameter that needs one without it; the argument says which.</summary>
+	ByReferenceMismatch = 159,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -409,6 +420,9 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.NotCallable => $"A value of type {Argument} cannot be called: only a delegate can.",
 		DiagnosticCode.CannotInferTypeArguments => $"The arguments do not say what the type arguments of '{Argument}' are; give them with 'of': '{Argument} of Type(…)'.",
 		DiagnosticCode.MethodGroupMismatch => $"No overload of '{Argument}' matches the delegate type {Argument2}: one must take its parameter types, unconverted but for a reference conversion, and return its result type.",
+		DiagnosticCode.ByReferenceNotVariable => $"Only a variable can follow '{Argument}': the method writes to it. Put the value in a variable first.",
+		DiagnosticCode.ByReferenceType => $"'{Argument}' must have the parameter's type, {Argument2}, to be passed with 'out' or 'ref': a reference to a variable cannot be converted.",
+		DiagnosticCode.ByReferenceMismatch => $"{Argument}.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
 		_ => Code.ToString(),
 	};

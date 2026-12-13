@@ -979,7 +979,7 @@ public static class Parser
 			{
 				while (true)
 				{
-					ParseExpression();
+					ParseArgument();
 					if (Current.Kind != TokenKind.Comma)
 						break;
 					Leaf(NodeKind.Token);
@@ -1278,7 +1278,7 @@ public static class Parser
 			{
 				while (true)
 				{
-					ParseExpression();
+					ParseArgument();
 					if (Current.Kind != TokenKind.Comma)
 						break;
 					Leaf(NodeKind.Token);
@@ -1287,6 +1287,30 @@ public static class Parser
 
 			Expect(close, closeText);
 			bracketDepth--;
+		}
+
+		/// <summary>
+		/// One argument of a call or an index. <c>out</c> or <c>ref</c> followed by a blank and a name
+		/// passes that by reference, unless a line break between them ends the clause (inside brackets
+		/// a line break is only a blank, as anywhere in them); the binder says when what follows is not a
+		/// variable, or the argument cannot be passed so. Otherwise the word is a name like any other:
+		/// <c>f(out)</c>, <c>f(out + 1)</c>.
+		/// </summary>
+		void ParseArgument()
+		{
+			ref readonly var next = ref Peek(1);
+			if ((Is(Current, Keyword.Out) || Is(Current, Keyword.Ref)) && next.Kind == TokenKind.Identifier
+				&& (next.Flags & TokenFlags.PrecededByBlank) != 0
+				&& !(bracketDepth == lineBreakDepth && (next.Flags & TokenFlags.FirstOnLine) != 0))
+			{
+				var start = count;
+				var keyword = pos++;
+				ParsePostfix();
+				Close(NodeKind.ByReference, start, keyword);
+				return;
+			}
+
+			ParseExpression();
 		}
 
 		void ParseParenthesized()

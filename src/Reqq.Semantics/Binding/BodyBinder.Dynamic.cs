@@ -13,13 +13,43 @@ namespace Reqq.Semantics.Binding;
 // every value to it as a dynamic.
 sealed partial class BodyBinder
 {
-	/// <summary>The arguments of a call, bound in order.</summary>
+	/// <summary>The arguments of a call, bound in order; one passed by reference is a <see cref="BoundByReference"/>, for overload resolution.</summary>
 	List<BoundExpression> BindArguments(List<SyntaxNode> nodes)
 	{
 		var arguments = new List<BoundExpression>(nodes.Count);
 		foreach (var node in nodes)
-			arguments.Add(BindValue(node));
+			arguments.Add(node.Kind == NodeKind.ByReference ? BindByReference(node) : BindValue(node));
 		return arguments;
+	}
+
+	/// <summary>
+	/// <c>out n</c> or <c>ref n</c> as an argument (.NET interop §2, <i><c>ref</c> and <c>out</c>
+	/// arguments</i>): its variable, or, for an <c>out</c> whose name the scope has no variable of
+	/// yet, the name the call will declare once a method gives it a type. Only a variable can follow
+	/// the word (RQ0157), and <c>ref</c> needs one that exists.
+	/// </summary>
+	BoundExpression BindByReference(SyntaxNode node)
+	{
+		var isOut = node.Text == "out";
+		if (node.Children is not [{ Kind: NodeKind.Name, IsMissing: false } target])
+		{
+			if (node.Children is [var other])
+				BindExpression(other, allowVoid: true);
+			Report(DiagnosticCode.ByReferenceNotVariable, node, node.Text);
+			return new BoundError(node);
+		}
+
+		var name = target.Text;
+		var variable = Lookup(name);
+		if (variable?.Type is { } type)
+			return type.Kind == TypeKind.Error ? new BoundError(node) : new BoundByReference(node, isOut, variable, type);
+		if (!isOut)
+		{
+			Report(DiagnosticCode.UndefinedName, target, name);
+			return new BoundError(node);
+		}
+
+		return new BoundByReference(node, true, null, TypeSymbol.Error) { Declares = name, Existing = variable };
 	}
 
 	/// <summary>Whether one of <paramref name="arguments"/> is <c>dynamic</c>, which makes the call's overload a run-time choice.</summary>
@@ -36,6 +66,12 @@ sealed partial class BodyBinder
 		if (arguments.Find(a => a is BoundUnboundFunction) is { } function)
 		{
 			Report(DiagnosticCode.LambdaInDynamicCall, function.Syntax);
+			return new BoundError(node);
+		}
+
+		if (arguments.Find(a => a is BoundByReference) is { } reference)
+		{
+			Report(DiagnosticCode.NotSupportedYet, reference.Syntax, "'out' and 'ref' in a call chosen when it runs");
 			return new BoundError(node);
 		}
 

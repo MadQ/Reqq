@@ -408,6 +408,47 @@ public sealed class BoundDelegateCreation(SyntaxNode syntax, BoundExpression? re
 	public string Action => $"make a delegate of .{Method.Name}";
 }
 
+/// <summary>
+/// An argument passed by reference, <c>out n</c> or <c>ref total</c> (.NET interop §2, <i><c>ref</c>
+/// and <c>out</c> arguments</i>): only ever an argument of a <see cref="BoundMethodCall"/> or a
+/// <see cref="BoundObjectCreation"/>, whose parameter is a reference to its type. Both tiers copy
+/// the variable in (for <c>ref</c>) and copy the value back when the method returns, so they agree;
+/// a method that throws leaves the variable as it was.
+/// </summary>
+public sealed class BoundByReference(SyntaxNode syntax, bool isOut, VariableSymbol? variable, TypeSymbol type) : BoundExpression(syntax, type)
+{
+	/// <summary>Whether it is <c>out</c>, which passes no value in; otherwise <c>ref</c>.</summary>
+	public bool IsOut { get; } = isOut;
+
+	/// <summary>
+	/// The variable. In a bound call it is always there; before overload resolution it is
+	/// <see langword="null"/> for an <c>out</c> argument whose variable the call declares, and whose
+	/// type is then <see cref="TypeSymbol.Error"/> until a method gives it one.
+	/// </summary>
+	public VariableSymbol? Variable { get; } = variable;
+
+	/// <summary>The name an <c>out</c> argument declares, or <see langword="null"/> for the hidden one a try-call adds.</summary>
+	internal string? Declares { get; init; }
+
+	/// <summary>A variable a procedure exposed before the top level gave it a type, which the call then gives one.</summary>
+	internal VariableSymbol? Existing { get; init; }
+}
+
+/// <summary>
+/// A try-call (.NET interop §2, <i>Try-calls</i>): <c>int.TryParse(s)</c>, a call to a method that
+/// returns <c>bool</c> with its last <c>out</c> argument left out. <see cref="Call"/> passes that
+/// argument as a hidden variable; when the method returns <see langword="true"/> the value is
+/// <see cref="Value"/>, the variable read as the try-call's type, otherwise null.
+/// </summary>
+public sealed class BoundTryCall(SyntaxNode syntax, BoundMethodCall call, BoundExpression value) : BoundExpression(syntax, value.Type)
+{
+	/// <summary>The call, whose last argument is a <see cref="BoundByReference"/> to a temporary.</summary>
+	public BoundMethodCall Call { get; } = call;
+
+	/// <summary>The temporary converted to the try-call's type, a <c>T?</c>: read only when the call returned <see langword="true"/>.</summary>
+	public BoundExpression Value { get; } = value;
+}
+
 /// <summary>A new object: calling a type, <c>StringBuilder()</c>.</summary>
 public sealed class BoundObjectCreation(SyntaxNode syntax, ConstructorInfo constructor, ImmutableArray<BoundExpression> arguments)
 	: BoundExpression(syntax, TypeSymbol.From(constructor.DeclaringType!))

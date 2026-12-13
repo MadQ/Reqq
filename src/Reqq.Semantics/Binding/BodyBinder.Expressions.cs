@@ -70,6 +70,10 @@ sealed partial class BodyBinder
 				return BindLambda(node, null);
 			case NodeKind.DefaultValue:
 				return Unsupported(node, "'default'");
+			case NodeKind.ByReference:
+				// An argument of something other than a .NET method or constructor: a procedure, an array, an index.
+				Report(DiagnosticCode.ByReferenceMismatch, node, $"'{node.Text}' passes a variable to a .NET method's 'out' or 'ref' parameter, and nothing here takes one");
+				return new BoundError(node);
 			default:
 				// Skipped tokens and the like: the parser has reported them.
 				return new BoundError(node);

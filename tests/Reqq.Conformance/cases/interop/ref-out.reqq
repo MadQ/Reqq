@@ -1,0 +1,32 @@
+-- Arguments passed by reference (.NET interop §2). 'out remainder' declares remainder with the
+-- parameter's type, an int, and the second DivRem writes the same variable again. 'ref' copies a
+-- variable in and back, so Array.Resize gives words its longer array, its type argument inferred
+-- from the variable. A failed TryParse still writes its 'out' argument: the default, 0. In a
+-- procedure the variable is the procedure's own; in a lambda, 'out total' writes the captured
+-- top-level variable, as an assignment would. 'out' and 'ref' are not reserved: followed by
+-- anything but a name, as in Concat(out, "k"), the word is a variable.
+quotient = Math.DivRem(17, 5, out remainder)
+say quotient remainder
+second = Math.DivRem(23, 7, out remainder)
+say second remainder
+words = "a b".Split(" ")
+Array.Resize(ref words, 3)
+say words.Length (words[2] is null)
+ok = int.TryParse("42", out n)
+say ok n
+ok = int.TryParse("x", out n)
+say ok n
+say divide(9, 4)
+total = 0
+keepLast = lam (x as int) do
+	tens = Math.DivRem(x, 10, out total)
+end
+keepLast(57)
+say total
+out = "o"
+say string.Concat(out, "k")
+
+procedure divide(a as int, b as int) as string
+	q = Math.DivRem(a, b, out r)
+	return q || "r" || r
+end

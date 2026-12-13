@@ -1,0 +1,30 @@
+-- Try-calls (.NET interop §2): a method shaped 'bool M(…, out T value)' called without its last
+-- argument gives a T?, the value when it returns true and absent when it returns false, which
+-- 'otherwise' replaces. "80x" does not parse, so port is 8080. Without 'otherwise' the T? is the
+-- value: missing is null. A reference type's try-call is the type itself, null when absent. A
+-- real overload that takes the arguments as written wins: Remove(key) returns whether it removed
+-- the entry, true, not the value Remove(key, out value) would give. A try-call works the same in a
+-- lambda and in a procedure, each with a variable of its own for the value.
+port = int.TryParse("80x") otherwise 8080
+say port
+twelve = int.TryParse("12")
+say twelve.Value + 1
+missing = int.TryParse("no")
+say missing is null
+ages = Dictionary of (string, int)()
+ages["ann"] = 42
+say ages.TryGetValue("ann") otherwise 0
+say ages.TryGetValue("bob") otherwise 0
+names = Dictionary of (int, string)()
+names[1] = "one"
+say names.TryGetValue(2) otherwise "none"
+say names.TryGetValue(1)
+say ages.Remove("ann")
+say ages.Count
+parsed = lam (s as string) to int.TryParse(s) otherwise -1
+say parsed("7") parsed("seven")
+say portOf("443") portOf("")
+
+procedure portOf(text as string) as int
+	return int.TryParse(text) otherwise 80
+end

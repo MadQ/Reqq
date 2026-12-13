@@ -671,9 +671,14 @@ sealed partial class MethodCompiler
 				EmitLiftedOperator(lifted);
 				break;
 			case BoundObjectCreation creation:
-				foreach (var argument in creation.Arguments)
-					Emit(argument);
+			{
+				var references = EmitArguments(creation.Constructor, creation.Arguments);
 				il.Emit(OpCodes.Newobj, creation.Constructor);
+				WriteBack(references);
+				break;
+			}
+			case BoundTryCall tryCall:
+				EmitTryCall(tryCall);
 				break;
 			case BoundArrayCreation creation:
 				EmitArrayCreation(creation);
