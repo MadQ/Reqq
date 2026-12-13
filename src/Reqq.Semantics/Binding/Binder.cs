@@ -56,6 +56,17 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 	/// a lambda in a lambda is not bound again for each candidate each time the one around it is.
 	/// </summary>
 	public readonly Dictionary<LambdaProbe, (bool Converts, TypeSymbol? Returns)> LambdaProbes = [];
+
+	/// <summary>
+	/// The delegate each procedure was converted to, one per procedure and delegate type, held in a
+	/// hidden top-level variable that <see cref="Prologue"/> fills when the program starts. One
+	/// delegate, not one per conversion, so <c>timer.Elapsed -= onTick</c> removes what
+	/// <c>+=</c> added, as a C# method group does (.NET interop §2, <i>Events and delegate arithmetic</i>).
+	/// </summary>
+	public readonly Dictionary<(ProcedureSymbol Procedure, Type Delegate), VariableSymbol> ProcedureDelegates = [];
+
+	/// <summary>Statements the top level runs before its own: the assignments of <see cref="ProcedureDelegates"/>.</summary>
+	public readonly List<BoundStatement> Prologue = [];
 	readonly List<ProcedureSymbol> order = [];
 	readonly Dictionary<ProcedureSymbol, BindState> states = [];
 
@@ -72,6 +83,8 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 		var main = new BodyBinder(this, null).BindTopLevel(clauses, root);
 		foreach (var procedure in order)
 			EnsureBound(procedure);
+		if (Prologue.Count > 0)
+			main = new BoundBlock(main.Syntax, [.. Prologue, .. main.Statements]);
 
 		foreach (var (variable, name) in Exposes)
 			if (!DefinedAtTopLevel.Contains(variable))

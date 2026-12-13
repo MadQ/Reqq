@@ -27,6 +27,12 @@ enum DynamicKind : byte
 
 	/// <summary><c>Type(arguments)</c> with a <c>dynamic</c> argument: a constructor.</summary>
 	Create,
+
+	/// <summary><c>d.Name += handler</c>, the handler of a delegate type: an event's add accessor, or a delegate field or property combined with it.</summary>
+	AddHandler,
+
+	/// <summary><c>d.Name -= handler</c>, the handler of a delegate type: an event's remove accessor, or a delegate field or property with it removed.</summary>
+	RemoveHandler,
 }
 
 /// <summary>
@@ -111,6 +117,14 @@ sealed class DynamicBinder : DynamicSite
 		_ => throw new InvalidOperationException($"A {kind} site writes nothing."),
 	};
 
+	/// <summary>
+	/// The site for <c>d.Name += handler</c> (<paramref name="add"/>) or <c>-=</c>, where this one
+	/// reads <c>d.Name</c> and <paramref name="handler"/> has a delegate type known when the script is
+	/// compiled: whether the member is an event is known only when it runs.
+	/// </summary>
+	internal DynamicBinder ForHandler(bool add, BoundExpression handler) =>
+		new(scope, add ? DynamicKind.AddHandler : DynamicKind.RemoveHandler, name, null, [handler], receiverText, add ? $"add to .{name}" : $"remove from .{name}");
+
 	/// <inheritdoc/>
 	public override ReqqValue Invoke(ReqqValue receiver, ReqqValue[] values)
 	{
@@ -173,6 +187,8 @@ sealed class DynamicBinder : DynamicSite
 				return GetMember(receiverType!);
 			case DynamicKind.SetMember:
 				return SetMember(receiverType!, view[0]);
+			case DynamicKind.AddHandler or DynamicKind.RemoveHandler:
+				return Handler(receiverType!, view[0]);
 			case DynamicKind.Call:
 			{
 				if (candidates is null && IsDelegateMember(receiverType!))
@@ -256,8 +272,8 @@ sealed class DynamicBinder : DynamicSite
 			throw NoMember(runtime, members);
 		if (instance.Any(m => m is MethodInfo))
 			throw ReqqException.NoUsableMember($"'{name}' is a method: call it with parentheses, '{name}()'.");
-		if (instance.Any(m => m is EventInfo))
-			throw ReqqException.NoUsableMember($"'{name}' is an event; events are not supported yet.");
+		if (BodyBinder.MostDerived(instance.Where(m => m is EventInfo or FieldInfo or PropertyInfo)) is EventInfo)
+			throw ReqqException.NoUsableMember($"'{name}' is an event: add a handler with '+=' and remove one with '-=', a handler whose delegate type is known when the script is compiled.");
 
 		var fields = instance.Where(m => m is FieldInfo or PropertyInfo).ToList();
 		var member = BodyBinder.MostDerived(fields);
@@ -326,6 +342,79 @@ sealed class DynamicBinder : DynamicSite
 			default:
 				throw new InvalidOperationException("Not a field or property.");
 		}
+	}
+
+	/// <summary>
+	/// <c>d.Name += handler</c> or <c>-=</c> (.NET interop §2, <i>Events and delegate arithmetic</i>):
+	/// on an event, a call of its add or remove accessor with the handler converted to its type, as
+	/// the binder lowers it for a static receiver; on a field or property of a delegate type, the value
+	/// read, combined with the handler or with it removed, and written back, the handler of exactly
+	/// that type, as '+' and '-' on delegates take it.
+	/// </summary>
+	Plan Handler(Type runtime, BoundExpression handler)
+	{
+		var add = kind == DynamicKind.AddHandler;
+		var instance = BodyBinder.OfStaticness(Members(runtime), isStatic: false);
+		// The most derived of an event and a field or property of the name, as the binder takes it.
+		if (BodyBinder.MostDerived(instance.Where(m => m is EventInfo or FieldInfo or PropertyInfo)) is EventInfo @event)
+		{
+			var accessor = add ? @event.AddMethod : @event.RemoveMethod;
+			if (accessor is not { IsPublic: true })
+				throw ReqqException.NoUsableMember($"'{name}' has no public {(add ? "add" : "remove")} accessor.");
+			if (BodyBinder.Unusable(accessor) is { } unusable)
+				throw ReqqException.NoUsableMember($"'{name}': {unusable} are not supported yet.");
+			var convertHandler = HandlerConverter(handler, TypeSymbol.From(@event.EventHandlerType!));
+			var invoker = MethodInvoker.Create(accessor);
+			return (target, values) =>
+			{
+				Call(invoker, target, [convertHandler(values[^1].ToObject())]);
+				return ReqqValue.Null;
+			};
+		}
+
+		var member = FieldOrProperty(runtime);
+		var type = member is FieldInfo f ? f.FieldType : ((PropertyInfo)member).PropertyType;
+		// Delegate.Combine takes delegates of one type only: the binder's rule for '+', not a conversion.
+		if (TypeSymbol.From(type) != handler.Type)
+			throw new InvalidCastException($"Cannot implicitly convert type '{handler.Type.Name}' to '{TypeSymbol.From(type).Name}'.");
+		Func<object?, object?> read;
+		Action<object?, object?> write;
+		switch (member)
+		{
+			case FieldInfo field:
+				if (field.IsInitOnly || field.IsLiteral)
+					throw ReqqException.NoUsableMember($"'{name}' is read-only.");
+				read = field.GetValue;
+				write = field.SetValue;
+				break;
+			default:
+				var property = (PropertyInfo)member;
+				if (property.SetMethod is not { IsPublic: true } setter || BodyBinder.IsInitOnly(setter))
+					throw ReqqException.NoUsableMember($"'{name}' is read-only.");
+				if (property.GetMethod is not { IsPublic: true } readable)
+					throw ReqqException.NoUsableMember($"'{name}' is write-only.");
+				var getter = MethodInvoker.Create(readable);
+				var set = MethodInvoker.Create(setter);
+				read = target => Call(getter, target, []);
+				write = (target, value) => Call(set, target, [value]);
+				break;
+		}
+
+		return (target, values) =>
+		{
+			var current = (Delegate?)read(target);
+			var given = (Delegate?)values[^1].ToObject();
+			write(target, add ? Delegate.Combine(current, given) : Delegate.Remove(current, given));
+			return ReqqValue.Null;
+		};
+	}
+
+	/// <summary>The converter of a handler to an event's delegate type, or the <see cref="InvalidCastException"/> of a conversion from <c>dynamic</c> when there is none.</summary>
+	static Func<object?, object?> HandlerConverter(BoundExpression handler, TypeSymbol to)
+	{
+		if (Conversions.ClassifyImplicit(handler.Type, to, null) == ConversionKind.None)
+			throw new InvalidCastException($"Cannot implicitly convert type '{handler.Type.Name}' to '{to.Name}'.");
+		return Converter(handler, to);
 	}
 
 	/// <summary>The instance methods called <see cref="name"/> of <paramref name="runtime"/>, or RQ1005 when it has none.</summary>

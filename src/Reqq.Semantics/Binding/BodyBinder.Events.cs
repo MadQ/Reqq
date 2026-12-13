@@ -46,6 +46,12 @@ sealed partial class BodyBinder
 			Unsupported(target.Syntax, $"'{target.Event.Name}' without a public {(clause.TokenKind == TokenKind.PlusEquals ? "add" : "remove")} accessor");
 			return null;
 		}
+		if (Unusable(accessor) is { } why)
+		{
+			// A static abstract or static virtual interface event, as for methods and properties.
+			Unsupported(target.Syntax, $"'{target.Event.Name}': {why}");
+			return null;
+		}
 		return new BoundExpressionStatement(clause, new BoundMethodCall(clause, target.Receiver, accessor, [handler]));
 	}
 
@@ -59,9 +65,25 @@ sealed partial class BodyBinder
 	{
 		if (op is not (BinaryOperator.Add or BinaryOperator.Subtract))
 			return null;
+		// Text and a delegate: '+' does not concatenate (RQ0106), which says more than a failed conversion would.
+		if (left.Type == TypeSymbol.String || right.Type == TypeSymbol.String)
+			return null;
+		// A dynamic operand: the run-time site's (DynamicOperatorBinder.DelegatePlan), which holds its
+		// value to exactly the delegate type, as here. A conversion would let a variant delegate through
+		// for Delegate.Combine to refuse with an ArgumentException.
+		if (left.Type.Kind == TypeKind.Dynamic || right.Type.Kind == TypeKind.Dynamic)
+			return null;
 		var type = IsDelegate(left.Type) ? left.Type : IsDelegate(right.Type) ? right.Type : null;
 		if (type is null)
 			return null;
+		// Two delegates of different types: C# converts one by variance (Action of object to Action
+		// of string), and Delegate.Combine then throws, as it takes delegates of one type only. Refused
+		// here instead, where it is written.
+		if (IsDelegate(left.Type) && IsDelegate(right.Type) && left.Type != right.Type)
+		{
+			Report(DiagnosticCode.CannotConvert, right.Syntax, right.Type.Name, left.Type.Name);
+			return new BoundError(node);
+		}
 		if (left is BoundError || right is BoundError)
 			return new BoundError(node);
 

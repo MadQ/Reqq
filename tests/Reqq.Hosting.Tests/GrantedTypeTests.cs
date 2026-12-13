@@ -475,6 +475,124 @@ public class GrantedTypeTests
 			"""));
 	}
 
+	/// <summary>
+	/// The same on a <c>dynamic</c> value, where whether <c>.Rang</c> is an event is known only when
+	/// the script runs, and the same on both tiers:
+	/// <list type="bullet">
+	/// <item><c>a.Rang += note</c> twice adds the handler twice, so the ring is heard twice
+	/// (<c>xx</c>), and <c>-=</c> takes one away (1 handler left): the event's own accessors, called
+	/// with the receiver's run-time type;</item>
+	/// <item><c>a.Snooze</c> is a property of a delegate type, not an event: <c>+=</c> reads it,
+	/// combines and writes it back (heard twice, <c>yy</c>), and <c>-=</c> leaves 1;</item>
+	/// <item><c>+</c> and <c>-</c> with a <c>dynamic</c> operand combine and remove delegates as with
+	/// static ones, on the run-time operator site: <c>d + e</c>, both <c>dynamic</c>, calls
+	/// <c>note</c> twice (<c>zz</c>), and <c>both - note</c>, one <c>dynamic</c> and one static,
+	/// leaves one call (<c>w</c>). The binder sends both to the site rather than converting the
+	/// <c>dynamic</c> one, so its exact-type rule is the one that applies. Before, a dynamic <c>+</c>
+	/// found no operator for two delegates.</item>
+	/// </list>
+	/// The handler is declared <c>Action of string</c>, a delegate type known when the script is
+	/// compiled, which is what sends <c>+=</c> on a dynamic member to the handler site.
+	/// </summary>
+	[Test]
+	public async Task Handlers_on_dynamic_values_are_added_and_removed_on_both_tiers()
+	{
+		const string script = """
+			a as dynamic = Alarm()
+			heard = ""
+			note as Action of string = lam (what as string) do
+				heard ||= what
+			end
+			a.Rang += note
+			a.Rang += note
+			a.Chime("x")
+			a.Rang -= note
+			a.Snooze += note
+			a.Snooze += note
+			a.Wake("y")
+			a.Snooze -= note
+			d as dynamic = note
+			e as dynamic = note
+			both = d + e
+			both("z")
+			less = both - note
+			less("w")
+			say heard
+			say a.Handlers a.Snoozers
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Alarm))).IsEqualTo(Twice("""
+			xxyyzzw
+			1 1
+			"""));
+	}
+
+	/// <summary>
+	/// Two delegates of different types are refused by <c>+</c> when one is <c>dynamic</c>, as the
+	/// binder refuses them (RQ0102) when both types are static: <see cref="Delegate.Combine(Delegate, Delegate)"/>
+	/// takes delegates of one type only. The operator site throws the
+	/// <see cref="InvalidCastException"/> of a failed conversion, on both tiers, rather than letting
+	/// Combine throw its <see cref="ArgumentException"/>.
+	/// </summary>
+	/// <remarks>
+	/// The pairs: an <c>Action of string</c> plus a <c>dynamic</c> holding an <c>Action of object</c>,
+	/// which a conversion would let through by variance, and the same two both <c>dynamic</c>. The
+	/// lambdas never run; only the <c>+</c> is under test.
+	/// </remarks>
+	[Test]
+	[Arguments("both = one + w")]
+	[Arguments("o as dynamic = one\nboth = o + w")]
+	public async Task Dynamic_delegates_of_different_types_do_not_combine(string line)
+	{
+		var script = $"""
+			one as Action of string = lam (s as string) do
+			end
+			wide as Action of object = lam (o as object) do
+			end
+			w as dynamic = wide
+			{line}
+			""";
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier };
+			var error = Assert.Throws<InvalidCastException>(() => engine.Run(script));
+			// The site's own message, naming both types: Combine's ArgumentException would not.
+			await Assert.That(error.Message).IsEqualTo("Cannot implicitly convert type 'Action of object' to 'Action of string'.").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// A field that hides an event of its base class (<c>new</c>) is the member a script reaches, as
+	/// in C#, which takes the most derived member of a name: <see cref="LoudBell"/>'s <c>Rang</c> field
+	/// can be assigned and called, statically and through a <c>dynamic</c> value, where the base
+	/// <see cref="Bell"/>'s event would be RQ0160 or RQ1005. On both tiers, <c>b.Rang = note</c> then
+	/// <c>b.Rang("x")</c> prints <c>x</c>; <c>d.Rang += note</c> on the same object combines the field's
+	/// delegate (the field path of the dynamic handler site, not the event's add accessor), so
+	/// <c>d.Rang("y")</c> prints <c>y</c> twice.
+	/// </summary>
+	[Test]
+	public async Task A_field_that_hides_an_event_is_the_member_used_on_both_tiers()
+	{
+		const string script = """
+			b = LoudBell()
+			note as Action of string = lam (s as string) do
+				say s
+			end
+			b.Rang = note
+			b.Rang("x")
+			d as dynamic = b
+			d.Rang += note
+			d.Rang("y")
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(LoudBell))).IsEqualTo(Twice("""
+			x
+			y
+			y
+			"""));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -500,6 +618,23 @@ public class GrantedTypeTests
 	}
 }
 
+/// <summary>A base class with an event, which <see cref="LoudBell"/> hides.</summary>
+public class Bell
+{
+	/// <summary>Never raised: it is here to be hidden.</summary>
+	public event Action<string>? Rang;
+
+	/// <summary>Raises <see cref="Rang"/>, so the compiler sees it used.</summary>
+	protected void Raise(string what) => Rang?.Invoke(what);
+}
+
+/// <summary>Hides <see cref="Bell.Rang"/>, an event, with a field of the same name and type.</summary>
+public sealed class LoudBell : Bell
+{
+	/// <summary>The field a script reaches as <c>Rang</c>.</summary>
+	public new Action<string>? Rang;
+}
+
 /// <summary>An object with an instance event and a static one, which the safe core has no example of.</summary>
 public sealed class Alarm
 {
@@ -521,6 +656,21 @@ public sealed class Alarm
 		Rang?.Invoke(what);
 		Counted?.Invoke(1);
 	}
+
+	/// <summary>A delegate property, not an event: <c>+=</c> on it reads it, combines and writes it back.</summary>
+	public Action<string>? Snooze { get; set; }
+
+	/// <summary>How many delegates <see cref="Snooze"/> holds.</summary>
+	public int Snoozers => Snooze?.GetInvocationList().Length ?? 0;
+
+	/// <summary>Calls <see cref="Snooze"/>.</summary>
+	public void Wake(string what) => Snooze?.Invoke(what);
+
+	/// <summary>
+	/// Raises <see cref="Rang"/> only: not the static <see cref="Counted"/>, whose handlers another test
+	/// counts while this one may run beside it.
+	/// </summary>
+	public void Chime(string what) => Rang?.Invoke(what);
 }
 
 /// <summary>

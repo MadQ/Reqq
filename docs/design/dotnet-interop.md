@@ -560,7 +560,9 @@ end
 ### Events and delegate arithmetic
 
 Slice 4d1 (done, 2026-12-13). An event takes handlers with `+=` and gives them up with `-=`, as
-in C#:
+in C#, and so does a delegate: `+` and `-` combine delegates and take one away. The safe core has
+no type with an event, so this sample shows the delegate form; a granted type's event is written
+the same way, `timer.Elapsed += tick`.
 
 ```rexx
 items = List of int()
@@ -577,16 +579,35 @@ say items.Count
 	`Delegate.Remove`. The combined delegate calls each in order, and a `Func` returns what the
 	last one returns. Removing every handler leaves null. `d += handler` and `d -= handler` on a
 	variable, field or property are the same operators.
+- **Two delegates of different types** are RQ0102 where they are written. C# accepts
+	`Action of object + Action of string` by variance, and `Delegate.Combine` then throws when it
+	runs, as it takes delegates of one type only; Reqq says so when the script is compiled
+	(principle: errors early and specific). An event's own `+=` keeps C#'s rule, variance
+	included, since the event's accessor decides.
 - **An event** is a target of `+=` and `-=` only, which call its add and remove accessors: an
 	instance event through a value, a static one through its type. Anything else, reading it,
 	assigning it with `=` or calling it to raise it, is RQ0160, as C# allows only the type that
 	declares an event to see its handlers.
 - **To remove a lambda,** keep it in a variable: two lambdas written alike are two delegates, and
 	`-=` removes only the one it is given, as in C#.
+- **A procedure is one delegate per delegate type** for the whole run, so `timer.Elapsed -= tick`
+	removes what `timer.Elapsed += tick` added, as a C# method group does, wherever each is
+	written. The binder makes each such delegate once, in a hidden top-level variable that the
+	program fills before its first line; without it each conversion would make a new closure, and
+	`-=` would silently remove nothing.
 - **Both lowered in the binder,** to calls of the accessors and of `Delegate.Combine` and
 	`Remove`, followed by a cast back to the delegate type. Neither tier has anything of its own
 	to do, so they cannot disagree.
-- **Not yet:** an event of a `dynamic` value is RQ1005 when it runs, as before.
+- **On a `dynamic` value,** `d.Name += handler` and `-=`, with a handler whose delegate type is
+	known when the script is compiled, are decided when they run: an event's add or remove
+	accessor, or for a field or property of that exact delegate type, the value read, combined and
+	written back. `+` and `-` with a `dynamic` operand combine delegates as with static ones, on
+	the run-time operator site, which holds the `dynamic` value to exactly the other's delegate
+	type (`InvalidCastException` otherwise, never `Delegate.Combine`'s `ArgumentException`). The
+	`dynamic` value is seen as its granted type, as every `dynamic` value is: a delegate whose type
+	the host did not grant shows as a base without `+`, so it does not combine. A
+	handler that is itself `dynamic` is still RQ1005 on an event: `+=` with it reads the member,
+	which an event does not allow.
 
 ### `ref` and `out` arguments
 
@@ -964,3 +985,9 @@ say ages.TryGetValue("ann") otherwise 0
 - 2026-12-13: Slice 4d1 implemented (§2, *Events and delegate arithmetic*): `+=` and `-=` on an
 	event call its accessors, `+` and `-` on delegates are `Delegate.Combine` and `Remove`, both lowered in
 	the binder; RQ0160 is new. Events of `dynamic` values are still RQ1005.
+- 2026-12-13: Slice 4d1 review: a procedure converts to one delegate per delegate type for the
+	whole run, so `-=` with a procedure removes it (it removed nothing before); two delegates of
+	different types are RQ0102 for `+` and `-` (C# compiles them and `Delegate.Combine` throws);
+	`+=` and `-=` on a `dynamic` value's event and `+`/`-` on `dynamic` delegates work; a static
+	abstract interface event is RQ0030, as such properties are; text `+` a delegate stays RQ0106; a
+	field or property that hides a base class's event (`new`) is the member used, as in C#.

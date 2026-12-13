@@ -473,10 +473,10 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		}
 
-		if (members.Find(m => m is EventInfo) is EventInfo @event)
+		// An event and a field or property of one name, one hiding the other (new): the most derived, as in C#.
+		var member = MostDerived(members.Where(m => m is EventInfo or FieldInfo or PropertyInfo));
+		if (member is EventInfo @event)
 			return ReadEvent(node, receiver, @event);
-
-		var member = MostDerived(members.Where(m => m is FieldInfo or PropertyInfo));
 		if (UnusableMember(member) is { } why)
 			return Unsupported(node, $"'{name}': {why}");
 		switch (member)
@@ -783,7 +783,8 @@ sealed partial class BodyBinder
 
 	/// <summary>Whether <paramref name="members"/> is a field or a property of a delegate type, which <c>x.Handler(a)</c> calls, as in C#.</summary>
 	internal static bool IsDelegateMember(List<MemberInfo> members) =>
-		members.Count > 0 && members.TrueForAll(m => m is FieldInfo or PropertyInfo) && MostDerived(members) switch
+		// An event among them counts only when it is the most derived: a field that hides one (new) is called.
+		members.Count > 0 && members.TrueForAll(m => m is EventInfo or FieldInfo or PropertyInfo) && MostDerived(members) switch
 		{
 			FieldInfo field => TypeSymbol.From(field.FieldType).IsDelegate,
 			PropertyInfo property => property.GetIndexParameters().Length == 0 && TypeSymbol.From(property.PropertyType).IsDelegate,
@@ -1048,6 +1049,19 @@ sealed partial class BodyBinder
 		{
 			// A lambda or a method group added to a delegate takes the delegate's type (BindDelegateBinary).
 			operand = adds ? BindValue(valueNode) : BindExpression(valueNode);
+			// A handler of a delegate type added to a member of a dynamic value: an event or a delegate,
+			// which is known only when it runs (DynamicBinder.Handler). Any other operand is read, added and written.
+			if (adds && target is BoundDynamicOperation { Site: DynamicBinder { Kind: DynamicKind.GetMember } member } dynamicMember
+				&& operand.Type.IsDelegate && operand.Type.ClrType != typeof(MulticastDelegate))
+			{
+				var site = member.ForHandler(clause.TokenKind == TokenKind.PlusEquals, operand);
+				BoundStatement handler = new BoundExpressionStatement(clause,
+					new BoundDynamicOperation(clause, site, dynamicMember.Receiver, [.. dynamicMember.Arguments, Convert(operand, TypeSymbol.Dynamic, valueNode)]));
+				if (statements.Count == 0)
+					return handler;
+				statements.Add(handler);
+				return new BoundBlock(clause, statements.ToImmutable());
+			}
 			value = clause.TokenKind == TokenKind.BarBarEquals
 				? Concatenate(clause, target, operand, "")
 				: BindBinary(clause, CompoundOperator(clause.TokenKind), target, operand);

@@ -179,7 +179,10 @@ public class StatementBindingTests
 	/// on the stack, and the interpreter's slots are not on it), whether it is declared with the type,
 	/// made by calling the type, or read from a property (<c>Encoding.Preamble</c> is the safe core's
 	/// own case, in <see cref="Not_supported_yet"/>); and a static abstract interface property has no
-	/// body to call, which C# reaches only through a type parameter (CS8926). Each binds to RQ0030
+	/// body to call, which C# reaches only through a type parameter (CS8926). Nor has a static abstract
+	/// interface event's add accessor, which <c>+=</c> calls: the same RQ0030, not a direct call of an
+	/// abstract method that the IL tier would reject when it compiles it and the interpreter when it
+	/// makes the call, each its own way. Each binds to RQ0030
 	/// alone, where it used to bind and then fail on the first run, or crash the interpreter's
 	/// compilation for a variable that was only declared.
 	/// </summary>
@@ -191,6 +194,7 @@ public class StatementBindingTests
 	[Arguments("x as ReadOnlySpan of byte")]
 	[Arguments("x = ReadOnlySpan of byte()")]
 	[Arguments("x = IHasZero.Zero")]
+	[Arguments("IHasZero.Changed += lam () do\nend")]
 	public async Task Not_supported_even_when_granted(string source) =>
 		await Assert.That(DiagnosticIds(source, Symbols.TypeScope.SafeCore.With([typeof(ReadOnlySpan<>), typeof(IHasZero)]))).IsEqualTo("RQ0030");
 
@@ -217,4 +221,7 @@ public interface IHasZero
 
 	/// <summary>A write-only one, which a script cannot see at all.</summary>
 	static abstract int Sink { set; }
+
+	/// <summary>An event whose add accessor a script cannot call through the interface.</summary>
+	static abstract event Action? Changed;
 }

@@ -138,7 +138,11 @@ sealed partial class BodyBinder
 		}
 
 		var procedure = group.Procedure;
-		var lambda = new LambdaSymbol(group.Syntax, owner);
+		if (program.ProcedureDelegates.TryGetValue((procedure, type.ClrType), out var made))
+			return new BoundVariable(group.Syntax, made);
+
+		// Written at the top level, in the program's prologue: it uses no variable, only its parameters.
+		var lambda = new LambdaSymbol(group.Syntax, null);
 		var given = invoke.GetParameters();
 		var lambdaParameters = ImmutableArray.CreateBuilder<ParameterSymbol>(given.Length);
 		var arguments = ImmutableArray.CreateBuilder<BoundExpression>(given.Length);
@@ -165,7 +169,12 @@ sealed partial class BodyBinder
 			lambda.Body = new BoundBlock(group.Syntax, [new BoundReturn(group.Syntax, Convert(call, lambda.ReturnType, group.Syntax))]);
 		}
 
-		return new BoundLambda(group.Syntax, lambda);
+		// One delegate per procedure and type for the whole run (ProgramBinder.ProcedureDelegates), hoisted so every procedure reaches it.
+		var delegateVariable = new VariableSymbol($"<d{program.ProcedureDelegates.Count}>", type, VariableKind.Temporary, null, program.GlobalSlots.Count) { IsHoisted = true };
+		program.GlobalSlots.Add(delegateVariable);
+		program.ProcedureDelegates.Add((procedure, type.ClrType), delegateVariable);
+		program.Prologue.Add(new BoundAssignment(group.Syntax, delegateVariable, new BoundLambda(group.Syntax, lambda)));
+		return new BoundVariable(group.Syntax, delegateVariable);
 	}
 
 	/// <summary>Whether a delegate whose <c>Invoke</c> is <paramref name="invoke"/> can be made of a procedure that takes <paramref name="parameters"/> and returns <paramref name="returns"/>.</summary>
