@@ -312,6 +312,11 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0159: an <c>out</c> or <c>ref</c> argument where it cannot go, or a parameter that needs one without it; the argument says which.</summary>
 	ByReferenceMismatch = 159,
+
+	// ── Events ──
+
+	/// <summary>RQ0160: an event used other than on the left of <c>+=</c> or <c>-=</c>; the argument is its name.</summary>
+	EventUse = 160,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -423,6 +428,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ByReferenceNotVariable => $"Only a variable can follow '{Argument}': the method writes to it. Put the value in a variable first.",
 		DiagnosticCode.ByReferenceType => $"'{Argument}' must have the parameter's type, {Argument2}, to be passed with 'out' or 'ref': a reference to a variable cannot be converted.",
 		DiagnosticCode.ByReferenceMismatch => $"{Argument}.",
+		DiagnosticCode.EventUse => $"'{Argument}' is an event: add a handler with '+=' and remove one with '-='. Only the type that declares it can read or raise it.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
 		_ => Code.ToString(),
 	};

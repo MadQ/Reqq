@@ -213,8 +213,10 @@ sealed partial class BodyBinder
 	BoundExpression BindBinaryNode(SyntaxNode node)
 	{
 		var children = node.Children;
-		var left = BindExpression(children[0]);
-		var right = BindExpression(children[1]);
+		// '+' and '-' may combine delegates, where a lambda or a method group takes the other operand's type.
+		var delegates = node.TokenKind is TokenKind.Plus or TokenKind.Minus;
+		var left = delegates ? BindValue(children[0]) : BindExpression(children[0]);
+		var right = delegates ? BindValue(children[1]) : BindExpression(children[1]);
 		if (node.TokenKind == TokenKind.BarBar)
 			return Concatenate(node, left, right, "");
 		if (node.Keyword == Keyword.Otherwise)
@@ -260,6 +262,14 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression BindBinary(SyntaxNode node, BinaryOperator op, BoundExpression left, BoundExpression right)
 	{
+		// Before the error check: an unbound lambda's type is of the error kind until a delegate gives it one.
+		if (BindDelegateBinary(node, op, left, right) is { } delegates)
+			return delegates;
+		// No delegate: a lambda or a group is bound as it would have been anywhere else, with the same diagnostics ("call it with parentheses").
+		if (left is BoundUnboundFunction)
+			left = BindExpression(left.Syntax);
+		if (right is BoundUnboundFunction)
+			right = BindExpression(right.Syntax);
 		if (left.Type.Kind == TypeKind.Error || right.Type.Kind == TypeKind.Error)
 			return new BoundError(node);
 

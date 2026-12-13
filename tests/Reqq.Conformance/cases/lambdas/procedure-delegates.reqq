@@ -1,0 +1,30 @@
+-- A procedure converts to one delegate for each delegate type for the whole run, so '-=' takes
+-- away what '+=' added, as with a C# method group, wherever each conversion is written: the top
+-- level adds 'note' twice and takes one away, a procedure takes the other away, and the delegate
+-- left is null. Two procedures stay two delegates: taking away 'other' leaves 'note' in place.
+calls = ""
+d as Action of int = note
+d += note
+d += other
+d(1)
+say calls
+calls = ""
+d -= other
+d -= note
+d(2)
+say calls
+d = unhook(d)
+say d is null
+
+procedure note(x as int) expose calls
+	calls ||= "n" || x
+end
+
+procedure other(x as int) expose calls
+	calls ||= "o" || x
+end
+
+procedure unhook(handlers as Action of int)
+	handlers -= note
+	return handlers
+end

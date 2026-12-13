@@ -1,0 +1,13 @@
+-- invalid: RQ0106 RQ0102
+-- '+' between text and a delegate is RQ0106, '+' does not concatenate, rather than a failed
+-- conversion of the text to the delegate type. Two delegates of different types are RQ0102 where
+-- they are written: Delegate.Combine takes delegates of one type only, so the variance C# allows
+-- (an Action of object as an Action of string) would throw when the script runs.
+one as Action of string = lam s do
+	say s
+end
+say "handlers: " + one
+wide as Action of object = lam o do
+	say o
+end
+both = one + wide

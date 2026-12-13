@@ -473,10 +473,10 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		}
 
-		if (members.Any(m => m is EventInfo))
-			return Unsupported(node, "events");
-
-		var member = MostDerived(members.Where(m => m is FieldInfo or PropertyInfo));
+		// An event and a field or property of one name, one hiding the other (new): the most derived, as in C#.
+		var member = MostDerived(members.Where(m => m is EventInfo or FieldInfo or PropertyInfo));
+		if (member is EventInfo @event)
+			return ReadEvent(node, receiver, @event);
 		if (UnusableMember(member) is { } why)
 			return Unsupported(node, $"'{name}': {why}");
 		switch (member)
@@ -783,7 +783,8 @@ sealed partial class BodyBinder
 
 	/// <summary>Whether <paramref name="members"/> is a field or a property of a delegate type, which <c>x.Handler(a)</c> calls, as in C#.</summary>
 	internal static bool IsDelegateMember(List<MemberInfo> members) =>
-		members.Count > 0 && members.TrueForAll(m => m is FieldInfo or PropertyInfo) && MostDerived(members) switch
+		// An event among them is passed over when a field or property hides it (new); when the event is the most derived, there is nothing to call.
+		members.Count > 0 && members.TrueForAll(m => m is EventInfo or FieldInfo or PropertyInfo) && MostDerived(members) switch
 		{
 			FieldInfo field => TypeSymbol.From(field.FieldType).IsDelegate,
 			PropertyInfo property => property.GetIndexParameters().Length == 0 && TypeSymbol.From(property.PropertyType).IsDelegate,
@@ -807,6 +808,11 @@ sealed partial class BodyBinder
 				Report(DiagnosticCode.InstanceThroughType, callee, name, type.Name);
 			else
 				Report(DiagnosticCode.StaticThroughValue, callee, name, declaring);
+		}
+		else if (MostDerived(members.Where(m => m is EventInfo or FieldInfo or PropertyInfo)) is EventInfo @event)
+		{
+			// Raising an event is for the type that declares it, as in C#: RQ0160 says what can be done with one.
+			Report(DiagnosticCode.EventUse, callee, @event.Name);
 		}
 		else if (members.Count > 0)
 		{
@@ -1021,12 +1027,20 @@ sealed partial class BodyBinder
 	BoundStatement? BindMemberAssignment(SyntaxNode clause, SyntaxNode targetNode, SyntaxNode valueNode)
 	{
 		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
+		var adds = clause.TokenKind is TokenKind.PlusEquals or TokenKind.MinusEquals;
+		var saved = eventSite;
+		if (adds && targetNode.Kind == NodeKind.MemberAccess)
+			eventSite = targetNode;
 		var target = BindAssignmentTarget(targetNode, clause.TokenKind != TokenKind.Equals ? statements : null);
+		eventSite = saved;
 		if (target is null)
 		{
 			BindExpression(valueNode);
 			return null;
 		}
+
+		if (target is BoundEventAccess @event)
+			return BindEventAssignment(clause, @event, valueNode);
 
 		BoundExpression value;
 		BoundExpression? operand = null;
@@ -1038,7 +1052,27 @@ sealed partial class BodyBinder
 		}
 		else
 		{
-			operand = BindExpression(valueNode);
+			// A lambda or a method group added to a delegate takes the delegate's type (BindDelegateBinary).
+			operand = adds ? BindValue(valueNode) : BindExpression(valueNode);
+			// A lambda or a method group added to a member of a dynamic value has no delegate type to take
+			// there: its natural one, so it is a handler like a variable of that type (or its error says why not).
+			// When it runs, it takes the member's own type if that has the same signature (DynamicBinder.Retypes).
+			var written = operand is BoundUnboundFunction;
+			if (adds && written && target is BoundDynamicOperation { Site: DynamicBinder { Kind: DynamicKind.GetMember } })
+				operand = Natural(operand);
+			// A handler of a delegate type added to a member of a dynamic value: an event or a delegate,
+			// which is known only when it runs (DynamicBinder.Handler). Any other operand is read, added and written.
+			if (adds && target is BoundDynamicOperation { Site: DynamicBinder { Kind: DynamicKind.GetMember } member } dynamicMember
+				&& operand.Type.IsDelegate)
+			{
+				var site = member.ForHandler(clause.TokenKind == TokenKind.PlusEquals, operand, written);
+				BoundStatement handler = new BoundExpressionStatement(clause,
+					new BoundDynamicOperation(clause, site, dynamicMember.Receiver, [.. dynamicMember.Arguments, Convert(operand, TypeSymbol.Dynamic, valueNode)]));
+				if (statements.Count == 0)
+					return handler;
+				statements.Add(handler);
+				return new BoundBlock(clause, statements.ToImmutable());
+			}
 			value = clause.TokenKind == TokenKind.BarBarEquals
 				? Concatenate(clause, target, operand, "")
 				: BindBinary(clause, CompoundOperator(clause.TokenKind), target, operand);
@@ -1079,6 +1113,9 @@ sealed partial class BodyBinder
 		{
 			case BoundError:
 				return null;
+			case BoundEventAccess @event:
+				// Its accessor is called once, with the receiver evaluated once: nothing to spill.
+				return @event;
 			case BoundFieldAccess field:
 				if (field.Field.IsInitOnly)
 					return ReadOnly(node, field.Field.Name);

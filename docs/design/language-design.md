@@ -848,7 +848,6 @@ docs/
 	from the top (§7).
 - Does a failed `address` command raise, or only set `rc` (what Rexx's `signal on error` did)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
-- Resource disposal (`using`).
 - "Declared sequences start empty" (§4) is decided but not implemented: `items as List of int`
 	starts as null today, as `items as List? of int` does. It means making a value at the
 	declaration, so it needs rules of its own: what "empty" is for an interface type
@@ -864,7 +863,8 @@ docs/
 	`ArgumentNullException`, and `s.Equals(t)` is false for two null strings while `s = t` is
 	true. Reading string arguments as `""` too would change what .NET methods receive (some treat
 	null and `""` differently on purpose); keeping receivers only keeps passing a value exact.
-- Async.
+- Async beyond a blocking `await` (async procedures, `RunAsync`): see
+	[.NET interop](dotnet-interop.md#4-open-questions).
 - Nested procedures and procedures in other files (modules, `#load`).
 - Array type syntax: there is no way to write `byte[]` or `int[]` as a type yet, so arrays can
 	only be inferred (`data = "ff"x`). `as byte[]` like C#, or `as array of byte` in words?
@@ -972,3 +972,5 @@ docs/
 	extension method (RQ1005) (interop slice 4b).
 - 2026-12-12: §5 an extension method whose `this` parameter is an array reads a null receiver as
 	empty too (`Enumerable.Reverse` has an array overload) (interop slice 4b).
+- 2026-12-13: resource disposal and async leave the open questions: `using` is a `do using r = expr`
+	header, and `await` blocks the script for now (interop slice 4d, §3 of the interop note).

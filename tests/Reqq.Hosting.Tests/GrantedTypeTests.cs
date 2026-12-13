@@ -429,6 +429,381 @@ public class GrantedTypeTests
 			"""));
 	}
 
+	/// <summary>
+	/// Events (.NET interop §2, <i>Events and delegate arithmetic</i>) take handlers with <c>+=</c>
+	/// and give them up with <c>-=</c>, on an instance event and a static one, the same on both tiers.
+	/// The safe core has no type with an event, so <see cref="Alarm"/> is granted:
+	/// <list type="bullet">
+	/// <item>a handler kept in a variable, <c>note</c>, and an untyped lambda that takes the event's
+	/// type, <c>Action of string</c>, both hear the first ring (<c>one(one)</c>);</item>
+	/// <item><c>-=</c> with the same variable removes <c>note</c>, so the second ring reaches only the
+	/// lambda (<c>(two)</c>), and the event is left with 1 handler;</item>
+	/// <item>the static event, written through the type, hears both rings (2), and is emptied again
+	/// at the end (0 listeners), so the second tier's run starts as the first did; if <c>-=</c> on a
+	/// static event did nothing, the IL tier's line would differ.</item>
+	/// </list>
+	/// </summary>
+	[Test]
+	public async Task Handlers_are_added_to_and_removed_from_events_on_both_tiers()
+	{
+		const string script = """
+			alarm = Alarm()
+			heard = ""
+			note = lam (what as string) do
+				heard ||= what
+			end
+			alarm.Rang += note
+			alarm.Rang += lam w do
+				heard ||= "(" || w || ")"
+			end
+			rings = 0
+			count = lam (n as int) do
+				rings += n
+			end
+			Alarm.Counted += count
+			alarm.Ring("one")
+			alarm.Rang -= note
+			alarm.Ring("two")
+			Alarm.Counted -= count
+			say heard
+			say alarm.Handlers rings Alarm.Listeners
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Alarm))).IsEqualTo(Twice("""
+			one(one)(two)
+			1 2 0
+			"""));
+	}
+
+	/// <summary>
+	/// The same on a <c>dynamic</c> value, where whether <c>.Rang</c> is an event is known only when
+	/// the script runs, and the same on both tiers:
+	/// <list type="bullet">
+	/// <item><c>a.Rang += note</c> twice adds the handler twice, so the ring is heard twice
+	/// (<c>xx</c>), and <c>-=</c> takes one away (1 handler left): the event's own accessors, called
+	/// with the receiver's run-time type;</item>
+	/// <item><c>a.Snooze</c> is a property of a delegate type, not an event: <c>+=</c> reads it,
+	/// combines and writes it back (heard twice, <c>yy</c>), and <c>-=</c> leaves 1;</item>
+	/// <item><c>+</c> and <c>-</c> with a <c>dynamic</c> operand combine and remove delegates as with
+	/// static ones, on the run-time operator site: <c>d + e</c>, both <c>dynamic</c>, calls
+	/// <c>note</c> twice (<c>zz</c>), and <c>both - note</c>, one <c>dynamic</c> and one static,
+	/// leaves one call (<c>w</c>). The binder sends both to the site rather than converting the
+	/// <c>dynamic</c> one, so its exact-type rule is the one that applies. Before, a dynamic <c>+</c>
+	/// found no operator for two delegates.</item>
+	/// </list>
+	/// The handler is declared <c>Action of string</c>, a delegate type known when the script is
+	/// compiled, which is what sends <c>+=</c> on a dynamic member to the handler site.
+	/// </summary>
+	[Test]
+	public async Task Handlers_on_dynamic_values_are_added_and_removed_on_both_tiers()
+	{
+		const string script = """
+			a as dynamic = Alarm()
+			heard = ""
+			note as Action of string = lam (what as string) do
+				heard ||= what
+			end
+			a.Rang += note
+			a.Rang += note
+			a.Chime("x")
+			a.Rang -= note
+			a.Snooze += note
+			a.Snooze += note
+			a.Wake("y")
+			a.Snooze -= note
+			d as dynamic = note
+			e as dynamic = note
+			both = d + e
+			both("z")
+			less = both - note
+			less("w")
+			say heard
+			say a.Handlers a.Snoozers
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Alarm))).IsEqualTo(Twice("""
+			xxyyzzw
+			1 1
+			"""));
+	}
+
+	/// <summary>
+	/// A lambda added to an event of a <c>dynamic</c> value is a handler of its natural type, as a
+	/// variable of that type is: <c>a.Rang += lam (what as string) …</c> adds it to the event (one
+	/// handler, heard once as <c>x</c>), on both tiers. The lambda's parameter is typed, so its natural
+	/// type, <c>Action of string</c>, is known when the script is compiled.
+	/// </summary>
+	/// <remarks>
+	/// Before, the lambda took the path of <c>a.Rang = a.Rang + handler</c>, whose read of an event
+	/// threw RQ1005 at run time, saying the handler's type was not known when it was. The same
+	/// lambda on a delegate property (<c>a.Snooze</c>) worked, so the two members disagreed.
+	/// </remarks>
+	[Test]
+	public async Task A_typed_lambda_is_added_to_an_event_of_a_dynamic_value()
+	{
+		const string script = """
+			a as dynamic = Alarm()
+			heard = ""
+			a.Rang += lam (what as string) do
+				heard ||= what
+			end
+			a.Chime("x")
+			say heard a.Handlers
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Alarm))).IsEqualTo(Twice("""
+			x 1
+			"""));
+	}
+
+	/// <summary>
+	/// A lambda or a procedure written at <c>+=</c> on an event of a <c>dynamic</c> value takes the
+	/// event's delegate type when it runs, when the signatures are the same, as it takes the type of
+	/// an event whose receiver's type is static. <see cref="Alarm.Bonged"/> is a <see cref="Ringing"/>,
+	/// not the <c>Action of string</c> that is the lambda's and the procedure's natural type.
+	/// </summary>
+	/// <remarks>
+	/// The script adds a lambda and the procedure <c>hear</c>, raises the event once (both are heard,
+	/// <c>lh</c>), then removes <c>hear</c>: one handler is left, so the procedure's retyped delegate
+	/// is the same on <c>-=</c> as on <c>+=</c>, one per procedure as with a static receiver. The last
+	/// line adds <c>note</c>, a variable of type <c>Action of string</c>: a variable is converted, not
+	/// retyped, and there is no conversion, so it is the <see cref="InvalidCastException"/> RQ0102 is
+	/// for a static receiver, on both tiers. Before, the lambda and the procedure failed the same way.
+	/// </remarks>
+	[Test]
+	public async Task Handlers_written_at_a_dynamic_event_take_its_delegate_type()
+	{
+		const string script = """
+			a as dynamic = Alarm()
+			heard = ""
+			a.Bonged += lam (what as string) do
+				heard ||= "l"
+			end
+			a.Bonged += hear
+			a.Bong("x")
+			a.Bonged -= hear
+			say heard a.Bongers
+			note as Action of string = hear
+			a.Bonged += note
+
+			procedure hear(what as string) expose heard
+				heard ||= "h"
+			end
+			""";
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var output = new StringWriter();
+			var engine = new ReqqEngine { Output = output, Tier = tier };
+			engine.Allow(typeof(Alarm));
+			var error = Assert.Throws<InvalidCastException>(() => engine.Run(script));
+			await Assert.That(output.ToString().TrimEnd()).IsEqualTo("lh 1").Because(tier.ToString());
+			await Assert.That(error.Message).IsEqualTo("Cannot implicitly convert type 'Action of string' to 'Ringing'.").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// <c>+=</c> and <c>-=</c> on a member of a <c>dynamic</c> value declared <c>object</c>, which can
+	/// hold any delegate: the delegate in it decides, as for <c>d.Tag = d.Tag + note</c> and in C#'s
+	/// <c>dynamic</c>, on both tiers. Before, the handler had to have the member's declared type, so
+	/// both refused with "Cannot implicitly convert type 'Action of string' to 'object'", a conversion
+	/// that exists.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Alarm.Tag"/> starts null. Adding <c>note</c> twice gives a delegate that prints
+	/// <c>x</c> twice when <see cref="Alarm.Fire"/> calls it; removing it once leaves one
+	/// (<see cref="Alarm.Tags"/>). Then <c>Tag</c> is given a number: <c>+</c> is not defined for a
+	/// number and a delegate, so the last <c>+=</c> is the run-time RQ1002 that
+	/// <c>a.Tag = a.Tag + note</c> would give, with the types it holds, not a cast's exception.
+	/// </remarks>
+	[Test]
+	public async Task A_handler_is_added_to_an_object_member_of_a_dynamic_value()
+	{
+		const string script = """
+			a as dynamic = Alarm()
+			note as Action of string = lam (s as string) do
+				say s
+			end
+			a.Tag += note
+			a.Tag += note
+			a.Fire("x")
+			a.Tag -= note
+			say a.Tags
+			a.Tag = 5
+			a.Tag += note
+			""";
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var output = new StringWriter();
+			var engine = new ReqqEngine { Output = output, Tier = tier };
+			engine.Allow(typeof(Alarm));
+			var error = Assert.Throws<Runtime.ReqqException>(() => engine.Run(script));
+			await Assert.That(output.ToString().ReplaceLineEndings("\n").TrimEnd()).IsEqualTo("x\nx\n1").Because(tier.ToString());
+			await Assert.That(error.Message).IsEqualTo("RQ1002 (11,1): Operator '+' is not defined for int and Action of string.").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// <c>-=</c> with a delegate on a member of a <c>dynamic</c> value that is a number, which no
+	/// delegate can be in, has no operator: RQ1002 "Operator '-' is not defined for int and Action of
+	/// string", as <c>a.Volume = a.Volume - note</c> says, on both tiers. Before, it was a cast error
+	/// from the handler to <c>int</c>, which spoke of a conversion nobody wrote.
+	/// </summary>
+	/// <remarks>
+	/// <c>-=</c>, not <c>+=</c>, so the message's operator is shown to follow the one written.
+	/// <see cref="Alarm.Volume"/> is an <c>int</c> property; the error is at line 4, the <c>-=</c>.
+	/// </remarks>
+	[Test]
+	public async Task A_handler_on_a_number_member_of_a_dynamic_value_has_no_operator()
+	{
+		const string script = """
+			a as dynamic = Alarm()
+			note as Action of string = lam (s as string) do
+			end
+			a.Volume -= note
+			""";
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier };
+			engine.Allow(typeof(Alarm));
+			var error = Assert.Throws<Runtime.ReqqException>(() => engine.Run(script));
+			await Assert.That(error.Message).IsEqualTo("RQ1002 (4,1): Operator '-' is not defined for int and Action of string.").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// <c>+</c> between a delegate and a value whose type converts to the delegate's type by a
+	/// user-defined implicit conversion combines them, as C#'s predefined <c>D operator +(D, D)</c>
+	/// does, on both tiers. It guards the rule that a delegate and a value that cannot be one is
+	/// RQ0105: the test for "can be one" is the implicit conversion, not only a delegate type or null.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Chord"/> converts to an <c>Action of string</c> that records what it is given in
+	/// <see cref="Chord.Heard"/>. <c>both("x")</c> calls the lambda (<c>one x</c>), then the converted
+	/// chord, whose <c>Heard</c> is then <c>x</c>. Before, the conversion was refused as RQ0105.
+	/// </remarks>
+	[Test]
+	public async Task A_value_that_converts_to_the_delegate_type_combines_with_it()
+	{
+		const string script = """
+			one as Action of string = lam (s as string) do
+				say "one" s
+			end
+			c = Chord()
+			both = one + c
+			both("x")
+			say "chord" c.Heard
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Chord))).IsEqualTo(Twice("""
+			one x
+			chord x
+			"""));
+	}
+
+	/// <summary>
+	/// An enum in a run-time error is named as itself, not as the integer type under it:
+	/// <c>Cannot convert null to 'DayOfWeek'</c>, on both tiers. <see cref="Type.GetTypeCode"/>
+	/// gives an enum its underlying type's code, so before, the message named <c>int</c>.
+	/// </summary>
+	/// <remarks>A <c>dynamic</c> holding null, converted to a variable of type DayOfWeek, which cannot hold null.</remarks>
+	[Test]
+	public async Task A_run_time_error_names_an_enum_as_itself()
+	{
+		const string script = """
+			n as dynamic = null
+			day as DayOfWeek = n
+			""";
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier };
+			engine.Allow(typeof(DayOfWeek));
+			var error = Assert.Throws<InvalidCastException>(() => engine.Run(script));
+			await Assert.That(error.Message).IsEqualTo("Cannot convert null to 'DayOfWeek' because it is a non-nullable value type.").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// Two delegates whose run-time types differ do not combine: <c>+</c> and <c>-</c> throw the
+	/// <see cref="InvalidCastException"/> of a failed conversion, on both tiers, rather than letting
+	/// <see cref="Delegate.Combine(Delegate, Delegate)"/> or <see cref="Delegate.Remove"/> throw the
+	/// <see cref="ArgumentException"/> that names neither type. The binder refuses two different
+	/// static types (RQ0102); these are the cases it cannot see.
+	/// </summary>
+	/// <remarks>
+	/// The cases, each with <c>one</c> an <c>Action of string</c> and <c>wide</c> an
+	/// <c>Action of object</c>:
+	/// <list type="bullet">
+	/// <item><c>one + w</c>, with <c>w</c> a <c>dynamic</c> holding <c>wide</c>, which a conversion
+	/// would let through by variance, and the same with both <c>dynamic</c>: the operator site's
+	/// exact-type rule;</item>
+	/// <item><c>narrow</c>, an <c>Action of string</c> holding <c>wide</c> by variance, so both static
+	/// types are <c>Action of string</c> and the binder allows it: <c>+</c>, <c>-</c> and <c>+=</c>
+	/// meet the check of the run-time types in <c>DynamicOperations.CombineDelegates</c> and
+	/// <c>RemoveDelegate</c>. Before, these threw Combine's ArgumentException.</item>
+	/// </list>
+	/// The lambdas never run; only the <c>+</c> or <c>-</c> is under test.
+	/// </remarks>
+	[Test]
+	[Arguments("both = one + w")]
+	[Arguments("o as dynamic = one\nboth = o + w")]
+	[Arguments("narrow as Action of string = wide\nboth = one + narrow")]
+	[Arguments("narrow as Action of string = wide\nless = one - narrow")]
+	[Arguments("narrow as Action of string = wide\none += narrow")]
+	public async Task Delegates_of_different_run_time_types_do_not_combine(string line)
+	{
+		var script = $"""
+			one as Action of string = lam (s as string) do
+			end
+			wide as Action of object = lam (o as object) do
+			end
+			w as dynamic = wide
+			{line}
+			""";
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier };
+			var error = Assert.Throws<InvalidCastException>(() => engine.Run(script));
+			// Reqq's own message, naming both types: Combine's ArgumentException would not.
+			await Assert.That(error.Message).IsEqualTo("Cannot implicitly convert type 'Action of object' to 'Action of string'.").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// A field that hides an event of its base class (<c>new</c>) is the member a script reaches, as
+	/// in C#, which takes the most derived member of a name: <see cref="LoudBell"/>'s <c>Rang</c> field
+	/// can be assigned and called, statically and through a <c>dynamic</c> value, where the base
+	/// <see cref="Bell"/>'s event would be RQ0160 or RQ1005. On both tiers, <c>b.Rang = note</c> then
+	/// <c>b.Rang("x")</c> prints <c>x</c>; <c>d.Rang += note</c> on the same object combines the field's
+	/// delegate (the field path of the dynamic handler site, not the event's add accessor), so
+	/// <c>d.Rang("y")</c> prints <c>y</c> twice.
+	/// </summary>
+	[Test]
+	public async Task A_field_that_hides_an_event_is_the_member_used_on_both_tiers()
+	{
+		const string script = """
+			b = LoudBell()
+			note as Action of string = lam (s as string) do
+				say s
+			end
+			b.Rang = note
+			b.Rang("x")
+			d as dynamic = b
+			d.Rang += note
+			d.Rang("y")
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(LoudBell))).IsEqualTo(Twice("""
+			x
+			y
+			y
+			"""));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -452,6 +827,99 @@ public class GrantedTypeTests
 		text = text.ReplaceLineEndings("\n");
 		return $"{text}\n{text}\n";
 	}
+}
+
+/// <summary>A base class with an event, which <see cref="LoudBell"/> hides.</summary>
+public class Bell
+{
+	/// <summary>Never raised: it is here to be hidden.</summary>
+	public event Action<string>? Rang;
+
+	/// <summary>Raises <see cref="Rang"/>, so the compiler sees it used.</summary>
+	protected void Raise(string what) => Rang?.Invoke(what);
+}
+
+/// <summary>Hides <see cref="Bell.Rang"/>, an event, with a field of the same name and type.</summary>
+public sealed class LoudBell : Bell
+{
+	/// <summary>The field a script reaches as <c>Rang</c>.</summary>
+	public new Action<string>? Rang;
+}
+
+/// <summary>An object with an instance event and a static one, which the safe core has no example of.</summary>
+public sealed class Alarm
+{
+	/// <summary>Raised by <see cref="Ring"/> with what rang.</summary>
+	public event Action<string>? Rang;
+
+	/// <summary>Raised by every alarm's <see cref="Ring"/> with 1.</summary>
+	public static event Action<int>? Counted;
+
+	/// <summary>How many handlers <see cref="Rang"/> has.</summary>
+	public int Handlers => Rang?.GetInvocationList().Length ?? 0;
+
+	/// <summary>How many handlers <see cref="Counted"/> has.</summary>
+	public static int Listeners => Counted?.GetInvocationList().Length ?? 0;
+
+	/// <summary>Raises both events.</summary>
+	public void Ring(string what)
+	{
+		Rang?.Invoke(what);
+		Counted?.Invoke(1);
+	}
+
+	/// <summary>A delegate property, not an event: <c>+=</c> on it reads it, combines and writes it back.</summary>
+	public Action<string>? Snooze { get; set; }
+
+	/// <summary>How many delegates <see cref="Snooze"/> holds.</summary>
+	public int Snoozers => Snooze?.GetInvocationList().Length ?? 0;
+
+	/// <summary>Calls <see cref="Snooze"/>.</summary>
+	public void Wake(string what) => Snooze?.Invoke(what);
+
+	/// <summary>
+	/// Raises <see cref="Rang"/> only: not the static <see cref="Counted"/>, whose handlers another test
+	/// counts while this one may run beside it.
+	/// </summary>
+	public void Chime(string what) => Rang?.Invoke(what);
+
+	/// <summary>
+	/// An event of a delegate type of its own, <see cref="Ringing"/>, with the signature of an
+	/// <c>Action of string</c> but not its type: what a lambda's natural type is not, as with most
+	/// .NET events (<c>EventHandler</c>, <c>ElapsedEventHandler</c>).
+	/// </summary>
+	public event Ringing? Bonged;
+
+	/// <summary>How many handlers <see cref="Bonged"/> has.</summary>
+	public int Bongers => Bonged?.GetInvocationList().Length ?? 0;
+
+	/// <summary>Raises <see cref="Bonged"/>.</summary>
+	public void Bong(string what) => Bonged?.Invoke(what);
+
+	/// <summary>A number, which <c>+=</c> and <c>-=</c> with a delegate have no operator for.</summary>
+	public int Volume { get; set; }
+
+	/// <summary>A member that can hold any delegate, or anything else: <c>+=</c> on it goes by what it holds.</summary>
+	public object? Tag { get; set; }
+
+	/// <summary>How many delegates <see cref="Tag"/> holds.</summary>
+	public int Tags => (Tag as Delegate)?.GetInvocationList().Length ?? 0;
+
+	/// <summary>Calls <see cref="Tag"/> when it holds an <c>Action of string</c>.</summary>
+	public void Fire(string what) => (Tag as Action<string>)?.Invoke(what);
+}
+
+/// <summary>The delegate type of <see cref="Alarm.Bonged"/>: an <c>Action of string</c> in all but its type.</summary>
+public delegate void Ringing(string what);
+
+/// <summary>Not a delegate, but converts to one implicitly: an <c>Action of string</c> that records what it is given in <see cref="Heard"/>.</summary>
+public sealed class Chord
+{
+	/// <summary>What the converted delegate was called with, in order.</summary>
+	public string Heard { get; private set; } = "";
+
+	/// <summary>The conversion that lets a <see cref="Chord"/> be added to an <c>Action of string</c>.</summary>
+	public static implicit operator Action<string>(Chord chord) => what => chord.Heard += what;
 }
 
 /// <summary>

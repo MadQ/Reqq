@@ -434,7 +434,8 @@ say double(21)
 		the script's variables and output. Its calls count toward the call limit (RQ1003) of that
 		thread, so runaway recursion there is a script error, not a crash of the process. On the
 		script's own thread every lambda counts with the script, whichever thread made it.
-- **Not yet:** `+` and `-` on delegates, with events in 4d. (Method groups came in 4b, below.)
+- **`+` and `-` on delegates** came in 4d1 (*Events and delegate arithmetic*, below). (Method
+	groups came in 4b, below.)
 
 ### Generic methods
 
@@ -556,6 +557,77 @@ end
 	the interpreter, and 1.9 ms rather than 13.2 ms in the IL tier (`LambdaBenchmarks`,
 	*MethodGroup*).
 
+### Events and delegate arithmetic
+
+Slice 4d1 (done, 2026-12-13). An event takes handlers with `+=` and gives them up with `-=`, as
+in C#, and so does a delegate: `+` and `-` combine delegates and take one away. The safe core has
+no type with an event, so this sample shows the delegate form; a granted type's event is written
+the same way, `timer.Elapsed += tick`.
+
+```rexx
+items = List of int()
+add as Action of int = items.Add
+add += lam n do
+	say "added" n
+end
+add(5)
+say items.Count
+```
+
+- **`+` and `-` on delegates** are C#'s: both operands of one delegate type (a lambda, a method
+	group or `null` takes the other's type), combined by `Delegate.Combine` and removed by
+	`Delegate.Remove`. The combined delegate calls each in order, and a `Func` returns what the
+	last one returns. Removing every handler leaves null. `d += handler` and `d -= handler` on a
+	variable, field or property are the same operators. A delegate and anything that does not
+	convert to its type (`total + f`, a call's parentheses forgotten) is RQ0105, no operator, as in
+	C#: not a conversion error on the operand that is fine. Text is RQ0106 (`+` does not
+	concatenate), and a value whose type converts to the delegate's implicitly (a user-defined
+	conversion) combines, as in C#.
+- **Two delegates of different types** are RQ0102 where they are written. C# accepts
+	`Action of object + Action of string` by variance, and `Delegate.Combine` then throws when it
+	runs, as it takes delegates of one type only; Reqq says so when the script is compiled
+	(principle: errors early and specific). An event's own `+=` keeps C#'s rule, variance
+	included, since the event's accessor decides. A delegate held through variance (an
+	`Action of object` in a variable of type `Action of string`) passes that check, so `+` and `-`
+	also check the run-time types: the `InvalidCastException` of a failed conversion, which names
+	both, never `Delegate.Combine`'s `ArgumentException`, which names neither.
+- **An event** is a target of `+=` and `-=` only, which call its add and remove accessors: an
+	instance event through a value, a static one through its type. Anything else, reading it,
+	assigning it with `=` or calling it to raise it, is RQ0160, as C# allows only the type that
+	declares an event to see its handlers.
+- **To remove a lambda,** keep it in a variable: two lambdas written alike are two delegates, and
+	`-=` removes only the one it is given, as in C#.
+- **A procedure is one delegate per delegate type** for the whole run, so `timer.Elapsed -= tick`
+	removes what `timer.Elapsed += tick` added, as a C# method group does, wherever each is
+	written. The binder makes each such delegate once, in a hidden top-level variable that the
+	program fills before its first line; without it each conversion would make a new closure, and
+	`-=` would silently remove nothing.
+- **Both lowered in the binder,** to calls of the accessors and of `Delegate.Combine` and
+	`Remove` (behind the runtime's check of the run-time types), followed by a cast back to the
+	delegate type. Neither tier has anything of its own
+	to do, so they cannot disagree.
+- **On a `dynamic` value,** `d.Name += handler` and `-=`, with a handler whose delegate type is
+	known when the script is compiled, are decided when they run: an event's add or remove
+	accessor, or for a field or property of that exact delegate type, the value read, combined and
+	written back. A field or property that can hold any delegate (`object`, `Delegate`) goes by the
+	delegate in it, as `d.Tag = d.Tag + handler` does and as C#'s `dynamic` does; when it holds
+	something else, `+` or `-` is not defined for the two (RQ1002), and the same for a member of any
+	other type (`d.Volume += handler` on an `int`), as `d.Volume = d.Volume + handler` says. `+` and `-` with a `dynamic` operand combine delegates as with static ones, on
+	the run-time operator site, which holds the `dynamic` value to exactly the other's delegate
+	type (`InvalidCastException` otherwise, never `Delegate.Combine`'s `ArgumentException`). The
+	`dynamic` value is seen as its granted type, as every `dynamic` value is: a delegate whose type
+	the host did not grant shows as a base without `+`, so it does not combine. A lambda or a
+	method group written at `+=` or `-=` on a member of a `dynamic` value takes the member's
+	delegate type when it runs, as it takes an event's type when the receiver's type is static:
+	its natural type (`Action of (object, ElapsedEventArgs)`) is retyped to the member's
+	(`ElapsedEventHandler`) when the two have the same parameter and return types. `-=` with a
+	procedure removes what `+=` added: the retyped delegates have one type, target and method, so
+	they are equal. One with no natural type is the
+	error that says why. A variable of another delegate type is converted, not retyped, as with a
+	static receiver, where it is RQ0102. A
+	handler that is itself `dynamic` is still RQ1005 on an event: `+=` with it reads the member,
+	which an event does not allow.
+
 ### `ref` and `out` arguments
 
 Slice 4c (done, 2026-12-13). An argument passed by reference has C#'s word before it:
@@ -672,7 +744,14 @@ say ages.TryGetValue("ann") otherwise 0
 		groups, extension methods, and with them LINQ;
 	- **4c** (done, 2026-12-13): `ref` and `out` parameters, and try-calls
 		([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise));
-	- **4d:** `using`, events (and `+` and `-` on delegates), `async`, and named arguments.
+	- **4d**, in four parts:
+		- **4d1** (done, 2026-12-13): events, and `+` and `-` on delegates;
+		- **4d2:** `using`, as a `do using r = expr … end` header that disposes `r` when the block
+			ends, however it ends;
+		- **4d3:** named arguments, as C#'s `name: value`, only inside an argument list;
+		- **4d4:** `await expr`, which blocks the script until the task is done: any `Task`,
+			`ValueTask` or awaitable, the same on both tiers. Async procedures and a host
+			`RunAsync` come later.
 
 ## 4. Open questions
 
@@ -684,8 +763,11 @@ say ages.TryGetValue("ann") otherwise 0
 	- whether `Expose("app", obj)` grants the object's type.
 - **Regex in the safe core.** A pattern can backtrack for a very long time. Should scripts get a
 	default match timeout, or should the host decide?
-- **Named arguments.** C#'s `f(x, name: value)` uses a symbol, and `name = value` would read as a
-	comparison. Is there a word for it, or are they left out?
+- **`await` on a host's synchronization context.** 4d4's `await` blocks; a host that runs a
+	script on a UI thread, whose context the awaited task needs, deadlocks. Document it, or have
+	the engine run scripts off such a context?
+- **Async procedures and `RunAsync`:** a procedure that awaits without blocking (an IL state
+	machine, continuations in the interpreter), and a host API that awaits a script.
 - **`GetValueOrDefault(d)` on a `T?`** with a `dynamic` argument converts it to `T` statically,
 	where every other call with one is chosen when it runs. Keep the lowering, or send it to a
 	site? ([#5](https://github.com/MadQ/Reqq/issues/5))
@@ -916,3 +998,31 @@ say ages.TryGetValue("ann") otherwise 0
 	assemblies' copies of the attributes count; `M(int)` wins over `M(in int)` for a value, as in
 	C#; `out` and `ref` in an indexer's arguments are RQ0159 (the interpreter does not copy back
 	through an indexer, and C# has no such indexer).
+- 2026-12-13: Slice 4d planned in four parts (§3). Decided: `using` is a `do using r = expr`
+	header; named arguments are C#'s `name: value` (closes that open question); `await` blocks
+	the script for now, and async procedures and `RunAsync` are open.
+- 2026-12-13: Slice 4d1 implemented (§2, *Events and delegate arithmetic*): `+=` and `-=` on an
+	event call its accessors, `+` and `-` on delegates are `Delegate.Combine` and `Remove`, both lowered in
+	the binder; RQ0160 is new. Events of `dynamic` values are still RQ1005.
+- 2026-12-13: Slice 4d1 review: a procedure converts to one delegate per delegate type for the
+	whole run, so `-=` with a procedure removes it (it removed nothing before); two delegates of
+	different types are RQ0102 for `+` and `-` (C# compiles them and `Delegate.Combine` throws);
+	`+=` and `-=` on a `dynamic` value's event and `+`/`-` on `dynamic` delegates work; a static
+	abstract interface event is RQ0030, as such properties are; text `+` a delegate stays RQ0106; a
+	field or property that hides a base class's event (`new`) is the member used, as in C#.
+- 2026-12-13: Slice 4d1 second review: calling an event is RQ0160, as documented (it was RQ0144);
+	a typed lambda or a method group added to a `dynamic` value's event takes its natural type
+	(it failed with RQ1005 when it ran); `+` and `-` on delegates check the run-time types, so a
+	delegate held through variance is an `InvalidCastException`, not `Delegate.Combine`'s
+	`ArgumentException`; a procedure's shared delegate is placed at the procedure, not at its
+	first conversion. Decided: a lambda or a method group written at `+=`/`-=` on a `dynamic`
+	value's member takes the member's delegate type when it runs, when the signatures match (it
+	had only its natural `Action`/`Func`, which most .NET events, `EventHandler` types, refuse).
+	Run-time messages name a constructed generic as Reqq writes it (`Action of string`) and an
+	enum as itself, not its underlying integer type.
+- 2026-12-13: Slice 4d1 third review: `+=` and `-=` on a `dynamic` value's member declared
+	`object` or `Delegate` go by the delegate it holds (they refused any handler, while
+	`d.Tag = d.Tag + handler` worked); a delegate `+` or `-` a value that cannot be one (`2 + f`)
+	is RQ0105, as in C# and as the run-time site says (it was RQ0102 on the other operand); on a
+	`dynamic` value's member of a type that holds no delegate (`int`, `string`), `+=`/`-=` is
+	RQ1002, no operator, as its spelled-out `d.Volume = d.Volume + handler` is (it was a cast error).

@@ -58,6 +58,17 @@ public static class ReqqText
 			return "nint";
 		if (type == typeof(nuint))
 			return "nuint";
+		// Before the type codes, which give an enum its underlying type's: DayOfWeek, not int.
+		if (type.IsEnum)
+			return type.Name;
+		if (type.IsConstructedGenericType && type.Name.IndexOf('`') is var tick and > 0)
+		{
+			// As Reqq writes it, and as the binder's TypeSymbol names it: Action of string, Func of (int, string).
+			var arguments = type.GenericTypeArguments;
+			return arguments.Length == 1
+				? $"{type.Name[..tick]} of {TypeName(arguments[0])}"
+				: $"{type.Name[..tick]} of ({string.Join(", ", arguments.Select(TypeName))})";
+		}
 		return Type.GetTypeCode(type) switch
 		{
 			TypeCode.Boolean => "bool",

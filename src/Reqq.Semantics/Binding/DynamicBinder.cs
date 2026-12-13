@@ -27,6 +27,12 @@ enum DynamicKind : byte
 
 	/// <summary><c>Type(arguments)</c> with a <c>dynamic</c> argument: a constructor.</summary>
 	Create,
+
+	/// <summary><c>d.Name += handler</c>, the handler of a delegate type: an event's add accessor, or a delegate field or property combined with it.</summary>
+	AddHandler,
+
+	/// <summary><c>d.Name -= handler</c>, the handler of a delegate type: an event's remove accessor, or a delegate field or property with it removed.</summary>
+	RemoveHandler,
 }
 
 /// <summary>
@@ -111,6 +117,18 @@ sealed class DynamicBinder : DynamicSite
 		_ => throw new InvalidOperationException($"A {kind} site writes nothing."),
 	};
 
+	/// <summary>
+	/// The site for <c>d.Name += handler</c> (<paramref name="add"/>) or <c>-=</c>, where this one
+	/// reads <c>d.Name</c> and <paramref name="handler"/> has a delegate type known when the script is
+	/// compiled: whether the member is an event is known only when it runs.
+	/// </summary>
+	/// <param name="written">Whether the handler is written there, a lambda or a method group, which takes the member's delegate type when it runs (<see cref="Retype"/>).</param>
+	internal DynamicBinder ForHandler(bool add, BoundExpression handler, bool written) =>
+		new(scope, add ? DynamicKind.AddHandler : DynamicKind.RemoveHandler, name, null, [handler], receiverText, add ? $"add to .{name}" : $"remove from .{name}") { handlerWritten = written };
+
+	/// <summary>For an <see cref="DynamicKind.AddHandler"/> or <see cref="DynamicKind.RemoveHandler"/> site: whether the handler is a lambda or a method group written at the <c>+=</c> or <c>-=</c>.</summary>
+	bool handlerWritten;
+
 	/// <inheritdoc/>
 	public override ReqqValue Invoke(ReqqValue receiver, ReqqValue[] values)
 	{
@@ -173,6 +191,8 @@ sealed class DynamicBinder : DynamicSite
 				return GetMember(receiverType!);
 			case DynamicKind.SetMember:
 				return SetMember(receiverType!, view[0]);
+			case DynamicKind.AddHandler or DynamicKind.RemoveHandler:
+				return Handler(receiverType!, view[0]);
 			case DynamicKind.Call:
 			{
 				if (candidates is null && IsDelegateMember(receiverType!))
@@ -256,8 +276,8 @@ sealed class DynamicBinder : DynamicSite
 			throw NoMember(runtime, members);
 		if (instance.Any(m => m is MethodInfo))
 			throw ReqqException.NoUsableMember($"'{name}' is a method: call it with parentheses, '{name}()'.");
-		if (instance.Any(m => m is EventInfo))
-			throw ReqqException.NoUsableMember($"'{name}' is an event; events are not supported yet.");
+		if (BodyBinder.MostDerived(instance.Where(m => m is EventInfo or FieldInfo or PropertyInfo)) is EventInfo)
+			throw ReqqException.NoUsableMember($"'{name}' is an event: add a handler with '+=' and remove one with '-=', a handler whose delegate type is known when the script is compiled.");
 
 		var fields = instance.Where(m => m is FieldInfo or PropertyInfo).ToList();
 		var member = BodyBinder.MostDerived(fields);
@@ -326,6 +346,136 @@ sealed class DynamicBinder : DynamicSite
 			default:
 				throw new InvalidOperationException("Not a field or property.");
 		}
+	}
+
+	/// <summary>
+	/// <c>d.Name += handler</c> or <c>-=</c> (.NET interop §2, <i>Events and delegate arithmetic</i>):
+	/// on an event, a call of its add or remove accessor with the handler converted to its type, as
+	/// the binder lowers it for a static receiver; on a field or property of a delegate type, the value
+	/// read, combined with the handler or with it removed, and written back, the handler of exactly
+	/// that type, as '+' and '-' on delegates take it. A field or property that can hold any delegate
+	/// (<c>object</c>, <c>Delegate</c>) goes by the delegate in it; one of any other type, or one
+	/// holding something other than a delegate, has no '+' or '-' with a delegate (RQ1002), as
+	/// <c>d.Name = d.Name + handler</c> has none.
+	/// </summary>
+	Plan Handler(Type runtime, BoundExpression handler)
+	{
+		var add = kind == DynamicKind.AddHandler;
+		var instance = BodyBinder.OfStaticness(Members(runtime), isStatic: false);
+		// The most derived of an event and a field or property of the name, as the binder takes it.
+		if (BodyBinder.MostDerived(instance.Where(m => m is EventInfo or FieldInfo or PropertyInfo)) is EventInfo @event)
+		{
+			var accessor = add ? @event.AddMethod : @event.RemoveMethod;
+			if (accessor is not { IsPublic: true })
+				throw ReqqException.NoUsableMember($"'{name}' has no public {(add ? "add" : "remove")} accessor.");
+			if (BodyBinder.Unusable(accessor) is { } unusable)
+				throw ReqqException.NoUsableMember($"'{name}': {unusable} are not supported yet.");
+			var eventType = @event.EventHandlerType!;
+			Func<object?, object?> convertHandler = Retypes(handler, eventType)
+				? given => Retype((Delegate?)given, eventType)
+				: HandlerConverter(handler, TypeSymbol.From(eventType));
+			var invoker = MethodInvoker.Create(accessor);
+			return (target, values) =>
+			{
+				Call(invoker, target, [convertHandler(values[^1].ToObject())]);
+				return ReqqValue.Null;
+			};
+		}
+
+		var member = FieldOrProperty(runtime);
+		var type = member is FieldInfo f ? f.FieldType : ((PropertyInfo)member).PropertyType;
+		var declared = TypeSymbol.From(type);
+		var retype = Retypes(handler, type);
+		// A member that holds any delegate (object, Delegate): the delegate in it decides when it runs,
+		// as for 'd.Tag = d.Tag + handler' and in C#. Of a delegate type: Delegate.Combine takes
+		// delegates of one type only, the binder's rule for '+', not a conversion.
+		var loose = !declared.IsDelegate && type.IsAssignableFrom(handler.Type.ClrType);
+		// Any other type (int, string): no operator, decided by the declared type, not a conversion. The
+		// spelled-out 'd.Name = d.Name + handler' goes by the value: RQ1002 for a number, but RQ0106 for
+		// text and a failed write for null.
+		if (!declared.IsDelegate && !loose)
+			throw ReqqException.OperatorNotDefined(add ? "+" : "-", $"{declared.Name} and {handler.Type.Name}");
+		if (declared.IsDelegate && declared != handler.Type && !retype)
+			throw new InvalidCastException($"Cannot implicitly convert type '{handler.Type.Name}' to '{declared.Name}'.");
+		Func<object?, object?> read;
+		Action<object?, object?> write;
+		switch (member)
+		{
+			case FieldInfo field:
+				if (field.IsInitOnly || field.IsLiteral)
+					throw ReqqException.NoUsableMember($"'{name}' is read-only.");
+				read = field.GetValue;
+				write = field.SetValue;
+				break;
+			default:
+				var property = (PropertyInfo)member;
+				if (property.SetMethod is not { IsPublic: true } setter || BodyBinder.IsInitOnly(setter))
+					throw ReqqException.NoUsableMember($"'{name}' is read-only.");
+				if (property.GetMethod is not { IsPublic: true } readable)
+					throw ReqqException.NoUsableMember($"'{name}' is write-only.");
+				var getter = MethodInvoker.Create(readable);
+				var set = MethodInvoker.Create(setter);
+				read = target => Call(getter, target, []);
+				write = (target, value) => Call(set, target, [value]);
+				break;
+		}
+
+		return (target, values) =>
+		{
+			var given = (Delegate?)values[^1].ToObject();
+			// Only a loose member can hold something else, which '+' and '-' are not defined for with a delegate.
+			var held = read(target);
+			if (held is not (null or Delegate))
+				throw ReqqException.OperatorNotDefined(add ? "+" : "-", $"{ReqqText.TypeName(held.GetType())} and {handler.Type.Name}");
+			var current = (Delegate?)held;
+			if (retype)
+				given = Retype(given, type);
+			write(target, add ? DynamicOperations.CombineDelegates(current, given) : DynamicOperations.RemoveDelegate(current, given));
+			return ReqqValue.Null;
+		};
+	}
+
+	/// <summary>
+	/// Whether the handler takes the member's delegate type <paramref name="to"/> rather than being
+	/// converted to it: a lambda or a method group written at the <c>+=</c> or <c>-=</c>, as one takes
+	/// an event's type when the receiver's type is static, whose natural type does not convert to
+	/// <paramref name="to"/> but whose signature is the same (an <c>Action of (object, ElapsedEventArgs)</c>
+	/// and an <c>ElapsedEventHandler</c>). A variable of another delegate type is converted, or
+	/// refused, as it is with a static receiver (RQ0102).
+	/// </summary>
+	bool Retypes(BoundExpression handler, Type to)
+	{
+		if (!handlerWritten || Conversions.ClassifyImplicit(handler.Type, TypeSymbol.From(to), null) != ConversionKind.None)
+			return false;
+		var (from, into) = (handler.Type.ClrType.GetMethod("Invoke"), to.GetMethod("Invoke"));
+		return from is not null && into is not null && from.ReturnType == into.ReturnType
+			&& from.GetParameters().Select(p => p.ParameterType).SequenceEqual(into.GetParameters().Select(p => p.ParameterType));
+	}
+
+	/// <summary>
+	/// <paramref name="handler"/> as a delegate of type <paramref name="to"/>, the same methods on the
+	/// same targets. <c>-=</c> removes what <c>+=</c> added because delegates of one type, target and
+	/// method are equal, not because of the cache: that keeps one per handler and type, for as long as
+	/// the handler is alive, only to spare an allocation on each <c>+=</c> and <c>-=</c>.
+	/// </summary>
+	static Delegate? Retype(Delegate? handler, Type to)
+	{
+		if (handler is null || handler.GetType() == to)
+			return handler;
+		return Retyped.GetOrCreateValue(handler).GetOrAdd(to, type =>
+			Delegate.Combine([.. handler.GetInvocationList().Select(one =>
+				Delegate.CreateDelegate(type, one.Target, one.Method, throwOnBindFailure: false)
+				?? throw DynamicOperations.NotImplicit(handler.GetType(), type))])!);
+	}
+
+	static readonly ConditionalWeakTable<Delegate, System.Collections.Concurrent.ConcurrentDictionary<Type, Delegate>> Retyped = [];
+
+	/// <summary>The converter of a handler to an event's delegate type, or the <see cref="InvalidCastException"/> of a conversion from <c>dynamic</c> when there is none.</summary>
+	static Func<object?, object?> HandlerConverter(BoundExpression handler, TypeSymbol to)
+	{
+		if (Conversions.ClassifyImplicit(handler.Type, to, null) == ConversionKind.None)
+			throw new InvalidCastException($"Cannot implicitly convert type '{handler.Type.Name}' to '{to.Name}'.");
+		return Converter(handler, to);
 	}
 
 	/// <summary>The instance methods called <see cref="name"/> of <paramref name="runtime"/>, or RQ1005 when it has none.</summary>

@@ -11,9 +11,10 @@ namespace Reqq.Semantics.Binding;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The core language, and the members of the .NET types the host grants (.NET interop, slice 1).
-/// <c>catch</c>, <c>raise</c>, lambdas, <c>address</c>, <c>interpret</c>, generic methods and
-/// members of <c>dynamic</c> values report "not supported yet".
+/// The core language, and the .NET types the host grants: their members, events and delegates,
+/// generic methods, lambdas and <c>dynamic</c> values (.NET interop). What is still missing reports
+/// "not supported yet" (RQ0030): <c>catch</c> and <c>finally</c>, <c>raise</c>, <c>trace</c>,
+/// <c>address</c> and host commands, <c>interpret</c>, <c>parse</c>, tuples and <c>default</c>.
 /// </para>
 /// <para>
 /// Order: procedures are collected first (they are hoisted) and their signatures bound; then the
@@ -56,6 +57,17 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 	/// a lambda in a lambda is not bound again for each candidate each time the one around it is.
 	/// </summary>
 	public readonly Dictionary<LambdaProbe, (bool Converts, TypeSymbol? Returns)> LambdaProbes = [];
+
+	/// <summary>
+	/// The delegate each procedure was converted to, one per procedure and delegate type, held in a
+	/// hidden top-level variable that <see cref="Prologue"/> fills when the program starts. One
+	/// delegate, not one per conversion, so <c>timer.Elapsed -= onTick</c> removes what
+	/// <c>+=</c> added, as a C# method group does (.NET interop §2, <i>Events and delegate arithmetic</i>).
+	/// </summary>
+	public readonly Dictionary<(ProcedureSymbol Procedure, Type Delegate), VariableSymbol> ProcedureDelegates = [];
+
+	/// <summary>Statements the top level runs before its own: the assignments of <see cref="ProcedureDelegates"/>.</summary>
+	public readonly List<BoundStatement> Prologue = [];
 	readonly List<ProcedureSymbol> order = [];
 	readonly Dictionary<ProcedureSymbol, BindState> states = [];
 
@@ -72,6 +84,8 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 		var main = new BodyBinder(this, null).BindTopLevel(clauses, root);
 		foreach (var procedure in order)
 			EnsureBound(procedure);
+		if (Prologue.Count > 0)
+			main = new BoundBlock(main.Syntax, [.. Prologue, .. main.Statements]);
 
 		foreach (var (variable, name) in Exposes)
 			if (!DefinedAtTopLevel.Contains(variable))
