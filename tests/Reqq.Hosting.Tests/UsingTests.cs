@@ -12,8 +12,9 @@ namespace Reqq.Hosting.Tests;
 /// the order of what ran and what was disposed can be read back after the run.
 /// </summary>
 /// <remarks>
-/// Each run uses a ledger of its own, named after the test and the tier, so tests that run side by
-/// side, and the two tiers of one test, never write to the same one.
+/// Each run uses a ledger of its own, named after the test and the tier plus a fresh GUID, so tests
+/// that run side by side, the two tiers of one test, and a test run again in the same process
+/// never write to the same one.
 /// </remarks>
 public class UsingTests
 {
@@ -33,7 +34,7 @@ public class UsingTests
 	{
 		foreach (var tier in Tiers)
 		{
-			var name = $"ways-{tier}";
+			var name = $"ways-{tier}-{Guid.NewGuid():N}";
 			Run(tier, $$"""
 				log = Ledger.Named("{{name}}")
 				do using r = log.Open("end")
@@ -82,7 +83,7 @@ public class UsingTests
 	{
 		foreach (var tier in Tiers)
 		{
-			var name = $"exit-{where}-{tier}";
+			var name = $"exit-{where}-{tier}-{Guid.NewGuid():N}";
 			Run(tier, $"log = Ledger.Named(\"{name}\")\n{code}");
 			await Assert.That(Ledger.Named(name).Text).IsEqualTo("-exit").Because(tier.ToString());
 		}
@@ -98,7 +99,7 @@ public class UsingTests
 	{
 		foreach (var tier in Tiers)
 		{
-			var name = $"error-{tier}";
+			var name = $"error-{tier}-{Guid.NewGuid():N}";
 			var engine = Engine(tier);
 			Assert.Throws<DivideByZeroException>(() => engine.Run($$"""
 				log = Ledger.Named("{{name}}")
@@ -128,7 +129,7 @@ public class UsingTests
 	{
 		foreach (var tier in Tiers)
 		{
-			var name = $"place-{tier}";
+			var name = $"place-{tier}-{Guid.NewGuid():N}";
 			var engine = Engine(tier);
 			var error = Assert.Throws<Runtime.ReqqException>(() => engine.Run($$"""
 				log = Ledger.Named("{{name}}")
@@ -159,7 +160,7 @@ public class UsingTests
 	{
 		foreach (var tier in Tiers)
 		{
-			var name = $"forms-{tier}";
+			var name = $"forms-{tier}-{Guid.NewGuid():N}";
 			Run(tier, $$"""
 				log = Ledger.Named("{{name}}")
 				do using log.Open("nameless")
@@ -199,7 +200,7 @@ public class UsingTests
 	{
 		foreach (var tier in Tiers)
 		{
-			var name = $"tally-{tier}";
+			var name = $"tally-{tier}-{Guid.NewGuid():N}";
 			Run(tier, $$"""
 				log = Ledger.Named("{{name}}")
 				do using t = log.Count()
@@ -227,7 +228,7 @@ public class UsingTests
 	{
 		foreach (var tier in Tiers)
 		{
-			var name = $"dynamic-{tier}";
+			var name = $"dynamic-{tier}-{Guid.NewGuid():N}";
 			var engine = Engine(tier);
 			Assert.Throws<InvalidCastException>(() => engine.Run($$"""
 				log = Ledger.Named("{{name}}")

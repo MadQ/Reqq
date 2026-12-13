@@ -29,7 +29,7 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// The variables of the <c>do using</c> blocks being bound, innermost last: each lives only in its
-	/// block, the one exception besides a catch variable to one scope per procedure (language design §7).
+	/// block, an exception to one scope per procedure, as a catch variable will be (language design §7).
 	/// </summary>
 	readonly List<(string Name, VariableSymbol Variable)> blockVariables = [];
 	readonly List<LoopSymbol> loops = [];

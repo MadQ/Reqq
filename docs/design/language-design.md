@@ -994,4 +994,5 @@ docs/
 - 2026-12-13: resource disposal and async leave the open questions: `using` is a `do using r = expr`
 	header, and `await` blocks the script for now (interop slice 4d, §3 of the interop note).
 - 2026-12-13: §7 *Resources: `do using`* is implemented (interop slice 4d2): the variable lives
-	in its block and is read-only there, a second exception to one scope per procedure (*Scope*).
+	in its block and is read-only there, an exception to one scope per procedure, as the catch
+	variable will be (*Scope*).

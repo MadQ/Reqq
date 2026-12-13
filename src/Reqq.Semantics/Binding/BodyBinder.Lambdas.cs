@@ -373,7 +373,8 @@ sealed partial class BodyBinder
 
 	/// <summary>Whether a variable of that name is in reach here, in this body or one it is written in, without capturing it.</summary>
 	bool Sees(string name) =>
-		scope.TryGetValue(name, out var variable) && variable.Type is not null || parent is not null && parent.Sees(name);
+		BlockVariable(name) is not null
+		|| scope.TryGetValue(name, out var variable) && variable.Type is not null || parent is not null && parent.Sees(name);
 
 	/// <summary>
 	/// A variable of a body around this lambda, used in it: a top-level one is hoisted, so every

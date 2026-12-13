@@ -1,8 +1,8 @@
--- invalid: RQ0161 RQ0161 RQ0162 RQ0162 RQ0104 RQ0100
+-- invalid: RQ0161 RQ0161 RQ0162 RQ0162 RQ0104 RQ0104 RQ0100
 -- The 'do using' diagnostics, in source order: a number and a plain object are not disposable
 -- (an object might hold one, but only 'dynamic' is checked at run time); the variable cannot be
 -- assigned in its block, by '=' or by a compound assignment; a name the body already has cannot
--- be the variable; and the variable is gone after 'end'.
+-- be the variable, and a lambda parameter cannot hide it; and the variable is gone after 'end'.
 numbers = List of int()
 do using n = 1
 end
@@ -16,5 +16,8 @@ do using f = numbers.GetEnumerator()
 	f += 1
 end
 do using numbers = numbers.GetEnumerator()
+end
+do using g = numbers.GetEnumerator()
+	h as Func of (int, int) = lam g to g + 1
 end
 say e

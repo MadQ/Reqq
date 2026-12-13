@@ -72,9 +72,15 @@ sealed class ScriptBuilder
 		il.Emit(OpCodes.Call, Members.ScriptConstructor);
 		il.Emit(OpCodes.Ret);
 
+		// Two 'do using' blocks may each have a variable of one name; ECMA-335 forbids two fields
+		// with the same name and signature, so a repeated name gets its slot appended.
+		var fieldNames = new HashSet<string>(StringComparer.Ordinal);
 		foreach (var variable in program.Variables)
 			if (variable.IsHoisted)
-				fields[variable] = type.DefineField(variable.Name, MethodCompiler.ClrTypeOf(variable.Type!), FieldAttributes.Private);
+			{
+				var fieldName = fieldNames.Add(variable.Name) ? variable.Name : $"{variable.Name}'{variable.Slot}";
+				fields[variable] = type.DefineField(fieldName, MethodCompiler.ClrTypeOf(variable.Type!), FieldAttributes.Private);
+			}
 
 		foreach (var procedure in program.Procedures)
 		{

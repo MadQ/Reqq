@@ -661,8 +661,8 @@ end
 - **Every way out disposes it:** the end of the block, `leave`, `iterate`, `jump`, `return`,
 	`exit`, and an error, which goes on after `Dispose` has run. An error in `Dispose` itself is
 	placed at the `do` line.
-- **The variable lives only in its block,** the first exception to one scope per procedure
-	([language design §7](language-design.md#7-control-flow)). After `end` the name is free, so
+- **The variable lives only in its block,** an exception to one scope per procedure, as the
+	catch variable will be ([language design §7](language-design.md#7-control-flow)). After `end` the name is free, so
 	the next block can use it again, with another type. A name the body already has is RQ0104, as
 	C# refuses a local that hides another. A procedure cannot `expose` it.
 - **The variable is read-only** in its block (RQ0162): no `=`, compound assignment, `out` or
@@ -1091,3 +1091,6 @@ say ages.TryGetValue("ann") otherwise 0
 	`dynamic` one when the block starts; a struct is disposed as the block left it, as in C#; the
 	nameless form is allowed; `catch` and `finally` may attach later, as to a plain `do`. Several
 	resources in one header, `catch` order and assigning a struct's members are open questions.
+- 2026-12-13: Slice 4d2 review: a lambda parameter cannot hide a `do using` variable (RQ0104; it
+	silently shadowed it); two top-level `do using` blocks with one name, each captured by a lambda,
+	no longer give the compiled script two fields of the same name.
