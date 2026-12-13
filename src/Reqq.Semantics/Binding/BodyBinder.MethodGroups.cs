@@ -142,7 +142,10 @@ sealed partial class BodyBinder
 			return new BoundVariable(group.Syntax, made);
 
 		// Written at the top level, in the program's prologue: it uses no variable, only its parameters.
-		var lambda = new LambdaSymbol(group.Syntax, null);
+		// Made once for every conversion of the procedure, it is placed at the procedure, not at the
+		// first conversion, which may be anywhere: a run-time error in it points there.
+		var at = procedure.Declaration;
+		var lambda = new LambdaSymbol(at, null);
 		var given = invoke.GetParameters();
 		var lambdaParameters = ImmutableArray.CreateBuilder<ParameterSymbol>(given.Length);
 		var arguments = ImmutableArray.CreateBuilder<BoundExpression>(given.Length);
@@ -151,29 +154,29 @@ sealed partial class BodyBinder
 			var parameter = new ParameterSymbol(procedure.Parameters[i].Name, TypeSymbol.From(given[i].ParameterType), lambda, i, null);
 			lambda.Variables.Add(parameter);
 			lambdaParameters.Add(parameter);
-			arguments.Add(Convert(new BoundVariable(group.Syntax, parameter), procedure.Parameters[i].Type!, group.Syntax));
+			arguments.Add(Convert(new BoundVariable(at, parameter), procedure.Parameters[i].Type!, at));
 		}
 
 		lambda.Parameters = lambdaParameters.MoveToImmutable();
 		lambda.DelegateType = type;
 		lambda.HasDeclaredReturnType = true;
-		var call = new BoundCall(group.Syntax, procedure, arguments.MoveToImmutable(), returns);
+		var call = new BoundCall(at, procedure, arguments.MoveToImmutable(), returns);
 		if (invoke.ReturnType == typeof(void))
 		{
 			lambda.ReturnType = TypeSymbol.Void;
-			lambda.Body = new BoundBlock(group.Syntax, [new BoundExpressionStatement(group.Syntax, call)]);
+			lambda.Body = new BoundBlock(at, [new BoundExpressionStatement(at, call)]);
 		}
 		else
 		{
 			lambda.ReturnType = TypeSymbol.From(invoke.ReturnType);
-			lambda.Body = new BoundBlock(group.Syntax, [new BoundReturn(group.Syntax, Convert(call, lambda.ReturnType, group.Syntax))]);
+			lambda.Body = new BoundBlock(at, [new BoundReturn(at, Convert(call, lambda.ReturnType, at))]);
 		}
 
 		// One delegate per procedure and type for the whole run (ProgramBinder.ProcedureDelegates), hoisted so every procedure reaches it.
 		var delegateVariable = new VariableSymbol($"<d{program.ProcedureDelegates.Count}>", type, VariableKind.Temporary, null, program.GlobalSlots.Count) { IsHoisted = true };
 		program.GlobalSlots.Add(delegateVariable);
 		program.ProcedureDelegates.Add((procedure, type.ClrType), delegateVariable);
-		program.Prologue.Add(new BoundAssignment(group.Syntax, delegateVariable, new BoundLambda(group.Syntax, lambda)));
+		program.Prologue.Add(new BoundAssignment(at, delegateVariable, new BoundLambda(at, lambda)));
 		return new BoundVariable(group.Syntax, delegateVariable);
 	}
 

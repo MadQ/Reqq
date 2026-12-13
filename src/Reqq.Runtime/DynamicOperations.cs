@@ -198,6 +198,23 @@ public static class DynamicOperations
 		return false;
 	}
 
+	/// <summary>
+	/// <see cref="Delegate.Combine(Delegate, Delegate)"/> for Reqq's <c>+</c> on delegates, on both
+	/// tiers, with the <see cref="InvalidCastException"/> of a failed conversion when the two are
+	/// of different types. The binder refuses two static types that differ (RQ0102), but a delegate
+	/// held through variance (an <c>Action of object</c> in an <c>Action of string</c>) gets past
+	/// it, and Combine would then throw an <see cref="ArgumentException"/> that names neither.
+	/// </summary>
+	public static Delegate? CombineDelegates(Delegate? left, Delegate? right) =>
+		Delegate.Combine(OfOneType(left, right), right);
+
+	/// <summary><see cref="Delegate.Remove"/> for Reqq's <c>-</c> on delegates, checked as <see cref="CombineDelegates"/> is.</summary>
+	public static Delegate? RemoveDelegate(Delegate? left, Delegate? right) =>
+		Delegate.Remove(OfOneType(left, right), right);
+
+	static Delegate? OfOneType(Delegate? left, Delegate? right) =>
+		left is not null && right is not null && left.GetType() != right.GetType() ? throw NotImplicit(right.GetType(), left.GetType()) : left;
+
 	/// <summary>The error for a value of type <paramref name="from"/> that does not convert implicitly to <paramref name="to"/>.</summary>
 	public static InvalidCastException NotImplicit(Type from, Type to) =>
 		new($"Cannot implicitly convert type '{ReqqText.TypeName(from)}' to '{ReqqText.TypeName(to)}'.");

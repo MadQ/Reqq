@@ -583,7 +583,10 @@ say items.Count
 	`Action of object + Action of string` by variance, and `Delegate.Combine` then throws when it
 	runs, as it takes delegates of one type only; Reqq says so when the script is compiled
 	(principle: errors early and specific). An event's own `+=` keeps C#'s rule, variance
-	included, since the event's accessor decides.
+	included, since the event's accessor decides. A delegate held through variance (an
+	`Action of object` in a variable of type `Action of string`) passes that check, so `+` and `-`
+	also check the run-time types: the `InvalidCastException` of a failed conversion, which names
+	both, never `Delegate.Combine`'s `ArgumentException`, which names neither.
 - **An event** is a target of `+=` and `-=` only, which call its add and remove accessors: an
 	instance event through a value, a static one through its type. Anything else, reading it,
 	assigning it with `=` or calling it to raise it, is RQ0160, as C# allows only the type that
@@ -596,7 +599,8 @@ say items.Count
 	program fills before its first line; without it each conversion would make a new closure, and
 	`-=` would silently remove nothing.
 - **Both lowered in the binder,** to calls of the accessors and of `Delegate.Combine` and
-	`Remove`, followed by a cast back to the delegate type. Neither tier has anything of its own
+	`Remove` (behind the runtime's check of the run-time types), followed by a cast back to the
+	delegate type. Neither tier has anything of its own
 	to do, so they cannot disagree.
 - **On a `dynamic` value,** `d.Name += handler` and `-=`, with a handler whose delegate type is
 	known when the script is compiled, are decided when they run: an event's add or remove
@@ -605,7 +609,15 @@ say items.Count
 	the run-time operator site, which holds the `dynamic` value to exactly the other's delegate
 	type (`InvalidCastException` otherwise, never `Delegate.Combine`'s `ArgumentException`). The
 	`dynamic` value is seen as its granted type, as every `dynamic` value is: a delegate whose type
-	the host did not grant shows as a base without `+`, so it does not combine. A
+	the host did not grant shows as a base without `+`, so it does not combine. A lambda or a
+	method group written at `+=` or `-=` on a member of a `dynamic` value takes the member's
+	delegate type when it runs, as it takes an event's type when the receiver's type is static:
+	its natural type (`Action of (object, ElapsedEventArgs)`) is retyped to the member's
+	(`ElapsedEventHandler`) when the two have the same parameter and return types. `-=` with a
+	procedure removes what `+=` added: the retyped delegates have one type, target and method, so
+	they are equal. One with no natural type is the
+	error that says why. A variable of another delegate type is converted, not retyped, as with a
+	static receiver, where it is RQ0102. A
 	handler that is itself `dynamic` is still RQ1005 on an event: `+=` with it reads the member,
 	which an event does not allow.
 
@@ -991,3 +1003,13 @@ say ages.TryGetValue("ann") otherwise 0
 	`+=` and `-=` on a `dynamic` value's event and `+`/`-` on `dynamic` delegates work; a static
 	abstract interface event is RQ0030, as such properties are; text `+` a delegate stays RQ0106; a
 	field or property that hides a base class's event (`new`) is the member used, as in C#.
+- 2026-12-13: Slice 4d1 second review: calling an event is RQ0160, as documented (it was RQ0144);
+	a typed lambda or a method group added to a `dynamic` value's event takes its natural type
+	(it failed with RQ1005 when it ran); `+` and `-` on delegates check the run-time types, so a
+	delegate held through variance is an `InvalidCastException`, not `Delegate.Combine`'s
+	`ArgumentException`; a procedure's shared delegate is placed at the procedure, not at its
+	first conversion. Decided: a lambda or a method group written at `+=`/`-=` on a `dynamic`
+	value's member takes the member's delegate type when it runs, when the signatures match (it
+	had only its natural `Action`/`Func`, which most .NET events, `EventHandler` types, refuse).
+	Run-time messages name a constructed generic as Reqq writes it (`Action of string`) and an
+	enum as itself, not its underlying integer type.

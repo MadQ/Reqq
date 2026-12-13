@@ -274,8 +274,8 @@ sealed class DynamicOperatorBinder : DynamicSite
 		if (left && right && l.Type != r.Type)
 			throw new InvalidCastException($"Cannot implicitly convert type '{r.Type.Name}' to '{l.Type.Name}'.");
 		if (binary == BinaryOperator.Add)
-			return (a, b) => ReqqValue.FromReference(Delegate.Combine((Delegate?)a.ToObject(), (Delegate?)b.ToObject()));
-		return (a, b) => ReqqValue.FromReference(Delegate.Remove((Delegate?)a.ToObject(), (Delegate?)b.ToObject()));
+			return (a, b) => ReqqValue.FromReference(DynamicOperations.CombineDelegates((Delegate?)a.ToObject(), (Delegate?)b.ToObject()));
+		return (a, b) => ReqqValue.FromReference(DynamicOperations.RemoveDelegate((Delegate?)a.ToObject(), (Delegate?)b.ToObject()));
 
 		static bool IsDelegate(TypeSymbol type) => type.IsDelegate && type.ClrType != typeof(MulticastDelegate);
 	}

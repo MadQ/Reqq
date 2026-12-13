@@ -1,4 +1,5 @@
 using System.Reflection;
+using Reqq.Runtime;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
@@ -101,8 +102,10 @@ sealed partial class BodyBinder
 	}
 
 	static readonly TypeSymbol DelegateType = TypeSymbol.From(typeof(Delegate));
-	static readonly MethodInfo CombineMethod = typeof(Delegate).GetMethod(nameof(Delegate.Combine), [typeof(Delegate), typeof(Delegate)])!;
-	static readonly MethodInfo RemoveMethod = typeof(Delegate).GetMethod(nameof(Delegate.Remove), [typeof(Delegate), typeof(Delegate)])!;
+	// Delegate.Combine and Remove behind a check of the run-time types: a delegate held through
+	// variance passes the check above and would reach them as another type (DynamicOperations.CombineDelegates).
+	static readonly MethodInfo CombineMethod = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.CombineDelegates))!;
+	static readonly MethodInfo RemoveMethod = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.RemoveDelegate))!;
 }
 
 /// <summary>

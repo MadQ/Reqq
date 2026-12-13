@@ -783,7 +783,7 @@ sealed partial class BodyBinder
 
 	/// <summary>Whether <paramref name="members"/> is a field or a property of a delegate type, which <c>x.Handler(a)</c> calls, as in C#.</summary>
 	internal static bool IsDelegateMember(List<MemberInfo> members) =>
-		// An event among them counts only when it is the most derived: a field that hides one (new) is called.
+		// An event among them is passed over when a field or property hides it (new); when the event is the most derived, there is nothing to call.
 		members.Count > 0 && members.TrueForAll(m => m is EventInfo or FieldInfo or PropertyInfo) && MostDerived(members) switch
 		{
 			FieldInfo field => TypeSymbol.From(field.FieldType).IsDelegate,
@@ -808,6 +808,11 @@ sealed partial class BodyBinder
 				Report(DiagnosticCode.InstanceThroughType, callee, name, type.Name);
 			else
 				Report(DiagnosticCode.StaticThroughValue, callee, name, declaring);
+		}
+		else if (MostDerived(members.Where(m => m is EventInfo or FieldInfo or PropertyInfo)) is EventInfo @event)
+		{
+			// Raising an event is for the type that declares it, as in C#: RQ0160 says what can be done with one.
+			Report(DiagnosticCode.EventUse, callee, @event.Name);
 		}
 		else if (members.Count > 0)
 		{
@@ -1049,12 +1054,18 @@ sealed partial class BodyBinder
 		{
 			// A lambda or a method group added to a delegate takes the delegate's type (BindDelegateBinary).
 			operand = adds ? BindValue(valueNode) : BindExpression(valueNode);
+			// A lambda or a method group added to a member of a dynamic value has no delegate type to take
+			// there: its natural one, so it is a handler like a variable of that type (or its error says why not).
+			// When it runs, it takes the member's own type if that has the same signature (DynamicBinder.Retypes).
+			var written = operand is BoundUnboundFunction;
+			if (adds && written && target is BoundDynamicOperation { Site: DynamicBinder { Kind: DynamicKind.GetMember } })
+				operand = Natural(operand);
 			// A handler of a delegate type added to a member of a dynamic value: an event or a delegate,
 			// which is known only when it runs (DynamicBinder.Handler). Any other operand is read, added and written.
 			if (adds && target is BoundDynamicOperation { Site: DynamicBinder { Kind: DynamicKind.GetMember } member } dynamicMember
 				&& operand.Type.IsDelegate && operand.Type.ClrType != typeof(MulticastDelegate))
 			{
-				var site = member.ForHandler(clause.TokenKind == TokenKind.PlusEquals, operand);
+				var site = member.ForHandler(clause.TokenKind == TokenKind.PlusEquals, operand, written);
 				BoundStatement handler = new BoundExpressionStatement(clause,
 					new BoundDynamicOperation(clause, site, dynamicMember.Receiver, [.. dynamicMember.Arguments, Convert(operand, TypeSymbol.Dynamic, valueNode)]));
 				if (statements.Count == 0)

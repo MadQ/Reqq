@@ -528,21 +528,131 @@ public class GrantedTypeTests
 	}
 
 	/// <summary>
-	/// Two delegates of different types are refused by <c>+</c> when one is <c>dynamic</c>, as the
-	/// binder refuses them (RQ0102) when both types are static: <see cref="Delegate.Combine(Delegate, Delegate)"/>
-	/// takes delegates of one type only. The operator site throws the
-	/// <see cref="InvalidCastException"/> of a failed conversion, on both tiers, rather than letting
-	/// Combine throw its <see cref="ArgumentException"/>.
+	/// A lambda added to an event of a <c>dynamic</c> value is a handler of its natural type, as a
+	/// variable of that type is: <c>a.Rang += lam (what as string) …</c> adds it to the event (one
+	/// handler, heard once as <c>x</c>), on both tiers. The lambda's parameter is typed, so its natural
+	/// type, <c>Action of string</c>, is known when the script is compiled.
 	/// </summary>
 	/// <remarks>
-	/// The pairs: an <c>Action of string</c> plus a <c>dynamic</c> holding an <c>Action of object</c>,
-	/// which a conversion would let through by variance, and the same two both <c>dynamic</c>. The
-	/// lambdas never run; only the <c>+</c> is under test.
+	/// Before, the lambda took the path of <c>a.Rang = a.Rang + handler</c>, whose read of an event
+	/// threw RQ1005 at run time, saying the handler's type was not known when it was. The same
+	/// lambda on a delegate property (<c>a.Snooze</c>) worked, so the two members disagreed.
+	/// </remarks>
+	[Test]
+	public async Task A_typed_lambda_is_added_to_an_event_of_a_dynamic_value()
+	{
+		const string script = """
+			a as dynamic = Alarm()
+			heard = ""
+			a.Rang += lam (what as string) do
+				heard ||= what
+			end
+			a.Chime("x")
+			say heard a.Handlers
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Alarm))).IsEqualTo(Twice("""
+			x 1
+			"""));
+	}
+
+	/// <summary>
+	/// A lambda or a procedure written at <c>+=</c> on an event of a <c>dynamic</c> value takes the
+	/// event's delegate type when it runs, when the signatures are the same, as it takes the type of
+	/// an event whose receiver's type is static. <see cref="Alarm.Bonged"/> is a <see cref="Ringing"/>,
+	/// not the <c>Action of string</c> that is the lambda's and the procedure's natural type.
+	/// </summary>
+	/// <remarks>
+	/// The script adds a lambda and the procedure <c>hear</c>, raises the event once (both are heard,
+	/// <c>lh</c>), then removes <c>hear</c>: one handler is left, so the procedure's retyped delegate
+	/// is the same on <c>-=</c> as on <c>+=</c>, one per procedure as with a static receiver. The last
+	/// line adds <c>note</c>, a variable of type <c>Action of string</c>: a variable is converted, not
+	/// retyped, and there is no conversion, so it is the <see cref="InvalidCastException"/> RQ0102 is
+	/// for a static receiver, on both tiers. Before, the lambda and the procedure failed the same way.
+	/// </remarks>
+	[Test]
+	public async Task Handlers_written_at_a_dynamic_event_take_its_delegate_type()
+	{
+		const string script = """
+			a as dynamic = Alarm()
+			heard = ""
+			a.Bonged += lam (what as string) do
+				heard ||= "l"
+			end
+			a.Bonged += hear
+			a.Bong("x")
+			a.Bonged -= hear
+			say heard a.Bongers
+			note as Action of string = hear
+			a.Bonged += note
+
+			procedure hear(what as string) expose heard
+				heard ||= "h"
+			end
+			""";
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var output = new StringWriter();
+			var engine = new ReqqEngine { Output = output, Tier = tier };
+			engine.Allow(typeof(Alarm));
+			var error = Assert.Throws<InvalidCastException>(() => engine.Run(script));
+			await Assert.That(output.ToString().TrimEnd()).IsEqualTo("lh 1").Because(tier.ToString());
+			await Assert.That(error.Message).IsEqualTo("Cannot implicitly convert type 'Action of string' to 'Ringing'.").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// An enum in a run-time error is named as itself, not as the integer type under it:
+	/// <c>Cannot convert null to 'DayOfWeek'</c>, on both tiers. <see cref="Type.GetTypeCode"/>
+	/// gives an enum its underlying type's code, so before, the message named <c>int</c>.
+	/// </summary>
+	/// <remarks>A <c>dynamic</c> holding null, converted to a variable of type DayOfWeek, which cannot hold null.</remarks>
+	[Test]
+	public async Task A_run_time_error_names_an_enum_as_itself()
+	{
+		const string script = """
+			n as dynamic = null
+			day as DayOfWeek = n
+			""";
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier };
+			engine.Allow(typeof(DayOfWeek));
+			var error = Assert.Throws<InvalidCastException>(() => engine.Run(script));
+			await Assert.That(error.Message).IsEqualTo("Cannot convert null to 'DayOfWeek' because it is a non-nullable value type.").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// Two delegates whose run-time types differ do not combine: <c>+</c> and <c>-</c> throw the
+	/// <see cref="InvalidCastException"/> of a failed conversion, on both tiers, rather than letting
+	/// <see cref="Delegate.Combine(Delegate, Delegate)"/> or <see cref="Delegate.Remove"/> throw the
+	/// <see cref="ArgumentException"/> that names neither type. The binder refuses two different
+	/// static types (RQ0102); these are the cases it cannot see.
+	/// </summary>
+	/// <remarks>
+	/// The cases, each with <c>one</c> an <c>Action of string</c> and <c>wide</c> an
+	/// <c>Action of object</c>:
+	/// <list type="bullet">
+	/// <item><c>one + w</c>, with <c>w</c> a <c>dynamic</c> holding <c>wide</c>, which a conversion
+	/// would let through by variance, and the same with both <c>dynamic</c>: the operator site's
+	/// exact-type rule;</item>
+	/// <item><c>narrow</c>, an <c>Action of string</c> holding <c>wide</c> by variance, so both static
+	/// types are <c>Action of string</c> and the binder allows it: <c>+</c>, <c>-</c> and <c>+=</c>
+	/// meet the check of the run-time types in <c>DynamicOperations.CombineDelegates</c> and
+	/// <c>RemoveDelegate</c>. Before, these threw Combine's ArgumentException.</item>
+	/// </list>
+	/// The lambdas never run; only the <c>+</c> or <c>-</c> is under test.
 	/// </remarks>
 	[Test]
 	[Arguments("both = one + w")]
 	[Arguments("o as dynamic = one\nboth = o + w")]
-	public async Task Dynamic_delegates_of_different_types_do_not_combine(string line)
+	[Arguments("narrow as Action of string = wide\nboth = one + narrow")]
+	[Arguments("narrow as Action of string = wide\nless = one - narrow")]
+	[Arguments("narrow as Action of string = wide\none += narrow")]
+	public async Task Delegates_of_different_run_time_types_do_not_combine(string line)
 	{
 		var script = $"""
 			one as Action of string = lam (s as string) do
@@ -557,7 +667,7 @@ public class GrantedTypeTests
 		{
 			var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier };
 			var error = Assert.Throws<InvalidCastException>(() => engine.Run(script));
-			// The site's own message, naming both types: Combine's ArgumentException would not.
+			// Reqq's own message, naming both types: Combine's ArgumentException would not.
 			await Assert.That(error.Message).IsEqualTo("Cannot implicitly convert type 'Action of object' to 'Action of string'.").Because(tier.ToString());
 		}
 	}
@@ -671,7 +781,23 @@ public sealed class Alarm
 	/// counts while this one may run beside it.
 	/// </summary>
 	public void Chime(string what) => Rang?.Invoke(what);
+
+	/// <summary>
+	/// An event of a delegate type of its own, <see cref="Ringing"/>, with the signature of an
+	/// <c>Action of string</c> but not its type: what a lambda's natural type is not, as with most
+	/// .NET events (<c>EventHandler</c>, <c>ElapsedEventHandler</c>).
+	/// </summary>
+	public event Ringing? Bonged;
+
+	/// <summary>How many handlers <see cref="Bonged"/> has.</summary>
+	public int Bongers => Bonged?.GetInvocationList().Length ?? 0;
+
+	/// <summary>Raises <see cref="Bonged"/>.</summary>
+	public void Bong(string what) => Bonged?.Invoke(what);
 }
+
+/// <summary>The delegate type of <see cref="Alarm.Bonged"/>: an <c>Action of string</c> in all but its type.</summary>
+public delegate void Ringing(string what);
 
 /// <summary>
 /// Methods with the reference parameters the safe core has no example of: <c>in</c>, a plain
