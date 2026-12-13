@@ -672,7 +672,14 @@ say ages.TryGetValue("ann") otherwise 0
 		groups, extension methods, and with them LINQ;
 	- **4c** (done, 2026-12-13): `ref` and `out` parameters, and try-calls
 		([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise));
-	- **4d:** `using`, events (and `+` and `-` on delegates), `async`, and named arguments.
+	- **4d**, in four parts:
+		- **4d1:** events, and `+` and `-` on delegates;
+		- **4d2:** `using`, as a `do using r = expr … end` header that disposes `r` when the block
+			ends, however it ends;
+		- **4d3:** named arguments, as C#'s `name: value`, only inside an argument list;
+		- **4d4:** `await expr`, which blocks the script until the task is done: any `Task`,
+			`ValueTask` or awaitable, the same on both tiers. Async procedures and a host
+			`RunAsync` come later.
 
 ## 4. Open questions
 
@@ -684,8 +691,11 @@ say ages.TryGetValue("ann") otherwise 0
 	- whether `Expose("app", obj)` grants the object's type.
 - **Regex in the safe core.** A pattern can backtrack for a very long time. Should scripts get a
 	default match timeout, or should the host decide?
-- **Named arguments.** C#'s `f(x, name: value)` uses a symbol, and `name = value` would read as a
-	comparison. Is there a word for it, or are they left out?
+- **`await` on a host's synchronization context.** 4d4's `await` blocks; a host that runs a
+	script on a UI thread, whose context the awaited task needs, deadlocks. Document it, or have
+	the engine run scripts off such a context?
+- **Async procedures and `RunAsync`:** a procedure that awaits without blocking (an IL state
+	machine, continuations in the interpreter), and a host API that awaits a script.
 - **`GetValueOrDefault(d)` on a `T?`** with a `dynamic` argument converts it to `T` statically,
 	where every other call with one is chosen when it runs. Keep the lowering, or send it to a
 	site? ([#5](https://github.com/MadQ/Reqq/issues/5))
@@ -916,3 +926,6 @@ say ages.TryGetValue("ann") otherwise 0
 	assemblies' copies of the attributes count; `M(int)` wins over `M(in int)` for a value, as in
 	C#; `out` and `ref` in an indexer's arguments are RQ0159 (the interpreter does not copy back
 	through an indexer, and C# has no such indexer).
+- 2026-12-13: Slice 4d planned in four parts (§3). Decided: `using` is a `do using r = expr`
+	header; named arguments are C#'s `name: value` (closes that open question); `await` blocks
+	the script for now, and async procedures and `RunAsync` are open.
