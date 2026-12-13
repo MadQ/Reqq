@@ -1,0 +1,20 @@
+-- LINQ through extension methods (.NET interop §2, Extension methods): Enumerable's methods are
+-- called on the value, which goes to their 'this' parameter, and the lambdas need no types. An
+-- array has no Count method of its own, so Count() is Enumerable's; a List of int has a Count
+-- property but no method, so Count() is Enumerable's too. GroupBy's groups and OrderBy's result
+-- are granted, so their Key and ThenBy can be used.
+words = "pear fig apple kiwi banana".Split(" ")
+say words.Count()
+say string.Join(" ", words.Where(lam w to w.Length > 3).OrderBy(lam w to w))
+say string.Join(" ", words.Select(lam w to w.Length))
+say words.Max(lam w to w.Length)
+say words.Any(lam w to w.StartsWith("k"))
+say words.First()
+groups = words.GroupBy(lam w to w.Length).OrderBy(lam g to g.Key)
+do g over groups
+	say g.Key string.Join(",", g)
+end
+say words.OrderByDescending(lam w to w.Length).ThenBy(lam w to w).First()
+lengths = words.Select(lam w to w.Length).ToList()
+say lengths.Sum() lengths.Count()
+say lengths.Aggregate(lam (a, b) to a * b)

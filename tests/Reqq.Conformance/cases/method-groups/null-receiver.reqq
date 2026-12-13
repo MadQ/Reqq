@@ -1,0 +1,5 @@
+-- A method group's receiver is checked for null when the delegate is made, as a call checks it:
+-- RQ1004, before the delegate exists.
+sb as StringBuilder? = null
+f as Func of string = sb.ToString
+say "not reached"

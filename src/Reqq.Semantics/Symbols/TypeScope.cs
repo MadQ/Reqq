@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Frozen;
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -107,6 +108,30 @@ public sealed class TypeScope
 	/// <summary>Whether <paramref name="name"/> is a namespace that holds a granted type, or one of its parents.</summary>
 	public bool IsNamespace(string name) => namespaces.Contains(name);
 
+	FrozenDictionary<string, MethodInfo[]>? extensions;
+
+	/// <summary>
+	/// The extension methods called <paramref name="name"/> of every granted static class, in one
+	/// flat scope as the types are (.NET interop §2, <i>Extension methods</i>). Found once per scope,
+	/// on first use.
+	/// </summary>
+	public ReadOnlySpan<MethodInfo> FindExtensions(string name)
+	{
+		var all = Volatile.Read(ref extensions);
+		if (all is null)
+		{
+			// Two threads may both build it; they build the same thing, and the later one wins.
+			all = granted.Where(t => t is { IsAbstract: true, IsSealed: true, IsGenericType: false, IsNested: false } && t.IsDefined(typeof(ExtensionAttribute), false))
+				.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static))
+				.Where(m => m.IsDefined(typeof(ExtensionAttribute), false) && m.GetParameters().Length > 0)
+				.GroupBy(m => m.Name, StringComparer.Ordinal)
+				.ToFrozenDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+			Volatile.Write(ref extensions, all);
+		}
+
+		return all.TryGetValue(name, out var methods) ? methods : [];
+	}
+
 	/// <summary>
 	/// A public type called <paramref name="name"/> that is loaded but not granted, for a diagnostic
 	/// that says so rather than "unknown". Only for errors: it searches every loaded assembly.
@@ -178,7 +203,7 @@ public sealed class TypeScope
 			typeof(DateTimeKind), typeof(Guid),
 
 			// Arrays, tuples, LINQ and the interfaces collections are seen through.
-			typeof(Array), typeof(Enumerable), typeof(ValueTuple), typeof(ValueTuple<>), typeof(ValueTuple<,>), typeof(ValueTuple<,,>),
+			typeof(Array), typeof(Enumerable), typeof(IGrouping<,>), typeof(ILookup<,>), typeof(Lookup<,>), typeof(IOrderedEnumerable<>), typeof(ValueTuple), typeof(ValueTuple<>), typeof(ValueTuple<,>), typeof(ValueTuple<,,>),
 			typeof(ValueTuple<,,,>), typeof(ValueTuple<,,,,>), typeof(ValueTuple<,,,,,>), typeof(ValueTuple<,,,,,,>), typeof(ValueTuple<,,,,,,,>),
 			typeof(IEnumerable), typeof(IEnumerator), typeof(ICollection), typeof(IList), typeof(IDictionary),
 			typeof(IComparable), typeof(IComparable<>), typeof(IEquatable<>), typeof(IFormattable),

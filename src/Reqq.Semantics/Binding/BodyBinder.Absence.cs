@@ -8,8 +8,9 @@ namespace Reqq.Semantics.Binding;
 // binder rewrites the places that read it as text or as a sequence, so both tiers run one tree
 // and cannot disagree. What a read of text is: a method of a string, and a comparison of two.
 // What a read of a sequence is: its Count or Length, an indexer, an array element (concatenation,
-// interpolation and 'do over' already read null as empty in the tiers). Everything else that
-// meets a null, a write or a member of any other object, stays RQ1004.
+// interpolation and 'do over' already read null as empty in the tiers), and the receiver of an
+// extension method whose 'this' is a sequence (EmptyElementOf, in BodyBinder.Members.cs). Everything
+// else that meets a null, a write or a member of any other object, stays RQ1004.
 sealed partial class BodyBinder
 {
 	/// <summary>

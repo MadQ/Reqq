@@ -30,12 +30,12 @@ sealed partial class BodyBinder
 	/// run-time type when <paramref name="candidates"/> is <see langword="null"/>, else choosing
 	/// among them. A null receiver reads as the default of <paramref name="emptyOf"/> when it is given.
 	/// </summary>
-	BoundExpression BindDynamic(SyntaxNode node, DynamicKind kind, string name, MethodBase[]? candidates, BoundExpression? receiver, List<BoundExpression> arguments, string action, Type? emptyOf = null)
+	BoundExpression BindDynamic(SyntaxNode node, DynamicKind kind, string name, MethodBase[]? candidates, BoundExpression? receiver, List<BoundExpression> arguments, string action, Type? emptyOf = null, bool extension = false)
 	{
-		// C#'s CS1977: a run-time choice of overload cannot give a lambda its delegate type.
-		if (arguments.Find(a => a is BoundUnboundLambda) is { } lambda)
+		// C#'s CS1977 and CS1976: a run-time choice of overload cannot give a lambda or a method group its delegate type.
+		if (arguments.Find(a => a is BoundUnboundFunction) is { } function)
 		{
-			Report(DiagnosticCode.LambdaInDynamicCall, lambda.Syntax);
+			Report(DiagnosticCode.LambdaInDynamicCall, function.Syntax);
 			return new BoundError(node);
 		}
 
@@ -43,7 +43,7 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 
 		var site = new DynamicBinder(program.Types, kind, name, candidates, [.. arguments.Select(a => a.Type.Kind == TypeKind.Dynamic ? null : a)],
-			receiver is null ? null : Text(receiver.Syntax), action, emptyOf);
+			receiver is null ? null : Text(receiver.Syntax), action, emptyOf, extension);
 		return new BoundDynamicOperation(node, site,
 			receiver is null ? null : Convert(receiver, TypeSymbol.Dynamic, receiver.Syntax),
 			[.. arguments.Select(a => Convert(a, TypeSymbol.Dynamic, a.Syntax))]);

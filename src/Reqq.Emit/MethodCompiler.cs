@@ -664,6 +664,9 @@ sealed partial class MethodCompiler
 			case BoundMethodCall call:
 				EmitMemberCall(call, call.Method, call.Arguments, []);
 				break;
+			case BoundDelegateCreation creation:
+				EmitDelegateCreation(creation);
+				break;
 			case BoundLiftedOperator lifted:
 				EmitLiftedOperator(lifted);
 				break;
@@ -818,6 +821,23 @@ sealed partial class MethodCompiler
 
 			il.Emit(OpCodes.Br, done);
 			Free(value);
+		}
+		else if (coalesce.Type.Kind == TypeKind.Clr && coalesce.Type.ClrType.IsInterface)
+		{
+			// The arms can be two classes that meet only in the interface ('items otherwise <empty array>' as an
+			// IEnumerable): the verifier merges the stack at 'done' to their common base class, object, so the
+			// result goes through a local of its own type instead, as C# does.
+			var result = Rent(coalesce.Type.ClrType);
+			Emit(left);
+			il.Emit(OpCodes.Dup);
+			il.Emit(OpCodes.Stloc, result);
+			il.Emit(OpCodes.Brtrue, done);
+			Emit(coalesce.Right);
+			il.Emit(OpCodes.Stloc, result);
+			il.MarkLabel(done);
+			il.Emit(OpCodes.Ldloc, result);
+			Free(result);
+			return;
 		}
 		else
 		{

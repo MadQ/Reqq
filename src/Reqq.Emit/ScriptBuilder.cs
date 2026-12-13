@@ -37,6 +37,7 @@ sealed class ScriptBuilder
 	readonly Dictionary<DynamicSite, int> siteIndexes = [];
 	readonly List<DynamicSite> sites = [];
 	readonly Dictionary<LambdaSymbol, LambdaBuilder> lambdas = [];
+	readonly Dictionary<(MethodInfo Method, Type Type), FieldBuilder> delegateCaches = [];
 
 	/// <summary>Lambdas defined but not compiled yet: compiling one body can define more.</summary>
 	readonly Queue<LambdaSymbol> pendingLambdas = [];
@@ -123,6 +124,19 @@ sealed class ScriptBuilder
 
 	/// <summary>The method a procedure compiles to.</summary>
 	public MethodBuilder MethodOf(ProcedureSymbol procedure) => methods[procedure];
+
+	/// <summary>
+	/// The static field of the script that keeps the delegate of the static method
+	/// <paramref name="method"/> as <paramref name="delegateType"/>, one per pair and shared by every
+	/// site that makes it, as C# 11 caches a static method group's delegate; the interpreter does the
+	/// same, so <c>=</c> on two of them agrees between the tiers.
+	/// </summary>
+	public FieldBuilder DelegateCacheOf(MethodInfo method, Type delegateType)
+	{
+		if (!delegateCaches.TryGetValue((method, delegateType), out var field))
+			delegateCaches[(method, delegateType)] = field = type.DefineField($"<delegate>{delegateCaches.Count}", delegateType, FieldAttributes.Assembly | FieldAttributes.Static);
+		return field;
+	}
 
 	/// <summary>
 	/// What a lambda compiles to, defined the first time it is asked for, its body compiled after the

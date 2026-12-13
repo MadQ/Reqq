@@ -1,0 +1,5 @@
+-- Type arguments written with 'of' pick the methods with that many type parameters: List's own
+-- Contains takes none, so 'items.Contains of int' is Enumerable's.
+items = List of int()
+items.Add(1)
+say items.Contains of int(1)

@@ -206,6 +206,44 @@ sealed partial class ClosureCompiler
 		};
 	}
 
+	/// <summary>
+	/// The delegate of each static method as each delegate type, made by the first site that needs it
+	/// and shared by every site after, as C# 11 caches a static method group's delegate. The IL tier
+	/// keeps it in a static field (<c>ScriptBuilder.DelegateCacheOf</c>), so <c>=</c> on two of them
+	/// is <see langword="true"/> in both tiers. A delegate of a static method holds nothing of a run.
+	/// </summary>
+	readonly Dictionary<(MethodInfo Method, Type Type), StrongBox<Delegate?>> staticDelegates = [];
+
+	/// <summary>
+	/// A delegate of a .NET method (.NET interop §2, <i>Method groups</i>), made by reflection as the
+	/// IL tier's <c>ldftn</c> and <c>newobj</c> make it: on the receiver, evaluated now and checked for
+	/// null (RQ1004), a value type's as a boxed copy. A virtual method is bound to the receiver's
+	/// override, as <c>ldvirtftn</c> binds it. A static method's is made once (<see cref="staticDelegates"/>).
+	/// </summary>
+	Eval<ReqqValue> DelegateCreation(BoundDelegateCreation creation)
+	{
+		var type = creation.Type.ClrType;
+		var method = creation.Method;
+		if (creation.Receiver is not { } receiver)
+		{
+			if (!staticDelegates.TryGetValue((method, type), out var cache))
+				staticDelegates[(method, type)] = cache = new();
+			return m => ReqqValue.FromReference(cache.Value ??= method.CreateDelegate(type));
+		}
+
+		// Expression, not Receiver: a struct variable is copied, as C# boxes a copy for the delegate.
+		var value = Expression(receiver);
+		var text = ((IBoundMemberUse)creation).ReceiverText;
+		var action = creation.Action;
+		return m =>
+		{
+			var target = value(m);
+			if (target.IsNull)
+				throw ReqqException.NullReceiver(text, action);
+			return ReqqValue.FromReference(method.CreateDelegate(type, target.ToObject()));
+		};
+	}
+
 	Eval<ReqqValue> MethodCall(BoundMethodCall call)
 	{
 		var invoker = MethodInvoker.Create(call.Method);

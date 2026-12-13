@@ -1,0 +1,15 @@
+-- A method group as an argument of a generic method: Select's TResult is inferred from the
+-- result of the int.Parse that takes a string, once TSource is known from the array. A
+-- procedure's group works the same way, and is lowered to a lambda that calls it.
+numbers = "3 1 2".Split(" ").Select(int.Parse)
+say string.Join(",", numbers.OrderBy(lam n to n))
+say string.Join(" ", "a b".Split(" ").Select(twice))
+say Enumerable.Range(1, 4).Where(isEven).Sum()
+
+procedure twice(w as string) as string
+	return w || w
+end
+
+procedure isEven(n as int) as bool
+	return n % 2 = 0
+end

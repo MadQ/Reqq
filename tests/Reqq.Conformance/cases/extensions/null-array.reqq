@@ -1,0 +1,6 @@
+-- A null array reads as empty for an extension method that takes an array, as for one that takes
+-- an IEnumerable: .NET's Reverse has an overload for arrays, which an array receiver prefers.
+a = "c b a".Split(" ")
+a = null
+say a.Select(lam s to s).Count()
+say a.Reverse().Count()

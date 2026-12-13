@@ -1,0 +1,10 @@
+-- A static method's delegate is made once per delegate type and shared, as C# 11 caches it, so
+-- two made of Math.Sqrt are one object in both tiers. A delegate of an instance method is made
+-- each time, on its receiver, so two of s.ToUpperInvariant are two objects.
+a as object = Math.Sqrt
+b as object = Math.Sqrt
+say a = b
+s = " x "
+c as object = s.ToUpperInvariant
+d as object = s.ToUpperInvariant
+say c = d

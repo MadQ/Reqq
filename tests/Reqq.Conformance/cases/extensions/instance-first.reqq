@@ -1,0 +1,12 @@
+-- Instance methods come first, as in C# (.NET interop §2, Extension methods): List's own Reverse
+-- reverses the list in place and returns nothing, where Enumerable's would make a new sequence.
+-- An extension method is used when no instance method takes the arguments: List's Contains takes
+-- one, so the Contains with a comparer is Enumerable's. List has no Skip, so Skip is Enumerable's.
+items = List of int()
+items.Add(1)
+items.Add(2)
+items.Add(3)
+items.Reverse()
+say string.Join(",", items)
+say items.Contains(3, null)
+say items.Skip(1).First()

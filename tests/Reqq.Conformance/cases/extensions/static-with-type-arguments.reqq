@@ -1,0 +1,6 @@
+-- invalid: RQ0135
+-- string's Join is static, and Enumerable's Join (a string is a sequence of char) takes four type
+-- arguments, not one. That Join is static says more than the count: RQ0135, as without 'of'.
+sep = ","
+items = "a b".Split(" ")
+s = sep.Join of string(sep, items)

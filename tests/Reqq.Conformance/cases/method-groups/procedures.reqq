@@ -1,0 +1,22 @@
+-- A procedure named without parentheses has a type of its own: Func or Action of its parameters
+-- and result, so 'f = twice' needs no declared type. Given a delegate type, it is converted to
+-- it: Action of string for 'shout'. Its parameters may be taken by a reference conversion, as an
+-- object parameter takes the string the delegate passes.
+f = twice
+say f("yo")
+act as Action of string = shout
+act("arr")
+measure as Func of (string, int) = size
+say measure("four")
+
+procedure twice(w as string) as string
+	return w || w
+end
+
+procedure shout(w as string)
+	say w.ToUpper() || "!"
+end
+
+procedure size(o as object) as int
+	return o.ToString().Length
+end

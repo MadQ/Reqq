@@ -62,23 +62,25 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// A value on its way to a conversion: an argument, an assigned value, a returned one. A lambda
-	/// stays unbound, for the conversion to give it its delegate type; anything else is
-	/// <see cref="BindExpression"/>.
+	/// or a method group stays unbound, for the conversion to give it its delegate type; anything
+	/// else is <see cref="BindExpression"/>.
 	/// </summary>
-	BoundExpression BindValue(SyntaxNode node, bool allowVoid = false) =>
-		Unparenthesized(node) is { Kind: NodeKind.Lambda, IsMissing: false } lambda
-			? new BoundUnboundLambda(lambda, this)
-			: BindExpression(node, allowVoid);
+	BoundExpression BindValue(SyntaxNode node, bool allowVoid = false) => Unparenthesized(node) switch
+	{
+		{ Kind: NodeKind.Lambda, IsMissing: false } lambda => new BoundUnboundLambda(lambda, this),
+		{ Kind: NodeKind.MemberAccess or NodeKind.Name } inner => BindPossibleGroup(node, inner, allowVoid),
+		_ => BindExpression(node, allowVoid),
+	};
 
-	/// <summary>A value that needs its own type: an unbound lambda gets its natural type, or a diagnostic says why it has none.</summary>
+	/// <summary>A value that needs its own type: an unbound lambda or method group gets its natural type, or a diagnostic says why it has none.</summary>
 	static BoundExpression Natural(BoundExpression value) =>
-		value is BoundUnboundLambda lambda ? lambda.Binder.BindLambda(lambda.Syntax, null) : value;
+		value is BoundUnboundFunction function ? function.Natural() : value;
 
 	/// <summary>
 	/// An unbound lambda converted to <paramref name="type"/>: bound to it when it is a delegate
 	/// type; otherwise its natural type converted, as C# converts a lambda to <c>object</c>.
 	/// </summary>
-	static BoundExpression ConvertLambda(BoundUnboundLambda lambda, TypeSymbol type, SyntaxNode where)
+	internal static BoundExpression ConvertLambda(BoundUnboundLambda lambda, TypeSymbol type, SyntaxNode where)
 	{
 		var binder = lambda.Binder;
 		if (type.Kind == TypeKind.Error)
@@ -279,10 +281,15 @@ sealed partial class BodyBinder
 		{
 			if (type.IsDelegate)
 			{
-				if (BindLambda(syntax, type) is not BoundLambda || HasErrorsIn(syntax, start))
-					return (false, null);
-				var inferred = BindLambda(syntax, type, inferReturn: true) is BoundLambda { Lambda.ReturnType: { } returns } ? returns : null;
-				return (true, inferred);
+				var converts = BindLambda(syntax, type) is BoundLambda && !HasErrorsIn(syntax, start);
+				// The body's own return type, whether or not it converts to the delegate's: type inference asks with a delegate
+				// whose unfixed result is object, and a lambda giving a string still says TResult is IEnumerable of char (C#'s
+				// output type inference uses the inferred return type, not the conversion).
+				var bodyStart = program.Diagnostics.Count;
+				var inferred = BindLambda(syntax, type, inferReturn: true) is BoundLambda { Lambda.ReturnType: { } returns } && !HasErrorsIn(syntax, bodyStart)
+					? returns
+					: null;
+				return (converts, inferred);
 			}
 
 			if (type.Kind != TypeKind.Clr || !AllParametersTyped(syntax))
@@ -319,6 +326,35 @@ sealed partial class BodyBinder
 		if (!program.LambdaProbes.TryGetValue(key, out var probe))
 			program.LambdaProbes[key] = probe = ProbeLambda(syntax, type);
 		return probe;
+	}
+
+	/// <summary>
+	/// The types the lambda at <paramref name="syntax"/> declares for its parameters, for C#'s
+	/// explicit parameter type inference; null when one has no type, or a type that is not known.
+	/// Bound on trial: what it reports is taken back, as the lambda's own binding reports it again.
+	/// </summary>
+	internal TypeSymbol[]? DeclaredParameterTypes(SyntaxNode syntax)
+	{
+		var parameters = ShapeOf(syntax).Parameters;
+		var types = new TypeSymbol[parameters.Count];
+		var start = program.Diagnostics.Count;
+		try
+		{
+			for (var i = 0; i < types.Length; i++)
+			{
+				if (parameters[i].IsMissing || parameters[i].After(Keyword.As) is not { } typeNode)
+					return null;
+				if (BindType(typeNode) is not { Kind: TypeKind.Clr or TypeKind.Dynamic } type)
+					return null;
+				types[i] = type;
+			}
+
+			return types;
+		}
+		finally
+		{
+			program.Diagnostics.RemoveRange(start, program.Diagnostics.Count - start);
+		}
 	}
 
 	bool HasErrorsIn(SyntaxNode syntax, int start)
@@ -383,23 +419,65 @@ sealed partial class BodyBinder
 }
 
 /// <summary>
-/// A lambda before something gives it a delegate type (.NET interop §2, <i>Lambdas and
-/// delegates</i>): an argument, or a value on its way to a conversion. Overload resolution asks it
-/// whether it converts to a candidate's parameter type; the conversion binds it. Never in a bound
-/// program.
+/// A lambda or a method group before something gives it a delegate type (.NET interop §2,
+/// <i>Lambdas and delegates</i>, <i>Method groups</i>): an argument, or a value on its way to a
+/// conversion. Overload resolution and type inference ask it what it converts to; the conversion
+/// binds it. Never in a bound program.
 /// </summary>
-sealed class BoundUnboundLambda(SyntaxNode syntax, BodyBinder binder) : BoundExpression(syntax, TypeSymbol.Lambda)
+abstract class BoundUnboundFunction(SyntaxNode syntax, TypeSymbol type) : BoundExpression(syntax, type)
+{
+	/// <summary>Whether it converts to <paramref name="type"/>: a delegate type it binds to without errors, or a type its natural type converts to.</summary>
+	public abstract bool ConvertsTo(TypeSymbol type);
+
+	/// <summary>The return type it gives with the parameter types of <paramref name="delegateType"/>: what C#'s type inference and better conversion use. Null when it has none.</summary>
+	public abstract TypeSymbol? InferredReturnType(TypeSymbol delegateType);
+
+	/// <summary>The parameter types it declares, for C#'s explicit parameter type inference; null when it declares none, or not all.</summary>
+	public abstract TypeSymbol[]? ExplicitParameterTypes { get; }
+
+	/// <summary>It converted to <paramref name="type"/>, or a diagnostic at <paramref name="where"/> says why it does not.</summary>
+	public abstract BoundExpression ConvertTo(TypeSymbol type, SyntaxNode where);
+
+	/// <summary>It as a value of its natural type, or a diagnostic says why it has none.</summary>
+	public abstract BoundExpression Natural();
+}
+
+/// <summary>A lambda before something gives it a delegate type: an argument, or a value on its way to a conversion.</summary>
+sealed class BoundUnboundLambda(SyntaxNode syntax, BodyBinder binder) : BoundUnboundFunction(syntax, TypeSymbol.Lambda)
 {
 	readonly Dictionary<TypeSymbol, (bool Converts, TypeSymbol? Returns)> probes = [];
+	TypeSymbol[]? explicitTypes;
+	bool explicitTypesKnown;
 
 	/// <summary>The binder of the body the lambda is written in, which binds it.</summary>
 	public BodyBinder Binder { get; } = binder;
 
-	/// <summary>Whether the lambda converts to <paramref name="type"/>: a delegate type it binds to without errors, or a type its natural type converts to.</summary>
-	public bool ConvertsTo(TypeSymbol type) => Probe(type).Converts;
+	/// <inheritdoc/>
+	public override bool ConvertsTo(TypeSymbol type) => Probe(type).Converts;
 
-	/// <summary>The return type the lambda's body infers with the parameter types of <paramref name="delegateType"/>; null when it has none.</summary>
-	public TypeSymbol? InferredReturnType(TypeSymbol delegateType) => Probe(delegateType).Returns;
+	/// <inheritdoc/>
+	public override TypeSymbol? InferredReturnType(TypeSymbol delegateType) => Probe(delegateType).Returns;
+
+	/// <inheritdoc/>
+	public override TypeSymbol[]? ExplicitParameterTypes
+	{
+		get
+		{
+			if (!explicitTypesKnown)
+			{
+				explicitTypes = Binder.DeclaredParameterTypes(Syntax);
+				explicitTypesKnown = true;
+			}
+
+			return explicitTypes;
+		}
+	}
+
+	/// <inheritdoc/>
+	public override BoundExpression ConvertTo(TypeSymbol type, SyntaxNode where) => BodyBinder.ConvertLambda(this, type, where);
+
+	/// <inheritdoc/>
+	public override BoundExpression Natural() => Binder.BindLambda(Syntax, null);
 
 	(bool Converts, TypeSymbol? Returns) Probe(TypeSymbol type)
 	{

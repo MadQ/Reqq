@@ -27,6 +27,8 @@ public class LambdaBenchmarks
 		Lambda,
 		/// <summary><c>List.ForEach</c> and <c>RemoveAll</c> over 100,000 items, each with a lambda: .NET calling a lambda back.</summary>
 		Callback,
+		/// <summary>100,000 calls of a procedure given a static method as a delegate, made at each call (.NET interop §2, <i>Method groups</i>).</summary>
+		MethodGroup,
 	}
 
 	static readonly Dictionary<Workload, string> sources = new()
@@ -66,6 +68,17 @@ public class LambdaBenchmarks
 			end)
 			removed = items.RemoveAll(lam n to n % 3 = 0)
 			exit total + removed
+			""",
+		[Workload.MethodGroup] = """
+			total as double = 0
+			do i = 1 to 100000
+				total += apply(Math.Sqrt, i)
+			end
+			exit total
+
+			procedure apply(f as Func of (double, double), x as double) as double
+				return f(x)
+			end
 			""",
 	};
 

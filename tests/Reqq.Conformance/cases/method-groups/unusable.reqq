@@ -1,0 +1,5 @@
+-- invalid: RQ0130
+-- s.TryCopyTo takes a span, which this slice cannot call, so the group has no natural type and
+-- does not convert to object: no Concat takes it.
+s = "x"
+t = string.Concat(s.TryCopyTo)

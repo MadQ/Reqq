@@ -1,0 +1,12 @@
+-- invalid: RQ0134 RQ0156 RQ0153 RQ0030
+-- s.ToUpper has two overloads and no delegate type to choose between them: RQ0134. int.Parse
+-- returns an int, which a delegate returning a long cannot take without a conversion: RQ0156.
+-- A call chosen when it runs cannot give a method group its delegate type: RQ0153. An extension
+-- method is not made into a delegate yet: RQ0030.
+s = "x"
+a = s.ToUpper
+b as Func of (string, long) = int.Parse
+d as dynamic = 1
+c = Math.Max(d, int.Parse)
+words = "a".Split(" ")
+e as Func of int = words.Count

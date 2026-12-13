@@ -292,9 +292,13 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 	so it stays an error; a null against a non-string value is compared as before. `do over`
 	works even on fully dynamic values. A member of a null `dynamic` value is RQ1004, `Count` and
 	`Length` included, since a null has no run-time type to say it is a collection (interop slice
-	3a). A null
-	with no static type cannot resolve an extension method (`x.Count()`), and gets a diagnostic
-	suggesting a type annotation (with extension methods, interop slice 4).
+	3a). An extension method on a receiver whose static type is a sequence gets the receiver as
+	`receiver otherwise <an empty array>` when its `this` parameter is `IEnumerable`,
+	`IEnumerable<T>` or an array (`Reverse` has an overload for arrays), so `items.Where(…)` and
+	`items.Count()` on a null `items` are empty and `0`;
+	any other `this` parameter is given the null, as in C# (interop slice 4b). A `dynamic` value,
+	null or not, has no static type to find an extension method by (`x.Count()`): RQ1005 says to
+	declare its type.
 - `a otherwise b` is the null-coalescing operator (C# `??`). This spelling is provisional.
 - There is no `?.`: null member access is a targeted error instead.
 - Null tests are written `x is null` / `x is not null`. `x = null` is an error, because
@@ -963,3 +967,8 @@ docs/
 - 2026-12-11: §10 lambdas are .NET delegates, target-typed or `Func`/`Action` when typed; an untyped
 	parameter with nothing to type it is an error, so the `logIt` sample types its parameter (interop
 	slice 4a).
+- 2026-12-12: §5 the extension-method row is implemented: a null sequence receiver reads as empty
+	where the `this` parameter is `IEnumerable` or `IEnumerable<T>`; a `dynamic` receiver finds no
+	extension method (RQ1005) (interop slice 4b).
+- 2026-12-12: §5 an extension method whose `this` parameter is an array reads a null receiver as
+	empty too (`Enumerable.Reverse` has an array overload) (interop slice 4b).

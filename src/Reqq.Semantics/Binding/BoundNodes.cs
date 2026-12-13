@@ -389,6 +389,25 @@ public sealed class BoundMethodCall(SyntaxNode syntax, BoundExpression? receiver
 	public string Action => $"call .{Method.Name}";
 }
 
+/// <summary>
+/// A delegate made of a .NET method, from a method group converted to a delegate type (.NET
+/// interop §2, <i>Method groups</i>): <c>f as Func of (string, int) = int.Parse</c>. The receiver
+/// is evaluated, and checked for null, when the delegate is made; a value type's is boxed, a copy,
+/// as in C#. A virtual method is bound to the receiver's override.
+/// </summary>
+public sealed class BoundDelegateCreation(SyntaxNode syntax, BoundExpression? receiver, MethodInfo method, TypeSymbol delegateType)
+	: BoundExpression(syntax, delegateType), IBoundMemberUse
+{
+	/// <inheritdoc/>
+	public BoundExpression? Receiver { get; } = receiver;
+
+	/// <summary>The method the delegate calls: made with its type arguments when it is generic.</summary>
+	public MethodInfo Method { get; } = method;
+
+	/// <inheritdoc/>
+	public string Action => $"make a delegate of .{Method.Name}";
+}
+
 /// <summary>A new object: calling a type, <c>StringBuilder()</c>.</summary>
 public sealed class BoundObjectCreation(SyntaxNode syntax, ConstructorInfo constructor, ImmutableArray<BoundExpression> arguments)
 	: BoundExpression(syntax, TypeSymbol.From(constructor.DeclaringType!))

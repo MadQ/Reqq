@@ -439,6 +439,15 @@ sealed partial class BodyBinder
 
 		var members = FindMembers(type.ClrType, name);
 		var instance = OfStaticness(members, isStatic: false);
+		if (members.Count == 0 && !type.IsNullableValue && Receiving(program.Types.FindExtensions(name), type.ClrType).Length > 0)
+		{
+			// An extension method named without parentheses: a method group of its own, which is not done yet.
+			if (IsGroupSite(node))
+				return Unsupported(node, "an extension method as a delegate");
+			Report(DiagnosticCode.MethodNotCalled, node, name);
+			return new BoundError(node);
+		}
+
 		if (instance.Count == 0 || type.IsNullableValue)
 		{
 			if (type.IsNullableValue && members.Count > 0)
@@ -458,6 +467,8 @@ sealed partial class BodyBinder
 	{
 		if (members.Any(m => m is MethodInfo))
 		{
+			if (IsGroupSite(node))
+				return new BoundMethodGroup(node, this, receiver is { Type: var t } && t == TypeSymbol.String ? ReadAsText(receiver) : receiver, name, [.. members.OfType<MethodInfo>()]);
 			Report(DiagnosticCode.MethodNotCalled, node, name);
 			return new BoundError(node);
 		}
@@ -488,8 +499,12 @@ sealed partial class BodyBinder
 
 	// ── Calls ───────────────────────────────────────────────────────────────────────
 
-	/// <summary><c>receiver.Name(arguments)</c> or <c>Type.Name(arguments)</c>: a method, or a type in a namespace or a type, made.</summary>
-	BoundExpression BindMemberCall(SyntaxNode call, SyntaxNode callee, List<SyntaxNode> argumentNodes)
+	/// <summary>
+	/// <c>receiver.Name(arguments)</c> or <c>Type.Name(arguments)</c>: a method, or a type in a
+	/// namespace or a type, made. With <paramref name="generic"/>, the <c>Name of T</c> around
+	/// <paramref name="callee"/>: a generic method given its type arguments, or a generic type made.
+	/// </summary>
+	BoundExpression BindMemberCall(SyntaxNode call, SyntaxNode callee, List<SyntaxNode> argumentNodes, SyntaxNode? generic = null)
 	{
 		var children = callee.Children;
 		var nameNode = children[^1];
@@ -500,6 +515,8 @@ sealed partial class BodyBinder
 
 		if (target.Namespace is not null)
 		{
+			if (generic is not null)
+				return BindObjectCreation(call, generic.Value, BindType(generic.Value), argumentNodes);
 			var made = BindMemberTarget(callee);
 			if (made.Type is { } madeType)
 				return BindObjectCreation(call, callee, madeType, argumentNodes);
@@ -507,20 +524,31 @@ sealed partial class BodyBinder
 			return BindArgumentsOnly(call, argumentNodes);
 		}
 
+		Type[]? typeArguments = null;
+		if (generic is not null)
+		{
+			// A nested generic type of a type is made, as Outer.Inner of int() always was; a method is given the type arguments.
+			if (target.Type is { Kind: TypeKind.Clr } outer && NestedType(outer.ClrType, name, TypeArgumentNodes(generic.Value).Count) is not null)
+				return BindObjectCreation(call, generic.Value, BindType(generic.Value), argumentNodes);
+			if (BindTypeArguments(generic.Value) is not { } bound)
+				return BindArgumentsOnly(call, argumentNodes);
+			typeArguments = bound;
+		}
+
 		if (target.Type is { } type)
 		{
 			if (type.Kind != TypeKind.Clr || !CheckGranted(type, callee))
 				return BindArgumentsOnly(call, argumentNodes);
-			if (NestedType(type.ClrType, name, 0) is { } nested)
+			if (generic is null && NestedType(type.ClrType, name, 0) is { } nested)
 				return BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
 
 			var members = FindStaticMembers(type.ClrType, name);
 			var methods = MethodsOf(members, isStatic: true);
-			if (methods.Count == 0 && IsDelegateMember(OfStaticness(members, isStatic: true)))
+			if (generic is null && methods.Count == 0 && IsDelegateMember(OfStaticness(members, isStatic: true)))
 				return BindDelegateCall(call, callee, ReadMember(callee, null, type, name, OfStaticness(members, isStatic: true)), argumentNodes);
 			if (methods.Count == 0)
 				return NoMethod(call, callee, type, name, members, argumentNodes, isStatic: true);
-			return BindMethodCall(call, callee, null, name, methods, argumentNodes);
+			return BindMethodCall(call, callee, null, name, methods, argumentNodes, typeArguments);
 		}
 
 		var receiver = target.Value!;
@@ -529,6 +557,9 @@ sealed partial class BodyBinder
 		{
 			case TypeKind.Error:
 				return BindArgumentsOnly(call, argumentNodes);
+			case TypeKind.Dynamic when typeArguments is not null:
+				BindArgumentsOnly(call, argumentNodes);
+				return Unsupported(generic.GetValueOrDefault(), "type arguments on a call chosen when it runs");
 			case TypeKind.Dynamic:
 				return BindDynamic(call, DynamicKind.Call, name, null, receiver, BindArguments(argumentNodes), $"call .{name}");
 			case TypeKind.Null or TypeKind.Void:
@@ -543,13 +574,211 @@ sealed partial class BodyBinder
 
 		var found = FindMembers(receiverType.ClrType, name);
 		var instance = MethodsOf(found, isStatic: false);
-		if (instance.Count == 0 && IsDelegateMember(OfStaticness(found, isStatic: false)))
+		var extensions = Receiving(program.Types.FindExtensions(name), receiverType.ClrType);
+		if (instance.Count == 0 && generic is null && IsDelegateMember(OfStaticness(found, isStatic: false)))
 			return BindDelegateCall(call, callee, ReadMember(callee, receiver, receiverType, name, OfStaticness(found, isStatic: false)), argumentNodes);
-		if (instance.Count == 0)
+		if (instance.Count == 0 && extensions.Length == 0)
 			return NoMethod(call, callee, receiverType, name, found, argumentNodes, isStatic: false);
 		if (receiverType == TypeSymbol.String)
 			receiver = ReadAsText(receiver);
-		return BindMethodCall(call, callee, receiver, name, instance, argumentNodes);
+		if (extensions.Length == 0)
+			return BindMethodCall(call, callee, receiver, name, instance, argumentNodes, typeArguments);
+		return BindInstanceOrExtensionCall(call, callee, receiver, name, found, instance, extensions, argumentNodes, typeArguments);
+	}
+
+	/// <summary>
+	/// The extension methods whose <c>this</c> parameter a value of <paramref name="receiver"/> can
+	/// be given, before any type argument is known: the others are not candidates at all, so that
+	/// <c>n.Count()</c> on an int says there is no <c>Count</c> rather than that its type arguments
+	/// cannot be inferred. Which of the rest applies is overload resolution's to say.
+	/// </summary>
+	static MethodInfo[] Receiving(ReadOnlySpan<MethodInfo> extensions, Type receiver)
+	{
+		var receiving = new List<MethodInfo>(extensions.Length);
+		foreach (var method in extensions)
+			if (MayReceive(receiver, method.GetParameters()[0].ParameterType))
+				receiving.Add(method);
+		return [.. receiving];
+
+		static bool MayReceive(Type receiver, Type parameter)
+		{
+			if (!parameter.ContainsGenericParameters)
+				return parameter.IsAssignableFrom(receiver);
+			if (parameter.IsGenericParameter)
+				return true;
+			if (parameter.IsArray)
+				return receiver.IsArray && receiver.GetArrayRank() == parameter.GetArrayRank();
+			if (!parameter.IsGenericType)
+				return true;
+			// Some construction of the parameter's generic type among the receiver's type, its bases and its interfaces.
+			var definition = parameter.GetGenericTypeDefinition();
+			for (var type = receiver; type is not null; type = type.BaseType)
+				if (type.IsGenericType && type.GetGenericTypeDefinition() == definition)
+					return true;
+			foreach (var face in receiver.GetInterfaces())
+				if (face.IsGenericType && face.GetGenericTypeDefinition() == definition)
+					return true;
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// <c>receiver.Name(arguments)</c> where <c>Name</c> is also an extension method (.NET interop §2,
+	/// <i>Extension methods</i>): the instance methods first, as in C#, and the extension methods
+	/// when none of those takes the arguments, the receiver passed as the first argument.
+	/// </summary>
+	BoundExpression BindInstanceOrExtensionCall(SyntaxNode call, SyntaxNode callee, BoundExpression receiver, string name, List<MemberInfo> found, List<MethodInfo> instance, MethodInfo[] extensions, List<SyntaxNode> argumentNodes, Type[]? typeArguments)
+	{
+		var arguments = BindArguments(argumentNodes);
+		List<BoundExpression> withReceiver = [receiver, .. arguments];
+		var hasInstance = instance.Count > 0;
+		if (typeArguments is { Length: var arity })
+		{
+			// Type arguments written with 'of' pick the methods with that many type parameters, instance and extension alike,
+			// as in C#: 'list.Contains of int(…)' is Enumerable's, as List's own Contains takes none. The count is wrong only
+			// when no method of either kind has it, and the message then lists both kinds' counts; unless the name is a member that
+			// is not an instance method, which says more, as below: 'sep.Join of string(…)' is string's static Join.
+			if (!instance.Exists(m => GenericArity(m) == arity) && !Array.Exists(extensions, m => GenericArity(m) == arity))
+			{
+				if (!hasInstance && found.Count > 0)
+					ReportNoMethod(callee, receiver.Type, name, found, isStatic: false);
+				else
+					ReportTypeArgumentCount(callee, name, [.. instance, .. extensions]);
+				return new BoundError(call);
+			}
+
+			instance = instance.FindAll(m => GenericArity(m) == arity);
+		}
+
+		if (HasDynamic(arguments))
+		{
+			// As C#'s run-time binder: the instance methods when there are any, else the extension methods, chosen at run time too.
+			if (MadeWith(callee, name, instance.Count > 0 ? instance : [.. extensions], typeArguments) is not { } made)
+				return new BoundError(call);
+			if (instance.Count > 0)
+				return BindDynamicArgumentCall(call, callee, receiver, name, made, arguments);
+			return BindDynamic(call, DynamicKind.Call, name, [.. made], null, withReceiver, $"call .{name}", extension: true);
+		}
+
+		// The instance methods' own errors when neither they nor an extension method take the arguments.
+		if (instance.Count > 0 && (Resolve([.. instance], arguments, typeArguments).Best is not null
+			|| Resolve(extensions, withReceiver, typeArguments, extension: true).Best is null))
+		{
+			if (ResolveOverload(callee, name, [.. instance], arguments, argumentNodes, typeArguments) is not var (method, converted))
+				return new BoundError(call);
+			return new BoundMethodCall(call, receiver, (MethodInfo)method, converted);
+		}
+
+		// A member of the name that is not an instance method says more than an extension method that does not apply: 'separator.Join(…)' is string's static Join.
+		if (!hasInstance && found.Count > 0 && Resolve(extensions, withReceiver, typeArguments, extension: true).Best is null)
+		{
+			ReportNoMethod(callee, receiver.Type, name, found, isStatic: false);
+			return new BoundError(call);
+		}
+
+		var resolved = ResolveOverload(callee, name, extensions, withReceiver, [callee.Children[0], .. argumentNodes], typeArguments, extension: true);
+		if (resolved is not var (extension, withThis))
+			return new BoundError(call);
+		return new BoundMethodCall(call, null, (MethodInfo)extension, ReceiverReadsAsEmpty((MethodInfo)extension, receiver, withThis));
+	}
+
+	/// <summary>
+	/// <paramref name="methods"/> as candidates for a site: those with as many type parameters as
+	/// <paramref name="typeArguments"/>, made with them; all of them when none are written. When
+	/// none is left, the error the call would have without a <c>dynamic</c> argument is reported
+	/// now (RQ0141 for the count, RQ0142 for a constraint), not left to the run time, and the
+	/// answer is <see langword="null"/>.
+	/// </summary>
+	List<MethodInfo>? MadeWith(SyntaxNode at, string name, List<MethodInfo> methods, Type[]? typeArguments)
+	{
+		if (typeArguments is null)
+			return methods;
+
+		var made = new List<MethodInfo>(methods.Count);
+		var sameArity = false;
+		string? broken = null;
+		foreach (var method in methods)
+		{
+			if (GenericArity(method) != typeArguments.Length)
+				continue;
+			sameArity = true;
+			if (MakeGeneric(method, typeArguments, out _, out var why) is { } generic)
+				made.Add(generic);
+			else
+				broken ??= why;
+		}
+
+		if (!sameArity)
+			ReportTypeArgumentCount(at, name, methods);
+		else if (made.Count == 0)
+			Report(DiagnosticCode.TypeArgumentConstraint, at, $"'{name}'", broken);
+		return made.Count == 0 ? null : made;
+	}
+
+	static readonly MethodInfo EmptyArray = typeof(Array).GetMethod(nameof(Array.Empty))!;
+
+	/// <summary>
+	/// The element type of the empty array a null receiver of an extension method reads as, when its
+	/// <c>this</c> parameter is <c>IEnumerable</c>, <c>IEnumerable&lt;T&gt;</c> or an array, and the receiver's
+	/// static type can hold a null and is not a string; otherwise <see langword="null"/>, and the
+	/// receiver is passed as it is. One rule for the binder and the run-time binder, so a call means
+	/// the same whether an argument is <c>dynamic</c> or not.
+	/// </summary>
+	internal static Type? EmptyElementOf(Type thisParameter, TypeSymbol receiver)
+	{
+		// An array too: .NET 10 gives Enumerable.Reverse an overload for T[], which an array receiver prefers.
+		var element = thisParameter == typeof(System.Collections.IEnumerable) ? typeof(object)
+			: thisParameter.IsConstructedGenericType && thisParameter.GetGenericTypeDefinition() == typeof(IEnumerable<>) ? thisParameter.GenericTypeArguments[0]
+			: thisParameter.IsSZArray ? thisParameter.GetElementType()
+			: null;
+		return element is null || !receiver.CanBeNull || receiver == TypeSymbol.String ? null : element;
+	}
+
+	/// <summary>
+	/// The arguments of an extension method, the first of which, the receiver, reads as empty when
+	/// it is null and the <c>this</c> parameter is <c>IEnumerable</c> or <c>IEnumerable of T</c>
+	/// (language design §5): <c>items.Where(…)</c> on a null <c>items</c> is empty. Any other
+	/// <c>this</c> parameter takes the null, as in C#.
+	/// </summary>
+	ImmutableArray<BoundExpression> ReceiverReadsAsEmpty(MethodInfo method, BoundExpression receiver, ImmutableArray<BoundExpression> arguments)
+	{
+		var type = method.GetParameters()[0].ParameterType;
+		if (EmptyElementOf(type, receiver.Type) is not { } element)
+			return arguments;
+
+		var first = arguments[0];
+		var thisType = TypeSymbol.From(type);
+		var empty = Convert(new BoundMethodCall(first.Syntax, null, EmptyArray.MakeGenericMethod(element), []), thisType, first.Syntax);
+		return arguments.SetItem(0, new BoundCoalesce(first.Syntax, first, empty, thisType));
+	}
+
+	/// <summary>The type nodes after <c>of</c> in a generic name: one, or those of a list in parentheses.</summary>
+	static List<SyntaxNode> TypeArgumentNodes(SyntaxNode generic)
+	{
+		var node = generic.Children[^1];
+		if (node.Kind != NodeKind.Tuple)
+			return [node];
+		var nodes = new List<SyntaxNode>();
+		foreach (var child in node.Children)
+			if (child.Kind != NodeKind.Token)
+				nodes.Add(child);
+		return nodes;
+	}
+
+	/// <summary>The type arguments a generic method is given with <c>of</c>, <c>dynamic</c> as <see cref="object"/>; null when one is not known (a diagnostic says why).</summary>
+	Type[]? BindTypeArguments(SyntaxNode generic)
+	{
+		var nodes = TypeArgumentNodes(generic);
+		var types = new Type[nodes.Count];
+		var ok = true;
+		for (var i = 0; i < types.Length; i++)
+		{
+			var type = BindType(nodes[i]);
+			ok &= type.Kind is TypeKind.Clr or TypeKind.Dynamic;
+			types[i] = type.ClrType;
+		}
+
+		return ok ? types : null;
 	}
 
 	/// <summary>Whether <paramref name="members"/> is a field or a property of a delegate type, which <c>x.Handler(a)</c> calls, as in C#.</summary>
@@ -563,6 +792,13 @@ sealed partial class BodyBinder
 
 	/// <summary>A call that names no method it can use: the reason, after the arguments are bound for their own errors.</summary>
 	BoundExpression NoMethod(SyntaxNode call, SyntaxNode callee, TypeSymbol type, string name, List<MemberInfo> members, List<SyntaxNode> argumentNodes, bool isStatic)
+	{
+		ReportNoMethod(callee, type, name, members, isStatic);
+		return BindArgumentsOnly(call, argumentNodes);
+	}
+
+	/// <summary>Why <paramref name="members"/> has no method <paramref name="name"/> to call: one of the other staticness, a member that is not a method, or none at all.</summary>
+	void ReportNoMethod(SyntaxNode callee, TypeSymbol type, string name, List<MemberInfo> members, bool isStatic)
 	{
 		if (members.Any(m => m is MethodInfo method && method.IsStatic != isStatic))
 		{
@@ -580,8 +816,6 @@ sealed partial class BodyBinder
 		{
 			Report(DiagnosticCode.UnknownMember, callee, type.Name, name);
 		}
-
-		return BindArgumentsOnly(call, argumentNodes);
 	}
 
 	/// <summary>The methods of <c>T?</c> that C# code uses, as the operations Reqq already has: <c>GetValueOrDefault()</c> and <c>GetValueOrDefault(d)</c>.</summary>
@@ -608,12 +842,18 @@ sealed partial class BodyBinder
 		return new BoundError(call);
 	}
 
-	BoundExpression BindMethodCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<SyntaxNode> argumentNodes)
+	BoundExpression BindMethodCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<SyntaxNode> argumentNodes, Type[]? typeArguments = null)
 	{
 		var arguments = BindArguments(argumentNodes);
 		if (HasDynamic(arguments))
-			return BindDynamicArgumentCall(call, at, receiver, name, methods, arguments);
-		var resolved = ResolveOverload(at, name, [.. methods], arguments, argumentNodes);
+		{
+			// The site chooses among methods already given their type arguments, so it infers nothing.
+			if (MadeWith(at, name, methods, typeArguments) is not { } made)
+				return new BoundError(call);
+			return BindDynamicArgumentCall(call, at, receiver, name, made, arguments);
+		}
+
+		var resolved = ResolveOverload(at, name, [.. methods], arguments, argumentNodes, typeArguments);
 		if (resolved is not var (method, converted))
 			return new BoundError(call);
 		return new BoundMethodCall(call, receiver, (MethodInfo)method, converted);

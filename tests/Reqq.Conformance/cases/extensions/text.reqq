@@ -1,0 +1,6 @@
+-- A string is a sequence of chars, so LINQ's extension methods take it: Count() counts its
+-- chars, and Where keeps those that are letters. Reverse is Enumerable's, as string has none.
+s = "a1b2c3"
+say s.Count()
+say string.Concat(s.Where(lam c to char.IsLetter(c)))
+say string.Concat(s.Reverse())
