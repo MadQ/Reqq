@@ -116,13 +116,76 @@ sealed partial class MethodCompiler
 	void EmitMemberCall(IBoundMemberUse use, MethodInfo method, ImmutableArray<BoundExpression> arguments, ImmutableArray<BoundExpression> trailing, Label? whenNull = null)
 	{
 		var copy = EmitReceiver(use, whenNull);
-		foreach (var argument in arguments)
-			Emit(argument);
+		var references = EmitArguments(method, arguments);
 		foreach (var argument in trailing)
 			Emit(argument);
 		EmitCall(method, use.Receiver);
+		WriteBack(references);
 		if (copy is not null)
 			Free(copy);
+	}
+
+	/// <summary>
+	/// Pushes the arguments of a call to <paramref name="method"/>. One that goes to a reference
+	/// parameter is a temporary's address, as the interpreter's invoker passes one (.NET interop §2,
+	/// <i><c>ref</c> and <c>out</c> arguments</i>: copied in and copied back, so the tiers agree): a
+	/// <c>ref</c> variable's value copied in, an <c>out</c> one's the type's default, the value given
+	/// to an <c>in</c> parameter. Returns the temporaries, for <see cref="WriteBack"/> after the call.
+	/// </summary>
+	List<(LocalBuilder Temporary, VariableSymbol? Variable)>? EmitArguments(MethodBase method, ImmutableArray<BoundExpression> arguments)
+	{
+		List<(LocalBuilder, VariableSymbol?)>? references = null;
+		var parameters = method.GetParameters();
+		for (var i = 0; i < arguments.Length; i++)
+		{
+			var argument = arguments[i];
+			if (!parameters[i].ParameterType.IsByRef)
+			{
+				Emit(argument);
+				continue;
+			}
+
+			var type = parameters[i].ParameterType.GetElementType()!;
+			var reference = argument as BoundByReference;
+			if (reference is { IsOut: true })
+				EmitDefault(type);
+			else if (reference is not null)
+				EmitLoad(reference.Variable!);
+			else
+				Emit(argument);
+			var temporary = Spill(type);
+			il.Emit(OpCodes.Ldloca, temporary);
+			(references ??= []).Add((temporary, reference?.Variable));
+		}
+
+		return references;
+	}
+
+	/// <summary>After a call: each <c>ref</c> and <c>out</c> variable takes its temporary's value, which leaves what the call returned on the stack; the temporaries are given back.</summary>
+	void WriteBack(List<(LocalBuilder Temporary, VariableSymbol? Variable)>? references)
+	{
+		if (references is null)
+			return;
+		foreach (var (temporary, variable) in references)
+		{
+			if (variable is not null)
+				EmitStore(variable, () => il.Emit(OpCodes.Ldloc, temporary));
+			Free(temporary);
+		}
+	}
+
+	/// <summary>A try-call: the call, then the hidden variable's value as a <c>T?</c> when it returned <see langword="true"/>, else null.</summary>
+	void EmitTryCall(BoundTryCall node)
+	{
+		var failed = il.DefineLabel();
+		var done = il.DefineLabel();
+		Emit(node.Call);
+		il.Emit(OpCodes.Brfalse, failed);
+		Emit(node.Value);
+		il.Emit(OpCodes.Br, done);
+		il.MarkLabel(failed);
+		EmitDefault(ClrTypeOf(node.Type));
+		il.MarkLabel(done);
 	}
 
 	/// <summary>

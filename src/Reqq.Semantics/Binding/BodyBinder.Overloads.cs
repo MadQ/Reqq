@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Parsing;
@@ -23,8 +24,8 @@ sealed partial class BodyBinder
 	/// </summary>
 	(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? ResolveOverload(SyntaxNode at, string name, MethodBase[] candidates, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes, Type[]? typeArguments = null, bool extension = false)
 	{
-		// A lambda's type is of the error kind until a candidate gives it one.
-		if (arguments.Any(a => a.Type.Kind == TypeKind.Error && a is not BoundUnboundFunction))
+		// A lambda's type is of the error kind until a candidate gives it one, and so is the type of an 'out' argument that declares its variable.
+		if (arguments.Any(a => a.Type.Kind == TypeKind.Error && a is not (BoundUnboundFunction or BoundByReference { Variable: null })))
 			return null;
 
 		if (typeArguments is not null && !candidates.Any(c => GenericArity(c) == typeArguments.Length))
@@ -33,7 +34,7 @@ sealed partial class BodyBinder
 			return null;
 		}
 
-		var resolution = Resolve(candidates, arguments, typeArguments, extension);
+		var resolution = Resolve(candidates, arguments, typeArguments, extension, byReference: true);
 		if (resolution.Best is not { } best)
 		{
 			if (resolution.Unusable is { } why)
@@ -42,9 +43,29 @@ sealed partial class BodyBinder
 				return null;
 			}
 
+			// A try-call (.NET interop §2, Try-calls): no method takes the arguments as written, so the last 'out' argument of one
+			// that returns bool may have been left out. It is passed a hidden variable, which the call site turns into a BoundTryCall.
+			var shaped = candidates.Where(c => c is MethodInfo { ReturnType: var returns } && returns == typeof(bool)
+				&& c.GetParameters() is var all && all.Length == arguments.Count + 1 && all[^1].IsOut).ToArray();
+			if (shaped.Length > 0)
+			{
+				List<BoundExpression> withOut = [.. arguments, new BoundByReference(at, true, null, TypeSymbol.Error)];
+				var tried = Resolve(shaped, withOut, typeArguments, extension, byReference: true);
+				if (tried.Best is { } found)
+				{
+					if (tried.Tie is { } tie)
+					{
+						Report(DiagnosticCode.AmbiguousCall, at, Signature(found.Method), Signature(tie.Method));
+						return null;
+					}
+
+					return (found.Method, Arguments(at, found, withOut, [.. argumentNodes, at]));
+				}
+			}
+
 			// One candidate that takes this many arguments: say which argument does not fit, as C# does; for a generic one,
 			// first whether its type arguments can be found.
-			if (candidates.Where(c => Unusable(c) is null && (typeArguments is null || GenericArity(c) == typeArguments.Length) && c.GetParameters().Length == arguments.Count).ToList() is [var only]
+			if (candidates.Where(c => Unusable(c, byReference: true) is null && (typeArguments is null || GenericArity(c) == typeArguments.Length) && c.GetParameters().Length == arguments.Count).ToList() is [var only]
 				&& only.GetParameters() is var parameters && !(parameters.Length > 0 && IsParams(parameters[^1])))
 			{
 				if (only is MethodInfo { IsGenericMethodDefinition: true } definition)
@@ -66,12 +87,12 @@ sealed partial class BodyBinder
 
 				var reported = program.Diagnostics.Count;
 				for (var i = 0; i < arguments.Count; i++)
-					Convert(arguments[i], TypeSymbol.From(parameters[i].ParameterType), argumentNodes[i]);
+					ReportMismatch(arguments[i], parameters[i], argumentNodes[i]);
 				if (program.Diagnostics.Count > reported)
 					return null;
 			}
 
-			Report(DiagnosticCode.NoMatchingOverload, at, name, string.Join(", ", arguments.Select(a => a.Type.Name)));
+			Report(DiagnosticCode.NoMatchingOverload, at, name, string.Join(", ", arguments.Select(ArgumentText)));
 			return null;
 		}
 
@@ -82,6 +103,44 @@ sealed partial class BodyBinder
 		}
 
 		return (best.Method, Arguments(at, best, arguments, argumentNodes));
+	}
+
+	/// <summary>How a diagnostic shows an argument's type: <c>int</c>, <c>ref int</c>, or <c>out</c> for an <c>out</c> argument that declares its variable.</summary>
+	static string ArgumentText(BoundExpression argument) => argument switch
+	{
+		BoundByReference { Variable: null } => "out",
+		BoundByReference reference => $"{(reference.IsOut ? "out" : "ref")} {reference.Type.Name}",
+		_ => argument.Type.Name,
+	};
+
+	/// <summary>
+	/// Why <paramref name="argument"/> does not go to <paramref name="parameter"/>, for the one
+	/// candidate a call can mean: a reference where a value goes or the reverse (RQ0159), a variable
+	/// of another type (RQ0158), or a value that does not convert.
+	/// </summary>
+	void ReportMismatch(BoundExpression argument, ParameterInfo parameter, SyntaxNode node)
+	{
+		var type = parameter.ParameterType;
+		var word = parameter.IsOut ? "out" : "ref";
+		if (argument is BoundByReference reference)
+		{
+			var written = reference.IsOut ? "out" : "ref";
+			if (!type.IsByRef)
+				Report(DiagnosticCode.ByReferenceMismatch, node, $"Parameter '{parameter.Name}' takes a value, not a variable passed with '{written}'");
+			else if (reference.IsOut != parameter.IsOut)
+				Report(DiagnosticCode.ByReferenceMismatch, node, $"Parameter '{parameter.Name}' is '{word}', so its variable is passed with '{word}', not '{written}'");
+			else if (reference.Variable is { } variable && reference.Type.ClrType != type.GetElementType())
+				Report(DiagnosticCode.ByReferenceType, node, variable.Name, TypeSymbol.From(type.GetElementType()!).Name);
+			return;
+		}
+
+		if (type.IsByRef && !IsReadOnlyReference(parameter))
+		{
+			Report(DiagnosticCode.ByReferenceMismatch, node, $"Parameter '{parameter.Name}' is '{word}': pass a variable with '{word} name'");
+			return;
+		}
+
+		Convert(argument, TypeSymbol.From(type.IsByRef ? type.GetElementType()! : type), node);
 	}
 
 	/// <summary>RQ0141: no method of the name takes as many type arguments as were written; the message lists the counts that would do.</summary>
@@ -109,9 +168,11 @@ sealed partial class BodyBinder
 	/// conversion or boxing, as in C#. With <paramref name="normalFormOnly"/>, a candidate is
 	/// applicable only in its normal form with no default left out, as for C#'s method group
 	/// conversions: a <c>params</c> expansion or a default never wins over a method that takes the
-	/// arguments as they are.
+	/// arguments as they are. With <paramref name="byReference"/>, methods with <c>ref</c> and
+	/// <c>out</c> parameters are candidates (<see cref="Unusable"/>), as they are for a call bound
+	/// here; the run-time binder and method groups pass nothing by reference.
 	/// </summary>
-	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null, bool extension = false, bool normalFormOnly = false)
+	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null, bool extension = false, bool normalFormOnly = false, bool byReference = false)
 	{
 		var usable = new List<MethodBase>(candidates.Length);
 		string? unusable = null;
@@ -120,7 +181,7 @@ sealed partial class BodyBinder
 			// Type arguments written with 'of' pick the generic methods with that many, as in C#.
 			if (typeArguments is not null && (candidate is not MethodInfo { IsGenericMethodDefinition: true } generic || generic.GetGenericArguments().Length != typeArguments.Length))
 				continue;
-			if (Unusable(candidate) is { } why)
+			if (Unusable(candidate, byReference) is { } why)
 				unusable ??= why;
 			else
 				usable.Add(candidate);
@@ -174,8 +235,13 @@ sealed partial class BodyBinder
 		return new(best, null, null);
 	}
 
-	/// <summary>Why this slice cannot call <paramref name="method"/>, or <see langword="null"/> when it can.</summary>
-	internal static string? Unusable(MethodBase method)
+	/// <summary>
+	/// Why this slice cannot call <paramref name="method"/>, or <see langword="null"/> when it can.
+	/// <c>ref</c> and <c>out</c> parameters only with <paramref name="byReference"/>: a call's own
+	/// overload resolution passes arguments by reference, but a lambda, a method group, an operator
+	/// and the run-time binder do not.
+	/// </summary>
+	internal static string? Unusable(MethodBase method, bool byReference = false)
 	{
 		// C# reaches these only through a type parameter (CS8926); a direct call is invalid IL.
 		if (method is { IsStatic: true, DeclaringType.IsInterface: true } && (method.IsAbstract || method.IsVirtual))
@@ -184,7 +250,12 @@ sealed partial class BodyBinder
 		{
 			var type = parameter.ParameterType;
 			if (type.IsByRef)
-				return "ref and out parameters";
+			{
+				if (!byReference)
+					return "ref and out parameters";
+				type = type.GetElementType()!;
+			}
+
 			if (type.IsPointer || type.IsByRefLike || type.IsFunctionPointer)
 				return "span and pointer parameters";
 		}
@@ -225,7 +296,7 @@ sealed partial class BodyBinder
 				made = InferTypeArguments(definition, types, arguments, out _, out _);
 			else
 				return null;
-			if (made is null || Unusable(made) is not null)
+			if (made is null || Unusable(made, byReference: true) is not null)
 				return null;
 			method = made;
 		}
@@ -265,7 +336,7 @@ sealed partial class BodyBinder
 			if (arguments.Count > parameters.Length)
 				return null;
 			for (var i = 0; i < arguments.Count; i++)
-				if (!Converts(arguments[i], targets[i] = TypeSymbol.From(parameters[i].ParameterType)))
+				if (!Fits(arguments[i], parameters[i], out targets[i]))
 					return null;
 			for (var i = arguments.Count; i < parameters.Length; i++)
 				if (!parameters[i].IsOptional)
@@ -278,17 +349,48 @@ sealed partial class BodyBinder
 		var element = TypeSymbol.From(parameters[^1].ParameterType.GetElementType()!);
 		for (var i = 0; i < arguments.Count; i++)
 		{
-			targets[i] = i < parameters.Length - 1 ? TypeSymbol.From(parameters[i].ParameterType) : element;
-			if (!Converts(arguments[i], targets[i]))
+			if (i < parameters.Length - 1)
+			{
+				if (!Fits(arguments[i], parameters[i], out targets[i]))
+					return null;
+			}
+			else if (arguments[i] is BoundByReference || !Converts(arguments[i], targets[i] = element))
 				return null;
 		}
 
 		return new Candidate(method, parameters, true, false, targets);
-
-		static bool Converts(BoundExpression argument, TypeSymbol type) => argument is BoundUnboundFunction function
-			? function.ConvertsTo(type)
-			: Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None;
 	}
+
+	static bool Converts(BoundExpression argument, TypeSymbol type) => argument is BoundUnboundFunction function
+		? function.ConvertsTo(type)
+		: Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None;
+
+	/// <summary>
+	/// Whether <paramref name="argument"/> can go to <paramref name="parameter"/>, and the type it goes
+	/// to: a reference parameter's type is the type referred to. An <c>out</c> argument takes only an
+	/// <c>out</c> parameter and a <c>ref</c> one only another reference parameter, of its variable's
+	/// type exactly, as in C#; an <c>out</c> argument that declares its variable takes any type. An
+	/// <c>in</c> or <c>ref readonly</c> parameter takes an ordinary value too.
+	/// </summary>
+	static bool Fits(BoundExpression argument, ParameterInfo parameter, out TypeSymbol target)
+	{
+		var type = parameter.ParameterType;
+		if (!type.IsByRef)
+		{
+			target = TypeSymbol.From(type);
+			return argument is not BoundByReference && Converts(argument, target);
+		}
+
+		target = TypeSymbol.From(type.GetElementType()!);
+		if (argument is BoundByReference reference)
+			return reference.IsOut == parameter.IsOut && (reference.Variable is null || reference.Type.ClrType == target.ClrType);
+		return IsReadOnlyReference(parameter) && Converts(argument, target);
+	}
+
+	/// <summary>Whether a reference parameter is <c>in</c> or <c>ref readonly</c>: the method only reads it, so C# lets an ordinary value go to it.</summary>
+	internal static bool IsReadOnlyReference(ParameterInfo parameter) =>
+		parameter.ParameterType.IsByRef && !parameter.IsOut
+		&& (parameter.IsDefined(typeof(IsReadOnlyAttribute), false) || parameter.IsDefined(typeof(RequiresLocationAttribute), false));
 
 	/// <summary>
 	/// Above zero when <paramref name="a"/> is the better function member for the arguments, below
@@ -382,6 +484,9 @@ sealed partial class BodyBinder
 	{
 		if (ReferenceEquals(t1, t2))
 			return 0;
+		// A reference goes to its variable's type exactly; one that declares its variable has no type to prefer one by (C#'s 'out var').
+		if (argument is BoundByReference)
+			return 0;
 		if (argument is BoundUnboundFunction function)
 			return BetterLambdaConversion(function, t1, t2);
 		if (ReferenceEquals(argument.Type, t1))
@@ -438,7 +543,11 @@ sealed partial class BodyBinder
 		var result = ImmutableArray.CreateBuilder<BoundExpression>(parameters.Length);
 		var fixedCount = chosen.Expanded ? parameters.Length - 1 : parameters.Length;
 		for (var i = 0; i < fixedCount; i++)
-			result.Add(i < arguments.Count ? Convert(arguments[i], chosen.Targets[i], argumentNodes[i]) : DefaultArgument(at, parameters[i]));
+		{
+			result.Add(i >= arguments.Count ? DefaultArgument(at, parameters[i])
+				: arguments[i] is BoundByReference reference ? Referenced(reference, chosen.Targets[i])
+				: Convert(arguments[i], chosen.Targets[i], argumentNodes[i]));
+		}
 
 		if (chosen.Expanded)
 		{
@@ -450,6 +559,39 @@ sealed partial class BodyBinder
 		}
 
 		return result.MoveToImmutable();
+	}
+
+	/// <summary>
+	/// An argument passed by reference as the chosen method takes it, of the type it refers to: an
+	/// <c>out</c> argument's variable declared now when the scope has none, with that type, and a
+	/// try-call's hidden one made; a variable that exists is written, as an assignment writes it.
+	/// </summary>
+	BoundExpression Referenced(BoundByReference reference, TypeSymbol type)
+	{
+		var variable = reference.Variable;
+		if (variable is null && reference.Declares is { } name)
+		{
+			// An earlier 'out' of the same call may have declared it.
+			variable = Lookup(name);
+			if (variable?.Type is null)
+				variable = Define(name, type, variable ?? reference.Existing);
+			else if (variable.Type.ClrType != type.ClrType)
+			{
+				Report(DiagnosticCode.ByReferenceType, reference.Syntax, name, type.Name);
+				return new BoundError(reference.Syntax);
+			}
+		}
+		else if (variable is null)
+		{
+			variable = new VariableSymbol($"<t{temporaries++}>", type, VariableKind.Temporary, owner, slots.Count);
+			slots.Add(variable);
+		}
+		else if (owner is null)
+		{
+			program.DefinedAtTopLevel.Add(variable);
+		}
+
+		return new BoundByReference(reference.Syntax, reference.IsOut, variable, variable.Type!);
 	}
 
 	/// <summary>The value an optional parameter takes when its argument is left out: its default, as the metadata gives it.</summary>

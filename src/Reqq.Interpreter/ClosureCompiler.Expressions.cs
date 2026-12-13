@@ -45,6 +45,8 @@ sealed partial class ClosureCompiler
 		BoundArrayCreation creation => ArrayCreation(creation),
 		BoundLambda lambda => Lambda(lambda),
 		BoundDelegateCreation creation => DelegateCreation(creation),
+		BoundByReference reference => ByReference(reference),
+		BoundTryCall node => TryCall(node),
 		_ => throw new InvalidOperationException($"Not an expression the interpreter knows: {expression.GetType().Name}."),
 	};
 

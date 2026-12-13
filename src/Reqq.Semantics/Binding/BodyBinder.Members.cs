@@ -661,16 +661,16 @@ sealed partial class BodyBinder
 		}
 
 		// The instance methods' own errors when neither they nor an extension method take the arguments.
-		if (instance.Count > 0 && (Resolve([.. instance], arguments, typeArguments).Best is not null
-			|| Resolve(extensions, withReceiver, typeArguments, extension: true).Best is null))
+		if (instance.Count > 0 && (Resolve([.. instance], arguments, typeArguments, byReference: true).Best is not null
+			|| Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: true).Best is null))
 		{
 			if (ResolveOverload(callee, name, [.. instance], arguments, argumentNodes, typeArguments) is not var (method, converted))
 				return new BoundError(call);
-			return new BoundMethodCall(call, receiver, (MethodInfo)method, converted);
+			return MethodCall(call, receiver, (MethodInfo)method, converted);
 		}
 
 		// A member of the name that is not an instance method says more than an extension method that does not apply: 'separator.Join(…)' is string's static Join.
-		if (!hasInstance && found.Count > 0 && Resolve(extensions, withReceiver, typeArguments, extension: true).Best is null)
+		if (!hasInstance && found.Count > 0 && Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: true).Best is null)
 		{
 			ReportNoMethod(callee, receiver.Type, name, found, isStatic: false);
 			return new BoundError(call);
@@ -679,7 +679,7 @@ sealed partial class BodyBinder
 		var resolved = ResolveOverload(callee, name, extensions, withReceiver, [callee.Children[0], .. argumentNodes], typeArguments, extension: true);
 		if (resolved is not var (extension, withThis))
 			return new BoundError(call);
-		return new BoundMethodCall(call, null, (MethodInfo)extension, ReceiverReadsAsEmpty((MethodInfo)extension, receiver, withThis));
+		return MethodCall(call, null, (MethodInfo)extension, ReceiverReadsAsEmpty((MethodInfo)extension, receiver, withThis));
 	}
 
 	/// <summary>
@@ -836,9 +836,12 @@ sealed partial class BodyBinder
 
 	BoundExpression BindArgumentsOnly(SyntaxNode call, List<SyntaxNode> argumentNodes)
 	{
-		// A lambda among them is left unbound: it has nothing to take a type from.
+		// A lambda among them is left unbound: it has nothing to take a type from. An 'out' or 'ref' is not wrong here, only unused.
 		foreach (var argument in argumentNodes)
-			BindValue(argument);
+		{
+			if (argument.Kind != NodeKind.ByReference)
+				BindValue(argument);
+		}
 		return new BoundError(call);
 	}
 
@@ -856,7 +859,21 @@ sealed partial class BodyBinder
 		var resolved = ResolveOverload(at, name, [.. methods], arguments, argumentNodes, typeArguments);
 		if (resolved is not var (method, converted))
 			return new BoundError(call);
-		return new BoundMethodCall(call, receiver, (MethodInfo)method, converted);
+		return MethodCall(call, receiver, (MethodInfo)method, converted);
+	}
+
+	/// <summary>
+	/// The call of the method overload resolution chose; a try-call (.NET interop §2, <i>Try-calls</i>)
+	/// when its last argument is the hidden variable <see cref="ResolveOverload"/> passes for the
+	/// <c>out</c> argument left out: the variable's value as a <c>T?</c> when the method returns
+	/// <see langword="true"/>, null otherwise.
+	/// </summary>
+	BoundExpression MethodCall(SyntaxNode call, BoundExpression? receiver, MethodInfo method, ImmutableArray<BoundExpression> arguments)
+	{
+		var made = new BoundMethodCall(call, receiver, method, arguments);
+		if (arguments is not [.., BoundByReference { Variable: { Kind: VariableKind.Temporary } hidden }])
+			return made;
+		return new BoundTryCall(call, made, Convert(new BoundVariable(call, hidden), TypeSymbol.NullableOf(hidden.Type!), call));
 	}
 
 	/// <summary>

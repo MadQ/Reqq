@@ -101,6 +101,9 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0154](RQ0154.md) | Not callable | error |
 | [RQ0155](RQ0155.md) | Type arguments cannot be inferred | error |
 | [RQ0156](RQ0156.md) | No overload matches the delegate type | error |
+| [RQ0157](RQ0157.md) | Not a variable after `out` or `ref` | error |
+| [RQ0158](RQ0158.md) | A variable of the wrong type passed by reference | error |
+| [RQ0159](RQ0159.md) | `out` or `ref` where it does not fit | error |
 
 | ID | Title | Severity |
 |---|---|---|

@@ -169,8 +169,14 @@ sealed partial class BodyBinder
 						}
 
 						break;
+					// C#: a variable passed by reference gives an exact bound; an 'out' that declares its variable says nothing.
+					case BoundByReference reference:
+						if (reference.Variable is not null && target.IsByRef)
+							Exact(reference.Type.ClrType, target.GetElementType()!);
+						break;
 					case { Type.Kind: TypeKind.Clr } argument:
-						Lower(argument.Type.ClrType, target);
+						// A value given to an 'in' parameter is a value of the type referred to.
+						Lower(argument.Type.ClrType, target.IsByRef ? target.GetElementType()! : target);
 						break;
 					case { Type.Kind: TypeKind.Dynamic }:
 						Lower(typeof(object), target);

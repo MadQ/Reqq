@@ -128,6 +128,9 @@ public enum NodeKind : byte
 	/// <summary>A parameter: <c>name [as Type] [= default]</c>. Owns the name. Children: [Token(as), type], [Token(=), default].</summary>
 	Parameter,
 
+	/// <summary>An argument passed by reference: <c>out n</c>, <c>ref total</c>. Owns <c>out</c> or <c>ref</c>. Children: the variable (a name, or what was written instead).</summary>
+	ByReference,
+
 	// ── Clauses ─────────────────────────────────────────────────────────────────────
 
 	/// <summary><c>name:</c>. Owns the colon. Children: Name.</summary>

@@ -357,6 +357,54 @@ public class GrantedTypeTests
 			"""));
 	}
 
+	/// <summary>
+	/// Arguments passed by reference (.NET interop §2, <i><c>ref</c> and <c>out</c> arguments</i>)
+	/// reach the parameter shapes the safe core offers no example of, the same on both tiers:
+	/// <list type="bullet">
+	/// <item>a constructor's <c>out</c> parameter declares <c>n</c> and writes it: <c>"abc"</c> has 3
+	/// characters, and the object is still made (<c>abc 3</c>);</item>
+	/// <item>an <c>in</c> parameter takes a plain value, a literal or a variable, which the IL tier
+	/// must pass by a temporary's address (<c>42 14</c>);</item>
+	/// <item>a generic <c>ref T</c> infers <c>T</c> from the variables, <c>string</c>, and both are
+	/// written back: <c>a</c> and <c>b</c> swap (<c>y x</c>);</item>
+	/// <item><c>ref</c> on a procedure's own parameter, which the IL tier stores with <c>starg</c>
+	/// and the interpreter in the procedure's stack frame: 5 bumped to 6, and the caller's <c>k</c>
+	/// is untouched, since the parameter is a copy (<c>6 5</c>).</item>
+	/// </list>
+	/// </summary>
+	/// <remarks>
+	/// A method that throws leaves its variables as they were, but a script cannot see that yet: it
+	/// has no <c>catch</c>, so the error ends the run. That case waits for <c>catch</c>.
+	/// </remarks>
+	[Test]
+	public async Task Arguments_passed_by_reference_reach_every_parameter_shape_on_both_tiers()
+	{
+		const string script = """
+			p = Measured("abc", out n)
+			say p.Text n
+			seven = 7
+			say Refs.Twice(21) Refs.Twice(seven)
+			a = "x"
+			b = "y"
+			Refs.Swap(ref a, ref b)
+			say a b
+			k = 5
+			say bump(k) k
+
+			procedure bump(value as int) as int
+				Refs.Bump(ref value)
+				return value
+			end
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Measured), typeof(Refs))).IsEqualTo(Twice("""
+			abc 3
+			42 14
+			y x
+			6 5
+			"""));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -380,6 +428,38 @@ public class GrantedTypeTests
 		text = text.ReplaceLineEndings("\n");
 		return $"{text}\n{text}\n";
 	}
+}
+
+/// <summary>
+/// Methods with the reference parameters the safe core has no example of: <c>in</c>, a plain
+/// <c>ref</c>, and a generic <c>ref T</c>.
+/// </summary>
+public static class Refs
+{
+	/// <summary>Twice <paramref name="value"/>, which is passed by reference and only read.</summary>
+	public static int Twice(in int value) => value * 2;
+
+	/// <summary>Adds one to the variable.</summary>
+	public static void Bump(ref int value) => value++;
+
+	/// <summary>Swaps the two variables.</summary>
+	public static void Swap<T>(ref T a, ref T b) => (a, b) = (b, a);
+}
+
+/// <summary>
+/// A text with a constructor that also gives its length through an <c>out</c> parameter.
+/// </summary>
+public sealed class Measured
+{
+	/// <summary>Keeps <paramref name="text"/> and gives its length.</summary>
+	public Measured(string text, out int length)
+	{
+		Text = text;
+		length = text.Length;
+	}
+
+	/// <summary>The text.</summary>
+	public string Text { get; }
 }
 
 /// <summary>

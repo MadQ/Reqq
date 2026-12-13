@@ -123,8 +123,9 @@ knows. Members of `dynamic` values are resolved at run time by the same rules (*
 - **A variable wins over a type** of the same name, C#'s rule for a local. (`Color Color` stays
 	open, §4.)
 - **What a method cannot be called with yet** says so (RQ0030) rather than binding to the wrong
-	overload: `ref` and `out` parameters, and spans and pointers. (Generic methods were on this
-	list until slice 4b.)
+	overload: spans and pointers. (Generic methods were on this list until slice 4b, `ref` and
+	`out` parameters until slice 4c; a method group, a lambda and a call chosen at run time still
+	take none.)
 - **A value no variable can hold** is RQ0030 wherever it would enter one: a ref struct (a span)
 	lives only on the stack, which the interpreter's slots are not on, and a pointer is unsafe
 	code. That covers a type annotation (a type argument included), calling the type, and reading
@@ -557,8 +558,7 @@ end
 
 ### `ref` and `out` arguments
 
-Slice 4c, decided 2026-12-13 and not implemented yet. An argument passed by reference has C#'s
-word before it:
+Slice 4c (done, 2026-12-13). An argument passed by reference has C#'s word before it:
 
 ```rexx
 quotient = Math.DivRem(17, 5, out remainder)
@@ -584,12 +584,18 @@ say words.Length
 - **`out` and `ref` are not reserved:** at the start of an argument and followed by a name, they
 	are the keyword. **Breaking:** `f(out x)` used to pass a variable named `out` concatenated with
 	`x`.
-- **How a reference is passed** in each tier is open (§4).
+- **The variable is copied in and copied back,** on both tiers: the method gets a reference to a
+	copy, and the variable takes the copy's value when the method returns. The interpreter calls
+	through `MethodInvoker`, which can pass nothing else, and the IL tier does the same with a
+	temporary local so the tiers agree. It differs from C# only where something else sees the
+	variable during the call: a lambda the method calls sees the old value, another thread does
+	too (`Interlocked.Increment(ref count)` is not atomic), and a value the method wrote before it
+	threw is lost.
 
 ### Try-calls
 
-Slice 4c, decided 2026-12-13 and not implemented yet
-([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise)).
+Slice 4c (done, 2026-12-13;
+[dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise)).
 A call to a method shaped `bool M(…, out T value)` may leave out the last argument:
 
 ```rexx
@@ -660,7 +666,7 @@ say ages.TryGetValue("ann") otherwise 0
 	- **4a** (done, 2026-12-11): lambdas and delegates, closures, calling a delegate;
 	- **4b** (done, 2026-12-12): generic methods with type inference (from lambdas too), method
 		groups, extension methods, and with them LINQ;
-	- **4c:** `ref` and `out` parameters, and try-calls
+	- **4c** (done, 2026-12-13): `ref` and `out` parameters, and try-calls
 		([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise));
 	- **4d:** `using`, events (and `+` and `-` on delegates), `async`, and named arguments.
 
@@ -685,12 +691,6 @@ say ages.TryGetValue("ann") otherwise 0
 - **Which candidate a lambda with errors is bound against** when overload resolution fails, so
 	its own error is reported instead of RQ0130 or RQ0155
 	([#8](https://github.com/MadQ/Reqq/issues/8)).
-- **How a `ref` or `out` argument is passed.** The IL tier can pass a real reference (`ldloca`,
-	`ldflda`), but the interpreter calls through `MethodInvoker`, which can only copy the value in
-	and copy it back after the call. The tiers must agree. Proposed: copy in and copy back on both
-	tiers. That differs from C# only where something else sees the variable during the call: a
-	lambda the method calls, another thread (`Interlocked.Increment(ref count)` would not be
-	atomic), or a write the method made before it threw.
 
 ## Change log
 
@@ -900,7 +900,11 @@ say ages.TryGetValue("ann") otherwise 0
 	- a try-call leaves out the last `out` argument of a method that returns `bool`, and is a
 		`T?`: absent on failure, handled by `otherwise`, neither an error nor a throw without it;
 	- a real overload that takes the arguments as written wins over a try-call;
-	- open: how a reference is passed in each tier (§4).
+	- a `ref` or `out` argument is copied in and copied back on both tiers, so they agree; it
+		differs from C# only where something sees the variable during the call (§2).
 
 	**Breaking:** `f(out x)` and `f(ref x)` no longer concatenate a variable named `out` or
 	`ref` with `x`.
+- 2026-12-13: Slice 4c implemented, as planned above: RQ0157, RQ0158 and RQ0159 are new; `ref` and
+	`out` in a call chosen at run time, and in a method group or a lambda's delegate type, are
+	still refused.

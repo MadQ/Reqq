@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -250,11 +251,58 @@ sealed partial class ClosureCompiler
 		var target = Target(call);
 		var wrap = Wrap(call.Type.Kind == TypeKind.Void ? TypeSymbol.Object : call.Type);
 		var arguments = Arguments(call.Arguments);
+		if (CopyBack(call.Arguments) is { } back)
+		{
+			return m =>
+			{
+				var obj = target?.Invoke(m);
+				var values = arguments(m);
+				var result = wrap(Invoke(invoker, obj, values));
+				back(m, values);
+				return result;
+			};
+		}
+
 		return m =>
 		{
 			var obj = target?.Invoke(m);
 			return wrap(Invoke(invoker, obj, arguments(m)));
 		};
+	}
+
+	/// <summary>
+	/// What a call's <c>ref</c> and <c>out</c> arguments do after it returns: each variable takes the
+	/// value the method left in the argument array, which the invoker updates (.NET interop §2,
+	/// <i><c>ref</c> and <c>out</c> arguments</i>: copied in and copied back, as the IL tier does).
+	/// <see langword="null"/> for a call with none. A method that throws writes nothing back.
+	/// </summary>
+	Action<Machine, object?[]>? CopyBack(ImmutableArray<BoundExpression> arguments)
+	{
+		List<(int Index, Action<Machine, ReqqValue> Store, Func<object?, ReqqValue> Wrap)>? writes = null;
+		for (var i = 0; i < arguments.Length; i++)
+			if (arguments[i] is BoundByReference reference)
+				(writes ??= []).Add((i, Store(reference.Variable!), Wrap(reference.Type)));
+		if (writes is null)
+			return null;
+
+		var each = writes.ToArray();
+		return (m, values) =>
+		{
+			foreach (var (index, store, wrap) in each)
+				store(m, wrap(values[index]));
+		};
+	}
+
+	/// <summary>A <c>ref</c> argument's value going in, the variable's own (a mutable struct copied, as any read copies it); nothing for an <c>out</c> one, which the invoker passes as the type's default.</summary>
+	Eval<ReqqValue> ByReference(BoundByReference reference) =>
+		reference.IsOut ? (m => ReqqValue.Null) : Variable(reference.Variable!);
+
+	/// <summary>A try-call: the hidden variable's value as a <c>T?</c> when the method returned <see langword="true"/>, else null.</summary>
+	Eval<ReqqValue> TryCall(BoundTryCall node)
+	{
+		var succeeded = Condition(node.Call);
+		var value = Expression(node.Value);
+		return m => succeeded(m) ? value(m) : ReqqValue.Null;
 	}
 
 	/// <summary>The lifted form of a user-defined operator: a null operand gives <see cref="BoundLiftedOperator.WhenNull"/>, and the method sees only values.</summary>
@@ -288,12 +336,15 @@ sealed partial class ClosureCompiler
 		var invoker = ConstructorInvoker.Create(creation.Constructor);
 		var wrap = Wrap(creation.Type);
 		var arguments = Arguments(creation.Arguments);
+		var back = CopyBack(creation.Arguments);
 		return m =>
 		{
 			var values = arguments(m);
 			try
 			{
-				return wrap(invoker.Invoke(values));
+				var made = wrap(invoker.Invoke(values.AsSpan()));
+				back?.Invoke(m, values);
+				return made;
 			}
 			catch (TargetInvocationException e) when (e.InnerException is { } inner)
 			{
