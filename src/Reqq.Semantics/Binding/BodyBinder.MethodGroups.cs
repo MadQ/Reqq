@@ -180,12 +180,21 @@ sealed partial class BodyBinder
 		return Returns(returns.Kind == TypeKind.Void ? typeof(void) : returns.ClrType, invoke.ReturnType);
 	}
 
+	/// <summary>
+	/// C# 10's natural type of a method group: Func or Action of its own parameters and result, when
+	/// the group is one method that is not generic and that this slice can call, with at most 16
+	/// parameters; otherwise <see langword="null"/>. One answer for the conversion and for the
+	/// question overload resolution asks before it.
+	/// </summary>
+	internal static TypeSymbol? NaturalTypeOf(MethodInfo[] methods) =>
+		methods is [{ IsGenericMethodDefinition: false } only] && Unusable(only) is null
+			? FuncOrAction([.. only.GetParameters().Select(p => p.ParameterType)], only.ReturnType)
+			: null;
+
 	/// <summary>A method group with no delegate type to go to: the delegate of its natural type, when it has one method, or RQ0134.</summary>
 	internal BoundExpression NaturalGroup(BoundMethodGroup group)
 	{
-		// C# 10's natural type: a group of one method that is not generic, Func or Action of its own parameters.
-		if (group.Methods is [{ IsGenericMethodDefinition: false } only] && Unusable(only) is null
-			&& FuncOrAction([.. only.GetParameters().Select(p => p.ParameterType)], only.ReturnType) is { } natural)
+		if (NaturalTypeOf(group.Methods) is { } natural)
 			return ConvertGroup(group, natural, group.Syntax);
 		Report(DiagnosticCode.MethodNotCalled, group.Syntax, group.Name);
 		return new BoundError(group.Syntax);
@@ -239,8 +248,8 @@ sealed class BoundMethodGroup(SyntaxNode syntax, BodyBinder binder, BoundExpress
 	{
 		if (BodyBinder.InvokeOfDelegate(type) is { } invoke)
 			return BodyBinder.Matching(Methods, invoke) is not null;
-		// To object or Delegate: through the natural type, when there is one.
-		return Methods is [{ IsGenericMethodDefinition: false }] && type.Kind == TypeKind.Clr && type.ClrType.IsAssignableFrom(typeof(Delegate));
+		// To object, Delegate and the like: through the natural type, when there is one, as Natural converts it.
+		return type.Kind == TypeKind.Clr && BodyBinder.NaturalTypeOf(Methods) is { } natural && type.ClrType.IsAssignableFrom(natural.ClrType);
 	}
 
 	/// <inheritdoc/>

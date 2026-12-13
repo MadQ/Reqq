@@ -462,6 +462,10 @@ say none.Count()
 - **Diagnostics:** RQ0155 when the arguments do not say what a type argument is (nothing mentions
 	`TResult` in `Enumerable.Empty()`), RQ0141 for the wrong number written, RQ0142 for a broken
 	constraint.
+- **Type arguments written with `of` pick** the methods with that many type parameters, instance
+	and extension alike: `items.Contains of int(1)` on a `List of int` is `Enumerable`'s, as `List`'s
+	own `Contains` takes none. The count is RQ0141 only when no method of either kind has it, and
+	a name that is a static method says so instead (`sep.Join of string(…)` is RQ0135).
 - **On `dynamic` arguments** the site infers from the run-time types, through the same resolution.
 	Type arguments written with `of` are still checked when the script is compiled (RQ0141, RQ0142):
 	the site chooses among methods already given them. On a `dynamic` receiver they are RQ0030.
@@ -543,6 +547,13 @@ end
 - **In each tier:** the IL tier makes the delegate as C# does, `ldftn` (or `ldvirtftn` for a
 	virtual method) and `newobj`; the interpreter uses `MethodInfo.CreateDelegate`, which binds a
 	virtual method to the target's override in the same way.
+- **A static method's delegate is made once** per delegate type and shared by every place that
+	makes it, as C# 11 caches it: the IL tier keeps it in a static field of the script, the
+	interpreter in its compiled closures. So two `Math.Sqrt` delegates are one object, in both
+	tiers, which `=` on `object` shows. A delegate of an instance method is made each time, on its
+	receiver. Making a static method's delegate 100,000 times costs 6.6 ms rather than 22.3 ms in
+	the interpreter, and 1.9 ms rather than 13.2 ms in the IL tier (`LambdaBenchmarks`,
+	*MethodGroup*).
 
 ### Calls in each tier
 
@@ -808,3 +819,9 @@ end
 	- **From the second critic pass:** a `this` parameter that is an array reads a null receiver
 		as empty too, since `Enumerable.Reverse` has an array overload that an array receiver
 		prefers; a procedure's group reports a cycle in its result type once.
+	- **From the review loop:** a static method's delegate is made once per delegate type and
+		shared, in both tiers, as C# 11 caches it (3.4 times faster in the interpreter, 6.8 times
+		in the IL tier); type arguments written with `of` pick extension methods as well as
+		instance methods, so `items.Contains of int(1)` is no longer RQ0141; a method group of one
+		method converts to `object` in overload resolution only when it has a natural type, as the
+		conversion itself requires.

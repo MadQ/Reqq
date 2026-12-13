@@ -1,0 +1,7 @@
+-- invalid: RQ0141 RQ0102
+-- No Contains, of List or of Enumerable, takes two type arguments: RQ0141, whose message gives
+-- Enumerable's count. With one, Enumerable's is the method, and "x" is not an int: the argument's
+-- own error.
+items = List of int()
+a = items.Contains of (int, int)(1)
+b = items.Contains of int("x")

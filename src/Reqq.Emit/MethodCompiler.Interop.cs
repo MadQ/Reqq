@@ -129,15 +129,29 @@ sealed partial class MethodCompiler
 	/// A delegate of a .NET method (.NET interop §2, <i>Method groups</i>), as C# makes one: the
 	/// receiver (null-checked, RQ1004; a value type's boxed, a copy), or null for a static method,
 	/// then <c>ldftn</c>, or <c>ldvirtftn</c> for a virtual method so the receiver's override is
-	/// bound, then the delegate's constructor.
+	/// bound, then the delegate's constructor. A static method's is made once, kept in a static field
+	/// of the script (<see cref="ScriptBuilder.DelegateCacheOf"/>).
 	/// </summary>
 	void EmitDelegateCreation(BoundDelegateCreation creation)
 	{
 		var method = creation.Method;
+		var constructor = creation.Type.ClrType.GetConstructor([typeof(object), typeof(IntPtr)])!;
 		if (creation.Receiver is not { } receiver)
 		{
+			// A static method's delegate is made once and kept in a static field, as C# 11 does; the interpreter keeps it as well.
+			var cache = script.DelegateCacheOf(method, creation.Type.ClrType);
+			var made = il.DefineLabel();
+			il.Emit(OpCodes.Ldsfld, cache);
+			il.Emit(OpCodes.Dup);
+			il.Emit(OpCodes.Brtrue, made);
+			il.Emit(OpCodes.Pop);
 			il.Emit(OpCodes.Ldnull);
 			il.Emit(OpCodes.Ldftn, method);
+			il.Emit(OpCodes.Newobj, constructor);
+			il.Emit(OpCodes.Dup);
+			il.Emit(OpCodes.Stsfld, cache);
+			il.MarkLabel(made);
+			return;
 		}
 		else
 		{
@@ -163,7 +177,7 @@ sealed partial class MethodCompiler
 			}
 		}
 
-		il.Emit(OpCodes.Newobj, creation.Type.ClrType.GetConstructor([typeof(object), typeof(IntPtr)])!);
+		il.Emit(OpCodes.Newobj, constructor);
 	}
 
 	void EmitFieldAccess(BoundFieldAccess access)

@@ -631,6 +631,25 @@ sealed partial class BodyBinder
 	{
 		var arguments = BindArguments(argumentNodes);
 		List<BoundExpression> withReceiver = [receiver, .. arguments];
+		var hasInstance = instance.Count > 0;
+		if (typeArguments is { Length: var arity })
+		{
+			// Type arguments written with 'of' pick the methods with that many type parameters, instance and extension alike,
+			// as in C#: 'list.Contains of int(…)' is Enumerable's, as List's own Contains takes none. The count is wrong only
+			// when no method of either kind has it, and the message then lists both kinds' counts; unless the name is a member that
+			// is not an instance method, which says more, as below: 'sep.Join of string(…)' is string's static Join.
+			if (!instance.Exists(m => GenericArity(m) == arity) && !Array.Exists(extensions, m => GenericArity(m) == arity))
+			{
+				if (!hasInstance && found.Count > 0)
+					ReportNoMethod(callee, receiver.Type, name, found, isStatic: false);
+				else
+					ReportTypeArgumentCount(callee, name, [.. instance, .. extensions]);
+				return new BoundError(call);
+			}
+
+			instance = instance.FindAll(m => GenericArity(m) == arity);
+		}
+
 		if (HasDynamic(arguments))
 		{
 			// As C#'s run-time binder: the instance methods when there are any, else the extension methods, chosen at run time too.
@@ -651,7 +670,7 @@ sealed partial class BodyBinder
 		}
 
 		// A member of the name that is not an instance method says more than an extension method that does not apply: 'separator.Join(…)' is string's static Join.
-		if (instance.Count == 0 && found.Count > 0 && Resolve(extensions, withReceiver, typeArguments, extension: true).Best is null)
+		if (!hasInstance && found.Count > 0 && Resolve(extensions, withReceiver, typeArguments, extension: true).Best is null)
 		{
 			ReportNoMethod(callee, receiver.Type, name, found, isStatic: false);
 			return new BoundError(call);
