@@ -1,0 +1,6 @@
+-- invalid: RQ0105
+-- '+' between a number and a delegate, a call's parentheses forgotten ('total + f' for
+-- 'total + f()'), has no operator: RQ0105, as in C# and as the run-time site of a dynamic operand
+-- says, not a failed conversion of the number to the delegate type.
+f = lam () to 1
+total = 2 + f

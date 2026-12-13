@@ -11,9 +11,10 @@ namespace Reqq.Semantics.Binding;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The core language, and the members of the .NET types the host grants (.NET interop, slice 1).
-/// <c>catch</c>, <c>raise</c>, lambdas, <c>address</c>, <c>interpret</c>, generic methods and
-/// members of <c>dynamic</c> values report "not supported yet".
+/// The core language, and the .NET types the host grants: their members, events and delegates,
+/// generic methods, lambdas and <c>dynamic</c> values (.NET interop). What is still missing reports
+/// "not supported yet" (RQ0030): <c>catch</c> and <c>finally</c>, <c>raise</c>, <c>trace</c>,
+/// <c>address</c> and host commands, <c>interpret</c>, <c>parse</c>, tuples and <c>default</c>.
 /// </para>
 /// <para>
 /// Order: procedures are collected first (they are hoisted) and their signatures bound; then the

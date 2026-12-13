@@ -268,7 +268,7 @@ sealed class DynamicOperatorBinder : DynamicSite
 	{
 		if (binary is not (BinaryOperator.Add or BinaryOperator.Subtract))
 			return null;
-		var (left, right) = (IsDelegate(l.Type), IsDelegate(r.Type));
+		var (left, right) = (l.Type.IsDelegate, r.Type.IsDelegate);
 		if (!(left && (right || r.Type.Kind == TypeKind.Null) || right && l.Type.Kind == TypeKind.Null))
 			return null;
 		if (left && right && l.Type != r.Type)
@@ -276,8 +276,6 @@ sealed class DynamicOperatorBinder : DynamicSite
 		if (binary == BinaryOperator.Add)
 			return (a, b) => ReqqValue.FromReference(DynamicOperations.CombineDelegates((Delegate?)a.ToObject(), (Delegate?)b.ToObject()));
 		return (a, b) => ReqqValue.FromReference(DynamicOperations.RemoveDelegate((Delegate?)a.ToObject(), (Delegate?)b.ToObject()));
-
-		static bool IsDelegate(TypeSymbol type) => type.IsDelegate && type.ClrType != typeof(MulticastDelegate);
 	}
 
 	/// <summary><c>not</c> on an enum: the complement of its number, as the enum again.</summary>

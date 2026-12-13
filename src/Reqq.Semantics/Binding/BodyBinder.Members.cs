@@ -1063,7 +1063,7 @@ sealed partial class BodyBinder
 			// A handler of a delegate type added to a member of a dynamic value: an event or a delegate,
 			// which is known only when it runs (DynamicBinder.Handler). Any other operand is read, added and written.
 			if (adds && target is BoundDynamicOperation { Site: DynamicBinder { Kind: DynamicKind.GetMember } member } dynamicMember
-				&& operand.Type.IsDelegate && operand.Type.ClrType != typeof(MulticastDelegate))
+				&& operand.Type.IsDelegate)
 			{
 				var site = member.ForHandler(clause.TokenKind == TokenKind.PlusEquals, operand, written);
 				BoundStatement handler = new BoundExpressionStatement(clause,

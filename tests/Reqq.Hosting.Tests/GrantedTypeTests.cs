@@ -603,6 +603,107 @@ public class GrantedTypeTests
 	}
 
 	/// <summary>
+	/// <c>+=</c> and <c>-=</c> on a member of a <c>dynamic</c> value declared <c>object</c>, which can
+	/// hold any delegate: the delegate in it decides, as for <c>d.Tag = d.Tag + note</c> and in C#'s
+	/// <c>dynamic</c>, on both tiers. Before, the handler had to have the member's declared type, so
+	/// both refused with "Cannot implicitly convert type 'Action of string' to 'object'", a conversion
+	/// that exists.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Alarm.Tag"/> starts null. Adding <c>note</c> twice gives a delegate that prints
+	/// <c>x</c> twice when <see cref="Alarm.Fire"/> calls it; removing it once leaves one
+	/// (<see cref="Alarm.Tags"/>). Then <c>Tag</c> is given a number: <c>+</c> is not defined for a
+	/// number and a delegate, so the last <c>+=</c> is the run-time RQ1002 that
+	/// <c>a.Tag = a.Tag + note</c> would give, with the types it holds, not a cast's exception.
+	/// </remarks>
+	[Test]
+	public async Task A_handler_is_added_to_an_object_member_of_a_dynamic_value()
+	{
+		const string script = """
+			a as dynamic = Alarm()
+			note as Action of string = lam (s as string) do
+				say s
+			end
+			a.Tag += note
+			a.Tag += note
+			a.Fire("x")
+			a.Tag -= note
+			say a.Tags
+			a.Tag = 5
+			a.Tag += note
+			""";
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var output = new StringWriter();
+			var engine = new ReqqEngine { Output = output, Tier = tier };
+			engine.Allow(typeof(Alarm));
+			var error = Assert.Throws<Runtime.ReqqException>(() => engine.Run(script));
+			await Assert.That(output.ToString().ReplaceLineEndings("\n").TrimEnd()).IsEqualTo("x\nx\n1").Because(tier.ToString());
+			await Assert.That(error.Message).IsEqualTo("RQ1002 (11,1): Operator '+' is not defined for int and Action of string.").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// <c>-=</c> with a delegate on a member of a <c>dynamic</c> value that is a number, which no
+	/// delegate can be in, has no operator: RQ1002 "Operator '-' is not defined for int and Action of
+	/// string", as <c>a.Volume = a.Volume - note</c> says, on both tiers. Before, it was a cast error
+	/// from the handler to <c>int</c>, which spoke of a conversion nobody wrote.
+	/// </summary>
+	/// <remarks>
+	/// <c>-=</c>, not <c>+=</c>, so the message's operator is shown to follow the one written.
+	/// <see cref="Alarm.Volume"/> is an <c>int</c> property; the error is at line 4, the <c>-=</c>.
+	/// </remarks>
+	[Test]
+	public async Task A_handler_on_a_number_member_of_a_dynamic_value_has_no_operator()
+	{
+		const string script = """
+			a as dynamic = Alarm()
+			note as Action of string = lam (s as string) do
+			end
+			a.Volume -= note
+			""";
+
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+		{
+			var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier };
+			engine.Allow(typeof(Alarm));
+			var error = Assert.Throws<Runtime.ReqqException>(() => engine.Run(script));
+			await Assert.That(error.Message).IsEqualTo("RQ1002 (4,1): Operator '-' is not defined for int and Action of string.").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// <c>+</c> between a delegate and a value whose type converts to the delegate's type by a
+	/// user-defined implicit conversion combines them, as C#'s predefined <c>D operator +(D, D)</c>
+	/// does, on both tiers. It guards the rule that a delegate and a value that cannot be one is
+	/// RQ0105: the test for "can be one" is the implicit conversion, not only a delegate type or null.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Chord"/> converts to an <c>Action of string</c> that records what it is given in
+	/// <see cref="Chord.Heard"/>. <c>both("x")</c> calls the lambda (<c>one x</c>), then the converted
+	/// chord, whose <c>Heard</c> is then <c>x</c>. Before, the conversion was refused as RQ0105.
+	/// </remarks>
+	[Test]
+	public async Task A_value_that_converts_to_the_delegate_type_combines_with_it()
+	{
+		const string script = """
+			one as Action of string = lam (s as string) do
+				say "one" s
+			end
+			c = Chord()
+			both = one + c
+			both("x")
+			say "chord" c.Heard
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Chord))).IsEqualTo(Twice("""
+			one x
+			chord x
+			"""));
+	}
+
+	/// <summary>
 	/// An enum in a run-time error is named as itself, not as the integer type under it:
 	/// <c>Cannot convert null to 'DayOfWeek'</c>, on both tiers. <see cref="Type.GetTypeCode"/>
 	/// gives an enum its underlying type's code, so before, the message named <c>int</c>.
@@ -794,10 +895,32 @@ public sealed class Alarm
 
 	/// <summary>Raises <see cref="Bonged"/>.</summary>
 	public void Bong(string what) => Bonged?.Invoke(what);
+
+	/// <summary>A number, which <c>+=</c> and <c>-=</c> with a delegate have no operator for.</summary>
+	public int Volume { get; set; }
+
+	/// <summary>A member that can hold any delegate, or anything else: <c>+=</c> on it goes by what it holds.</summary>
+	public object? Tag { get; set; }
+
+	/// <summary>How many delegates <see cref="Tag"/> holds.</summary>
+	public int Tags => (Tag as Delegate)?.GetInvocationList().Length ?? 0;
+
+	/// <summary>Calls <see cref="Tag"/> when it holds an <c>Action of string</c>.</summary>
+	public void Fire(string what) => (Tag as Action<string>)?.Invoke(what);
 }
 
 /// <summary>The delegate type of <see cref="Alarm.Bonged"/>: an <c>Action of string</c> in all but its type.</summary>
 public delegate void Ringing(string what);
+
+/// <summary>Not a delegate, but converts to one implicitly: an <c>Action of string</c> that records what it is given in <see cref="Heard"/>.</summary>
+public sealed class Chord
+{
+	/// <summary>What the converted delegate was called with, in order.</summary>
+	public string Heard { get; private set; } = "";
+
+	/// <summary>The conversion that lets a <see cref="Chord"/> be added to an <c>Action of string</c>.</summary>
+	public static implicit operator Action<string>(Chord chord) => what => chord.Heard += what;
+}
 
 /// <summary>
 /// Methods with the reference parameters the safe core has no example of: <c>in</c>, a plain

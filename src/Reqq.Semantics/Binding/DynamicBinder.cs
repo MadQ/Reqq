@@ -353,7 +353,10 @@ sealed class DynamicBinder : DynamicSite
 	/// on an event, a call of its add or remove accessor with the handler converted to its type, as
 	/// the binder lowers it for a static receiver; on a field or property of a delegate type, the value
 	/// read, combined with the handler or with it removed, and written back, the handler of exactly
-	/// that type, as '+' and '-' on delegates take it.
+	/// that type, as '+' and '-' on delegates take it. A field or property that can hold any delegate
+	/// (<c>object</c>, <c>Delegate</c>) goes by the delegate in it; one of any other type, or one
+	/// holding something other than a delegate, has no '+' or '-' with a delegate (RQ1002), as
+	/// <c>d.Name = d.Name + handler</c> has none.
 	/// </summary>
 	Plan Handler(Type runtime, BoundExpression handler)
 	{
@@ -381,10 +384,19 @@ sealed class DynamicBinder : DynamicSite
 
 		var member = FieldOrProperty(runtime);
 		var type = member is FieldInfo f ? f.FieldType : ((PropertyInfo)member).PropertyType;
-		// Delegate.Combine takes delegates of one type only: the binder's rule for '+', not a conversion.
+		var declared = TypeSymbol.From(type);
 		var retype = Retypes(handler, type);
-		if (TypeSymbol.From(type) != handler.Type && !retype)
-			throw new InvalidCastException($"Cannot implicitly convert type '{handler.Type.Name}' to '{TypeSymbol.From(type).Name}'.");
+		// A member that holds any delegate (object, Delegate): the delegate in it decides when it runs,
+		// as for 'd.Tag = d.Tag + handler' and in C#. Of a delegate type: Delegate.Combine takes
+		// delegates of one type only, the binder's rule for '+', not a conversion.
+		var loose = !declared.IsDelegate && type.IsAssignableFrom(handler.Type.ClrType);
+		// Any other type (int, string): no operator, decided by the declared type, not a conversion. The
+		// spelled-out 'd.Name = d.Name + handler' goes by the value: RQ1002 for a number, but RQ0106 for
+		// text and a failed write for null.
+		if (!declared.IsDelegate && !loose)
+			throw ReqqException.OperatorNotDefined(add ? "+" : "-", $"{declared.Name} and {handler.Type.Name}");
+		if (declared.IsDelegate && declared != handler.Type && !retype)
+			throw new InvalidCastException($"Cannot implicitly convert type '{handler.Type.Name}' to '{declared.Name}'.");
 		Func<object?, object?> read;
 		Action<object?, object?> write;
 		switch (member)
@@ -410,8 +422,12 @@ sealed class DynamicBinder : DynamicSite
 
 		return (target, values) =>
 		{
-			var current = (Delegate?)read(target);
 			var given = (Delegate?)values[^1].ToObject();
+			// Only a loose member can hold something else, which '+' and '-' are not defined for with a delegate.
+			var held = read(target);
+			if (held is not (null or Delegate))
+				throw ReqqException.OperatorNotDefined(add ? "+" : "-", $"{ReqqText.TypeName(held.GetType())} and {handler.Type.Name}");
+			var current = (Delegate?)held;
 			if (retype)
 				given = Retype(given, type);
 			write(target, add ? DynamicOperations.CombineDelegates(current, given) : DynamicOperations.RemoveDelegate(current, given));

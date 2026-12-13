@@ -74,13 +74,22 @@ sealed partial class BodyBinder
 		// for Delegate.Combine to refuse with an ArgumentException.
 		if (left.Type.Kind == TypeKind.Dynamic || right.Type.Kind == TypeKind.Dynamic)
 			return null;
-		var type = IsDelegate(left.Type) ? left.Type : IsDelegate(right.Type) ? right.Type : null;
+		var type = left.Type.IsDelegate ? left.Type : right.Type.IsDelegate ? right.Type : null;
 		if (type is null)
+			return null;
+		// The other operand one that can be the delegate: a delegate, a lambda or a method group, or
+		// anything that converts to its type implicitly (null, a user-defined conversion), as C#'s
+		// predefined 'D operator +(D, D)' takes it. Anything else ('total + f', a call's parentheses
+		// forgotten) has no operator, RQ0105 as in C# and as the run-time site says, not a conversion
+		// error on the operand that is fine.
+		var other = left.Type.IsDelegate ? right : left;
+		if (!(other.Type.IsDelegate || other is BoundUnboundFunction or BoundError
+			|| Conversions.ClassifyImplicit(other.Type, type, null) != ConversionKind.None))
 			return null;
 		// Two delegates of different types: C# converts one by variance (Action of object to Action
 		// of string), and Delegate.Combine then throws, as it takes delegates of one type only. Refused
 		// here instead, where it is written.
-		if (IsDelegate(left.Type) && IsDelegate(right.Type) && left.Type != right.Type)
+		if (left.Type.IsDelegate && right.Type.IsDelegate && left.Type != right.Type)
 		{
 			Report(DiagnosticCode.CannotConvert, right.Syntax, right.Type.Name, left.Type.Name);
 			return new BoundError(node);
@@ -96,9 +105,6 @@ sealed partial class BodyBinder
 		var method = op == BinaryOperator.Add ? CombineMethod : RemoveMethod;
 		var call = new BoundMethodCall(node, null, method, [Convert(l, DelegateType, node), Convert(r, DelegateType, node)]);
 		return new BoundConversion(node, call, type, ConversionKind.ExplicitReference, false);
-
-		static bool IsDelegate(TypeSymbol type) =>
-			type.Kind == TypeKind.Clr && type.ClrType.IsSubclassOf(typeof(MulticastDelegate)) && type.ClrType != typeof(MulticastDelegate);
 	}
 
 	static readonly TypeSymbol DelegateType = TypeSymbol.From(typeof(Delegate));

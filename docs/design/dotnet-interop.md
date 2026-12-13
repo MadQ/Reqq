@@ -578,7 +578,11 @@ say items.Count
 	group or `null` takes the other's type), combined by `Delegate.Combine` and removed by
 	`Delegate.Remove`. The combined delegate calls each in order, and a `Func` returns what the
 	last one returns. Removing every handler leaves null. `d += handler` and `d -= handler` on a
-	variable, field or property are the same operators.
+	variable, field or property are the same operators. A delegate and anything that does not
+	convert to its type (`total + f`, a call's parentheses forgotten) is RQ0105, no operator, as in
+	C#: not a conversion error on the operand that is fine. Text is RQ0106 (`+` does not
+	concatenate), and a value whose type converts to the delegate's implicitly (a user-defined
+	conversion) combines, as in C#.
 - **Two delegates of different types** are RQ0102 where they are written. C# accepts
 	`Action of object + Action of string` by variance, and `Delegate.Combine` then throws when it
 	runs, as it takes delegates of one type only; Reqq says so when the script is compiled
@@ -605,7 +609,10 @@ say items.Count
 - **On a `dynamic` value,** `d.Name += handler` and `-=`, with a handler whose delegate type is
 	known when the script is compiled, are decided when they run: an event's add or remove
 	accessor, or for a field or property of that exact delegate type, the value read, combined and
-	written back. `+` and `-` with a `dynamic` operand combine delegates as with static ones, on
+	written back. A field or property that can hold any delegate (`object`, `Delegate`) goes by the
+	delegate in it, as `d.Tag = d.Tag + handler` does and as C#'s `dynamic` does; when it holds
+	something else, `+` or `-` is not defined for the two (RQ1002), and the same for a member of any
+	other type (`d.Volume += handler` on an `int`), as `d.Volume = d.Volume + handler` says. `+` and `-` with a `dynamic` operand combine delegates as with static ones, on
 	the run-time operator site, which holds the `dynamic` value to exactly the other's delegate
 	type (`InvalidCastException` otherwise, never `Delegate.Combine`'s `ArgumentException`). The
 	`dynamic` value is seen as its granted type, as every `dynamic` value is: a delegate whose type
@@ -1013,3 +1020,9 @@ say ages.TryGetValue("ann") otherwise 0
 	had only its natural `Action`/`Func`, which most .NET events, `EventHandler` types, refuse).
 	Run-time messages name a constructed generic as Reqq writes it (`Action of string`) and an
 	enum as itself, not its underlying integer type.
+- 2026-12-13: Slice 4d1 third review: `+=` and `-=` on a `dynamic` value's member declared
+	`object` or `Delegate` go by the delegate it holds (they refused any handler, while
+	`d.Tag = d.Tag + handler` worked); a delegate `+` or `-` a value that cannot be one (`2 + f`)
+	is RQ0105, as in C# and as the run-time site says (it was RQ0102 on the other operand); on a
+	`dynamic` value's member of a type that holds no delegate (`int`, `string`), `+=`/`-=` is
+	RQ1002, no operator, as its spelled-out `d.Volume = d.Volume + handler` is (it was a cast error).
