@@ -451,6 +451,10 @@ end log
 - **`call`** stays for Rexx-style calls without parentheses: `call log "done"`,
 	`call log "a", "b"`. It is the same call; only the spelling differs. Partly for ARexx
 	nostalgia, and that is reason enough.
+- **Named arguments**, as in C#: `greet(punctuation: "?", name: "Ann")`, and after `call` too.
+	A name picks the parameter, so one can skip the defaults before it; arguments still run in the
+	order they are written. The rules are .NET's, shared with .NET calls
+	([.NET interop §2](dotnet-interop.md#named-arguments)).
 
 ### Scope
 
@@ -996,3 +1000,4 @@ docs/
 - 2026-12-13: §7 *Resources: `do using`* is implemented (interop slice 4d2): the variable lives
 	in its block and is read-only there, an exception to one scope per procedure, as the catch
 	variable will be (*Scope*).
+- 2026-12-13: §7 *Procedures*: procedures take named arguments, by C#'s rules (interop slice 4d3).

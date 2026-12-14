@@ -1,0 +1,14 @@
+-- A procedure's parameters are named as a method's are: a named argument skips the defaults
+-- before it, and 'call' takes named arguments too.
+say greet("Ann", punctuation: "?")
+say greet(punctuation: ".", name: "Bob")
+say greet(name: "Cy", greeting: "Ahoy")
+call shout text: "hey"
+
+procedure greet(name as string, greeting = "Hello", punctuation = "!")
+	return greeting || ", " || name || punctuation
+end
+
+procedure shout(text as string)
+	say text.ToUpper()
+end

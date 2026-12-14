@@ -1,0 +1,26 @@
+-- Named arguments (.NET interop §2, Named arguments): 'name: value' is the argument for the
+-- parameter called 'name', in any order, as in C#, and positional ones may come first. A method,
+-- a constructor, an indexer, a delegate's Invoke (a Func names its parameters arg1, arg2), a
+-- try-call, an 'out' argument and an extension method's own parameters all take them. A name can
+-- pick the overload: List's Sort has one parameter called 'comparison', and a lambda goes to it.
+say Math.Clamp(value: 15, min: 0, max: 10)
+say Math.Clamp(max: 10, value: -5, min: 0)
+say Math.Clamp(5, max: 3, min: 0)
+say "ahoy".Substring(length: 2, startIndex: 1)
+say StringBuilder(value: "built").ToString()
+ages = Dictionary of (string, int)()
+ages["Ann"] = 30
+say ages[key: "Ann"]
+minus as Func of (int, int, int) = lam (a, b) to a - b
+say minus(arg2: 1, arg1: 10)
+say int.TryParse(s: "42")
+ok = int.TryParse(result: out n, s: "7")
+say ok n
+words = "pear fig apple".Split(" ")
+say string.Join(" ", words.Take(count: 2))
+items = List of int()
+items.Add(1)
+items.Add(3)
+items.Add(2)
+items.Sort(comparison: lam (a, b) to b - a)
+say string.Join(" ", items)

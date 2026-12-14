@@ -107,6 +107,11 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0160](RQ0160.md) | An event used other than with `+=` or `-=` | error |
 | [RQ0161](RQ0161.md) | A `do using` value that is not disposable | error |
 | [RQ0162](RQ0162.md) | The variable of `do using` assigned in its block | error |
+| [RQ0163](RQ0163.md) | No parameter of that name | error |
+| [RQ0164](RQ0164.md) | A parameter given two arguments | error |
+| [RQ0165](RQ0165.md) | A positional argument after a named one out of its position | error |
+| [RQ0166](RQ0166.md) | A named argument where none can be named | error |
+| [RQ0167](RQ0167.md) | A procedure's parameter left out | error |
 
 | ID | Title | Severity |
 |---|---|---|

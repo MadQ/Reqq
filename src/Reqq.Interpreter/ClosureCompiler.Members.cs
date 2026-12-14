@@ -297,6 +297,21 @@ sealed partial class ClosureCompiler
 	Eval<ReqqValue> ByReference(BoundByReference reference) =>
 		reference.IsOut ? (m => ReqqValue.Null) : Variable(reference.Variable!);
 
+	/// <summary>The assignments, then the value (named arguments evaluated in the order written).</summary>
+	Eval<ReqqValue> Sequence(BoundSequence node)
+	{
+		var assignments = new Code[node.Assignments.Length];
+		for (var i = 0; i < assignments.Length; i++)
+			assignments[i] = Statement(node.Assignments[i]);
+		var value = Expression(node.Value);
+		return m =>
+		{
+			foreach (var assignment in assignments)
+				assignment(m);
+			return value(m);
+		};
+	}
+
 	/// <summary>A try-call: the hidden variable's value as a <c>T?</c> when the method returned <see langword="true"/>, else null.</summary>
 	Eval<ReqqValue> TryCall(BoundTryCall node)
 	{

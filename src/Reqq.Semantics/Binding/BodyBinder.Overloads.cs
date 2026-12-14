@@ -12,8 +12,114 @@ namespace Reqq.Semantics.Binding;
 // (normal form over expanded, no defaults over defaults).
 sealed partial class BodyBinder
 {
-	/// <summary>A candidate that takes the arguments: in which form, and the parameter type each argument goes to.</summary>
-	internal sealed record Candidate(MethodBase Method, ParameterInfo[] Parameters, bool Expanded, bool UsesDefaults, TypeSymbol[] Targets);
+	/// <summary>
+	/// A candidate that takes the arguments: in which form, the parameter type each argument goes to,
+	/// and the parameter it goes to (<see cref="Map"/>, by name or position; null for argument i to
+	/// parameter i, the params array taking the rest in the expanded form).
+	/// </summary>
+	internal sealed record Candidate(MethodBase Method, ParameterInfo[] Parameters, bool Expanded, bool UsesDefaults, TypeSymbol[] Targets, int[]? Map = null)
+	{
+		/// <summary>The index of the parameter argument <paramref name="argument"/> goes to.</summary>
+		public int ParameterOf(int argument) =>
+			Map is { } map ? map[argument] : Expanded && argument >= Parameters.Length - 1 ? Parameters.Length - 1 : argument;
+	}
+
+	/// <summary>What keeps a call's arguments from going to a method's parameters (<see cref="Positions(string[], bool, int, ImmutableArray{string?}, bool, int, out MapFailure, out int)"/>).</summary>
+	internal enum MapFailure : byte
+	{
+		None,
+		/// <summary>More positional arguments than parameters.</summary>
+		Count,
+		/// <summary>A name no parameter has (RQ0163).</summary>
+		NoParameter,
+		/// <summary>A parameter given two arguments (RQ0164).</summary>
+		Twice,
+		/// <summary>A positional argument after a named one out of its position (RQ0165).</summary>
+		PositionalAfterNamed,
+		/// <summary>A name for the params array, which only the normal form takes by name.</summary>
+		ParamsByName,
+	}
+
+	/// <summary>The name a try-call gives its hidden <c>out</c> argument: whatever the method's last parameter is called.</summary>
+	internal const string LastParameter = "<last>";
+
+	/// <summary>
+	/// The parameter each of <paramref name="count"/> arguments goes to, by C#'s rules for named
+	/// arguments (C# spec §12.6.2.2): a positional one to the parameter at its position (in the expanded
+	/// form, one past the fixed parameters to the params array), a named one to the parameter of its
+	/// name. A positional argument may follow a named one only while every named one before it is in
+	/// its own position; no parameter takes two arguments; the params array is named only in the normal
+	/// form. The parameters before <paramref name="unnamed"/> cannot be named: an extension method's
+	/// <c>this</c>. Null, with the reason and the argument, when the arguments do not map.
+	/// </summary>
+	internal static int[]? Positions(string?[] parameterNames, bool hasParams, int count, ImmutableArray<string?> names, bool expanded, int unnamed, out MapFailure failure, out int at)
+	{
+		failure = MapFailure.None;
+		at = -1;
+		var length = parameterNames.Length;
+		var last = length - 1;
+		if (expanded && !hasParams)
+		{
+			failure = MapFailure.Count;
+			return null;
+		}
+
+		var map = new int[count];
+		var taken = new bool[length];
+		var outOfPlace = false;
+		for (var i = 0; i < count; i++)
+		{
+			var name = names.IsDefault ? null : names[i];
+			int p;
+			if (name is null)
+			{
+				if (outOfPlace)
+				{
+					(failure, at) = (MapFailure.PositionalAfterNamed, i);
+					return null;
+				}
+
+				p = expanded && i >= last ? last : i;
+				if (p >= length)
+				{
+					(failure, at) = (MapFailure.Count, i);
+					return null;
+				}
+			}
+			else
+			{
+				p = name == LastParameter ? last : Array.IndexOf(parameterNames, name, Math.Min(unnamed, length));
+				if (p < 0)
+				{
+					(failure, at) = (MapFailure.NoParameter, i);
+					return null;
+				}
+
+				if (expanded && p == last)
+				{
+					(failure, at) = (MapFailure.ParamsByName, i);
+					return null;
+				}
+
+				outOfPlace |= p != i;
+			}
+
+			if (taken[p] && !(expanded && p == last))
+			{
+				(failure, at) = (MapFailure.Twice, i);
+				return null;
+			}
+
+			taken[p] = true;
+			map[i] = p;
+		}
+
+		return map;
+	}
+
+	/// <summary><see cref="Positions(string[], bool, int, ImmutableArray{string?}, bool, int, out MapFailure, out int)"/> for a .NET method's parameters.</summary>
+	internal static int[]? Positions(ParameterInfo[] parameters, int count, ImmutableArray<string?> names, bool expanded, bool extension, out MapFailure failure, out int at) =>
+		Positions(Array.ConvertAll(parameters, p => p.Name), parameters.Length > 0 && IsParams(parameters[^1]), count, names, expanded, extension ? 1 : 0, out failure, out at);
 
 	/// <summary>
 	/// The method of <paramref name="candidates"/> that best takes the arguments, with the arguments
@@ -23,6 +129,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? ResolveOverload(SyntaxNode at, string name, MethodBase[] candidates, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes, Type[]? typeArguments = null, bool extension = false)
 	{
+		var names = ArgumentNames(argumentNodes);
 		// A lambda's type is of the error kind until a candidate gives it one, and so is the type of an 'out' argument that declares its variable.
 		if (arguments.Any(a => a.Type.Kind == TypeKind.Error && a is not (BoundUnboundFunction or BoundByReference { Variable: null })))
 			return null;
@@ -33,9 +140,12 @@ sealed partial class BodyBinder
 			return null;
 		}
 
-		var resolution = Resolve(candidates, arguments, typeArguments, extension, byReference: true);
+		var resolution = Resolve(candidates, arguments, typeArguments, extension, byReference: true, names: names);
 		if (resolution.Best is not { } best)
 		{
+			if (!names.IsDefault && ReportNaming(name, candidates, arguments.Count, names, argumentNodes, typeArguments, extension))
+				return null;
+
 			if (resolution.Unusable is { } why)
 			{
 				Report(DiagnosticCode.NotSupportedYet, at, $"'{name}': {why}");
@@ -49,7 +159,7 @@ sealed partial class BodyBinder
 			if (shaped.Length > 0)
 			{
 				List<BoundExpression> withOut = [.. arguments, new BoundByReference(at, true, null, TypeSymbol.Error)];
-				var tried = Resolve(shaped, withOut, typeArguments, extension, byReference: true);
+				var tried = Resolve(shaped, withOut, typeArguments, extension, byReference: true, names: names.IsDefault ? default : names.Add(LastParameter));
 				if (tried.Best is { } found)
 				{
 					if (tried.Tie is { } tie)
@@ -65,13 +175,14 @@ sealed partial class BodyBinder
 			// One candidate that takes this many arguments: say which argument does not fit, as C# does; for a generic one,
 			// first whether its type arguments can be found.
 			if (candidates.Where(c => Unusable(c, byReference: true) is null && (typeArguments is null || GenericArity(c) == typeArguments.Length) && c.GetParameters().Length == arguments.Count).ToList() is [var only]
-				&& only.GetParameters() is var parameters && !(parameters.Length > 0 && IsParams(parameters[^1])))
+				&& only.GetParameters() is var parameters && !(parameters.Length > 0 && IsParams(parameters[^1]))
+				&& Positions(parameters, arguments.Count, names, false, extension, out _, out _) is { } map)
 			{
 				if (only is MethodInfo { IsGenericMethodDefinition: true } definition)
 				{
 					var made = typeArguments is not null
 						? MakeGeneric(definition, typeArguments, out var failure, out var broken)
-						: InferTypeArguments(definition, ParameterTypes(definition, arguments.Count, expanded: false)!, arguments, out failure, out broken);
+						: InferTypeArguments(definition, ParameterTypes(definition, arguments.Count, expanded: false, map)!, arguments, out failure, out broken);
 					if (made is null)
 					{
 						if (failure == InferenceFailure.CannotInfer)
@@ -86,7 +197,7 @@ sealed partial class BodyBinder
 
 				var reported = program.Diagnostics.Count;
 				for (var i = 0; i < arguments.Count; i++)
-					ReportMismatch(arguments[i], parameters[i], argumentNodes[i]);
+					ReportMismatch(arguments[i], parameters[map[i]], argumentNodes[i]);
 				if (program.Diagnostics.Count > reported)
 					return null;
 			}
@@ -102,6 +213,62 @@ sealed partial class BodyBinder
 		}
 
 		return (best.Method, Arguments(at, best, arguments, argumentNodes));
+	}
+
+	/// <summary>
+	/// When no candidate takes the arguments and some are named: whether the names are why, and if
+	/// so, which one is wrong (RQ0163, RQ0164, RQ0165), reported. They are when no candidate can map
+	/// the arguments to its parameters in either form, and all fail the same way at the same argument.
+	/// Otherwise the types are why, or it cannot be told, and nothing is reported.
+	/// </summary>
+	bool ReportNaming(string name, MethodBase[] candidates, int count, ImmutableArray<string?> names, List<SyntaxNode> argumentNodes, Type[]? typeArguments, bool extension)
+	{
+		var failures = new List<(MapFailure Failure, int At)>();
+		MethodBase? first = null;
+		foreach (var candidate in candidates)
+		{
+			// The candidates overload resolution looked at: of the arity written, and callable.
+			if ((typeArguments is not null && GenericArity(candidate) != typeArguments.Length) || Unusable(candidate, byReference: true) is not null)
+				continue;
+			var parameters = candidate.GetParameters();
+			if (Positions(parameters, count, names, false, extension, out var failure, out var at) is not null
+				|| Positions(parameters, count, names, true, extension, out _, out _) is not null)
+				return false;
+			failures.Add((failure, at));
+			first ??= candidate;
+		}
+
+		if (failures.Count == 0)
+			return false;
+		// With several candidates, the names are surely at fault only when every candidate fails the same way at the same argument.
+		var (worst, index) = failures[0];
+		if (!failures.TrueForAll(f => f == failures[0]))
+			return false;
+		var node = argumentNodes[index];
+		switch (worst)
+		{
+			case MapFailure.NoParameter:
+				Report(DiagnosticCode.NoParameterNamed, node, failures.Count == 1 ? Signature(first!) : $"'{name}'", names[index]);
+				return true;
+			case MapFailure.Twice:
+				// Always a named argument: a positional one after a named one in another position is PositionalAfterNamed first.
+				Report(DiagnosticCode.ArgumentGivenTwice, node, names[index]);
+				return true;
+			case MapFailure.PositionalAfterNamed:
+				Report(DiagnosticCode.PositionalAfterNamed, node, LastNamed(names, index));
+				return true;
+			default:
+				return false;
+		}
+
+		// The named argument out of its position that a positional one at 'index' follows.
+		static string LastNamed(ImmutableArray<string?> names, int index)
+		{
+			for (var i = index - 1; i >= 0; i--)
+				if (names[i] is { } named)
+					return named;
+			return "?";
+		}
 	}
 
 	/// <summary>How a diagnostic shows an argument's type: <c>int</c>, <c>ref int</c>, or <c>out</c> for an <c>out</c> argument that declares its variable.</summary>
@@ -169,9 +336,10 @@ sealed partial class BodyBinder
 	/// conversions: a <c>params</c> expansion or a default never wins over a method that takes the
 	/// arguments as they are. With <paramref name="byReference"/>, methods with <c>ref</c> and
 	/// <c>out</c> parameters are candidates (<see cref="Unusable"/>), as they are for a call bound
-	/// here; the run-time binder and method groups pass nothing by reference.
+	/// here; the run-time binder and method groups pass nothing by reference. With <paramref name="names"/>,
+	/// each candidate takes the arguments by name and position (<see cref="Positions(ParameterInfo[], int, ImmutableArray{string?}, bool, bool, out MapFailure, out int)"/>).
 	/// </summary>
-	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null, bool extension = false, bool normalFormOnly = false, bool byReference = false)
+	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null, bool extension = false, bool normalFormOnly = false, bool byReference = false, ImmutableArray<string?> names = default)
 	{
 		var usable = new List<MethodBase>(candidates.Length);
 		string? unusable = null;
@@ -192,11 +360,11 @@ sealed partial class BodyBinder
 		var applicable = new List<Candidate>();
 		foreach (var method in usable)
 		{
-			var candidate = ApplicableForm(method, arguments, typeArguments, false, extension);
+			var candidate = ApplicableForm(method, arguments, typeArguments, false, extension, names);
 			if (normalFormOnly)
 				candidate = candidate is { UsesDefaults: true } ? null : candidate;
 			else
-				candidate ??= ApplicableForm(method, arguments, typeArguments, true, extension);
+				candidate ??= ApplicableForm(method, arguments, typeArguments, true, extension, names);
 			if (candidate is not null)
 				applicable.Add(candidate);
 		}
@@ -274,9 +442,9 @@ sealed partial class BodyBinder
 	/// <paramref name="method"/> as a candidate in one form: a generic method made first, with the
 	/// type arguments written with <c>of</c>, or else those inferred from the arguments in that form.
 	/// </summary>
-	static Candidate? ApplicableForm(MethodBase method, List<BoundExpression> arguments, Type[]? typeArguments, bool expanded, bool extension = false)
+	static Candidate? ApplicableForm(MethodBase method, List<BoundExpression> arguments, Type[]? typeArguments, bool expanded, bool extension, ImmutableArray<string?> names)
 	{
-		var candidate = MadeApplicable(method, arguments, typeArguments, expanded);
+		var candidate = MadeApplicable(method, arguments, typeArguments, expanded, extension, names);
 		// C#: an extension method's receiver converts to its 'this' parameter by identity, a reference conversion or boxing only.
 		if (extension && candidate is not null && Conversions.ClassifyImplicit(arguments[0].Type, candidate.Targets[0], null)
 			is not (ConversionKind.Identity or ConversionKind.ImplicitReference or ConversionKind.Boxing or ConversionKind.ToObject))
@@ -284,14 +452,15 @@ sealed partial class BodyBinder
 		return candidate;
 	}
 
-	static Candidate? MadeApplicable(MethodBase method, List<BoundExpression> arguments, Type[]? typeArguments, bool expanded)
+	static Candidate? MadeApplicable(MethodBase method, List<BoundExpression> arguments, Type[]? typeArguments, bool expanded, bool extension, ImmutableArray<string?> names)
 	{
 		if (method is MethodInfo { IsGenericMethodDefinition: true } definition)
 		{
 			MethodInfo? made;
 			if (typeArguments is not null)
 				made = MakeGeneric(definition, typeArguments, out _, out _);
-			else if (ParameterTypes(definition, arguments.Count, expanded) is { } types)
+			else if ((names.IsDefault ? null : Positions(definition.GetParameters(), arguments.Count, names, expanded, extension, out _, out _)) is var map
+				&& (map is not null || names.IsDefault) && ParameterTypes(definition, arguments.Count, expanded, map) is { } types)
 				made = InferTypeArguments(definition, types, arguments, out _, out _);
 			else
 				return null;
@@ -300,14 +469,25 @@ sealed partial class BodyBinder
 			method = made;
 		}
 
-		return Applicable(method, arguments, expanded);
+		return Applicable(method, arguments, expanded, extension, names);
 	}
 
-	/// <summary>The parameter type each of <paramref name="count"/> arguments goes to in one form, an element type in a <c>params</c> array; null when the form does not take that many.</summary>
-	internal static Type[]? ParameterTypes(MethodBase method, int count, bool expanded)
+	/// <summary>
+	/// The parameter type each of <paramref name="count"/> arguments goes to in one form, an element type
+	/// in a <c>params</c> array; null when the form does not take that many. With <paramref name="map"/>,
+	/// argument i goes to parameter <c>map[i]</c> (<see cref="Positions(ParameterInfo[], int, ImmutableArray{string?}, bool, bool, out MapFailure, out int)"/>).
+	/// </summary>
+	internal static Type[]? ParameterTypes(MethodBase method, int count, bool expanded, int[]? map = null)
 	{
 		var parameters = method.GetParameters();
 		var types = new Type[count];
+		if (map is not null)
+		{
+			for (var i = 0; i < count; i++)
+				types[i] = expanded && map[i] == parameters.Length - 1 ? parameters[^1].ParameterType.GetElementType()! : parameters[map[i]].ParameterType;
+			return types;
+		}
+
 		if (!expanded)
 		{
 			if (count > parameters.Length)
@@ -326,38 +506,49 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary><paramref name="method"/> as a candidate for <paramref name="arguments"/> in one form, or <see langword="null"/> when it does not take them in that form.</summary>
-	static Candidate? Applicable(MethodBase method, List<BoundExpression> arguments, bool expanded)
+	static Candidate? Applicable(MethodBase method, List<BoundExpression> arguments, bool expanded, bool extension = false, ImmutableArray<string?> names = default)
 	{
 		var parameters = method.GetParameters();
-		var targets = new TypeSymbol[arguments.Count];
-		if (!expanded)
-		{
-			if (arguments.Count > parameters.Length)
-				return null;
-			for (var i = 0; i < arguments.Count; i++)
-				if (!Fits(arguments[i], parameters[i], out targets[i]))
-					return null;
-			for (var i = arguments.Count; i < parameters.Length; i++)
-				if (!parameters[i].IsOptional)
-					return null;
-			return new Candidate(method, parameters, false, arguments.Count < parameters.Length, targets);
-		}
-
-		if (parameters.Length == 0 || !IsParams(parameters[^1]) || arguments.Count < parameters.Length - 1)
+		var last = parameters.Length - 1;
+		if (expanded && (parameters.Length == 0 || !IsParams(parameters[^1])))
 			return null;
-		var element = TypeSymbol.From(parameters[^1].ParameterType.GetElementType()!);
+		// Without names, argument i goes to parameter i (the rest to the params array): no map is made.
+		int[]? map = null;
+		if (!names.IsDefault)
+		{
+			if ((map = Positions(parameters, arguments.Count, names, expanded, extension, out _, out _)) is null)
+				return null;
+		}
+		else if (expanded ? arguments.Count < last : arguments.Count > parameters.Length)
+			return null;
+
+		var targets = new TypeSymbol[arguments.Count];
+		var given = new bool[parameters.Length];
 		for (var i = 0; i < arguments.Count; i++)
 		{
-			if (i < parameters.Length - 1)
+			var p = map is not null ? map[i] : expanded && i >= last ? last : i;
+			given[p] = true;
+			if (expanded && p == last)
 			{
-				if (!Fits(arguments[i], parameters[i], out targets[i]))
+				if (arguments[i] is BoundByReference || !Converts(arguments[i], targets[i] = TypeSymbol.From(parameters[^1].ParameterType.GetElementType()!)))
 					return null;
 			}
-			else if (arguments[i] is BoundByReference || !Converts(arguments[i], targets[i] = element))
+			else if (!Fits(arguments[i], parameters[p], out targets[i]))
 				return null;
 		}
 
-		return new Candidate(method, parameters, true, false, targets);
+		// A parameter left out takes its default, in the normal form only; the expanded form takes every fixed one.
+		var usesDefaults = false;
+		for (var p = 0; p < (expanded ? last : parameters.Length); p++)
+		{
+			if (given[p])
+				continue;
+			if (expanded || !parameters[p].IsOptional)
+				return null;
+			usesDefaults = true;
+		}
+
+		return new Candidate(method, parameters, expanded, usesDefaults, targets, map);
 	}
 
 	static bool Converts(BoundExpression argument, TypeSymbol type) => argument is BoundUnboundFunction function
@@ -445,11 +636,11 @@ sealed partial class BodyBinder
 	static int ByValue(Candidate a, Candidate b, List<BoundExpression> arguments)
 	{
 		bool aBetter = false, bBetter = false;
-		for (var i = 0; i < arguments.Count && i < a.Parameters.Length && i < b.Parameters.Length; i++)
+		for (var i = 0; i < arguments.Count; i++)
 		{
 			if (arguments[i] is BoundByReference)
 				continue;
-			var (aReference, bReference) = (a.Parameters[i].ParameterType.IsByRef, b.Parameters[i].ParameterType.IsByRef);
+			var (aReference, bReference) = (a.Parameters[a.ParameterOf(i)].ParameterType.IsByRef, b.Parameters[b.ParameterOf(i)].ParameterType.IsByRef);
 			if (aReference != bReference)
 			{
 				if (aReference)
@@ -472,7 +663,7 @@ sealed partial class BodyBinder
 	{
 		if (Declared(a.Method) is not { } pa || Declared(b.Method) is not { } pb)
 			return 0;
-		var (ta, tb) = (ParameterTypes(pa, count, a.Expanded), ParameterTypes(pb, count, b.Expanded));
+		var (ta, tb) = (ParameterTypes(pa, count, a.Expanded, a.Map), ParameterTypes(pb, count, b.Expanded, b.Map));
 		if (ta is null || tb is null)
 			return 0;
 		return Specific(ta, tb);
@@ -572,29 +763,88 @@ sealed partial class BodyBinder
 		return BetterConversion(new BoundDefault(lambda.Syntax, inferred), TypeSymbol.From(returns1), TypeSymbol.From(returns2));
 	}
 
-	/// <summary>The arguments of the chosen candidate, one per parameter: converted, a <c>params</c> array made in the expanded form, the defaults of the parameters left out.</summary>
+	/// <summary>
+	/// The arguments of the chosen candidate, one per parameter: converted, a <c>params</c> array made in
+	/// the expanded form, the defaults of the parameters left out. Each goes to the parameter its name
+	/// or position maps it to, and they still run in the order they are written (<see cref="InSourceOrder"/>).
+	/// </summary>
 	ImmutableArray<BoundExpression> Arguments(SyntaxNode at, Candidate chosen, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes)
 	{
 		var parameters = chosen.Parameters;
+		var converted = new BoundExpression[arguments.Count];
+		var map = new int[arguments.Count];
+		for (var i = 0; i < arguments.Count; i++)
+		{
+			map[i] = chosen.ParameterOf(i);
+			converted[i] = arguments[i] is BoundByReference reference ? Referenced(reference, chosen.Targets[i])
+				: Convert(arguments[i], chosen.Targets[i], argumentNodes[i]);
+		}
+
+		var spilled = InSourceOrder(converted, map, out var from);
 		var result = ImmutableArray.CreateBuilder<BoundExpression>(parameters.Length);
 		var fixedCount = chosen.Expanded ? parameters.Length - 1 : parameters.Length;
-		for (var i = 0; i < fixedCount; i++)
+		for (var p = 0; p < fixedCount; p++)
 		{
-			result.Add(i >= arguments.Count ? DefaultArgument(at, parameters[i])
-				: arguments[i] is BoundByReference reference ? Referenced(reference, chosen.Targets[i])
-				: Convert(arguments[i], chosen.Targets[i], argumentNodes[i]));
+			var i = Array.IndexOf(map, p);
+			result.Add(i >= 0 ? converted[i] : DefaultArgument(at, parameters[p]));
 		}
 
 		if (chosen.Expanded)
 		{
 			var arrayType = TypeSymbol.From(parameters[^1].ParameterType);
 			var elements = ImmutableArray.CreateBuilder<BoundExpression>();
-			for (var i = fixedCount; i < arguments.Count; i++)
-				elements.Add(Convert(arguments[i], chosen.Targets[i], argumentNodes[i]));
+			for (var i = 0; i < arguments.Count; i++)
+				if (map[i] == fixedCount)
+					elements.Add(converted[i]);
 			result.Add(new BoundArrayCreation(at, arrayType, elements.ToImmutable()));
 		}
 
+		// The spilled arguments run before the parameter the first of them goes to, or the next one after it the call
+		// evaluates: one passed by reference only names its variable. A spilled one goes to a parameter after it, so there is one.
+		if (!spilled.IsDefaultOrEmpty)
+		{
+			while (result[from] is BoundByReference)
+				from++;
+			result[from] = new BoundSequence(at, spilled, result[from]);
+		}
+
 		return result.MoveToImmutable();
+	}
+
+	/// <summary>
+	/// Keeps C#'s order of evaluation, the order the arguments are written, when named ones go to
+	/// parameters in another order (<paramref name="map"/>, argument to parameter). The arguments in
+	/// their own positions before the first named one out of it, <paramref name="from"/>, run first
+	/// anyway; from there each argument that could have an effect is evaluated into a temporary, in
+	/// the written order, and read from it where its parameter takes it. The assignments are returned,
+	/// for the caller to run before parameter <paramref name="from"/>'s argument. Default when the
+	/// order is already the written one.
+	/// </summary>
+	ImmutableArray<BoundAssignment> InSourceOrder(BoundExpression[] converted, int[] map, out int from)
+	{
+		from = 0;
+		var inOrder = true;
+		for (var i = 1; i < map.Length; i++)
+			inOrder &= map[i] >= map[i - 1];
+		if (inOrder)
+			return default;
+		while (map[from] == from)
+			from++;
+
+		var spilled = ImmutableArray.CreateBuilder<BoundAssignment>();
+		for (var i = from; i < converted.Length; i++)
+		{
+			// A constant, a variable passed by reference or a lambda has no effect to order.
+			if (converted[i] is BoundLiteral or BoundDefault or BoundByReference or BoundLambda or BoundError)
+				continue;
+			var value = converted[i];
+			var temporary = new VariableSymbol($"<t{temporaries++}>", value.Type, VariableKind.Temporary, owner, slots.Count);
+			slots.Add(temporary);
+			spilled.Add(new BoundAssignment(value.Syntax, temporary, value));
+			converted[i] = new BoundVariable(value.Syntax, temporary);
+		}
+
+		return spilled.ToImmutable();
 	}
 
 	/// <summary>

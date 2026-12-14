@@ -688,6 +688,12 @@ sealed partial class MethodCompiler
 			case BoundTryCall tryCall:
 				EmitTryCall(tryCall);
 				break;
+			case BoundSequence sequence:
+				// Named arguments evaluated in the order written: assignments to temporaries, which leave the stack as it was.
+				foreach (var assignment in sequence.Assignments)
+					EmitStatement(assignment);
+				Emit(sequence.Value);
+				break;
 			case BoundArrayCreation creation:
 				EmitArrayCreation(creation);
 				break;

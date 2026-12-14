@@ -449,6 +449,19 @@ public sealed class BoundTryCall(SyntaxNode syntax, BoundMethodCall call, BoundE
 	public BoundExpression Value { get; } = value;
 }
 
+/// <summary>
+/// <see cref="Assignments"/> in order, then <see cref="Value"/>, which is the sequence's value: how
+/// named arguments written out of their parameters' order still run in the order they are written
+/// (.NET interop §2, <i>Named arguments</i>). Each assignment is to a temporary of the binder's.
+/// </summary>
+public sealed class BoundSequence(SyntaxNode syntax, ImmutableArray<BoundAssignment> assignments, BoundExpression value) : BoundExpression(syntax, value.Type)
+{
+	/// <summary>The assignments that run first.</summary>
+	public ImmutableArray<BoundAssignment> Assignments { get; } = assignments;
+
+	/// <summary>The value, read after them.</summary>
+	public BoundExpression Value { get; } = value;
+}
 /// <summary>A new object: calling a type, <c>StringBuilder()</c>.</summary>
 public sealed class BoundObjectCreation(SyntaxNode syntax, ConstructorInfo constructor, ImmutableArray<BoundExpression> arguments)
 	: BoundExpression(syntax, TypeSymbol.From(constructor.DeclaringType!))

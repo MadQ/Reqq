@@ -325,6 +325,23 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0162: the variable of a <c>do using</c> header assigned in its block; the argument is its name.</summary>
 	UsingReadOnly = 162,
+
+	// ── Named arguments ──
+
+	/// <summary>RQ0163: a named argument for a parameter the method does not have; the arguments are the method and the name.</summary>
+	NoParameterNamed = 163,
+
+	/// <summary>RQ0164: a parameter given two arguments, by name twice or by position and by name; the argument is its name.</summary>
+	ArgumentGivenTwice = 164,
+
+	/// <summary>RQ0165: a positional argument after a named one that is not in its own position; the argument is the named one's name.</summary>
+	PositionalAfterNamed = 165,
+
+	/// <summary>RQ0166: a named argument where none can be, such as an array index; the argument is the name.</summary>
+	NamedArgumentNotAllowed = 166,
+
+	/// <summary>RQ0167: named arguments leave out a procedure's parameter that has no default; the arguments are the parameter and the procedure.</summary>
+	MissingArgument = 167,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -437,6 +454,11 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ByReferenceType => $"'{Argument}' must have the parameter's type, {Argument2}, to be passed with 'out' or 'ref': a reference to a variable cannot be converted.",
 		DiagnosticCode.ByReferenceMismatch => $"{Argument}.",
 		DiagnosticCode.NotDisposable => $"'{Argument}' is not disposable: 'do using' takes a value whose type implements IDisposable.",
+		DiagnosticCode.NoParameterNamed => $"{Argument} has no parameter called '{Argument2}'.",
+		DiagnosticCode.ArgumentGivenTwice => $"The parameter '{Argument}' is given two arguments.",
+		DiagnosticCode.PositionalAfterNamed => $"An argument without a name cannot follow '{Argument}:', which is not in its own position. Name it too, or move '{Argument}:' to its place.",
+		DiagnosticCode.NamedArgumentNotAllowed => $"'{Argument}:' names an argument where none can be named: only the arguments of a method, a constructor, an indexer, a delegate or a procedure can be.",
+		DiagnosticCode.MissingArgument => $"No argument is given for '{Argument}', a parameter of '{Argument2}' with no default.",
 		DiagnosticCode.UsingReadOnly => $"'{Argument}' holds what 'do using' disposes, so the block cannot assign it. Use another variable.",
 		DiagnosticCode.EventUse => $"'{Argument}' is an event: add a handler with '+=' and remove one with '-='. Only the type that declares it can read or raise it.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",

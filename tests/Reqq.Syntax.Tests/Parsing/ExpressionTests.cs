@@ -96,6 +96,28 @@ public class ExpressionTests
 	}
 
 	/// <summary>
+	/// Named arguments (.NET interop §2, <i>Named arguments</i>): <c>name:</c> at the start of an
+	/// argument, in parentheses, in brackets and after <c>call</c>, makes a NamedArgument that owns
+	/// the name and holds the value. The name may be a keyword, as a .NET parameter may be called
+	/// <c>to</c>; and the value may be an <c>out</c> argument. The cases cover each place an argument
+	/// list is parsed, because each reaches the shared argument parser by its own path, and the
+	/// keyword name because keywords are lexed as identifiers with a keyword attached, which the
+	/// check for a name must accept. The last case checks that the parser reports nothing for it:
+	/// a ':' had no meaning in an argument before, and must not be reported as a stray token now.
+	/// </summary>
+	[Test]
+	public async Task Named_arguments()
+	{
+		await Assert.That(Tree("say f(count: 3, x)")).IsEqualTo("(Say (Call Name:f (NamedArgument:count Literal:3) Name:x))");
+		await Assert.That(Tree("say a[key: k]")).IsEqualTo("(Say (Index Name:a (NamedArgument:key Name:k)))");
+		await Assert.That(Tree("say f(to: 1)")).IsEqualTo("(Say (Call Name:f (NamedArgument:to Literal:1)))");
+		await Assert.That(Tree("ok = int.TryParse(result: out n, s: t)"))
+			.IsEqualTo("(Assignment:= Name:ok (Call (MemberAccess Name:int Name:TryParse) (NamedArgument:result (ByReference Name:n)) (NamedArgument:s Name:t)))");
+		await Assert.That(Tree("call shout text: \"hey\"")).IsEqualTo("(CallInstruction Name:shout (NamedArgument:text Literal:\"hey\"))");
+		await Assert.That(DiagnosticIds("say f(count: 3)")).IsEqualTo("");
+	}
+
+	/// <summary>
 	/// Whitespace around <c>.</c> is an error (language design § 6) that keeps <c>a .b</c> from being
 	/// ambiguous; the member access is still built, so the rest of the clause parses.
 	/// </summary>

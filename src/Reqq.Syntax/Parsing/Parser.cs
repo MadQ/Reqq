@@ -1347,6 +1347,18 @@ public static class Parser
 		/// </summary>
 		void ParseArgument()
 		{
+			// 'name: value' (.NET interop §2, Named arguments). Any word may be the name, a keyword
+			// included: a .NET parameter may be called 'to' or 'by'. A ':' has no other use in an argument.
+			if (Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.Colon)
+			{
+				var start = count;
+				var name = pos++;
+				Leaf(NodeKind.Token);
+				ParseArgument();
+				Close(NodeKind.NamedArgument, start, name);
+				return;
+			}
+
 			ref readonly var next = ref Peek(1);
 			if ((Is(Current, Keyword.Out) || Is(Current, Keyword.Ref)) && next.Kind == TokenKind.Identifier
 				&& (next.Flags & TokenFlags.PrecededByBlank) != 0

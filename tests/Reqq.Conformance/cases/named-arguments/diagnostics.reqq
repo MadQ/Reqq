@@ -1,0 +1,18 @@
+-- invalid: RQ0163 RQ0164 RQ0165 RQ0166 RQ0163 RQ0167 RQ0164
+-- The named-argument diagnostics, in source order: a name no overload has; a parameter given two
+-- arguments; a positional argument after a named one out of its position; a name in an array's
+-- index; a name a procedure lacks; a procedure's parameter with no default left out; and a name
+-- given twice in a call chosen when it runs.
+say Math.Clamp(valu: 1, min: 0, max: 2)
+say Math.Clamp(value: 1, value: 2, max: 3)
+say Math.Clamp(min: 0, 5, max: 10)
+words = "a b".Split(" ")
+say words[i: 0]
+say add(1, c: 2)
+say add(b: 2)
+d as dynamic = "ahoy"
+say d.Substring(length: 1, length: 2)
+
+procedure add(a as int, b = 1)
+	return a + b
+end
