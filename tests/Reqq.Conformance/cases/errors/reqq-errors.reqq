@@ -1,0 +1,28 @@
+-- Reqq's own run-time errors are ReqqExceptions, caught like any other, with their ID and their
+-- place already known in the 'catch'. One that .NET code wrapped (List.Sort wraps what its
+-- comparison throws in an InvalidOperationException) is caught as the ReqqException it is, as the
+-- host would see it, so the 'catch' of InvalidOperationException does not take it.
+n = 3
+try
+	select
+		when n = 1 then say "one"
+	end
+catch e as ReqqException
+	say e.Id "at line" e.Line
+end
+
+items = List of int()
+items.Add(2)
+items.Add(1)
+try
+	items.Sort(lam (a, b) do
+		select
+			when a = 0 then return 0
+		end
+		return 1
+	end)
+catch e as InvalidOperationException
+	say "wrapped"
+catch e as ReqqException
+	say e.Id "from the comparison, at line" e.Line
+end

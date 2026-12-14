@@ -428,7 +428,7 @@ sealed partial class ClosureCompiler
 				// call): an argument that fails at the limit fails the same way on both. The stack check is a net for a host that runs a
 				// script on a small stack of its own: a stack overflow would end the process, InsufficientExecutionStackException can be caught.
 				if (depth == ReqqException.MaxCallDepth)
-					throw ReqqException.CallTooDeep();
+					throw ReqqErrors.CallTooDeep();
 				RuntimeHelpers.EnsureSufficientExecutionStack();
 
 				var statement = m.Current;

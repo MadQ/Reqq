@@ -54,7 +54,7 @@ public static class Parser
 	static bool StartsDefinition(in Token next) =>
 		IsAssignment(next.Kind) || next.Kind == TokenKind.Colon || Is(next, Keyword.As);
 
-	static bool IsInstruction(Keyword keyword) => keyword is Keyword.Say or Keyword.Do or Keyword.If or Keyword.Select
+	static bool IsInstruction(Keyword keyword) => keyword is Keyword.Say or Keyword.Do or Keyword.Try or Keyword.If or Keyword.Select
 		or Keyword.Leave or Keyword.Iterate or Keyword.Jump or Keyword.Return or Keyword.Exit or Keyword.Nop or Keyword.Call
 		or Keyword.Procedure or Keyword.Raise or Keyword.Address or Keyword.Interpret or Keyword.Trace
 		or Keyword.Parse or Keyword.Arg or Keyword.Pull
@@ -523,6 +523,9 @@ public static class Parser
 				case Keyword.Do:
 					ParseDo(label);
 					break;
+				case Keyword.Try:
+					ParseTry(label);
+					break;
 				case Keyword.Select:
 					ParseSelect(label);
 					break;
@@ -827,18 +830,44 @@ public static class Parser
 			if (isAddress)
 				addressDepth--;
 
+			// Only 'try' takes catch and finally (language design §7); on a 'do' they are parsed, so the
+			// rest of the block still is, and refused.
+			while (Current.Kind != TokenKind.EndOfFile && !AtLoose(Keyword.End))
+			{
+				reported = false;
+				Report(DiagnosticCode.CatchOutsideTry, Current.Span);
+				if (AtLoose(Keyword.Catch))
+					ParseCatch();
+				else
+					ParseFinally();
+			}
+
+			ParseEnd(keyword, label, control, allowCondition: header == NodeKind.Do);
+			Close(NodeKind.Do, start, keyword);
+		}
+
+		/// <summary>
+		/// <c>try … catch … finally … end</c>: clauses, then any number of <c>catch</c> clauses and at
+		/// most one <c>finally</c>, last. A <c>try</c> with neither is RQ0035. Not a loop, so its
+		/// <c>end</c> takes no condition.
+		/// </summary>
+		void ParseTry(int label)
+		{
+			var start = count;
+			var keyword = pos++;
+			ExpectEndOfClause();
+			ParseStatements(blockEnds);
+
+			var handlers = 0;
 			var sawFinally = false;
 			while (Current.Kind != TokenKind.EndOfFile && !AtLoose(Keyword.End))
 			{
 				reported = false;
-				var isCatch = AtLoose(Keyword.Catch);
-				// 'do using' is not a loop: catch and finally attach to it as to a plain 'do'.
-				if (header is not (NodeKind.Do or NodeKind.UsingResource))
-					Report(DiagnosticCode.CatchOnLoop, Current.Span);
-				else if (sawFinally)
+				if (sawFinally)
 					Report(DiagnosticCode.MisplacedKeyword, Current.Span, Keywords.GetText(Current.Keyword));
 
-				if (isCatch)
+				handlers++;
+				if (AtLoose(Keyword.Catch))
 					ParseCatch();
 				else
 				{
@@ -847,8 +876,10 @@ public static class Parser
 				}
 			}
 
-			ParseEnd(keyword, label, control, allowCondition: header == NodeKind.Do);
-			Close(NodeKind.Do, start, keyword);
+			if (handlers == 0)
+				diagnostics.Add(new Diagnostic(DiagnosticCode.TryWithoutHandler, tokens[keyword].Span));
+			ParseEnd(keyword, label, -1, allowCondition: false);
+			Close(NodeKind.Try, start, keyword);
 		}
 
 		/// <summary>

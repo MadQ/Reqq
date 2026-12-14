@@ -1,0 +1,18 @@
+-- 'exit' may leave a 'finally', at the top level as in a procedure, also from a 'try' nested in
+-- the 'finally', and the script ends with its value after the 'finally' blocks further out have run.
+-- Compiled code cannot 'leave' a finally, so there the top level's exit throws, as a procedure's does.
+try
+	try
+		say "body"
+	finally
+		try
+			say "in the finally"
+			exit 2
+		catch
+			say "never"
+		end
+	end
+finally
+	say "outer finally"
+end
+say "not reached"

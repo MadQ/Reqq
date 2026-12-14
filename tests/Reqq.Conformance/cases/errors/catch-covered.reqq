@@ -1,0 +1,19 @@
+-- invalid: RQ0170 RQ0170
+-- A 'catch' that an earlier one already covers is never reached: a subtype after its base, and
+-- anything after a 'catch' with no type. A 'catch' with 'when' covers nothing, so the
+-- FormatException after the first one is fine.
+try
+	say "x"
+catch e as FormatException when e.Message = ""
+	say "empty"
+catch e as FormatException
+	say "format"
+catch e as ArgumentException
+	say "argument"
+catch e as ArgumentNullException
+	say "never"
+catch
+	say "anything"
+catch e as OverflowException
+	say "never"
+end

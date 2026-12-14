@@ -1,0 +1,5 @@
+-- invalid: RQ0035
+-- A 'try' with neither a 'catch' nor a 'finally' protects nothing.
+try
+	say "alone"
+end

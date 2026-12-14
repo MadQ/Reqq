@@ -213,7 +213,7 @@ sealed class DynamicBinder : DynamicSite
 				{
 					// As the bound RQ0166 (and C#'s CS1742): an array's indexes have no names.
 					if (!names.IsDefault && names.FirstOrDefault(n => n is not null and not BodyBinder.LastParameter) is { } named)
-						throw ReqqException.NoSingleOverload($"'{named}:' names an index of {TypeSymbol.From(receiverType).Name}, whose indexes have no names.");
+						throw ReqqErrors.NoSingleOverload($"'{named}:' names an index of {TypeSymbol.From(receiverType).Name}, whose indexes have no names.");
 					return ArrayPlan(receiverType, indexes, isSet ? view[^1] : null);
 				}
 				var chosen = Choose(candidates ?? Indexers(receiverType!), indexes);
@@ -223,7 +223,7 @@ sealed class DynamicBinder : DynamicSite
 				var getter = (MethodInfo)chosen.Method;
 				var property = getter.DeclaringType!.GetProperties().First(p => p.GetMethod?.HasSameMetadataDefinitionAs(getter) == true);
 				if (property.SetMethod is not { IsPublic: true } setter || BodyBinder.IsInitOnly(setter))
-					throw ReqqException.NoUsableMember($"'this[]' of {TypeSymbol.From(getter.DeclaringType!).Name} is read-only.");
+					throw ReqqErrors.NoUsableMember($"'this[]' of {TypeSymbol.From(getter.DeclaringType!).Name} is read-only.");
 				if (BodyBinder.Resolve([setter], view, names: names.IsDefault ? default : names.Add(BodyBinder.LastParameter)).Best is not { } write)
 					throw new InvalidCastException($"Cannot implicitly convert type '{view[^1].Type.Name}' to '{TypeSymbol.From(property.PropertyType).Name}'.");
 				return CallPlan(write, view);
@@ -283,17 +283,17 @@ sealed class DynamicBinder : DynamicSite
 		if (instance.Count == 0)
 			throw NoMember(runtime, members);
 		if (instance.Any(m => m is MethodInfo))
-			throw ReqqException.NoUsableMember($"'{name}' is a method: call it with parentheses, '{name}()'.");
+			throw ReqqErrors.NoUsableMember($"'{name}' is a method: call it with parentheses, '{name}()'.");
 		if (BodyBinder.MostDerived(instance.Where(m => m is EventInfo or FieldInfo or PropertyInfo)) is EventInfo)
-			throw ReqqException.NoUsableMember($"'{name}' is an event: add a handler with '+=' and remove one with '-=', a handler whose delegate type is known when the script is compiled.");
+			throw ReqqErrors.NoUsableMember($"'{name}' is an event: add a handler with '+=' and remove one with '-=', a handler whose delegate type is known when the script is compiled.");
 
 		var fields = instance.Where(m => m is FieldInfo or PropertyInfo).ToList();
 		var member = BodyBinder.MostDerived(fields);
 		// Two interfaces that both have it, neither deriving from the other: no way to choose.
 		if (fields.FirstOrDefault(m => !m.DeclaringType!.IsAssignableFrom(member.DeclaringType)) is { } other)
-			throw ReqqException.NoSingleOverload($"'{name}' is ambiguous between {TypeSymbol.From(member.DeclaringType!).Name}.{name} and {TypeSymbol.From(other.DeclaringType!).Name}.{name}.");
+			throw ReqqErrors.NoSingleOverload($"'{name}' is ambiguous between {TypeSymbol.From(member.DeclaringType!).Name}.{name} and {TypeSymbol.From(other.DeclaringType!).Name}.{name}.");
 		if (BodyBinder.UnusableMember(member) is { } why)
-			throw ReqqException.NoUsableMember($"'{name}': {why} are not supported yet.");
+			throw ReqqErrors.NoUsableMember($"'{name}': {why} are not supported yet.");
 		return member;
 	}
 
@@ -301,13 +301,13 @@ sealed class DynamicBinder : DynamicSite
 	ReqqException NoMember(Type runtime, List<MemberInfo> members)
 	{
 		if (members.Count > 0 && BodyBinder.OfStaticness(members, isStatic: true).Count == members.Count)
-			return ReqqException.NoUsableMember($"'{name}' is static: use it through its type, '{TypeSymbol.From(members[0].DeclaringType!).Name}.{name}'.");
+			return ReqqErrors.NoUsableMember($"'{name}' is static: use it through its type, '{TypeSymbol.From(members[0].DeclaringType!).Name}.{name}'.");
 		if (members.Count > 0)
-			return ReqqException.NoUsableMember($"'{name}' is not a method, so it cannot be called.");
+			return ReqqErrors.NoUsableMember($"'{name}' is not a method, so it cannot be called.");
 		// C#'s run-time binder does not look for extension methods either: say so when the name is one.
 		if (scope.FindExtensions(name).Length > 0)
-			return ReqqException.NoUsableMember($"{Describe(runtime)} has no member '{name}'; the extension method '{name}' needs a value whose type is known when the script is compiled: declare it with 'as Type'.");
-		return ReqqException.NoUsableMember($"{Describe(runtime)} has no member '{name}'.");
+			return ReqqErrors.NoUsableMember($"{Describe(runtime)} has no member '{name}'; the extension method '{name}' needs a value whose type is known when the script is compiled: declare it with 'as Type'.");
+		return ReqqErrors.NoUsableMember($"{Describe(runtime)} has no member '{name}'.");
 	}
 
 	Plan GetMember(Type runtime)
@@ -331,7 +331,7 @@ sealed class DynamicBinder : DynamicSite
 			case FieldInfo field:
 			{
 				if (field.IsInitOnly || field.IsLiteral)
-					throw ReqqException.NoUsableMember($"'{name}' is read-only.");
+					throw ReqqErrors.NoUsableMember($"'{name}' is read-only.");
 				var convert = Converter(value, TypeSymbol.From(field.FieldType));
 				return (target, values) =>
 				{
@@ -342,7 +342,7 @@ sealed class DynamicBinder : DynamicSite
 			case PropertyInfo property:
 			{
 				if (property.SetMethod is not { IsPublic: true } setter || BodyBinder.IsInitOnly(setter))
-					throw ReqqException.NoUsableMember($"'{name}' is read-only.");
+					throw ReqqErrors.NoUsableMember($"'{name}' is read-only.");
 				var invoker = MethodInvoker.Create(setter);
 				var convert = Converter(value, TypeSymbol.From(property.PropertyType));
 				return (target, values) =>
@@ -375,9 +375,9 @@ sealed class DynamicBinder : DynamicSite
 		{
 			var accessor = add ? @event.AddMethod : @event.RemoveMethod;
 			if (accessor is not { IsPublic: true })
-				throw ReqqException.NoUsableMember($"'{name}' has no public {(add ? "add" : "remove")} accessor.");
+				throw ReqqErrors.NoUsableMember($"'{name}' has no public {(add ? "add" : "remove")} accessor.");
 			if (BodyBinder.Unusable(accessor) is { } unusable)
-				throw ReqqException.NoUsableMember($"'{name}': {unusable} are not supported yet.");
+				throw ReqqErrors.NoUsableMember($"'{name}': {unusable} are not supported yet.");
 			var eventType = @event.EventHandlerType!;
 			Func<object?, object?> convertHandler = Retypes(handler, eventType)
 				? given => Retype((Delegate?)given, eventType)
@@ -402,7 +402,7 @@ sealed class DynamicBinder : DynamicSite
 		// spelled-out 'd.Name = d.Name + handler' goes by the value: RQ1002 for a number, but RQ0106 for
 		// text and a failed write for null.
 		if (!declared.IsDelegate && !loose)
-			throw ReqqException.OperatorNotDefined(add ? "+" : "-", $"{declared.Name} and {handler.Type.Name}");
+			throw ReqqErrors.OperatorNotDefined(add ? "+" : "-", $"{declared.Name} and {handler.Type.Name}");
 		if (declared.IsDelegate && declared != handler.Type && !retype)
 			throw new InvalidCastException($"Cannot implicitly convert type '{handler.Type.Name}' to '{declared.Name}'.");
 		Func<object?, object?> read;
@@ -411,16 +411,16 @@ sealed class DynamicBinder : DynamicSite
 		{
 			case FieldInfo field:
 				if (field.IsInitOnly || field.IsLiteral)
-					throw ReqqException.NoUsableMember($"'{name}' is read-only.");
+					throw ReqqErrors.NoUsableMember($"'{name}' is read-only.");
 				read = field.GetValue;
 				write = field.SetValue;
 				break;
 			default:
 				var property = (PropertyInfo)member;
 				if (property.SetMethod is not { IsPublic: true } setter || BodyBinder.IsInitOnly(setter))
-					throw ReqqException.NoUsableMember($"'{name}' is read-only.");
+					throw ReqqErrors.NoUsableMember($"'{name}' is read-only.");
 				if (property.GetMethod is not { IsPublic: true } readable)
-					throw ReqqException.NoUsableMember($"'{name}' is write-only.");
+					throw ReqqErrors.NoUsableMember($"'{name}' is write-only.");
 				var getter = MethodInvoker.Create(readable);
 				var set = MethodInvoker.Create(setter);
 				read = target => Call(getter, target, []);
@@ -434,7 +434,7 @@ sealed class DynamicBinder : DynamicSite
 			// Only a loose member can hold something else, which '+' and '-' are not defined for with a delegate.
 			var held = read(target);
 			if (held is not (null or Delegate))
-				throw ReqqException.OperatorNotDefined(add ? "+" : "-", $"{ReqqText.TypeName(held.GetType())} and {handler.Type.Name}");
+				throw ReqqErrors.OperatorNotDefined(add ? "+" : "-", $"{ReqqText.TypeName(held.GetType())} and {handler.Type.Name}");
 			var current = (Delegate?)held;
 			if (retype)
 				given = Retype(given, type);
@@ -518,7 +518,7 @@ sealed class DynamicBinder : DynamicSite
 		{
 			var handler = read(target, values);
 			if (handler.IsNull)
-				throw ReqqException.NullReceiver(name, "call it");
+				throw ReqqErrors.NullReceiver(name, "call it");
 			return call(handler.ToObject(), values);
 		};
 	}
@@ -533,7 +533,7 @@ sealed class DynamicBinder : DynamicSite
 				if (scope.IsGranted(face))
 					indexers.AddRange(BodyBinder.Indexers(face));
 		if (indexers.Count == 0)
-			throw ReqqException.NoUsableMember($"{Describe(runtime)} cannot be indexed.");
+			throw ReqqErrors.NoUsableMember($"{Describe(runtime)} cannot be indexed.");
 		return [.. indexers.Select(p => p.GetMethod!).Distinct()];
 	}
 
@@ -544,12 +544,12 @@ sealed class DynamicBinder : DynamicSite
 		if (resolution.Best is not { } best)
 		{
 			if (resolution.Unusable is { } why)
-				throw ReqqException.NoUsableMember($"'{name}': {why} are not supported yet.");
-			throw ReqqException.NoSingleOverload($"No overload of '{name}' takes ({Shown(view)}).");
+				throw ReqqErrors.NoUsableMember($"'{name}': {why} are not supported yet.");
+			throw ReqqErrors.NoSingleOverload($"No overload of '{name}' takes ({Shown(view)}).");
 		}
 
 		if (resolution.Tie is { } other)
-			throw ReqqException.NoSingleOverload($"The call is ambiguous between {BodyBinder.Signature(best.Method)} and {BodyBinder.Signature(other.Method)} for ({Shown(view)}).");
+			throw ReqqErrors.NoSingleOverload($"The call is ambiguous between {BodyBinder.Signature(best.Method)} and {BodyBinder.Signature(other.Method)} for ({Shown(view)}).");
 		return best;
 
 		// The arguments' types as a message shows them, a named one with its name: 'count: int'.
@@ -663,12 +663,12 @@ sealed class DynamicBinder : DynamicSite
 	{
 		var rank = arrayType.GetArrayRank();
 		if (indexes.Count != rank)
-			throw ReqqException.NoSingleOverload($"A value of type {TypeSymbol.From(arrayType).Name} takes {(rank == 1 ? "1 index" : $"{rank} indexes")}, not {indexes.Count}.");
+			throw ReqqErrors.NoSingleOverload($"A value of type {TypeSymbol.From(arrayType).Name} takes {(rank == 1 ? "1 index" : $"{rank} indexes")}, not {indexes.Count}.");
 		var toInt = new Func<object?, object?>[rank];
 		for (var i = 0; i < rank; i++)
 		{
 			if (Conversions.ClassifyImplicit(indexes[i].Type, TypeSymbol.Int, indexes[i] as BoundLiteral) == ConversionKind.None)
-				throw ReqqException.NoSingleOverload($"An array index is an int, not {indexes[i].Type.Name}.");
+				throw ReqqErrors.NoSingleOverload($"An array index is an int, not {indexes[i].Type.Name}.");
 			toInt[i] = Converter(indexes[i], TypeSymbol.Int);
 		}
 

@@ -160,12 +160,11 @@ public class StatementBindingTests
 	/// <c>dynamic</c> argument to a method of a mutable struct variable, which the IL tier would call
 	/// on a copy (.NET interop §2), an <c>out</c> argument to a call chosen at run time, which passes
 	/// nothing by reference yet (slice 4c), whether the call is dynamic for another argument or for
-	/// the <c>dynamic</c> variable passed by reference itself, <c>catch</c>, host commands, a member
-	/// whose type is a span.
+	/// the <c>dynamic</c> variable passed by reference itself, host commands, a member whose type is
+	/// a span.
 	/// </summary>
 	[Test]
 	[Arguments("p = ValueTuple of (int, int)(1, 2)\no as dynamic = 1\nx = p.Equals(o)")]
-	[Arguments("do\nnop\ncatch e\nnop\nend")]
 	[Arguments("d as dynamic = \"5\"\nok = int.TryParse(d, out n)")]
 	[Arguments("d as dynamic = 0\nok = int.TryParse(\"5\", out d)")]
 	[Arguments("address db \"select 1\"")]

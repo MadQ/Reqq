@@ -1,0 +1,17 @@
+-- invalid: RQ0172 RQ0172 RQ0172
+-- A bare 'raise' throws again what a 'catch' caught, so it must be inside one: not at the top
+-- level, not in a 'finally' inside a 'catch', and not in a lambda made there, which may run after
+-- the 'catch' has ended. As in C#.
+raise
+try
+	say "x"
+catch
+	try
+		say "y"
+	finally
+		raise
+	end
+	later = lam () do
+		raise
+	end
+end

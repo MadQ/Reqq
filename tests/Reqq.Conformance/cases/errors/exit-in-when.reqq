@@ -1,0 +1,15 @@
+-- An 'exit' in a procedure that a 'when' calls makes the condition false, as an error there does
+-- (a .NET exception filter swallows whatever escapes it), so the next 'catch' takes the exception
+-- and the script goes on.
+procedure stop() as bool
+	exit
+end
+
+try
+	raise InvalidOperationException("x")
+catch e when stop()
+	say "never"
+catch e
+	say "went on"
+end
+say "after"

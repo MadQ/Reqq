@@ -1,0 +1,38 @@
+-- 'finally' runs however its block ends: at the end of a pass left by 'iterate' or 'leave', by
+-- 'return', by an error caught further out (the inner 'finally' runs before the outer 'catch'),
+-- and by 'exit', which ends the script after it.
+do i = 1 to 2
+	try
+		if i = 1 then iterate
+		leave
+	finally
+		say "finally" i
+	end
+end
+
+say leaving()
+
+try
+	try
+		raise InvalidOperationException("inner")
+	finally
+		say "inner finally"
+	end
+catch e
+	say "caught" e.Message
+end
+
+try
+	exit
+finally
+	say "last"
+end
+say "not reached"
+
+procedure leaving()
+	try
+		return "returned"
+	finally
+		say "finally in a procedure"
+	end
+end

@@ -76,7 +76,7 @@ public abstract class CompiledScript
 	{
 		ref var calls = ref Depth();
 		if (calls == ReqqException.MaxCallDepth)
-			throw ReqqException.CallTooDeep();
+			throw ReqqErrors.CallTooDeep();
 		RuntimeHelpers.EnsureSufficientExecutionStack();
 		calls++;
 	}

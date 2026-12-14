@@ -168,7 +168,7 @@ sealed partial class ClosureCompiler
 				stack[frame + closureSlot] = ReqqValue.FromReference(cells);
 
 				if (depth == ReqqException.MaxCallDepth)
-					throw ReqqException.CallTooDeep();
+					throw ReqqErrors.CallTooDeep();
 				RuntimeHelpers.EnsureSufficientExecutionStack();
 
 				var statement = m.Current;

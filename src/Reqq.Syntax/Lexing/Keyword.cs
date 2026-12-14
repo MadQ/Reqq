@@ -23,7 +23,7 @@ public enum Keyword : byte
 	Parse, Procedure, Pull,
 	Raise, Ref, Return,
 	Say, Select, Shl, Shr,
-	Then, To, Trace, True,
+	Then, To, Trace, True, Try,
 	Until, Use, Using, Ushr,
 	When, While,
 	Xor,
@@ -109,6 +109,7 @@ public static class Keywords
 				: text.SequenceEqual("to"u8) ? Keyword.To
 				: text.SequenceEqual("trace"u8) ? Keyword.Trace
 				: text.SequenceEqual("true"u8) ? Keyword.True
+				: text.SequenceEqual("try"u8) ? Keyword.Try
 				: Keyword.None,
 			(byte)'u' => text.SequenceEqual("until"u8) ? Keyword.Until
 				: text.SequenceEqual("use"u8) ? Keyword.Use

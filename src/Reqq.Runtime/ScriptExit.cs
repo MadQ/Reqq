@@ -31,6 +31,12 @@ public static class ScriptErrors
 		return null;
 	}
 
+	/// <summary>
+	/// Records where <paramref name="error"/> happened, for the tier that ran the code; a place
+	/// already known is kept. Here rather than on <see cref="ReqqException"/>, which a script sees.
+	/// </summary>
+	public static void Locate(ReqqException error, string? path, int line, int column) => error.Locate(path, line, column);
+
 	/// <summary>What the run returns for an unwrapped <paramref name="inner"/>: an <c>exit</c>'s value; an error is thrown again, as it was first thrown.</summary>
 	public static ReqqValue Finish(Exception inner)
 	{

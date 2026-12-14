@@ -196,3 +196,37 @@ it prefers words to symbols.
 - **How far it reaches.** Should it cover static members of any type (`x as TimeSpan =
 	Zero`)? C# has discussed "target-typed member access" along these lines. Limiting it to
 	enums keeps it predictable.
+
+---
+
+## 5. Raise a text
+
+**Status:** raw (2026-12-14). `raise` takes exceptions only for now
+([language design §7](language-design.md#errors)).
+
+Rexx scripts signal a condition with a word or a message, not an object. Making an exception
+for every failure is C#'s ceremony:
+
+```rexx
+raise InvalidOperationException("no such user: " name)
+```
+
+Idea:
+
+```rexx
+raise "no such user:" name
+```
+
+### How it could work
+
+- A text after `raise` throws a `ReqqException` with its own run-time ID and the text as its
+	message, placed at the `raise` like any Reqq error, so `catch e as ReqqException` catches it
+	and the host sees an ID.
+- Only a value whose type is `string` counts; any other value that is not an exception stays
+	an error, so nothing is converted silently.
+
+### Questions
+
+- **One ID or the script's own?** Every raised text would share one ID; a script might want to
+	give its errors their own (`raise "E42" "no such user"`?).
+- **Is it worth it?** `raise Exception("…")` is one word longer, and it says what is thrown.

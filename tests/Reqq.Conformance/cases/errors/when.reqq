@@ -1,0 +1,32 @@
+-- 'when' picks a 'catch' by a condition. As in C#, it runs before the 'finally' blocks further in,
+-- so "filter" comes before "inner finally". It sees the variables of its own procedure even when
+-- the error came from a call: 'fail' gets limit * 10 in the slot where 'check' keeps 'limit', so
+-- reading the wrong frame would show 100 or 30. An error in a 'when' (int.Parse below) counts as
+-- false, so the next 'catch' is tried.
+procedure fail(code as int)
+	try
+		raise ArgumentOutOfRangeException("code", "too big")
+	finally
+		say "inner finally" code
+	end
+end
+
+procedure seen(value as int)
+	say "filter" value
+	return value
+end
+
+procedure check(limit as int)
+	try
+		fail(limit * 10)
+	catch e as ArgumentOutOfRangeException when seen(limit) > 5
+		say "big" limit
+	catch e as ArgumentOutOfRangeException when int.Parse("x") = 1
+		say "never"
+	catch e
+		say "small" limit
+	end
+end
+
+check(10)
+check(3)

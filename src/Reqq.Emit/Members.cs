@@ -35,6 +35,9 @@ static class Members
 
 	static readonly Type T0 = Type.MakeGenericMethodParameter(0);
 
+	public static readonly MethodInfo Caught = typeof(Raising).GetMethod(nameof(Raising.Caught), [typeof(object)])!;
+	public static readonly MethodInfo Raise = typeof(Raising).GetMethod(nameof(Raising.Raise), [typeof(Exception)])!;
+	public static readonly MethodInfo Rethrow = typeof(Raising).GetMethod(nameof(Raising.Rethrow), [typeof(Exception)])!;
 	public static readonly MethodInfo FromReference = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromReference), [typeof(object)])!;
 	public static readonly MethodInfo FromObject = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromObject), [typeof(object)])!;
 	public static readonly MethodInfo ToObject = typeof(ReqqValue).GetMethod(nameof(ReqqValue.ToObject), Type.EmptyTypes)!;
@@ -53,8 +56,8 @@ static class Members
 	public static readonly MethodInfo Format = typeof(ReqqText).GetMethod(nameof(ReqqText.Format), [typeof(ReqqValue), typeof(IFormatProvider)])!;
 	public static readonly MethodInfo AppendFormatted = typeof(ReqqText).GetMethod(nameof(ReqqText.AppendFormatted), [typeof(DefaultInterpolatedStringHandler).MakeByRefType(), typeof(ReqqValue), typeof(int), typeof(string)])!;
 
-	public static readonly MethodInfo NoMatchingWhen = typeof(ReqqException).GetMethod(nameof(ReqqException.NoMatchingWhen), Type.EmptyTypes)!;
-	public static readonly MethodInfo NullReceiver = typeof(ReqqException).GetMethod(nameof(ReqqException.NullReceiver))!;
+	public static readonly MethodInfo NoMatchingWhen = typeof(ReqqErrors).GetMethod(nameof(ReqqErrors.NoMatchingWhen), Type.EmptyTypes)!;
+	public static readonly MethodInfo NullReceiver = typeof(ReqqErrors).GetMethod(nameof(ReqqErrors.NullReceiver))!;
 	public static readonly ConstructorInfo ScriptExit = typeof(ScriptExit).GetConstructor([typeof(ReqqValue)])!;
 	public static readonly MethodInfo ExitValue = typeof(ScriptExit).GetProperty(nameof(Runtime.ScriptExit.Value))!.GetMethod!;
 

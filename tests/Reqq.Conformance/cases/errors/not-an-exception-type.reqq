@@ -1,0 +1,9 @@
+-- invalid: RQ0169 RQ0169
+-- 'catch' takes an exception type: not a number, not text.
+try
+	say "x"
+catch e as int
+	say "never"
+catch f as string
+	say "never"
+end

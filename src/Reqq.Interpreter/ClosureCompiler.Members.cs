@@ -67,7 +67,7 @@ sealed partial class ClosureCompiler
 		{
 			var target = value(m);
 			if (target.IsNull)
-				throw ReqqException.NullReceiver(text, action);
+				throw ReqqErrors.NullReceiver(text, action);
 			return target.AsReference;
 		};
 	}
@@ -240,7 +240,7 @@ sealed partial class ClosureCompiler
 		{
 			var target = value(m);
 			if (target.IsNull)
-				throw ReqqException.NullReceiver(text, action);
+				throw ReqqErrors.NullReceiver(text, action);
 			return ReqqValue.FromReference(method.CreateDelegate(type, target.ToObject()));
 		};
 	}

@@ -74,7 +74,7 @@ public abstract class DynamicSite
 	/// </summary>
 	/// <exception cref="ReqqException">RQ1004: the receiver is null.</exception>
 	public ReqqValue Receive(ReqqValue value) =>
-		value.IsNull ? throw ReqqException.NullReceiver(receiver ?? "", action) : value;
+		value.IsNull ? throw ReqqErrors.NullReceiver(receiver ?? "", action) : value;
 
 	/// <summary>
 	/// Does what the site does with <paramref name="receiver"/> (ignored where there is none: a

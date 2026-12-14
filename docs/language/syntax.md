@@ -145,16 +145,17 @@ end until not more
 - `end while condition` and `end until condition` test at the bottom, after a plain `do`.
 	`do until` at the top is [RQ0033](../diagnostics/RQ0033.md).
 
-### `catch` and `finally`
+### `try`, `catch` and `finally`
 
-A plain `do` (no header) may end with `catch` clauses and a `finally` clause before its `end`.
-On a loop they are [RQ0028](../diagnostics/RQ0028.md).
+A `try` block ends with `catch` clauses, a `finally` clause, or both, before its `end`. It needs
+at least one ([RQ0035](../diagnostics/RQ0035.md)). Nothing else takes them: on a plain `do`, a
+loop or a `do using` they are [RQ0028](../diagnostics/RQ0028.md).
 
 ```rexx
-do
-	text = File.ReadAllText(path)
-catch e as FileNotFoundException
-	say "missing:" path
+try
+	n = int.Parse("12x")
+catch e as FormatException
+	say "not a number:" e.Message
 catch e when e.Message.Length > 0
 	say e.Message
 catch
@@ -164,7 +165,13 @@ finally
 end
 ```
 
-`catch [name] [as Type] [when condition]`: every part is optional.
+`catch [name [as Type]] [when condition]`: a `catch` with no type takes any exception, and
+one with `when` runs only when the condition is true. The type needs the name before it:
+`catch as Type` alone declares a variable named `catch`. The rules for which `catch` runs,
+`raise` and what a `finally` may do are in
+[language design §7](../design/language-design.md#errors).
+
+`raise value` throws an exception; `raise` alone, inside a `catch`, throws again what it caught.
 
 ### `select`
 

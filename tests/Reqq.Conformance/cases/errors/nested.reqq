@@ -1,0 +1,34 @@
+-- A 'try' may sit inside a 'catch' or a 'finally', each 'catch' of a 'try' its own, and in a
+-- procedure as at the top level. Compiled code needs its exception clauses nested-first for that
+-- (ECMA-335 II.19), which the IL tier sorts them into.
+procedure handle(what as int)
+	try
+		if what = 1 then raise FormatException("one")
+		raise InvalidOperationException("two")
+	catch e as FormatException
+		try
+			raise ArgumentException("in the first catch")
+		catch inner
+			say e.Message "/" inner.Message
+		end
+	catch e as InvalidOperationException
+		try
+			say e.Message "/ in the second catch"
+		finally
+			say "its finally"
+		end
+	end
+end
+
+handle(1)
+handle(2)
+
+try
+	say "body"
+finally
+	try
+		raise InvalidOperationException("in a finally")
+	catch e
+		say "caught" e.Message
+	end
+end

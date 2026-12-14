@@ -91,7 +91,7 @@ sealed partial class MethodCompiler
 
 		if (procedure is null)
 		{
-			// exit inside a procedure unwinds to here.
+			// exit inside a procedure, or inside a finally at the top level, unwinds to here.
 			il.BeginCatchBlock(typeof(ScriptExit));
 			il.Emit(OpCodes.Callvirt, Members.ExitValue);
 			il.Emit(OpCodes.Stloc, result!);
@@ -194,8 +194,16 @@ sealed partial class MethodCompiler
 				il.BeginExceptionBlock();
 				EmitBlock(protectedBlock.Body);
 				il.BeginFinallyBlock();
+				finallyDepth++;
 				EmitBlock(protectedBlock.Finally);
+				finallyDepth--;
 				il.EndExceptionBlock();
+				break;
+			case BoundTryCatch tried:
+				EmitTryCatch(tried);
+				break;
+			case BoundRaise raise:
+				EmitRaise(raise);
 				break;
 			// leave, not br: a 'do over' that disposes its enumerator is a try block, which only
 			// leave may exit (running its finally). Within one block leave is a plain branch, and a
@@ -228,7 +236,9 @@ sealed partial class MethodCompiler
 					EmitDefault(typeof(ReqqValue));
 				}
 
-				if (procedure is null)
+				// No leave may leave a finally (ECMA-335 III.3.46): there, exit throws as it does in a
+				// procedure, and the top level's catch of ScriptExit gives the value.
+				if (procedure is null && finallyDepth == 0)
 				{
 					il.Emit(OpCodes.Stloc, result!);
 					il.Emit(OpCodes.Leave, end);

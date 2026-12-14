@@ -1,0 +1,24 @@
+-- invalid: RQ0028 RQ0028 RQ0028 RQ0028
+-- 'catch' and 'finally' belong to a 'try': not a plain 'do', not a loop (one pass or the whole
+-- loop?), not 'do using', and not a plain 'do' that its 'end while' makes a loop.
+do
+	say "a"
+catch
+	say "b"
+end
+do i = 1 to 3
+	say i
+finally
+	say "c"
+end
+do using e = (List of int()).GetEnumerator()
+	say "d"
+catch
+	say "e"
+end
+n = 0
+do
+	n += 1
+catch
+	say "f"
+end while n < 3

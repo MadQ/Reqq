@@ -1,0 +1,13 @@
+-- An 'exit' in a 'finally' that runs because an error is unwinding ends the script with the
+-- exit's value: the error is dropped, as C# drops an exception that a finally replaces.
+try
+	try
+		raise InvalidOperationException("lost")
+	finally
+		say "finally"
+		exit 3
+	end
+catch e as InvalidOperationException
+	say "never"
+end
+say "not reached"
