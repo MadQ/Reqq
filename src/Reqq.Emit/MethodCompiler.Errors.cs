@@ -13,7 +13,7 @@ sealed partial class MethodCompiler
 
 	/// <summary>
 	/// The body in a <c>try</c> with one exception filter per <c>catch</c>, in order. Each filter
-	/// places a <see cref="ReqqException"/> (the method's own filter would not run once a
+	/// places the error (the method's own filter would not run once a
 	/// <c>catch</c> here takes it), asks <see cref="Raising.Caught"/> what the script sees, tests its
 	/// type, stores the variables and tests the <c>when</c>; an error in it counts as false, as
 	/// the runtime has it. The interpreter's <c>ClosureCompiler.Choose</c> does the same, in the

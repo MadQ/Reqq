@@ -11,7 +11,7 @@ namespace Reqq.Runtime;
 /// <remarks>
 /// Each compiled method keeps the number of the statement it is running in a local, and its body
 /// has an exception filter that calls <see cref="Locate"/> and never catches. The innermost
-/// method's filter runs first, and <see cref="ReqqException.Locate"/> keeps the first place, so the
+/// method's filter runs first, and <see cref="ScriptErrors.Locate"/> keeps the first place, so the
 /// error says where it happened, as the interpreter's does; it is thrown once, not rethrown at
 /// every level.
 /// </remarks>
@@ -56,14 +56,14 @@ public abstract class CompiledScript
 	public abstract ReqqValue Run();
 
 	/// <summary>
-	/// The exception filter of every compiled method: records that <paramref name="error"/>, when it
-	/// is a <see cref="ReqqException"/>, happened in statement number <paramref name="statement"/>.
-	/// Returns false, so the exception goes on unwinding as it was thrown.
+	/// The exception filter of every compiled method: records that <paramref name="error"/> happened
+	/// in statement number <paramref name="statement"/> (<see cref="ScriptErrors.Locate"/>). Returns
+	/// false, so the exception goes on unwinding as it was thrown.
 	/// </summary>
 	protected bool Locate(object error, int statement)
 	{
-		if (error is ReqqException reqq)
-			reqq.Locate(path, places[2 * statement], places[2 * statement + 1]);
+		if (error is Exception exception)
+			ScriptErrors.Locate(exception, path, places[2 * statement], places[2 * statement + 1]);
 		return false;
 	}
 

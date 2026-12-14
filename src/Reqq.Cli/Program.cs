@@ -106,16 +106,11 @@ static class Command
 		{
 			result = engine.Run(source, path);
 		}
-		catch (ReqqException e)
-		{
-			var place = e.Line == 0 ? path : $"{e.SourcePath}({e.Line},{e.Column})";
-			Console.Error.WriteLine($"{place}: error {e.Id}: {e.Description}");
-			return 1;
-		}
 		catch (Exception e)
 		{
-			// A .NET exception has no place in the script yet (#1).
-			Console.Error.WriteLine($"{path}: error {e.GetType().Name}: {e.Message}");
+			// Reqq's own errors by their ID, a .NET exception by its type's name, each where it happened.
+			var (id, message) = e is ReqqException reqq ? (reqq.Id, reqq.Description) : (e.GetType().Name, e.Message);
+			Console.Error.WriteLine($"{ScriptPlace.Of(e)?.ToString() ?? path}: error {id}: {message}");
 			return 1;
 		}
 

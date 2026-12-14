@@ -14,7 +14,7 @@ namespace Reqq.Emit;
 /// </summary>
 /// <remarks>
 /// Every statement that can fail first stores its number in a local; the method body is one
-/// <c>try</c> whose handler gives a <see cref="ReqqException"/> that place (see
+/// <c>try</c> whose handler gives a run-time error that place, Reqq's own or .NET's (see
 /// <see cref="CompiledScript"/>). Control flow is branches: <c>leave</c>, <c>iterate</c> and
 /// <c>jump</c> are <c>br</c>, <c>return</c> is a <c>leave</c> out of the <c>try</c>.
 /// </remarks>
@@ -59,8 +59,8 @@ sealed partial class MethodCompiler
 	}
 
 	/// <summary>
-	/// The body in a <c>try</c> whose filter gives a <see cref="ReqqException"/> the place of the
-	/// running statement and never catches it, so the error is thrown once, however deep. A
+	/// The body in a <c>try</c> whose filter gives a run-time error the place of the running
+	/// statement and never catches it, so the error is thrown once, however deep. A
 	/// procedure first counts the call (RQ1003 past the limit, as the interpreter counts it), and a
 	/// <c>finally</c> counts it off.
 	/// </summary>

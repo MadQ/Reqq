@@ -410,6 +410,7 @@ sealed partial class ClosureCompiler
 			var frame = m.Push(size);
 			var caller = m.Base;
 			var depth = m.Depth;
+			var statement = m.Current;
 			try
 			{
 				var slots = procedure.ParameterSlots;
@@ -431,16 +432,17 @@ sealed partial class ClosureCompiler
 					throw ReqqErrors.CallTooDeep();
 				RuntimeHelpers.EnsureSufficientExecutionStack();
 
-				var statement = m.Current;
 				m.Base = frame;
 				m.Depth = depth + 1;
 				var result = procedure.Body(m) == Flow.Return ? m.ReturnValue : ReqqValue.Null;
 				m.ReturnValue = default;
-				m.Current = statement;
 				return result;
 			}
 			finally
 			{
+				// The caller's statement again, however the call ended; an error that ended it was placed before this runs, by the
+				// filters, which run before any finally.
+				m.Current = statement;
 				m.Base = caller;
 				m.Depth = depth;
 				m.Pop(frame, size);

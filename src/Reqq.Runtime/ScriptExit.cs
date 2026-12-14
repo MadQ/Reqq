@@ -31,11 +31,78 @@ public static class ScriptErrors
 		return null;
 	}
 
+	// Where a .NET exception happened, in its Data (language design §7, run-time errors): the
+	// exception stays the one .NET threw, and the place goes wherever the exception goes.
+	const string PlaceKey = "Reqq.Place";
+
 	/// <summary>
-	/// Records where <paramref name="error"/> happened, for the tier that ran the code; a place
-	/// already known is kept. Here rather than on <see cref="ReqqException"/>, which a script sees.
+	/// The place of a .NET exception, as its <see cref="Exception.Data"/> holds it. A script sees
+	/// <see cref="Exception.Data"/> and can write to it, so a place is a value a script cannot make,
+	/// tied to the exception it was made for: a script that writes there can lose a place (and the
+	/// exception is then placed where it is raised again), but cannot make one up or move one from
+	/// another exception. <see cref="ReqqException"/> keeps its constructor internal for the same reason.
 	/// </summary>
-	public static void Locate(ReqqException error, string? path, int line, int column) => error.Locate(path, line, column);
+	sealed class Place(Exception error, string path, int line, int column)
+	{
+		// Internal, not public: a serializer that writes Exception.Data with public fields (Newtonsoft does) would
+		// otherwise follow Error back to the exception it is writing, and fail on the loop.
+		internal readonly Exception Error = error;
+		internal readonly string Path = path;
+		internal readonly int Line = line;
+		internal readonly int Column = column;
+
+		/// <summary>The compilers' form, for a logger that writes out <see cref="Exception.Data"/>.</summary>
+		public override string ToString() => $"{Path}({Line},{Column})";
+	}
+
+	/// <summary>The place <see cref="Locate"/> recorded in <paramref name="error"/>'s <see cref="Exception.Data"/>; null when it has none, or holds one a script put there.</summary>
+	static Place? PlaceOf(Exception error) =>
+		error.Data[PlaceKey] is Place place && ReferenceEquals(place.Error, error) ? place : null;
+
+	/// <summary>
+	/// Records where <paramref name="error"/> happened, for the tier that ran the code: a
+	/// <see cref="ReqqException"/> in its own properties, any other exception in its
+	/// <see cref="Exception.Data"/>; <c>exit</c> has none. A place already known is kept, so an
+	/// error raised again keeps the place where it first happened. Here rather than on
+	/// <see cref="ReqqException"/>, which a script sees.
+	/// </summary>
+	public static void Locate(Exception error, string? path, int line, int column)
+	{
+		switch (error)
+		{
+			case ReqqException reqq:
+				reqq.Locate(path, line, column);
+				break;
+			case ScriptExit:
+				break;
+			default:
+				// Every exception's Data takes new keys; the check is for a type that overrides Data with a dictionary that would not.
+				var data = error.Data;
+				if (data.IsReadOnly || data.IsFixedSize || PlaceOf(error) is not null)
+					return;
+				data[PlaceKey] = new Place(error, path ?? "", line, column);
+				break;
+		}
+	}
+
+	/// <summary>Where <paramref name="error"/> happened in a script, as <see cref="Locate"/> recorded it; false when it has no place.</summary>
+	public static bool TryGetPlace(Exception error, out string path, out int line, out int column)
+	{
+		if (error is ReqqException reqq)
+		{
+			(path, line, column) = (reqq.SourcePath ?? "", reqq.Line, reqq.Column);
+			return line != 0;
+		}
+
+		if (PlaceOf(error) is { } place)
+		{
+			(path, line, column) = (place.Path, place.Line, place.Column);
+			return true;
+		}
+
+		(path, line, column) = ("", 0, 0);
+		return false;
+	}
 
 	/// <summary>What the run returns for an unwrapped <paramref name="inner"/>: an <c>exit</c>'s value; an error is thrown again, as it was first thrown.</summary>
 	public static ReqqValue Finish(Exception inner)

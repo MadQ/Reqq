@@ -86,17 +86,18 @@ public class CommandTests
 
 	/// <summary>
 	/// A run-time error ends the run with exit code 1 and its ID and place on standard error, on both
-	/// tiers: one of Reqq's own errors at the statement that raised it, a .NET exception with the path
-	/// only.
+	/// tiers: one of Reqq's own errors by its ID, a .NET exception by its type's name, each at the
+	/// statement that raised it.
 	/// </summary>
 	/// <remarks>
 	/// <para>
 	/// A recursion without an end is RQ1003, raised by the call at line 2, column 3; its message is
 	/// fixed but for the limit, which is formatted in the current culture (1,000 here, 1.000 in
 	/// German), so the line is compared whole with the number formatted as the child formats it: both
-	/// processes have the same culture. A .NET exception carries no
-	/// place yet (<see href="https://github.com/MadQ/Reqq/issues/1">#1</see>), so it is reported as
-	/// <c>path: error DivideByZeroException: …</c>; its message comes from .NET and is not compared.
+	/// processes have the same culture. A .NET exception is placed
+	/// at the statement that threw it (<see href="https://github.com/MadQ/Reqq/issues/1">#1</see>): the
+	/// division on line 3, column 1, as <c>path(3,1): error DivideByZeroException: …</c>; its message
+	/// comes from .NET and is not compared.
 	/// </para>
 	/// <para>
 	/// The division script says "a" first, so standard output shows that what a script wrote before
@@ -116,7 +117,7 @@ public class CommandTests
 
 			var run = Reqq("--tier", tier, divide);
 			await Assert.That((run.Code, run.Output)).IsEqualTo((1, "a\n")).Because(tier);
-			await Assert.That(run.Error).StartsWith($"{divide}: error DivideByZeroException: ").Because(tier);
+			await Assert.That(run.Error).StartsWith($"{divide}(3,1): error DivideByZeroException: ").Because(tier);
 		}
 	}
 
