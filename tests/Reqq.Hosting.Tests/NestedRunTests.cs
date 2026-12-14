@@ -106,6 +106,70 @@ public class NestedRunTests
 	}
 
 	/// <summary>
+	/// Another script's error that a host method lets through as it is belongs to this script once
+	/// it unwinds through this script's code: when <c>List.Sort</c> wraps it on its way out of this
+	/// script's lambda, the script ends with that error, as it does when it calls the host method
+	/// outside a lambda.
+	/// </summary>
+	/// <remarks>
+	/// The error is the inner script's RQ1001 and keeps its place there. With the run an error
+	/// belongs to taken as the first that saw it, the inner script, this script would not unwrap
+	/// it, and would end with <c>List.Sort</c>'s <see cref="InvalidOperationException"/>: the same
+	/// error, said differently depending on whether a .NET method stood between. The run is the last
+	/// one the error went through as itself.
+	/// </remarks>
+	[Test]
+	public async Task Another_scripts_error_a_host_lets_through_is_unwrapped_from_a_lambda_on_both_tiers()
+	{
+		foreach (var inner in InnerTiers)
+		{
+			var script = $"""
+				items = List of int()
+				items.Add(2)
+				items.Add(1)
+				items.Sort(lam (a, b) do
+					NestedHost.Run("{inner}")
+					return 0
+				end)
+				""";
+
+			await Assert.That(Errors(script)).IsEqualTo(Both("", "RQ1001 inner.reqq(2,1)"))
+				.Because($"inner script on {inner}");
+		}
+	}
+
+	/// <summary>
+	/// RQ1003 from a lambda that the host calls through reflection and wraps again in an exception
+	/// of its own ends the script as RQ1003, at the statement that called the host, on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// Each level nests a lambda call and a procedure call, starting with a lambda, so the 1,001st
+	/// call is a lambda's. On the IL tier that call is counted before the lambda's own filter, so no
+	/// statement placed the error; the run gives it the place of the innermost exception around it
+	/// that has one. <see cref="NestedHost.CallTwiceWrapped"/> wraps twice: reflection's
+	/// <see cref="System.Reflection.TargetInvocationException"/>, which went through no statement and has
+	/// no place, then its own <see cref="InvalidOperationException"/>, placed at the <c>return</c> in
+	/// <c>deep</c>, line 5, column 2. Taking the place only from the exception directly around the
+	/// error left it with none on the IL tier, where the interpreter placed it there.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task A_lambdas_call_limit_error_wrapped_twice_is_placed_at_the_call_on_both_tiers()
+	{
+		const string script = """
+			say "start"
+			say NestedHost.CallTwiceWrapped(lam (n as int) to deep(n), 0)
+
+			procedure deep(n as int) as int
+				return NestedHost.CallTwiceWrapped(lam (k as int) to deep(k + 1), n)
+			end
+			""";
+
+		await Assert.That(Errors(script)).IsEqualTo(Both("start", "RQ1003 places.reqq(5,2)"));
+	}
+
+	/// <summary>
 	/// The run's own error is still unwrapped when the lambda that raised it ran on another thread:
 	/// the script ends with RQ1001 at its place in the lambda, not with the host's wrapper.
 	/// </summary>
@@ -213,6 +277,23 @@ public static class NestedHost
 		thread.Start();
 		thread.Join();
 		return error is null ? result : throw new InvalidOperationException("The delegate failed.", error);
+	}
+
+	/// <summary>
+	/// Calls <paramref name="f"/> with <paramref name="n"/> through reflection, which wraps what it
+	/// throws in a <see cref="System.Reflection.TargetInvocationException"/>, and wraps that again in an
+	/// <see cref="InvalidOperationException"/> of its own.
+	/// </summary>
+	public static int CallTwiceWrapped(Func<int, int> f, int n)
+	{
+		try
+		{
+			return (int)f.DynamicInvoke(n)!;
+		}
+		catch (System.Reflection.TargetInvocationException e)
+		{
+			throw new InvalidOperationException("The delegate failed.", e);
+		}
 	}
 
 	/// <summary>Runs the inner script on <paramref name="tier"/>, letting its error through as it is.</summary>

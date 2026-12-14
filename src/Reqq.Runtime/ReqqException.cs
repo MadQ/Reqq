@@ -46,22 +46,24 @@ public sealed class ReqqException : Exception
 	}
 
 	/// <summary>
-	/// The run it was thrown in: the first run whose code it went through, the innermost. Only that
-	/// run unwraps it from an exception .NET code wrapped it in (<see cref="ScriptErrors.Unwrap"/>);
-	/// for any other, such as a script that called a host method that ran this one, it is the host's
-	/// business. Internal, as the place is.
+	/// The last run it went through as itself: a run's filters see it only while it unwinds through
+	/// that run's own code, unwrapped. Only that run unwraps it from an exception .NET code wrapped it
+	/// in (<see cref="ScriptErrors.Unwrap"/>). Another script's error that a host method caught and
+	/// wrapped never reaches this run's filters as itself, so it stays the host's business; one the
+	/// host let through, as it is, is this run's as much as any error a .NET method throws.
+	/// Internal, as the place is.
 	/// </summary>
 	internal object? Run { get; private set; }
 
 	/// <summary>
-	/// Records the run it was thrown in and where it happened. The run time throws without knowing;
-	/// the tier that ran the code knows the run and the statement and fills them in, through
+	/// Records the run it is going through and where it happened. The run time throws without
+	/// knowing; the tier that ran the code knows the run and the statement and fills them in, through
 	/// <see cref="ScriptErrors.Locate"/>; <paramref name="line"/> is 0 when no statement was running.
-	/// A run or a place already known is kept.
+	/// The run is the latest; a place already known is kept.
 	/// </summary>
 	internal void Locate(object run, string? path, int line, int column)
 	{
-		Run ??= run;
+		Run = run;
 		if (Line != 0 || line == 0)
 			return;
 		SourcePath = path;

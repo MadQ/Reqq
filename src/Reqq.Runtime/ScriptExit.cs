@@ -22,22 +22,48 @@ public static class ScriptErrors
 {
 	/// <summary>
 	/// The first <see cref="ScriptExit"/> among <paramref name="error"/>'s inner exceptions, or
-	/// <see cref="ReqqException"/> thrown in <paramref name="run"/>, when <paramref name="error"/> is not
-	/// one itself; otherwise null.
+	/// <see cref="ReqqException"/> of <paramref name="run"/> (<see cref="ReqqException.Run"/>), when
+	/// <paramref name="error"/> is not one itself; otherwise null.
 	/// </summary>
 	/// <remarks>
+	/// <para>
 	/// Only the run's own errors: a host method the script calls may run another script, catch its
 	/// error and throw its own exception with that error inside, and the script then sees the host's
 	/// exception, as C# would (#7). An <c>exit</c> needs no such check: every run catches its own
-	/// where it started, so one never leaves the run it was given in.
+	/// where it started, so one leaves its run only in a lambda a host kept and called from another
+	/// (language design §7).
+	/// </para>
+	/// <para>
+	/// An error that .NET code wrapped before a statement of the run placed it is placed here, where
+	/// the innermost exception around it that has a place was: the statement that called that code.
+	/// A lambda's RQ1003 is one: on the IL tier its call is counted before its own filter, and the
+	/// interpreter places it at the statement running when the lambda was called, which is that
+	/// statement too. Not only the exception directly around it: .NET code may wrap twice
+	/// (reflection's <see cref="System.Reflection.TargetInvocationException"/>, then a host's own),
+	/// and the one in between went through no statement.
+	/// </para>
 	/// </remarks>
 	public static Exception? Unwrap(Exception error, object run)
 	{
 		if (error is ScriptExit or ReqqException)
 			return null;
+		var placed = error;
 		for (var inner = error.InnerException; inner is not null; inner = inner.InnerException)
-			if (inner is ScriptExit || inner is ReqqException reqq && ReferenceEquals(reqq.Run, run))
+		{
+			if (inner is ScriptExit)
 				return inner;
+			if (inner is ReqqException reqq && ReferenceEquals(reqq.Run, run))
+			{
+				// A path of "" is one the run had none for: null, as a ReqqException the run placed itself has it.
+				if (reqq.Line == 0 && TryGetPlace(placed, out var path, out var line, out var column))
+					reqq.Locate(run, path.Length == 0 ? null : path, line, column);
+				return inner;
+			}
+
+			if (TryGetPlace(inner, out _, out _, out _))
+				placed = inner;
+		}
+
 		return null;
 	}
 

@@ -88,7 +88,13 @@ public abstract class CompiledScript
 	{
 		ref var calls = ref Depth();
 		if (calls == ReqqException.MaxCallDepth)
-			throw ReqqErrors.CallTooDeep();
+		{
+			// The run, here: a lambda's call is counted before its own filter, so when .NET code called it and wraps what
+			// it throws (List.Sort), no filter of the run sees the error as itself (#7). Unwrap gives it its place.
+			var error = ReqqErrors.CallTooDeep();
+			ScriptErrors.Locate(error, identity, path, 0, 0);
+			throw error;
+		}
 		RuntimeHelpers.EnsureSufficientExecutionStack();
 		calls++;
 	}
