@@ -419,8 +419,10 @@ say double(21)
 	its edge; `exit` still ends the script, even from inside a .NET method that called the
 	lambda, and even when that method wraps what its callback throws (`List.Sort` makes it an
 	`InvalidOperationException`): each tier unwraps an `exit` or a Reqq error where the script
-	started, and the error keeps the place the lambda gave it. `procedure` and `expose` are not
-	allowed in a lambda.
+	started, and the error keeps the place the lambda gave it. Only the run's own errors are
+	unwrapped: another script's, which a host method caught and wrapped, stays inside the host's
+	exception (language design §7, [#7](https://github.com/MadQ/Reqq/issues/7)). `procedure` and
+	`expose` are not allowed in a lambda.
 - **The safe core** has `Action` and `Func` of every arity, `Predicate`, `Comparison` and
 	`Converter`.
 - **Calling a delegate field or property** of an object or a type, `x.Handler(a)`, calls the
@@ -1238,3 +1240,6 @@ say ok n
 	`Locate` are internal, and the factories for Reqq's own errors are on `ReqqErrors`, outside the
 	safe core. One of Reqq's own errors, in words or at a place a script made up, would look real
 	to the host.
+- 2026-12-14: Wrapped errors ([#7](https://github.com/MadQ/Reqq/issues/7)): only an error of the
+	run itself is unwrapped, so another script's error that a host method wrapped stays inside the
+	host's exception (language design §7).

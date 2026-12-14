@@ -530,6 +530,16 @@ end
 	`InvalidOperationException`) is caught as the `ReqqException` it is, not as the wrapper, so a
 	script sees the error the host would see (the run unwraps it the same way, .NET interop
 	slice 4a). Other exceptions .NET wraps stay wrapped, as in C#.
+	- **Only the run's own errors** ([#7](https://github.com/MadQ/Reqq/issues/7)). A Reqq error
+		carries the run it was thrown in, which the filter that places it records, and a run
+		unwraps only its own. A host method that runs a second script, catches that script's error
+		and throws its own exception with the error inside is seen as the host's exception, as C#
+		would see it: the script ends with it, and `catch e as InvalidOperationException` catches it.
+		*Why not a list of wrapper types* (`InvalidOperationException`, `AggregateException`,
+		`TargetInvocationException`): it misses every other wrapper, and still unwraps a host's own
+		`InvalidOperationException`.
+	- *What it cannot tell apart:* a host method that wraps an error of the same script's lambda
+		in an exception of its own looks exactly like `List.Sort`, so that error is unwrapped too.
 - **A `do using` inside a `try`** is disposed before the `catch` or `finally` runs, as in C#'s
 	`try { using (…) { … } } catch`, and its variable is out of scope there.
 - **Rexx's `signal on` is dropped.** It is a computed jump to a label when a condition fires:
@@ -1124,3 +1134,7 @@ docs/
 	back however the call ends, so an exception .NET code throws after a lambda failed (List.Sort's
 	wrapper) is placed at the caller, as on the IL tier. A script cannot make up a place: the
 	value in `Exception.Data` is one only the runtime makes, tied to its exception.
+- 2026-12-14: §7, [#7](https://github.com/MadQ/Reqq/issues/7): a run unwraps only its own Reqq
+	errors. A Reqq error records the run it was thrown in, so another script's error that a host
+	method caught and wrapped stays inside the host's exception, for the run and for `catch`.
+	A host's own wrapper around an error of the same script's lambda is still unwrapped.

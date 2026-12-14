@@ -76,6 +76,12 @@ sealed class Machine
 	/// <summary>The program's source, for the place of a run-time error (<see cref="Locate"/>).</summary>
 	readonly SourceText source;
 
+	/// <summary>
+	/// The run, as an error thrown in it records it (<see cref="ScriptErrors.Locate"/>): one object for
+	/// all its machines, and not a machine, so an error a host keeps does not keep the run's values alive.
+	/// </summary>
+	readonly object identity;
+
 	public Machine(TextWriter output, CultureInfo culture, int globals, SourceText source)
 	{
 		Output = output;
@@ -83,6 +89,7 @@ sealed class Machine
 		Globals = new ReqqValue[globals];
 		this.source = source;
 		root = this;
+		identity = new object();
 	}
 
 	Machine(Machine run)
@@ -92,23 +99,33 @@ sealed class Machine
 		Globals = run.Globals;
 		source = run.source;
 		root = run;
+		identity = run.identity;
 	}
 
 	/// <summary>
-	/// Gives <paramref name="error"/> the place of the statement running, <see cref="Current"/>, unless
-	/// it has one (<see cref="ScriptErrors.Locate"/> keeps the first). Returns false, to be an
-	/// exception filter that never catches.
+	/// Gives <paramref name="error"/> this run and the place of the statement running,
+	/// <see cref="Current"/>, unless it has them (<see cref="ScriptErrors.Locate"/> keeps the first).
+	/// The run is the same for its machines for other threads. Returns false, to be an exception
+	/// filter that never catches.
 	/// </summary>
 	public bool Locate(Exception error)
 	{
+		var (line, column) = (0, 0);
 		if (Current is { } statement)
 		{
 			var position = source.GetLinePosition(statement.Syntax.Span.Start);
-			ScriptErrors.Locate(error, source.Path, position.Line + 1, position.Character + 1);
+			(line, column) = (position.Line + 1, position.Character + 1);
 		}
 
+		ScriptErrors.Locate(error, identity, source.Path, line, column);
 		return false;
 	}
+
+	/// <summary>What a <c>catch</c> of this run sees of <paramref name="error"/> (<see cref="Raising.Caught"/>).</summary>
+	public Exception? Caught(Exception error) => Raising.Caught(error, identity);
+
+	/// <summary>The <c>exit</c> or error of this run that .NET code wrapped <paramref name="error"/> around (<see cref="ScriptErrors.Unwrap"/>); null for none.</summary>
+	public Exception? Unwrap(Exception error) => ScriptErrors.Unwrap(error, identity);
 
 	/// <summary>
 	/// The machine for a lambda of this run called on the current thread: this one on the run's own

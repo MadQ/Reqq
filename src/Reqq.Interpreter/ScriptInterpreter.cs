@@ -64,7 +64,7 @@ public static class ScriptInterpreter
 		{
 			throw; // never: Locate is a filter that says no
 		}
-		catch (Exception error) when (ScriptErrors.Unwrap(error) is { } inner)
+		catch (Exception error) when (machine.Unwrap(error) is { } inner)
 		{
 			// exit or an error in a lambda that .NET code wrapped (List.Sort): the lambda's own filter gave the error its place.
 			return ScriptErrors.Finish(inner);

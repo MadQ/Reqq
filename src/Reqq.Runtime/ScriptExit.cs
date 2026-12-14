@@ -20,13 +20,23 @@ public sealed class ScriptExit(ReqqValue value) : Exception("exit")
 /// </summary>
 public static class ScriptErrors
 {
-	/// <summary>The first <see cref="ScriptExit"/> or <see cref="ReqqException"/> among <paramref name="error"/>'s inner exceptions, when <paramref name="error"/> is not one itself; otherwise null.</summary>
-	public static Exception? Unwrap(Exception error)
+	/// <summary>
+	/// The first <see cref="ScriptExit"/> among <paramref name="error"/>'s inner exceptions, or
+	/// <see cref="ReqqException"/> thrown in <paramref name="run"/>, when <paramref name="error"/> is not
+	/// one itself; otherwise null.
+	/// </summary>
+	/// <remarks>
+	/// Only the run's own errors: a host method the script calls may run another script, catch its
+	/// error and throw its own exception with that error inside, and the script then sees the host's
+	/// exception, as C# would (#7). An <c>exit</c> needs no such check: every run catches its own
+	/// where it started, so one never leaves the run it was given in.
+	/// </remarks>
+	public static Exception? Unwrap(Exception error, object run)
 	{
 		if (error is ScriptExit or ReqqException)
 			return null;
 		for (var inner = error.InnerException; inner is not null; inner = inner.InnerException)
-			if (inner is ScriptExit or ReqqException)
+			if (inner is ScriptExit || inner is ReqqException reqq && ReferenceEquals(reqq.Run, run))
 				return inner;
 		return null;
 	}
@@ -61,24 +71,25 @@ public static class ScriptErrors
 
 	/// <summary>
 	/// Records where <paramref name="error"/> happened, for the tier that ran the code: a
-	/// <see cref="ReqqException"/> in its own properties, any other exception in its
-	/// <see cref="Exception.Data"/>; <c>exit</c> has none. A place already known is kept, so an
-	/// error raised again keeps the place where it first happened. Here rather than on
-	/// <see cref="ReqqException"/>, which a script sees.
+	/// <see cref="ReqqException"/> in its own properties, with the <paramref name="run"/> it was
+	/// thrown in (see <see cref="Unwrap"/>), any other exception in its <see cref="Exception.Data"/>;
+	/// <c>exit</c> has none. <paramref name="line"/> is 0 when no statement was running: then only
+	/// the run is recorded. A place already known is kept, so an error raised again keeps the place
+	/// where it first happened. Here rather than on <see cref="ReqqException"/>, which a script sees.
 	/// </summary>
-	public static void Locate(Exception error, string? path, int line, int column)
+	public static void Locate(Exception error, object run, string? path, int line, int column)
 	{
 		switch (error)
 		{
 			case ReqqException reqq:
-				reqq.Locate(path, line, column);
+				reqq.Locate(run, path, line, column);
 				break;
 			case ScriptExit:
 				break;
 			default:
 				// Every exception's Data takes new keys; the check is for a type that overrides Data with a dictionary that would not.
 				var data = error.Data;
-				if (data.IsReadOnly || data.IsFixedSize || PlaceOf(error) is not null)
+				if (line == 0 || data.IsReadOnly || data.IsFixedSize || PlaceOf(error) is not null)
 					return;
 				data[PlaceKey] = new Place(error, path ?? "", line, column);
 				break;

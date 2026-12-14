@@ -29,6 +29,12 @@ public abstract class CompiledScript
 	readonly string? path;
 	readonly int[] places;
 
+	/// <summary>
+	/// This run, as an error thrown in it records it (<see cref="ScriptErrors.Locate"/>): an object of
+	/// its own, not the script, so an error a host keeps does not keep the script and its values alive.
+	/// </summary>
+	readonly object identity = new();
+
 	/// <summary>The thread the script was made on, whose calls <see cref="depth"/> counts; a lambda called on another thread counts in <see cref="otherThreads"/>.</summary>
 	readonly int thread = Environment.CurrentManagedThreadId;
 	int depth;
@@ -57,15 +63,21 @@ public abstract class CompiledScript
 
 	/// <summary>
 	/// The exception filter of every compiled method: records that <paramref name="error"/> happened
-	/// in statement number <paramref name="statement"/> (<see cref="ScriptErrors.Locate"/>). Returns
-	/// false, so the exception goes on unwinding as it was thrown.
+	/// in this run, in statement number <paramref name="statement"/> (<see cref="ScriptErrors.Locate"/>).
+	/// Returns false, so the exception goes on unwinding as it was thrown.
 	/// </summary>
 	protected bool Locate(object error, int statement)
 	{
 		if (error is Exception exception)
-			ScriptErrors.Locate(exception, path, places[2 * statement], places[2 * statement + 1]);
+			ScriptErrors.Locate(exception, identity, path, places[2 * statement], places[2 * statement + 1]);
 		return false;
 	}
+
+	/// <summary>What a <c>catch</c> of this run sees of <paramref name="error"/> (<see cref="Raising.Caught"/>).</summary>
+	protected Exception? Caught(object error) => Raising.Caught(error, identity);
+
+	/// <summary>The <c>exit</c> or error of this run that .NET code wrapped <paramref name="error"/> around (<see cref="ScriptErrors.Unwrap"/>); null for none.</summary>
+	public Exception? Unwrap(Exception error) => ScriptErrors.Unwrap(error, identity);
 
 	/// <summary>
 	/// The start of a procedure call: RQ1003 past <see cref="ReqqException.MaxCallDepth"/>, as the

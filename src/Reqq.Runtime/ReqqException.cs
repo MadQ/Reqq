@@ -46,13 +46,23 @@ public sealed class ReqqException : Exception
 	}
 
 	/// <summary>
-	/// Records where it happened. The run time throws without knowing; the tier that ran the code
-	/// knows the statement and fills it in, through <see cref="ScriptErrors.Locate"/>. A place
-	/// already known is kept.
+	/// The run it was thrown in: the first run whose code it went through, the innermost. Only that
+	/// run unwraps it from an exception .NET code wrapped it in (<see cref="ScriptErrors.Unwrap"/>);
+	/// for any other, such as a script that called a host method that ran this one, it is the host's
+	/// business. Internal, as the place is.
 	/// </summary>
-	internal void Locate(string? path, int line, int column)
+	internal object? Run { get; private set; }
+
+	/// <summary>
+	/// Records the run it was thrown in and where it happened. The run time throws without knowing;
+	/// the tier that ran the code knows the run and the statement and fills them in, through
+	/// <see cref="ScriptErrors.Locate"/>; <paramref name="line"/> is 0 when no statement was running.
+	/// A run or a place already known is kept.
+	/// </summary>
+	internal void Locate(object run, string? path, int line, int column)
 	{
-		if (Line != 0)
+		Run ??= run;
+		if (Line != 0 || line == 0)
 			return;
 		SourcePath = path;
 		Line = line;
