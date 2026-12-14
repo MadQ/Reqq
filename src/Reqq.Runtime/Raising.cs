@@ -30,7 +30,7 @@ public static class Raising
 
 	/// <summary><c>raise value</c>: the exception to throw; RQ1007 when there is none.</summary>
 	/// <remarks>Returns it rather than throwing it, so each tier throws it itself and the stack trace starts there, as C#'s <c>throw e</c> starts it.</remarks>
-	public static Exception Raise(Exception? error) => error ?? throw ReqqException.RaisedNull();
+	public static Exception Raise(Exception? error) => error ?? throw ReqqErrors.RaisedNull();
 
 	/// <summary>
 	/// A bare <c>raise</c>: throws <paramref name="error"/> again with the stack trace it had, as C#'s

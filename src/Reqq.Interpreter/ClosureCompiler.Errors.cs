@@ -7,6 +7,9 @@ namespace Reqq.Interpreter;
 // BoundRaise. try/finally is TryFinally, beside the other statements.
 sealed partial class ClosureCompiler
 {
+	/// <summary>How many <c>finally</c> blocks the statement being compiled is in: an <c>exit</c> there throws (see <c>Exit</c>).</summary>
+	int finallyDepth;
+
 	/// <summary>One <c>catch</c>, compiled: what <see cref="Choose"/> tests and runs in the filter, and the body.</summary>
 	sealed record Catch(Type Type, bool Global, int Slot, Code? Store, Eval<bool>? Filter, Code Body);
 

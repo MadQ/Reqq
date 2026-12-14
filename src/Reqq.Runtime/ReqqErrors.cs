@@ -1,0 +1,41 @@
+namespace Reqq.Runtime;
+
+/// <summary>
+/// Reqq's own run-time errors, made for the tiers and the binder that throw them.
+/// </summary>
+/// <remarks>
+/// Not on <see cref="ReqqException"/>, which a script sees (it is in the safe core, so a <c>catch</c>
+/// can name it): there, these would let a script raise one of Reqq's own errors with words it wrote.
+/// This class is not in the safe core.
+/// </remarks>
+public static class ReqqErrors
+{
+	/// <summary>RQ1000: a <c>select</c> with no matching <c>when</c> and no <c>otherwise</c>.</summary>
+	public static ReqqException NoMatchingWhen() =>
+		new(1000, "No 'when' matched and the 'select' has no 'otherwise'. Add an empty 'otherwise' if nothing is to be done.");
+
+	/// <summary>RQ1001: a power the numeric type cannot give.</summary>
+	public static ReqqException PowerNotDefined(string why) => new(1001, why);
+
+	/// <summary>RQ1002: no operator for the run-time types of <c>dynamic</c> operands.</summary>
+	public static ReqqException OperatorNotDefined(string op, string types) =>
+		new(1002, $"Operator '{op}' is not defined for {types}.");
+
+	/// <summary>RQ1003: a procedure call deeper than <see cref="ReqqException.MaxCallDepth"/>.</summary>
+	public static ReqqException CallTooDeep() =>
+		new(1003, $"More than {ReqqException.MaxCallDepth:N0} procedure calls deep: is a recursion missing its end?");
+
+	/// <summary>RQ1004: a member of a null value used: <c>'customer' is null; cannot read .Name</c>.</summary>
+	public static ReqqException NullReceiver(string receiver, string action) =>
+		new(1004, $"'{receiver}' is null; cannot {action}.");
+
+	/// <summary>RQ1005: a member of a <c>dynamic</c> value that its run-time type does not have, or that a script cannot use: <paramref name="why"/> says which.</summary>
+	public static ReqqException NoUsableMember(string why) => new(1005, why);
+
+	/// <summary>RQ1006: a call resolved when it runs, which no overload takes or two take equally well: <paramref name="why"/> says which.</summary>
+	public static ReqqException NoSingleOverload(string why) => new(1006, why);
+
+	/// <summary>RQ1007: <c>raise</c> of a null value, which has no exception to throw.</summary>
+	public static ReqqException RaisedNull() =>
+		new(1007, "'raise' was given null: it needs an exception to throw, such as 'raise InvalidOperationException(\"…\")'.");
+}

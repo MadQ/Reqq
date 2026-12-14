@@ -127,14 +127,14 @@ public static class DynamicOperations
 				return ReqqValue.From(!operand.AsBoolean);
 			var integral = k == NumericKind.None ? NumericKind.None : NumericKinds.Promote(k, k, NumericKinds.Integral);
 			if (integral == NumericKind.None)
-				throw ReqqException.OperatorNotDefined("not", ReqqText.TypeName(operand.RuntimeType));
+				throw ReqqErrors.OperatorNotDefined("not", ReqqText.TypeName(operand.RuntimeType));
 			return Arithmetic.Unary(UnaryOperator.Complement, NumericConversions.Convert(operand, k, integral, isChecked), integral, isChecked);
 		}
 
 		var kind = k == NumericKind.None ? NumericKind.None
 			: NumericKinds.Promote(k, k, op == UnaryOperator.Negate ? NumericKinds.Negatable : NumericKinds.Arithmetic);
 		if (kind == NumericKind.None)
-			throw ReqqException.OperatorNotDefined(OperatorSpelling.Of(op), ReqqText.TypeName(operand.RuntimeType));
+			throw ReqqErrors.OperatorNotDefined(OperatorSpelling.Of(op), ReqqText.TypeName(operand.RuntimeType));
 		return Arithmetic.Unary(op, NumericConversions.Convert(operand, k, kind, isChecked), kind, isChecked);
 	}
 
@@ -265,5 +265,5 @@ public static class DynamicOperations
 		new($"Cannot loop 'over' a {ReqqText.TypeName(value.GetType())}: it is not a collection.");
 
 	static ReqqException NotDefined(BinaryOperator op, ReqqValue left, ReqqValue right) =>
-		ReqqException.OperatorNotDefined(OperatorSpelling.Of(op), $"{ReqqText.TypeName(left.RuntimeType)} and {ReqqText.TypeName(right.RuntimeType)}");
+		ReqqErrors.OperatorNotDefined(OperatorSpelling.Of(op), $"{ReqqText.TypeName(left.RuntimeType)} and {ReqqText.TypeName(right.RuntimeType)}");
 }

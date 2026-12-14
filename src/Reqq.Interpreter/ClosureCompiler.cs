@@ -154,7 +154,9 @@ sealed partial class ClosureCompiler
 	Code TryFinally(BoundTryFinally statement)
 	{
 		var body = Statement(statement.Body);
+		finallyDepth++;
 		var @finally = Statement(statement.Finally);
+		finallyDepth--;
 		return m =>
 		{
 			try
@@ -433,7 +435,7 @@ sealed partial class ClosureCompiler
 			if (otherwise is not null)
 				return otherwise(m);
 			m.Current = select;
-			throw ReqqException.NoMatchingWhen();
+			throw ReqqErrors.NoMatchingWhen();
 		};
 	}
 
@@ -469,11 +471,14 @@ sealed partial class ClosureCompiler
 	Code Exit(BoundExit exit)
 	{
 		var value = exit.Value is { } v ? Expression(v) : null;
+		// A finally drops what its block returns (TryFinally), so an exit there throws, at the top
+		// level too, as on the IL tier, where no leave may leave a finally.
+		var inFinally = finallyDepth > 0;
 		return m =>
 		{
 			m.Current = exit;
 			var result = value is null ? ReqqValue.Null : value(m);
-			if (m.Depth > 0)
+			if (m.Depth > 0 || inFinally)
 				throw new ScriptExit(result);
 			// At the top level there is no call to unwind: exit is a top-level return, as on the IL tier.
 			m.ReturnValue = result;

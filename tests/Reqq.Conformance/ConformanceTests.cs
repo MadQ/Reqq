@@ -116,9 +116,10 @@ public partial class ConformanceTests
 	}
 
 	/// <summary>
-	/// Runs <paramref name="source"/>, with the types its <c>-- grant:</c> lines name granted, and returns what it wrote, followed by a <c>!! </c> line for the
-	/// error it ended with: the ID of a <see cref="ReqqException"/>, the type name of any other
-	/// exception. <paramref name="diagnostics"/> gets the IDs of the compile-time diagnostics, and
+	/// Runs <paramref name="source"/>, with the types its <c>-- grant:</c> lines name granted, and returns what it wrote, followed by a <c>=> </c> line for the
+	/// value it ended with, when it is not null, or a <c>!! </c> line for the error it ended with: the
+	/// ID of a <see cref="ReqqException"/>, the type name of any other exception. The value is
+	/// there so that each tier is seen to hand the host what an <c>exit</c> gave. <paramref name="diagnostics"/> gets the IDs of the compile-time diagnostics, and
 	/// <paramref name="place"/> the line and column of a <see cref="ReqqException"/> (null for none).
 	/// </summary>
 	static string Run(string source, string path, ExecutionTier tier, out string diagnostics, out string? place)
@@ -133,6 +134,8 @@ public partial class ConformanceTests
 		{
 			var result = engine.Run(source, path);
 			diagnostics = string.Join(" ", result.Diagnostics.Select(d => d.Id));
+			if (result.ExitValue is { } value)
+				output.Write($"=> {Convert.ToString(value, CultureInfo.InvariantCulture)}\n");
 		}
 		catch (ReqqException e)
 		{

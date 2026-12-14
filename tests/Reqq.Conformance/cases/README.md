@@ -14,6 +14,8 @@ what it should do next to it:
 - **A run-time error** is the last line of the `.out` file: `!! RQ1000` for one of Reqq's own
 	errors (its ID), `!! OverflowException` for a .NET exception (the type's name). The output
 	written before the error comes first.
+- **The value a run ends with**, when it is not null (an `exit 2`, say), is the last line of
+	the `.out` file: `=> 2`. It is there so that each tier is seen to hand the host the same value.
 - **Compile-time errors** are a first line of the `.reqq` file of the form
 	`-- invalid: RQ0102 RQ0100`: the IDs of every diagnostic the program must report, in source
 	order. Such a case does not run, so it has no `.out` file. It is the marker the pages in

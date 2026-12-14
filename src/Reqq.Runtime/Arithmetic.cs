@@ -122,7 +122,7 @@ public static class Arithmetic
 	public static T IntegerPower<T>(T a, T e, bool isChecked) where T : IBinaryInteger<T>
 	{
 		if (T.IsNegative(e))
-			throw ReqqException.PowerNotDefined("An integer cannot be raised to a negative power: there is no integer result. Use a floating-point base, as in 2.0 ** n.");
+			throw ReqqErrors.PowerNotDefined("An integer cannot be raised to a negative power: there is no integer result. Use a floating-point base, as in 2.0 ** n.");
 
 		var result = T.One;
 		while (e != T.Zero)
@@ -146,7 +146,7 @@ public static class Arithmetic
 	public static decimal DecimalPower(decimal a, decimal e)
 	{
 		if (e != decimal.Truncate(e))
-			throw ReqqException.PowerNotDefined("A decimal can only be raised to a whole-number power: decimal has no exact roots. Use a double for a fractional power.");
+			throw ReqqErrors.PowerNotDefined("A decimal can only be raised to a whole-number power: decimal has no exact roots. Use a double for a fractional power.");
 
 		var n = (long)e; // OverflowException for an exponent beyond long, which no decimal result survives
 		var negative = n < 0;

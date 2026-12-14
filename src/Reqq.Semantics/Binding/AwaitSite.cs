@@ -25,7 +25,7 @@ sealed class AwaitSite(string receiver) : DynamicSite(receiver, "await it")
 		var plan = plans.GetOrAdd(target.GetType(), static type => Awaitable.Find(type, out var why) is { } found
 			? new(MethodInvoker.Create(found.GetAwaiter), MethodInvoker.Create(found.IsCompleted.GetMethod!), MethodInvoker.Create(found.GetResult),
 				found.GetResult.ReturnType == typeof(void))
-			: throw ReqqException.NoUsableMember($"'{TypeSymbol.From(type).Name}' cannot be awaited: {why}."));
+			: throw ReqqErrors.NoUsableMember($"'{TypeSymbol.From(type).Name}' cannot be awaited: {why}."));
 
 		// A struct awaiter stays in its box, so GetResult sees what OnCompleted saw.
 		var awaiter = (INotifyCompletion)DynamicBinder.Call(plan.GetAwaiter, target, [])!;

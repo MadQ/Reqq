@@ -1,0 +1,10 @@
+-- invalid: RQ0139 RQ0129 RQ0129
+-- A script can catch a ReqqException and read it, but not make one, set its place or have one
+-- made: one of Reqq's own errors, in words or at a place a script made up, would look real to the host.
+fake = ReqqException(1003, "made up")
+other = ReqqException.NoUsableMember("made up")
+try
+	say 1
+catch e as ReqqException
+	e.Locate("elsewhere.reqq", 1, 1)
+end

@@ -190,7 +190,7 @@ sealed class DynamicOperatorBinder : DynamicSite
 	}
 
 	static ReqqException Ambiguous(string spelling, BodyBinder.Candidate best, BodyBinder.Candidate other, string types) =>
-		ReqqException.NoSingleOverload($"Operator '{spelling}' is ambiguous for {types}: {BodyBinder.Signature(best.Method)} and {BodyBinder.Signature(other.Method)} take them equally well.");
+		ReqqErrors.NoSingleOverload($"Operator '{spelling}' is ambiguous for {types}: {BodyBinder.Signature(best.Method)} and {BodyBinder.Signature(other.Method)} take them equally well.");
 
 	/// <summary>
 	/// A type's operator called on the operands, each converted to its parameter as overload

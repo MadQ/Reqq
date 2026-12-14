@@ -104,7 +104,7 @@ sealed class Machine
 		if (Current is { } statement)
 		{
 			var position = source.GetLinePosition(statement.Syntax.Span.Start);
-			error.Locate(source.Path, position.Line + 1, position.Character + 1);
+			ScriptErrors.Locate(error, source.Path, position.Line + 1, position.Character + 1);
 		}
 
 		return false;

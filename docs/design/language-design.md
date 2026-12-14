@@ -1042,3 +1042,6 @@ docs/
 	today.
 
 	**Breaking:** `do … catch … end` no longer parses; it is `try … catch … end`.
+- 2026-12-14: §7 errors review. An `exit` in a `finally` ends the script with its value on both
+	tiers, at the top level too, and drops an error the `finally` was running for, as C# drops an
+	exception a `finally` replaces.

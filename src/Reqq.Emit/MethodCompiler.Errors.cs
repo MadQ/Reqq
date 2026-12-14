@@ -8,6 +8,9 @@ namespace Reqq.Emit;
 // BoundRaise. try/finally is in EmitStatement, beside the other statements.
 sealed partial class MethodCompiler
 {
+	/// <summary>How many <c>finally</c> blocks the statement being emitted is in: an <c>exit</c> there cannot be a <c>leave</c>.</summary>
+	int finallyDepth;
+
 	/// <summary>
 	/// The body in a <c>try</c> with one exception filter per <c>catch</c>, in order. Each filter
 	/// places a <see cref="ReqqException"/> (the method's own filter would not run once a

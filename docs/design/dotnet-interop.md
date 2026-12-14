@@ -72,7 +72,7 @@ With no grants, a script may use a safe core of .NET (`TypeScope.SafeCore`):
 	are seen through;
 - every public type of `System.Collections.Generic` and `System.Text.RegularExpressions`;
 - the exceptions a script catches and raises most ([language design §7](language-design.md#errors)):
-	`Exception`, Reqq's own `ReqqException`, and what .NET's core throws: `ArgumentException`,
+	`Exception`, Reqq's own `ReqqException` (to catch and read; a script cannot make one), and what .NET's core throws: `ArgumentException`,
 	`ArgumentNullException`, `ArgumentOutOfRangeException`, `ArithmeticException`,
 	`DivideByZeroException`, `OverflowException`, `FormatException`, `InvalidCastException`,
 	`InvalidOperationException`, `NotSupportedException`, `NotImplementedException`,
@@ -1233,3 +1233,8 @@ say ok n
 	gains the common exception types (§1). `catch` and `finally` go on a `try` around a
 	`do using`, not on the block, which closes the open question on their order: the value is
 	disposed first, as in C#.
+- 2026-12-14: Errors review. A script sees `ReqqException` to catch it and read its `Id`, `Code`,
+	`Line` and `Column`, but cannot make one, place one or have one made: its constructor and
+	`Locate` are internal, and the factories for Reqq's own errors are on `ReqqErrors`, outside the
+	safe core. One of Reqq's own errors, in words or at a place a script made up, would look real
+	to the host.
