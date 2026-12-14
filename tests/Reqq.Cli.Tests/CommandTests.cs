@@ -92,7 +92,9 @@ public class CommandTests
 	/// <remarks>
 	/// <para>
 	/// A recursion without an end is RQ1003, raised by the call at line 2, column 3; its message is
-	/// fixed (the limit is a constant), so the line is compared whole. A .NET exception carries no
+	/// fixed but for the limit, which is formatted in the current culture (1,000 here, 1.000 in
+	/// German), so the line is compared whole with the number formatted as the child formats it: both
+	/// processes have the same culture. A .NET exception carries no
 	/// place yet (<see href="https://github.com/MadQ/Reqq/issues/1">#1</see>), so it is reported as
 	/// <c>path: error DivideByZeroException: …</c>; its message comes from .NET and is not compared.
 	/// </para>
@@ -110,7 +112,7 @@ public class CommandTests
 		foreach (var tier in Tiers)
 		{
 			await Assert.That(Reqq("--tier", tier, deep)).IsEqualTo(
-				new Run(1, "", $"{deep}(2,3): error RQ1003: More than 1,000 procedure calls deep: is a recursion missing its end?\n")).Because(tier);
+				new Run(1, "", $"{deep}(2,3): error RQ1003: More than {1000:N0} procedure calls deep: is a recursion missing its end?\n")).Because(tier);
 
 			var run = Reqq("--tier", tier, divide);
 			await Assert.That((run.Code, run.Output)).IsEqualTo((1, "a\n")).Because(tier);
@@ -175,7 +177,10 @@ public class CommandTests
 	/// </summary>
 	/// <remarks>
 	/// The cases: an argument after the script (a script cannot read arguments yet, so it is refused
-	/// rather than dropped), an unknown option, an unknown tier, a type <c>--allow</c> cannot find, an
+	/// rather than dropped), an unknown option, an unknown tier, a type <c>--allow</c> cannot find, a
+	/// name whose assembly part cannot be read (a version that is not one: <see cref="Type.GetType(string, bool)"/>
+	/// throws for it even when told not to), an array and a constructed generic type (which the engine
+	/// only grants by element type and definition, and would refuse with an exception), an
 	/// option missing its value (alone: after the script it would be a script argument), and a file
 	/// that does not exist. The others name a real script that would say "ran", so standard output
 	/// shows if any of them ran it anyway. The messages are the
@@ -186,6 +191,9 @@ public class CommandTests
 	[Arguments("reqq: no option '--frob'", new[] { "--frob", "{script}" })]
 	[Arguments("reqq: no tier 'fast'", new[] { "--tier", "fast", "{script}" })]
 	[Arguments("reqq: no type 'No.Such.Type'", new[] { "--allow", "No.Such.Type", "{script}" })]
+	[Arguments("reqq: no type 'System.String, Foo, Version=x': ", new[] { "--allow", "System.String, Foo, Version=x", "{script}" })]
+	[Arguments("reqq: 'System.Int32[]' cannot be granted", new[] { "--allow", "System.Int32[]", "{script}" })]
+	[Arguments("reqq: 'System.Collections.Generic.List`1[System.Int32]' cannot be granted", new[] { "--allow", "System.Collections.Generic.List`1[System.Int32]", "{script}" })]
 	[Arguments("reqq: '--tier' needs a value", new[] { "--tier" })]
 	[Arguments("reqq: cannot read '", new[] { "{missing}" })]
 	public async Task A_command_line_it_cannot_use_is_exit_code_1_and_runs_nothing(string error, string[] args)

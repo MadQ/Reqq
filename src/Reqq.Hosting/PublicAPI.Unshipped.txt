@@ -22,5 +22,9 @@ Reqq.Hosting.ScriptDiagnostic.Id.get -> string!
 Reqq.Hosting.ScriptDiagnostic.Line.get -> int
 Reqq.Hosting.ScriptDiagnostic.Message.get -> string!
 Reqq.Hosting.ScriptDiagnostic.Path.get -> string!
-Reqq.Hosting.ScriptDiagnostic.Severity.get -> Reqq.Syntax.Diagnostics.DiagnosticSeverity
+Reqq.Hosting.ScriptDiagnostic.Severity.get -> Reqq.Hosting.ScriptSeverity
+Reqq.Hosting.ScriptSeverity
+Reqq.Hosting.ScriptSeverity.Error = 0 -> Reqq.Hosting.ScriptSeverity
+Reqq.Hosting.ScriptSeverity.Info = 2 -> Reqq.Hosting.ScriptSeverity
+Reqq.Hosting.ScriptSeverity.Warning = 1 -> Reqq.Hosting.ScriptSeverity
 override Reqq.Hosting.ScriptDiagnostic.ToString() -> string!

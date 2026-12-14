@@ -10,7 +10,7 @@ namespace Reqq.Hosting;
 /// <remarks>A class with read-only properties rather than a record: nothing about it is for a host to copy, change or take apart.</remarks>
 public sealed class ScriptDiagnostic
 {
-	ScriptDiagnostic(string id, DiagnosticSeverity severity, string message, string path, int line, int column)
+	ScriptDiagnostic(string id, ScriptSeverity severity, string message, string path, int line, int column)
 	{
 		Id = id;
 		Severity = severity;
@@ -24,7 +24,7 @@ public sealed class ScriptDiagnostic
 	public string Id { get; }
 
 	/// <summary>Whether it is an error, which stops the script from running, or a warning.</summary>
-	public DiagnosticSeverity Severity { get; }
+	public ScriptSeverity Severity { get; }
 
 	/// <summary>What is wrong, in a sentence or two.</summary>
 	public string Message { get; }
@@ -46,8 +46,8 @@ public sealed class ScriptDiagnostic
 	{
 		var severity = Severity switch
 		{
-			DiagnosticSeverity.Error => "error",
-			DiagnosticSeverity.Warning => "warning",
+			ScriptSeverity.Error => "error",
+			ScriptSeverity.Warning => "warning",
 			_ => "info",
 		};
 		return $"{Path}({Line},{Column}): {severity} {Id}: {Message}";
@@ -66,7 +66,13 @@ public sealed class ScriptDiagnostic
 		{
 			var d = diagnostics[i];
 			var position = source.GetLinePosition(d.Span.Start);
-			placed[i] = new(d.Id, d.Severity, d.Message, source.Path, position.Line + 1, position.Character + 1);
+			var severity = d.Severity switch
+			{
+				DiagnosticSeverity.Error => ScriptSeverity.Error,
+				DiagnosticSeverity.Warning => ScriptSeverity.Warning,
+				_ => ScriptSeverity.Info,
+			};
+			placed[i] = new(d.Id, severity, d.Message, source.Path, position.Line + 1, position.Character + 1);
 		}
 
 		return placed;

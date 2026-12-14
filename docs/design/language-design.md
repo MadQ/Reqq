@@ -949,6 +949,11 @@ docs/
 - How a script reads its command-line arguments (§12, the `reqq` command): Rexx's `arg` and
 	`parse arg`, an `args` list of `string` as in C#'s top-level programs, or both? Decided with
 	`parse` templates; until then `reqq` refuses arguments after the script's path.
+- Whether the `reqq` command's own errors get IDs (§12, the `reqq` command). AGENTS.md gives every
+	diagnostic an `RQnnnn`, and compilers number their command-line errors too (csc's CS2001,
+	"source file could not be found"). Today `reqq: no option '--frob'` and `reqq: cannot read …`
+	have none: a range of IDs for the command (RQ9xxx?), or are they outside the rule because no
+	script is involved?
 - What encoding `reqq` writes a script's output in. It reads scripts as UTF-8 (from a file or
 	standard input) but writes through the platform's console, which on Windows is the console's
 	code page: `say "😀"` in a console that is not UTF-8 writes `?`. Setting the console to UTF-8
@@ -1083,8 +1088,10 @@ docs/
 	script can read them (new open question, §16). The hosting API gives each diagnostic its place.
 - 2026-12-14: §12 the `reqq` command built (reference: `docs/language/command.md`), with
 	`--tier`, `--allow` and `-` for standard input. `RunResult.Diagnostics` holds
-	`ScriptDiagnostic`s: ID, severity, message, path, and line and column counted from 1, the column
-	in UTF-16 characters. `ReqqException.Description` is its message without the ID and place.
+	`ScriptDiagnostic`s: ID, severity (the hosting API's own `ScriptSeverity`, not the compiler's),
+	message, path, and line and column counted from 1, the column in UTF-16 characters.
+	`ReqqException.Description` is its message without the ID and place. Open questions on the
+	encoding of script output and on IDs for the command's own errors (§16).
 
 	**Breaking:** `RunResult.Diagnostics` was a list of the compiler's `Diagnostic`, with spans in
 	UTF-8 bytes.

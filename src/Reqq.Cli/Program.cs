@@ -56,8 +56,9 @@ static class Command
 						return Fail($"no tier '{args[i]}': it is 'interpreter' or 'compiled'");
 					break;
 				case "--allow":
-					if (Type.GetType(args[++i], throwOnError: false) is not { } type)
-						return Fail($"no type '{args[i]}'; a type outside the core library needs its assembly-qualified name");
+					var (type, refusal) = Grantable(args[++i]);
+					if (type is null)
+						return Fail(refusal!);
 					allowed.Add(type);
 					break;
 				case "-":
@@ -137,12 +138,10 @@ static class Command
 		if (AsInt(value) is { } code)
 			return code;
 
-		Console.Out.WriteLine(value switch
-		{
-			string text => text,
-			IFormattable formattable => formattable.ToString(null, CultureInfo.CurrentCulture),
-			_ => value.ToString(),
-		});
+		// say's own formatter, in the culture the engine ran in (the current one: the command sets
+		// none). Once #culture lets a script pin its own, the engine has to report it for this to
+		// stay in step with say.
+		Console.Out.WriteLine(ReqqText.Format(ReqqValue.FromObject(value), CultureInfo.CurrentCulture));
 		return 0;
 	}
 
@@ -164,6 +163,31 @@ static class Command
 		BigInteger v when v >= int.MinValue && v <= int.MaxValue => (int)v,
 		_ => null,
 	};
+
+	/// <summary>The type <c>--allow</c> names, or why it cannot be granted.</summary>
+	static (Type? Type, string? Refusal) Grantable(string name)
+	{
+		Type? type;
+		try
+		{
+			type = Type.GetType(name, throwOnError: false);
+		}
+		// throwOnError: false covers a type that is not there, not a name that cannot be used: a
+		// malformed assembly name or version still throws (FileLoadException is an IOException).
+		catch (Exception e) when (e is IOException or BadImageFormatException or TypeLoadException or ArgumentException)
+		{
+			return (null, $"no type '{name}': {e.Message}");
+		}
+
+		if (type is null)
+			return (null, $"no type '{name}'; a type outside the core library needs its assembly-qualified name");
+
+		// What ReqqEngine.Allow refuses with an ArgumentException, refused here in the command's words.
+		if (type.IsConstructedGenericType || type.IsGenericParameter || type.IsPointer || type.IsByRef || type.IsArray)
+			return (null, $"'{name}' cannot be granted: grant a generic type by its definition (System.Collections.Generic.List`1), an array by its element type");
+
+		return (type, null);
+	}
 
 	static bool TryTier(string name, out ExecutionTier tier)
 	{

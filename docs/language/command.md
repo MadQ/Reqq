@@ -28,6 +28,9 @@ script, which a script cannot read yet, so the command refuses it.
 | ends with a run-time error | 1 |
 | cannot be run: an unknown option, a missing file, an argument after the script | 1 |
 
+On Linux and macOS the shell sees only the low 8 bits of the exit code, from 0 to 255: `exit 256`
+reads as 0 there, and `exit -1` as 255. Windows passes the whole `int` on.
+
 ## Output
 
 What the script says goes to standard output. Diagnostics and run-time errors go to standard
