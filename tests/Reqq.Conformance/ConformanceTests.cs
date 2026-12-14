@@ -60,10 +60,10 @@ public partial class ConformanceTests
 		string? firstPlace = null;
 		foreach (var tier in tiers)
 		{
-			var actual = Run(source, name, tier, out var diagnostics, out var place);
+			var actual = Run(source, name, tier, out var diagnostics, out var failed, out var place);
 			// The .out file has no place for an error (it would churn with every edit above it), but every run-time error has
 			// one, Reqq's own and .NET's alike (language design §7), and the tiers must agree on it.
-			if (actual.StartsWith("!! ", StringComparison.Ordinal) || actual.Contains("\n!! ", StringComparison.Ordinal))
+			if (failed)
 				await Assert.That(place).IsNotNull().Because($"{tier}: a run-time error says where it happened");
 			if (tier == tiers[0])
 				firstPlace = place;
@@ -110,9 +110,10 @@ public partial class ConformanceTests
 			var marker = InvalidMarker().Match(code);
 			foreach (var tier in Enum.GetValues<ExecutionTier>())
 			{
-				var actual = Run(code, page, tier, out var diagnostics, out _);
+				var actual = Run(code, page, tier, out var diagnostics, out var failed, out _);
 				await Assert.That(diagnostics).IsEqualTo("").Because($"{tier}: a run-time error's sample must compile\n{code}");
-				var error = actual.Split('\n').LastOrDefault(line => line.StartsWith("!! ", StringComparison.Ordinal));
+				// The line Run adds for the error is the last; a sample that only prints a "!! " line did not fail.
+				var error = failed ? actual.TrimEnd('\n').Split('\n')[^1] : null;
 				await Assert.That(error).IsEqualTo(marker.Success ? "!! " + marker.Groups[1].Value.Trim() : null).Because($"{tier}\n{code}");
 			}
 		}
@@ -122,10 +123,11 @@ public partial class ConformanceTests
 	/// Runs <paramref name="source"/>, with the types its <c>-- grant:</c> lines name granted, and returns what it wrote, followed by a <c>=> </c> line for the
 	/// value it ended with, when it is not null, or a <c>!! </c> line for the error it ended with: the
 	/// ID of a <see cref="ReqqException"/>, the type name of any other exception. The value is
-	/// there so that each tier is seen to hand the host what an <c>exit</c> gave. <paramref name="diagnostics"/> gets the IDs of the compile-time diagnostics, and
-	/// <paramref name="place"/> the line and column of the run-time error, as <see cref="ScriptPlace"/> gives it (null for none).
+	/// there so that each tier is seen to hand the host what an <c>exit</c> gave. <paramref name="diagnostics"/> gets the IDs of the compile-time diagnostics,
+	/// <paramref name="failed"/> whether the run ended in an error (told by the catch, not read from the output, which a script
+	/// could make look like one), and <paramref name="place"/> the line and column of the run-time error, as <see cref="ScriptPlace"/> gives it (null for none).
 	/// </summary>
-	static string Run(string source, string path, ExecutionTier tier, out string diagnostics, out string? place)
+	static string Run(string source, string path, ExecutionTier tier, out string diagnostics, out bool failed, out string? place)
 	{
 		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
 		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
@@ -133,6 +135,7 @@ public partial class ConformanceTests
 			foreach (var name in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 				engine.Allow(Type.GetType(name, throwOnError: true)!);
 		place = null;
+		failed = false;
 		try
 		{
 			var result = engine.Run(source, path);
@@ -143,6 +146,7 @@ public partial class ConformanceTests
 		catch (Exception e)
 		{
 			diagnostics = "";
+			failed = true;
 			place = ScriptPlace.Of(e) is { } at ? $"({at.Line},{at.Column})" : null;
 			output.Write($"!! {(e is ReqqException reqq ? reqq.Id : e.GetType().Name)}\n");
 		}

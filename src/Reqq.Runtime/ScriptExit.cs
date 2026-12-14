@@ -44,10 +44,12 @@ public static class ScriptErrors
 	/// </summary>
 	sealed class Place(Exception error, string path, int line, int column)
 	{
-		public readonly Exception Error = error;
-		public readonly string Path = path;
-		public readonly int Line = line;
-		public readonly int Column = column;
+		// Internal, not public: a serializer that writes Exception.Data with public fields (Newtonsoft does) would
+		// otherwise follow Error back to the exception it is writing, and fail on the loop.
+		internal readonly Exception Error = error;
+		internal readonly string Path = path;
+		internal readonly int Line = line;
+		internal readonly int Column = column;
 
 		/// <summary>The compilers' form, for a logger that writes out <see cref="Exception.Data"/>.</summary>
 		public override string ToString() => $"{Path}({Line},{Column})";

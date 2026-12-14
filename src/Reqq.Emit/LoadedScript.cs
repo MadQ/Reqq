@@ -34,8 +34,8 @@ public sealed class LoadedScript : IDisposable
 	/// <summary>
 	/// Runs the script, writing what it says to <paramref name="output"/> and formatting with
 	/// <paramref name="culture"/>. Returns the value of its <c>exit</c> (or top-level <c>return</c>),
-	/// null when it has none. A run-time error is thrown: a <see cref="ReqqException"/> knows where it
-	/// happened, a .NET exception is what C# would have thrown.
+	/// null when it has none. A run-time error is thrown with its place: a <see cref="ReqqException"/>,
+	/// or the .NET exception C# would have thrown (<see cref="ScriptErrors.TryGetPlace"/>).
 	/// </summary>
 	/// <exception cref="ObjectDisposedException">The script was disposed.</exception>
 	public ReqqValue Run(TextWriter output, CultureInfo culture)

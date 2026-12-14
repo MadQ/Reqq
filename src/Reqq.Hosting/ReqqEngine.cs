@@ -88,8 +88,8 @@ public sealed class ReqqEngine
 	/// <summary>
 	/// Compiles and runs <paramref name="source"/>. A script with compile-time errors does not run:
 	/// the result has its diagnostics. A run-time error is thrown to the caller as it is (language
-	/// design §7): a <see cref="Runtime.ReqqException"/> for Reqq's own errors, which says where it
-	/// happened, or the .NET exception C# would have thrown.
+	/// design §7): a <see cref="Runtime.ReqqException"/> for Reqq's own errors, or the .NET exception
+	/// C# would have thrown. Either says where it happened: <see cref="ScriptPlace.Of"/>.
 	/// </summary>
 	/// <remarks>
 	/// <para>
