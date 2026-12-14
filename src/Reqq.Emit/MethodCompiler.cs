@@ -689,9 +689,9 @@ sealed partial class MethodCompiler
 				EmitTryCall(tryCall);
 				break;
 			case BoundSequence sequence:
-				// Named arguments evaluated in the order written: assignments to temporaries, which leave the stack as it was.
-				foreach (var assignment in sequence.Assignments)
-					EmitStatement(assignment);
+				// Named arguments evaluated in the order written: stores to temporaries, which leave the stack as it was.
+				// Not marked as statements, so an error is still reported at the call's own place, as in the interpreter.
+				EmitSequenceStores(sequence);
 				Emit(sequence.Value);
 				break;
 			case BoundArrayCreation creation:

@@ -210,7 +210,12 @@ sealed class DynamicBinder : DynamicSite
 				var isSet = kind == DynamicKind.SetIndex;
 				var indexes = isSet ? view.GetRange(0, view.Count - 1) : view;
 				if (receiverType is { IsArray: true })
+				{
+					// As the bound RQ0166 (and C#'s CS1742): an array's indexes have no names.
+					if (!names.IsDefault && names.FirstOrDefault(n => n is not null and not BodyBinder.LastParameter) is { } named)
+						throw ReqqException.NoSingleOverload($"'{named}:' names an index of {TypeSymbol.From(receiverType).Name}, whose indexes have no names.");
 					return ArrayPlan(receiverType, indexes, isSet ? view[^1] : null);
+				}
 				var chosen = Choose(candidates ?? Indexers(receiverType!), indexes);
 				if (!isSet)
 					return CallPlan(chosen, indexes);

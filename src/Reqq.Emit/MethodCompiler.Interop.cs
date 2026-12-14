@@ -125,6 +125,13 @@ sealed partial class MethodCompiler
 			Free(copy);
 	}
 
+	/// <summary>A <see cref="BoundSequence"/>'s stores to its temporaries, not marked as statements: an error stays at the call's place.</summary>
+	void EmitSequenceStores(BoundSequence sequence)
+	{
+		foreach (var assignment in sequence.Assignments)
+			EmitStore(assignment.Variable, () => Emit(assignment.Value));
+	}
+
 	/// <summary>
 	/// Pushes the arguments of a call to <paramref name="method"/>. One that goes to a reference
 	/// parameter is a temporary's address, as the interpreter's invoker passes one (.NET interop §2,
@@ -139,6 +146,13 @@ sealed partial class MethodCompiler
 		for (var i = 0; i < arguments.Length; i++)
 		{
 			var argument = arguments[i];
+			// Named arguments written before a 'ref' one run before it copies its variable in, as the interpreter's sequence does.
+			if (argument is BoundSequence { Value: BoundByReference } sequence)
+			{
+				EmitSequenceStores(sequence);
+				argument = sequence.Value;
+			}
+
 			if (!parameters[i].ParameterType.IsByRef)
 			{
 				Emit(argument);

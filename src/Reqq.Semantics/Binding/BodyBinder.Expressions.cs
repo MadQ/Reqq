@@ -508,26 +508,8 @@ sealed partial class BodyBinder
 			parameterNames[i] = parameters[i].Name;
 		if (Positions(parameterNames, false, arguments.Count, names, false, 0, out var failure, out var at) is not { } map)
 		{
-			switch (failure)
-			{
-				case MapFailure.NoParameter:
-					Report(DiagnosticCode.NoParameterNamed, argumentNodes[at], $"'{procedure.Name}'", names[at]);
-					break;
-				case MapFailure.Twice:
-					Report(DiagnosticCode.ArgumentGivenTwice, argumentNodes[at], names[at]);
-					break;
-				default:
-					var named = "?";
-					for (var i = at - 1; i >= 0; i--)
-						if (names[i] is { } name)
-						{
-							named = name;
-							break;
-						}
-					Report(DiagnosticCode.PositionalAfterNamed, argumentNodes[at], named);
-					break;
-			}
-
+			// The count was checked above and a procedure has no 'params', so the failure is always about names.
+			ReportMapFailure(failure, at, names, argumentNodes, $"'{procedure.Name}'");
 			return new BoundError(syntax);
 		}
 

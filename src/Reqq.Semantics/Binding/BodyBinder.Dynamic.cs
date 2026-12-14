@@ -84,16 +84,17 @@ sealed partial class BodyBinder
 	/// run-time type when <paramref name="candidates"/> is <see langword="null"/>, else choosing
 	/// among them. A null receiver reads as the default of <paramref name="emptyOf"/> when it is given.
 	/// </summary>
-	BoundExpression BindDynamic(SyntaxNode node, DynamicKind kind, string name, MethodBase[]? candidates, BoundExpression? receiver, List<BoundExpression> arguments, string action, Type? emptyOf = null, bool extension = false, ImmutableArray<string?> names = default)
+	BoundExpression BindDynamic(SyntaxNode node, DynamicKind kind, string name, MethodBase[]? candidates, BoundExpression? receiver, List<BoundExpression> arguments, string action, Type? emptyOf = null, bool extension = false, List<SyntaxNode>? argumentNodes = null)
 	{
 		// A name given twice is wrong whatever method runs; the others are matched to the method chosen when it runs.
+		var names = argumentNodes is null ? default : ArgumentNames(argumentNodes);
 		if (!names.IsDefault)
 		{
 			for (var i = 1; i < names.Length; i++)
 			{
 				if (names[i] is { } named && names.IndexOf(named) < i)
 				{
-					Report(DiagnosticCode.ArgumentGivenTwice, arguments[i].Syntax, named);
+					Report(DiagnosticCode.ArgumentGivenTwice, argumentNodes![i], named);
 					return new BoundError(node);
 				}
 			}
@@ -132,11 +133,11 @@ sealed partial class BodyBinder
 	/// variable is RQ0030: the IL tier would call it on a copy, where the interpreter changes the
 	/// variable.
 	/// </summary>
-	BoundExpression BindDynamicArgumentCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<BoundExpression> arguments, ImmutableArray<string?> names)
+	BoundExpression BindDynamicArgumentCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes)
 	{
 		if (receiver is not null && !CheckDynamicReceiver(receiver, at))
 			return new BoundError(call);
-		return BindDynamic(call, DynamicKind.Call, name, [.. methods], receiver, arguments, $"call .{name}", names: names);
+		return BindDynamic(call, DynamicKind.Call, name, [.. methods], receiver, arguments, $"call .{name}", argumentNodes: argumentNodes);
 	}
 
 	/// <summary>
@@ -145,7 +146,7 @@ sealed partial class BodyBinder
 	/// A null collection reads as empty, as with a static index (language design §5): the element
 	/// type's default, or null when the indexers do not agree on one.
 	/// </summary>
-	BoundExpression BindDynamicIndexer(SyntaxNode node, BoundExpression receiver, List<PropertyInfo> indexers, List<BoundExpression> arguments, ImmutableArray<string?> names)
+	BoundExpression BindDynamicIndexer(SyntaxNode node, BoundExpression receiver, List<PropertyInfo> indexers, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes)
 	{
 		if (!CheckDynamicReceiver(receiver, node))
 			return new BoundError(node);
@@ -155,13 +156,13 @@ sealed partial class BodyBinder
 			foreach (var indexer in indexers)
 				element = element is null || element == indexer.PropertyType ? indexer.PropertyType : typeof(object);
 
-		return BindDynamic(node, DynamicKind.GetIndex, "this[]", [.. indexers.Select(p => p.GetMethod!)], receiver, arguments, "index it", element, names: names);
+		return BindDynamic(node, DynamicKind.GetIndex, "this[]", [.. indexers.Select(p => p.GetMethod!)], receiver, arguments, "index it", element, argumentNodes: argumentNodes);
 	}
 
 	/// <summary>A type called with a <c>dynamic</c> argument: its constructor chosen when it runs, the object converted back to the type.</summary>
-	BoundExpression BindDynamicCreation(SyntaxNode call, TypeSymbol type, ConstructorInfo[] constructors, List<BoundExpression> arguments, ImmutableArray<string?> names)
+	BoundExpression BindDynamicCreation(SyntaxNode call, TypeSymbol type, ConstructorInfo[] constructors, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes)
 	{
-		var created = BindDynamic(call, DynamicKind.Create, type.Name, constructors, null, arguments, "", names: names);
+		var created = BindDynamic(call, DynamicKind.Create, type.Name, constructors, null, arguments, "", argumentNodes: argumentNodes);
 		return created is BoundError ? created : FromDynamic(created, type);
 	}
 

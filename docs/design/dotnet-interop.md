@@ -774,13 +774,17 @@ say ok n
 	named argument goes to an earlier parameter than one written before it, the binder evaluates
 	the arguments from there on into temporaries, in the written order (`BoundSequence`, which both
 	tiers run), and the call reads those. Constants, `out` and `ref` arguments and lambdas are not
-	copied, as they have nothing to order. A call whose names keep the parameters' order costs
+	copied, as they have nothing to order. A `ref` argument still copies its variable in where its
+	parameter stands, so the temporaries are filled before it: an argument written earlier that sets
+	the variable is seen by the method, as in C#. The temporaries are not statements, and a run-time
+	error is reported at the call's own place. A call whose names keep the parameters' order costs
 	nothing extra.
 - **Where names go:** the arguments of a .NET method, a constructor, an indexer, a delegate (by its
 	`Invoke`'s names: a `Func`'s are `arg1`, `arg2`…), a Reqq procedure (by its parameters' names,
 	also after `call`), and a call chosen when it runs. There the names travel with the site and are
 	matched to the method chosen then, by the same rules (RQ1006 when none takes them); only a
-	name given twice is an error at once. Anywhere else, such as an array's index, a name is RQ0166.
+	name given twice is an error at once. Anywhere else, such as an array's index, a name is RQ0166;
+	an index of an array held by a `dynamic` value is RQ1006 when it runs.
 	Named arguments that leave out a procedure's parameter with no default are RQ0167.
 - **The name is any word,** keywords included, as a .NET parameter may be called `to` or `by`. A
 	`:` had no other meaning inside an argument list, so nothing that parsed before changes.
@@ -1147,3 +1151,7 @@ say ok n
 	out of their parameters' order are evaluated into temporaries first, so the written order
 	holds on both tiers. Procedures take names too. New diagnostics RQ0163 to RQ0167. Open
 	question: reporting a name no candidate of a `dynamic` call has at once.
+- 2026-12-13: Slice 4d3 review: a `ref` argument after named arguments written before it takes its
+	variable's value once they have run, on both tiers (it was copied in first); the temporaries no
+	longer move the place a run-time error is reported at; a named index on an array held by a
+	`dynamic` value is RQ1006.

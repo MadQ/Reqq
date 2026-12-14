@@ -280,7 +280,8 @@ sealed partial class ClosureCompiler
 	{
 		List<(int Index, Action<Machine, ReqqValue> Store, Func<object?, ReqqValue> Wrap)>? writes = null;
 		for (var i = 0; i < arguments.Length; i++)
-			if (arguments[i] is BoundByReference reference)
+			// A 'ref' after named arguments written before it is wrapped in their sequence (BodyBinder.Arguments).
+			if ((arguments[i] is BoundSequence { Value: var value } ? value : arguments[i]) is BoundByReference reference)
 				(writes ??= []).Add((i, Store(reference.Variable!), Wrap(reference.Type)));
 		if (writes is null)
 			return null;
@@ -297,17 +298,20 @@ sealed partial class ClosureCompiler
 	Eval<ReqqValue> ByReference(BoundByReference reference) =>
 		reference.IsOut ? (m => ReqqValue.Null) : Variable(reference.Variable!);
 
-	/// <summary>The assignments, then the value (named arguments evaluated in the order written).</summary>
+	/// <summary>
+	/// The assignments, then the value (named arguments evaluated in the order written). The
+	/// assignments are not statements: they leave the place an error is reported at to the call's own.
+	/// </summary>
 	Eval<ReqqValue> Sequence(BoundSequence node)
 	{
-		var assignments = new Code[node.Assignments.Length];
-		for (var i = 0; i < assignments.Length; i++)
-			assignments[i] = Statement(node.Assignments[i]);
+		var stores = new (Action<Machine, ReqqValue> Store, Eval<ReqqValue> Value)[node.Assignments.Length];
+		for (var i = 0; i < stores.Length; i++)
+			stores[i] = (Store(node.Assignments[i].Variable), Expression(node.Assignments[i].Value));
 		var value = Expression(node.Value);
 		return m =>
 		{
-			foreach (var assignment in assignments)
-				assignment(m);
+			foreach (var (store, assigned) in stores)
+				store(m, assigned(m));
 			return value(m);
 		};
 	}

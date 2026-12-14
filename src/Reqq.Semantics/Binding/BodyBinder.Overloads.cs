@@ -244,11 +244,20 @@ sealed partial class BodyBinder
 		var (worst, index) = failures[0];
 		if (!failures.TrueForAll(f => f == failures[0]))
 			return false;
+		return ReportMapFailure(worst, index, names, argumentNodes, failures.Count == 1 ? Signature(first!) : $"'{name}'");
+	}
+
+	/// <summary>
+	/// RQ0163, RQ0164 or RQ0165 for <see cref="Positions"/> failing at argument <paramref name="index"/>,
+	/// with <paramref name="target"/> as what has no such parameter; false for a failure that is not about names.
+	/// </summary>
+	bool ReportMapFailure(MapFailure failure, int index, ImmutableArray<string?> names, List<SyntaxNode> argumentNodes, string target)
+	{
 		var node = argumentNodes[index];
-		switch (worst)
+		switch (failure)
 		{
 			case MapFailure.NoParameter:
-				Report(DiagnosticCode.NoParameterNamed, node, failures.Count == 1 ? Signature(first!) : $"'{name}'", names[index]);
+				Report(DiagnosticCode.NoParameterNamed, node, target, names[index]);
 				return true;
 			case MapFailure.Twice:
 				// Always a named argument: a positional one after a named one in another position is PositionalAfterNamed first.
@@ -800,10 +809,12 @@ sealed partial class BodyBinder
 		}
 
 		// The spilled arguments run before the parameter the first of them goes to, or the next one after it the call
-		// evaluates: one passed by reference only names its variable. A spilled one goes to a parameter after it, so there is one.
+		// evaluates: an 'out' passes no value in. A 'ref' copies its variable in where it stands, so the sequence wraps it,
+		// and an argument written before it that writes the variable is seen, as in C#. A spilled one goes to a parameter
+		// after it, so there is one.
 		if (!spilled.IsDefaultOrEmpty)
 		{
-			while (result[from] is BoundByReference)
+			while (result[from] is BoundByReference { IsOut: true })
 				from++;
 			result[from] = new BoundSequence(at, spilled, result[from]);
 		}

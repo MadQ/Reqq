@@ -9,6 +9,12 @@ d as dynamic = 15
 say Math.Clamp(max: t("max", 10), value: d, min: t("min", 0))
 clamp as Func of (int, int) = lam x to Math.Clamp(max: t("max", 10), value: x, min: t("min", 0))
 say clamp(20)
+-- A 'ref' argument takes its variable's value after the arguments written before it, which may set it:
+-- the TryGetValue written first gives 'a' three words, and Resize then makes it four long.
+bag = "k".Split(" ").ToDictionary(lam w to w, lam w to "x y z".Split(" "))
+a = "p".Split(" ")
+Array.Resize(newSize: Convert.ToInt32(bag.TryGetValue("k", out a)) + 3, array: ref a)
+say a[0] a.Length
 
 procedure t(label as string, n as int) as int
 	say label

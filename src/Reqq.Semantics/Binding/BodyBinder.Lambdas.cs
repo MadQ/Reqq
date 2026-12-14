@@ -406,7 +406,7 @@ sealed partial class BodyBinder
 		if (type.Kind == TypeKind.Error)
 			return BindArgumentsOnly(call, argumentNodes);
 		if (type.Kind == TypeKind.Dynamic)
-			return BindDynamic(call, DynamicKind.Call, "Invoke", null, target, BindArguments(argumentNodes), "call it", names: ArgumentNames(argumentNodes));
+			return BindDynamic(call, DynamicKind.Call, "Invoke", null, target, BindArguments(argumentNodes), "call it", argumentNodes: argumentNodes);
 		if (!type.IsDelegate)
 		{
 			Report(DiagnosticCode.NotCallable, callee, type.Name);
