@@ -19,6 +19,11 @@ what it should do next to it:
 	order. Such a case does not run, so it has no `.out` file. It is the marker the pages in
 	`docs/diagnostics/` use.
 
+- **Grants** are lines of the form `-- grant: System.Threading.Tasks.Task System.Threading.Tasks.ValueTask`1`,
+	anywhere in the `.reqq` file: the types the host grants the case on top of the safe core, by
+	the full names `Type.GetType` takes (a generic type by its definition, with its backtick and
+	arity). A case without one runs with the safe core alone.
+
 Cases run with the invariant culture (`Culture` on the engine), so `1.5` is written `1.5`
 everywhere.
 

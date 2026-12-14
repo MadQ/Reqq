@@ -1,0 +1,7 @@
+-- A task that failed throws its own exception when awaited, as in C#: the InvalidOperationException,
+-- not the AggregateException the task holds it in.
+-- grant: System.Threading.Tasks.Task System.InvalidOperationException
+t = Task.FromException(InvalidOperationException("boom"))
+say "before"
+await t
+say "not reached"

@@ -1,0 +1,7 @@
+-- invalid: RQ0168 RQ0168 RQ0168
+-- Only a value whose type has C#'s awaitable pattern can be awaited: not a number, not text, and
+-- not null, which has no type to find the pattern on.
+x = 5
+say await x
+say await "text"
+say await null

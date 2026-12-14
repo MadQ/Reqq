@@ -342,6 +342,11 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0167: named arguments leave out a procedure's parameter that has no default; the arguments are the parameter and the procedure.</summary>
 	MissingArgument = 167,
+
+	// ── Awaiting ──
+
+	/// <summary>RQ0168: <c>await</c> on a value whose type does not have C#'s awaitable pattern; the arguments are the type and what it lacks.</summary>
+	NotAwaitable = 168,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -461,6 +466,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.MissingArgument => $"No argument is given for '{Argument}', a parameter of '{Argument2}' with no default.",
 		DiagnosticCode.UsingReadOnly => $"'{Argument}' holds what 'do using' disposes, so the block cannot assign it. Use another variable.",
 		DiagnosticCode.EventUse => $"'{Argument}' is an event: add a handler with '+=' and remove one with '-='. Only the type that declares it can read or raise it.",
+		DiagnosticCode.NotAwaitable => $"'{Argument}' cannot be awaited: {Argument2}.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
 		_ => Code.ToString(),
 	};

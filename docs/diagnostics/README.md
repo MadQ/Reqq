@@ -112,6 +112,7 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0165](RQ0165.md) | A positional argument after a named one out of its position | error |
 | [RQ0166](RQ0166.md) | A named argument where none can be named | error |
 | [RQ0167](RQ0167.md) | A procedure's parameter left out | error |
+| [RQ0168](RQ0168.md) | A value that cannot be awaited | error |
 
 | ID | Title | Severity |
 |---|---|---|

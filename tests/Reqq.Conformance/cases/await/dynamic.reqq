@@ -1,0 +1,11 @@
+-- A dynamic value is awaited by the awaitable pattern of its run-time type. A task without a
+-- result gives null, as a dynamic call to a method that returns nothing does; a value that cannot
+-- be awaited is RQ1005 when it runs.
+-- grant: System.Threading.Tasks.Task
+d as dynamic = Task.FromResult(5)
+say await d + 1
+v as dynamic = Task.Delay(10)
+await v
+say "waited"
+n as dynamic = 5
+say await n

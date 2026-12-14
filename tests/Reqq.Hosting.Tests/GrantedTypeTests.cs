@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Reqq.Hosting.Tests;
 
@@ -804,6 +805,91 @@ public class GrantedTypeTests
 			"""));
 	}
 
+	/// <summary>
+	/// <c>await</c> takes any type with C#'s awaitable pattern, not only a task, and blocks the script
+	/// until it is done (.NET interop §2, <i>Awaiting</i>). <see cref="Later"/> is not done when it is
+	/// first awaited: its awaiter's <c>OnCompleted</c> starts a thread that does the work 20 ms later
+	/// and only then runs the continuation, and its <c>GetResult</c> throws if it is called before the
+	/// work is done. So <c>42</c> shows the script waited for the other thread, rather than calling
+	/// <c>GetResult</c> at once. The second <c>Later</c> is awaited twice: the second time it is done
+	/// already, so no thread is started, and <c>GetResult</c> runs once per await (the count, 2).
+	/// </summary>
+	/// <remarks>
+	/// The awaiter is a struct, as a Task's is, so both tiers must call <c>GetResult</c> on a copy
+	/// taken after <c>OnCompleted</c>; it holds only a reference to its <see cref="Later"/>, so any
+	/// copy sees the work done. The conformance suite awaits tasks only; a hand-written awaitable
+	/// needs a host type, which is why this test is here.
+	/// </remarks>
+	[Test]
+	public async Task Await_blocks_until_a_hand_written_awaitable_is_done_on_both_tiers()
+	{
+		const string script = """
+			a = Later(21)
+			say await a
+			say a.GetResultCalls
+			b = Later(5)
+			say await b + await b
+			say b.GetResultCalls
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Later))).IsEqualTo(Twice("""
+			42
+			1
+			20
+			2
+			"""));
+	}
+
+	/// <summary>
+	/// An <c>await</c> in a script lambda that the host calls on a thread with a
+	/// <see cref="SynchronizationContext"/>, as a UI thread has, still ends: the task's continuation
+	/// is not posted to that context, which could never run it while its thread is blocked in the
+	/// wait. <see cref="OnUiThread.Run"/> calls the lambda on a thread whose context queues every
+	/// post and never runs it, the way a blocked UI thread's message loop does, and reports
+	/// <c>deadlocked</c> if the lambda has not returned within five seconds.
+	/// </summary>
+	/// <remarks>
+	/// <c>Task.Delay</c> is the task because it is never done when it is awaited, so the wait, and
+	/// with it the continuation, really happens. Before the fix the TaskAwaiter captured the context
+	/// and posted the continuation to it, so the run ended <c>deadlocked</c>.
+	/// </remarks>
+	[Test]
+	public async Task Await_in_a_lambda_called_on_a_thread_with_a_context_does_not_deadlock()
+	{
+		const string script = """
+			say OnUiThread.Run(lam () do
+				await Task.Delay(20)
+			end)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(OnUiThread), typeof(Task))).IsEqualTo(Twice("done"));
+	}
+
+	/// <summary>
+	/// An <c>await</c> in a script lambda that the host runs as a task on a scheduler of its own
+	/// still ends. With no <see cref="SynchronizationContext"/>, a TaskAwaiter queues its
+	/// continuation to the current <see cref="TaskScheduler"/>; <see cref="OnOneAtATime.Run"/> runs the
+	/// lambda on the exclusive scheduler of a <see cref="ConcurrentExclusiveSchedulerPair"/>, which
+	/// would start that continuation only once the lambda's own task is over, and that task is waiting
+	/// for it. It reports <c>deadlocked</c> if the lambda has not returned within five seconds.
+	/// </summary>
+	/// <remarks>
+	/// The companion of the test above: clearing the context alone left this case to deadlock, which
+	/// the review of slice 4d4 found. <c>Task.Delay</c> is the task because it is never done when it
+	/// is awaited, so the continuation is really needed.
+	/// </remarks>
+	[Test]
+	public async Task Await_in_a_lambda_run_on_a_one_at_a_time_scheduler_does_not_deadlock()
+	{
+		const string script = """
+			say OnOneAtATime.Run(lam () do
+				await Task.Delay(20)
+			end)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(OnOneAtATime), typeof(Task))).IsEqualTo(Twice("done"));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -1158,5 +1244,117 @@ public sealed class Countdown(int from)
 
 		/// <summary>Counts the disposal on the collection.</summary>
 		public readonly void Dispose() => owner.Disposed++;
+	}
+}
+
+/// <summary>
+/// Runs a script's lambda the way a UI thread would call it: on a thread whose
+/// <see cref="SynchronizationContext"/> never runs what is posted to it, since the thread is busy
+/// (<see cref="GrantedTypeTests.Await_in_a_lambda_called_on_a_thread_with_a_context_does_not_deadlock"/>).
+/// </summary>
+public static class OnUiThread
+{
+	/// <summary>A context whose thread never gets to what is posted to it.</summary>
+	sealed class Stuck : SynchronizationContext
+	{
+		public override void Post(SendOrPostCallback d, object? state) { }
+
+		public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
+	}
+
+	/// <summary>
+	/// <c>done</c> when <paramref name="action"/> returned, <c>deadlocked</c> when it had not after five
+	/// seconds, and the exception's type name when it threw. The exception is caught on the thread, so
+	/// a script that fails ends this test with that name instead of ending the test host.
+	/// </summary>
+	public static string Run(Action action)
+	{
+		string? failure = null;
+		var thread = new Thread(() =>
+		{
+			SynchronizationContext.SetSynchronizationContext(new Stuck());
+			try
+			{
+				action();
+			}
+			catch (Exception e)
+			{
+				failure = e.GetType().Name;
+			}
+		}) { IsBackground = true };
+		thread.Start();
+		return !thread.Join(TimeSpan.FromSeconds(5)) ? "deadlocked" : failure ?? "done";
+	}
+}
+
+/// <summary>
+/// Runs a script's lambda as a task on a scheduler that runs one task at a time, as a host's
+/// own scheduler might (<see cref="GrantedTypeTests.Await_in_a_lambda_run_on_a_one_at_a_time_scheduler_does_not_deadlock"/>).
+/// A continuation queued to that scheduler while the lambda's task waits for it would never run.
+/// </summary>
+public static class OnOneAtATime
+{
+	/// <summary>
+	/// <c>done</c> when <paramref name="action"/> returned, <c>deadlocked</c> when it had not after five
+	/// seconds, and the exception's type name when it threw.
+	/// </summary>
+	public static string Run(Action action)
+	{
+		var scheduler = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
+		var task = Task.Factory.StartNew(action, CancellationToken.None, TaskCreationOptions.None, scheduler);
+		try
+		{
+			return task.Wait(TimeSpan.FromSeconds(5)) ? "done" : "deadlocked";
+		}
+		catch (AggregateException e)
+		{
+			return e.InnerException!.GetType().Name;
+		}
+	}
+}
+
+/// <summary>
+/// An awaitable that is not a task: its work, doubling a number, is done on a thread of its own
+/// once something waits for it (<see cref="GrantedTypeTests.Await_blocks_until_a_hand_written_awaitable_is_done_on_both_tiers"/>).
+/// </summary>
+public sealed class Later
+{
+	readonly int value;
+	readonly ManualResetEventSlim done = new();
+	int result;
+
+	public Later(int value) => this.value = value;
+
+	/// <summary>How many times an awaiter's <c>GetResult</c> gave the result.</summary>
+	public int GetResultCalls { get; private set; }
+
+	public Awaiter GetAwaiter() => new(this);
+
+	/// <summary>The awaiter: a struct holding only its <see cref="Later"/>, so every copy sees the same work.</summary>
+	public readonly struct Awaiter(Later later) : INotifyCompletion
+	{
+		public bool IsCompleted => later.done.IsSet;
+
+		/// <summary>Starts the work, which runs <paramref name="continuation"/> on its own thread when it is done.</summary>
+		public void OnCompleted(Action continuation)
+		{
+			var work = later;
+			new Thread(() =>
+			{
+				Thread.Sleep(20);
+				work.result = work.value * 2;
+				work.done.Set();
+				continuation();
+			}).Start();
+		}
+
+		/// <summary>The result, which only exists once the work is done.</summary>
+		public int GetResult()
+		{
+			if (!later.done.IsSet)
+				throw new InvalidOperationException("GetResult was called before the work was done.");
+			later.GetResultCalls++;
+			return later.result;
+		}
 	}
 }

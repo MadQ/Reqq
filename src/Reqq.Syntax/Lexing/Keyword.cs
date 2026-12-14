@@ -9,7 +9,7 @@ public enum Keyword : byte
 	/// <summary>Not a keyword.</summary>
 	None,
 #pragma warning disable CS1591 // Each member is its own documentation: the keyword it spells.
-	Address, And, Anyway, Arg, As,
+	Address, And, Anyway, Arg, As, Await,
 	By,
 	Call, Catch,
 	Default, Do, Dynamic,
@@ -54,6 +54,7 @@ public static class Keywords
 				: text.SequenceEqual("anyway"u8) ? Keyword.Anyway
 				: text.SequenceEqual("arg"u8) ? Keyword.Arg
 				: text.SequenceEqual("as"u8) ? Keyword.As
+				: text.SequenceEqual("await"u8) ? Keyword.Await
 				: Keyword.None,
 			(byte)'b' => text.SequenceEqual("by"u8) ? Keyword.By : Keyword.None,
 			(byte)'c' => text.SequenceEqual("call"u8) ? Keyword.Call

@@ -1001,3 +1001,6 @@ docs/
 	in its block and is read-only there, an exception to one scope per procedure, as the catch
 	variable will be (*Scope*).
 - 2026-12-13: §7 *Procedures*: procedures take named arguments, by C#'s rules (interop slice 4d3).
+- 2026-12-14: `await` is a keyword, a prefix operator at the precedence of `not` that blocks the
+	script until a task is done (interop slice 4d4, §2 *Awaiting* of the interop note). Like every
+	keyword it is not reserved: where no value follows it, it is a name.

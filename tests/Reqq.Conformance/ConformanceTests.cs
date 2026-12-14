@@ -29,6 +29,10 @@ public partial class ConformanceTests
 	[GeneratedRegex(@"```rexx\n(.*?)```", RegexOptions.Singleline)]
 	private static partial Regex RexxFence();
 
+	/// <summary>A line <c>-- grant: System.Threading.Tasks.Task …</c>: the types the host grants the case, by full name.</summary>
+	[GeneratedRegex(@"^-- grant:(.+)$", RegexOptions.Multiline)]
+	private static partial Regex GrantLine();
+
 	static string CasesRoot => Path.Combine(AppContext.BaseDirectory, "cases");
 
 	/// <summary>Every case, as its path under <c>cases/</c>.</summary>
@@ -112,7 +116,7 @@ public partial class ConformanceTests
 	}
 
 	/// <summary>
-	/// Runs <paramref name="source"/> and returns what it wrote, followed by a <c>!! </c> line for the
+	/// Runs <paramref name="source"/>, with the types its <c>-- grant:</c> lines name granted, and returns what it wrote, followed by a <c>!! </c> line for the
 	/// error it ended with: the ID of a <see cref="ReqqException"/>, the type name of any other
 	/// exception. <paramref name="diagnostics"/> gets the IDs of the compile-time diagnostics, and
 	/// <paramref name="place"/> the line and column of a <see cref="ReqqException"/> (null for none).
@@ -121,6 +125,9 @@ public partial class ConformanceTests
 	{
 		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
 		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
+		foreach (System.Text.RegularExpressions.Match grant in GrantLine().Matches(source))
+			foreach (var name in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+				engine.Allow(Type.GetType(name, throwOnError: true)!);
 		place = null;
 		try
 		{

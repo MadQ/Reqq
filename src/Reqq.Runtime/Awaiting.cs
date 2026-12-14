@@ -1,0 +1,80 @@
+using System.Runtime.CompilerServices;
+
+namespace Reqq.Runtime;
+
+/// <summary>
+/// The wait behind Reqq's <c>await</c> (.NET interop §2, <i>Awaiting</i>), which blocks the script's
+/// thread until what it awaits is done. The binder lowers <c>await</c> to C#'s awaitable pattern
+/// around <see cref="Wait{TAwaiter}"/>, so both tiers make the same calls.
+/// </summary>
+public static class Awaiting
+{
+	/// <summary>
+	/// <paramref name="awaiter"/>, once it is complete. When <paramref name="isCompleted"/> is false
+	/// the thread waits until the awaiter runs the continuation it is given; its <c>GetResult</c> may
+	/// then be called, and gives the result or throws the awaited work's own exception.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The continuation only sets an event, so it needs no particular thread. A <c>Task</c>'s awaiter
+	/// would post it to the waiting thread's <see cref="SynchronizationContext"/>, if it had one (a
+	/// script lambda the host calls on its UI thread), and the thread blocked here could never run
+	/// it; so the awaiter is given it with no context current. With no context it would queue it to
+	/// the current <see cref="TaskScheduler"/> instead, which inside a task on a scheduler of the host's
+	/// may again need the blocked thread; so when that scheduler is not the default one, the awaiter is
+	/// given it from a task on the default one. Either way it runs on the thread pool. A script thread
+	/// has neither anyway. Only a task that itself needs the blocked thread (one started on a UI thread
+	/// that waits for the run) can still deadlock.
+	/// </para>
+	/// <para>
+	/// The event is not disposed: the continuation may still be inside <see cref="ManualResetEventSlim.Set()"/>
+	/// when the wait returns, and an event whose wait handle was never asked for holds nothing to free.
+	/// </para>
+	/// </remarks>
+	public static TAwaiter Wait<TAwaiter>(TAwaiter awaiter, bool isCompleted) where TAwaiter : INotifyCompletion
+	{
+		if (!isCompleted)
+		{
+			var done = new ManualResetEventSlim();
+			var context = SynchronizationContext.Current;
+			if (context is not null)
+				SynchronizationContext.SetSynchronizationContext(null);
+			try
+			{
+				if (TaskScheduler.Current == TaskScheduler.Default)
+					awaiter.OnCompleted(done.Set);
+				else
+					awaiter = OnCompletedFromThePool(awaiter, done.Set);
+			}
+			finally
+			{
+				if (context is not null)
+					SynchronizationContext.SetSynchronizationContext(context);
+			}
+
+			done.Wait();
+		}
+
+		return awaiter;
+	}
+
+	/// <summary>
+	/// Gives <paramref name="awaiter"/> its continuation from a task on the default scheduler, and
+	/// returns it as that left it: a struct awaiter may keep what its <c>OnCompleted</c> set up.
+	/// </summary>
+	/// <remarks>
+	/// With no <see cref="SynchronizationContext"/>, a <c>Task</c>'s awaiter queues its continuation
+	/// to <see cref="TaskScheduler.Current"/>. Inside a task on another scheduler (one that runs a
+	/// task at a time, or one that posts to a UI thread) the thread blocked in the wait may be the
+	/// only one that scheduler would run it on. Inside this task the current scheduler is the default
+	/// one, whether it runs on the pool or inline on the waiting thread, whose context
+	/// <see cref="Wait{TAwaiter}"/> has already cleared. It is a separate method so that the closure
+	/// is made only on this rare path.
+	/// </remarks>
+	static TAwaiter OnCompletedFromThePool<TAwaiter>(TAwaiter awaiter, Action continuation) where TAwaiter : INotifyCompletion
+	{
+		Task.Factory.StartNew(() => awaiter.OnCompleted(continuation), CancellationToken.None,
+			TaskCreationOptions.DenyChildAttach, TaskScheduler.Default).GetAwaiter().GetResult();
+		return awaiter;
+	}
+}

@@ -197,7 +197,7 @@ Operators from tightest to loosest:
 | Level | Operators |
 |---|---|
 | 1 | member access `.`, call `f()`, index `[ ]`, generic type `of`, nullable `?`, `default` |
-| 2 | unary `-` `+` `not` |
+| 2 | unary `-` `+` `not`, `await` |
 | 3 | `**` (right-associative) |
 | 4 | `* / %` |
 | 5 | `+ -` |
@@ -210,6 +210,12 @@ Operators from tightest to loosest:
 | 12 | `otherwise` |
 
 All binary operators but `**` are left-associative.
+
+`await value` blocks until a task, or any value with C#'s awaitable pattern, is done, and gives
+its result ([.NET interop §2](../design/dotnet-interop.md#awaiting)). It can also stand as a clause
+of its own. It is the operator only where a value follows it on the line; elsewhere `await` is a
+name. A `(` starts a value, so `await(t)` awaits `t`, as in C#, and is never a call of something
+named `await`.
 
 ### Concatenation
 

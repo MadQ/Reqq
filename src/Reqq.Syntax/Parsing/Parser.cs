@@ -76,6 +76,14 @@ public static class Parser
 		_ => false,
 	};
 
+	/// <summary>
+	/// Whether <c>await</c> in <paramref name="token"/> is the operator: only when <paramref name="next"/>, on the
+	/// same line, can start its operand. Otherwise it is a name (<c>await = 3</c>, <c>say await</c>), so the
+	/// keyword stays unreserved. <c>-</c> and <c>+</c> do not count: awaiting a negated number means nothing.
+	/// </summary>
+	static bool IsAwait(in Token token, in Token next, bool lineBreakEnds) =>
+		Is(token, Keyword.Await) && StartsConcatenationTerm(next) && !(lineBreakEnds && (next.Flags & TokenFlags.FirstOnLine) != 0);
+
 	static bool IsStringStart(TokenKind kind) => kind is TokenKind.String or TokenKind.Utf8String or TokenKind.HexString
 		or TokenKind.BinaryString or TokenKind.InterpolatedStringStart;
 
@@ -176,6 +184,9 @@ public static class Parser
 		readonly bool At(Keyword keyword) => Is(Current, keyword);
 
 		readonly bool AtLoose(Keyword keyword) => IsLoose(Current, keyword);
+
+		/// <summary>Whether the current token is the <c>await</c> operator (see <see cref="IsAwait"/>).</summary>
+		readonly bool AtAwait() => IsAwait(Current, Peek(1), bracketDepth == lineBreakDepth);
 
 		/// <summary>Whether a line break ends the clause here (see <see cref="lineBreakDepth"/>).</summary>
 		readonly bool AtLineBreak() => bracketDepth == lineBreakDepth && (Current.Flags & TokenFlags.FirstOnLine) != 0;
@@ -612,7 +623,7 @@ public static class Parser
 			var start = count;
 			var startToken = pos;
 			var firstKind = Current.Kind;
-			if (firstKind is TokenKind.Minus or TokenKind.Plus || At(Keyword.Not))
+			if (firstKind is TokenKind.Minus or TokenKind.Plus || At(Keyword.Not) || AtAwait())
 				ParseExpression();
 			else
 			{
@@ -635,6 +646,8 @@ public static class Parser
 				CloseImplicit(NodeKind.Command, start, startToken);
 			else if (nodes[count - 1].Kind == NodeKind.Call)
 				CloseImplicit(NodeKind.CallClause, start, startToken);
+			else if (nodes[count - 1].Kind == NodeKind.Await)
+				CloseImplicit(NodeKind.AwaitClause, start, startToken);
 			else
 			{
 				if (pos > startToken && !HasLexErrorSince(startToken))
@@ -1220,6 +1233,15 @@ public static class Parser
 				var op = pos++;
 				ParseUnary();
 				Close(NodeKind.Unary, start, op);
+				return;
+			}
+
+			if (AtAwait())
+			{
+				var start = count;
+				var keyword = pos++;
+				ParseUnary();
+				Close(NodeKind.Await, start, keyword);
 				return;
 			}
 
