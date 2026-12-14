@@ -58,7 +58,7 @@ sealed partial class ClosureCompiler
 	static int Choose(Machine m, Catch[] catches, Exception error, int frame)
 	{
 		m.Locate(error);
-		if (Raising.Caught(error) is not { } caught)
+		if (m.Caught(error) is not { } caught)
 			return -1;
 
 		var inner = m.Base;

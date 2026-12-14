@@ -46,7 +46,7 @@ public sealed class LoadedScript : IDisposable
 		{
 			return script.Run();
 		}
-		catch (Exception error) when (ScriptErrors.Unwrap(error) is { } inner)
+		catch (Exception error) when (script.Unwrap(error) is { } inner)
 		{
 			// exit or an error in a lambda that .NET code wrapped (List.Sort): the lambda body's filter gave the error its place.
 			return ScriptErrors.Finish(inner);

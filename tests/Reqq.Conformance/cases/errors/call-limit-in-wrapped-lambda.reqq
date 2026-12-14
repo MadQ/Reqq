@@ -1,0 +1,17 @@
+-- RQ1003 in a lambda that .NET code calls and wraps the error of (List.Sort) ends the script as
+-- RQ1003, at the statement that called Sort, on both tiers. Each level nests a procedure call and a
+-- lambda call, starting with a lambda, so the 1,001st call is a lambda's: on the IL tier its call is
+-- counted before its own filter, so nothing of the run saw the error before Sort wrapped it.
+items = List of int()
+items.Add(2)
+items.Add(1)
+say "sorting"
+items.Sort(lam (a, b) to deep(0))
+
+procedure deep(n as int) as int
+	inner = List of int()
+	inner.Add(2)
+	inner.Add(1)
+	inner.Sort(lam (a, b) to deep(n + 1))
+	return 0
+end

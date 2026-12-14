@@ -530,6 +530,23 @@ end
 	`InvalidOperationException`) is caught as the `ReqqException` it is, not as the wrapper, so a
 	script sees the error the host would see (the run unwraps it the same way, .NET interop
 	slice 4a). Other exceptions .NET wraps stay wrapped, as in C#.
+	- **Only the run's own errors** ([#7](https://github.com/MadQ/Reqq/issues/7)). A Reqq error
+		carries the last run it went through as itself, which the filters that place it record, and
+		a run unwraps only its own. A host method that runs a second script, catches that script's
+		error and throws its own exception with the error inside is seen as the host's exception, as
+		C# would see it: the script ends with it, and `catch e as InvalidOperationException` catches
+		it. The inner error never reached the outer script's filters as itself. One the host lets
+		through as it is did, so it is the outer script's, wrapped by `List.Sort` or not.
+		*Why not a list of wrapper types* (`InvalidOperationException`, `AggregateException`,
+		`TargetInvocationException`): it misses every other wrapper, and still unwraps a host's own
+		`InvalidOperationException`.
+	- *What it cannot tell apart:* a host method that wraps an error of the same script's lambda
+		in an exception of its own looks exactly like `List.Sort`, so that error is unwrapped too.
+	- *A lambda kept past its run:* a host that keeps a script's lambda and calls it from another
+		run (or after its own run ended) gets that lambda's `exit` in the calling run, which takes
+		it as its own and ends. Every run catches its own `exit` where it started, so this is the
+		only way one leaves its run. The places of its errors can differ between the tiers too
+		([#12](https://github.com/MadQ/Reqq/issues/12)).
 - **A `do using` inside a `try`** is disposed before the `catch` or `finally` runs, as in C#'s
 	`try { using (…) { … } } catch`, and its variable is out of scope there.
 - **Rexx's `signal on` is dropped.** It is a computed jump to a label when a condition fires:
@@ -1124,3 +1141,12 @@ docs/
 	back however the call ends, so an exception .NET code throws after a lambda failed (List.Sort's
 	wrapper) is placed at the caller, as on the IL tier. A script cannot make up a place: the
 	value in `Exception.Data` is one only the runtime makes, tied to its exception.
+- 2026-12-14: §7, [#7](https://github.com/MadQ/Reqq/issues/7): a run unwraps only its own Reqq
+	errors. A Reqq error records the run it was thrown in, so another script's error that a host
+	method caught and wrapped stays inside the host's exception, for the run and for `catch`.
+	A host's own wrapper around an error of the same script's lambda is still unwrapped.
+- 2026-12-14: #7 review: the run an error belongs to is the last it went through as itself, not
+	the first, so another script's error a host lets through is unwrapped from a lambda like any
+	other; RQ1003 from a lambda's own call is tagged with its run on the IL tier (it is counted
+	before the lambda's filter) and placed where the exception around it was, as the interpreter
+	places it. A lambda kept past its run is the one way its `exit` leaves the run.

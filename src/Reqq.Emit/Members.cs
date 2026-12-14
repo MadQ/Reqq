@@ -18,6 +18,7 @@ static class Members
 	public static readonly ConstructorInfo ScriptConstructor = typeof(CompiledScript).GetConstructor(AnyInstance, ScriptConstructorParameters)!;
 	public static readonly MethodInfo Run = typeof(CompiledScript).GetMethod(nameof(CompiledScript.Run))!;
 	public static readonly MethodInfo Locate = typeof(CompiledScript).GetMethod("Locate", AnyInstance, [typeof(object), typeof(int)])!;
+	public static readonly MethodInfo Caught = typeof(CompiledScript).GetMethod("Caught", AnyInstance, [typeof(object)])!;
 	public static readonly MethodInfo Enter = typeof(CompiledScript).GetMethod("Enter", AnyInstance, Type.EmptyTypes)!;
 	public static readonly MethodInfo Exit = typeof(CompiledScript).GetMethod("Exit", AnyInstance, Type.EmptyTypes)!;
 	public static readonly FieldInfo Output = typeof(CompiledScript).GetField("Output", AnyInstance)!;
@@ -35,7 +36,6 @@ static class Members
 
 	static readonly Type T0 = Type.MakeGenericMethodParameter(0);
 
-	public static readonly MethodInfo Caught = typeof(Raising).GetMethod(nameof(Raising.Caught), [typeof(object)])!;
 	public static readonly MethodInfo Raise = typeof(Raising).GetMethod(nameof(Raising.Raise), [typeof(Exception)])!;
 	public static readonly MethodInfo Rethrow = typeof(Raising).GetMethod(nameof(Raising.Rethrow), [typeof(Exception)])!;
 	public static readonly MethodInfo FromReference = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromReference), [typeof(object)])!;

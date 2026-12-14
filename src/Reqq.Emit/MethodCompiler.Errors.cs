@@ -37,6 +37,7 @@ sealed partial class MethodCompiler
 			il.Emit(OpCodes.Ldloc, current);
 			il.Emit(OpCodes.Call, Members.Locate);
 			il.Emit(OpCodes.Pop);
+			il.Emit(OpCodes.Ldarg_0);
 			il.Emit(OpCodes.Ldloc, thrown);
 			il.Emit(OpCodes.Call, Members.Caught);
 			il.Emit(OpCodes.Isinst, c.ExceptionType);
