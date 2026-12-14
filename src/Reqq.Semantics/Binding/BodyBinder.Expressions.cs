@@ -44,6 +44,8 @@ sealed partial class BodyBinder
 				return node.Children is [_, var inner, ..] ? BindExpressionCore(inner) : new BoundError(node);
 			case NodeKind.Unary:
 				return BindUnary(node);
+			case NodeKind.Await:
+				return BindAwait(node);
 			case NodeKind.Binary:
 				return BindBinaryNode(node);
 			case NodeKind.BlankConcatenation or NodeKind.AbuttalConcatenation:

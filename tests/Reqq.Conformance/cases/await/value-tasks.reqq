@@ -1,0 +1,8 @@
+-- Anything with C#'s awaitable pattern can be awaited, not only a Task: a ValueTask of int, and
+-- what ConfigureAwait gives, whose awaiter is a struct nested in a generic struct.
+-- grant: System.Threading.Tasks.Task System.Threading.Tasks.Task`1 System.Threading.Tasks.ValueTask`1
+v = ValueTask of int(7)
+say await v
+say await Task.FromResult(3).ConfigureAwait(false)
+await Task.Delay(5).ConfigureAwait(false)
+say "done"

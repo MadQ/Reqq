@@ -1,0 +1,5 @@
+-- invalid: RQ0118
+-- A Task without a result gives nothing to use: awaiting it is fine as a clause, but not as a value.
+-- grant: System.Threading.Tasks.Task
+await Task.Delay(1)
+say await Task.Delay(1)

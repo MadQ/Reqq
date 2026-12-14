@@ -205,7 +205,7 @@ narrowing cast C# applies to `b += 1` on a `byte`).
 | Level | Operators |
 |---|---|
 | 1 | member access `.`, call `f()`, index `[ ]`, functional cast `int()` |
-| 2 | unary `-` `+` `not` |
+| 2 | unary `-` `+` `not`, `await` |
 | 3 | `**` (right-associative) |
 | 4 | `* / %` |
 | 5 | `+ -` |
@@ -359,3 +359,4 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 - 2026-12-11: §4 implemented, with unboxing and the reference downcast, which C#'s cast also
 	does.
 - 2026-12-11: §4 a cast takes a nullable value too, through its value (review of slice 2a).
+- 2026-12-14: §5 `await` joins the unary operators' level (interop slice 4d4).

@@ -6,6 +6,7 @@ using System.Runtime.Loader;
 using ILVerify;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Parsing;
 using Reqq.Syntax.Text;
 
@@ -49,7 +50,7 @@ public class EmitTests
 	public async Task A_conformance_program_compiles_to_verifiable_IL(string name)
 	{
 		var source = File.ReadAllText(Path.Combine(CasesRoot, name)).Replace("\r\n", "\n");
-		var program = Binder.Bind(Parser.Parse(SourceText.From(source, name)));
+		var program = Binder.Bind(Parser.Parse(SourceText.From(source, name)), TypeScope.SafeCore.With(Grants(source)));
 		await Assert.That(program.HasErrors).IsFalse().Because("only a program without errors is compiled");
 
 		var image = ScriptCompiler.Compile(program);
@@ -62,6 +63,13 @@ public class EmitTests
 			.ToArray();
 		await Assert.That(errors).IsEmpty();
 	}
+
+	/// <summary>The types a case's <c>-- grant:</c> lines name, as the conformance suite grants them (<c>cases/README.md</c>).</summary>
+	static IEnumerable<Type> Grants(string source) =>
+		source.Split('\n')
+			.Where(line => line.StartsWith("-- grant:", StringComparison.Ordinal))
+			.SelectMany(line => line["-- grant:".Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+			.Select(name => Type.GetType(name, throwOnError: true)!);
 
 	static string MethodName(MetadataReader metadata, MethodDefinitionHandle handle) =>
 		handle.IsNil ? "(type)" : metadata.GetString(metadata.GetMethodDefinition(handle).Name);

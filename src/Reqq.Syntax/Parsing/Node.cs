@@ -82,6 +82,9 @@ public enum NodeKind : byte
 	/// <summary><c>-x</c>, <c>+x</c>, <c>not x</c>. Owns the operator. Children: operand.</summary>
 	Unary,
 
+	/// <summary><c>await task</c>. Owns <c>await</c>. Children: operand.</summary>
+	Await,
+
 	/// <summary>An operator between two operands, <c>||</c> included. Owns the operator. Children: left, right.</summary>
 	Binary,
 
@@ -144,6 +147,9 @@ public enum NodeKind : byte
 
 	/// <summary>Implicit. A call as a clause: <c>list.Add(x)</c>. Children: the <see cref="Call"/>.</summary>
 	CallClause,
+
+	/// <summary>Implicit. An <c>await</c> as a clause: <c>await task</c>. Children: the <see cref="Await"/>.</summary>
+	AwaitClause,
 
 	/// <summary>Implicit. A command for the host inside <c>do address</c>: a clause that starts with a string. Children: the expression.</summary>
 	Command,

@@ -1,0 +1,22 @@
+-- await blocks until a task is done and gives its result: a Task of int gives the int. A task
+-- that is done already gives it at once; Task.Delay is not done when it is awaited, so the
+-- script's thread really waits. await binds tighter than any binary operator, and a task of a
+-- task takes two awaits. The lambda and the procedure check the hidden awaiter variable has a
+-- home in each.
+-- grant: System.Threading.Tasks.Task
+n = await Task.FromResult(41)
+say n + 1
+await Task.Delay(20)
+say "waited"
+say await Task.FromResult(2) * 3
+say await Task.FromResult("a") || await Task.FromResult("b")
+t = Task.FromResult(5)
+say await t + await t
+say await await Task.FromResult(Task.FromResult(9))
+f as Func of (int, int) = lam x to await Task.FromResult(x * 2)
+say f(4)
+say twice(10)
+
+procedure twice(x as int) as int
+	return await Task.FromResult(x * 2)
+end

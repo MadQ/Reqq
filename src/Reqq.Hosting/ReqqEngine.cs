@@ -115,6 +115,15 @@ public sealed class ReqqEngine
 	/// large stack reaches RQ1003, on both tiers alike.
 	/// </para>
 	/// <para>
+	/// A script's <c>await</c> blocks its thread until the task is done (.NET interop §2,
+	/// <i>Awaiting</i>). A script thread has no <see cref="SynchronizationContext"/>, so the tasks the
+	/// script starts, or the host methods it calls start, continue on the thread pool. A task that
+	/// needs the thread calling this method, such as one started on a UI thread that posts its
+	/// continuation back to it, never finishes while this method waits for the script: call it from
+	/// a thread no awaited task needs. In a browser or under WASI, where the script runs on the
+	/// caller's thread, a task that is not done yet may not be waited for at all.
+	/// </para>
+	/// <para>
 	/// The engine keeps the last 16 programs it compiled, by source and path, so a script run again
 	/// is not parsed, bound or (on <see cref="ExecutionTier.Compiled"/>) compiled to IL again.
 	/// </para>

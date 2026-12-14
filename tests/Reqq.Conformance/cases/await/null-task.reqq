@@ -1,0 +1,7 @@
+-- A null task cannot be awaited: RQ1004, as for any member of a null value, where C# throws a
+-- NullReferenceException.
+-- grant: System.Threading.Tasks.Task
+t as Task = null
+say "before"
+await t
+say "not reached"

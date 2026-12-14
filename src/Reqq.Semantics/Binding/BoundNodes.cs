@@ -386,7 +386,7 @@ public sealed class BoundMethodCall(SyntaxNode syntax, BoundExpression? receiver
 	public ImmutableArray<BoundExpression> Arguments { get; } = arguments;
 
 	/// <inheritdoc/>
-	public string Action => $"call .{Method.Name}";
+	public string Action { get; init; } = $"call .{method.Name}";
 }
 
 /// <summary>

@@ -257,6 +257,8 @@ sealed partial class BodyBinder
 				return BindAssignment(clause);
 			case NodeKind.CallClause:
 				return new BoundExpressionStatement(clause, BindCall(clause.Children[0]));
+			case NodeKind.AwaitClause:
+				return new BoundExpressionStatement(clause, BindAwait(clause.Children[0]));
 			case NodeKind.CallInstruction:
 				return BindCallInstruction(clause);
 			case NodeKind.Say:

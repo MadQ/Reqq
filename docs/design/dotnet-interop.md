@@ -678,6 +678,58 @@ end
 - **`catch` and `finally`** may follow the block, as on a plain `do`, once those are built; for
 	now they are RQ0030, as there.
 
+### Awaiting
+
+Slice 4d4 (done, 2026-12-14). `await value` blocks the script until the value is done and gives
+its result, much as C#'s `.GetAwaiter().GetResult()` does: the script's thread waits. A host
+whose API returns tasks lets a script use it as if it did not:
+
+```text
+text = await File.ReadAllTextAsync(path)     -- with File granted
+await Task.Delay(100)                        -- with Task granted
+```
+
+- **A prefix operator,** at the precedence of `not` and unary `-`: `await a + b` is
+	`(await a) + b`, and `await x.Load()` awaits what the call gives. `await` can be a clause of
+	its own, as a call can, and an `await` whose task gives nothing (`Task`, `ValueTask`) can be
+	nothing else: its value is RQ0118.
+- **The word stays unreserved.** It is the operator only when what follows it on the line can
+	start a value (a name, a literal, `(`, a string). Followed by `=`, an operator or the end of
+	the clause it is a name: `await = 3`, `say await + 1`. `-` and `+` do not count, as awaiting a
+	negated number means nothing.
+- **What can be awaited** is what C# awaits: a value whose type has a public instance
+	`GetAwaiter()`, whose result implements `INotifyCompletion` and has a `bool IsCompleted` and
+	a `GetResult()`. So `Task`, `Task of T`, `ValueTask`, `ValueTask of T`, what `ConfigureAwait`
+	gives, and any hand-written awaitable. Anything else is RQ0168, which names the part that is
+	missing; `null` is RQ0168 too, having no type. Extension methods called `GetAwaiter` are not
+	looked for (§4).
+- **No grant is needed.** Awaiting is the language's, as `do over`'s enumerator and `do using`'s
+	`Dispose` are, so neither the task's type nor its awaiter's has to be granted. `Task` itself
+	stays out of the safe core, as it brings `Task.Run`, and with it threads, which the host
+	decides on (*The safe core* above).
+- **Failure is the task's own exception,** as in C#: a faulted task throws what it failed with,
+	not the `AggregateException` it holds it in, and a cancelled one `TaskCanceledException`. A
+	null task is RQ1004, `'t' is null; cannot await it`.
+- **How it waits:** when `IsCompleted` is false, the script's thread gives the awaiter a
+	continuation that sets an event, waits for the event, and then calls `GetResult()`. A task that
+	is done already costs a call or two and no wait.
+- **Lowered in the binder,** as `do using` is: `<a> = value.GetAwaiter()`, then
+	`Awaiting.Wait(<a>, <a>.IsCompleted).GetResult()`, with `<a>` a hidden variable and
+	`Awaiting.Wait` a run-time helper. Both tiers see only calls and a sequence, so they cannot
+	disagree about `await`.
+- **A `dynamic` value** is awaited by the pattern of its run-time type, found once per type. A
+	result that is nothing reads as null, as a `dynamic` call to a method that returns nothing
+	does; a run-time type without the pattern is RQ1005.
+- **Deadlocks.** A script runs on a script thread, which has no synchronization context, so a
+	task the script starts, or a host method it calls starts, continues on the thread pool and
+	never needs the waiting thread. The wait's own continuation is given to the awaiter with no
+	context current, so a lambda the host calls on its UI thread does not post it to a thread
+	that is blocked in the wait. What can deadlock is a task that needs a thread the host is
+	blocking: one started on a UI thread, whose continuation is posted back to it, while that UI
+	thread waits in `ReqqEngine.Run`. The hosting docs say so; a host avoids it by running scripts
+	from a thread that is not one its tasks need. In a browser or under WASI, where the script runs
+	on the caller's thread, a task that is not done may not be waited for at all.
+
 ### `ref` and `out` arguments
 
 Slice 4c (done, 2026-12-13). An argument passed by reference has C#'s word before it:
@@ -841,9 +893,9 @@ say ok n
 			`r` when the block ends, however it ends;
 		- **4d3** (done, 2026-12-13): named arguments, as C#'s `name: value`, only inside an
 			argument list;
-		- **4d4:** `await expr`, which blocks the script until the task is done: any `Task`,
-			`ValueTask` or awaitable, the same on both tiers. Async procedures and a host
-			`RunAsync` come later.
+		- **4d4** (done, 2026-12-14): `await expr`, which blocks the script until the task is
+			done: any `Task`, `ValueTask` or awaitable, the same on both tiers. Async procedures
+			and a host `RunAsync` come later.
 
 ## 4. Open questions
 
@@ -855,9 +907,9 @@ say ok n
 	- whether `Expose("app", obj)` grants the object's type.
 - **Regex in the safe core.** A pattern can backtrack for a very long time. Should scripts get a
 	default match timeout, or should the host decide?
-- **`await` on a host's synchronization context.** 4d4's `await` blocks; a host that runs a
-	script on a UI thread, whose context the awaited task needs, deadlocks. Document it, or have
-	the engine run scripts off such a context?
+- **An extension method called `GetAwaiter`** makes a type awaitable in C#; Reqq's `await` looks
+	only for the type's own (§2, *Awaiting*), as `do over` looks only for a type's own
+	`GetEnumerator()`. Look for extension methods in both?
 - **Async procedures and `RunAsync`:** a procedure that awaits without blocking (an IL state
 	machine, continuations in the interpreter), and a host API that awaits a script.
 - **`GetValueOrDefault(d)` on a `T?`** with a `dynamic` argument converts it to `T` statically,
@@ -1155,3 +1207,11 @@ say ok n
 	variable's value once they have run, on both tiers (it was copied in first); the temporaries no
 	longer move the place a run-time error is reported at; a named index on an array held by a
 	`dynamic` value is RQ1006.
+- 2026-12-14: Slice 4d4 implemented (§2, *Awaiting*): `await value` blocks the script until the
+	value is done, by C#'s awaitable pattern, lowered in the binder around the run-time helper
+	`Awaiting.Wait`; `dynamic` values are awaited by their run-time type. Decided: `await` is a
+	prefix operator at unary precedence and an ordinary name where no value follows it; awaiting
+	needs no grant, and `Task` stays out of the safe core (it brings `Task.Run`, and threads);
+	RQ0168 is new. Closes the open question on a host's synchronization context: script threads
+	have none, so only a task that needs a thread the host blocks can deadlock, which the hosting
+	docs say. New open question: extension `GetAwaiter` methods.
