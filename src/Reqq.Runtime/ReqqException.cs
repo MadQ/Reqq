@@ -31,6 +31,9 @@ public sealed class ReqqException : Exception
 	/// <summary>The column it happened at, from 1; 0 while not known.</summary>
 	public int Column { get; private set; }
 
+	/// <summary>What went wrong, without the ID and the place that <see cref="Message"/> adds: for a host that shows them its own way.</summary>
+	public string Description => base.Message;
+
 	/// <summary>The message with the ID and, once known, the place: <c>RQ1000 (3,1): …</c>.</summary>
 	public override string Message
 	{

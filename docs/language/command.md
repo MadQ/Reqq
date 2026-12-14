@@ -1,0 +1,44 @@
+# The `reqq` command
+
+`reqq` runs a Reqq script. Why it behaves as it does: [language design §12](../design/language-design.md#the-reqq-command).
+
+```text
+reqq [options] <script>
+```
+
+| Argument | Meaning |
+|---|---|
+| `<script>` | The script's path, or `-` to read it from standard input. |
+| `--tier <tier>` | `interpreter` (the default) or `compiled`, the IL tier. Both give the same results. |
+| `--allow <type>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`. A type outside the core library needs its assembly-qualified name. Repeat it for more types. |
+| `--version` | Shows the version. |
+| `-h`, `--help` | Shows the usage. |
+
+Options come before the script. Anything after the script's path would be an argument for the
+script, which a script cannot read yet, so the command refuses it.
+
+## Exit code
+
+| The script… | Exit code |
+|---|---|
+| ends with `exit n`, an integer that fits an `int` | `n` |
+| ends with `exit` and another value, such as `exit "done"` | 0, and the value is written to standard output as `say` writes it |
+| ends without a value | 0 |
+| has a compile-time error (it does not run) | 1 |
+| ends with a run-time error | 1 |
+| cannot be run: an unknown option, a missing file, an argument after the script | 1 |
+
+## Output
+
+What the script says goes to standard output. Diagnostics and run-time errors go to standard
+error, one per line, in the form compilers use, which editors and build logs link to the place:
+
+```text
+hello.reqq(2,5): error RQ0100: 'nope' has not been declared or assigned before this.
+deep.reqq(2,3): error RQ1003: More than 1,000 procedure calls deep: is a recursion missing its end?
+divide.reqq: error DivideByZeroException: Attempted to divide by zero.
+```
+
+Lines count from 1, and columns count characters (UTF-16, as editors do) from 1. A script read
+from standard input is called `<stdin>`. A .NET exception has no place in the script yet
+([#1](https://github.com/MadQ/Reqq/issues/1)).

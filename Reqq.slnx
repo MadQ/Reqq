@@ -32,6 +32,7 @@
 		<Project Path="tests/Reqq.Emit.Tests/Reqq.Emit.Tests.csproj" />
 		<Project Path="tests/Reqq.Hosting.Tests/Reqq.Hosting.Tests.csproj" />
 		<Project Path="tests/Reqq.Repl.Tests/Reqq.Repl.Tests.csproj" />
+		<Project Path="tests/Reqq.Cli.Tests/Reqq.Cli.Tests.csproj" />
 		<Project Path="tests/Reqq.Conformance/Reqq.Conformance.csproj" />
 	</Folder>
 	<Folder Name="/bench/">

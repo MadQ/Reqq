@@ -25,7 +25,19 @@ end
 say 'Total:' total
 ```
 
-Status: **design phase**. Nothing is implemented yet, and the language will change a lot.
+Status: **design phase**. The core language runs, on both tiers, but much of it is still to
+come, and the language will change a lot.
+
+## Running a script
+
+Build the solution, then run a script with the `reqq` command:
+
+```powershell
+dotnet run --project src\Reqq.Cli -- hello.reqq
+```
+
+The script's `exit` value is the exit code; `reqq --help` lists the options. See
+[the `reqq` command](docs/language/command.md).
 
 ## Documentation
 

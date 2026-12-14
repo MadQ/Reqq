@@ -13,6 +13,14 @@ Reqq.Hosting.ReqqEngine.Run(string! source, string! path = "") -> Reqq.Hosting.R
 Reqq.Hosting.ReqqEngine.Tier.get -> Reqq.Hosting.ExecutionTier
 Reqq.Hosting.ReqqEngine.Tier.set -> void
 Reqq.Hosting.RunResult
-Reqq.Hosting.RunResult.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Reqq.Syntax.Diagnostics.Diagnostic>!
+Reqq.Hosting.RunResult.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptDiagnostic!>!
 Reqq.Hosting.RunResult.ExitValue.get -> object?
 Reqq.Hosting.RunResult.Ran.get -> bool
+Reqq.Hosting.ScriptDiagnostic
+Reqq.Hosting.ScriptDiagnostic.Column.get -> int
+Reqq.Hosting.ScriptDiagnostic.Id.get -> string!
+Reqq.Hosting.ScriptDiagnostic.Line.get -> int
+Reqq.Hosting.ScriptDiagnostic.Message.get -> string!
+Reqq.Hosting.ScriptDiagnostic.Path.get -> string!
+Reqq.Hosting.ScriptDiagnostic.Severity.get -> Reqq.Syntax.Diagnostics.DiagnosticSeverity
+override Reqq.Hosting.ScriptDiagnostic.ToString() -> string!

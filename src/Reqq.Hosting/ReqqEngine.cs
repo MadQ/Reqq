@@ -168,7 +168,7 @@ public sealed class ReqqEngine
 		var cached = programs.Get(source, path, scope);
 		var program = cached.Program;
 		if (program.HasErrors)
-			return new RunResult(program.Diagnostics, ran: false, exitValue: null);
+			return new RunResult(cached.Diagnostics, ran: false, exitValue: null);
 
 		var exit = tier switch
 		{
@@ -176,22 +176,22 @@ public sealed class ReqqEngine
 			ExecutionTier.Compiled => cached.RunCompiled(output, culture),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
-		return new RunResult(program.Diagnostics, ran: true, exit.ToObject());
+		return new RunResult(cached.Diagnostics, ran: true, exit.ToObject());
 	}
 }
 
 /// <summary>What <see cref="ReqqEngine.Run"/> made of a script.</summary>
 public sealed class RunResult
 {
-	internal RunResult(IReadOnlyList<Diagnostic> diagnostics, bool ran, object? exitValue)
+	internal RunResult(IReadOnlyList<ScriptDiagnostic> diagnostics, bool ran, object? exitValue)
 	{
 		Diagnostics = diagnostics;
 		Ran = ran;
 		ExitValue = exitValue;
 	}
 
-	/// <summary>Every diagnostic the compiler reported, in source order.</summary>
-	public IReadOnlyList<Diagnostic> Diagnostics { get; }
+	/// <summary>Every diagnostic the compiler reported, in source order, each with its place.</summary>
+	public IReadOnlyList<ScriptDiagnostic> Diagnostics { get; }
 
 	/// <summary>Whether the script ran: <see langword="false"/> when it had compile-time errors.</summary>
 	public bool Ran { get; }

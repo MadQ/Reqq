@@ -743,8 +743,8 @@ The hosting API is a product surface and is designed alongside the language.
 - Sketch: `engine.Expose("app", obj)`, `engine.Address("db", handler)`,
 	`engine.Run(source)`.
 - What exists (slice 1): `new ReqqEngine { Output = writer, Culture = …, Tier = … }` and
-	`engine.Run(source)`, which returns a `RunResult` with the diagnostics and the script's
-	`exit` value. A script with compile-time errors does not run. A run-time error is thrown to
+	`engine.Run(source)`, which returns a `RunResult` with the diagnostics (`ScriptDiagnostic`,
+	each with its place) and the script's `exit` value. A script with compile-time errors does not run. A run-time error is thrown to
 	the host as it is (§7, run-time errors).
 - `Tier` picks the execution tier: `ExecutionTier.Interpreter` (the default) or
 	`ExecutionTier.Compiled`, the IL tier (§11). It is a real option, not a test hook: Native
@@ -775,6 +775,29 @@ The hosting API is a product surface and is designed alongside the language.
 	again is not parsed or bound again; on the IL tier it is not emitted, loaded or JIT-compiled
 	again either.
 - The public API is tracked (public API analyzers) so changes are deliberate.
+- **A diagnostic reaches the host with its place**: the script's path and the line and column
+	(from 1) it starts at, beside its ID, severity and message, so a host can print
+	`hello.reqq(3,5): error RQ0101: …` without knowing how the compiler keeps spans.
+
+### The `reqq` command
+
+`Reqq.Cli` is the first host: `reqq script.reqq` runs a file, and later starts the REPL (§13).
+
+- **The script's `exit` value is the process's exit code** when it is an integer that fits an
+	`int`, as a C# `Main`'s return value is, and as Rexx's `exit` hands its value to the shell. No
+	value is 0. Any other value (`exit "done"`) is written to standard output as `say` would
+	write it, and the code is 0.
+- **An error is exit code 1**: compile-time errors (the script does not run), a run-time error,
+	or a command line it cannot use. A script's own `exit 1` reads the same; telling them apart is
+	what the messages on standard error are for.
+- **Output:** what the script says goes to standard output; diagnostics, warnings included, and
+	run-time errors go to standard error, in the form compilers use
+	(`path(line,column): error ID: message`), so editors and build logs can link to the place.
+- **Sandboxed as every host is** (above): a script gets the safe core, and `--allow Type`
+	(repeatable, a type's full name) grants more. Owning the machine is no reason for a script to
+	reach all of it unasked.
+- **No script arguments yet**: a script cannot read them until `arg` or `parse arg` exists, so
+	arguments after the script's path are refused rather than silently dropped (§16).
 
 ## 13. REPL
 
@@ -816,7 +839,8 @@ Reqq/
 │  └─ Reqq.Generators/        source generators (syntax nodes, keyword tables); netstandard2.0
 ├─ tests/
 │  ├─ Directory.Build.props   TUnit test executables
-│  ├─ Reqq.<Project>.Tests/   one per src project (Generators and Cli have none yet)
+│  ├─ Reqq.<Project>.Tests/   one per src project (Generators has none yet); Cli's runs the
+│  │                          built `reqq` as a process
 │  └─ Reqq.Conformance/       cases/: .reqq programs + expected output, run on BOTH tiers
 ├─ bench/
 │  └─ Reqq.Benchmarks/        BenchmarkDotNet
@@ -922,6 +946,14 @@ docs/
 - Where a .NET exception thrown by a script happened: a `ReqqException` carries its line and
 	column, a .NET exception reaches the host without them (§7). Wrap it, annotate it, or report
 	the place through `RunResult`? ([#1](https://github.com/MadQ/Reqq/issues/1))
+- How a script reads its command-line arguments (§12, the `reqq` command): Rexx's `arg` and
+	`parse arg`, an `args` list of `string` as in C#'s top-level programs, or both? Decided with
+	`parse` templates; until then `reqq` refuses arguments after the script's path.
+- What encoding `reqq` writes a script's output in. It reads scripts as UTF-8 (from a file or
+	standard input) but writes through the platform's console, which on Windows is the console's
+	code page: `say "😀"` in a console that is not UTF-8 writes `?`. Setting the console to UTF-8
+	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
+	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
 - Tiering (§11): what makes code hot (calls, loop iterations, time), what is compiled (the
 	script, a procedure, a loop), and does a running script switch tiers, or only its next run?
 	([#3](https://github.com/MadQ/Reqq/issues/3))
@@ -1045,3 +1077,14 @@ docs/
 - 2026-12-14: §7 errors review. An `exit` in a `finally` ends the script with its value on both
 	tiers, at the top level too, and drops an error the `finally` was running for, as C# drops an
 	exception a `finally` replaces.
+- 2026-12-14: §12 the `reqq` command planned: an integer `exit` value is the exit code, another
+	value is written out with code 0, errors are code 1; diagnostics on standard error in the
+	compilers' `path(line,column)` form; safe core plus `--allow`; script arguments refused until a
+	script can read them (new open question, §16). The hosting API gives each diagnostic its place.
+- 2026-12-14: §12 the `reqq` command built (reference: `docs/language/command.md`), with
+	`--tier`, `--allow` and `-` for standard input. `RunResult.Diagnostics` holds
+	`ScriptDiagnostic`s: ID, severity, message, path, and line and column counted from 1, the column
+	in UTF-16 characters. `ReqqException.Description` is its message without the ID and place.
+
+	**Breaking:** `RunResult.Diagnostics` was a list of the compiler's `Diagnostic`, with spans in
+	UTF-8 bytes.
