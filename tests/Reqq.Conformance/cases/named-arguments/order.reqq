@@ -1,0 +1,26 @@
+-- Arguments run in the order they are written, as in C#, whatever order their parameters are in:
+-- each 't' says its label as it runs. The positional arguments before the first named one out of
+-- its place run first anyway. The same holds for a procedure's parameters, for a call whose
+-- overload is chosen when it runs, and inside a lambda, whose temporaries are its own.
+say Math.Clamp(max: t("max", 10), value: t("value", 15), min: t("min", 0))
+say Math.Clamp(t("value", 5), max: t("max", 9), min: t("min", 1))
+say pair(second: t("second", 2), first: t("first", 1))
+d as dynamic = 15
+say Math.Clamp(max: t("max", 10), value: d, min: t("min", 0))
+clamp as Func of (int, int) = lam x to Math.Clamp(max: t("max", 10), value: x, min: t("min", 0))
+say clamp(20)
+-- A 'ref' argument takes its variable's value after the arguments written before it, which may set it:
+-- the TryGetValue written first gives 'a' three words, and Resize then makes it four long.
+bag = "k".Split(" ").ToDictionary(lam w to w, lam w to "x y z".Split(" "))
+a = "p".Split(" ")
+Array.Resize(newSize: Convert.ToInt32(bag.TryGetValue("k", out a)) + 3, array: ref a)
+say a[0] a.Length
+
+procedure t(label as string, n as int) as int
+	say label
+	return n
+end
+
+procedure pair(first as int, second as int)
+	return first second
+end

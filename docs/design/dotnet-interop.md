@@ -748,6 +748,47 @@ say ages.TryGetValue("ann") otherwise 0
 	tuple for several `out` parameters, and control flow after `otherwise` (`otherwise leave`).
 	They are dumb idea 1's remaining questions.
 
+### Named arguments
+
+Slice 4d3 (done, 2026-12-13). An argument may name its parameter, as in C#:
+
+```rexx
+say Math.Clamp(max: 10, value: 15, min: 0)
+say "ahoy".Substring(length: 2, startIndex: 1)
+ok = int.TryParse(result: out n, s: "7")
+say ok n
+```
+
+- **C#'s rules.** A named argument goes to the parameter of its name, a positional one to the
+	parameter at its position. A positional argument may follow named ones only while each of
+	them is in its own position: `f(a: 1, 2)` is fine, `f(b: 1, 2)` is RQ0165. No parameter takes
+	two arguments (RQ0164), and a parameter left out takes its default.
+- **Overload resolution maps the names first.** A candidate that has no parameter of a name, or
+	that the names give a parameter twice, is not applicable; then the types decide, as before.
+	Generic inference and the better-member rules see each argument at its own parameter. When no
+	candidate can take the names at all, and all fail the same way, the error is the name's
+	(RQ0163, RQ0164, RQ0165) rather than RQ0130's list of types. A `params` array is named only in
+	its normal form, as an array; an extension method's `this` cannot be named. A try-call leaves
+	out the last parameter whatever the others are called.
+- **The written order is the order of evaluation,** as in C#, not the parameters' order. When a
+	named argument goes to an earlier parameter than one written before it, the binder evaluates
+	the arguments from there on into temporaries, in the written order (`BoundSequence`, which both
+	tiers run), and the call reads those. Constants, `out` and `ref` arguments and lambdas are not
+	copied, as they have nothing to order. A `ref` argument still copies its variable in where its
+	parameter stands, so the temporaries are filled before it: an argument written earlier that sets
+	the variable is seen by the method, as in C#. The temporaries are not statements, and a run-time
+	error is reported at the call's own place. A call whose names keep the parameters' order costs
+	nothing extra.
+- **Where names go:** the arguments of a .NET method, a constructor, an indexer, a delegate (by its
+	`Invoke`'s names: a `Func`'s are `arg1`, `arg2`…), a Reqq procedure (by its parameters' names,
+	also after `call`), and a call chosen when it runs. There the names travel with the site and are
+	matched to the method chosen then, by the same rules (RQ1006 when none takes them); only a
+	name given twice is an error at once. Anywhere else, such as an array's index, a name is RQ0166;
+	an index of an array held by a `dynamic` value is RQ1006 when it runs.
+	Named arguments that leave out a procedure's parameter with no default are RQ0167.
+- **The name is any word,** keywords included, as a .NET parameter may be called `to` or `by`. A
+	`:` had no other meaning inside an argument list, so nothing that parsed before changes.
+
 ### Calls in each tier
 
 - **The interpreter** calls through `MethodInvoker` and `ConstructorInvoker`, which are
@@ -798,7 +839,8 @@ say ages.TryGetValue("ann") otherwise 0
 		- **4d1** (done, 2026-12-13): events, and `+` and `-` on delegates;
 		- **4d2** (done, 2026-12-13): `using`, as a `do using r = expr … end` header that disposes
 			`r` when the block ends, however it ends;
-		- **4d3:** named arguments, as C#'s `name: value`, only inside an argument list;
+		- **4d3** (done, 2026-12-13): named arguments, as C#'s `name: value`, only inside an
+			argument list;
 		- **4d4:** `await expr`, which blocks the script until the task is done: any `Task`,
 			`ValueTask` or awaitable, the same on both tiers. Async procedures and a host
 			`RunAsync` come later.
@@ -832,6 +874,9 @@ say ages.TryGetValue("ann") otherwise 0
 - **A struct's members assigned through a `do using` variable** (`e.Field = 1` on a struct): C#
 	refuses it (CS1654), as the variable is read-only; Reqq allows it, as it allows calls that
 	change the struct. Refuse it too?
+- **A name that no candidate of a `dynamic` call has** (`Math.Clamp(valu: d, …)`, where `d` is
+	`dynamic`) is found only when the call runs (RQ1006), as in C#. The candidates are known when
+	the type of the receiver is static, so the binder could report it at once. Worth it?
 - **Which candidate a lambda with errors is bound against** when overload resolution fails, so
 	its own error is reported instead of RQ0130 or RQ0155
 	([#8](https://github.com/MadQ/Reqq/issues/8)).
@@ -1094,3 +1139,19 @@ say ages.TryGetValue("ann") otherwise 0
 - 2026-12-13: Slice 4d2 review: a lambda parameter cannot hide a `do using` variable (RQ0104; it
 	silently shadowed it); two top-level `do using` blocks with one name, each captured by a lambda,
 	no longer give the compiled script two fields of the same name.
+- 2026-12-13: Slice 4d3 planned. Decided: named arguments follow C#'s rules (a name or position
+	maps each argument to a parameter; a positional argument may follow a named one only while
+	the named ones sit in their own position; defaults fill the gaps; a named argument never takes
+	the expanded form of a params array, nor an extension method's `this`); arguments run in source
+	order, a named one out of parameter order being evaluated into a temporary first; they work on
+	.NET methods, constructors, indexers, delegate calls, Reqq procedures and calls chosen at run
+	time (`dynamic`), and are an error anywhere else, such as an array index.
+- 2026-12-13: Slice 4d3 implemented: §2 *Named arguments*. Overload resolution maps arguments to
+	parameters by name and position in every candidate, the run-time binder included; arguments
+	out of their parameters' order are evaluated into temporaries first, so the written order
+	holds on both tiers. Procedures take names too. New diagnostics RQ0163 to RQ0167. Open
+	question: reporting a name no candidate of a `dynamic` call has at once.
+- 2026-12-13: Slice 4d3 review: a `ref` argument after named arguments written before it takes its
+	variable's value once they have run, on both tiers (it was copied in first); the temporaries no
+	longer move the place a run-time error is reported at; a named index on an array held by a
+	`dynamic` value is RQ1006.

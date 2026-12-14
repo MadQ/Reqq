@@ -1,0 +1,5 @@
+-- On a dynamic value, the names go with the call and are matched to the method chosen when it
+-- runs; a name the chosen methods lack is run-time error RQ1006.
+d as dynamic = "ahoy"
+say d.Substring(length: 2, startIndex: 1)
+say d.Substring(start: 1)

@@ -70,6 +70,12 @@ sealed partial class BodyBinder
 				return BindLambda(node, null);
 			case NodeKind.DefaultValue:
 				return Unsupported(node, "'default'");
+			case NodeKind.NamedArgument:
+				// Every place that takes named arguments unwraps them first (BindArguments); here, none can be.
+				Report(DiagnosticCode.NamedArgumentNotAllowed, node, node.Text);
+				if (node.Children[^1] is { Kind: not NodeKind.ByReference } value)
+					BindValue(value);
+				return new BoundError(node);
 			case NodeKind.ByReference:
 				// An argument of something other than a .NET method or constructor: a procedure, an array, an index.
 				Report(DiagnosticCode.ByReferenceMismatch, node, $"'{node.Text}' passes a variable to a .NET method's 'out' or 'ref' parameter, and nothing here takes one");
@@ -476,7 +482,7 @@ sealed partial class BodyBinder
 	{
 		var arguments = new List<BoundExpression>(argumentNodes.Count);
 		foreach (var node in argumentNodes)
-			arguments.Add(BindValue(node));
+			arguments.Add(BindValue(ArgumentValue(node)));
 
 		if (!program.Procedures.TryGetValue(callee.Text, out var procedure))
 		{
@@ -495,15 +501,41 @@ sealed partial class BodyBinder
 			return new BoundError(syntax);
 		}
 
-		var converted = ImmutableArray.CreateBuilder<BoundExpression>(parameters.Length);
+		// Named arguments (.NET interop §2, Named arguments): a procedure's parameters are named as a .NET method's are.
+		var names = ArgumentNames(argumentNodes);
+		var parameterNames = new string?[parameters.Length];
 		for (var i = 0; i < parameters.Length; i++)
+			parameterNames[i] = parameters[i].Name;
+		if (Positions(parameterNames, false, arguments.Count, names, false, 0, out var failure, out var at) is not { } map)
 		{
-			converted.Add(i < arguments.Count
-				? Convert(arguments[i], parameters[i].Type!, argumentNodes[i])
-				: parameters[i].Default!);
+			// The count was checked above and a procedure has no 'params', so the failure is always about names.
+			ReportMapFailure(failure, at, names, argumentNodes, $"'{procedure.Name}'");
+			return new BoundError(syntax);
 		}
 
-		return new BoundCall(syntax, procedure, converted.MoveToImmutable(), program.ReturnTypeOf(procedure, callee));
+		var converted = new BoundExpression[arguments.Count];
+		for (var i = 0; i < arguments.Count; i++)
+			converted[i] = Convert(arguments[i], parameters[map[i]].Type!, argumentNodes[i]);
+		var spilled = InSourceOrder(converted, map, out var from);
+
+		var result = ImmutableArray.CreateBuilder<BoundExpression>(parameters.Length);
+		for (var p = 0; p < parameters.Length; p++)
+		{
+			var i = Array.IndexOf(map, p);
+			if (i >= 0)
+				result.Add(converted[i]);
+			else if (parameters[p].Default is { } value)
+				result.Add(value);
+			else
+			{
+				Report(DiagnosticCode.MissingArgument, callee, parameters[p].Name, procedure.Name);
+				return new BoundError(syntax);
+			}
+		}
+
+		if (!spilled.IsDefaultOrEmpty)
+			result[from] = new BoundSequence(syntax, spilled, result[from]);
+		return new BoundCall(syntax, procedure, result.MoveToImmutable(), program.ReturnTypeOf(procedure, callee));
 	}
 
 	// ── Interpolated strings ────────────────────────────────────────────────────────

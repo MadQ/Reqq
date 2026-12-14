@@ -1,0 +1,4 @@
+-- An array's indexes have no names, on a dynamic value too: RQ1006 when it runs, as RQ0166 is when bound.
+d as dynamic = "a b".Split(" ")
+say d[0]
+say d[i: 0]

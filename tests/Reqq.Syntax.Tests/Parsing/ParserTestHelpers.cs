@@ -12,8 +12,8 @@ namespace Reqq.Syntax.Tests.Parsing;
 /// <para>
 /// The format is an S-expression per clause, clauses separated by <c> | </c>. A leaf is
 /// <c>Kind:text</c> (<c>Name:x</c>, <c>Literal:42</c>). A node with children is
-/// <c>(Kind child child …)</c>; operators, assignments, parameters and declarations add their
-/// token, <c>(Binary:+ …)</c>, <c>(Declaration:x …)</c>, because the kind alone would not say
+/// <c>(Kind child child …)</c>; operators, assignments, parameters, declarations and named
+/// arguments add their token, <c>(Binary:+ …)</c>, <c>(Declaration:x …)</c>, because the kind alone would not say
 /// which. A missing node is <c>Kind!</c>.
 /// </para>
 /// <para>
@@ -52,7 +52,7 @@ static class ParserTestHelpers
 			return $"{node.Kind}:{result.GetText(index)}";
 
 		var text = new StringBuilder("(").Append(node.Kind);
-		if (node.Kind is NodeKind.Binary or NodeKind.Unary or NodeKind.Assignment or NodeKind.Parameter or NodeKind.Declaration)
+		if (node.Kind is NodeKind.Binary or NodeKind.Unary or NodeKind.Assignment or NodeKind.Parameter or NodeKind.Declaration or NodeKind.NamedArgument)
 			text.Append(':').Append(result.GetText(index));
 		foreach (var child in result.GetChildren(index))
 		{

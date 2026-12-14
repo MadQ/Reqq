@@ -561,7 +561,7 @@ sealed partial class BodyBinder
 				BindArgumentsOnly(call, argumentNodes);
 				return Unsupported(generic.GetValueOrDefault(), "type arguments on a call chosen when it runs");
 			case TypeKind.Dynamic:
-				return BindDynamic(call, DynamicKind.Call, name, null, receiver, BindArguments(argumentNodes), $"call .{name}");
+				return BindDynamic(call, DynamicKind.Call, name, null, receiver, BindArguments(argumentNodes), $"call .{name}", argumentNodes: argumentNodes);
 			case TypeKind.Null or TypeKind.Void:
 				Report(DiagnosticCode.UnknownMember, callee, receiverType.Name, name);
 				return BindArgumentsOnly(call, argumentNodes);
@@ -631,6 +631,8 @@ sealed partial class BodyBinder
 	{
 		var arguments = BindArguments(argumentNodes);
 		List<BoundExpression> withReceiver = [receiver, .. arguments];
+		var names = ArgumentNames(argumentNodes);
+		var receiverNames = names.IsDefault ? default : names.Insert(0, null);
 		var hasInstance = instance.Count > 0;
 		if (typeArguments is { Length: var arity })
 		{
@@ -656,13 +658,13 @@ sealed partial class BodyBinder
 			if (MadeWith(callee, name, instance.Count > 0 ? instance : [.. extensions], typeArguments) is not { } made)
 				return new BoundError(call);
 			if (instance.Count > 0)
-				return BindDynamicArgumentCall(call, callee, receiver, name, made, arguments);
-			return BindDynamic(call, DynamicKind.Call, name, [.. made], null, withReceiver, $"call .{name}", extension: true);
+				return BindDynamicArgumentCall(call, callee, receiver, name, made, arguments, argumentNodes);
+			return BindDynamic(call, DynamicKind.Call, name, [.. made], null, withReceiver, $"call .{name}", extension: true, argumentNodes: [receiver.Syntax, .. argumentNodes]);
 		}
 
 		// The instance methods' own errors when neither they nor an extension method take the arguments.
-		if (instance.Count > 0 && (Resolve([.. instance], arguments, typeArguments, byReference: true).Best is not null
-			|| Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: true).Best is null))
+		if (instance.Count > 0 && (Resolve([.. instance], arguments, typeArguments, byReference: true, names: names).Best is not null
+			|| Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: true, names: receiverNames).Best is null))
 		{
 			if (ResolveOverload(callee, name, [.. instance], arguments, argumentNodes, typeArguments) is not var (method, converted))
 				return new BoundError(call);
@@ -670,7 +672,7 @@ sealed partial class BodyBinder
 		}
 
 		// A member of the name that is not an instance method says more than an extension method that does not apply: 'separator.Join(…)' is string's static Join.
-		if (!hasInstance && found.Count > 0 && Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: true).Best is null)
+		if (!hasInstance && found.Count > 0 && Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: true, names: receiverNames).Best is null)
 		{
 			ReportNoMethod(callee, receiver.Type, name, found, isStatic: false);
 			return new BoundError(call);
@@ -845,8 +847,8 @@ sealed partial class BodyBinder
 		// A lambda among them is left unbound: it has nothing to take a type from. An 'out' or 'ref' is not wrong here, only unused.
 		foreach (var argument in argumentNodes)
 		{
-			if (argument.Kind != NodeKind.ByReference)
-				BindValue(argument);
+			if (ArgumentValue(argument) is { Kind: not NodeKind.ByReference } value)
+				BindValue(value);
 		}
 		return new BoundError(call);
 	}
@@ -859,7 +861,7 @@ sealed partial class BodyBinder
 			// The site chooses among methods already given their type arguments, so it infers nothing.
 			if (MadeWith(at, name, methods, typeArguments) is not { } made)
 				return new BoundError(call);
-			return BindDynamicArgumentCall(call, at, receiver, name, made, arguments);
+			return BindDynamicArgumentCall(call, at, receiver, name, made, arguments, argumentNodes);
 		}
 
 		var resolved = ResolveOverload(at, name, [.. methods], arguments, argumentNodes, typeArguments);
@@ -927,7 +929,7 @@ sealed partial class BodyBinder
 
 		var arguments = BindArguments(argumentNodes);
 		if (HasDynamic(arguments))
-			return BindDynamicCreation(call, type, constructors, arguments);
+			return BindDynamicCreation(call, type, constructors, arguments, argumentNodes);
 		var resolved = ResolveOverload(at, type.Name, constructors, arguments, argumentNodes);
 		if (resolved is not var (constructor, converted))
 			return new BoundError(call);
@@ -952,7 +954,7 @@ sealed partial class BodyBinder
 			case TypeKind.Error:
 				return BindArgumentsOnly(node, argumentNodes);
 			case TypeKind.Dynamic:
-				return BindDynamic(node, DynamicKind.GetIndex, "this[]", null, target, BindArguments(argumentNodes), "index it");
+				return BindDynamic(node, DynamicKind.GetIndex, "this[]", null, target, BindArguments(argumentNodes), "index it", argumentNodes: argumentNodes);
 		}
 
 		if (type.Kind == TypeKind.Clr && type.ClrType.IsArray)
@@ -981,16 +983,16 @@ sealed partial class BodyBinder
 
 		// 'out' and 'ref' pass a variable to a method's or a constructor's parameter only: an indexer takes neither in C#,
 		// and one from another language that did would need the interpreter to copy back through it too (RQ0159).
-		if (argumentNodes.Any(a => a.Kind == NodeKind.ByReference))
+		if (argumentNodes.Any(a => ArgumentValue(a).Kind == NodeKind.ByReference))
 		{
 			foreach (var argument in argumentNodes)
-				BindValue(argument);
+				BindValue(ArgumentValue(argument));
 			return new BoundError(node);
 		}
 
 		var bound = BindArguments(argumentNodes);
 		if (HasDynamic(bound))
-			return BindDynamicIndexer(node, target, indexers, bound);
+			return BindDynamicIndexer(node, target, indexers, bound, argumentNodes);
 		var resolved = ResolveOverload(node, "this[]", [.. indexers.Select(p => p.GetMethod!)], bound, argumentNodes);
 		if (resolved is not var (getter, arguments))
 			return new BoundError(node);

@@ -257,4 +257,10 @@ public enum NodeKind : byte
 	/// Declaration with its value; or the value alone.
 	/// </summary>
 	UsingResource,
+
+	/// <summary>
+	/// <c>name: value</c> as an argument of a call or an index: the argument for the parameter called
+	/// <c>name</c>. Owns the name. Children: Token(:), then the value or a ByReference.
+	/// </summary>
+	NamedArgument,
 }

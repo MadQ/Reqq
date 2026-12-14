@@ -75,6 +75,7 @@ sealed class DynamicBinder : DynamicSite
 	readonly string? receiverText;
 	readonly string action;
 	readonly bool extension;
+	readonly ImmutableArray<string?> names;
 	Entry[] cache = [];
 
 	/// <param name="scope">The types the script may use, for the run-time type's members.</param>
@@ -86,10 +87,12 @@ sealed class DynamicBinder : DynamicSite
 	/// <param name="action">What RQ1004 says could not be done: <c>read .Name</c>.</param>
 	/// <param name="emptyOf">For a read of a collection whose type is static, the element type, whose default a null receiver reads as; <see langword="null"/> when it is RQ1004.</param>
 	/// <param name="extension">Whether the candidates are extension methods, the first argument their receiver.</param>
-	public DynamicBinder(TypeScope scope, DynamicKind kind, string name, MethodBase[]? candidates, ImmutableArray<BoundExpression?> arguments, string? receiver, string action, Type? emptyOf = null, bool extension = false)
+	/// <param name="names">The name of each argument, null for a positional one; default when none is named. The value an indexer's write adds is not among them.</param>
+	public DynamicBinder(TypeScope scope, DynamicKind kind, string name, MethodBase[]? candidates, ImmutableArray<BoundExpression?> arguments, string? receiver, string action, Type? emptyOf = null, bool extension = false, ImmutableArray<string?> names = default)
 		: base(receiver, action, emptyOf)
 	{
 		this.extension = extension;
+		this.names = names;
 		this.scope = scope;
 		this.kind = kind;
 		this.name = name;
@@ -113,7 +116,7 @@ sealed class DynamicBinder : DynamicSite
 	internal DynamicBinder ForWrite(BoundExpression? value) => kind switch
 	{
 		DynamicKind.GetMember => new(scope, DynamicKind.SetMember, name, candidates, arguments.Add(value), receiverText, $"write .{name}"),
-		DynamicKind.GetIndex => new(scope, DynamicKind.SetIndex, name, candidates, arguments.Add(value), receiverText, action),
+		DynamicKind.GetIndex => new(scope, DynamicKind.SetIndex, name, candidates, arguments.Add(value), receiverText, action, names: names),
 		_ => throw new InvalidOperationException($"A {kind} site writes nothing."),
 	};
 
@@ -207,7 +210,12 @@ sealed class DynamicBinder : DynamicSite
 				var isSet = kind == DynamicKind.SetIndex;
 				var indexes = isSet ? view.GetRange(0, view.Count - 1) : view;
 				if (receiverType is { IsArray: true })
+				{
+					// As the bound RQ0166 (and C#'s CS1742): an array's indexes have no names.
+					if (!names.IsDefault && names.FirstOrDefault(n => n is not null and not BodyBinder.LastParameter) is { } named)
+						throw ReqqException.NoSingleOverload($"'{named}:' names an index of {TypeSymbol.From(receiverType).Name}, whose indexes have no names.");
 					return ArrayPlan(receiverType, indexes, isSet ? view[^1] : null);
+				}
 				var chosen = Choose(candidates ?? Indexers(receiverType!), indexes);
 				if (!isSet)
 					return CallPlan(chosen, indexes);
@@ -216,7 +224,7 @@ sealed class DynamicBinder : DynamicSite
 				var property = getter.DeclaringType!.GetProperties().First(p => p.GetMethod?.HasSameMetadataDefinitionAs(getter) == true);
 				if (property.SetMethod is not { IsPublic: true } setter || BodyBinder.IsInitOnly(setter))
 					throw ReqqException.NoUsableMember($"'this[]' of {TypeSymbol.From(getter.DeclaringType!).Name} is read-only.");
-				if (BodyBinder.Resolve([setter], view).Best is not { } write)
+				if (BodyBinder.Resolve([setter], view, names: names.IsDefault ? default : names.Add(BodyBinder.LastParameter)).Best is not { } write)
 					throw new InvalidCastException($"Cannot implicitly convert type '{view[^1].Type.Name}' to '{TypeSymbol.From(property.PropertyType).Name}'.");
 				return CallPlan(write, view);
 			}
@@ -532,17 +540,21 @@ sealed class DynamicBinder : DynamicSite
 	/// <summary>The candidate that best takes <paramref name="view"/>, or RQ1005 (none can be called) or RQ1006 (none or two take them).</summary>
 	BodyBinder.Candidate Choose(MethodBase[] methods, List<BoundExpression> view)
 	{
-		var resolution = BodyBinder.Resolve(methods, view, null, extension);
+		var resolution = BodyBinder.Resolve(methods, view, null, extension, names: names);
 		if (resolution.Best is not { } best)
 		{
 			if (resolution.Unusable is { } why)
 				throw ReqqException.NoUsableMember($"'{name}': {why} are not supported yet.");
-			throw ReqqException.NoSingleOverload($"No overload of '{name}' takes ({string.Join(", ", view.Select(a => a.Type.Name))}).");
+			throw ReqqException.NoSingleOverload($"No overload of '{name}' takes ({Shown(view)}).");
 		}
 
 		if (resolution.Tie is { } other)
-			throw ReqqException.NoSingleOverload($"The call is ambiguous between {BodyBinder.Signature(best.Method)} and {BodyBinder.Signature(other.Method)} for ({string.Join(", ", view.Select(a => a.Type.Name))}).");
+			throw ReqqException.NoSingleOverload($"The call is ambiguous between {BodyBinder.Signature(best.Method)} and {BodyBinder.Signature(other.Method)} for ({Shown(view)}).");
 		return best;
+
+		// The arguments' types as a message shows them, a named one with its name: 'count: int'.
+		string Shown(List<BoundExpression> view) => string.Join(", ", view.Select((a, i) =>
+			!names.IsDefault && i < names.Length && names[i] is { } named ? $"{named}: {a.Type.Name}" : a.Type.Name));
 	}
 
 	// ── Calls ───────────────────────────────────────────────────────────────────────
@@ -557,39 +569,48 @@ sealed class DynamicBinder : DynamicSite
 		var parameters = chosen.Parameters;
 		var fixedCount = chosen.Expanded ? parameters.Length - 1 : parameters.Length;
 		var steps = new Func<ReqqValue[], object?>[parameters.Length];
-		for (var i = 0; i < fixedCount; i++)
+		// The argument each parameter takes, by name or position (the values come in the order the arguments are written, which is the order they ran in).
+		var argumentOf = new int[parameters.Length];
+		Array.Fill(argumentOf, -1);
+		for (var i = 0; i < view.Count; i++)
+			if (chosen.ParameterOf(i) < fixedCount)
+				argumentOf[chosen.ParameterOf(i)] = i;
+
+		for (var p = 0; p < fixedCount; p++)
 		{
-			if (i < view.Count)
+			if (argumentOf[p] is var index and >= 0)
 			{
-				var index = i;
-				var convert = Converter(view[i], chosen.Targets[i]);
+				var convert = Converter(view[index], chosen.Targets[index]);
 				// An extension method's receiver reads as empty where the binder would read it so (BodyBinder.ReceiverReadsAsEmpty).
-				if (i == 0 && extension && BodyBinder.EmptyElementOf(parameters[0].ParameterType, view[0].Type) is { } element)
+				if (p == 0 && extension && BodyBinder.EmptyElementOf(parameters[0].ParameterType, view[0].Type) is { } element)
 				{
 					var empty = Array.CreateInstance(element, 0);
-					steps[i] = values => values[0].ToObject() is { } receiver ? convert(receiver) : empty;
+					steps[p] = values => values[0].ToObject() is { } receiver ? convert(receiver) : empty;
 				}
 				else
-					steps[i] = values => convert(values[index].ToObject());
+					steps[p] = values => convert(values[index].ToObject());
 			}
 			else
 			{
-				var value = DefaultArgument(parameters[i]);
-				steps[i] = _ => value;
+				var value = DefaultArgument(parameters[p]);
+				steps[p] = _ => value;
 			}
 		}
 
 		if (chosen.Expanded)
 		{
 			var arrayType = parameters[^1].ParameterType;
-			var converters = new Func<object?, object?>[view.Count - fixedCount];
-			for (var i = 0; i < converters.Length; i++)
-				converters[i] = Converter(view[fixedCount + i], chosen.Targets[fixedCount + i]);
+			var indexes = new List<int>();
+			for (var i = 0; i < view.Count; i++)
+				if (chosen.ParameterOf(i) == fixedCount)
+					indexes.Add(i);
+			var elements = indexes.ToArray();
+			var converters = Array.ConvertAll(elements, i => Converter(view[i], chosen.Targets[i]));
 			steps[^1] = values =>
 			{
 				var array = Array.CreateInstanceFromArrayType(arrayType, converters.Length);
 				for (var i = 0; i < converters.Length; i++)
-					array.SetValue(converters[i](values[fixedCount + i].ToObject()), i);
+					array.SetValue(converters[i](values[elements[i]].ToObject()), i);
 				return array;
 			};
 		}
