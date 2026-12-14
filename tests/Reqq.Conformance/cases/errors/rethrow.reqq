@@ -1,0 +1,18 @@
+-- A bare 'raise' throws again what its 'catch' caught, even after the catch variable has been given
+-- another exception. A bare 'raise' in a 'try' inside the 'catch' can be caught there, as C#'s
+-- 'throw;' can.
+try
+	try
+		raise InvalidOperationException("first")
+	catch e
+		e = FormatException("second")
+		try
+			raise
+		catch inner
+			say "inner caught" inner.Message
+		end
+		raise
+	end
+catch outer as InvalidOperationException
+	say "outer caught" outer.Message
+end

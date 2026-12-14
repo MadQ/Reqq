@@ -1,0 +1,4 @@
+-- 'try' is a keyword only where a clause starts with it; like every keyword it is not reserved, so
+-- it can name a variable.
+try = 2
+say try + 1

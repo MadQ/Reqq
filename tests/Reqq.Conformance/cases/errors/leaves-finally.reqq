@@ -1,0 +1,27 @@
+-- invalid: RQ0173 RQ0173 RQ0173 RQ0173
+-- 'leave', 'iterate', 'jump' and 'return' cannot leave a 'finally'. A loop inside the 'finally'
+-- may be left, and 'exit' and 'raise' may leave it, as an exception may.
+again:
+say "start"
+do i = 1 to 3
+	try
+		say i
+	finally
+		do j = 1 to 2
+			leave
+		end
+		if i = 1 then leave
+		if i = 2 then iterate
+		if i = 3 then jump again
+		return
+	end
+end
+
+procedure p()
+	try
+		say "p"
+	finally
+		raise InvalidOperationException("allowed")
+		exit
+	end
+end

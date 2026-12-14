@@ -1,0 +1,14 @@
+-- 'exit' ends the script even inside a 'catch' that takes everything, from a procedure, after the
+-- 'finally' has run.
+procedure stop()
+	exit 3
+end
+
+try
+	stop()
+catch e
+	say "caught the exit"
+finally
+	say "finally"
+end
+say "not reached"

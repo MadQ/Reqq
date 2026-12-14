@@ -110,7 +110,9 @@ sealed class ScriptBuilder
 			lambda.Closure.CreateType();
 		using var stream = new MemoryStream();
 		assembly.Save(stream);
-		return new CompiledImage(stream.ToArray(), [.. places], program.Syntax.Source.Path, [.. sites]);
+		var image = stream.ToArray();
+		ExceptionTables.Sort(image);
+		return new CompiledImage(image, [.. places], program.Syntax.Source.Path, [.. sites]);
 	}
 
 	/// <summary>The field that holds a top-level variable a procedure exposes; null for any other variable.</summary>

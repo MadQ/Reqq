@@ -75,6 +75,10 @@ public sealed class ReqqException : Exception
 	/// <summary>RQ1006: a call resolved when it runs, which no overload takes or two take equally well: <paramref name="why"/> says which.</summary>
 	public static ReqqException NoSingleOverload(string why) => new(1006, why);
 
+	/// <summary>RQ1007: <c>raise</c> of a null value, which has no exception to throw.</summary>
+	public static ReqqException RaisedNull() =>
+		new(1007, "'raise' was given null: it needs an exception to throw, such as 'raise InvalidOperationException(\"…\")'.");
+
 	/// <summary>
 	/// How many procedure calls a script may nest (language design §7). The same on every tier, so a
 	/// deep recursion ends the same way on each: each run has a stack large enough for both to

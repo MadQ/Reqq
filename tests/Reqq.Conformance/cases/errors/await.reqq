@@ -1,0 +1,7 @@
+-- A task that failed throws its own exception when awaited, so a 'catch' of that type takes it.
+-- grant: System.Threading.Tasks.Task
+try
+	await Task.FromException(InvalidOperationException("boom"))
+catch e as InvalidOperationException
+	say "caught" e.Message
+end

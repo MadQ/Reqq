@@ -678,8 +678,8 @@ public sealed class BoundForEach(
 /// <summary>
 /// <see cref="Body"/>, then <see cref="Finally"/> however the body ends: normally, by <c>leave</c>,
 /// <c>iterate</c>, <c>jump</c>, <c>return</c> or <c>exit</c>, or by an exception, which goes on after
-/// it. C#'s <c>try/finally</c>. Made by the binder for <c>do using</c>; nothing in
-/// <see cref="Finally"/> leaves it.
+/// it. C#'s <c>try/finally</c>. Made by the binder for <c>try … finally</c> and <c>do using</c>; no
+/// <c>leave</c>, <c>iterate</c>, <c>jump</c> or <c>return</c> leaves <see cref="Finally"/> (RQ0173).
 /// </summary>
 public sealed class BoundTryFinally(SyntaxNode syntax, BoundBlock body, BoundBlock @finally) : BoundStatement(syntax)
 {
@@ -688,6 +688,48 @@ public sealed class BoundTryFinally(SyntaxNode syntax, BoundBlock body, BoundBlo
 
 	/// <summary>What runs when <see cref="Body"/> ends.</summary>
 	public BoundBlock Finally { get; } = @finally;
+}
+
+/// <summary>
+/// <c>try … catch … end</c>: <see cref="Body"/>, and when it throws, the first of
+/// <see cref="Catches"/> that takes the exception. A <c>try</c> with a <c>finally</c> is this inside a
+/// <see cref="BoundTryFinally"/>, as C# compiles one.
+/// </summary>
+public sealed class BoundTryCatch(SyntaxNode syntax, BoundBlock body, ImmutableArray<BoundCatch> catches) : BoundStatement(syntax)
+{
+	/// <summary>The protected statements.</summary>
+	public BoundBlock Body { get; } = body;
+
+	/// <summary>The <c>catch</c> clauses, in order.</summary>
+	public ImmutableArray<BoundCatch> Catches { get; } = catches;
+}
+
+/// <summary>
+/// One <c>catch [name] [as Type] [when condition]</c>. Each tier runs it as an exception filter, in
+/// this order: place a <see cref="Runtime.ReqqException"/>; take what <see cref="Runtime.Raising.Caught"/>
+/// says the script sees (nothing for an <c>exit</c>); test it against <see cref="ExceptionType"/>;
+/// assign it to <see cref="Caught"/>; run <see cref="Store"/>; test <see cref="Filter"/>, an error in
+/// which counts as false, as in C#. Then, once the frames further in are unwound, <see cref="Body"/>.
+/// </summary>
+/// <param name="ExceptionType">The type caught: the one written, or <see cref="Exception"/>.</param>
+/// <param name="Caught">A hidden variable of that type, holding what was caught: what a bare <c>raise</c> rethrows, whatever the named variable is assigned since.</param>
+/// <param name="Store">The assignment of the named variable from <see cref="Caught"/>; <see langword="null"/> for a <c>catch</c> without a name.</param>
+/// <param name="Filter">The <c>when</c> condition, as a <c>bool</c>.</param>
+/// <param name="Body">The clauses of the <c>catch</c>.</param>
+public sealed record BoundCatch(Type ExceptionType, VariableSymbol Caught, BoundAssignment? Store, BoundExpression? Filter, BoundBlock Body);
+
+/// <summary>
+/// <c>raise value</c>, which throws the exception <see cref="Value"/> gives (RQ1007 for null), or a
+/// bare <c>raise</c>, which throws <see cref="Rethrown"/> again with its stack trace, as C#'s
+/// <c>throw;</c> does.
+/// </summary>
+public sealed class BoundRaise(SyntaxNode syntax, BoundExpression? value, VariableSymbol? rethrown) : BoundStatement(syntax)
+{
+	/// <summary>The exception to throw, converted to <see cref="Exception"/>; <see langword="null"/> for a bare <c>raise</c>.</summary>
+	public BoundExpression? Value { get; } = value;
+
+	/// <summary>For a bare <c>raise</c>: the hidden variable of the <c>catch</c> it is in.</summary>
+	public VariableSymbol? Rethrown { get; } = rethrown;
 }
 
 /// <summary>One <c>when condition then clause</c> of a <c>select</c>.</summary>

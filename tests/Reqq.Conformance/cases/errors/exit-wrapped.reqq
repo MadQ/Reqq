@@ -1,0 +1,16 @@
+-- An 'exit' that .NET code wrapped (List.Sort wraps what its comparison throws in an
+-- InvalidOperationException) is not caught either, by a 'catch' of that type or one with no type:
+-- the script ends, writing nothing.
+items = List of int()
+items.Add(2)
+items.Add(1)
+try
+	items.Sort(lam (a, b) do
+		exit
+	end)
+catch e as InvalidOperationException
+	say "caught the wrapper"
+catch
+	say "caught it"
+end
+say "not reached"

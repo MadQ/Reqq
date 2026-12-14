@@ -170,8 +170,9 @@ public enum NodeKind : byte
 	If,
 
 	/// <summary>
-	/// <c>do [header] … [catch …]* [finally …] end</c>. Owns <c>do</c>. Children: [header: Forever,
-	/// While, Until, Iteration, Over, Address or UsingResource], clauses, Catch*, [Finally], End.
+	/// <c>do [header] … end</c>. Owns <c>do</c>. Children: [header: Forever, While, Until, Iteration,
+	/// Over, Address or UsingResource], clauses, End. A <c>catch</c> or <c>finally</c> written on it
+	/// (RQ0028) is kept as a Catch or Finally child before End.
 	/// </summary>
 	Do,
 
@@ -193,7 +194,7 @@ public enum NodeKind : byte
 	/// <summary><c>item over items</c> in a <c>do</c> header. Owns <c>over</c>. Children: Name or Declaration, collection.</summary>
 	Over,
 
-	/// <summary><c>catch [name] [as Type] [when condition]</c> and its clauses. Children: [Name], [Token(as), type], [Token(when), condition], clauses.</summary>
+	/// <summary><c>catch [name] [as Type] [when condition]</c> and its clauses, in a <see cref="Try"/>. Children: [Name], [Token(as), type], [Token(when), condition], clauses.</summary>
 	Catch,
 
 	/// <summary><c>finally</c> and its clauses. Children: clauses.</summary>
@@ -269,4 +270,10 @@ public enum NodeKind : byte
 	/// <c>name</c>. Owns the name. Children: Token(:), then the value or a ByReference.
 	/// </summary>
 	NamedArgument,
+
+	/// <summary>
+	/// <c>try … [catch …]* [finally …] end</c>. Owns <c>try</c>. Children: clauses, Catch*, [Finally],
+	/// End. Last among the kinds, so adding it moved no other kind's number.
+	/// </summary>
+	Try,
 }

@@ -1,0 +1,11 @@
+-- The catch variable lives in its 'catch' only, so after 'end' the name is free for a variable of
+-- another type. A lambda made in the 'catch' can capture it and use it after the 'catch' has ended.
+show as Func of string
+try
+	raise FormatException("kept")
+catch e as FormatException
+	show = lam () to e.Message
+end
+say show()
+e = 5
+say e + 1

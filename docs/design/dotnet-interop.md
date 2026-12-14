@@ -70,7 +70,17 @@ With no grants, a script may use a safe core of .NET (`TypeScope.SafeCore`):
 - the non-generic `IEnumerable`, `IEnumerator`, `ICollection`, `IList` and `IDictionary`, and
 	`IComparable`, `IComparable<T>`, `IEquatable<T>`, `IFormattable`, which collections and values
 	are seen through;
-- every public type of `System.Collections.Generic` and `System.Text.RegularExpressions`.
+- every public type of `System.Collections.Generic` and `System.Text.RegularExpressions`;
+- the exceptions a script catches and raises most ([language design §7](language-design.md#errors)):
+	`Exception`, Reqq's own `ReqqException`, and what .NET's core throws: `ArgumentException`,
+	`ArgumentNullException`, `ArgumentOutOfRangeException`, `ArithmeticException`,
+	`DivideByZeroException`, `OverflowException`, `FormatException`, `InvalidCastException`,
+	`InvalidOperationException`, `NotSupportedException`, `NotImplementedException`,
+	`NullReferenceException`, `IndexOutOfRangeException`, `ObjectDisposedException`,
+	`TimeoutException`, `AggregateException` and `OperationCanceledException`. Exceptions of the
+	host's own areas (files, the network) come with its grants. What an exception's members
+	return stays behind the sandbox: `TargetSite` is a `MethodBase` the script can hold but not
+	use.
 
 Nothing that reaches outside the script: no file system, processes, network, environment,
 reflection or threads, until the host grants them. The exact list is a public part of the
@@ -675,8 +685,9 @@ end
 - **Lowered in the binder** to the assignments, a hidden `IDisposable` variable, and a general
 	try/finally whose finally calls `Dispose` when it is not null. Both tiers know try/finally and a
 	call, and nothing of `using`, so they cannot disagree about it.
-- **`catch` and `finally`** may follow the block, as on a plain `do`, once those are built; for
-	now they are RQ0030, as there.
+- **`catch` and `finally`** do not go on the block: they belong to a `try` around it
+	([language design §7](language-design.md#errors)), which disposes the value before its
+	`catch` runs, as C#'s `try { using (…) { … } } catch` does.
 
 ### Awaiting
 
@@ -923,9 +934,6 @@ say ok n
 	or keep the comparison (it predates slice 3b)?
 - **Several resources in one `do using`** (`do using a = …, b = …`), disposed in the reverse
 	order, as C# does for several declarations. Today it takes nested blocks.
-- **`catch` on a `do using` block,** once `catch` is built: in C#, `try { using (…) { } } catch`
-	disposes before the catch runs. A `catch` on the block reads as the same thing, so it should
-	dispose first; confirm when catch is designed.
 - **A struct's members assigned through a `do using` variable** (`e.Field = 1` on a struct): C#
 	refuses it (CS1654), as the variable is read-only; Reqq allows it, as it allows calls that
 	change the struct. Refuse it too?
@@ -1221,3 +1229,7 @@ say ok n
 - 2026-12-14: Slice 4d4 review. The wait's continuation is also kept off a non-default
 	`TaskScheduler.Current` (a host lambda run inside a task on its own scheduler deadlocked).
 	Decided: `await(t)` is the operator, as in C#, so a name `await` cannot be called that way.
+- 2026-12-14: Errors planned ([language design §7](language-design.md#errors)). The safe core
+	gains the common exception types (§1). `catch` and `finally` go on a `try` around a
+	`do using`, not on the block, which closes the open question on their order: the value is
+	disposed first, as in C#.

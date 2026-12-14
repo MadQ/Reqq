@@ -29,7 +29,7 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// The variables of the <c>do using</c> blocks being bound, innermost last: each lives only in its
-	/// block, an exception to one scope per procedure, as a catch variable will be (language design §7).
+	/// block, an exception to one scope per procedure, as a catch variable is (language design §7).
 	/// </summary>
 	readonly List<(string Name, VariableSymbol Variable)> blockVariables = [];
 	readonly List<LoopSymbol> loops = [];
@@ -210,7 +210,7 @@ sealed partial class BodyBinder
 				continue;
 			}
 
-			labels[name.Text] = new LabelSymbol(name.Text) { NamesBlock = i + 1 < clauses.Count && clauses[i + 1].Kind is NodeKind.Do or NodeKind.Select };
+			labels[name.Text] = new LabelSymbol(name.Text) { NamesBlock = i + 1 < clauses.Count && clauses[i + 1].Kind is NodeKind.Do or NodeKind.Try or NodeKind.Select };
 		}
 
 		labelBlocks.Add(labels);
@@ -268,6 +268,10 @@ sealed partial class BodyBinder
 					clause.After(Keyword.Else) is { } otherwise ? BindClause(otherwise) : null);
 			case NodeKind.Do:
 				return BindDo(clause, label);
+			case NodeKind.Try:
+				return BindTry(clause);
+			case NodeKind.Raise:
+				return BindRaise(clause);
 			case NodeKind.Select:
 				return BindSelect(clause);
 			case NodeKind.Leave or NodeKind.Iterate:
@@ -284,7 +288,7 @@ sealed partial class BodyBinder
 				return NotSupported(clause, "a host command ('address')");
 			case NodeKind.Procedure:
 				return NotSupported(clause.Children[0], "a procedure inside a block");
-			case NodeKind.Raise or NodeKind.Trace or NodeKind.Address or NodeKind.Interpret:
+			case NodeKind.Trace or NodeKind.Address or NodeKind.Interpret:
 				return NotSupported(clause, clause.Text);
 			default:
 				return NotSupported(clause, clause.Kind.ToString());
@@ -410,10 +414,9 @@ sealed partial class BodyBinder
 		var body = new List<SyntaxNode>();
 		for (var i = header is null ? 0 : 1; i < children.Length - (end is null ? 0 : 1); i++)
 		{
+			// A catch or finally on a 'do' is RQ0028, which the parser reported; only 'try' takes them.
 			var child = children[i];
-			if (child.Kind is NodeKind.Catch or NodeKind.Finally)
-				NotSupported(child, child.Kind == NodeKind.Catch ? "catch" : "finally");
-			else
+			if (child.Kind is not (NodeKind.Catch or NodeKind.Finally))
 				body.Add(child);
 		}
 
@@ -653,26 +656,21 @@ sealed partial class BodyBinder
 			return null;
 		}
 
-		var loop = loops[^1];
+		var index = loops.Count - 1;
 		if (clause.Children is [var name, ..] && !name.IsMissing)
 		{
-			loop = null!;
-			for (var i = loops.Count - 1; i >= 0; i--)
-			{
-				if (loops[i].IsNamed(name.Text))
-				{
-					loop = loops[i];
-					break;
-				}
-			}
-
-			if (loop is null)
+			while (index >= 0 && !loops[index].IsNamed(name.Text))
+				index--;
+			if (index < 0)
 			{
 				Report(DiagnosticCode.UnknownLoop, name, name.Text);
 				return null;
 			}
 		}
 
+		if (LeavesFinally(index, clause, verb))
+			return null;
+		var loop = loops[index];
 		return clause.Kind == NodeKind.Leave ? new BoundLeave(clause, loop) : new BoundIterate(clause, loop);
 	}
 
@@ -688,6 +686,12 @@ sealed partial class BodyBinder
 			if (label.NamesBlock)
 			{
 				Report(DiagnosticCode.JumpToBlockLabel, name, name.Text);
+				return null;
+			}
+
+			if (finallyBlocks.Count > 0 && i < finallyBlocks[^1].LabelBlocks)
+			{
+				Report(DiagnosticCode.LeavesFinally, clause, "jump");
 				return null;
 			}
 
@@ -721,6 +725,8 @@ sealed partial class BodyBinder
 	BoundStatement BindReturn(SyntaxNode clause)
 	{
 		var valueNode = clause.Children is [var v, ..] ? v : (SyntaxNode?)null;
+		if (finallyBlocks.Count > 0)
+			Report(DiagnosticCode.LeavesFinally, clause, "return");
 		if (owner is null)
 			return new BoundReturn(clause, valueNode is { } top ? BindExpression(top) : null);
 
@@ -783,12 +789,13 @@ sealed partial class BodyBinder
 	/// </summary>
 	static bool EndsFlow(BoundStatement statement) => statement switch
 	{
-		BoundReturn or BoundExit or BoundJump or BoundLeave or BoundIterate => true,
+		BoundReturn or BoundExit or BoundJump or BoundLeave or BoundIterate or BoundRaise => true,
 		BoundBlock block => EndsFlow(block),
 		BoundIf { Else: { } otherwise } branch => EndsFlow(branch.Then) && EndsFlow(otherwise),
 		BoundSelect { Otherwise: { } otherwise } select => EndsFlow(otherwise) && select.Cases.All(c => EndsFlow(c.Body)),
 		BoundLoop { Condition: null, BottomCondition: null } loop => !Leaves(loop.Body, loop.Loop),
-		BoundTryFinally protectedBlock => EndsFlow(protectedBlock.Body),
+		BoundTryFinally protectedBlock => EndsFlow(protectedBlock.Body) || EndsFlow(protectedBlock.Finally),
+		BoundTryCatch tried => EndsFlow(tried.Body) && tried.Catches.All(c => EndsFlow(c.Body)),
 		_ => false,
 	};
 
@@ -817,6 +824,7 @@ sealed partial class BodyBinder
 		BoundLoop inner => Leaves(inner.Body, loop),
 		BoundForEach inner => Leaves(inner.Body, loop),
 		BoundTryFinally protectedBlock => Leaves(protectedBlock.Body, loop) || Leaves(protectedBlock.Finally, loop),
+		BoundTryCatch tried => Leaves(tried.Body, loop) || tried.Catches.Any(c => Leaves(c.Body, loop)),
 		_ => false,
 	};
 

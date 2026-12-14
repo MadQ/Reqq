@@ -82,6 +82,8 @@ sealed partial class ClosureCompiler
 		BoundForEach forEach => ForEach(forEach),
 		BoundSelect select => Select(select),
 		BoundTryFinally protectedBlock => TryFinally(protectedBlock),
+		BoundTryCatch tried => TryCatch(tried),
+		BoundRaise raise => Raise(raise),
 		BoundLeave leave => Leave(leave.Loop),
 		BoundIterate iterate => Iterate(iterate.Loop),
 		BoundLabelStatement => static m => Flow.Normal,

@@ -210,6 +210,14 @@ public sealed class TypeScope
 
 			// The delegates lambdas are made into (.NET interop §2, Lambdas and delegates); Action and Func of every arity below.
 			typeof(Action), typeof(Predicate<>), typeof(Comparison<>), typeof(Converter<,>),
+
+			// The exceptions a script catches and raises most (language design §7, Errors): Reqq's own, and what
+			// .NET's core throws. A host's areas (files, the network) bring theirs with its grants.
+			typeof(Exception), typeof(Runtime.ReqqException), typeof(ArgumentException), typeof(ArgumentNullException),
+			typeof(ArgumentOutOfRangeException), typeof(ArithmeticException), typeof(DivideByZeroException), typeof(OverflowException),
+			typeof(FormatException), typeof(InvalidCastException), typeof(InvalidOperationException), typeof(NotSupportedException),
+			typeof(NotImplementedException), typeof(NullReferenceException), typeof(IndexOutOfRangeException),
+			typeof(ObjectDisposedException), typeof(TimeoutException), typeof(AggregateException), typeof(OperationCanceledException),
 		];
 
 		return types

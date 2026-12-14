@@ -31,13 +31,14 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0025](RQ0025.md) | Keyword without a block | error |
 | [RQ0026](RQ0026.md) | Block without `end` | error |
 | [RQ0027](RQ0027.md) | `end` names another block | error |
-| [RQ0028](RQ0028.md) | `catch` or `finally` on a loop | error |
+| [RQ0028](RQ0028.md) | `catch` or `finally` outside a `try` | error |
 | [RQ0029](RQ0029.md) | Blank around `.` | error |
 | [RQ0030](RQ0030.md) | Not supported yet | error |
 | [RQ0031](RQ0031.md) | `#abutment` after the first clause | error |
 | [RQ0032](RQ0032.md) | Invalid `#abutment` setting | error |
 | [RQ0033](RQ0033.md) | `do until` at the top | error |
 | [RQ0034](RQ0034.md) | Nested too deeply | error |
+| [RQ0035](RQ0035.md) | `try` without `catch` or `finally` | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000 and
 up are run-time errors, thrown as `ReqqException` while a script runs.
@@ -113,6 +114,11 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0166](RQ0166.md) | A named argument where none can be named | error |
 | [RQ0167](RQ0167.md) | A procedure's parameter left out | error |
 | [RQ0168](RQ0168.md) | A value that cannot be awaited | error |
+| [RQ0169](RQ0169.md) | A `catch` of a type that is not an exception | error |
+| [RQ0170](RQ0170.md) | A `catch` that is never reached | error |
+| [RQ0171](RQ0171.md) | `raise` of a value that is not an exception | error |
+| [RQ0172](RQ0172.md) | `raise` alone outside a `catch` | error |
+| [RQ0173](RQ0173.md) | Leaving a `finally` | error |
 
 | ID | Title | Severity |
 |---|---|---|
@@ -123,3 +129,4 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ1004](RQ1004.md) | Member of a null value | error |
 | [RQ1005](RQ1005.md) | No usable member of a dynamic value | error |
 | [RQ1006](RQ1006.md) | No single overload for the run-time types | error |
+| [RQ1007](RQ1007.md) | `raise` of null | error |

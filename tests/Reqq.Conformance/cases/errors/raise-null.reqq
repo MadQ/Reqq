@@ -1,0 +1,5 @@
+-- 'raise' of a null value is RQ1007: there is no exception to throw. A declared exception variable
+-- starts as null.
+problem as Exception
+say "before"
+raise problem

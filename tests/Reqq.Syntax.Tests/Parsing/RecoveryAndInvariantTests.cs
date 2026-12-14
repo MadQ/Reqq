@@ -34,7 +34,7 @@ public class RecoveryAndInvariantTests
 			end
 		end rows
 
-		do
+		try
 			text = File.ReadAllText(path)
 		catch e as FileNotFoundException
 			say $"missing: {path,-10:G}"

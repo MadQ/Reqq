@@ -1,0 +1,4 @@
+-- invalid: RQ0171 RQ0171
+-- 'raise' takes an exception: text and numbers are not, and are not made into one.
+raise "bad input"
+raise 42

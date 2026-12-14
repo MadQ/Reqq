@@ -197,6 +197,12 @@ sealed partial class MethodCompiler
 				EmitBlock(protectedBlock.Finally);
 				il.EndExceptionBlock();
 				break;
+			case BoundTryCatch tried:
+				EmitTryCatch(tried);
+				break;
+			case BoundRaise raise:
+				EmitRaise(raise);
+				break;
 			// leave, not br: a 'do over' that disposes its enumerator is a try block, which only
 			// leave may exit (running its finally). Within one block leave is a plain branch, and a
 			// jump never enters a block, since a label is visible only in its own block and inner ones.

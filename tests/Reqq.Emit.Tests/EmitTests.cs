@@ -39,11 +39,17 @@ public partial class EmitTests
 	/// a <c>leave</c>), and every call gets the argument types it declares.
 	/// </summary>
 	/// <remarks>
+	/// <para>
 	/// The conformance programs are the inputs because they are written to cover the language's
 	/// features: each new case grows this test as well. ILVerify checks every method of the image
 	/// whole, including the branches a run did not take, such as the null path of a lifted operator
-	/// or the dynamic path of a loop over a collection. An error lists the method and ILVerify's
-	/// message, which names the IL offset.
+	/// or the dynamic path of a loop over a collection. An error lists the method, ILVerify's
+	/// message and its arguments, which name the IL offset.
+	/// </para>
+	/// <para>
+	/// One report is left out: ILVerify's false stack underflow at a filter nested in a
+	/// <c>finally</c> (<see cref="IsFilterInsideFinally"/>), which it reports for C#'s own IL too.
+	/// </para>
 	/// </remarks>
 	[Test]
 	[MethodDataSource(nameof(CompilingCases))]
@@ -59,9 +65,99 @@ public partial class EmitTests
 		var verifier = new Verifier(Assemblies);
 		verifier.SetSystemModuleName(new AssemblyNameInfo(typeof(object).Assembly.GetName().Name!));
 		var errors = verifier.Verify(reader)
-			.Select(result => $"{MethodName(metadata, result.Method)}: {result.Code} {result.Message}")
+			.Where(result => !IsFilterInsideFinally(reader, metadata, result))
+			.Select(result => $"{MethodName(metadata, result.Method)}: {result.Code} {result.Message}"
+				+ string.Concat((result.ErrorArguments ?? []).Select(argument => $" {argument.Name}={argument.Value}")))
 			.ToArray();
 		await Assert.That(errors).IsEmpty();
+	}
+
+	/// <summary>
+	/// Whether <paramref name="result"/> is ILVerify's false report for a filter nested in a
+	/// <c>finally</c> or fault handler: a stack underflow at the filter's first instruction, where
+	/// ILVerify does not push the exception the filter starts with. A Reqq <c>try … catch</c> inside
+	/// a <c>finally</c> compiles to that shape, which the JIT runs correctly (conformance case
+	/// <c>errors/nested</c>).
+	/// </summary>
+	/// <remarks>
+	/// Narrow on purpose: the error code, the offset and the region shape must all match, so a real
+	/// underflow anywhere else in the method, or in a filter elsewhere, is still reported.
+	/// <see cref="ILVerify_wrongly_rejects_a_filter_inside_a_finally_in_CSharps_own_IL"/> shows it is
+	/// ILVerify's, and fails once ILVerify is fixed, when this goes too.
+	/// </remarks>
+	static bool IsFilterInsideFinally(PEReader reader, MetadataReader metadata, VerificationResult result)
+	{
+		if (result.Code != VerifierError.StackUnderflow || result.Method.IsNil)
+			return false;
+		int? offset = null;
+		foreach (var argument in result.ErrorArguments ?? [])
+			if (argument.Name == "Offset" && argument.Value is int at)
+				offset = at;
+		if (offset is null)
+			return false;
+
+		var regions = reader.GetMethodBody(metadata.GetMethodDefinition(result.Method).RelativeVirtualAddress).ExceptionRegions;
+		foreach (var filter in regions)
+		{
+			if (filter.Kind != ExceptionRegionKind.Filter || filter.FilterOffset != offset)
+				continue;
+			foreach (var outer in regions)
+				if (outer.Kind is ExceptionRegionKind.Finally or ExceptionRegionKind.Fault
+					&& filter.TryOffset >= outer.HandlerOffset && filter.TryOffset < outer.HandlerOffset + outer.HandlerLength)
+					return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// The shape <see cref="IsFilterInsideFinally"/> excuses, as C# compiles it: a <c>catch … when</c>
+	/// inside a <c>finally</c>. Never called; it is here to be verified.
+	/// </summary>
+	static int FilterInsideFinally(int x)
+	{
+		try
+		{
+			x++;
+		}
+		finally
+		{
+			try
+			{
+				x--;
+			}
+			catch (Exception e) when (e.Message.Length > x)
+			{
+				x = 0;
+			}
+		}
+
+		return x;
+	}
+
+	/// <summary>
+	/// ILVerify (Microsoft.ILVerification 11.0.1) reports a stack underflow for C#'s own IL of
+	/// <see cref="FilterInsideFinally"/>, at the start of its filter: the report
+	/// <see cref="IsFilterInsideFinally"/> excuses in Reqq's IL, which has the same shape. The C#
+	/// compiler's IL is the reference here, so the report is ILVerify's mistake, not the IL tier's.
+	/// </summary>
+	/// <remarks>
+	/// This test checks the excuse, not the IL tier: it fails when ILVerify stops making the report
+	/// (then delete it and <see cref="IsFilterInsideFinally"/>), or makes it somewhere the excuse
+	/// does not cover (then the excuse is wrong).
+	/// </remarks>
+	[Test]
+	public async Task ILVerify_wrongly_rejects_a_filter_inside_a_finally_in_CSharps_own_IL()
+	{
+		var path = typeof(EmitTests).Assembly.Location;
+		using var reader = new PEReader(File.OpenRead(path));
+		var metadata = reader.GetMetadataReader();
+		var verifier = new Verifier(Assemblies);
+		verifier.SetSystemModuleName(new AssemblyNameInfo(typeof(object).Assembly.GetName().Name!));
+		var method = metadata.MethodDefinitions.First(handle => metadata.GetString(metadata.GetMethodDefinition(handle).Name) == nameof(FilterInsideFinally));
+		var results = verifier.Verify(reader, method).ToArray();
+		await Assert.That(results.Length).IsEqualTo(1);
+		await Assert.That(IsFilterInsideFinally(reader, metadata, results[0])).IsTrue();
 	}
 
 	/// <summary>The types a case's <c>-- grant:</c> lines name, as the conformance suite grants them (<c>cases/README.md</c>).</summary>

@@ -35,6 +35,9 @@ static class Members
 
 	static readonly Type T0 = Type.MakeGenericMethodParameter(0);
 
+	public static readonly MethodInfo Caught = typeof(Raising).GetMethod(nameof(Raising.Caught), [typeof(object)])!;
+	public static readonly MethodInfo Raise = typeof(Raising).GetMethod(nameof(Raising.Raise), [typeof(Exception)])!;
+	public static readonly MethodInfo Rethrow = typeof(Raising).GetMethod(nameof(Raising.Rethrow), [typeof(Exception)])!;
 	public static readonly MethodInfo FromReference = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromReference), [typeof(object)])!;
 	public static readonly MethodInfo FromObject = typeof(ReqqValue).GetMethod(nameof(ReqqValue.FromObject), [typeof(object)])!;
 	public static readonly MethodInfo ToObject = typeof(ReqqValue).GetMethod(nameof(ReqqValue.ToObject), Type.EmptyTypes)!;

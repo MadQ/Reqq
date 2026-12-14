@@ -1,0 +1,15 @@
+-- A 'do using' inside a 'try' is disposed before the 'catch' runs, as C#'s
+-- try { using (…) { … } } catch is: reading the reader in the 'catch' finds it closed.
+-- grant: System.IO.StringReader
+reader = StringReader("text")
+try
+	do using r = reader
+		raise InvalidOperationException("inside")
+	end
+catch e
+	try
+		say reader.ReadToEnd()
+	catch closed as ObjectDisposedException
+		say "disposed before the catch"
+	end
+end

@@ -337,7 +337,7 @@ See the [numeric model](numeric-model.md#5-operators) for the operator table.
 
 ### Blocks
 
-`do … end`, `if … then … else …`, `select / when / otherwise / end`. No braces.
+`do … end`, `try … end`, `if … then … else …`, `select / when / otherwise / end`. No braces.
 
 A `select` runs the first `when` whose condition is true, else its `otherwise`. When no `when`
 matches and there is no `otherwise`, it **raises** a run-time error, as in Rexx and as C#'s
@@ -484,7 +484,7 @@ end log
 ### Errors
 
 ```rexx
-do
+try
 	text = File.ReadAllText(path)
 catch e as FileNotFoundException
 	say "missing:" path
@@ -498,27 +498,46 @@ finally
 end
 ```
 
-- **`catch` and `finally` attach to a plain `do … end`**; there is no `try` keyword. Not to
-	loops: `do while … catch` would leave unclear whether one iteration or the whole loop is
-	protected.
-- **`catch [name] [as Type] [when condition]`** uses the declaration form of
-	[§4](#declarations-and-initialization). `when` is C#'s exception filter. A bare `catch`
-	catches everything.
+- **`catch` and `finally` belong to a `try … end` block**, which says at its top that it
+	catches; a `do` at the top of a long block would not say so until the first `catch` scrolled
+	into view. `try` is a block, not a loop, and nothing else takes `catch` or `finally`: not a
+	plain `do`, not a loop (whether one pass or the whole loop is protected would be unclear), and
+	not `do using`. A `try` needs at least one `catch` or a `finally`.
+- **`catch [name [as Type]] [when condition]`** uses the declaration form of
+	[§4](#declarations-and-initialization), so a type needs a name before it (an open question,
+	§16). `when` is C#'s exception filter: it runs before any
+	`finally` further in, and an error in it counts as false, as in C#. A `catch` without a type
+	catches any `Exception`, and its variable is an `Exception`.
+- **The type must be an exception type**, and a `catch` that an earlier one of the same block
+	already covers (a subtype after its base, anything after a `catch` with no type) is an error,
+	as in C#. A `catch` with `when` covers nothing.
 - **The catch variable is scoped to its `catch` clause**, an exception to one scope per
-	procedure ([Scope](#scope)), as a `do using` variable is. Otherwise two `catch e` clauses with different types would
-	redeclare `e`.
-- **`raise expr`** throws (from Object Rexx; C# says `throw`). **`raise`** alone, inside a
-	`catch`, rethrows and keeps the stack trace. `raise ArgumentException("bad")` assumes a
-	type name can be called to construct an object, like the functional cast `int(x)`, which is
-	how objects are made ([.NET interop](dotnet-interop.md#making-an-object-call-the-type)).
+	procedure ([Scope](#scope)), as a `do using` variable is. Otherwise two `catch e` clauses with
+	different types would redeclare `e`. It can be assigned, as in C#.
+- **`raise expr`** throws (from Object Rexx; C# says `throw`). The value must be an exception:
+	`raise "bad input"` is an error ([dumb idea 5](dumb-ideas.md#5-raise-a-text)). A null value
+	is a run-time error. **`raise`** alone rethrows what its `catch` caught, keeping its stack
+	trace, even when the catch variable has been assigned since; it must be inside a `catch` and
+	not inside a lambda or a `finally` there, as in C#. Objects are made by calling the type, so
+	`raise ArgumentException("bad")` ([.NET interop](dotnet-interop.md#making-an-object-call-the-type)).
+- **A `catch` never catches `exit`**, which unwinds through calls as an exception on both tiers
+	(§11), wrapped by .NET code or not: a script that catches everything still ends when it says
+	so. Reqq's own run-time errors are `ReqqException`s and are caught like any other. The one
+	place `exit` does not end the script is a `when`: a procedure the condition calls that says
+	`exit` makes the condition false, as any error there does, since a .NET exception filter
+	swallows whatever escapes it and compiled code cannot do otherwise.
+- **A Reqq error that .NET code wrapped** on its way out of a lambda (`List.Sort` makes it an
+	`InvalidOperationException`) is caught as the `ReqqException` it is, not as the wrapper, so a
+	script sees the error the host would see (the run unwraps it the same way, .NET interop
+	slice 4a). Other exceptions .NET wraps stay wrapped, as in C#.
+- **A `do using` inside a `try`** is disposed before the `catch` or `finally` runs, as in C#'s
+	`try { using (…) { … } } catch`, and its variable is out of scope there.
 - **Rexx's `signal on` is dropped.** It is a computed jump to a label when a condition fires:
 	unstructured, and nothing the IL tier can compile sensibly. Its conditions map elsewhere:
 	`syntax` → an exception, `novalue` → a compile-time error (§4), `halt` → the host's
 	cancellation. What remains of `error`/`failure` (a failed `address` command) is open (§16).
-- **As in C#:** `leave`, `iterate`, `jump` and `return` cannot leave a `finally`, and leaving a
-	protected block runs its `finally` first.
-- Spelling is open: a `do` at the top of a long block does not say "this block catches" until
-	the first `catch` scrolls into view. A `try … end` block would say it up front (§16).
+- **As in C#:** `leave`, `iterate`, `jump` and `return` cannot leave a `finally` (`exit` and
+	`raise` can), and leaving a protected block runs its `finally` first.
 
 ### Resources: `do using`
 
@@ -867,8 +886,14 @@ docs/
 - Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
 - Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
-- `try … end` instead of `do … end` for a block with `catch`/`finally`, so the reader knows
-	from the top (§7).
+- Can a script catch the host's cancellation (Rexx's `halt`, §7) once it exists? A `catch` with
+	no type would make a script impossible to stop, so it should probably unwind like `exit`.
+- `catch as FormatException`, a type without a name, as C#'s `catch (FormatException)`: it reads
+	as the declaration `name as Type` of a variable named `catch`, as keywords are not reserved,
+	so today a type needs a name before it, and the nameless form is RQ0035 (the `try` has no
+	`catch`). Keep it so, which is one more rule to learn, or let a `catch` at the start of a
+	clause inside a `try` always be the keyword, which makes `catch` the one word a `try` block
+	cannot declare as a variable?
 - Does a failed `address` command raise, or only set `rc` (what Rexx's `signal on error` did)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
 - "Declared sequences start empty" (§4) is decided but not implemented: `items as List of int`
@@ -1004,3 +1029,16 @@ docs/
 - 2026-12-14: `await` is a keyword, a prefix operator at the precedence of `not` that blocks the
 	script until a task is done (interop slice 4d4, §2 *Awaiting* of the interop note). Like every
 	keyword it is not reserved: where no value follows it, it is a name.
+- 2026-12-14: §7 errors, planned for building. Decided: `catch` and `finally` go on a `try … end`
+	block, not on `do` (closes that open question); `raise` takes exceptions only; a `do using`
+	inside a `try` is disposed before its `catch` runs, as in C#. Following C#: the catch type
+	must be an exception type, a `catch` an earlier one covers is an error, a bare `raise` only
+	inside a `catch` (not in a lambda or `finally` there). A `catch` never catches `exit`, and
+	sees a Reqq error that .NET wrapped as the `ReqqException` it is, as the host does. The
+	safe core gains the common exception types ([.NET interop §1](dotnet-interop.md#what-a-script-may-use-by-default-a-safe-core)).
+	New open question: catching the host's cancellation.
+- 2026-12-14: §7 errors built, on both tiers. An `exit` in a `when` counts as false, as an error
+	there does. New open question: `catch as Type` without a name, which reads as a declaration
+	today.
+
+	**Breaking:** `do … catch … end` no longer parses; it is `try … catch … end`.

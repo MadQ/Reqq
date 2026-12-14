@@ -57,8 +57,8 @@ public class BlockTests
 	/// <c>do using</c> (.NET interop §2, <i>Disposing: do using</i>) in its three forms: a name and a
 	/// value, a declaration with a type and a value, and a value alone. <c>using</c> followed by
 	/// <c>=</c> is a loop over a variable called <c>using</c>, as before. A declaration without a value
-	/// has nothing to dispose (RQ0019). The block is not a loop, so <c>catch</c> may follow it as it
-	/// follows a plain <c>do</c>, and <c>end while</c> may not.
+	/// has nothing to dispose (RQ0019). The block is not a loop, so <c>end while</c> may not follow it;
+	/// nor may <c>catch</c>, which belongs to a <c>try</c> around it (RQ0028).
 	/// </summary>
 	[Test]
 	public async Task Do_using_headers()
@@ -68,7 +68,7 @@ public class BlockTests
 		await Assert.That(Tree("do using guard.Enter()\nend")).IsEqualTo("(Do (UsingResource (Call (MemberAccess Name:guard Name:Enter))) End:end)");
 		await Assert.That(Tree("do using = 1 to 2\nend")).IsEqualTo("(Do (Iteration Name:using Literal:1 Literal:2) End:end)");
 		await Assert.That(DiagnosticIds("do using r as Stream\nend")).IsEqualTo("RQ0019");
-		await Assert.That(DiagnosticIds("do using r = open(p)\ncatch\n\tnop\nend")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("do using r = open(p)\ncatch\n\tnop\nend")).IsEqualTo("RQ0028");
 		await Assert.That(DiagnosticIds("do using r = open(p)\nend while more")).IsNotEqualTo("");
 	}
 
@@ -95,14 +95,14 @@ public class BlockTests
 	}
 
 	/// <summary>
-	/// <c>catch</c> and <c>finally</c> on a plain <c>do</c> (language design § 7), with every catch
+	/// <c>catch</c> and <c>finally</c> on a <c>try</c> block (language design § 7), with every catch
 	/// form: a name and a type, a <c>when</c> filter, and a bare <c>catch</c> with a rethrow.
 	/// </summary>
 	[Test]
 	public async Task Catch_and_finally()
 	{
 		const string source = """
-			do
+			try
 				text = read(path)
 			catch e as FileNotFoundException
 				say "missing"
@@ -116,21 +116,25 @@ public class BlockTests
 			""";
 		await Assert.That(DiagnosticIds(source)).IsEqualTo("");
 		await Assert.That(Tree(source)).IsEqualTo(
-			"(Do (Assignment:= Name:text (Call Name:read Name:path))"
+			"(Try (Assignment:= Name:text (Call Name:read Name:path))"
 			+ " (Catch Name:e Name:FileNotFoundException (Say Literal:\"missing\"))"
 			+ " (Catch Name:e Name:HttpRequestException (Binary:= (MemberAccess Name:e Name:StatusCode) Literal:404) Nop:nop)"
 			+ " (Catch Raise:raise) (Finally (Say Literal:\"done\")) End:end)");
 	}
 
 	/// <summary>
-	/// A loop cannot catch (it would be unclear whether one iteration or the whole loop is
-	/// protected), and a <c>catch</c> outside any <c>do</c> has nothing to belong to.
+	/// Only a <c>try</c> catches: a loop cannot (it would be unclear whether one iteration or the
+	/// whole loop is protected), nor can a plain <c>do</c>, which <c>try</c> replaced as the block that
+	/// catches, so the old spelling is pointed at the new one. A <c>catch</c> outside any block has
+	/// nothing to belong to, and a <c>try</c> with neither <c>catch</c> nor <c>finally</c> protects nothing.
 	/// </summary>
 	[Test]
 	public async Task Catch_on_a_loop_or_outside_a_block_is_reported()
 	{
 		await Assert.That(DiagnosticIds("do forever\ncatch\nend")).IsEqualTo("RQ0028");
+		await Assert.That(DiagnosticIds("do\nnop\nfinally\nnop\nend")).IsEqualTo("RQ0028");
 		await Assert.That(DiagnosticIds("catch e")).IsEqualTo("RQ0025");
+		await Assert.That(DiagnosticIds("try\nnop\nend")).IsEqualTo("RQ0035");
 	}
 
 	/// <summary><c>select</c> with <c>when</c> clauses on one line and on two, and an <c>otherwise</c> with several clauses.</summary>

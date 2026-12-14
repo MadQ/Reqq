@@ -102,8 +102,8 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0027: <c>end name</c> with a name the block it closes does not have; the argument is the name.</summary>
 	EndNameMismatch = 27,
 
-	/// <summary>RQ0028: <c>catch</c> or <c>finally</c> on a loop.</summary>
-	CatchOnLoop = 28,
+	/// <summary>RQ0028: <c>catch</c> or <c>finally</c> outside a <c>try</c>: on a <c>do</c>, a loop or <c>do using</c>.</summary>
+	CatchOutsideTry = 28,
 
 	/// <summary>RQ0029: a blank before or after <c>.</c>.</summary>
 	BlankAroundDot = 29,
@@ -122,6 +122,9 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0034: code nested so deeply that parsing it would exhaust the stack.</summary>
 	NestedTooDeeply = 34,
+
+	/// <summary>RQ0035: a <c>try</c> with neither <c>catch</c> nor <c>finally</c>.</summary>
+	TryWithoutHandler = 35,
 
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
@@ -347,6 +350,23 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0168: <c>await</c> on a value whose type does not have C#'s awaitable pattern; the arguments are the type and what it lacks.</summary>
 	NotAwaitable = 168,
+
+	// ── Errors: try, catch, raise ──
+
+	/// <summary>RQ0169: <c>catch</c> of a type that is not an exception; the argument is the type.</summary>
+	NotAnExceptionType = 169,
+
+	/// <summary>RQ0170: a <c>catch</c> that an earlier one of its <c>try</c> already covers; the arguments are its type and the earlier one's.</summary>
+	CatchCovered = 170,
+
+	/// <summary>RQ0171: <c>raise</c> of a value that is not an exception; the argument is its type.</summary>
+	RaiseNotException = 171,
+
+	/// <summary>RQ0172: a bare <c>raise</c> that is not inside a <c>catch</c> (or is in a lambda or a <c>finally</c> there).</summary>
+	RethrowOutsideCatch = 172,
+
+	/// <summary>RQ0173: <c>leave</c>, <c>iterate</c>, <c>jump</c> or <c>return</c> out of a <c>finally</c>; the argument is the keyword.</summary>
+	LeavesFinally = 173,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -392,7 +412,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.MisplacedKeyword => $"'{Argument}' has no block to belong to here.",
 		DiagnosticCode.UnclosedBlock => $"This '{Argument}' has no 'end'.",
 		DiagnosticCode.EndNameMismatch => $"'end {Argument}' does not name the block it closes.",
-		DiagnosticCode.CatchOnLoop => "'catch' and 'finally' go on a plain 'do', not a loop. Put a 'do' block inside or around the loop.",
+		DiagnosticCode.CatchOutsideTry => "'catch' and 'finally' belong to a 'try' block: put 'try' around the code to protect, or inside the loop to protect one pass.",
+		DiagnosticCode.TryWithoutHandler => "A 'try' needs a 'catch' or a 'finally' before its 'end'.",
 		DiagnosticCode.BlankAroundDot => "No blank is allowed before or after '.'.",
 		DiagnosticCode.NotSupportedYet => $"'{Argument}' is not supported yet.",
 		DiagnosticCode.DirectiveTooLate => "'#abutment' must come before the first clause: it applies to the whole file.",
@@ -467,6 +488,11 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.UsingReadOnly => $"'{Argument}' holds what 'do using' disposes, so the block cannot assign it. Use another variable.",
 		DiagnosticCode.EventUse => $"'{Argument}' is an event: add a handler with '+=' and remove one with '-='. Only the type that declares it can read or raise it.",
 		DiagnosticCode.NotAwaitable => $"'{Argument}' cannot be awaited: {Argument2}.",
+		DiagnosticCode.NotAnExceptionType => $"'catch' takes an exception type, and {Argument} is not one.",
+		DiagnosticCode.CatchCovered => $"This 'catch' of {Argument} is never reached: an earlier 'catch' of {Argument2} takes everything it would. Put it first, or give the earlier one a 'when'.",
+		DiagnosticCode.RaiseNotException => $"'raise' takes an exception, and {Argument} is not one: make one, such as 'raise InvalidOperationException(\"…\")'.",
+		DiagnosticCode.RethrowOutsideCatch => "'raise' without a value throws again what a 'catch' caught, so it must be inside a 'catch' (not in a lambda or a 'finally' there).",
+		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
 		_ => Code.ToString(),
 	};

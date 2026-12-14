@@ -373,10 +373,7 @@ public class GrantedTypeTests
 	/// is untouched, since the parameter is a copy (<c>6 5</c>).</item>
 	/// </list>
 	/// </summary>
-	/// <remarks>
-	/// A method that throws leaves its variables as they were, but a script cannot see that yet: it
-	/// has no <c>catch</c>, so the error ends the run. That case waits for <c>catch</c>.
-	/// </remarks>
+	/// <remarks>A method that throws leaves its variables as they were: see <see cref="A_method_that_throws_writes_no_ref_argument_back_on_both_tiers"/>.</remarks>
 	[Test]
 	public async Task Arguments_passed_by_reference_reach_every_parameter_shape_on_both_tiers()
 	{
@@ -890,6 +887,28 @@ public class GrantedTypeTests
 		await Assert.That(RunOnBothTiers(script, typeof(OnOneAtATime), typeof(Task))).IsEqualTo(Twice("done"));
 	}
 
+	/// <summary>
+	/// A method that writes its <c>ref</c> argument and then throws leaves the variable as it was, on
+	/// both tiers: a variable passed by reference is copied in and copied back only when the method
+	/// returns (.NET interop §2, <i><c>ref</c> and <c>out</c> arguments</i>), which C# would not do.
+	/// <see cref="Refs.BumpThenFail"/> writes 6 before it throws, so the <c>catch</c> seeing 5 shows the
+	/// write was lost; 6 on either tier would be the tiers passing the variable two ways.
+	/// </summary>
+	[Test]
+	public async Task A_method_that_throws_writes_no_ref_argument_back_on_both_tiers()
+	{
+		const string script = """
+			k = 5
+			try
+				Refs.BumpThenFail(ref k)
+			catch e as InvalidOperationException
+				say e.Message k
+			end
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Refs))).IsEqualTo(Twice("failed 5"));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -1019,6 +1038,13 @@ public static class Refs
 
 	/// <summary>Adds one to the variable.</summary>
 	public static void Bump(ref int value) => value++;
+
+	/// <summary>Adds one to the variable, then throws an InvalidOperationException saying <c>failed</c>.</summary>
+	public static void BumpThenFail(ref int value)
+	{
+		value++;
+		throw new InvalidOperationException("failed");
+	}
 
 	/// <summary>Swaps the two variables.</summary>
 	public static void Swap<T>(ref T a, ref T b) => (a, b) = (b, a);
