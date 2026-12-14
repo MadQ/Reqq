@@ -72,6 +72,9 @@ sealed class CachedProgram(string source, string path, TypeScope types, BoundPro
 	public readonly TypeScope Types = types;
 	public readonly BoundProgram Program = program;
 
+	/// <summary>The program's diagnostics with their places, made once for every run of it.</summary>
+	public readonly IReadOnlyList<ScriptDiagnostic> Diagnostics = ScriptDiagnostic.From(program);
+
 	LoadedScript? script;
 
 	/// <summary>Runs the program on the IL tier, loading it the first time.</summary>

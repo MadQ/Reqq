@@ -1,0 +1,285 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace Reqq.Cli.Tests;
+
+/// <summary>
+/// The <c>reqq</c> command as a user meets it (language design §12, the <c>reqq</c> command): its
+/// exit code, what goes to standard output and what to standard error, and the command lines it
+/// refuses. Each test starts the built executable as a process, so what is checked is what a shell,
+/// a build log or an editor would see, not a method's return value.
+/// </summary>
+/// <remarks>
+/// The executable is found next to this project's output in the artifacts folder
+/// (<c>artifacts/bin/Reqq.Cli/&lt;configuration&gt;/</c>), which the project reference builds first.
+/// Scripts are written to a fresh temporary folder per test and deleted afterwards. Where a test is
+/// about the script's run rather than the command line, it runs on both tiers: the command passes
+/// the tier on, and the two must end the same way.
+/// </remarks>
+public class CommandTests
+{
+	static readonly string[] Tiers = ["interpreter", "compiled"];
+
+	/// <summary>
+	/// An integer <c>exit</c> value is the process's exit code, and what the script says is on
+	/// standard output, with nothing on standard error.
+	/// </summary>
+	/// <remarks>
+	/// 7 is used because it is neither 0 (success by default) nor 1 (the command's own error code),
+	/// so an exit code that came from anywhere but the script shows. The line it says first checks
+	/// that output reaches standard output before the run ends.
+	/// </remarks>
+	[Test]
+	public async Task An_integer_exit_value_is_the_exit_code_on_both_tiers()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("seven.reqq", "say \"hi\"\nexit 7");
+		foreach (var tier in Tiers)
+		{
+			var run = Reqq("--tier", tier, script);
+			await Assert.That(run).IsEqualTo(new Run(7, "hi\n", "")).Because(tier);
+		}
+	}
+
+	/// <summary>
+	/// An <c>exit</c> value that is not an integer is written to standard output, as <c>say</c> would
+	/// write it, and the exit code is 0; a script that ends without one exits with 0 and writes nothing
+	/// more.
+	/// </summary>
+	/// <remarks>
+	/// A text is the common case (<c>exit "done"</c>); a value that cannot be an exit code would
+	/// otherwise be lost. The script without <c>exit</c> checks that "no value" is 0, not the absence
+	/// of a code or an error.
+	/// </remarks>
+	[Test]
+	public async Task Another_exit_value_is_written_out_with_exit_code_0()
+	{
+		using var folder = new ScriptFolder();
+		var text = folder.Write("text.reqq", "exit \"done\"");
+		var none = folder.Write("none.reqq", "say \"quiet\"");
+		foreach (var tier in Tiers)
+		{
+			await Assert.That(Reqq("--tier", tier, text)).IsEqualTo(new Run(0, "done\n", "")).Because(tier);
+			await Assert.That(Reqq("--tier", tier, none)).IsEqualTo(new Run(0, "quiet\n", "")).Because(tier);
+		}
+	}
+
+	/// <summary>
+	/// A script with a compile-time error does not run: nothing on standard output, exit code 1, and
+	/// the diagnostic on standard error as <c>path(line,column): error ID: message</c>.
+	/// </summary>
+	/// <remarks>
+	/// The script says something before the error, so output on standard output would show that it
+	/// ran after all. The error is <c>nope</c>, undeclared (RQ0100), at line 2, column 5. The message
+	/// is not compared, since its wording may change; the place and the ID, which editors and build
+	/// logs read, are.
+	/// </remarks>
+	[Test]
+	public async Task A_compile_time_error_is_reported_at_its_place_and_nothing_runs()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("bad.reqq", "say \"hi\"\nx = nope + 1");
+		var run = Reqq(script);
+		await Assert.That((run.Code, run.Output)).IsEqualTo((1, ""));
+		await Assert.That(run.Error).StartsWith($"{script}(2,5): error RQ0100: ");
+	}
+
+	/// <summary>
+	/// A run-time error ends the run with exit code 1 and its ID and place on standard error, on both
+	/// tiers: one of Reqq's own errors at the statement that raised it, a .NET exception with the path
+	/// only.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// A recursion without an end is RQ1003, raised by the call at line 2, column 3; its message is
+	/// fixed but for the limit, which is formatted in the current culture (1,000 here, 1.000 in
+	/// German), so the line is compared whole with the number formatted as the child formats it: both
+	/// processes have the same culture. A .NET exception carries no
+	/// place yet (<see href="https://github.com/MadQ/Reqq/issues/1">#1</see>), so it is reported as
+	/// <c>path: error DivideByZeroException: …</c>; its message comes from .NET and is not compared.
+	/// </para>
+	/// <para>
+	/// The division script says "a" first, so standard output shows that what a script wrote before
+	/// it failed is kept.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task A_run_time_error_is_exit_code_1_with_its_ID_and_place_on_both_tiers()
+	{
+		using var folder = new ScriptFolder();
+		var deep = folder.Write("deep.reqq", "procedure f() as int\n  return f()\nend\nsay f()");
+		var divide = folder.Write("divide.reqq", "say \"a\"\nx as int = 0\nsay 1 % x");
+		foreach (var tier in Tiers)
+		{
+			await Assert.That(Reqq("--tier", tier, deep)).IsEqualTo(
+				new Run(1, "", $"{deep}(2,3): error RQ1003: More than {1000:N0} procedure calls deep: is a recursion missing its end?\n")).Because(tier);
+
+			var run = Reqq("--tier", tier, divide);
+			await Assert.That((run.Code, run.Output)).IsEqualTo((1, "a\n")).Because(tier);
+			await Assert.That(run.Error).StartsWith($"{divide}: error DivideByZeroException: ").Because(tier);
+		}
+	}
+
+	/// <summary>
+	/// A script gets the safe core and no more, and <c>--allow</c> grants a type beyond it: the same
+	/// script is RQ0133 without the option and runs with it.
+	/// </summary>
+	/// <remarks>
+	/// <c>System.IO.File</c> is outside the safe core on purpose (a script may not touch the file
+	/// system unasked) and lives in the core library, so its full name is enough for
+	/// <c>Type.GetType</c>. <c>File.Exists</c> of a name that does not exist reads the file system
+	/// without changing it and writes <c>False</c>.
+	/// </remarks>
+	[Test]
+	public async Task Allow_grants_a_type_beyond_the_safe_core()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("file.reqq", "say File.Exists(\"no such file\")");
+
+		var refused = Reqq(script);
+		await Assert.That(refused.Code).IsEqualTo(1);
+		await Assert.That(refused.Error).StartsWith($"{script}(1,5): error RQ0133: ");
+
+		await Assert.That(Reqq("--allow", "System.IO.File", script)).IsEqualTo(new Run(0, "False\n", ""));
+	}
+
+	/// <summary>
+	/// <c>-</c> reads the script from standard input, and its diagnostics name it <c>&lt;stdin&gt;</c>,
+	/// as compilers do.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// One script that runs (its output checked) and one with an error (its place checked), so both
+	/// the reading and the name are covered. <c>say 1 + 2</c> writes 3, which a script echoed back
+	/// unrun would not.
+	/// </para>
+	/// <para>
+	/// The third is read as UTF-8, as a file is, whatever code page the console has: the text
+	/// <c>"é€😀"</c> is 4 UTF-16 characters (the emoji is a surrogate pair), and the same 9 UTF-8
+	/// bytes read as a one-byte code page are 9 characters. Its output is ASCII, so the answer does not
+	/// depend on how the test decodes standard output.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task A_dash_reads_the_script_from_standard_input()
+	{
+		await Assert.That(ReqqWithInput("say 1 + 2", "-")).IsEqualTo(new Run(0, "3\n", ""));
+		await Assert.That(ReqqWithInput("say \"é€😀\".Length", "-")).IsEqualTo(new Run(0, "4\n", ""));
+
+		var run = ReqqWithInput("say nope", "-");
+		await Assert.That(run.Code).IsEqualTo(1);
+		await Assert.That(run.Error).StartsWith("<stdin>(1,5): error RQ0100: ");
+	}
+
+	/// <summary>
+	/// A command line the command cannot use is exit code 1 with one line on standard error saying
+	/// why, and the script does not run.
+	/// </summary>
+	/// <remarks>
+	/// The cases: an argument after the script (a script cannot read arguments yet, so it is refused
+	/// rather than dropped), an unknown option, an unknown tier, a type <c>--allow</c> cannot find, a
+	/// name whose assembly part cannot be read (a version that is not one: <see cref="Type.GetType(string, bool)"/>
+	/// throws for it even when told not to), an array and a constructed generic type (which the engine
+	/// only grants by element type and definition, and would refuse with an exception), an
+	/// option missing its value (alone: after the script it would be a script argument), and a file
+	/// that does not exist. The others name a real script that would say "ran", so standard output
+	/// shows if any of them ran it anyway. The messages are the
+	/// command's own, so each is checked by its start.
+	/// </remarks>
+	[Test]
+	[Arguments("reqq: script arguments are not supported yet", new[] { "{script}", "extra" })]
+	[Arguments("reqq: no option '--frob'", new[] { "--frob", "{script}" })]
+	[Arguments("reqq: no tier 'fast'", new[] { "--tier", "fast", "{script}" })]
+	[Arguments("reqq: no type 'No.Such.Type'", new[] { "--allow", "No.Such.Type", "{script}" })]
+	[Arguments("reqq: no type 'System.String, Foo, Version=x': ", new[] { "--allow", "System.String, Foo, Version=x", "{script}" })]
+	[Arguments("reqq: 'System.Int32[]' cannot be granted", new[] { "--allow", "System.Int32[]", "{script}" })]
+	[Arguments("reqq: 'System.Collections.Generic.List`1[System.Int32]' cannot be granted", new[] { "--allow", "System.Collections.Generic.List`1[System.Int32]", "{script}" })]
+	[Arguments("reqq: '--tier' needs a value", new[] { "--tier" })]
+	[Arguments("reqq: cannot read '", new[] { "{missing}" })]
+	public async Task A_command_line_it_cannot_use_is_exit_code_1_and_runs_nothing(string error, string[] args)
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("ran.reqq", "say \"ran\"");
+		var missing = Path.Combine(folder.Path, "missing.reqq");
+		var run = Reqq([.. args.Select(arg => arg.Replace("{script}", script).Replace("{missing}", missing))]);
+
+		await Assert.That((run.Code, run.Output)).IsEqualTo((1, ""));
+		await Assert.That(run.Error).StartsWith(error);
+	}
+
+	/// <summary>
+	/// With no script, the command prints its usage and says there is nothing to run, on standard
+	/// error, with exit code 1; <c>--help</c> prints the usage on standard output with exit code 0.
+	/// </summary>
+	/// <remarks>
+	/// The difference matters to a shell: asking for help is a success and its text is the output,
+	/// while a missing script is a mistake. Both are checked by the usage's first line, not its whole
+	/// text, which will grow with the options.
+	/// </remarks>
+	[Test]
+	public async Task No_script_is_an_error_and_help_is_not()
+	{
+		var none = Reqq();
+		await Assert.That((none.Code, none.Output)).IsEqualTo((1, ""));
+		await Assert.That(none.Error).StartsWith("Usage: reqq [options] <script>\n");
+		await Assert.That(none.Error).EndsWith("reqq: no script to run (the REPL is not built yet)\n");
+
+		var help = Reqq("--help");
+		await Assert.That((help.Code, help.Error)).IsEqualTo((0, ""));
+		await Assert.That(help.Output).StartsWith("Usage: reqq [options] <script>\n");
+	}
+
+	/// <summary>How a run of the command ended: its exit code, and its standard output and error with LF line ends.</summary>
+	sealed record Run(int Code, string Output, string Error);
+
+	static Run Reqq(params string[] args) => ReqqWithInput("", args);
+
+	/// <summary>Runs the built <c>reqq</c> with <paramref name="args"/>, <paramref name="input"/> on its standard input.</summary>
+	static Run ReqqWithInput(string input, params string[] args)
+	{
+		var start = new ProcessStartInfo(Executable)
+		{
+			RedirectStandardInput = true,
+			StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+			RedirectStandardOutput = true,
+			RedirectStandardError = true,
+			UseShellExecute = false,
+		};
+		foreach (var arg in args)
+			start.ArgumentList.Add(arg);
+
+		using var process = Process.Start(start)!;
+		var output = process.StandardOutput.ReadToEndAsync();
+		var error = process.StandardError.ReadToEndAsync();
+		process.StandardInput.Write(input);
+		process.StandardInput.Close();
+		if (!process.WaitForExit(TimeSpan.FromMinutes(1)))
+		{
+			process.Kill();
+			throw new TimeoutException($"reqq {string.Join(' ', args)} did not end within a minute.");
+		}
+
+		return new(process.ExitCode, output.Result.ReplaceLineEndings("\n"), error.Result.ReplaceLineEndings("\n"));
+	}
+
+	/// <summary>The built command: this project's output folder with Reqq.Cli in place of Reqq.Cli.Tests.</summary>
+	static readonly string Executable = Path.Combine(
+		AppContext.BaseDirectory.Replace($"{Path.DirectorySeparatorChar}Reqq.Cli.Tests{Path.DirectorySeparatorChar}", $"{Path.DirectorySeparatorChar}Reqq.Cli{Path.DirectorySeparatorChar}"),
+		OperatingSystem.IsWindows() ? "reqq.exe" : "reqq");
+
+	/// <summary>A temporary folder for a test's scripts, deleted with everything in it.</summary>
+	sealed class ScriptFolder : IDisposable
+	{
+		public string Path { get; } = Directory.CreateTempSubdirectory("reqq-cli-").FullName;
+
+		/// <summary>Writes <paramref name="text"/> to <paramref name="name"/> in the folder and returns its full path.</summary>
+		public string Write(string name, string text)
+		{
+			var path = System.IO.Path.Combine(Path, name);
+			File.WriteAllText(path, text);
+			return path;
+		}
+
+		public void Dispose() => Directory.Delete(Path, recursive: true);
+	}
+}

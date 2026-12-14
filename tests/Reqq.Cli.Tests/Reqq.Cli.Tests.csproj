@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		Runs the built `reqq` command as a process, as a user would. The reference is for build order
+		only: the tests start the command, they do not call into it.
+	-->
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\Reqq.Cli\Reqq.Cli.csproj" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+</Project>

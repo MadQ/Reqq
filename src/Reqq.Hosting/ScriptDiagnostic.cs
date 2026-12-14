@@ -1,0 +1,80 @@
+using Reqq.Semantics.Binding;
+using Reqq.Syntax.Diagnostics;
+
+namespace Reqq.Hosting;
+
+/// <summary>
+/// A problem the compiler found in a script, with its place (language design §12): what a host
+/// shows its user, without knowing how the compiler keeps spans.
+/// </summary>
+/// <remarks>A class with read-only properties rather than a record: nothing about it is for a host to copy, change or take apart.</remarks>
+public sealed class ScriptDiagnostic
+{
+	ScriptDiagnostic(string id, ScriptSeverity severity, string message, string path, int line, int column)
+	{
+		Id = id;
+		Severity = severity;
+		Message = message;
+		Path = path;
+		Line = line;
+		Column = column;
+	}
+
+	/// <summary>Its ID, such as <c>RQ0101</c>; each has a page in <c>docs/diagnostics/</c>.</summary>
+	public string Id { get; }
+
+	/// <summary>Whether it is an error, which stops the script from running, or a warning.</summary>
+	public ScriptSeverity Severity { get; }
+
+	/// <summary>What is wrong, in a sentence or two.</summary>
+	public string Message { get; }
+
+	/// <summary>The path the script was run with; empty when it had none.</summary>
+	public string Path { get; }
+
+	/// <summary>The line it starts on, from 1.</summary>
+	public int Line { get; }
+
+	/// <summary>The column it starts at, from 1, in UTF-16 characters, as editors count.</summary>
+	public int Column { get; }
+
+	/// <summary>
+	/// The form compilers use, which editors and build logs link to the place:
+	/// <c>hello.reqq(3,5): error RQ0101: …</c>.
+	/// </summary>
+	public override string ToString()
+	{
+		var severity = Severity switch
+		{
+			ScriptSeverity.Error => "error",
+			ScriptSeverity.Warning => "warning",
+			_ => "info",
+		};
+		return $"{Path}({Line},{Column}): {severity} {Id}: {Message}";
+	}
+
+	/// <summary>The diagnostics of <paramref name="program"/>, in source order, each placed in its source.</summary>
+	internal static IReadOnlyList<ScriptDiagnostic> From(BoundProgram program)
+	{
+		var diagnostics = program.Diagnostics;
+		if (diagnostics.Count == 0)
+			return [];
+
+		var source = program.Syntax.Source;
+		var placed = new ScriptDiagnostic[diagnostics.Count];
+		for (var i = 0; i < placed.Length; i++)
+		{
+			var d = diagnostics[i];
+			var position = source.GetLinePosition(d.Span.Start);
+			var severity = d.Severity switch
+			{
+				DiagnosticSeverity.Error => ScriptSeverity.Error,
+				DiagnosticSeverity.Warning => ScriptSeverity.Warning,
+				_ => ScriptSeverity.Info,
+			};
+			placed[i] = new(d.Id, severity, d.Message, source.Path, position.Line + 1, position.Character + 1);
+		}
+
+		return placed;
+	}
+}

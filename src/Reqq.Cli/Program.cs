@@ -1,5 +1,216 @@
-// The `reqq` command will run scripts and start the REPL. Reqq is still in its
-// design phase (see docs/design/), so for now it only says so.
-Console.Error.WriteLine("reqq: nothing to run yet; Reqq is in its design phase.");
+using System.Globalization;
+using System.Numerics;
+using System.Reflection;
+using System.Text;
+using Reqq.Hosting;
+using Reqq.Runtime;
 
-return 1;
+// The `reqq` command (language design §12, the `reqq` command): runs a script, and will start the
+// REPL. What a script says goes to standard output; diagnostics and errors go to standard error.
+return Command.Run(args);
+
+static class Command
+{
+	/// <summary>What a script read from standard input is called in its diagnostics and errors, as compilers call it.</summary>
+	const string StandardInput = "<stdin>";
+
+	const string Usage = """
+		Usage: reqq [options] <script>
+
+		Runs a Reqq script. Its 'exit' value, when it is an integer, is the exit code; any
+		other value is written out, and the code is 0. Errors are exit code 1.
+
+		  <script>                 the script's path, or - to read it from standard input
+		  --tier <tier>            interpreter (the default) or compiled (the IL tier)
+		  --allow <type>           lets the script use a .NET type beyond the safe core, by its
+		                           full name (assembly-qualified outside the core library);
+		                           repeat it for more
+		  --version                shows the version
+		  -h, --help               shows this
+		""";
+
+	public static int Run(string[] args)
+	{
+		string? script = null;
+		var tier = ExecutionTier.Interpreter;
+		List<Type> allowed = [];
+
+		for (var i = 0; i < args.Length; i++)
+		{
+			var arg = args[i];
+			if (script is not null)
+				return Fail("script arguments are not supported yet: a script cannot read them until 'arg' exists");
+
+			switch (arg)
+			{
+				case "-h" or "--help" or "-?":
+					Console.Out.WriteLine(Usage);
+					return 0;
+				case "--version":
+					Console.Out.WriteLine($"reqq {Version()}");
+					return 0;
+				case "--tier" or "--allow" when i + 1 == args.Length:
+					return Fail($"'{arg}' needs a value");
+				case "--tier":
+					if (!TryTier(args[++i], out tier))
+						return Fail($"no tier '{args[i]}': it is 'interpreter' or 'compiled'");
+					break;
+				case "--allow":
+					var (type, refusal) = Grantable(args[++i]);
+					if (type is null)
+						return Fail(refusal!);
+					allowed.Add(type);
+					break;
+				case "-":
+					script = arg;
+					break;
+				case "--":
+					if (i + 1 < args.Length)
+						script = args[++i];
+					break;
+				default:
+					if (arg.StartsWith('-'))
+						return Fail($"no option '{arg}'; 'reqq --help' lists them");
+					script = arg;
+					break;
+			}
+		}
+
+		if (script is null)
+		{
+			Console.Error.Write(Usage);
+			Console.Error.WriteLine();
+			Console.Error.WriteLine("reqq: no script to run (the REPL is not built yet)");
+			return 1;
+		}
+
+		string path, source;
+		try
+		{
+			// Reqq source is UTF-8, from a pipe as from a file: Console.In would decode it in the
+			// console's code page, which on Windows garbles every character outside ASCII.
+			(path, source) = script == "-"
+				? (StandardInput, new StreamReader(Console.OpenStandardInput(), Encoding.UTF8).ReadToEnd())
+				: (script, File.ReadAllText(script));
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+		{
+			return Fail($"cannot read '{script}': {e.Message}");
+		}
+
+		var engine = new ReqqEngine { Output = Console.Out, Tier = tier };
+		engine.Allow([.. allowed]);
+
+		RunResult result;
+		try
+		{
+			result = engine.Run(source, path);
+		}
+		catch (ReqqException e)
+		{
+			var place = e.Line == 0 ? path : $"{e.SourcePath}({e.Line},{e.Column})";
+			Console.Error.WriteLine($"{place}: error {e.Id}: {e.Description}");
+			return 1;
+		}
+		catch (Exception e)
+		{
+			// A .NET exception has no place in the script yet (#1).
+			Console.Error.WriteLine($"{path}: error {e.GetType().Name}: {e.Message}");
+			return 1;
+		}
+
+		foreach (var diagnostic in result.Diagnostics)
+			Console.Error.WriteLine(diagnostic);
+		if (!result.Ran)
+			return 1;
+
+		return ExitCode(result.ExitValue);
+	}
+
+	/// <summary>
+	/// The process's exit code for a script's <c>exit</c> value: the value, when it is an integer that
+	/// fits an <c>int</c>; otherwise 0, and the value, if any, written out as <c>say</c> writes it.
+	/// </summary>
+	static int ExitCode(object? value)
+	{
+		if (value is null)
+			return 0;
+		if (AsInt(value) is { } code)
+			return code;
+
+		// say's own formatter, in the culture the engine ran in (the current one: the command sets
+		// none). Once #culture lets a script pin its own, the engine has to report it for this to
+		// stay in step with say.
+		Console.Out.WriteLine(ReqqText.Format(ReqqValue.FromObject(value), CultureInfo.CurrentCulture));
+		return 0;
+	}
+
+	/// <summary><paramref name="value"/> as an <c>int</c>, when it is an integer that fits one; otherwise null.</summary>
+	static int? AsInt(object value) => value switch
+	{
+		int v => v,
+		short v => v,
+		sbyte v => v,
+		byte v => v,
+		ushort v => v,
+		long v when v is >= int.MinValue and <= int.MaxValue => (int)v,
+		uint v when v <= int.MaxValue => (int)v,
+		ulong v when v <= int.MaxValue => (int)v,
+		nint v when v is >= int.MinValue and <= int.MaxValue => (int)v,
+		nuint v when v <= int.MaxValue => (int)v,
+		Int128 v when v >= int.MinValue && v <= int.MaxValue => (int)v,
+		UInt128 v when v <= int.MaxValue => (int)v,
+		BigInteger v when v >= int.MinValue && v <= int.MaxValue => (int)v,
+		_ => null,
+	};
+
+	/// <summary>The type <c>--allow</c> names, or why it cannot be granted.</summary>
+	static (Type? Type, string? Refusal) Grantable(string name)
+	{
+		Type? type;
+		try
+		{
+			type = Type.GetType(name, throwOnError: false);
+		}
+		// throwOnError: false covers a type that is not there, not a name that cannot be used: a
+		// malformed assembly name or version still throws (FileLoadException is an IOException).
+		catch (Exception e) when (e is IOException or BadImageFormatException or TypeLoadException or ArgumentException)
+		{
+			return (null, $"no type '{name}': {e.Message}");
+		}
+
+		if (type is null)
+			return (null, $"no type '{name}'; a type outside the core library needs its assembly-qualified name");
+
+		// What ReqqEngine.Allow refuses with an ArgumentException, refused here in the command's words.
+		if (type.IsConstructedGenericType || type.IsGenericParameter || type.IsPointer || type.IsByRef || type.IsArray)
+			return (null, $"'{name}' cannot be granted: grant a generic type by its definition (System.Collections.Generic.List`1), an array by its element type");
+
+		return (type, null);
+	}
+
+	static bool TryTier(string name, out ExecutionTier tier)
+	{
+		if (name.Equals("interpreter", StringComparison.OrdinalIgnoreCase))
+			tier = ExecutionTier.Interpreter;
+		else if (name.Equals("compiled", StringComparison.OrdinalIgnoreCase))
+			tier = ExecutionTier.Compiled;
+		else
+		{
+			tier = default;
+			return false;
+		}
+
+		return true;
+	}
+
+	static string Version() =>
+		typeof(Command).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "(unknown)";
+
+	/// <summary>Reports a command line or a file the command cannot use: exit code 1.</summary>
+	static int Fail(string message)
+	{
+		Console.Error.WriteLine($"reqq: {message}");
+		return 1;
+	}
+}
