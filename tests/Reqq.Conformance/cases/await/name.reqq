@@ -1,5 +1,6 @@
 -- await is not reserved: it is the operator only when what follows it on the line can start a
 -- value. Followed by '=', an operator or the end of the clause, it is an ordinary name.
+-- '(' starts a value, so 'await(x)' awaits x, as in C#: a name 'await' cannot be called that way.
 await = 3
 say await
 say await + 1

@@ -696,7 +696,8 @@ await Task.Delay(100)                        -- with Task granted
 - **The word stays unreserved.** It is the operator only when what follows it on the line can
 	start a value (a name, a literal, `(`, a string). Followed by `=`, an operator or the end of
 	the clause it is a name: `await = 3`, `say await + 1`. `-` and `+` do not count, as awaiting a
-	negated number means nothing.
+	negated number means nothing. `(` does count, even right after the word, so `await(t)` awaits
+	`t`, as in C#: something named `await` cannot be called as `await(x)`.
 - **What can be awaited** is what C# awaits: a value whose type has a public instance
 	`GetAwaiter()`, whose result implements `INotifyCompletion` and has a `bool IsCompleted` and
 	a `GetResult()`. So `Task`, `Task of T`, `ValueTask`, `ValueTask of T`, what `ConfigureAwait`
@@ -724,7 +725,9 @@ await Task.Delay(100)                        -- with Task granted
 	task the script starts, or a host method it calls starts, continues on the thread pool and
 	never needs the waiting thread. The wait's own continuation is given to the awaiter with no
 	context current, so a lambda the host calls on its UI thread does not post it to a thread
-	that is blocked in the wait. What can deadlock is a task that needs a thread the host is
+	that is blocked in the wait; and when the lambda runs inside a task on a scheduler of the
+	host's, it is given from a task on the default scheduler, as a `Task`'s awaiter with no context
+	queues it to the current scheduler, which may need the blocked thread too. What can deadlock is a task that needs a thread the host is
 	blocking: one started on a UI thread, whose continuation is posted back to it, while that UI
 	thread waits in `ReqqEngine.Run`. The hosting docs say so; a host avoids it by running scripts
 	from a thread that is not one its tasks need. In a browser or under WASI, where the script runs
@@ -1215,3 +1218,6 @@ say ok n
 	RQ0168 is new. Closes the open question on a host's synchronization context: script threads
 	have none, so only a task that needs a thread the host blocks can deadlock, which the hosting
 	docs say. New open question: extension `GetAwaiter` methods.
+- 2026-12-14: Slice 4d4 review. The wait's continuation is also kept off a non-default
+	`TaskScheduler.Current` (a host lambda run inside a task on its own scheduler deadlocked).
+	Decided: `await(t)` is the operator, as in C#, so a name `await` cannot be called that way.

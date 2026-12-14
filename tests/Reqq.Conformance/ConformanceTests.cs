@@ -126,7 +126,7 @@ public partial class ConformanceTests
 		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
 		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
 		foreach (System.Text.RegularExpressions.Match grant in GrantLine().Matches(source))
-			foreach (var name in grant.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+			foreach (var name in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 				engine.Allow(Type.GetType(name, throwOnError: true)!);
 		place = null;
 		try

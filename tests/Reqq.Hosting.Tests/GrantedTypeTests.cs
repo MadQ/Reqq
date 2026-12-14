@@ -865,6 +865,31 @@ public class GrantedTypeTests
 		await Assert.That(RunOnBothTiers(script, typeof(OnUiThread), typeof(Task))).IsEqualTo(Twice("done"));
 	}
 
+	/// <summary>
+	/// An <c>await</c> in a script lambda that the host runs as a task on a scheduler of its own
+	/// still ends. With no <see cref="SynchronizationContext"/>, a TaskAwaiter queues its
+	/// continuation to the current <see cref="TaskScheduler"/>; <see cref="OnOneAtATime.Run"/> runs the
+	/// lambda on the exclusive scheduler of a <see cref="ConcurrentExclusiveSchedulerPair"/>, which
+	/// would start that continuation only once the lambda's own task is over, and that task is waiting
+	/// for it. It reports <c>deadlocked</c> if the lambda has not returned within five seconds.
+	/// </summary>
+	/// <remarks>
+	/// The companion of the test above: clearing the context alone left this case to deadlock, which
+	/// the review of slice 4d4 found. <c>Task.Delay</c> is the task because it is never done when it
+	/// is awaited, so the continuation is really needed.
+	/// </remarks>
+	[Test]
+	public async Task Await_in_a_lambda_run_on_a_one_at_a_time_scheduler_does_not_deadlock()
+	{
+		const string script = """
+			say OnOneAtATime.Run(lam () do
+				await Task.Delay(20)
+			end)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(OnOneAtATime), typeof(Task))).IsEqualTo(Twice("done"));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, each with <paramref name="grants"/> granted.</summary>
 	static string RunOnBothTiers(string script, params Type[] grants)
 	{
@@ -1237,16 +1262,54 @@ public static class OnUiThread
 		public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
 	}
 
-	/// <summary><c>done</c> when <paramref name="action"/> returned, <c>deadlocked</c> when it had not after five seconds.</summary>
+	/// <summary>
+	/// <c>done</c> when <paramref name="action"/> returned, <c>deadlocked</c> when it had not after five
+	/// seconds, and the exception's type name when it threw. The exception is caught on the thread, so
+	/// a script that fails ends this test with that name instead of ending the test host.
+	/// </summary>
 	public static string Run(Action action)
 	{
+		string? failure = null;
 		var thread = new Thread(() =>
 		{
 			SynchronizationContext.SetSynchronizationContext(new Stuck());
-			action();
+			try
+			{
+				action();
+			}
+			catch (Exception e)
+			{
+				failure = e.GetType().Name;
+			}
 		}) { IsBackground = true };
 		thread.Start();
-		return thread.Join(TimeSpan.FromSeconds(5)) ? "done" : "deadlocked";
+		return !thread.Join(TimeSpan.FromSeconds(5)) ? "deadlocked" : failure ?? "done";
+	}
+}
+
+/// <summary>
+/// Runs a script's lambda as a task on a scheduler that runs one task at a time, as a host's
+/// own scheduler might (<see cref="GrantedTypeTests.Await_in_a_lambda_run_on_a_one_at_a_time_scheduler_does_not_deadlock"/>).
+/// A continuation queued to that scheduler while the lambda's task waits for it would never run.
+/// </summary>
+public static class OnOneAtATime
+{
+	/// <summary>
+	/// <c>done</c> when <paramref name="action"/> returned, <c>deadlocked</c> when it had not after five
+	/// seconds, and the exception's type name when it threw.
+	/// </summary>
+	public static string Run(Action action)
+	{
+		var scheduler = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
+		var task = Task.Factory.StartNew(action, CancellationToken.None, TaskCreationOptions.None, scheduler);
+		try
+		{
+			return task.Wait(TimeSpan.FromSeconds(5)) ? "done" : "deadlocked";
+		}
+		catch (AggregateException e)
+		{
+			return e.InnerException!.GetType().Name;
+		}
 	}
 }
 

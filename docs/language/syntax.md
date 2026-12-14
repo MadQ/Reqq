@@ -214,7 +214,8 @@ All binary operators but `**` are left-associative.
 `await value` blocks until a task, or any value with C#'s awaitable pattern, is done, and gives
 its result ([.NET interop §2](../design/dotnet-interop.md#awaiting)). It can also stand as a clause
 of its own. It is the operator only where a value follows it on the line; elsewhere `await` is a
-name.
+name. A `(` starts a value, so `await(t)` awaits `t`, as in C#, and is never a call of something
+named `await`.
 
 ### Concatenation
 

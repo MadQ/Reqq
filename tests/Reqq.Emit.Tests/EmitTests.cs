@@ -18,7 +18,7 @@ namespace Reqq.Emit.Tests;
 /// do not reach every path of a method), and a load context that never unloads gives the right
 /// output too, while a host that runs scripts for days slowly fills with dead code.
 /// </summary>
-public class EmitTests
+public partial class EmitTests
 {
 	static string CasesRoot => Path.Combine(AppContext.BaseDirectory, "cases");
 
@@ -65,11 +65,15 @@ public class EmitTests
 	}
 
 	/// <summary>The types a case's <c>-- grant:</c> lines name, as the conformance suite grants them (<c>cases/README.md</c>).</summary>
+	/// <remarks>The same pattern and split as the conformance runner's, so the two cannot read a case differently.</remarks>
 	static IEnumerable<Type> Grants(string source) =>
-		source.Split('\n')
-			.Where(line => line.StartsWith("-- grant:", StringComparison.Ordinal))
-			.SelectMany(line => line["-- grant:".Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+		GrantLine().Matches(source)
+			.SelectMany(grant => grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 			.Select(name => Type.GetType(name, throwOnError: true)!);
+
+	/// <summary>A line <c>-- grant: System.Threading.Tasks.Task …</c>, as in <c>ConformanceTests</c>.</summary>
+	[System.Text.RegularExpressions.GeneratedRegex(@"^-- grant:(.+)$", System.Text.RegularExpressions.RegexOptions.Multiline)]
+	private static partial System.Text.RegularExpressions.Regex GrantLine();
 
 	static string MethodName(MetadataReader metadata, MethodDefinitionHandle handle) =>
 		handle.IsNil ? "(type)" : metadata.GetString(metadata.GetMethodDefinition(handle).Name);
