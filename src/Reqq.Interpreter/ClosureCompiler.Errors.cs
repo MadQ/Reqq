@@ -57,8 +57,7 @@ sealed partial class ClosureCompiler
 	/// </summary>
 	static int Choose(Machine m, Catch[] catches, Exception error, int frame)
 	{
-		if (error is ReqqException reqq)
-			m.Locate(reqq);
+		m.Locate(error);
 		if (Raising.Caught(error) is not { } caught)
 			return -1;
 

@@ -1,0 +1,10 @@
+-- A .NET exception thrown in a lambda that .NET code calls, and wrapped by that code (List.Sort
+-- wraps what its comparison throws in an InvalidOperationException), reaches the host as the
+-- wrapper. Each has its place: the wrapper at the call of Sort on the last line, the one inside it
+-- in the lambda. The suite checks that both tiers give the wrapper the same place.
+items = List of int()
+items.Add(2)
+items.Add(1)
+zero = 0
+say "sorting"
+items.Sort(lam (a, b) to a % zero)

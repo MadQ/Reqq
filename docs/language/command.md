@@ -39,9 +39,9 @@ error, one per line, in the form compilers use, which editors and build logs lin
 ```text
 hello.reqq(2,5): error RQ0100: 'nope' has not been declared or assigned before this.
 deep.reqq(2,3): error RQ1003: More than 1,000 procedure calls deep: is a recursion missing its end?
-divide.reqq: error DivideByZeroException: Attempted to divide by zero.
+divide.reqq(3,1): error DivideByZeroException: Attempted to divide by zero.
 ```
 
 Lines count from 1, and columns count characters (UTF-16, as editors do) from 1. A script read
-from standard input is called `<stdin>`. A .NET exception has no place in the script yet
-([#1](https://github.com/MadQ/Reqq/issues/1)).
+from standard input is called `<stdin>`. Reqq's own errors show their ID; a .NET exception shows
+its type's name, at the statement that threw it or called the .NET code that did.

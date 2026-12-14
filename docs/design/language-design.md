@@ -574,6 +574,28 @@ end
 	stack per call (the interpreter about 2.4 KB, compiled code a few dozen bytes), so "as deep
 	as the stack goes" would end a deep recursion at a different depth on each. Each run gets a
 	stack with room for 1,000 calls on both (§12).
+- **Every run-time error knows where it happened** (decided for
+	[#1](https://github.com/MadQ/Reqq/issues/1)). A `ReqqException` carries its
+	place in `SourcePath`, `Line` and `Column`. A .NET exception stays the exception it was (its
+	type, message and stack trace), and the place goes into its `Exception.Data`, under the key
+	`Reqq.Place`, so a host's `catch (OverflowException)` around `Run` and a script's
+	`catch e as OverflowException` both work as before. An exception thrown in .NET code is placed
+	at the script statement that called that code. A host reads the place of either kind with
+	`ScriptPlace.Of(exception)`, null when it has none.
+	- *Why not wrap it* in a `ReqqException`: it would break "a .NET exception stays a .NET
+		exception" for every host that catches one by type. *Why not report it on the engine*: an
+		engine can run scripts on several threads, and a place kept apart from the exception is
+		lost when the host passes the exception on or logs it.
+	- **An error keeps the first place it was given.** A script that catches an error and raises
+		the same object again elsewhere raises it with the place where it first happened, as C#'s
+		`throw;` keeps a stack trace. The same rule for both kinds.
+	- **A script cannot make up a place.** It sees `Exception.Data` and can write to it, so the
+		place there is a value only the runtime makes, tied to the exception it was made for. A
+		script that overwrites it loses the place, and the exception is placed where it is raised
+		again; one that writes its own line, or copies another error's place, changes nothing. The
+		same reason keeps `ReqqException`'s constructor internal.
+	- Both tiers place an error in the same exception filters, so they agree on every place, and
+		a filter costs nothing until something throws.
 
 ## 8. Host commands: `address`
 
@@ -745,7 +767,7 @@ The hosting API is a product surface and is designed alongside the language.
 - What exists (slice 1): `new ReqqEngine { Output = writer, Culture = …, Tier = … }` and
 	`engine.Run(source)`, which returns a `RunResult` with the diagnostics (`ScriptDiagnostic`,
 	each with its place) and the script's `exit` value. A script with compile-time errors does not run. A run-time error is thrown to
-	the host as it is (§7, run-time errors).
+	the host as it is, and `ScriptPlace.Of(error)` says where it happened (§7, run-time errors).
 - `Tier` picks the execution tier: `ExecutionTier.Interpreter` (the default) or
 	`ExecutionTier.Compiled`, the IL tier (§11). It is a real option, not a test hook: Native
 	AOT hosts have no `Reflection.Emit` and need the interpreter, and `Compiled` throws
@@ -943,9 +965,6 @@ docs/
 - The `#checked` and `#culture` directives (numeric model) are not parsed yet; the binder
 	treats every file as checked, and scripts format in the engine's culture (`ReqqEngine.Culture`,
 	the current culture unless the host sets one).
-- Where a .NET exception thrown by a script happened: a `ReqqException` carries its line and
-	column, a .NET exception reaches the host without them (§7). Wrap it, annotate it, or report
-	the place through `RunResult`? ([#1](https://github.com/MadQ/Reqq/issues/1))
 - How a script reads its command-line arguments (§12, the `reqq` command): Rexx's `arg` and
 	`parse arg`, an `args` list of `string` as in C#'s top-level programs, or both? Decided with
 	`parse` templates; until then `reqq` refuses arguments after the script's path.
@@ -1095,3 +1114,13 @@ docs/
 
 	**Breaking:** `RunResult.Diagnostics` was a list of the compiler's `Diagnostic`, with spans in
 	UTF-8 bytes.
+- 2026-12-14: §7 decided ([#1](https://github.com/MadQ/Reqq/issues/1), §16 question closed): a
+	.NET exception thrown by a script keeps its type and gets its place in `Exception.Data`;
+	hosts read the place of any run-time error with `ScriptPlace.Of`; an error keeps the first
+	place it was given, re-raised or not.
+- 2026-12-14: §7 built: both tiers place every run-time error in the filters that placed Reqq's
+	own, and the conformance suite checks that every error a case ends with has a place the tiers
+	agree on. `reqq` shows a .NET exception's place. The interpreter now gives a call's statement
+	back however the call ends, so an exception .NET code throws after a lambda failed (List.Sort's
+	wrapper) is placed at the caller, as on the IL tier. A script cannot make up a place: the
+	value in `Exception.Data` is one only the runtime makes, tied to its exception.

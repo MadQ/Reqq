@@ -96,10 +96,10 @@ sealed class Machine
 
 	/// <summary>
 	/// Gives <paramref name="error"/> the place of the statement running, <see cref="Current"/>, unless
-	/// it has one (<see cref="ReqqException.Locate"/> keeps the first). Returns false, to be an
+	/// it has one (<see cref="ScriptErrors.Locate"/> keeps the first). Returns false, to be an
 	/// exception filter that never catches.
 	/// </summary>
-	public bool Locate(ReqqException error)
+	public bool Locate(Exception error)
 	{
 		if (Current is { } statement)
 		{

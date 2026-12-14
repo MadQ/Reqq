@@ -156,6 +156,7 @@ sealed partial class ClosureCompiler
 			var frame = m.Push(frameSize);
 			var caller = m.Base;
 			var depth = m.Depth;
+			var statement = m.Current;
 			try
 			{
 				var stack = m.Stack;
@@ -171,15 +172,13 @@ sealed partial class ClosureCompiler
 					throw ReqqErrors.CallTooDeep();
 				RuntimeHelpers.EnsureSufficientExecutionStack();
 
-				var statement = m.Current;
 				m.Base = frame;
 				m.Depth = depth + 1;
 				var result = body(m) == Flow.Return ? m.ReturnValue : ReqqValue.Null;
 				m.ReturnValue = default;
-				m.Current = statement;
 				return result;
 			}
-			catch (ReqqException error) when (m.Locate(error))
+			catch (Exception error) when (m.Locate(error))
 			{
 				// The place, here: on another thread the run's own filter never sees the statement that failed, and .NET code
 				// that called the lambda may wrap the error (List.Sort), which the run then unwraps (ScriptErrors).
@@ -187,6 +186,9 @@ sealed partial class ClosureCompiler
 			}
 			finally
 			{
+				// The caller's statement again, however the lambda ended: .NET code that catches what the lambda threw and throws
+				// its own (List.Sort) throws it at the statement that called that code, as the IL tier's local for it says.
+				m.Current = statement;
 				m.Base = caller;
 				m.Depth = depth;
 				m.Pop(frame, frameSize);

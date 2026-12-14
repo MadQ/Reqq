@@ -43,7 +43,7 @@ public partial class ConformanceTests
 
 	/// <summary>
 	/// A case gives exactly its expected result on every tier: the output in its <c>.out</c> file
-	/// (with the run-time error it ends with, if any), or, for a case marked <c>-- invalid:</c>, exactly
+	/// (with the run-time error it ends with, if any, whose place both tiers agree on), or, for a case marked <c>-- invalid:</c>, exactly
 	/// the diagnostics the marker lists and no run.
 	/// </summary>
 	[Test]
@@ -61,7 +61,10 @@ public partial class ConformanceTests
 		foreach (var tier in tiers)
 		{
 			var actual = Run(source, name, tier, out var diagnostics, out var place);
-			// The .out file has no place for an error (it would churn with every edit above it), but the tiers must agree on it.
+			// The .out file has no place for an error (it would churn with every edit above it), but every run-time error has
+			// one, Reqq's own and .NET's alike (language design §7), and the tiers must agree on it.
+			if (actual.StartsWith("!! ", StringComparison.Ordinal) || actual.Contains("\n!! ", StringComparison.Ordinal))
+				await Assert.That(place).IsNotNull().Because($"{tier}: a run-time error says where it happened");
 			if (tier == tiers[0])
 				firstPlace = place;
 			else
@@ -120,7 +123,7 @@ public partial class ConformanceTests
 	/// value it ended with, when it is not null, or a <c>!! </c> line for the error it ended with: the
 	/// ID of a <see cref="ReqqException"/>, the type name of any other exception. The value is
 	/// there so that each tier is seen to hand the host what an <c>exit</c> gave. <paramref name="diagnostics"/> gets the IDs of the compile-time diagnostics, and
-	/// <paramref name="place"/> the line and column of a <see cref="ReqqException"/> (null for none).
+	/// <paramref name="place"/> the line and column of the run-time error, as <see cref="ScriptPlace"/> gives it (null for none).
 	/// </summary>
 	static string Run(string source, string path, ExecutionTier tier, out string diagnostics, out string? place)
 	{
@@ -137,16 +140,11 @@ public partial class ConformanceTests
 			if (result.ExitValue is { } value)
 				output.Write($"=> {Convert.ToString(value, CultureInfo.InvariantCulture)}\n");
 		}
-		catch (ReqqException e)
-		{
-			diagnostics = "";
-			place = $"({e.Line},{e.Column})";
-			output.Write($"!! {e.Id}\n");
-		}
 		catch (Exception e)
 		{
 			diagnostics = "";
-			output.Write($"!! {e.GetType().Name}\n");
+			place = ScriptPlace.Of(e) is { } at ? $"({at.Line},{at.Column})" : null;
+			output.Write($"!! {(e is ReqqException reqq ? reqq.Id : e.GetType().Name)}\n");
 		}
 
 		return output.ToString();

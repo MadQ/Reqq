@@ -706,7 +706,7 @@ public sealed class BoundTryCatch(SyntaxNode syntax, BoundBlock body, ImmutableA
 
 /// <summary>
 /// One <c>catch [name] [as Type] [when condition]</c>. Each tier runs it as an exception filter, in
-/// this order: place a <see cref="Runtime.ReqqException"/>; take what <see cref="Runtime.Raising.Caught"/>
+/// this order: place the error (<see cref="Runtime.ScriptErrors.Locate"/>); take what <see cref="Runtime.Raising.Caught"/>
 /// says the script sees (nothing for an <c>exit</c>); test it against <see cref="ExceptionType"/>;
 /// assign it to <see cref="Caught"/>; run <see cref="Store"/>; test <see cref="Filter"/>, an error in
 /// which counts as false, as in C#. Then, once the frames further in are unwound, <see cref="Body"/>.

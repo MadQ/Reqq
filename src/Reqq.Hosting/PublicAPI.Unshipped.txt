@@ -23,8 +23,14 @@ Reqq.Hosting.ScriptDiagnostic.Line.get -> int
 Reqq.Hosting.ScriptDiagnostic.Message.get -> string!
 Reqq.Hosting.ScriptDiagnostic.Path.get -> string!
 Reqq.Hosting.ScriptDiagnostic.Severity.get -> Reqq.Hosting.ScriptSeverity
+Reqq.Hosting.ScriptPlace
+Reqq.Hosting.ScriptPlace.Column.get -> int
+Reqq.Hosting.ScriptPlace.Line.get -> int
+Reqq.Hosting.ScriptPlace.Path.get -> string!
 Reqq.Hosting.ScriptSeverity
 Reqq.Hosting.ScriptSeverity.Error = 0 -> Reqq.Hosting.ScriptSeverity
 Reqq.Hosting.ScriptSeverity.Info = 2 -> Reqq.Hosting.ScriptSeverity
 Reqq.Hosting.ScriptSeverity.Warning = 1 -> Reqq.Hosting.ScriptSeverity
 override Reqq.Hosting.ScriptDiagnostic.ToString() -> string!
+override Reqq.Hosting.ScriptPlace.ToString() -> string!
+static Reqq.Hosting.ScriptPlace.Of(System.Exception! error) -> Reqq.Hosting.ScriptPlace?

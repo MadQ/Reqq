@@ -40,8 +40,9 @@ public static class ScriptInterpreter
 	/// <summary>
 	/// Runs <paramref name="program"/>, writing what it says to <paramref name="output"/> and
 	/// formatting with <paramref name="culture"/>. Returns the value of its <c>exit</c> (or top-level
-	/// <c>return</c>), null when it has none. A run-time error is thrown: a <see cref="ReqqException"/>
-	/// knows where it happened, a .NET exception is what C# would have thrown.
+	/// <c>return</c>), null when it has none. A run-time error is thrown with its place: a
+	/// <see cref="ReqqException"/>, or the .NET exception C# would have thrown
+	/// (<see cref="ScriptErrors.Locate"/>).
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture)
@@ -59,7 +60,7 @@ public static class ScriptInterpreter
 		{
 			return exit.Value;
 		}
-		catch (ReqqException error) when (machine.Locate(error))
+		catch (Exception error) when (machine.Locate(error))
 		{
 			throw; // never: Locate is a filter that says no
 		}
