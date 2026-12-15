@@ -248,6 +248,18 @@ sealed partial class ClosureCompiler
 		}
 
 		var value = Expression(say.Value);
+		if (say.IsEcho)
+		{
+			return m =>
+			{
+				m.Current = say;
+				var said = value(m);
+				if (!said.IsNull)
+					m.Output.WriteLine(ReqqText.Format(said, m.Culture));
+				return Flow.Normal;
+			};
+		}
+
 		return m =>
 		{
 			m.Current = say;
@@ -503,6 +515,7 @@ sealed partial class ClosureCompiler
 				throw m.Exiting(result);
 			// At the top level there is no call to unwind: exit is a top-level return, as on the IL tier.
 			m.ReturnValue = result;
+			m.Exited = true;
 			return Flow.Return;
 		};
 	}

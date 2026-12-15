@@ -1,0 +1,7 @@
+-- An entry that does not compile runs nothing and changes nothing: a stays 1. A run-time error
+-- ends its entry, and what the entry assigned before it stays: d is 7. Places are in the entry.
+a = 1
+a = nope + 1
+a
+d = 7; e = d / 0
+d

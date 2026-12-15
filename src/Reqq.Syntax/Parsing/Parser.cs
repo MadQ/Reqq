@@ -35,10 +35,17 @@ public static class Parser
 	/// </summary>
 	public static ParseResult Parse(SourceText text, bool abutment) => Parse(Lexer.Lex(text), abutment);
 
-	/// <summary>Parses the tokens of <paramref name="lex"/>, with blank concatenation on unless <paramref name="abutment"/> or an <c>#abutment</c> says otherwise.</summary>
-	public static ParseResult Parse(LexResult lex, bool abutment = true)
+	/// <summary>
+	/// Lexes and parses <paramref name="text"/> as a REPL entry (language design §13): as a script, except
+	/// that an expression or a call as a clause at its top level is an <see cref="NodeKind.Echo"/>, whose
+	/// value the REPL says.
+	/// </summary>
+	public static ParseResult ParseEntry(SourceText text, bool abutment) => Parse(Lexer.Lex(text), abutment, entry: true);
+
+	/// <summary>Parses the tokens of <paramref name="lex"/>, with blank concatenation on unless <paramref name="abutment"/> or an <c>#abutment</c> says otherwise; as a REPL entry when <paramref name="entry"/> is set.</summary>
+	public static ParseResult Parse(LexResult lex, bool abutment = true, bool entry = false)
 	{
-		var parser = new State(lex, abutment);
+		var parser = new State(lex, abutment, entry);
 		parser.ParseCompilationUnit();
 		return parser.Finish();
 	}
@@ -182,10 +189,17 @@ public static class Parser
 		/// </summary>
 		int withDepth = -1;
 
-		public State(LexResult lex, bool abutment)
+		/// <summary>Whether the text is a REPL entry, whose top-level expressions are <see cref="NodeKind.Echo"/>s.</summary>
+		readonly bool entry;
+
+		/// <summary>How many lists of clauses the parser is in: 1 at the top level.</summary>
+		int nesting;
+
+		public State(LexResult lex, bool abutment, bool entry)
 		{
 			this.lex = lex;
 			this.abutment = abutment;
+			this.entry = entry;
 			tokens = lex.Tokens;
 			text = lex.Source.Utf8.Span;
 			// A node per token, more or less, plus the implicit ones.
@@ -428,17 +442,19 @@ public static class Parser
 		/// <summary>Parses clauses until the end of the text or a keyword in <paramref name="terminators"/>, which is left for the caller.</summary>
 		void ParseStatements(ulong terminators)
 		{
+			nesting++;
 			while (true)
 			{
 				SkipClauseEnds();
 				if (Current.Kind == TokenKind.EndOfFile || IsTerminator(terminators))
-					return;
+					break;
 
 				var before = pos;
 				ParseStatement();
 				if (pos == before)
 					Leaf(NodeKind.Skipped);
 			}
+			nesting--;
 		}
 
 		void ParseStatement()
@@ -721,6 +737,8 @@ public static class Parser
 
 			if (addressDepth > 0 && IsStringStart(firstKind))
 				CloseImplicit(NodeKind.Command, start, startToken);
+			else if (entry && nesting == 1 && nodes[count - 1].Kind != NodeKind.Await && pos > startToken && !HasLexErrorSince(startToken))
+				CloseImplicit(NodeKind.Echo, start, startToken);
 			else if (nodes[count - 1].Kind == NodeKind.Call)
 				CloseImplicit(NodeKind.CallClause, start, startToken);
 			else if (nodes[count - 1].Kind == NodeKind.Await)

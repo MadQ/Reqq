@@ -1,0 +1,6 @@
+-- A variable declared with a type keeps it, so a value of another type is an error; declaring the
+-- variable again, with another type, replaces it.
+n as int = 1
+n = "text"
+n as string = "text"
+n

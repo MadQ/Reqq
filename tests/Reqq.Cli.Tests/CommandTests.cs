@@ -292,25 +292,25 @@ public class CommandTests
 	}
 
 	/// <summary>
-	/// With no script, the command prints its usage and says there is nothing to run, on standard
-	/// error, with exit code 1; <c>--help</c> prints the usage on standard output with exit code 0.
+	/// With no script and its input piped in, the command runs the input as a script, as <c>-</c> does
+	/// (<c>say 6 * 7</c> writes 42, exit code 0); <c>--help</c> prints the usage on standard output with
+	/// exit code 0.
 	/// </summary>
 	/// <remarks>
-	/// The difference matters to a shell: asking for help is a success and its text is the output,
-	/// while a missing script is a mistake. Both are checked by the usage's first line, not its whole
-	/// text, which will grow with the options.
+	/// With no script at a console the command starts the REPL (language design §13), which a test that
+	/// pipes the input cannot reach: these tests always pipe it. Piped input is a script, not entries,
+	/// so <c>reqq &lt; s.reqq</c> runs <c>s.reqq</c> as <c>reqq s.reqq</c> does. The usage is checked by its
+	/// first line, not its whole text, which will grow with the options.
 	/// </remarks>
 	[Test]
-	public async Task No_script_is_an_error_and_help_is_not()
+	public async Task No_script_runs_piped_input_and_help_prints_usage()
 	{
-		var none = Reqq();
-		await Assert.That((none.Code, none.Output)).IsEqualTo((1, ""));
-		await Assert.That(none.Error).StartsWith("Usage: reqq [options] <script> [arguments]\n");
-		await Assert.That(none.Error).EndsWith("reqq: no script to run (the REPL is not built yet)\n");
+		var piped = ReqqWithInput("say 6 * 7\n");
+		await Assert.That((piped.Code, piped.Output, piped.Error)).IsEqualTo((0, "42\n", ""));
 
 		var help = Reqq("--help");
 		await Assert.That((help.Code, help.Error)).IsEqualTo((0, ""));
-		await Assert.That(help.Output).StartsWith("Usage: reqq [options] <script> [arguments]\n");
+		await Assert.That(help.Output).StartsWith("Usage: reqq [options] [<script> [arguments]]\n");
 	}
 
 	/// <summary>How a run of the command ended: its exit code, and its standard output and error with LF line ends.</summary>

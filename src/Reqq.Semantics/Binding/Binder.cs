@@ -38,6 +38,14 @@ public static class Binder
 	/// living in a cell the run that interprets it hands over (<see cref="VariableSymbol.IsGiven"/>).
 	/// </summary>
 	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given) => new ProgramBinder(tree, types, given).Bind();
+
+	/// <summary>
+	/// Binds a REPL entry (language design §13), parsed by <see cref="Parser.ParseEntry"/>, with
+	/// <paramref name="given"/>: the session's variables so far, given as an <c>interpret</c>'s list gives
+	/// them. Each top-level variable the entry defines lives in a cell, which the session keeps
+	/// (<see cref="BoundProgram.EntryVariables"/>), and is <c>dynamic</c> unless declared with a type.
+	/// </summary>
+	public static BoundProgram BindEntry(ParseResult tree, TypeScope types, GivenVariables? given) => new ProgramBinder(tree, types, given) { IsEntry = true }.Bind();
 }
 
 /// <summary>Where a procedure's binding stands.</summary>
@@ -48,6 +56,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 {
 	public readonly ParseResult Tree = tree;
 	public readonly TypeScope Types = types;
+
+	/// <summary>Whether the program is a REPL entry (<see cref="Binder.BindEntry"/>).</summary>
+	public bool IsEntry { get; init; }
 	public readonly List<Diagnostic> Diagnostics = [];
 	public readonly Dictionary<string, ProcedureSymbol> Procedures = new(StringComparer.Ordinal);
 	public readonly Dictionary<string, VariableSymbol> Globals = new(StringComparer.Ordinal);
@@ -134,12 +145,24 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		foreach (var variable in GlobalSlots)
 			variable.Type ??= TypeSymbol.Error;
 
+		// What a REPL entry defines outlives it, in a cell the session keeps, as an interpret's list is.
+		List<VariableSymbol>? kept = null;
+		if (IsEntry)
+			foreach (var variable in Globals.Values)
+				if (variable is { Kind: VariableKind.TopLevel, IsGiven: false })
+				{
+					variable.IsCaptured = true;
+					variable.IsHoisted = true;
+					(kept ??= []).Add(variable);
+				}
+
 		// Stable: diagnostics at one place stay in the order they were found.
 		Diagnostic[] all = [.. Tree.Diagnostics, .. Diagnostics];
 		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)], [.. Environments],
 			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)])
 		{
 			Interprets = Interprets,
+			EntryVariables = kept is null ? [] : [.. kept],
 			InterpretLists = [.. InterpretLists.Select(list => new GivenVariables([.. list.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, list.Writable[i]))]))],
 		};
 	}

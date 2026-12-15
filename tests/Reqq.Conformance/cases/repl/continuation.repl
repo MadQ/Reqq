@@ -1,0 +1,16 @@
+-- A line that leaves a block open is more of the entry: the loop runs once its end is typed
+-- (total is 1 + 2 + 3). A procedure an entry defines is called by the entries after it, and
+-- defining it again replaces it (twice, then three times).
+total = 0
+do i = 1 to 3
+	total += i
+end
+total
+procedure times(v as int)
+	return v * 2
+end
+times(total)
+procedure times(v as int)
+	return v * 3
+end
+times(total)

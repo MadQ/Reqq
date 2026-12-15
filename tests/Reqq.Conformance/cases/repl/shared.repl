@@ -1,0 +1,13 @@
+-- A procedure sees the session's variables through expose, and a lambda an entry makes keeps
+-- sharing them: count is 2 after two bumps, and f reads it when it is called (12, then 110).
+count = 0
+procedure bump expose count
+	count += 1
+end
+bump()
+bump()
+count
+f = lam (v as int) to v + count
+f(10)
+count = 100
+f(10)

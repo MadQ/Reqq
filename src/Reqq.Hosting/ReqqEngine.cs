@@ -57,6 +57,12 @@ public sealed class ReqqEngine
 	readonly Lock grants = new();
 	TypeScope types = TypeScope.SafeCore;
 
+	/// <summary>The grants, environments and switches as they are now: what a run, or a session's entry, starts with.</summary>
+	internal TypeScope Scope => Volatile.Read(ref types);
+
+	/// <summary>The cache of interpreted code, which a session's entries share with the engine's scripts.</summary>
+	internal ProgramCache Interpreted => interpreted;
+
 	/// <summary>
 	/// Whether scripts may run code given as text with <c>interpret</c> (language design §9).
 	/// <see langword="true"/> unless set: the code has the grants and the <c>address</c> environments of

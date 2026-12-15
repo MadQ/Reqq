@@ -1,10 +1,13 @@
 # The `reqq` command
 
-`reqq` runs a Reqq script. Why it behaves as it does: [language design §12](../design/language-design.md#the-reqq-command).
+`reqq` runs a Reqq script, or starts the [REPL](../repl/README.md). Why it behaves as it does: [language design §12](../design/language-design.md#the-reqq-command).
 
 ```text
-reqq [options] <script> [arguments]
+reqq [options] [<script> [arguments]]
 ```
+
+With no script, `reqq` starts the REPL when it is run at a console. When its input is piped in,
+it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello.reqq`.
 
 | Argument | Meaning |
 |---|---|
