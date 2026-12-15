@@ -344,16 +344,24 @@ sealed partial class MethodCompiler
 		}
 
 		var parameters = node.Method.GetParameters();
+		List<LocalBuilder>? temporaries = null;
 		for (var i = 0; i < locals.Length; i++)
 		{
 			il.Emit(OpCodes.Ldloca, locals[i]);
 			il.Emit(OpCodes.Call, locals[i].LocalType.GetMethod(nameof(Nullable<int>.GetValueOrDefault), Type.EmptyTypes)!);
-			// An 'in' parameter takes the value's address, as EmitArguments passes one.
+			// An 'in' parameter takes the value's address, as EmitArguments passes one, and gives the temporary back after the call.
 			if (parameters[i].ParameterType.IsByRef)
-				il.Emit(OpCodes.Ldloca, Spill(parameters[i].ParameterType.GetElementType()!));
+			{
+				var temporary = Spill(parameters[i].ParameterType.GetElementType()!);
+				il.Emit(OpCodes.Ldloca, temporary);
+				(temporaries ??= []).Add(temporary);
+			}
 		}
 
 		il.Emit(OpCodes.Call, node.Method);
+		if (temporaries is not null)
+			foreach (var temporary in temporaries)
+				Free(temporary);
 		var resultType = ClrTypeOf(node.Type);
 		if (node.WhenNull == LiftedNull.Null)
 			il.Emit(OpCodes.Newobj, resultType.GetConstructor([node.Method.ReturnType])!);

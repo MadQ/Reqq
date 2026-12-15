@@ -564,10 +564,8 @@ sealed partial class BodyBinder
 	/// conversion or boxing, as in C#. With <paramref name="normalFormOnly"/>, a candidate is
 	/// applicable only in its normal form with no default left out, as for C#'s method group
 	/// conversions: a <c>params</c> expansion or a default never wins over a method that takes the
-	/// arguments as they are. With <paramref name="byReference"/>, methods with <c>ref</c> and
-	/// <c>out</c> parameters are candidates (<see cref="Unusable"/>) as <paramref name="byReference"/>
-	/// says: all of them for a call bound here, the read-only ones for the run-time binder, none for a
-	/// method group. With <paramref name="names"/>,
+	/// arguments as they are. A method with by-reference parameters is a candidate as
+	/// <paramref name="byReference"/> allows (<see cref="References"/>). With <paramref name="names"/>,
 	/// each candidate takes the arguments by name and position (<see cref="Positions(ParameterInfo[], int, ImmutableArray{string?}, bool, bool, out MapFailure, out int)"/>).
 	/// </summary>
 	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null, bool extension = false, bool normalFormOnly = false, References byReference = References.None, ImmutableArray<string?> names = default)
@@ -645,8 +643,9 @@ sealed partial class BodyBinder
 		None,
 
 		/// <summary>
-		/// <c>in</c> and <c>ref readonly</c>, which take a plain value: the run-time binder, operators
-		/// and conversions, which pass values and never a variable.
+		/// <c>in</c> and <c>ref readonly</c>, which take a plain value: the run-time binder and
+		/// operators, which pass values and never a variable. (Conversions follow the same rule in
+		/// <see cref="Conversions"/>, by <see cref="IsReadOnlyReference"/>.)
 		/// </summary>
 		ReadOnly,
 
