@@ -713,6 +713,21 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	about a third (2.3 KB to 0.7 KB on code the JIT has not optimized yet). Compiled code is
 	still 8 times faster on typed arithmetic and 2.3 times on calls, and about even on text,
 	where both run the same runtime code.
+- **Hidden variables are cleared when their statement is done**
+	([#11](https://github.com/MadQ/Reqq/issues/11)). The binder lowers some constructs with
+	variables of their own: `await`'s awaiter, named arguments evaluated out of order, an `out`
+	argument nobody declared, a loop's limit and step, `do over`'s element, `do using`'s copy, a
+	`catch`'s exception. A statement that made one is followed by an assignment of its default, so
+	what it refers to does not stay reachable until the procedure returns, or for the whole run at
+	the top level, where they are globals. A loop or a `try` also clears those of every statement
+	inside it, since a `leave` or a caught `raise` skips their own clearing; a statement that ends
+	the flow is followed by nothing (a `return` frees its frame). Only types that can hold a
+	reference are cleared, so an `int` or `double` limit and step of a loop cost nothing. *Why the binder:* the tiers then run
+	ordinary assignments and cannot disagree, where clearing after each value's last use would be
+	two implementations of liveness. *Limits:* a value is held until its statement ends, so
+	`if await t then …` holds the awaiter through the body; and an `iterate` or a `jump` out of a
+	statement skips its clearing until an enclosing loop or `try` is done, or the statement runs
+	again, which for a `do forever` that never ends is its next pass.
 - In the interpreter, control flow (`leave`, `iterate`, `jump`, `return`) is a status a
 	statement returns, not an exception. `exit` from inside a procedure call is the one
 	exception-based exit, on both tiers (`ScriptExit`, caught at the top level).
@@ -1150,3 +1165,8 @@ docs/
 	other; RQ1003 from a lambda's own call is tagged with its run on the IL tier (it is counted
 	before the lambda's filter) and placed where the exception around it was, as the interpreter
 	places it. A lambda kept past its run is the one way its `exit` leaves the run.
+- 2026-12-14: §11 decided and built ([#11](https://github.com/MadQ/Reqq/issues/11)): the binder
+	clears a statement's hidden variables when it is done, and a loop or `try` those of the
+	statements inside it, rather than each tier tracking liveness. Before, an awaited task and its
+	result, among others, stayed reachable until the procedure returned, or for the whole run at
+	the top level.

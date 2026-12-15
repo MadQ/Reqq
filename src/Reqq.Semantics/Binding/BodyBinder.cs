@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Reflection;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
@@ -39,6 +40,16 @@ sealed partial class BodyBinder
 	/// <summary>Bare <c>return</c>s in a procedure whose return type is inferred: errors if a later <c>return value</c> makes it non-void.</summary>
 	readonly List<SyntaxNode> bareReturns = [];
 	int temporaries;
+
+	/// <summary>
+	/// The hidden variables made while binding the statement being bound and the statements inside it, each
+	/// with the <see cref="depth"/> of the statement that made it, so a statement can clear them (#11). Only
+	/// those that can keep an object reachable: clearing the others would cost a store and free nothing.
+	/// </summary>
+	readonly List<(VariableSymbol Variable, int Depth)> clearable = [];
+
+	/// <summary>How many statements are being bound, one inside another: 0 outside any.</summary>
+	int depth;
 
 	public BodyBinder(ProgramBinder program, ProcedureSymbol? owner, BodyBinder? parent = null)
 	{
@@ -243,8 +254,58 @@ sealed partial class BodyBinder
 	BoundStatement BindClause(SyntaxNode? clause) =>
 		clause is { } c && BindStatement(c, null) is { } statement ? statement : new BoundBlock(clause ?? default, []);
 
-	/// <summary>A clause; <see langword="null"/> for one that does nothing (<c>nop</c>, a directive) or could not be bound.</summary>
+	/// <summary>
+	/// A clause, followed by clearing the hidden variables binding it made (#11): what they refer to would
+	/// otherwise stay reachable until the procedure returns, or the run ends at the top level. A loop or a
+	/// <c>try</c> also clears those of the statements inside it, whose own clearing a <c>leave</c> or a
+	/// caught <c>raise</c> skips. A statement that ends the flow has nothing after it that could run: a
+	/// <c>return</c> frees the frame, and a <c>leave</c> or a caught <c>raise</c> ends in a loop or <c>try</c>
+	/// that clears them. An <c>iterate</c> or a <c>jump</c> may not: what it skips is held until an enclosing
+	/// loop or <c>try</c> is done, or the statement runs again (language design §11). <see langword="null"/> for a
+	/// clause that does nothing or could not be bound.
+	/// </summary>
 	BoundStatement? BindStatement(SyntaxNode clause, string? label)
+	{
+		var mark = clearable.Count;
+		var level = ++depth;
+		var statement = BindStatementKind(clause, label);
+		depth--;
+
+		if (statement is not null && !EndsFlow(statement))
+		{
+			var inside = statement is BoundLoop or BoundForEach || clause.Kind == NodeKind.Try;
+			ImmutableArray<BoundStatement>.Builder? clears = null;
+			for (var i = mark; i < clearable.Count; i++)
+			{
+				var (variable, madeAt) = clearable[i];
+				if ((madeAt == level || inside) && variable.Type is { } type)
+					(clears ??= ImmutableArray.CreateBuilder<BoundStatement>()).Add(new BoundAssignment(clause, variable, DefaultValue(clause, type)));
+			}
+
+			if (clears is not null)
+				statement = new BoundBlock(clause, [statement, .. clears]);
+		}
+
+		// Kept for an enclosing loop or try until the outermost statement is done.
+		if (depth == 0)
+			clearable.Clear();
+		return statement;
+	}
+
+	/// <summary>
+	/// Whether a value of <paramref name="type"/> can keep an object reachable, so that clearing a hidden
+	/// variable of it matters: a loop's <c>int</c> or <c>double</c> limit or step cannot, a <c>BigInteger</c> one can.
+	/// </summary>
+	static bool HoldsReference(TypeSymbol type) =>
+		type.Kind != TypeKind.Error && (type.Kind != TypeKind.Clr || ContainsReference(type.ClrType));
+
+	static bool ContainsReference(Type type) =>
+		!type.IsValueType ? !type.IsPointer
+		: !type.IsPrimitive && !type.IsEnum
+			&& type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Any(f => !f.FieldType.IsByRef && ContainsReference(f.FieldType));
+
+	/// <summary>A clause; <see langword="null"/> for one that does nothing (<c>nop</c>, a directive) or could not be bound.</summary>
+	BoundStatement? BindStatementKind(SyntaxNode clause, string? label)
 	{
 		if (clause.IsMissing)
 			return null;
@@ -565,6 +626,9 @@ sealed partial class BodyBinder
 	{
 		var temporary = new VariableSymbol($"<{prefix}{temporaries++}>", type, VariableKind.Temporary, owner, slots.Count);
 		slots.Add(temporary);
+		// Only one that can keep an object reachable needs clearing, which is known once, here.
+		if (depth > 0 && HoldsReference(type))
+			clearable.Add((temporary, depth));
 		return temporary;
 	}
 
