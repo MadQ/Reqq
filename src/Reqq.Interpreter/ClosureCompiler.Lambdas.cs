@@ -145,7 +145,9 @@ sealed partial class ClosureCompiler
 		public Delegate Create(Machine run, Cell[] cells)
 		{
 			var thunk = (Thunk)newThunk.Invoke(this, run, cells);
-			return natural ? thunk.Natural() : invoke.CreateDelegate(delegateType, thunk);
+			var made = natural ? thunk.Natural() : invoke.CreateDelegate(delegateType, thunk);
+			thunk.Own = made;
+			return made;
 		}
 
 		/// <summary>

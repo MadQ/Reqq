@@ -18,6 +18,13 @@ abstract class Thunk(LambdaCode code, Machine run, Cell[] cells)
 	/// <summary>The thunk's <c>Func</c> or <c>Action</c> of its <c>Invoke</c>.</summary>
 	public abstract Delegate Natural();
 
+	/// <summary>
+	/// The delegate this thunk was made for, the one the interpreter may call directly (#6). Another
+	/// delegate over the thunk (a method group on it, or one made with <c>Delegate.CreateDelegate</c>)
+	/// can bind another method, and is called through its <c>Invoke</c>.
+	/// </summary>
+	public Delegate Own = null!;
+
 	protected ReqqValue Run(scoped ReadOnlySpan<ReqqValue> arguments) => code.Run(run, cells, arguments);
 
 	/// <summary>

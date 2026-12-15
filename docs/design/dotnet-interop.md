@@ -892,9 +892,11 @@ say ok n
 
 - **The interpreter** calls through `MethodInvoker` and `ConstructorInvoker`, which are
 	reflection without most of reflection's cost. A typed fast path for common shapes can come
-	later, with benchmarks. One is there already: a call of a delegate whose only target is one
-	of the interpreter's own lambdas runs the lambda's code with the arguments as they are, with
-	no boxing and no `Invoke` ([#6](https://github.com/MadQ/Reqq/issues/6)). It gives what `Invoke`
+	later, with benchmarks. One is there already: a call of the delegate made for one of the
+	interpreter's own lambdas runs the lambda's code with the arguments as they are, with no
+	boxing and no `Invoke` ([#6](https://github.com/MadQ/Reqq/issues/6)). That is the delegate
+	itself, or itself seen as a wider type: another delegate over the same lambda object can bind
+	another method, so it is not taken for the lambda. It gives what `Invoke`
 	would: a `dynamic` parameter takes its argument as `dynamic` holds it (the lambda says which
 	are `dynamic`, since the delegate's type at the call may be a wider one), and a result of a
 	reference type comes out as that type holds it, so a `dynamic` result is the boxed `object`. A
@@ -1302,7 +1304,7 @@ say ok n
 	whether or not the value is null, as in C#; the `otherwise` it was lowered to skipped it when
 	there was a value. Its argument may also be named `defaultValue:`, which was RQ0166.
 - 2026-12-15: The interpreter calls its own lambdas directly ([#6](https://github.com/MadQ/Reqq/issues/6);
-	§2, *Calls in each tier*): a delegate whose only target is one of its lambdas runs the lambda's
+	§2, *Calls in each tier*): the delegate made for one of its lambdas runs the lambda's
 	code with the arguments as they are, a `dynamic` parameter and a reference result kept in the
 	form `Invoke` gives. Any other delegate passes up to four arguments to `MethodInvoker` without
 	an array. A lambda call also no longer makes a closure object on the run's own thread: the one

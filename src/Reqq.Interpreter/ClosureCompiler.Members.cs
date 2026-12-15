@@ -254,8 +254,8 @@ sealed partial class ClosureCompiler
 	}
 
 	/// <summary>
-	/// A call of a delegate's <c>Invoke</c> (<c>f(3)</c>). A delegate whose only target is one of this
-	/// tier's own lambdas runs the lambda's code with the arguments as they are (#6): no boxing on the way
+	/// A call of a delegate's <c>Invoke</c> (<c>f(3)</c>). The delegate made for one of this tier's own
+	/// lambdas runs the lambda's code with the arguments as they are (#6): no boxing on the way
 	/// in or out, and no <see cref="MethodInvoker"/>. Any other delegate (a method group, one .NET made,
 	/// one .NET combined with <c>Delegate.Combine</c>) is called through its <c>Invoke</c> as before.
 	/// </summary>
@@ -287,7 +287,9 @@ sealed partial class ClosureCompiler
 				arguments[i] = values[i](m);
 
 			ReqqValue result;
-			if (callee.HasSingleTarget && callee.Target is Thunk thunk)
+			// The thunk's own delegate only: another one over it may bind another method, and a combined
+			// one (whose Target is its last) is never the thunk's own.
+			if (callee.Target is Thunk thunk && ReferenceEquals(thunk.Own, callee))
 			{
 				var value = thunk.Direct(arguments);
 				result = isVoid ? ReqqValue.Null : isReference ? ReqqValue.FromReference(value.ToObject()) : value;

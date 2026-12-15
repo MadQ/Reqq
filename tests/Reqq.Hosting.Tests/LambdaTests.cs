@@ -302,11 +302,16 @@ public class LambdaTests
 	/// .NET combined from two lambdas runs both, the last one's result being the call's, as
 	/// <c>Delegate.Combine</c> makes it; and a lambda's delegate that .NET handed back as a wider type
 	/// (<c>Func of string</c> as <c>Func of object</c>, by variance) is still the lambda, called as
-	/// the wider type.
+	/// the wider type. A <c>dynamic</c> parameter seen through a narrower type (<c>IComparable</c>, by
+	/// contravariance) still gets the form <c>dynamic</c> holds, which only the lambda knows it needs:
+	/// <c>d + 1</c> on 5 gives an <c>Int32 6</c>. And a delegate that .NET made over the lambda's thunk
+	/// with another method runs that method (99), not the lambda (1).
 	/// </summary>
 	/// <remarks>
-	/// <see cref="Delegates.Combine"/> and <see cref="Delegates.Widen"/> are the .NET code; each lambda
-	/// says its argument in its own way, so the output shows both ran, in order.
+	/// <see cref="Delegates.Combine"/>, <see cref="Delegates.Widen"/>, <see cref="Delegates.Narrow"/>
+	/// and <see cref="Delegates.Elsewhere"/> are the .NET code; each combined lambda says its argument
+	/// in its own way, so the output shows both ran, in order. <see cref="Delegates.Elsewhere"/> binds
+	/// to the lambda's target whatever it is, on either tier, so both print 99.
 	/// </remarks>
 	[Test]
 	public async Task A_combined_or_widened_delegate_of_lambdas_is_called_whole_on_both_tiers()
@@ -324,6 +329,10 @@ public class LambdaTests
 			say both(10)
 			wide = Delegates.Widen(lam () to "text")
 			say Delegates.Describe(wide())
+			narrow = Delegates.Narrow(lam (d as dynamic) to d + 1)
+			say Delegates.Describe(narrow(5))
+			other = Delegates.Elsewhere(lam () to 1)
+			say other()
 			""";
 
 		await Assert.That(RunOnBothTiers(script, typeof(Delegates))).IsEqualTo(Twice("""
@@ -331,6 +340,8 @@ public class LambdaTests
 			1000
 			12
 			String text
+			Int32 6
+			99
 			"""));
 	}
 
@@ -379,6 +390,22 @@ public static class Delegates
 
 	/// <summary>The same delegate as a wider type, by variance: no new delegate is made.</summary>
 	public static Func<object> Widen(Func<string> narrow) => narrow;
+
+	/// <summary>
+	/// <paramref name="lambda"/> as a delegate of a <c>dynamic</c> parameter seen through a narrower
+	/// parameter type, by contravariance: the caller then holds the argument as an <c>IComparable</c>.
+	/// </summary>
+	public static Func<IComparable, object> Narrow(Func<object, object> lambda) => lambda;
+
+	/// <summary>
+	/// A delegate over <paramref name="lambda"/>'s target that binds another method, <see cref="Other"/>:
+	/// on the interpreter that target is the lambda's thunk, which this delegate must not run.
+	/// </summary>
+	public static Func<int> Elsewhere(Func<int> lambda) =>
+		(Func<int>)Delegate.CreateDelegate(typeof(Func<int>), lambda.Target, typeof(Delegates).GetMethod(nameof(Other))!);
+
+	/// <summary>The method <see cref="Elsewhere"/> binds, closed over the lambda's target, whatever it is.</summary>
+	public static int Other(object? target) => 99;
 }
 
 /// <summary>Overloads that differ in their delegate types; each says which ran, and what the delegate gave.</summary>
