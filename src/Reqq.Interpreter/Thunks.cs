@@ -21,6 +21,22 @@ abstract class Thunk(LambdaCode code, Machine run, Cell[] cells)
 	protected ReqqValue Run(scoped ReadOnlySpan<ReqqValue> arguments) => code.Run(run, cells, arguments);
 
 	/// <summary>
+	/// The lambda called by the interpreter without its delegate (#6): <paramref name="arguments"/> as
+	/// the caller holds them, converted to the delegate's parameter types, which is how <see cref="In"/>
+	/// would hold them but for a <c>dynamic</c> parameter: that one's <c>object</c> becomes the inline
+	/// primitive <c>dynamic</c> holds, here, since only the lambda knows which parameters are <c>dynamic</c>
+	/// (a delegate's type at the call may be another, by variance). The result is as the lambda gave it.
+	/// </summary>
+	public ReqqValue Direct(scoped Span<ReqqValue> arguments)
+	{
+		if (code.HasDynamicParameters)
+			for (var i = 0; i < arguments.Length; i++)
+				if (code.IsDynamic(i))
+					arguments[i] = ReqqValue.FromObject(arguments[i].ToObject());
+		return code.Run(run, cells, arguments);
+	}
+
+	/// <summary>
 	/// Argument <paramref name="parameter"/> as the lambda's parameter holds it: a value type inline
 	/// (or as its box); a <c>dynamic</c> one as <c>dynamic</c> holds it; any other reference as itself.
 	/// </summary>

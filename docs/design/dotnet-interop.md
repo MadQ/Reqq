@@ -892,7 +892,14 @@ say ok n
 
 - **The interpreter** calls through `MethodInvoker` and `ConstructorInvoker`, which are
 	reflection without most of reflection's cost. A typed fast path for common shapes can come
-	later, with benchmarks.
+	later, with benchmarks. One is there already: a call of a delegate whose only target is one
+	of the interpreter's own lambdas runs the lambda's code with the arguments as they are, with
+	no boxing and no `Invoke` ([#6](https://github.com/MadQ/Reqq/issues/6)). It gives what `Invoke`
+	would: a `dynamic` parameter takes its argument as `dynamic` holds it (the lambda says which
+	are `dynamic`, since the delegate's type at the call may be a wider one), and a result of a
+	reference type comes out as that type holds it, so a `dynamic` result is the boxed `object`. A
+	delegate .NET combined, a method group, or any other delegate is called through `Invoke`,
+	with up to four arguments passed one by one, without an array.
 - **Under Native AOT**, the host must keep the types it grants from being trimmed. The hosting
 	docs will say how.
 - **A .NET exception** reaches the script as itself: the interpreter unwraps
@@ -1294,3 +1301,13 @@ say ok n
 	`T`, and the result is `T`; answers the open question. **Breaking:** the argument now runs
 	whether or not the value is null, as in C#; the `otherwise` it was lowered to skipped it when
 	there was a value. Its argument may also be named `defaultValue:`, which was RQ0166.
+- 2026-12-15: The interpreter calls its own lambdas directly ([#6](https://github.com/MadQ/Reqq/issues/6);
+	§2, *Calls in each tier*): a delegate whose only target is one of its lambdas runs the lambda's
+	code with the arguments as they are, a `dynamic` parameter and a reference result kept in the
+	form `Invoke` gives. Any other delegate passes up to four arguments to `MethodInvoker` without
+	an array. A lambda call also no longer makes a closure object on the run's own thread: the one
+	for a machine on another thread was made at every call. Measured (`LambdaBenchmarks`, 100,000
+	calls, interpreter, before and after on the same machine): a lambda 7.63 ms and 10,158 KB to
+	5.96 ms and 1.4 KB (a procedure takes 3.53 ms); .NET calling lambdas back 9.87 ms and
+	11,183 KB to 8.94 ms and 6,496 KB; a method group 6.70 ms and 7,814 KB to 6.56 ms and
+	4,689 KB. The IL tier is unchanged.

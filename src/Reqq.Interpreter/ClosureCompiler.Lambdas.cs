@@ -139,6 +139,8 @@ sealed partial class ClosureCompiler
 
 		public bool IsDynamic(int parameter) => (dynamicParameters >> parameter & 1) != 0;
 
+		public bool HasDynamicParameters => dynamicParameters != 0;
+
 		/// <summary>A delegate of the lambda's type, for <paramref name="run"/>, with <paramref name="cells"/>.</summary>
 		public Delegate Create(Machine run, Cell[] cells)
 		{

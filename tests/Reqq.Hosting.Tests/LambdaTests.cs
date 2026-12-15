@@ -250,6 +250,91 @@ public class LambdaTests
 	}
 
 	/// <summary>
+	/// The interpreter calls its own lambdas without their delegates (#6), and what a call gives must
+	/// stay what the delegate's <c>Invoke</c> gives, which the IL tier calls: a <c>dynamic</c>
+	/// parameter holds its argument as <c>dynamic</c> holds it, a <c>dynamic</c> result comes out as the
+	/// delegate's <c>object</c> (a member called on it finds the boxed <c>int</c>), a lambda of five
+	/// parameters works as one of one, and a lambda that returns nothing is a statement.
+	/// </summary>
+	/// <remarks>
+	/// <c>d</c> is used by a dynamic operator, a comparison and a .NET call each, since a value held in
+	/// the wrong form could pass one and fail another. <see cref="Delegates.Describe"/> names the type
+	/// .NET sees. Five parameters is more than the call keeps on the stack, so that call takes its
+	/// arguments from the array pool instead.
+	/// </remarks>
+	[Test]
+	public async Task A_lambda_called_directly_gives_what_its_delegate_would_on_both_tiers()
+	{
+		const string script = """
+			next = lam (d as dynamic) to d + 1
+			big = lam (d as dynamic) to d > 40
+			same = lam (d as dynamic) to Delegates.Describe(d)
+			say next(41)
+			say big(41)
+			say same(41)
+			say same("text")
+			twice = lam (d as dynamic) to d * 2
+			o = twice(21)
+			say Delegates.Describe(o)
+			say o.Equals(42)
+			five = lam (a as int, b as int, c as int, e as int, f as int) to a + b * c - e + f
+			say five(1, 2, 3, 4, 5)
+			show = lam (n as int) do
+				say n
+			end
+			show(7)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Delegates))).IsEqualTo(Twice("""
+			42
+			True
+			Int32 41
+			String text
+			Int32 42
+			True
+			8
+			7
+			"""));
+	}
+
+	/// <summary>
+	/// Only a delegate whose one target is a lambda of the interpreter is called directly (#6). One that
+	/// .NET combined from two lambdas runs both, the last one's result being the call's, as
+	/// <c>Delegate.Combine</c> makes it; and a lambda's delegate that .NET handed back as a wider type
+	/// (<c>Func of string</c> as <c>Func of object</c>, by variance) is still the lambda, called as
+	/// the wider type.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Delegates.Combine"/> and <see cref="Delegates.Widen"/> are the .NET code; each lambda
+	/// says its argument in its own way, so the output shows both ran, in order.
+	/// </remarks>
+	[Test]
+	public async Task A_combined_or_widened_delegate_of_lambdas_is_called_whole_on_both_tiers()
+	{
+		const string script = """
+			first = lam (n as int) do
+				say n
+				return n + 1
+			end
+			second = lam (n as int) do
+				say n * 100
+				return n + 2
+			end
+			both = Delegates.Combine(first, second)
+			say both(10)
+			wide = Delegates.Widen(lam () to "text")
+			say Delegates.Describe(wide())
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Delegates))).IsEqualTo(Twice("""
+			10
+			1000
+			12
+			String text
+			"""));
+	}
+
+	/// <summary>
 	/// Runs <paramref name="script"/> on the interpreter, then compiled, with <paramref name="grants"/>
 	/// granted, into one output; a diagnostic is written as itself, a run-time error as its ID and place.
 	/// </summary>
@@ -281,6 +366,19 @@ public class LambdaTests
 		text = text.ReplaceLineEndings("\n");
 		return $"{text}\n{text}\n";
 	}
+}
+
+/// <summary>.NET code that a lambda's delegate passes through, for the tests of direct calls (#6).</summary>
+public static class Delegates
+{
+	/// <summary>The type .NET sees and the value: <c>Int32 42</c>.</summary>
+	public static string Describe(object? value) => value is null ? "null" : $"{value.GetType().Name} {value}";
+
+	/// <summary>One delegate that calls <paramref name="first"/>, then <paramref name="second"/>, giving the second's result.</summary>
+	public static Func<int, int> Combine(Func<int, int> first, Func<int, int> second) => (Func<int, int>)Delegate.Combine(first, second);
+
+	/// <summary>The same delegate as a wider type, by variance: no new delegate is made.</summary>
+	public static Func<object> Widen(Func<string> narrow) => narrow;
 }
 
 /// <summary>Overloads that differ in their delegate types; each says which ran, and what the delegate gave.</summary>
