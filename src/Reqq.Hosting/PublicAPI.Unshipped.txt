@@ -15,6 +15,8 @@ Reqq.Hosting.ReqqEngine.Tier.set -> void
 Reqq.Hosting.RunResult
 Reqq.Hosting.RunResult.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptDiagnostic!>!
 Reqq.Hosting.RunResult.ExitValue.get -> object?
+Reqq.Hosting.ReqqEngine.AllowInterpret.get -> bool
+Reqq.Hosting.ReqqEngine.AllowInterpret.set -> void
 Reqq.Hosting.RunResult.MissingGrants.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
 Reqq.Hosting.RunResult.Ran.get -> bool
 Reqq.Hosting.ScriptDiagnostic

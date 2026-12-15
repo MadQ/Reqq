@@ -170,6 +170,25 @@ public class ClauseTests
 	}
 
 	/// <summary>
+	/// The code of an <c>interpret</c> is parsed in its script's <c>#abutment</c> mode (language design
+	/// §3, §9), which the caller passes in. Off, <c>say a b</c> has two clauses' worth of tokens and is
+	/// RQ0020, as it is in a file that says <c>#abutment off</c>. The code's own directive still wins:
+	/// with <c>#abutment on</c> first, the same <c>say a b</c> is a blank concatenation, and the result
+	/// records the mode as on.
+	/// </summary>
+	[Test]
+	public async Task Abutment_can_start_off_and_the_text_can_turn_it_on()
+	{
+		var off = Reqq.Syntax.Parsing.Parser.Parse(Reqq.Syntax.Text.SourceText.From("say a b", ""), abutment: false);
+		await Assert.That(off.Abutment).IsFalse();
+		await Assert.That(string.Join(" ", off.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0020");
+
+		var on = Reqq.Syntax.Parsing.Parser.Parse(Reqq.Syntax.Text.SourceText.From("#abutment on\nsay a b", ""), abutment: false);
+		await Assert.That(on.Abutment).IsTrue();
+		await Assert.That(on.Diagnostics).IsEmpty();
+	}
+
+	/// <summary>
 	/// <c>with</c> written in another case, as Rexx programmers write <c>PARSE VALUE x WITH a</c>,
 	/// still ends the expression of <c>parse value</c>, so the one diagnostic is the case (RQ0021),
 	/// as for any keyword in the wrong case.

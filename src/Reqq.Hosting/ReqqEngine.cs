@@ -1,5 +1,6 @@
 using System.Globalization;
 using Reqq.Interpreter;
+using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
@@ -48,9 +49,41 @@ public sealed class ReqqEngine
 	/// <summary>The execution tier that runs scripts. <see cref="ExecutionTier.Interpreter"/> unless set.</summary>
 	public ExecutionTier Tier { get; set; } = ExecutionTier.Interpreter;
 
-	readonly ProgramCache programs = new();
+	readonly ProgramCache programs = new(16);
+
+	/// <summary>The code of <c>interpret</c>s compiled lately: more than scripts, as one script may interpret several strings in a loop.</summary>
+	readonly ProgramCache interpreted = new(64);
+
 	readonly Lock grants = new();
 	TypeScope types = TypeScope.SafeCore;
+
+	/// <summary>
+	/// Whether scripts may run code given as text with <c>interpret</c> (language design §9).
+	/// <see langword="true"/> unless set: the code has the grants and the <c>address</c> environments of
+	/// the script that interprets it, so it can do nothing the script itself could not.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// Turn it off for a host that runs scripts it does not trust to build code safely, such as one that
+	/// could interpret text a user typed: an <c>interpret</c> is then RQ0178 and the script does not
+	/// compile. A script compiled before a change is compiled again on its next run.
+	/// </para>
+	/// <para>
+	/// The code runs on <see cref="ExecutionTier.Interpreter"/>, whatever <see cref="Tier"/> runs the
+	/// script, in the script's run: an <c>exit</c> in it ends the script. Code that does not compile is
+	/// the run-time error RQ1009, which lists its errors. The engine keeps the last 64 pieces of code it
+	/// compiled, apart from its scripts, so code interpreted again is not compiled again.
+	/// </para>
+	/// </remarks>
+	public bool AllowInterpret
+	{
+		get => Volatile.Read(ref types).AllowsInterpret;
+		set
+		{
+			lock (grants)
+				types = types.WithInterpret(value);
+		}
+	}
 
 	/// <summary>
 	/// Grants scripts the use of <paramref name="types"/>, on top of the safe core every script has
@@ -243,10 +276,12 @@ public sealed class ReqqEngine
 		if (program.HasErrors)
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null);
 
+		// The code of its interprets is compiled with the scope the script was, so it has the script's grants and environments.
+		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope).Run : (InterpretCode?)null;
 		var exit = tier switch
 		{
-			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments),
-			ExecutionTier.Compiled => cached.RunCompiled(output, culture, arguments),
+			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret),
+			ExecutionTier.Compiled => cached.RunCompiled(output, culture, arguments, interpret),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
 		return new RunResult(cached.Diagnostics, program.MissingGrants, ran: true, exit.ToObject());

@@ -128,6 +128,7 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0175](RQ0175.md) | Environment not registered | error |
 | [RQ0176](RQ0176.md) | Command that is not a literal or interpolated string | error |
 | [RQ0177](RQ0177.md) | A `use` names a type the host did not grant | error |
+| [RQ0178](RQ0178.md) | `interpret` that the host does not allow | error |
 
 | ID | Title | Severity |
 |---|---|---|
@@ -140,3 +141,4 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ1006](RQ1006.md) | No single overload for the run-time types | error |
 | [RQ1007](RQ1007.md) | `raise` of null | error |
 | [RQ1008](RQ1008.md) | `exit` in a lambda whose script has ended | error |
+| [RQ1009](RQ1009.md) | The code given to `interpret` does not compile | error |

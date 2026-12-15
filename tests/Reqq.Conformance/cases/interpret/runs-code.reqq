@@ -1,0 +1,15 @@
+-- interpret compiles a string when it runs, and runs it. The code has variables of its own: its
+-- x is not the script's, so the script's x is still 1 after it. A return at the code's top level
+-- ends the code alone, so "skipped" is not written and the script goes on. Code built in a loop is
+-- each time new code; the same code twice is run twice.
+x = 1
+interpret "x = 6 * 7; say x"
+say x
+code = """say "again" """
+interpret code
+interpret code
+do i = 1 to 3
+	interpret "say" i * i
+end
+interpret """say 1; return; say "skipped" """
+say "done"

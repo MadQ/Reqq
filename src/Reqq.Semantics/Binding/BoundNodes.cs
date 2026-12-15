@@ -803,3 +803,16 @@ public sealed class BoundExit(SyntaxNode syntax, BoundExpression? value) : Bound
 	/// <summary>The script's result; <see langword="null"/> for none.</summary>
 	public BoundExpression? Value { get; } = value;
 }
+
+/// <summary>
+/// <c>interpret code</c>: compiles the code when it runs, and runs it on the interpreter in the same run
+/// (language design §9). It sees none of the script's variables or procedures.
+/// </summary>
+public sealed class BoundInterpret(SyntaxNode syntax, BoundExpression code, bool abutment) : BoundStatement(syntax)
+{
+	/// <summary>The code, a <c>string</c>; null reads as empty.</summary>
+	public BoundExpression Code { get; } = code;
+
+	/// <summary>Whether blank concatenation is on in the script, and so in the code unless it says otherwise (<c>#abutment</c>).</summary>
+	public bool Abutment { get; } = abutment;
+}

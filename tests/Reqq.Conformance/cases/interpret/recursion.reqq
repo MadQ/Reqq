@@ -1,0 +1,6 @@
+-- Each interpret counts as a call, so code that interprets itself without end is RQ1003, as a
+-- procedure that calls itself is, on both tiers, and not a stack overflow of the process. The code
+-- gets itself through the script's argument, as it sees none of the script's variables.
+-- argument: parse arg code; interpret code
+parse arg code
+interpret code

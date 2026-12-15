@@ -1,0 +1,8 @@
+-- A run-time error in interpreted code is that error itself, so a catch of its type handles it.
+-- One no catch handles ends the script as it would have in the script's own code.
+try
+	interpret "n = 0; say 1 / n"
+catch e as DivideByZeroException
+	say "caught"
+end
+interpret "n = 0; say 1 / n"

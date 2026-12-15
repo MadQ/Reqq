@@ -38,15 +38,16 @@ public sealed class LoadedScript : IDisposable
 	/// null when it has none. A run-time error is thrown with its place: a <see cref="ReqqException"/>,
 	/// or the .NET exception C# would have thrown (<see cref="ScriptErrors.TryGetPlace"/>).
 	/// </summary>
+	/// <remarks><paramref name="interpret"/> runs the script's <c>interpret</c>s (language design §9); a script that has one fails there when it is null.</remarks>
 	/// <exception cref="ObjectDisposedException">The script was disposed.</exception>
-	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null)
+	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null)
 	{
 		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
 		environments ??= [];
 		// Checked before the run, as the interpreter checks it, rather than failing at the first command.
 		if (environments.Length < image.Environments)
 			throw new ArgumentException($"The program sends commands to {image.Environments} environment(s), and {environments.Length} handler(s) were given.", nameof(environments));
-		var script = (CompiledScript)constructor.Invoke([output, culture, arguments ?? [], environments, image.Path, image.Places, image.Sites]);
+		var script = (CompiledScript)constructor.Invoke([output, culture, arguments ?? [], environments, image.Path, image.Places, image.Sites, interpret]);
 		try
 		{
 			return script.Execute();

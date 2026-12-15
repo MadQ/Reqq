@@ -35,11 +35,14 @@ public abstract class CompiledScript
 	readonly string? path;
 	readonly int[] places;
 
+	/// <summary>What runs an <c>interpret</c> (language design §9); null when the host gave none.</summary>
+	readonly InterpretCode? interpret;
+
 	/// <summary>
-	/// This run, as an error thrown in it records it (<see cref="ScriptErrors.Locate"/>): an object of
-	/// its own, not the script, so an error a host keeps does not keep the script and its values alive.
+	/// This run, as an error thrown in it records it (<see cref="ScriptErrors.Locate"/>), and whether it
+	/// has ended: not the script, so an error a host keeps does not keep the script and its values alive.
 	/// </summary>
-	readonly object identity = new();
+	readonly ScriptRun identity = new();
 
 	/// <summary>The thread the script was made on, whose calls <see cref="depth"/> counts; a lambda called on another thread counts in <see cref="otherThreads"/>.</summary>
 	readonly int thread = Environment.CurrentManagedThreadId;
@@ -51,10 +54,11 @@ public abstract class CompiledScript
 	/// has <paramref name="arguments"/> to parse, sending its commands to <paramref name="environments"/>.
 	/// <paramref name="places"/> holds a line and a column (from 1) per statement number, for
 	/// <see cref="Locate"/>; <paramref name="sites"/> the program's dynamic sites, which the
-	/// interpreter's closures share.
+	/// interpreter's closures share; <paramref name="interpret"/> runs its <c>interpret</c>s.
 	/// </summary>
-	protected CompiledScript(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, string? path, int[] places, DynamicSite[] sites)
+	protected CompiledScript(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, string? path, int[] places, DynamicSite[] sites, InterpretCode? interpret)
 	{
+		this.interpret = interpret;
 		Output = output;
 		Culture = culture;
 		Arguments = arguments;
@@ -63,9 +67,6 @@ public abstract class CompiledScript
 		this.places = places;
 		Sites = sites;
 	}
-
-	/// <summary>Whether <see cref="Execute"/> has returned: a lambda of the script that a host kept and calls later cannot <c>exit</c> (RQ1008).</summary>
-	volatile bool ended;
 
 	/// <summary>
 	/// Runs the script's top level. Returns the value of its <c>exit</c> (or top-level
@@ -82,12 +83,33 @@ public abstract class CompiledScript
 		}
 		finally
 		{
-			ended = true;
+			// A lambda of the script that a host kept and calls later cannot exit (RQ1008).
+			identity.End();
 		}
 	}
 
 	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, for compiled code to throw; RQ1008 once the run has ended (<see cref="ScriptExit.Exiting"/>).</summary>
-	protected Exception Exiting(ReqqValue value) => ScriptExit.Exiting(value, identity, ended);
+	protected Exception Exiting(ReqqValue value) => ScriptExit.Exiting(value, identity, identity.Ended);
+
+	/// <summary>
+	/// <c>interpret</c>: runs <paramref name="code"/> (null reads as empty) on the interpreter, in this run
+	/// (<see cref="InterpretCode"/>), counted as a call, as the interpreter counts it, so code that
+	/// interprets itself without end is RQ1003.
+	/// </summary>
+	/// <exception cref="InvalidOperationException">The host gave no <see cref="InterpretCode"/>.</exception>
+	protected void Interpret(string? code, bool abutment)
+	{
+		var run = interpret ?? throw new InvalidOperationException("The script interprets code, and its host gave it nothing to interpret code with.");
+		Enter();
+		try
+		{
+			run(code ?? "", abutment, new InterpretContext(Output, Culture, Arguments, identity, Depth(), run));
+		}
+		finally
+		{
+			Exit();
+		}
+	}
 
 	/// <summary>The exception filter of the top level's <c>catch</c> of <c>exit</c>: this run's own only (<see cref="ScriptExit.Ends"/>).</summary>
 	protected bool Ends(object error) => error is ScriptExit exit && exit.Ends(identity);

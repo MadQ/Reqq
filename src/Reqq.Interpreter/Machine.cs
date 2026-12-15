@@ -66,6 +66,15 @@ sealed class Machine
 	/// <summary>How many procedure calls are running, against <see cref="ReqqException.MaxCallDepth"/>.</summary>
 	public int Depth;
 
+	/// <summary>What runs an <c>interpret</c> (language design §9); null when the host gave none.</summary>
+	public readonly InterpretCode? Interpret;
+
+	/// <summary>
+	/// Whether an error gets the place of the statement running: not in code an <c>interpret</c> runs,
+	/// whose errors the <c>interpret</c> places (<see cref="Locate"/>).
+	/// </summary>
+	readonly bool placesErrors = true;
+
 	/// <summary>The thread the run is on: a lambda called on another one runs on a machine of its own (<see cref="ForThisThread"/>).</summary>
 	readonly int thread = Environment.CurrentManagedThreadId;
 
@@ -83,24 +92,44 @@ sealed class Machine
 	readonly SourceText source;
 
 	/// <summary>
-	/// The run, as an error thrown in it records it (<see cref="ScriptErrors.Locate"/>): one object for
-	/// all its machines, and not a machine, so an error a host keeps does not keep the run's values alive.
+	/// The run, as an error thrown in it records it (<see cref="ScriptErrors.Locate"/>), and whether it
+	/// has ended: one object for all its machines and for the code its <c>interpret</c>s run, and not a
+	/// machine, so an error a host keeps does not keep the run's values alive.
 	/// </summary>
-	readonly object identity;
+	readonly ScriptRun identity;
 
-	/// <summary>Whether the run's top level has returned (<see cref="End"/>), on the run's own machine.</summary>
-	volatile bool ended;
-
-	public Machine(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, int globals, SourceText source)
+	public Machine(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, int globals, SourceText source, InterpretCode? interpret)
 	{
 		Output = output;
 		Culture = culture;
 		Arguments = arguments;
 		Environments = environments;
 		Globals = new ReqqValue[globals];
+		Interpret = interpret;
 		this.source = source;
 		root = this;
-		identity = new object();
+		identity = new ScriptRun();
+	}
+
+	/// <summary>
+	/// The machine for code an <c>interpret</c> runs (language design §9): variables of its own, the run
+	/// of <paramref name="context"/> with its output, culture and arguments, and its calls counted on from
+	/// the <c>interpret</c>'s. As that count is never 0, every <c>exit</c> in the code throws, and so ends
+	/// the script, from its top level too.
+	/// </summary>
+	public Machine(InterpretContext context, Delegate[] environments, int globals, SourceText source)
+	{
+		Output = context.Output;
+		Culture = context.Culture;
+		Arguments = context.Arguments;
+		Environments = environments;
+		Globals = new ReqqValue[globals];
+		Interpret = context.Interpret;
+		Depth = context.Depth;
+		this.source = source;
+		root = this;
+		identity = context.Run;
+		placesErrors = false;
 	}
 
 	Machine(Machine run)
@@ -110,6 +139,8 @@ sealed class Machine
 		Arguments = run.Arguments;
 		Environments = run.Environments;
 		Globals = run.Globals;
+		Interpret = run.Interpret;
+		placesErrors = run.placesErrors;
 		source = run.source;
 		root = run;
 		identity = run.identity;
@@ -118,13 +149,14 @@ sealed class Machine
 	/// <summary>
 	/// Gives <paramref name="error"/> this run and the place of the statement running,
 	/// <see cref="Current"/>, unless it has them (<see cref="ScriptErrors.Locate"/> keeps the first).
-	/// The run is the same for its machines for other threads. Returns false, to be an exception
-	/// filter that never catches.
+	/// The run is the same for its machines for other threads. In code an <c>interpret</c> runs it is
+	/// the run alone, with no place, which the <c>interpret</c> gives the error as it unwinds through it.
+	/// Returns false, to be an exception filter that never catches.
 	/// </summary>
 	public bool Locate(Exception error)
 	{
 		var (line, column) = (0, 0);
-		if (Current is { } statement)
+		if (placesErrors && Current is { } statement)
 		{
 			var position = source.GetLinePosition(statement.Syntax.Span.Start);
 			(line, column) = (position.Line + 1, position.Character + 1);
@@ -141,10 +173,14 @@ sealed class Machine
 	public Exception? Unwrap(Exception error) => ScriptErrors.Unwrap(error, identity);
 
 	/// <summary>Marks the run as ended, once its top level has returned, however it ended (<see cref="Exiting"/>).</summary>
-	public void End() => root.ended = true;
+	public void End() => identity.End();
 
 	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, to throw; RQ1008 once the run has ended (<see cref="ScriptExit.Exiting"/>).</summary>
-	public Exception Exiting(ReqqValue value) => ScriptExit.Exiting(value, identity, root.ended);
+	public Exception Exiting(ReqqValue value) => ScriptExit.Exiting(value, identity, identity.Ended);
+
+	/// <summary>What the code of an <c>interpret</c> gets from this run, its calls counted from <paramref name="depth"/> (<see cref="InterpretContext"/>).</summary>
+	public InterpretContext Interpreting(InterpretCode interpret, int depth) =>
+		new(Output, Culture, Arguments, identity, depth, interpret);
 
 	/// <summary>Whether <paramref name="exit"/> is this run's, which ends it (<see cref="ScriptExit.Ends"/>).</summary>
 	public bool Ends(ScriptExit exit) => exit.Ends(identity);

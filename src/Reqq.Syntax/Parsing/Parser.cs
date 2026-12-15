@@ -28,10 +28,17 @@ public static class Parser
 	/// <summary>Lexes and parses <paramref name="text"/>.</summary>
 	public static ParseResult Parse(SourceText text) => Parse(Lexer.Lex(text));
 
-	/// <summary>Parses the tokens of <paramref name="lex"/>.</summary>
-	public static ParseResult Parse(LexResult lex)
+	/// <summary>
+	/// Lexes and parses <paramref name="text"/>, with blank concatenation on or off as
+	/// <paramref name="abutment"/> says, unless the text has its own <c>#abutment</c>: the code of an
+	/// <c>interpret</c> takes its script's (language design §3).
+	/// </summary>
+	public static ParseResult Parse(SourceText text, bool abutment) => Parse(Lexer.Lex(text), abutment);
+
+	/// <summary>Parses the tokens of <paramref name="lex"/>, with blank concatenation on unless <paramref name="abutment"/> or an <c>#abutment</c> says otherwise.</summary>
+	public static ParseResult Parse(LexResult lex, bool abutment = true)
 	{
-		var parser = new State(lex);
+		var parser = new State(lex, abutment);
 		parser.ParseCompilationUnit();
 		return parser.Finish();
 	}
@@ -175,9 +182,10 @@ public static class Parser
 		/// </summary>
 		int withDepth = -1;
 
-		public State(LexResult lex)
+		public State(LexResult lex, bool abutment)
 		{
 			this.lex = lex;
+			this.abutment = abutment;
 			tokens = lex.Tokens;
 			text = lex.Source.Utf8.Span;
 			// A node per token, more or less, plus the implicit ones.

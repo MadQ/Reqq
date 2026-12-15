@@ -68,7 +68,15 @@ public sealed class TypeScope
 		namespaces = from.namespaces;
 		extensions = Volatile.Read(ref from.extensions);
 		this.environments = environments;
+		AllowsInterpret = from.AllowsInterpret;
 	}
+
+	/// <summary>Whether a script may <c>interpret</c> code (language design §9): it may unless its host says otherwise.</summary>
+	public bool AllowsInterpret { get; private init; } = true;
+
+	/// <summary>This scope with <c>interpret</c> allowed or not.</summary>
+	public TypeScope WithInterpret(bool allow) =>
+		allow == AllowsInterpret ? this : new TypeScope(this, environments) { AllowsInterpret = allow };
 
 	/// <summary>
 	/// This scope with the <c>address</c> environment <paramref name="name"/> handled by
@@ -109,7 +117,7 @@ public sealed class TypeScope
 			all.Add(type);
 		}
 
-		return all.Count == granted.Count ? this : new TypeScope(all, environments);
+		return all.Count == granted.Count ? this : new TypeScope(all, environments) { AllowsInterpret = AllowsInterpret };
 	}
 
 	/// <summary>Whether a script may use the members of <paramref name="type"/>.</summary>

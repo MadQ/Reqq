@@ -1,0 +1,6 @@
+-- interpreted code sees none of the script's variables unless they are listed (not built yet):
+-- the code's x is undeclared there, so the code does not compile, RQ1009 at the interpret, after
+-- what the script wrote before it.
+x = 1
+say x
+interpret "say x"

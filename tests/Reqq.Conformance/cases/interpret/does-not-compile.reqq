@@ -1,0 +1,9 @@
+-- Code that does not compile is the run-time error RQ1009, which a catch handles like any other:
+-- its message lists the code's errors with their places in the code, (1,8) here, the end of the
+-- unfinished expression.
+try
+	interpret "say 1 +"
+catch e as ReqqException
+	say e.Id
+	say e.Description
+end

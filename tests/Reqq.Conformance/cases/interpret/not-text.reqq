@@ -1,0 +1,3 @@
+-- invalid: RQ0102
+-- The code is a string: a number is not converted silently.
+interpret 42

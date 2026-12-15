@@ -46,15 +46,16 @@ public static class ScriptInterpreter
 	/// <see cref="ReqqException"/>, or the .NET exception C# would have thrown
 	/// (<see cref="ScriptErrors.Locate"/>).
 	/// </summary>
+	/// <remarks><paramref name="interpret"/> runs its <c>interpret</c>s (language design §9); a program that has one fails there when it is null.</remarks>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	/// <exception cref="ArgumentException"><paramref name="environments"/> has fewer handlers than the program uses.</exception>
-	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null)
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
-		var machine = new Machine(output, culture, arguments ?? [], Environments(program, environments), program.Variables.Length, program.Syntax.Source);
+		var machine = new Machine(output, culture, arguments ?? [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
 		try
 		{
 			return main(machine) == Flow.Return ? machine.ReturnValue : ReqqValue.Null;
@@ -78,6 +79,24 @@ public static class ScriptInterpreter
 			// A lambda a host kept and calls later cannot exit any more (RQ1008).
 			machine.End();
 		}
+	}
+
+	/// <summary>
+	/// Runs <paramref name="program"/>, the code of an <c>interpret</c>, in the run of
+	/// <paramref name="context"/> (language design §9), with the handlers of the <c>address</c>
+	/// environments it uses in <paramref name="environments"/>. Nothing is caught here: its <c>exit</c>
+	/// ends the script, and its errors, recorded as the run's but with no place, get the place of the
+	/// <c>interpret</c> as they unwind through it. A <c>return</c> at its top level ends the code alone.
+	/// </summary>
+	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
+	/// <exception cref="ArgumentException"><paramref name="environments"/> has fewer handlers than the program uses.</exception>
+	public static void RunInterpreted(BoundProgram program, Delegate[] environments, InterpretContext context)
+	{
+		if (program.HasErrors)
+			throw new InvalidOperationException("A program with errors cannot run.");
+
+		var main = Programs.GetValue(program, ClosureCompiler.Compile);
+		main(new Machine(context, Environments(program, environments), program.Variables.Length, program.Syntax.Source));
 	}
 
 	/// <summary>The run's handlers, checked before it starts rather than failing at its first command.</summary>

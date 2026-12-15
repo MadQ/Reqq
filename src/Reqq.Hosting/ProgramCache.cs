@@ -9,7 +9,8 @@ using Reqq.Syntax.Text;
 namespace Reqq.Hosting;
 
 /// <summary>
-/// The programs an engine compiled lately, by source and path, the most recently used last. A host
+/// The programs an engine compiled lately, by source and path (and for the code of an <c>interpret</c>,
+/// its <c>#abutment</c> mode), the most recently used last. A host
 /// or a REPL that runs the same script again gets the same <see cref="CachedProgram"/>: the bound
 /// program, and on the IL tier the script loaded once, so it is not parsed, bound, emitted, loaded
 /// or JIT-compiled again (language design §11, §12).
@@ -20,15 +21,17 @@ namespace Reqq.Hosting;
 /// new script at once both compile it, and both results are correct. A program pushed out of the
 /// list has its script unloaded by the collector (see <see cref="CachedProgram"/>).
 /// </remarks>
-sealed class ProgramCache
+sealed class ProgramCache(int capacity)
 {
-	const int Capacity = 16;
-
 	readonly List<CachedProgram> entries = [];
 	readonly Lock gate = new();
 
-	/// <summary>The program for <paramref name="source"/> at <paramref name="path"/>: the cached one, or a new one, cached.</summary>
-	public CachedProgram Get(string source, string path, TypeScope types)
+	/// <summary>
+	/// The program for <paramref name="source"/> at <paramref name="path"/>, parsed with blank
+	/// concatenation on or off as <paramref name="abutment"/> says until an <c>#abutment</c> says
+	/// otherwise: the cached one, or a new one, cached.
+	/// </summary>
+	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true)
 	{
 		lock (gate)
 		{
@@ -36,7 +39,7 @@ sealed class ProgramCache
 			{
 				var entry = entries[i];
 				// A program bound before a grant changed its scope is bound again.
-				if (entry.Types == types && entry.Path == path && entry.Source == source)
+				if (entry.Types == types && entry.Abutment == abutment && entry.Path == path && entry.Source == source)
 				{
 					entries.RemoveAt(i);
 					entries.Add(entry);
@@ -45,11 +48,11 @@ sealed class ProgramCache
 			}
 		}
 
-		var added = new CachedProgram(source, path, types, Binder.Bind(Parser.Parse(SourceText.From(source, path)), types));
+		var added = new CachedProgram(source, path, types, abutment, Binder.Bind(Parser.Parse(SourceText.From(source, path), abutment), types));
 		lock (gate)
 		{
 			entries.Add(added);
-			if (entries.Count > Capacity)
+			if (entries.Count > capacity)
 				entries.RemoveAt(0);
 		}
 
@@ -65,11 +68,12 @@ sealed class ProgramCache
 /// would only start that one collection sooner, and would need the runs counted, so that a run that
 /// took the program just before it left the cache is not left holding unloaded code.
 /// </remarks>
-sealed class CachedProgram(string source, string path, TypeScope types, BoundProgram program)
+sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, BoundProgram program)
 {
 	public readonly string Source = source;
 	public readonly string Path = path;
 	public readonly TypeScope Types = types;
+	public readonly bool Abutment = abutment;
 	public readonly BoundProgram Program = program;
 
 	/// <summary>The program's diagnostics with their places, made once for every run of it.</summary>
@@ -83,9 +87,9 @@ sealed class CachedProgram(string source, string path, TypeScope types, BoundPro
 
 	LoadedScript? script;
 
-	/// <summary>Runs the program on the IL tier, loading it the first time.</summary>
+	/// <summary>Runs the program on the IL tier, loading it the first time, with <paramref name="interpret"/> for its <c>interpret</c>s.</summary>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
-	public ReqqValue RunCompiled(TextWriter output, CultureInfo culture, string[] arguments)
+	public ReqqValue RunCompiled(TextWriter output, CultureInfo culture, string[] arguments, InterpretCode? interpret)
 	{
 		// Two first runs at once may both load it; the copy that loses the race is collected.
 		var loaded = Volatile.Read(ref script);
@@ -95,6 +99,6 @@ sealed class CachedProgram(string source, string path, TypeScope types, BoundPro
 			loaded = Interlocked.CompareExchange(ref script, fresh, null) ?? fresh;
 		}
 
-		return loaded.Run(output, culture, arguments, Environments);
+		return loaded.Run(output, culture, arguments, Environments, interpret);
 	}
 }

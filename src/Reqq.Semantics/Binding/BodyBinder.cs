@@ -356,7 +356,9 @@ sealed partial class BodyBinder
 				return new BoundExpressionStatement(clause, BindAddress(clause));
 			case NodeKind.Procedure:
 				return NotSupported(clause.Children[0], "a procedure inside a block");
-			case NodeKind.Trace or NodeKind.Interpret:
+			case NodeKind.Interpret:
+				return BindInterpret(clause);
+			case NodeKind.Trace:
 				return NotSupported(clause, clause.Text);
 			default:
 				return NotSupported(clause, clause.Kind.ToString());
