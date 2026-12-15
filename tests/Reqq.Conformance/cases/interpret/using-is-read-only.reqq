@@ -1,0 +1,12 @@
+-- A variable using gives the code is read-only there: assigning it is RQ0179 in the code, so the
+-- code does not compile and the interpret is RQ1009, whose message names it at (1,1) of the code.
+-- The variable keeps its value. expose of the same variable lets the code assign it.
+factor = 10
+try
+	interpret "factor = 1" using factor
+catch e as ReqqException
+	say e.Description
+end
+say factor
+interpret "factor = 1" expose factor
+say factor

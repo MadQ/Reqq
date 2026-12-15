@@ -87,16 +87,23 @@ public static class ScriptInterpreter
 	/// environments it uses in <paramref name="environments"/>. Nothing is caught here: its <c>exit</c>
 	/// ends the script, and its errors, recorded as the run's but with no place, get the place of the
 	/// <c>interpret</c> as they unwind through it. A <c>return</c> at its top level ends the code alone.
+	/// <paramref name="given"/> are the cells of the variables the <c>interpret</c>'s lists give it, which
+	/// it shares (<see cref="Binder.BindInterpreted"/>), and <paramref name="interpret"/> runs the
+	/// <c>interpret</c>s of the code itself.
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	/// <exception cref="ArgumentException"><paramref name="environments"/> has fewer handlers than the program uses.</exception>
-	public static void RunInterpreted(BoundProgram program, Delegate[] environments, InterpretContext context)
+	public static void RunInterpreted(BoundProgram program, Delegate[] environments, InterpretContext context, VariableCell[] given, InterpretCode? interpret)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
-		main(new Machine(context, Environments(program, environments), program.Variables.Length, program.Syntax.Source));
+		var machine = new Machine(context, Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
+		// The given variables are the code's first, in the order of the list that gives them (Binder.BindInterpreted).
+		for (var i = 0; i < given.Length; i++)
+			machine.Globals[i] = ReqqValue.FromReference(given[i]);
+		main(machine);
 	}
 
 	/// <summary>The run's handlers, checked before it starts rather than failing at its first command.</summary>

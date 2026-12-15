@@ -23,7 +23,7 @@ static class Members
 	public static readonly MethodInfo Exit = typeof(CompiledScript).GetMethod("Exit", AnyInstance, Type.EmptyTypes)!;
 	public static readonly MethodInfo Exiting = typeof(CompiledScript).GetMethod("Exiting", AnyInstance, [typeof(ReqqValue)])!;
 	public static readonly MethodInfo Ends = typeof(CompiledScript).GetMethod("Ends", AnyInstance, [typeof(object)])!;
-	public static readonly MethodInfo Interpret = typeof(CompiledScript).GetMethod("Interpret", AnyInstance, [typeof(string), typeof(bool)])!;
+	public static readonly MethodInfo Interpret = typeof(CompiledScript).GetMethod("Interpret", AnyInstance, [typeof(string), typeof(bool), typeof(int), typeof(VariableCell[])])!;
 	public static readonly FieldInfo Output = typeof(CompiledScript).GetField("Output", AnyInstance)!;
 	public static readonly FieldInfo Arguments = typeof(CompiledScript).GetField("Arguments", AnyInstance)!;
 	public static readonly FieldInfo Environments = typeof(CompiledScript).GetField("Environments", AnyInstance)!;

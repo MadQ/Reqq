@@ -1,0 +1,14 @@
+-- Every way of assigning a variable reaches the script through expose: parse into it, an out
+-- argument, a loop's control variable (the loop leaves it past its limit, 4) and a do over's.
+line = ""
+interpret """parse value "a b" with line .""" expose line
+say line
+n = 0
+interpret """ok = Int32.TryParse("42", out n)""" expose n
+say n
+i = 0
+interpret "do i = 1 to 3; end" expose i
+say i
+s = ""
+interpret """do s over "x,y".Split(","); end""" expose s
+say s

@@ -1,0 +1,20 @@
+-- The code shares each listed variable's storage, as a lambda shares what it captures:
+-- * a lambda made in the code reads total when it is called, after the script changed it (99);
+-- * an object keeps its identity through the list (ReferenceEquals is True), and a value the code
+--   assigns to it is boxed as the script's own assignment would box it;
+-- * a dynamic variable and a nullable one keep their values' types both ways (4 is an int: 4 + 1 is 5).
+total = 1
+g = lam () to 0
+interpret "g = lam () to total" expose g using total
+total = 99
+say g()
+o as object = "text"
+same = o
+interpret "say Object.ReferenceEquals(o, same); o = 8" using same expose o
+say o
+d as dynamic = 3
+interpret "d = d + 1" expose d
+say d + 1
+n as int? = null
+interpret "say n is null; n = 5" expose n
+say n * 2

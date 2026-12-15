@@ -1,0 +1,11 @@
+-- invalid: RQ0100 RQ0180 RQ0181
+-- grant: System.IO.StringReader
+-- What a list may name is checked where the interpret is: a name that is not a variable there
+-- (RQ0100), a name listed twice (RQ0180, also across the two lists), and with expose a variable the
+-- script itself may not assign (RQ0181, a do using variable), which the code could then assign.
+a = 1
+interpret "say a" expose nope
+interpret "say a" expose a using a
+do using r = System.IO.StringReader("")
+	interpret "say r" expose r
+end

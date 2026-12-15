@@ -93,17 +93,18 @@ public abstract class CompiledScript
 
 	/// <summary>
 	/// <c>interpret</c>: runs <paramref name="code"/> (null reads as empty) on the interpreter, in this run
-	/// (<see cref="InterpretCode"/>), counted as a call, as the interpreter counts it, so code that
-	/// interprets itself without end is RQ1003.
+	/// (<see cref="InterpretCode"/>), with the cells of the variables its <c>expose</c> or <c>using</c>
+	/// list (<paramref name="list"/>) gives the code, counted as a call, as the interpreter counts it, so
+	/// code that interprets itself without end is RQ1003.
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The host gave no <see cref="InterpretCode"/>.</exception>
-	protected void Interpret(string? code, bool abutment)
+	protected void Interpret(string? code, bool abutment, int list, VariableCell[] variables)
 	{
 		var run = interpret ?? throw new InvalidOperationException("The script interprets code, and its host gave it nothing to interpret code with.");
 		Enter();
 		try
 		{
-			run(code ?? "", abutment, new InterpretContext(Output, Culture, Arguments, identity, Depth(), run));
+			run(code ?? "", abutment, list, variables, new InterpretContext(Output, Culture, Arguments, identity, Depth()));
 		}
 		finally
 		{

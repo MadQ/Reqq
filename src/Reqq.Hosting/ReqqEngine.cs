@@ -277,7 +277,7 @@ public sealed class ReqqEngine
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null);
 
 		// The code of its interprets is compiled with the scope the script was, so it has the script's grants and environments.
-		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope).Run : (InterpretCode?)null;
+		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program).Run : (InterpretCode?)null;
 		var exit = tier switch
 		{
 			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret),

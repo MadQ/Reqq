@@ -1,0 +1,19 @@
+-- grant: System.Numerics.Vector2
+-- A struct the code changes in place through a listed variable keeps the change, as C# would: a
+-- field the code assigns (v.X = 5), and a struct a lambda captures that the code then changes.
+-- An assignment of a whole new value is shared as any other (w becomes (7, 8)). A method that
+-- changes the struct changes it too: the enumerator moves on to 20.
+v = System.Numerics.Vector2(1, 2)
+interpret "v.X = 5" expose v
+say v.X v.Y
+w = System.Numerics.Vector2(0, 0)
+read = lam () to w.X
+interpret "w.Y = 3; w = System.Numerics.Vector2(7, 8)" expose w
+say w.X w.Y read()
+numbers = List of int()
+numbers.Add(10)
+numbers.Add(20)
+e = numbers.GetEnumerator()
+ok = e.MoveNext()
+interpret "ok = e.MoveNext()" expose e
+say e.Current

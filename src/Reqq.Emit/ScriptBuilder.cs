@@ -82,7 +82,9 @@ sealed class ScriptBuilder
 			if (variable.IsHoisted)
 			{
 				var fieldName = fieldNames.Add(variable.Name) ? variable.Name : $"{variable.Name}'{variable.Slot}";
-				fields[variable] = type.DefineField(fieldName, MethodCompiler.ClrTypeOf(variable.Type!), FieldAttributes.Private);
+				// One an interpret lists holds its box (MethodCompiler.MakeBoxes).
+				var fieldType = variable.IsCaptured ? MethodCompiler.BoxOf(variable) : MethodCompiler.ClrTypeOf(variable.Type!);
+				fields[variable] = type.DefineField(fieldName, fieldType, FieldAttributes.Private);
 			}
 
 		foreach (var procedure in program.Procedures)
@@ -118,8 +120,11 @@ sealed class ScriptBuilder
 		return new CompiledImage(image, [.. places], program.Syntax.Source.Path, [.. sites], program.Environments.Length);
 	}
 
-	/// <summary>The field that holds a top-level variable a procedure exposes; null for any other variable.</summary>
+	/// <summary>The field that holds a top-level variable a procedure exposes, or the box of one an <c>interpret</c> lists; null for any other variable.</summary>
 	public FieldBuilder? FieldOf(VariableSymbol variable) => fields.GetValueOrDefault(variable);
+
+	/// <summary>The program being compiled.</summary>
+	public BoundProgram Program => program;
 
 	/// <summary>The index of <paramref name="site"/> in the script's <see cref="CompiledScript"/> sites, given it the first time it is asked for.</summary>
 	public int SiteOf(DynamicSite site)
@@ -153,7 +158,7 @@ sealed class ScriptBuilder
 	/// What a lambda compiles to, defined the first time it is asked for, its body compiled after the
 	/// procedures (.NET interop §2, <i>Lambdas and delegates</i>). As C# compiles one: a closure
 	/// class with a field for the script and one for each captured variable's box
-	/// (<see cref="StrongBox{T}"/>), whose <c>Invoke</c>, of the delegate's signature, is what the
+	/// (<see cref="VariableCell{T}"/>), whose <c>Invoke</c>, of the delegate's signature, is what the
 	/// delegate calls. <c>Invoke</c> calls the body, a method of the script, so the body has the
 	/// script as <c>this</c> as a procedure has, and the closure as its first argument.
 	/// </summary>

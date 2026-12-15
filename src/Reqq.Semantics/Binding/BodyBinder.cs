@@ -940,13 +940,14 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// Whether <paramref name="variable"/> may be assigned at <paramref name="at"/>: not the variable of
-	/// a <c>do using</c> header (RQ0162), which holds what its block disposes.
+	/// a <c>do using</c> header (RQ0162), which holds what its block disposes, nor one an <c>interpret</c>
+	/// gives its code with <c>using</c> (RQ0179).
 	/// </summary>
 	bool Writable(VariableSymbol variable, SyntaxNode at)
 	{
 		if (!variable.IsReadOnly)
 			return true;
-		Report(DiagnosticCode.UsingReadOnly, at, variable.Name);
+		Report(variable.IsGiven ? DiagnosticCode.GivenReadOnly : DiagnosticCode.UsingReadOnly, at, variable.Name);
 		return false;
 	}
 

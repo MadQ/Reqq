@@ -84,7 +84,7 @@ argument list.
 | `call` | `call callee [arguments]` |
 | `address` | `address environment command` |
 | `use` | `use type {, type}` |
-| `interpret` | `interpret expression [expose names \| using names]` |
+| `interpret` | `interpret expression [expose names] [using names]` |
 | `parse` | `parse [upper \| lower] [caseless] var name [template]`<br>`parse [upper \| lower] [caseless] value [expression] with [template]`<br>`parse [upper \| lower] [caseless] arg [template] {, [template]}` |
 | `if`, `do`, `select`, `procedure` | blocks, below |
 
@@ -147,12 +147,32 @@ operation = "*"
 interpret "say 6" operation "7"
 ```
 
+`expose` and `using` give the code some of the script's variables: it may assign the ones
+`expose` lists, and only read the ones `using` lists.
+
+```rexx
+total = 10
+factor = 3
+interpret "total = total * factor" expose total using factor
+say total              -- 30
+```
+
 - The code is a `string`, or a `dynamic` value that holds one, which is checked when the
 	`interpret` runs. Any other type is [RQ0102](../diagnostics/RQ0102.md), as a number is not text.
 	A null string is empty code, which does nothing.
-- The code sees none of the script's variables or procedures. Its variables and procedures are
-	its own, and are gone when it ends. `expose` and `using`, which will hand it variables, are not
-	supported yet ([RQ0030](../diagnostics/RQ0030.md)).
+- The code sees none of the script's variables or procedures, except the variables its lists
+	give it. Its other variables and procedures are its own, and are gone when it ends.
+- **The lists.** An `interpret` may have an `expose` list, a `using` list, or both, in either
+	order.
+	- A listed variable is shared with the code, not copied: what the code assigns is what the
+		script reads afterwards, and a lambda the code makes keeps sharing it after the code ends.
+	- Assigning a `using` variable in the code, in any way, is [RQ0179](../diagnostics/RQ0179.md).
+		Only the variable is read-only: the code may still change the object it holds.
+	- Each name must be a variable there ([RQ0100](../diagnostics/RQ0100.md)), listed once
+		([RQ0180](../diagnostics/RQ0180.md)). One that may not be assigned there, such as a
+		`do using` variable, cannot be `expose`d ([RQ0181](../diagnostics/RQ0181.md)).
+	- In the code, a listed variable is a top-level variable: the code's procedures `expose` it to
+		see it, and the code's own `interpret` may list it again.
 - It is in the script's run: its `say` writes to the script's output, its `parse arg` reads the
 	script's arguments, and it has the script's grants and `address` environments. `exit` in it
 	ends the script; `return` at its top level ends the code alone.

@@ -68,18 +68,28 @@ public class VariableSymbol : Symbol
 	public bool IsHoisted { get; internal set; }
 
 	/// <summary>
-	/// Whether a lambda written in its owner uses it (.NET interop §2, <i>Lambdas and delegates</i>):
-	/// a variable of a procedure or of a lambda, never one of the top level, which is
-	/// <see cref="IsHoisted"/> instead. Such a variable lives in a cell its owner makes when it
-	/// starts, which every lambda that uses it shares.
+	/// Whether it lives in a cell, shared with code that runs apart from its owner: a variable of a
+	/// procedure or of a lambda that a lambda written in its owner uses (.NET interop §2, <i>Lambdas
+	/// and delegates</i>), or any variable an <c>interpret</c> lists (language design §9). Its owner
+	/// makes the cell when it starts; a top-level variable's is in its slot or field, which it is
+	/// <see cref="IsHoisted"/> to. A lambda's use alone does not put a top-level variable in a cell:
+	/// hoisting it is enough.
 	/// </summary>
 	public bool IsCaptured { get; internal set; }
 
 	/// <summary>
 	/// Whether the script may not assign it: the variable of a <c>do using</c> header, which holds
-	/// what the block disposes (.NET interop §2, <i>Disposing: do using</i>).
+	/// what the block disposes (.NET interop §2, <i>Disposing: do using</i>), or one an
+	/// <c>interpret</c> gives its code with <c>using</c> (<see cref="IsGiven"/>).
 	/// </summary>
 	public bool IsReadOnly { get; internal set; }
+
+	/// <summary>
+	/// Whether it is a variable of an <c>interpret</c>'s code that the <c>interpret</c> gives it
+	/// (language design §9): a top-level variable of the code whose cell is the one the run that
+	/// interprets it hands over, so the code and that run share it. It starts with no default of its own.
+	/// </summary>
+	public bool IsGiven { get; internal set; }
 }
 
 /// <summary>A parameter of a procedure.</summary>

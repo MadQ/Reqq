@@ -1,0 +1,10 @@
+-- expose gives the code the script's own variables, not copies: what the code assigns is what the
+-- script reads afterwards. using gives others the code only reads, and one interpret may have both
+-- lists, in either order. total goes 1 -> 10 (times factor), names gets "b" appended; factor and
+-- names' first value are read through the lists.
+total = 1
+factor = 10
+names = "a"
+interpret "total = total * factor; names = names || 'b'" expose total, names using factor
+say total names
+interpret "say total + factor" using factor expose total

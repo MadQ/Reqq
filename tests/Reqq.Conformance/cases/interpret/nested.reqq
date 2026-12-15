@@ -1,0 +1,20 @@
+-- A listed variable is a top-level variable of the code: a procedure of the code exposes it as
+-- any procedure exposes one, and the code's own interpret lists it again. x goes 1 -> 2 (bump)
+-- -> 20 (the inner code). A variable given with using cannot be given on with expose, as that
+-- would let the inner code assign it: RQ0181 in the outer code, so RQ1009.
+x = 1
+bumper = """
+	procedure bump expose x
+		x = x + 1
+	end
+	bump()
+	interpret "x = x * 10" expose x
+	"""
+interpret bumper expose x
+say x
+try
+	interpret """interpret "x = 2" expose x""" using x
+catch e as ReqqException
+	say e.Id
+end
+say x
