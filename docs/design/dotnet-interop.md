@@ -415,6 +415,30 @@ say double(21)
 	number of parameters, its declared parameter types identical to the delegate's, and its body
 	binding with a result that converts to the delegate's return type. A lambda passed to a call
 	chosen at run time (one with a `dynamic` argument or receiver) is an error, as in C#.
+- **A lambda's own errors when no overload takes it**
+	([#8](https://github.com/MadQ/Reqq/issues/8)). A lambda whose body has an error is applicable
+	to no candidate, so the call would say only that no overload takes its arguments (RQ0130), or,
+	for a generic method, that its type arguments cannot be inferred (RQ0155): a lambda with errors
+	infers no result. Before saying so, the binder looks at the candidates that could take the
+	lambda:
+	- they are usable, take the arguments where they are written, every other argument fits, and
+		the lambda's place is a delegate type taking as many parameters as the lambda has;
+	- a generic one is judged with the type arguments written with `of`, or else those inference
+		fixes without the lambdas' results (the `TSource` of `items.Where`).
+
+	When they all give the lambda one delegate type, fully known, the lambda is bound to it, its
+	result included: `items.Where(lam n to n + 1)` is RQ0102, *cannot convert int to bool*. When
+	they give it the same parameter types and differ in the result (`Max` has a dozen), it is bound
+	with those and infers its result, so only its body's errors come out. Either way, if it reports
+	errors, they are the call's, and RQ0130 or RQ0155 is not reported, as in C#. If it binds
+	cleanly, the lambda is not the problem, and they are.
+
+	*Why the candidates must agree:* when they give the lambda different parameter types (one
+	overload takes a `Predicate of string`, another a `Func of (int, bool)`), an error is an error
+	against one of them only, and could blame a lambda that is right for the one meant. Roslyn
+	binds it against the candidate it does best with; Reqq says RQ0130, which claims no more than
+	it knows. So does a lambda with a parameter count no candidate takes, and a call whose other
+	arguments fit no candidate.
 - **In a block lambda** `return` leaves the lambda; `leave`, `iterate` and `jump` cannot cross
 	its edge; `exit` still ends the script, even from inside a .NET method that called the
 	lambda, and even when that method wraps what its callback throws (`List.Sort` makes it an
@@ -942,9 +966,6 @@ say ok n
 - **A name that no candidate of a `dynamic` call has** (`Math.Clamp(valu: d, …)`, where `d` is
 	`dynamic`) is found only when the call runs (RQ1006), as in C#. The candidates are known when
 	the type of the receiver is static, so the binder could report it at once. Worth it?
-- **Which candidate a lambda with errors is bound against** when overload resolution fails, so
-	its own error is reported instead of RQ0130 or RQ0155
-	([#8](https://github.com/MadQ/Reqq/issues/8)).
 
 ## Change log
 
@@ -1243,3 +1264,8 @@ say ok n
 - 2026-12-14: Wrapped errors ([#7](https://github.com/MadQ/Reqq/issues/7)): only an error of the
 	run itself is unwrapped, so another script's error that a host method wrapped stays inside the
 	host's exception (language design §7).
+- 2026-12-14: A lambda's own errors when no overload takes it ([#8](https://github.com/MadQ/Reqq/issues/8);
+	§2, *Lambdas and delegates*): the lambda is bound with the parameter types every candidate that
+	could take it agrees on, and its errors are reported instead of RQ0130 or RQ0155, as in C#.
+	When the candidates disagree, RQ0130 stays. Answers the open question on which candidate a
+	lambda with errors is bound against.

@@ -41,6 +41,19 @@ sealed partial class BodyBinder
 		return MakeGeneric(definition, types, out failure, out why);
 	}
 
+	/// <summary>
+	/// The type arguments of <paramref name="definition"/> that <paramref name="arguments"/> say, each
+	/// null that they do not: all of them when inference succeeds. A call no candidate takes is judged
+	/// with these, to give its lambdas their parameter types (#8): a lambda whose body has errors says
+	/// nothing of its result, but what the other arguments fix is known.
+	/// </summary>
+	internal static Type?[] InferWhatItCan(MethodInfo definition, Type[] parameterTypes, List<BoundExpression> arguments)
+	{
+		var inference = new TypeInference(definition.GetGenericArguments(), parameterTypes, arguments);
+		inference.Run();
+		return inference.Fixed;
+	}
+
 	/// <summary><paramref name="definition"/> made with <paramref name="types"/>, or null with the constraint they break.</summary>
 	internal static MethodInfo? MakeGeneric(MethodInfo definition, Type[] types, out InferenceFailure failure, out string? why)
 	{
@@ -150,6 +163,9 @@ sealed partial class BodyBinder
 		readonly List<Type>?[] lower = new List<Type>?[typeParameters.Length];
 		readonly List<Type>?[] upper = new List<Type>?[typeParameters.Length];
 		readonly Type?[] fixedTypes = new Type?[typeParameters.Length];
+
+		/// <summary>The type arguments fixed so far: after <see cref="Run"/>, all of them when it succeeded, else those it got to.</summary>
+		public Type?[] Fixed => fixedTypes;
 
 		/// <summary>The type arguments, or null when the arguments do not say what one of them is.</summary>
 		public Type[]? Run()

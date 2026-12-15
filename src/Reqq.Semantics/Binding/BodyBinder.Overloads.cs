@@ -172,6 +172,10 @@ sealed partial class BodyBinder
 				}
 			}
 
+			// A lambda with errors of its own: those are the call's, as in C#, and not that no candidate takes it.
+			if (ReportLambdaErrors(candidates, arguments, typeArguments, extension, names))
+				return null;
+
 			// One candidate that takes this many arguments: say which argument does not fit, as C# does; for a generic one,
 			// first whether its type arguments can be found.
 			if (candidates.Where(c => Unusable(c, byReference: true) is null && (typeArguments is null || GenericArity(c) == typeArguments.Length) && c.GetParameters().Length == arguments.Count).ToList() is [var only]
@@ -213,6 +217,173 @@ sealed partial class BodyBinder
 		}
 
 		return (best.Method, Arguments(at, best, arguments, argumentNodes));
+	}
+
+	/// <summary>
+	/// When no candidate takes the arguments: each lambda among them bound for its own errors, with
+	/// what the candidates that could take it give it (#8; .NET interop §2, <i>Lambdas and delegates</i>).
+	/// True when one reported an error, which is then the call's error.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// A candidate counts when it is usable, takes the arguments where they are written, every
+	/// argument but the lambdas fits it, and each lambda's place is a delegate type that takes as many
+	/// parameters as the lambda has. A generic one is judged with the type arguments written with
+	/// <c>of</c>, or with those inference fixes from the other arguments: a lambda whose body has
+	/// errors says nothing of its result, so inference as a whole fails (RQ0155).
+	/// </para>
+	/// <para>
+	/// When the candidates that count all give a lambda one delegate type, fully known, it is bound to
+	/// that type, its result included (<c>Where(lam n to n + 1)</c>). When they give it the same
+	/// parameter types, it is bound with those and infers its result, so only its body speaks
+	/// (<c>Max</c>'s dozen candidates). Else it is not bound: an error that holds for one candidate
+	/// only could blame a lambda that is right for the one meant, so RQ0130 says no more than it knows.
+	/// </para>
+	/// </remarks>
+	bool ReportLambdaErrors(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments, bool extension, ImmutableArray<string?> names)
+	{
+		var count = arguments.Count;
+		var lambdas = new List<int>();
+		for (var i = 0; i < count; i++)
+			if (arguments[i] is BoundUnboundLambda)
+				lambdas.Add(i);
+		if (lambdas.Count == 0)
+			return false;
+
+		// What the candidates that count give each lambda: its delegate type, with the type parameters inference did not fix left in.
+		var given = new List<Type>?[count];
+		foreach (var candidate in candidates)
+		{
+			if (Unusable(candidate, byReference: true) is not null || typeArguments is not null && GenericArity(candidate) != typeArguments.Length)
+				continue;
+			var parameters = candidate.GetParameters();
+			foreach (var expanded in (ReadOnlySpan<bool>)[false, true])
+			{
+				var map = names.IsDefault ? null : Positions(parameters, count, names, expanded, extension, out _, out _);
+				if (!names.IsDefault && map is null || !TakesAll(parameters, count, expanded, map)
+					|| ParameterTypes(candidate, count, expanded, map) is not { } types)
+					continue;
+
+				if (candidate is MethodInfo { IsGenericMethodDefinition: true } definition)
+				{
+					if (typeArguments is not null && MakeGeneric(definition, typeArguments, out _, out _) is null)
+						continue;
+					var known = typeArguments ?? InferWhatItCan(definition, types, arguments);
+					try
+					{
+						for (var i = 0; i < count; i++)
+							types[i] = Substitute(types[i], position => known[position]);
+					}
+					catch (ArgumentException)
+					{
+						continue; // a type the fixed ones break a constraint of
+					}
+				}
+
+				if (!FitsAllBut(arguments, types))
+					continue;
+				foreach (var i in lambdas)
+					if (!(given[i] ??= []).Contains(types[i]))
+						given[i]!.Add(types[i]);
+			}
+		}
+
+		var reported = false;
+		foreach (var i in lambdas)
+		{
+			if (given[i] is not [var first, ..] delegates)
+				continue;
+			TypeSymbol target;
+			var inferReturn = delegates.Count > 1 || first.ContainsGenericParameters;
+			if (!inferReturn)
+			{
+				target = TypeSymbol.From(first);
+			}
+			else
+			{
+				var parameterTypes = ParameterTypesOf(first);
+				if (parameterTypes.Any(t => t.ContainsGenericParameters) || !delegates.TrueForAll(d => ParameterTypesOf(d).SequenceEqual(parameterTypes)))
+					continue;
+				try
+				{
+					// The result's type parameters as object, as inference asks a lambda for its result: the body infers its own.
+					target = TypeSymbol.From(Substitute(first, _ => typeof(object)));
+				}
+				catch (ArgumentException)
+				{
+					continue;
+				}
+			}
+
+			var lambda = (BoundUnboundLambda)arguments[i];
+			var start = program.Diagnostics.Count;
+			lambda.Binder.BindLambda(lambda.Syntax, target, inferReturn);
+			if (HasErrorsIn(lambda.Syntax, start))
+			{
+				reported = true;
+				continue;
+			}
+
+			// It is not the problem: RQ0130 is. Only what lies in the lambda goes, as after a trial: a procedure bound on the way keeps its own.
+			for (var d = program.Diagnostics.Count - 1; d >= start; d--)
+				if (Within(program.Diagnostics[d], lambda.Syntax))
+					program.Diagnostics.RemoveAt(d);
+		}
+
+		return reported;
+
+		static Type[] ParameterTypesOf(Type delegateType) => [.. delegateType.GetMethod("Invoke")!.GetParameters().Select(p => p.ParameterType)];
+	}
+
+	/// <summary>
+	/// Whether a form of a method with <paramref name="parameters"/> takes <paramref name="count"/>
+	/// arguments: each goes to a parameter, and every parameter left out has a default (in the
+	/// expanded form, the <c>params</c> array alone may get none). <paramref name="map"/> as for
+	/// <see cref="ParameterTypes"/>.
+	/// </summary>
+	static bool TakesAll(ParameterInfo[] parameters, int count, bool expanded, int[]? map)
+	{
+		var last = parameters.Length - 1;
+		if (expanded && (parameters.Length == 0 || !IsParams(parameters[^1])))
+			return false;
+		var given = new bool[parameters.Length];
+		for (var i = 0; i < count; i++)
+		{
+			var p = map is not null ? map[i] : expanded && i >= last ? last : i;
+			if (p >= parameters.Length)
+				return false;
+			given[p] = true;
+		}
+
+		for (var p = 0; p < (expanded ? last : parameters.Length); p++)
+			if (!given[p] && (expanded || !parameters[p].IsOptional))
+				return false;
+		return true;
+	}
+
+	/// <summary>
+	/// Whether each argument but the lambdas fits the type it goes to in <paramref name="types"/>, one
+	/// with a type parameter still in it taken as fitting; and each lambda goes to a delegate type that
+	/// takes as many parameters as it has.
+	/// </summary>
+	static bool FitsAllBut(List<BoundExpression> arguments, Type[] types)
+	{
+		for (var i = 0; i < arguments.Count; i++)
+		{
+			var type = types[i];
+			var fits = arguments[i] switch
+			{
+				BoundUnboundLambda lambda => type.IsSubclassOf(typeof(MulticastDelegate))
+					&& type.GetMethod("Invoke")!.GetParameters().Length == ShapeOf(lambda.Syntax).Parameters.Count,
+				_ when type.ContainsGenericParameters => true,
+				BoundByReference reference => type.IsByRef && (reference.Variable is null || reference.Type.ClrType == type.GetElementType()),
+				var argument => Converts(argument, TypeSymbol.From(type.IsByRef ? type.GetElementType()! : type)),
+			};
+			if (!fits)
+				return false;
+		}
+
+		return true;
 	}
 
 	/// <summary>

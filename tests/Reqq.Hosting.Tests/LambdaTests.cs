@@ -167,6 +167,39 @@ public class LambdaTests
 	}
 
 	/// <summary>
+	/// When no overload takes a lambda because its body has an error, that error is reported, not
+	/// RQ0130, if every overload that could take the lambda gives it the same parameter types
+	/// (#8). If they give it different ones, the error would hold for one overload only and could
+	/// blame a lambda that is right for the other, so RQ0130 stays.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// Both <see cref="Overloads.Pick(Func{int, int})"/> overloads give <c>x</c> the type
+	/// <c>int</c>: the lambda is bound with it, and <c>x.Foo</c> is RQ0129 at line 1, column 29,
+	/// where <c>x.Foo</c> starts. Before #8 the call was RQ0130.
+	/// </para>
+	/// <para>
+	/// <see cref="Overloads.Count(Predicate{string})"/> gives <c>s</c> the type <c>string</c>, and
+	/// the other <c>Count</c> gives it <c>int</c>. <c>s.Foo</c> fails with both, but nothing says
+	/// which overload was meant, so the call stays RQ0130 at line 2, column 5, where the call
+	/// starts. The diagnostics are the binder's, so both tiers write the same ones.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task A_lambdas_own_error_is_reported_when_every_overload_gives_it_the_same_parameters_on_both_tiers()
+	{
+		const string script = """
+			say Overloads.Pick(lam x to x.Foo)
+			say Overloads.Count(lam s to s.Foo)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Overloads))).IsEqualTo(Twice("""
+			(1,29): error RQ0129: int has no member 'Foo'.
+			(2,5): error RQ0130: No overload of 'Count' takes (lambda).
+			"""));
+	}
+
+	/// <summary>
 	/// Runs <paramref name="script"/> on the interpreter, then compiled, with <paramref name="grants"/>
 	/// granted, into one output; a diagnostic is written as itself, a run-time error as its ID and place.
 	/// </summary>
