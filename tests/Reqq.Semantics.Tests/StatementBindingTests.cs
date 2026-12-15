@@ -204,6 +204,17 @@ public class StatementBindingTests
 	[Test]
 	public async Task Write_only_static_abstract_property_is_not_a_member() =>
 		await Assert.That(DiagnosticIds("IHasZero.Sink = 1", Symbols.TypeScope.SafeCore.With([typeof(IHasZero)]))).IsEqualTo("RQ0129");
+
+	/// <summary>
+	/// A <c>do address</c> block whose environment name is missing still has its commands bound, so a
+	/// mistake inside one, here an undefined variable in a hole (RQ0100), is reported with the
+	/// parser's error for the header instead of only after the header is fixed. The expected IDs are
+	/// the header's "expected a name" (RQ0019) and the variable's, in source order, nothing else: no
+	/// RQ0175, as there is no name to look up.
+	/// </summary>
+	[Test]
+	public async Task A_command_in_a_block_without_a_name_is_still_bound() =>
+		await Assert.That(DiagnosticIds("do address\n\t$\"x {nope}\"\nend")).IsEqualTo("RQ0019 RQ0100");
 }
 
 /// <summary>

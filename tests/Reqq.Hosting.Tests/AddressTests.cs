@@ -112,6 +112,45 @@ public class AddressTests
 		}
 	}
 
+	/// <summary>
+	/// A private result type is seen as <see cref="object"/> also when it counts as granted: the host
+	/// grants the class it is nested in, and a nested type of a granted type is granted too. Granting
+	/// does not make it public, so the IL tier still could not name it, and the interpreter would run
+	/// what the IL tier fails to compile.
+	/// </summary>
+	[Test]
+	public async Task A_private_result_nested_in_a_granted_type_is_seen_as_object_on_both_tiers()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = Engine(tier, out var output);
+			engine.Allow(typeof(AddressTests));
+			engine.Address("hidden", command => new Hidden(command.ArgumentCount));
+			var result = engine.Run("say address hidden \"x\"");
+
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("Hidden { Count = 0 }\n").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// A name is what the lexer reads as a name, Unicode letters included, so a host can register
+	/// every environment a script can name: <c>données</c> registers, and a script sends it a command
+	/// on both tiers.
+	/// </summary>
+	[Test]
+	public async Task A_name_with_unicode_letters_is_registered_and_used_on_both_tiers()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = Engine(tier, out var output);
+			engine.Address("données", command => command.Format);
+			engine.Run("say address données \"select 1\"");
+
+			await Assert.That(output.ToString()).IsEqualTo("select 1\n").Because(tier.ToString());
+		}
+	}
+
 	sealed record Hidden(int Count);
 
 	readonly record struct HiddenValue(int Count);
@@ -191,7 +230,8 @@ public class AddressTests
 
 	/// <summary>
 	/// A name is refused when a script could not write it after <c>address</c>: empty, starting with
-	/// a digit, holding a hyphen or a blank. A host learns of the mistake when it registers the name,
+	/// a digit or a combining mark (which the lexer takes only after a letter), holding a hyphen or a
+	/// blank. A host learns of the mistake when it registers the name,
 	/// not from a script's RQ0175 that says the environment does not exist. Null name or handler are
 	/// refused as null.
 	/// </summary>
@@ -200,6 +240,7 @@ public class AddressTests
 	[Arguments("1db")]
 	[Arguments("my-db")]
 	[Arguments("my db")]
+	[Arguments("́a")]
 	public async Task A_name_a_script_cannot_write_is_refused(string name) =>
 		await Assert.That(() => new ReqqEngine().Address(name, _ => 1)).Throws<ArgumentException>();
 

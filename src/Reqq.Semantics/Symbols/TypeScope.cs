@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using Reqq.Syntax.Lexing;
 
 namespace Reqq.Semantics.Symbols;
 
@@ -77,8 +78,13 @@ public sealed class TypeScope
 	/// is the one the host declared, the handler's own when none is given: a handler of a
 	/// <c>Func</c> with a derived result, passed as one with its base, is still the base's.
 	/// </summary>
+	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write (<see cref="Lexer.IsName"/>).</exception>
 	public TypeScope WithEnvironment(string name, Delegate handler, Type? type = null)
 	{
+		ArgumentNullException.ThrowIfNull(name);
+		ArgumentNullException.ThrowIfNull(handler);
+		if (!Lexer.IsName(name))
+			throw new ArgumentException($"'{name}' is not a name a script can write after 'address': a letter or '_', then letters, digits and '_'.", nameof(name));
 		var all = new Dictionary<string, (Delegate Handler, Type Type)>(environments, StringComparer.Ordinal) { [name] = (handler, type ?? handler.GetType()) };
 		return new TypeScope(this, all.ToFrozenDictionary(StringComparer.Ordinal));
 	}

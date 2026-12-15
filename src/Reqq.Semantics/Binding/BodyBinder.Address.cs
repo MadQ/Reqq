@@ -53,7 +53,11 @@ sealed partial class BodyBinder
 	{
 		var command = clause.Children[0];
 		if (AddressBlock is not { IsMissing: false } environment)
-			return new BoundExpressionStatement(clause, new BoundError(clause)); // a block whose name the parser reported
+		{
+			// A block whose name the parser reported: the command is still bound, so the errors in it are not held back.
+			BindCommandText(command);
+			return new BoundExpressionStatement(clause, new BoundError(clause));
+		}
 		return new BoundExpressionStatement(clause, BindCommand(clause, environment, command, reportUnknown: false));
 	}
 
@@ -91,11 +95,14 @@ sealed partial class BodyBinder
 		}
 
 		var result = type.GetMethod("Invoke")!.ReturnType;
-		var seen = result == typeof(void) ? result : DynamicBinder.Visible(program.Types, result);
+		var seen = result;
+		// Granted is not enough: a private type nested in a granted one counts as granted, and compiled code cannot name it.
+		while (seen != typeof(void) && !(seen.IsVisible && program.Types.IsGranted(seen)))
+			seen = seen.BaseType ?? typeof(object);
 		if (seen != result && !result.IsValueType)
 		{
-			// A result the script may not use as its own type is seen as its nearest granted base class, as a dynamic value
-			// is. Func's covariance makes the handler one of that type, so the compiled code never names a type it may not
+			// A result the script may not use as its own type is seen as its nearest granted public base class, as a dynamic
+			// value is seen as its nearest granted one. Func's covariance makes the handler one of that type, so the compiled code never names a type it may not
 			// see, which the IL tier could not load when the host keeps it private.
 			type = typeof(Func<,>).MakeGenericType(typeof(FormattableString), seen);
 		}

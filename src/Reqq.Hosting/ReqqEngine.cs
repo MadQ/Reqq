@@ -142,15 +142,10 @@ public sealed class ReqqEngine
 	{
 		ArgumentNullException.ThrowIfNull(name);
 		ArgumentNullException.ThrowIfNull(handler);
-		// A Reqq name, as the lexer reads one; only ASCII ones, which every environment name so far is.
-		if (name.Length == 0 || !(char.IsAsciiLetter(name[0]) || name[0] == '_') || name.AsSpan().ContainsAnyExcept(NameCharacters))
-			throw new ArgumentException($"'{name}' is not a name a script can write after 'address': letters, digits and '_', not starting with a digit.", nameof(name));
 		lock (grants)
 			types = types.WithEnvironment(name, handler, type);
 	}
 
-	static readonly System.Buffers.SearchValues<char> NameCharacters =
-		System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_");
 
 	/// <summary>
 	/// Compiles and runs <paramref name="source"/>. A script with compile-time errors does not run:

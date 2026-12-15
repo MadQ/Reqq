@@ -33,6 +33,26 @@ public static class Lexer
 	static readonly SearchValues<byte> verbatimTextStops = SearchValues.Create("\"{}"u8);
 	static readonly SearchValues<byte> rawTextStops = SearchValues.Create("\"{}\r\n"u8);
 
+	/// <summary>
+	/// Whether <paramref name="text"/> is one name as the lexer reads one: a letter, <c>_</c> or letter
+	/// number, then any of those, digits, combining marks, connectors and format characters. For a host
+	/// that gives a name a script is to write, such as an <c>address</c> environment's. Keywords count,
+	/// as they are not reserved.
+	/// </summary>
+	public static bool IsName(ReadOnlySpan<char> text)
+	{
+		var first = true;
+		foreach (var rune in text.EnumerateRunes())
+		{
+			// A lone surrogate comes through as U+FFFD, which is neither, so it is refused as the lexer refuses it.
+			if (!(first ? Scanner.IsIdentifierStart(rune) : Scanner.IsIdentifierPart(rune)))
+				return false;
+			first = false;
+		}
+
+		return !first;
+	}
+
 	/// <summary>Lexes a whole source text.</summary>
 	public static LexResult Lex(SourceText source)
 	{
@@ -489,10 +509,10 @@ public static class Lexer
 			return DecodeRune(at, out var rune, out _) && IsIdentifierStart(rune);
 		}
 
-		static bool IsIdentifierStart(Rune rune) =>
+		internal static bool IsIdentifierStart(Rune rune) =>
 			Rune.IsLetter(rune) || rune.Value == '_' || Rune.GetUnicodeCategory(rune) == UnicodeCategory.LetterNumber;
 
-		static bool IsIdentifierPart(Rune rune) =>
+		internal static bool IsIdentifierPart(Rune rune) =>
 			IsIdentifierStart(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.DecimalDigitNumber
 				or UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark
 				or UnicodeCategory.ConnectorPunctuation or UnicodeCategory.Format;
