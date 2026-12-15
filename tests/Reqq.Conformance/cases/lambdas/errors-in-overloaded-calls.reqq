@@ -1,0 +1,29 @@
+-- invalid: RQ0129 RQ0129 RQ0123 RQ0129 RQ0129 RQ0102 RQ0102 RQ0129 RQ0129 RQ0129 RQ0130 RQ0130
+-- A lambda with an error of its own, passed to a method that has overloads or is generic, reports
+-- that error rather than "no overload takes these arguments" (RQ0130) or "cannot infer the type
+-- arguments" (RQ0155), as C# does (#8). Each line names what gives the lambda its parameter types.
+items = List of int()
+items.Add(3)
+-- Where: of its two overloads, only Func of (TSource, bool) takes one parameter; TSource is int.
+a = items.Where(lam n to n.Foo)
+-- ConvertAll: one generic candidate; its delegate's parameter is the list's int, its result unknown.
+b = items.ConvertAll(lam n to n.Foo)
+-- Max: a dozen candidates that all give n the type int, and differ in the result they want.
+c = items.Max(lam n to n otherwise 0)
+-- Sort: Comparison of int and IComparer of int both take one argument; only one is a delegate.
+items.Sort(lam (x, y) to x.Foo)
+-- Select: two parameters, so the overload that also passes the index.
+d = items.Select(lam (n, i) to n.Foo)
+-- One delegate type, fully known: the lambda's result must convert to it too.
+e = items.Where(lam n to n + 1)
+f = items.Select of (int, string)(lam n to n)
+-- A lambda in a lambda: the inner one's error is the outer one's, and so the call's.
+g = items.Select(lam n to items.Where(lam m to m.Foo))
+-- A seed fixes the accumulator's type.
+h = items.Aggregate(0, lam (sum, n) to sum + n.Foo)
+-- Two lambdas: the one with the error speaks.
+k = items.ToDictionary(lam n to n, lam n to n.Foo)
+-- No overload takes a lambda with three parameters, and Take takes no lambda at all: the lambda
+-- is not the problem those calls have, so RQ0130 stays.
+m = items.Select(lam (x, y, z) to x)
+p = items.Take(lam n to n.Foo)
