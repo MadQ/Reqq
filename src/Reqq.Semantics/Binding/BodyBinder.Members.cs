@@ -832,10 +832,40 @@ sealed partial class BodyBinder
 		var underlying = receiver.Type.WithoutNullable;
 		if (name == "GetValueOrDefault" && argumentNodes.Count <= 1)
 		{
-			var fallback = argumentNodes.Count == 0
-				? new BoundDefault(call, underlying)
-				: Convert(BindExpression(argumentNodes[0]), underlying, argumentNodes[0]);
-			return new BoundCoalesce(call, receiver, fallback, underlying);
+			if (argumentNodes.Count == 0)
+				return new BoundCoalesce(call, receiver, new BoundDefault(call, underlying), underlying);
+
+			// A dynamic argument converts to T here, as 'i as int = d' does, and the result is T (#5): Nullable<T> has one
+			// GetValueOrDefault that takes a value, so a choice made when the call runs could only make the same one.
+			// Its one parameter, as .NET names it, takes the argument by name too.
+			var argument = argumentNodes[0];
+			var value = ArgumentValue(argument);
+			if (argument.Kind == NodeKind.NamedArgument && argument.Text != "defaultValue")
+			{
+				Report(DiagnosticCode.NoParameterNamed, argument, Signature(receiver.Type.ClrType.GetMethod(name, [underlying.ClrType])!), argument.Text);
+				BindValue(value);
+				return new BoundError(call);
+			}
+
+			var fallback = Convert(BindExpression(value), underlying, value);
+			// Nothing to run: a constant, or a variable, whose value is the same read now or when the receiver is null.
+			if (fallback is BoundLiteral or BoundDefault or BoundVariable or BoundError)
+				return new BoundCoalesce(call, receiver, fallback, underlying);
+
+			// The argument of a .NET call runs whether or not the value is null, as in C#: 'otherwise' alone would skip it.
+			// Spilled after the receiver, so their effects come in the order they are written.
+			var spilled = ImmutableArray.CreateBuilder<BoundAssignment>(2);
+			if (receiver is not BoundVariable)
+				receiver = Spill(receiver);
+			fallback = Spill(fallback);
+			return new BoundSequence(call, spilled.ToImmutable(), new BoundCoalesce(call, receiver, fallback, underlying));
+
+			BoundVariable Spill(BoundExpression value)
+			{
+				var temporary = Temporary(value.Type);
+				spilled.Add(new BoundAssignment(value.Syntax, temporary, value));
+				return new BoundVariable(value.Syntax, temporary);
+			}
 		}
 
 		BindArgumentsOnly(call, argumentNodes);

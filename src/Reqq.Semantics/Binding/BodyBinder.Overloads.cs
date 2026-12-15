@@ -1089,8 +1089,7 @@ sealed partial class BodyBinder
 			if (converted[i] is BoundLiteral or BoundDefault or BoundByReference or BoundLambda or BoundError)
 				continue;
 			var value = converted[i];
-			var temporary = new VariableSymbol($"<t{temporaries++}>", value.Type, VariableKind.Temporary, owner, slots.Count);
-			slots.Add(temporary);
+			var temporary = Temporary(value.Type);
 			spilled.Add(new BoundAssignment(value.Syntax, temporary, value));
 			converted[i] = new BoundVariable(value.Syntax, temporary);
 		}
@@ -1120,8 +1119,7 @@ sealed partial class BodyBinder
 		}
 		else if (variable is null)
 		{
-			variable = new VariableSymbol($"<t{temporaries++}>", type, VariableKind.Temporary, owner, slots.Count);
-			slots.Add(variable);
+			variable = Temporary(type);
 		}
 		else if (owner is null)
 		{

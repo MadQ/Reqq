@@ -115,8 +115,7 @@ sealed partial class BodyBinder
 
 		// An error type still binds the clause, as an Exception, so its names are checked.
 		var held = type.Kind == TypeKind.Error ? ExceptionType : type;
-		var caught = new VariableSymbol($"<c{temporaries++}>", held, VariableKind.Temporary, owner, slots.Count);
-		slots.Add(caught);
+		var caught = Temporary(held, 'c');
 
 		BoundAssignment? store = null;
 		VariableSymbol? variable = null;

@@ -555,10 +555,17 @@ sealed partial class BodyBinder
 	{
 		if (value is BoundLiteral or BoundError)
 			return value;
-		var temporary = new VariableSymbol($"<t{temporaries++}>", value.Type, VariableKind.Temporary, owner, slots.Count);
-		slots.Add(temporary);
+		var temporary = Temporary(value.Type);
 		initializer.Add(new BoundAssignment(value.Syntax, temporary, value));
 		return new BoundVariable(value.Syntax, temporary);
+	}
+
+	/// <summary>A hidden variable of <paramref name="type"/> in a slot of its own, named <c>&lt;t0&gt;</c>, <c>&lt;t1&gt;</c>… (<paramref name="prefix"/> says what holds it).</summary>
+	VariableSymbol Temporary(TypeSymbol type, char prefix = 't')
+	{
+		var temporary = new VariableSymbol($"<{prefix}{temporaries++}>", type, VariableKind.Temporary, owner, slots.Count);
+		slots.Add(temporary);
+		return temporary;
 	}
 
 	/// <summary><c>item over items</c>: an array (its element type) or a string (<c>char</c>); <c>dynamic</c> gives <c>dynamic</c> items.</summary>
@@ -595,8 +602,7 @@ sealed partial class BodyBinder
 		if (ReferenceEquals(variable.Type, yielded))
 			return (variable.Name, variable, collection, enumerator);
 
-		var element = new VariableSymbol($"<t{temporaries++}>", yielded, VariableKind.Temporary, owner, slots.Count);
-		slots.Add(element);
+		var element = Temporary(yielded);
 		BoundExpression value = new BoundVariable(children[0], element);
 		if (!ReferenceEquals(yielded, elementType))
 			value = ConvertExplicitly(value, elementType, children[0]);
