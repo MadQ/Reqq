@@ -43,9 +43,10 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// The hidden variables made while binding the statement being bound and the statements inside it, each
-	/// with the <see cref="depth"/> of the statement that made it, so a statement can clear them (#11).
+	/// with the <see cref="depth"/> of the statement that made it, so a statement can clear them (#11). Only
+	/// those that can keep an object reachable: clearing the others would cost a store and free nothing.
 	/// </summary>
-	readonly List<(VariableSymbol Variable, int Depth)> made = [];
+	readonly List<(VariableSymbol Variable, int Depth)> clearable = [];
 
 	/// <summary>How many statements are being bound, one inside another: 0 outside any.</summary>
 	int depth;
@@ -258,14 +259,14 @@ sealed partial class BodyBinder
 	/// otherwise stay reachable until the procedure returns, or the run ends at the top level. A loop or a
 	/// <c>try</c> also clears those of the statements inside it, whose own clearing a <c>leave</c> or a
 	/// caught <c>raise</c> skips. A statement that ends the flow has nothing after it that could run: a
-	/// <c>return</c> frees the frame, and a <c>leave</c>, <c>iterate</c> or <c>raise</c> ends in a loop or
-	/// <c>try</c> that clears them. A <c>jump</c> may not: what it skips is held until an enclosing loop or
-	/// <c>try</c> is done, or the statement runs again (language design §11). <see langword="null"/> for a
+	/// <c>return</c> frees the frame, and a <c>leave</c> or a caught <c>raise</c> ends in a loop or <c>try</c>
+	/// that clears them. An <c>iterate</c> or a <c>jump</c> may not: what it skips is held until an enclosing
+	/// loop or <c>try</c> is done, or the statement runs again (language design §11). <see langword="null"/> for a
 	/// clause that does nothing or could not be bound.
 	/// </summary>
 	BoundStatement? BindStatement(SyntaxNode clause, string? label)
 	{
-		var mark = made.Count;
+		var mark = clearable.Count;
 		var level = ++depth;
 		var statement = BindStatementKind(clause, label);
 		depth--;
@@ -274,10 +275,10 @@ sealed partial class BodyBinder
 		{
 			var inside = statement is BoundLoop or BoundForEach || clause.Kind == NodeKind.Try;
 			ImmutableArray<BoundStatement>.Builder? clears = null;
-			for (var i = mark; i < made.Count; i++)
+			for (var i = mark; i < clearable.Count; i++)
 			{
-				var (variable, madeAt) = made[i];
-				if ((madeAt == level || inside) && variable.Type is { } type && HoldsReference(type))
+				var (variable, madeAt) = clearable[i];
+				if ((madeAt == level || inside) && variable.Type is { } type)
 					(clears ??= ImmutableArray.CreateBuilder<BoundStatement>()).Add(new BoundAssignment(clause, variable, DefaultValue(clause, type)));
 			}
 
@@ -287,13 +288,13 @@ sealed partial class BodyBinder
 
 		// Kept for an enclosing loop or try until the outermost statement is done.
 		if (depth == 0)
-			made.Clear();
+			clearable.Clear();
 		return statement;
 	}
 
 	/// <summary>
 	/// Whether a value of <paramref name="type"/> can keep an object reachable, so that clearing a hidden
-	/// variable of it matters: a loop's limit or step, a number, cannot.
+	/// variable of it matters: a loop's <c>int</c> or <c>double</c> limit or step cannot, a <c>BigInteger</c> one can.
 	/// </summary>
 	static bool HoldsReference(TypeSymbol type) =>
 		type.Kind != TypeKind.Error && (type.Kind != TypeKind.Clr || ContainsReference(type.ClrType));
@@ -625,8 +626,9 @@ sealed partial class BodyBinder
 	{
 		var temporary = new VariableSymbol($"<{prefix}{temporaries++}>", type, VariableKind.Temporary, owner, slots.Count);
 		slots.Add(temporary);
-		if (depth > 0)
-			made.Add((temporary, depth));
+		// Only one that can keep an object reachable needs clearing, which is known once, here.
+		if (depth > 0 && HoldsReference(type))
+			clearable.Add((temporary, depth));
 		return temporary;
 	}
 

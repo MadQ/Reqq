@@ -722,11 +722,12 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	the top level, where they are globals. A loop or a `try` also clears those of every statement
 	inside it, since a `leave` or a caught `raise` skips their own clearing; a statement that ends
 	the flow is followed by nothing (a `return` frees its frame). Only types that can hold a
-	reference are cleared, so a loop counter costs nothing. *Why the binder:* the tiers then run
+	reference are cleared, so an `int` or `double` limit and step of a loop cost nothing. *Why the binder:* the tiers then run
 	ordinary assignments and cannot disagree, where clearing after each value's last use would be
 	two implementations of liveness. *Limits:* a value is held until its statement ends, so
-	`if await t then …` holds the awaiter through the body, and a `jump` out of a statement skips
-	its clearing until an enclosing loop or `try` is done, or the statement runs again.
+	`if await t then …` holds the awaiter through the body; and an `iterate` or a `jump` out of a
+	statement skips its clearing until an enclosing loop or `try` is done, or the statement runs
+	again, which for a `do forever` that never ends is its next pass.
 - In the interpreter, control flow (`leave`, `iterate`, `jump`, `return`) is a status a
 	statement returns, not an exception. `exit` from inside a procedure call is the one
 	exception-based exit, on both tiers (`ScriptExit`, caught at the top level).

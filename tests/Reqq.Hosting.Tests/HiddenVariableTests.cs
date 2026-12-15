@@ -86,6 +86,32 @@ public class HiddenVariableTests
 		await Assert.That(RunOnBothTiers(script)).IsEqualTo(Twice("True"));
 	}
 
+	/// <summary>
+	/// An error skips the rest of the statement it ends, its clearing included: the awaiter of a
+	/// payload that <see cref="Held.Fail"/> then throws on stays in its hidden variable. The <c>try</c>
+	/// that catches the error clears the hidden variables of every statement inside it once it is done,
+	/// so the payload is let go after the <c>try</c> all the same.
+	/// </summary>
+	/// <remarks>
+	/// The <c>catch</c> names no variable, so nothing the script can see holds the exception either.
+	/// It is a .NET exception from a host method rather than a <c>raise</c>: both end the statement
+	/// the same way, and this one carries nothing that refers to the payload.
+	/// </remarks>
+	[Test]
+	public async Task An_error_caught_by_a_try_does_not_skip_the_clearing_on_both_tiers()
+	{
+		const string script = """
+			try
+				Held.Fail(await Held.Make())
+			catch
+				say "caught"
+			end
+			say Held.Collected()
+			""";
+
+		await Assert.That(RunOnBothTiers(script)).IsEqualTo(Twice("caught\nTrue"));
+	}
+
 	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, with <see cref="Held"/> and <see cref="Payload"/> granted.</summary>
 	static string RunOnBothTiers(string script)
 	{
@@ -136,6 +162,9 @@ public static class Held
 
 	/// <summary>Reads the payload and keeps nothing.</summary>
 	public static void Take(int first, Payload second) => _ = second.Name.Length + first;
+
+	/// <summary>Throws, holding on to nothing: the exception's message does not mention the payload.</summary>
+	public static void Fail(Payload payload) => throw new InvalidOperationException("failed");
 
 	/// <summary>Whether the payload has a name, which it always has: a bool made from it.</summary>
 	public static bool Named(Payload payload) => payload.Name.Length > 0;
