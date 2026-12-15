@@ -68,10 +68,11 @@ public sealed class TypeSymbol
 	/// Whether a value of <paramref name="type"/> can keep an object reachable: a reference, or a struct
 	/// with one in it, as .NET itself answers it. A hidden variable that cannot is not worth clearing
 	/// (language design §11): an <c>int</c> or <c>double</c> loop limit cannot, a <c>BigInteger</c> one
-	/// can. A pointer, or a <c>ref</c> local's type, is never cleared: it is not a value to clear.
+	/// can. A pointer, a function pointer, or a <c>ref</c> local's type, is never cleared: it is not a
+	/// value to clear, and .NET's answer cannot be asked for it.
 	/// </summary>
 	public static bool HoldsReference(Type type) =>
-		!type.IsByRef && !type.IsPointer
+		!type.IsByRef && !type.IsPointer && !type.IsFunctionPointer
 			&& referenceHolders.GetOrAdd(type, static t => (bool)IsReferenceOrContainsReferences.MakeGenericMethod(t).Invoke(null, null)!);
 
 	TypeSymbol(TypeKind kind, Type clrType, string name)

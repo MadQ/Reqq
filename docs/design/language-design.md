@@ -739,6 +739,12 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	binder's limits. The interpreter needs nothing: it holds such values in locals of each node's
 	own code, which are gone when the node is. Whether a type can hold a reference is .NET's own
 	answer (`RuntimeHelpers.IsReferenceOrContainsReferences`), for the binder and the tier alike.
+	The binder and the tier also share the bookkeeping (`HiddenClearing`), which sharpens the loop
+	part: a loop clears again only what a statement inside it used when a `leave`, `iterate` or
+	`jump` leaves that statement (a branch resolved by an inner loop is settled there); a `try`
+	still clears again all of it, since any statement can throw. And a `try` that a branch leaves
+	settles nothing inside it: an error it caught may have skipped an inner statement's clearing,
+	and a branch out of its `catch` then skips the `try`'s own, so the loop must clear it.
 - In the interpreter, control flow (`leave`, `iterate`, `jump`, `return`) is a status a
 	statement returns, not an exception. `exit` from inside a procedure call is the one
 	exception-based exit, on both tiers (`ScriptExit`, caught at the top level).
@@ -1184,4 +1190,5 @@ docs/
 - 2026-12-14: §11 built ([#13](https://github.com/MadQ/Reqq/issues/13)): the IL tier clears its
 	own hidden locals, its pooled temporaries included, after the statement that used them, by the
 	binder's rule. Before, a `do over` collection or a struct copied for a call stayed reachable
-	until the method returned.
+	until the method returned. #13 review: one `HiddenClearing` rule for both, and a loop no longer
+	clears again what every way out of an inner statement already cleared.

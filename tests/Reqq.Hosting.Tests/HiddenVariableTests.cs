@@ -113,6 +113,35 @@ public class HiddenVariableTests
 	}
 
 	/// <summary>
+	/// An error skips the rest of its statement, that statement's clearing included, and a branch out of
+	/// the <c>catch</c> that caught it skips the <c>try</c>'s clearing too: only the loop the branch goes
+	/// to is left to clear the awaiter, and it must, although the statement that awaited has no branch
+	/// in it of its own.
+	/// </summary>
+	/// <remarks>
+	/// The review of #13 found this: a loop had stopped clearing again what was used in a statement no
+	/// branch leaves, and an error caught by a <c>try</c> whose <c>catch</c> leaves the loop is a way out
+	/// of such a statement that passes no clearing at all. A <c>try</c> that a branch leaves now counts
+	/// everything inside it as unsettled (<c>HiddenClearing</c>).
+	/// </remarks>
+	[Test]
+	public async Task A_branch_out_of_a_catch_does_not_skip_the_clearing_on_both_tiers()
+	{
+		const string script = """
+			do forever
+				try
+					Held.Fail(await Held.Make())
+				catch
+					leave
+				end
+			end
+			say Held.Collected()
+			""";
+
+		await Assert.That(RunOnBothTiers(script)).IsEqualTo(Twice("True"));
+	}
+
+	/// <summary>
 	/// The IL tier keeps a <c>do over</c> loop's collection and enumerator in locals of its own, which
 	/// the binder cannot clear (#13). A script's method usually runs once, unoptimized, and there every
 	/// local stays reachable until the method returns: the collection, and the payload it holds, would

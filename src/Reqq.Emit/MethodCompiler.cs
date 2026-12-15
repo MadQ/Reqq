@@ -33,16 +33,10 @@ sealed partial class MethodCompiler
 
 	/// <summary>
 	/// The hidden locals (<see cref="Hidden"/>, <see cref="Rent"/>) that the statement being emitted and
-	/// the statements inside it have used, each with the <see cref="depth"/> of the statement that used
-	/// it, so a statement can clear them (#13). Only those that can keep an object reachable.
+	/// the statements inside it have used, so a statement can clear them (#13), by the binder's rule.
+	/// Only those that can keep an object reachable.
 	/// </summary>
-	readonly List<(LocalBuilder Local, int Depth)> clearable = [];
-
-	/// <summary>The locals one statement's clearing has already cleared, so one used twice is cleared once.</summary>
-	readonly HashSet<LocalBuilder> cleared = [];
-
-	/// <summary>How many statements are being emitted, one inside another: 0 outside any.</summary>
-	int depth;
+	readonly HiddenClearing<LocalBuilder> clearing = new();
 	readonly LocalBuilder current;
 	readonly LocalBuilder? result;
 	readonly Label end;
@@ -151,35 +145,39 @@ sealed partial class MethodCompiler
 	/// A statement, followed by clearing the hidden locals emitting it used (#13), as the binder clears
 	/// its hidden variables (#11): a script's method usually runs once and unoptimized, and there a
 	/// local keeps what it holds until the method returns. A loop or a <c>try</c> also clears those of
-	/// the statements inside it, whose own clearing a <c>leave</c> or a caught error skips. A statement
-	/// that ends the flow is followed by nothing: a <c>return</c> or <c>exit</c> ends the method, and a
-	/// <c>leave</c>, <c>iterate</c>, <c>jump</c> or <c>raise</c> goes where the binder's limits say
-	/// (language design §11). Clearing a local of an enclosing statement that is still in use cannot
-	/// happen: it was used before this statement began, and a pooled local in use is not in the pool.
+	/// the statements inside it whose own clearing a branch or a caught error could skip, and a
+	/// statement that ends the flow is followed by nothing (<see cref="HiddenClearing{T}"/>). Clearing a
+	/// local of an enclosing statement that is still in use cannot happen: it was used before this
+	/// statement began, and a pooled local in use is not in the pool.
 	/// </summary>
 	void EmitStatement(BoundStatement statement)
 	{
-		var mark = clearable.Count;
-		var level = ++depth;
+		var start = clearing.Enter();
 		EmitStatementKind(statement);
-		depth--;
-
-		if (statement is not (BoundLeave or BoundIterate or BoundJump or BoundReturn or BoundExit or BoundRaise))
+		switch (statement)
 		{
-			var inside = statement is BoundLoop or BoundForEach or BoundTryCatch or BoundTryFinally;
-			for (var i = mark; i < clearable.Count; i++)
-			{
-				var (local, usedAt) = clearable[i];
-				if ((usedAt == level || inside) && cleared.Add(local))
-					Clear(local);
-			}
-
-			cleared.Clear();
+			case BoundLeave leave:
+				clearing.Branch(leave.Loop);
+				break;
+			case BoundIterate iterate:
+				clearing.Branch(iterate.Loop);
+				break;
+			case BoundJump jump:
+				clearing.Branch(jump.Label);
+				break;
 		}
 
-		// Kept for an enclosing loop or try until the outermost statement is done.
-		if (depth == 0)
-			clearable.Clear();
+		var (shape, loop) = statement switch
+		{
+			BoundLoop l => (ClearingShape.Loop, (object?)l.Loop),
+			BoundForEach f => (ClearingShape.Loop, f.Loop),
+			BoundTryCatch or BoundTryFinally => (ClearingShape.Try, null),
+			_ => (ClearingShape.Ordinary, null),
+		};
+		var endsFlow = statement is BoundLeave or BoundIterate or BoundJump or BoundReturn or BoundExit or BoundRaise;
+
+		foreach (var local in clearing.Exit(start, shape, endsFlow, loop))
+			Clear(local);
 	}
 
 	/// <summary>Lets go of what <paramref name="local"/> holds: null, or a struct's default.</summary>
@@ -1142,8 +1140,8 @@ sealed partial class MethodCompiler
 	/// <summary>Records that the statement being emitted uses <paramref name="local"/>, if it can keep an object reachable.</summary>
 	LocalBuilder Used(LocalBuilder local)
 	{
-		if (depth > 0 && TypeSymbol.HoldsReference(local.LocalType))
-			clearable.Add((local, depth));
+		if (TypeSymbol.HoldsReference(local.LocalType))
+			clearing.Use(local);
 		return local;
 	}
 
