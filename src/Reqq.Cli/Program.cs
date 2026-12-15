@@ -15,12 +15,14 @@ static class Command
 	const string StandardInput = "<stdin>";
 
 	const string Usage = """
-		Usage: reqq [options] <script>
+		Usage: reqq [options] <script> [arguments]
 
 		Runs a Reqq script. Its 'exit' value, when it is an integer, is the exit code; any
 		other value is written out, and the code is 0. Errors are exit code 1.
 
 		  <script>                 the script's path, or - to read it from standard input
+		  [arguments]              what the script's 'parse arg' reads: everything after the
+		                           script, options included, goes to the script as it is
 		  --tier <tier>            interpreter (the default) or compiled (the IL tier)
 		  --allow <type>           lets the script use a .NET type beyond the safe core, by its
 		                           full name (assembly-qualified outside the core library);
@@ -34,12 +36,17 @@ static class Command
 		string? script = null;
 		var tier = ExecutionTier.Interpreter;
 		List<Type> allowed = [];
+		string[] arguments = [];
 
 		for (var i = 0; i < args.Length; i++)
 		{
 			var arg = args[i];
 			if (script is not null)
-				return Fail("script arguments are not supported yet: a script cannot read them until 'arg' exists");
+			{
+				// The rest is the script's, options and '--' included: 'reqq s.reqq --tier x' passes '--tier x' on.
+				arguments = args[i..];
+				break;
+			}
 
 			switch (arg)
 			{
@@ -104,7 +111,7 @@ static class Command
 		RunResult result;
 		try
 		{
-			result = engine.Run(source, path);
+			result = engine.Run(source, path, arguments);
 		}
 		catch (Exception e)
 		{

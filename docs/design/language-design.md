@@ -483,8 +483,8 @@ end log
 
 ### Parsing text: `parse`
 
-*Decided 2026-12-15. `parse var` and `parse value` are built ([reference](../language/parsing.md));
-`parse arg` and `parse pull` are not yet.* Rexx's `parse` instruction, with its classic templates.
+*Decided 2026-12-15. `parse var`, `parse value` and `parse arg` are built ([reference](../language/parsing.md));
+`parse pull` is not yet.* Rexx's `parse` instruction, with its classic templates.
 
 ```rexx
 entry = "2026-12-15 ERROR disk full"
@@ -536,7 +536,8 @@ say what               -- disk full
 	- `parse arg dir, pattern` (commas) parses each argument with its own template, in order, as
 		Rexx's `parse arg` in a routine called with several arguments, so an argument that holds
 		blanks stays whole. A template past the last argument parses `""`.
-	- In a procedure, `parse arg` still reads the script's arguments ([Procedures](#procedures)).
+	- In a procedure or a lambda, `parse arg` still reads the script's arguments ([Procedures](#procedures)),
+		even a lambda the host calls after the run: they are part of the run, copied when it starts.
 	- The host passes the arguments to `ReqqEngine.Run`, and `reqq script.reqq a b c` passes the
 		words after the script's path (§12).
 - **`arg` and `pull` alone are dropped.** Rexx's short forms uppercase what they read (`arg` is
@@ -905,6 +906,11 @@ The hosting API is a product surface and is designed alongside the language.
 	`engine.Run(source)`, which returns a `RunResult` with the diagnostics (`ScriptDiagnostic`,
 	each with its place) and the script's `exit` value. A script with compile-time errors does not run. A run-time error is thrown to
 	the host as it is, and `ScriptPlace.Of(error)` says where it happened (§7, run-time errors).
+- `engine.Run(source, path, arguments)` gives the script its arguments, which it reads with
+	`parse arg` (§7, [Parsing text](#parsing-text-parse)). They are a parameter of the run, not a
+	property of the engine, because they belong to one run as its source does: an engine that
+	runs many scripts, on several threads, needs no lock to give each its own. They are copied
+	when the run starts; null is none, and a null argument reads as `""`.
 - `Tier` picks the execution tier: `ExecutionTier.Interpreter` (the default) or
 	`ExecutionTier.Compiled`, the IL tier (§11). It is a real option, not a test hook: Native
 	AOT hosts have no `Reflection.Emit` and need the interpreter, and `Compiled` throws
@@ -970,9 +976,11 @@ The hosting API is a product surface and is designed alongside the language.
 - **Sandboxed as every host is** (above): a script gets the safe core, and `--allow Type`
 	(repeatable, a type's full name) grants more. Owning the machine is no reason for a script to
 	reach all of it unasked.
-- **No script arguments yet**: a script reads them with `parse arg` (§7,
-	[Parsing text](#parsing-text-parse)), which is decided but not built, so until then
-	arguments after the script's path are refused rather than silently dropped.
+- **Script arguments:** everything after the script's path goes to the script, word for word,
+	and it reads them with `parse arg` (§7, [Parsing text](#parsing-text-parse)). The command
+	stops reading options at the script, so `reqq s.reqq --tier x` passes `--tier` on: a script's
+	arguments are its own business, and a word that happens to look like an option must not change
+	how the command runs it.
 
 ## 13. REPL
 
@@ -1335,3 +1343,9 @@ docs/
 	(a target that is not a string). `parse value with` parses `""`. `upper` and `lower` use the
 	invariant culture, as proposed in §16, until that question is settled. `parse arg` and `parse
 	pull` still report RQ0030.
+- 2026-12-15: §7 and §12, `parse` slice 2 built: `parse arg`, joined for one template and one
+	argument per template when they are separated by commas, on both tiers and in procedures and
+	lambdas. Public API: `ReqqEngine.Run(source, path, arguments)`; the arguments are copied when
+	the run starts, a null list is none and a null argument reads as `""`. The `reqq` command passes
+	everything after the script's path to the script (breaking: such arguments were refused).
+	Only `parse pull` still reports RQ0030.

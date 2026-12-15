@@ -27,7 +27,8 @@ public static class ScriptCompiler
 
 	/// <summary>
 	/// Compiles and runs <paramref name="program"/> once, writing what it says to <paramref name="output"/>
-	/// and formatting with <paramref name="culture"/>, then unloads it. Returns the value of its <c>exit</c>
+	/// and formatting with <paramref name="culture"/>, with <paramref name="arguments"/> for <c>parse arg</c>
+	/// (none when null), then unloads it. Returns the value of its <c>exit</c>
 	/// (or top-level <c>return</c>), null when it has none. A run-time error is thrown with its place: a
 	/// <see cref="ReqqException"/>, or the .NET exception C# would have thrown (<see cref="ScriptErrors.TryGetPlace"/>).
 	/// A host that runs a program again should <see cref="Load"/> it once instead: every load
@@ -35,10 +36,10 @@ public static class ScriptCompiler
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
-	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture)
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null)
 	{
 		using var script = Load(program);
-		return script.Run(output, culture);
+		return script.Run(output, culture, arguments);
 	}
 
 	/// <summary>

@@ -314,6 +314,9 @@ public interface IBoundMemberUse
 /// <summary>The default value of a type: <c>default(T)</c>. A fresh value each time, so a struct's default is never shared.</summary>
 public sealed class BoundDefault(SyntaxNode syntax, TypeSymbol type) : BoundExpression(syntax, type);
 
+/// <summary>The run's arguments, as the host passed them: what <c>parse arg</c> parses (language design §7, <i>Parsing text</i>).</summary>
+public sealed class BoundScriptArguments(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.From(typeof(string[])));
+
 /// <summary>A field read: <c>t.Item1</c>, <c>DateTime.MinValue</c>. A <c>const</c> field is bound as a <see cref="BoundLiteral"/> instead.</summary>
 public sealed class BoundFieldAccess(SyntaxNode syntax, BoundExpression? receiver, FieldInfo field)
 	: BoundExpression(syntax, TypeSymbol.From(field.FieldType)), IBoundMemberUse

@@ -84,10 +84,10 @@ argument list.
 | `call` | `call callee [arguments]` |
 | `address` | `address environment [command]` |
 | `interpret` | `interpret expression [expose names \| using names]` |
-| `parse` | `parse [upper \| lower] [caseless] var name [template]`<br>`parse [upper \| lower] [caseless] value [expression] with [template]` |
+| `parse` | `parse [upper \| lower] [caseless] var name [template]`<br>`parse [upper \| lower] [caseless] value [expression] with [template]`<br>`parse [upper \| lower] [caseless] arg [template] {, [template]}` |
 | `if`, `do`, `select`, `procedure` | blocks, below |
 
-`parse arg` and `parse pull` are not supported yet ([RQ0030](../diagnostics/RQ0030.md)). Rexx's
+`parse pull` is not supported yet ([RQ0030](../diagnostics/RQ0030.md)). Rexx's
 `arg` and `pull` alone are not Reqq ([RQ0036](../diagnostics/RQ0036.md)); followed by `(`, `[` or
 `.` with no blank between, either word is a name, as any keyword is.
 
@@ -106,7 +106,8 @@ a template splits. Here is what the parser takes.
 	- a string literal is a literal pattern, and `(expression)` a variable pattern;
 	- a number, or `=` before a number or `(expression)`, is an absolute column; `+` or `-` before
 		one is a relative move.
-- A comma between templates is for `parse arg` only ([RQ0038](../diagnostics/RQ0038.md)).
+- A comma between templates is for `parse arg` only ([RQ0038](../diagnostics/RQ0038.md)), where
+	each template takes one argument. A template may be empty: `parse arg , b` skips the first.
 
 ## Blocks
 

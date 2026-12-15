@@ -280,8 +280,9 @@ public enum NodeKind : byte
 	/// <summary>
 	/// <c>parse [upper | lower] [caseless] source template</c> (language design §7, <i>Parsing text</i>).
 	/// Owns <c>parse</c>. Children: [Token(upper) or Token(lower)], [Token(caseless)], then the source:
-	/// Token(var), Name; Token(value), expression, Token(with); Token(arg); or Token(pull). Then the
-	/// templates: [Template], (Token(,), [Template])*. An empty template has no node.
+	/// Token(var), Name; Token(value), [expression], Token(with); Token(arg); or Token(pull). Then the
+	/// templates: [Template], (Token(,), [Template])*. An empty template has no node, so the commas
+	/// say which argument of <c>parse arg</c> a template takes.
 	/// </summary>
 	Parse,
 

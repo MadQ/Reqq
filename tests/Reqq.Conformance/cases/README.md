@@ -26,6 +26,11 @@ what it should do next to it:
 	the full names `Type.GetType` takes (a generic type by its definition, with its backtick and
 	arity). A case without one runs with the safe core alone.
 
+- **Arguments** are lines of the form `-- argument: two words`, anywhere in the `.reqq` file: one
+	argument each, in order, which the host passes to the run for `parse arg`. The argument is the
+	rest of the line after the one blank, so it may hold blanks; `-- argument:` alone is an empty
+	one. A case without one runs with no arguments.
+
 Cases run with the invariant culture (`Culture` on the engine), so `1.5` is written `1.5`
 everywhere.
 

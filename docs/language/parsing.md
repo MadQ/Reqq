@@ -22,7 +22,32 @@ say name               -- ada
 - `upper` and `lower` change the text to upper or lower case, with the invariant culture's rules,
 	before it is split. `caseless` makes literal and variable patterns match without regard to case;
 	the targets still get the text as it is.
-- `parse arg` and `parse pull` are not supported yet.
+- `parse arg` parses the script's arguments ([below](#script-arguments)). `parse pull` is not
+	supported yet ([RQ0030](../diagnostics/RQ0030.md)).
+
+## Script arguments
+
+`parse arg` reads the arguments the host passed to the run: the words after the script's path on
+the [`reqq` command](command.md) line, or the list a host gives `ReqqEngine.Run`. It reads the
+same arguments anywhere in the script, in a procedure or a lambda too; a procedure's own
+parameters are its parameters.
+
+- **One template** parses the arguments joined with single blanks, as Rexx's one argument string.
+- **Templates separated by commas** take one argument each, in order, so an argument that holds
+	blanks stays whole. An empty template skips its argument, and a template past the last
+	argument parses `""`.
+- The options apply as to any source: `parse upper arg` is what Rexx's `arg` did. Rexx's short
+	forms `arg` and `pull` alone are [RQ0036](../diagnostics/RQ0036.md).
+
+```rexx
+-- reqq find.reqq src "*.cs" "two words"
+parse arg dir pattern .
+say dir pattern        -- src *.cs
+parse arg , , phrase
+say phrase             -- two words
+parse arg , , , missing
+say "[" || missing || "]"   -- []
+```
 
 ## Templates
 

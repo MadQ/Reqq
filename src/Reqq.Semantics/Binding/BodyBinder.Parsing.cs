@@ -11,6 +11,8 @@ namespace Reqq.Semantics.Binding;
 sealed partial class BodyBinder
 {
 	static readonly MethodInfo CursorStart = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Start))!;
+	static readonly MethodInfo CursorJoined = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Joined))!;
+	static readonly MethodInfo CursorArgument = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Argument))!;
 	static readonly MethodInfo CursorLiteral = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Literal))!;
 	static readonly MethodInfo CursorAbsolute = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Absolute))!;
 	static readonly MethodInfo CursorRelative = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Relative))!;
@@ -21,13 +23,16 @@ sealed partial class BodyBinder
 	static readonly MethodInfo CursorRest = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Rest))!;
 
 	/// <summary>
-	/// <c>parse var</c> and <c>parse value … with</c> (language design §7, <i>Parsing text</i>).
+	/// <c>parse var</c>, <c>parse value … with</c> and <c>parse arg</c> (language design §7,
+	/// <i>Parsing text</i>).
 	/// Lowered to calls on a <see cref="TemplateCursor"/> in a temporary, as <c>await</c> is lowered
 	/// to calls: <c>&lt;p&gt; = TemplateCursor.Start(source, upper, lower, caseless)</c>, then for each
 	/// pattern its call, then for the targets before it <c>target = &lt;p&gt;.Word()</c> (or
 	/// <c>Rest()</c> for the last). Both tiers see only calls and assignments, so they cannot disagree
 	/// about a template. A pattern is bound before the targets in front of it, which it is matched
-	/// before: <c>parse var s a (a)</c> reads the <c>a</c> there was.
+	/// before: <c>parse var s a (a)</c> reads the <c>a</c> there was. <c>parse arg</c> with one
+	/// template parses the arguments joined with blanks; with commas, each template starts the cursor
+	/// again on its own argument.
 	/// </summary>
 	BoundStatement? BindParse(SyntaxNode clause)
 	{
@@ -52,12 +57,48 @@ sealed partial class BodyBinder
 			break;
 		}
 
-		// 'parse arg' and 'parse pull' are reported by the parser until their slices, as is a missing source.
-		if (i >= children.Length || children[i].IsMissing || children[i].Keyword is not (Keyword.Var or Keyword.Value))
+		// 'parse pull' is reported by the parser until its slice, as is a missing source.
+		if (i >= children.Length || children[i].IsMissing || children[i].Keyword is not (Keyword.Var or Keyword.Value or Keyword.Arg))
 			return null;
+
+		var cursor = Temporary(TypeSymbol.From(typeof(TemplateCursor)), 'p');
+		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
+		void Start(SyntaxNode at, BoundExpression source) =>
+			statements.Add(new BoundAssignment(at, cursor, new BoundMethodCall(at, null, CursorStart,
+				[source, BoolLiteral(at, upper), BoolLiteral(at, lower), BoolLiteral(at, caseless)])));
 
 		BoundExpression source;
 		var sourceKeyword = children[i++];
+		if (sourceKeyword.Keyword == Keyword.Arg)
+		{
+			var arguments = new BoundScriptArguments(sourceKeyword);
+			if (Array.FindIndex(children, i, child => child.Kind == NodeKind.Token) < 0)
+			{
+				// One template (or none): the arguments as Rexx's one argument string.
+				Start(clause, new BoundMethodCall(sourceKeyword, null, CursorJoined, [arguments]));
+				if (i < children.Length)
+					BindTemplate(children[i], cursor, statements);
+				return new BoundBlock(clause, statements.ToImmutable());
+			}
+
+			// Templates separated by commas, one per argument; an empty one has no node and only skips its argument.
+			var index = 0;
+			for (; i < children.Length; i++)
+			{
+				if (children[i].Kind != NodeKind.Template)
+				{
+					index++;
+					continue;
+				}
+
+				var template = children[i];
+				Start(template, new BoundMethodCall(template, null, CursorArgument, [arguments, new BoundLiteral(template, index, TypeSymbol.Int)]));
+				BindTemplate(template, cursor, statements);
+			}
+
+			return new BoundBlock(clause, statements.ToImmutable());
+		}
+
 		if (sourceKeyword.Keyword == Keyword.Var)
 		{
 			var name = children[i++];
@@ -76,12 +117,9 @@ sealed partial class BodyBinder
 			i++; // 'with'
 		}
 
-		var cursor = Temporary(TypeSymbol.From(typeof(TemplateCursor)), 'p');
-		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
-		statements.Add(new BoundAssignment(clause, cursor, new BoundMethodCall(clause, null, CursorStart,
-			[source, BoolLiteral(clause, upper), BoolLiteral(clause, lower), BoolLiteral(clause, caseless)])));
+		Start(clause, source);
 
-		// Only the first template: a comma is reported by the parser until 'parse arg' takes one per argument.
+		// Only the first template: the parser reports a comma outside 'parse arg'.
 		if (i < children.Length && children[i].Kind == NodeKind.Template)
 			BindTemplate(children[i], cursor, statements);
 		return new BoundBlock(clause, statements.ToImmutable());

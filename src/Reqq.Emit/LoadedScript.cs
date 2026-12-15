@@ -33,15 +33,16 @@ public sealed class LoadedScript : IDisposable
 
 	/// <summary>
 	/// Runs the script, writing what it says to <paramref name="output"/> and formatting with
-	/// <paramref name="culture"/>. Returns the value of its <c>exit</c> (or top-level <c>return</c>),
+	/// <paramref name="culture"/>, with <paramref name="arguments"/> for <c>parse arg</c> (none when
+	/// null). Returns the value of its <c>exit</c> (or top-level <c>return</c>),
 	/// null when it has none. A run-time error is thrown with its place: a <see cref="ReqqException"/>,
 	/// or the .NET exception C# would have thrown (<see cref="ScriptErrors.TryGetPlace"/>).
 	/// </summary>
 	/// <exception cref="ObjectDisposedException">The script was disposed.</exception>
-	public ReqqValue Run(TextWriter output, CultureInfo culture)
+	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null)
 	{
 		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-		var script = (CompiledScript)constructor.Invoke([output, culture, image.Path, image.Places, image.Sites]);
+		var script = (CompiledScript)constructor.Invoke([output, culture, arguments ?? [], image.Path, image.Places, image.Sites]);
 		try
 		{
 			return script.Execute();

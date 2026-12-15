@@ -173,12 +173,41 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// <summary>
+	/// Everything after the script is the script's, for <c>parse arg</c> (language design §7 and
+	/// §12): words that look like the command's own options and <c>--</c> are passed on as they are,
+	/// not read as options, and each word stays one argument.
+	/// </summary>
+	/// <remarks>
+	/// The script prints its arguments both ways: <c>parse arg all</c> joins them with blanks, and
+	/// <c>parse arg a, b, c, d</c> takes one per template, bracketed so that an argument holding a
+	/// blank (<c>"x y"</c>, one word of the command line) shows it stayed whole and a missing fifth
+	/// would show as <c>[]</c>. <c>--tier fast</c> after the script would be an error if the command
+	/// read it (there is no tier <c>fast</c>), so its reaching the script shows the command stopped
+	/// reading options at the script. The same holds after <c>-</c>, with the script on standard input.
+	/// </remarks>
+	[Test]
+	public async Task The_words_after_the_script_are_its_arguments()
+	{
+		const string text = """
+			parse arg all
+			say all
+			parse arg a, b, c, d
+			say "[" || a || "][" || b || "][" || c || "][" || d || "]"
+			""";
+		using var folder = new ScriptFolder();
+		var script = folder.Write("args.reqq", text);
+		const string expected = "--tier fast x y --\n[--tier][fast][x y][--]\n";
+
+		await Assert.That(Reqq(script, "--tier", "fast", "x y", "--")).IsEqualTo(new Run(0, expected, ""));
+		await Assert.That(ReqqWithInput(text, "-", "--tier", "fast", "x y", "--")).IsEqualTo(new Run(0, expected, ""));
+	}
+
 	/// A command line the command cannot use is exit code 1 with one line on standard error saying
 	/// why, and the script does not run.
 	/// </summary>
 	/// <remarks>
-	/// The cases: an argument after the script (a script cannot read arguments yet, so it is refused
-	/// rather than dropped), an unknown option, an unknown tier, a type <c>--allow</c> cannot find, a
+	/// The cases: an unknown option, an unknown tier, a type <c>--allow</c> cannot find, a
 	/// name whose assembly part cannot be read (a version that is not one: <see cref="Type.GetType(string, bool)"/>
 	/// throws for it even when told not to), an array and a constructed generic type (which the engine
 	/// only grants by element type and definition, and would refuse with an exception), an
@@ -188,7 +217,6 @@ public class CommandTests
 	/// command's own, so each is checked by its start.
 	/// </remarks>
 	[Test]
-	[Arguments("reqq: script arguments are not supported yet", new[] { "{script}", "extra" })]
 	[Arguments("reqq: no option '--frob'", new[] { "--frob", "{script}" })]
 	[Arguments("reqq: no tier 'fast'", new[] { "--tier", "fast", "{script}" })]
 	[Arguments("reqq: no type 'No.Such.Type'", new[] { "--allow", "No.Such.Type", "{script}" })]
@@ -222,12 +250,12 @@ public class CommandTests
 	{
 		var none = Reqq();
 		await Assert.That((none.Code, none.Output)).IsEqualTo((1, ""));
-		await Assert.That(none.Error).StartsWith("Usage: reqq [options] <script>\n");
+		await Assert.That(none.Error).StartsWith("Usage: reqq [options] <script> [arguments]\n");
 		await Assert.That(none.Error).EndsWith("reqq: no script to run (the REPL is not built yet)\n");
 
 		var help = Reqq("--help");
 		await Assert.That((help.Code, help.Error)).IsEqualTo((0, ""));
-		await Assert.That(help.Output).StartsWith("Usage: reqq [options] <script>\n");
+		await Assert.That(help.Output).StartsWith("Usage: reqq [options] <script> [arguments]\n");
 	}
 
 	/// <summary>How a run of the command ended: its exit code, and its standard output and error with LF line ends.</summary>

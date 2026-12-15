@@ -1210,8 +1210,9 @@ public static class Parser
 
 		/// <summary>
 		/// <c>parse [upper | lower] [caseless] source template</c> (language design §7, <i>Parsing
-		/// text</i>). The options come in any order, each once. <c>parse arg</c> and <c>parse pull</c>
-		/// are reported as not supported yet, and the rest of the clause is skipped.
+		/// text</i>). The options come in any order, each once. Only <c>parse arg</c> takes several
+		/// templates, separated by commas. <c>parse pull</c> is reported as not supported yet, and the
+		/// rest of the clause is skipped.
 		/// </summary>
 		void ParseParse()
 		{
@@ -1228,10 +1229,16 @@ public static class Parser
 				KeywordLeaf();
 			}
 
+			var commasAllowed = false;
 			if (AtLoose(Keyword.Var))
 			{
 				KeywordLeaf();
 				ExpectName();
+			}
+			else if (AtLoose(Keyword.Arg))
+			{
+				KeywordLeaf();
+				commasAllowed = true;
 			}
 			else if (AtLoose(Keyword.Value))
 			{
@@ -1247,10 +1254,10 @@ public static class Parser
 
 				ExpectKeyword(Keyword.With);
 			}
-			else if (AtLoose(Keyword.Arg) || AtLoose(Keyword.Pull))
+			else if (AtLoose(Keyword.Pull))
 			{
-				// Slices 2 and 3 of parse (language design §7, Parsing text).
-				Report(DiagnosticCode.NotSupportedYet, TextSpan.FromBounds(tokens[keyword].Start, Current.End), $"parse {Keywords.GetText(Current.Keyword)}");
+				// Slice 3 of parse, with a host input (language design §7, Parsing text).
+				Report(DiagnosticCode.NotSupportedYet, TextSpan.FromBounds(tokens[keyword].Start, Current.End), "parse pull");
 				KeywordLeaf();
 				SkipRest();
 				Close(NodeKind.Parse, start, keyword);
@@ -1270,8 +1277,8 @@ public static class Parser
 				ParseTemplate();
 				if (Current.Kind != TokenKind.Comma)
 					break;
-				// Only 'parse arg' takes a template per argument, and it returns above until its slice.
-				Report(DiagnosticCode.TemplateCommaOutsideArg, Current.Span);
+				if (!commasAllowed)
+					Report(DiagnosticCode.TemplateCommaOutsideArg, Current.Span);
 				Leaf(NodeKind.Token);
 			}
 

@@ -57,6 +57,12 @@ public struct TemplateCursor
 		return new TemplateCursor { text = text, caseless = caseless, segmentEnd = text.Length };
 	}
 
+	/// <summary>The source of <c>parse arg</c> with one template: the arguments joined with single blanks, as Rexx's one argument string.</summary>
+	public static string Joined(string[] arguments) => string.Join(' ', arguments);
+
+	/// <summary>The source of the template at <paramref name="index"/> in <c>parse arg a, b</c>: that argument, or null (read as <c>""</c>) past the last.</summary>
+	public static string? Argument(string[] arguments, int index) => (uint)index < (uint)arguments.Length ? arguments[index] : null;
+
 	/// <summary>A literal or variable pattern: <c>","</c>, <c>(separator)</c>. A null one reads as <c>""</c>, which is never found.</summary>
 	public void Literal(string? pattern)
 	{

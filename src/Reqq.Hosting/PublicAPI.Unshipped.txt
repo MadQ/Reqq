@@ -9,7 +9,7 @@ Reqq.Hosting.ReqqEngine.Culture.set -> void
 Reqq.Hosting.ReqqEngine.Output.get -> System.IO.TextWriter!
 Reqq.Hosting.ReqqEngine.Output.set -> void
 Reqq.Hosting.ReqqEngine.ReqqEngine() -> void
-Reqq.Hosting.ReqqEngine.Run(string! source, string! path = "") -> Reqq.Hosting.RunResult!
+Reqq.Hosting.ReqqEngine.Run(string! source, string! path = "", System.Collections.Generic.IReadOnlyList<string!>? arguments = null) -> Reqq.Hosting.RunResult!
 Reqq.Hosting.ReqqEngine.Tier.get -> Reqq.Hosting.ExecutionTier
 Reqq.Hosting.ReqqEngine.Tier.set -> void
 Reqq.Hosting.RunResult
