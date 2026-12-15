@@ -16,7 +16,7 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// <c>interpret code [expose …] [using …]</c>: the code is a <c>string</c>. Each listed name is a
 	/// variable in reach here (RQ0100 if not), listed once (RQ0180), which then lives in a cell the code
-	/// shares; an <c>expose</c>d one must be one the script may assign (RQ0162, RQ0179), as the code may.
+	/// shares; an <c>expose</c>d one must be one that may be assigned there (RQ0181), as the code may.
 	/// RQ0178 where the host does not allow <c>interpret</c>.
 	/// </summary>
 	BoundStatement? BindInterpret(SyntaxNode clause)
@@ -48,8 +48,12 @@ sealed partial class BodyBinder
 					continue;
 				}
 
-				if (exposes && !Writable(variable, name))
+				// A do using variable, or one this code is itself given with using: the code could assign it.
+				if (exposes && variable.IsReadOnly)
+				{
+					Report(DiagnosticCode.ExposedReadOnly, name, name.Text);
 					continue;
+				}
 
 				// In a cell, as a lambda's capture is: the code reads and writes the variable itself, not a copy.
 				variable.IsCaptured = true;

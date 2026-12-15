@@ -403,6 +403,9 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0180: a name an <c>interpret</c>'s <c>expose</c> and <c>using</c> lists name twice.</summary>
 	GivenTwice = 180,
+
+	/// <summary>RQ0181: an <c>interpret</c>'s <c>expose</c> list names a variable that may not be assigned there, which the code could then assign.</summary>
+	ExposedReadOnly = 181,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -539,6 +542,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.InterpretNotAllowed => "This script's host does not allow 'interpret': the script can run only the code it is made of.",
 		DiagnosticCode.GivenReadOnly => $"'{Argument}' is given to this code with 'using', so the code can read it but not assign it; 'expose' gives a variable the code may assign.",
 		DiagnosticCode.GivenTwice => $"'{Argument}' is listed twice: an 'interpret' gives each variable once, with 'expose' or with 'using'.",
+		DiagnosticCode.ExposedReadOnly => $"'{Argument}' may not be assigned here, so 'expose' cannot give it to the code, which could assign it; 'using' gives it to the code to read.",
 		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",

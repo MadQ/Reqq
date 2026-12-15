@@ -1,0 +1,12 @@
+-- A listed variable lives in a cell for the whole script, so the script's own uses of it go
+-- through the cell too: an out argument and a loop, before and after the code runs, with the code
+-- seeing each value the script gave it.
+n = 0
+ok = Int32.TryParse("41", out n)
+interpret "n = n + 1" expose n
+say n
+do n = 1 to 2
+	interpret "say n * 100" using n
+end
+ok = Int32.TryParse("7", out n)
+say n

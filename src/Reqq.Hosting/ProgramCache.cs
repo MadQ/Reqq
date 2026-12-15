@@ -93,6 +93,14 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 	public readonly Delegate[] Environments = [.. program.Environments.Select(name => types.FindEnvironment(name)!.Value.Handler)];
 
 	LoadedScript? script;
+	InterpretCode? hook;
+
+	/// <summary>
+	/// The hook for the program's own <c>interpret</c>s, made the first time it runs, not on every run: it depends only on
+	/// the cache, the scope and the program, which are this entry's. Two first runs may both make one; either does.
+	/// Null for a program with no <c>interpret</c>.
+	/// </summary>
+	public InterpretCode? Hook(ProgramCache cache) => !Program.Interprets ? null : hook ??= new CodeInterpreter(cache, Types, Program).Run;
 
 	/// <summary>Runs the program on the IL tier, loading it the first time, with <paramref name="interpret"/> for its <c>interpret</c>s.</summary>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>

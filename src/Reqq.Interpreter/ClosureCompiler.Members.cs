@@ -17,7 +17,7 @@ namespace Reqq.Interpreter;
 // A value type that is not a primitive is held as a box in a ReqqValue. A member called on a
 // variable uses the variable's own box, so a method that changes the struct changes the variable,
 // as in C#. Every other read of such a variable copies the box (see Variable), so two variables
-// never share one.
+// never share one. A variable in the IL tier's cell gives a copy, which StoreBack puts back.
 sealed partial class ClosureCompiler
 {
 	static readonly Func<object, object> CloneBox =
@@ -52,6 +52,21 @@ sealed partial class ClosureCompiler
 	/// <summary>A receiver: a variable in place (its own box, for a struct), anything else as a value.</summary>
 	Eval<ReqqValue> Receiver(BoundExpression receiver) =>
 		receiver is BoundVariable variable ? Load(variable.Variable) : Expression(receiver);
+
+	/// <summary>
+	/// What a member used in place on <paramref name="receiver"/> does after it: a variable in a cell (a top-level one
+	/// a lambda captures or an <c>interpret</c> lists) of a struct something could change takes back the box the
+	/// member changed. The IL tier's cell (<see cref="VariableCell{T}"/>) holds the struct itself and gives a boxed
+	/// copy, so a change to the copy would be lost, where the IL tier changes the struct in the cell; this tier's own
+	/// cell gets its own box back. Null for any other receiver.
+	/// </summary>
+	static Action<Machine, object?>? StoreBack(BoundExpression? receiver)
+	{
+		if (receiver is not BoundVariable { Variable: { IsCaptured: true, Owner: null } variable } || !NeedsCopy(variable.Type!))
+			return null;
+		var slot = variable.Slot;
+		return (m, box) => Unsafe.As<VariableCell>(m.Globals[slot].AsReference!).Store(ReqqValue.FromObject(box));
+	}
 
 	/// <summary>The receiver of <paramref name="use"/> as the object a member is used on, null-checked (RQ1004) for a reference type; <see langword="null"/> for a static member.</summary>
 	Func<Machine, object?>? Target(IBoundMemberUse use)
@@ -154,6 +169,24 @@ sealed partial class ClosureCompiler
 		}
 
 		var target = Target(access);
+		// A getter may change the struct it is called on, as it does on the IL tier.
+		if (StoreBack(access.Receiver) is { } store)
+		{
+			var given = access.Arguments.IsEmpty ? null : Arguments(access.Arguments);
+			return m =>
+			{
+				var obj = target!(m);
+				try
+				{
+					return wrap(Invoke(getter, obj, given?.Invoke(m)));
+				}
+				finally
+				{
+					store(m, obj);
+				}
+			};
+		}
+
 		if (access.Arguments.IsEmpty)
 			return m => wrap(Invoke(getter, target?.Invoke(m)));
 
@@ -317,6 +350,26 @@ sealed partial class ClosureCompiler
 		var target = Target(call);
 		var wrap = Wrap(call.Type.Kind == TypeKind.Void ? TypeSymbol.Object : call.Type);
 		var arguments = Arguments(call.Arguments);
+		if (StoreBack(call.Receiver) is { } store)
+		{
+			var copyBack = CopyBack(call.Arguments);
+			return m =>
+			{
+				var obj = target!(m);
+				try
+				{
+					var values = arguments(m);
+					var result = wrap(Invoke(invoker, obj, values));
+					copyBack?.Invoke(m, values);
+					return result;
+				}
+				finally
+				{
+					store(m, obj);
+				}
+			};
+		}
+
 		if (CopyBack(call.Arguments) is { } back)
 		{
 			return m =>
@@ -550,11 +603,13 @@ sealed partial class ClosureCompiler
 			{
 				var field = access.Field;
 				var target = Target(access);
+				var store = StoreBack(access.Receiver);
 				return m =>
 				{
 					m.Current = assignment;
 					var obj = target?.Invoke(m);
 					field.SetValue(obj, value(m).ToObject());
+					store?.Invoke(m, obj);
 					return Flow.Normal;
 				};
 			}
@@ -564,11 +619,19 @@ sealed partial class ClosureCompiler
 				var target = Target(access);
 				var arguments = new List<BoundExpression>(access.Arguments) { assignment.Value };
 				var values = Arguments(arguments);
+				var store = StoreBack(access.Receiver);
 				return m =>
 				{
 					m.Current = assignment;
 					var obj = target?.Invoke(m);
-					Invoke(setter, obj, values(m));
+					try
+					{
+						Invoke(setter, obj, values(m));
+					}
+					finally
+					{
+						store?.Invoke(m, obj);
+					}
 					return Flow.Normal;
 				};
 			}

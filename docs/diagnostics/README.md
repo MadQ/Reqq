@@ -131,6 +131,7 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0178](RQ0178.md) | `interpret` that the host does not allow | error |
 | [RQ0179](RQ0179.md) | Assigning a variable `interpret` gives with `using` | error |
 | [RQ0180](RQ0180.md) | A variable an `interpret` lists twice | error |
+| [RQ0181](RQ0181.md) | `expose` of a variable that may not be assigned there | error |
 
 | ID | Title | Severity |
 |---|---|---|

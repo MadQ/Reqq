@@ -169,8 +169,8 @@ say total              -- 30
 	- Assigning a `using` variable in the code, in any way, is [RQ0179](../diagnostics/RQ0179.md).
 		Only the variable is read-only: the code may still change the object it holds.
 	- Each name must be a variable there ([RQ0100](../diagnostics/RQ0100.md)), listed once
-		([RQ0180](../diagnostics/RQ0180.md)). One the script may not assign, such as a `do using`
-		variable, cannot be `expose`d ([RQ0162](../diagnostics/RQ0162.md)).
+		([RQ0180](../diagnostics/RQ0180.md)). One that may not be assigned there, such as a
+		`do using` variable, cannot be `expose`d ([RQ0181](../diagnostics/RQ0181.md)).
 	- In the code, a listed variable is a top-level variable: the code's procedures `expose` it to
 		see it, and the code's own `interpret` may list it again.
 - It is in the script's run: its `say` writes to the script's output, its `parse arg` reads the

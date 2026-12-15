@@ -27,7 +27,6 @@ sealed class CodeInterpreter(ProgramCache cache, TypeScope types, BoundProgram p
 		if (cached.Program.HasErrors)
 			throw ReqqErrors.InterpretedCodeErrors(string.Join(" ", cached.Diagnostics.Where(d => d.Severity == ScriptSeverity.Error).Select(d => $"({d.Line},{d.Column}) {d.Id}: {d.Message}")), cached.Program.MissingGrants);
 		// The code's own interprets give their code variables by its lists, not by this program's.
-		InterpretCode? inner = cached.Program.Interprets ? new CodeInterpreter(cache, types, cached.Program).Run : null;
-		ScriptInterpreter.RunInterpreted(cached.Program, cached.Environments, context, variables, inner);
+		ScriptInterpreter.RunInterpreted(cached.Program, cached.Environments, context, variables, cached.Hook(cache));
 	}
 }

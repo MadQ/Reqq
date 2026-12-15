@@ -837,7 +837,7 @@ interpret code                       -- sees no locals
 	- `interpret code [expose …] [using …]`: either list, or both in either order, so the code
 		can assign some variables and only read others. A name must be a variable there (RQ0100),
 		listed once (RQ0180); one the script may not assign (a `do using` variable) cannot be
-		`expose`d (RQ0162). Assigning a `using` variable in the code, in any way, is RQ0179, inside
+		`expose`d (RQ0181). Assigning a `using` variable in the code, in any way, is RQ0179, inside
 		RQ1009 as the code compiles when it runs. Only the variable is read-only, not its object.
 	- **Shared storage, not copies.** A listed variable lives in a cell, as one a lambda captures
 		does, and the code gets the cell: what it assigns is the script's, and a lambda the code
@@ -849,6 +849,9 @@ interpret code                       -- sees no locals
 		case: its cell is in its global slot on the interpreter and in its field on the IL tier,
 		made when the top level starts (*rejected:* a field read through generated accessors, more
 		code for each listed variable, and no cell to hand over).
+	- A struct the code changes in place (`v.X = 5`, a method that changes it) keeps the change, as
+		in C#: the IL tier's cell holds the struct itself and gives the interpreter a boxed copy, which
+		the interpreter stores back after the member.
 	- In the code, a listed variable is a top-level variable whose cell is the one handed over,
 		in the code's first slots: its procedures `expose` it as any top-level variable, its lambdas
 		capture it, and its own `interpret` may list it again (not a `using` one with `expose`).
@@ -1502,3 +1505,7 @@ docs/
 	`VariableCell<T>` instead of `StrongBox<T>`; a listed top-level variable's cell is in its slot or
 	field); the cache keys interpreted code by its list too. RQ0179 for assigning a `using`
 	variable, RQ0180 for a name listed twice.
+- 2026-12-15: §9 slice 2, after review: a struct the code changes in place through a listed
+	variable keeps the change on both tiers (the interpreter stores the box back into an IL cell);
+	`expose` of a variable that may not be assigned there is RQ0181 of its own (was RQ0162, or
+	RQ0179 for a `using` variable given on).
