@@ -1,0 +1,26 @@
+-- GetValueOrDefault(value) on a T? is a .NET call, so its argument runs whether or not the
+-- value is null, as in C# (#5): 'pick' writes a line each time it runs. The receiver runs
+-- first, then the argument, as they are written. A dynamic argument converts to T where the
+-- call is bound, as 'i as int = d' does, so the result is an int; and a dynamic string fails
+-- to convert even when the value is not null, as C# checks the argument before the call too.
+-- The argument may be named by its .NET parameter's name, defaultValue.
+x as int? = 5
+y as int? = null
+say x.GetValueOrDefault(pick(1))
+say y.GetValueOrDefault(pick(2))
+say maybe(3).GetValueOrDefault(pick(4))
+say y.GetValueOrDefault(defaultValue: pick(5))
+d as dynamic = 7
+say x.GetValueOrDefault(d) + 1 y.GetValueOrDefault(d) + 1
+s as dynamic = "seven"
+say x.GetValueOrDefault(s)
+
+procedure pick(n as int) as int
+	say "pick" n
+	return n * 10
+end
+
+procedure maybe(n as int) as int?
+	say "maybe" n
+	return null
+end

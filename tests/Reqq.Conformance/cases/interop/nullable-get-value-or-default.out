@@ -1,0 +1,11 @@
+pick 1
+5
+pick 2
+20
+maybe 3
+pick 4
+40
+pick 5
+50
+6 8
+!! InvalidCastException

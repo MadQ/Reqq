@@ -899,6 +899,15 @@ say ok n
 	`TargetInvocationException`, so `catch e as FormatException` works the same on both tiers.
 - **Members of `T?`** are lowered by the binder: `HasValue` is a null test, `Value` the explicit
 	conversion to `T`, `GetValueOrDefault` an `otherwise`. Both tiers then share one path.
+	`GetValueOrDefault(value)` is still a .NET call, so its argument runs whether or not the value
+	is null, after the receiver, as in C#; the `otherwise` takes it from a hidden variable. It may
+	be named `defaultValue:`, its .NET parameter's name; another name is RQ0163. A
+	`dynamic` argument converts to `T` where the call is bound, as `i as int = d` does, and the
+	result is `T` ([#5](https://github.com/MadQ/Reqq/issues/5)). *Why not a site, as for every other
+	call with a `dynamic` argument:* `Nullable<T>` has one `GetValueOrDefault` that takes a value,
+	so a choice made when the call runs could only make the same one, and `T` finds a wrong member
+	before the run. A site would also see the receiver boxed, as a `T` or null, and the run-time
+	binder would need to learn `T?` receivers for it.
 
 ## 3. Slices
 
@@ -959,9 +968,6 @@ say ok n
 	`GetEnumerator()`. Look for extension methods in both?
 - **Async procedures and `RunAsync`:** a procedure that awaits without blocking (an IL state
 	machine, continuations in the interpreter), and a host API that awaits a script.
-- **`GetValueOrDefault(d)` on a `T?`** with a `dynamic` argument converts it to `T` statically,
-	where every other call with one is chosen when it runs. Keep the lowering, or send it to a
-	site? ([#5](https://github.com/MadQ/Reqq/issues/5))
 - **`=` on two `dynamic` structs without `operator ==`** (a tuple, a `KeyValuePair`) compares
 	them by `Equals`, where the same code on static types is RQ0105. Make it RQ1002, as C# does,
 	or keep the comparison (it predates slice 3b)?
@@ -1281,3 +1287,8 @@ say ok n
 	too) and a user-defined conversion take a method with `in` or `ref readonly` parameters, as a
 	call bound before the run does. Before, the same call failed with RQ1005 once an argument was
 	`dynamic`, and such an operator or conversion was not found (RQ0105, RQ0102).
+- 2026-12-14: `GetValueOrDefault(value)` on a `T?` ([#5](https://github.com/MadQ/Reqq/issues/5);
+	§2, *Members of `T?`*). Decided: a `dynamic` argument stays bound before the run, converted to
+	`T`, and the result is `T`; answers the open question. **Breaking:** the argument now runs
+	whether or not the value is null, as in C#; the `otherwise` it was lowered to skipped it when
+	there was a value. Its argument may also be named `defaultValue:`, which was RQ0166.

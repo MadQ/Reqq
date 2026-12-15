@@ -1,0 +1,8 @@
+-- invalid: RQ0129 RQ0163
+-- With a dynamic argument, GetValueOrDefault on a T? still gives a T (#5), so a member T does
+-- not have is an error before the script runs, where a call chosen when it runs would leave it
+-- to the run. Its argument may be named only by its .NET parameter's name, defaultValue.
+x as int? = 5
+d as dynamic = 7
+say x.GetValueOrDefault(d).Foo
+say x.GetValueOrDefault(fallback: 3)
