@@ -214,4 +214,76 @@ public class ClauseTests
 	[Test]
 	public async Task Parse_pull_is_not_supported_yet() =>
 		await Assert.That(DiagnosticIds("parse pull a b")).IsEqualTo("RQ0030");
+
+	/// <summary>
+	/// <c>use</c> lists the types a script needs (.NET interop §1), by qualified name, several
+	/// separated by commas, and a generic one by its definition with placeholders for its type
+	/// parameters, parsed as any generic type is. The tree shows each type as a child of the Use node,
+	/// the commas, which the tree leaves out as it leaves out every token leaf, between them.
+	/// </summary>
+	[Test]
+	public async Task Use_lists_types_by_their_qualified_names()
+	{
+		await Assert.That(Tree("use System.IO.File")).IsEqualTo("(Use (MemberAccess (MemberAccess Name:System Name:IO) Name:File))");
+		await Assert.That(Tree("use A.B, A.C of (K, V)"))
+			.IsEqualTo("(Use (MemberAccess Name:A Name:B) (Generic (MemberAccess Name:A Name:C) (Tuple Name:K Name:V)))");
+	}
+
+	/// <summary>
+	/// Keywords are not reserved, so <c>use</c> is the keyword only before a type's name: assigned,
+	/// declared (<c>use as int</c>, where <c>as</c> is a name too), called or printed, it is a
+	/// variable or a procedure called <c>use</c>, and none of these lines is an error. The tree of
+	/// <c>use(1)</c> shows a call, not a Use.
+	/// </summary>
+	[Test]
+	public async Task Use_is_a_keyword_only_before_a_name()
+	{
+		await Assert.That(DiagnosticIds("use = 1\nuse += 2\nsay use\nn as int = use + 1")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("use as int")).IsEqualTo("");
+		await Assert.That(Tree("use(1)")).IsEqualTo("(CallClause (Call Name:use Literal:1))");
+	}
+
+	/// <summary>
+	/// A <c>use</c> states what the whole script needs, so it goes at the top: comments and
+	/// directives may come before it, any other clause makes a later <c>use</c> RQ0040, which also
+	/// covers one inside a block or a procedure (each begins with a clause). The first case has
+	/// two uses, a comment and a directive before any instruction, and no error.
+	/// </summary>
+	[Test]
+	public async Task Use_comes_before_the_first_instruction()
+	{
+		await Assert.That(DiagnosticIds("-- needs\n#abutment off\nuse A.B\nuse A.C\nsay 1")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("say 1\nuse A.B")).IsEqualTo("RQ0040");
+		await Assert.That(DiagnosticIds("x = 1\nuse A.B")).IsEqualTo("RQ0040");
+		await Assert.That(DiagnosticIds("do\n\tuse A.B\nend")).IsEqualTo("RQ0040");
+		await Assert.That(DiagnosticIds("procedure f()\n\tuse A.B\nend")).IsEqualTo("RQ0040");
+	}
+
+	/// <summary>
+	/// A <c>use</c> names a type by its qualified name, since a simple name says nothing to a host
+	/// that has not granted the type; and it names the type itself, so a <c>?</c> is an error too.
+	/// Both are RQ0019 (expected), once per clause, with the message saying what to write.
+	/// </summary>
+	[Test]
+	public async Task Use_takes_a_qualified_name_and_no_question_mark()
+	{
+		var diagnostics = Parse("use File").Diagnostics;
+		await Assert.That(string.Join(" ", diagnostics.Select(d => d.Id))).IsEqualTo("RQ0019");
+		await Assert.That(diagnostics[0].Message).Contains("use System.IO.File");
+		await Assert.That(DiagnosticIds("use A.B, C")).IsEqualTo("RQ0019");
+		await Assert.That(DiagnosticIds("use A.B?")).IsEqualTo("RQ0019");
+	}
+
+	/// <summary>
+	/// <c>USE</c> before a type's name is the instruction in the wrong case, reported as RQ0021 (keywords
+	/// are lowercase) as any instruction keyword is, and still parsed as a Use, so the rest of the
+	/// script is read as the writer meant. Before a dot it is a name, as <c>Use.Count</c> could be.
+	/// </summary>
+	[Test]
+	public async Task Use_in_another_case_is_reported_and_parsed_as_use()
+	{
+		await Assert.That(DiagnosticIds("USE A.B")).IsEqualTo("RQ0021");
+		await Assert.That(Tree("USE A.B")).IsEqualTo("(Use (MemberAccess Name:A Name:B))");
+		await Assert.That(DiagnosticIds("say Use.Count")).IsEqualTo("");
+	}
 }

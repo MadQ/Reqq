@@ -1023,6 +1023,8 @@ The hosting API is a product surface and is designed alongside the language.
 - **Sandboxed as every host is** (above): a script gets the safe core, and `--allow Type`
 	(repeatable, a type's full name) grants more. Owning the machine is no reason for a script to
 	reach all of it unasked.
+	When a script needs more, by its `use` or by using a type, the command's last line is the
+	`--allow` options that grant it ([.NET interop §1](dotnet-interop.md#stating-what-a-script-needs-use)).
 - **Script arguments:** everything after the script's path goes to the script, word for word,
 	and it reads them with `parse arg` (§7, [Parsing text](#parsing-text-parse)). The command
 	stops reading options at the script, so `reqq s.reqq --tier x` passes `--tier` on: a script's
@@ -1412,3 +1414,5 @@ docs/
 	registered, once for a `do address` block) and RQ0176 (command not a literal or interpolated
 	string). A result of a type the script may not use is seen as its nearest granted base class.
 	RQ0030 no longer covers `address`.
+- 2026-12-15: §12, the `reqq` command ends a missing grant's errors with the `--allow` options that
+	grant it; `use` states a script's needs ([.NET interop §1](dotnet-interop.md#stating-what-a-script-needs-use)).

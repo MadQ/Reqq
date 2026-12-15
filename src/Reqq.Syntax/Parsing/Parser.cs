@@ -146,6 +146,9 @@ public static class Parser
 		bool abutment = true;
 		bool sawClause;
 
+		/// <summary>Whether a clause other than a <c>use</c> has been parsed: a <c>use</c> after one is RQ0040.</summary>
+		bool sawInstruction;
+
 		/// <summary>Whether the parser ran out of stack and skipped the rest of the text (see <see cref="TooDeep"/>).</summary>
 		bool tooDeep;
 
@@ -450,6 +453,17 @@ public static class Parser
 			if (first.Kind == TokenKind.Identifier)
 			{
 				ref readonly var next = ref Peek(1);
+
+				// 'use' is a keyword only before a type's name: 'use = 1', 'use as int' and 'use(x)' are a variable's.
+				// 'USE A.B' too, reported (RQ0021) as any instruction keyword in another case is.
+				if (IsLoose(first, Keyword.Use) && next.Kind == TokenKind.Identifier && !Is(next, Keyword.As))
+				{
+					ParseUse();
+					ExpectEndOfClause();
+					return;
+				}
+
+				sawInstruction = true;
 				if (next.Kind == TokenKind.Colon)
 				{
 					// A label ends nothing: the clause it names may follow on the same line.
@@ -467,9 +481,44 @@ public static class Parser
 					ParseExpressionClause();
 			}
 			else
+			{
+				sawInstruction = true;
 				ParseExpressionClause();
+			}
 
 			ExpectEndOfClause();
+		}
+
+		/// <summary>
+		/// <c>use System.IO.File, …</c> (.NET interop §1): the types the script needs, each by its
+		/// qualified name, a generic one with placeholders for its type parameters. Only at the top of
+		/// the script, before its first instruction (RQ0040); a block or a procedure comes after one.
+		/// </summary>
+		void ParseUse()
+		{
+			var start = count;
+			if (sawInstruction)
+				Report(DiagnosticCode.UseTooLate, Current.Span);
+			var keyword = TakeKeyword();
+			ParseUseType();
+			while (Current.Kind == TokenKind.Comma)
+			{
+				Leaf(NodeKind.Token);
+				ParseUseType();
+			}
+
+			Close(NodeKind.Use, start, keyword);
+		}
+
+		void ParseUseType()
+		{
+			// A simple name would say nothing to a host that has not granted the type: 'File' could be any File.
+			if (Current.Kind != TokenKind.Identifier || Peek(1).Kind != TokenKind.Dot)
+				Report(DiagnosticCode.Expected, Here, "a type's qualified name: 'use System.IO.File'");
+			ParseType();
+			// 'A.B? of T' is the binder's to report, where the Generic's name can be seen.
+			if (nodes[count - 1].Kind == NodeKind.Nullable)
+				Report(DiagnosticCode.Expected, tokens[nodes[count - 1].Token].Span, "a type without '?': a 'use' names the type itself");
 		}
 
 		/// <summary>

@@ -1,0 +1,13 @@
+-- grant: System.IO.Path System.Collections.Concurrent.ConcurrentDictionary`2
+-- A use of a granted type changes nothing; the safe core's StringBuilder needs no grant.
+use System.IO.Path, System.Text.StringBuilder
+use System.Collections.Concurrent.ConcurrentDictionary of (K, V)
+
+say Path.GetExtension("a/b.txt")
+d = ConcurrentDictionary of (string, int)()
+d["a"] = 2
+say d["a"]
+
+-- Keywords are not reserved: use is a name everywhere else.
+use = 3
+say use + 1

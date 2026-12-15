@@ -8,8 +8,9 @@ namespace Reqq.Semantics.Binding;
 /// <summary>What <see cref="Binder.Bind"/> made of a syntax tree: the program's meaning, and what is wrong with it.</summary>
 public sealed class BoundProgram
 {
-	internal BoundProgram(ParseResult syntax, BoundBlock main, ImmutableArray<ProcedureSymbol> procedures, ImmutableArray<VariableSymbol> variables, IReadOnlyList<Diagnostic> diagnostics, ImmutableArray<string> environments)
+	internal BoundProgram(ParseResult syntax, BoundBlock main, ImmutableArray<ProcedureSymbol> procedures, ImmutableArray<VariableSymbol> variables, IReadOnlyList<Diagnostic> diagnostics, ImmutableArray<string> environments, ImmutableArray<Type> missingGrants)
 	{
+		MissingGrants = missingGrants;
 		Environments = environments;
 		Syntax = syntax;
 		Main = main;
@@ -35,6 +36,14 @@ public sealed class BoundProgram
 	/// <see cref="BoundEnvironment.Index"/>: a run is given their handlers in this order.
 	/// </summary>
 	public ImmutableArray<string> Environments { get; }
+
+	/// <summary>
+	/// The .NET types the script needs that its host did not grant, asked for by a <c>use</c> (RQ0177)
+	/// or used (RQ0133), in source order, each once. A generic type is its definition, as a host
+	/// grants it. Only what this compile found: the members of a value whose type is not granted are
+	/// not bound, so a type reached through one is found once that type is granted.
+	/// </summary>
+	public ImmutableArray<Type> MissingGrants { get; }
 
 	/// <summary>The problems the lexer, the parser and the binder found, in source order.</summary>
 	public IReadOnlyList<Diagnostic> Diagnostics { get; }
