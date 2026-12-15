@@ -106,7 +106,8 @@ public class HiddenClearingTests
 	/// </summary>
 	/// <remarks>
 	/// The review of #13 found the first case uncleared: the loop passed over <c>a</c> as settled. The
-	/// <c>catch</c>'s statements stand inside the <c>try</c> here, as they are bound and emitted there.
+	/// <c>catch</c>'s statements stand inside the <c>try</c> here, as they are bound there: both tiers
+	/// run them after the .NET handler (#14), but still within the <c>try</c> statement and its clearing.
 	/// </remarks>
 	[Test]
 	public async Task A_try_that_a_branch_leaves_settles_nothing_inside_it()

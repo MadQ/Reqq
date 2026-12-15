@@ -125,9 +125,11 @@ public class CallStackTests
 	/// The stack grows down, so the difference is how far below the deepest call the unwinding went.
 	/// That is measured at 100 and at 300 levels, and what a level adds is the difference over 200.
 	/// Measuring at two depths takes out what any unwinding costs once, such as the runtime's own
-	/// exception dispatch. Each script runs three times first, so the JIT has compiled what it runs,
-	/// and runs on a 16 MB thread: before the fix, the 300 levels took about 2.5 MB, so the test
-	/// fails by its numbers there rather than by ending the test process.
+	/// exception dispatch. Each script runs three times and the third run is measured, so the JIT has
+	/// compiled what it runs; it runs on a 16 MB thread: before the fix, the 300 levels took about
+	/// 2.5 MB, so the test fails by its numbers there rather than by ending the test process. A run in
+	/// which some level did not call <see cref="StackMarks.Mark"/> fails as such: it would measure
+	/// nothing, and report flat.
 	/// </para>
 	/// <para>
 	/// The limit is 256 bytes a level, against the 8.5 KB measured before: noise from the JIT or from
@@ -211,6 +213,9 @@ public class CallStackTests
 			}
 		}
 
+		// Fail's own mark and one from each level above it: fewer, and the measure would cover nothing.
+		if (StackMarks.Marks < levels)
+			throw new InvalidOperationException($"{kind} {tier}: {StackMarks.Marks} marks in {levels} levels.");
 		return StackMarks.Deepest - StackMarks.Lowest;
 	}
 }
@@ -228,17 +233,22 @@ public static class StackMarks
 	/// <summary>The lowest place <see cref="Mark"/> has seen since <see cref="Reset"/>.</summary>
 	[ThreadStatic] public static long Lowest;
 
+	/// <summary>How many times <see cref="Mark"/> was called since <see cref="Reset"/>: once in <see cref="Fail"/> and once a level after, when every level marks.</summary>
+	[ThreadStatic] public static int Marks;
+
 	/// <summary>Forgets what was seen, before a run.</summary>
 	public static void Reset()
 	{
 		Deepest = 0;
 		Lowest = long.MaxValue;
+		Marks = 0;
 	}
 
 	/// <summary>Notes where the stack is, if it is lower than anything seen.</summary>
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	public static void Mark()
 	{
+		Marks++;
 		var here = Here();
 		if (here < Lowest)
 			Lowest = here;
