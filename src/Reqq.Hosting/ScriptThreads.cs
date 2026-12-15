@@ -5,8 +5,9 @@ namespace Reqq.Hosting;
 
 /// <summary>
 /// The threads scripts run on (language design §12): each has a 16 MB stack, room for
-/// <see cref="Runtime.ReqqException.MaxCallDepth"/> calls on either tier several times over (the
-/// interpreter takes some 2.4 KB of stack a call). A thread that finishes a run waits for the next,
+/// <see cref="Runtime.ReqqException.MaxCallDepth"/> calls on either tier some ten times over (the
+/// interpreter takes up to some 1.4 KB of stack a call; the system commits only the pages a run
+/// touches, so the size costs address space, not memory). A thread that finishes a run waits for the next,
 /// and ends after <see cref="IdleTimeout"/> without one: a host that runs scripts often starts a
 /// thread rarely, and starting one costs about 0.75 ms (<see href="https://github.com/MadQ/Reqq/issues/4">#4</see>).
 /// </summary>
