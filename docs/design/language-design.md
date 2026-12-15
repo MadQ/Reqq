@@ -588,7 +588,7 @@ end
 	- RQ1003: a procedure call more than 1,000 deep.
 - **At most 1,000 nested procedure calls**, on every tier: the next call is RQ1003. A limit,
 	rather than whatever the stack allows, because the tiers use very different amounts of
-	stack per call (the interpreter about 2.4 KB, compiled code a few dozen bytes), so "as deep
+	stack per call (the interpreter some 0.4 to 1.4 KB, compiled code under 100 bytes; §12), so "as deep
 	as the stack goes" would end a deep recursion at a different depth on each. Each run gets a
 	stack with room for 1,000 calls on both (§12).
 - **Every run-time error knows where it happened** (decided for
@@ -836,6 +836,19 @@ The hosting API is a product surface and is designed alongside the language.
 	(a runaway script does not keep the process alive), and an exception comes back to the
 	caller with its stack trace. In a browser or under WASI, where there may be no thread to
 	start, the script runs on the caller's thread instead.
+- **16 MB is chosen for headroom, not left over** ([#2](https://github.com/MadQ/Reqq/issues/2)).
+	A thread's stack is reserved address space; the system commits only the pages a run touches,
+	so a script that never recurses deeply costs the same on 16 MB as on 1. A smaller stack would
+	save nothing but make deep programs fail sooner. Measured with the stack probe (`--stack` in
+	`bench/`), per call on the interpreter: a procedure 0.4 KB warmed up and 0.9 KB while the
+	JIT has not optimized it yet; a call eight levels deep in an expression 1.4 KB; a lambda,
+	made and called at each level, 1.1 KB (compiled code: 60 to 90 bytes for each). So the 1,000
+	calls of §7 take at most some 1.5 MB of the kinds measured, and 16 MB holds them ten times
+	over. The rest is for what a level of a real program adds: a deeper expression, more frames
+	between the calls, and on the way out a `catch` that raises again, which throws from on top
+	of the frames the error came from ([#14](https://github.com/MadQ/Reqq/issues/14)). A test
+	runs each kind to the limit on a quarter of the stack, so a change that makes frames much
+	larger fails it, and the size is decided again with numbers.
 - **Script threads are reused**, by every engine in the process: starting a thread with that
 	stack costs about 0.75 ms, which a run that finds one idle does not pay
 	([#4](https://github.com/MadQ/Reqq/issues/4)). A thread idle for 30 seconds ends. There is
@@ -1192,3 +1205,9 @@ docs/
 	binder's rule. Before, a `do over` collection or a struct copied for a call stayed reachable
 	until the method returned. #13 review: one `HiddenClearing` rule for both, and a loop no longer
 	clears again what every way out of an inner statement already cleared.
+- 2026-12-15: §12 decided ([#2](https://github.com/MadQ/Reqq/issues/2)): the script thread keeps
+	its 16 MB stack, with the reason: a reservation that commits only what a run touches, ten times
+	the 1,000 calls of the deepest kinds measured. §7's stack figures updated (the interpreter some
+	0.4 to 1.4 KB a call, from 2.4 KB of the tree walker). A test runs each kind to the limit on a
+	quarter of the stack. Found on the way: a `catch` that raises again around a deep recursion can
+	overflow a small stack ([#14](https://github.com/MadQ/Reqq/issues/14)).

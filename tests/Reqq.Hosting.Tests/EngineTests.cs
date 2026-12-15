@@ -85,10 +85,10 @@ public class EngineTests
 	/// <remarks>
 	/// <para>
 	/// This is language design §7 and §12 (<see href="https://github.com/MadQ/Reqq/issues/4">#4</see>):
-	/// the interpreter takes some 2.4 KB of stack a call, so 1,000 calls need about 2.4 MB; a 256 KB
-	/// host thread has room for about a hundred. If the engine ran the script on the caller's thread,
-	/// or on a reused thread with a default stack (1 MB on Windows), the interpreter would stop with
-	/// <see cref="InsufficientExecutionStackException"/> long before the limit, while the IL tier
+	/// the interpreter takes some 0.4 to 1.4 KB of stack a call, so 1,000 calls need up to some
+	/// 1.5 MB; a 256 KB host thread has room for a few hundred at most. If the engine ran the script
+	/// on the caller's thread, or on a reused thread with a small stack, the interpreter would stop
+	/// with <see cref="InsufficientExecutionStackException"/> before the limit, while the IL tier
 	/// reached it: the tiers would disagree. Three runs per tier make sure that the threads it reuses
 	/// still have the stack, and the scripts' result proves the first 1,000 calls succeeded.
 	/// </para>
