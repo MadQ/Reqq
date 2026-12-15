@@ -7,5 +7,6 @@ pick 4
 40
 pick 5
 50
+60
 6 8
 !! InvalidCastException

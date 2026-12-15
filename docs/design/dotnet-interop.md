@@ -900,7 +900,9 @@ say ok n
 - **Members of `T?`** are lowered by the binder: `HasValue` is a null test, `Value` the explicit
 	conversion to `T`, `GetValueOrDefault` an `otherwise`. Both tiers then share one path.
 	`GetValueOrDefault(value)` is still a .NET call, so its argument runs whether or not the value
-	is null, after the receiver, as in C#; the `otherwise` takes it from a hidden variable. It may
+	is null, after the receiver, as in C#; the `otherwise` takes it from a hidden variable (a
+	constant or a variable needs none). A receiver that is a variable is read when the call is
+	made, after the argument, as C# reads a struct variable. It may
 	be named `defaultValue:`, its .NET parameter's name; another name is RQ0163. A
 	`dynamic` argument converts to `T` where the call is bound, as `i as int = d` does, and the
 	result is `T` ([#5](https://github.com/MadQ/Reqq/issues/5)). *Why not a site, as for every other
