@@ -165,6 +165,13 @@ public static class Parser
 		/// <summary>The name token of a label just parsed, for the <c>do</c> or <c>select</c> it names; -1 when none.</summary>
 		int pendingLabel = -1;
 
+		/// <summary>
+		/// The bracket depth at which <c>with</c> ends an expression, or -1: set for the expression of
+		/// <c>parse value … with</c>, the only place where <c>with</c> is a keyword. Inside brackets it
+		/// is a name again.
+		/// </summary>
+		int withDepth = -1;
+
 		public State(LexResult lex)
 		{
 			this.lex = lex;
@@ -541,9 +548,19 @@ public static class Parser
 				case Keyword.Interpret:
 					ParseInterpret();
 					break;
-				case Keyword.Parse or Keyword.Arg or Keyword.Pull:
-					// Waiting for the parse template design (language design § 16).
-					Report(DiagnosticCode.NotSupportedYet, Current.Span, Keywords.GetText(keyword));
+				case Keyword.Parse:
+					ParseParse();
+					break;
+				case Keyword.Arg or Keyword.Pull:
+					// Rexx's short forms are dropped (language design §7, Parsing text), but the words stay
+					// names: 'arg(1)' and 'pull.Count' may call a procedure or read a variable.
+					if (Peek(1).Kind is TokenKind.Dot or TokenKind.OpenParen or TokenKind.OpenBracket && (Peek(1).Flags & TokenFlags.PrecededByBlank) == 0)
+					{
+						ParseExpressionClause();
+						break;
+					}
+
+					Report(DiagnosticCode.ShortParseForm, Current.Span, Keywords.GetText(keyword));
 					Leaf(NodeKind.Skipped);
 					SkipRest();
 					break;
@@ -1191,6 +1208,146 @@ public static class Parser
 			Close(NodeKind.Interpret, start, keyword);
 		}
 
+		/// <summary>
+		/// <c>parse [upper | lower] [caseless] source template</c> (language design §7, <i>Parsing
+		/// text</i>). The options come in any order, each once. <c>parse arg</c> and <c>parse pull</c>
+		/// are reported as not supported yet, and the rest of the clause is skipped.
+		/// </summary>
+		void ParseParse()
+		{
+			var start = count;
+			var keyword = pos++;
+			bool sawCase = false, sawCaseless = false;
+			while (AtLoose(Keyword.Upper) || AtLoose(Keyword.Lower) || AtLoose(Keyword.Caseless))
+			{
+				ref var seen = ref Current.Keyword == Keyword.Caseless ? ref sawCaseless : ref sawCase;
+				// A second case option, or a repeated one: what belongs there is the source.
+				if (seen)
+					Report(DiagnosticCode.Expected, Current.Span, "'var' or 'value'");
+				seen = true;
+				KeywordLeaf();
+			}
+
+			if (AtLoose(Keyword.Var))
+			{
+				KeywordLeaf();
+				ExpectName();
+			}
+			else if (AtLoose(Keyword.Value))
+			{
+				KeywordLeaf();
+				// 'parse value with a b' parses "", as in Rexx.
+				if (!AtLoose(Keyword.With))
+				{
+					var outer = withDepth;
+					withDepth = bracketDepth;
+					ParseExpression();
+					withDepth = outer;
+				}
+
+				ExpectKeyword(Keyword.With);
+			}
+			else if (AtLoose(Keyword.Arg) || AtLoose(Keyword.Pull))
+			{
+				// Slices 2 and 3 of parse (language design §7, Parsing text).
+				Report(DiagnosticCode.NotSupportedYet, TextSpan.FromBounds(tokens[keyword].Start, Current.End), $"parse {Keywords.GetText(Current.Keyword)}");
+				KeywordLeaf();
+				SkipRest();
+				Close(NodeKind.Parse, start, keyword);
+				return;
+			}
+			else
+			{
+				Report(DiagnosticCode.Expected, Here, "'var' or 'value'");
+				MissingLeaf(NodeKind.Token);
+				SkipRest();
+				Close(NodeKind.Parse, start, keyword);
+				return;
+			}
+
+			while (true)
+			{
+				ParseTemplate();
+				if (Current.Kind != TokenKind.Comma)
+					break;
+				// Only 'parse arg' takes a template per argument, and it returns above until its slice.
+				Report(DiagnosticCode.TemplateCommaOutsideArg, Current.Span);
+				Leaf(NodeKind.Token);
+			}
+
+			Close(NodeKind.Parse, start, keyword);
+		}
+
+		/// <summary>One template of a <c>parse</c>, up to a comma or the end of the clause; no node when it is empty.</summary>
+		void ParseTemplate()
+		{
+			var start = count;
+			var startToken = pos;
+			while (!AtClauseEnd() && Current.Kind != TokenKind.Comma)
+			{
+				switch (Current.Kind)
+				{
+					case TokenKind.Identifier:
+						ParseTemplateTarget();
+						break;
+					case TokenKind.Dot:
+						Leaf(NodeKind.Token);
+						break;
+					case TokenKind.String or TokenKind.Number:
+						Leaf(NodeKind.Literal);
+						break;
+					case TokenKind.OpenParen:
+						ParseParenthesized();
+						break;
+					case TokenKind.Equals or TokenKind.Plus or TokenKind.Minus:
+					{
+						var positionStart = count;
+						var sign = pos++;
+						if (Current.Kind == TokenKind.Number)
+							Leaf(NodeKind.Literal);
+						else if (Current.Kind == TokenKind.OpenParen)
+							ParseParenthesized();
+						else
+						{
+							Report(DiagnosticCode.Expected, Here, "a number or '('");
+							MissingLeaf(NodeKind.Literal);
+						}
+
+						Close(NodeKind.TemplatePosition, positionStart, sign);
+						break;
+					}
+					default:
+						if (Current.Kind != TokenKind.Bad)
+							Report(DiagnosticCode.Expected, Current.Span, "a target or a pattern");
+						Leaf(NodeKind.Skipped);
+						break;
+				}
+			}
+
+			if (count > start)
+				CloseImplicit(NodeKind.Template, start, startToken);
+		}
+
+		/// <summary>
+		/// A target: a name. A member, an element or a call is parsed whole, so that what follows is not
+		/// taken for patterns, and reported (RQ0037); a blank before <c>(</c> makes it a pattern, as in
+		/// an expression with abutment on.
+		/// </summary>
+		void ParseTemplateTarget()
+		{
+			ref readonly var next = ref Peek(1);
+			if (next.Kind == TokenKind.Dot && (next.Flags & TokenFlags.PrecededByBlank) == 0
+				|| next.Kind is TokenKind.OpenParen or TokenKind.OpenBracket && (next.Flags & TokenFlags.PrecededByBlank) == 0)
+			{
+				var first = pos;
+				ParsePostfix();
+				Report(DiagnosticCode.ParseTargetNotVariable, TextSpan.FromBounds(tokens[first].Start, tokens[pos - 1].End));
+				return;
+			}
+
+			Leaf(NodeKind.Name);
+		}
+
 		// ── Expressions ─────────────────────────────────────────────────────────────
 
 		void ParseExpression() => ParseBinary(1);
@@ -1210,7 +1367,7 @@ public static class Parser
 		/// </summary>
 		void ParseBinaryRest(int minPrecedence, int start, int startToken)
 		{
-			while (!AtLineBreak())
+			while (!AtLineBreak() && !(bracketDepth == withDepth && At(Keyword.With)))
 			{
 				ref readonly var token = ref Current;
 				var precedence = BinaryPrecedence(token);

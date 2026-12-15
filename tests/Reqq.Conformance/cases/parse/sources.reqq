@@ -1,0 +1,48 @@
+-- Sources, options and targets (language design §7, Parsing text). 'upper' and 'lower' change
+-- the text's case before it is split. A null source parses as "" (absence reads as empty), and so
+-- does 'parse value with'. A target may be an existing variable that takes a string (object,
+-- dynamic); a new one is a string. Parsing in a loop, a procedure and a lambda works on each pass.
+parse upper value "Hello World" with a b
+say a b
+parse lower value "Hello World" with a b
+say a b
+
+s as string = null
+parse var s first rest
+say "[" || first || "][" || rest || "]"
+parse value with nothing
+say "[" || nothing || "]"
+
+o as object = 1
+d as dynamic = 1
+parse value "x y" with o d
+say o d
+say d.Length
+
+do line over "k1=v1 k2=v2".Split(' ')
+	parse var line k "=" v
+	say v k
+end
+
+say Swap("left right")
+tail = lam (words as string) do
+	parse var words . rest
+	return rest
+end
+say tail("a b c") "[" || tail("x") || "]"
+
+-- The new keywords stay names: 'with' ends the expression of 'parse value' only outside
+-- brackets, a target may be called 'upper', and 'arg(…)' is a call, not Rexx's 'arg'.
+with = "w1 w2"
+parse value (with) with upper lower
+say lower upper
+arg("called")
+
+procedure Swap(text as string)
+	parse var text one two
+	return two one
+end
+
+procedure arg(text as string)
+	say text
+end

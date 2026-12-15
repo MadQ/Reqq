@@ -276,4 +276,22 @@ public enum NodeKind : byte
 	/// End. Last among the kinds, so adding it moved no other kind's number.
 	/// </summary>
 	Try,
+
+	/// <summary>
+	/// <c>parse [upper | lower] [caseless] source template</c> (language design §7, <i>Parsing text</i>).
+	/// Owns <c>parse</c>. Children: [Token(upper) or Token(lower)], [Token(caseless)], then the source:
+	/// Token(var), Name; Token(value), expression, Token(with); Token(arg); or Token(pull). Then the
+	/// templates: [Template], (Token(,), [Template])*. An empty template has no node.
+	/// </summary>
+	Parse,
+
+	/// <summary>
+	/// Implicit. One template of a <see cref="Parse"/>. Children, in order: targets (Name, or Token(.)
+	/// for the placeholder) and patterns: a string (literal), a number (an absolute column), a
+	/// TemplatePosition, or a Parenthesized expression (a variable pattern).
+	/// </summary>
+	Template,
+
+	/// <summary><c>=column</c>, <c>+offset</c> or <c>-offset</c> in a template. Owns the sign. Children: a number literal or a Parenthesized expression.</summary>
+	TemplatePosition,
 }

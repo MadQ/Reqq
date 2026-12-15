@@ -3,7 +3,7 @@
 | Folder | Purpose | Status |
 |---|---|---|
 | [design/](design/) | **Why**: design notes and decisions | in progress |
-| [language/](language/) | **What**: the normative language reference | [lexical structure](language/lexical-structure.md), [syntax](language/syntax.md), [the `reqq` command](language/command.md) |
+| [language/](language/) | **What**: the normative language reference | [lexical structure](language/lexical-structure.md), [syntax](language/syntax.md), [parsing text](language/parsing.md), [the `reqq` command](language/command.md) |
 | guide/ | **How**: tutorials and walkthroughs | not started |
 | hosting/ | Embedding Reqq in a .NET application | not started |
 | repl/ | Using the REPL and its meta-commands | not started |

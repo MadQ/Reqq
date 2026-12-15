@@ -1,0 +1,20 @@
+-- Word templates (language design §7, Parsing text), by Rexx's rules: each target but the last
+-- takes the next blank-delimited word; the last takes the rest as it is, after the one blank that
+-- ended the word before it, so its leading and trailing blanks stay. One target alone takes the
+-- whole text unchanged. A target nothing is left for gets "", never null. '.' takes its share and
+-- drops it. A tab is a blank too.
+parse value "  Fred     Flintstone   " with first last
+say "[" || first || "][" || last || "]"
+
+parse value "  a b  " with all
+say "[" || all || "]"
+
+parse value "one" with a b c
+say "[" || a || "][" || b || "][" || c || "]"
+say b is null
+
+parse value "a b c d" with . second .
+say second
+
+parse value "x" || "\t" || "y" with p q
+say p q

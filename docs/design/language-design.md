@@ -481,6 +481,70 @@ end log
 	slots (the same hoisting `interpret` needs, §9); the rest stay fast locals. Exposing a
 	name the top level never declares or assigns is an error.
 
+### Parsing text: `parse`
+
+*Decided 2026-12-15. `parse var` and `parse value` are built ([reference](../language/parsing.md));
+`parse arg` and `parse pull` are not yet.* Rexx's `parse` instruction, with its classic templates.
+
+```rexx
+entry = "2026-12-15 ERROR disk full"
+parse var entry day level message
+say level              -- ERROR
+say message            -- disk full
+
+parse value "user=ada" with key "=" name
+say name               -- ada
+
+parse var day year "-" month "-" .
+parse var entry 1 stamp +10 .
+parse caseless var entry . "error " what
+say what               -- disk full
+```
+
+- **Sources:** `parse var name` splits a variable; `parse value expr with` any expression (`with`
+	is a keyword there only); `parse arg` the script's arguments (below). `parse pull`, a line of
+	input, waits for a host input (`ReqqEngine.Input`). Rexx's `parse source`, `parse version`
+	and `parse linein` are not planned.
+- **Options**, after `parse`: `upper` and `lower` change the case of the text before it is
+	split; `caseless` matches literal patterns without regard to case.
+- **Templates are Rexx's classic set:**
+	- *words:* each target but the last takes the next blank-delimited word; the last takes
+		what is left, by Rexx's rule for the blanks around it (ANSI X3.274), which conformance
+		cases pin;
+	- *`.`* takes a word, or the rest, and drops it;
+	- *literal patterns:* a string literal, `","`, splits where it is found;
+	- *variable patterns:* `(expr)`, a `string` expression, splits where its value is found.
+		Rexx allows a variable only; Reqq's parentheses group any expression;
+	- *positional patterns:* `10` or `=10` splits at a column (from 1), `+5` and `-3` move from
+		the last split, and `=(expr)`, `+(expr)`, `-(expr)` take an `int` expression;
+	- Rexx's rules for a pattern that is not found and for a column past the end of the text.
+- **Targets are strings.** A new name is declared `string`, as an assignment of a string would
+	declare it; an existing variable must take a `string` implicitly (`string`, `object`,
+	`dynamic`), otherwise it is a compile-time error. A word is never converted to a number
+	(principle 3). Targets are plain variables, not members or elements. Typed targets
+	(`count as int`) are [dumb idea 6](dumb-ideas.md#6-typed-targets-in-a-parse-template).
+- **Absence reads as empty** (§5): a null source parses as `""`, and a target that nothing is
+	left for gets `""`, never null, as in Rexx.
+- **Both tiers run one plan.** The binder turns a template into a fixed list of steps, and a
+	cursor in `Reqq.Runtime` carries them out over a span, so the IL tier emits plain calls to
+	it (principle 6) and nothing is allocated but the strings assigned.
+- *Why the classic templates:* they are what made text handling in Rexx pleasant, and they
+	compile statically. *Why not regex captures:* .NET's `Regex` is in the safe core for those.
+- **Script arguments: `parse arg`.**
+	- `parse arg dir pattern` parses the arguments joined with single blanks, as Rexx's one
+		argument string.
+	- `parse arg dir, pattern` (commas) parses each argument with its own template, in order, as
+		Rexx's `parse arg` in a routine called with several arguments, so an argument that holds
+		blanks stays whole. A template past the last argument parses `""`.
+	- In a procedure, `parse arg` still reads the script's arguments ([Procedures](#procedures)).
+	- The host passes the arguments to `ReqqEngine.Run`, and `reqq script.reqq a b c` passes the
+		words after the script's path (§12).
+- **`arg` and `pull` alone are dropped.** Rexx's short forms uppercase what they read (`arg` is
+	`parse upper arg`), a surprise in a case-sensitive language. Each is an error that says to
+	write `parse arg`, or `parse upper arg` for Rexx's meaning.
+- **Built in slices:** templates with `parse var` and `parse value`; then `parse arg`, the
+	hosting API and the `reqq` command; `parse pull` later, with a host input.
+
 ### Errors
 
 ```rexx
@@ -906,8 +970,9 @@ The hosting API is a product surface and is designed alongside the language.
 - **Sandboxed as every host is** (above): a script gets the safe core, and `--allow Type`
 	(repeatable, a type's full name) grants more. Owning the machine is no reason for a script to
 	reach all of it unasked.
-- **No script arguments yet**: a script cannot read them until `arg` or `parse arg` exists, so
-	arguments after the script's path are refused rather than silently dropped (§16).
+- **No script arguments yet**: a script reads them with `parse arg` (§7,
+	[Parsing text](#parsing-text-parse)), which is decided but not built, so until then
+	arguments after the script's path are refused rather than silently dropped.
 
 ## 13. REPL
 
@@ -1010,7 +1075,11 @@ docs/
 
 - Revisit the `as` in declarations once there is real code to read (§4).
 - Constants: spelling and semantics.
-- `parse` template syntax: keep classic Rexx templates as they are?
+- `parse upper` and `parse lower` ([Parsing text](#parsing-text-parse)): the invariant culture,
+	as Rexx's ASCII-only case change becomes for all of Unicode, or the run's culture
+	(`ReqqEngine.Culture`), as formatting uses? The invariant one keeps a script's parsing the
+	same on every machine (Turkish `i` included); proposed, and what slice 1 does until this is
+	settled.
 - File extension: `.reqq`, `.rqq`, …?
 - `jump` to a label that names a block: allow or forbid?
 - `end while` / `end until` after a loop that has a header (`do i = 1 to 3 … end until x`,
@@ -1060,9 +1129,6 @@ docs/
 - The `#checked` and `#culture` directives (numeric model) are not parsed yet; the binder
 	treats every file as checked, and scripts format in the engine's culture (`ReqqEngine.Culture`,
 	the current culture unless the host sets one).
-- How a script reads its command-line arguments (§12, the `reqq` command): Rexx's `arg` and
-	`parse arg`, an `args` list of `string` as in C#'s top-level programs, or both? Decided with
-	`parse` templates; until then `reqq` refuses arguments after the script's path.
 - Whether the `reqq` command's own errors get IDs (§12, the `reqq` command). AGENTS.md gives every
 	diagnostic an `RQnnnn`, and compilers number their command-line errors too (csc's CS2001,
 	"source file could not be found"). Today `reqq: no option '--frob'` and `reqq: cannot read …`
@@ -1254,3 +1320,18 @@ docs/
 	has ended; RQ1003 for a lambda's call is counted before its filter in the interpreter too, so
 	both tiers place it alike. Breaking: a kept lambda's `exit` no longer ends the calling script.
 	Open (§16): an `exit` from a run that is going but not waiting on the call.
+- 2026-12-15: §7, `parse` decided (*Parsing text*), answering two open questions: Rexx's
+	classic templates (words, `.`, literal, variable and positional patterns, `upper`, `lower`,
+	`caseless`) over `parse var`, `parse value … with` and `parse arg`; targets are strings only
+	(typed targets became dumb idea 6); `parse arg` parses the arguments joined, or each with its
+	own template when the templates are separated by commas; Rexx's `arg` and `pull` short forms
+	are dropped, with an error that points to `parse arg`. New open question: the culture of
+	`upper` and `lower`. Built in slices, `parse pull` last.
+- 2026-12-15: §7, `parse` slice 1 built (reference: `docs/language/parsing.md`): `parse var` and
+	`parse value … with` with every template form, on both tiers. The binder lowers a template to
+	calls on `TemplateCursor` (`Reqq.Runtime`), so the tiers share it. `caseless`, `lower`,
+	`upper`, `value`, `var` and `with` are keywords (not reserved). New diagnostics: RQ0036 (`arg`
+	or `pull` alone), RQ0037 (a member as a target), RQ0038 (a comma outside `parse arg`), RQ0174
+	(a target that is not a string). `parse value with` parses `""`. `upper` and `lower` use the
+	invariant culture, as proposed in §16, until that question is settled. `parse arg` and `parse
+	pull` still report RQ0030.

@@ -84,10 +84,29 @@ argument list.
 | `call` | `call callee [arguments]` |
 | `address` | `address environment [command]` |
 | `interpret` | `interpret expression [expose names \| using names]` |
+| `parse` | `parse [upper \| lower] [caseless] var name [template]`<br>`parse [upper \| lower] [caseless] value [expression] with [template]` |
 | `if`, `do`, `select`, `procedure` | blocks, below |
 
-`parse`, `arg` and `pull` are reserved for parse templates, which are not designed yet
-([RQ0030](../diagnostics/RQ0030.md)).
+`parse arg` and `parse pull` are not supported yet ([RQ0030](../diagnostics/RQ0030.md)). Rexx's
+`arg` and `pull` alone are not Reqq ([RQ0036](../diagnostics/RQ0036.md)); followed by `(`, `[` or
+`.` with no blank between, either word is a name, as any keyword is.
+
+### `parse`
+
+`parse` splits text into variables by a template, as Rexx's does: [parsing](parsing.md) says how
+a template splits. Here is what the parser takes.
+
+- The options `upper`, `lower` and `caseless` come in any order, each once, and `upper` and
+	`lower` not together. They and `var`, `value` and `with` are keywords only there.
+- `with` ends the expression of `parse value` outside brackets, so `parse value (with) with x`
+	reads a variable named `with`. `parse value with x` parses `""`.
+- A template is a list of targets and patterns:
+	- a target is a name, or `.` to drop what it takes. A member, an element or a call is not a
+		target ([RQ0037](../diagnostics/RQ0037.md));
+	- a string literal is a literal pattern, and `(expression)` a variable pattern;
+	- a number, or `=` before a number or `(expression)`, is an absolute column; `+` or `-` before
+		one is a relative move.
+- A comma between templates is for `parse arg` only ([RQ0038](../diagnostics/RQ0038.md)).
 
 ## Blocks
 

@@ -1,0 +1,26 @@
+-- Positional patterns (language design §7, Parsing text). A number, or '=' before one, splits at
+-- a column counted from 1; '+' and '-' move from where the previous match started. A column at
+-- or before that start gives the targets before it everything to the end of the text, which is
+-- how a template reads the same text twice. A column past the end is the end. '=(expr)',
+-- '+(expr)' and '-(expr)' take an int.
+entry = "2026-12-15 ERROR disk full"
+parse var entry 1 stamp +10 .
+say stamp
+
+parse var entry 12 level +5
+say level
+
+parse value "abcdef" with a 4 b 1 c
+say a b c
+
+parse value "abc" with x 10 y
+say "[" || x || "][" || y || "]"
+
+n = 3
+parse value "abcdef" with front +(n) back
+say front back
+parse value "abcdef" with =(n) tail
+say tail
+
+parse value "abcdef" with 5 e -2 d +1
+say e d

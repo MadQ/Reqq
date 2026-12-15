@@ -1,0 +1,9 @@
+-- invalid: RQ0036 RQ0036 RQ0037 RQ0038 RQ0030
+-- What the parser rejects in 'parse' (language design §7, Parsing text): Rexx's 'arg' and 'pull'
+-- alone, which Reqq drops for 'parse arg'; a member as a target, which a template cannot assign;
+-- a comma between templates outside 'parse arg'; and 'parse arg' itself, not supported yet.
+arg a b
+pull line
+parse value "x" with a.b
+parse value "a b" with x, y
+parse arg first rest

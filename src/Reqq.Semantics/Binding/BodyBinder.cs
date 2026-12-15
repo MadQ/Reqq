@@ -342,6 +342,8 @@ sealed partial class BodyBinder
 				return BindJump(clause);
 			case NodeKind.Return:
 				return BindReturn(clause);
+			case NodeKind.Parse:
+				return BindParse(clause);
 			case NodeKind.Exit:
 				return new BoundExit(clause, clause.Children is [var result, ..] ? BindExpression(result) : null);
 			case NodeKind.Nop or NodeKind.Directive or NodeKind.InvalidClause or NodeKind.Skipped or NodeKind.Token or NodeKind.Label:

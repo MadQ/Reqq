@@ -1,0 +1,136 @@
+namespace Reqq.Runtime;
+
+/// <summary>
+/// The cursor behind Reqq's <c>parse</c> (language design §7, <i>Parsing text</i>). The binder lowers
+/// a template to calls on one cursor in a hidden variable: <see cref="Start"/>, then for each pattern
+/// <see cref="Literal"/>, <see cref="Absolute"/>, <see cref="Relative"/> or <see cref="Back"/>, which sets the segment the
+/// targets before the pattern share, then <see cref="Word"/>, <see cref="SkipWord"/> and
+/// <see cref="Rest"/> for those targets; <see cref="Last"/> gives the segment after the last pattern.
+/// Both tiers make the same calls, so they cannot disagree about a template.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Rexx's rules (ANSI X3.274, as Regina and ooRexx behave):
+/// </para>
+/// <list type="bullet">
+/// <item>A pattern is matched first, then the targets before it are given what lies between the
+/// end of the previous match and the start of this one: their segment.</item>
+/// <item>A literal pattern is looked for from the end of the previous match. Found, the segment ends
+/// where it starts and the next one begins after it; not found (or empty), the segment runs to the
+/// end of the text, and the targets after it get <c>""</c> until a positional pattern moves back.</item>
+/// <item>A positional pattern moves to a column: an absolute one to its own (from 1), a relative one
+/// from where the previous match started. A column at or before that start gives a segment that runs
+/// to the end of the text: <c>1 a 1 b</c> gives <c>a</c> and <c>b</c> all of it. Columns are kept
+/// within the text.</item>
+/// <item>In a segment, each target but the last takes a word: blanks before it are skipped, it ends
+/// at the next blank, and that one blank is dropped. The last takes the rest as it is, so a segment
+/// with one target is assigned unchanged, blanks included.</item>
+/// </list>
+/// <para>
+/// A blank is a space or a tab. Nothing is allocated but the strings the targets get: a segment is a
+/// pair of indexes into the text.
+/// </para>
+/// </remarks>
+public struct TemplateCursor
+{
+	string text;
+	bool caseless;
+
+	/// <summary>Where the previous match started and ended; a positional pattern matches an empty span.</summary>
+	int matchStart, matchEnd;
+
+	/// <summary>The current segment, and where its next word is looked for.</summary>
+	int word, segmentEnd;
+
+	/// <summary>
+	/// A cursor over <paramref name="text"/>, which reads as <c>""</c> when it is null (§5).
+	/// <paramref name="upper"/> and <paramref name="lower"/> change its case first, with the invariant
+	/// culture's rules; <paramref name="caseless"/> makes literal patterns match without regard to case.
+	/// </summary>
+	public static TemplateCursor Start(string? text, bool upper, bool lower, bool caseless)
+	{
+		text ??= "";
+		if (upper)
+			text = text.ToUpperInvariant();
+		else if (lower)
+			text = text.ToLowerInvariant();
+		return new TemplateCursor { text = text, caseless = caseless, segmentEnd = text.Length };
+	}
+
+	/// <summary>A literal or variable pattern: <c>","</c>, <c>(separator)</c>. A null one reads as <c>""</c>, which is never found.</summary>
+	public void Literal(string? pattern)
+	{
+		var found = string.IsNullOrEmpty(pattern)
+			? -1
+			: text.AsSpan(matchEnd).IndexOf(pattern, caseless ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+		word = matchEnd;
+		if (found < 0)
+		{
+			segmentEnd = matchStart = matchEnd = text.Length;
+			return;
+		}
+
+		segmentEnd = matchStart = matchEnd + found;
+		matchEnd = matchStart + pattern!.Length;
+	}
+
+	/// <summary>An absolute positional pattern: <c>10</c>, <c>=10</c>, <c>=(column)</c>, a column from 1.</summary>
+	public void Absolute(int column) => MoveTo(column - 1L);
+
+	/// <summary>A relative positional pattern forward: <c>+5</c>, <c>+(n)</c>, from where the previous match started.</summary>
+	public void Relative(int offset) => MoveTo((long)matchStart + offset);
+
+	/// <summary>A relative positional pattern back: <c>-3</c>, <c>-(n)</c>, from where the previous match started.</summary>
+	public void Back(int offset) => MoveTo((long)matchStart - offset);
+
+	void MoveTo(long target)
+	{
+		var position = (int)Math.Clamp(target, 0, text.Length);
+		word = matchEnd;
+		segmentEnd = position <= matchStart ? text.Length : Math.Max(position, matchEnd);
+		matchStart = matchEnd = position;
+	}
+
+	/// <summary>The segment after the last pattern: from the end of the previous match to the end of the text.</summary>
+	public void Last()
+	{
+		word = matchEnd;
+		segmentEnd = text.Length;
+	}
+
+	/// <summary>The next word of the segment, for a target that is not its last; <c>""</c> when none is left.</summary>
+	public string Word()
+	{
+		var (start, end) = NextWord();
+		return text[start..end];
+	}
+
+	/// <summary>Skips the next word of the segment, for a <c>.</c> that is not its last target.</summary>
+	public void SkipWord() => NextWord();
+
+	/// <summary>What is left of the segment, for its last target, blanks and all.</summary>
+	public string Rest()
+	{
+		var rest = text[word..segmentEnd];
+		word = segmentEnd;
+		return rest;
+	}
+
+	(int Start, int End) NextWord()
+	{
+		var segment = text.AsSpan(word, segmentEnd - word);
+		var skipped = segment.IndexOfAnyExcept(' ', '\t');
+		if (skipped < 0)
+		{
+			word = segmentEnd;
+			return (segmentEnd, segmentEnd);
+		}
+
+		var start = word + skipped;
+		var length = segment[skipped..].IndexOfAny(' ', '\t');
+		var end = length < 0 ? segmentEnd : start + length;
+		// The blank that ended the word goes with it, so the last target's rest starts after it.
+		word = end < segmentEnd ? end + 1 : end;
+		return (start, end);
+	}
+}

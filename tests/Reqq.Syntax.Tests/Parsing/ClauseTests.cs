@@ -139,10 +139,11 @@ public class ClauseTests
 	}
 
 	/// <summary>
-	/// <c>parse</c>, <c>arg</c> and <c>pull</c> wait for the template design (language design § 16);
-	/// until then they get a clear "not supported yet" instead of a confusing syntax error.
+	/// <c>parse arg</c> and <c>parse pull</c> wait for their slices of <c>parse</c> (language design
+	/// §7, <i>Parsing text</i>); until then they get a clear "not supported yet" instead of a
+	/// confusing syntax error, and the rest of the clause, a template, is skipped without another.
 	/// </summary>
 	[Test]
-	public async Task Parse_is_not_supported_yet() =>
+	public async Task Parse_arg_is_not_supported_yet() =>
 		await Assert.That(DiagnosticIds("parse arg a b")).IsEqualTo("RQ0030");
 }
