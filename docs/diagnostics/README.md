@@ -130,3 +130,4 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ1005](RQ1005.md) | No usable member of a dynamic value | error |
 | [RQ1006](RQ1006.md) | No single overload for the run-time types | error |
 | [RQ1007](RQ1007.md) | `raise` of null | error |
+| [RQ1008](RQ1008.md) | `exit` in a lambda whose script has ended | error |

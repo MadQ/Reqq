@@ -82,6 +82,9 @@ sealed class Machine
 	/// </summary>
 	readonly object identity;
 
+	/// <summary>Whether the run's top level has returned (<see cref="End"/>), on the run's own machine.</summary>
+	volatile bool ended;
+
 	public Machine(TextWriter output, CultureInfo culture, int globals, SourceText source)
 	{
 		Output = output;
@@ -126,6 +129,27 @@ sealed class Machine
 
 	/// <summary>The <c>exit</c> or error of this run that .NET code wrapped <paramref name="error"/> around (<see cref="ScriptErrors.Unwrap"/>); null for none.</summary>
 	public Exception? Unwrap(Exception error) => ScriptErrors.Unwrap(error, identity);
+
+	/// <summary>Marks the run as ended, once its top level has returned, however it ended (<see cref="Exiting"/>).</summary>
+	public void End() => root.ended = true;
+
+	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, to throw; RQ1008 once the run has ended (<see cref="ScriptExit.Exiting"/>).</summary>
+	public Exception Exiting(ReqqValue value) => ScriptExit.Exiting(value, identity, root.ended);
+
+	/// <summary>Whether <paramref name="exit"/> is this run's, which ends it (<see cref="ScriptExit.Ends"/>).</summary>
+	public bool Ends(ScriptExit exit) => exit.Ends(identity);
+
+	/// <summary>
+	/// RQ1003 for a lambda's call, recorded as this run's but with no place: as compiled code counts
+	/// it, before the lambda's own filter, so the statement that called out places it, whichever run
+	/// that is in (#12).
+	/// </summary>
+	public ReqqException CallTooDeep()
+	{
+		var error = ReqqErrors.CallTooDeep();
+		ScriptErrors.Locate(error, identity, source.Path, 0, 0);
+		return error;
+	}
 
 	/// <summary>
 	/// The machine for a lambda of this run called on the current thread: this one on the run's own

@@ -44,7 +44,7 @@ public sealed class LoadedScript : IDisposable
 		var script = (CompiledScript)constructor.Invoke([output, culture, image.Path, image.Places, image.Sites]);
 		try
 		{
-			return script.Run();
+			return script.Execute();
 		}
 		catch (Exception error) when (script.Unwrap(error) is { } inner)
 		{

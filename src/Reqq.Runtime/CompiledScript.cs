@@ -55,11 +55,33 @@ public abstract class CompiledScript
 		Sites = sites;
 	}
 
+	/// <summary>Whether <see cref="Execute"/> has returned: a lambda of the script that a host kept and calls later cannot <c>exit</c> (RQ1008).</summary>
+	volatile bool ended;
+
 	/// <summary>
 	/// Runs the script's top level. Returns the value of its <c>exit</c> (or top-level
 	/// <c>return</c>), null when it has none.
 	/// </summary>
 	public abstract ReqqValue Run();
+
+	/// <summary><see cref="Run"/>, after which the run has ended, however it ended (<see cref="Exiting"/>).</summary>
+	public ReqqValue Execute()
+	{
+		try
+		{
+			return Run();
+		}
+		finally
+		{
+			ended = true;
+		}
+	}
+
+	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, for compiled code to throw; RQ1008 once the run has ended (<see cref="ScriptExit.Exiting"/>).</summary>
+	protected Exception Exiting(ReqqValue value) => ScriptExit.Exiting(value, identity, ended);
+
+	/// <summary>The exception filter of the top level's <c>catch</c> of <c>exit</c>: this run's own only (<see cref="ScriptExit.Ends"/>).</summary>
+	protected bool Ends(object error) => error is ScriptExit exit && exit.Ends(identity);
 
 	/// <summary>
 	/// The exception filter of every compiled method: records that <paramref name="error"/> happened

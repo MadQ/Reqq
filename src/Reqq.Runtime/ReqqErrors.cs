@@ -38,4 +38,8 @@ public static class ReqqErrors
 	/// <summary>RQ1007: <c>raise</c> of a null value, which has no exception to throw.</summary>
 	public static ReqqException RaisedNull() =>
 		new(1007, "'raise' was given null: it needs an exception to throw, such as 'raise InvalidOperationException(\"…\")'.");
+
+	/// <summary>RQ1008: <c>exit</c> in a lambda whose script has ended, which a host kept and called later.</summary>
+	public static ReqqException ExitAfterItsRun() =>
+		new(1008, "'exit' in a lambda whose script has ended: there is no script left to end. Return a value from the lambda instead.");
 }

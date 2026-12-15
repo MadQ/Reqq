@@ -157,6 +157,12 @@ sealed partial class ClosureCompiler
 		public ReqqValue Run(Machine run, Cell[] cells, scoped ReadOnlySpan<ReqqValue> arguments)
 		{
 			var m = run.ForThisThread();
+			// Counted before the filter below, as compiled code counts it (Enter): the error then has no place,
+			// and the statement that called out gives it one, in whichever run that is (#12).
+			if (m.Depth == ReqqException.MaxCallDepth)
+				throw m.CallTooDeep();
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
 			var frame = m.Push(frameSize);
 			var caller = m.Base;
 			var depth = m.Depth;
@@ -171,10 +177,6 @@ sealed partial class ClosureCompiler
 				foreach (var slot in capturedSlots)
 					stack[frame + slot] = ReqqValue.FromReference(new Cell(stack[frame + slot]));
 				stack[frame + closureSlot] = ReqqValue.FromReference(cells);
-
-				if (depth == ReqqException.MaxCallDepth)
-					throw ReqqErrors.CallTooDeep();
-				RuntimeHelpers.EnsureSufficientExecutionStack();
 
 				m.Base = frame;
 				m.Depth = depth + 1;

@@ -550,11 +550,27 @@ end
 		`InvalidOperationException`.
 	- *What it cannot tell apart:* a host method that wraps an error of the same script's lambda
 		in an exception of its own looks exactly like `List.Sort`, so that error is unwrapped too.
-	- *A lambda kept past its run:* a host that keeps a script's lambda and calls it from another
-		run (or after its own run ended) gets that lambda's `exit` in the calling run, which takes
-		it as its own and ends. Every run catches its own `exit` where it started, so this is the
-		only way one leaves its run. The places of its errors can differ between the tiers too
-		([#12](https://github.com/MadQ/Reqq/issues/12)).
+- **A lambda kept past its run** belongs to its run wherever it is called
+	([#12](https://github.com/MadQ/Reqq/issues/12)). Handing a host a callback is what an
+	embedded script is for, so a call from another script's run, or after the lambda's own run
+	has ended, is not refused.
+	- *Its `exit` ends its own run.* An `exit` records the run that threw it, and a run catches
+		only its own, at its top or unwrapped from .NET code, as it does its own errors. Called from
+		another run, the lambda's `exit` passes through that run as through a `catch`, uncaught, and
+		ends the lambda's run when it unwinds into it: when the lambda's script called the host
+		method that ran the other script. Before, the run that called the lambda took the `exit` as
+		its own and ended. Where the lambda's run is still going but not waiting on the call, the
+		`exit` cannot reach it (§16).
+	- *After its run, `exit` is RQ1008*, placed at the `exit`: there is no run left to end. The
+		lambda still runs and returns; only `exit` has nothing to do. *Why not end quietly with the
+		value:* the host called a function and would get a value back as if it had returned, from a
+		lambda whose author meant to stop everything. *Why not refuse the call:* a lambda that only
+		returns is a fine callback, and most kept lambdas are that.
+	- *Its call limit is counted before its filter on both tiers.* RQ1003 for a lambda's own call
+		is recorded as the lambda's run's error with no place, as compiled code always did (`Enter`),
+		so the statement that called out places it if that run's filters see it. The interpreter
+		counted it inside the lambda, and placed it at the statement its run had last run, wherever
+		the lambda was called from.
 - **A `do using` inside a `try`** is disposed before the `catch` or `finally` runs, as in C#'s
 	`try { using (…) { … } } catch`, and its variable is out of scope there.
 - **Rexx's `signal on` is dropped.** It is a computed jump to a label when a condition fires:
@@ -755,7 +771,7 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	and a branch out of its `catch` then skips the `try`'s own, so the loop must clear it.
 - In the interpreter, control flow (`leave`, `iterate`, `jump`, `return`) is a status a
 	statement returns, not an exception. `exit` from inside a procedure call is the one
-	exception-based exit, on both tiers (`ScriptExit`, caught at the top level).
+	exception-based exit, on both tiers (`ScriptExit`, caught at the top level of its own run, §7).
 - The **IL tier**'s first slice compiles the whole program to one sealed class, `ReqqScript`,
 	derived from the runtime's `CompiledScript`. The top level is its `Run()`; each procedure is
 	an instance method with real, typed parameters; the variables of a method are IL locals,
@@ -1006,6 +1022,13 @@ docs/
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
 - Can a script catch the host's cancellation (Rexx's `halt`, §7) once it exists? A `catch` with
 	no type would make a script impossible to stop, so it should probably unwind like `exit`.
+- A kept lambda whose run is still going, called where that run is not waiting (from another
+	script's run on a thread of the host's own, or a task nobody awaits): its `exit` cannot reach
+	its run, so whoever called it gets the `ScriptExit` itself, an exception no host expects (§7,
+	[#12](https://github.com/MadQ/Reqq/issues/12)). An `exit` reaches its run only by unwinding
+	into it, and a thread that will rethrow into the run (`Parallel.For`) cannot be told from
+	one that will not. Leave it, make it RQ1008 everywhere but the run's own thread (which breaks
+	`exit` from `Parallel.For`), or end the run when it next looks (a flag, like cancellation)?
 - `catch as FormatException`, a type without a name, as C#'s `catch (FormatException)`: it reads
 	as the declaration `name as Type` of a variable named `catch`, as keywords are not reserved,
 	so today a type needs a name before it, and the nameless form is RQ0035 (the `try` has no
@@ -1226,3 +1249,8 @@ docs/
 	every level of a recursion took some 8.5 KB of stack a level and could end the process on a
 	small stack; now it takes none. Nothing a script sees changes. §12's headroom no longer counts
 	on it, and a test measures the stack while an error unwinds.
+- 2026-12-15: §7, a lambda kept past its run ([#12](https://github.com/MadQ/Reqq/issues/12)):
+	its `exit` ends its own run, not the run that called it, and is the new RQ1008 once its run
+	has ended; RQ1003 for a lambda's call is counted before its filter in the interpreter too, so
+	both tiers place it alike. Breaking: a kept lambda's `exit` no longer ends the calling script.
+	Open (§16): an `exit` from a run that is going but not waiting on the call.

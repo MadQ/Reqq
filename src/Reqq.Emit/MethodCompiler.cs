@@ -98,8 +98,15 @@ sealed partial class MethodCompiler
 
 		if (procedure is null)
 		{
-			// exit inside a procedure, or inside a finally at the top level, unwinds to here.
-			il.BeginCatchBlock(typeof(ScriptExit));
+			// exit inside a procedure, or inside a finally at the top level, unwinds to here: this run's
+			// own only, so a lambda of another run that a host calls here ends that run, not this one (#12).
+			il.BeginExceptFilterBlock();
+			il.Emit(OpCodes.Stloc, error);
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldloc, error);
+			il.Emit(OpCodes.Call, Members.Ends);
+			il.BeginCatchBlock(null!);
+			il.Emit(OpCodes.Castclass, typeof(ScriptExit));
 			il.Emit(OpCodes.Callvirt, Members.ExitValue);
 			il.Emit(OpCodes.Stloc, result!);
 		}
@@ -286,7 +293,10 @@ sealed partial class MethodCompiler
 				EmitReturn(ret.Value);
 				break;
 			case BoundExit exit:
+			{
 				Mark(exit);
+				// No leave may leave a finally (ECMA-335 III.3.46): there, exit throws as it does in a
+				// procedure, and the top level's catch of ScriptExit gives the value.
 				if (exit.Value is { } code)
 				{
 					Emit(code);
@@ -297,20 +307,25 @@ sealed partial class MethodCompiler
 					EmitDefault(typeof(ReqqValue));
 				}
 
-				// No leave may leave a finally (ECMA-335 III.3.46): there, exit throws as it does in a
-				// procedure, and the top level's catch of ScriptExit gives the value.
-				if (procedure is null && finallyDepth == 0)
+				if (procedure is not null || finallyDepth > 0)
+				{
+					// This run's exit, or RQ1008 in a lambda a host kept past the run's end (#12). The value
+					// waits in a local, not under it on the stack: an expression may open a try, which needs it empty.
+					var exitValue = Spill(typeof(ReqqValue));
+					il.Emit(OpCodes.Ldarg_0);
+					il.Emit(OpCodes.Ldloc, exitValue);
+					Free(exitValue);
+					il.Emit(OpCodes.Call, Members.Exiting);
+					il.Emit(OpCodes.Throw);
+				}
+				else
 				{
 					il.Emit(OpCodes.Stloc, result!);
 					il.Emit(OpCodes.Leave, end);
 				}
-				else
-				{
-					il.Emit(OpCodes.Newobj, Members.ScriptExit);
-					il.Emit(OpCodes.Throw);
-				}
 
 				break;
+			}
 			default:
 				throw new InvalidOperationException($"Not a statement the IL tier knows: {statement.GetType().Name}.");
 		}
