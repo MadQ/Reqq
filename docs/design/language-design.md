@@ -728,6 +728,17 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	`if await t then …` holds the awaiter through the body; and an `iterate` or a `jump` out of a
 	statement skips its clearing until an enclosing loop or `try` is done, or the statement runs
 	again, which for a `do forever` that never ends is its next pass.
+- **The IL tier clears its own hidden locals by the same rule**
+	([#13](https://github.com/MadQ/Reqq/issues/13)). Besides the binder's variables, it makes
+	locals for itself: `do over`'s collection and enumerator, the exception a `catch` is testing,
+	and its pooled temporaries (a struct copied for a call, an operand of a lifted operator, a
+	`??` result), which kept their value after they went back to the pool. A script's method
+	usually runs once and unoptimized, where a local holds its value until the method returns, so
+	these kept what they held as the binder's variables did. After each statement the tier clears
+	the ones that statement used, and a loop or `try` those of the statements inside it, with the
+	binder's limits. The interpreter needs nothing: it holds such values in locals of each node's
+	own code, which are gone when the node is. Whether a type can hold a reference is .NET's own
+	answer (`RuntimeHelpers.IsReferenceOrContainsReferences`), for the binder and the tier alike.
 - In the interpreter, control flow (`leave`, `iterate`, `jump`, `return`) is a status a
 	statement returns, not an exception. `exit` from inside a procedure call is the one
 	exception-based exit, on both tiers (`ScriptExit`, caught at the top level).
@@ -1170,3 +1181,7 @@ docs/
 	statements inside it, rather than each tier tracking liveness. Before, an awaited task and its
 	result, among others, stayed reachable until the procedure returned, or for the whole run at
 	the top level.
+- 2026-12-14: §11 built ([#13](https://github.com/MadQ/Reqq/issues/13)): the IL tier clears its
+	own hidden locals, its pooled temporaries included, after the statement that used them, by the
+	binder's rule. Before, a `do over` collection or a struct copied for a call stayed reachable
+	until the method returned.

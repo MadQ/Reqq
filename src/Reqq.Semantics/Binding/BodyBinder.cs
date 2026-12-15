@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Reflection;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
@@ -297,12 +296,7 @@ sealed partial class BodyBinder
 	/// variable of it matters: a loop's <c>int</c> or <c>double</c> limit or step cannot, a <c>BigInteger</c> one can.
 	/// </summary>
 	static bool HoldsReference(TypeSymbol type) =>
-		type.Kind != TypeKind.Error && (type.Kind != TypeKind.Clr || ContainsReference(type.ClrType));
-
-	static bool ContainsReference(Type type) =>
-		!type.IsValueType ? !type.IsPointer
-		: !type.IsPrimitive && !type.IsEnum
-			&& type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Any(f => !f.FieldType.IsByRef && ContainsReference(f.FieldType));
+		type.Kind != TypeKind.Error && (type.Kind != TypeKind.Clr || TypeSymbol.HoldsReference(type.ClrType));
 
 	/// <summary>A clause; <see langword="null"/> for one that does nothing (<c>nop</c>, a directive) or could not be bound.</summary>
 	BoundStatement? BindStatementKind(SyntaxNode clause, string? label)

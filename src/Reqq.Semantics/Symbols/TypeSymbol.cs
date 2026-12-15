@@ -29,6 +29,9 @@ public enum TypeKind : byte
 public sealed class TypeSymbol
 {
 	static readonly ConcurrentDictionary<Type, TypeSymbol> clrTypes = new();
+	static readonly ConcurrentDictionary<Type, bool> referenceHolders = new();
+	static readonly System.Reflection.MethodInfo IsReferenceOrContainsReferences =
+		typeof(System.Runtime.CompilerServices.RuntimeHelpers).GetMethod(nameof(System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences))!;
 
 	/// <summary>A type that could not be worked out.</summary>
 	public static readonly TypeSymbol Error = new(TypeKind.Error, typeof(object), "?");
@@ -60,6 +63,16 @@ public sealed class TypeSymbol
 
 	/// <summary><c>object</c>.</summary>
 	public static readonly TypeSymbol Object = From(typeof(object));
+
+	/// <summary>
+	/// Whether a value of <paramref name="type"/> can keep an object reachable: a reference, or a struct
+	/// with one in it, as .NET itself answers it. A hidden variable that cannot is not worth clearing
+	/// (language design §11): an <c>int</c> or <c>double</c> loop limit cannot, a <c>BigInteger</c> one
+	/// can. A pointer, or a <c>ref</c> local's type, is never cleared: it is not a value to clear.
+	/// </summary>
+	public static bool HoldsReference(Type type) =>
+		!type.IsByRef && !type.IsPointer
+			&& referenceHolders.GetOrAdd(type, static t => (bool)IsReferenceOrContainsReferences.MakeGenericMethod(t).Invoke(null, null)!);
 
 	TypeSymbol(TypeKind kind, Type clrType, string name)
 	{
