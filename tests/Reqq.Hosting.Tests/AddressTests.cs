@@ -1,0 +1,220 @@
+using System.Globalization;
+
+namespace Reqq.Hosting.Tests;
+
+/// <summary>
+/// <see cref="ReqqEngine.Address{TResult}"/> and its <c>Action</c> overload (language design §8),
+/// where the hosting API's contract goes beyond what a conformance case can show: the exact
+/// <see cref="FormattableString"/> a handler receives (a case sees it only through the suite's own
+/// handlers, as text), which names a host may register, that registering again changes what a
+/// script compiles to, and that a failed command is the handler's own exception.
+/// </summary>
+public class AddressTests
+{
+	/// <summary>
+	/// The handler gets the command's format and its values unconverted, on both tiers. The format
+	/// has a hole per value, numbered in order, with the alignment and format the script wrote, and
+	/// the script's literal braces doubled, so <see cref="string.Format(string, object[])"/> reads them
+	/// back as braces. The values are boxed as their own types, an <c>int</c> and a <c>double</c>
+	/// rather than their text: that is what lets a handler pass them on as parameters. The double is
+	/// declared as one, so the test does not depend on the type of a bare <c>1.5</c>.
+	/// </summary>
+	[Test]
+	public async Task The_handler_gets_the_format_and_the_values_unconverted_on_both_tiers()
+	{
+		const string script = """
+			n = 5
+			d as double = 1.5
+			s = "x"
+			address db $"a {n} b {d,6:F2} c {{x}} {s}"
+			""";
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			FormattableString? received = null;
+			var engine = Engine(tier, out _);
+			engine.Address("db", (FormattableString command) => received = command);
+			engine.Run(script);
+
+			await Assert.That(received).IsNotNull().Because(tier.ToString());
+			await Assert.That(received!.Format).IsEqualTo("a {0} b {1,6:F2} c {{x}} {2}").Because(tier.ToString());
+			await Assert.That(received.GetArguments()).IsEquivalentTo(new object?[] { 5, 1.5, "x" }).Because(tier.ToString());
+			await Assert.That(received.GetArgument(0)!.GetType()).IsEqualTo(typeof(int)).Because(tier.ToString());
+			await Assert.That(received.GetArgument(1)!.GetType()).IsEqualTo(typeof(double)).Because(tier.ToString());
+			await Assert.That(received.ToString(CultureInfo.InvariantCulture)).IsEqualTo("a 5 b   1.50 c {x} x").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// A negative alignment reaches the handler as <c>{0,-4}</c> with an ASCII minus sign whatever
+	/// culture the script is compiled in. The format is made when the script is compiled, and is
+	/// read back by <see cref="string.Format(IFormatProvider, string, object[])"/>'s parser, which
+	/// takes only <c>-</c>; a culture whose negative sign is U+2212, as some are, made the format
+	/// unreadable when the number was written with the current culture. The test makes such a
+	/// culture current (and the default for new threads, in case the engine compiles on its own),
+	/// so it does not run in parallel with other tests.
+	/// </summary>
+	[Test]
+	[NotInParallel]
+	public async Task A_negative_alignment_is_written_the_same_in_every_culture_on_both_tiers()
+	{
+		var minus = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+		minus.NumberFormat.NegativeSign = "−";
+		var (current, threads) = (CultureInfo.CurrentCulture, CultureInfo.DefaultThreadCurrentCulture);
+		try
+		{
+			CultureInfo.CurrentCulture = minus;
+			CultureInfo.DefaultThreadCurrentCulture = minus;
+			foreach (var tier in Enum.GetValues<ExecutionTier>())
+			{
+				string? format = null;
+				var engine = Engine(tier, out _);
+				engine.Address("db", (FormattableString command) => format = command.Format);
+				engine.Run("n = 5\naddress db $\"[{n,-4}]\"");
+
+				await Assert.That(format).IsEqualTo("[{0,-4}]").Because(tier.ToString());
+			}
+		}
+		finally
+		{
+			CultureInfo.CurrentCulture = current;
+			CultureInfo.DefaultThreadCurrentCulture = threads;
+		}
+	}
+
+	/// <summary>
+	/// A handler's result may be of a type the host does not make public, or did not grant: a script
+	/// sees it as its nearest granted base class, here <see cref="object"/>, as it sees a dynamic
+	/// value, and can pass it on (to <c>say</c>, which calls its <c>ToString</c>) on both tiers. The
+	/// IL tier loads the handler from its own assembly, which a delegate type naming a type it cannot
+	/// see would break when the method is compiled. Three cases, each handled another way: a private
+	/// class (the handler seen as a <c>Func</c> of <see cref="object"/>, by covariance), a private
+	/// struct (boxed when it is registered, as covariance does not reach value types) and a public
+	/// struct not granted (boxed by the script). Private types nested in the tests are the least
+	/// visible types a host can have.
+	/// </summary>
+	[Test]
+	public async Task A_handler_may_return_a_type_the_host_keeps_private_on_both_tiers()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = Engine(tier, out var output);
+			engine.Address("hidden", command => new Hidden(command.ArgumentCount));
+			engine.Address("hiddenValue", command => new HiddenValue(command.ArgumentCount));
+			engine.Address("shownValue", command => new ShownValue(command.ArgumentCount));
+			var result = engine.Run("""
+				say address hidden $"{1} {2}"
+				say address hiddenValue $"{1}"
+				say address shownValue "x"
+				""");
+
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("Hidden { Count = 2 }\nHiddenValue { Count = 1 }\nShownValue { Count = 0 }\n").Because(tier.ToString());
+		}
+	}
+
+	sealed record Hidden(int Count);
+
+	readonly record struct HiddenValue(int Count);
+
+	/// <summary>A value type the script can see but was not granted, so it is boxed to <see cref="object"/>.</summary>
+	public readonly record struct ShownValue(int Count);
+
+	/// <summary>
+	/// A command's value is what the handler returns, as its own type: an <c>int</c> the script then
+	/// adds to, on both tiers. The handler returns the number of arguments, so a command that lost
+	/// or gained one would print another number.
+	/// </summary>
+	[Test]
+	public async Task A_command_is_the_value_the_handler_returns_on_both_tiers()
+	{
+		const string script = """
+			a = 1
+			b = 2
+			say (address db $"{a} {b}") * 10
+			""";
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = Engine(tier, out var output);
+			engine.Address("db", command => command.ArgumentCount);
+			engine.Run(script);
+
+			await Assert.That(output.ToString()).IsEqualTo("20\n").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// A failed command is the handler's own exception, the same object, not a wrapper, so a host's
+	/// catch sees what its handler threw, and it carries the place of the command, line 2 column 1, on
+	/// both tiers. The IL tier calls the handler through a delegate it loads from the run, and the
+	/// interpreter through reflection, which would wrap the exception if nothing unwrapped it.
+	/// </summary>
+	[Test]
+	public async Task A_failed_command_is_the_handlers_exception_at_the_commands_place_on_both_tiers()
+	{
+		const string script = """
+			say "before"
+			address db "drop table x"
+			""";
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var thrown = new InvalidOperationException("no table x");
+			var engine = Engine(tier, out _);
+			engine.Address<int>("db", _ => throw thrown);
+
+			var caught = await Assert.That(() => engine.Run(script)).Throws<InvalidOperationException>().Because(tier.ToString());
+			await Assert.That(caught).IsSameReferenceAs(thrown).Because(tier.ToString());
+			await Assert.That(ScriptPlace.Of(caught!) is { Line: 2, Column: 1 }).IsTrue().Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// Registering a name again replaces its environment, and a script compiled with the old one is
+	/// compiled again: the engine caches compiled programs, and a command's type comes from the
+	/// handler's, so a cached program would otherwise still treat the command as an <c>int</c>. After
+	/// the second registration the same source gives RQ0118 (an <c>Action</c>'s command has no value)
+	/// and does not run.
+	/// </summary>
+	[Test]
+	public async Task Registering_again_replaces_the_environment_and_compiles_the_script_again()
+	{
+		const string script = "say address db \"select 1\"";
+		var engine = Engine(ExecutionTier.Interpreter, out var output);
+		engine.Address("db", _ => 1);
+		var first = engine.Run(script);
+		engine.Address("db", (FormattableString _) => { });
+		var second = engine.Run(script);
+
+		await Assert.That(first.Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("1\n");
+		await Assert.That(string.Join(" ", second.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0118");
+	}
+
+	/// <summary>
+	/// A name is refused when a script could not write it after <c>address</c>: empty, starting with
+	/// a digit, holding a hyphen or a blank. A host learns of the mistake when it registers the name,
+	/// not from a script's RQ0175 that says the environment does not exist. Null name or handler are
+	/// refused as null.
+	/// </summary>
+	[Test]
+	[Arguments("")]
+	[Arguments("1db")]
+	[Arguments("my-db")]
+	[Arguments("my db")]
+	public async Task A_name_a_script_cannot_write_is_refused(string name) =>
+		await Assert.That(() => new ReqqEngine().Address(name, _ => 1)).Throws<ArgumentException>();
+
+	/// <summary>A null name or handler is an <see cref="ArgumentNullException"/>, the overload's contract.</summary>
+	[Test]
+	public async Task A_null_name_or_handler_is_refused()
+	{
+		await Assert.That(() => new ReqqEngine().Address(null!, _ => 1)).Throws<ArgumentNullException>();
+		await Assert.That(() => new ReqqEngine().Address<int>("db", null!)).Throws<ArgumentNullException>();
+		await Assert.That(() => new ReqqEngine().Address("db", (Action<FormattableString>)null!)).Throws<ArgumentNullException>();
+	}
+
+	static ReqqEngine Engine(ExecutionTier tier, out StringWriter output)
+	{
+		output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+		return new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
+	}
+}

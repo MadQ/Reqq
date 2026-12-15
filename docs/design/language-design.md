@@ -641,7 +641,8 @@ end
 - **Rexx's `signal on` is dropped.** It is a computed jump to a label when a condition fires:
 	unstructured, and nothing the IL tier can compile sensibly. Its conditions map elsewhere:
 	`syntax` → an exception, `novalue` → a compile-time error (§4), `halt` → the host's
-	cancellation. What remains of `error`/`failure` (a failed `address` command) is open (§16).
+	cancellation, and `error`/`failure` (a failed `address` command) → an exception the
+	environment's handler throws (§8).
 - **As in C#:** `leave`, `iterate`, `jump` and `return` cannot leave a `finally` (`exit` and
 	`raise` can), and leaving a protected block runs its `finally` first.
 
@@ -708,24 +709,70 @@ end
 - There are **no implicit commands** at the top level: a clause that is not a keyword
 	instruction, an assignment or a call ([§7](#procedures)) is an error, not a command for
 	the host.
+*Decided and built 2026-12-15* (reference: `docs/language/address.md`).
+
 - Commands go to a named environment:
 
 	```rexx
 	address db $"delete from session where id = {id}"
+	rows = address db $"select count(*) from session where user = {user}"
 
 	do address db
 		$"insert into log values ({user}, {when})"
-		rows = result
+		$"update stats set runs = runs + 1"
 		SAY "done"          -- still an error: did you mean 'say'?
 	end
 	```
 
-- Inside `do address env … end`, **only clauses starting with a string literal** are
-	commands. Everything else is ordinary Reqq.
-- Interpolated strings reach the handler as **format plus arguments** (like C# interpolated
-	string handlers), so an environment such as `db` can turn them into parameterized
-	queries. Injection is ruled out by design.
-- Results come back as `result` (a structured value from the handler) and `rc`.
+- **`address env command` is an expression**: its value is what the environment's handler
+	returned. As a clause it is discarded, as a call's value is. In an expression it takes the
+	rest of the expression as its command, as `lam` takes its body, so a value computed from a
+	command brackets it: `(address db "…") + 1`. *Why:* the command is an expression, and taking
+	all of it is what lets `address db "select " || n` be reported as glued text (below) rather
+	than run as a command whose value is then glued to `n`. Elsewhere `address` stays a name: it
+	is the keyword in an expression only before a name and a string on the same line. *Why not Rexx's `rc` and
+	`result`:* they are variables a command sets behind the script's back, and `result` is a
+	common name for a script's own variable; a value goes where the script puts it, and a
+	handler that has nothing to give is a call that gives nothing.
+- **Inside `do address env … end`, only clauses starting with a string literal** are commands
+	for `env`, and their values are discarded. Everything else is ordinary Reqq; a command whose
+	value is wanted is written out, `n = address env "…"`, inside the block too. A procedure
+	called from the block is not in it, and an inner `do address` wins over an outer one.
+- **Rexx's `address env` alone**, which made every later string clause a command, is an error
+	(RQ0039) that points to `do address env`. Rexx's `address value expr`, an environment chosen at run
+	time, is not planned: the environment is a name, checked when the script is compiled.
+- **A command is a string literal or an interpolated string**, nothing else. Text built any
+	other way (`||`, abutment, a variable, a call) is a compile-time error (RQ0176) that suggests
+	`$"…{x}"`. *Why:* this is what rules injection out by design. An interpolated string
+	reaches the handler as **format plus arguments**, so an environment such as `db` makes them
+	parameters; a command glued together from values would reach it as trusted text.
+- **The handler gets a `FormattableString`**, .NET's own format-plus-arguments type, which EF
+	Core's `ExecuteSql` and `FromSql` and other libraries already turn into parameterized
+	queries. A literal command is a `FormattableString` with no arguments (its braces escaped).
+	The alignment and format of a hole (`{n,8:N2}`) stay in the format; what culture formats
+	the arguments is the handler's choice.
+- **A failure is an exception the handler throws**, which a script catches as any .NET
+	exception (§7, *Errors*), and which has the command's place. There is no return code that
+	fails by itself: a handler that runs a process and treats a nonzero exit as a failure
+	throws, one that treats it as data returns it. This answers what remains of Rexx's
+	`signal on error` and `failure` (§7).
+- **The host registers environments**, and only those exist (sandboxed by default, §12):
+	`ReqqEngine.Address<TResult>(string name, Func<FormattableString, TResult> handler)`, so the
+	binder knows a command's type statically (`rows` above is whatever `TResult` is, and the IL
+	tier calls the delegate with no `dynamic`), and `Address(string name,
+	Action<FormattableString> handler)` for an environment that gives nothing, whose command
+	used as a value is RQ0118. An environment that is not registered is a compile-time error
+	(RQ0175). Registering a name again replaces its environment; a script compiled with the old
+	one is compiled again on its next run, since a command's type comes from the handler's. A
+	`TResult` the script may not use (not granted, or not public) is seen as its nearest granted
+	base class, `object` at the last, as a `dynamic` value is ([.NET interop §2](dotnet-interop.md#members-of-dynamic-values)): the script can pass the
+	value on, not reach its members. *Why:* registering an environment is not a grant, and a
+	host's private result type is one the IL tier's assembly could not even name.
+- **As built**, a command is lowered by the binder to a call of the handler's `Invoke` with
+	`FormattableStringFactory.Create(format, arguments)`, the format made when the script is
+	compiled, so neither tier has code of its own for commands beyond loading the handler. A run
+	is given the handlers of the environments it uses when it starts, as it is given its output:
+	a lambda kept past its run sends its commands to that run's handlers.
 
 ## 9. `interpret`
 
@@ -1112,7 +1159,10 @@ docs/
 	`catch`). Keep it so, which is one more rule to learn, or let a `catch` at the start of a
 	clause inside a `try` always be the keyword, which makes `catch` the one word a `try` block
 	cannot declare as a variable?
-- Does a failed `address` command raise, or only set `rc` (what Rexx's `signal on error` did)?
+- `address` with an asynchronous handler (`Func<FormattableString, Task<T>>`): wait for it as
+	`await` does, giving `T`, or leave it to the async question in [.NET interop](dotnet-interop.md#4-open-questions)?
+- Does the `reqq` command offer environments of its own (a `shell` that runs processes), and
+	how is one granted on its command line (§12)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
 - "Declared sequences start empty" (§4) is decided but not implemented: `items as List of int`
 	starts as null today, as `items as List? of int` does. It means making a value at the
@@ -1349,3 +1399,16 @@ docs/
 	the run starts, a null list is none and a null argument reads as `""`. The `reqq` command passes
 	everything after the script's path to the script (breaking: such arguments were refused).
 	Only `parse pull` still reports RQ0030.
+- 2026-12-15: §8, `address` decided, answering the open question of a failed command: a
+	command is an expression whose value is what the environment's handler returned (Rexx's `rc`
+	and `result` are dropped); a failure is an exception the handler throws; a command is a string
+	literal or an interpolated string, nothing glued together; the handler gets a
+	`FormattableString`; environments are registered by the host and checked at compile time.
+	Rexx's `address env` alone and `address value` are dropped. New open questions: asynchronous
+	handlers, and environments of the `reqq` command.
+- 2026-12-15: §8, `address` built, on both tiers: `ReqqEngine.Address` (both overloads), commands
+	as clauses, as expressions (taking the rest of the expression) and in `do address` blocks,
+	lambdas included. New diagnostics RQ0039 (`address env` alone), RQ0175 (environment not
+	registered, once for a `do address` block) and RQ0176 (command not a literal or interpolated
+	string). A result of a type the script may not use is seen as its nearest granted base class.
+	RQ0030 no longer covers `address`.

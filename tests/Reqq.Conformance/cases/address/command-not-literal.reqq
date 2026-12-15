@@ -1,0 +1,8 @@
+-- invalid: RQ0176 RQ0176
+-- A command is a string literal or an interpolated string, so its values reach the host as
+-- arguments: text built with || or held in a variable is an error that says to interpolate.
+-- address: echo
+n = 5
+x = address echo "select " || n
+sql = "select 1"
+address echo (sql)

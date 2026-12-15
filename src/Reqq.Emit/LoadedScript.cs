@@ -39,10 +39,14 @@ public sealed class LoadedScript : IDisposable
 	/// or the .NET exception C# would have thrown (<see cref="ScriptErrors.TryGetPlace"/>).
 	/// </summary>
 	/// <exception cref="ObjectDisposedException">The script was disposed.</exception>
-	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null)
+	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null)
 	{
 		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-		var script = (CompiledScript)constructor.Invoke([output, culture, arguments ?? [], image.Path, image.Places, image.Sites]);
+		environments ??= [];
+		// Checked before the run, as the interpreter checks it, rather than failing at the first command.
+		if (environments.Length < image.Environments)
+			throw new ArgumentException($"The program sends commands to {image.Environments} environment(s), and {environments.Length} handler(s) were given.", nameof(environments));
+		var script = (CompiledScript)constructor.Invoke([output, culture, arguments ?? [], environments, image.Path, image.Places, image.Sites]);
 		try
 		{
 			return script.Execute();

@@ -26,6 +26,9 @@ public abstract class CompiledScript
 	/// <summary>The script's arguments, as the host passed them, for <c>parse arg</c>.</summary>
 	protected readonly string[] Arguments;
 
+	/// <summary>The handlers of the <c>address</c> environments the script uses, by the index the compiled code uses (language design §8).</summary>
+	protected readonly Delegate[] Environments;
+
 	/// <summary>The script's dynamic sites, by the index the compiled code uses (.NET interop §2, <i>Members of <c>dynamic</c> values</i>).</summary>
 	protected readonly DynamicSite[] Sites;
 
@@ -45,16 +48,17 @@ public abstract class CompiledScript
 
 	/// <summary>
 	/// A script that writes to <paramref name="output"/>, formats with <paramref name="culture"/> and
-	/// has <paramref name="arguments"/> to parse.
+	/// has <paramref name="arguments"/> to parse, sending its commands to <paramref name="environments"/>.
 	/// <paramref name="places"/> holds a line and a column (from 1) per statement number, for
 	/// <see cref="Locate"/>; <paramref name="sites"/> the program's dynamic sites, which the
 	/// interpreter's closures share.
 	/// </summary>
-	protected CompiledScript(TextWriter output, CultureInfo culture, string[] arguments, string? path, int[] places, DynamicSite[] sites)
+	protected CompiledScript(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, string? path, int[] places, DynamicSite[] sites)
 	{
 		Output = output;
 		Culture = culture;
 		Arguments = arguments;
+		Environments = environments;
 		this.path = path;
 		this.places = places;
 		Sites = sites;

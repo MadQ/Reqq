@@ -1,0 +1,19 @@
+-- Inside 'do address env', a clause that starts with a string is a command for env, and every
+-- other clause is ordinary; a command's value is discarded. Blocks nest, the inner one wins, and
+-- a lambda written in a block sends its commands to the block's environment.
+-- address: log echo
+n = 2
+do address log
+	"first"
+	say "an ordinary clause"
+	$"second, n = {n}"
+	do address echo
+		"to echo, its value discarded"
+		address log "the outer one, by name"
+	end
+	f = lam () do
+		$"from a lambda, n = {n}"
+	end
+	f()
+	"last"
+end

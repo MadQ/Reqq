@@ -37,6 +37,10 @@ public partial class ConformanceTests
 	[GeneratedRegex(@"^-- argument:(?: ?)(.*)$", RegexOptions.Multiline)]
 	private static partial Regex ArgumentLine();
 
+	/// <summary>A line <c>-- address: echo count …</c>: the test environments the host registers for the case (<see cref="RegisterEnvironment"/>).</summary>
+	[GeneratedRegex(@"^-- address:(.+)$", RegexOptions.Multiline)]
+	private static partial Regex AddressLine();
+
 	static string CasesRoot => Path.Combine(AppContext.BaseDirectory, "cases");
 
 	/// <summary>Every case, as its path under <c>cases/</c>.</summary>
@@ -139,6 +143,9 @@ public partial class ConformanceTests
 		foreach (System.Text.RegularExpressions.Match grant in GrantLine().Matches(source))
 			foreach (var name in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 				engine.Allow(Type.GetType(name, throwOnError: true)!);
+		foreach (System.Text.RegularExpressions.Match address in AddressLine().Matches(source))
+			foreach (var name in address.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+				RegisterEnvironment(engine, name, output);
 		place = null;
 		failed = false;
 		try
@@ -157,6 +164,40 @@ public partial class ConformanceTests
 		}
 
 		return output.ToString();
+	}
+
+	/// <summary>
+	/// Registers the test environment <paramref name="name"/>, each showing a different part of what a
+	/// handler is given, so a case's output says exactly what crossed from the script to the host:
+	/// <list type="bullet">
+	/// <item><c>echo</c> returns the command's format and each argument's type and text, as a string;</item>
+	/// <item><c>count</c> returns how many arguments the command has, as an <c>int</c>, so a script can compute with a command's value;</item>
+	/// <item><c>log</c> writes the command formatted (alignment and format applied, invariant culture) to the case's output and returns nothing (an <c>Action</c>);</item>
+	/// <item><c>fail</c> throws an <see cref="InvalidOperationException"/> with the format as its message, a failed command.</item>
+	/// </list>
+	/// </summary>
+	static void RegisterEnvironment(ReqqEngine engine, string name, TextWriter output)
+	{
+		switch (name)
+		{
+			case "echo":
+				engine.Address(name, command => command.Format + " <- [" + string.Join(", ", command.GetArguments().Select(Describe)) + "]");
+				break;
+			case "count":
+				engine.Address(name, command => command.ArgumentCount);
+				break;
+			case "log":
+				engine.Address(name, (FormattableString command) => output.Write($"log: {command.ToString(CultureInfo.InvariantCulture)}\n"));
+				break;
+			case "fail":
+				engine.Address<string>(name, command => throw new InvalidOperationException(command.Format));
+				break;
+			default:
+				throw new ArgumentException($"'{name}' is not one of the conformance suite's environments (echo, count, log, fail).", nameof(name));
+		}
+
+		static string Describe(object? argument) =>
+			argument is null ? "null" : $"{argument.GetType().Name} {Convert.ToString(argument, CultureInfo.InvariantCulture)}";
 	}
 
 	static string RepositoryRoot()

@@ -15,7 +15,9 @@ namespace Reqq.Semantics.Tests;
 /// page on two granted types of one name (RQ0132) does, says so in a line
 /// <c>-- grants: System.Timers.Timer, System.ComponentModel.TypeConverter; System.Threading.Timer</c>:
 /// the types the host is to grant, as <see cref="Type.GetType(string)"/> finds them, separated by
-/// semicolons. The line doubles as the page's note on what the host granted.
+/// semicolons. The line doubles as the page's note on what the host granted. A sample that sends
+	/// commands says so in a line <c>-- address: db</c>: each name is registered as an <c>address</c>
+	/// environment whose commands give an <c>int</c>, which is all binding needs to know of it.
 /// </para>
 /// <para>
 /// The language reference is not bound here yet: its samples use .NET members and names they do not
@@ -33,6 +35,9 @@ public partial class DocumentationSampleTests
 
 	[GeneratedRegex(@"^-- grants: (.*)$", RegexOptions.Multiline)]
 	private static partial Regex GrantsMarker();
+
+	[GeneratedRegex(@"^-- address: (.*)$", RegexOptions.Multiline)]
+	private static partial Regex AddressMarker();
 
 	public static IEnumerable<string> Documents() =>
 		Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "docs", "diagnostics"), "RQ01*.md")
@@ -56,6 +61,9 @@ public partial class DocumentationSampleTests
 			var types = TypeScope.SafeCore;
 			foreach (Match grants in GrantsMarker().Matches(code))
 				types = types.With(grants.Groups[1].Value.Split(';', StringSplitOptions.TrimEntries).Select(name => Type.GetType(name, throwOnError: true)!));
+			foreach (Match address in AddressMarker().Matches(code))
+				foreach (var name in address.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+					types = types.WithEnvironment(name, new Func<FormattableString, int>(command => command.ArgumentCount));
 			await Assert.That(DiagnosticIds(code, types)).IsEqualTo(expected).Because(code);
 		}
 	}

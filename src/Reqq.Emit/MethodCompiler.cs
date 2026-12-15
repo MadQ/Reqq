@@ -750,6 +750,13 @@ sealed partial class MethodCompiler
 				il.Emit(OpCodes.Ldarg_0);
 				il.Emit(OpCodes.Ldfld, Members.Arguments);
 				break;
+			case BoundEnvironment node:
+				il.Emit(OpCodes.Ldarg_0);
+				il.Emit(OpCodes.Ldfld, Members.Environments);
+				il.Emit(OpCodes.Ldc_I4, node.Index);
+				il.Emit(OpCodes.Ldelem_Ref);
+				il.Emit(OpCodes.Castclass, ClrTypeOf(node.Type));
+				break;
 			case BoundFieldAccess access:
 				EmitFieldAccess(access);
 				break;

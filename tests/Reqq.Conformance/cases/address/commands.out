@@ -1,0 +1,7 @@
+select 1 <- []
+select {0}, {1} <- [Int32 5, String Bob]
+{{literal braces}} <- []
+{{escaped}} and {0,4:D3} <- [Int32 5]
+4
+log: n is  005, {braced}
+log: plain {text}

@@ -51,7 +51,7 @@ grid[1, 2] = "#"
 
 A call is a clause on its own, and its result is discarded. Any other expression is
 [RQ0022](../diagnostics/RQ0022.md). Inside a `do address` block, a clause that starts with a
-string is a command for the host instead.
+string is a command for the host instead ([host commands](address.md)).
 
 ```rexx
 names = List of string()
@@ -82,7 +82,7 @@ argument list.
 | `leave`, `iterate` | `keyword [name]` |
 | `jump` | `jump [anyway] label` |
 | `call` | `call callee [arguments]` |
-| `address` | `address environment [command]` |
+| `address` | `address environment command` |
 | `interpret` | `interpret expression [expose names \| using names]` |
 | `parse` | `parse [upper \| lower] [caseless] var name [template]`<br>`parse [upper \| lower] [caseless] value [expression] with [template]`<br>`parse [upper \| lower] [caseless] arg [template] {, [template]}` |
 | `if`, `do`, `select`, `procedure` | blocks, below |
@@ -90,6 +90,18 @@ argument list.
 `parse pull` is not supported yet ([RQ0030](../diagnostics/RQ0030.md)). Rexx's
 `arg` and `pull` alone are not Reqq ([RQ0036](../diagnostics/RQ0036.md)); followed by `(`, `[` or
 `.` with no blank between, either word is a name, as any keyword is.
+
+### `address`
+
+`address environment command` sends a command to an environment the host registered:
+[host commands](address.md) says what it does. Here is what the parser takes.
+
+- The environment is a name, and the command an expression. As a clause it is the instruction;
+	in an expression, `address` is the keyword only when a name and a string follow it on the same
+	line, and otherwise it is a name. In an expression it takes the rest of the expression:
+	`(address db "…") + 1`.
+- `address environment` with no command is [RQ0039](../diagnostics/RQ0039.md), except as the
+	header of a `do` block, below.
 
 ### `parse`
 

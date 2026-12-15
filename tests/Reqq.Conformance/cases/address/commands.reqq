@@ -1,0 +1,17 @@
+-- A command's value is what the handler returns, and the handler gets the command as a
+-- FormattableString: an interpolated string's values are its arguments, boxed with their own
+-- types, never turned into text by the script; literal braces are doubled in the format, so the
+-- handler reads them back as braces; a hole keeps its alignment and format for the handler to
+-- apply. A command takes the rest of the expression, so a value computed from one puts the
+-- command in brackets.
+-- address: echo count log
+n = 5
+name = "Bob"
+say address echo "select 1"
+say address echo $"select {n}, {name}"
+say address echo "{literal braces}"
+say address echo $"{{escaped}} and {n,4:D3}"
+total = (address count $"{n} {n} {n}") + 1
+say total
+address log $"n is {n,4:D3}, {{braced}}"
+address log "plain {text}"

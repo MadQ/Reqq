@@ -1,0 +1,4 @@
+-- invalid: RQ0118
+-- A command for an environment whose handler returns nothing has no value to use.
+-- address: log
+x = address log "hello"

@@ -126,6 +126,37 @@ public class ClauseTests
 	}
 
 	/// <summary>
+	/// <c>address env "…"</c> is also an expression, whose value is the handler's (language design
+	/// §8), and it takes the rest of the expression as its command, as <c>lam</c> takes its body: in
+	/// <c>(address db "x") + 1</c> the brackets end it. Only a name followed by a string on the same
+	/// line makes <c>address</c> the keyword there, so it stays an ordinary name otherwise: a variable
+	/// called <c>address</c> can be assigned, added to and printed.
+	/// </summary>
+	[Test]
+	public async Task Address_is_an_expression_only_before_a_name_and_a_string()
+	{
+		await Assert.That(Tree("n = address db $\"count {x}\"")).IsEqualTo("(Assignment:= Name:n (Address Name:db (InterpolatedString InterpolatedText:count  (Interpolation Name:x))))");
+		await Assert.That(Tree("n = (address db \"x\") + 1")).IsEqualTo("(Assignment:= Name:n (Binary:+ (Parenthesized (Address Name:db Literal:\"x\")) Literal:1))");
+		await Assert.That(Tree("n = address + 1")).IsEqualTo("(Assignment:= Name:n (Binary:+ Name:address Literal:1))");
+		await Assert.That(DiagnosticIds("address = 1\nsay address street")).IsEqualTo("");
+	}
+
+	/// <summary>
+	/// Rexx's <c>address env</c> alone made <c>env</c> the default for every later command; Reqq
+	/// says where commands go with <c>do address env</c> … <c>end</c>, and the clause alone is RQ0039,
+	/// whose message points there. In a <c>do</c> header the same words are the block's environment,
+	/// with no error.
+	/// </summary>
+	[Test]
+	public async Task Address_without_a_command_points_to_do_address()
+	{
+		var diagnostics = Parse("address db").Diagnostics;
+		await Assert.That(string.Join(" ", diagnostics.Select(d => d.Id))).IsEqualTo("RQ0039");
+		await Assert.That(diagnostics[0].Message).Contains("do address db");
+		await Assert.That(DiagnosticIds("do address db\n\t\"x\"\nend")).IsEqualTo("");
+	}
+
+	/// <summary>
 	/// <c>#abutment</c> applies to the whole file, so it must come first; anything but <c>on</c> or
 	/// <c>off</c> is an error. Other directives are left for the binder and the host.
 	/// </summary>

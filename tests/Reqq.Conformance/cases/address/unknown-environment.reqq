@@ -1,0 +1,4 @@
+-- invalid: RQ0175
+-- An environment the host did not register is a compile-time error, not a failure at run time.
+-- address: echo
+address db "select 1"

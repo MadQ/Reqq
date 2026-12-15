@@ -56,7 +56,7 @@ public partial class EmitTests
 	public async Task A_conformance_program_compiles_to_verifiable_IL(string name)
 	{
 		var source = File.ReadAllText(Path.Combine(CasesRoot, name)).Replace("\r\n", "\n");
-		var program = Binder.Bind(Parser.Parse(SourceText.From(source, name)), TypeScope.SafeCore.With(Grants(source)));
+		var program = Binder.Bind(Parser.Parse(SourceText.From(source, name)), Environments(source, TypeScope.SafeCore.With(Grants(source))));
 		await Assert.That(program.HasErrors).IsFalse().Because("only a program without errors is compiled");
 
 		var image = ScriptCompiler.Compile(program);
@@ -166,6 +166,28 @@ public partial class EmitTests
 		GrantLine().Matches(source)
 			.SelectMany(grant => grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 			.Select(name => Type.GetType(name, throwOnError: true)!);
+
+	/// <summary>
+	/// <paramref name="types"/> with the environments of the case's <c>-- address:</c> lines, of the
+	/// delegate types the conformance suite registers them with (<c>echo</c> and <c>fail</c> give a
+	/// string, <c>count</c> an <c>int</c>, <c>log</c> nothing): only their types matter to the compiled
+	/// code, which loads the handler from the run.
+	/// </summary>
+	static TypeScope Environments(string source, TypeScope types)
+	{
+		foreach (System.Text.RegularExpressions.Match address in AddressLine().Matches(source))
+			foreach (var name in address.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+				types = types.WithEnvironment(name, name switch
+				{
+					"count" => new Func<FormattableString, int>(command => command.ArgumentCount),
+					"log" => new Action<FormattableString>(_ => { }),
+					_ => new Func<FormattableString, string>(command => command.Format),
+				});
+		return types;
+	}
+
+	[System.Text.RegularExpressions.GeneratedRegex(@"^-- address:(.+)$", System.Text.RegularExpressions.RegexOptions.Multiline)]
+	private static partial System.Text.RegularExpressions.Regex AddressLine();
 
 	/// <summary>A line <c>-- grant: System.Threading.Tasks.Task …</c>, as in <c>ConformanceTests</c>.</summary>
 	[System.Text.RegularExpressions.GeneratedRegex(@"^-- grant:(.+)$", System.Text.RegularExpressions.RegexOptions.Multiline)]

@@ -349,10 +349,12 @@ sealed partial class BodyBinder
 			case NodeKind.Nop or NodeKind.Directive or NodeKind.InvalidClause or NodeKind.Skipped or NodeKind.Token or NodeKind.Label:
 				return null;
 			case NodeKind.Command:
-				return NotSupported(clause, "a host command ('address')");
+				return BindBlockCommand(clause);
+			case NodeKind.Address:
+				return new BoundExpressionStatement(clause, BindAddress(clause));
 			case NodeKind.Procedure:
 				return NotSupported(clause.Children[0], "a procedure inside a block");
-			case NodeKind.Trace or NodeKind.Address or NodeKind.Interpret:
+			case NodeKind.Trace or NodeKind.Interpret:
 				return NotSupported(clause, clause.Text);
 			default:
 				return NotSupported(clause, clause.Kind.ToString());
@@ -492,10 +494,7 @@ sealed partial class BodyBinder
 			return BindUsing(header.Value, body, clause);
 
 		if (header?.Kind == NodeKind.Address)
-		{
-			NotSupported(header.Value, "address");
-			return BindStatements(body, clause);
-		}
+			return BindAddressBlock(header.Value, body, clause);
 
 		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
 		BoundExpression? condition = null;

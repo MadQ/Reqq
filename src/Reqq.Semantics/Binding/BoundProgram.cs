@@ -8,8 +8,9 @@ namespace Reqq.Semantics.Binding;
 /// <summary>What <see cref="Binder.Bind"/> made of a syntax tree: the program's meaning, and what is wrong with it.</summary>
 public sealed class BoundProgram
 {
-	internal BoundProgram(ParseResult syntax, BoundBlock main, ImmutableArray<ProcedureSymbol> procedures, ImmutableArray<VariableSymbol> variables, IReadOnlyList<Diagnostic> diagnostics)
+	internal BoundProgram(ParseResult syntax, BoundBlock main, ImmutableArray<ProcedureSymbol> procedures, ImmutableArray<VariableSymbol> variables, IReadOnlyList<Diagnostic> diagnostics, ImmutableArray<string> environments)
 	{
+		Environments = environments;
 		Syntax = syntax;
 		Main = main;
 		Procedures = procedures;
@@ -28,6 +29,12 @@ public sealed class BoundProgram
 
 	/// <summary>The top level's variables and temporaries, in slot order. Hoisted ones (<see cref="VariableSymbol.IsHoisted"/>) are among them.</summary>
 	public ImmutableArray<VariableSymbol> Variables { get; }
+
+	/// <summary>
+	/// The <c>address</c> environments the program sends commands to, by name, in the order of
+	/// <see cref="BoundEnvironment.Index"/>: a run is given their handlers in this order.
+	/// </summary>
+	public ImmutableArray<string> Environments { get; }
 
 	/// <summary>The problems the lexer, the parser and the binder found, in source order.</summary>
 	public IReadOnlyList<Diagnostic> Diagnostics { get; }
