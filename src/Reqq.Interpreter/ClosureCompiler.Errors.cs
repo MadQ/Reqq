@@ -18,6 +18,15 @@ sealed partial class ClosureCompiler
 	/// an exception filter, as in compiled code (one filter per <c>catch</c>), so it runs before the
 	/// frames further in are unwound and their <c>finally</c> blocks run: what a <c>when</c> sees is
 	/// the same on both tiers.
+	/// <para>
+	/// The body of the chosen <c>catch</c> runs after the .NET <c>catch</c>, not in it: a .NET
+	/// handler runs on top of the frames it is unwinding, which are popped only when it ends, so a
+	/// <c>raise</c> in it throws from there, and with a <c>catch</c> that raises again at every level
+	/// of a recursion the stack grew by some 8.5 KB a level, ending the process on a small stack
+	/// (<see href="https://github.com/MadQ/Reqq/issues/14">#14</see>). By the time the body runs, the
+	/// filters have chosen and the <c>finally</c> blocks further in have run, as they would have
+	/// before a handler, so nothing a script sees changes. Compiled code does the same.
+	/// </para>
 	/// </summary>
 	Code TryCatch(BoundTryCatch statement)
 	{
@@ -40,8 +49,10 @@ sealed partial class ClosureCompiler
 			}
 			catch (Exception error) when ((chosen = Choose(m, catches, error, frame)) >= 0)
 			{
-				return catches[chosen].Body(m);
+				// Empty on purpose: the frames further in are popped when it ends (#14).
 			}
+
+			return catches[chosen].Body(m);
 		};
 	}
 

@@ -526,6 +526,14 @@ end
 	place `exit` does not end the script is a `when`: a procedure the condition calls that says
 	`exit` makes the condition false, as any error there does, since a .NET exception filter
 	swallows whatever escapes it and compiled code cannot do otherwise.
+- **A `catch` body runs once the frames further in are gone**, not in a .NET handler, which
+	runs on top of the frames it is unwinding until it ends. A `raise` in a handler would throw
+	from up there, so a `catch` that raises again at every level of a recursion took some 8.5 KB
+	of stack a level, and a hundred levels could end the process on a 1 MB thread
+	([#14](https://github.com/MadQ/Reqq/issues/14)). Both tiers let the .NET handler only note
+	which `catch` was chosen, and run its body after it. A script sees no difference: the `when`
+	filters have chosen, and the `finally` blocks further in have run, before the body either way,
+	and the `try`'s own `finally` runs after it.
 - **A Reqq error that .NET code wrapped** on its way out of a lambda (`List.Sort` makes it an
 	`InvalidOperationException`) is caught as the `ReqqException` it is, not as the wrapper, so a
 	script sees the error the host would see (the run unwraps it the same way, .NET interop
@@ -845,10 +853,12 @@ The hosting API is a product surface and is designed alongside the language.
 	made and called at each level, 1.1 KB (compiled code: 60 to 90 bytes for each). So the 1,000
 	calls of §7 take at most some 1.5 MB of the kinds measured, and 16 MB holds them ten times
 	over. The rest is for what a level of a real program adds: a deeper expression, more frames
-	between the calls, and on the way out a `catch` that raises again, which throws from on top
-	of the frames the error came from ([#14](https://github.com/MadQ/Reqq/issues/14)). A test
-	runs each kind to the limit on a quarter of the stack, so a change that makes frames much
-	larger fails it, and the size is decided again with numbers.
+	between the calls. An error on its way out takes nothing more a level, whatever a level does
+	with it (§7: a `catch` body runs after the frames further in are gone,
+	[#14](https://github.com/MadQ/Reqq/issues/14)). One test runs each kind to the limit on a
+	quarter of the stack, so a change that makes frames much larger fails it, and the size is
+	decided again with numbers; another measures the stack while an error unwinds, so nothing on
+	the way out comes to take stack a level again.
 - **Script threads are reused**, by every engine in the process: starting a thread with that
 	stack costs about 0.75 ms, which a run that finds one idle does not pay
 	([#4](https://github.com/MadQ/Reqq/issues/4)). A thread idle for 30 seconds ends. There is
@@ -1211,3 +1221,8 @@ docs/
 	0.4 to 1.4 KB a call, from 2.4 KB of the tree walker). A test runs each kind to the limit on a
 	quarter of the stack. Found on the way: a `catch` that raises again around a deep recursion can
 	overflow a small stack ([#14](https://github.com/MadQ/Reqq/issues/14)).
+- 2026-12-15: §7, a `catch` body runs after the .NET handler, on both tiers
+	([#14](https://github.com/MadQ/Reqq/issues/14)): run in it, a `catch` that raised again at
+	every level of a recursion took some 8.5 KB of stack a level and could end the process on a
+	small stack; now it takes none. Nothing a script sees changes. §12's headroom no longer counts
+	on it, and a test measures the stack while an error unwinds.

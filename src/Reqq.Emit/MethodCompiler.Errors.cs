@@ -18,10 +18,22 @@ sealed partial class MethodCompiler
 	/// type, stores the variables and tests the <c>when</c>; an error in it counts as false, as
 	/// the runtime has it. The interpreter's <c>ClosureCompiler.Choose</c> does the same, in the
 	/// same order.
+	/// <para>
+	/// A handler only notes which <c>catch</c> took the error and leaves; the bodies come after the
+	/// <c>try</c>, and the one chosen runs there. A .NET handler runs on top of the frames it is
+	/// unwinding, which are popped only when it ends, so a <c>raise</c> in it would throw from there:
+	/// with a <c>catch</c> that raises again at every level of a recursion, the stack grew by some
+	/// 8.5 KB a level (<see href="https://github.com/MadQ/Reqq/issues/14">#14</see>). The interpreter's
+	/// <c>ClosureCompiler.TryCatch</c> does the same.
+	/// </para>
 	/// </summary>
 	void EmitTryCatch(BoundTryCatch statement)
 	{
 		var thrown = Hidden(typeof(object));
+		// Which catch took the error, when there is more than one to choose between after the try.
+		var which = statement.Catches.Length > 1 ? Hidden(typeof(int)) : null;
+		var chosen = il.DefineLabel();
+		var index = 0;
 		il.BeginExceptionBlock();
 		EmitBlock(statement.Body);
 		foreach (var c in statement.Catches)
@@ -59,10 +71,39 @@ sealed partial class MethodCompiler
 			// BeginCatchBlock ends the filter (endfilter); the handler starts with the exception on the stack.
 			il.BeginCatchBlock(null!);
 			il.Emit(OpCodes.Pop);
-			EmitBlock(c.Body);
+			if (which is not null)
+			{
+				il.Emit(OpCodes.Ldc_I4, index);
+				il.Emit(OpCodes.Stloc, which);
+			}
+
+			il.Emit(OpCodes.Leave, chosen);
+			index++;
 		}
 
 		il.EndExceptionBlock();
+		var after = il.DefineLabel();
+		il.Emit(OpCodes.Br, after);
+
+		il.MarkLabel(chosen);
+		if (which is null)
+			EmitBlock(statement.Catches[0].Body);
+		else
+		{
+			var bodies = new Label[statement.Catches.Length];
+			for (var i = 0; i < bodies.Length; i++)
+				bodies[i] = il.DefineLabel();
+			il.Emit(OpCodes.Ldloc, which);
+			il.Emit(OpCodes.Switch, bodies);
+			for (var i = 0; i < bodies.Length; i++)
+			{
+				il.MarkLabel(bodies[i]);
+				EmitBlock(statement.Catches[i].Body);
+				il.Emit(OpCodes.Br, after);
+			}
+		}
+
+		il.MarkLabel(after);
 	}
 
 	/// <summary><c>raise value</c>, thrown here (RQ1007 for null); a bare <c>raise</c> throws what its <c>catch</c> caught again, with its stack trace.</summary>
