@@ -30,6 +30,13 @@ sealed partial class MethodCompiler
 
 	/// <summary>Temporaries no expression is using, by type: see <see cref="Rent"/>.</summary>
 	readonly Dictionary<Type, Stack<LocalBuilder>> freeTemporaries = [];
+
+	/// <summary>
+	/// The hidden locals (<see cref="Hidden"/>, <see cref="Rent"/>) that the statement being emitted and
+	/// the statements inside it have used, so a statement can clear them (#13), by the binder's rule.
+	/// Only those that can keep an object reachable.
+	/// </summary>
+	readonly HiddenClearing<LocalBuilder> clearing = new();
 	readonly LocalBuilder current;
 	readonly LocalBuilder? result;
 	readonly Label end;
@@ -134,7 +141,61 @@ sealed partial class MethodCompiler
 			EmitStatement(statement);
 	}
 
+	/// <summary>
+	/// A statement, followed by clearing the hidden locals emitting it used (#13), as the binder clears
+	/// its hidden variables (#11): a script's method usually runs once and unoptimized, and there a
+	/// local keeps what it holds until the method returns. A loop or a <c>try</c> also clears those of
+	/// the statements inside it whose own clearing a branch or a caught error could skip, and a
+	/// statement that ends the flow is followed by nothing (<see cref="HiddenClearing{T}"/>). Clearing a
+	/// local of an enclosing statement that is still in use cannot happen: it was used before this
+	/// statement began, and a pooled local in use is not in the pool.
+	/// </summary>
 	void EmitStatement(BoundStatement statement)
+	{
+		var start = clearing.Enter();
+		EmitStatementKind(statement);
+		switch (statement)
+		{
+			case BoundLeave leave:
+				clearing.Branch(leave.Loop);
+				break;
+			case BoundIterate iterate:
+				clearing.Branch(iterate.Loop);
+				break;
+			case BoundJump jump:
+				clearing.Branch(jump.Label);
+				break;
+		}
+
+		var (shape, loop) = statement switch
+		{
+			BoundLoop l => (ClearingShape.Loop, (object?)l.Loop),
+			BoundForEach f => (ClearingShape.Loop, f.Loop),
+			BoundTryCatch or BoundTryFinally => (ClearingShape.Try, null),
+			_ => (ClearingShape.Ordinary, null),
+		};
+		var endsFlow = statement is BoundLeave or BoundIterate or BoundJump or BoundReturn or BoundExit or BoundRaise;
+
+		foreach (var local in clearing.Exit(start, shape, endsFlow, loop))
+			Clear(local);
+	}
+
+	/// <summary>Lets go of what <paramref name="local"/> holds: null, or a struct's default.</summary>
+	void Clear(LocalBuilder local)
+	{
+		if (local.LocalType.IsValueType)
+		{
+			il.Emit(OpCodes.Ldloca, local);
+			il.Emit(OpCodes.Initobj, local.LocalType);
+		}
+		else
+		{
+			il.Emit(OpCodes.Ldnull);
+			il.Emit(OpCodes.Stloc, local);
+		}
+	}
+
+	void EmitStatementKind(BoundStatement statement)
 	{
 		switch (statement)
 		{
@@ -345,7 +406,7 @@ sealed partial class MethodCompiler
 		{
 			il.Emit(OpCodes.Call, Members.Elements);
 			il.Emit(OpCodes.Callvirt, Members.GetEnumerator);
-			var enumerator = il.DeclareLocal(typeof(IEnumerator<ReqqValue>));
+			var enumerator = Hidden(typeof(IEnumerator<ReqqValue>));
 			il.Emit(OpCodes.Stloc, enumerator);
 			EmitEnumeration(loop, number, top, exit, next, enumerator, Members.MoveNext, Members.Current, EnumeratorDisposal.Always);
 			return;
@@ -354,7 +415,7 @@ sealed partial class MethodCompiler
 		if (loop.Enumerator is { } info)
 		{
 			var clrType = type.ClrType;
-			var collection = il.DeclareLocal(clrType);
+			var collection = Hidden(clrType);
 			il.Emit(OpCodes.Stloc, collection);
 			if (!clrType.IsValueType)
 			{
@@ -363,7 +424,7 @@ sealed partial class MethodCompiler
 			}
 
 			CallOn(collection, info.GetEnumerator);
-			var enumerator = il.DeclareLocal(info.Type);
+			var enumerator = Hidden(info.Type);
 			il.Emit(OpCodes.Stloc, enumerator);
 			EmitEnumeration(loop, number, top, exit, next, enumerator, info.MoveNext, info.Current, info.Disposal);
 			return;
@@ -372,7 +433,7 @@ sealed partial class MethodCompiler
 		// A string or an array: an index, with nothing to dispose.
 		{
 			var clrType = type.ClrType;
-			var collection = il.DeclareLocal(clrType);
+			var collection = Hidden(clrType);
 			var index = il.DeclareLocal(typeof(int));
 			il.Emit(OpCodes.Stloc, collection);
 			il.Emit(OpCodes.Ldloc, collection);
@@ -477,7 +538,7 @@ sealed partial class MethodCompiler
 				break;
 			case EnumeratorDisposal.WhenDisposable:
 			{
-				var disposable = il.DeclareLocal(typeof(IDisposable));
+				var disposable = Hidden(typeof(IDisposable));
 				il.Emit(OpCodes.Ldloc, enumerator);
 				il.Emit(OpCodes.Isinst, typeof(IDisposable));
 				il.Emit(OpCodes.Stloc, disposable);
@@ -1071,7 +1132,18 @@ sealed partial class MethodCompiler
 	/// path that could reach its next renter. Without this, a method gets a local per operator.
 	/// </summary>
 	LocalBuilder Rent(Type type) =>
-		freeTemporaries.TryGetValue(type, out var free) && free.TryPop(out var local) ? local : il.DeclareLocal(type);
+		Used(freeTemporaries.TryGetValue(type, out var free) && free.TryPop(out var local) ? local : il.DeclareLocal(type));
+
+	/// <summary>A new local of the compiler's own, which the statement using it clears when it is done (<see cref="EmitStatement"/>).</summary>
+	LocalBuilder Hidden(Type type) => Used(il.DeclareLocal(type));
+
+	/// <summary>Records that the statement being emitted uses <paramref name="local"/>, if it can keep an object reachable.</summary>
+	LocalBuilder Used(LocalBuilder local)
+	{
+		if (TypeSymbol.HoldsReference(local.LocalType))
+			clearing.Use(local);
+		return local;
+	}
 
 	void Free(LocalBuilder local)
 	{

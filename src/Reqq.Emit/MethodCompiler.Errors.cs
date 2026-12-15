@@ -21,12 +21,12 @@ sealed partial class MethodCompiler
 	/// </summary>
 	void EmitTryCatch(BoundTryCatch statement)
 	{
-		var thrown = il.DeclareLocal(typeof(object));
+		var thrown = Hidden(typeof(object));
 		il.BeginExceptionBlock();
 		EmitBlock(statement.Body);
 		foreach (var c in statement.Catches)
 		{
-			var candidate = il.DeclareLocal(c.ExceptionType);
+			var candidate = Hidden(c.ExceptionType);
 			var no = il.DefineLabel();
 			var done = il.DefineLabel();
 

@@ -319,7 +319,7 @@ sealed partial class MethodCompiler
 	}
 
 	/// <summary>
-	/// The lifted form of a user-defined operator, as C# compiles it: every operand into a local,
+	/// The lifted form of a user-defined operator, as C# compiles it: every operand into a temporary,
 	/// the method called on their values when all have one, <see cref="BoundLiftedOperator.WhenNull"/>
 	/// otherwise.
 	/// </summary>
@@ -330,7 +330,7 @@ sealed partial class MethodCompiler
 		for (var i = 0; i < operands.Length; i++)
 		{
 			Emit(operands[i]);
-			locals[i] = il.DeclareLocal(ClrTypeOf(operands[i].Type));
+			locals[i] = Rent(ClrTypeOf(operands[i].Type));
 			il.Emit(OpCodes.Stloc, locals[i]);
 		}
 
@@ -396,6 +396,8 @@ sealed partial class MethodCompiler
 		}
 
 		il.MarkLabel(done);
+		foreach (var local in locals)
+			Free(local);
 
 		static MethodInfo HasValue(LocalBuilder local) => local.LocalType.GetProperty(nameof(Nullable<int>.HasValue))!.GetMethod!;
 	}

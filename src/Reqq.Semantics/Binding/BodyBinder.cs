@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Reflection;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
@@ -42,14 +41,11 @@ sealed partial class BodyBinder
 	int temporaries;
 
 	/// <summary>
-	/// The hidden variables made while binding the statement being bound and the statements inside it, each
-	/// with the <see cref="depth"/> of the statement that made it, so a statement can clear them (#11). Only
-	/// those that can keep an object reachable: clearing the others would cost a store and free nothing.
+	/// The hidden variables made while binding the statement being bound and the statements inside it, so
+	/// a statement can clear them (#11). Only those that can keep an object reachable: clearing the others
+	/// would cost a store and free nothing.
 	/// </summary>
-	readonly List<(VariableSymbol Variable, int Depth)> clearable = [];
-
-	/// <summary>How many statements are being bound, one inside another: 0 outside any.</summary>
-	int depth;
+	readonly HiddenClearing<VariableSymbol> clearing = new();
 
 	public BodyBinder(ProgramBinder program, ProcedureSymbol? owner, BodyBinder? parent = null)
 	{
@@ -257,39 +253,49 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// A clause, followed by clearing the hidden variables binding it made (#11): what they refer to would
 	/// otherwise stay reachable until the procedure returns, or the run ends at the top level. A loop or a
-	/// <c>try</c> also clears those of the statements inside it, whose own clearing a <c>leave</c> or a
-	/// caught <c>raise</c> skips. A statement that ends the flow has nothing after it that could run: a
-	/// <c>return</c> frees the frame, and a <c>leave</c> or a caught <c>raise</c> ends in a loop or <c>try</c>
-	/// that clears them. An <c>iterate</c> or a <c>jump</c> may not: what it skips is held until an enclosing
-	/// loop or <c>try</c> is done, or the statement runs again (language design §11). <see langword="null"/> for a
-	/// clause that does nothing or could not be bound.
+	/// <c>try</c> also clears those of the statements inside it whose own clearing a <c>leave</c>, an
+	/// <c>iterate</c> or a caught error could skip, by the rule of <see cref="HiddenClearing{T}"/>, which
+	/// the IL tier's own locals follow too. A statement that ends the flow has nothing after it that could
+	/// run. A <c>jump</c>, or an <c>iterate</c> in a loop that never ends, holds what it skips until an
+	/// enclosing loop or <c>try</c> is done, or the statement runs again (language design §11).
+	/// <see langword="null"/> for a clause that does nothing or could not be bound.
 	/// </summary>
 	BoundStatement? BindStatement(SyntaxNode clause, string? label)
 	{
-		var mark = clearable.Count;
-		var level = ++depth;
+		var start = clearing.Enter();
 		var statement = BindStatementKind(clause, label);
-		depth--;
-
-		if (statement is not null && !EndsFlow(statement))
+		switch (statement)
 		{
-			var inside = statement is BoundLoop or BoundForEach || clause.Kind == NodeKind.Try;
-			ImmutableArray<BoundStatement>.Builder? clears = null;
-			for (var i = mark; i < clearable.Count; i++)
-			{
-				var (variable, madeAt) = clearable[i];
-				if ((madeAt == level || inside) && variable.Type is { } type)
-					(clears ??= ImmutableArray.CreateBuilder<BoundStatement>()).Add(new BoundAssignment(clause, variable, DefaultValue(clause, type)));
-			}
-
-			if (clears is not null)
-				statement = new BoundBlock(clause, [statement, .. clears]);
+			case BoundLeave leave:
+				clearing.Branch(leave.Loop);
+				break;
+			case BoundIterate iterate:
+				clearing.Branch(iterate.Loop);
+				break;
+			case BoundJump jump:
+				clearing.Branch(jump.Label);
+				break;
 		}
 
-		// Kept for an enclosing loop or try until the outermost statement is done.
-		if (depth == 0)
-			clearable.Clear();
-		return statement;
+		// A loop or try keeps its shape when it ends the flow: a 'do forever' still resolves its own
+		// branches, and a try still unsettles what an error inside it may have skipped. Nothing is
+		// appended after a statement that ends the flow, which keeps 'returns on every path' as it was.
+		var (shape, loop) = statement switch
+		{
+			BoundLoop l => (ClearingShape.Loop, (object?)l.Loop),
+			BoundForEach f => (ClearingShape.Loop, f.Loop),
+			_ when clause.Kind == NodeKind.Try => (ClearingShape.Try, null),
+			_ => (ClearingShape.Ordinary, null),
+		};
+		var clear = clearing.Exit(start, shape, statement is null || EndsFlow(statement), loop);
+		if (clear.IsEmpty)
+			return statement;
+
+		var clears = ImmutableArray.CreateBuilder<BoundStatement>(clear.Length + 1);
+		clears.Add(statement!);
+		foreach (var variable in clear)
+			clears.Add(new BoundAssignment(clause, variable, DefaultValue(clause, variable.Type!)));
+		return new BoundBlock(clause, clears.MoveToImmutable());
 	}
 
 	/// <summary>
@@ -297,12 +303,7 @@ sealed partial class BodyBinder
 	/// variable of it matters: a loop's <c>int</c> or <c>double</c> limit or step cannot, a <c>BigInteger</c> one can.
 	/// </summary>
 	static bool HoldsReference(TypeSymbol type) =>
-		type.Kind != TypeKind.Error && (type.Kind != TypeKind.Clr || ContainsReference(type.ClrType));
-
-	static bool ContainsReference(Type type) =>
-		!type.IsValueType ? !type.IsPointer
-		: !type.IsPrimitive && !type.IsEnum
-			&& type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Any(f => !f.FieldType.IsByRef && ContainsReference(f.FieldType));
+		type.Kind != TypeKind.Error && (type.Kind != TypeKind.Clr || TypeSymbol.HoldsReference(type.ClrType));
 
 	/// <summary>A clause; <see langword="null"/> for one that does nothing (<c>nop</c>, a directive) or could not be bound.</summary>
 	BoundStatement? BindStatementKind(SyntaxNode clause, string? label)
@@ -627,8 +628,8 @@ sealed partial class BodyBinder
 		var temporary = new VariableSymbol($"<{prefix}{temporaries++}>", type, VariableKind.Temporary, owner, slots.Count);
 		slots.Add(temporary);
 		// Only one that can keep an object reachable needs clearing, which is known once, here.
-		if (depth > 0 && HoldsReference(type))
-			clearable.Add((temporary, depth));
+		if (HoldsReference(type))
+			clearing.Use(temporary);
 		return temporary;
 	}
 

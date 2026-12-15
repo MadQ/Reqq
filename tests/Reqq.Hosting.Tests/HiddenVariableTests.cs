@@ -112,14 +112,124 @@ public class HiddenVariableTests
 		await Assert.That(RunOnBothTiers(script)).IsEqualTo(Twice("caught\nTrue"));
 	}
 
-	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, with <see cref="Held"/> and <see cref="Payload"/> granted.</summary>
+	/// <summary>
+	/// An error skips the rest of its statement, that statement's clearing included, and a branch out of
+	/// the <c>catch</c> that caught it skips the <c>try</c>'s clearing too: only the loop the branch goes
+	/// to is left to clear the awaiter, and it must, although the statement that awaited has no branch
+	/// in it of its own.
+	/// </summary>
+	/// <remarks>
+	/// The review of #13 found this: a loop had stopped clearing again what was used in a statement no
+	/// branch leaves, and an error caught by a <c>try</c> whose <c>catch</c> leaves the loop is a way out
+	/// of such a statement that passes no clearing at all. A <c>try</c> that a branch leaves now counts
+	/// everything inside it as unsettled (<c>HiddenClearing</c>).
+	/// </remarks>
+	[Test]
+	public async Task A_branch_out_of_a_catch_does_not_skip_the_clearing_on_both_tiers()
+	{
+		const string script = """
+			do forever
+				try
+					Held.Fail(await Held.Make())
+				catch
+					leave
+				end
+			end
+			say Held.Collected()
+			""";
+
+		await Assert.That(RunOnBothTiers(script)).IsEqualTo(Twice("True"));
+	}
+
+	/// <summary>
+	/// The IL tier keeps a <c>do over</c> loop's collection and enumerator in locals of its own, which
+	/// the binder cannot clear (#13). A script's method usually runs once, unoptimized, and there every
+	/// local stays reachable until the method returns: the collection, and the payload it holds, would
+	/// outlive the loop. The interpreter keeps them in locals of the loop's own code, which are gone
+	/// once the loop is.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Bag"/> holds the payload and yields numbers, so the loop variable never holds it:
+	/// only the collection, or its enumerator, can. The loop is in a procedure, whose method is still
+	/// running when the check is made.
+	/// </remarks>
+	[Test]
+	public async Task A_do_over_collection_is_let_go_after_its_loop_on_both_tiers()
+	{
+		const string script = """
+			say check()
+
+			procedure check() as bool
+				do n over Held.Bag()
+					nop
+				end
+				return Held.Collected()
+			end
+			""";
+
+		await Assert.That(RunOnBothTiers(script)).IsEqualTo(Twice("True"));
+	}
+
+	/// <summary>
+	/// The IL tier's <c>catch</c> holds the exception it is testing in locals of its own, which the
+	/// binder cannot clear (#13); the exception here holds the payload. Once the <c>try</c> is done
+	/// nothing the script can see refers to it, so the payload must be let go after it.
+	/// </summary>
+	/// <remarks>
+	/// The <c>catch</c> names no variable and no type, so the binder's own copy of the exception is
+	/// its hidden one, which #11 already clears: what is left are the tier's. This test passes on
+	/// .NET 11's x64 JIT even without the tier's clearing, which the other two tests here do not:
+	/// the locals a filter alone uses do not keep the exception alive there. It stays to pin the
+	/// behaviour, which a JIT that reports them would otherwise lose without notice.
+	/// </remarks>
+	[Test]
+	public async Task A_caught_exception_is_let_go_after_its_try_on_both_tiers()
+	{
+		const string script = """
+			say check()
+
+			procedure check() as bool
+				try
+					Held.Throw()
+				catch
+					say "caught"
+				end
+				return Held.Collected()
+			end
+			""";
+
+		await Assert.That(RunOnBothTiers(script)).IsEqualTo(Twice("caught\nTrue"));
+	}
+
+	/// <summary>
+	/// Calling a method on a struct the script did not store copies the struct into a temporary, so
+	/// the method can be called on it. The IL tier takes such temporaries from a pool, and a
+	/// temporary given back to the pool kept its value until it was used again (#13): here the
+	/// struct, and the payload in it.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Wrapper"/> is a struct with a reference field, the kind of value that is only
+	/// kept alive by being copied, never by a reference to it.
+	/// </remarks>
+	[Test]
+	public async Task A_struct_copied_for_a_call_is_let_go_after_its_statement_on_both_tiers()
+	{
+		const string script = """
+			say Held.Wrap().Length()
+			say Held.Collected()
+			""";
+
+		await Assert.That(RunOnBothTiers(script)).IsEqualTo(Twice("7\nTrue"));
+	}
+
+	/// <summary>The output of <paramref name="script"/> from the interpreter, then from the IL tier, with <see cref="Held"/> and the types it hands out granted.</summary>
 	static string RunOnBothTiers(string script)
 	{
 		var output = new StringWriter();
 		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
 		{
 			var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
-			engine.Allow(typeof(Held), typeof(Payload));
+			engine.Allow(typeof(Held), typeof(Payload), typeof(Bag), typeof(Wrapper));
 			var result = engine.Run(script);
 			foreach (var diagnostic in result.Diagnostics)
 				output.WriteLine(diagnostic);
@@ -166,6 +276,15 @@ public static class Held
 	/// <summary>Throws, holding on to nothing: the exception's message does not mention the payload.</summary>
 	public static void Fail(Payload payload) => throw new InvalidOperationException("failed");
 
+	/// <summary>A collection that holds a new payload.</summary>
+	public static Bag Bag() => new(Fresh());
+
+	/// <summary>Throws an exception that holds a new payload.</summary>
+	public static void Throw() => throw new HeldException(Fresh());
+
+	/// <summary>A struct that holds a new payload.</summary>
+	public static Wrapper Wrap() => new(Fresh());
+
 	/// <summary>Whether the payload has a name, which it always has: a bool made from it.</summary>
 	public static bool Named(Payload payload) => payload.Name.Length > 0;
 
@@ -177,4 +296,32 @@ public static class Held
 		GC.Collect();
 		return last is not null && !last.TryGetTarget(out _);
 	}
+}
+
+/// <summary>A collection of numbers that holds a payload, so only the collection or its enumerator can keep the payload alive.</summary>
+public sealed class Bag(Payload payload) : IEnumerable<int>
+{
+	/// <summary>The length of the payload's name, then nothing more: one pass.</summary>
+	public IEnumerator<int> GetEnumerator()
+	{
+		yield return payload.Name.Length;
+	}
+
+	System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>An exception that holds a payload.</summary>
+public sealed class HeldException(Payload payload) : Exception("held")
+{
+	/// <summary>The payload, so that the exception holds it.</summary>
+	public Payload Payload { get; } = payload;
+}
+
+/// <summary>A struct that holds a payload: copied for a call, the copy holds it too.</summary>
+public readonly struct Wrapper(Payload payload)
+{
+	readonly Payload payload = payload;
+
+	/// <summary>The length of the payload's name: 7.</summary>
+	public int Length() => payload.Name.Length;
 }
