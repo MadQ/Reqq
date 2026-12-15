@@ -118,13 +118,16 @@ static class Command
 			// Reqq's own errors by their ID, a .NET exception by its type's name, each where it happened.
 			var (id, message) = e is ReqqException reqq ? (reqq.Id, reqq.Description) : (e.GetType().Name, e.Message);
 			Console.Error.WriteLine($"{ScriptPlace.Of(e)?.ToString() ?? path}: error {id}: {message}");
+			// Code an interpret gave is compiled as it runs: what it needs is found then (RQ1009).
+			if (e is ReqqException { MissingGrants.Count: > 0 } failed)
+				WriteAllowHint(failed.MissingGrants);
 			return 1;
 		}
 
 		foreach (var diagnostic in result.Diagnostics)
 			Console.Error.WriteLine(diagnostic);
 		if (result.MissingGrants.Count > 0)
-			Console.Error.WriteLine($"reqq: to grant what the script needs, run it with {string.Join(" ", result.MissingGrants.Select(t => $"--allow {AllowName(t)}"))}");
+			WriteAllowHint(result.MissingGrants);
 		if (!result.Ran)
 			return 1;
 
@@ -167,6 +170,10 @@ static class Command
 		BigInteger v when v >= int.MinValue && v <= int.MaxValue => (int)v,
 		_ => null,
 	};
+
+	/// <summary>The line that tells the user which <c>--allow</c> options grant <paramref name="types"/>.</summary>
+	static void WriteAllowHint(IReadOnlyList<Type> types) =>
+		Console.Error.WriteLine($"reqq: to grant what the script needs, run it with {string.Join(" ", types.Select(t => $"--allow {AllowName(t)}"))}");
 
 	/// <summary>
 	/// How <c>--allow</c> names <paramref name="type"/>, as <see cref="Grantable"/> reads it: its full

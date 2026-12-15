@@ -792,6 +792,53 @@ interpret code                       -- sees no locals
 - The **REPL top level is a dynamic scope**, so `interpret` there sees everything.
 - A host can disable `interpret` entirely.
 
+*Decided 2026-12-15. Slice 1, `interpret code` with no list, is built ([reference](../language/syntax.md#interpret));
+`expose` and `using` are not yet.*
+
+- **The interpreter runs interpreted code, on both tiers.** The text is parsed, bound and
+	compiled by the closure interpreter when the `interpret` runs, whatever tier runs the script.
+	*Why:* it is cheap to compile, needs no dynamic assembly per string, and both tiers agree
+	because one engine runs the code. A string run often can move to IL with tiering
+	([#3](https://github.com/MadQ/Reqq/issues/3)).
+- **`exit` in interpreted code ends the run**, as it does from anywhere. `return` at the code's
+	top level ends the interpreted code only; `leave`, `iterate` and `jump` cannot reach outside
+	it. *Rejected:* Rexx's `return` from the procedure around the `interpret`, which would make the
+	code act as if pasted in place, at the cost of a control-flow signal across the boundary.
+- **On by default.** Interpreted code gets the script's own grants and `address` environments,
+	so it can do nothing the script could not. `ReqqEngine.AllowInterpret = false` turns it off,
+	and `interpret` is then a compile-time error at each use (RQ0178).
+- **It sees only what it is given:** the variables its `expose` or `using` list names, and its
+	own procedures, not the script's. Procedures may get a list of their own later.
+- *As built (slice 1):*
+	- The code is a `string`; anything else is RQ0102, as no conversion to text is silent. A null
+		string is empty code.
+	- The runtime defines the hook, `InterpretCode`, and the host gives one to each tier: the
+		binder and the interpreter are not the runtime's to reach, and the IL tier may not
+		reference the interpreter (§14). Both tiers call it the same way, with the code, the
+		script's `#abutment` mode and the run (its output, culture, arguments and call depth).
+	- The code runs in the script's run (`ScriptRun`, shared): its `exit` is the run's and ends
+		the script on both tiers, and a `catch` of the script sees its errors as the script's own.
+	- An `interpret` counts as a call, on both tiers, and the code's calls count on from it, so
+		code that interprets itself without end is RQ1003, not a stack overflow. It reaches the
+		limit on the script thread's 16 MB stack on both tiers (a conformance case runs it).
+	- Code with compile-time errors is the run-time error RQ1009 at the `interpret`, listing the
+		code's errors with their places in the code; `catch` can handle it. Its missing grants,
+		found only now, are on the error (`ReqqException.MissingGrants`), where a host finds them
+		as it finds a script's in `RunResult.MissingGrants`; `reqq` prints its `--allow` line for them. Warnings in code that
+		compiles are dropped: a run has nowhere to show them. A run-time error in the code is
+		itself, recorded as the run's with no place, so the `interpret` gives it its place.
+	- The code inherits the caller's `#abutment` mode unless it declares its own (§3), its
+		arguments (`parse arg`), output, culture, grants and environments. `use` may come at its top.
+	- The engine keeps the last 64 pieces of code it compiled, by text and `#abutment` mode, apart
+		from its 16 scripts, so a loop that interprets a few strings does not push the scripts out.
+		Both caches drop the programs bound with an older scope as soon as a program is bound with
+		a newer one: a scope is replaced, never restored, so they could not match again.
+- *Proposed for slice 2:* the listed variables are captured as a lambda captures them (a cell in
+	the interpreter, a `StrongBox` or the script's own field on the IL tier), so the code shares
+	their storage; a `using` variable is read-only there, and assigning it is an error of its own.
+- Not yet: returning the code's own variables as a dictionary, and the REPL's dynamic scope
+	(no REPL yet).
+
 ## 10. Lambdas
 
 `lam` introduces a lambda; `to` reads as "goes to" (after Anders Hejlsberg's reading of `=>`).
@@ -1001,6 +1048,9 @@ The hosting API is a product surface and is designed alongside the language.
 - The engine **keeps the last 16 programs** it compiled, by source and path, so a script run
 	again is not parsed or bound again; on the IL tier it is not emitted, loaded or JIT-compiled
 	again either.
+- `AllowInterpret` (on unless set) says whether scripts may `interpret` code (§9). Off, an
+	`interpret` does not compile (RQ0178). The engine keeps the code it interpreted lately apart
+	from its scripts, the last 64 pieces.
 - The public API is tracked (public API analyzers) so changes are deliberate.
 - **A diagnostic reaches the host with its place**: the script's path and the line and column
 	(from 1) it starts at, beside its ID, severity and message, so a host can print
@@ -1416,3 +1466,13 @@ docs/
 	RQ0030 no longer covers `address`.
 - 2026-12-15: §12, the `reqq` command ends a missing grant's errors with the `--allow` options that
 	grant it; `use` states a script's needs ([.NET interop §1](dotnet-interop.md#stating-what-a-script-needs-use)).
+- 2026-12-15: §9, `interpret` decided: the interpreter runs interpreted code on both tiers; `exit`
+	ends the run and `return` the code; on by default (`ReqqEngine.AllowInterpret`); the code sees
+	only its listed variables and its own procedures. Representation, errors and caching proposed.
+- 2026-12-15: §9 slice 1 built: `interpret code` with no list, on both tiers through the runtime's
+	`InterpretCode` hook; the code shares the script's run (`ScriptRun`); RQ1009 for code that does
+	not compile, RQ0178 where the host turned it off; each `interpret` counts as a call; the engine
+	caches interpreted code apart from scripts. §12: `AllowInterpret`.
+- 2026-12-15: §9, after review: RQ1009 carries the code's missing grants (`ReqqException.MissingGrants`,
+	and `reqq`'s `--allow` line); the engine's caches drop programs of an older scope; a `dynamic`
+	code value is accepted and checked when the `interpret` runs.

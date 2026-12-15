@@ -1,0 +1,10 @@
+-- Interpreted code has the script's grants and address environments: System.IO.Path is granted to
+-- the case, and log writes the command it is sent. The code may start with a use, as a script may.
+-- grant: System.IO.Path
+-- address: log
+interpret """say Path.GetExtension("a.txt")"""
+interpret """
+	use System.IO.Path
+	say Path.GetFileName("dir/b.txt")
+	"""
+interpret """address log "from the code" """

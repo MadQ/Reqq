@@ -1,0 +1,5 @@
+-- exit in interpreted code ends the script, not only the code: "not reached" is never written,
+-- and the script's run ends with the code's value, 5, on both tiers.
+say "before"
+interpret "exit 5"
+say "not reached"

@@ -326,6 +326,18 @@ sealed partial class MethodCompiler
 
 				break;
 			}
+			case BoundInterpret interpret:
+				// The code runs on the interpreter, through CompiledScript.Interpret, which counts it as a call.
+				// The code waits in a local, not on top of the script on the stack: an expression may open a try, which needs it empty.
+				Mark(interpret);
+				Emit(interpret.Code);
+				var text = Spill(typeof(string));
+				il.Emit(OpCodes.Ldarg_0);
+				il.Emit(OpCodes.Ldloc, text);
+				Free(text);
+				il.Emit(interpret.Abutment ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+				il.Emit(OpCodes.Call, Members.Interpret);
+				break;
 			default:
 				throw new InvalidOperationException($"Not a statement the IL tier knows: {statement.GetType().Name}.");
 		}

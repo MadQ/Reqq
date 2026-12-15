@@ -394,6 +394,9 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0177: a type a <c>use</c> names that the host did not grant; the argument is the type as the <c>use</c> writes it.</summary>
 	UseNotGranted = 177,
+
+	/// <summary>RQ0178: an <c>interpret</c> in a script whose host does not allow them.</summary>
+	InterpretNotAllowed = 178,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -527,6 +530,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ParseTargetNotString => $"'{Argument}' is {Argument2}, and a parse template assigns text, which is never converted on its own: parse into a string variable, then convert it.",
 		DiagnosticCode.UnknownEnvironment => $"There is no address environment '{Argument}': a script can send commands only to the environments its host registered.",
 		DiagnosticCode.UseNotGranted => $"The script needs '{Argument}', which its host did not grant; the host decides which .NET types a script may use.",
+		DiagnosticCode.InterpretNotAllowed => "This script's host does not allow 'interpret': the script can run only the code it is made of.",
 		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",

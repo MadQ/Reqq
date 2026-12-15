@@ -71,6 +71,7 @@ sealed class ScriptBuilder
 		il.Emit(OpCodes.Ldarg_S, (byte)5);
 		il.Emit(OpCodes.Ldarg_S, (byte)6);
 		il.Emit(OpCodes.Ldarg_S, (byte)7);
+		il.Emit(OpCodes.Ldarg_S, (byte)8);
 		il.Emit(OpCodes.Call, Members.ScriptConstructor);
 		il.Emit(OpCodes.Ret);
 

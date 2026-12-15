@@ -175,6 +175,31 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// When the code of an <c>interpret</c> needs a type the command did not grant, the script
+	/// compiles and the code fails as it runs (RQ1009); the command still ends with the option that
+	/// grants the type, and running it with that option works, as for a type the script itself needs.
+	/// </summary>
+	/// <remarks>
+	/// The error's line is the <c>interpret</c>'s place, (1,1), and its message the code's own RQ0133
+	/// at (1,5) of the code. <c>File.Exists</c> of a file that does not exist writes <c>False</c>,
+	/// which shows the granted run used the type.
+	/// </remarks>
+	[Test]
+	public async Task A_missing_grant_in_interpreted_code_ends_with_the_allow_option_that_grants_it()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("interprets.reqq", "interpret \"\"\"say File.Exists(\"no such file\")\"\"\"");
+
+		var refused = Reqq(script);
+		await Assert.That(refused.Code).IsEqualTo(1);
+		await Assert.That(refused.Error).IsEqualTo(
+			$"{script}(1,1): error RQ1009: The code given to 'interpret' does not compile: (1,5) RQ0133: 'System.IO.File' is not granted to this script; the host decides which .NET types a script may use.\n"
+			+ "reqq: to grant what the script needs, run it with --allow System.IO.File\n");
+
+		await Assert.That(Reqq("--allow", "System.IO.File", script)).IsEqualTo(new Run(0, "False\n", ""));
+	}
+
+	/// <summary>
 	/// <c>-</c> reads the script from standard input, and its diagnostics name it <c>&lt;stdin&gt;</c>,
 	/// as compilers do.
 	/// </summary>

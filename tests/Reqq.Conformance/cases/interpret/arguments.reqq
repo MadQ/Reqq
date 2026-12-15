@@ -1,0 +1,3 @@
+-- interpreted code reads the script's arguments with parse arg, as the script does.
+-- argument: alpha beta gamma
+interpret "parse arg first rest; say first; say rest"

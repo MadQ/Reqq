@@ -31,6 +31,14 @@ public sealed class ReqqException : Exception
 	/// <summary>The column it happened at, from 1; 0 while not known.</summary>
 	public int Column { get; private set; }
 
+	/// <summary>
+	/// The .NET types the failed code needs that its host did not grant, in source order, each once:
+	/// for RQ1009, the code an <c>interpret</c> gave, whose missing grants are found only when it runs
+	/// (language design §9). A generic type is its definition, as a host grants it. Empty for every
+	/// other error.
+	/// </summary>
+	public IReadOnlyList<Type> MissingGrants { get; internal init; } = [];
+
 	/// <summary>What went wrong, without the ID and the place that <see cref="Message"/> adds: for a host that shows them its own way.</summary>
 	public string Description => base.Message;
 

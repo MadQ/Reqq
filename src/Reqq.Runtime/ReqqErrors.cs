@@ -42,4 +42,12 @@ public static class ReqqErrors
 	/// <summary>RQ1008: <c>exit</c> in a lambda whose script has ended, which a host kept and called later.</summary>
 	public static ReqqException ExitAfterItsRun() =>
 		new(1008, "'exit' in a lambda whose script has ended: there is no script left to end. Return a value from the lambda instead.");
+
+	/// <summary>
+	/// RQ1009: the code given to <c>interpret</c> does not compile; <paramref name="errors"/> lists its
+	/// errors, each with its place in the code, and <paramref name="missingGrants"/> the types it needs
+	/// that the host did not grant (<see cref="ReqqException.MissingGrants"/>).
+	/// </summary>
+	public static ReqqException InterpretedCodeErrors(string errors, IReadOnlyList<Type> missingGrants) =>
+		new(1009, $"The code given to 'interpret' does not compile: {errors}") { MissingGrants = missingGrants };
 }

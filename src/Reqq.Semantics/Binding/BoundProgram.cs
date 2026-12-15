@@ -45,6 +45,9 @@ public sealed class BoundProgram
 	/// </summary>
 	public ImmutableArray<Type> MissingGrants { get; }
 
+	/// <summary>Whether the program has an <c>interpret</c>, so a run of it needs something to interpret code with.</summary>
+	public bool Interprets { get; internal init; }
+
 	/// <summary>The problems the lexer, the parser and the binder found, in source order.</summary>
 	public IReadOnlyList<Diagnostic> Diagnostics { get; }
 

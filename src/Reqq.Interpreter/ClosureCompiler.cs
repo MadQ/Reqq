@@ -90,6 +90,7 @@ sealed partial class ClosureCompiler
 		BoundJump jump => Jump(jump.Label),
 		BoundReturn ret => Return(ret),
 		BoundExit exit => Exit(exit),
+		BoundInterpret interpret => Interpret(interpret),
 		_ => throw new InvalidOperationException($"Not a statement the interpreter knows: {statement.GetType().Name}."),
 	};
 
@@ -483,6 +484,39 @@ sealed partial class ClosureCompiler
 			// At the top level there is no call to unwind: exit is a top-level return, as on the IL tier.
 			m.ReturnValue = result;
 			return Flow.Return;
+		};
+	}
+
+	/// <summary>
+	/// <c>interpret</c>: the host compiles the code and runs it on a machine of its own in this run
+	/// (<see cref="InterpretCode"/>), counted as a call, as the IL tier counts it, so code that
+	/// interprets itself without end is RQ1003. The count is this machine's too while the code runs, for
+	/// a lambda of the script that the code calls.
+	/// </summary>
+	Code Interpret(BoundInterpret statement)
+	{
+		var code = Typed<string?>(statement.Code);
+		var abutment = statement.Abutment;
+		return m =>
+		{
+			m.Current = statement;
+			var text = code(m) ?? "";
+			var interpret = m.Interpret ?? throw new InvalidOperationException("The script interprets code, and its host gave it nothing to interpret code with.");
+			var depth = m.Depth;
+			if (depth == ReqqException.MaxCallDepth)
+				throw ReqqErrors.CallTooDeep();
+			System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
+			m.Depth = depth + 1;
+			try
+			{
+				interpret(text, abutment, m.Interpreting(interpret, depth + 1));
+			}
+			finally
+			{
+				m.Depth = depth;
+			}
+
+			return Flow.Normal;
 		};
 	}
 

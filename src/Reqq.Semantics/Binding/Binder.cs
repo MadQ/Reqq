@@ -72,6 +72,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 	/// <summary>The types a <c>use</c> asked for that the host did not grant: RQ0177 reported them, so their uses report nothing more.</summary>
 	public readonly HashSet<Type> Requested = [];
 
+	/// <summary>Whether the program has an <c>interpret</c> (<see cref="BoundProgram.Interprets"/>).</summary>
+	public bool Interprets;
+
 	/// <summary>The types the script needs and the host did not grant, each with the place it was first needed at (<see cref="BoundProgram.MissingGrants"/>).</summary>
 	readonly Dictionary<Type, int> missingGrants = [];
 
@@ -113,7 +116,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 		// Stable: diagnostics at one place stay in the order they were found.
 		Diagnostic[] all = [.. Tree.Diagnostics, .. Diagnostics];
 		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)], [.. Environments],
-			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)]);
+			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)]) { Interprets = Interprets };
 	}
 
 	void Declare(SyntaxNode declaration)

@@ -1,0 +1,5 @@
+#abutment off
+-- The code takes the script's #abutment mode: off here, so || is concatenation and a blank is only
+-- whitespace. Code that sets its own mode has it: the second code turns blank concatenation on.
+interpret "say 1 || 2"
+interpret "#abutment on" || "\n" || "say 1 2"

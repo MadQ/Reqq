@@ -1,0 +1,18 @@
+-- interpret works the same in a procedure and in a lambda as at the top level: the code still sees
+-- none of the caller's variables (n is the procedure's), so the procedure builds its value into the
+-- text. An exit in code a procedure interprets ends the whole script, with the code's value.
+procedure show(n as int)
+	interpret "say" n * 10
+end
+show(4)
+twice = lam (s as string) do
+	interpret "say" s
+	interpret "say" s
+end
+twice("""("hi")""")
+procedure stop()
+	interpret "exit 7"
+	say "not reached"
+end
+stop()
+say "not reached either"

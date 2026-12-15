@@ -137,6 +137,36 @@ say Path.GetExtension("notes.txt")
 - A host learns what to grant from `RunResult.MissingGrants`, and the `reqq` command prints the
 	`--allow` options that grant it.
 
+### `interpret`
+
+`interpret code` compiles a string when the statement runs, and runs it
+([language design §9](../design/language-design.md#9-interpret)).
+
+```rexx
+operation = "*"
+interpret "say 6" operation "7"
+```
+
+- The code is a `string`, or a `dynamic` value that holds one, which is checked when the
+	`interpret` runs. Any other type is [RQ0102](../diagnostics/RQ0102.md), as a number is not text.
+	A null string is empty code, which does nothing.
+- The code sees none of the script's variables or procedures. Its variables and procedures are
+	its own, and are gone when it ends. `expose` and `using`, which will hand it variables, are not
+	supported yet ([RQ0030](../diagnostics/RQ0030.md)).
+- It is in the script's run: its `say` writes to the script's output, its `parse arg` reads the
+	script's arguments, and it has the script's grants and `address` environments. `exit` in it
+	ends the script; `return` at its top level ends the code alone.
+- It takes the script's `#abutment` mode, unless it starts with an `#abutment` of its own, and
+	may start with `use`.
+- It runs on the interpreter, whichever tier runs the script, and each `interpret` counts as a
+	call: code that interprets itself without end is [RQ1003](../diagnostics/RQ1003.md).
+- Code that does not compile is the run-time error [RQ1009](../diagnostics/RQ1009.md), which
+	lists its errors with their places in the code; the types it needs that the host did not grant
+	are in its `MissingGrants`, and the `reqq` command prints the `--allow` options for them. A run-time error in the code is that error,
+	placed at the `interpret`. A `catch` handles either.
+- A host can turn `interpret` off (`ReqqEngine.AllowInterpret`); then each one is
+	[RQ0178](../diagnostics/RQ0178.md) and the script does not compile.
+
 ### `parse`
 
 `parse` splits text into variables by a template, as Rexx's does: [parsing](parsing.md) says how

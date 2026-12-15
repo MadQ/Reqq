@@ -14,7 +14,7 @@ static class Members
 
 	// ── The script's base class ─────────────────────────────────────────────────────
 
-	public static readonly Type[] ScriptConstructorParameters = [typeof(TextWriter), typeof(CultureInfo), typeof(string[]), typeof(Delegate[]), typeof(string), typeof(int[]), typeof(DynamicSite[])];
+	public static readonly Type[] ScriptConstructorParameters = [typeof(TextWriter), typeof(CultureInfo), typeof(string[]), typeof(Delegate[]), typeof(string), typeof(int[]), typeof(DynamicSite[]), typeof(InterpretCode)];
 	public static readonly ConstructorInfo ScriptConstructor = typeof(CompiledScript).GetConstructor(AnyInstance, ScriptConstructorParameters)!;
 	public static readonly MethodInfo Run = typeof(CompiledScript).GetMethod(nameof(CompiledScript.Run))!;
 	public static readonly MethodInfo Locate = typeof(CompiledScript).GetMethod("Locate", AnyInstance, [typeof(object), typeof(int)])!;
@@ -23,6 +23,7 @@ static class Members
 	public static readonly MethodInfo Exit = typeof(CompiledScript).GetMethod("Exit", AnyInstance, Type.EmptyTypes)!;
 	public static readonly MethodInfo Exiting = typeof(CompiledScript).GetMethod("Exiting", AnyInstance, [typeof(ReqqValue)])!;
 	public static readonly MethodInfo Ends = typeof(CompiledScript).GetMethod("Ends", AnyInstance, [typeof(object)])!;
+	public static readonly MethodInfo Interpret = typeof(CompiledScript).GetMethod("Interpret", AnyInstance, [typeof(string), typeof(bool)])!;
 	public static readonly FieldInfo Output = typeof(CompiledScript).GetField("Output", AnyInstance)!;
 	public static readonly FieldInfo Arguments = typeof(CompiledScript).GetField("Arguments", AnyInstance)!;
 	public static readonly FieldInfo Environments = typeof(CompiledScript).GetField("Environments", AnyInstance)!;

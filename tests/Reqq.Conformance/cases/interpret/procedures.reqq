@@ -1,0 +1,7 @@
+-- Interpreted code may declare procedures of its own and call them; it does not see the script's.
+interpret """
+	procedure square(n as int) as int
+		return n * n
+	end
+	say square(12)
+	"""

@@ -1,0 +1,5 @@
+-- invalid: RQ0030 RQ0030
+-- Handing interpreted code variables with expose or using is not built yet.
+total = 0
+interpret "total = 1" expose total
+interpret "say total" using total
