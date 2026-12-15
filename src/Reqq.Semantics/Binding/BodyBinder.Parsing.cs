@@ -1,0 +1,224 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using Reqq.Runtime;
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Lexing;
+using Reqq.Syntax.Parsing;
+
+namespace Reqq.Semantics.Binding;
+
+sealed partial class BodyBinder
+{
+	static readonly MethodInfo CursorStart = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Start))!;
+	static readonly MethodInfo CursorJoined = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Joined))!;
+	static readonly MethodInfo CursorArgument = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Argument))!;
+	static readonly MethodInfo CursorLiteral = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Literal))!;
+	static readonly MethodInfo CursorAbsolute = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Absolute))!;
+	static readonly MethodInfo CursorRelative = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Relative))!;
+	static readonly MethodInfo CursorBack = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Back))!;
+	static readonly MethodInfo CursorLast = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Last))!;
+	static readonly MethodInfo CursorWord = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Word))!;
+	static readonly MethodInfo CursorSkipWord = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.SkipWord))!;
+	static readonly MethodInfo CursorRest = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Rest))!;
+
+	/// <summary>
+	/// <c>parse var</c>, <c>parse value … with</c> and <c>parse arg</c> (language design §7,
+	/// <i>Parsing text</i>).
+	/// Lowered to calls on a <see cref="TemplateCursor"/> in a temporary, as <c>await</c> is lowered
+	/// to calls: <c>&lt;p&gt; = TemplateCursor.Start(source, upper, lower, caseless)</c>, then for each
+	/// pattern its call, then for the targets before it <c>target = &lt;p&gt;.Word()</c> (or
+	/// <c>Rest()</c> for the last). Both tiers see only calls and assignments, so they cannot disagree
+	/// about a template. A pattern is bound before the targets in front of it, which it is matched
+	/// before: <c>parse var s a (a)</c> reads the <c>a</c> there was. <c>parse arg</c> with one
+	/// template parses the arguments joined with blanks; with commas, each template starts the cursor
+	/// again on its own argument.
+	/// </summary>
+	BoundStatement? BindParse(SyntaxNode clause)
+	{
+		var children = clause.Children;
+		bool upper = false, lower = false, caseless = false;
+		var i = 0;
+		for (; i < children.Length && children[i].Kind == NodeKind.Token; i++)
+		{
+			switch (children[i].Keyword)
+			{
+				case Keyword.Upper:
+					upper = true;
+					continue;
+				case Keyword.Lower:
+					lower = true;
+					continue;
+				case Keyword.Caseless:
+					caseless = true;
+					continue;
+			}
+
+			break;
+		}
+
+		// 'parse pull' is reported by the parser until its slice, as is a missing source.
+		if (i >= children.Length || children[i].IsMissing || children[i].Keyword is not (Keyword.Var or Keyword.Value or Keyword.Arg))
+			return null;
+
+		var cursor = Temporary(TypeSymbol.From(typeof(TemplateCursor)), 'p');
+		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
+		void Start(SyntaxNode at, BoundExpression source) =>
+			statements.Add(new BoundAssignment(at, cursor, new BoundMethodCall(at, null, CursorStart,
+				[source, BoolLiteral(at, upper), BoolLiteral(at, lower), BoolLiteral(at, caseless)])));
+
+		BoundExpression source;
+		var sourceKeyword = children[i++];
+		if (sourceKeyword.Keyword == Keyword.Arg)
+		{
+			var arguments = new BoundScriptArguments(sourceKeyword);
+			if (Array.FindIndex(children, i, child => child.Kind == NodeKind.Token) < 0)
+			{
+				// One template (or none): the arguments as Rexx's one argument string.
+				Start(clause, new BoundMethodCall(sourceKeyword, null, CursorJoined, [arguments]));
+				if (i < children.Length)
+					BindTemplate(children[i], cursor, statements);
+				return new BoundBlock(clause, statements.ToImmutable());
+			}
+
+			// Templates separated by commas, one per argument; an empty one has no node and only skips its argument.
+			var index = 0;
+			for (; i < children.Length; i++)
+			{
+				if (children[i].Kind != NodeKind.Template)
+				{
+					index++;
+					continue;
+				}
+
+				var template = children[i];
+				Start(template, new BoundMethodCall(template, null, CursorArgument, [arguments, new BoundLiteral(template, index, TypeSymbol.Int)]));
+				BindTemplate(template, cursor, statements);
+			}
+
+			return new BoundBlock(clause, statements.ToImmutable());
+		}
+
+		if (sourceKeyword.Keyword == Keyword.Var)
+		{
+			var name = children[i++];
+			source = name.IsMissing ? new BoundError(name) : Convert(BindExpression(name), TypeSymbol.String, name);
+		}
+		else if (children[i].Kind == NodeKind.Token && children[i].Keyword == Keyword.With)
+		{
+			// 'parse value with a b': nothing to parse, as in Rexx.
+			source = new BoundLiteral(sourceKeyword, "", TypeSymbol.String);
+			i++;
+		}
+		else
+		{
+			var value = children[i++];
+			source = Convert(BindValue(value), TypeSymbol.String, value);
+			i++; // 'with'
+		}
+
+		Start(clause, source);
+
+		// Only the first template: the parser reports a comma outside 'parse arg'.
+		if (i < children.Length && children[i].Kind == NodeKind.Template)
+			BindTemplate(children[i], cursor, statements);
+		return new BoundBlock(clause, statements.ToImmutable());
+	}
+
+	static BoundLiteral BoolLiteral(SyntaxNode syntax, bool value) => new(syntax, value, TypeSymbol.Bool);
+
+	void BindTemplate(SyntaxNode template, VariableSymbol cursor, ImmutableArray<BoundStatement>.Builder statements)
+	{
+		var pending = new List<SyntaxNode>();
+		foreach (var item in template.Children)
+		{
+			switch (item.Kind)
+			{
+				case NodeKind.Literal when item.TokenKind == TokenKind.String:
+					statements.Add(CursorCall(item, cursor, CursorLiteral, BindExpression(item)));
+					break;
+				case NodeKind.Literal:
+					statements.Add(CursorCall(item, cursor, CursorAbsolute, Convert(BindExpression(item), TypeSymbol.Int, item)));
+					break;
+				case NodeKind.Parenthesized or NodeKind.Tuple:
+					statements.Add(CursorCall(item, cursor, CursorLiteral, Convert(BindValue(item), TypeSymbol.String, item)));
+					break;
+				case NodeKind.TemplatePosition:
+				{
+					var method = item.TokenKind switch
+					{
+						TokenKind.Plus => CursorRelative,
+						TokenKind.Minus => CursorBack,
+						_ => CursorAbsolute,
+					};
+					var operand = item.Children[0];
+					var position = operand.IsMissing ? new BoundError(operand) : Convert(BindValue(operand), TypeSymbol.Int, operand);
+					statements.Add(CursorCall(item, cursor, method, position));
+					break;
+				}
+				default:
+					// A target, a '.', or a member the parser reported: each takes its share of the segment.
+					pending.Add(item);
+					continue;
+			}
+
+			AssignTargets(pending, cursor, statements);
+		}
+
+		if (pending.Count > 0)
+		{
+			statements.Add(CursorCall(template, cursor, CursorLast));
+			AssignTargets(pending, cursor, statements);
+		}
+	}
+
+	/// <summary>The targets of one segment: each but the last takes a word, the last the rest; a <c>.</c> takes its share and drops it.</summary>
+	void AssignTargets(List<SyntaxNode> targets, VariableSymbol cursor, ImmutableArray<BoundStatement>.Builder statements)
+	{
+		for (var k = 0; k < targets.Count; k++)
+		{
+			var target = targets[k];
+			var last = k == targets.Count - 1;
+			var variable = target.Kind == NodeKind.Name && !target.IsMissing ? ParseTarget(target) : null;
+			if (variable is null)
+			{
+				// A '.', or a target already reported: the share is dropped. A last one need not be taken at all.
+				if (!last)
+					statements.Add(CursorCall(target, cursor, CursorSkipWord));
+				continue;
+			}
+
+			var read = new BoundMethodCall(target, new BoundVariable(target, cursor), last ? CursorRest : CursorWord, []);
+			statements.Add(new BoundAssignment(target, variable, Convert(read, variable.Type!, target)));
+		}
+
+		targets.Clear();
+	}
+
+	/// <summary>
+	/// The variable a target assigns: a new one is declared <c>string</c>, an existing one must take a
+	/// string implicitly (RQ0174). <see langword="null"/> after a diagnostic.
+	/// </summary>
+	VariableSymbol? ParseTarget(SyntaxNode target)
+	{
+		var name = target.Text;
+		var variable = Lookup(name);
+		if (variable is not null && !Writable(variable, target))
+			return null;
+		if (variable?.Type is null)
+			return Define(name, TypeSymbol.String, variable);
+
+		if (variable.Type.Kind != TypeKind.Error && Conversions.ClassifyImplicit(TypeSymbol.String, variable.Type, null) == ConversionKind.None)
+		{
+			Report(DiagnosticCode.ParseTargetNotString, target, name, variable.Type.Name);
+			return null;
+		}
+
+		if (owner is null)
+			program.DefinedAtTopLevel.Add(variable);
+		return variable;
+	}
+
+	static BoundExpressionStatement CursorCall(SyntaxNode syntax, VariableSymbol cursor, MethodInfo method, params ImmutableArray<BoundExpression> arguments) =>
+		new(syntax, new BoundMethodCall(syntax, new BoundVariable(syntax, cursor), method, arguments));
+}

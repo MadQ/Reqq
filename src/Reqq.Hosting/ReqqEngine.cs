@@ -130,16 +130,27 @@ public sealed class ReqqEngine
 	/// </remarks>
 	/// <param name="source">The script.</param>
 	/// <param name="path">The script's file name, for diagnostics and run-time errors; empty for none.</param>
+	/// <param name="arguments">
+	/// The script's arguments, which <c>parse arg</c> reads (language design §7, <i>Parsing text</i>):
+	/// joined with single blanks for one template, or one per template when the templates are
+	/// separated by commas. They are copied when the run starts; null is none, and a null argument
+	/// reads as <c>""</c>.
+	/// </param>
 	/// <returns>The diagnostics, and the value the script passed to <c>exit</c>.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><see cref="Tier"/> is not an execution tier.</exception>
 	/// <exception cref="PlatformNotSupportedException">
 	/// <see cref="Tier"/> is <see cref="ExecutionTier.Compiled"/> and the process cannot run generated code (Native AOT).
 	/// </exception>
-	public RunResult Run(string source, string path = "")
+	public RunResult Run(string source, string path = "", IReadOnlyList<string>? arguments = null)
 	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
+
+		// A copy: a lambda the host keeps may read them after the run, and the host's list may change by then.
+		var copied = arguments is null || arguments.Count == 0 ? [] : new string[arguments.Count];
+		for (var i = 0; i < copied.Length; i++)
+			copied[i] = arguments![i] ?? "";
 
 		// Read on the caller's thread: its cultures, and the properties as they are when the run starts.
 		var callerCulture = CultureInfo.CurrentCulture;
@@ -150,7 +161,7 @@ public sealed class ReqqEngine
 		var scope = Volatile.Read(ref types);
 
 		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
-			return RunHere(source, path, output, culture, tier, scope);
+			return RunHere(source, path, copied, output, culture, tier, scope);
 
 		// The script's own exception comes back with its stack trace, as if it had run on this thread.
 		RunResult? result = null;
@@ -158,12 +169,12 @@ public sealed class ReqqEngine
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			result = RunHere(source, path, output, culture, tier, scope);
+			result = RunHere(source, path, copied, output, culture, tier, scope);
 		});
 		return result!;
 	}
 
-	RunResult RunHere(string source, string path, TextWriter output, CultureInfo culture, ExecutionTier tier, TypeScope scope)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, CultureInfo culture, ExecutionTier tier, TypeScope scope)
 	{
 		var cached = programs.Get(source, path, scope);
 		var program = cached.Program;
@@ -172,8 +183,8 @@ public sealed class ReqqEngine
 
 		var exit = tier switch
 		{
-			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture),
-			ExecutionTier.Compiled => cached.RunCompiled(output, culture),
+			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments),
+			ExecutionTier.Compiled => cached.RunCompiled(output, culture, arguments),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
 		return new RunResult(cached.Diagnostics, ran: true, exit.ToObject());

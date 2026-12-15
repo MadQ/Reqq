@@ -1,0 +1,28 @@
+-- Literal and variable patterns (language design §7, Parsing text). A pattern splits the text
+-- where it is found, looking from the end of the previous match; the targets before it share
+-- what lies between. A pattern that is not found ends the segment at the end of the text, and
+-- the targets after it get "". '(expr)' matches its value; 'caseless' ignores case in matching
+-- but assigns the text as it is.
+entry = "2026-12-15 ERROR disk full"
+parse var entry day level message
+say level
+say message
+
+parse value "user=ada" with key "=" name
+say key name
+
+parse var day year "-" month "-" .
+say year month
+
+parse value "a,b" with x ";" y
+say "[" || x || "][" || y || "]"
+
+sep = ","
+parse value "1,2,3" with one (sep) two (sep) three
+say one two three
+
+parse caseless var entry . "error " what
+say what
+
+parse value "a--b--c" with first "--" rest
+say first rest

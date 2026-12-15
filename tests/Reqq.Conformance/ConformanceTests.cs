@@ -33,6 +33,10 @@ public partial class ConformanceTests
 	[GeneratedRegex(@"^-- grant:(.+)$", RegexOptions.Multiline)]
 	private static partial Regex GrantLine();
 
+	/// <summary>A line <c>-- argument: text</c>: one argument the host passes the case, the rest of the line after the one blank.</summary>
+	[GeneratedRegex(@"^-- argument:(?: ?)(.*)$", RegexOptions.Multiline)]
+	private static partial Regex ArgumentLine();
+
 	static string CasesRoot => Path.Combine(AppContext.BaseDirectory, "cases");
 
 	/// <summary>Every case, as its path under <c>cases/</c>.</summary>
@@ -120,7 +124,8 @@ public partial class ConformanceTests
 	}
 
 	/// <summary>
-	/// Runs <paramref name="source"/>, with the types its <c>-- grant:</c> lines name granted, and returns what it wrote, followed by a <c>=> </c> line for the
+	/// Runs <paramref name="source"/>, with the types its <c>-- grant:</c> lines name granted and the
+	/// arguments its <c>-- argument:</c> lines give, in order, and returns what it wrote, followed by a <c>=> </c> line for the
 	/// value it ended with, when it is not null, or a <c>!! </c> line for the error it ended with: the
 	/// ID of a <see cref="ReqqException"/>, the type name of any other exception. The value is
 	/// there so that each tier is seen to hand the host what an <c>exit</c> gave. <paramref name="diagnostics"/> gets the IDs of the compile-time diagnostics,
@@ -138,7 +143,7 @@ public partial class ConformanceTests
 		failed = false;
 		try
 		{
-			var result = engine.Run(source, path);
+			var result = engine.Run(source, path, [.. ArgumentLine().Matches(source).Select(argument => argument.Groups[1].Value)]);
 			diagnostics = string.Join(" ", result.Diagnostics.Select(d => d.Id));
 			if (result.ExitValue is { } value)
 				output.Write($"=> {Convert.ToString(value, CultureInfo.InvariantCulture)}\n");

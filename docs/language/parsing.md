@@ -1,0 +1,102 @@
+# Parsing text
+
+`parse` splits text into variables by a template, as Rexx's `parse` does. This page says what a
+template does; [syntax](syntax.md#parse) says how it is written, and the
+[language design](../design/language-design.md#parsing-text-parse) why.
+
+```rexx
+entry = "2026-12-15 ERROR disk full"
+parse var entry day level message
+say level              -- ERROR
+say message            -- disk full
+
+parse value "user=ada" with key "=" name
+say name               -- ada
+```
+
+## Sources and options
+
+- `parse var name` parses the value of a variable; `parse value expression with` the value of any
+	expression. Either must be a `string` (or convert to one implicitly). A null source parses as
+	`""`.
+- `upper` and `lower` change the text to upper or lower case, with the invariant culture's rules,
+	before it is split. `caseless` makes literal and variable patterns match without regard to case;
+	the targets still get the text as it is.
+- `parse arg` parses the script's arguments ([below](#script-arguments)). `parse pull` is not
+	supported yet ([RQ0030](../diagnostics/RQ0030.md)).
+
+## Script arguments
+
+`parse arg` reads the arguments the host passed to the run: the words after the script's path on
+the [`reqq` command](command.md) line, or the list a host gives `ReqqEngine.Run`. It reads the
+same arguments anywhere in the script, in a procedure or a lambda too; a procedure's own
+parameters are its parameters.
+
+- **One template** parses the arguments joined with single blanks, as Rexx's one argument string.
+- **Templates separated by commas** take one argument each, in order, so an argument that holds
+	blanks stays whole. An empty template skips its argument, and a template past the last
+	argument parses `""`.
+- The options apply as to any source: `parse upper arg` is what Rexx's `arg` did. Rexx's short
+	forms `arg` and `pull` alone are [RQ0036](../diagnostics/RQ0036.md).
+
+```rexx
+-- reqq find.reqq src "*.cs" "two words"
+parse arg dir pattern .
+say dir pattern        -- src *.cs
+parse arg , , phrase
+say phrase             -- two words
+parse arg , , , missing
+say "[" || missing || "]"   -- []
+```
+
+## Templates
+
+A template is read from left to right. A **pattern** says where the text is split; the **targets**
+before it share the piece between the previous split and this one, their *segment*. The targets
+after the last pattern share the rest of the text.
+
+**Targets.** In a segment, each target but the last takes the next word: blanks (spaces and tabs)
+before it are skipped, it ends at the next blank, and that one blank is dropped. The last target
+takes what is left of the segment as it is, blanks included, so a segment with one target is
+assigned unchanged. A target nothing is left for gets `""`, never null. `.` is a target that
+drops what it takes.
+
+```rexx
+parse value "  Fred     Flintstone   " with first last
+-- first is "Fred", last is "    Flintstone   "
+parse value "a b c d" with . second .
+say second             -- b
+```
+
+**Literal patterns.** A string, or `(expression)` for a `string` value, is looked for from the end
+of the previous match. Found, the segment ends where it starts, and the next one starts after it.
+Not found (or empty), the segment runs to the end of the text, and the targets after it get `""`
+unless a positional pattern moves back.
+
+```rexx
+sep = ","
+parse value "1,2,3" with one (sep) two (sep) three
+say one two three      -- 1 2 3
+parse value "a,b" with x ";" y
+-- x is "a,b", y is ""
+```
+
+**Positional patterns.** A number, or `=` before a number or `(expression)`, is an absolute column,
+counted from 1. `+` and `-` before one move from where the previous match started. An expression
+must be an `int`. A column at or before where the previous match started gives the targets before
+it everything to the end of the text, which is how a template reads the same text twice. A column
+past the end is the end.
+
+```rexx
+entry = "2026-12-15 ERROR disk full"
+parse var entry 1 stamp +10 .
+say stamp              -- 2026-12-15
+parse value "abcdef" with a 4 b 1 c
+say a b c              -- abc def abcdef
+```
+
+## Targets are strings
+
+A new target is declared a `string`. An existing variable must take a string implicitly
+(`string`, `object`, `dynamic`); one that does not is [RQ0174](../diagnostics/RQ0174.md): a word
+is never converted to a number. Parse into a string, then convert it with the type's `Parse`.

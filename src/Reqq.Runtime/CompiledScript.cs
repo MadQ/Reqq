@@ -23,6 +23,9 @@ public abstract class CompiledScript
 	/// <summary>The culture values are formatted in (numeric model §6).</summary>
 	protected readonly CultureInfo Culture;
 
+	/// <summary>The script's arguments, as the host passed them, for <c>parse arg</c>.</summary>
+	protected readonly string[] Arguments;
+
 	/// <summary>The script's dynamic sites, by the index the compiled code uses (.NET interop §2, <i>Members of <c>dynamic</c> values</i>).</summary>
 	protected readonly DynamicSite[] Sites;
 
@@ -41,15 +44,17 @@ public abstract class CompiledScript
 	ThreadLocal<StrongBox<int>>? otherThreads;
 
 	/// <summary>
-	/// A script that writes to <paramref name="output"/> and formats with <paramref name="culture"/>.
+	/// A script that writes to <paramref name="output"/>, formats with <paramref name="culture"/> and
+	/// has <paramref name="arguments"/> to parse.
 	/// <paramref name="places"/> holds a line and a column (from 1) per statement number, for
 	/// <see cref="Locate"/>; <paramref name="sites"/> the program's dynamic sites, which the
 	/// interpreter's closures share.
 	/// </summary>
-	protected CompiledScript(TextWriter output, CultureInfo culture, string? path, int[] places, DynamicSite[] sites)
+	protected CompiledScript(TextWriter output, CultureInfo culture, string[] arguments, string? path, int[] places, DynamicSite[] sites)
 	{
 		Output = output;
 		Culture = culture;
+		Arguments = arguments;
 		this.path = path;
 		this.places = places;
 		Sites = sites;

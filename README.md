@@ -14,7 +14,7 @@ No, we absolutely do not. Good-bye.
 use System.IO
 
 parse arg dir pattern .
-if pattern = '' then pattern = '*.cs'
+if pattern = "" then pattern = "*.cs"
 
 total = 0
 do f over Directory.GetFiles(dir, pattern)
@@ -22,7 +22,7 @@ do f over Directory.GetFiles(dir, pattern)
 	total += n
 	say f.PadRight(60) n
 end
-say 'Total:' total
+say "Total:" total
 ```
 
 Status: **design phase**. The core language runs, on both tiers, but much of it is still to

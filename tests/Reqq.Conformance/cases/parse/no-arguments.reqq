@@ -1,0 +1,6 @@
+-- 'parse arg' in a run the host gave no arguments: there is nothing to parse, so every target
+-- gets "" (absence reads as empty), in both forms.
+parse arg first rest
+say "[" || first || "][" || rest || "]"
+parse arg one, two
+say "[" || one || "][" || two || "]"

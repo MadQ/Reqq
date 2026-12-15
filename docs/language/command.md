@@ -3,19 +3,22 @@
 `reqq` runs a Reqq script. Why it behaves as it does: [language design §12](../design/language-design.md#the-reqq-command).
 
 ```text
-reqq [options] <script>
+reqq [options] <script> [arguments]
 ```
 
 | Argument | Meaning |
 |---|---|
 | `<script>` | The script's path, or `-` to read it from standard input. |
+| `[arguments]` | The script's arguments, which it reads with [`parse arg`](parsing.md#script-arguments). |
 | `--tier <tier>` | `interpreter` (the default) or `compiled`, the IL tier. Both give the same results. |
 | `--allow <type>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`. A type outside the core library needs its assembly-qualified name. Repeat it for more types. |
 | `--version` | Shows the version. |
 | `-h`, `--help` | Shows the usage. |
 
-Options come before the script. Anything after the script's path would be an argument for the
-script, which a script cannot read yet, so the command refuses it.
+Options come before the script. Everything after the script's path is the script's, word for
+word, even a word that looks like an option: in `reqq find.reqq --tier x`, the script gets
+`--tier` and `x`, and the command runs on the default tier. Each word of the command line is one
+argument, so a quoted `"two words"` stays whole for `parse arg a, b`.
 
 ## Exit code
 
@@ -26,7 +29,7 @@ script, which a script cannot read yet, so the command refuses it.
 | ends without a value | 0 |
 | has a compile-time error (it does not run) | 1 |
 | ends with a run-time error | 1 |
-| cannot be run: an unknown option, a missing file, an argument after the script | 1 |
+| cannot be run: an unknown option, a missing file | 1 |
 
 On Linux and macOS the shell sees only the low 8 bits of the exit code, from 0 to 255: `exit 256`
 reads as 0 there, and `exit -1` as 255. Windows passes the whole `int` on.

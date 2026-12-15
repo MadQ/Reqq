@@ -28,6 +28,9 @@ sealed class Machine
 	public readonly TextWriter Output;
 	public readonly CultureInfo Culture;
 
+	/// <summary>The script's arguments, as the host passed them, for <c>parse arg</c>.</summary>
+	public readonly string[] Arguments;
+
 	/// <summary>The top level's variables, also when a procedure reads them through <c>expose</c>.</summary>
 	public readonly ReqqValue[] Globals;
 
@@ -85,10 +88,11 @@ sealed class Machine
 	/// <summary>Whether the run's top level has returned (<see cref="End"/>), on the run's own machine.</summary>
 	volatile bool ended;
 
-	public Machine(TextWriter output, CultureInfo culture, int globals, SourceText source)
+	public Machine(TextWriter output, CultureInfo culture, string[] arguments, int globals, SourceText source)
 	{
 		Output = output;
 		Culture = culture;
+		Arguments = arguments;
 		Globals = new ReqqValue[globals];
 		this.source = source;
 		root = this;
@@ -99,6 +103,7 @@ sealed class Machine
 	{
 		Output = run.Output;
 		Culture = run.Culture;
+		Arguments = run.Arguments;
 		Globals = run.Globals;
 		source = run.source;
 		root = run;

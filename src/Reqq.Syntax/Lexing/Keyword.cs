@@ -11,21 +11,22 @@ public enum Keyword : byte
 #pragma warning disable CS1591 // Each member is its own documentation: the keyword it spells.
 	Address, And, Anyway, Arg, As, Await,
 	By,
-	Call, Catch,
+	Call, Caseless, Catch,
 	Default, Do, Dynamic,
 	Else, End, Exit, Expose,
 	False, Finally, Forever,
 	If, Interpret, Is, Iterate,
 	Jump,
-	Lam, Leave,
+	Lam, Leave, Lower,
 	Nop, Not, Null,
 	Of, Or, Otherwise, Out, Over,
 	Parse, Procedure, Pull,
 	Raise, Ref, Return,
 	Say, Select, Shl, Shr,
 	Then, To, Trace, True, Try,
-	Until, Use, Using, Ushr,
-	When, While,
+	Until, Upper, Use, Using, Ushr,
+	Value, Var,
+	When, While, With,
 	Xor,
 #pragma warning restore CS1591
 }
@@ -58,6 +59,7 @@ public static class Keywords
 				: Keyword.None,
 			(byte)'b' => text.SequenceEqual("by"u8) ? Keyword.By : Keyword.None,
 			(byte)'c' => text.SequenceEqual("call"u8) ? Keyword.Call
+				: text.SequenceEqual("caseless"u8) ? Keyword.Caseless
 				: text.SequenceEqual("catch"u8) ? Keyword.Catch
 				: Keyword.None,
 			(byte)'d' => text.SequenceEqual("default"u8) ? Keyword.Default
@@ -81,6 +83,7 @@ public static class Keywords
 			(byte)'j' => text.SequenceEqual("jump"u8) ? Keyword.Jump : Keyword.None,
 			(byte)'l' => text.SequenceEqual("lam"u8) ? Keyword.Lam
 				: text.SequenceEqual("leave"u8) ? Keyword.Leave
+				: text.SequenceEqual("lower"u8) ? Keyword.Lower
 				: Keyword.None,
 			(byte)'n' => text.SequenceEqual("nop"u8) ? Keyword.Nop
 				: text.SequenceEqual("not"u8) ? Keyword.Not
@@ -112,12 +115,17 @@ public static class Keywords
 				: text.SequenceEqual("try"u8) ? Keyword.Try
 				: Keyword.None,
 			(byte)'u' => text.SequenceEqual("until"u8) ? Keyword.Until
+				: text.SequenceEqual("upper"u8) ? Keyword.Upper
 				: text.SequenceEqual("use"u8) ? Keyword.Use
 				: text.SequenceEqual("using"u8) ? Keyword.Using
 				: text.SequenceEqual("ushr"u8) ? Keyword.Ushr
 				: Keyword.None,
+			(byte)'v' => text.SequenceEqual("value"u8) ? Keyword.Value
+				: text.SequenceEqual("var"u8) ? Keyword.Var
+				: Keyword.None,
 			(byte)'w' => text.SequenceEqual("when"u8) ? Keyword.When
 				: text.SequenceEqual("while"u8) ? Keyword.While
+				: text.SequenceEqual("with"u8) ? Keyword.With
 				: Keyword.None,
 			(byte)'x' => text.SequenceEqual("xor"u8) ? Keyword.Xor : Keyword.None,
 			_ => Keyword.None,

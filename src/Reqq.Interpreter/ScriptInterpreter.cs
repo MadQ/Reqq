@@ -39,19 +39,20 @@ public static class ScriptInterpreter
 
 	/// <summary>
 	/// Runs <paramref name="program"/>, writing what it says to <paramref name="output"/> and
-	/// formatting with <paramref name="culture"/>. Returns the value of its <c>exit</c> (or top-level
+	/// formatting with <paramref name="culture"/>, with <paramref name="arguments"/> for
+	/// <c>parse arg</c> (none when null). Returns the value of its <c>exit</c> (or top-level
 	/// <c>return</c>), null when it has none. A run-time error is thrown with its place: a
 	/// <see cref="ReqqException"/>, or the .NET exception C# would have thrown
 	/// (<see cref="ScriptErrors.Locate"/>).
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
-	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture)
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
-		var machine = new Machine(output, culture, program.Variables.Length, program.Syntax.Source);
+		var machine = new Machine(output, culture, arguments ?? [], program.Variables.Length, program.Syntax.Source);
 		try
 		{
 			return main(machine) == Flow.Return ? machine.ReturnValue : ReqqValue.Null;

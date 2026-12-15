@@ -62,10 +62,10 @@ runs to the end of the line: `#checked off`. A `#` anywhere else is
 - Keywords are lowercase and not reserved: whether an identifier is used as a keyword is
 	decided by the parser. They are:
 
-	`address and anyway arg as await by call catch default do dynamic else end exit expose false finally
-	forever if interpret is iterate jump lam leave nop not null of or otherwise out over parse
-	procedure pull raise ref return say select shl shr then to trace true try until use using ushr
-	when while xor`
+	`address and anyway arg as await by call caseless catch default do dynamic else end exit expose
+	false finally forever if interpret is iterate jump lam leave lower nop not null of or otherwise
+	out over parse procedure pull raise ref return say select shl shr then to trace true try until
+	upper use using ushr value var when while with xor`
 
 - An identifier that spells a keyword in another case (`SAY`, `Say`) is flagged, so the
 	parser can suggest the keyword.

@@ -39,6 +39,9 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0033](RQ0033.md) | `do until` at the top | error |
 | [RQ0034](RQ0034.md) | Nested too deeply | error |
 | [RQ0035](RQ0035.md) | `try` without `catch` or `finally` | error |
+| [RQ0036](RQ0036.md) | `arg` or `pull` alone | error |
+| [RQ0037](RQ0037.md) | Parse target that is not a variable | error |
+| [RQ0038](RQ0038.md) | Comma between templates outside `parse arg` | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000 and
 up are run-time errors, thrown as `ReqqException` while a script runs.
@@ -119,6 +122,7 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0171](RQ0171.md) | `raise` of a value that is not an exception | error |
 | [RQ0172](RQ0172.md) | `raise` alone outside a `catch` | error |
 | [RQ0173](RQ0173.md) | Leaving a `finally` | error |
+| [RQ0174](RQ0174.md) | Parse target that is not a string | error |
 
 | ID | Title | Severity |
 |---|---|---|

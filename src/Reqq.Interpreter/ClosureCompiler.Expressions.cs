@@ -35,6 +35,7 @@ sealed partial class ClosureCompiler
 		BoundCoalesce coalesce => Coalesce(coalesce),
 		BoundBytes bytes => Bytes(bytes),
 		BoundDefault node => Default(node),
+		BoundScriptArguments => static m => ReqqValue.FromObject(m.Arguments),
 		BoundFieldAccess access => FieldAccess(access),
 		BoundPropertyAccess access => PropertyAccess(access),
 		BoundArrayElement element => ArrayElement(element),

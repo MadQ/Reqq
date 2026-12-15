@@ -1,0 +1,9 @@
+-- invalid: RQ0174 RQ0102 RQ0102 RQ0102
+-- What the binder rejects in 'parse' (language design §7, Parsing text): a target whose type does
+-- not take a string (a word is never converted to a number), a variable pattern that is not a
+-- string, and a column that is not an int.
+n = 1
+parse value "2" with n
+parse value "a1b" with x (1) y
+parse value "abc" with p +("1") q
+parse value "abc" with 1.5 r

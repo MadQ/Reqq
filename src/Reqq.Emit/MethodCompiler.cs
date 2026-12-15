@@ -746,6 +746,10 @@ sealed partial class MethodCompiler
 			case BoundDefault node:
 				EmitDefault(ClrTypeOf(node.Type));
 				break;
+			case BoundScriptArguments:
+				il.Emit(OpCodes.Ldarg_0);
+				il.Emit(OpCodes.Ldfld, Members.Arguments);
+				break;
 			case BoundFieldAccess access:
 				EmitFieldAccess(access);
 				break;

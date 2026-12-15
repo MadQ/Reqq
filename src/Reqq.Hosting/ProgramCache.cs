@@ -79,7 +79,7 @@ sealed class CachedProgram(string source, string path, TypeScope types, BoundPro
 
 	/// <summary>Runs the program on the IL tier, loading it the first time.</summary>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
-	public ReqqValue RunCompiled(TextWriter output, CultureInfo culture)
+	public ReqqValue RunCompiled(TextWriter output, CultureInfo culture, string[] arguments)
 	{
 		// Two first runs at once may both load it; the copy that loses the race is collected.
 		var loaded = Volatile.Read(ref script);
@@ -89,6 +89,6 @@ sealed class CachedProgram(string source, string path, TypeScope types, BoundPro
 			loaded = Interlocked.CompareExchange(ref script, fresh, null) ?? fresh;
 		}
 
-		return loaded.Run(output, culture);
+		return loaded.Run(output, culture, arguments);
 	}
 }

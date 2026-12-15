@@ -1,0 +1,6 @@
+[src *.cs two words ]
+src *.cs [two words ]
+[src][*.cs][two words][][]
+words two
+SRC *.CS
+*.cs src

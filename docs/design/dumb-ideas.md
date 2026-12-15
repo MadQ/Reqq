@@ -230,3 +230,28 @@ raise "no such user:" name
 - **One ID or the script's own?** Every raised text would share one ID; a script might want to
 	give its errors their own (`raise "E42" "no such user"`?).
 - **Is it worth it?** `raise Exception("…")` is one word longer, and it says what is thrown.
+
+---
+
+## 6. Typed targets in a parse template
+
+**Status:** promising (2026-12-15). Left out of [`parse`](language-design.md#parsing-text-parse), whose
+targets are strings only, to keep the first version small.
+
+A target could carry a type, and the word it takes would go through that type's `Parse`:
+
+```rexx
+parse arg count as int, name
+parse var line x as double y as double .
+```
+
+- It is explicit: the type is written where the word lands, so it is no silent coercion
+	(principle 3), and it reads as a declaration does (§4).
+- A word that does not parse is the type's own `FormatException`, placed at the `parse`.
+
+### Questions
+
+- Which culture: the run's (`ReqqEngine.Culture`, as `int.Parse` called by a script uses) or
+	the invariant one, so a script's input reads the same everywhere?
+- A missing word: `Parse("")` fails, so is it an error, the type's default, or a `T?`?
+- Only types with a static `Parse(string)`, or any type a string converts to?
