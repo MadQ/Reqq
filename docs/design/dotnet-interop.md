@@ -431,7 +431,9 @@ say double(21)
 	they give it the same parameter types and differ in the result (`Max` has a dozen), it is bound
 	with those and infers its result, so only its body's errors come out. Either way, if it reports
 	errors, they are the call's, and RQ0130 or RQ0155 is not reported, as in C#. If it binds
-	cleanly, the lambda is not the problem, and they are.
+	cleanly, the lambda is not the problem, and they are. A result of `null` is not the lambda's
+	error when it infers its result: only the candidates could say what type `null` is, so
+	`Pick(lam x to null)` stays RQ0130, not RQ0119, whose `as Type` a lambda's result cannot take.
 
 	*Why the candidates must agree:* when they give the lambda different parameter types (one
 	overload takes a `Predicate of string`, another a `Func of (int, bool)`), an error is an error

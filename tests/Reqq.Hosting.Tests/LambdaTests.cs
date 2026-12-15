@@ -200,6 +200,56 @@ public class LambdaTests
 	}
 
 	/// <summary>
+	/// Two edges of the rule above (#8). An overload that cannot take the call's other arguments
+	/// gives the lambda nothing, by C#'s rules for <c>ref</c> parameters too. And a lambda whose
+	/// result is <c>null</c> has no error of its own when only the overload decides what the result
+	/// is: the call says no overload takes it, as it did before #8.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// <c>Overloads.Apply(5, lam v to v.Foo)</c>: the <c>ref int</c> overload cannot take the value
+	/// <c>5</c>, so only the other one counts, and it gives <c>v</c> the type <c>string</c>: RQ0129,
+	/// <i>string has no member 'Foo'</i>, at line 1, column 33, where <c>v.Foo</c> starts. When the <c>ref</c> overload was
+	/// counted too, the two disagreed (<c>int</c> against <c>string</c>) and the call was RQ0130.
+	/// </para>
+	/// <para>
+	/// Both <c>Pick</c> overloads give <c>x</c> an <c>int</c> and want an <c>int</c> or a <c>long</c>
+	/// back, which <c>null</c> is neither. Inferring the result from <c>null</c> fails (RQ0119), but
+	/// that is how the binder asks, and its hint, <i>give it one with 'as Type'</i>, is not one a
+	/// lambda's result can take; so the calls are RQ0130 at column 5, an expression lambda on line
+	/// 2 and a block lambda on line 3. The diagnostics are the binder's, so both tiers write them.
+	/// </para>
+	/// <para>
+	/// Only the lambda's own result is spared, found by its node, not by the name RQ0119 gives it:
+	/// the block lambda on line 6 assigns <c>null</c> to a new variable that happens to be named
+	/// <c>lambda</c>, which is RQ0119 of its own, at line 7, column 2 where the variable is, and it
+	/// stays. Its result, 1, is fine, so the call itself would be chosen.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task Only_overloads_that_take_the_other_arguments_shape_a_lambda_and_a_null_result_is_not_its_error_on_both_tiers()
+	{
+		const string script = """
+			say Overloads.Apply(5, lam v to v.Foo)
+			say Overloads.Pick(lam x to null)
+			say Overloads.Pick(lam x do
+				return null
+			end)
+			say Overloads.Pick(lam x do
+				lambda = null
+				return 1
+			end)
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Overloads))).IsEqualTo(Twice("""
+			(1,33): error RQ0129: string has no member 'Foo'.
+			(2,5): error RQ0130: No overload of 'Pick' takes (lambda).
+			(3,5): error RQ0130: No overload of 'Pick' takes (lambda).
+			(7,2): error RQ0119: Cannot infer a type for 'lambda' from null; give it one with 'as Type'.
+			"""));
+	}
+
+	/// <summary>
 	/// Runs <paramref name="script"/> on the interpreter, then compiled, with <paramref name="grants"/>
 	/// granted, into one output; a diagnostic is written as itself, a run-time error as its ID and place.
 	/// </summary>
@@ -251,6 +301,12 @@ public static class Overloads
 	public static string Count(Predicate<string> predicate) => "predicate " + new List<string> { "ab", "abc" }.FindAll(predicate).Count;
 
 	public static string Count(Func<int, bool> func) => "func " + (func(3) ? 1 : 0);
+
+	/// <summary>Takes its value by reference, which an ordinary value cannot go to; its delegate takes an <see cref="int"/>.</summary>
+	public static string Apply(ref int value, Func<int, int> func) => "ref " + func(value);
+
+	/// <summary>Takes its value as a value; its delegate takes a <see cref="string"/>.</summary>
+	public static string Apply(int value, Func<string, int> func) => "value " + func(value.ToString());
 }
 
 /// <summary>Delegates held in members: a property, and fields, one of which is never assigned.</summary>

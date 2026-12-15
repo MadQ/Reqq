@@ -3,6 +3,7 @@ using System.Reflection;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Parsing;
+using Reqq.Syntax.Text;
 
 namespace Reqq.Semantics.Binding;
 
@@ -280,7 +281,7 @@ sealed partial class BodyBinder
 					}
 				}
 
-				if (!FitsAllBut(arguments, types))
+				if (!FitsAllBut(arguments, types, parameters, expanded, map))
 					continue;
 				foreach (var i in lambdas)
 					if (!(given[i] ??= []).Contains(types[i]))
@@ -318,6 +319,13 @@ sealed partial class BodyBinder
 			var lambda = (BoundUnboundLambda)arguments[i];
 			var start = program.Diagnostics.Count;
 			lambda.Binder.BindLambda(lambda.Syntax, target, inferReturn);
+			// A result of null says nothing of its type, so inferring it fails (RQ0119), and its hint, 'as Type', is not one a
+			// lambda's result can take. That is the trial's doing, not the lambda's error: the candidates' result types decide it.
+			// Only at the lambda's own result, by its node: a variable or a nested lambda in it that infers nothing from null is still an error.
+			if (inferReturn && ResultSpans(lambda.Syntax) is { Count: > 0 } results)
+				for (var d = program.Diagnostics.Count - 1; d >= start; d--)
+					if (program.Diagnostics[d] is { Code: DiagnosticCode.CannotInferFromNull } inferred && results.Contains(inferred.Span))
+						program.Diagnostics.RemoveAt(d);
 			if (HasErrorsIn(lambda.Syntax, start))
 			{
 				reported = true;
@@ -333,6 +341,32 @@ sealed partial class BodyBinder
 		return reported;
 
 		static Type[] ParameterTypesOf(Type delegateType) => [.. delegateType.GetMethod("Invoke")!.GetParameters().Select(p => p.ParameterType)];
+	}
+
+	/// <summary>
+	/// Where the lambda at <paramref name="syntax"/> gives its result: its expression, or the value of
+	/// each <c>return</c> of its own, not of a lambda written in it. The places its binding reports a
+	/// result it cannot infer (RQ0119).
+	/// </summary>
+	static List<TextSpan> ResultSpans(SyntaxNode syntax)
+	{
+		var shape = ShapeOf(syntax);
+		if (shape.Expression is { } expression)
+			return [expression.Span];
+		var spans = new List<TextSpan>();
+		foreach (var statement in shape.Statements ?? [])
+			Collect(statement);
+		return spans;
+
+		void Collect(SyntaxNode node)
+		{
+			if (node.Kind == NodeKind.Lambda)
+				return;
+			if (node.Kind == NodeKind.Return && node.Children is [var value, ..])
+				spans.Add(value.Span);
+			foreach (var child in node.Children)
+				Collect(child);
+		}
 	}
 
 	/// <summary>
@@ -362,28 +396,44 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>
-	/// Whether each argument but the lambdas fits the type it goes to in <paramref name="types"/>, one
-	/// with a type parameter still in it taken as fitting; and each lambda goes to a delegate type that
-	/// takes as many parameters as it has.
+	/// Whether each argument but the lambdas fits the type it goes to in <paramref name="types"/>, as
+	/// <see cref="Fits"/> judges it (<c>ref</c>, <c>out</c> and <c>in</c> included), one with a type
+	/// parameter still in it taken as fitting; and each lambda goes to a delegate type that takes as
+	/// many parameters as it has. <paramref name="map"/> as for <see cref="ParameterTypes"/>.
 	/// </summary>
-	static bool FitsAllBut(List<BoundExpression> arguments, Type[] types)
+	static bool FitsAllBut(List<BoundExpression> arguments, Type[] types, ParameterInfo[] parameters, bool expanded, int[]? map)
 	{
+		var last = parameters.Length - 1;
 		for (var i = 0; i < arguments.Count; i++)
 		{
 			var type = types[i];
+			var p = map is not null ? map[i] : expanded && i >= last ? last : i;
 			var fits = arguments[i] switch
 			{
 				BoundUnboundLambda lambda => type.IsSubclassOf(typeof(MulticastDelegate))
 					&& type.GetMethod("Invoke")!.GetParameters().Length == ShapeOf(lambda.Syntax).Parameters.Count,
-				_ when type.ContainsGenericParameters => true,
-				BoundByReference reference => type.IsByRef && (reference.Variable is null || reference.Type.ClrType == type.GetElementType()),
-				var argument => Converts(argument, TypeSymbol.From(type.IsByRef ? type.GetElementType()! : type)),
+				// An element of a params array, which is passed by value.
+				var argument when expanded && p == last => argument is not BoundByReference
+					&& (type.ContainsGenericParameters || Converts(argument, TypeSymbol.From(type))),
+				var argument => FitsAs(argument, type, parameters[p]),
 			};
 			if (!fits)
 				return false;
 		}
 
 		return true;
+
+		// Fits, with the parameter's type as inference left it.
+		static bool FitsAs(BoundExpression argument, Type type, ParameterInfo parameter)
+		{
+			var target = type.IsByRef ? type.GetElementType()! : type;
+			if (argument is BoundByReference reference)
+				return type.IsByRef && reference.IsOut == parameter.IsOut
+					&& (reference.Variable is null || target.ContainsGenericParameters || reference.Type.ClrType == target);
+			if (type.IsByRef && !IsReadOnlyReference(parameter))
+				return false;
+			return target.ContainsGenericParameters || Converts(argument, TypeSymbol.From(target));
+		}
 	}
 
 	/// <summary>
