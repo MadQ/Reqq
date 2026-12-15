@@ -1,0 +1,10 @@
+-- The same text runs with whatever variables each interpret gives it: compiled once for each list,
+-- never run with another's. With y given, the code adds one to it; with only z given, y is not a
+-- variable of the code, so it does not compile (RQ1009).
+code = "y = y + 1"
+y = 1
+interpret code expose y
+interpret code expose y
+say y
+z = 1
+interpret code using z

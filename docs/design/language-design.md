@@ -792,8 +792,8 @@ interpret code                       -- sees no locals
 - The **REPL top level is a dynamic scope**, so `interpret` there sees everything.
 - A host can disable `interpret` entirely.
 
-*Decided 2026-12-15. Slice 1, `interpret code` with no list, is built ([reference](../language/syntax.md#interpret));
-`expose` and `using` are not yet.*
+*Decided 2026-12-15. Built: slice 1, `interpret code` with no list, and slice 2, its `expose` and
+`using` lists ([reference](../language/syntax.md#interpret)).*
 
 - **The interpreter runs interpreted code, on both tiers.** The text is parsed, bound and
 	compiled by the closure interpreter when the `interpret` runs, whatever tier runs the script.
@@ -833,9 +833,30 @@ interpret code                       -- sees no locals
 		from its 16 scripts, so a loop that interprets a few strings does not push the scripts out.
 		Both caches drop the programs bound with an older scope as soon as a program is bound with
 		a newer one: a scope is replaced, never restored, so they could not match again.
-- *Proposed for slice 2:* the listed variables are captured as a lambda captures them (a cell in
-	the interpreter, a `StrongBox` or the script's own field on the IL tier), so the code shares
-	their storage; a `using` variable is read-only there, and assigning it is an error of its own.
+- *As built (slice 2), the lists:*
+	- `interpret code [expose …] [using …]`: either list, or both in either order, so the code
+		can assign some variables and only read others. A name must be a variable there (RQ0100),
+		listed once (RQ0180); one the script may not assign (a `do using` variable) cannot be
+		`expose`d (RQ0162). Assigning a `using` variable in the code, in any way, is RQ0179, inside
+		RQ1009 as the code compiles when it runs. Only the variable is read-only, not its object.
+	- **Shared storage, not copies.** A listed variable lives in a cell, as one a lambda captures
+		does, and the code gets the cell: what it assigns is the script's, and a lambda the code
+		makes keeps sharing the variable after the code ends. Only listed variables pay for a cell.
+	- The runtime defines the cell, `VariableCell`, which reads and writes a value in the
+		interpreter's form (`ReqqValue`). The IL tier's boxes for captured variables are
+		`VariableCell<T>` (C#'s `StrongBox<T>` before), read and written as fields, at the same cost;
+		the interpreter's `Cell` derives from it too. A listed top-level variable is the one new
+		case: its cell is in its global slot on the interpreter and in its field on the IL tier,
+		made when the top level starts (*rejected:* a field read through generated accessors, more
+		code for each listed variable, and no cell to hand over).
+	- In the code, a listed variable is a top-level variable whose cell is the one handed over,
+		in the code's first slots: its procedures `expose` it as any top-level variable, its lambdas
+		capture it, and its own `interpret` may list it again (not a `using` one with `expose`).
+	- The code is bound with the list's names, types and which it may assign
+		(`GivenVariables`), which is part of the cache key: the same text with another list is
+		compiled again, and two `interpret`s with equal lists share one compiled program. The hook
+		gets the list's index and the cells; the host looks the list up in the program that
+		interprets, and code that interprets further code gets a hook of its own program.
 - Not yet: returning the code's own variables as a dictionary, and the REPL's dynamic scope
 	(no REPL yet).
 
@@ -1476,3 +1497,8 @@ docs/
 - 2026-12-15: §9, after review: RQ1009 carries the code's missing grants (`ReqqException.MissingGrants`,
 	and `reqq`'s `--allow` line); the engine's caches drop programs of an older scope; a `dynamic`
 	code value is accepted and checked when the `interpret` runs.
+- 2026-12-15: §9 slice 2 built: `interpret`'s `expose` and `using` lists, either or both; listed
+	variables live in cells the code shares (`VariableCell` in the runtime; the IL tier's boxes are
+	`VariableCell<T>` instead of `StrongBox<T>`; a listed top-level variable's cell is in its slot or
+	field); the cache keys interpreted code by its list too. RQ0179 for assigning a `using`
+	variable, RQ0180 for a name listed twice.

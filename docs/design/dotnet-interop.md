@@ -514,8 +514,10 @@ say double(21)
 - **In each tier:** a captured variable of a procedure lives in a box made when the procedure
 	starts (a parameter's from its argument), and the procedure and every lambda made in that
 	activation share the box. A top-level variable needs no box: it is a field of the script
-	already, as an exposed one is.
-	- The IL tier does what C# does with the boxes: a `StrongBox<T>` per variable, and a closure
+	already, as an exposed one is. (One an `interpret` lists has one, in that field or slot, as
+	the code it runs gets the box itself: [language design §9](language-design.md#9-interpret).)
+	- The IL tier does what C# does with the boxes: a box per variable (`VariableCell<T>`, which is
+		C#'s `StrongBox<T>` with a way in for interpreted code), and a closure
 		class per lambda holding the script and the boxes it uses. The lambda's body is a method of
 		the script, which the closure's `Invoke` calls; the delegate is made with `ldftn` and
 		`newobj` over `Invoke`.
@@ -1382,3 +1384,5 @@ say ok n
 	through an ungranted one shows up on the next run), RQ0177 names the type as written, a `use`
 	silences only its own type's uses, a type nested in a generic one can be named, and `USE` is
 	RQ0021.
+- 2026-12-15: §2, lambdas: the IL tier's boxes are the runtime's `VariableCell<T>`, not `StrongBox<T>`,
+	so the code of an `interpret` can share a variable of either tier (language design §9).

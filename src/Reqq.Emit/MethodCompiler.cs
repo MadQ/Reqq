@@ -336,6 +336,18 @@ sealed partial class MethodCompiler
 				il.Emit(OpCodes.Ldloc, text);
 				Free(text);
 				il.Emit(interpret.Abutment ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+				il.Emit(OpCodes.Ldc_I4, interpret.List);
+				// The boxes of the variables its lists give the code, which shares them.
+				il.Emit(OpCodes.Ldc_I4, interpret.Variables.Length);
+				il.Emit(OpCodes.Newarr, typeof(VariableCell));
+				for (var i = 0; i < interpret.Variables.Length; i++)
+				{
+					il.Emit(OpCodes.Dup);
+					il.Emit(OpCodes.Ldc_I4, i);
+					EmitBox(interpret.Variables[i]);
+					il.Emit(OpCodes.Stelem_Ref);
+				}
+
 				il.Emit(OpCodes.Call, Members.Interpret);
 				break;
 			default:

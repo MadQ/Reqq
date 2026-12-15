@@ -397,6 +397,12 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0178: an <c>interpret</c> in a script whose host does not allow them.</summary>
 	InterpretNotAllowed = 178,
+
+	/// <summary>RQ0179: code that an <c>interpret</c> runs assigns a variable its <c>using</c> list gives it, which it may only read.</summary>
+	GivenReadOnly = 179,
+
+	/// <summary>RQ0180: a name an <c>interpret</c>'s <c>expose</c> and <c>using</c> lists name twice.</summary>
+	GivenTwice = 180,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -531,6 +537,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.UnknownEnvironment => $"There is no address environment '{Argument}': a script can send commands only to the environments its host registered.",
 		DiagnosticCode.UseNotGranted => $"The script needs '{Argument}', which its host did not grant; the host decides which .NET types a script may use.",
 		DiagnosticCode.InterpretNotAllowed => "This script's host does not allow 'interpret': the script can run only the code it is made of.",
+		DiagnosticCode.GivenReadOnly => $"'{Argument}' is given to this code with 'using', so the code can read it but not assign it; 'expose' gives a variable the code may assign.",
+		DiagnosticCode.GivenTwice => $"'{Argument}' is listed twice: an 'interpret' gives each variable once, with 'expose' or with 'using'.",
 		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",

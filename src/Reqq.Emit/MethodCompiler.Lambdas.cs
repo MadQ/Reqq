@@ -1,32 +1,51 @@
 using System.Reflection.Emit;
-using System.Runtime.CompilerServices;
+using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
 
 namespace Reqq.Emit;
 
 // Lambdas (.NET interop §2, Lambdas and delegates), as C# compiles them: a variable a lambda
-// captures lives in a box (StrongBox<T>), which its owner's method makes when it starts, so every
-// lambda made in that call shares it, by reference, and it outlives the call. A lambda's body is a
-// method of the script (ScriptBuilder.LambdaOf), whose first argument is its closure: the boxes it
-// was made with. Top-level variables need no box: a lambda's use hoists them to fields.
+// captures lives in a box (VariableCell<T>, C#'s StrongBox<T> with a way in for interpreted code),
+// which its owner's method makes when it starts, so every lambda made in that call shares it, by
+// reference, and it outlives the call. A lambda's body is a method of the script
+// (ScriptBuilder.LambdaOf), whose first argument is its closure: the boxes it was made with.
+// Top-level variables need no box for a lambda: its use hoists them to fields. One an interpret
+// lists (language design §9) is in a box, in its field, made when the top level starts, as the
+// code of the interpret gets the box itself.
 sealed partial class MethodCompiler
 {
 	/// <summary>The boxes of this method's own captured variables.</summary>
 	readonly Dictionary<VariableSymbol, LocalBuilder> boxes = [];
 
-	/// <summary>The box a captured variable lives in: <see cref="StrongBox{T}"/> of the type that holds its value.</summary>
-	public static Type BoxOf(VariableSymbol variable) => typeof(StrongBox<>).MakeGenericType(ClrTypeOf(variable.Type!));
+	/// <summary>The box a captured variable lives in: <see cref="VariableCell{T}"/> of the type that holds its value.</summary>
+	public static Type BoxOf(VariableSymbol variable) => typeof(VariableCell<>).MakeGenericType(ClrTypeOf(variable.Type!));
 
 	/// <summary>The argument a parameter is: from 1 in a procedure, from 2 in a lambda's body, after its closure.</summary>
 	short ArgumentOf(ParameterSymbol parameter) =>
 		(short)(procedure!.Parameters.IndexOf(parameter) + (procedure is LambdaSymbol ? 2 : 1));
 
-	/// <summary>At the start of the method, a box for each of its variables a lambda captures, a parameter's holding its argument.</summary>
+	/// <summary>
+	/// At the start of the method, a box for each of its variables a lambda captures or an <c>interpret</c>
+	/// lists, a parameter's holding its argument; at the top level, one in the field of each top-level
+	/// variable an <c>interpret</c> lists.
+	/// </summary>
 	void MakeBoxes()
 	{
 		if (procedure is null)
+		{
+			foreach (var variable in script.Program.Variables)
+			{
+				if (!variable.IsCaptured)
+					continue;
+				il.Emit(OpCodes.Ldarg_0);
+				il.Emit(OpCodes.Newobj, BoxOf(variable).GetConstructor(Type.EmptyTypes)!);
+				il.Emit(OpCodes.Stfld, script.FieldOf(variable)!);
+			}
+
 			return;
+		}
+
 		foreach (var variable in procedure.Variables)
 		{
 			if (!variable.IsCaptured)
@@ -48,9 +67,16 @@ sealed partial class MethodCompiler
 		}
 	}
 
-	/// <summary>Pushes the box of a captured variable: this method's own, or its closure's field for it.</summary>
+	/// <summary>Pushes the box of a captured variable: a top-level one's field, this method's own, or its closure's field for it.</summary>
 	void EmitBox(VariableSymbol variable)
 	{
+		if (variable.Owner is null)
+		{
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldfld, script.FieldOf(variable)!);
+			return;
+		}
+
 		if (boxes.TryGetValue(variable, out var local))
 		{
 			il.Emit(OpCodes.Ldloc, local);
@@ -63,7 +89,7 @@ sealed partial class MethodCompiler
 	}
 
 	/// <summary>The field of a box that holds the variable's value.</summary>
-	static System.Reflection.FieldInfo ValueOf(VariableSymbol variable) => BoxOf(variable).GetField(nameof(StrongBox<int>.Value))!;
+	static System.Reflection.FieldInfo ValueOf(VariableSymbol variable) => BoxOf(variable).GetField(nameof(VariableCell<int>.Value))!;
 
 	/// <summary>A lambda: a new closure, with the script and the boxes of its captured variables as they are here, and a delegate of its <c>Invoke</c>.</summary>
 	void EmitLambda(BoundLambda node)

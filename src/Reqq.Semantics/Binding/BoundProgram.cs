@@ -48,6 +48,12 @@ public sealed class BoundProgram
 	/// <summary>Whether the program has an <c>interpret</c>, so a run of it needs something to interpret code with.</summary>
 	public bool Interprets { get; internal init; }
 
+	/// <summary>
+	/// What each <c>interpret</c> with an <c>expose</c> or <c>using</c> list gives its code, by
+	/// <see cref="BoundInterpret.List"/>: the host binds the code with it, and the tiers pass the index.
+	/// </summary>
+	public ImmutableArray<GivenVariables> InterpretLists { get; internal init; } = [];
+
 	/// <summary>The problems the lexer, the parser and the binder found, in source order.</summary>
 	public IReadOnlyList<Diagnostic> Diagnostics { get; }
 

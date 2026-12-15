@@ -1,0 +1,42 @@
+-- Lists work wherever a variable is in reach: a procedure's local (k) and parameter (n), a
+-- lambda's own variable (m), and a procedure's variable a lambda written in it captures (t), which
+-- the lambda's interpret then gives on. Each is assigned by the code and read back after it.
+-- A top-level variable a procedure exposes and an interpret lists is one variable for the top level,
+-- the procedure and the code: count goes 1 -> 2 -> 20 (add), 21 (the top level's code), 22 -> 220.
+-- A catch variable can be listed too.
+procedure p(n as int)
+	k = n
+	interpret "k = k + 1; n = n * 2" expose k, n
+	return k + n
+end
+say p(5)
+h = lam (x as int) do
+	m = x
+	interpret "m = m * 3" expose m
+	return m
+end
+say h(4)
+procedure q()
+	t = 1
+	f = lam () do
+		interpret "t = t + 5" expose t
+	end
+	f()
+	f()
+	return t
+end
+say q()
+count = 1
+procedure add expose count
+	count = count + 1
+	interpret "count = count * 10" expose count
+end
+add()
+interpret "count = count + 1" expose count
+add()
+say count
+try
+	raise ArgumentException("boom")
+catch e as ArgumentException
+	interpret "say e.Message" using e
+end

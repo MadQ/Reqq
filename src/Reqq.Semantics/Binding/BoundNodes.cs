@@ -805,11 +805,18 @@ public sealed class BoundExit(SyntaxNode syntax, BoundExpression? value) : Bound
 }
 
 /// <summary>
-/// <c>interpret code</c>: compiles the code when it runs, and runs it on the interpreter in the same run
-/// (language design §9). It sees none of the script's variables or procedures.
+/// <c>interpret code [expose …] [using …]</c>: compiles the code when it runs, and runs it on the
+/// interpreter in the same run (language design §9). It sees the variables its lists give it, in
+/// their cells (<see cref="VariableSymbol.IsCaptured"/>), and none of the script's procedures.
 /// </summary>
-public sealed class BoundInterpret(SyntaxNode syntax, BoundExpression code, bool abutment) : BoundStatement(syntax)
+public sealed class BoundInterpret(SyntaxNode syntax, BoundExpression code, bool abutment, int list, ImmutableArray<VariableSymbol> variables) : BoundStatement(syntax)
 {
+	/// <summary>Its index in <see cref="BoundProgram.InterpretLists"/>; -1 when it gives the code no variables.</summary>
+	public int List { get; } = list;
+
+	/// <summary>The variables it gives the code, in the order of the list: their cells are what the code gets.</summary>
+	public ImmutableArray<VariableSymbol> Variables { get; } = variables;
+
 	/// <summary>The code, a <c>string</c>; null reads as empty.</summary>
 	public BoundExpression Code { get; } = code;
 

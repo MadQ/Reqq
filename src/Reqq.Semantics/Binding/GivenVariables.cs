@@ -1,0 +1,41 @@
+using System.Collections.Immutable;
+using Reqq.Semantics.Symbols;
+
+namespace Reqq.Semantics.Binding;
+
+/// <summary>
+/// A variable an <c>interpret</c> gives its code (language design §9): its name, its type, and whether
+/// the code may assign it (<c>expose</c>) or only read it (<c>using</c>).
+/// </summary>
+public readonly record struct GivenVariable(string Name, TypeSymbol Type, bool Writable);
+
+/// <summary>
+/// The variables an <c>interpret</c>'s <c>expose</c> and <c>using</c> lists give its code, in the order
+/// the lists name them (language design §9): what the code is bound with, so code compiled for one list
+/// is never run with another.
+/// </summary>
+/// <remarks>
+/// Equal when they name the same variables, of the same types, assignable alike, in the same order:
+/// code bound for one is bound for the other, so two <c>interpret</c>s of the same text with such lists
+/// share one compiled program. Types compare by reference, as <see cref="TypeSymbol"/>s are one per type.
+/// </remarks>
+public sealed class GivenVariables(ImmutableArray<GivenVariable> variables) : IEquatable<GivenVariables>
+{
+	/// <summary>The variables, in the order the lists name them: the order of the cells the code gets.</summary>
+	public ImmutableArray<GivenVariable> Variables { get; } = variables;
+
+	/// <inheritdoc/>
+	public bool Equals(GivenVariables? other) => other is not null && Variables.AsSpan().SequenceEqual(other.Variables.AsSpan());
+
+	/// <inheritdoc/>
+	public override bool Equals(object? obj) => Equals(obj as GivenVariables);
+
+	/// <inheritdoc/>
+	public override int GetHashCode()
+	{
+		var hash = new HashCode();
+		foreach (var variable in Variables)
+			hash.Add(variable);
+		return hash.ToHashCode();
+	}
+}

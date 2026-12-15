@@ -123,14 +123,14 @@ sealed class Machine
 	/// the <c>interpret</c>'s. As that count is never 0, every <c>exit</c> in the code throws, and so ends
 	/// the script, from its top level too.
 	/// </summary>
-	public Machine(InterpretContext context, Delegate[] environments, int globals, SourceText source)
+	public Machine(InterpretContext context, Delegate[] environments, int globals, SourceText source, InterpretCode? interpret)
 	{
 		Output = context.Output;
 		Culture = context.Culture;
 		Arguments = context.Arguments;
 		Environments = environments;
 		Globals = new ReqqValue[globals];
-		Interpret = context.Interpret;
+		Interpret = interpret;
 		Depth = context.Depth;
 		this.source = source;
 		root = this;
@@ -185,8 +185,8 @@ sealed class Machine
 	public Exception Exiting(ReqqValue value) => ScriptExit.Exiting(value, identity, identity.Ended);
 
 	/// <summary>What the code of an <c>interpret</c> gets from this run, its calls counted from <paramref name="depth"/> (<see cref="InterpretContext"/>).</summary>
-	public InterpretContext Interpreting(InterpretCode interpret, int depth) =>
-		new(Output, Culture, Arguments, identity, depth, interpret);
+	public InterpretContext Interpreting(int depth) =>
+		new(Output, Culture, Arguments, identity, depth);
 
 	/// <summary>Whether <paramref name="exit"/> is this run's, which ends it (<see cref="ScriptExit.Ends"/>).</summary>
 	public bool Ends(ScriptExit exit) => exit.Ends(identity);

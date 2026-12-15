@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
@@ -37,13 +38,18 @@ sealed partial class ClosureCompiler
 		compiler.context = null;
 		var main = compiler.Block(program.Main);
 
-		var defaults = SlotDefaults(program.Variables);
-		if (defaults.Length == 0)
+		// A variable an interpret gives this code starts as the cell it is given (ScriptInterpreter.RunInterpreted); one
+		// an interpret of this program lists starts at its default, in a cell of its own.
+		var defaults = SlotDefaults(program.Variables.Where(v => !v.IsGiven));
+		var cells = program.Variables.Where(v => v is { IsCaptured: true, IsGiven: false }).Select(v => v.Slot).ToArray();
+		if (defaults.Length == 0 && cells.Length == 0)
 			return main;
 		return m =>
 		{
 			foreach (var (slot, value) in defaults)
 				m.Globals[slot] = value(m);
+			foreach (var slot in cells)
+				m.Globals[slot] = ReqqValue.FromReference(new Cell(m.Globals[slot]));
 			return main(m);
 		};
 	}
@@ -175,6 +181,17 @@ sealed partial class ClosureCompiler
 	{
 		var value = Expression(assignment.Value);
 		var slot = assignment.Variable.Slot;
+		if (assignment.Variable is { IsCaptured: true, Owner: null })
+		{
+			var store = Store(assignment.Variable);
+			return m =>
+			{
+				m.Current = assignment;
+				store(m, value(m));
+				return Flow.Normal;
+			};
+		}
+
 		if (assignment.Variable.IsCaptured)
 		{
 			var cell = CellOf(assignment.Variable);
@@ -320,7 +337,8 @@ sealed partial class ClosureCompiler
 		var symbol = loop.Loop;
 		var slot = loop.Element.Slot;
 		var global = loop.Element.Owner is null;
-		var cell = loop.Element.IsCaptured ? CellOf(loop.Element) : null;
+		var cell = loop.Element.IsCaptured && !global ? CellOf(loop.Element) : null;
+		var shared = loop.Element.IsCaptured && global ? Store(loop.Element) : null;
 		var elementIsReference = IsReference(loop.Element.Type!);
 		if (loop.Enumerator is { } info)
 		{
@@ -396,6 +414,8 @@ sealed partial class ClosureCompiler
 		{
 			if (cell is not null)
 				cell(m).Value = value; // one cell for the whole loop: every lambda made in it shares the variable
+			else if (shared is not null)
+				shared(m, value); // a top-level variable an interpret lists
 			else if (global)
 				m.Globals[slot] = value;
 			else
@@ -497,6 +517,10 @@ sealed partial class ClosureCompiler
 	{
 		var code = Typed<string?>(statement.Code);
 		var abutment = statement.Abutment;
+		var list = statement.List;
+		var given = new Func<Machine, VariableCell>[statement.Variables.Length];
+		for (var i = 0; i < given.Length; i++)
+			given[i] = SharedCellOf(statement.Variables[i]);
 		return m =>
 		{
 			m.Current = statement;
@@ -506,10 +530,13 @@ sealed partial class ClosureCompiler
 			if (depth == ReqqException.MaxCallDepth)
 				throw ReqqErrors.CallTooDeep();
 			System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
+			VariableCell[] cells = given.Length == 0 ? [] : new VariableCell[given.Length];
+			for (var i = 0; i < cells.Length; i++)
+				cells[i] = given[i](m);
 			m.Depth = depth + 1;
 			try
 			{
-				interpret(text, abutment, m.Interpreting(interpret, depth + 1));
+				interpret(text, abutment, list, cells, m.Interpreting(depth + 1));
 			}
 			finally
 			{
@@ -526,10 +553,15 @@ sealed partial class ClosureCompiler
 	// ── Variables ───────────────────────────────────────────────────────────────────
 
 	// A variable without an owner is the top level's, also when a procedure or a lambda reads it; a
-	// captured one is in a cell (ClosureCompiler.Lambdas.cs); any other is in the running frame.
+	// captured one is in a cell (ClosureCompiler.Lambdas.cs); any other is in the running frame. A
+	// top-level variable an interpret lists has its cell in its slot, and in the code that interpret runs
+	// that cell may be the IL tier's (VariableCell<T>), so it is read through VariableCell, not as a Cell.
 	Eval<ReqqValue> Load(VariableSymbol variable)
 	{
 		var slot = variable.Slot;
+		if (variable is { IsCaptured: true, Owner: null })
+			return m => Unsafe.As<VariableCell>(m.Globals[slot].AsReference)!.Load();
+
 		if (variable.IsCaptured)
 		{
 			var cell = CellOf(variable);
@@ -545,6 +577,9 @@ sealed partial class ClosureCompiler
 	Action<Machine, ReqqValue> Store(VariableSymbol variable)
 	{
 		var slot = variable.Slot;
+		if (variable is { IsCaptured: true, Owner: null })
+			return (m, value) => Unsafe.As<VariableCell>(m.Globals[slot].AsReference)!.Store(value);
+
 		if (variable.IsCaptured)
 		{
 			var cell = CellOf(variable);

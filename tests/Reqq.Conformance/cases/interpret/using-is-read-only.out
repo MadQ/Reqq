@@ -1,0 +1,3 @@
+The code given to 'interpret' does not compile: (1,1) RQ0179: 'factor' is given to this code with 'using', so the code can read it but not assign it; 'expose' gives a variable the code may assign.
+10
+1

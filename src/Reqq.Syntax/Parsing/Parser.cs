@@ -1265,10 +1265,22 @@ public static class Parser
 			var start = count;
 			var keyword = pos++;
 			ParseExpression();
-			if (AtLoose(Keyword.Expose))
-				ParseNameList(NodeKind.Expose);
-			else if (AtLoose(Keyword.Using))
-				ParseNameList(NodeKind.Using);
+			// An expose list, a using list, or both, in either order: variables the code may assign, and others it may only read.
+			bool exposed = false, used = false;
+			while (!exposed && AtLoose(Keyword.Expose) || !used && AtLoose(Keyword.Using))
+			{
+				if (AtLoose(Keyword.Expose))
+				{
+					exposed = true;
+					ParseNameList(NodeKind.Expose);
+				}
+				else
+				{
+					used = true;
+					ParseNameList(NodeKind.Using);
+				}
+			}
+
 			Close(NodeKind.Interpret, start, keyword);
 		}
 

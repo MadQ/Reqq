@@ -30,14 +30,21 @@ public static class Binder
 	/// (<see cref="TypeScope.SafeCore"/> when it is <see langword="null"/>). Binds even when the tree
 	/// has errors, so one pass reports as much as it can.
 	/// </summary>
-	public static BoundProgram Bind(ParseResult tree, TypeScope? types = null) => new ProgramBinder(tree, types ?? TypeScope.SafeCore).Bind();
+	public static BoundProgram Bind(ParseResult tree, TypeScope? types = null) => new ProgramBinder(tree, types ?? TypeScope.SafeCore, null).Bind();
+
+	/// <summary>
+	/// Binds the code of an <c>interpret</c> (language design §9), with <paramref name="given"/>: the
+	/// variables its lists give it, which are top-level variables of the code, in the first slots, each
+	/// living in a cell the run that interprets it hands over (<see cref="VariableSymbol.IsGiven"/>).
+	/// </summary>
+	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given) => new ProgramBinder(tree, types, given).Bind();
 }
 
 /// <summary>Where a procedure's binding stands.</summary>
 enum BindState : byte { NotStarted, InProgress, Done }
 
 /// <summary>The binder's state for the whole program: procedures, top-level variables, diagnostics.</summary>
-sealed class ProgramBinder(ParseResult tree, TypeScope types)
+sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? given)
 {
 	public readonly ParseResult Tree = tree;
 	public readonly TypeScope Types = types;
@@ -75,6 +82,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 	/// <summary>Whether the program has an <c>interpret</c> (<see cref="BoundProgram.Interprets"/>).</summary>
 	public bool Interprets;
 
+	/// <summary>The variables of each <c>interpret</c> with a list, and which the code may assign: <see cref="BoundProgram.InterpretLists"/> once every type is known.</summary>
+	public readonly List<(ImmutableArray<VariableSymbol> Variables, ImmutableArray<bool> Writable)> InterpretLists = [];
+
 	/// <summary>The types the script needs and the host did not grant, each with the place it was first needed at (<see cref="BoundProgram.MissingGrants"/>).</summary>
 	readonly Dictionary<Type, int> missingGrants = [];
 
@@ -92,6 +102,17 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 
 	public BoundProgram Bind()
 	{
+		// What an interpret gives its code: top-level variables of the code, before any of its own.
+		if (given is not null)
+			foreach (var (name, type, writable) in given.Variables)
+			{
+				var variable = new VariableSymbol(name, type, VariableKind.TopLevel, null, GlobalSlots.Count)
+					{ IsGiven = true, IsCaptured = true, IsHoisted = true, IsReadOnly = !writable };
+				Globals.Add(name, variable);
+				GlobalSlots.Add(variable);
+				DefinedAtTopLevel.Add(variable);
+			}
+
 		var root = SyntaxNode.RootOf(Tree);
 		var clauses = root.Children;
 		new BodyBinder(this, null).BindUses(clauses);
@@ -116,7 +137,11 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 		// Stable: diagnostics at one place stay in the order they were found.
 		Diagnostic[] all = [.. Tree.Diagnostics, .. Diagnostics];
 		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)], [.. Environments],
-			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)]) { Interprets = Interprets };
+			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)])
+		{
+			Interprets = Interprets,
+			InterpretLists = [.. InterpretLists.Select(list => new GivenVariables([.. list.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, list.Writable[i]))]))],
+		};
 	}
 
 	void Declare(SyntaxNode declaration)

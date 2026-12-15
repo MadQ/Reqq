@@ -36,6 +36,19 @@ sealed partial class ClosureCompiler
 		return m => Unsafe.As<Cell[]>(m.Stack[m.Base + closure].AsReference)![index];
 	}
 
+	/// <summary>
+	/// The cell of a variable an <c>interpret</c> lists, as the code gets it: a top-level variable's is in
+	/// its slot (and may be another tier's, in code an <c>interpret</c> runs), any other's where
+	/// <see cref="CellOf"/> finds it.
+	/// </summary>
+	Func<Machine, VariableCell> SharedCellOf(VariableSymbol variable)
+	{
+		var slot = variable.Slot;
+		if (variable.Owner is null)
+			return m => Unsafe.As<VariableCell>(m.Globals[slot].AsReference)!;
+		return CellOf(variable);
+	}
+
 	/// <summary>The slots of the variables of <paramref name="owner"/> that lambdas capture, which a call puts in cells.</summary>
 	static int[] CapturedSlots(ProcedureSymbol owner)
 	{
@@ -203,8 +216,16 @@ sealed partial class ClosureCompiler
 	}
 }
 
-/// <summary>Where a captured variable lives: shared by its owner's frame and every lambda made in that call, and outliving them.</summary>
-sealed class Cell(ReqqValue value)
+/// <summary>
+/// Where a captured variable lives: shared by its owner's frame, every lambda made in that call and the
+/// code of the <c>interpret</c>s that list it, and outliving them. The interpreter reads <see cref="Value"/>
+/// directly; <see cref="VariableCell"/> is for code that may also get the IL tier's cells.
+/// </summary>
+sealed class Cell(ReqqValue value) : VariableCell
 {
 	public ReqqValue Value = value;
+
+	public override ReqqValue Load() => Value;
+
+	public override void Store(ReqqValue value) => Value = value;
 }
