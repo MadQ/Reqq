@@ -428,6 +428,101 @@ public class GrantedTypeTests
 	}
 
 	/// <summary>
+	/// An <c>in</c> parameter takes a plain value in a call chosen at run time as it does in one
+	/// bound before the run (#10): the run-time binder passes only values, and an <c>in</c>
+	/// parameter takes one. Before #10 it refused every method with a reference parameter, so the
+	/// same call failed with RQ1005 once an argument was <c>dynamic</c>.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// <see cref="Refs.Twice(in int)"/> with a <c>dynamic</c> 5 gives 10. <see cref="Refs.Pick(int)"/>
+	/// still wins over <see cref="Refs.Pick(in int)"/> at run time, by the tie-break C# uses and the
+	/// binder uses before the run, so <c>value 5</c>: now that the <c>in</c> overload is a candidate
+	/// at run time too, this shows the two times choose alike.
+	/// </para>
+	/// <para>
+	/// <see cref="Slots"/>' indexer takes its index as <c>in</c>. Written and read with an <c>int</c>
+	/// index (7, bound before the run) and with a <c>dynamic</c> one (9, at run time; the setter is
+	/// chosen apart from the getter there), each reads back what was written to its slot.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task An_in_parameter_takes_a_value_in_a_call_chosen_at_run_time_on_both_tiers()
+	{
+		const string script = """
+			n as dynamic = 5
+			say Refs.Twice(n)
+			say Refs.Pick(n)
+			s = Slots()
+			s[1] = 7
+			say s[1]
+			k as dynamic = 2
+			s[k] = 9
+			say s[k] s[1]
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Refs), typeof(Slots))).IsEqualTo(Twice("""
+			10
+			value 5
+			7
+			9 7
+			"""));
+	}
+
+	/// <summary>
+	/// User-defined operators and conversions whose parameters are <c>in</c>, common on large
+	/// structs, are used as C# uses them (#10), the same on both tiers: before #10 the binder left
+	/// them out, so <c>+</c> on two <see cref="Big"/> values was RQ0105 and the conversion to
+	/// <c>int</c> RQ0102.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// <c>Big(1) + Big(2)</c> is <c>Big 3</c>; <c>-a</c>, a unary operator, <c>Big -1</c>; the same
+	/// <c>+</c> with a <c>dynamic</c> operand, chosen at run time, <c>Big 3</c> too. <c>i as int =
+	/// Big(4)</c> goes through the implicit conversion, which takes its <c>Big</c> as <c>in</c>: 4.
+	/// </para>
+	/// <para>
+	/// On <c>Big?</c> values the operator is lifted, as C# lifts it whatever the parameters'
+	/// modifier: with a value on each side it is called (<c>Big 3</c>), which the IL tier does by
+	/// passing each operand's value by a temporary's address; with <c>null</c> on one side it is not,
+	/// and the result is null, which <c>say</c> writes as an empty line. The conversion lifts the
+	/// same way: <c>Big?</c> to <c>int?</c> gives 1 for <c>a</c> and null for <c>null</c>, so
+	/// <c>say j k</c> writes <c>1</c> and a space before the empty <c>k</c>.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task Operators_and_conversions_with_in_parameters_are_used_on_both_tiers()
+	{
+		const string script = """
+			a = Big(1)
+			b = Big(2)
+			say a + b
+			say -a
+			d as dynamic = a
+			say d + b
+			i as int = Big(4)
+			say i
+			x as Big? = a
+			y as Big? = null
+			say x + b
+			say x + y
+			j as int? = x
+			k as int? = y
+			say j k
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Big))).IsEqualTo(Twice("""
+			Big 3
+			Big -1
+			Big 3
+			4
+			Big 3
+
+			1 
+			"""));
+	}
+
+	/// <summary>
 	/// Events (.NET interop §2, <i>Events and delegate arithmetic</i>) take handlers with <c>+=</c>
 	/// and give them up with <c>-=</c>, on an instance event and a static one, the same on both tiers.
 	/// The safe core has no type with an event, so <see cref="Alarm"/> is granted:
@@ -1025,6 +1120,38 @@ public sealed class Chord
 
 	/// <summary>The conversion that lets a <see cref="Chord"/> be added to an <c>Action of string</c>.</summary>
 	public static implicit operator Action<string>(Chord chord) => what => chord.Heard += what;
+}
+
+/// <summary>
+/// A large struct's way with operators: <c>+</c>, unary <c>-</c> and an implicit conversion to
+/// <see cref="int"/>, each taking its operands as <c>in</c>, so they are not copied.
+/// </summary>
+public readonly struct Big(int value)
+{
+	/// <summary>The value; the operators work on it.</summary>
+	public int Value { get; } = value;
+
+	public static Big operator +(in Big a, in Big b) => new(a.Value + b.Value);
+
+	public static Big operator -(in Big a) => new(-a.Value);
+
+	public static implicit operator int(in Big b) => b.Value;
+
+	/// <summary><c>Big</c> and the value, so the output shows which type came back.</summary>
+	public override string ToString() => $"Big {Value}";
+}
+
+/// <summary>Three numbers behind an indexer that takes its index as <c>in</c>.</summary>
+public sealed class Slots
+{
+	readonly int[] items = new int[3];
+
+	/// <summary>The number in slot <paramref name="index"/>.</summary>
+	public int this[in int index]
+	{
+		get => items[index];
+		set => items[index] = value;
+	}
 }
 
 /// <summary>

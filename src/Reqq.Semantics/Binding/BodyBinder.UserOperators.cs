@@ -174,7 +174,7 @@ sealed partial class BodyBinder
 			var declared = new List<MethodInfo>(extra);
 			extra = [];
 			foreach (var method in t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
-				if (method.IsSpecialName && Array.IndexOf(names, method.Name) >= 0 && method.GetParameters().Length == operands.Count && Unusable(method) is null)
+				if (method.IsSpecialName && Array.IndexOf(names, method.Name) >= 0 && method.GetParameters().Length == operands.Count && Unusable(method, References.ReadOnly) is null)
 					declared.Add(method);
 
 			var found = false;
@@ -217,7 +217,9 @@ sealed partial class BodyBinder
 	static Candidate? Lifted(MethodInfo method, List<BoundExpression> operands, BinaryOperator? op)
 	{
 		var parameters = method.GetParameters();
-		if (!IsPlainValueType(method.ReturnType) || parameters.Any(p => !IsPlainValueType(p.ParameterType)))
+		// An 'in' parameter lifts as its type does, as in C#: the operator sees only values either way.
+		var types = Array.ConvertAll(parameters, p => p.ParameterType.IsByRef ? p.ParameterType.GetElementType()! : p.ParameterType);
+		if (!IsPlainValueType(method.ReturnType) || types.Any(t => !IsPlainValueType(t)))
 			return null;
 		if (op is >= BinaryOperator.Equal and <= BinaryOperator.GreaterOrEqual && method.ReturnType != typeof(bool))
 			return null;
@@ -225,7 +227,7 @@ sealed partial class BodyBinder
 		var targets = new TypeSymbol[parameters.Length];
 		for (var i = 0; i < parameters.Length; i++)
 		{
-			targets[i] = TypeSymbol.NullableOf(TypeSymbol.From(parameters[i].ParameterType));
+			targets[i] = TypeSymbol.NullableOf(TypeSymbol.From(types[i]));
 			if (Conversions.ClassifyImplicit(operands[i].Type, targets[i], operands[i] as BoundLiteral) == ConversionKind.None)
 				return null;
 		}

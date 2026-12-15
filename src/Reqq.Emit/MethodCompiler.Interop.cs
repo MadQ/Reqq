@@ -343,10 +343,14 @@ sealed partial class MethodCompiler
 			il.Emit(OpCodes.Brfalse, someNull);
 		}
 
-		foreach (var local in locals)
+		var parameters = node.Method.GetParameters();
+		for (var i = 0; i < locals.Length; i++)
 		{
-			il.Emit(OpCodes.Ldloca, local);
-			il.Emit(OpCodes.Call, local.LocalType.GetMethod(nameof(Nullable<int>.GetValueOrDefault), Type.EmptyTypes)!);
+			il.Emit(OpCodes.Ldloca, locals[i]);
+			il.Emit(OpCodes.Call, locals[i].LocalType.GetMethod(nameof(Nullable<int>.GetValueOrDefault), Type.EmptyTypes)!);
+			// An 'in' parameter takes the value's address, as EmitArguments passes one.
+			if (parameters[i].ParameterType.IsByRef)
+				il.Emit(OpCodes.Ldloca, Spill(parameters[i].ParameterType.GetElementType()!));
 		}
 
 		il.Emit(OpCodes.Call, node.Method);

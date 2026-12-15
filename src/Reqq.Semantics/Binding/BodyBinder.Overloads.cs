@@ -141,7 +141,7 @@ sealed partial class BodyBinder
 			return null;
 		}
 
-		var resolution = Resolve(candidates, arguments, typeArguments, extension, byReference: true, names: names);
+		var resolution = Resolve(candidates, arguments, typeArguments, extension, byReference: References.All, names: names);
 		if (resolution.Best is not { } best)
 		{
 			if (!names.IsDefault && ReportNaming(name, candidates, arguments.Count, names, argumentNodes, typeArguments, extension))
@@ -160,7 +160,7 @@ sealed partial class BodyBinder
 			if (shaped.Length > 0)
 			{
 				List<BoundExpression> withOut = [.. arguments, new BoundByReference(at, true, null, TypeSymbol.Error)];
-				var tried = Resolve(shaped, withOut, typeArguments, extension, byReference: true, names: names.IsDefault ? default : names.Add(LastParameter));
+				var tried = Resolve(shaped, withOut, typeArguments, extension, byReference: References.All, names: names.IsDefault ? default : names.Add(LastParameter));
 				if (tried.Best is { } found)
 				{
 					if (tried.Tie is { } tie)
@@ -179,7 +179,7 @@ sealed partial class BodyBinder
 
 			// One candidate that takes this many arguments: say which argument does not fit, as C# does; for a generic one,
 			// first whether its type arguments can be found.
-			if (candidates.Where(c => Unusable(c, byReference: true) is null && (typeArguments is null || GenericArity(c) == typeArguments.Length) && c.GetParameters().Length == arguments.Count).ToList() is [var only]
+			if (candidates.Where(c => Unusable(c, byReference: References.All) is null && (typeArguments is null || GenericArity(c) == typeArguments.Length) && c.GetParameters().Length == arguments.Count).ToList() is [var only]
 				&& only.GetParameters() is var parameters && !(parameters.Length > 0 && IsParams(parameters[^1]))
 				&& Positions(parameters, arguments.Count, names, false, extension, out _, out _) is { } map)
 			{
@@ -255,7 +255,7 @@ sealed partial class BodyBinder
 		var given = new List<Type>?[count];
 		foreach (var candidate in candidates)
 		{
-			if (Unusable(candidate, byReference: true) is not null || typeArguments is not null && GenericArity(candidate) != typeArguments.Length)
+			if (Unusable(candidate, byReference: References.All) is not null || typeArguments is not null && GenericArity(candidate) != typeArguments.Length)
 				continue;
 			var parameters = candidate.GetParameters();
 			foreach (var expanded in (ReadOnlySpan<bool>)[false, true])
@@ -449,7 +449,7 @@ sealed partial class BodyBinder
 		foreach (var candidate in candidates)
 		{
 			// The candidates overload resolution looked at: of the arity written, and callable.
-			if ((typeArguments is not null && GenericArity(candidate) != typeArguments.Length) || Unusable(candidate, byReference: true) is not null)
+			if ((typeArguments is not null && GenericArity(candidate) != typeArguments.Length) || Unusable(candidate, byReference: References.All) is not null)
 				continue;
 			var parameters = candidate.GetParameters();
 			if (Positions(parameters, count, names, false, extension, out var failure, out var at) is not null
@@ -565,11 +565,12 @@ sealed partial class BodyBinder
 	/// applicable only in its normal form with no default left out, as for C#'s method group
 	/// conversions: a <c>params</c> expansion or a default never wins over a method that takes the
 	/// arguments as they are. With <paramref name="byReference"/>, methods with <c>ref</c> and
-	/// <c>out</c> parameters are candidates (<see cref="Unusable"/>), as they are for a call bound
-	/// here; the run-time binder and method groups pass nothing by reference. With <paramref name="names"/>,
+	/// <c>out</c> parameters are candidates (<see cref="Unusable"/>) as <paramref name="byReference"/>
+	/// says: all of them for a call bound here, the read-only ones for the run-time binder, none for a
+	/// method group. With <paramref name="names"/>,
 	/// each candidate takes the arguments by name and position (<see cref="Positions(ParameterInfo[], int, ImmutableArray{string?}, bool, bool, out MapFailure, out int)"/>).
 	/// </summary>
-	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null, bool extension = false, bool normalFormOnly = false, bool byReference = false, ImmutableArray<string?> names = default)
+	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null, bool extension = false, bool normalFormOnly = false, References byReference = References.None, ImmutableArray<string?> names = default)
 	{
 		var usable = new List<MethodBase>(candidates.Length);
 		string? unusable = null;
@@ -633,12 +634,31 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>
-	/// Why this slice cannot call <paramref name="method"/>, or <see langword="null"/> when it can.
-	/// <c>ref</c> and <c>out</c> parameters only with <paramref name="byReference"/>: a call's own
-	/// overload resolution passes arguments by reference, but a lambda, a method group, an operator
-	/// and the run-time binder do not.
+	/// Which by-reference parameters a caller can give an argument to (<see cref="Unusable"/>).
 	/// </summary>
-	internal static string? Unusable(MethodBase method, bool byReference = false)
+	internal enum References
+	{
+		/// <summary>
+		/// None: a lambda, a method group and an event accessor, whose delegate's parameters must match
+		/// the method's by kind, as in C#, so a value parameter never stands for an <c>in</c> one.
+		/// </summary>
+		None,
+
+		/// <summary>
+		/// <c>in</c> and <c>ref readonly</c>, which take a plain value: the run-time binder, operators
+		/// and conversions, which pass values and never a variable.
+		/// </summary>
+		ReadOnly,
+
+		/// <summary>All of them, <c>ref</c> and <c>out</c> too: a call's own arguments.</summary>
+		All,
+	}
+
+	/// <summary>
+	/// Why this slice cannot call <paramref name="method"/>, or <see langword="null"/> when it can.
+	/// By-reference parameters only as <paramref name="byReference"/> allows (<see cref="References"/>).
+	/// </summary>
+	internal static string? Unusable(MethodBase method, References byReference = References.None)
 	{
 		// C# reaches these only through a type parameter (CS8926); a direct call is invalid IL.
 		if (method is { IsStatic: true, DeclaringType.IsInterface: true } && (method.IsAbstract || method.IsVirtual))
@@ -648,7 +668,7 @@ sealed partial class BodyBinder
 			var type = parameter.ParameterType;
 			if (type.IsByRef)
 			{
-				if (!byReference)
+				if (byReference == References.None || byReference == References.ReadOnly && !IsReadOnlyReference(parameter))
 					return "ref and out parameters";
 				type = type.GetElementType()!;
 			}
@@ -694,7 +714,7 @@ sealed partial class BodyBinder
 				made = InferTypeArguments(definition, types, arguments, out _, out _);
 			else
 				return null;
-			if (made is null || Unusable(made, byReference: true) is not null)
+			if (made is null || Unusable(made, byReference: References.All) is not null)
 				return null;
 			method = made;
 		}

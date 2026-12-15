@@ -159,7 +159,7 @@ public static class Conversions
 			if (from.IsNullableValue && to.IsNullableValue)
 			{
 				return Specific(from.WithoutNullable, to.WithoutNullable, null, isExplicit, isChecked) is { } inner
-					&& IsPlainValueType(inner.Method.ReturnType) && IsPlainValueType(inner.Method.GetParameters()[0].ParameterType)
+					&& IsPlainValueType(inner.Method.ReturnType) && IsPlainValueType(inner.Source.ClrType)
 					? inner with { Source = TypeSymbol.NullableOf(inner.Source), Target = TypeSymbol.NullableOf(inner.Target), Lifted = true }
 					: null;
 			}
@@ -193,10 +193,12 @@ public static class Conversions
 					continue;
 				if (method.Name == "op_CheckedExplicit" && !isChecked)
 					continue;
-				if (!IsHoldable(parameter.ParameterType) || !IsHoldable(method.ReturnType))
+				// An 'in' parameter takes the value as a plain one does (§2, 'ref' and 'out' arguments); its type is the one converted from.
+				var parameterType = BodyBinder.IsReadOnlyReference(parameter) ? parameter.ParameterType.GetElementType()! : parameter.ParameterType;
+				if (!IsHoldable(parameterType) || !IsHoldable(method.ReturnType))
 					continue;
 
-				var source = TypeSymbol.From(parameter.ParameterType);
+				var source = TypeSymbol.From(parameterType);
 				var target = TypeSymbol.From(method.ReturnType);
 				var sourceFits = Encompasses(source, from, constant) || (isExplicit && Encompasses(from, source, null));
 				var targetFits = Encompasses(to, target, null) || (isExplicit && Encompasses(target, to, null));
