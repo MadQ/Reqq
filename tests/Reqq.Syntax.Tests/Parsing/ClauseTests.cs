@@ -273,4 +273,17 @@ public class ClauseTests
 		await Assert.That(DiagnosticIds("use A.B, C")).IsEqualTo("RQ0019");
 		await Assert.That(DiagnosticIds("use A.B?")).IsEqualTo("RQ0019");
 	}
+
+	/// <summary>
+	/// <c>USE</c> before a type's name is the instruction in the wrong case, reported as RQ0021 (keywords
+	/// are lowercase) as any instruction keyword is, and still parsed as a Use, so the rest of the
+	/// script is read as the writer meant. Before a dot it is a name, as <c>Use.Count</c> could be.
+	/// </summary>
+	[Test]
+	public async Task Use_in_another_case_is_reported_and_parsed_as_use()
+	{
+		await Assert.That(DiagnosticIds("USE A.B")).IsEqualTo("RQ0021");
+		await Assert.That(Tree("USE A.B")).IsEqualTo("(Use (MemberAccess Name:A Name:B))");
+		await Assert.That(DiagnosticIds("say Use.Count")).IsEqualTo("");
+	}
 }

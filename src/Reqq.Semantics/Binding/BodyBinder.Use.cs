@@ -51,9 +51,10 @@ sealed partial class BodyBinder
 		if (name.Kind != NodeKind.MemberAccess || QualifiedName(name) is not { } qualified)
 			return;
 
+		// Both messages name the type as the script wrote it: dots for a nested type, 'of (K, V)' for a generic one.
 		if (FindNamed(program.Types, qualified, arity) is not { } type)
 		{
-			Report(DiagnosticCode.UnknownType, node, arity == 0 ? qualified : $"{qualified}`{arity}");
+			Report(DiagnosticCode.UnknownType, node, Text(node));
 			return;
 		}
 
@@ -61,7 +62,7 @@ sealed partial class BodyBinder
 			return;
 		if (!program.Requested.Contains(type))
 		{
-			Report(DiagnosticCode.UseNotGranted, node, type.FullName);
+			Report(DiagnosticCode.UseNotGranted, node, Text(node));
 			program.Requested.Add(type);
 		}
 
@@ -83,17 +84,42 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// The public type <paramref name="name"/> names, granted or not: a granted one first, then any
-	/// loaded one, then a type nested in one (<c>System.Environment.SpecialFolder</c>).
+	/// loaded one; or a type nested in one, <c>System.Environment.SpecialFolder</c>, whose outer type
+	/// may be generic, <c>System.Collections.Generic.List.Enumerator</c>. The longest namespace is
+	/// tried first, as C# reads <c>A.B.C</c> as type <c>C</c> in <c>A.B</c> before a type nested in
+	/// <c>A.B</c>.
 	/// </summary>
 	static Type? FindNamed(TypeScope types, string name, int arity)
 	{
-		var dot = name.LastIndexOf('.');
-		if (dot <= 0)
-			return null;
-		var last = name[(dot + 1)..];
-		return types.FindQualified(name[..dot], last, arity)
-			?? TypeScope.FindLoaded(name, arity)
-			?? FindNamed(types, name[..dot], 0)?.GetNestedType(arity == 0 ? last : $"{last}`{arity}", BindingFlags.Public);
+		var parts = name.Split('.');
+		for (var i = parts.Length - 1; i >= 1; i--)
+		{
+			var ns = string.Join('.', parts, 0, i);
+			var isLast = i == parts.Length - 1;
+
+			// The type the 'of' is on has the arity written; an outer one, any (List.Enumerator is nested in List`1).
+			for (var outer = isLast ? arity : 0; outer <= (isLast ? arity : 8); outer++)
+			{
+				var type = types.FindQualified(ns, parts[i], outer) ?? TypeScope.FindLoaded($"{ns}.{parts[i]}", outer);
+				for (var j = i + 1; type is not null && j < parts.Length; j++)
+					type = NestedNamed(type, parts[j], j == parts.Length - 1 ? arity : -1);
+				if (type is not null)
+					return type;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>The public type <paramref name="name"/> nested in <paramref name="outer"/>, with <paramref name="arity"/> type parameters of its own, or any number for -1.</summary>
+	static Type? NestedNamed(Type outer, string name, int arity)
+	{
+		if (arity >= 0)
+			return outer.GetNestedType(arity == 0 ? name : $"{name}`{arity}", BindingFlags.Public);
+		foreach (var nested in outer.GetNestedTypes(BindingFlags.Public))
+			if (nested.Name == name || nested.Name.StartsWith($"{name}`", StringComparison.Ordinal))
+				return nested;
+		return null;
 	}
 
 	/// <summary>
@@ -112,16 +138,18 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>
-	/// Whether a <c>use</c> asked for a type called <paramref name="name"/> (with <paramref name="arity"/>
-	/// type parameters) that the host did not grant: a simple name that finds no granted type is that
-	/// one, which RQ0177 has reported, rather than a guess at another type of the name.
+	/// Whether a simple name with no granted type means a type a <c>use</c> asked for, which the host
+	/// did not grant and RQ0177 has reported: one called <paramref name="name"/> (with
+	/// <paramref name="arity"/> type parameters), unless the binder's guess at an ungranted type of
+	/// the name finds another one, in another namespace, which is then reported as without the
+	/// <c>use</c>. <c>use Foo.Bar.Path</c> does not silence a use of <c>System.IO.Path</c>.
 	/// </summary>
 	bool RequestedByName(string name, int arity)
 	{
 		var metadataName = arity == 0 ? name : $"{name}`{arity}";
 		foreach (var type in program.Requested)
 			if (type.Name == metadataName)
-				return true;
+				return TypeScope.FindNotGranted(name, arity) is not { } guess || program.Requested.Contains(guess);
 		return false;
 	}
 }

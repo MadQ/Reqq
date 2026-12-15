@@ -271,8 +271,10 @@ public sealed class RunResult
 	/// The .NET types the script needs that the engine did not grant (<see cref="ReqqEngine.Allow"/>),
 	/// in source order, each once: the ones a <c>use</c> asks for (RQ0177) and the ones it uses
 	/// without one (RQ0133). Each is what <see cref="ReqqEngine.Allow"/> takes, a generic type as its
-	/// definition, so a host can show them or grant them and run the script again. Empty when the
-	/// script needs nothing more.
+	/// definition, so a host can show them or grant them and run the script again. It is what this
+	/// compile found: the members of a value whose type is not granted are not looked at, so a type
+	/// reached only through one (<c>File.OpenText(f).ReadLine()</c> needs <c>StreamReader</c> once
+	/// <c>File</c> is granted) is listed by the next run. Empty when the compile found nothing missing.
 	/// </summary>
 	public IReadOnlyList<Type> MissingGrants { get; }
 

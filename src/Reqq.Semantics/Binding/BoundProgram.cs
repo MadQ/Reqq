@@ -39,8 +39,9 @@ public sealed class BoundProgram
 
 	/// <summary>
 	/// The .NET types the script needs that its host did not grant, asked for by a <c>use</c> (RQ0177)
-	/// or used (RQ0133), in source order, each once: what to grant for it to compile. A generic type
-	/// is its definition, as a host grants it.
+	/// or used (RQ0133), in source order, each once. A generic type is its definition, as a host
+	/// grants it. Only what this compile found: the members of a value whose type is not granted are
+	/// not bound, so a type reached through one is found once that type is granted.
 	/// </summary>
 	public ImmutableArray<Type> MissingGrants { get; }
 

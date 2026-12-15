@@ -83,20 +83,26 @@ end
 	outside the core library gets its assembly's name, as `--allow` needs it, and a name with a
 	blank or a backtick is in single quotes, which PowerShell and the POSIX shells pass on literally.
 - `use` names types by their qualified names, several separated by commas; a simple name is
-	RQ0019. A nested type takes dots, as everywhere in Reqq. A generic type is named by its
+	RQ0019. A nested type takes dots, as everywhere in Reqq, and one nested in a generic type is
+	named without type arguments (`Dictionary.KeyCollection`). A generic type is named by its
 	definition, `use System.Collections.Concurrent.ConcurrentDictionary of (K, V)`, where only the
 	number of type parameters counts. No namespaces until a host can grant a namespace (§4).
 - `use` clauses come first, before the script's first instruction (comments and directives may
 	come before them); a `use` anywhere else, in a block or a procedure too, is RQ0040. `use` is
 	the keyword only before a type's name, so `use = 1` is still a variable.
-- A type a `use` names and the host did not grant is RQ0177 at the `use`, and the script's uses of
-	that type then report nothing more, by its qualified name or its simple one. A type used
+- A type a `use` names and the host did not grant is RQ0177 at the `use`, which names it as the
+	`use` writes it (dots, `of (K, V)`), and the script's uses of that type then report nothing
+	more, by its qualified name or its simple one. A type of the same simple name in another
+	namespace is reported as without the `use`. A type used
 	without a `use` is RQ0133 at each use, as before. A type that does not exist is RQ0101. The
 	binder binds the `use` clauses before anything else, so this holds in a procedure's signature,
 	which is bound before the top level.
 - `RunResult.MissingGrants`: the types a script asked for or used that the host did not grant, as
 	`Type`s, in source order and each once, a generic one as its definition, so a host can show
-	them or pass them to `Allow`; granting them is enough for the script to compile. The `reqq`
+	them or pass them to `Allow`. It is what this compile found, not always all the script needs:
+	the members of a value whose type is not granted are not looked at, so a type reached only
+	through one (`File.OpenText(f).ReadLine()` needs `StreamReader` once `File` is granted) shows
+	up on the next run. A `use` that lists every type is how a script says it all at once. The `reqq`
 	command prints its `--allow` line from it.
 - *As built:* a type is found among the granted types first, then among the public types of the
 	loaded assemblies, as RQ0133 finds them; one in an assembly nothing has loaded yet is RQ0101.
@@ -1372,3 +1378,7 @@ say ok n
 - 2026-12-15: §1, `use` built as decided, with the proposed details: qualified names (RQ0019
 	otherwise), at the top only (RQ0040), RQ0177 at the `use` and nothing more at the uses, and
 	`RunResult.MissingGrants`. A type a `use` asked for is also what its simple name means.
+- 2026-12-15: §1, after review: `MissingGrants` is what one compile found (a type reached only
+	through an ungranted one shows up on the next run), RQ0177 names the type as written, a `use`
+	silences only its own type's uses, a type nested in a generic one can be named, and `USE` is
+	RQ0021.

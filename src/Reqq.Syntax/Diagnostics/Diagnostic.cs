@@ -392,7 +392,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0176: a command that is not a string literal or an interpolated string.</summary>
 	CommandNotLiteral = 176,
 
-	/// <summary>RQ0177: a type a <c>use</c> names that the host did not grant; the argument is its full name.</summary>
+	/// <summary>RQ0177: a type a <c>use</c> names that the host did not grant; the argument is the type as the <c>use</c> writes it.</summary>
 	UseNotGranted = 177,
 }
 

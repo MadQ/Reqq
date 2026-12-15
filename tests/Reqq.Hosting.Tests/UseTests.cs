@@ -7,7 +7,7 @@ namespace Reqq.Hosting.Tests;
 /// <c>use</c> (.NET interop §1, <i>Stating what a script needs</i>) and
 /// <see cref="RunResult.MissingGrants"/>, where the hosting API's contract goes beyond what a
 /// conformance case can show: the exact <see cref="Type"/>s a host is told it did not grant, that
-/// granting them is enough for the script to run, and that a <c>use</c> is seen before code that
+/// granting them lets the script run when nothing hides behind them, and that a <c>use</c> is seen before code that
 /// the binder binds out of source order (a procedure's signature) or finds by a simple name.
 /// </summary>
 public class UseTests
@@ -47,8 +47,8 @@ public class UseTests
 	}
 
 	/// <summary>
-	/// Granting what <see cref="RunResult.MissingGrants"/> lists is enough for the script to run, on
-	/// both tiers: the list is a host's whole answer, not a first step. The script needs
+	/// Granting what <see cref="RunResult.MissingGrants"/> lists lets the script run, on both tiers,
+	/// when every type it needs is reached by name (the next test shows one that is not). The script needs
 	/// <c>StringWriter</c> by a <c>use</c> and <c>Path</c> by a use; after
 	/// <c>Allow(MissingGrants)</c> the same engine runs it and the output, <c>.txt b</c>, shows both
 	/// types were used. <c>MissingGrants</c> is then empty.
@@ -74,6 +74,37 @@ public class UseTests
 			await Assert.That(result.MissingGrants).IsEmpty().Because(tier.ToString());
 			await Assert.That(output.ToString()).IsEqualTo(".txt b\n").Because(tier.ToString());
 		}
+	}
+
+	/// <summary>
+	/// <see cref="RunResult.MissingGrants"/> is what one compile found, as its documentation says: the
+	/// members of a value whose type is not granted are not bound, so a type reached only through
+	/// one appears once that type is granted. <c>File.OpenText</c> returns a <c>StreamReader</c>,
+	/// which is not in the safe core either; the first run can only see <c>File</c>, and the second,
+	/// with <c>File</c> granted, finds <c>StreamReader</c> at <c>ReadLine</c>. A <c>use</c> listing
+	/// both makes the first run name both, which is what the third run shows: the way a script says
+	/// all it needs at once.
+	/// </summary>
+	[Test]
+	public async Task A_type_reached_through_one_not_granted_is_found_on_the_next_run()
+	{
+		const string script = """
+			r = File.OpenText("no such file")
+			say r.ReadLine()
+			""";
+		var engine = Engine(ExecutionTier.Interpreter, out _);
+
+		var first = engine.Run(script);
+		await Assert.That(first.MissingGrants).IsEquivalentTo(new[] { typeof(File) });
+
+		engine.Allow(typeof(File));
+		var second = engine.Run(script);
+		await Assert.That(second.MissingGrants).IsEquivalentTo(new[] { typeof(StreamReader) });
+
+		var declared = Engine(ExecutionTier.Interpreter, out _).Run("use System.IO.File, System.IO.StreamReader\n" + script);
+		await Assert.That(declared.MissingGrants.Count).IsEqualTo(2);
+		await Assert.That(declared.MissingGrants[0]).IsEqualTo(typeof(File));
+		await Assert.That(declared.MissingGrants[1]).IsEqualTo(typeof(StreamReader));
 	}
 
 	/// <summary>
@@ -117,12 +148,71 @@ public class UseTests
 		var result = Engine(ExecutionTier.Interpreter, out _).Run(script);
 
 		await Assert.That(string.Join(" ", result.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0177");
-		await Assert.That(result.Diagnostics[0].Message).Contains("Reqq.Hosting.Tests.UseTests+Secret");
+		await Assert.That(result.Diagnostics[0].Message).Contains("'Reqq.Hosting.Tests.UseTests.Secret'");
 		await Assert.That(result.MissingGrants).IsEquivalentTo(new[] { typeof(Secret) });
+	}
+
+	/// <summary>
+	/// RQ0177 names the type as the <c>use</c> writes it, so the script's own words are in the
+	/// message: a generic type with its placeholders, <c>ConcurrentBag of T</c>, rather than the
+	/// runtime's <c>ConcurrentBag`1</c>. (The nested case, dots rather than <c>+</c>, is checked by
+	/// the test before.) <see cref="RunResult.MissingGrants"/> still holds the definition, which is
+	/// what a host grants.
+	/// </summary>
+	[Test]
+	public async Task RQ0177_names_a_generic_type_as_the_use_writes_it()
+	{
+		var result = Engine(ExecutionTier.Interpreter, out _).Run("use System.Collections.Concurrent.ConcurrentBag of T");
+
+		await Assert.That(result.Diagnostics[0].Message).Contains("'System.Collections.Concurrent.ConcurrentBag of T'");
+		await Assert.That(result.MissingGrants).IsEquivalentTo(new[] { typeof(ConcurrentBag<>) });
+	}
+
+	/// <summary>
+	/// A type nested in a generic type is named with dots and no type arguments, as the outer type's
+	/// arity is not written: <c>Dictionary.KeyCollection</c> is nested in <c>Dictionary`2</c>.
+	/// <c>Dictionary</c> is in the safe core and its nested types come with it, so the <c>use</c>
+	/// finds a granted type and the script has no diagnostic; were the nested type not found, it
+	/// would be RQ0101 (unknown type).
+	/// </summary>
+	[Test]
+	public async Task A_use_names_a_type_nested_in_a_generic_type()
+	{
+		var result = Engine(ExecutionTier.Interpreter, out var output).Run("use System.Collections.Generic.Dictionary.KeyCollection\nsay 1");
+
+		await Assert.That(result.Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("1\n");
+	}
+
+	/// <summary>
+	/// A <c>use</c> silences only the uses of the type it names. <see cref="Timer"/> is nested in
+	/// this class, so it shares its simple name with .NET's timers, none of them granted. The script
+	/// asks for this one and then uses the simple name <c>Timer</c> with a member only
+	/// <c>System.Threading.Timer</c> has, which the binder's guess at an ungranted type by simple
+	/// name finds in a <c>System</c> namespace. That use is RQ0133 as it would be without the
+	/// <c>use</c>, and both types are missing grants: a <c>use</c> of one <c>Timer</c> said nothing
+	/// about another.
+	/// </summary>
+	[Test]
+	public async Task A_use_does_not_silence_another_type_of_the_same_name()
+	{
+		const string script = """
+			use Reqq.Hosting.Tests.UseTests.Timer
+			say Timer.ActiveCount
+			""";
+		var result = Engine(ExecutionTier.Interpreter, out _).Run(script);
+
+		await Assert.That(string.Join(" ", result.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0177 RQ0133");
+		await Assert.That(result.MissingGrants.Count).IsEqualTo(2);
+		await Assert.That(result.MissingGrants[0]).IsEqualTo(typeof(Timer));
+		await Assert.That(result.MissingGrants[1].Namespace).StartsWith("System");
 	}
 
 	/// <summary>A public type nested in the test class, granted by no test, for the nested <c>use</c>.</summary>
 	public sealed class Secret;
+
+	/// <summary>A public type nested in the test class with the simple name of .NET's timers, granted by no test.</summary>
+	public sealed class Timer;
 
 	static ReqqEngine Engine(ExecutionTier tier, out StringWriter output)
 	{

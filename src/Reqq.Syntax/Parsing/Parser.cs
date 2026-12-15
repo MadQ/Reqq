@@ -455,7 +455,8 @@ public static class Parser
 				ref readonly var next = ref Peek(1);
 
 				// 'use' is a keyword only before a type's name: 'use = 1', 'use as int' and 'use(x)' are a variable's.
-				if (Is(first, Keyword.Use) && next.Kind == TokenKind.Identifier && !Is(next, Keyword.As))
+				// 'USE A.B' too, reported (RQ0021) as any instruction keyword in another case is.
+				if (IsLoose(first, Keyword.Use) && next.Kind == TokenKind.Identifier && !Is(next, Keyword.As))
 				{
 					ParseUse();
 					ExpectEndOfClause();
@@ -498,7 +499,7 @@ public static class Parser
 			var start = count;
 			if (sawInstruction)
 				Report(DiagnosticCode.UseTooLate, Current.Span);
-			var keyword = pos++;
+			var keyword = TakeKeyword();
 			ParseUseType();
 			while (Current.Kind == TokenKind.Comma)
 			{
