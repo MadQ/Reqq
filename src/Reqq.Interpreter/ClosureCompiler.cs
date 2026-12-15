@@ -479,7 +479,7 @@ sealed partial class ClosureCompiler
 			m.Current = exit;
 			var result = value is null ? ReqqValue.Null : value(m);
 			if (m.Depth > 0 || inFinally)
-				throw new ScriptExit(result);
+				throw m.Exiting(result);
 			// At the top level there is no call to unwind: exit is a top-level return, as on the IL tier.
 			m.ReturnValue = result;
 			return Flow.Return;

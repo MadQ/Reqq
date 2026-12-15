@@ -56,8 +56,9 @@ public static class ScriptInterpreter
 		{
 			return main(machine) == Flow.Return ? machine.ReturnValue : ReqqValue.Null;
 		}
-		catch (ScriptExit exit)
+		catch (ScriptExit exit) when (machine.Ends(exit))
 		{
+			// This run's own: a lambda of another run that a host called here ends that run, not this one (#12).
 			return exit.Value;
 		}
 		catch (Exception error) when (machine.Locate(error))
@@ -68,6 +69,11 @@ public static class ScriptInterpreter
 		{
 			// exit or an error in a lambda that .NET code wrapped (List.Sort): the lambda's own filter gave the error its place.
 			return ScriptErrors.Finish(inner);
+		}
+		finally
+		{
+			// A lambda a host kept and calls later cannot exit any more (RQ1008).
+			machine.End();
 		}
 	}
 }

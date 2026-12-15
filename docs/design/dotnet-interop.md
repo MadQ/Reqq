@@ -447,8 +447,11 @@ say double(21)
 	`InvalidOperationException`): each tier unwraps an `exit` or a Reqq error where the script
 	started, and the error keeps the place the lambda gave it. Only the run's own errors are
 	unwrapped: another script's, which a host method caught and wrapped, stays inside the host's
-	exception (language design §7, [#7](https://github.com/MadQ/Reqq/issues/7)). `procedure` and
-	`expose` are not allowed in a lambda.
+	exception (language design §7, [#7](https://github.com/MadQ/Reqq/issues/7)). The same for an
+	`exit`: a lambda a host keeps and calls from another script's run ends its own run, not that
+	one, and its `exit` after its own run has ended is RQ1008 (language design §7,
+	[#12](https://github.com/MadQ/Reqq/issues/12)). `procedure` and `expose` are not allowed in a
+	lambda.
 - **The safe core** has `Action` and `Func` of every arity, `Predicate`, `Comparison` and
 	`Converter`.
 - **Calling a delegate field or property** of an object or a type, `x.Handler(a)`, calls the
@@ -1313,3 +1316,6 @@ say ok n
 	5.96 ms and 1.4 KB (a procedure takes 3.53 ms); .NET calling lambdas back 9.87 ms and
 	11,183 KB to 8.94 ms and 6,496 KB; a method group 6.70 ms and 7,814 KB to 6.56 ms and
 	4,689 KB. The IL tier is unchanged.
+- 2026-12-15: A kept lambda's `exit` ends its own run ([#12](https://github.com/MadQ/Reqq/issues/12);
+	§2, *Lambdas and delegates*): an `exit` records its run, and only that run catches or unwraps it,
+	as with errors since #7. After its run has ended, a lambda's `exit` is RQ1008 (language design §7).

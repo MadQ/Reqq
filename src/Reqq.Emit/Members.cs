@@ -21,6 +21,8 @@ static class Members
 	public static readonly MethodInfo Caught = typeof(CompiledScript).GetMethod("Caught", AnyInstance, [typeof(object)])!;
 	public static readonly MethodInfo Enter = typeof(CompiledScript).GetMethod("Enter", AnyInstance, Type.EmptyTypes)!;
 	public static readonly MethodInfo Exit = typeof(CompiledScript).GetMethod("Exit", AnyInstance, Type.EmptyTypes)!;
+	public static readonly MethodInfo Exiting = typeof(CompiledScript).GetMethod("Exiting", AnyInstance, [typeof(ReqqValue)])!;
+	public static readonly MethodInfo Ends = typeof(CompiledScript).GetMethod("Ends", AnyInstance, [typeof(object)])!;
 	public static readonly FieldInfo Output = typeof(CompiledScript).GetField("Output", AnyInstance)!;
 	public static readonly FieldInfo Culture = typeof(CompiledScript).GetField("Culture", AnyInstance)!;
 	public static readonly FieldInfo Sites = typeof(CompiledScript).GetField("Sites", AnyInstance)!;
@@ -58,7 +60,6 @@ static class Members
 
 	public static readonly MethodInfo NoMatchingWhen = typeof(ReqqErrors).GetMethod(nameof(ReqqErrors.NoMatchingWhen), Type.EmptyTypes)!;
 	public static readonly MethodInfo NullReceiver = typeof(ReqqErrors).GetMethod(nameof(ReqqErrors.NullReceiver))!;
-	public static readonly ConstructorInfo ScriptExit = typeof(ScriptExit).GetConstructor([typeof(ReqqValue)])!;
 	public static readonly MethodInfo ExitValue = typeof(ScriptExit).GetProperty(nameof(Runtime.ScriptExit.Value))!.GetMethod!;
 
 	// ── .NET ────────────────────────────────────────────────────────────────────────

@@ -5,10 +5,34 @@ namespace Reqq.Runtime;
 /// the tier catches it where the script started. The interpreter throws it for every <c>exit</c>;
 /// the IL tier only for one inside a procedure, since at the top level a branch to the end does.
 /// </summary>
-public sealed class ScriptExit(ReqqValue value) : Exception("exit")
+/// <remarks>
+/// It records the run it ends, and only that run catches it (<see cref="Ends"/>): a lambda a host
+/// kept and called from another script's run ends its own run, not the one it was called from
+/// (language design §7, <see href="https://github.com/MadQ/Reqq/issues/12">#12</see>). The tiers make
+/// one with <see cref="Exiting"/>.
+/// </remarks>
+public sealed class ScriptExit : Exception
 {
+	readonly object run;
+
+	ScriptExit(ReqqValue value, object run) : base("exit")
+	{
+		Value = value;
+		this.run = run;
+	}
+
 	/// <summary>The value given to <c>exit</c>; null for none.</summary>
-	public ReqqValue Value { get; } = value;
+	public ReqqValue Value { get; }
+
+	/// <summary>Whether this is the <c>exit</c> of <paramref name="run"/>, which ends it.</summary>
+	public bool Ends(object run) => ReferenceEquals(this.run, run);
+
+	/// <summary>
+	/// The <c>exit</c> of <paramref name="run"/> with <paramref name="value"/>; RQ1008 when the run has
+	/// <paramref name="ended"/>, which leaves an <c>exit</c> in a lambda a host kept nothing to end.
+	/// </summary>
+	public static Exception Exiting(ReqqValue value, object run, bool ended) =>
+		ended ? ReqqErrors.ExitAfterItsRun() : new ScriptExit(value, run);
 }
 
 /// <summary>
@@ -21,7 +45,7 @@ public sealed class ScriptExit(ReqqValue value) : Exception("exit")
 public static class ScriptErrors
 {
 	/// <summary>
-	/// The first <see cref="ScriptExit"/> among <paramref name="error"/>'s inner exceptions, or
+	/// The first <see cref="ScriptExit"/> of <paramref name="run"/> among <paramref name="error"/>'s inner exceptions, or
 	/// <see cref="ReqqException"/> of <paramref name="run"/> (<see cref="ReqqException.Run"/>), when
 	/// <paramref name="error"/> is not one itself; otherwise null.
 	/// </summary>
@@ -29,9 +53,8 @@ public static class ScriptErrors
 	/// <para>
 	/// Only the run's own errors: a host method the script calls may run another script, catch its
 	/// error and throw its own exception with that error inside, and the script then sees the host's
-	/// exception, as C# would (#7). An <c>exit</c> needs no such check: every run catches its own
-	/// where it started, so one leaves its run only in a lambda a host kept and called from another
-	/// (language design §7).
+	/// exception, as C# would (#7). The same for an <c>exit</c>: one leaves its run only in a lambda a
+	/// host kept and called from another run, and it ends its own run, not that one (#12).
 	/// </para>
 	/// <para>
 	/// An error that .NET code wrapped before a statement of the run placed it is placed here, where
@@ -50,7 +73,7 @@ public static class ScriptErrors
 		var placed = error;
 		for (var inner = error.InnerException; inner is not null; inner = inner.InnerException)
 		{
-			if (inner is ScriptExit)
+			if (inner is ScriptExit exit && exit.Ends(run))
 				return inner;
 			if (inner is ReqqException reqq && ReferenceEquals(reqq.Run, run))
 			{
