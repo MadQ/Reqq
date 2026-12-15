@@ -40,19 +40,21 @@ public static class ScriptInterpreter
 	/// <summary>
 	/// Runs <paramref name="program"/>, writing what it says to <paramref name="output"/> and
 	/// formatting with <paramref name="culture"/>, with <paramref name="arguments"/> for
-	/// <c>parse arg</c> (none when null). Returns the value of its <c>exit</c> (or top-level
+	/// <c>parse arg</c> (none when null) and the handlers of the <c>address</c> environments it uses
+	/// in <paramref name="environments"/>, in the order of <see cref="BoundProgram.Environments"/>. Returns the value of its <c>exit</c> (or top-level
 	/// <c>return</c>), null when it has none. A run-time error is thrown with its place: a
 	/// <see cref="ReqqException"/>, or the .NET exception C# would have thrown
 	/// (<see cref="ScriptErrors.Locate"/>).
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
-	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null)
+	/// <exception cref="ArgumentException"><paramref name="environments"/> has fewer handlers than the program uses.</exception>
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
-		var machine = new Machine(output, culture, arguments ?? [], program.Variables.Length, program.Syntax.Source);
+		var machine = new Machine(output, culture, arguments ?? [], Environments(program, environments), program.Variables.Length, program.Syntax.Source);
 		try
 		{
 			return main(machine) == Flow.Return ? machine.ReturnValue : ReqqValue.Null;
@@ -76,5 +78,14 @@ public static class ScriptInterpreter
 			// A lambda a host kept and calls later cannot exit any more (RQ1008).
 			machine.End();
 		}
+	}
+
+	/// <summary>The run's handlers, checked before it starts rather than failing at its first command.</summary>
+	static Delegate[] Environments(BoundProgram program, Delegate[]? environments)
+	{
+		environments ??= [];
+		if (environments.Length < program.Environments.Length)
+			throw new ArgumentException($"The program sends commands to {program.Environments.Length} environment(s) ({string.Join(", ", program.Environments)}), and {environments.Length} handler(s) were given.", nameof(environments));
+		return environments;
 	}
 }

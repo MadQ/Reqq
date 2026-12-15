@@ -1,0 +1,7 @@
+-- invalid: RQ0175
+-- A 'do address' block for an environment the host did not register is reported once, at its
+-- header, not again at each of its commands.
+do address db
+	"delete from log"
+	"vacuum"
+end

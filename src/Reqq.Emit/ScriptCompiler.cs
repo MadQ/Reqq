@@ -36,10 +36,10 @@ public static class ScriptCompiler
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
-	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null)
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null)
 	{
 		using var script = Load(program);
-		return script.Run(output, culture, arguments);
+		return script.Run(output, culture, arguments, environments);
 	}
 
 	/// <summary>

@@ -1,0 +1,11 @@
+-- A command fails when its handler throws: the exception reaches the script as any .NET
+-- exception does, a catch handles it, and an uncaught one ends the run with its type.
+-- address: fail
+try
+	x = address fail "no such table"
+	say "not reached"
+catch e as InvalidOperationException
+	say "caught:" e.Message
+end
+address fail "again"
+say "not reached either"

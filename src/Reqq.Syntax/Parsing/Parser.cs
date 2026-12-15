@@ -1186,13 +1186,20 @@ public static class Parser
 			Close(kind, start, keyword);
 		}
 
+		/// <summary>
+		/// <c>address env command</c>, as a clause or an expression (language design §8). Rexx's
+		/// <c>address env</c> alone is RQ0039: Reqq has <c>do address env</c> for several commands.
+		/// </summary>
 		void ParseAddress()
 		{
 			var start = count;
 			var keyword = pos++;
+			var name = pos;
 			ExpectName();
 			if (!AtClauseEnd())
 				ParseExpression();
+			else if (pos > name)
+				Report(DiagnosticCode.AddressWithoutCommand, TextSpan.FromBounds(tokens[keyword].Start, tokens[name].End), lex.GetString(tokens[name]));
 			Close(NodeKind.Address, start, keyword);
 		}
 
@@ -1516,6 +1523,14 @@ public static class Parser
 						if (token.Keyword == Keyword.Lam)
 						{
 							ParseLambda();
+							return;
+						}
+
+						// 'n = address db "…"' (language design §8). Only before a name and a string, so 'address' stays a name otherwise.
+						if (token.Keyword == Keyword.Address && Peek(1).Kind == TokenKind.Identifier && IsStringStart(Peek(2).Kind)
+							&& (Peek(1).Flags & TokenFlags.FirstOnLine) == 0 && (Peek(2).Flags & TokenFlags.FirstOnLine) == 0)
+						{
+							ParseAddress();
 							return;
 						}
 					}

@@ -1,0 +1,6 @@
+log: first
+an ordinary clause
+log: second, n = 2
+log: the outer one, by name
+log: from a lambda, n = 2
+log: last

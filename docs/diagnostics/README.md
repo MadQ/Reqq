@@ -42,6 +42,7 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0036](RQ0036.md) | `arg` or `pull` alone | error |
 | [RQ0037](RQ0037.md) | Parse target that is not a variable | error |
 | [RQ0038](RQ0038.md) | Comma between templates outside `parse arg` | error |
+| [RQ0039](RQ0039.md) | `address` without a command | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000 and
 up are run-time errors, thrown as `ReqqException` while a script runs.
@@ -123,6 +124,8 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ0172](RQ0172.md) | `raise` alone outside a `catch` | error |
 | [RQ0173](RQ0173.md) | Leaving a `finally` | error |
 | [RQ0174](RQ0174.md) | Parse target that is not a string | error |
+| [RQ0175](RQ0175.md) | Environment not registered | error |
+| [RQ0176](RQ0176.md) | Command that is not a literal or interpolated string | error |
 
 | ID | Title | Severity |
 |---|---|---|

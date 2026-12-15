@@ -31,6 +31,13 @@ what it should do next to it:
 	rest of the line after the one blank, so it may hold blanks; `-- argument:` alone is an empty
 	one. A case without one runs with no arguments.
 
+- **Environments** are lines of the form `-- address: echo log`, anywhere in the `.reqq` file:
+	the `address` environments the host registers, from the suite's four, each showing another
+	part of what a handler gets. `echo` returns the command's format and each argument's type and
+	text (`select {0} <- [Int32 5]`); `count` returns its number of arguments, an `int`; `log`
+	writes it formatted to the output as `log: …` and returns nothing; `fail` throws an
+	`InvalidOperationException`. A case without one has no environments.
+
 Cases run with the invariant culture (`Culture` on the engine), so `1.5` is written `1.5`
 everywhere.
 

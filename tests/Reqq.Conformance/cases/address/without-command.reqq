@@ -1,0 +1,5 @@
+-- invalid: RQ0039
+-- Rexx's 'address env' alone, which made env the default for later commands, is not Reqq:
+-- 'do address env' ... 'end' says where the commands go.
+-- address: log
+address log

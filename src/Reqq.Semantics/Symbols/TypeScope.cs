@@ -5,12 +5,15 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using Reqq.Syntax.Lexing;
 
 namespace Reqq.Semantics.Symbols;
 
 /// <summary>
 /// The .NET types a script may use: the ones its host granted (.NET interop §1). Every granted
-/// type is in scope by its simple name, like a C# global using, and by its qualified name.
+/// type is in scope by its simple name, like a C# global using, and by its qualified name. Also the
+/// <c>address</c> environments the host registered (language design §8), granted the same way: a
+/// script may use only those.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,9 +37,11 @@ public sealed class TypeScope
 	readonly FrozenDictionary<string, Type[]> byName;
 	readonly FrozenDictionary<string, Type> byFullName;
 	readonly FrozenSet<string> namespaces;
+	readonly FrozenDictionary<string, (Delegate Handler, Type Type)> environments;
 
-	TypeScope(IEnumerable<Type> types)
+	TypeScope(IEnumerable<Type> types, FrozenDictionary<string, (Delegate Handler, Type Type)>? environments = null)
 	{
+		this.environments = environments ?? FrozenDictionary<string, (Delegate Handler, Type Type)>.Empty;
 		granted = types.ToFrozenSet();
 		byName = granted.Where(t => !t.IsNested)
 			.GroupBy(t => t.Name, StringComparer.Ordinal)
@@ -54,6 +59,40 @@ public sealed class TypeScope
 		namespaces = names.ToFrozenSet(StringComparer.Ordinal);
 	}
 
+	/// <summary>A copy of <paramref name="from"/> with other environments: its types are the same, so nothing about them is worked out again.</summary>
+	TypeScope(TypeScope from, FrozenDictionary<string, (Delegate Handler, Type Type)> environments)
+	{
+		granted = from.granted;
+		byName = from.byName;
+		byFullName = from.byFullName;
+		namespaces = from.namespaces;
+		extensions = Volatile.Read(ref from.extensions);
+		this.environments = environments;
+	}
+
+	/// <summary>
+	/// This scope with the <c>address</c> environment <paramref name="name"/> handled by
+	/// <paramref name="handler"/>, in place of one of that name it had (language design §8). The
+	/// binder reads only its <paramref name="type"/>: a <c>Func&lt;FormattableString, T&gt;</c> makes a
+	/// command a <c>T</c>, an <c>Action&lt;FormattableString&gt;</c> a command with no value. The type
+	/// is the one the host declared, the handler's own when none is given: a handler of a
+	/// <c>Func</c> with a derived result, passed as one with its base, is still the base's.
+	/// </summary>
+	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write (<see cref="Lexer.IsName"/>).</exception>
+	public TypeScope WithEnvironment(string name, Delegate handler, Type? type = null)
+	{
+		ArgumentNullException.ThrowIfNull(name);
+		ArgumentNullException.ThrowIfNull(handler);
+		if (!Lexer.IsName(name))
+			throw new ArgumentException($"'{name}' is not a name a script can write after 'address': a letter or '_', then letters, digits and '_'.", nameof(name));
+		var all = new Dictionary<string, (Delegate Handler, Type Type)>(environments, StringComparer.Ordinal) { [name] = (handler, type ?? handler.GetType()) };
+		return new TypeScope(this, all.ToFrozenDictionary(StringComparer.Ordinal));
+	}
+
+	/// <summary>The handler of the <c>address</c> environment <paramref name="name"/> and its delegate type; <see langword="null"/> when the host registered none.</summary>
+	public (Delegate Handler, Type Type)? FindEnvironment(string name) =>
+		environments.TryGetValue(name, out var environment) ? environment : null;
+
 	/// <summary>The types granted by name: the non-generic types and generic type definitions, nested ones not listed.</summary>
 	public IReadOnlyCollection<Type> Granted => granted;
 
@@ -70,7 +109,7 @@ public sealed class TypeScope
 			all.Add(type);
 		}
 
-		return all.Count == granted.Count ? this : new TypeScope(all);
+		return all.Count == granted.Count ? this : new TypeScope(all, environments);
 	}
 
 	/// <summary>Whether a script may use the members of <paramref name="type"/>.</summary>

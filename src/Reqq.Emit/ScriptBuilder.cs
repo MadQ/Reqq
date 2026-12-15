@@ -9,7 +9,7 @@ using Reqq.Syntax.Parsing;
 namespace Reqq.Emit;
 
 /// <summary>A compiled script: the bytes of its assembly, the place of each statement number, and the dynamic sites its code calls by index.</summary>
-sealed record CompiledImage(byte[] Assembly, int[] Places, string Path, DynamicSite[] Sites);
+sealed record CompiledImage(byte[] Assembly, int[] Places, string Path, DynamicSite[] Sites, int Environments);
 
 /// <summary>
 /// A lambda's closure class (its constructor, its field for the script, its fields for the boxes of
@@ -70,6 +70,7 @@ sealed class ScriptBuilder
 		il.Emit(OpCodes.Ldarg_S, (byte)4);
 		il.Emit(OpCodes.Ldarg_S, (byte)5);
 		il.Emit(OpCodes.Ldarg_S, (byte)6);
+		il.Emit(OpCodes.Ldarg_S, (byte)7);
 		il.Emit(OpCodes.Call, Members.ScriptConstructor);
 		il.Emit(OpCodes.Ret);
 
@@ -113,7 +114,7 @@ sealed class ScriptBuilder
 		assembly.Save(stream);
 		var image = stream.ToArray();
 		ExceptionTables.Sort(image);
-		return new CompiledImage(image, [.. places], program.Syntax.Source.Path, [.. sites]);
+		return new CompiledImage(image, [.. places], program.Syntax.Source.Path, [.. sites], program.Environments.Length);
 	}
 
 	/// <summary>The field that holds a top-level variable a procedure exposes; null for any other variable.</summary>

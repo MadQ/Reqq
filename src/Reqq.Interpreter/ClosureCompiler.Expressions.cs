@@ -36,6 +36,7 @@ sealed partial class ClosureCompiler
 		BoundBytes bytes => Bytes(bytes),
 		BoundDefault node => Default(node),
 		BoundScriptArguments => static m => ReqqValue.FromObject(m.Arguments),
+		BoundEnvironment node => EnvironmentHandler(node.Index),
 		BoundFieldAccess access => FieldAccess(access),
 		BoundPropertyAccess access => PropertyAccess(access),
 		BoundArrayElement element => ArrayElement(element),
@@ -51,6 +52,9 @@ sealed partial class ClosureCompiler
 		BoundSequence sequence => Sequence(sequence),
 		_ => throw new InvalidOperationException($"Not an expression the interpreter knows: {expression.GetType().Name}."),
 	};
+
+	/// <summary>The handler of an <c>address</c> environment, from the run's handlers (language design §8).</summary>
+	static Eval<ReqqValue> EnvironmentHandler(int index) => m => ReqqValue.FromObject(m.Environments[index]);
 
 	static Eval<ReqqValue> Literal(BoundLiteral literal)
 	{

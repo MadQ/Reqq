@@ -66,6 +66,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 	/// </summary>
 	public readonly Dictionary<(ProcedureSymbol Procedure, Type Delegate), VariableSymbol> ProcedureDelegates = [];
 
+	/// <summary>The <c>address</c> environments the program uses, in the order their handlers reach a run (<see cref="BoundProgram.Environments"/>).</summary>
+	public readonly List<string> Environments = [];
+
 	/// <summary>Statements the top level runs before its own: the assignments of <see cref="ProcedureDelegates"/>.</summary>
 	public readonly List<BoundStatement> Prologue = [];
 	readonly List<ProcedureSymbol> order = [];
@@ -95,7 +98,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 
 		// Stable: diagnostics at one place stay in the order they were found.
 		Diagnostic[] all = [.. Tree.Diagnostics, .. Diagnostics];
-		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)]);
+		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)], [.. Environments]);
 	}
 
 	void Declare(SyntaxNode declaration)

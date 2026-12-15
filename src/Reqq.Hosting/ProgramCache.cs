@@ -75,6 +75,12 @@ sealed class CachedProgram(string source, string path, TypeScope types, BoundPro
 	/// <summary>The program's diagnostics with their places, made once for every run of it.</summary>
 	public readonly IReadOnlyList<ScriptDiagnostic> Diagnostics = ScriptDiagnostic.From(program);
 
+	/// <summary>
+	/// The handlers of the <c>address</c> environments the program uses, in its order: found once, as
+	/// the scope it was bound with is the one its runs have (the cache binds again when it changes).
+	/// </summary>
+	public readonly Delegate[] Environments = [.. program.Environments.Select(name => types.FindEnvironment(name)!.Value.Handler)];
+
 	LoadedScript? script;
 
 	/// <summary>Runs the program on the IL tier, loading it the first time.</summary>
@@ -89,6 +95,6 @@ sealed class CachedProgram(string source, string path, TypeScope types, BoundPro
 			loaded = Interlocked.CompareExchange(ref script, fresh, null) ?? fresh;
 		}
 
-		return loaded.Run(output, culture, arguments);
+		return loaded.Run(output, culture, arguments, Environments);
 	}
 }

@@ -314,6 +314,17 @@ public interface IBoundMemberUse
 /// <summary>The default value of a type: <c>default(T)</c>. A fresh value each time, so a struct's default is never shared.</summary>
 public sealed class BoundDefault(SyntaxNode syntax, TypeSymbol type) : BoundExpression(syntax, type);
 
+/// <summary>
+/// The handler of an <c>address</c> environment (language design §8): the run's handler at
+/// <see cref="Index"/> in <see cref="BoundProgram.Environments"/>, as a delegate of its type. A
+/// command is a call of its <c>Invoke</c>.
+/// </summary>
+public sealed class BoundEnvironment(SyntaxNode syntax, int index, TypeSymbol type) : BoundExpression(syntax, type)
+{
+	/// <summary>Where the handler is in <see cref="BoundProgram.Environments"/>, and so in the run's handlers.</summary>
+	public int Index { get; } = index;
+}
+
 /// <summary>The run's arguments, as the host passed them: what <c>parse arg</c> parses (language design §7, <i>Parsing text</i>).</summary>
 public sealed class BoundScriptArguments(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.From(typeof(string[])));
 

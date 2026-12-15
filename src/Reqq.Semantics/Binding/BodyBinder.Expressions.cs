@@ -21,6 +21,7 @@ sealed partial class BodyBinder
 		Report(DiagnosticCode.NoValue, node, expression switch
 		{
 			BoundCall call => call.Procedure.Name,
+			BoundMethodCall { Receiver: BoundEnvironment environment } => $"address {environment.Syntax.Text}",
 			BoundMethodCall call => call.Method.Name,
 			_ => node.Text,
 		});
@@ -59,6 +60,8 @@ sealed partial class BodyBinder
 				return BindCall(node);
 			case NodeKind.InterpolatedString:
 				return BindInterpolatedString(node);
+			case NodeKind.Address:
+				return BindAddress(node);
 			case NodeKind.Tuple:
 				return Unsupported(node, "tuples");
 			case NodeKind.MemberAccess:

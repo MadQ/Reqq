@@ -135,6 +135,9 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0038: a comma between templates of a <c>parse</c> other than <c>parse arg</c>.</summary>
 	TemplateCommaOutsideArg = 38,
 
+	/// <summary>RQ0039: Rexx's <c>address env</c> with no command, which Reqq drops for <c>do address env</c>; the argument is the environment.</summary>
+	AddressWithoutCommand = 39,
+
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
 	/// <summary>RQ0100: a variable read before anything declares or assigns it.</summary>
@@ -379,6 +382,12 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0174: a parse target whose type does not take a string; the arguments are its name and its type.</summary>
 	ParseTargetNotString = 174,
+
+	/// <summary>RQ0175: an <c>address</c> environment the host did not register; the argument is its name.</summary>
+	UnknownEnvironment = 175,
+
+	/// <summary>RQ0176: a command that is not a string literal or an interpolated string.</summary>
+	CommandNotLiteral = 176,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -429,6 +438,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ShortParseForm => $"'{Argument}' alone is not Reqq: write 'parse {Argument}', or 'parse upper {Argument}' for what Rexx's '{Argument}' did.",
 		DiagnosticCode.ParseTargetNotVariable => "A parse template assigns to variables only: a member, an element or a call cannot be a target. Parse into a variable, then assign it.",
 		DiagnosticCode.TemplateCommaOutsideArg => "Commas separate templates only in 'parse arg', where each template takes one argument.",
+		DiagnosticCode.AddressWithoutCommand => $"'address {Argument}' needs a command: for several, write them inside 'do address {Argument}' … 'end'.",
 		DiagnosticCode.BlankAroundDot => "No blank is allowed before or after '.'.",
 		DiagnosticCode.NotSupportedYet => $"'{Argument}' is not supported yet.",
 		DiagnosticCode.DirectiveTooLate => "'#abutment' must come before the first clause: it applies to the whole file.",
@@ -508,6 +518,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.RaiseNotException => $"'raise' takes an exception, and {Argument} is not one: make one, such as 'raise InvalidOperationException(\"…\")'.",
 		DiagnosticCode.RethrowOutsideCatch => "'raise' without a value throws again what a 'catch' caught, so it must be inside a 'catch' (not in a lambda or a 'finally' there).",
 		DiagnosticCode.ParseTargetNotString => $"'{Argument}' is {Argument2}, and a parse template assigns text, which is never converted on its own: parse into a string variable, then convert it.",
+		DiagnosticCode.UnknownEnvironment => $"There is no address environment '{Argument}': a script can send commands only to the environments its host registered.",
+		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
 		_ => Code.ToString(),

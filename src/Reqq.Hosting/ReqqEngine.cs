@@ -29,9 +29,9 @@ public enum ExecutionTier
 /// Runs Reqq scripts: the entry point of the embedding API (language design §12).
 /// </summary>
 /// <remarks>
-/// A script's output, its culture, its tier and the .NET types it may use (<see cref="Allow"/>).
-/// Exposing host objects and <c>address</c> environments come with the language features that
-/// need them.
+/// A script's output, its culture, its tier, the .NET types it may use (<see cref="Allow"/>) and
+/// the <c>address</c> environments it may send commands to (<see cref="Address{TResult}"/>).
+/// Exposing host objects comes with the language feature that needs it.
 /// </remarks>
 public sealed class ReqqEngine
 {
@@ -84,6 +84,68 @@ public sealed class ReqqEngine
 		lock (grants)
 			this.types = this.types.With(granted);
 	}
+
+	/// <summary>
+	/// Registers the <c>address</c> environment <paramref name="name"/> (language design §8), in place
+	/// of one of that name: a script's <c>address name "…"</c> calls <paramref name="handler"/> with
+	/// the command, and its value is what the handler returns, a <typeparamref name="TResult"/>.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// A command is a string literal or an interpolated string. The handler gets it as a
+	/// <see cref="FormattableString"/>: an interpolated string's values are its arguments, not text,
+	/// so a handler can pass them on as parameters (EF Core's <c>ExecuteSql</c> and <c>FromSql</c>
+	/// take a <see cref="FormattableString"/> for that). A literal command has no arguments. The format
+	/// keeps each hole's alignment and format; formatting the arguments, and in which culture, is the
+	/// handler's choice.
+	/// </para>
+	/// <para>
+	/// A command fails when the handler throws: the exception reaches the script as any .NET
+	/// exception does, with the command's place, and a <c>catch</c> may handle it. The handler runs on
+	/// the script's thread. A script that names an environment not registered does not compile; one
+	/// compiled before a registration is compiled again on its next run.
+	/// </para>
+	/// <para>
+	/// A <typeparamref name="TResult"/> the script may not use (not granted with <see cref="Allow"/>,
+	/// or not public) is seen as its nearest granted base class, <see cref="object"/> at the last, as a
+	/// <c>dynamic</c> value is: the script can pass the value on, not use its members.
+	/// </para>
+	/// </remarks>
+	/// <typeparam name="TResult">The type of a command's value, as the script sees it.</typeparam>
+	/// <param name="name">The environment's name, as a script writes it after <c>address</c>: a Reqq name.</param>
+	/// <param name="handler">What runs a command.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="handler"/> is null.</exception>
+	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write.</exception>
+	public void Address<TResult>(string name, Func<FormattableString, TResult> handler)
+	{
+		ArgumentNullException.ThrowIfNull(handler);
+		// A script sees a result of a type it may not use as its nearest granted base class, which Func's covariance gives
+		// a reference type for free; a value type the compiled code cannot even name is boxed here, once, instead.
+		if (typeof(TResult).IsValueType && !typeof(TResult).IsVisible)
+			Register(name, new Func<FormattableString, object?>(command => handler(command)), typeof(Func<FormattableString, object?>));
+		else
+			Register(name, handler, typeof(Func<FormattableString, TResult>));
+	}
+
+	/// <summary>
+	/// Registers the <c>address</c> environment <paramref name="name"/>, whose commands give no value
+	/// (language design §8): a script's <c>address name "…"</c> calls <paramref name="handler"/>, and
+	/// using it as a value does not compile. Otherwise as <see cref="Address{TResult}"/>.
+	/// </summary>
+	/// <param name="name">The environment's name, as a script writes it after <c>address</c>: a Reqq name.</param>
+	/// <param name="handler">What runs a command.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="handler"/> is null.</exception>
+	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write.</exception>
+	public void Address(string name, Action<FormattableString> handler) => Register(name, handler, typeof(Action<FormattableString>));
+
+	void Register(string name, Delegate handler, Type type)
+	{
+		ArgumentNullException.ThrowIfNull(name);
+		ArgumentNullException.ThrowIfNull(handler);
+		lock (grants)
+			types = types.WithEnvironment(name, handler, type);
+	}
+
 
 	/// <summary>
 	/// Compiles and runs <paramref name="source"/>. A script with compile-time errors does not run:
@@ -183,7 +245,7 @@ public sealed class ReqqEngine
 
 		var exit = tier switch
 		{
-			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments),
+			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments),
 			ExecutionTier.Compiled => cached.RunCompiled(output, culture, arguments),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
