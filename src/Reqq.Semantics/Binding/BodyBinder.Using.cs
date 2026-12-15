@@ -84,8 +84,7 @@ sealed partial class BodyBinder
 		// cannot be assigned, so it still holds that value at the end. A struct in a variable is
 		// converted (boxed) at the end instead: calls in the block change the struct in place, and
 		// C# disposes the variable as the block left it, not a copy from before.
-		var copy = new VariableSymbol($"<u{temporaries++}>", DisposableType, VariableKind.Temporary, owner, slots.Count);
-		slots.Add(copy);
+		var copy = Temporary(DisposableType, 'u');
 		var atEnd = variable?.Type is { Kind: TypeKind.Clr, ClrType.IsValueType: true };
 		if (usable && !atEnd)
 			statements.Add(new BoundAssignment(header, copy, ToDisposable(variable is null ? value : new BoundVariable(header, variable))));

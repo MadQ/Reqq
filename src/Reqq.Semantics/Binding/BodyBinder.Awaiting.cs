@@ -36,8 +36,7 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		}
 
-		var awaiter = new VariableSymbol($"<t{temporaries++}>", TypeSymbol.From(pattern.Awaiter), VariableKind.Temporary, owner, slots.Count);
-		slots.Add(awaiter);
+		var awaiter = Temporary(TypeSymbol.From(pattern.Awaiter));
 		var getAwaiter = new BoundMethodCall(node, operand, pattern.GetAwaiter, []) { Action = "await it" };
 		var read = new BoundVariable(node, awaiter);
 		var wait = new BoundMethodCall(node, null, WaitMethod.MakeGenericMethod(pattern.Awaiter),

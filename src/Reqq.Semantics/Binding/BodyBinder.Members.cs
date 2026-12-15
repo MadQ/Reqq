@@ -862,8 +862,7 @@ sealed partial class BodyBinder
 
 			BoundVariable Spill(BoundExpression value)
 			{
-				var temporary = new VariableSymbol($"<t{temporaries++}>", value.Type, VariableKind.Temporary, owner, slots.Count);
-				slots.Add(temporary);
+				var temporary = Temporary(value.Type);
 				spilled.Add(new BoundAssignment(value.Syntax, temporary, value));
 				return new BoundVariable(value.Syntax, temporary);
 			}
