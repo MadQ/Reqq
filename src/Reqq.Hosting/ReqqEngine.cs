@@ -241,7 +241,7 @@ public sealed class ReqqEngine
 		var cached = programs.Get(source, path, scope);
 		var program = cached.Program;
 		if (program.HasErrors)
-			return new RunResult(cached.Diagnostics, ran: false, exitValue: null);
+			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null);
 
 		var exit = tier switch
 		{
@@ -249,22 +249,32 @@ public sealed class ReqqEngine
 			ExecutionTier.Compiled => cached.RunCompiled(output, culture, arguments),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
-		return new RunResult(cached.Diagnostics, ran: true, exit.ToObject());
+		return new RunResult(cached.Diagnostics, program.MissingGrants, ran: true, exit.ToObject());
 	}
 }
 
 /// <summary>What <see cref="ReqqEngine.Run"/> made of a script.</summary>
 public sealed class RunResult
 {
-	internal RunResult(IReadOnlyList<ScriptDiagnostic> diagnostics, bool ran, object? exitValue)
+	internal RunResult(IReadOnlyList<ScriptDiagnostic> diagnostics, IReadOnlyList<Type> missingGrants, bool ran, object? exitValue)
 	{
 		Diagnostics = diagnostics;
+		MissingGrants = missingGrants;
 		Ran = ran;
 		ExitValue = exitValue;
 	}
 
 	/// <summary>Every diagnostic the compiler reported, in source order, each with its place.</summary>
 	public IReadOnlyList<ScriptDiagnostic> Diagnostics { get; }
+
+	/// <summary>
+	/// The .NET types the script needs that the engine did not grant (<see cref="ReqqEngine.Allow"/>),
+	/// in source order, each once: the ones a <c>use</c> asks for (RQ0177) and the ones it uses
+	/// without one (RQ0133). Each is what <see cref="ReqqEngine.Allow"/> takes, a generic type as its
+	/// definition, so a host can show them or grant them and run the script again. Empty when the
+	/// script needs nothing more.
+	/// </summary>
+	public IReadOnlyList<Type> MissingGrants { get; }
 
 	/// <summary>Whether the script ran: <see langword="false"/> when it had compile-time errors.</summary>
 	public bool Ran { get; }

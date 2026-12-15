@@ -48,3 +48,14 @@ divide.reqq(3,1): error DivideByZeroException: Attempted to divide by zero.
 Lines count from 1, and columns count characters (UTF-16, as editors do) from 1. A script read
 from standard input is called `<stdin>`. Reqq's own errors show their ID; a .NET exception shows
 its type's name, at the statement that threw it or called the .NET code that did.
+
+When a script needs types the command did not grant, whether its `use` asks for them
+([RQ0177](../diagnostics/RQ0177.md)) or it uses them ([RQ0133](../diagnostics/RQ0133.md)), the
+last line says which options grant them, ready to paste:
+
+```text
+reqq: to grant what the script needs, run it with --allow System.IO.Directory --allow System.IO.File
+```
+
+A type outside the core library comes with its assembly's name, and a name with a blank or a
+backtick (a generic type's `` `1 ``) is in single quotes, which PowerShell and the POSIX shells pass on as it is.

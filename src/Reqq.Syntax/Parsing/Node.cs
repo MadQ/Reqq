@@ -295,4 +295,11 @@ public enum NodeKind : byte
 
 	/// <summary><c>=column</c>, <c>+offset</c> or <c>-offset</c> in a template. Owns the sign. Children: a number literal or a Parenthesized expression.</summary>
 	TemplatePosition,
+
+	/// <summary>
+	/// <c>use Type, …</c>: the .NET types a script needs (.NET interop §1, <i>Stating what a script
+	/// needs</i>). Owns <c>use</c>. Children: a type (a MemberAccess, or a Generic of one), then
+	/// (Token(,), type)*.
+	/// </summary>
+	Use,
 }

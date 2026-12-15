@@ -11,7 +11,7 @@ No, we absolutely do not. Good-bye.
 
 ---
 ```rexx
-use System.IO
+use System.IO.Directory, System.IO.File
 
 parse arg dir pattern .
 if pattern = "" then pattern = "*.cs"
@@ -36,6 +36,14 @@ Build the solution, then run a script with the `reqq` command:
 dotnet run --project src\Reqq.Cli -- hello.reqq
 ```
 
+A script gets a safe core of .NET; the host grants the rest. The sample at the top counts lines in
+files, so it needs `Directory` and `File`, as its `use` says:
+
+```powershell
+dotnet run --project src\Reqq.Cli -- --allow System.IO.Directory --allow System.IO.File count.reqq src "*.cs"
+```
+
+Without them, `reqq` says what the script needs and which options grant it.
 The script's `exit` value is the exit code; `reqq --help` lists the options. See
 [the `reqq` command](docs/language/command.md).
 

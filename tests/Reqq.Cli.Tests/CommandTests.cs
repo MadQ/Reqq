@@ -145,6 +145,36 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// When a script needs types the command did not grant, by a <c>use</c> (RQ0177) or by using
+	/// them (RQ0133), the command ends its errors with the options that grant them, and running it
+	/// with those options works: the line is a fix to paste, not a hint to decode.
+	/// </summary>
+	/// <remarks>
+	/// <c>File</c> is asked for by a <c>use</c> and lives in the core library, so its full name is
+	/// enough. <c>ConcurrentBag of int</c> is used without one and lives in
+	/// <c>System.Collections.Concurrent</c>, so the option needs its definition's name (<c>`1</c>) and
+	/// its assembly's, and is in single quotes for the backtick and the blank, which PowerShell and
+	/// the POSIX shells pass on literally. The second run passes the same two values, as a
+	/// shell would after removing the quotes, and the script's output shows both types were used.
+	/// </remarks>
+	[Test]
+	public async Task A_missing_grant_ends_with_the_allow_options_that_grant_it()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("needs.reqq", "use System.IO.File\nb = System.Collections.Concurrent.ConcurrentBag of int()\nb.Add(1)\nsay File.Exists(\"no such file\") b.Count");
+
+		var refused = Reqq(script);
+		await Assert.That(refused.Code).IsEqualTo(1);
+		await Assert.That(refused.Error).IsEqualTo(
+			$"{script}(1,5): error RQ0177: The script needs 'System.IO.File', which its host did not grant; the host decides which .NET types a script may use.\n"
+			+ $"{script}(2,5): error RQ0133: 'System.Collections.Concurrent.ConcurrentBag`1' is not granted to this script; the host decides which .NET types a script may use.\n"
+			+ "reqq: to grant what the script needs, run it with --allow System.IO.File --allow 'System.Collections.Concurrent.ConcurrentBag`1, System.Collections.Concurrent'\n");
+
+		await Assert.That(Reqq("--allow", "System.IO.File", "--allow", "System.Collections.Concurrent.ConcurrentBag`1, System.Collections.Concurrent", script))
+			.IsEqualTo(new Run(0, "False 1\n", ""));
+	}
+
+	/// <summary>
 	/// <c>-</c> reads the script from standard input, and its diagnostics name it <c>&lt;stdin&gt;</c>,
 	/// as compilers do.
 	/// </summary>

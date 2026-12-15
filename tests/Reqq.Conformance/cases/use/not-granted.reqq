@@ -1,0 +1,6 @@
+-- invalid: RQ0177
+-- RQ0177 at the use; the uses of Path then report nothing more.
+use System.IO.Path
+
+say Path.GetExtension("a/b.txt")
+say System.IO.Path.GetFileName("a/b.txt")

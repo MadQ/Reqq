@@ -89,7 +89,7 @@ sealed partial class BodyBinder
 				return new Target(null, null, qualified);
 			if (TypeScope.FindLoaded(qualified, 0) is { } notGranted)
 			{
-				Report(DiagnosticCode.TypeNotGranted, node, notGranted.FullName);
+				ReportNotGranted(node, notGranted);
 				return Target.Of(new BoundError(node));
 			}
 
@@ -155,8 +155,12 @@ sealed partial class BodyBinder
 			}
 		}
 
-		if (TypeScope.FindNotGranted(name, arity) is { } notGranted)
-			Report(DiagnosticCode.TypeNotGranted, at, notGranted.FullName);
+		if (RequestedByName(name, arity))
+		{
+			// A type a 'use' asked for, which RQ0177 has reported there.
+		}
+		else if (TypeScope.FindNotGranted(name, arity) is { } notGranted)
+			ReportNotGranted(at, notGranted);
 		else
 			Report(DiagnosticCode.UnknownType, at, name);
 		return null;
@@ -176,7 +180,7 @@ sealed partial class BodyBinder
 			if (program.Types.FindQualified(ns, name, arity) is { } type)
 				return type;
 			if (TypeScope.FindLoaded($"{ns}.{name}", arity) is { } notGranted)
-				Report(DiagnosticCode.TypeNotGranted, node, notGranted.FullName);
+				ReportNotGranted(node, notGranted);
 			else
 				Report(DiagnosticCode.UnknownType, node, $"{ns}.{name}");
 			return null;
@@ -259,7 +263,7 @@ sealed partial class BodyBinder
 	{
 		if (program.Types.IsGranted(type.ClrType))
 			return true;
-		Report(DiagnosticCode.TypeNotGranted, at, type.ClrType.FullName ?? type.Name);
+		ReportNotGranted(at, type.ClrType, type.Name);
 		return false;
 	}
 

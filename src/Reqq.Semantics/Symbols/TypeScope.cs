@@ -136,6 +136,27 @@ public sealed class TypeScope
 		return type.DeclaringType is { } outer && IsGranted(outer.IsGenericType ? outer.GetGenericTypeDefinition() : outer);
 	}
 
+	/// <summary>
+	/// What to grant for a script to use <paramref name="type"/>: the first part of it that is not
+	/// granted (the type, a generic's definition or one of its type arguments, an array's element type);
+	/// <see langword="null"/> when it is granted, or is nothing a host grants (a generic parameter).
+	/// </summary>
+	public Type? MissingGrant(Type type)
+	{
+		if (IsGranted(type) || type.IsGenericParameter)
+			return null;
+		if (type.HasElementType)
+			return MissingGrant(type.GetElementType()!);
+		if (!type.IsConstructedGenericType)
+			return type;
+		if (MissingGrant(type.GetGenericTypeDefinition()) is { } definition)
+			return definition;
+		foreach (var argument in type.GenericTypeArguments)
+			if (MissingGrant(argument) is { } missing)
+				return missing;
+		return null;
+	}
+
 	/// <summary>The granted types called <paramref name="name"/> with <paramref name="arity"/> type parameters: none, one, or several (an ambiguity).</summary>
 	public ReadOnlySpan<Type> Find(string name, int arity) =>
 		byName.TryGetValue(arity == 0 ? name : $"{name}`{arity}", out var types) ? types : [];

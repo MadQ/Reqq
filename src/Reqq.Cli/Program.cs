@@ -123,6 +123,8 @@ static class Command
 
 		foreach (var diagnostic in result.Diagnostics)
 			Console.Error.WriteLine(diagnostic);
+		if (result.MissingGrants.Count > 0)
+			Console.Error.WriteLine($"reqq: to grant what the script needs, run it with {string.Join(" ", result.MissingGrants.Select(t => $"--allow {AllowName(t)}"))}");
 		if (!result.Ran)
 			return 1;
 
@@ -165,6 +167,19 @@ static class Command
 		BigInteger v when v >= int.MinValue && v <= int.MaxValue => (int)v,
 		_ => null,
 	};
+
+	/// <summary>
+	/// How <c>--allow</c> names <paramref name="type"/>, as <see cref="Grantable"/> reads it: its full
+	/// name, with its assembly's when the name alone does not find it. In single quotes when it holds a
+	/// blank or a backtick (<c>List`1</c>), which PowerShell and the POSIX shells take literally.
+	/// </summary>
+	static string AllowName(Type type)
+	{
+		var name = type.FullName ?? type.Name;
+		if (Type.GetType(name, throwOnError: false) != type)
+			name = $"{name}, {type.Assembly.GetName().Name}";
+		return name.AsSpan().IndexOfAny(" `") >= 0 ? $"'{name}'" : name;
+	}
 
 	/// <summary>The type <c>--allow</c> names, or why it cannot be granted.</summary>
 	static (Type? Type, string? Refusal) Grantable(string name)

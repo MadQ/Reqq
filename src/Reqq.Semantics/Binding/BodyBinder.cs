@@ -350,6 +350,8 @@ sealed partial class BodyBinder
 				return null;
 			case NodeKind.Command:
 				return BindBlockCommand(clause);
+			case NodeKind.Use:
+				return null; // Bound before everything else (BindUses); nothing to run.
 			case NodeKind.Address:
 				return new BoundExpressionStatement(clause, BindAddress(clause));
 			case NodeKind.Procedure:

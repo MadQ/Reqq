@@ -146,8 +146,12 @@ sealed partial class BodyBinder
 			Report(DiagnosticCode.NotAValue, node, name, "a type");
 		else if (program.Types.IsNamespace(name))
 			Report(DiagnosticCode.NotAValue, node, name, "a namespace");
+		else if (variable is null && RequestedByName(name, 0))
+		{
+			// A type a 'use' asked for, which RQ0177 has reported there.
+		}
 		else if (variable is null && char.IsUpper(name[0]) && TypeScope.FindNotGranted(name, 0) is { } notGranted)
-			Report(DiagnosticCode.TypeNotGranted, node, notGranted.FullName);
+			ReportNotGranted(node, notGranted);
 		else
 			Report(DiagnosticCode.UndefinedName, node, name);
 		return new BoundError(node);
@@ -468,9 +472,10 @@ sealed partial class BodyBinder
 			return BindArgumentsOnly(call, arguments);
 		}
 
-		// A generic type called without its type arguments, or one that is not granted: say so, rather than "no procedure".
+		// A generic type called without its type arguments, or one that is not granted: say so, rather than "no procedure"
+		// (nothing more for a type a 'use' asked for, which RQ0177 has reported).
 		if (char.IsUpper(name[0]) && (Enumerable.Range(1, 8).Any(arity => program.Types.Find(name, arity).Length > 0)
-			|| TypeScope.FindNotGranted(name, 0) is not null))
+			|| TypeScope.FindNotGranted(name, 0) is not null) || RequestedByName(name, 0))
 		{
 			ResolveTypeName(callee, name, 0);
 			return BindArgumentsOnly(call, arguments);

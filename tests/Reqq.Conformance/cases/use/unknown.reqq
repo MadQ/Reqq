@@ -1,0 +1,4 @@
+-- invalid: RQ0101 RQ0101
+-- No such type, and List has one type parameter, not two.
+use No.Such.Type
+use System.Collections.Generic.List of (K, V)

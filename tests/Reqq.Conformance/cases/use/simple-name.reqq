@@ -1,0 +1,3 @@
+-- invalid: RQ0019
+-- A simple name would say nothing to a host that has not granted the type.
+use StringBuilder

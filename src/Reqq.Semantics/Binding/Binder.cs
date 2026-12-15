@@ -69,6 +69,19 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 	/// <summary>The <c>address</c> environments the program uses, in the order their handlers reach a run (<see cref="BoundProgram.Environments"/>).</summary>
 	public readonly List<string> Environments = [];
 
+	/// <summary>The types a <c>use</c> asked for that the host did not grant: RQ0177 reported them, so their uses report nothing more.</summary>
+	public readonly HashSet<Type> Requested = [];
+
+	/// <summary>The types the script needs and the host did not grant, each with the place it was first needed at (<see cref="BoundProgram.MissingGrants"/>).</summary>
+	readonly Dictionary<Type, int> missingGrants = [];
+
+	/// <summary>Records that the script needs <paramref name="type"/>, not granted, at <paramref name="position"/>.</summary>
+	public void NeedGrant(Type type, int position)
+	{
+		if (!missingGrants.TryGetValue(type, out var first) || position < first)
+			missingGrants[type] = position;
+	}
+
 	/// <summary>Statements the top level runs before its own: the assignments of <see cref="ProcedureDelegates"/>.</summary>
 	public readonly List<BoundStatement> Prologue = [];
 	readonly List<ProcedureSymbol> order = [];
@@ -78,6 +91,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 	{
 		var root = SyntaxNode.RootOf(Tree);
 		var clauses = root.Children;
+		new BodyBinder(this, null).BindUses(clauses);
 		foreach (var clause in clauses)
 			if (clause.Kind == NodeKind.Procedure)
 				Declare(clause);
@@ -98,7 +112,8 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types)
 
 		// Stable: diagnostics at one place stay in the order they were found.
 		Diagnostic[] all = [.. Tree.Diagnostics, .. Diagnostics];
-		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)], [.. Environments]);
+		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)], [.. Environments],
+			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)]);
 	}
 
 	void Declare(SyntaxNode declaration)

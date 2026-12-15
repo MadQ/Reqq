@@ -1,0 +1,3 @@
+-- invalid: RQ0040
+say 1
+use System.Text.StringBuilder
