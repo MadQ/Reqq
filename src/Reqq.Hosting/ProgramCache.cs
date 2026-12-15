@@ -51,6 +51,11 @@ sealed class ProgramCache(int capacity)
 		var added = new CachedProgram(source, path, types, abutment, Binder.Bind(Parser.Parse(SourceText.From(source, path), abutment), types));
 		lock (gate)
 		{
+			// A scope is replaced, never restored (a grant or a switch makes a new one), so programs bound with another can
+			// never match again: dropped now rather than when newer ones push them out, with what their scope holds
+			// (environment handlers) and, on the IL tier, their loaded scripts. A run that began before the change and still
+			// interprets code drops the newer ones in turn, for as long as both scopes are in use; each is bound again then.
+			entries.RemoveAll(entry => entry.Types != types);
 			entries.Add(added);
 			if (entries.Count > capacity)
 				entries.RemoveAt(0);

@@ -147,8 +147,9 @@ operation = "*"
 interpret "say 6" operation "7"
 ```
 
-- The code is a `string`; any other type is [RQ0102](../diagnostics/RQ0102.md), as a number is
-	not text. A null string is empty code, which does nothing.
+- The code is a `string`, or a `dynamic` value that holds one, which is checked when the
+	`interpret` runs. Any other type is [RQ0102](../diagnostics/RQ0102.md), as a number is not text.
+	A null string is empty code, which does nothing.
 - The code sees none of the script's variables or procedures. Its variables and procedures are
 	its own, and are gone when it ends. `expose` and `using`, which will hand it variables, are not
 	supported yet ([RQ0030](../diagnostics/RQ0030.md)).
@@ -160,7 +161,8 @@ interpret "say 6" operation "7"
 - It runs on the interpreter, whichever tier runs the script, and each `interpret` counts as a
 	call: code that interprets itself without end is [RQ1003](../diagnostics/RQ1003.md).
 - Code that does not compile is the run-time error [RQ1009](../diagnostics/RQ1009.md), which
-	lists its errors with their places in the code. A run-time error in the code is that error,
+	lists its errors with their places in the code; the types it needs that the host did not grant
+	are in its `MissingGrants`, and the `reqq` command prints the `--allow` options for them. A run-time error in the code is that error,
 	placed at the `interpret`. A `catch` handles either.
 - A host can turn `interpret` off (`ReqqEngine.AllowInterpret`); then each one is
 	[RQ0178](../diagnostics/RQ0178.md) and the script does not compile.

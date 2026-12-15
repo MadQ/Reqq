@@ -78,8 +78,14 @@ sealed class Machine
 	/// <summary>The thread the run is on: a lambda called on another one runs on a machine of its own (<see cref="ForThisThread"/>).</summary>
 	readonly int thread = Environment.CurrentManagedThreadId;
 
-	/// <summary>The run's machines for other threads, one each, so the calls on a thread count together. Only the run's own machine has them.</summary>
-	ThreadLocal<Machine>? otherThreads;
+	/// <summary>
+	/// The run's machines for other threads, by thread, one each, so the calls on a thread count
+	/// together. Only the run's own machine has them. A dictionary, not a <see cref="ThreadLocal{T}"/>:
+	/// nothing disposes a machine, and each <c>interpret</c> makes one, so a <see cref="ThreadLocal{T}"/>
+	/// per machine piled up for its finalizer. A thread id is reused only once its thread has ended, and
+	/// by then its machine has no call running: its depth is 0 and its stack cleared, as a new one's.
+	/// </summary>
+	System.Collections.Concurrent.ConcurrentDictionary<int, Machine>? otherThreads;
 
 	/// <summary>
 	/// The run's own machine: this one, or the one this machine for another thread was made for. A
@@ -217,8 +223,8 @@ sealed class Machine
 	Machine ForOtherThread()
 	{
 		if (otherThreads is null)
-			Interlocked.CompareExchange(ref otherThreads, new ThreadLocal<Machine>(() => new Machine(this)), null);
-		return otherThreads.Value!;
+			Interlocked.CompareExchange(ref otherThreads, new(), null);
+		return otherThreads.GetOrAdd(Environment.CurrentManagedThreadId, static (_, run) => new Machine(run), this);
 	}
 
 	/// <summary>Takes <paramref name="size"/> slots at <see cref="Top"/> for a frame, and returns where they start.</summary>

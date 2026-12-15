@@ -822,13 +822,17 @@ interpret code                       -- sees no locals
 		code that interprets itself without end is RQ1003, not a stack overflow. It reaches the
 		limit on the script thread's 16 MB stack on both tiers (a conformance case runs it).
 	- Code with compile-time errors is the run-time error RQ1009 at the `interpret`, listing the
-		code's errors with their places in the code; `catch` can handle it. Warnings in code that
+		code's errors with their places in the code; `catch` can handle it. Its missing grants,
+		found only now, are on the error (`ReqqException.MissingGrants`), where a host finds them
+		as it finds a script's in `RunResult.MissingGrants`; `reqq` prints its `--allow` line for them. Warnings in code that
 		compiles are dropped: a run has nowhere to show them. A run-time error in the code is
 		itself, recorded as the run's with no place, so the `interpret` gives it its place.
 	- The code inherits the caller's `#abutment` mode unless it declares its own (§3), its
 		arguments (`parse arg`), output, culture, grants and environments. `use` may come at its top.
 	- The engine keeps the last 64 pieces of code it compiled, by text and `#abutment` mode, apart
 		from its 16 scripts, so a loop that interprets a few strings does not push the scripts out.
+		Both caches drop the programs bound with an older scope as soon as a program is bound with
+		a newer one: a scope is replaced, never restored, so they could not match again.
 - *Proposed for slice 2:* the listed variables are captured as a lambda captures them (a cell in
 	the interpreter, a `StrongBox` or the script's own field on the IL tier), so the code shares
 	their storage; a `using` variable is read-only there, and assigning it is an error of its own.
@@ -1469,3 +1473,6 @@ docs/
 	`InterpretCode` hook; the code shares the script's run (`ScriptRun`); RQ1009 for code that does
 	not compile, RQ0178 where the host turned it off; each `interpret` counts as a call; the engine
 	caches interpreted code apart from scripts. §12: `AllowInterpret`.
+- 2026-12-15: §9, after review: RQ1009 carries the code's missing grants (`ReqqException.MissingGrants`,
+	and `reqq`'s `--allow` line); the engine's caches drop programs of an older scope; a `dynamic`
+	code value is accepted and checked when the `interpret` runs.

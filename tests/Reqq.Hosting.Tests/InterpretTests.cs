@@ -88,6 +88,30 @@ public class InterpretTests
 	}
 
 	/// <summary>
+	/// The code of an <c>interpret</c> is compiled as it runs, so the types it needs that the engine did
+	/// not grant are found then, not in <see cref="RunResult.MissingGrants"/>: RQ1009 carries them in
+	/// <see cref="ReqqException.MissingGrants"/>, in the code's order and as <see cref="ReqqEngine.Allow"/>
+	/// takes them. The code uses <c>Path</c> and then <c>File</c>; neither is in the safe core. Granting
+	/// the list lets the same script run, on both tiers: its output is the extension <c>.txt</c>.
+	/// </summary>
+	[Test]
+	public async Task RQ1009_carries_the_grants_the_code_needs()
+	{
+		const string script = "interpret \"\"\"say Path.GetExtension(\"a.txt\"); x = File.Exists(\"a.txt\")\"\"\"";
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = Engine(tier, out var output);
+			var caught = await Assert.That(() => engine.Run(script)).Throws<ReqqException>().Because(tier.ToString());
+			await Assert.That(caught!.Id).IsEqualTo("RQ1009").Because(tier.ToString());
+			await Assert.That(caught.MissingGrants).IsEquivalentTo(new[] { typeof(Path), typeof(File) }).Because(tier.ToString());
+
+			engine.Allow([.. caught.MissingGrants]);
+			engine.Run(script);
+			await Assert.That(output.ToString()).IsEqualTo(".txt\n").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
 	/// The engine keeps interpreted code by its text and by the <c>#abutment</c> mode it was compiled
 	/// in, since one text means different things in the two. <c>say "a" "b"</c> is a blank
 	/// concatenation with abutment on, <c>a b</c>, and an error with it off (RQ0020, so RQ1009). Two
