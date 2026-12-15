@@ -1323,6 +1323,11 @@ public static class Parser
 						Close(NodeKind.TemplatePosition, positionStart, sign);
 						break;
 					}
+					case TokenKind.HexString or TokenKind.BinaryString or TokenKind.Utf8String or TokenKind.Char:
+						// Rexx's '09'x is a common pattern; in Reqq those are bytes or a char, and a pattern is text.
+						Report(DiagnosticCode.Expected, Current.Span, "a target or a pattern: a pattern is text, so write a string such as \"\\t\" or '(expression)', not a byte or char literal");
+						Leaf(NodeKind.Skipped);
+						break;
 					default:
 						if (Current.Kind != TokenKind.Bad)
 							Report(DiagnosticCode.Expected, Current.Span, "a target or a pattern");
@@ -1374,7 +1379,8 @@ public static class Parser
 		/// </summary>
 		void ParseBinaryRest(int minPrecedence, int start, int startToken)
 		{
-			while (!AtLineBreak() && !(bracketDepth == withDepth && At(Keyword.With)))
+			// 'WITH' in another case ends it too, so that ExpectKeyword reports the case (RQ0021) rather than a missing 'with'.
+			while (!AtLineBreak() && !(bracketDepth == withDepth && AtLoose(Keyword.With)))
 			{
 				ref readonly var token = ref Current;
 				var precedence = BinaryPrecedence(token);

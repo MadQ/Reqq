@@ -98,7 +98,8 @@ a template splits. Here is what the parser takes.
 
 - The options `upper`, `lower` and `caseless` come in any order, each once, and `upper` and
 	`lower` not together. They and `var`, `value` and `with` are keywords only there.
-- `with` ends the expression of `parse value` outside brackets, so `parse value (with) with x`
+- `with` ends the expression of `parse value` outside brackets (`WITH` too, reported as
+	[RQ0021](../diagnostics/RQ0021.md)), so `parse value (with) with x`
 	reads a variable named `with`. `parse value with x` parses `""`.
 - A template is a list of targets and patterns:
 	- a target is a name, or `.` to drop what it takes. A member, an element or a call is not a

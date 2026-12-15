@@ -139,6 +139,43 @@ public class ClauseTests
 	}
 
 	/// <summary>
+	/// <c>with</c> written in another case, as Rexx programmers write <c>PARSE VALUE x WITH a</c>,
+	/// still ends the expression of <c>parse value</c>, so the one diagnostic is the case (RQ0021),
+	/// as for any keyword in the wrong case.
+	/// </summary>
+	/// <remarks>
+	/// Before the fix, only a lowercase <c>with</c> ended the expression: <c>WITH a b</c> was read as
+	/// names abutted to <c>x</c>, and the parser reported a missing <c>with</c> at the end of the line
+	/// (RQ0019), which hides that only the case is wrong. Lowercase <c>parse value</c> keeps the test to
+	/// that one keyword, and the template after it must parse without a diagnostic of its own.
+	/// </remarks>
+	[Test]
+	public async Task With_in_another_case_ends_the_value_and_is_reported_as_its_case() =>
+		await Assert.That(DiagnosticIds("parse value x WITH a b")).IsEqualTo("RQ0021");
+
+	/// <summary>
+	/// A byte or char literal where a template expects a pattern, as in Rexx's <c>'09'x</c> tab
+	/// separator, is reported once, with a message that says a pattern is text and what to write.
+	/// </summary>
+	/// <remarks>
+	/// A hex string (<c>"09"x</c>) is a <c>byte[]</c> in Reqq and <c>'\t'</c> a <c>char</c>, and
+	/// neither converts to a string on its own (principle 3), so a generic "expected a target or a
+	/// pattern" would leave someone porting Rexx guessing. The message is checked for the advice it
+	/// gives (<c>"\t"</c>); <c>b</c> after the literal must still parse as a target, without a
+	/// second diagnostic.
+	/// </remarks>
+	[Test]
+	[Arguments("parse var line a \"09\"x b")]
+	[Arguments("parse var line a '\\t' b")]
+	public async Task A_byte_or_char_literal_pattern_says_a_pattern_is_text(string source)
+	{
+		var diagnostics = Parse(source).Diagnostics;
+		await Assert.That(diagnostics.Count).IsEqualTo(1);
+		await Assert.That(diagnostics[0].Id).IsEqualTo("RQ0019");
+		await Assert.That(diagnostics[0].Message).Contains("a pattern is text, so write a string such as \"\\t\"");
+	}
+
+	/// <summary>
 	/// <c>parse pull</c> waits for its slice of <c>parse</c>, with a host input (language design §7,
 	/// <i>Parsing text</i>); until then it gets a clear "not supported yet" instead of a confusing
 	/// syntax error, and the rest of the clause, a template, is skipped without another.
