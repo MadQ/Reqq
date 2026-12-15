@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -245,8 +246,73 @@ sealed partial class ClosureCompiler
 		};
 	}
 
+	/// <summary>Room for the arguments of a delegate call on the stack: most calls have up to four.</summary>
+	[InlineArray(4)]
+	struct FewArguments
+	{
+		ReqqValue first;
+	}
+
+	/// <summary>
+	/// A call of a delegate's <c>Invoke</c> (<c>f(3)</c>). The delegate made for one of this tier's own
+	/// lambdas runs the lambda's code with the arguments as they are (#6): no boxing on the way
+	/// in or out, and no <see cref="MethodInvoker"/>. Any other delegate (a method group, one .NET made,
+	/// one .NET combined with <c>Delegate.Combine</c>) is called through its <c>Invoke</c> as before.
+	/// </summary>
+	/// <remarks>
+	/// The values must come out as <c>Invoke</c> would give them, or the tiers disagree. The arguments
+	/// already hold the delegate's parameter types; <see cref="Thunk.Direct"/> gives a <c>dynamic</c>
+	/// parameter its own form. A result of a reference type is what <c>Invoke</c>'s return gives: an
+	/// inline value from a lambda whose result is <c>dynamic</c> becomes the boxed <c>object</c>.
+	/// </remarks>
+	Eval<ReqqValue> DelegateCall(BoundMethodCall call)
+	{
+		var invoker = MethodInvoker.Create(call.Method);
+		var target = Target(call)!;
+		var values = new Eval<ReqqValue>[call.Arguments.Length];
+		for (var i = 0; i < values.Length; i++)
+			values[i] = Expression(call.Arguments[i]);
+		var returns = call.Method.ReturnType;
+		var isVoid = returns == typeof(void);
+		var isReference = !isVoid && !returns.IsValueType;
+		var wrap = Wrap(isVoid ? TypeSymbol.Object : call.Type);
+		return m =>
+		{
+			var callee = (Delegate)target(m)!;
+			var count = values.Length;
+			var few = default(FewArguments);
+			var rented = count > 4 ? ArrayPool<ReqqValue>.Shared.Rent(count) : null;
+			var arguments = rented is null ? ((Span<ReqqValue>)few)[..count] : rented.AsSpan(0, count);
+			for (var i = 0; i < count; i++)
+				arguments[i] = values[i](m);
+
+			ReqqValue result;
+			// The thunk's own delegate only: another one over it may bind another method, and a combined
+			// one (whose Target is its last) is never the thunk's own.
+			if (callee.Target is Thunk thunk && ReferenceEquals(thunk.Own, callee))
+			{
+				var value = thunk.Direct(arguments);
+				result = isVoid ? ReqqValue.Null : isReference ? ReqqValue.FromReference(value.ToObject()) : value;
+			}
+			else
+				result = wrap(Invoke(invoker, callee, arguments));
+
+			// An error leaves a rented array to the GC instead: the pool does without it.
+			if (rented is not null)
+			{
+				arguments.Clear();
+				ArrayPool<ReqqValue>.Shared.Return(rented);
+			}
+			return result;
+		};
+	}
+
 	Eval<ReqqValue> MethodCall(BoundMethodCall call)
 	{
+		if (call.Receiver is not null && call.Method.DeclaringType?.BaseType == typeof(MulticastDelegate) && call.Method.Name == "Invoke"
+			&& CopyBack(call.Arguments) is null)
+			return DelegateCall(call);
+
 		var invoker = MethodInvoker.Create(call.Method);
 		var target = Target(call);
 		var wrap = Wrap(call.Type.Kind == TypeKind.Void ? TypeSymbol.Object : call.Type);
@@ -429,6 +495,41 @@ sealed partial class ClosureCompiler
 		try
 		{
 			return arguments is null or { Length: 0 } ? invoker.Invoke(target) : invoker.Invoke(target, arguments.AsSpan());
+		}
+		catch (TargetInvocationException e) when (e.InnerException is { } inner)
+		{
+			ExceptionDispatchInfo.Throw(inner);
+			throw;
+		}
+	}
+
+	/// <summary>
+	/// A call through <paramref name="invoker"/> with <paramref name="arguments"/> as values: up to four
+	/// are passed one by one, which <see cref="MethodInvoker"/> takes without an array. An exception is
+	/// unwrapped as in the other overload.
+	/// </summary>
+	static object? Invoke(MethodInvoker invoker, object? target, scoped ReadOnlySpan<ReqqValue> arguments)
+	{
+		try
+		{
+			switch (arguments.Length)
+			{
+				case 0:
+					return invoker.Invoke(target);
+				case 1:
+					return invoker.Invoke(target, arguments[0].ToObject());
+				case 2:
+					return invoker.Invoke(target, arguments[0].ToObject(), arguments[1].ToObject());
+				case 3:
+					return invoker.Invoke(target, arguments[0].ToObject(), arguments[1].ToObject(), arguments[2].ToObject());
+				case 4:
+					return invoker.Invoke(target, arguments[0].ToObject(), arguments[1].ToObject(), arguments[2].ToObject(), arguments[3].ToObject());
+			}
+
+			var boxed = new object?[arguments.Length];
+			for (var i = 0; i < boxed.Length; i++)
+				boxed[i] = arguments[i].ToObject();
+			return invoker.Invoke(target, boxed.AsSpan());
 		}
 		catch (TargetInvocationException e) when (e.InnerException is { } inner)
 		{

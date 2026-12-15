@@ -18,7 +18,30 @@ abstract class Thunk(LambdaCode code, Machine run, Cell[] cells)
 	/// <summary>The thunk's <c>Func</c> or <c>Action</c> of its <c>Invoke</c>.</summary>
 	public abstract Delegate Natural();
 
+	/// <summary>
+	/// The delegate this thunk was made for, the one the interpreter may call directly (#6). Another
+	/// delegate over the thunk (a method group on it, or one made with <c>Delegate.CreateDelegate</c>)
+	/// can bind another method, and is called through its <c>Invoke</c>.
+	/// </summary>
+	public Delegate Own = null!;
+
 	protected ReqqValue Run(scoped ReadOnlySpan<ReqqValue> arguments) => code.Run(run, cells, arguments);
+
+	/// <summary>
+	/// The lambda called by the interpreter without its delegate (#6): <paramref name="arguments"/> as
+	/// the caller holds them, converted to the delegate's parameter types, which is how <see cref="In"/>
+	/// would hold them but for a <c>dynamic</c> parameter: that one's <c>object</c> becomes the inline
+	/// primitive <c>dynamic</c> holds, here, since only the lambda knows which parameters are <c>dynamic</c>
+	/// (a delegate's type at the call may be another, by variance). The result is as the lambda gave it.
+	/// </summary>
+	public ReqqValue Direct(scoped Span<ReqqValue> arguments)
+	{
+		if (code.HasDynamicParameters)
+			for (var i = 0; i < arguments.Length; i++)
+				if (code.IsDynamic(i))
+					arguments[i] = ReqqValue.FromObject(arguments[i].ToObject());
+		return code.Run(run, cells, arguments);
+	}
 
 	/// <summary>
 	/// Argument <paramref name="parameter"/> as the lambda's parameter holds it: a value type inline

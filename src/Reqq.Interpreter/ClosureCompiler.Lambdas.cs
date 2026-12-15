@@ -139,11 +139,15 @@ sealed partial class ClosureCompiler
 
 		public bool IsDynamic(int parameter) => (dynamicParameters >> parameter & 1) != 0;
 
+		public bool HasDynamicParameters => dynamicParameters != 0;
+
 		/// <summary>A delegate of the lambda's type, for <paramref name="run"/>, with <paramref name="cells"/>.</summary>
 		public Delegate Create(Machine run, Cell[] cells)
 		{
 			var thunk = (Thunk)newThunk.Invoke(this, run, cells);
-			return natural ? thunk.Natural() : invoke.CreateDelegate(delegateType, thunk);
+			var made = natural ? thunk.Natural() : invoke.CreateDelegate(delegateType, thunk);
+			thunk.Own = made;
+			return made;
 		}
 
 		/// <summary>

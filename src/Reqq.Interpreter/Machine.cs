@@ -136,11 +136,19 @@ sealed class Machine
 	public Machine ForThisThread()
 	{
 		var run = root;
-		if (Environment.CurrentManagedThreadId == run.thread)
-			return run;
-		if (run.otherThreads is null)
-			Interlocked.CompareExchange(ref run.otherThreads, new ThreadLocal<Machine>(() => new Machine(run)), null);
-		return run.otherThreads.Value!;
+		return Environment.CurrentManagedThreadId == run.thread ? run : run.ForOtherThread();
+	}
+
+	/// <summary>
+	/// This run's machine for the current thread, which is not the run's own. A method of its own: the
+	/// lambda's closure, written in <see cref="ForThisThread"/>, was made at every call of it, 24 bytes
+	/// for every lambda call on the run's own thread too (#6).
+	/// </summary>
+	Machine ForOtherThread()
+	{
+		if (otherThreads is null)
+			Interlocked.CompareExchange(ref otherThreads, new ThreadLocal<Machine>(() => new Machine(this)), null);
+		return otherThreads.Value!;
 	}
 
 	/// <summary>Takes <paramref name="size"/> slots at <see cref="Top"/> for a frame, and returns where they start.</summary>
