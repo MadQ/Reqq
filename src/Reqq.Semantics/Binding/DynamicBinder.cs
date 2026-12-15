@@ -224,7 +224,7 @@ sealed class DynamicBinder : DynamicSite
 				var property = getter.DeclaringType!.GetProperties().First(p => p.GetMethod?.HasSameMetadataDefinitionAs(getter) == true);
 				if (property.SetMethod is not { IsPublic: true } setter || BodyBinder.IsInitOnly(setter))
 					throw ReqqErrors.NoUsableMember($"'this[]' of {TypeSymbol.From(getter.DeclaringType!).Name} is read-only.");
-				if (BodyBinder.Resolve([setter], view, names: names.IsDefault ? default : names.Add(BodyBinder.LastParameter)).Best is not { } write)
+				if (BodyBinder.Resolve([setter], view, byReference: BodyBinder.References.ReadOnly, names: names.IsDefault ? default : names.Add(BodyBinder.LastParameter)).Best is not { } write)
 					throw new InvalidCastException($"Cannot implicitly convert type '{view[^1].Type.Name}' to '{TypeSymbol.From(property.PropertyType).Name}'.");
 				return CallPlan(write, view);
 			}
@@ -540,7 +540,8 @@ sealed class DynamicBinder : DynamicSite
 	/// <summary>The candidate that best takes <paramref name="view"/>, or RQ1005 (none can be called) or RQ1006 (none or two take them).</summary>
 	BodyBinder.Candidate Choose(MethodBase[] methods, List<BoundExpression> view)
 	{
-		var resolution = BodyBinder.Resolve(methods, view, null, extension, names: names);
+		// It passes values, never a variable: an 'in' parameter takes one, as in a call bound before the run (§2, 'ref' and 'out' arguments).
+		var resolution = BodyBinder.Resolve(methods, view, null, extension, byReference: BodyBinder.References.ReadOnly, names: names);
 		if (resolution.Best is not { } best)
 		{
 			if (resolution.Unusable is { } why)

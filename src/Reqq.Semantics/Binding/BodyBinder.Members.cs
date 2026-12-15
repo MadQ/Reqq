@@ -663,8 +663,8 @@ sealed partial class BodyBinder
 		}
 
 		// The instance methods' own errors when neither they nor an extension method take the arguments.
-		if (instance.Count > 0 && (Resolve([.. instance], arguments, typeArguments, byReference: true, names: names).Best is not null
-			|| Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: true, names: receiverNames).Best is null))
+		if (instance.Count > 0 && (Resolve([.. instance], arguments, typeArguments, byReference: References.All, names: names).Best is not null
+			|| Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: References.All, names: receiverNames).Best is null))
 		{
 			if (ResolveOverload(callee, name, [.. instance], arguments, argumentNodes, typeArguments) is not var (method, converted))
 				return new BoundError(call);
@@ -672,7 +672,7 @@ sealed partial class BodyBinder
 		}
 
 		// A member of the name that is not an instance method says more than an extension method that does not apply: 'separator.Join(…)' is string's static Join.
-		if (!hasInstance && found.Count > 0 && Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: true, names: receiverNames).Best is null)
+		if (!hasInstance && found.Count > 0 && Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: References.All, names: receiverNames).Best is null)
 		{
 			ReportNoMethod(callee, receiver.Type, name, found, isStatic: false);
 			return new BoundError(call);

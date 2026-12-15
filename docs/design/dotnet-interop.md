@@ -796,7 +796,12 @@ say words.Length
 - **An `in` or `ref readonly` parameter** takes an ordinary value, as C# lets one be passed
 	without `in`. Its attributes are recognised by name, as Roslyn does, so an assembly built for
 	netstandard2.0 or .NET Framework, which carries its own copies of them, counts too. Between
-	`M(int)` and `M(in int)` a value goes to the by-value one, C#'s last tie-break.
+	`M(int)` and `M(in int)` a value goes to the by-value one, C#'s last tie-break. The same holds
+	wherever only values are passed ([#10](https://github.com/MadQ/Reqq/issues/10)): a call chosen
+	at run time (an indexer's setter too), a user-defined operator, its lifted form, and a
+	user-defined conversion, so a method behaves the same however it is reached. A method group
+	and a lambda still need a delegate whose parameters match by kind, as in C#: `M(in int)` is
+	not a `Func<int, int>`.
 - **Only methods and constructors** take `out` and `ref`: an indexer's argument with either is
 	RQ0159, as C# allows no `ref` or `out` indexer parameter.
 - **A call chosen at run time** (a `dynamic` argument or receiver) with a `ref` or `out` argument is
@@ -1271,3 +1276,8 @@ say ok n
 	could take it agrees on, and its errors are reported instead of RQ0130 or RQ0155, as in C#.
 	When the candidates disagree, RQ0130 stays. Answers the open question on which candidate a
 	lambda with errors is bound against.
+- 2026-12-14: `in` parameters wherever values are passed ([#10](https://github.com/MadQ/Reqq/issues/10);
+	§2, *`ref` and `out` arguments*): a call chosen at run time, a user-defined operator (lifted
+	too) and a user-defined conversion take a method with `in` or `ref readonly` parameters, as a
+	call bound before the run does. Before, the same call failed with RQ1005 once an argument was
+	`dynamic`, and such an operator or conversion was not found (RQ0105, RQ0102).
