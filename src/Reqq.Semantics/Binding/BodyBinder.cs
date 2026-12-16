@@ -375,7 +375,7 @@ sealed partial class BodyBinder
 		var type = clause.After(Keyword.As) is { } typeNode ? BindType(typeNode) : TypeSymbol.Error;
 		var value = clause.After(TokenKind.Equals) is { } valueNode
 			? Convert(BindValue(valueNode), type, valueNode)
-			: DefaultValue(clause, type);
+			: StartingValue(clause, clause.After(Keyword.As), type);
 		var variable = Declare(clause.Text, type, clause);
 		return new BoundAssignment(clause, variable, value);
 	}

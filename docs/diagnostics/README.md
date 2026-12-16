@@ -133,6 +133,7 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0179](RQ0179.md) | Assigning a variable `interpret` gives with `using` | error |
 | [RQ0180](RQ0180.md) | A variable an `interpret` lists twice | error |
 | [RQ0181](RQ0181.md) | `expose` of a variable that may not be assigned there | error |
+| [RQ0182](RQ0182.md) | A declared sequence with no empty value to start with | error |
 
 | ID | Title | Severity |
 |---|---|---|

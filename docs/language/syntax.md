@@ -44,6 +44,13 @@ grid[1, 2] = "#"
 ```
 
 - A declaration declares one name: `name as Type [= value]`.
+- Without a value, a variable starts at its type's default (`0`, `false`), a `string` as `""`, and
+	a sequence empty: `items as List of int` holds an empty list, ready for `items.Add(1)`. A
+	collection interface starts as its obvious class (`IList of int` as a `List of int`,
+	`IDictionary` as a `Dictionary`, `ISet` as a `HashSet`), and a type with no parameterless
+	constructor as its own `Empty`. One that has neither is
+	[RQ0182](../diagnostics/RQ0182.md). A type that may be null starts as null:
+	`items as List? of int`.
 - An assignment's target is a name, a member (`a.b`) or an indexer (`a[i]`); anything else is
 	[RQ0023](../diagnostics/RQ0023.md). Inside an expression, `=` compares.
 
