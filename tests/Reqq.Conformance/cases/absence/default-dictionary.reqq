@@ -1,0 +1,12 @@
+-- A missing key reads as the default where the script asked for one (language design §4, Stems):
+-- 'Dictionary of (K, V) default v' makes a dictionary whose missing keys read as v, Rexx's stem with
+-- its default. Reading does not add the key; the write in 'count[w] = count[w] + 1' does, and so
+-- does a compound assignment, which reads the default first.
+count = Dictionary of (string, int) default 0
+do word over "the cat and the hat".Split(' ')
+	count[word] = count[word] + 1
+end
+say count["the"] count["cat"] count["dog"] count.Count
+say count.ContainsKey("dog")
+count["new"] += 5
+say count["new"] count.Count

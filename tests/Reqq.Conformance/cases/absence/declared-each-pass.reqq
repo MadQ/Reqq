@@ -1,0 +1,7 @@
+-- A declaration runs where it stands (language design §4, Initialization), so a declared list in a
+-- loop is a new empty one on every pass, as a declared string is "" again.
+do i = 1 to 3
+	seen as List of int
+	seen.Add(i)
+	say seen.Count seen[0]
+end

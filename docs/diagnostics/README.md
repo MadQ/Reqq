@@ -133,6 +133,8 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0179](RQ0179.md) | Assigning a variable `interpret` gives with `using` | error |
 | [RQ0180](RQ0180.md) | A variable an `interpret` lists twice | error |
 | [RQ0181](RQ0181.md) | `expose` of a variable that may not be assigned there | error |
+| [RQ0182](RQ0182.md) | `default` after something that is not a dictionary type | error |
+| [RQ0183](RQ0183.md) | A declaration with `default` that also gives a value | error |
 
 | ID | Title | Severity |
 |---|---|---|

@@ -372,10 +372,25 @@ sealed partial class BodyBinder
 	/// <summary><c>name as Type [= value]</c>. Running the clause sets the value: the one given, or the type's default (<c>""</c> for a string).</summary>
 	BoundStatement BindDeclaration(SyntaxNode clause)
 	{
-		var type = clause.After(Keyword.As) is { } typeNode ? BindType(typeNode) : TypeSymbol.Error;
-		var value = clause.After(TokenKind.Equals) is { } valueNode
-			? Convert(BindValue(valueNode), type, valueNode)
-			: DefaultValue(clause, type);
+		var typeNode = clause.After(Keyword.As);
+		var type = typeNode switch
+		{
+			null => TypeSymbol.Error,
+			{ Kind: NodeKind.DefaultValue } => DefaultDictionaryType(typeNode.Value) ?? TypeSymbol.Error,
+			_ => BindType(typeNode.Value),
+		};
+		BoundExpression value;
+		if (clause.After(TokenKind.Equals) is not { } valueNode)
+			value = StartingValue(clause, typeNode, type);
+		else if (typeNode is { Kind: NodeKind.DefaultValue })
+		{
+			// Bound for its own diagnostics only: converting it would add a second error about the same mistake.
+			Report(DiagnosticCode.DefaultWithValue, valueNode, clause.Text);
+			BindValue(valueNode);
+			value = StartingValue(clause, typeNode, type);
+		}
+		else
+			value = Convert(BindValue(valueNode), type, valueNode);
 		var variable = Declare(clause.Text, type, clause);
 		return new BoundAssignment(clause, variable, value);
 	}

@@ -1,0 +1,4 @@
+-- A 'dynamic' value is indexed by its run-time type (language design §5), so a default dictionary
+-- held as 'dynamic', as a REPL's top-level variable is, still reads a missing key as its default.
+d as dynamic = Dictionary of (string, int) default 7
+say d["missing"]

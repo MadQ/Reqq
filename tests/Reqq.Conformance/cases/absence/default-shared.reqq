@@ -1,0 +1,8 @@
+-- The default is one value, read for every missing key (language design §4, Stems): a list as the
+-- default is the same list for all of them, so adding to one missing key's list adds to the
+-- default. The key is still not added. A null default is allowed: missing keys read as null.
+lists = Dictionary of (string, List of int) default List of int()
+lists["a"].Add(1)
+say lists["b"].Count lists.Count
+lookup = Dictionary of (string, List of int) default null
+say lookup["x"] is null

@@ -1,0 +1,12 @@
+-- A declared sequence with no empty value to make starts as null (language design §4,
+-- Initialization): an abstract class with no Empty of its own, or a LINQ result's interface, which
+-- no class stands for. Every read of a sequence takes the null as empty (§5), so its Length and
+-- Count are 0, and assigning it later works as before.
+parts as Array
+say parts is null parts.Length
+groups as IGrouping of (string, int)
+say groups is null groups.Count()
+do g over List of int().GroupBy(lam (n as int) to n.ToString())
+	groups = g
+end
+say groups is null

@@ -1,0 +1,4 @@
+-- invalid: RQ0182
+-- 'default' always makes a dictionary (language design §4, Stems), so it does not follow
+-- 'Dictionary?', which would say the variable may be null.
+counts as Dictionary? of (string, int) default 0

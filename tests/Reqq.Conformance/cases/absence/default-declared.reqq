@@ -1,0 +1,5 @@
+-- A declaration says the same (language design §4, Stems): 'name as Dictionary of (K, V) default v'
+-- starts as an empty dictionary with that default.
+marks as Dictionary of (string, string) default "?"
+marks["a"] = "x"
+say marks["a"] marks["b"] marks.Count

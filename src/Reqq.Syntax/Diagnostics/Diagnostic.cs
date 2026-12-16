@@ -406,6 +406,12 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0181: an <c>interpret</c>'s <c>expose</c> list names a variable that may not be assigned there, which the code could then assign.</summary>
 	ExposedReadOnly = 181,
+
+	/// <summary>RQ0182: <c>default</c> after something that is not a dictionary type, a nullable <c>Dictionary?</c> included.</summary>
+	DefaultNotDictionary = 182,
+
+	/// <summary>RQ0183: a declaration with <c>default</c> that also gives a value.</summary>
+	DefaultWithValue = 183,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -543,6 +549,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.GivenReadOnly => $"'{Argument}' is given to this code with 'using', so the code can read it but not assign it; 'expose' gives a variable the code may assign.",
 		DiagnosticCode.GivenTwice => $"'{Argument}' is listed twice: an 'interpret' gives each variable once, with 'expose' or with 'using'.",
 		DiagnosticCode.ExposedReadOnly => $"'{Argument}' may not be assigned here, so 'expose' cannot give it to the code, which could assign it; 'using' gives it to the code to read.",
+		DiagnosticCode.DefaultNotDictionary => "'default' makes a dictionary whose missing keys read as a value, so it follows a dictionary type, with no '?': 'Dictionary of (K, V) default v'.",
+		DiagnosticCode.DefaultWithValue => $"'{Argument}' starts as an empty dictionary with the default 'default' gives it, so it takes no '= value'.",
 		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",

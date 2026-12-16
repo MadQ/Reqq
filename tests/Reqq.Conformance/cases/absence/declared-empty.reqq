@@ -1,0 +1,32 @@
+-- Declared sequences start empty (language design §4, Initialization): a declaration with no value
+-- makes an empty one, so adding to it works at once. A class is constructed, a collection interface
+-- gets its obvious class (List, Dictionary, HashSet), and a type with no constructor its own Empty.
+-- grant: System.Collections.Immutable.ImmutableList`1,System.Collections.Immutable
+items as List of int
+items.Add(1)
+items.Add(2)
+say items.Count items[1]
+
+names as IList of string
+names.Add("ann")
+say names.Count (names is List of string)
+
+seen as IReadOnlyCollection of int
+say seen.Count (seen is List of int)
+
+ages as IDictionary of (string, int)
+ages["ann"] = 42
+say ages["ann"] (ages is Dictionary of (string, int))
+
+tags as ISet of string
+say tags.Add("x") tags.Add("x") tags.Count (tags is HashSet of string)
+
+frozen as ImmutableList of int
+say frozen.Add(7).Count frozen.Count
+
+queue as Queue of string
+queue.Enqueue("first")
+say queue.Dequeue()
+
+anything as IEnumerable
+say (anything is List of object)

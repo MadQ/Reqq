@@ -1,0 +1,6 @@
+-- 'default' takes one operand, as a unary operator does (language design §4, Stems): a negative
+-- number is one, and anything more is parenthesized.
+low = Dictionary of (string, int) default -1
+limit = 4
+high = Dictionary of (string, int) default (limit + 1)
+say low["x"] high["x"]

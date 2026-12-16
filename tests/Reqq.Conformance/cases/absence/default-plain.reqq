@@ -1,0 +1,7 @@
+-- Every other dictionary keeps C#'s indexer (language design §4, Stems): a missing key throws
+-- KeyNotFoundException. A default dictionary held in a variable of the plain type is seen as one,
+-- so it throws too: the declaration that says 'default' is what keeps the default.
+counts = Dictionary of (string, int) default 0
+plain as Dictionary of (string, int) = counts
+say counts["nope"]
+say plain["nope"]

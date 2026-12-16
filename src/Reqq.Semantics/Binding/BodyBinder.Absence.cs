@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Reflection;
 using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Parsing;
 
 namespace Reqq.Semantics.Binding;
 
@@ -47,4 +49,117 @@ sealed partial class BodyBinder
 		property.Name is "Count" or "Length"
 		&& property.GetIndexParameters().Length == 0
 		&& (property.PropertyType == typeof(int) || property.PropertyType == typeof(long));
+
+	/// <summary>
+	/// What a declaration with no value starts as (language design §4, <i>Initialization</i>): a
+	/// sequence starts empty, unless its type syntax says it may be null (<c>List? of int</c>, which
+	/// the bound type no longer shows) or it has no empty value to make (<c>IGrouping</c>, a LINQ
+	/// result); anything else starts at <see cref="DefaultValue"/>, null for those two.
+	/// </summary>
+	BoundExpression StartingValue(SyntaxNode clause, SyntaxNode? typeNode, TypeSymbol type)
+	{
+		if (typeNode is { Kind: NodeKind.DefaultValue } dictionary)
+			return type.Kind == TypeKind.Error ? BindError(dictionary.Children[^1]) : NewDefaultDictionary(dictionary, type);
+		if (typeNode is not { } node || type == TypeSymbol.String || !ReadsAsSequence(type) || SaysNullable(node))
+			return DefaultValue(clause, type);
+		// No empty value: null, which every read of a sequence takes as empty anyway (§5).
+		return EmptyOf(clause, type.ClrType) is { } empty ? Convert(empty, type, node) : DefaultValue(clause, type);
+
+		// 'List?' and 'List? of int' say so; 'List of int?' is about the elements.
+		static bool SaysNullable(SyntaxNode node) =>
+			node.Kind == NodeKind.Nullable || node.Kind == NodeKind.Generic && node.Children[0].Kind == NodeKind.Nullable;
+	}
+
+	/// <summary>
+	/// An empty <paramref name="type"/>, the first way of §4's that works: a public parameterless
+	/// constructor (of the obvious class, for a collection interface), an empty array, or the type's
+	/// own public static <c>Empty</c>. <see langword="null"/> when none does.
+	/// </summary>
+	static BoundExpression? EmptyOf(SyntaxNode syntax, Type type)
+	{
+		if (type.IsArray)
+			return type.GetArrayRank() == 1 ? new BoundArrayCreation(syntax, TypeSymbol.From(type), []) : null;
+		var made = type.IsInterface ? ObviousClass(type) : type;
+		if (made is { IsAbstract: false } && made.GetConstructor(Type.EmptyTypes) is { } constructor)
+			return new BoundObjectCreation(syntax, constructor, []);
+
+		// Its own Empty only: a static inherited from a base is not the type's (and the sandbox
+		// reaches only the statics of granted types, .NET interop §2).
+		const BindingFlags own = BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
+		if (type.GetField("Empty", own) is { } field && field.FieldType == type)
+			return new BoundFieldAccess(syntax, null, field);
+		if (type.GetProperty("Empty", own) is { GetMethod.IsPublic: true } property && property.PropertyType == type && property.GetIndexParameters().Length == 0)
+			return new BoundPropertyAccess(syntax, null, property, []);
+		return null;
+	}
+
+	/// <summary>
+	/// <c>Dictionary of (K, V) default v</c> (language design §4, <i>Stems</i>): a new
+	/// <see cref="Runtime.DefaultDictionary{TKey, TValue}"/>, whose missing keys read as <c>v</c>. Its
+	/// static type is that type, so the binder calls its indexer, which gives the default; as a
+	/// <c>Dictionary</c> it has C#'s.
+	/// </summary>
+	BoundExpression BindDefaultDictionary(SyntaxNode node) =>
+		DefaultDictionaryType(node) is { } type ? NewDefaultDictionary(node, type) : BindError(node.Children[^1]);
+
+	/// <summary>The value is bound for its own diagnostics, as the error already reported leaves nothing to put it in.</summary>
+	BoundExpression BindError(SyntaxNode value)
+	{
+		BindValue(value);
+		return new BoundError(value);
+	}
+
+	/// <summary>A new <paramref name="type"/>, a default dictionary, whose default is <paramref name="node"/>'s value converted to its value type.</summary>
+	BoundExpression NewDefaultDictionary(SyntaxNode node, TypeSymbol type)
+	{
+		var valueType = type.ClrType.GetGenericArguments()[1];
+		var valueNode = node.Children[^1];
+		var value = Convert(BindValue(valueNode), TypeSymbol.From(valueType), valueNode);
+		return new BoundObjectCreation(node, type.ClrType.GetConstructor([valueType])!, [value]);
+	}
+
+	/// <summary>
+	/// The default dictionary of what <paramref name="node"/>'s <c>default</c> follows, which must be
+	/// a <c>Dictionary of (K, V)</c> type, without <c>?</c>; otherwise RQ0182 and <see langword="null"/>. A variable that
+	/// holds a dictionary is not one: <c>default</c> makes the dictionary.
+	/// </summary>
+	TypeSymbol? DefaultDictionaryType(SyntaxNode node)
+	{
+		var dictionary = node.Children[0];
+		var type = dictionary.Kind == NodeKind.Generic ? BindType(dictionary) : null;
+		if (type is { Kind: TypeKind.Error })
+			return null;
+		// 'Dictionary? of (K, V)' would say the variable may be null, where 'default' always makes a dictionary.
+		var nullable = dictionary.Kind == NodeKind.Generic && dictionary.Children[0].Kind == NodeKind.Nullable;
+		if (nullable || type is not { Kind: TypeKind.Clr, ClrType: { IsGenericType: true } clr } || clr.GetGenericTypeDefinition() != typeof(Dictionary<,>))
+		{
+			Report(DiagnosticCode.DefaultNotDictionary, dictionary);
+			return null;
+		}
+
+		return TypeSymbol.From(typeof(Runtime.DefaultDictionary<,>).MakeGenericType(clr.GetGenericArguments()));
+	}
+
+	/// <summary>
+	/// The class a declared collection interface starts as (§4): a <c>List</c> for the list-like
+	/// ones, a <c>Dictionary</c> for the dictionaries, a <c>HashSet</c> for the sets, all in the
+	/// safe core. <see langword="null"/> for any other interface.
+	/// </summary>
+	static Type? ObviousClass(Type face)
+	{
+		if (!face.IsGenericType)
+			return face == typeof(IEnumerable) || face == typeof(ICollection) || face == typeof(IList) ? typeof(List<object>)
+				: face == typeof(IDictionary) ? typeof(Dictionary<object, object>)
+				: null;
+
+		var definition = face.GetGenericTypeDefinition();
+		var arguments = face.GetGenericArguments();
+		Type? made =
+			definition == typeof(IEnumerable<>) || definition == typeof(ICollection<>) || definition == typeof(IList<>)
+			|| definition == typeof(IReadOnlyCollection<>) || definition == typeof(IReadOnlyList<>) ? typeof(List<>)
+			: definition == typeof(IDictionary<,>) || definition == typeof(IReadOnlyDictionary<,>) ? typeof(Dictionary<,>)
+			: definition == typeof(ISet<>) || definition == typeof(IReadOnlySet<>) ? typeof(HashSet<>)
+			: null;
+		return made?.MakeGenericType(arguments);
+	}
 }

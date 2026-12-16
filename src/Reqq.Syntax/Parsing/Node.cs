@@ -112,7 +112,7 @@ public enum NodeKind : byte
 	/// <summary>A nullable type: <c>int?</c>. Owns <c>?</c>. Children: type.</summary>
 	Nullable,
 
-	/// <summary>A value with a default for missing entries: <c>Dictionary of (string, int) default 0</c>. Owns <c>default</c>. Children: value, default.</summary>
+	/// <summary>A value with a default for missing entries: <c>Dictionary of (string, int) default 0</c>, also a declaration's type (<c>count as Dictionary of (string, int) default 0</c>). Owns <c>default</c>. Children: value or type, default.</summary>
 	DefaultValue,
 
 	/// <summary>Implicit. <c>$"…{x}…"</c>. Children: Token($"), (InterpolatedText or Interpolation)*, Token(").</summary>

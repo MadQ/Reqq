@@ -58,7 +58,8 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 3. **No silent coercion.** Strings never become numbers on their own. See the
 	[numeric model](numeric-model.md).
 4. **Absence reads as empty.** A null string reads as `""`, a null sequence reads as empty,
-	a missing key reads as the default. Writes never invent values. See [§5](#5-null-and-absence).
+	a declared sequence starts empty, and a missing key reads as the default where the script
+	asked for one. Writes never invent values. See [§5](#5-null-and-absence).
 5. **Errors early and specific.** Prefer a targeted diagnostic ("did you mean `say`?") to a
 	permissive rule that guesses.
 6. **Design for the IL tier from day one.** Every feature must have a static compilation
@@ -225,7 +226,33 @@ Initialization:
 - Every declared variable is initialized; there is no "use of unassigned variable" error and
 	no definite-assignment analysis.
 	- Default is `default(T)`, **except `string`, which starts as `""`**.
-	- Declared sequences start empty (see [§5](#5-null-and-absence)).
+	- **Declared sequences start empty** (see [§5](#5-null-and-absence)). *Decided 2026-12-15.* A
+		declaration with no value, of a class type that is a sequence (§5's list, `string` aside),
+		gets an empty one, made the first of these ways that works:
+		- a class with a public parameterless constructor is constructed: `items as List of int` is
+			`items as List of int = List of int()`;
+		- an array is empty, once a declaration can name an array type (§16);
+		- a collection interface gets the obvious class: `IEnumerable`, `ICollection`, `IList` and
+			their `IReadOnly…` forms a `List`, `IDictionary` and `IReadOnlyDictionary` a `Dictionary`,
+			`ISet` and `IReadOnlySet` a `HashSet` (all in the safe core);
+		- otherwise a public static `Empty` field or property of the type itself, of that type
+			(`ImmutableList of int`);
+		- otherwise it starts as null, as `T?` does: a type with no empty value to make, mostly a
+			LINQ result (`IGrouping`, `ILookup`, `IOrderedEnumerable`) or an `IAsyncEnumerable`,
+			which §5 reads as empty anyway. *Rejected (review):* an error, which made a declaration
+			that is legal for `IEnumerable` an error for `IGrouping`, and broke scripts that
+			declare a LINQ result before the loop that assigns it.
+	- **A granted type's constructor runs at the declaration:** a host type that is a sequence
+		with a public parameterless constructor is constructed by `rows as ResultSet`, even when
+		the next clause assigns `rows` (§12).
+	- **`T?` keeps null:** `items as List? of int` starts as null, as before. The binder goes by the
+		declaration's own type syntax, so this needs no nullable reference types.
+	- Value types keep `default(T)` (an `ImmutableArray` included), and so does every variable that
+		is not a declaration (a loop variable, a lambda's parameter, the binder's hidden variables).
+	- *Why:* `items as List of int` then `items.Add(1)` is the obvious way to write it, and §5's
+		reads cover only reads: the add was RQ1004. A declaration making a value is not a read
+		inventing one, so "writes never invent values" holds. *Breaking:* such a variable is no
+		longer null (`items is null` was true).
 - Reading a variable that was never declared or assigned is an error. Rexx's rule that an
 	uninitialized variable evaluates to its own name in uppercase is dropped.
 
@@ -242,6 +269,36 @@ end
 
 grid[x, y] = '#'
 ```
+
+*Decided 2026-12-15* (the missing-key half of principle 4): **a missing key reads as the default
+only where the script asked for one.**
+
+- `Dictionary of (K, V) default v` makes a dictionary whose indexer reads a missing key as `v`.
+	A declaration says the same: `count as Dictionary of (string, int) default 0`, which starts
+	empty (§4, *Initialization*) with that default.
+- Reading a missing key **returns** the default; it does not add it (writes never invent values).
+	`count[word] = count[word] + 1` writes, so it adds the key.
+- It is a `Dictionary`: `Reqq.Runtime.DefaultDictionary`, which derives from
+	`Dictionary of (K, V)` and hides its indexer with one that reads the default; the binder calls
+	it when the script's static type is that type, and a `dynamic` value finds it by its run-time
+	type. Passed to .NET, it is an ordinary dictionary, with C#'s indexer. It is in the safe core.
+	`default` after anything but a `Dictionary of (K, V)` type is RQ0182, `Dictionary? of (K, V)`
+	included (it would say the variable may be null, where `default` always makes a dictionary); a
+	declaration with `default` starts empty with it, so it takes no `= value` (RQ0183).
+- **`default` takes one operand**, as a unary operator does and as `of` takes one type:
+	`default 0`, `default -1`, `default List of int()`. Anything more is parenthesized:
+	`default (limit + 1)`. Unparenthesized, `… default 1 + 1` is a dictionary plus one in an
+	expression, and a stray `+` in a declaration. A variable declared with the plain type
+	(`d as Dictionary of (string, int) = … default 0`) has C#'s indexer too: the declaration form
+	is what keeps the default.
+- The default is one value, read for every missing key: `default List of int()` gives each
+	missing key the same list.
+- Every other dictionary keeps C#'s indexer: a missing key is `KeyNotFoundException`, placed at
+	the read. *Why not read every missing key as the default:* it changes what .NET code does, which
+	"C# semantics where .NET is involved" rules out, it turns a mistyped key into a quiet default,
+	and a dictionary's own indexer may mean something. A one-off read has
+	`d.TryGetValue(k) otherwise v` (.NET interop, *Try-calls*).
+- `grid[x, y]` for a tuple key is a separate question (§16).
 
 ### Untyped locals
 
@@ -299,6 +356,11 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 	any other `this` parameter is given the null, as in C# (interop slice 4b). A `dynamic` value,
 	null or not, has no static type to find an extension method by (`x.Count()`): RQ1005 says to
 	declare its type.
+- **A string passed to a method stays exact** (*decided 2026-12-15*): only the receiver of a call
+	reads as text. `"abc".StartsWith(s)` with a null `s` gets the null, as .NET's own code expects:
+	some methods treat null and `""` apart on purpose (`"a b".Split(null)` splits on white space,
+	`string.IsNullOrEmpty(s)` must see the null). The same goes for `s.Equals(t)`, which is false
+	for two null strings; `s = t` compares as text and is true.
 - `a otherwise b` is the null-coalescing operator (C# `??`). This spelling is provisional.
 - There is no `?.`: null member access is a targeted error instead.
 - Null tests are written `x is null` / `x is not null`. `x = null` is an error, because
@@ -1082,6 +1144,11 @@ The hosting API is a product surface and is designed alongside the language.
 	script may use. Scripts do not get unrestricted reflection. Without grants a script gets a
 	safe core of .NET, and every granted type is in scope by its simple name
 	([.NET interop](dotnet-interop.md#1-decided)).
+	- A granted type that is a sequence and has a public parameterless constructor is constructed
+		by a declaration with no value (`rows as ResultSet`, §4 *Initialization*), even when the
+		script assigns the variable at once. A host whose type's constructor does real work (opens
+		a connection, takes a lock) should give it none that is public, or a static `Empty`, which
+		a declaration uses only when there is no constructor.
 - Compiled scripts load into a **collectible `AssemblyLoadContext`**, kept while the engine
 	keeps the program and unloaded when the program leaves its cache (§11), so a host that runs
 	many scripts keeps the code of its recent 16 only.
@@ -1380,21 +1447,8 @@ docs/
 - Does the `reqq` command offer environments of its own (a `shell` that runs processes), and
 	how is one granted on its command line (§12)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
-- "Declared sequences start empty" (§4) is decided but not implemented: `items as List of int`
-	starts as null today, as `items as List? of int` does. It means making a value at the
-	declaration, so it needs rules of its own: what "empty" is for an interface type
-	(`IList of int`) or a type without a parameterless constructor, and keeping the `?` on a
-	reference type, which the binder drops today. Implement as written, or drop it in favor of
-	§5's absence reads?
-- "A missing key reads as the default" (§2, principle 4): `counts["nope"]` on a dictionary that
-	exists throws `KeyNotFoundException`, as in C#; §5 covers only a null dictionary. Rewrite a
-	dictionary's indexer read to `TryGetValue`, or keep C#'s semantics where .NET is involved and
-	reword the principle?
-- Does §5 reach a string method's **arguments**? Only the receiver reads as text today:
-	`s.StartsWith("a")` works on a null `s`, but `"abc".StartsWith(s)` throws .NET's
-	`ArgumentNullException`, and `s.Equals(t)` is false for two null strings while `s = t` is
-	true. Reading string arguments as `""` too would change what .NET methods receive (some treat
-	null and `""` differently on purpose); keeping receivers only keeps passing a value exact.
+- `grid[x, y]` on a dictionary whose key is a tuple (§4, *Stems*): sugar for `grid[(x, y)]`, or
+	left to the tuple?
 - Async beyond a blocking `await` (async procedures, `RunAsync`): see
 	[.NET interop](dotnet-interop.md#4-open-questions).
 - Nested procedures and procedures in other files (modules, `#load`).
@@ -1676,3 +1730,15 @@ docs/
 	new question on another run's lambda.
 	§16: the question of catching the host's cancellation is answered; new questions on kept lambdas
 	and `await`.
+- 2026-12-15: the absence questions decided (§2 principle 4, §4, §5): declared sequences start
+	empty, made by constructor, as an empty array, by an interface's obvious class or the type's
+	`Empty`, else null; `T?` keeps null. A missing key reads as the default only on a dictionary
+	made with `default v` (§4, *Stems*); every other dictionary keeps C#'s indexer. A string passed
+	to a method stays exact. §16: the three questions answered; `grid[x, y]` for a tuple key asked.
+	Declared sequences starting empty is implemented, and so is `Dictionary of (K, V) default v`,
+	as `Reqq.Runtime.DefaultDictionary` (in the safe core), with RQ0182 and RQ0183. Review: a type
+	with no empty value starts as null rather than an error; `Dictionary?` before `default` is
+	RQ0182; `default` takes one operand; §12 says a granted collection's constructor runs at a
+	declaration.
+
+	**Breaking:** a declared sequence with no value is no longer null.
