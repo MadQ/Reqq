@@ -386,6 +386,21 @@ empty = List of int()
 known = lookup is not null and empty is List of int
 ```
 
+- **A tuple type** is its element types in parentheses: `pair as (int, string)`. After `of`, a
+	parenthesized list counts against the type's parameters: `Dictionary of (string, int)` gives
+	both of `Dictionary`'s, and `List of (int, int)` is a list of pairs, since `List` takes one.
+	`List of ((int, int))` is always a tuple. The rule goes by simple names; after a qualified one
+	(`System.Collections.Generic.List`), write the double parentheses.
+- **An array type** is `array of T`: `array of byte`, `array of array of int`, `array? of int`.
+	Calling it with a length makes one: `array of int(5)`. `array` means this only before `of`.
+- Messages name types as they are written here: `array of byte`, `(int, string)`.
+
+```rexx
+pairs as List of (int, int)
+cells = array of (int, int)(3)
+names as array of string = "a b".Split(' ')
+```
+
 ### Lambdas
 
 ```rexx

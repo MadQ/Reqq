@@ -180,6 +180,31 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 
 	No parentheses are needed, and it reads left to right.
 
+- **Tuple types** are their elements in parentheses: `pair as (int, string)` is C#'s
+	`(int, string)`, a `ValueTuple`. *Decided 2026-12-15.*
+	- After `of`, a parenthesized list is counted against the generic type's type parameters:
+		`Dictionary of (string, int)` gives `Dictionary` its two, while `List of (int, int)` is a
+		list of pairs, since `List` takes one. Where a name has generic types of both counts, the
+		count as written wins. `List of ((int, int))` is always a tuple, for anyone who wants to say
+		so.
+	- Messages name a tuple type as written, `(int, string)`.
+	- **A tuple value** is its elements in parentheses, as principle 1 allows: `(1, "a")` is a
+		`(int, string)`, and converts to a declared tuple type element by element, as in C#
+		(`pair as (long, string) = (1, "a")`). Its elements are `Item1`, `Item2`, …; names,
+		deconstruction and `=` on tuples are open (§16).
+	- *Rejected:* always the double parentheses, which is simpler to explain but makes the common
+		case, `List of ((int, int))`, ugly.
+- **Array types** are `array of T`: `parts as array of string` is C#'s `string[]`, an array of
+	arrays is `array of array of int`, and a nullable one `array? of int`. *Decided 2026-12-15.*
+	- `array` is a type keyword only before `of`, in a type, so `Array` (.NET's class) and a
+		variable named `array` are unaffected.
+	- Calling the type with a length makes one: `array of int(5)` holds five zeros, as calling a type
+		makes an object.
+	- Messages name an array type as written, `array of byte`.
+	- Multi-dimensional arrays and array literals (an array of given elements) are open (§16).
+	- *Why not `byte[]`:* principle 1 keeps `[ ]` for indexing, and generics are already words
+		(`of`). `byte[]` is shorter, and C#'s.
+
 ### Declarations and initialization
 
 A declaration is **`name as Type`**, with an optional initial value:
@@ -231,7 +256,7 @@ Initialization:
 		gets an empty one, made the first of these ways that works:
 		- a class with a public parameterless constructor is constructed: `items as List of int` is
 			`items as List of int = List of int()`;
-		- an array is empty, once a declaration can name an array type (§16);
+		- an array is empty: `parts as array of string` holds no elements;
 		- a collection interface gets the obvious class: `IEnumerable`, `ICollection`, `IList` and
 			their `IReadOnly…` forms a `List`, `IDictionary` and `IReadOnlyDictionary` a `Dictionary`,
 			`ISet` and `IReadOnlySet` a `HashSet` (all in the safe core);
@@ -298,7 +323,10 @@ only where the script asked for one.**
 	"C# semantics where .NET is involved" rules out, it turns a mistyped key into a quiet default,
 	and a dictionary's own indexer may mean something. A one-off read has
 	`d.TryGetValue(k) otherwise v` (.NET interop, *Try-calls*).
-- `grid[x, y]` for a tuple key is a separate question (§16).
+- **`grid[x, y]` on a tuple key is `grid[(x, y)]`** (*decided 2026-12-15*): where no indexer
+	takes the arguments as written and one takes a single tuple of that many elements, they are
+	made into the tuple, as a try-call leaves out an `out` argument only when no overload takes the
+	call as written. Indexers only, not method calls: it is the stem's `grid.x.y`.
 
 ### Untyped locals
 
@@ -1447,13 +1475,13 @@ docs/
 - Does the `reqq` command offer environments of its own (a `shell` that runs processes), and
 	how is one granted on its command line (§12)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
-- `grid[x, y]` on a dictionary whose key is a tuple (§4, *Stems*): sugar for `grid[(x, y)]`, or
-	left to the tuple?
+- Tuples beyond values and types: element names (`(x as int, y as int)`, read as `t.x`),
+	deconstruction (`(a, b) = t`), and `=` on two tuples ([.NET interop](dotnet-interop.md)).
 - Async beyond a blocking `await` (async procedures, `RunAsync`): see
 	[.NET interop](dotnet-interop.md#4-open-questions).
 - Nested procedures and procedures in other files (modules, `#load`).
-- Array type syntax: there is no way to write `byte[]` or `int[]` as a type yet, so arrays can
-	only be inferred (`data = "ff"x`). `as byte[]` like C#, or `as array of byte` in words?
+- Arrays beyond `array of T` (§4): multi-dimensional arrays (`array 2 of int`?) and array
+	literals, an array of given elements.
 - The `#checked` and `#culture` directives (numeric model) are not parsed yet; the binder
 	treats every file as checked, and scripts format in the engine's culture (`ReqqEngine.Culture`,
 	the current culture unless the host sets one).
@@ -1742,3 +1770,12 @@ docs/
 	declaration.
 
 	**Breaking:** a declared sequence with no value is no longer null.
+
+- 2026-12-15: §4 type syntax decided: tuple types `(int, string)`, where a list after `of` is
+	counted against the type's parameters (`List of (int, int)` is a list of pairs); array types
+	`array of T`, made with a length (`array of int(5)`); tuple values `(1, "a")`; `grid[x, y]` is
+	`grid[(x, y)]` on an indexer that takes one tuple. §16: the tuple-key and array-syntax questions
+	answered; tuple names, deconstruction, multi-dimensional arrays and array literals asked.
+	Tuple and array types are implemented, and messages name them as Reqq writes them. An array is
+	made through the constructor .NET gives every array type, so neither tier needed a new node.
+	The count rule after `of` looks at simple names only.

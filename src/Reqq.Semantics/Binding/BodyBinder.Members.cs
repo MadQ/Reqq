@@ -166,6 +166,19 @@ sealed partial class BodyBinder
 		return null;
 	}
 
+	/// <summary>
+	/// Whether <paramref name="count"/> type arguments after <paramref name="name"/>'s <c>of</c> are one
+	/// tuple type: <c>array</c>, or a simple name with a generic type of one parameter and none of
+	/// <paramref name="count"/> (language design §4).
+	/// </summary>
+	bool OneTupleArgument(SyntaxNode name, int count) =>
+		count > 1 && name is { Kind: NodeKind.Name, IsMissing: false }
+		&& (name.Text == "array" || program.Types.Find(name.Text, count).Length == 0 && program.Types.Find(name.Text, 1).Length > 0);
+
+	/// <summary>The tuple type of <paramref name="elements"/>, or the error type when one is.</summary>
+	static TypeSymbol TupleType(IReadOnlyList<TypeSymbol> elements) =>
+		elements.Any(e => e.Kind == TypeKind.Error) ? TypeSymbol.Error : TypeSymbol.From(Tuples.Make([.. elements.Select(e => e.ClrType)]));
+
 	/// <summary>A type name that is qualified (<c>System.Text.StringBuilder</c>) or nested, with <paramref name="arity"/> type parameters.</summary>
 	Type? ResolveQualifiedType(SyntaxNode node, int arity)
 	{
@@ -221,10 +234,25 @@ sealed partial class BodyBinder
 			foreach (var child in argumentNode.Children)
 				if (child.Kind != NodeKind.Token)
 					arguments.Add(BindType(child));
+
+			// The list counts against the type's parameters (language design §4): a type that takes one
+			// gets the list as one tuple type, 'List of (int, int)', unless one takes them all. Simple
+			// names only: a qualified one says '((int, int))', as anyone may.
+			if (OneTupleArgument(nameNode, arguments.Count))
+				arguments = [TupleType(arguments)];
 		}
 		else
 		{
 			arguments.Add(BindType(argumentNode));
+		}
+
+		// 'array of T' (§4): the keyword before 'of', which no .NET type spells in lowercase.
+		if (nameNode is { Kind: NodeKind.Name, Text: "array" })
+		{
+			if (arguments.Any(a => a.Kind == TypeKind.Error))
+				return TypeSymbol.Error;
+			var array = TypeSymbol.From(arguments[0].ClrType.MakeArrayType());
+			return nullable ? TypeSymbol.NullableOf(array) : array;
 		}
 
 		var definition = nameNode.Kind switch

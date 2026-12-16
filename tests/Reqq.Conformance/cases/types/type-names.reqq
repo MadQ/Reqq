@@ -1,0 +1,4 @@
+-- invalid: RQ0102
+-- Messages name types as Reqq writes them (language design §4): this one says 'array of int' and
+-- '(int, string)', which a script can declare, rather than C#'s int[] and ValueTuple.
+numbers as array of int = ValueTuple of (int, string)(1, "a")

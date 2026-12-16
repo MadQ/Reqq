@@ -1,0 +1,14 @@
+-- Array types are 'array of T' (language design §4): a declared one starts empty, calling the type
+-- with a length makes one of that many default elements, and an array of arrays nests the words.
+parts as array of string
+say parts.Length
+squares = array of int(4)
+do i = 0 to 3
+	squares[i] = i * i
+end
+say squares.Length squares[3]
+rows as array of array of int = array of array of int(2)
+rows[0] = array of int(3)
+say rows.Length rows[0].Length (rows[1] is null)
+words as array of string = "a b c".Split(' ')
+say words.Length words[2]

@@ -1,0 +1,15 @@
+-- Tuple types are their elements in parentheses (language design §4). After 'of', a list counts
+-- against the type's parameters: 'Dictionary of (string, int)' gets two, while 'List of (int, int)'
+-- is a list of pairs, as List takes one, and 'List of ((int, int))' says so outright. An array of
+-- pairs counts the same way.
+pair as (int, string) = ValueTuple of (int, string)(1, "a")
+say pair.Item1 pair.Item2
+pairs as List of (int, int)
+pairs.Add(ValueTuple of (int, int)(2, 3))
+same as List of ((int, int)) = pairs
+say same.Count same[0].Item2
+grid as Dictionary of ((int, int), char)
+grid[ValueTuple of (int, int)(0, 1)] = '#'
+say grid.Count
+cells = array of (int, int)(2)
+say cells.Length cells[1].Item1

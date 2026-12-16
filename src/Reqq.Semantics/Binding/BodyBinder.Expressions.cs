@@ -612,8 +612,14 @@ sealed partial class BodyBinder
 			case NodeKind.Generic:
 				return Holdable(node, BindGenericType(node));
 			case NodeKind.Tuple:
-				NotSupported(node, "tuple types");
-				return TypeSymbol.Error;
+			{
+				// '(int, string)' (language design §4).
+				var elements = new List<TypeSymbol>();
+				foreach (var child in node.Children)
+					if (child.Kind != NodeKind.Token)
+						elements.Add(BindType(child));
+				return Holdable(node, TupleType(elements));
+			}
 			default:
 				NotSupported(node, node.Kind.ToString());
 				return TypeSymbol.Error;

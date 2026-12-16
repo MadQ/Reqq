@@ -169,8 +169,13 @@ public sealed class TypeSymbol
 	{
 		if (Nullable.GetUnderlyingType(type) is { } underlying)
 			return NameOf(underlying) + "?";
+		// As Reqq writes them (language design §4): array of byte, (int, string).
+		if (type.IsSZArray)
+			return "array of " + NameOf(type.GetElementType()!);
 		if (type.IsArray)
-			return NameOf(type.GetElementType()!) + "[]";
+			return NameOf(type.GetElementType()!) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
+		if (Tuples.IsTuple(type))
+			return $"({string.Join(", ", Tuples.ElementTypes(type).Select(NameOf))})";
 		if (type == typeof(nint))
 			return "nint";
 		if (type == typeof(nuint))
