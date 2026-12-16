@@ -539,6 +539,40 @@ sealed partial class ClosureCompiler
 	}
 
 	/// <summary>
+	/// A collection made, then given each element by <c>Add</c>: each element is evaluated and added
+	/// before the next is evaluated, as the IL tier does and C# does for a collection expression.
+	/// </summary>
+	Eval<ReqqValue> CollectionCreation(BoundCollectionCreation creation)
+	{
+		var constructor = ConstructorInvoker.Create(creation.Constructor);
+		var add = MethodInvoker.Create(creation.Add);
+		var elements = new Eval<ReqqValue>[creation.Elements.Length];
+		for (var i = 0; i < elements.Length; i++)
+			elements[i] = Expression(creation.Elements[i]);
+		return m =>
+		{
+			object collection;
+			try
+			{
+				collection = constructor.Invoke()!;
+			}
+			catch (TargetInvocationException e) when (e.InnerException is { } inner)
+			{
+				ExceptionDispatchInfo.Throw(inner);
+				throw;
+			}
+
+			foreach (var element in elements)
+			{
+				// One argument, as a span: no array for each element.
+				var value = element(m);
+				Invoke(add, collection, new ReadOnlySpan<ReqqValue>(in value));
+			}
+			return ReqqValue.FromReference(collection);
+		};
+	}
+
+	/// <summary>
 	/// A call through <paramref name="invoker"/>. An exception the member throws reaches the script as
 	/// itself, as it would from C#: an invoker that wraps it in <see cref="TargetInvocationException"/>
 	/// is unwrapped, stack trace kept.

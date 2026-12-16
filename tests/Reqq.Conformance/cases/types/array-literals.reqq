@@ -1,0 +1,32 @@
+-- Array literals (language design §4): an array of the elements' common type, as C# finds one
+-- for 'new[] { … }': an element's type that every other element converts to ('[1, 2.5]' is an
+-- array of double, '["a", null]' one of string). A '[' where a term starts begins one; after a
+-- term it indexes that term, a blank between or not, so a literal after another term of a 'say'
+-- goes in parentheses: '([5, 6][1])' indexes a literal. A comma may follow the last element, and a
+-- literal may span lines.
+primes = [2, 3, 5, 7]
+say primes.Length primes[3] (primes is array of int)
+mixed = [1, 2.5]
+say (mixed is array of double) mixed[1]
+names = ["a", null, "c"]
+say names.Length (names[1] = "") names[2]
+b as byte = 1
+say ([b, 1] is array of int)
+grid = [[1, 2], [], [3]]
+say grid.Length grid[0][1] grid[1].Length (grid is array of array of int)
+pairs = [(1, "a"), (2, "b")]
+do (n, s) over pairs
+	say n s
+end
+total = 0
+do p over [10, 20, 30]
+	total += p
+end
+say total ([5, 6][1])
+lines = [
+	"one",
+	"two",
+]
+say lines.Length lines[1]
+primes[0] = 1
+say primes[0]

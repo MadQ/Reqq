@@ -68,6 +68,7 @@ sealed partial class BodyBinder
 	BoundExpression BindValue(SyntaxNode node, bool allowVoid = false) => Unparenthesized(node) switch
 	{
 		{ Kind: NodeKind.Lambda, IsMissing: false } lambda => new BoundUnboundLambda(lambda, this),
+		{ Kind: NodeKind.Collection } collection => BindCollection(collection),
 		{ Kind: NodeKind.MemberAccess or NodeKind.Name } inner => BindPossibleGroup(node, inner, allowVoid),
 		_ => BindExpression(node, allowVoid),
 	};

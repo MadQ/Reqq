@@ -50,7 +50,8 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 ## 2. Guiding principles
 
 1. **Words over symbols.** A symbol is allowed only where it carries structure that a word
-	would express worse. Today that is: `( )` calls, grouping and tuples; `[ ]` indexing; `.`
+	would express worse. Today that is: `( )` calls, grouping and tuples; `[ ]` indexing and array
+	literals; `.`
 	member access; quotes; arithmetic and comparison operators. Blocks, generics, lambdas,
 	types and conditions are spelled with keywords. No `{ }` for structure.
 2. **C# semantics where .NET is involved.** Types, conversions, overload resolution and
@@ -272,7 +273,60 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 	- Calling the type with a length makes one: `array of int(5)` holds five zeros, as calling a type
 		makes an object.
 	- Messages name an array type as written, `array of byte`.
-	- Multi-dimensional arrays and array literals (an array of given elements) are open (§16).
+	- **Array literals** (*decided and built 2026-12-16*) are the elements in brackets, as C#'s
+		collection expressions are: `primes = [2, 3, 5, 7]`.
+		- Its type is an array of its elements' common type, as C# finds one for `new[] { … }`:
+			the type of an element that every other element's type converts to, and that every
+			element converts to. `[1, 2.5]` is an `array of double`, `["a", null]` an `array of
+			string`. *A deliberate difference:* C# gives a collection expression no type of its own
+			yet, but a script often has no declaration to take one from. *Why an array and not a
+			`List`:* it is cheaper, matches `array of T`, and is what a `params` method takes; a list
+			is one declaration away: `names as List of string = ["a", "b"]`.
+		- A declared array type makes the literal of its own element type, element by element, as
+			C# converts a collection expression: `wide as array of long = [1, 2]` holds longs, and
+			`objs as array of object = [1, "a"]` needs no common type of its own. Lambdas and inner
+			literals take the element type: `grid as array of array of long = [[1], []]`. An
+			argument goes to its parameter the same way, and overload resolution prefers the
+			collection type whose element type the elements convert to better, as C# does, so
+			`String.Join(",", [1, 2, 3])` takes `IEnumerable of int` over `array of object`. With
+			the same element type, it prefers the type that converts to the other (`List of int`
+			over `IEnumerable of int`); between two that do not (`array of int`, `List of int`) a
+			literal is ambiguous (RQ0131), as in C#: its own array type counts for nothing, so `[1]`
+			is as ambiguous there as `[]`, which has none.
+		- With no declared type, `[]` and `[null]` are RQ0189 (no element has a type), `[1, "a"]`
+			and `[1, null]` RQ0188 (no type every element converts to), and a `dynamic` element
+			RQ0030, as an array of `dynamic` is not there yet.
+		- *Why `[ ]`, against principle 1:* the words read worse. `array(2, 3, 5)` collides with a
+			procedure or variable named `array`, and `array of int(2, 3, 5)` with
+			`array of int(5)`, five zeros. `[ ]` already means "elements" in Reqq, by indexing.
+		- A `[` where a term starts begins a literal; after a term it indexes that term, a blank
+			between or not, so a literal after another term of a `say` goes in parentheses:
+			`say total ([5, 6][1])`. A comma may follow the last element, and a literal may span
+			lines.
+		- A declared collection type that is not an array gets what C# makes for it:
+			- `IEnumerable of T`, `IReadOnlyCollection of T` and `IReadOnlyList of T` an array,
+				which is all three;
+			- `ICollection of T` and `IList of T` a `List of T`, which can be changed as they can;
+			- a type with .NET's collection builder (`ImmutableArray of T`) its builder's method,
+				and the nullable type of such a struct (`ImmutableArray? of T`) the same, made
+				nullable;
+				granting the type grants that method, which is how the type is made. C# calls the
+				overload that takes a span, which no Reqq value can hold; Reqq calls the one that
+				takes an array, and a type whose builder has none is no target yet;
+			- a class that can be walked over, with a public constructor that takes nothing and a
+				public `Add` that takes one element (`List of T`, `HashSet of T`), is made, then
+				given each element in turn: each is evaluated and added before the next. Its
+				element type is the one walking over it gives, as in C#.
+			A type that is none of these (`LinkedList of T`, which has `AddLast` but no `Add`), or
+			one with two `Add` methods that take an element equally well, is RQ0102, and so is a variable holding an array: only a literal becomes a list.
+		- *As built:* a literal for an array or a read-only interface is the array creation a
+			`params` argument already makes, and one for a builder a method call, so neither tier
+			runs anything new for them. `ICollection of T` and `IList of T` get a `List of T`, made
+			like any class below. A class given its elements by `Add` is a node of its own, which
+			both tiers run.
+		- *Not yet* (§16): spreading one collection into another (C#'s `[..xs, 4]`), and an array
+			of `dynamic`.
+	- Multi-dimensional arrays are open (§16).
 	- *Why not `byte[]`:* principle 1 keeps `[ ]` for indexing, and generics are already words
 		(`of`). `byte[]` is shorter, and C#'s.
 
@@ -1559,8 +1613,12 @@ docs/
 - Async beyond a blocking `await` (async procedures, `RunAsync`): see
 	[.NET interop](dotnet-interop.md#4-open-questions).
 - Nested procedures and procedures in other files (modules, `#load`).
-- Arrays beyond `array of T` (§4): multi-dimensional arrays (`array 2 of int`?) and array
-	literals, an array of given elements.
+- Arrays beyond `array of T` (§4): multi-dimensional arrays (`array 2 of int`?). Array literals:
+	a spread (C#'s `[..xs, 4]`, which wants a word), an array of `dynamic`, and a builder whose
+	method takes only a span. Should a dictionary have a literal of its own?
+- Should a `[` after a blank start an array literal instead of indexing, as `f (x)` is no call
+	(§6)? Today `say total [5, 6]` indexes `total`; the change would break scripts that index
+	with a blank before the `[`.
 - The `#checked` and `#culture` directives (numeric model) are not parsed yet; the binder
 	treats every file as checked, and scripts format in the engine's culture (`ReqqEngine.Culture`,
 	the current culture unless the host sets one).
@@ -1890,3 +1948,18 @@ docs/
 	variable or of a reference, `obj.point.X = 1`, which was RQ0138. `+=` on a `dynamic` element reads
 	it as `dynamic`. `(x: 1)` is RQ0186, as `(x as int)` is. A `do (key, value) over` loop is named
 	only by a label (Labels).
+- 2026-12-16: array literals decided and built (§4): `[2, 3, 5]`, an array of its elements' common
+	type, or of a declared array type's element type, element by element, as C# converts a
+	collection expression; overload resolution ranks collection targets by their element types.
+	Principle 1 (§2) lists `[ ]` for array literals. RQ0188 and RQ0189 are new. §16: other
+	collection types as targets, a spread, an array of `dynamic`, and whether a blank before `[`
+	should start a literal.
+- 2026-12-16: array literals for other collection types (§4): an array for the read-only
+	interfaces, a `List of T` for `ICollection of T` and `IList of T`, the collection builder for
+	`ImmutableArray of T`, and construction plus `Add` for a class such as `List of T` or
+	`HashSet of T`. §16 loses "other collection types" and gains the span-only builder and a
+	dictionary literal.
+- 2026-12-16: array literals, review fixes (§4): a nullable struct collection type
+	(`ImmutableArray? of int`) takes a literal; two equally good `Add` methods make a type no
+	target (RQ0102); a literal's own array type no longer breaks a tie between collection
+	overloads, so `array of int` against `List of int` is ambiguous for `[1]` as for `[]`.

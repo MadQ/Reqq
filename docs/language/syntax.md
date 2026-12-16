@@ -395,12 +395,24 @@ known = lookup is not null and empty is List of int
 	groups it: `(int)` is an `int`.
 - **An array type** is `array of T`: `array of byte`, `array of array of int`, `array? of int`.
 	Calling it with a length makes one: `array of int(5)`. `array` means this only before `of`.
+- **An array literal** is its elements in brackets: `[2, 3, 5]` is an `array of int`, of the type
+	every element converts to (`[1, 2.5]` is an `array of double`). A declared array type gives it
+	its own element type, element by element: `wide as array of long = [1, 2]`,
+	`parts as array of string = []`. Other collection types take one too, as C# makes a
+	collection expression of them: `names as List of string = ["a", "b"]`,
+	`seen as HashSet of int = [1, 2]`, `IList of T`, `IEnumerable of T`, `ImmutableArray of T`.
+	A `[` after a term indexes it, so a literal after another term goes in parentheses. RQ0188
+	and RQ0189 say when a literal has no type.
 - Messages name types as they are written here: `array of byte`, `(int, string)`.
 
 ```rexx
 pairs as List of (int, int)
 cells = array of (int, int)(3)
 names as array of string = "a b".Split(' ')
+primes = [2, 3, 5, 7]
+wide as array of long = [1, 2]
+names as List of string = ["a", "b"]
+say primes.Length wide[1] ([5, 6][0]) names.Count
 ```
 
 - **A tuple value** is its elements in parentheses: `(1, "a")` is an `(int, string)`, whose

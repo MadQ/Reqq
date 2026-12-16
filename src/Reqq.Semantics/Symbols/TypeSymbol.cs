@@ -58,6 +58,13 @@ public sealed class TypeSymbol
 	/// </summary>
 	public static readonly TypeSymbol Lambda = new(TypeKind.Error, typeof(object), "lambda");
 
+	/// <summary>
+	/// The type of an array literal that has none of its own (<c>[]</c>, <c>[1, "a"]</c>) on its way to
+	/// a conversion, which gives it the declared one (language design §4). Of the error kind, as
+	/// <see cref="Lambda"/> is; the binder never leaves one in a bound tree.
+	/// </summary>
+	public static readonly TypeSymbol UntypedCollection = new(TypeKind.Error, typeof(object), "an array literal");
+
 	/// <summary><c>bool</c>.</summary>
 	public static readonly TypeSymbol Bool = From(typeof(bool));
 

@@ -1,0 +1,20 @@
+-- A declared array type makes an array literal of its own element type, element by element, as C#
+-- converts a collection expression (language design §4): '[1, 2]' as an 'array of long' is made of
+-- longs, '[1, "a"]' as an 'array of object' has no common type of its own but needs none, and '[]'
+-- takes the declared type. Lambdas and inner literals take the element type. An argument goes to
+-- its parameter the same way, and overload resolution prefers the collection type whose element
+-- type the elements convert to better: '[1, 2, 3]' goes to Join's 'IEnumerable of int', not to
+-- its 'array of object'.
+wide as array of long = [1, 2]
+say (wide is array of long) wide[1]
+objs as array of object = [1, "a"]
+say objs.Length objs[1]
+empty as array of string = []
+say empty.Length
+grid as array of array of long = [[1], [], [2, 3]]
+say grid[2][1] grid[1].Length
+steps as array of Func of (int, int) = [lam x to x + 1, lam x to x * 2]
+say steps[0](1) steps[1](21)
+say String.Join(",", [1, 2, 3]) String.Join("-", ["a", "b"])
+nums as IEnumerable of int = [4, 5]
+say nums.Count()

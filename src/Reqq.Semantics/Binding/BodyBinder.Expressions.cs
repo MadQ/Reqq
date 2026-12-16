@@ -51,6 +51,8 @@ sealed partial class BodyBinder
 					return new BoundError(node);
 				}
 				return node.Children is [_, var inner, ..] ? BindExpressionCore(inner) : new BoundError(node);
+			case NodeKind.Collection:
+				return Natural(BindCollection(node));
 			case NodeKind.Unary:
 				return BindUnary(node);
 			case NodeKind.Await:
@@ -667,6 +669,8 @@ sealed partial class BodyBinder
 			return expression;
 		if (ConvertTuple(expression, type) is { } tuple)
 			return tuple;
+		if (ConvertCollection(expression, type) is { } collection)
+			return collection;
 
 		var literal = expression as BoundLiteral;
 		var kind = Conversions.ClassifyImplicit(expression.Type, type, literal);

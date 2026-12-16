@@ -16,5 +16,6 @@
 		<None Include="..\Reqq.Conformance\cases\**\*.reqq" CopyToOutputDirectory="PreserveNewest" LinkBase="cases" />
 		<!-- The types a case's grant line names from the conformance project: a grant here resolves them in this assembly. -->
 		<Compile Include="..\Reqq.Conformance\TupleIndexers.cs" Link="Conformance\TupleIndexers.cs" />
+		<Compile Include="..\Reqq.Conformance\Collections.cs" Link="Conformance\Collections.cs" />
 	</ItemGroup>
 </Project>

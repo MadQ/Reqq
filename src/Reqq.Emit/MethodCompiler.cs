@@ -835,6 +835,9 @@ sealed partial class MethodCompiler
 			case BoundArrayCreation creation:
 				EmitArrayCreation(creation);
 				break;
+			case BoundCollectionCreation creation:
+				EmitCollectionCreation(creation);
+				break;
 			case BoundDynamicOperation operation:
 				EmitDynamicOperation(operation);
 				break;

@@ -1,0 +1,14 @@
+-- invalid: RQ0102 RQ0102 RQ0102 RQ0131 RQ0131
+-- grant: Reqq.Conformance.TwoAdds Reqq.Conformance.Pick
+-- A declared type an array literal cannot be made for is RQ0102, as for any value: a
+-- 'LinkedList' has no public 'Add' (its 'AddLast' is not one), and a variable holding an array is
+-- not a literal, so it does not become a list. 'TwoAdds' has two 'Add' methods that take an int
+-- equally well, so neither can be picked. Between 'array of int' and 'List of int' a literal is
+-- ambiguous (RQ0131), as in C#: neither converts to the other, and a literal's own array type
+-- ('[1]') counts for no more than none ('[]').
+linked as LinkedList of int = [1]
+typed = [4, 5]
+copy as List of int = typed
+two as TwoAdds = [1]
+say Pick.Either([1])
+say Pick.Either([])

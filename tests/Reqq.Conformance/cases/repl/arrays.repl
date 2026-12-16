@@ -1,0 +1,12 @@
+-- Array literals across entries (language design §4, §13): an untyped top-level variable is
+-- dynamic and holds the array, which a later entry indexes and changes; a typed one keeps its
+-- array type, so '[]' takes it. A literal open at the end of a line continues on the next.
+xs = [1, 2, 3]
+xs[0] = 9
+say xs[0] xs.Length
+parts as array of string = []
+say parts.Length
+long = [
+	"a",
+	"b"]
+say long[1]
