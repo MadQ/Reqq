@@ -1,0 +1,10 @@
+-- Declared sequences start empty and default dictionaries keep their default across entries
+-- (language design §4): a typed top-level variable is declared once and keeps its value, so the
+-- list one entry declares takes the next entry's Add, and the dictionary's missing keys still read
+-- as its default after an entry has written to it.
+items as List of int
+items.Add(1)
+items.Count
+counts as Dictionary of (string, int) default 0
+counts["a"] += 1
+say counts["a"] counts["b"]
