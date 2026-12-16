@@ -737,6 +737,11 @@ sealed partial class BodyBinder
 		if (expression.Type == type || expression.Type.Kind == TypeKind.Error || type.Kind == TypeKind.Error)
 			return expression;
 
+		// A dynamic value to a number or an enum: C#'s explicit conversion of its run-time type, checked as the file says,
+		// where the implicit one would refuse byte(d) for an int that fits.
+		if (expression.Type.Kind == TypeKind.Dynamic && (type.WithoutNullable.IsNumeric || Conversions.IsEnum(type.WithoutNullable)))
+			return new BoundConversion(expression.Syntax, expression, type, ConversionKind.FromDynamic, IsChecked, DynamicOperatorBinder.ForExplicitConversion(program.Types, type, IsChecked));
+
 		var literal = expression as BoundLiteral;
 		if (Conversions.ClassifyImplicit(expression.Type, type, literal) != ConversionKind.None)
 			return Convert(expression, type, where);
@@ -747,7 +752,8 @@ sealed partial class BodyBinder
 			if (literal?.Value is { } value && Conversions.FoldsExplicitly(kind) && !type.IsNullableValue)
 			{
 				var converted = kind == ConversionKind.ExplicitEnum
-					? Operators.ConvertEnumConstant(value, type, out var error, IsChecked)
+					// Checked whatever #checked says: a constant that overflows is RQ0108 either way (numeric model §6).
+					? Operators.ConvertEnumConstant(value, type, out var error, isChecked: true)
 					: Operators.ConvertConstant(value, type, out error);
 				if (error != Operators.FoldError.None)
 				{

@@ -236,7 +236,10 @@ the same class of silent surprise this model is trying to remove. So:
 	(RQ0031), takes `on` or `off` (RQ0032), and holds for the whole file, its procedures and
 	lambdas included. It covers integer `+ - * **` and unary `-`, explicit numeric conversions
 	(`byte(x)`), compound assignment, enum arithmetic, a loop's step, and operations on
-	`dynamic` values. `decimal` throws either way, as in C#.
+	`dynamic` values, `byte(d)` of one included: a cast of a `dynamic` value is C#'s explicit
+	conversion of its run-time type, as `(byte)d` is. `decimal` throws either way, as in C#, and
+	a constant that does not fit is RQ0108 either way, an enum constant (`DayOfWeek(4294967297)`)
+	included.
 - Code run by `interpret` takes the script's setting unless it has its own `#checked`; in the
 	REPL, an entry's `#checked` holds for the entries after it. Both as `#abutment` does.
 - Cost: the IL tier emits `add.ovf`/`mul.ovf`/`conv.ovf.*`, which is a branch-predicted
@@ -380,3 +383,7 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 - 2026-12-14: §5 `await` joins the unary operators' level (interop slice 4d4).
 - 2026-12-16: §6 the `#checked` and `#culture` directives decided: spelling, placement, what they
 	cover, and how `interpret` and the REPL take them. An unknown directive is an error (RQ0041).
+- 2026-12-16: §6 review of the directives: a cast of a `dynamic` value to a number or an enum is
+	C#'s explicit conversion (it was the implicit one, so `byte(d)` failed for an int that fits),
+	checked as `#checked` says; an enum constant that does not fit is RQ0108 under `#checked off`
+	too.

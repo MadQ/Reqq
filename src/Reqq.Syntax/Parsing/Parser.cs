@@ -832,19 +832,36 @@ public static class Parser
 				Report(DiagnosticCode.DirectiveTooLate, span, name);
 			if (name == "culture")
 			{
-				cultureName = Encoding.UTF8.GetString(TakeArgument(ref rest));
+				var all = rest;
+				var culture = TakeArgument(ref rest);
+				// More than one word ('nl BE') is all of it, so the binder reports the whole as no culture (RQ0190)
+				// rather than quietly pinning the first.
+				if (!IsBlankOrComment(rest))
+				{
+					var comment = all.IndexOf("--"u8);
+					culture = (comment < 0 ? all : all[..comment]).Trim(" \t\r"u8);
+				}
+				cultureName = Encoding.UTF8.GetString(culture);
 				cultureSpan = span;
 				return;
 			}
 
 			var setting = TakeWord(ref rest);
 			bool? on = setting.SequenceEqual("on"u8) ? true : setting.SequenceEqual("off"u8) ? false : null;
-			if (on is not { } value)
+			// 'off, please' is no setting either: only a comment may follow it.
+			if (on is not { } value || !IsBlankOrComment(rest))
 				Report(DiagnosticCode.InvalidSwitchDirective, span, name);
 			else if (name == "abutment")
 				abutment = value;
 			else
 				isChecked = value;
+		}
+
+		/// <summary>Whether <paramref name="s"/>, the rest of a directive's line, holds nothing but blanks and perhaps a comment.</summary>
+		static bool IsBlankOrComment(ReadOnlySpan<byte> s)
+		{
+			s = s.TrimStart(" \t\r"u8);
+			return s.IsEmpty || s.StartsWith("--"u8) || s.StartsWith("/*"u8);
 		}
 
 		/// <summary>The next run of characters that are not blanks: a directive's name, or a culture's (<c>nl-BE</c>).</summary>

@@ -491,7 +491,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.BlankAroundDot => "No blank is allowed before or after '.'.",
 		DiagnosticCode.NotSupportedYet => $"'{Argument}' is not supported yet.",
 		DiagnosticCode.DirectiveTooLate => $"'#{Argument}' must come before the first clause: it applies to the whole file.",
-		DiagnosticCode.InvalidSwitchDirective => $"'#{Argument}' takes 'on' or 'off'.",
+		DiagnosticCode.InvalidSwitchDirective => $"'#{Argument}' takes 'on' or 'off', and nothing after it but a comment.",
 		DiagnosticCode.UnknownDirective => $"'#{Argument}' is not a directive: Reqq's are '#abutment', '#checked' and '#culture'.",
 		DiagnosticCode.UnknownCulture => Argument is ""
 			? "'#culture' takes a culture's name, as in '#culture nl-BE', or 'invariant'."

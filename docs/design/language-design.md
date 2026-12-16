@@ -127,7 +127,9 @@ because it is not an identifier character.
 - Every directive comes before the file's first clause (RQ0031). Any other is RQ0041: a misspelt
 	`#cheked off` that did nothing would hide the very overflow it was meant to allow. *Decided
 	2026-12-16;* until then other directives were ignored. A REPL meta-command is handled
-	before the entry is read, so it is not one of them.
+	before the entry is read, so it is not one of them. Only a comment may follow a directive's
+	setting or name: `#checked off, please` is RQ0032, and `#culture nl BE` is RQ0190 for the
+	whole name, not a quiet `nl`.
 
 ### String literals
 
@@ -1973,3 +1975,5 @@ docs/
 	§16 loses their entry. An unknown directive, ignored until now, is RQ0041: Reqq's are
 	`#abutment`, `#checked` and `#culture`. §9 (`interpret`) and §13 (directives last in the REPL)
 	cover all three.
+- 2026-12-16: §3 review of the directives: only a comment may follow a directive's setting or
+	name (RQ0032, RQ0190), where the rest of the line was ignored.

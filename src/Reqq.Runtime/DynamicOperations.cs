@@ -220,6 +220,36 @@ public static class DynamicOperations
 	}
 
 	/// <summary>
+	/// C#'s explicit numeric and enumeration conversions (C# spec §10.3.2, §10.3.3) of a <c>dynamic</c>
+	/// value's run-time type to <paramref name="target"/>, a number or an enum or a nullable one, for
+	/// <c>byte(d)</c>: checked as <paramref name="isChecked"/> says, so with <c>#checked off</c> an int of
+	/// 300 is 44, as a static <c>byte(x)</c> gives. <see langword="false"/> for a value of no number or
+	/// enum type, or a target that is neither. Called after <see cref="TryConvertTo"/>, which has taken
+	/// the null and every implicit conversion.
+	/// </summary>
+	public static bool TryConvertExplicitly(ReqqValue value, Type target, bool isChecked, out ReqqValue result)
+	{
+		result = value;
+		if (value.IsNull)
+			return false;
+		var underlying = Nullable.GetUnderlyingType(target) ?? target;
+		var to = NumericKinds.Of(underlying.IsEnum ? Enum.GetUnderlyingType(underlying) : underlying);
+		var from = value.Numeric;
+		if (value.ToObject() is Enum e)
+		{
+			var number = Enum.GetUnderlyingType(e.GetType());
+			from = NumericKinds.Of(number);
+			value = ReqqValue.FromObject(System.Convert.ChangeType(e, number, System.Globalization.CultureInfo.InvariantCulture));
+		}
+		if (from == NumericKind.None || to == NumericKind.None)
+			return false;
+
+		var converted = NumericConversions.Convert(value, from, to, isChecked);
+		result = underlying.IsEnum ? ReqqValue.FromObject(Enum.ToObject(underlying, converted.ToObject()!)) : converted;
+		return true;
+	}
+
+	/// <summary>
 	/// <see cref="Delegate.Combine(Delegate, Delegate)"/> for Reqq's <c>+</c> on delegates, on both
 	/// tiers, with the <see cref="InvalidCastException"/> of a failed conversion when the two are
 	/// of different types. The binder refuses two static types that differ (RQ0102), but a delegate

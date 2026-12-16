@@ -4,8 +4,8 @@
 -- one past the edge: int.MaxValue + 1 is int.MinValue, long likewise, an unsigned 0 - 1 is the
 -- type's MaxValue, int.MaxValue * 2 is -2, and 2 ** 31 is int.MinValue. Negating int.MinValue
 -- gives it back, byte(300) keeps the low byte (44), and a byte that outgrows 255 in a compound
--- assignment wraps to 4. Enum arithmetic wraps in its underlying int, a 'dynamic' operation as
--- the static one does, and a loop's step too: the loop goes on past int.MaxValue into the
+-- assignment wraps to 4. Enum arithmetic wraps in its underlying int, a 'dynamic' operation and a
+-- 'dynamic' byte(300) as the static ones do, and a loop's step too: the loop goes on past int.MaxValue into the
 -- negatives. decimal has no unchecked form in .NET: it still throws.
 i = 2147483647
 say i + 1
@@ -32,6 +32,8 @@ d = DayOfWeek.Monday
 say d + i
 dyn as dynamic = i
 say dyn + 1
+wide as dynamic = x
+say byte(wide)
 do n = 2147483646 by 1
 	say n
 	if n < 0 then leave

@@ -39,7 +39,8 @@ namespace Reqq.Hosting;
 /// Entries run on <see cref="ExecutionTier.Interpreter"/>, whatever the engine's
 /// <see cref="ReqqEngine.Tier"/>, with the engine's output, culture, grants and <c>address</c>
 /// environments as they are when each entry starts, on a script thread as <see cref="ReqqEngine.Run"/>
-/// runs a script. A session runs one entry at a time: it is not for several threads at once.
+/// runs a script. Once an entry has run <c>#culture</c>, the entries after it write in that culture
+/// rather than <see cref="ReqqEngine.Culture"/>, until another entry's <c>#culture</c> names another. A session runs one entry at a time: it is not for several threads at once.
 /// </para>
 /// </remarks>
 public sealed class ReqqSession
@@ -183,8 +184,8 @@ public sealed class ReqqSession
 			{
 				// Kept after a run-time error too: what the entry assigned and defined before it stays, as in Python's REPL.
 				Keep(program, made, length, mode, sessionMode);
-				if (!script && program.Culture is { } own)
-					this.culture = own;
+				if (!script && program.Culture is { } entryCulture)
+					this.culture = entryCulture;
 			}
 		});
 

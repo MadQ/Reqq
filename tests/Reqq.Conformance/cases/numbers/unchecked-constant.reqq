@@ -1,6 +1,8 @@
--- invalid: RQ0108
+-- invalid: RQ0108 RQ0108
 -- A constant expression that overflows is an error whatever '#checked' says (numeric model §6):
 -- it is folded when the script is compiled, and folding is always checked, so a wrap that no run
--- could avoid is reported before the script runs.
+-- could avoid is reported before the script runs. An enum constant that does not fit is no
+-- exception.
 #checked off
 say 2147483647 + 1
+say DayOfWeek(4294967297)
