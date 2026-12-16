@@ -43,10 +43,11 @@ public static class Parser
 	/// <remarks>
 	/// <paramref name="modes"/>, in the order of their starts, turns blank concatenation on or off from
 	/// the clause at or after each start to the next: a REPL appends the procedures of earlier entries
-	/// to an entry's text, each parsed in the mode of the entry that defined it.
+	/// to an entry's text, each parsed in the mode of the entry that defined it. With <paramref name="echo"/>
+	/// false an expression alone is an error, as in a script: a REPL's <c>#load</c> runs a script so.
 	/// </remarks>
-	public static ParseResult ParseEntry(SourceText text, bool abutment, IReadOnlyList<(int Start, bool Abutment)>? modes = null) =>
-		Parse(Lexer.Lex(text), abutment, entry: true, modes);
+	public static ParseResult ParseEntry(SourceText text, bool abutment, IReadOnlyList<(int Start, bool Abutment)>? modes = null, bool echo = true) =>
+		Parse(Lexer.Lex(text), abutment, entry: echo, modes);
 
 	/// <summary>Parses the tokens of <paramref name="lex"/>, with blank concatenation on unless <paramref name="abutment"/> or an <c>#abutment</c> says otherwise; as a REPL entry when <paramref name="entry"/> is set.</summary>
 	public static ParseResult Parse(LexResult lex, bool abutment = true, bool entry = false) => Parse(lex, abutment, entry, null);

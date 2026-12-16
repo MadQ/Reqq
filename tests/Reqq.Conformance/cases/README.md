@@ -42,7 +42,10 @@ what it should do next to it:
 	loop (language design §13), comments included, and the `.out` file holds what the entries
 	write, with each error as `!! (1,5) RQ0100` (its place in the entry and its ID) or `!! RQ0100`
 	when it has no place, and `=> 3` when an entry ends the session with `exit 3`. A transcript runs
-	once, on the interpreter, as every REPL entry does. `-- grant:` lines work as in a case.
+	once, on the interpreter, as every REPL entry does. `-- grant:` lines work as in a case, and
+	`#allow` grants as the `reqq` command's does. A `#load` path is taken from the transcript's
+	folder: the scripts transcripts load are in `cases/repl/loaded/`, as `.rq` files, which the
+	script cases (`.reqq`) leave alone.
 
 Cases run with the invariant culture (`Culture` on the engine), so `1.5` is written `1.5`
 everywhere.

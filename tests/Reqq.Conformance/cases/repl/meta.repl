@@ -1,0 +1,9 @@
+-- Meta-commands are the REPL's, run by its loop, not Reqq. #allow grants a .NET type as the reqq
+-- command's --allow does, by its full name, so an entry may then use it. One with no name is
+-- written wrong (RQ9001); a name of no type, or a quote not closed, grants nothing (RQ9002, RQ9001).
+Path.GetFileName("a/b.txt")
+#allow System.IO.Path
+Path.GetFileName("a/b.txt")
+#allow
+#allow System.IO.Nope
+#allow 'System.IO.File

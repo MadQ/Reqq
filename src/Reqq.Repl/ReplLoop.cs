@@ -4,97 +4,308 @@ using Reqq.Runtime;
 namespace Reqq.Repl;
 
 /// <summary>
-/// The REPL's loop (language design §13): reads an entry a line at a time until it is whole
-/// (<see cref="ReqqSession.IsComplete"/>), runs it in a <see cref="ReqqSession"/> and reports its
-/// errors, until the input ends or an entry runs <c>exit</c>.
+/// The REPL's loop (language design §13): reads an entry, from a <see cref="ReplEditor"/> at a console
+/// or a line at a time until it is whole (<see cref="ReqqSession.IsComplete"/>), runs it in a
+/// <see cref="ReqqSession"/> and reports its errors, until the input ends or an entry runs <c>exit</c>.
+/// A line that starts with <c>#</c> and a meta-command's name (<c>#allow</c>, <c>#load</c>,
+/// <c>#help</c>) is run by the loop, not the session.
 /// </summary>
 /// <remarks>
-/// What the entries say goes to the session's engine's <see cref="ReqqEngine.Output"/>. Errors go to
-/// <paramref name="errors"/>, as the <c>reqq</c> command writes a script's (<c>(line,column): error ID:
-/// message</c>), placed in the entry. Prompts go to <paramref name="prompts"/>, or nowhere when it is
-/// null, as for input that is not typed. The line editor, highlighting and completion come later.
+/// What the entries say goes to the session's engine's <see cref="ReqqEngine.Output"/>. Errors go to the
+/// errors writer, as the <c>reqq</c> command writes a script's (<c>(line,column): error ID: message</c>),
+/// placed in the entry; a meta-command's are <c>error RQ9001: message</c> and up. <c>#help</c> writes
+/// there too: it is the REPL's own text, not what an entry says. Prompts go to the prompts writer, or
+/// nowhere when it is null, as for input that is not typed; the editor draws its own.
 /// </remarks>
-/// <param name="session">The session the entries run in.</param>
-/// <param name="input">Where the entries are read from, a line at a time.</param>
-/// <param name="errors">Where compile-time and run-time errors are written.</param>
-/// <param name="prompts">Where the prompts are written; null for none.</param>
-public sealed class ReplLoop(ReqqSession session, TextReader input, TextWriter errors, TextWriter? prompts)
+public sealed class ReplLoop
 {
-	/// <summary>The prompt for the first line of an entry.</summary>
+	readonly ReqqSession session;
+	readonly TextWriter errors;
+	readonly TextReader? input;
+	readonly TextWriter? prompts;
+	readonly ReplEditor? editor;
+
+	/// <summary>A loop that reads its entries a line at a time from <paramref name="input"/>.</summary>
+	/// <param name="session">The session the entries run in.</param>
+	/// <param name="input">Where the entries are read from, a line at a time.</param>
+	/// <param name="errors">Where compile-time and run-time errors are written.</param>
+	/// <param name="prompts">Where the prompts are written; null for none.</param>
+	public ReplLoop(ReqqSession session, TextReader input, TextWriter errors, TextWriter? prompts)
+	{
+		ArgumentNullException.ThrowIfNull(session);
+		ArgumentNullException.ThrowIfNull(input);
+		ArgumentNullException.ThrowIfNull(errors);
+		this.session = session;
+		this.input = input;
+		this.errors = errors;
+		this.prompts = prompts;
+	}
+
+	/// <summary>A loop that reads its entries from <paramref name="editor"/>.</summary>
+	/// <param name="session">The session the entries run in.</param>
+	/// <param name="editor">The line editor the entries are typed in.</param>
+	/// <param name="errors">Where compile-time and run-time errors are written.</param>
+	public ReplLoop(ReqqSession session, ReplEditor editor, TextWriter errors)
+	{
+		ArgumentNullException.ThrowIfNull(session);
+		ArgumentNullException.ThrowIfNull(editor);
+		ArgumentNullException.ThrowIfNull(errors);
+		this.session = session;
+		this.editor = editor;
+		this.errors = errors;
+	}
+
+	/// <summary>
+	/// The prompt for the first line of an entry read a line at a time. A loop that reads from a
+	/// <see cref="ReplEditor"/> does not use it: the editor's prompt is given to its constructor.
+	/// </summary>
 	public string Prompt { get; init; } = "reqq> ";
 
-	/// <summary>The prompt for each line after it, while the entry is not whole.</summary>
+	/// <summary>The prompt for each line after the first, while the entry is not whole; not used with a <see cref="ReplEditor"/> either.</summary>
 	public string ContinuationPrompt { get; init; } = "  ... ";
 
 	/// <summary>
 	/// Called with the .NET types an entry needs that the engine does not grant, after its errors are
-	/// written: a host says there how to grant them (the <c>reqq</c> command names its <c>--allow</c>
-	/// options). Null for nothing.
+	/// written: a host says there how to grant them (the <c>reqq</c> command names <c>#allow</c>).
+	/// Null for nothing.
 	/// </summary>
 	public Action<IReadOnlyList<Type>>? MissingGrants { get; init; }
+
+	/// <summary>
+	/// Grants the .NET type a <c>#allow</c> names, by the name as typed: returns null when it is granted,
+	/// or why it cannot be. Null, the default, when the REPL may grant nothing: what its entries may use
+	/// is then its host's alone to say, and <c>#allow</c> is an error (RQ9002).
+	/// </summary>
+	public Func<string, string?>? Allow { get; init; }
 
 	/// <summary>Runs entries until the input ends or one runs <c>exit</c> (<see cref="ReqqSession.Ended"/>).</summary>
 	/// <returns>The value <c>exit</c> was given; null when there was none, or the input ended.</returns>
 	public object? Run()
+	{
+		while (true)
+		{
+			var text = editor is not null ? editor.ReadEntry() : ReadLines();
+			if (text is null)
+				return null;
+			if (string.IsNullOrWhiteSpace(text))
+				continue;
+			if (RunEntry(text, out var exitValue))
+				return exitValue;
+		}
+	}
+
+	/// <summary>
+	/// The next entry, read a line at a time until it is whole; at the end of the input, what was read of
+	/// one, which running reports as unfinished, or null when there is none.
+	/// </summary>
+	string? ReadLines()
 	{
 		var entry = new List<string>();
 		while (true)
 		{
 			prompts?.Write(entry.Count == 0 ? Prompt : ContinuationPrompt);
 			prompts?.Flush();
-			var line = input.ReadLine();
+			var line = input!.ReadLine();
 			if (line is null)
-			{
-				// Input that ends inside an entry still runs it, which reports what it lacks.
-				if (entry.Count > 0 && RunEntry(string.Join('\n', entry), out var value))
-					return value;
-				return null;
-			}
+				return entry.Count > 0 ? string.Join('\n', entry) : null;
 
 			entry.Add(line);
 			var text = string.Join('\n', entry);
 			if (string.IsNullOrWhiteSpace(text))
-			{
-				entry.Clear();
-				continue;
-			}
+				return text;
 
-			if (!session.IsComplete(text))
-				continue;
-
-			entry.Clear();
-			if (RunEntry(text, out var exitValue))
-				return exitValue;
+			// A meta-command is a line of its own, whole as it is.
+			if ((entry.Count == 1 && MetaCommand(text) is not null) || session.IsComplete(text))
+				return text;
 		}
 	}
 
-	/// <summary>Runs one entry and reports its errors; true when it ran <c>exit</c>.</summary>
+	/// <summary>Runs one entry, or a meta-command, and reports its errors; true when it ran <c>exit</c>.</summary>
 	bool RunEntry(string text, out object? exitValue)
 	{
 		exitValue = null;
+		if (MetaCommand(text) is { } meta)
+		{
+			RunMetaCommand(meta.Name, meta.Argument, text);
+			return false;
+		}
+
+		if (Report(() => session.Run(text)) is not { } result || !session.Ended)
+			return false;
+		exitValue = result.ExitValue;
+		return true;
+	}
+
+	/// <summary>
+	/// Runs <paramref name="run"/> and reports its errors: its diagnostics, or the run-time error it
+	/// threw, each where it happened; null when it threw.
+	/// </summary>
+	RunResult? Report(Func<RunResult> run)
+	{
 		RunResult result;
 		try
 		{
-			result = session.Run(text);
+			result = run();
 		}
 		catch (Exception e)
 		{
-			// Reqq's own errors by their ID, a .NET exception by its type's name, each where it happened in the entry.
+			// Reqq's own errors by their ID, a .NET exception by its type's name, each where it happened.
 			var (id, message) = e is ReqqException reqq ? (reqq.Id, reqq.Description) : (e.GetType().Name, e.Message);
 			errors.WriteLine(ScriptPlace.Of(e) is { } place ? $"{place}: error {id}: {message}" : $"error {id}: {message}");
 			if (e is ReqqException { MissingGrants.Count: > 0 } failed)
 				MissingGrants?.Invoke(failed.MissingGrants);
-			return false;
+			return null;
 		}
 
 		foreach (var diagnostic in result.Diagnostics)
 			errors.WriteLine(diagnostic);
 		if (result.MissingGrants.Count > 0)
 			MissingGrants?.Invoke(result.MissingGrants);
-		if (!session.Ended)
-			return false;
-
-		exitValue = result.ExitValue;
-		return true;
+		return result;
 	}
+
+	// ── Meta-commands ───────────────────────────────────────────────────────────
+
+	static readonly string[] metaCommands = ["allow", "load", "help"];
+
+	/// <summary>
+	/// The meta-command <paramref name="text"/> starts with, and the rest of its first line; null when it
+	/// starts with none. <c>#abutment</c> and any other <c>#</c> word is the language's, for the session.
+	/// </summary>
+	static (string Name, string Argument)? MetaCommand(string text)
+	{
+		var line = text.AsSpan().TrimStart();
+		if (line.Length < 2 || line[0] != '#')
+			return null;
+		var end = line.IndexOfAny([' ', '\t', '\n', '\r']);
+		var name = (end < 0 ? line[1..] : line[1..end]).ToString();
+		if (Array.IndexOf(metaCommands, name) < 0)
+			return null;
+		var rest = end < 0 ? ReadOnlySpan<char>.Empty : line[end..];
+		var newline = rest.IndexOfAny('\n', '\r');
+		return (name, (newline < 0 ? rest : rest[..newline]).Trim().ToString());
+	}
+
+	void RunMetaCommand(string name, string argument, string text)
+	{
+		// Only the first line is the command: what follows it would be run by no one.
+		var newline = text.AsSpan().TrimStart().IndexOfAny('\n', '\r');
+		if (newline >= 0 && !text.AsSpan().TrimStart()[newline..].IsWhiteSpace())
+		{
+			MetaError("RQ9001", $"'#{name}' is a line of its own: type the entry after it on a line of its own.");
+			return;
+		}
+
+		switch (name)
+		{
+			case "allow":
+				AllowTypes(argument);
+				break;
+			case "load":
+				Load(argument);
+				break;
+			default:
+				errors.WriteLine(editor is null ? Help : Help + EditorKeys);
+				break;
+		}
+	}
+
+	void MetaError(string id, string message) => errors.WriteLine($"error {id}: {message}");
+
+	void AllowTypes(string argument)
+	{
+		if (TypeNames(argument) is not { Count: > 0 } names)
+		{
+			MetaError("RQ9001", "'#allow' takes the full names of the .NET types to grant, separated by blanks, a name with a blank in quotes: '#allow System.IO.File'.");
+			return;
+		}
+
+		if (Allow is null)
+		{
+			MetaError("RQ9002", "This REPL grants no types: what its entries may use is its host's to say.");
+			return;
+		}
+
+		foreach (var typeName in names)
+			if (Allow(typeName) is { } refusal)
+				MetaError("RQ9002", refusal);
+	}
+
+	/// <summary>
+	/// The names in <paramref name="argument"/>, separated by blanks; a name in single or double quotes may
+	/// hold blanks, as an assembly-qualified one does (<c>'Acme.Tools, Acme'</c>), and is written so in the
+	/// hint for a missing grant. Null when a quote is not closed.
+	/// </summary>
+	static List<string>? TypeNames(string argument)
+	{
+		var names = new List<string>();
+		var rest = argument.AsSpan().Trim();
+		while (!rest.IsEmpty)
+		{
+			int end;
+			if (rest[0] is '\'' or '"')
+			{
+				end = rest[1..].IndexOf(rest[0]);
+				if (end < 0)
+					return null;
+				names.Add(rest.Slice(1, end).ToString());
+				end += 2;
+			}
+			else
+			{
+				end = rest.IndexOfAny(' ', '\t');
+				if (end < 0)
+					end = rest.Length;
+				names.Add(rest[..end].ToString());
+			}
+
+			rest = rest[end..].TrimStart();
+		}
+
+		return names;
+	}
+
+	void Load(string argument)
+	{
+		var path = argument is ['"', .. var quoted, '"'] ? quoted : argument;
+		if (path.Length == 0)
+		{
+			MetaError("RQ9001", "'#load' takes the path of the script to run: '#load tools.reqq'.");
+			return;
+		}
+
+		string text;
+		try
+		{
+			text = File.ReadAllText(path);
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+		{
+			MetaError("RQ9003", $"Cannot read '{path}': {e.Message}");
+			return;
+		}
+
+		// A script's exit ends the script, so the session goes on whatever it ran.
+		Report(() => session.RunScript(text, path));
+	}
+
+	/// <summary>What <c>#help</c> says.</summary>
+	const string Help = """
+		Type Reqq: an entry runs when it is whole, and an expression says its value.
+		  #allow <type> …   grant .NET types by their full names, as --allow does
+		  #load <path>      run a script in the session; its variables and procedures stay
+		  #help             this list
+		  exit              end the REPL
+		""";
+
+	/// <summary>
+	/// The editor's keys, which <c>#help</c> adds when there is an editor. What Ctrl+C does while an entry
+	/// runs is left out: that is the host's to decide (see <see cref="ReplEditor"/>).
+	/// </summary>
+	const string EditorKeys = """
+
+		Keys: Enter runs a whole entry and adds a line to one that is not; Shift+Enter adds a line;
+		Up and Down recall earlier entries; Ctrl+C clears the entry; Ctrl+D (Ctrl+Z on Windows) at an
+		empty prompt ends the REPL.
+		""";
 }

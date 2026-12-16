@@ -1,0 +1,13 @@
+-- #load runs a script in the session: its variables and procedures are the session's afterwards.
+-- It is a script, not an entry: an expression alone is an error there, placed in the script by its
+-- path, and then nothing of it runs. Its #abutment and its exit are its own: the session's mode
+-- stays on (a b concatenates) and the session goes on. A file that cannot be read is RQ9003.
+#load loaded/tools.rq
+greeting
+twice(21)
+#load loaded/broken.rq
+x
+#load loaded/missing.rq
+#load loaded/exits.rq
+a = "x"; b = "y"
+a b

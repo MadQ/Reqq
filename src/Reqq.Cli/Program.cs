@@ -177,7 +177,8 @@ static class Command
 	/// The REPL (language design §13), when the command is given no script at a console. Its entries
 	/// have the command line's grants, and run on the interpreter whatever <c>--tier</c> says, as every
 	/// session's do. An entry's <c>exit</c> ends it with that value as the exit code; the end of the input
-	/// ends it with 0.
+	/// ends it with 0. Its user may grant more types with <c>#allow</c>, as they could start it with
+	/// more <c>--allow</c> options.
 	/// </summary>
 	static int Repl(List<Type> allowed)
 	{
@@ -185,13 +186,66 @@ static class Command
 		engine.Allow([.. allowed]);
 		var session = new ReqqSession(engine);
 		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.
-		Console.Error.WriteLine($"reqq {Version()}, the Reqq REPL: 'exit' ends it.");
-		var loop = new ReplLoop(session, Console.In, Console.Error, Console.Error)
+		Console.Error.WriteLine($"reqq {Version()}, the Reqq REPL: '#help' lists its commands, 'exit' ends it.");
+
+		Func<string, string?> allow = name =>
 		{
-			MissingGrants = types => WriteAllowHint(types, "what the entry needs, start reqq with"),
+			var (type, refusal) = Grantable(name);
+			if (type is not null)
+				engine.Allow(type);
+			return refusal;
 		};
-		var value = loop.Run();
+		Action<IReadOnlyList<Type>> hint = types =>
+			Console.Error.WriteLine($"reqq: to grant what the entry needs, type #allow {string.Join(" ", types.Select(AllowName))}");
+
+		// The editor draws on standard output, so only at a console on both ends; otherwise plain lines.
+		object? value;
+		if (Console.IsOutputRedirected)
+			value = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, MissingGrants = hint }.Run();
+		else
+		{
+			using var editor = new ReplEditor(session, HistoryPath());
+
+			// PrettyPrompt cancels Ctrl+C while an entry runs (see ReplEditor), and nothing can stop a run yet,
+			// so an endless loop could not be stopped at all. Added after the editor's, this handler decides:
+			// Ctrl+C ends reqq, as it does without the editor, once the console is given back as it was.
+			// At the prompt Ctrl+C is a key press, so this never sees it there.
+			Console.CancelKeyPress += (_, e) =>
+			{
+				editor.Dispose();
+				e.Cancel = false;
+			};
+			value = new ReplLoop(session, editor, Console.Error) { Allow = allow, MissingGrants = hint }.Run();
+		}
+
 		return session.Ended ? ExitCode(value) : 0;
+	}
+
+	/// <summary>
+	/// The file the REPL's history is kept in: <c>%LOCALAPPDATA%\Reqq\history</c> on Windows,
+	/// <c>$XDG_STATE_HOME/reqq/history</c> elsewhere (<c>~/.local/state</c> when it is not set). Null,
+	/// for no history kept, when there is no such folder (an account with no profile) or it cannot be
+	/// made: never a folder relative to where reqq was started.
+	/// </summary>
+	static string? HistoryPath()
+	{
+		var root = OperatingSystem.IsWindows() ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+			// The XDG spec: a relative XDG_STATE_HOME is invalid and ignored, as an unset one is.
+			: Environment.GetEnvironmentVariable("XDG_STATE_HOME") is { } state && Path.IsPathFullyQualified(state) ? state
+			: Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home ? Path.Combine(home, ".local", "state")
+			: "";
+		if (!Path.IsPathFullyQualified(root))
+			return null;
+		var folder = Path.Combine(root, OperatingSystem.IsWindows() ? "Reqq" : "reqq");
+		try
+		{
+			Directory.CreateDirectory(folder);
+			return Path.Combine(folder, "history");
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+		{
+			return null;
+		}
 	}
 
 	/// <summary>The line that tells the user which <c>--allow</c> options grant <paramref name="types"/>.</summary>

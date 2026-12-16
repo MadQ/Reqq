@@ -1,0 +1,6 @@
+-- Loaded by load.repl.
+greeting = "hello"
+say "tools loaded"
+procedure twice(v as int)
+	return v * 2
+end

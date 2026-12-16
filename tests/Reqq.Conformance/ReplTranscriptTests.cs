@@ -31,6 +31,10 @@ public partial class ReplTranscriptTests
 	[GeneratedRegex(@"^-- grant:(.+)$", RegexOptions.Multiline)]
 	private static partial Regex GrantLine();
 
+	/// <summary>A line <c>#load path</c>: the path, relative to the transcript's folder.</summary>
+	[GeneratedRegex(@"^#load (.+)$", RegexOptions.Multiline)]
+	private static partial Regex LoadLine();
+
 	/// <summary>An error line as the loop writes it: an optional place (a path, which may hold blanks, and a line and column), <c>error</c>, the ID, the message.</summary>
 	[GeneratedRegex(@"^(?:(.*?\(\d+,\d+\)): )?error (\S+): .*$", RegexOptions.Multiline)]
 	private static partial Regex ErrorLine();
@@ -49,6 +53,13 @@ public partial class ReplTranscriptTests
 	/// value. The input is the file as it is, comments included, as a user would type them: a comment
 	/// on its own is an entry that does nothing.
 	/// </summary>
+	/// <remarks>
+	/// The session's host lets <c>#allow</c> grant, by <see cref="Type.GetType(string)"/>, as the <c>reqq</c>
+	/// command does: a transcript of <c>#allow</c> then shows what it leads to. A <c>#load</c> path is
+	/// taken from the transcript's folder rather than the test run's, so it is made absolute before the
+	/// lines are typed, and the folder is taken out of the output again: a place in a loaded script
+	/// reads <c>loaded/tools.rq(2,1)</c> on every machine.
+	/// </remarks>
 	[Test]
 	[MethodDataSource(nameof(Transcripts))]
 	public async Task Transcript_gives_its_expected_output(string name)
@@ -66,11 +77,23 @@ public partial class ReplTranscriptTests
 
 		// Errors go to the same writer as the output, so the two stay in the order they happened.
 		var session = new ReqqSession(engine);
-		var value = new ReplLoop(session, new StringReader(input), output, prompts: null).Run();
+		var folder = Path.GetDirectoryName(file)! + Path.DirectorySeparatorChar;
+		var typed = LoadLine().Replace(input, load => $"#load {folder}{load.Groups[1].Value}");
+		var loop = new ReplLoop(session, new StringReader(typed), output, prompts: null)
+		{
+			Allow = name =>
+			{
+				if (Type.GetType(name, throwOnError: false) is not { } type)
+					return $"no type '{name}'";
+				engine.Allow(type);
+				return null;
+			},
+		};
+		var value = loop.Run();
 		if (session.Ended && value is not null)
 			output.Write($"=> {Convert.ToString(value, CultureInfo.InvariantCulture)}\n");
 
-		var actual = ErrorLine().Replace(output.ToString(), error =>
+		var actual = ErrorLine().Replace(output.ToString().Replace(folder, ""), error =>
 			error.Groups[1].Success ? $"!! {error.Groups[1].Value} {error.Groups[2].Value}" : $"!! {error.Groups[2].Value}");
 		await Assert.That(actual).IsEqualTo(expected).Because($"the output in {Path.GetFileName(outFile)}");
 	}

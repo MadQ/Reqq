@@ -45,8 +45,9 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0039](RQ0039.md) | `address` without a command | error |
 | [RQ0040](RQ0040.md) | `use` after the first instruction | error |
 
-RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000 and
-up are run-time errors, thrown as `ReqqException` while a script runs.
+RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
+are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the REPL's
+own, for its meta-commands, which are not Reqq.
 
 | ID | Title | Severity |
 |---|---|---|
@@ -145,3 +146,11 @@ up are run-time errors, thrown as `ReqqException` while a script runs.
 | [RQ1007](RQ1007.md) | `raise` of null | error |
 | [RQ1008](RQ1008.md) | `exit` in a lambda whose script has ended | error |
 | [RQ1009](RQ1009.md) | The code given to `interpret` does not compile | error |
+
+## The REPL
+
+| ID | Title | Severity |
+|---|---|---|
+| [RQ9001](RQ9001.md) | A REPL meta-command written wrong | error |
+| [RQ9002](RQ9002.md) | `#allow` cannot grant the type | error |
+| [RQ9003](RQ9003.md) | `#load` cannot read the script | error |

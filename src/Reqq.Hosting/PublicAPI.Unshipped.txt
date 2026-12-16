@@ -44,3 +44,4 @@ Reqq.Hosting.ReqqSession.ReqqSession(Reqq.Hosting.ReqqEngine! engine) -> void
 Reqq.Hosting.ReqqSession.Ended.get -> bool
 Reqq.Hosting.ReqqSession.IsComplete(string! text) -> bool
 Reqq.Hosting.ReqqSession.Run(string! entry) -> Reqq.Hosting.RunResult!
+Reqq.Hosting.ReqqSession.RunScript(string! text, string! path) -> Reqq.Hosting.RunResult!

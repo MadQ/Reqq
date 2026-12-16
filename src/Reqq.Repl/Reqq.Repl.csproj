@@ -2,5 +2,6 @@
 	<!-- The REPL as a library: line editor, highlighting, completion. -->
 	<ItemGroup>
 		<ProjectReference Include="..\Reqq.Hosting\Reqq.Hosting.csproj" />
+		<PackageReference Include="PrettyPrompt" />
 	</ItemGroup>
 </Project>
