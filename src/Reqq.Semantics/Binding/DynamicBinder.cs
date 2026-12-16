@@ -805,8 +805,28 @@ sealed class DynamicBinder : DynamicSite
 	/// becomes, a type's own <c>implicit</c> operator called. A value whose type converts no way is
 	/// the <see cref="InvalidCastException"/> a conversion from <c>dynamic</c> throws.
 	/// </summary>
-	internal static Func<object?, object?> Converter(BoundExpression argument, TypeSymbol to) =>
-		Converter(argument.Type, to, argument as BoundLiteral);
+	internal static Func<object?, object?> Converter(BoundExpression argument, TypeSymbol to)
+	{
+		// A tuple value converts element by element, as the binder's ConvertTuple does (language design §4),
+		// which overload resolution counted on when it chose: each element of the tuple made, then the target's made of them.
+		var target = to.IsNullableValue ? to.WithoutNullable : to;
+		if (argument is BoundObjectCreation { TupleElements: { IsDefault: false } elements } && !ReferenceEquals(argument.Type, target)
+			&& BodyBinder.TupleTargets(target, elements.Length) is { } targets)
+		{
+			var converters = elements.Select((e, i) => Converter(e, targets[i])).ToArray();
+			var make = Tuples.Factory(target.ClrType);
+			return value =>
+			{
+				var tuple = (ITuple)value!;
+				var converted = new object?[converters.Length];
+				for (var i = 0; i < converted.Length; i++)
+					converted[i] = converters[i](tuple[i]);
+				return make(converted);
+			};
+		}
+
+		return Converter(argument.Type, to, argument as BoundLiteral);
+	}
 
 	internal static Func<object?, object?> Converter(TypeSymbol from, TypeSymbol to, BoundLiteral? constant)
 	{

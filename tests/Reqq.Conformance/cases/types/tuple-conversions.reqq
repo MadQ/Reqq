@@ -1,7 +1,8 @@
 -- A tuple value converts to another tuple type element by element, as in C# (language design §4):
 -- (1, "a") becomes a (long, string), and a list of (long, long) takes (1, 2) through overload
 -- resolution. A nullable tuple type takes one too. A dynamic element converts as a dynamic value
--- does, and a tuple of more than seven elements nests its rest.
+-- does, and a tuple of more than seven elements nests its rest. A call takes one for a nullable
+-- tuple parameter as well.
 wide as (long, string) = (1, "a")
 say wide.Item1 + 5000000000
 longs as List of (long, long)
@@ -14,3 +15,6 @@ typed as (int, int) = (d, 7)
 say typed.Item1 + typed.Item2
 nine = (1, 2, 3, 4, 5, 6, 7, 8, 9)
 say nine.Rest.Item2
+maybes as List of Nullable of (long, int)
+maybes.Add((8, 9))
+say maybes[0].Value.Item1

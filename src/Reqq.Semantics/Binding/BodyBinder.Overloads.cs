@@ -803,8 +803,8 @@ sealed partial class BodyBinder
 	static bool Converts(BoundExpression argument, TypeSymbol type) => argument switch
 	{
 		BoundUnboundFunction function => function.ConvertsTo(type),
-		// A tuple value converts element by element (language design §4), as in C#.
-		BoundObjectCreation { TupleElements.IsDefault: false } tuple when TupleTargets(type, tuple.TupleElements.Length) is { } targets
+		// A tuple value converts element by element (language design §4), as in C#, to a nullable tuple type too.
+		BoundObjectCreation { TupleElements.IsDefault: false } tuple when TupleTargets(type.IsNullableValue ? type.WithoutNullable : type, tuple.TupleElements.Length) is { } targets
 			=> tuple.TupleElements.Zip(targets).All(p => Converts(p.First, p.Second)),
 		_ => Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None,
 	};

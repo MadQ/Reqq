@@ -94,7 +94,7 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>The element types of <paramref name="type"/> when it is a tuple type of <paramref name="count"/> elements; otherwise <see langword="null"/>.</summary>
-	static TypeSymbol[]? TupleTargets(TypeSymbol type, int count)
+	internal static TypeSymbol[]? TupleTargets(TypeSymbol type, int count)
 	{
 		if (type.Kind != TypeKind.Clr || !Tuples.IsTuple(type.ClrType))
 			return null;

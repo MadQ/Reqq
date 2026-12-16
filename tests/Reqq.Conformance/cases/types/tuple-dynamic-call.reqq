@@ -1,0 +1,10 @@
+-- A tuple value passed to a dynamic receiver's method (language design §4, §13): the method is
+-- found when the call runs, and the tuple converts to its parameter element by element there, as
+-- it does in a call bound before the run: (1, 2) to a (long, long), and to a nullable one. Read back
+-- through dynamic, a nullable is its value boxed, as in C#, so it has Item1 and no Value.
+pairs as dynamic = List of (long, long)()
+pairs.Add((1, 2))
+say pairs[0].Item2 + 5000000000
+maybes as dynamic = List of Nullable of (long, int)()
+maybes.Add((3, 4))
+say maybes[0].Item1
