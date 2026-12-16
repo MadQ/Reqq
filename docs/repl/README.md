@@ -4,22 +4,37 @@
 is whole. Why it behaves as it does: [language design §13](../design/language-design.md#13-repl).
 
 ```text
-reqq 0.1.0, the Reqq REPL: 'exit' ends it.
+reqq 0.1.0, the Reqq REPL: '#help' lists its commands, 'exit' ends it.
 reqq> total = 0
 reqq> do i = 1 to 3
-  ...     total += i
-  ... end
+          total += i
+      end
 reqq> total
 6
 reqq> exit
 ```
 
+## Editing
+
+At a console, an entry is edited whole, in as many lines as it takes:
+
+- **Enter** runs the entry when it is whole, and adds a line when it is not (a `do` without its
+	`end`, an open bracket, …). **Shift+Enter** always adds a line.
+- **Up** and **Down** recall earlier entries, each whole, from this session and the ones before:
+	the history keeps the last 500, in `%LOCALAPPDATA%\Reqq\history` on Windows and
+	`$XDG_STATE_HOME/reqq/history` elsewhere (`~/.local/state/reqq/history` when that is not set).
+- **Ctrl+C** clears the entry. While an entry runs, it ends `reqq`: a running entry cannot be
+	stopped on its own yet.
+- **Ctrl+D**, or **Ctrl+Z** on Windows, at an empty prompt ends the REPL with 0.
+
+When standard input or standard output is redirected, the REPL reads plain lines instead, with
+the `...` prompt for each line after the first of an entry.
+
 ## Entries
 
 - **An entry is one or more clauses**, as a script's. It runs when it is whole: a line that leaves
 	something open (a `do`, `select`, `try` or `procedure` without its `end`, a bracket, a `/*`
-	comment, a raw string, a `then` with nothing after it) asks for another line, with the `...`
-	prompt.
+	comment, a raw string, a `then` with nothing after it) asks for another line.
 - **An expression says its value**, as `say` would: `total`, `1 + 2`, `names.Count`. So does a
 	call that has a value, such as `numbers.Remove(4)`; a call with none says nothing, and so does a
 	null value. An expression in a block or a branch says its value each time it runs
@@ -42,14 +57,32 @@ reqq> exit
 	defined in.
 - **`exit` ends the REPL**, and `reqq` exits with its value as it would for a script's
 	([exit code](../language/command.md#exit-code)). `return` at the top level ends only the
-	entry. The end of the input (Ctrl+Z, Enter on Windows; Ctrl+D elsewhere) ends it with 0.
+	entry. The end of the input ends it with 0.
 
 The command line's `--allow` options grant the REPL's entries as they grant a script; `--tier` does
-not apply, as entries run on the interpreter. An entry that needs a type the command did not
-grant says which options to start `reqq` with. The banner and the prompts go to standard error, so
+not apply, as entries run on the interpreter. The banner and the prompts go to standard error, so
 `reqq > log` keeps only what the entries say.
+
+## Meta-commands
+
+A line that starts with `#` and one of these names is the REPL's, not Reqq: the REPL runs it
+itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
+
+- **`#allow System.IO.File …`** grants .NET types to the entries that follow, as `--allow` does,
+	by the same names: the full name, with the assembly's after a comma for a type outside the
+	core library, in quotes because of the blank (`#allow 'Acme.Tools, Acme'`). An entry that needs
+	a type no one granted says which `#allow` grants it.
+- **`#load tools.reqq`** runs a script in the session, from the folder `reqq` was started in
+	unless the path says otherwise: its variables and procedures are the session's afterwards. It
+	runs as a script: an expression alone is an error rather than a value said, its errors name its
+	path, its `#abutment` is its own, and its `exit` ends the script, not the REPL.
+- **`#help`** lists these and the keys.
+
+`#abutment` is not a meta-command but Reqq's own directive, so it goes to the session as an entry.
+A `use` lasts only for its entry, and needs no more: it states what code needs, and a granted type
+is there for every entry with or without one.
 
 ## Not yet
 
-History and line editing, syntax highlighting, tab completion, meta-commands (`#load`,
-`#allow`, …), a `use` that lasts past its entry, and an interactive `trace`.
+Syntax highlighting, tab completion, an interactive `trace`, and stopping a running entry without
+ending `reqq`.

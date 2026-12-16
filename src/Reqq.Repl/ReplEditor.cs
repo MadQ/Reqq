@@ -1,0 +1,82 @@
+using PrettyPrompt;
+using PrettyPrompt.Consoles;
+using Reqq.Hosting;
+
+namespace Reqq.Repl;
+
+/// <summary>
+/// The REPL's line editor at a console (language design §13): PrettyPrompt, with an entry edited
+/// whole. Enter runs the entry when it is whole (<see cref="ReqqSession.IsComplete"/>) and adds a
+/// line otherwise; Shift+Enter always adds one. The history recalls whole entries and is kept in
+/// <c>historyPath</c> between sessions (PrettyPrompt keeps the last 500).
+/// </summary>
+/// <remarks>
+/// For a console whose standard input and output are not redirected: PrettyPrompt draws on standard
+/// output. Ctrl+C at the prompt clears the entry; Ctrl+D, or Ctrl+Z on Windows, at an empty prompt
+/// ends the input. Ctrl+C while an entry runs ends the process, as it does without the editor.
+/// </remarks>
+public sealed class ReplEditor : IDisposable
+{
+	readonly Prompt prompt;
+
+	/// <summary>Lets Ctrl+C end the process while an entry runs (see the constructor).</summary>
+	static readonly ConsoleCancelEventHandler endOnControlC = (_, e) => e.Cancel = false;
+
+	/// <summary>Starts an editor for <paramref name="session"/>'s entries.</summary>
+	/// <param name="session">The session whose <see cref="ReqqSession.IsComplete"/> says when an entry is whole.</param>
+	/// <param name="historyPath">The file the history is kept in; null for none kept.</param>
+	/// <param name="promptText">The prompt before an entry.</param>
+	public ReplEditor(ReqqSession session, string? historyPath, string promptText = "reqq> ")
+	{
+		ArgumentNullException.ThrowIfNull(session);
+		prompt = new Prompt(historyPath, new Callbacks(session), console: null, new PromptConfiguration(prompt: promptText));
+
+		// PrettyPrompt cancels Ctrl+C while the application runs what was typed, for a cancellation token
+		// it signals instead. Nothing can stop a run of an entry yet, so without this an endless loop could
+		// not be stopped at all. Handlers run in the order they were added: this one, after PrettyPrompt's,
+		// lets Ctrl+C end the process as it does without the editor. At the prompt, Ctrl+C is a key press
+		// (PrettyPrompt treats it as input there), so this never sees it.
+		Console.CancelKeyPress += endOnControlC;
+	}
+
+	/// <summary>The next entry: <c>""</c> when the user cleared it with Ctrl+C, null when the input ended.</summary>
+	public string? ReadEntry()
+	{
+		var result = prompt.ReadLineAsync().GetAwaiter().GetResult();
+		if (result is EndOfInput)
+			return null;
+		return result.IsSuccess ? result.Text : "";
+	}
+
+	/// <summary>Gives the console back as PrettyPrompt found it.</summary>
+	public void Dispose()
+	{
+		Console.CancelKeyPress -= endOnControlC;
+		prompt.DisposeAsync().AsTask().GetAwaiter().GetResult();
+	}
+
+	/// <summary>The result of Ctrl+D or Ctrl+Z at an empty prompt.</summary>
+	sealed class EndOfInput() : KeyPressCallbackResult("", null);
+
+	sealed class Callbacks(ReqqSession session) : PromptCallbacks
+	{
+		protected override IEnumerable<(KeyPressPattern Pattern, KeyPressCallbackAsync Callback)> GetKeyPressCallbacks()
+		{
+			yield return (new(ConsoleModifiers.Control, ConsoleKey.D), End);
+			if (OperatingSystem.IsWindows())
+				yield return (new(ConsoleModifiers.Control, ConsoleKey.Z), End);
+		}
+
+		/// <summary>Ends the input at an empty prompt, as the end of a file does; elsewhere the key does nothing.</summary>
+		static Task<KeyPressCallbackResult?> End(string text, int caret, CancellationToken cancellationToken) =>
+			Task.FromResult<KeyPressCallbackResult?>(text.Length == 0 ? new EndOfInput() : null);
+
+		/// <summary>Enter on an entry that is not whole adds a line, as Shift+Enter does.</summary>
+		protected override Task<KeyPress> TransformKeyPressAsync(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
+		{
+			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Enter, Modifiers: 0 } && !session.IsComplete(text))
+				keyPress = new(new ConsoleKeyInfo('\r', ConsoleKey.Enter, shift: true, alt: false, control: false), null);
+			return Task.FromResult(keyPress);
+		}
+	}
+}

@@ -93,6 +93,31 @@ public sealed class ReqqSession
 	public RunResult Run(string entry)
 	{
 		ArgumentNullException.ThrowIfNull(entry);
+		return Run(Parser.ParseEntry(SourceText.From(entry), abutment), script: false);
+	}
+
+	/// <summary>
+	/// Compiles and runs the script <paramref name="text"/> in the session, as a REPL's <c>#load</c> does:
+	/// as an entry, so that its variables and procedures are the session's afterwards, but as a script
+	/// in all else. An expression alone is an error (RQ0022) rather than an echo, its places name
+	/// <paramref name="path"/>, its <c>#abutment</c> is its own and does not change the session's, and its
+	/// <c>exit</c> ends the script, not the session.
+	/// </summary>
+	/// <param name="text">The script's text.</param>
+	/// <param name="path">The script's path, for its places.</param>
+	/// <returns>The diagnostics, and the value of the script's <c>exit</c> when it ran one.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="path"/> is null.</exception>
+	/// <exception cref="InvalidOperationException">The session has ended (<see cref="Ended"/>).</exception>
+	public RunResult RunScript(string text, string path)
+	{
+		ArgumentNullException.ThrowIfNull(text);
+		ArgumentNullException.ThrowIfNull(path);
+		return Run(Parser.ParseEntry(SourceText.From(text, path), abutment: true, echo: false), script: true);
+	}
+
+	/// <summary>Runs <paramref name="own"/>, an entry, or a script when <paramref name="script"/> is set (<see cref="RunScript"/>).</summary>
+	RunResult Run(ParseResult own, bool script)
+	{
 		if (Ended)
 			throw new InvalidOperationException("The session has ended: an entry ran 'exit'.");
 
@@ -101,7 +126,6 @@ public sealed class ReqqSession
 		var output = engine.Output;
 		var culture = engine.Culture ?? CultureInfo.CurrentCulture;
 
-		var own = Parser.ParseEntry(SourceText.From(entry), abutment);
 		if (own.IsIncomplete)
 		{
 			// Input that ended inside the entry: what it leaves open is the error. Binding it would add errors for
@@ -109,9 +133,11 @@ public sealed class ReqqSession
 			return new RunResult(ScriptDiagnostic.From(own.Diagnostics, own.Source), [], ran: false, exitValue: null);
 		}
 
-		var program = Bind(own, scope);
+		var program = Bind(own, scope, echo: !script);
 		var length = own.Source.Length;
+		// A script's #abutment is its own: the session's mode stays.
 		var mode = own.Abutment;
+		var sessionMode = script ? abutment : mode;
 		var diagnostics = ScriptDiagnostic.From(program);
 		if (program.HasErrors)
 			return new RunResult(diagnostics, program.MissingGrants, ran: false, exitValue: null);
@@ -131,11 +157,12 @@ public sealed class ReqqSession
 			finally
 			{
 				// Kept after a run-time error too: what the entry assigned and defined before it stays, as in Python's REPL.
-				Keep(program, made, length, mode);
+				Keep(program, made, length, mode, sessionMode);
 			}
 		});
 
-		Ended = exited;
+		// A script's exit ends the script.
+		Ended = exited && !script;
 		return new RunResult(diagnostics, program.MissingGrants, ran: true, exited ? exitValue.ToObject() : null);
 	}
 
@@ -144,9 +171,10 @@ public sealed class ReqqSession
 	/// procedures of earlier entries that it does not define again: bound again with each entry, so a
 	/// procedure sees the session's variables as they are now. Each is parsed in the <c>#abutment</c>
 	/// mode it was defined in, and its places are its own (<c>&lt;procedure q&gt;(2,5)</c>), so the entry's
-	/// lines keep their numbers and a procedure's are counted in it.
+	/// lines keep their numbers and a procedure's are counted in it. An expression alone is an echo unless
+	/// <paramref name="echo"/> is false, for a script.
 	/// </summary>
-	BoundProgram Bind(ParseResult own, TypeScope scope)
+	BoundProgram Bind(ParseResult own, TypeScope scope, bool echo)
 	{
 		var entry = own.Source.ToString();
 		var length = own.Source.Length;
@@ -175,16 +203,20 @@ public sealed class ReqqSession
 					bytes += Encoding.UTF8.GetByteCount(procedure);
 				}
 			if (parts.Count > 0)
-				tree = Parser.ParseEntry(SourceText.From(text.ToString(), "", parts), mode, modes);
+				tree = Parser.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo);
 		}
 
 		return Binder.BindEntry(tree, scope, variables.Count == 0 ? null : new GivenVariables([.. variables]));
 	}
 
-	/// <summary>Keeps what an entry defined: its variables' cells, from <paramref name="made"/>, its procedures' text, and its <c>#abutment</c> <paramref name="mode"/>.</summary>
-	void Keep(BoundProgram program, VariableCell?[] made, int length, bool mode)
+	/// <summary>
+	/// Keeps what an entry defined: its variables' cells, from <paramref name="made"/>, and its procedures'
+	/// text, each with the entry's <c>#abutment</c> <paramref name="mode"/>; and <paramref name="sessionMode"/>
+	/// as the session's mode from now on.
+	/// </summary>
+	void Keep(BoundProgram program, VariableCell?[] made, int length, bool mode, bool sessionMode)
 	{
-		abutment = mode;
+		abutment = sessionMode;
 		foreach (var variable in program.EntryVariables)
 			if (made[variable.Slot] is { } cell)
 			{

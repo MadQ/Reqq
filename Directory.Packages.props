@@ -9,6 +9,9 @@
 		<PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
 		<PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
 
+		<!-- The REPL's line editor (Reqq.Repl only): multi-line input, history, hooks for highlighting and completion. -->
+		<PackageVersion Include="PrettyPrompt" Version="7.0.0" />
+
 		<!-- Tests and benchmarks -->
 		<PackageVersion Include="TUnit" Version="1.90.6" />
 		<PackageVersion Include="Microsoft.ILVerification" Version="11.0.1" />

@@ -1110,8 +1110,9 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 ## 13. REPL
 
 *Decided 2026-12-15. Slice 1 is built: entries that keep their variables and procedures, echo,
-continuation lines, and `reqq` with no script ([REPL](../repl/README.md)). The line editor,
-highlighting, completion, meta-commands and `trace` are not yet.*
+continuation lines, and `reqq` with no script ([REPL](../repl/README.md)). Slice 2 is the line
+editor and the meta-commands `#allow`, `#load` and `#help`. Highlighting, completion and `trace`
+are not yet.*
 
 - **A session runs entries**, each a piece of Reqq, one after another
 	(`ReqqSession` in the hosting API, so any host can embed a REPL; `Reqq.Repl`'s loop reads
@@ -1155,15 +1156,41 @@ highlighting, completion, meta-commands and `trace` are not yet.*
 	an entry runs it, which reports only what it leaves open: the kept procedures are not appended
 	inside an open block.
 - **The banner and the prompts go to standard error**, as Python's do, so `reqq > log` keeps only
-	what the entries say.
+	what the entries say. The line editor draws on the console only when neither standard input nor
+	standard output is redirected; otherwise the REPL reads plain lines.
+- **The line editor is PrettyPrompt** (a NuGet package, MPL-2.0, in `Reqq.Repl` alone), decided
+	2026-12-15: a `Console.ReadLine` replacement with multi-line input, history, and callbacks for
+	highlighting, completion and overloads, so slices to come feed it Reqq's lexer and binder
+	instead of building an editor. *Rejected:* an editor of our own on `Console.ReadKey`, some 500
+	lines whose hard parts (wrapping, wide characters, terminals) PrettyPrompt has solved.
+	- **An entry is edited whole.** Enter runs it when `ReqqSession.IsComplete` says it is whole and
+		adds a line otherwise; Shift+Enter always adds one. The history recalls whole entries, not
+		their lines one by one as Python's does, and is kept between sessions in
+		`%LOCALAPPDATA%\Reqq\history` on Windows and `$XDG_STATE_HOME/reqq/history` elsewhere
+		(`~/.local/state` when it is not set).
+	- Ctrl+C at the prompt clears the entry; Ctrl+D, or Ctrl+Z on Windows, at an empty prompt ends
+		the session. Ctrl+C while an entry runs still ends `reqq`: the engine cannot stop a run yet.
+- **Meta-commands** are lines that start with `#` and a meta-command's name. `Reqq.Repl`'s loop
+	runs them; they are not Reqq, so a session (`ReqqSession`) never sees one, and `#abutment` stays
+	the language's directive. Their errors are `RQ9001` and up, a range of the REPL's own.
+	- `#allow System.IO.File …` grants .NET types as the command's `--allow` does, by the same
+		names. Whether a REPL may grant at all is its host's to say (`ReplLoop.Allow`): the `reqq`
+		command lets its user, who could start it with `--allow` anyway; a host that embeds a REPL
+		grants nothing unless it says so. When an entry needs a type, the command's hint names
+		`#allow`.
+	- `#load path` runs a script in the session: its variables and procedures are the session's
+		afterwards, as an entry's are. It is a script, not an entry: an expression alone is RQ0022,
+		its places name its path, its `#abutment` is its own (on unless it says otherwise) and does
+		not change the session's, and its `exit` ends the script, not the session.
+	- `#help` lists the meta-commands and the editor's keys.
+- **`use` does not last past its entry**, and need not: it states what code needs, and grants
+	nothing (.NET interop §1). A granted type is in scope in every entry with or without one.
 - **`exit` ends the session**, with its value as the command's exit code; `return` at the top level
 	ends only the entry. The end of the input ends the session with 0.
-- Syntax highlighting uses the real lexer, which is therefore resumable and incremental.
-- Continuation prompt while a `do`/`select` block or a bracket is open.
-- Tab completion from the binder and reflection over granted types.
-- Interactive `trace` (Rexx's `trace ?r`) as a built-in step debugger.
-- Meta-commands use directive syntax (`#load`, `#r`, …).
-- Top-level variables are dynamic (`ReqqValue` slots).
+- Not yet: syntax highlighting from the real lexer (PrettyPrompt's highlight callback), tab
+	completion from the binder and reflection over granted types (its completion callback),
+	interactive `trace` (Rexx's `trace ?r`) as a built-in step debugger, and stopping a running
+	entry with Ctrl+C.
 
 ## 14. Solution structure
 
@@ -1570,3 +1597,6 @@ docs/
 	the mode it was defined in; errors in a kept procedure are placed in it (`<procedure q>(2,5)`);
 	echo works in an entry's blocks and branches, not in procedure or lambda bodies; input that ends
 	inside an entry reports only what it leaves open; banner and prompts go to standard error.
+- 2026-12-15: §13 slice 2 decided: PrettyPrompt as the line editor, entries edited and recalled
+	whole, history kept between sessions; meta-commands `#allow`, `#load` and `#help` run by the
+	REPL's loop, with errors from RQ9001; `use` does not last past its entry, as it grants nothing.
