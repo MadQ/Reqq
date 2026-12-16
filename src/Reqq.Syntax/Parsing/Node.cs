@@ -326,4 +326,10 @@ public enum NodeKind : byte
 	/// but among a deconstruction's targets the binder reports it (RQ0187).
 	/// </summary>
 	Discard,
+
+	/// <summary>
+	/// Implicit. An array literal, <c>[2, 3, 5]</c> (language design §4), where a term starts.
+	/// Children: Token([), (expression, (Token(,), expression)*, Token(,)?)?, Token(]).
+	/// </summary>
+	Collection,
 }

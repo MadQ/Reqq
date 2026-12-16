@@ -1692,6 +1692,10 @@ public static class Parser
 				case TokenKind.OpenParen:
 					ParseParenthesized();
 					return;
+				case TokenKind.OpenBracket:
+					// An array literal where a term starts (language design §4); a '[' after a term indexes it (ParsePostfix).
+					ParseCollection();
+					return;
 				case TokenKind.Bad:
 					// The lexer reported it.
 					Leaf(NodeKind.Skipped);
@@ -1776,6 +1780,29 @@ public static class Parser
 			Expect(TokenKind.CloseParen, "')'");
 			bracketDepth--;
 			CloseImplicit(isTuple ? NodeKind.Tuple : NodeKind.Parenthesized, start, startToken);
+		}
+
+		/// <summary>
+		/// An array literal, <c>[2, 3, 5]</c>: its elements, which may be none, with a comma after the last
+		/// allowed, so a literal written one element to a line can end each line with one.
+		/// </summary>
+		void ParseCollection()
+		{
+			var start = count;
+			var startToken = pos;
+			bracketDepth++;
+			Leaf(NodeKind.Token);
+			while (Current.Kind != TokenKind.CloseBracket)
+			{
+				ParseExpression();
+				if (Current.Kind != TokenKind.Comma)
+					break;
+				Leaf(NodeKind.Token);
+			}
+
+			Expect(TokenKind.CloseBracket, "']'");
+			bracketDepth--;
+			CloseImplicit(NodeKind.Collection, start, startToken);
 		}
 
 		/// <summary>

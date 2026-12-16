@@ -806,6 +806,9 @@ sealed partial class BodyBinder
 		// A tuple value converts element by element (language design §4), as in C#, to a nullable tuple type too.
 		BoundObjectCreation { TupleElements.IsDefault: false } tuple when TupleTargets(type.IsNullableValue ? type.WithoutNullable : type, tuple.TupleElements.Length) is { } targets
 			=> tuple.TupleElements.Zip(targets).All(p => Converts(p.First, p.Second)),
+		// An array literal goes to an array type element by element (language design §4), as a tuple value does.
+		BoundArrayCreation { CollectionElements.IsDefault: false } literal when ArrayElementType(type) is { } element
+			=> literal.CollectionElements.All(e => Converts(e, element)),
 		_ => Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None,
 	};
 
@@ -968,7 +971,12 @@ sealed partial class BodyBinder
 		// A reference goes to its variable's type exactly; one that declares its variable has no type to prefer one by (C#'s 'out var').
 		if (argument is BoundByReference)
 			return 0;
-		if (argument is BoundUnboundFunction function)
+		if (CollectionElements(argument) is { IsDefault: false } items)
+		{
+			if (BetterCollectionConversion(items, t1, t2) is not 0 and var better)
+				return better;
+		}
+		else if (argument is BoundUnboundFunction function)
 			return BetterLambdaConversion(function, t1, t2);
 		if (argument.Type == t1)
 			return 1;

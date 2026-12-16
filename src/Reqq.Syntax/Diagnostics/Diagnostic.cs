@@ -424,6 +424,12 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0187: <c>.</c> as an element anywhere but among the targets of a deconstruction.</summary>
 	DiscardOutsideDeconstruction = 187,
+
+	/// <summary>RQ0188: an array literal whose elements have no type that all of them convert to, and nothing declares its type.</summary>
+	NoCommonElementType = 188,
+
+	/// <summary>RQ0189: an array literal with no element that has a type, <c>[]</c> or <c>[null]</c>, and nothing declares its type.</summary>
+	UntypedCollection = 189,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -569,6 +575,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.DeconstructionCount => $"Cannot deconstruct a {Argument} into {Argument2}: give one target for each element, '.' for one to throw away.",
 		DiagnosticCode.NotDeconstructable => $"Cannot deconstruct a {Argument} into {Argument2}: it is not a tuple, and has no single 'Deconstruct' method with that many 'out' parameters.",
 		DiagnosticCode.TupleElementName => $"'{Argument}' cannot name this tuple element: {Argument2}.",
+		DiagnosticCode.NoCommonElementType => $"The elements of this array literal have no type that all of them convert to ({Argument}); declare one, as in 'items as array of object = [1, \"a\"]'.",
+		DiagnosticCode.UntypedCollection => "This array literal has no element with a type of its own to give it one; declare its type, as in 'parts as array of string = []'.",
 		DiagnosticCode.DiscardOutsideDeconstruction => "'.' throws an element away only among the targets of a deconstruction, as in '(first, .) = pair'.",
 		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",

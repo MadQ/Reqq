@@ -139,6 +139,8 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0185](RQ0185.md) | A value that cannot be deconstructed | error |
 | [RQ0186](RQ0186.md) | A name that cannot name this tuple element | error |
 | [RQ0187](RQ0187.md) | `.` outside the targets of a deconstruction | error |
+| [RQ0188](RQ0188.md) | An array literal whose elements have no common type | error |
+| [RQ0189](RQ0189.md) | An array literal with no element that has a type | error |
 
 | ID | Title | Severity |
 |---|---|---|

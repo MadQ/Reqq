@@ -507,11 +507,19 @@ public sealed class BoundObjectCreation(SyntaxNode syntax, ConstructorInfo const
 	internal ImmutableArray<BoundExpression> TupleElements { get; init; }
 }
 
-/// <summary>A one-dimensional array of the given elements: the arguments of a <c>params</c> parameter.</summary>
+/// <summary>A one-dimensional array of the given elements: the arguments of a <c>params</c> parameter, or an array literal, <c>[2, 3, 5]</c>.</summary>
 public sealed class BoundArrayCreation(SyntaxNode syntax, TypeSymbol arrayType, ImmutableArray<BoundExpression> elements) : BoundExpression(syntax, arrayType)
 {
 	/// <summary>The elements, converted to the element type.</summary>
 	public ImmutableArray<BoundExpression> Elements { get; } = elements;
+
+	/// <summary>
+	/// For an array literal, its elements as bound, before they were converted to the element type;
+	/// default for any other creation. The binder makes the literal again from these for a declared
+	/// array type (language design §4), so <c>[1, 2]</c> becomes an <c>array of long</c> where one is
+	/// wanted. The tiers never read them.
+	/// </summary>
+	internal ImmutableArray<BoundExpression> CollectionElements { get; init; }
 }
 
 /// <summary>
