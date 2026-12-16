@@ -174,6 +174,8 @@ sealed partial class ClosureCompiler
 			// and the statement that called out gives it one, in whichever run that is (#12).
 			if (m.Depth == ReqqException.MaxCallDepth)
 				throw m.CallTooDeep();
+			// Before the filter too: the statement that called out places it, as it places RQ1003.
+			m.Check();
 			RuntimeHelpers.EnsureSufficientExecutionStack();
 
 			var frame = m.Push(frameSize);

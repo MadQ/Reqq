@@ -146,6 +146,7 @@ own, for its meta-commands, which are not Reqq.
 | [RQ1007](RQ1007.md) | `raise` of null | error |
 | [RQ1008](RQ1008.md) | `exit` in a lambda whose script has ended | error |
 | [RQ1009](RQ1009.md) | The code given to `interpret` does not compile | error |
+| [RQ1010](RQ1010.md) | The run was cancelled by its host | error |
 
 ## The REPL
 

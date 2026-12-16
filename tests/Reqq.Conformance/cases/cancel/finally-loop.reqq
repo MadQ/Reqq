@@ -1,0 +1,12 @@
+-- A finally that loops without end is stopped too: the run stays cancelled, so its next check in the
+-- finally stops it again, and the second RQ1010 replaces the first, as a C# finally's exception does.
+-- address: halt
+try
+	address halt "now"
+	do forever
+	end
+finally
+	say "in finally"
+	do forever
+	end
+end

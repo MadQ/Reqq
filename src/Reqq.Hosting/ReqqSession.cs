@@ -54,6 +54,12 @@ public sealed class ReqqSession
 	/// <summary>The session's <c>#abutment</c> mode: the last an entry that compiled set, on until one does.</summary>
 	bool abutment = true;
 
+	/// <summary>
+	/// What stops the entry that runs, shared by all of them: a lambda an earlier entry made runs in that
+	/// entry's run, which has ended, so with an entry's own it could not be stopped from the entry that calls it.
+	/// </summary>
+	readonly RunCancellation cancellation = new();
+
 	/// <summary>Starts a session that runs its entries with <paramref name="engine"/>'s settings.</summary>
 	/// <param name="engine">The engine whose output, culture, grants and environments the entries have.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="engine"/> is null.</exception>
@@ -87,13 +93,19 @@ public sealed class ReqqSession
 	/// caller as <see cref="ReqqEngine.Run"/> throws it.
 	/// </summary>
 	/// <param name="entry">The entry: one or more clauses, as a script's.</param>
+	/// <param name="cancellationToken">
+	/// Stops the entry as <see cref="ReqqEngine.Run"/>'s token stops a script, a lambda an earlier entry
+	/// made included when this entry calls it. What it assigned and defined before it stopped is kept, as
+	/// after a run-time error, and the session goes on.
+	/// </param>
 	/// <returns>The diagnostics, and the value of <c>exit</c> when the entry ran it.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="entry"/> is null.</exception>
 	/// <exception cref="InvalidOperationException">The session has ended (<see cref="Ended"/>).</exception>
-	public RunResult Run(string entry)
+	/// <exception cref="ReqqCanceledException"><paramref name="cancellationToken"/> stopped the entry (RQ1010).</exception>
+	public RunResult Run(string entry, CancellationToken cancellationToken = default)
 	{
 		ArgumentNullException.ThrowIfNull(entry);
-		return Run(Parser.ParseEntry(SourceText.From(entry), abutment), script: false);
+		return Run(Parser.ParseEntry(SourceText.From(entry), abutment), script: false, cancellationToken);
 	}
 
 	/// <summary>
@@ -107,18 +119,20 @@ public sealed class ReqqSession
 	/// </summary>
 	/// <param name="text">The script's text.</param>
 	/// <param name="path">The script's path, for its places.</param>
+	/// <param name="cancellationToken">Stops the script as <see cref="Run(string, CancellationToken)"/>'s token stops an entry.</param>
 	/// <returns>The diagnostics, and the value of the script's <c>exit</c> when it ran one.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="path"/> is null.</exception>
 	/// <exception cref="InvalidOperationException">The session has ended (<see cref="Ended"/>).</exception>
-	public RunResult RunScript(string text, string path)
+	/// <exception cref="ReqqCanceledException"><paramref name="cancellationToken"/> stopped the script (RQ1010).</exception>
+	public RunResult RunScript(string text, string path, CancellationToken cancellationToken = default)
 	{
 		ArgumentNullException.ThrowIfNull(text);
 		ArgumentNullException.ThrowIfNull(path);
-		return Run(Parser.ParseEntry(SourceText.From(text, path), abutment: true, echo: false), script: true);
+		return Run(Parser.ParseEntry(SourceText.From(text, path), abutment: true, echo: false), script: true, cancellationToken);
 	}
 
 	/// <summary>Runs <paramref name="own"/>, an entry, or a script when <paramref name="script"/> is set (<see cref="RunScript"/>).</summary>
-	RunResult Run(ParseResult own, bool script)
+	RunResult Run(ParseResult own, bool script, CancellationToken cancellationToken)
 	{
 		if (Ended)
 			throw new InvalidOperationException("The session has ended: an entry ran 'exit'.");
@@ -154,7 +168,7 @@ public sealed class ReqqSession
 		{
 			try
 			{
-				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, out exitValue);
+				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, cancellationToken, out exitValue);
 			}
 			finally
 			{

@@ -1,0 +1,16 @@
+-- A pass of 'do over' checks once its element is stored, before the body: the finally sees the
+-- element of the pass that stopped, 3, on both tiers. A List, which the IL tier walks with its
+-- enumerator; do-over-array.reqq has an array, which it walks by index.
+-- address: halt
+numbers = List of int()
+numbers.Add(1)
+numbers.Add(2)
+numbers.Add(3)
+try
+	do n over numbers
+		say n
+		if n = 2 then address halt "now"
+	end
+finally
+	say "stopped at" n
+end

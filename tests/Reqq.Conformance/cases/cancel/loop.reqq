@@ -1,0 +1,11 @@
+-- A host's cancellation stops a run at its next check, not at once: the 'halt' environment cancels
+-- the case's own run, as a host would from another thread, and the command returns. The rest of the
+-- pass runs, and the next pass of the loop stops with RQ1010, placed at the loop (language design
+-- §7, Cancellation).
+-- address: halt
+do i = 1 to 10
+	say i
+	if i = 3 then address halt "now"
+	say "after" i
+end
+say "not said"

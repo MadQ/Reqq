@@ -1,0 +1,13 @@
+-- No 'catch' catches a host's cancellation, whatever type it names: a script cannot keep its host
+-- from stopping it. It unwinds as 'exit' does, so the finally runs on the way out.
+-- address: halt
+try
+	do forever
+		address halt "now"
+	end
+catch e as Exception
+	say "never"
+finally
+	say "finally ran"
+end
+say "not reached"

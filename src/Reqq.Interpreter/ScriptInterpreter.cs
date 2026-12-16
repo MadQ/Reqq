@@ -46,18 +46,25 @@ public static class ScriptInterpreter
 	/// <see cref="ReqqException"/>, or the .NET exception C# would have thrown
 	/// (<see cref="ScriptErrors.Locate"/>).
 	/// </summary>
-	/// <remarks><paramref name="interpret"/> runs its <c>interpret</c>s (language design §9); a program that has one fails there when it is null.</remarks>
+	/// <remarks>
+	/// <paramref name="interpret"/> runs its <c>interpret</c>s (language design §9); a program that has one
+	/// fails there when it is null. <paramref name="cancellationToken"/> cancels the run at its next loop
+	/// pass, <c>jump</c>, call or <c>interpret</c>, and before it starts when it is already cancelled.
+	/// </remarks>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	/// <exception cref="ArgumentException"><paramref name="environments"/> has fewer handlers than the program uses.</exception>
-	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null)
+	/// <exception cref="ReqqCanceledException">The run was cancelled, with the place it had got to.</exception>
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
 		var machine = new Machine(output, culture, arguments ?? [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
+		machine.Watch(cancellationToken);
 		try
 		{
+			machine.Check();
 			return main(machine) == Flow.Return ? machine.ReturnValue : ReqqValue.Null;
 		}
 		catch (ScriptExit exit) when (machine.Ends(exit))
@@ -115,18 +122,26 @@ public static class ScriptInterpreter
 	/// </summary>
 	/// <returns>Whether the entry ran <c>exit</c>, which ends the session; its value is <paramref name="exitValue"/>.</returns>
 	/// <exception cref="InvalidOperationException">The program has errors.</exception>
-	public static bool RunEntry(BoundProgram program, TextWriter output, CultureInfo culture, Delegate[]? environments, VariableCell[] given, VariableCell?[] cells, InterpretCode? interpret, out ReqqValue exitValue)
+	/// <remarks>
+	/// <paramref name="cancellation"/> is the session's, shared by all its entries, and watches
+	/// <paramref name="cancellationToken"/> while this entry runs: a lambda an earlier entry made is
+	/// stopped with this one (<see cref="RunCancellation"/>).
+	/// </remarks>
+	/// <exception cref="ReqqCanceledException"><paramref name="cancellationToken"/> cancelled the entry, as it cancels a run (<see cref="Run"/>).</exception>
+	public static bool RunEntry(BoundProgram program, TextWriter output, CultureInfo culture, Delegate[]? environments, VariableCell[] given, VariableCell?[] cells, InterpretCode? interpret, RunCancellation cancellation, CancellationToken cancellationToken, out ReqqValue exitValue)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
-		var machine = new Machine(output, culture, [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
+		var machine = new Machine(output, culture, [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret, cancellation);
 		for (var i = 0; i < given.Length; i++)
 			machine.Globals[i] = ReqqValue.FromReference(given[i]);
 		exitValue = ReqqValue.Null;
+		machine.Watch(cancellationToken);
 		try
 		{
+			machine.Check();
 			// return at the top level ends the entry, as it ends interpreted code: only exit ends the session.
 			main(machine);
 			exitValue = machine.Exited ? machine.ReturnValue : ReqqValue.Null;

@@ -17,11 +17,115 @@ public sealed class ScriptRun
 {
 	volatile bool ended;
 
+	/// <summary>What the run's checks read (<see cref="Check"/>): its own, or the one a REPL session's entries share.</summary>
+	readonly RunCancellation cancellation;
+
+	/// <summary>A run that only its own token stops.</summary>
+	public ScriptRun() : this(new RunCancellation()) { }
+
+	/// <summary>
+	/// A run whose checks read <paramref name="cancellation"/>, which other runs may share. A REPL
+	/// session's entries share one, so a lambda an earlier entry made, whose own run has ended, is
+	/// stopped with the entry that calls it.
+	/// </summary>
+	public ScriptRun(RunCancellation cancellation) => this.cancellation = cancellation;
+
 	/// <summary>Whether the run's top level has returned, however it ended: a lambda of the run that a host kept cannot <c>exit</c> any more (RQ1008).</summary>
 	public bool Ended => ended;
 
-	/// <summary>Marks the run as ended, once its top level has returned.</summary>
-	public void End() => ended = true;
+	/// <summary>Whether <paramref name="other"/> is stopped by what stops this run: the same run, or another entry of its REPL session.</summary>
+	internal bool SharesCancellation(ScriptRun other) => ReferenceEquals(cancellation, other.cancellation);
+
+	/// <summary>
+	/// Lets <paramref name="cancellationToken"/> cancel the run (language design §7, <i>Cancellation</i>):
+	/// from its next check on, the run throws <see cref="ReqqCanceledException"/>. Called once, before the
+	/// run starts; a token already cancelled cancels it at once. A token that cannot be cancelled costs
+	/// nothing.
+	/// </summary>
+	public void Watch(CancellationToken cancellationToken) => cancellation.Watch(cancellationToken);
+
+	/// <summary>
+	/// The check a run makes at every loop pass, <c>jump</c>, call and <c>interpret</c>: throws
+	/// <see cref="ReqqCanceledException"/> once its host has cancelled it. Both tiers check through here,
+	/// so they stop at the same places.
+	/// </summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public void Check()
+	{
+		if (cancellation.Cancelled)
+			ThrowCanceled();
+	}
+
+	/// <summary>
+	/// Out of <see cref="Check"/>'s way, so the check stays small enough to inline. Recorded as this run's,
+	/// with no place yet, as RQ1003 is at a call: a lambda's call checks before its own filter, so when
+	/// .NET code called it and wraps what it throws (<c>List.Sort</c>), the run still unwraps it
+	/// (<see cref="ScriptErrors.Unwrap"/>), and the statement that called out places it.
+	/// </summary>
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	void ThrowCanceled()
+	{
+		var error = new ReqqCanceledException(cancellation.Token);
+		error.Locate(this, null, 0, 0);
+		throw error;
+	}
+
+	/// <summary>
+	/// Marks the run as ended, once its top level has returned, and stops watching its token: a lambda
+	/// of the run that a host kept and calls later is no longer cancelled by it.
+	/// </summary>
+	public void End()
+	{
+		ended = true;
+		cancellation.Stop();
+	}
+}
+
+/// <summary>
+/// Whether a host has cancelled what is running (language design §7, <i>Cancellation</i>): the flag a
+/// run's checks read (<see cref="ScriptRun.Check"/>), set by the token it watches. An object apart from
+/// the run so that runs can share it: a REPL session gives each entry's run the same one, so a lambda an
+/// earlier entry made, whose run has ended, is stopped by the token of the entry that calls it.
+/// </summary>
+/// <remarks>
+/// It watches one token at a time, so the runs that share it run one after another, as a session's
+/// entries do.
+/// </remarks>
+public sealed class RunCancellation
+{
+	/// <summary>
+	/// Set by the token's callback, and read by every check: a field of its own, so a check is one read
+	/// and a branch, not a call into the token's source.
+	/// </summary>
+	volatile bool cancelled;
+	CancellationToken token;
+	CancellationTokenRegistration registration;
+
+	/// <summary>Whether the token it watches has been cancelled.</summary>
+	public bool Cancelled => cancelled;
+
+	/// <summary>The token it watches: the one <see cref="ReqqCanceledException"/> carries.</summary>
+	public CancellationToken Token => token;
+
+	/// <summary>Watches <paramref name="cancellationToken"/> until <see cref="Stop"/>; a token already cancelled sets the flag at once.</summary>
+	public void Watch(CancellationToken cancellationToken)
+	{
+		if (!cancellationToken.CanBeCanceled)
+			return;
+		token = cancellationToken;
+		// Unsafe: the callback only sets a flag, so it needs none of the registering thread's context.
+		registration = cancellationToken.UnsafeRegister(static state => ((RunCancellation)state!).cancelled = true, this);
+	}
+
+	/// <summary>Stops watching the token, and clears the flag: what runs next is not cancelled until another token is watched.</summary>
+	public void Stop()
+	{
+		// Dispose waits for a callback that is running, so none sets the flag after it is cleared.
+		registration.Dispose();
+		registration = default;
+		token = default;
+		cancelled = false;
+	}
 }
 
 /// <summary>

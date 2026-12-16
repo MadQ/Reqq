@@ -38,9 +38,14 @@ public sealed class LoadedScript : IDisposable
 	/// null when it has none. A run-time error is thrown with its place: a <see cref="ReqqException"/>,
 	/// or the .NET exception C# would have thrown (<see cref="ScriptErrors.TryGetPlace"/>).
 	/// </summary>
-	/// <remarks><paramref name="interpret"/> runs the script's <c>interpret</c>s (language design §9); a script that has one fails there when it is null.</remarks>
+	/// <remarks>
+	/// <paramref name="interpret"/> runs the script's <c>interpret</c>s (language design §9); a script that
+	/// has one fails there when it is null. <paramref name="cancellationToken"/> cancels the run at its
+	/// next loop pass, <c>jump</c>, call or <c>interpret</c> (<see cref="CompiledScript.Execute"/>).
+	/// </remarks>
 	/// <exception cref="ObjectDisposedException">The script was disposed.</exception>
-	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null)
+	/// <exception cref="ReqqCanceledException">The run was cancelled, with the place it had got to.</exception>
+	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default)
 	{
 		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
 		environments ??= [];
@@ -50,7 +55,7 @@ public sealed class LoadedScript : IDisposable
 		var script = (CompiledScript)constructor.Invoke([output, culture, arguments ?? [], environments, image.Path, image.Places, image.Sites, interpret]);
 		try
 		{
-			return script.Execute();
+			return script.Execute(cancellationToken);
 		}
 		catch (Exception error) when (script.Unwrap(error) is { } inner)
 		{

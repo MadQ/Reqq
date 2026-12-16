@@ -1,0 +1,18 @@
+-- A lambda's call checks before its own body: here List.Sort's next call of the comparison stops
+-- the run, and Sort wraps what it throws in an InvalidOperationException. The run unwraps it, as it
+-- unwraps 'exit' and its own errors, so the host gets RQ1010, placed at the statement that called
+-- Sort, on both tiers.
+-- address: halt
+items = List of int()
+do i = 1 to 20
+	items.Add(i % 7)
+end
+calls = 0
+items.Sort(lam (a, b) to compare(a, b))
+say "not said"
+
+procedure compare(a as int, b as int) as int expose calls
+	calls += 1
+	if calls = 1 then address halt "now"
+	return a - b
+end

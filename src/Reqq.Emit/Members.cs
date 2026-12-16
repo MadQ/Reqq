@@ -21,6 +21,7 @@ static class Members
 	public static readonly MethodInfo Caught = typeof(CompiledScript).GetMethod("Caught", AnyInstance, [typeof(object)])!;
 	public static readonly MethodInfo Enter = typeof(CompiledScript).GetMethod("Enter", AnyInstance, Type.EmptyTypes)!;
 	public static readonly MethodInfo Exit = typeof(CompiledScript).GetMethod("Exit", AnyInstance, Type.EmptyTypes)!;
+	public static readonly MethodInfo Check = typeof(CompiledScript).GetMethod("Check", AnyInstance, Type.EmptyTypes)!;
 	public static readonly MethodInfo Exiting = typeof(CompiledScript).GetMethod("Exiting", AnyInstance, [typeof(ReqqValue)])!;
 	public static readonly MethodInfo Ends = typeof(CompiledScript).GetMethod("Ends", AnyInstance, [typeof(object)])!;
 	public static readonly MethodInfo Interpret = typeof(CompiledScript).GetMethod("Interpret", AnyInstance, [typeof(string), typeof(bool), typeof(int), typeof(VariableCell[])])!;

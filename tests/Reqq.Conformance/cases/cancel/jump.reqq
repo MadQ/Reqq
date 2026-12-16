@@ -1,0 +1,8 @@
+-- A 'jump' back is a loop, so every 'jump' checks: this one stops when it next runs.
+-- address: halt
+n = 0
+again:
+n += 1
+say n
+if n = 2 then address halt "now"
+jump again

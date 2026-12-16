@@ -93,7 +93,7 @@ sealed partial class ClosureCompiler
 		BoundLeave leave => Leave(leave.Loop),
 		BoundIterate iterate => Iterate(iterate.Loop),
 		BoundLabelStatement => static m => Flow.Normal,
-		BoundJump jump => Jump(jump.Label),
+		BoundJump jump => Jump(jump),
 		BoundReturn ret => Return(ret),
 		BoundExit exit => Exit(exit),
 		BoundInterpret interpret => Interpret(interpret),
@@ -308,12 +308,11 @@ sealed partial class ClosureCompiler
 			initializer?.Invoke(m);
 			while (true)
 			{
-				if (condition is not null)
-				{
-					m.Current = loop;
-					if (!condition(m))
-						break;
-				}
+				// Every pass, before the test, as compiled code checks it: a cancelled run stops at the loop.
+				m.Current = loop;
+				m.Check();
+				if (condition is not null && !condition(m))
+					break;
 
 				var flow = body(m);
 				if (flow != Flow.Normal)
@@ -432,6 +431,9 @@ sealed partial class ClosureCompiler
 				m.Globals[slot] = value;
 			else
 				m.Stack[m.Base + slot] = value;
+			// After the element is stored, as compiled code checks it, so a finally that reads it agrees on both tiers.
+			m.Current = loop;
+			m.Check();
 			var flow = body(m);
 			if (flow == Flow.Leave && m.FlowLoop == symbol)
 				return Flow.Normal;
@@ -484,11 +486,18 @@ sealed partial class ClosureCompiler
 		return Flow.Iterate;
 	};
 
-	static Code Jump(LabelSymbol label) => m =>
+	/// <summary><c>jump</c>, which checks for cancellation first: a <c>jump</c> back is a loop.</summary>
+	static Code Jump(BoundJump jump)
 	{
-		m.FlowLabel = label;
-		return Flow.Jump;
-	};
+		var label = jump.Label;
+		return m =>
+		{
+			m.Current = jump;
+			m.Check();
+			m.FlowLabel = label;
+			return Flow.Jump;
+		};
+	}
 
 	Code Return(BoundReturn ret)
 	{
@@ -542,6 +551,7 @@ sealed partial class ClosureCompiler
 			var depth = m.Depth;
 			if (depth == ReqqException.MaxCallDepth)
 				throw ReqqErrors.CallTooDeep();
+			m.Check();
 			System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
 			VariableCell[] cells = given.Length == 0 ? [] : new VariableCell[given.Length];
 			for (var i = 0; i < cells.Length; i++)

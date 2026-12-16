@@ -24,8 +24,10 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	the history keeps the last 500, in `%LOCALAPPDATA%\Reqq\history` on Windows and
 	`$XDG_STATE_HOME/reqq/history` elsewhere (`~/.local/state/reqq/history` when that is not set);
 	none is kept for an account with no profile folder.
-- **Ctrl+C** clears the entry. While an entry runs, it ends `reqq`: a running entry cannot be
-	stopped on its own yet.
+- **Ctrl+C** clears the entry. While an entry or a `#load` runs, it stops it at its next loop
+	pass, `jump`, call or `interpret`: the error is RQ1010, placed where it stopped, what it
+	assigned stays, and the REPL reads the next entry. A second Ctrl+C, for an entry waiting in a
+	.NET call that has not stopped yet, ends `reqq`.
 - **Ctrl+D**, or **Ctrl+Z** on Windows, at an empty prompt ends the REPL with 0.
 
 When standard input or standard output is redirected, the REPL reads plain lines instead, with
@@ -86,5 +88,4 @@ is there for every entry with or without one.
 
 ## Not yet
 
-Syntax highlighting, tab completion, an interactive `trace`, and stopping a running entry without
-ending `reqq`.
+Syntax highlighting, tab completion and an interactive `trace`.

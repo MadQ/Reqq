@@ -140,17 +140,19 @@ public partial class ConformanceTests
 	{
 		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
 		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
+		// What the halt environment cancels: this run's own token, as a host's Ctrl+C or timeout would.
+		var cancel = new CancellationTokenSource();
 		foreach (System.Text.RegularExpressions.Match grant in GrantLine().Matches(source))
 			foreach (var name in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 				engine.Allow(Type.GetType(name, throwOnError: true)!);
 		foreach (System.Text.RegularExpressions.Match address in AddressLine().Matches(source))
 			foreach (var name in address.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-				RegisterEnvironment(engine, name, output);
+				RegisterEnvironment(engine, name, output, cancel);
 		place = null;
 		failed = false;
 		try
 		{
-			var result = engine.Run(source, path, [.. ArgumentLine().Matches(source).Select(argument => argument.Groups[1].Value)]);
+			var result = engine.Run(source, path, [.. ArgumentLine().Matches(source).Select(argument => argument.Groups[1].Value)], cancel.Token);
 			diagnostics = string.Join(" ", result.Diagnostics.Select(d => d.Id));
 			if (result.ExitValue is { } value)
 				output.Write($"=> {Convert.ToString(value, CultureInfo.InvariantCulture)}\n");
@@ -160,7 +162,7 @@ public partial class ConformanceTests
 			diagnostics = "";
 			failed = true;
 			place = ScriptPlace.Of(e) is { } at ? $"({at.Line},{at.Column})" : null;
-			output.Write($"!! {(e is ReqqException reqq ? reqq.Id : e.GetType().Name)}\n");
+			output.Write($"!! {e switch { ReqqException reqq => reqq.Id, ReqqCanceledException canceled => canceled.Id, _ => e.GetType().Name }}\n");
 		}
 
 		return output.ToString();
@@ -173,10 +175,13 @@ public partial class ConformanceTests
 	/// <item><c>echo</c> returns the command's format and each argument's type and text, as a string;</item>
 	/// <item><c>count</c> returns how many arguments the command has, as an <c>int</c>, so a script can compute with a command's value;</item>
 	/// <item><c>log</c> writes the command formatted (alignment and format applied, invariant culture) to the case's output and returns nothing (an <c>Action</c>);</item>
-	/// <item><c>fail</c> throws an <see cref="InvalidOperationException"/> with the format as its message, a failed command.</item>
+	/// <item><c>fail</c> throws an <see cref="InvalidOperationException"/> with the format as its message, a failed command;</item>
+	/// <item><c>halt</c> cancels <paramref name="cancel"/>, the token the case's run was given, and returns: a case stops itself as
+	/// a host would stop it from another thread, at its next check (language design §7, <i>Cancellation</i>), and a cancellation
+	/// test needs neither a timer nor a second thread, whose timing would make it flaky.</item>
 	/// </list>
 	/// </summary>
-	static void RegisterEnvironment(ReqqEngine engine, string name, TextWriter output)
+	static void RegisterEnvironment(ReqqEngine engine, string name, TextWriter output, CancellationTokenSource cancel)
 	{
 		switch (name)
 		{
@@ -192,8 +197,11 @@ public partial class ConformanceTests
 			case "fail":
 				engine.Address<string>(name, command => throw new InvalidOperationException(command.Format));
 				break;
+			case "halt":
+				engine.Address(name, (FormattableString _) => cancel.Cancel());
+				break;
 			default:
-				throw new ArgumentException($"'{name}' is not one of the conformance suite's environments (echo, count, log, fail).", nameof(name));
+				throw new ArgumentException($"'{name}' is not one of the conformance suite's environments (echo, count, log, fail, halt).", nameof(name));
 		}
 
 		static string Describe(object? argument) =>

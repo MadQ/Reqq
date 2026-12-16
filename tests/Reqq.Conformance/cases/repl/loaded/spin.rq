@@ -1,0 +1,5 @@
+-- Loaded by cancel.repl: stopped at the second pass's end, when the loop checks again.
+do i = 1 to 3
+	n += 10
+	if i = 2 then address halt "now"
+end

@@ -641,7 +641,7 @@ end
 - **Rexx's `signal on` is dropped.** It is a computed jump to a label when a condition fires:
 	unstructured, and nothing the IL tier can compile sensibly. Its conditions map elsewhere:
 	`syntax` → an exception, `novalue` → a compile-time error (§4), `halt` → the host's
-	cancellation, and `error`/`failure` (a failed `address` command) → an exception the
+	cancellation ([Cancellation](#cancellation)), and `error`/`failure` (a failed `address` command) → an exception the
 	environment's handler throws (§8).
 - **As in C#:** `leave`, `iterate`, `jump` and `return` cannot leave a `finally` (`exit` and
 	`raise` can), and leaving a protected block runs its `finally` first.
@@ -703,6 +703,45 @@ end
 		same reason keeps `ReqqException`'s constructor internal.
 	- Both tiers place an error in the same exception filters, so they agree on every place, and
 		a filter costs nothing until something throws.
+
+### Cancellation
+
+*Decided and built 2026-12-15.* A host stops a script with a `CancellationToken`: Rexx's `halt`,
+which a host raises and a script does not handle.
+
+- **A host passes a token** to `ReqqEngine.Run`, `ReqqSession.Run` or `ReqqSession.RunScript`.
+	Once it is cancelled, the run stops at its next **check** and the host gets
+	`ReqqCanceledException`, **RQ1010**, placed where the run stopped, so a runaway loop says which
+	loop it was. A token already cancelled stops the run before its first statement, with no place.
+- **A run checks at every loop pass** (`do` with or without a header, `do forever`, `do over`),
+	**every `jump`** (a `jump` back is a loop), **every procedure and lambda call**, and **every
+	`interpret`**: every way a script can run without end. A loop's check is placed at the loop, a
+	`jump`'s at the `jump`, a call's at the statement that makes the call. `do over` checks once the
+	pass's element is stored, so a `finally` that reads it agrees on both tiers.
+	- *How:* the run (`ScriptRun`, shared by both tiers and by the code of its `interpret`s) has a
+		flag the token's callback sets, so a check is one read and a branch, and both tiers check
+		through the same call, so they stop at the same places.
+	- *Not interrupted:* a .NET call the script is waiting in (`Thread.Sleep`, reading the console,
+		an `await` of a task). The run stops at its next check after the call returns.
+- **No `catch` catches it**, whatever type it names, `catch e as Exception` included: a script
+	cannot keep its host from stopping it. It unwinds as `exit` does, so `finally` blocks run and
+	`do using` disposes. The run stays cancelled, so a loop in a `finally` is stopped at its next
+	check too, and that RQ1010 replaces the first, as a C# `finally`'s exception does. Wrapped by .NET
+	code (a comparison lambda in `List.Sort`), it is unwrapped as `exit` and the run's own errors are.
+	- *Why not catchable:* a `catch` with no type, or of `Exception`, would make a script impossible
+		to stop, which is the one thing a host needs cancellation for.
+- **`ReqqCanceledException` is an `OperationCanceledException`** with the host's token, as .NET
+	code expects of a cancelled call: `catch (OperationCanceledException e) when (e.CancellationToken
+	== token)` takes it. Not a `ReqqException`, which a script may catch.
+- **A lambda a host keeps is not cancelled by its run's token once that run has ended**, as its
+	`exit` has nothing to end then (RQ1008): the run stops watching its token when it ends.
+	- *Except in a REPL session:* its entries share what stops them, so a lambda an earlier entry
+		made is stopped with the entry that calls it, placed at its own lines. Otherwise `spin()` on a
+		lambda made one entry before could not be stopped by Ctrl+C at all.
+- **The `reqq` command:** the first Ctrl+C cancels a script's run, which reports RQ1010 and exits
+	with **130** (128 plus SIGINT's 2, as shells report an interrupted command). A second Ctrl+C,
+	for a run stuck in a .NET call, ends `reqq` at once. In the REPL, Ctrl+C stops the running entry
+	alone (§13).
 
 ## 8. Host commands: `address`
 
@@ -1171,10 +1210,12 @@ are not yet.*
 		(an account with no profile) no history is kept, rather than a folder made where `reqq` was
 		started.
 	- Ctrl+C at the prompt clears the entry; Ctrl+D, or Ctrl+Z on Windows, at an empty prompt ends
-		the session. What Ctrl+C does while an entry runs is the host's: PrettyPrompt cancels it (for
-		a token nothing reads yet) and keeps its handler for the life of the process, so `ReplEditor`
-		leaves it alone, and the `reqq` command adds a handler after the editor's that gives the
-		console back and lets Ctrl+C end `reqq`: the engine cannot stop a run yet.
+		the session. What Ctrl+C does while an entry runs is the host's: PrettyPrompt cancels it and
+		keeps its handler for the life of the process, so `ReplEditor` leaves it alone. The `reqq`
+		command adds a handler after the editor's: Ctrl+C stops the running entry or `#load`
+		(`ReplLoop.CancelEntry`, [Cancellation](#cancellation)), which reports RQ1010 and keeps what
+		it assigned, as a run-time error does, and the REPL reads the next entry. A second Ctrl+C, for
+		an entry stuck in a .NET call, gives the console back and ends `reqq`.
 - **Meta-commands** are lines that start with `#` and a meta-command's name. `Reqq.Repl`'s loop
 	runs them; they are not Reqq, so a session (`ReqqSession`) never sees one, and `#abutment` stays
 	the language's directive. Their errors are `RQ9001` and up, a range of the REPL's own.
@@ -1196,8 +1237,7 @@ are not yet.*
 	ends only the entry. The end of the input ends the session with 0.
 - Not yet: syntax highlighting from the real lexer (PrettyPrompt's highlight callback), tab
 	completion from the binder and reflection over granted types (its completion callback),
-	interactive `trace` (Rexx's `trace ?r`) as a built-in step debugger, and stopping a running
-	entry with Ctrl+C.
+	and interactive `trace` (Rexx's `trace ?r`) as a built-in step debugger.
 
 ## 14. Solution structure
 
@@ -1305,8 +1345,12 @@ docs/
 - Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
 - Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
-- Can a script catch the host's cancellation (Rexx's `halt`, §7) once it exists? A `catch` with
-	no type would make a script impossible to stop, so it should probably unwind like `exit`.
+- A lambda a host keeps cannot be cancelled once its run has ended ([Cancellation](#cancellation)):
+	its run's token is no longer watched. A host that calls a kept lambda that may run long has no
+	way to stop it. A token per call (an overload that takes one, or a token the host sets on the
+	engine for the calls on a thread) would be a design of its own.
+- Should `await` watch the run's token, so a script waiting on a task is stopped without waiting
+	for the task (`Task.WaitAsync(token)`)? It would end the wait, not the task, which goes on.
 - A kept lambda whose run is still going, called where that run is not waiting (from another
 	script's run on a thread of the host's own, or a task nobody awaits): its `exit` cannot reach
 	its run, so whoever called it gets the `ScriptExit` itself, an exception no host expects (§7,
@@ -1611,3 +1655,9 @@ docs/
 	ends itself, after giving the console back), not `ReplEditor`'s; no history without a profile
 	folder; `#load`'s undeclared variables are `dynamic`, as an entry's; `#help` lists keys only
 	with an editor.
+- 2026-12-15: §7 Cancellation decided and built: a host's `CancellationToken` stops a run at its
+	next loop pass, `jump`, call or `interpret` with `ReqqCanceledException` (RQ1010), which no
+	`catch` catches; `reqq` exits with 130 on Ctrl+C, and the REPL's Ctrl+C stops the entry alone.
+	A REPL session's entries share what stops them, so a lambda an earlier entry made is stopped too.
+	§16: the question of catching the host's cancellation is answered; new questions on kept lambdas
+	and `await`.

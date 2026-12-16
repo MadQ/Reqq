@@ -1,0 +1,10 @@
+-- A procedure call checks, so recursion with no loop stops too, at the statement that makes the call
+-- after the host cancelled.
+-- address: halt
+depth = down(1)
+
+procedure down(n as int) as int
+	say n
+	if n = 3 then address halt "now"
+	return down(n + 1)
+end

@@ -46,7 +46,7 @@ public static class ScriptErrors
 {
 	/// <summary>
 	/// The first <see cref="ScriptExit"/> of <paramref name="run"/> among <paramref name="error"/>'s inner exceptions, or
-	/// <see cref="ReqqException"/> of <paramref name="run"/> (<see cref="ReqqException.Run"/>), when
+	/// <see cref="ReqqException"/> or <see cref="ReqqCanceledException"/> of <paramref name="run"/> (<see cref="ReqqException.Run"/>), when
 	/// <paramref name="error"/> is not one itself; otherwise null.
 	/// </summary>
 	/// <remarks>
@@ -68,7 +68,7 @@ public static class ScriptErrors
 	/// </remarks>
 	public static Exception? Unwrap(Exception error, object run)
 	{
-		if (error is ScriptExit or ReqqException)
+		if (error is ScriptExit or ReqqException or ReqqCanceledException)
 			return null;
 		var placed = error;
 		for (var inner = error.InnerException; inner is not null; inner = inner.InnerException)
@@ -80,6 +80,14 @@ public static class ScriptErrors
 				// A path of "" is one the run had none for: null, as a ReqqException the run placed itself has it.
 				if (reqq.Line == 0 && TryGetPlace(placed, out var path, out var line, out var column))
 					reqq.Locate(run, path.Length == 0 ? null : path, line, column);
+				return inner;
+			}
+			// Or a run that shares this one's cancellation: a lambda an earlier REPL entry made, which its own run placed.
+			if (inner is ReqqCanceledException canceled && (ReferenceEquals(canceled.Run, run) || canceled.Run is ScriptRun from && run is ScriptRun to && from.SharesCancellation(to)))
+			{
+				// As a ReqqException: a lambda's call checks before its own filter, so .NET code may wrap it unplaced.
+				if (canceled.Line == 0 && TryGetPlace(placed, out var path, out var line, out var column))
+					canceled.Locate(run, path.Length == 0 ? null : path, line, column);
 				return inner;
 			}
 
@@ -133,6 +141,9 @@ public static class ScriptErrors
 			case ReqqException reqq:
 				reqq.Locate(run, path, line, column);
 				break;
+			case ReqqCanceledException canceled:
+				canceled.Locate(run, path, line, column);
+				break;
 			case ScriptExit:
 				break;
 			default:
@@ -151,6 +162,12 @@ public static class ScriptErrors
 		if (error is ReqqException reqq)
 		{
 			(path, line, column) = (reqq.SourcePath ?? "", reqq.Line, reqq.Column);
+			return line != 0;
+		}
+
+		if (error is ReqqCanceledException canceled)
+		{
+			(path, line, column) = (canceled.SourcePath ?? "", canceled.Line, canceled.Column);
 			return line != 0;
 		}
 

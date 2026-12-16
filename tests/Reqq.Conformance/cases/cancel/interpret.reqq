@@ -1,0 +1,6 @@
+-- Code an 'interpret' runs is part of the run, so it is stopped with it, and the error is placed at
+-- the 'interpret', as the code's other errors are.
+-- address: halt
+say "before"
+interpret "address halt \"now\"; do forever; end"
+say "not said"

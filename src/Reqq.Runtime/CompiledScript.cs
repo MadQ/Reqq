@@ -74,11 +74,18 @@ public abstract class CompiledScript
 	/// </summary>
 	public abstract ReqqValue Run();
 
-	/// <summary><see cref="Run"/>, after which the run has ended, however it ended (<see cref="Exiting"/>).</summary>
-	public ReqqValue Execute()
+	/// <summary>
+	/// <see cref="Run"/>, after which the run has ended, however it ended (<see cref="Exiting"/>).
+	/// <paramref name="cancellationToken"/> cancels it at its next loop pass, <c>jump</c>, call or
+	/// <c>interpret</c>, and before it starts when it is already cancelled (<see cref="ScriptRun.Watch"/>).
+	/// </summary>
+	/// <exception cref="ReqqCanceledException">The run was cancelled.</exception>
+	public ReqqValue Execute(CancellationToken cancellationToken = default)
 	{
+		identity.Watch(cancellationToken);
 		try
 		{
+			identity.Check();
 			return Run();
 		}
 		finally
@@ -149,9 +156,14 @@ public abstract class CompiledScript
 			ScriptErrors.Locate(error, identity, path, 0, 0);
 			throw error;
 		}
+		// After the limit, as the interpreter checks it; before the callee's filter, so the caller places it.
+		identity.Check();
 		RuntimeHelpers.EnsureSufficientExecutionStack();
 		calls++;
 	}
+
+	/// <summary>The check at every loop pass and <c>jump</c>: <see cref="ReqqCanceledException"/> once the host has cancelled the run (<see cref="ScriptRun.Check"/>).</summary>
+	protected void Check() => identity.Check();
 
 	/// <summary>The end of a procedure call, however it ended.</summary>
 	protected void Exit() => Depth()--;
