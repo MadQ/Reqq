@@ -288,7 +288,11 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			literals take the element type: `grid as array of array of long = [[1], []]`. An
 			argument goes to its parameter the same way, and overload resolution prefers the
 			collection type whose element type the elements convert to better, as C# does, so
-			`String.Join(",", [1, 2, 3])` takes `IEnumerable of int` over `array of object`.
+			`String.Join(",", [1, 2, 3])` takes `IEnumerable of int` over `array of object`. With
+			the same element type, it prefers the type that converts to the other (`List of int`
+			over `IEnumerable of int`); between two that do not (`array of int`, `List of int`) a
+			literal is ambiguous (RQ0131), as in C#: its own array type counts for nothing, so `[1]`
+			is as ambiguous there as `[]`, which has none.
 		- With no declared type, `[]` and `[null]` are RQ0189 (no element has a type), `[1, "a"]`
 			and `[1, null]` RQ0188 (no type every element converts to), and a `dynamic` element
 			RQ0030, as an array of `dynamic` is not there yet.
@@ -303,7 +307,9 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			- `IEnumerable of T`, `IReadOnlyCollection of T` and `IReadOnlyList of T` an array,
 				which is all three;
 			- `ICollection of T` and `IList of T` a `List of T`, which can be changed as they can;
-			- a type with .NET's collection builder (`ImmutableArray of T`) its builder's method;
+			- a type with .NET's collection builder (`ImmutableArray of T`) its builder's method,
+				and the nullable type of such a struct (`ImmutableArray? of T`) the same, made
+				nullable;
 				granting the type grants that method, which is how the type is made. C# calls the
 				overload that takes a span, which no Reqq value can hold; Reqq calls the one that
 				takes an array, and a type whose builder has none is no target yet;
@@ -311,11 +317,12 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 				public `Add` that takes one element (`List of T`, `HashSet of T`), is made, then
 				given each element in turn: each is evaluated and added before the next. Its
 				element type is the one walking over it gives, as in C#.
-			A type that is none of these (`LinkedList of T`, which has `AddLast` but no `Add`) is
-			RQ0102, and so is a variable holding an array: only a literal becomes a list.
-		- *As built:* a literal for an array or an interface is the array creation a `params`
-			argument already makes, and one for a builder a method call, so neither tier runs
-			anything new for them. A class given its elements by `Add` is a node of its own, which
+			A type that is none of these (`LinkedList of T`, which has `AddLast` but no `Add`), or
+			one with two `Add` methods that take an element equally well, is RQ0102, and so is a variable holding an array: only a literal becomes a list.
+		- *As built:* a literal for an array or a read-only interface is the array creation a
+			`params` argument already makes, and one for a builder a method call, so neither tier
+			runs anything new for them. `ICollection of T` and `IList of T` get a `List of T`, made
+			like any class below. A class given its elements by `Add` is a node of its own, which
 			both tiers run.
 		- *Not yet* (§16): spreading one collection into another (C#'s `[..xs, 4]`), and an array
 			of `dynamic`.
@@ -1952,3 +1959,7 @@ docs/
 	`ImmutableArray of T`, and construction plus `Add` for a class such as `List of T` or
 	`HashSet of T`. §16 loses "other collection types" and gains the span-only builder and a
 	dictionary literal.
+- 2026-12-16: array literals, review fixes (§4): a nullable struct collection type
+	(`ImmutableArray? of int`) takes a literal; two equally good `Add` methods make a type no
+	target (RQ0102); a literal's own array type no longer breaks a tie between collection
+	overloads, so `array of int` against `List of int` is ambiguous for `[1]` as for `[]`.

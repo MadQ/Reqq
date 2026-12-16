@@ -575,7 +575,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.DeconstructionCount => $"Cannot deconstruct a {Argument} into {Argument2}: give one target for each element, '.' for one to throw away.",
 		DiagnosticCode.NotDeconstructable => $"Cannot deconstruct a {Argument} into {Argument2}: it is not a tuple, and has no single 'Deconstruct' method with that many 'out' parameters.",
 		DiagnosticCode.TupleElementName => $"'{Argument}' cannot name this tuple element: {Argument2}.",
-		DiagnosticCode.NoCommonElementType => $"The elements of this array literal have no type that all of them convert to ({Argument}); declare one, as in 'items as array of object = [1, \"a\"]'.",
+		DiagnosticCode.NoCommonElementType => $"The elements of this array literal have no type that all of them convert to: they are {Argument}. Declare one, as in 'items as array of object = [1, \"a\"]'.",
 		DiagnosticCode.UntypedCollection => "This array literal has no element with a type of its own to give it one; declare its type, as in 'parts as array of string = []'.",
 		DiagnosticCode.DiscardOutsideDeconstruction => "'.' throws an element away only among the targets of a deconstruction, as in '(first, .) = pair'.",
 		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",

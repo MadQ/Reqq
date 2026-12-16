@@ -1,4 +1,4 @@
--- grant: Reqq.Conformance.Tally Reqq.Conformance.Bag System.Collections.Immutable.ImmutableArray`1,System.Collections.Immutable
+-- grant: Reqq.Conformance.Tally Reqq.Conformance.Bag Reqq.Conformance.Pick System.Collections.Immutable.ImmutableArray`1,System.Collections.Immutable
 -- An array literal makes the collection a declared type asks for, as C# makes a collection
 -- expression (language design §4): a 'List of T' or a 'HashSet of T' is made and given each element
 -- by 'Add'; 'IList of T' and 'ICollection of T' get a list, which can be changed as they can;
@@ -6,7 +6,10 @@
 -- made by its collection builder. Each element is converted to the element type, so ints go into
 -- an 'IReadOnlyList of object', and '[]' takes any of them. A class given its elements by 'Add'
 -- evaluates each and adds it before the next, and converts each to the type its 'Add' takes: a
--- 'Bag' walks over ints, but its 'Add' takes objects.
+-- 'Bag' walks over ints, but its 'Add' takes objects. 'ImmutableArray? of int' takes what
+-- 'ImmutableArray of int' does, made nullable. Overload resolution prefers the target whose element
+-- type the elements go to better ('IEnumerable of int' over 'array of object'), then, with the same
+-- element type, the target that converts to the other ('List of int' over 'IEnumerable of int').
 names as List of string = ["a", "b"]
 names.Add("c")
 say names.Count names[2]
@@ -26,3 +29,11 @@ tally as Tally = [Tally.Note(1), Tally.Note(2)]
 say Tally.Log.Trim() tally.Count()
 bag as Bag = [1, 2]
 say bag.Kinds bag.Count()
+coll as ICollection of string = ["p"]
+coll.Add("q")
+say coll.Count (coll is List of string)
+counted as IReadOnlyCollection of long = [1, 2, 3]
+say counted.Count
+maybe as ImmutableArray? of int = [7, 8]
+say maybe.Value.Length maybe.Value[1]
+say Pick.Of([1, 2]) Pick.Of(["a"])

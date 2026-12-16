@@ -563,7 +563,11 @@ sealed partial class ClosureCompiler
 			}
 
 			foreach (var element in elements)
-				Invoke(add, collection, [element(m).ToObject()]);
+			{
+				// One argument, as a span: no array for each element.
+				var value = element(m);
+				Invoke(add, collection, new ReadOnlySpan<ReqqValue>(in value));
+			}
 			return ReqqValue.FromReference(collection);
 		};
 	}

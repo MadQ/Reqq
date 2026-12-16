@@ -973,14 +973,16 @@ sealed partial class BodyBinder
 			return 0;
 		if (CollectionElements(argument) is { IsDefault: false } items)
 		{
+			// A literal's own array type is no better a target than another (C#), or '[1]' would pick
+			// 'array of int' over 'List of int' where '[]', which has no type, is ambiguous.
 			if (BetterCollectionConversion(items, t1, t2) is not 0 and var better)
 				return better;
 		}
 		else if (argument is BoundUnboundFunction function)
 			return BetterLambdaConversion(function, t1, t2);
-		if (argument.Type == t1)
+		else if (argument.Type == t1)
 			return 1;
-		if (argument.Type == t2)
+		else if (argument.Type == t2)
 			return -1;
 
 		var oneToTwo = Conversions.ClassifyImplicit(t1, t2) != ConversionKind.None;

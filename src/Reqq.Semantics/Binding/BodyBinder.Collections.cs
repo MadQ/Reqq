@@ -112,7 +112,7 @@ sealed partial class BodyBinder
 	/// <item>an array type: the array;</item>
 	/// <item><c>IEnumerable of T</c>, <c>IReadOnlyCollection of T</c>, <c>IReadOnlyList of T</c>: an array of <c>T</c>, which is all three;</item>
 	/// <item><c>ICollection of T</c>, <c>IList of T</c>: a <c>List of T</c>, which can be changed as they can;</item>
-	/// <item>a type with .NET's collection builder (<c>ImmutableArray of T</c>): its builder's method, by the overload that takes an array;</item>
+	/// <item>a type with .NET's collection builder (<c>ImmutableArray of T</c>): its builder's method, by the overload that takes an array; for the nullable type of such a struct, the same, made nullable;</item>
 	/// <item>a class that can be walked over, with a public constructor that takes nothing and a public <c>Add</c> that takes one element (<c>List of T</c>, <c>HashSet of T</c>): made, then given each element.</item>
 	/// </list>
 	/// </summary>
@@ -124,6 +124,9 @@ sealed partial class BodyBinder
 		{
 			if (clr.IsSZArray)
 				return new(CollectionKind.Array, TypeSymbol.From(clr.GetElementType()!));
+			// As in C#, a nullable struct collection type takes what its struct does; only a builder makes a struct.
+			if (Nullable.GetUnderlyingType(clr) is { } underlying)
+				return Builder(underlying) is { } lifted ? lifted with { Lifted = true } : null;
 			if (clr.IsInterface)
 			{
 				if (!clr.IsConstructedGenericType)
@@ -182,7 +185,18 @@ sealed partial class BodyBinder
 				walked = face.GenericTypeArguments[0];
 			}
 
-			var add = clr.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance, [walked ?? typeof(object)]);
+			MethodInfo? add;
+			try
+			{
+				add = clr.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance, [walked ?? typeof(object)]);
+			}
+			catch (AmbiguousMatchException)
+			{
+				// Two Add methods take the element equally well ('Add(IComparable)', 'Add(IFormattable)' for an
+				// int): C# cannot pick one either, so the type is no target.
+				return null;
+			}
+
 			return add is { IsGenericMethodDefinition: false } && add.GetParameters() is [{ ParameterType: { IsByRef: false, IsPointer: false } parameter }]
 				? new(CollectionKind.Add, TypeSymbol.From(parameter), constructor, add)
 				: null;
@@ -205,7 +219,8 @@ sealed partial class BodyBinder
 			case CollectionKind.Builder:
 			{
 				var array = new BoundArrayCreation(syntax, TypeSymbol.From(target.Element.ClrType.MakeArrayType()), Converted(target.Element));
-				return new BoundMethodCall(syntax, null, target.Method!, [array]);
+				var call = new BoundMethodCall(syntax, null, target.Method!, [array]);
+				return target.Lifted ? Convert(call, type, syntax) : call;
 			}
 			default:
 			{
@@ -284,9 +299,13 @@ sealed partial class BodyBinder
 				binder.NotSupported(collection.Syntax, "an array of dynamic");
 				break;
 			case UntypedReason.NoCommonType:
-				var types = collection.Elements.Where(e => e is not BoundUnboundFunction && e.Type.Kind != TypeKind.Error)
-					.Select(e => e.Type.Name).Distinct();
-				binder.Report(DiagnosticCode.NoCommonElementType, collection.Syntax, string.Join(", ", types));
+				// 'int and string', 'int, long and string': not '(int, string)', which reads as a tuple type.
+				var types = new List<string>();
+				foreach (var element in collection.Elements)
+					if (element is not BoundUnboundFunction && element.Type.Kind != TypeKind.Error && !types.Contains(element.Type.Name))
+						types.Add(element.Type.Name);
+				var named = types.Count < 2 ? string.Join("", types) : string.Join(", ", types[..^1]) + " and " + types[^1];
+				binder.Report(DiagnosticCode.NoCommonElementType, collection.Syntax, named);
 				break;
 			default:
 				binder.Report(DiagnosticCode.UntypedCollection, collection.Syntax);
@@ -317,7 +336,8 @@ enum CollectionKind : byte
 }
 
 /// <summary>What an array literal makes for a collection type: how, of which element type, and the constructor and method that make it.</summary>
-sealed record CollectionTarget(CollectionKind Kind, TypeSymbol Element, ConstructorInfo? Constructor = null, MethodInfo? Method = null);
+/// <remarks><see cref="Lifted"/>: made for the struct, then converted to the nullable type that was asked for.</remarks>
+sealed record CollectionTarget(CollectionKind Kind, TypeSymbol Element, ConstructorInfo? Constructor = null, MethodInfo? Method = null, bool Lifted = false);
 
 /// <summary>Why an array literal has no type of its own (<see cref="BodyBinder"/>, <c>CommonType</c>).</summary>
 enum UntypedReason : byte

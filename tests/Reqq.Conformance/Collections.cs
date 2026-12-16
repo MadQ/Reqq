@@ -63,3 +63,56 @@ public sealed class Bag : IEnumerable<int>
 
 	IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
+
+/// <summary>
+/// A collection walked over as ints with two <c>Add</c> methods that take an int equally well, for
+/// <c>array-literal-collection-diagnostics.reqq</c>. Neither <see cref="IComparable"/> nor
+/// <see cref="IFormattable"/> is more specific than the other, so no <c>Add</c> can be picked for
+/// an element: C# rejects a collection expression for this type, and Reqq must report RQ0102 rather
+/// than fail while it looks for the method (reflection's lookup throws on such a tie).
+/// </summary>
+public sealed class TwoAdds : IEnumerable<int>
+{
+	/// <summary>One of the two equally good ways in; never called.</summary>
+	public void Add(IComparable item) { }
+
+	/// <summary>The other; never called.</summary>
+	public void Add(IFormattable item) { }
+
+	/// <summary>Nothing: the type exists only to be refused.</summary>
+	public IEnumerator<int> GetEnumerator() => Enumerable.Empty<int>().GetEnumerator();
+
+	IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>
+/// Overloads that take collections, for the overload cases of <c>array-literal-collections.reqq</c>
+/// and <c>array-literal-collection-diagnostics.reqq</c>. Each returns the name of the overload it is,
+/// so a case prints which one an array literal went to (language design §4, as C# ranks a collection
+/// expression's targets):
+/// <list type="bullet">
+/// <item><see cref="Of(List{int})"/> over <see cref="Of(IEnumerable{int})"/>: same element type, and a
+/// <c>List of int</c> converts to an <c>IEnumerable of int</c>, not the other way;</item>
+/// <item>both over <see cref="Of(object[])"/>: an int goes to <c>int</c> better than to <c>object</c>;</item>
+/// <item><see cref="Either(int[])"/> and <see cref="Either(List{int})"/>: same element type, and neither
+/// type converts to the other, so a literal is ambiguous between them, with a type of its own
+/// (<c>[1]</c>) as much as without (<c>[]</c>).</item>
+/// </list>
+/// </summary>
+public static class Pick
+{
+	/// <summary>Named "List".</summary>
+	public static string Of(List<int> items) => "List";
+
+	/// <summary>Named "IEnumerable".</summary>
+	public static string Of(IEnumerable<int> items) => "IEnumerable";
+
+	/// <summary>Named "objects".</summary>
+	public static string Of(object[] items) => "objects";
+
+	/// <summary>Named "array"; ambiguous with <see cref="Either(List{int})"/> for any literal.</summary>
+	public static string Either(int[] items) => "array";
+
+	/// <summary>Named "List"; ambiguous with <see cref="Either(int[])"/> for any literal.</summary>
+	public static string Either(List<int> items) => "List";
+}
