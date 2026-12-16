@@ -30,3 +30,55 @@ public sealed class TwoKeys
 	/// <summary>The indexer for a pair of strings.</summary>
 	public string this[(string, string) key] => "strings";
 }
+
+/// <summary>
+/// Two overloads that differ only in the tuple type they take, for
+/// <c>cases/types/tuple-conversions-variables.reqq</c>, granted with
+/// <c>-- grant: Reqq.Conformance.Pairs</c>. A pair of ints converts to both, element by element
+/// (language design §4), and overload resolution must prefer <c>(long, long)</c>, which converts to
+/// <c>(double, double)</c> where the reverse does not, as C# ranks them. No granted .NET type has
+/// such a pair of overloads. Each says which one ran.
+/// </summary>
+public static class Pairs
+{
+	/// <summary>The better target for a pair of ints.</summary>
+	public static string Pick((long, long) pair) => $"long {pair.Item1 + pair.Item2}";
+
+	/// <summary>The worse target, which a pair of doubles needs.</summary>
+	public static string Pick((double, double) pair) => $"double {pair.Item1 + pair.Item2}";
+
+	/// <summary>A pair and a factor, which a call with a <c>dynamic</c> factor chooses when it runs, converting a pair of ints there.</summary>
+	public static long Scale((long, long) pair, int factor) => (pair.Item1 + pair.Item2) * factor;
+}
+
+/// <summary>
+/// A class with a tuple field, for <c>tuple-element-writes.reqq</c>: a value-type field of an object
+/// is a variable, as in C#, so <c>holder.Point.X = 5</c> changes the holder's own field. The field
+/// names its elements (C# keeps <c>X</c> and <c>Y</c> in <c>TupleElementNamesAttribute</c>), so the case
+/// writes through names read from .NET too. <see cref="Counted"/> counts its reads, to show that what
+/// holds the field is evaluated once, and <see cref="Shared"/> is a static tuple field, which has no
+/// receiver at all.
+/// </summary>
+public sealed class Holder
+{
+	static readonly Holder one = new();
+
+	/// <summary>A tuple field with element names.</summary>
+	public (int X, int Y) Point = (1, 2);
+
+	/// <summary>A static tuple field.</summary>
+	public static (int, int) Shared = (3, 4);
+
+	/// <summary>How many times <see cref="Counted"/> was read.</summary>
+	public static int Reads;
+
+	/// <summary>The one holder, counting each read in <see cref="Reads"/>.</summary>
+	public static Holder Counted
+	{
+		get
+		{
+			Reads++;
+			return one;
+		}
+	}
+}

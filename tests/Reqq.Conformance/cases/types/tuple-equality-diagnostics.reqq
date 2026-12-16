@@ -1,0 +1,5 @@
+-- invalid: RQ0105 RQ0105
+-- Two tuples of different sizes have no '=' between them, and nor do elements that cannot be
+-- compared: an int and a string. Each is the ordinary missing-operator error.
+x = (1, 2) = (1, 2, 3)
+y = (1, 2) = (1, "a")

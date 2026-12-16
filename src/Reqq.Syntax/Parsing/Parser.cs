@@ -762,10 +762,12 @@ public static class Parser
 			else
 			{
 				// Only a postfix expression can be assigned to, and inside an expression '=' compares.
+				// A tuple of targets is a deconstruction, which '=' alone does (language design §4).
 				ParsePostfix();
 				if (IsAssignment(Current.Kind))
 				{
-					if (nodes[count - 1].Kind is not (NodeKind.Name or NodeKind.MemberAccess or NodeKind.Index))
+					if (nodes[count - 1].Kind is not (NodeKind.Name or NodeKind.MemberAccess or NodeKind.Index)
+						&& !(nodes[count - 1].Kind == NodeKind.Tuple && Current.Kind == TokenKind.Equals))
 						Report(DiagnosticCode.InvalidAssignmentTarget, TextSpan.FromBounds(tokens[startToken].Start, tokens[pos - 1].End));
 					var op = pos++;
 					ParseExpression();
@@ -912,6 +914,20 @@ public static class Parser
 				{
 					ParseUsingResource();
 					header = NodeKind.UsingResource;
+				}
+				else if (Current.Kind == TokenKind.OpenParen)
+				{
+					// 'do (key, value) over items': each item deconstructed (language design §4).
+					ParseParenthesized();
+					if (AtLoose(Keyword.Over))
+					{
+						var over = TakeKeyword();
+						ParseExpression();
+						Close(NodeKind.Over, headerStart, over);
+						header = NodeKind.Over;
+					}
+					else
+						Report(DiagnosticCode.Expected, Here, "'over'");
 				}
 				else if (Current.Kind == TokenKind.Identifier)
 				{
@@ -1748,18 +1764,38 @@ public static class Parser
 			var startToken = pos;
 			bracketDepth++;
 			Leaf(NodeKind.Token);
-			ParseExpression();
+			ParseElement();
 			var isTuple = false;
 			while (Current.Kind == TokenKind.Comma)
 			{
 				isTuple = true;
 				Leaf(NodeKind.Token);
-				ParseExpression();
+				ParseElement();
 			}
 
 			Expect(TokenKind.CloseParen, "')'");
 			bracketDepth--;
 			CloseImplicit(isTuple ? NodeKind.Tuple : NodeKind.Parenthesized, start, startToken);
+		}
+
+		/// <summary>
+		/// An element in parentheses: an expression; <c>name: expression</c>, which names a tuple's element
+		/// (language design §4); or a lone <c>.</c>, which a deconstruction throws away.
+		/// </summary>
+		void ParseElement()
+		{
+			if (Current.Kind == TokenKind.Dot && Peek(1).Kind is TokenKind.Comma or TokenKind.CloseParen)
+				Leaf(NodeKind.Discard);
+			else if (Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.Colon)
+			{
+				var start = count;
+				var name = pos++;
+				Leaf(NodeKind.Token);
+				ParseExpression();
+				Close(NodeKind.NamedArgument, start, name);
+			}
+			else
+				ParseExpression();
 		}
 
 		void ParseInterpolatedString()
@@ -1847,6 +1883,21 @@ public static class Parser
 			Close(NodeKind.Lambda, start, keyword);
 		}
 
+		/// <summary>An element of a tuple type: a type, or <c>name as type</c>, which names the element (language design §4).</summary>
+		void ParseTupleTypeElement()
+		{
+			if (Current.Kind == TokenKind.Identifier && Is(Peek(1), Keyword.As))
+			{
+				var start = count;
+				var name = pos++;
+				KeywordLeaf();
+				ParseType();
+				Close(NodeKind.Declaration, start, name);
+			}
+			else
+				ParseType();
+		}
+
 		/// <summary>A type: <c>Name</c>, <c>A.B</c>, <c>(T, U)</c>, each optionally followed by <c>?</c> and <c>of</c> and a type argument.</summary>
 		void ParseType()
 		{
@@ -1862,11 +1913,11 @@ public static class Parser
 			{
 				bracketDepth++;
 				Leaf(NodeKind.Token);
-				ParseType();
+				ParseTupleTypeElement();
 				while (Current.Kind == TokenKind.Comma)
 				{
 					Leaf(NodeKind.Token);
-					ParseType();
+					ParseTupleTypeElement();
 				}
 
 				Expect(TokenKind.CloseParen, "')'");

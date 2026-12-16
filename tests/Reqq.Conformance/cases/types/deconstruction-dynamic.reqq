@@ -1,0 +1,15 @@
+-- A dynamic value is taken apart when the line runs (language design §4): a tuple by its elements,
+-- anything else by its own Deconstruct method, and the names it declares are dynamic, so s.Length
+-- is looked up at run time. 'do (k, v) over' a dynamic dictionary takes each dynamic entry apart.
+d as dynamic = (1, "abc")
+(n, s) = d
+say n s.Length
+e as dynamic = KeyValuePair of (string, int)("k", 3)
+(key, value) = e
+say key value + 1
+counts = Dictionary of (string, int)()
+counts["x"] = 9
+c as dynamic = counts
+do (name, number) over c
+	say name number
+end

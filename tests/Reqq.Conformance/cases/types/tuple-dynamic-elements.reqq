@@ -1,0 +1,11 @@
+-- A dynamic element of a tuple reads as dynamic, as in C# (language design §4): its operations
+-- are resolved when the line runs, so u.Item1 + 0.5 adds a double to the int it holds, and a
+-- deconstruction gives a dynamic variable. A tuple type says so with 'dynamic' among its elements.
+d as dynamic = 10
+u = (d, 1)
+say u.Item1 + 0.5
+(first, second) = u
+first = first + 0.25
+say first second
+w as (dynamic, string) = (2, "s")
+say w.Item1 * 1.5 w.Item2

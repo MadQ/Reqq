@@ -1,0 +1,8 @@
+-- invalid: RQ0184 RQ0185 RQ0119 RQ0187
+-- Each deconstruction error once, in source order: a pair given three targets; a string, which is
+-- not a tuple and has no Deconstruct method; a new name given null, which has no type to give it;
+-- '.' outside the targets of a deconstruction.
+(a, b, c) = (1, 2)
+(x, y) = "xy"
+(p, q) = (null, 1)
+t = (., 1)

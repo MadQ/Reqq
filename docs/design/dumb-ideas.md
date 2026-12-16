@@ -255,3 +255,50 @@ parse var line x as double y as double .
 	the invariant one, so a script's input reads the same everywhere?
 - A missing word: `Parse("")` fails, so is it an error, the type's default, or a `T?`?
 - Only types with a static `Parse(string)`, or any type a string converts to?
+
+---
+
+## 7. The clipboard as a property: `clip`
+
+**Status:** raw (2026-12-16), from the owner.
+
+Read and write the clipboard's text as if it were a variable:
+
+```rexx
+a = clip
+clip = "copied from a script"
+notes = clip.md
+```
+
+- `a = clip` reads the clipboard's text; `clip = a` sets it. A clipboard with no text reads as
+	`""` (absence reads as empty, principle 5).
+- A format after a dot: `clip.html`, `clip.rtf`, `clip.md`. Markdown is not a clipboard format
+	of its own, so `clip.md` would convert one (HTML Format, say) to Markdown.
+- It fits the Rexx feel: no `Clipboard.GetText()` call, no `using`.
+
+### How it could work
+
+- **A host property, not a language keyword.** .NET has no cross-platform clipboard: Windows
+	has its own API, macOS `pbcopy`/`pbpaste`, Linux `wl-copy` or `xclip`. So the clipboard
+	belongs to the host. The CLI and the REPL would provide it; an embedding app might provide its
+	own, or none.
+- **A general hook.** `clip` could be the first of the **global properties** a host registers
+	through `Reqq.Hosting`: a name, a getter, an optional setter, each a call when the line runs.
+	The CLI registers `clip`; a game host might register `score`. That gives the embedding API
+	something useful too.
+- **Sandbox.** The clipboard can hold passwords, so reading it is a capability the host grants,
+	like a .NET type (language design §10). It is off unless granted.
+- **Name lookup.** A global property is looked up after the script's own variables, so a
+	script with a variable called `clip` keeps it. The binder can tell which one a name means, so
+	the IL tier compiles it as a call.
+
+### Questions
+
+- Is the name a property (`clip`) or a call (`clip()`)? A property that changes on its own, and
+	whose assignment has a side effect, reads like a variable but is not one.
+- What may be assigned: only text (principle 3, no silent coercion), or any value as `say`
+	writes it?
+- Formats: which ones, and is a conversion (HTML to Markdown) part of `clip`, or a separate
+	function that takes `clip.html`? A converter is a dependency the core may not want.
+- Beyond text: an image, a list of files?
+- Is a variable called `clip` silently hiding the property right, or should that be a warning?

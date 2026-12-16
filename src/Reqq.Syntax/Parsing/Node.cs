@@ -76,7 +76,10 @@ public enum NodeKind : byte
 	/// <summary>Implicit. <c>(x)</c>. Children: Token((), expression, Token()).</summary>
 	Parenthesized,
 
-	/// <summary>Implicit. <c>(a, b)</c>, as an expression or a type. Children: Token((), item, (Token(,), item)*, Token()).</summary>
+	/// <summary>
+	/// Implicit. <c>(a, b)</c>, as an expression or a type. Children: Token((), item, (Token(,), item)*, Token()).
+	/// An item of a value may be a NamedArgument, <c>x: 1</c>; one of a type a Declaration, <c>x as int</c>.
+	/// </summary>
 	Tuple,
 
 	/// <summary><c>-x</c>, <c>+x</c>, <c>not x</c>. Owns the operator. Children: operand.</summary>
@@ -142,7 +145,11 @@ public enum NodeKind : byte
 	/// <summary><c>name as Type [= value]</c>. Owns the name. Children: Token(as), type, [Token(=), value].</summary>
 	Declaration,
 
-	/// <summary><c>target = value</c>, or a compound assignment (<c>+=</c>, …). Owns the operator. Children: target, value.</summary>
+	/// <summary>
+	/// <c>target = value</c>, or a compound assignment (<c>+=</c>, …). Owns the operator. Children:
+	/// target, value. With <c>=</c> the target may be a Tuple of targets, a deconstruction
+	/// (language design §4), whose elements may be <see cref="Discard"/>s and Tuples in turn.
+	/// </summary>
 	Assignment,
 
 	/// <summary>Implicit. A call as a clause: <c>list.Add(x)</c>. Children: the <see cref="Call"/>.</summary>
@@ -191,7 +198,10 @@ public enum NodeKind : byte
 	/// </summary>
 	Iteration,
 
-	/// <summary><c>item over items</c> in a <c>do</c> header. Owns <c>over</c>. Children: Name or Declaration, collection.</summary>
+	/// <summary>
+	/// <c>item over items</c> in a <c>do</c> header. Owns <c>over</c>. Children: Name, Declaration, or
+	/// a Tuple (or Parenthesized) of targets that each item is deconstructed into; then the collection.
+	/// </summary>
 	Over,
 
 	/// <summary><c>catch [name] [as Type] [when condition]</c> and its clauses, in a <see cref="Try"/>. Children: [Name], [Token(as), type], [Token(when), condition], clauses.</summary>
@@ -309,4 +319,11 @@ public enum NodeKind : byte
 	/// and a call a <see cref="CallClause"/>. Children: the expression.
 	/// </summary>
 	Echo,
+
+	/// <summary>
+	/// <c>.</c> as an element of a Tuple or Parenthesized: an element a deconstruction throws away,
+	/// <c>(first, .) = pair</c>, as <c>.</c> is a template's placeholder. Owns the <c>.</c>. Anywhere
+	/// but among a deconstruction's targets the binder reports it (RQ0187).
+	/// </summary>
+	Discard,
 }

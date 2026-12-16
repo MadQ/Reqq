@@ -135,6 +135,10 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0181](RQ0181.md) | `expose` of a variable that may not be assigned there | error |
 | [RQ0182](RQ0182.md) | `default` after something that is not a dictionary type | error |
 | [RQ0183](RQ0183.md) | A declaration with `default` that also gives a value | error |
+| [RQ0184](RQ0184.md) | Wrong number of targets for a tuple | error |
+| [RQ0185](RQ0185.md) | A value that cannot be deconstructed | error |
+| [RQ0186](RQ0186.md) | A name that cannot name this tuple element | error |
+| [RQ0187](RQ0187.md) | `.` outside the targets of a deconstruction | error |
 
 | ID | Title | Severity |
 |---|---|---|
@@ -149,6 +153,7 @@ own, for its meta-commands, which are not Reqq.
 | [RQ1008](RQ1008.md) | `exit` in a lambda whose script has ended | error |
 | [RQ1009](RQ1009.md) | The code given to `interpret` does not compile | error |
 | [RQ1010](RQ1010.md) | The run was cancelled by its host | error |
+| [RQ1011](RQ1011.md) | A dynamic value that cannot be deconstructed | error |
 
 ## The REPL
 

@@ -1,0 +1,40 @@
+-- grant: Reqq.Conformance.Holder
+-- A value-type field of a variable, or of an object, is a variable, as in C# (language design §4):
+-- an element of an element, and one past the seventh (which lives in 'Rest'), is written in place,
+-- by '=', a compound assignment and a deconstruction. What holds the field is evaluated once, and
+-- a 'dynamic' element is read as 'dynamic' by '+='. A lambda writes a variable it captures the same way.
+nine = (1, 2, 3, 4, 5, 6, 7, 8, 9)
+nine.Item9 = 90
+nine.Item9 += 1
+say nine.Item9 nine.Item8
+n as (outer as (a as int, b as int), c as int) = ((1, 2), 3)
+n.outer.a = 50
+n.outer.b *= 3
+say n.outer.a n.outer.b n.c
+m = ((1, 2), 3)
+m.Item1.Item1 = 70
+say m.Item1.Item1 m.Item1.Item2
+(nine.Item9, n.outer.a) = (7, 8)
+say nine.Item9 n.outer.a
+d as dynamic = 1
+u = (d, 2)
+u.Item1 += 1
+say u.Item1
+u.Item1 = "s"
+u.Item1 ||= "t"
+say u.Item1
+change = lam () do
+	nine.Item9 = 1
+	n.outer.a = 2
+end
+change()
+say nine.Item9 n.outer.a
+-- Both tiers run in one process, so the holder's static state starts as this case left it: reset it.
+Holder.Counted.Point = (1, 2)
+Holder.Shared = (3, 4)
+Holder.Reads = 0
+Holder.Counted.Point.X += 10
+Holder.Counted.Point.Y = 20
+say Holder.Counted.Point.X Holder.Counted.Point.Y Holder.Reads
+Holder.Shared.Item2 = 40
+say Holder.Shared.Item1 Holder.Shared.Item2

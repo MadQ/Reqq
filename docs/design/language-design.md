@@ -190,13 +190,79 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 	- Messages name a tuple type as written, `(int, string)`.
 	- **A tuple value** is its elements in parentheses, as principle 1 allows: `(1, "a")` is a
 		`(int, string)`, and converts to a declared tuple type element by element, as in C#
-		(`pair as (long, string) = (1, "a")`). Its elements are `Item1`, `Item2`, …; names,
-		deconstruction and `=` on tuples are open (§16). An element of `null` has no type to give
+		(`pair as (long, string) = (1, "a")`). Its elements are `Item1`, `Item2`, …, past the
+		seventh too (`t.Item9`), and the names below. An element of `null` has no type to give
 		the tuple, so it is RQ0119, as in C# with no target type; Reqq has no target-typed tuple
-		value, so the element is a variable that has a type (`none as int? = null`). A `dynamic`
-		element is `object` in the tuple's type, since a .NET type argument cannot say `dynamic`:
-		`(d, 1)` is an `(object, int)`, and `t.Item1.Length` is a compile-time error where C#'s
-		`(dynamic, int)` would look it up at run time (§16).
+		value, so the element is a variable that has a type (`none as int? = null`).
+	- **A `dynamic` element** (*decided and built 2026-12-16*) reads as `dynamic`, as in C#:
+		`(d, 1)` is a `(dynamic, int)`, so `t.Item1.Length` is looked up when the line runs, and a
+		deconstruction gives a `dynamic` variable. A tuple type says it with `dynamic` among its
+		elements. Its .NET type is `(object, int)`, which it is the same type as.
+	- **Element names** (*decided and built 2026-12-16*), as in C#:
+		- A tuple type names an element with `as`, as a declaration does: `(x as int, y as int)`.
+			A tuple value names one with `:`, as a named argument does: `(x: 1, y: 2)`. A variable or
+			a member written as an element names it after itself, `(a, p.Count)` giving `a` and
+			`Count`.
+		- A name reads and writes the element, as its `ItemN` still does: `p.x`, `p.x = 9`. An
+			element of an element is written in place too, `n.outer.a = 5`, and so is one past the
+			seventh, `t.Item9 = 90`, which lives in `t.Rest`: a value-type field of a variable is a
+			variable, as in C#.
+		- A .NET member keeps the names C# gave its tuple: `Math.DivRem(7, 2).Quotient`.
+		- Names never change the type: `(x as int, y as int)` is `(int, int)`, so either is
+			assigned from, passed as, and compared with the other, and messages name the tuple type
+			with its names.
+		- A written name is RQ0186 when another element has it, when it is `ItemN` for another
+			position (`Item2` for the first), when every tuple has a member of that name (`Rest`,
+			`ToString`, `Equals`, `GetHashCode`, `CompareTo`, `Deconstruct`), or on one type in
+			parentheses, `(x as int)`, or one value, `(x: 1)`, which only groups it. A name taken from a variable or a
+			member that would break one of these rules is dropped without a word, as C# drops it.
+		- *Not yet* (§16): names and `dynamic` on a type argument, `List of (x as int, y as int)`,
+			which is RQ0030. A type argument's symbol is the one of its .NET type, with no room for
+			them. A nullable tuple type loses its names, `(x as int, y as int)?`.
+		- In the REPL, a top-level variable without a declared type is `dynamic` (§13), and a
+			`dynamic` value's tuple has no names when the line runs: `p = (x: 1, y: 2)` then `p.x`
+			is RQ1005 there. `p as (x as int, y as int) = (1, 2)` keeps them, as in a script.
+	- **Conversions between tuple types** (*decided and built 2026-12-16*): any expression of a
+		tuple type, a variable as well as a tuple value, converts implicitly to another tuple type
+		of as many elements when each element does, and to a nullable one, as in C#:
+		`wide as (long, long) = pair`. Overload resolution ranks two tuple targets as it ranks any
+		two types, by which converts to the other, so a pair of ints prefers `(long, long)` to
+		`(double, double)`. From a nullable tuple type to another, which would carry the null
+		through, is not there (§16).
+	- **`=` and `<>` on two tuples** of as many elements compare them element by element, each with
+		Reqq's own `=` (so a null string still reads as `""`), and stop at the first element that
+		settles it, as C#'s tuple equality does. Both tuples are evaluated first. Tuples of other
+		sizes, or elements with no `=` between them, are RQ0105. Two `dynamic` tuples compare the
+		same way when the line runs. *Decided and built 2026-12-16.*
+	- **Deconstruction** gives each element to a target of its own, as C#'s does: `(n, s) = pair`.
+		*Decided and built 2026-12-16.*
+		- A target is a name, a member or an element (`items[0]`), `.` to throw the element away, or
+			a tuple of targets in turn: `(a, (b, c)) = (1, (2, 3))`. A new name is declared with its
+			element's type, as `x = 5` declares one; an existing target is assigned as `=` assigns it,
+			converting the element. Declaring a type in the targets (`(n as long, s) = t`) is not
+			there yet (§16); declare the variable first.
+		- *Why `.` and not C#'s `_`:* `.` is already a `parse` template's placeholder, and `_` is an
+			ordinary name in Reqq.
+		- C#'s order: the receivers and indexes of member and element targets are evaluated first,
+			then the right side, whole, then the targets are assigned from left to right, so
+			`(x, y) = (y, x)` swaps. A tuple value written on the right of a tuple of as many targets
+			gives each target its element directly, so `(a, b) = (null, 1)` converts the `null` to
+			the type of an existing `a`.
+		- What can be taken apart: a tuple of as many elements (RQ0184 otherwise), or a value whose
+			type has a single `Deconstruct` method with that many `out` parameters, such as
+			`KeyValuePair` and `DateOnly` (RQ0185 otherwise). An extension method called
+			`Deconstruct` is not looked for, as `await` does not look for an extension `GetAwaiter`
+			(.NET interop §4).
+		- A `dynamic` value is taken apart when the line runs, by the same rules applied to its
+			run-time type, as the sandbox shows its members (RQ1011 when it cannot be); the names it
+			declares are `dynamic`.
+		- `do (key, value) over items` takes each item apart at the top of each pass, so a
+			dictionary's entries read as `do (key, value) over counts`. Such a loop has no one
+			control variable, so its targets do not name it: a label does, `pairs: do (key, value)
+			over counts` … `iterate pairs`.
+		- *As built:* the binder lowers it, as it lowers `parse`, to temporaries, a tuple's fields,
+			a `Deconstruct` call with `out` temporaries, or a run-time site, and assignments, so the
+			two tiers run nothing new.
 	- *Rejected:* always the double parentheses, which is simpler to explain but makes the common
 		case, `List of ((int, int))`, ugly.
 - **Array types** are `array of T`: `parts as array of string` is C#'s `string[]`, an array of
@@ -471,7 +537,8 @@ Classic Rexx's `do until x` (tested at the bottom but written at the top) is rep
 ### Labels, `leave`, `iterate`, `jump`
 
 - One label syntax, `name:`. What it means depends on the verb that uses it.
-- A loop's control variable also names the loop (Rexx): `leave i`, `iterate i`, `end i`.
+- A loop's control variable also names the loop (Rexx): `leave i`, `iterate i`, `end i`. A loop
+	that deconstructs, `do (key, value) over`, has none, so only a label names it.
 - `end name` is checked against the block it closes.
 
 ```rexx
@@ -1483,13 +1550,12 @@ docs/
 - Does the `reqq` command offer environments of its own (a `shell` that runs processes), and
 	how is one granted on its command line (§12)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
-- Tuples beyond values and types: element names (`(x as int, y as int)`, read as `t.x`),
-	deconstruction (`(a, b) = t`), `=` on two tuples ([.NET interop](dotnet-interop.md)), and
-	conversions between tuple types: C# converts a `(int, int)` variable to `(long, long)` element
-	by element, where Reqq converts only a tuple value and reports RQ0102 for the variable. The
-	same rule would rank `(long, long)` over `(double, double)` for `(1, 2)`, which is ambiguous now.
-	And a `dynamic` element (§4): keep it `dynamic` on read, as C# does, report it, or leave it
-	`object`, as now?
+- Tuples, what is left (§4): typed targets in a deconstruction (`(n as long, s) = t`); a
+	conversion from one nullable tuple type to another (`(int, int)?` to `(long, long)?`), which C#
+	lifts; element names and `dynamic` elements on a type argument (`List of (x as int, y as int)`)
+	and on a nullable tuple type, which need a type symbol for a constructed type that is more than
+	its .NET type; and a .NET member's `dynamic` element (`DynamicAttribute`), which reads as
+	`object` now.
 - Async beyond a blocking `await` (async procedures, `RunAsync`): see
 	[.NET interop](dotnet-interop.md#4-open-questions).
 - Nested procedures and procedures in other files (modules, `#load`).
@@ -1800,3 +1866,27 @@ docs/
 	generic method's type arguments follow the count rule (`Enumerable.Empty of (int, int)()`);
 	run-time messages name arrays and tuples as the binder does. §4: a `dynamic` tuple element is
 	`object`. §16: what a `dynamic` element should be asked.
+- 2026-12-16: tuples, part 2, decided (§4): deconstruction `(a, b) = t` with `.` to throw an element
+	away, from a tuple, a type's own `Deconstruct` method or a `dynamic` value, and in
+	`do (key, value) over`; a tuple-typed expression converts to another tuple type element by
+	element, ranked as C# ranks it; `=` and `<>` compare tuples element by element, `dynamic` ones
+	too; element names `(x as int, y as int)`, `(x: 1, y: 2)`, names inferred from variables and read
+	from .NET members, never part of a type's identity; a `dynamic` element reads as `dynamic`.
+	Names on a generic type's arguments (`List of (x as int, y as int)`) and typed deconstruction
+	targets stay in §16. Deconstruction built, on both tiers: RQ0184, RQ0185, RQ0187 and RQ1011 are
+	new.
+- 2026-12-16: tuple conversions and `=` built (§4): a tuple-typed expression converts to another
+	tuple type element by element (`ConversionKind.ImplicitTuple`, lowered by the binder), overload
+	resolution ranks tuple targets, and `=`/`<>` compare tuples element by element, static and
+	`dynamic`. §16 adds the conversion between nullable tuple types, which C# lifts.
+- 2026-12-16: tuple element names and `dynamic` elements built (§4): `(x as int, y as int)`,
+	`(x: 1, y: 2)`, names taken from variables and members and from .NET's
+	`TupleElementNamesAttribute`, `ItemN` past the seventh element, and a `dynamic` element that
+	reads as `dynamic`. A tuple type with names or a `dynamic` element is a type symbol of its own,
+	equal (`==`) to the one of its .NET type. RQ0186 is new; names on a type argument are RQ0030
+	and stay in §16 with the nullable tuple type and `DynamicAttribute`.
+- 2026-12-16: review fixes for tuples part 2 (§4): an element of an element, and one past the
+	seventh, is written in place (`n.outer.a = 5`, `t.Item9 = 90`); so is any value-type field of a
+	variable or of a reference, `obj.point.X = 1`, which was RQ0138. `+=` on a `dynamic` element reads
+	it as `dynamic`. `(x: 1)` is RQ0186, as `(x as int)` is. A `do (key, value) over` loop is named
+	only by a label (Labels).

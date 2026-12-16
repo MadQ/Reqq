@@ -1,0 +1,22 @@
+-- A tuple deconstructed into names (language design §4): a new name takes its element's type, an
+-- existing one keeps its own (count stays a long, so the sum does not overflow an int). The right
+-- side is evaluated whole before any target is assigned, so the swap swaps. Nested targets take a
+-- nested tuple apart, '.' throws an element away, and a tuple of nine elements reads its last two
+-- through its eighth type argument, the rest.
+pair = (1, "a")
+(n, s) = pair
+say n s
+x = 1
+y = 2
+(x, y) = (y, x)
+say x y
+(a, (b, c)) = (1, (2, 3))
+say a + b + c
+(first, .) = pair
+say first
+count as long
+(count, word) = (5, "five")
+say count + 5000000000 word
+wide = (1, 2, 3, 4, 5, 6, 7, 8, 9)
+(w1, ., ., ., ., ., ., w8, w9) = wide
+say w1 w8 w9

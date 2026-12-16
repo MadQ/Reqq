@@ -1,0 +1,5 @@
+-- invalid: RQ0116
+-- The targets of 'do (key, value) over' do not name the loop: only a label does.
+do (key, value) over Dictionary of (string, int)()
+	iterate key
+end

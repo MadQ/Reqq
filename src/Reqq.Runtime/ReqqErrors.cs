@@ -52,4 +52,7 @@ public static class ReqqErrors
 	/// </summary>
 	public static ReqqException InterpretedCodeErrors(string errors, IReadOnlyList<Type> missingGrants) =>
 		new(1009, $"The code given to 'interpret' does not compile: {errors}") { MissingGrants = missingGrants };
+
+	/// <summary>RQ1011: a <c>dynamic</c> value that cannot be deconstructed into as many targets as it is given: <paramref name="why"/> says why.</summary>
+	public static ReqqException NotDeconstructable(string why) => new(1011, why);
 }

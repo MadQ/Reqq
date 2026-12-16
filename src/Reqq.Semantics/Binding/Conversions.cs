@@ -20,13 +20,37 @@ public static class Conversions
 		var standard = ClassifyStandardImplicit(from, to, constant);
 		if (standard != ConversionKind.None)
 			return standard;
+		if (IsTupleConversion(from, to))
+			return ConversionKind.ImplicitTuple;
 		return FindUserDefined(from, to, constant, isExplicit: false, isChecked: false) is not null ? ConversionKind.UserDefined : ConversionKind.None;
+	}
+
+	/// <summary>
+	/// C#'s implicit tuple conversion (language design §4): a tuple type to another of as many elements,
+	/// each converting implicitly, or to a nullable one. Not from a nullable tuple type, which would need
+	/// its null carried through.
+	/// </summary>
+	static bool IsTupleConversion(TypeSymbol from, TypeSymbol to)
+	{
+		if (to.IsNullableValue && !from.IsNullableValue)
+			to = to.WithoutNullable;
+		if (!from.IsTuple || !to.IsTuple)
+			return false;
+		var sources = from.TupleElements;
+		var targets = to.TupleElements;
+		if (sources.Length != targets.Length)
+			return false;
+		for (var i = 0; i < sources.Length; i++)
+			if (ClassifyImplicit(sources[i], targets[i]) == ConversionKind.None)
+				return false;
+		return true;
 	}
 
 	/// <summary>C#'s standard implicit conversions (C# spec §10.4.2): every implicit conversion but a user-defined one.</summary>
 	static ConversionKind ClassifyStandardImplicit(TypeSymbol from, TypeSymbol to, BoundLiteral? constant)
 	{
-		if (ReferenceEquals(from, to) || from.Kind == TypeKind.Error || to.Kind == TypeKind.Error)
+		// == rather than the same symbol: a tuple type's element names never change what it is (language design §4).
+		if (from == to || from.Kind == TypeKind.Error || to.Kind == TypeKind.Error)
 			return ConversionKind.Identity;
 		if (from.Kind == TypeKind.Void || to.Kind is TypeKind.Void or TypeKind.Null)
 			return ConversionKind.None;
@@ -52,7 +76,7 @@ public static class Conversions
 		{
 			var underlying = to.WithoutNullable;
 			var source = from.WithoutNullable;
-			if (ReferenceEquals(source, underlying) || IsImplicitNumeric(source.Numeric, underlying.Numeric)
+			if (source == underlying || IsImplicitNumeric(source.Numeric, underlying.Numeric)
 				|| (!from.IsNullableValue && constant is not null && IsConstantConversion(constant.Value, underlying.Numeric)))
 				return ConversionKind.ImplicitNullable;
 		}
@@ -68,7 +92,7 @@ public static class Conversions
 	{
 		if (from.IsNumeric && to.IsNumeric)
 			return ConversionKind.ExplicitNumeric;
-		if (from.IsNullableValue && ReferenceEquals(from.WithoutNullable, to))
+		if (from.IsNullableValue && from.WithoutNullable == to)
 			return ConversionKind.ExplicitNullable;
 		if (IsEnumConversion(from.WithoutNullable, to.WithoutNullable) && (to.IsNullableValue || !from.IsNullableValue))
 			return ConversionKind.ExplicitEnum;

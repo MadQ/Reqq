@@ -175,9 +175,36 @@ sealed partial class BodyBinder
 		count > 1 && name is { Kind: NodeKind.Name, IsMissing: false }
 		&& (name.Text == "array" || program.Types.Find(name.Text, count).Length == 0 && program.Types.Find(name.Text, 1).Length > 0);
 
-	/// <summary>The tuple type of <paramref name="elements"/>, or the error type when one is.</summary>
-	static TypeSymbol TupleType(IReadOnlyList<TypeSymbol> elements) =>
-		elements.Any(e => e.Kind == TypeKind.Error) ? TypeSymbol.Error : TypeSymbol.From(Tuples.Make([.. elements.Select(e => e.ClrType)]));
+	/// <summary>The tuple type of <paramref name="elements"/>, named by <paramref name="names"/>, or the error type when one is.</summary>
+	static TypeSymbol TupleType(IReadOnlyList<TypeSymbol> elements, IReadOnlyList<string?>? names = null) =>
+		elements.Any(e => e.Kind == TypeKind.Error) ? TypeSymbol.Error : TypeSymbol.Tuple(elements, names);
+
+	/// <summary>
+	/// A .NET member's value, <paramref name="value"/>, of the tuple type that names its elements as
+	/// C# declared them (<see cref="TypeSymbol.OfMember"/>); the value as it is when there are none.
+	/// </summary>
+	static BoundExpression WithElementNames(BoundExpression value, Type type, ICustomAttributeProvider member) =>
+		TypeSymbol.OfMember(type, member) is var named && !ReferenceEquals(named, value.Type)
+			? new BoundConversion(value.Syntax, value, named, ConversionKind.Identity, false)
+			: value;
+
+	/// <summary>
+	/// The index of the element of the tuple type <paramref name="type"/> that <paramref name="name"/>
+	/// reads: its name, or <c>ItemN</c> for element N, the elements past the seventh included;
+	/// <see langword="null"/> for any other name, which is the tuple's own member if it has one.
+	/// </summary>
+	static int? TupleElementIndex(TypeSymbol type, string name)
+	{
+		if (!type.ElementNames.IsDefault && type.ElementNames.IndexOf(name) is var named and >= 0)
+			return named;
+		return ItemNumber(name) is { } n && n <= type.TupleElements.Length ? n - 1 : null;
+	}
+
+	/// <summary>N for <c>ItemN</c>, with N one or more and written without a leading zero; otherwise <see langword="null"/>.</summary>
+	static int? ItemNumber(string name) =>
+		name.StartsWith("Item", StringComparison.Ordinal) && name.Length > 4 && name[4] != '0'
+			&& int.TryParse(name.AsSpan(4), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)
+			? n : null;
 
 	/// <summary>A type name that is qualified (<c>System.Text.StringBuilder</c>) or nested, with <paramref name="arity"/> type parameters.</summary>
 	Type? ResolveQualifiedType(SyntaxNode node, int arity)
@@ -229,11 +256,16 @@ sealed partial class BodyBinder
 			nameNode = nameNode.Children[0];
 		var argumentNode = children[^1];
 		var arguments = new List<TypeSymbol>();
+		var named = false;
 		if (argumentNode.Kind == NodeKind.Tuple)
 		{
 			foreach (var child in argumentNode.Children)
-				if (child.Kind != NodeKind.Token)
-					arguments.Add(BindType(child));
+			{
+				if (child.Kind == NodeKind.Token)
+					continue;
+				named |= child.Kind == NodeKind.Declaration;
+				arguments.Add(BindType(child.Kind == NodeKind.Declaration ? child.Children[^1] : child));
+			}
 
 			// The list counts against the type's parameters (language design §4): a type that takes one
 			// gets the list as one tuple type, 'List of (int, int)', unless one takes them all. Simple
@@ -244,6 +276,13 @@ sealed partial class BodyBinder
 		else
 		{
 			arguments.Add(BindType(argumentNode));
+		}
+
+		// A type argument's symbol is the one of its .NET type, so names on it would be lost without a word (§16).
+		if (named || arguments.Exists(a => !a.ElementNames.IsDefault))
+		{
+			NotSupported(argumentNode, "element names on a type argument");
+			return TypeSymbol.Error;
 		}
 
 		// 'array of T' (§4): the keyword before 'of', which no .NET type spells in lowercase.
@@ -466,6 +505,10 @@ sealed partial class BodyBinder
 			}
 		}
 
+		// A tuple's element by its name or as 'ItemN', past the seventh too, as C# reads them (language design §4).
+		if (type.IsTuple && TupleElementIndex(type, name) is { } element)
+			return TupleElement(node, receiver, element);
+
 		if (!CheckGranted(type, node))
 			return new BoundError(node);
 
@@ -517,12 +560,12 @@ sealed partial class BodyBinder
 				// A const: its value, so int.MaxValue folds like a literal.
 				return new BoundLiteral(node, constant.GetValue(null), TypeSymbol.From(constant.FieldType));
 			case FieldInfo field:
-				return new BoundFieldAccess(node, receiver, field);
+				return WithElementNames(new BoundFieldAccess(node, receiver, field), field.FieldType, field);
 			case PropertyInfo property:
-				return new BoundPropertyAccess(node, receiver, property, [])
+				return WithElementNames(new BoundPropertyAccess(node, receiver, property, [])
 				{
 					NullReadsAsEmpty = receiver is not null && CountsElements(property) && ReadsAsSequence(receiver.Type),
-				};
+				}, property.PropertyType, property);
 			default:
 				Report(DiagnosticCode.UnknownMember, node, type.Name, name);
 				return new BoundError(node);
@@ -957,7 +1000,7 @@ sealed partial class BodyBinder
 	{
 		var made = new BoundMethodCall(call, receiver, method, arguments);
 		if (arguments is not [.., BoundByReference { Variable: { Kind: VariableKind.Temporary } hidden }])
-			return made;
+			return WithElementNames(made, method.ReturnType, method.ReturnParameter);
 		return new BoundTryCall(call, made, Convert(new BoundVariable(call, hidden), TypeSymbol.NullableOf(hidden.Type!), call));
 	}
 
@@ -1179,7 +1222,9 @@ sealed partial class BodyBinder
 		else
 		{
 			value = operand is null ? Convert(value, target.Type, valueNode) : ConvertCompound(value, target.Type, operand, clause);
-			assignment = new BoundMemberAssignment(clause, target, value);
+			// A 'dynamic' element is read as 'dynamic' and written as the field it is.
+			var place = Written(target);
+			assignment = MemberAssignment(clause, place, ReferenceEquals(place, target) ? value : Convert(value, place.Type, valueNode));
 		}
 		if (statements.Count == 0)
 			return assignment;
@@ -1193,9 +1238,29 @@ sealed partial class BodyBinder
 	/// is not a variable or a constant is evaluated into a temporary first, so a compound assignment
 	/// reads and writes the same place.
 	/// </summary>
+	/// <remarks>
+	/// A tuple's <c>dynamic</c> element comes back as the field read as <c>dynamic</c>, so that a
+	/// compound assignment reads it as one (language design §4); <see cref="Written"/> gives the field.
+	/// </remarks>
 	BoundExpression? BindAssignmentTarget(SyntaxNode node, ImmutableArray<BoundStatement>.Builder? once)
 	{
 		var bound = node.Kind == NodeKind.Index ? BindIndex(node) : BindMemberAccess(node);
+		// A member read with its tuple element names, or a tuple's 'dynamic' element: the field or property is what is written.
+		if (bound is not BoundConversion { Kind: ConversionKind.Identity or ConversionKind.ToDynamic, Operand: BoundFieldAccess or BoundPropertyAccess } retyped)
+			return CheckedPlace(node, bound, once);
+		var place = CheckedPlace(node, retyped.Operand, once);
+		return retyped.Kind == ConversionKind.ToDynamic && place is not null
+			? new BoundConversion(place.Syntax, place, TypeSymbol.Dynamic, ConversionKind.ToDynamic, false)
+			: place;
+	}
+
+	/// <summary>The place a target given by <see cref="BindAssignmentTarget"/> writes: the field under a <c>dynamic</c> element's conversion.</summary>
+	static BoundExpression Written(BoundExpression target) =>
+		target is BoundConversion { Kind: ConversionKind.ToDynamic, Operand: var written and (BoundFieldAccess or BoundPropertyAccess) } ? written : target;
+
+	/// <summary>The member or element <paramref name="bound"/> for <see cref="BindAssignmentTarget"/>, checked for being writable.</summary>
+	BoundExpression? CheckedPlace(SyntaxNode node, BoundExpression bound, ImmutableArray<BoundStatement>.Builder? once)
+	{
 		switch (bound)
 		{
 			case BoundError:
@@ -1208,7 +1273,7 @@ sealed partial class BodyBinder
 					return ReadOnly(node, field.Field.Name);
 				if (!IsWritableReceiver(field.Receiver, node, field.Field.Name))
 					return null;
-				return once is null ? field : new BoundFieldAccess(node, Spill(field.Receiver, once), field.Field);
+				return once is null ? field : new BoundFieldAccess(node, SpillPlace(field.Receiver, once), field.Field);
 			case BoundPropertyAccess property:
 			{
 				var setter = property.Property.SetMethod;
@@ -1218,7 +1283,7 @@ sealed partial class BodyBinder
 				if (!IsWritableReceiver(property.Receiver, node, name))
 					return null;
 				return once is null ? property
-					: new BoundPropertyAccess(node, Spill(property.Receiver, once), property.Property, [.. property.Arguments.Select(a => Spill(a, once)!)]);
+					: new BoundPropertyAccess(node, SpillPlace(property.Receiver, once), property.Property, [.. property.Arguments.Select(a => Spill(a, once)!)]);
 			}
 			case BoundArrayElement element:
 				return once is null ? element : new BoundArrayElement(node, Spill(element.Array, once)!, [.. element.Indices.Select(i => Spill(i, once)!)]);
@@ -1248,16 +1313,78 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>
-	/// Whether a member of <paramref name="receiver"/> may be assigned: a reference, or a value-type
-	/// variable. A value type anywhere else is a copy, and assigning to its member would be lost
-	/// (C#'s CS1612): <see cref="DiagnosticCode.CopyNotAssignable"/>.
+	/// Whether a member of <paramref name="receiver"/> may be assigned: a reference, a value-type
+	/// variable, or a value-type field of either, as C# has it: <c>t.Item9</c> (in <c>t.Rest</c>) and
+	/// <c>n.outer.a</c> (<see cref="MemberAssignment"/> writes them). A value type anywhere else is a
+	/// copy, and assigning to its member would be lost (C#'s CS1612): <see cref="DiagnosticCode.CopyNotAssignable"/>.
 	/// </summary>
 	bool IsWritableReceiver(BoundExpression? receiver, SyntaxNode at, string member)
 	{
-		if (receiver is null or BoundVariable || !receiver.Type.ClrType.IsValueType || receiver.Type.Kind != TypeKind.Clr)
+		if (IsVariable(receiver))
 			return true;
-		Report(DiagnosticCode.CopyNotAssignable, at, member, receiver.Type.Name);
+		Report(DiagnosticCode.CopyNotAssignable, at, member, receiver!.Type.Name);
 		return false;
+
+		static bool IsVariable(BoundExpression? receiver) =>
+			receiver is null or BoundVariable || !receiver.Type.ClrType.IsValueType || receiver.Type.Kind != TypeKind.Clr
+			|| Unretyped(receiver) is BoundFieldAccess { Field.IsInitOnly: false } field && IsVariable(field.Receiver);
+	}
+
+	/// <summary>A field read under the conversions that only retype it (its tuple element names); anything else as it is.</summary>
+	static BoundExpression? Unretyped(BoundExpression? expression) =>
+		expression is BoundConversion { Kind: ConversionKind.Identity, Operand: BoundFieldAccess field } ? field : expression;
+
+	/// <summary>
+	/// A receiver for a compound assignment, evaluated once: a value-type field of a value-type field
+	/// stays the field, so the write reaches it, and only what holds it is spilled.
+	/// </summary>
+	BoundExpression? SpillPlace(BoundExpression? receiver, ImmutableArray<BoundStatement>.Builder once) =>
+		Unretyped(receiver) is BoundFieldAccess { Type.ClrType.IsValueType: true } field
+			? new BoundFieldAccess(field.Syntax, SpillPlace(field.Receiver, once), field.Field)
+			: Spill(receiver, once);
+
+	/// <summary>
+	/// <c>place = value</c> for a member or an element. A member of a value-type field of a value type,
+	/// <c>t.Rest.Item2</c> or <c>n.Item1.Item1</c>, has no place of its own to write in the tiers: the
+	/// field is copied out, changed and copied back, as many levels as there are, after what holds it
+	/// and the value are evaluated (in C#'s order). Nothing else can see the copy in between.
+	/// </summary>
+	BoundStatement MemberAssignment(SyntaxNode at, BoundExpression place, BoundExpression value)
+	{
+		if (Unretyped(ReceiverOf(place)) is not BoundFieldAccess { Type.ClrType.IsValueType: true })
+			return new BoundMemberAssignment(at, place, value);
+
+		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
+		place = WithReceiver(place, SpillPlace(ReceiverOf(place), statements));
+		Write(place, value is BoundVariable ? value : Once(value, statements));
+		return new BoundBlock(at, statements.ToImmutable());
+
+		void Write(BoundExpression target, BoundExpression written)
+		{
+			if (Unretyped(ReceiverOf(target)) is BoundFieldAccess { Type.ClrType.IsValueType: true } field)
+			{
+				var copy = Temporary(field.Type);
+				statements.Add(new BoundAssignment(at, copy, field));
+				statements.Add(new BoundMemberAssignment(at, WithReceiver(target, new BoundVariable(at, copy)), written));
+				Write(field, new BoundVariable(at, copy));
+			}
+			else
+				statements.Add(new BoundMemberAssignment(at, target, written));
+		}
+
+		static BoundExpression? ReceiverOf(BoundExpression target) => target switch
+		{
+			BoundFieldAccess field => field.Receiver,
+			BoundPropertyAccess property => property.Receiver,
+			_ => null,
+		};
+
+		static BoundExpression WithReceiver(BoundExpression target, BoundExpression? receiver) => target switch
+		{
+			BoundFieldAccess field => new BoundFieldAccess(field.Syntax, receiver, field.Field),
+			BoundPropertyAccess property => new BoundPropertyAccess(property.Syntax, receiver, property.Property, property.Arguments),
+			_ => target,
+		};
 	}
 
 	/// <summary>A value evaluated once into a temporary, unless it is a variable or a constant already; a value-type receiver is always a variable here.</summary>

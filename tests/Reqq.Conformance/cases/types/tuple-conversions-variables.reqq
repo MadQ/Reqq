@@ -1,0 +1,20 @@
+-- grant: Reqq.Conformance.Pairs
+-- A variable of a tuple type converts to another tuple type element by element, as a tuple value
+-- does (language design §4): to (long, long), so the sum does not overflow an int; to a nullable
+-- tuple type; and as an argument. Overload resolution ranks the tuple types as C# does: a pair of
+-- ints picks (long, long) over (double, double), as it does for the value (1, 2), and a pair of
+-- doubles can only take (double, double). A call chosen at run time, for its dynamic factor,
+-- converts the pair the same way when it runs.
+pair = (1, 2)
+wide as (long, long) = pair
+say wide.Item1 + 5000000000 wide.Item2
+maybe as (long, long)? = pair
+say maybe.Value.Item2
+say total(pair)
+say Pairs.Pick(pair) Pairs.Pick((1, 2)) Pairs.Pick((1.5, 2))
+d as dynamic = 3
+say Pairs.Scale(pair, d)
+
+procedure total(p as (long, long))
+	return p.Item1 + p.Item2
+end
