@@ -29,7 +29,7 @@ sealed partial class BodyBinder
 			var element = BindExpression(child);
 			if (element.Type.Kind == TypeKind.Null)
 			{
-				Report(DiagnosticCode.CannotInferFromNull, child, "a tuple element");
+				Report(DiagnosticCode.CannotInferFromNull, child, "a tuple element", "pass a variable that has a type instead, such as 'none as int? = null'");
 				failed = true;
 			}
 
@@ -104,18 +104,30 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// <c>grid[x, y]</c> on a tuple key (language design §4, <i>Stems</i>): when no indexer takes
-	/// <paramref name="arguments"/> as written and one takes a single tuple of that many elements,
-	/// the arguments made into that tuple, each converted to its element; otherwise
-	/// <see langword="null"/>. A real indexer wins, as a real overload wins over a try-call.
+	/// <paramref name="arguments"/> as written and some take a single tuple of that many elements,
+	/// the arguments as one tuple value and those indexers, for overload resolution to choose among
+	/// as it would for <c>grid[(x, y)]</c>; otherwise <see langword="null"/>. A real indexer wins, as
+	/// a real overload wins over a try-call. The run-time binder's <c>TupleKey</c> follows the same rule.
 	/// </summary>
-	BoundExpression? TupleKey(SyntaxNode node, List<PropertyInfo> indexers, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes)
+	(BoundExpression Value, List<PropertyInfo> Indexers)? TupleKey(SyntaxNode node, List<PropertyInfo> indexers, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes)
 	{
 		if (arguments.Count < 2 || argumentNodes.Exists(a => a.Kind == NodeKind.NamedArgument)
+			|| !CanBeTupleElements(arguments)
 			|| indexers.Exists(p => p.GetIndexParameters().Length == arguments.Count))
 			return null;
-		foreach (var indexer in indexers)
-			if (indexer.GetIndexParameters() is [var key] && TupleTargets(TypeSymbol.From(key.ParameterType), arguments.Count) is { } targets)
-				return MakeTuple(node, arguments, targets);
-		return null;
+		var keyed = indexers.FindAll(p => p.GetIndexParameters() is [var key] && TupleTargets(TypeSymbol.From(key.ParameterType), arguments.Count) is not null);
+		return keyed.Count == 0 ? null : (MakeTuple(node, arguments, [.. arguments.Select(NaturalElementType)]), keyed);
 	}
+
+	/// <summary>Whether <paramref name="arguments"/> can be made into a tuple value: none an error, a lambda or a method group, which have no type of their own to give it.</summary>
+	internal static bool CanBeTupleElements(IEnumerable<BoundExpression> arguments) =>
+		!arguments.Any(a => a.Type.Kind == TypeKind.Error || a is BoundUnboundFunction);
+
+	/// <summary>
+	/// An argument's type as an element of the tuple value <c>grid[x, y]</c> makes: its own, and
+	/// <c>object</c> for <c>null</c>, which has none. Overload resolution converts the elements as
+	/// written, so this only says what the value is until it is converted.
+	/// </summary>
+	internal static TypeSymbol NaturalElementType(BoundExpression argument) =>
+		argument.Type.Kind == TypeKind.Null ? TypeSymbol.Object : argument.Type;
 }

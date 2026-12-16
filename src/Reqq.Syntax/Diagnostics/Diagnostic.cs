@@ -489,7 +489,10 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.UnknownLoop => $"No loop around this is called '{Argument}'.",
 		DiagnosticCode.ExposeUnknown => $"'{Argument}' is exposed, but the top level never declares or assigns it.",
 		DiagnosticCode.NoValue => $"'{Argument}' returns nothing, so it has no value to use.",
-		DiagnosticCode.CannotInferFromNull => $"Cannot infer a type for '{Argument}' from null; give it one with 'as Type'.",
+		// A second argument is the advice, for a place that 'as Type' cannot be written: a tuple element.
+		DiagnosticCode.CannotInferFromNull => Argument2 is null
+			? $"Cannot infer a type for '{Argument}' from null; give it one with 'as Type'."
+			: $"Cannot infer a type for {Argument} from null; {Argument2}.",
 		DiagnosticCode.UnknownLabel => $"There is no label '{Argument}' in this block or a block around it; 'jump' can leave blocks, never enter one.",
 		DiagnosticCode.JumpToBlockLabel => $"'{Argument}' names a block; whether 'jump' may go to one is not decided yet.",
 		DiagnosticCode.LabelAlreadyDeclared => $"A label '{Argument}' is already declared here.",

@@ -103,6 +103,20 @@ public class ExpressionBindingTests
 	}
 
 	/// <summary>
+	/// RQ0119's advice fits where the null is. For a variable it is <c>as Type</c>, written on the
+	/// variable; a tuple element has nowhere to write that, so its message says what does work there,
+	/// a variable that has a type, and names the element in words rather than quoting it as if it
+	/// were a name. Both are checked so that the tuple wording cannot replace the variable's.
+	/// </summary>
+	[Test]
+	public async Task A_null_tuple_element_says_how_to_give_it_a_type()
+	{
+		await Assert.That(Messages("pair = (null, \"a\")"))
+			.IsEqualTo("RQ0119: Cannot infer a type for a tuple element from null; pass a variable that has a type instead, such as 'none as int? = null'.");
+		await Assert.That(Messages("name = null")).IsEqualTo("RQ0119: Cannot infer a type for 'name' from null; give it one with 'as Type'.");
+	}
+
+	/// <summary>
 	/// Binary numeric promotion picks C#'s operator: both operands convert to the best type that
 	/// takes them both. <c>int + uint</c> is a <c>long</c> addition, <c>byte + byte</c> an
 	/// <c>int</c> one, <c>int + double</c> a <c>double</c> one.

@@ -193,7 +193,10 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 		(`pair as (long, string) = (1, "a")`). Its elements are `Item1`, `Item2`, …; names,
 		deconstruction and `=` on tuples are open (§16). An element of `null` has no type to give
 		the tuple, so it is RQ0119, as in C# with no target type; Reqq has no target-typed tuple
-		value, so the element is a variable that has a type (`none as int? = null`).
+		value, so the element is a variable that has a type (`none as int? = null`). A `dynamic`
+		element is `object` in the tuple's type, since a .NET type argument cannot say `dynamic`:
+		`(d, 1)` is an `(object, int)`, and `t.Item1.Length` is a compile-time error where C#'s
+		`(dynamic, int)` would look it up at run time (§16).
 	- *Rejected:* always the double parentheses, which is simpler to explain but makes the common
 		case, `List of ((int, int))`, ugly.
 - **Array types** are `array of T`: `parts as array of string` is C#'s `string[]`, an array of
@@ -327,8 +330,9 @@ only where the script asked for one.**
 	and a dictionary's own indexer may mean something. A one-off read has
 	`d.TryGetValue(k) otherwise v` (.NET interop, *Try-calls*).
 - **`grid[x, y]` on a tuple key is `grid[(x, y)]`** (*decided 2026-12-15*): where no indexer
-	takes the arguments as written and one takes a single tuple of that many elements, they are
-	made into the tuple, as a try-call leaves out an `out` argument only when no overload takes the
+	takes the arguments as written and some take a single tuple of that many elements, they are
+	made into a tuple value, which overload resolution passes to one of those indexers as for
+	`grid[(x, y)]`, as a try-call leaves out an `out` argument only when no overload takes the
 	call as written. Indexers only, not method calls: it is the stem's `grid.x.y`. A receiver
 	typed `dynamic` follows the same rule when the indexer is found, at run time.
 
@@ -1484,6 +1488,8 @@ docs/
 	conversions between tuple types: C# converts a `(int, int)` variable to `(long, long)` element
 	by element, where Reqq converts only a tuple value and reports RQ0102 for the variable. The
 	same rule would rank `(long, long)` over `(double, double)` for `(1, 2)`, which is ambiguous now.
+	And a `dynamic` element (§4): keep it `dynamic` on read, as C# does, report it, or leave it
+	`object`, as now?
 - Async beyond a blocking `await` (async procedures, `RunAsync`): see
 	[.NET interop](dotnet-interop.md#4-open-questions).
 - Nested procedures and procedures in other files (modules, `#load`).
@@ -1788,3 +1794,9 @@ docs/
 	The count rule after `of` looks at simple names only. Tuple values and
 	`grid[x, y]` are implemented on both tiers and in the run-time binder. §16: conversions
 	between tuple types asked.
+
+- 2026-12-15: review of the type syntax: one type in parentheses groups it (`(int)` is an `int`);
+	`grid[x, y]` chooses among several tuple indexers by overload resolution, typed and dynamic; a
+	generic method's type arguments follow the count rule (`Enumerable.Empty of (int, int)()`);
+	run-time messages name arrays and tuples as the binder does. §4: a `dynamic` tuple element is
+	`object`. §16: what a `dynamic` element should be asked.

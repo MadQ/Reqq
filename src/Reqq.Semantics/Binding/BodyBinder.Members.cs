@@ -580,7 +580,7 @@ sealed partial class BodyBinder
 				return BindDelegateCall(call, callee, ReadMember(callee, null, type, name, OfStaticness(members, isStatic: true)), argumentNodes);
 			if (methods.Count == 0)
 				return NoMethod(call, callee, type, name, members, argumentNodes, isStatic: true);
-			return BindMethodCall(call, callee, null, name, methods, argumentNodes, typeArguments);
+			return BindMethodCall(call, callee, null, name, methods, argumentNodes, CountedTypeArguments(typeArguments, methods));
 		}
 
 		var receiver = target.Value!;
@@ -614,8 +614,9 @@ sealed partial class BodyBinder
 		if (receiverType == TypeSymbol.String)
 			receiver = ReadAsText(receiver);
 		if (extensions.Length == 0)
-			return BindMethodCall(call, callee, receiver, name, instance, argumentNodes, typeArguments);
-		return BindInstanceOrExtensionCall(call, callee, receiver, name, found, instance, extensions, argumentNodes, typeArguments);
+			return BindMethodCall(call, callee, receiver, name, instance, argumentNodes, CountedTypeArguments(typeArguments, instance));
+		return BindInstanceOrExtensionCall(call, callee, receiver, name, found, instance, extensions, argumentNodes,
+			CountedTypeArguments(typeArguments, instance.Concat<MethodBase>(extensions)));
 	}
 
 	/// <summary>
@@ -784,6 +785,20 @@ sealed partial class BodyBinder
 		var thisType = TypeSymbol.From(type);
 		var empty = Convert(new BoundMethodCall(first.Syntax, null, EmptyArray.MakeGenericMethod(element), []), thisType, first.Syntax);
 		return arguments.SetItem(0, new BoundCoalesce(first.Syntax, first, empty, thisType));
+	}
+
+	/// <summary>
+	/// The type arguments after a generic method's <c>of</c>, counted as after a type's (language
+	/// design §4): a list that no candidate takes as written, where some take one type argument, is
+	/// one tuple type, so <c>Enumerable.Empty of (int, int)()</c> is an empty sequence of pairs as
+	/// <c>List of (int, int)</c> is a list of them. Any other list is as written.
+	/// </summary>
+	static Type[]? CountedTypeArguments(Type[]? typeArguments, IEnumerable<MethodBase> candidates)
+	{
+		if (typeArguments is not { Length: > 1 })
+			return typeArguments;
+		var arities = candidates.Where(m => m.IsGenericMethodDefinition).Select(m => m.GetGenericArguments().Length);
+		return !arities.Contains(typeArguments.Length) && arities.Contains(1) ? [Tuples.Make(typeArguments)] : typeArguments;
 	}
 
 	/// <summary>The type nodes after <c>of</c> in a generic name: one, or those of a list in parentheses.</summary>
@@ -1053,15 +1068,17 @@ sealed partial class BodyBinder
 		}
 
 		var bound = BindArguments(argumentNodes);
+		var candidates = indexers;
 		if (TupleKey(node, indexers, bound, argumentNodes) is { } key)
 		{
-			bound = [key];
+			bound = [key.Value];
 			argumentNodes = [node];
+			candidates = key.Indexers;
 		}
 
 		if (HasDynamic(bound))
 			return BindDynamicIndexer(node, target, indexers, bound, argumentNodes);
-		var resolved = ResolveOverload(node, "this[]", [.. indexers.Select(p => p.GetMethod!)], bound, argumentNodes);
+		var resolved = ResolveOverload(node, "this[]", [.. candidates.Select(p => p.GetMethod!)], bound, argumentNodes);
 		if (resolved is not var (getter, arguments))
 			return new BoundError(node);
 		return new BoundPropertyAccess(node, target, indexers.First(p => p.GetMethod == getter), arguments)

@@ -1,0 +1,8 @@
+-- A generic method's type arguments count as a type's do (language design §4): Repeat and Append take
+-- one, so 'of (int, int)' gives them one tuple type, as 'List of (int, int)' does List. A tuple value
+-- converts to the type argument element by element.
+pairs = Enumerable.Repeat of (int, int)((1, 2), 3)
+more = pairs.Append of (int, int)((5, 6))
+say more.Count() more.Last().Item2
+wide = Enumerable.Repeat of (long, long)((1, 2), 1)
+say wide.First().Item1 + 5000000000

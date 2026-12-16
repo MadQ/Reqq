@@ -613,12 +613,13 @@ sealed partial class BodyBinder
 				return Holdable(node, BindGenericType(node));
 			case NodeKind.Tuple:
 			{
-				// '(int, string)' (language design §4).
+				// '(int, string)' (language design §4). One type in parentheses only groups it, as '(3)' does a value:
+				// the parser makes a Tuple node of any parentheses in a type.
 				var elements = new List<TypeSymbol>();
 				foreach (var child in node.Children)
 					if (child.Kind != NodeKind.Token)
 						elements.Add(BindType(child));
-				return Holdable(node, TupleType(elements));
+				return elements.Count == 1 ? elements[0] : Holdable(node, TupleType(elements));
 			}
 			default:
 				NotSupported(node, node.Kind.ToString());

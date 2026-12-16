@@ -1,0 +1,12 @@
+-- grant: Reqq.Conformance.Board Reqq.Conformance.TwoKeys
+-- 'b[x, y]' is the tuple key only where no indexer takes the arguments as written (language design
+-- §4, Stems): Board has both, so b[1, 2] is its two-index indexer and only b[(1, 2)] its tuple one.
+-- Where two indexers take a tuple of two, (x, y) chooses between them by overload resolution, as
+-- k[(x, y)] would, typed and dynamic alike.
+b = Board()
+say b[1, 2]
+say b[(1, 2)]
+k = TwoKeys()
+say k[1, 2] k["a", "b"]
+d as dynamic = TwoKeys()
+say d["a", "b"] d[3, 4]

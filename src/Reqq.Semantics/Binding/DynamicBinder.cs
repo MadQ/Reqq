@@ -220,9 +220,10 @@ sealed class DynamicBinder : DynamicSite
 				if (TupleKey(getters, indexes) is not { } key)
 					return IndexPlan(getters, view, isSet);
 
-				// grid[x, y] on a tuple key: the indexes made into the key, then the indexer called with it.
+				// grid[x, y] on a tuple key: the indexes made into a tuple value, which the chosen indexer's
+				// key is converted from element by element, as the binder does.
 				var count = indexes.Count;
-				var keyed = IndexPlan(getters, [new BoundRunTimeValue(TypeSymbol.From(key.Type)), .. view.GetRange(count, view.Count - count)], isSet);
+				var keyed = IndexPlan(key.Getters, [key.Value, .. view.GetRange(count, view.Count - count)], isSet);
 				return (target, values) =>
 				{
 					var packed = new ReqqValue[values.Length - count + 1];
@@ -558,36 +559,35 @@ sealed class DynamicBinder : DynamicSite
 	}
 
 	/// <summary>
-	/// <c>grid[x, y]</c> on a tuple key (language design §4, <i>Stems</i>), as the binder's own
-	/// <c>TupleKey</c> decides it: when no indexer takes <paramref name="indexes"/> as written and one
-	/// takes a single tuple of as many elements, each of which an index converts to, that tuple's type
-	/// and how to make it of the first values; otherwise <see langword="null"/>.
+	/// <c>grid[x, y]</c> on a tuple key (language design §4, <i>Stems</i>), by the binder's own
+	/// <c>TupleKey</c> rule: when no indexer takes <paramref name="indexes"/> as written and some take a
+	/// single tuple of as many elements, those getters, the indexes as one tuple value for overload
+	/// resolution to choose among them by, and how to make that value of the first values when the
+	/// site runs; otherwise <see langword="null"/>.
 	/// </summary>
-	(Type Type, Func<ReqqValue[], object> Make)? TupleKey(MethodBase[] getters, List<BoundExpression> indexes)
+	(MethodBase[] Getters, BoundExpression Value, Func<ReqqValue[], object> Make)? TupleKey(MethodBase[] getters, List<BoundExpression> indexes)
 	{
 		if (indexes.Count < 2 || !names.IsDefault && names.Any(n => n is not null and not BodyBinder.LastParameter)
+			|| !BodyBinder.CanBeTupleElements(indexes)
 			|| getters.Any(g => g.GetParameters().Length == indexes.Count))
 			return null;
-		foreach (var getter in getters)
-		{
-			if (getter.GetParameters() is not [var key] || !Tuples.IsTuple(key.ParameterType))
-				continue;
-			var elements = Tuples.ElementTypes(key.ParameterType);
-			if (elements.Count != indexes.Count
-				|| indexes.Where((index, i) => Conversions.ClassifyImplicit(index.Type, TypeSymbol.From(elements[i]), index as BoundLiteral) == ConversionKind.None).Any())
-				continue;
-			var converters = indexes.Select((index, i) => Converter(index, TypeSymbol.From(elements[i]))).ToArray();
-			var make = Tuples.Factory(key.ParameterType);
-			return (key.ParameterType, values =>
-			{
-				var converted = new object?[converters.Length];
-				for (var i = 0; i < converted.Length; i++)
-					converted[i] = converters[i](values[i].ToObject());
-				return make(converted);
-			});
-		}
+		MethodBase[] keyed = [.. getters.Where(g => g.GetParameters() is [var key] && BodyBinder.TupleTargets(TypeSymbol.From(key.ParameterType), indexes.Count) is not null)];
+		if (keyed.Length == 0)
+			return null;
 
-		return null;
+		// The value is only looked at, by overload resolution and Converter, which go by its elements: it is never run,
+		// so its arguments are the elements as they are, whatever the constructor's parameters (a rest past seven).
+		var type = Tuples.Make([.. indexes.Select(i => BodyBinder.NaturalElementType(i).ClrType)]);
+		var value = new BoundObjectCreation(default, type.GetConstructors()[0], [.. indexes]) { TupleElements = [.. indexes] };
+		var make = Tuples.Factory(type);
+		var count = indexes.Count;
+		return (keyed, value, values =>
+		{
+			var elements = new object?[count];
+			for (var i = 0; i < count; i++)
+				elements[i] = values[i].ToObject();
+			return make(elements);
+		});
 	}
 	/// <summary>The candidate that best takes <paramref name="view"/>, or RQ1005 (none can be called) or RQ1006 (none or two take them).</summary>
 	BodyBinder.Candidate Choose(MethodBase[] methods, List<BoundExpression> view)
