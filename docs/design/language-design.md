@@ -1167,9 +1167,14 @@ are not yet.*
 		adds a line otherwise; Shift+Enter always adds one. The history recalls whole entries, not
 		their lines one by one as Python's does, and is kept between sessions in
 		`%LOCALAPPDATA%\Reqq\history` on Windows and `$XDG_STATE_HOME/reqq/history` elsewhere
-		(`~/.local/state` when it is not set).
+		(`~/.local/state` when it is not set); PrettyPrompt keeps the last 500. With no such folder
+		(an account with no profile) no history is kept, rather than a folder made where `reqq` was
+		started.
 	- Ctrl+C at the prompt clears the entry; Ctrl+D, or Ctrl+Z on Windows, at an empty prompt ends
-		the session. Ctrl+C while an entry runs still ends `reqq`: the engine cannot stop a run yet.
+		the session. What Ctrl+C does while an entry runs is the host's: PrettyPrompt cancels it (for
+		a token nothing reads yet) and keeps its handler for the life of the process, so `ReplEditor`
+		leaves it alone, and the `reqq` command adds a handler after the editor's that gives the
+		console back and lets Ctrl+C end `reqq`: the engine cannot stop a run yet.
 - **Meta-commands** are lines that start with `#` and a meta-command's name. `Reqq.Repl`'s loop
 	runs them; they are not Reqq, so a session (`ReqqSession`) never sees one, and `#abutment` stays
 	the language's directive. Their errors are `RQ9001` and up, a range of the REPL's own.
@@ -1179,10 +1184,12 @@ are not yet.*
 		grants nothing unless it says so. When an entry needs a type, the command's hint names
 		`#allow`.
 	- `#load path` runs a script in the session: its variables and procedures are the session's
-		afterwards, as an entry's are. It is a script, not an entry: an expression alone is RQ0022,
-		its places name its path, its `#abutment` is its own (on unless it says otherwise) and does
+		afterwards, as an entry's are, and so a top-level variable it assigns without a declaration
+		is `dynamic`, as an entry's is: a type error a script would report before it runs is a
+		run-time error here. Otherwise it is a script: an expression alone is RQ0022, its places name
+		its path, its `#abutment` is its own (on unless it says otherwise) and does
 		not change the session's, and its `exit` ends the script, not the session.
-	- `#help` lists the meta-commands and the editor's keys.
+	- `#help` lists the meta-commands, and the editor's keys when there is an editor.
 - **`use` does not last past its entry**, and need not: it states what code needs, and grants
 	nothing (.NET interop §1). A granted type is in scope in every entry with or without one.
 - **`exit` ends the session**, with its value as the command's exit code; `return` at the top level
@@ -1600,3 +1607,7 @@ docs/
 - 2026-12-15: §13 slice 2 decided: PrettyPrompt as the line editor, entries edited and recalled
 	whole, history kept between sessions; meta-commands `#allow`, `#load` and `#help` run by the
 	REPL's loop, with errors from RQ9001; `use` does not last past its entry, as it grants nothing.
+- 2026-12-15: §13 review: Ctrl+C while an entry runs is the host's to decide (the `reqq` command
+	ends itself, after giving the console back), not `ReplEditor`'s; no history without a profile
+	folder; `#load`'s undeclared variables are `dynamic`, as an entry's; `#help` lists keys only
+	with an editor.

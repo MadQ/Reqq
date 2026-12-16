@@ -55,10 +55,13 @@ public sealed class ReplLoop
 		this.errors = errors;
 	}
 
-	/// <summary>The prompt for the first line of an entry read a line at a time.</summary>
+	/// <summary>
+	/// The prompt for the first line of an entry read a line at a time. A loop that reads from a
+	/// <see cref="ReplEditor"/> does not use it: the editor's prompt is given to its constructor.
+	/// </summary>
 	public string Prompt { get; init; } = "reqq> ";
 
-	/// <summary>The prompt for each line after it, while the entry is not whole.</summary>
+	/// <summary>The prompt for each line after the first, while the entry is not whole; not used with a <see cref="ReplEditor"/> either.</summary>
 	public string ContinuationPrompt { get; init; } = "  ... ";
 
 	/// <summary>
@@ -202,7 +205,7 @@ public sealed class ReplLoop
 				Load(argument);
 				break;
 			default:
-				errors.WriteLine(Help);
+				errors.WriteLine(editor is null ? Help : Help + EditorKeys);
 				break;
 		}
 	}
@@ -293,8 +296,16 @@ public sealed class ReplLoop
 		  #load <path>      run a script in the session; its variables and procedures stay
 		  #help             this list
 		  exit              end the REPL
+		""";
+
+	/// <summary>
+	/// The editor's keys, which <c>#help</c> adds when there is an editor. What Ctrl+C does while an entry
+	/// runs is left out: that is the host's to decide (see <see cref="ReplEditor"/>).
+	/// </summary>
+	const string EditorKeys = """
+
 		Keys: Enter runs a whole entry and adds a line to one that is not; Shift+Enter adds a line;
-		Up and Down recall earlier entries; Ctrl+C clears the entry, and ends the REPL while one runs;
-		Ctrl+D (Ctrl+Z on Windows) at an empty prompt ends the REPL.
+		Up and Down recall earlier entries; Ctrl+C clears the entry; Ctrl+D (Ctrl+Z on Windows) at an
+		empty prompt ends the REPL.
 		""";
 }

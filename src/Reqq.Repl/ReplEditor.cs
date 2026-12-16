@@ -13,14 +13,20 @@ namespace Reqq.Repl;
 /// <remarks>
 /// For a console whose standard input and output are not redirected: PrettyPrompt draws on standard
 /// output. Ctrl+C at the prompt clears the entry; Ctrl+D, or Ctrl+Z on Windows, at an empty prompt
-/// ends the input. Ctrl+C while an entry runs ends the process, as it does without the editor.
+/// ends the input.
+/// <para>
+/// Ctrl+C while an entry runs is the host's to decide. PrettyPrompt adds a
+/// <see cref="Console.CancelKeyPress"/> handler that cancels it (for a cancellation token it signals,
+/// which nothing in Reqq reads yet), and keeps it for the life of the process, after
+/// <see cref="Dispose"/> too. A host that wants Ctrl+C to end the process, as the <c>reqq</c> command
+/// does, adds a handler of its own after creating the editor: handlers run in the order they were
+/// added, so the last one's <see cref="ConsoleCancelEventArgs.Cancel"/> decides.
+/// </para>
 /// </remarks>
 public sealed class ReplEditor : IDisposable
 {
 	readonly Prompt prompt;
-
-	/// <summary>Lets Ctrl+C end the process while an entry runs (see the constructor).</summary>
-	static readonly ConsoleCancelEventHandler endOnControlC = (_, e) => e.Cancel = false;
+	int disposed;
 
 	/// <summary>Starts an editor for <paramref name="session"/>'s entries.</summary>
 	/// <param name="session">The session whose <see cref="ReqqSession.IsComplete"/> says when an entry is whole.</param>
@@ -30,13 +36,6 @@ public sealed class ReplEditor : IDisposable
 	{
 		ArgumentNullException.ThrowIfNull(session);
 		prompt = new Prompt(historyPath, new Callbacks(session), console: null, new PromptConfiguration(prompt: promptText));
-
-		// PrettyPrompt cancels Ctrl+C while the application runs what was typed, for a cancellation token
-		// it signals instead. Nothing can stop a run of an entry yet, so without this an endless loop could
-		// not be stopped at all. Handlers run in the order they were added: this one, after PrettyPrompt's,
-		// lets Ctrl+C end the process as it does without the editor. At the prompt, Ctrl+C is a key press
-		// (PrettyPrompt treats it as input there), so this never sees it.
-		Console.CancelKeyPress += endOnControlC;
 	}
 
 	/// <summary>The next entry: <c>""</c> when the user cleared it with Ctrl+C, null when the input ended.</summary>
@@ -48,11 +47,14 @@ public sealed class ReplEditor : IDisposable
 		return result.IsSuccess ? result.Text : "";
 	}
 
-	/// <summary>Gives the console back as PrettyPrompt found it.</summary>
+	/// <summary>
+	/// Gives the console back as PrettyPrompt found it, and saves the history. Once only: a host may
+	/// call it from its Ctrl+C handler, before the process ends, as well as when the loop is done.
+	/// </summary>
 	public void Dispose()
 	{
-		Console.CancelKeyPress -= endOnControlC;
-		prompt.DisposeAsync().AsTask().GetAwaiter().GetResult();
+		if (Interlocked.Exchange(ref disposed, 1) == 0)
+			prompt.DisposeAsync().AsTask().GetAwaiter().GetResult();
 	}
 
 	/// <summary>The result of Ctrl+D or Ctrl+Z at an empty prompt.</summary>

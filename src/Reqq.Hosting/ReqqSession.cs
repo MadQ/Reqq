@@ -98,8 +98,10 @@ public sealed class ReqqSession
 
 	/// <summary>
 	/// Compiles and runs the script <paramref name="text"/> in the session, as a REPL's <c>#load</c> does:
-	/// as an entry, so that its variables and procedures are the session's afterwards, but as a script
-	/// in all else. An expression alone is an error (RQ0022) rather than an echo, its places name
+	/// as an entry, so that its variables and procedures are the session's afterwards: a top-level
+	/// variable it assigns without a declaration is <c>dynamic</c>, as an entry's is, so a type error a
+	/// script would report before it runs is a run-time error here. Otherwise it is a script: an
+	/// expression alone is an error (RQ0022) rather than an echo, its places name
 	/// <paramref name="path"/>, its <c>#abutment</c> is its own and does not change the session's, and its
 	/// <c>exit</c> ends the script, not the session.
 	/// </summary>

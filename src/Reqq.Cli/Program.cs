@@ -205,6 +205,16 @@ static class Command
 		else
 		{
 			using var editor = new ReplEditor(session, HistoryPath());
+
+			// PrettyPrompt cancels Ctrl+C while an entry runs (see ReplEditor), and nothing can stop a run yet,
+			// so an endless loop could not be stopped at all. Added after the editor's, this handler decides:
+			// Ctrl+C ends reqq, as it does without the editor, once the console is given back as it was.
+			// At the prompt Ctrl+C is a key press, so this never sees it there.
+			Console.CancelKeyPress += (_, e) =>
+			{
+				editor.Dispose();
+				e.Cancel = false;
+			};
 			value = new ReplLoop(session, editor, Console.Error) { Allow = allow, MissingGrants = hint }.Run();
 		}
 
@@ -214,15 +224,19 @@ static class Command
 	/// <summary>
 	/// The file the REPL's history is kept in: <c>%LOCALAPPDATA%\Reqq\history</c> on Windows,
 	/// <c>$XDG_STATE_HOME/reqq/history</c> elsewhere (<c>~/.local/state</c> when it is not set). Null,
-	/// for no history kept, when the folder cannot be made.
+	/// for no history kept, when there is no such folder (an account with no profile) or it cannot be
+	/// made: never a folder relative to where reqq was started.
 	/// </summary>
 	static string? HistoryPath()
 	{
-		var folder = OperatingSystem.IsWindows()
-			? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Reqq")
-			: Path.Combine(Environment.GetEnvironmentVariable("XDG_STATE_HOME") is { Length: > 0 } state
-				? state
-				: Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state"), "reqq");
+		var root = OperatingSystem.IsWindows() ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+			// The XDG spec: a relative XDG_STATE_HOME is invalid and ignored, as an unset one is.
+			: Environment.GetEnvironmentVariable("XDG_STATE_HOME") is { } state && Path.IsPathFullyQualified(state) ? state
+			: Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home ? Path.Combine(home, ".local", "state")
+			: "";
+		if (!Path.IsPathFullyQualified(root))
+			return null;
+		var folder = Path.Combine(root, OperatingSystem.IsWindows() ? "Reqq" : "reqq");
 		try
 		{
 			Directory.CreateDirectory(folder);

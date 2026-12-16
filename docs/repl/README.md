@@ -22,7 +22,8 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	`end`, an open bracket, …). **Shift+Enter** always adds a line.
 - **Up** and **Down** recall earlier entries, each whole, from this session and the ones before:
 	the history keeps the last 500, in `%LOCALAPPDATA%\Reqq\history` on Windows and
-	`$XDG_STATE_HOME/reqq/history` elsewhere (`~/.local/state/reqq/history` when that is not set).
+	`$XDG_STATE_HOME/reqq/history` elsewhere (`~/.local/state/reqq/history` when that is not set);
+	none is kept for an account with no profile folder.
 - **Ctrl+C** clears the entry. While an entry runs, it ends `reqq`: a running entry cannot be
 	stopped on its own yet.
 - **Ctrl+D**, or **Ctrl+Z** on Windows, at an empty prompt ends the REPL with 0.
@@ -73,10 +74,11 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 	core library, in quotes because of the blank (`#allow 'Acme.Tools, Acme'`). An entry that needs
 	a type no one granted says which `#allow` grants it.
 - **`#load tools.reqq`** runs a script in the session, from the folder `reqq` was started in
-	unless the path says otherwise: its variables and procedures are the session's afterwards. It
-	runs as a script: an expression alone is an error rather than a value said, its errors name its
+	unless the path says otherwise: its variables and procedures are the session's afterwards, so
+	one it assigns without a declaration is `dynamic`, as an entry's is. Otherwise it runs as a
+	script: an expression alone is an error rather than a value said, its errors name its
 	path, its `#abutment` is its own, and its `exit` ends the script, not the REPL.
-- **`#help`** lists these and the keys.
+- **`#help`** lists these, and the keys when the REPL has its editor.
 
 `#abutment` is not a meta-command but Reqq's own directive, so it goes to the session as an entry.
 A `use` lasts only for its entry, and needs no more: it states what code needs, and a granted type
