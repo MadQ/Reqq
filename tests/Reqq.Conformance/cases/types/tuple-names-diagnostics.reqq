@@ -1,0 +1,10 @@
+-- invalid: RQ0186 RQ0186 RQ0186 RQ0186 RQ0186 RQ0030
+-- A name written for a tuple element must name only that element (RQ0186): not twice, not
+-- 'ItemN' for another position, not a member every tuple has, and not one type in parentheses,
+-- which only groups it. Names on a type argument are not there yet (§16).
+a = (x: 1, x: 2)
+b = (Item2: 1, 2)
+c as (Rest as int, y as int) = (1, 2)
+d as (x as int) = 1
+e = (ToString: 1, 2)
+f as List of (x as int, y as int)

@@ -863,7 +863,7 @@ sealed class DynamicBinder : DynamicSite
 		// A tuple value converts element by element, as the binder's ConvertTuple does (language design §4),
 		// which overload resolution counted on when it chose: each element of the tuple made, then the target's made of them.
 		var target = to.IsNullableValue ? to.WithoutNullable : to;
-		if (argument is BoundObjectCreation { TupleElements: { IsDefault: false } elements } && !ReferenceEquals(argument.Type, target)
+		if (argument is BoundObjectCreation { TupleElements: { IsDefault: false } elements } && argument.Type != target
 			&& BodyBinder.TupleTargets(target, elements.Length) is { } targets)
 		{
 			var converters = elements.Select((e, i) => Converter(e, targets[i])).ToArray();
@@ -901,11 +901,11 @@ sealed class DynamicBinder : DynamicSite
 			{
 				// Element by element, as the binder's ConvertTupleExpression does; a nullable target takes the boxed tuple as it is.
 				var target = to.IsNullableValue ? to.WithoutNullable : to;
-				var sources = Tuples.ElementTypes(from.ClrType);
-				var targets = Tuples.ElementTypes(target.ClrType);
-				var converters = new Func<object?, object?>[sources.Count];
+				var sources = from.TupleElements;
+				var targets = target.TupleElements;
+				var converters = new Func<object?, object?>[sources.Length];
 				for (var i = 0; i < converters.Length; i++)
-					converters[i] = Converter(TypeSymbol.From(sources[i]), TypeSymbol.From(targets[i]), null);
+					converters[i] = Converter(sources[i], targets[i], null);
 				var make = Tuples.Factory(target.ClrType);
 				return value =>
 				{

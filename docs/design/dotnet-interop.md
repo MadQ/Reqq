@@ -237,6 +237,9 @@ Slice 2a. A .NET type's own operators and conversions work as they do in C#.
 	conversion to `bool` applies.
 - **`=` on tuples** compares them element by element ([language design §4](language-design.md#type-syntax)),
 	`dynamic` ones too.
+- **Tuple element names** a .NET member declares (`TupleElementNamesAttribute`) are kept on a
+	method's result, a property and a field: `Math.DivRem(7, 2).Quotient`. Not on a type argument
+	(`IEnumerable<(int Index, T Item)>`), nor a `dynamic` element (`DynamicAttribute`), yet.
 - **Not yet:** `op_True`/`op_False`, which make a type usable as a condition without a conversion
 	to `bool`.
 
@@ -1394,3 +1397,5 @@ say ok n
 	([language design §4](language-design.md#type-syntax)), which answers the open question about
 	`dynamic` structs for tuples; a `KeyValuePair` stays open. A call chosen at run time converts a
 	tuple-typed argument element by element, as the binder does.
+- 2026-12-16: the tuple element names a .NET member declares are kept on its value, so
+	`Math.DivRem(7, 2).Quotient` reads ([language design §4](language-design.md#type-syntax)).

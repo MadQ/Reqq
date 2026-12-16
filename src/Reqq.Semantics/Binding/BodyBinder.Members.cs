@@ -175,9 +175,36 @@ sealed partial class BodyBinder
 		count > 1 && name is { Kind: NodeKind.Name, IsMissing: false }
 		&& (name.Text == "array" || program.Types.Find(name.Text, count).Length == 0 && program.Types.Find(name.Text, 1).Length > 0);
 
-	/// <summary>The tuple type of <paramref name="elements"/>, or the error type when one is.</summary>
-	static TypeSymbol TupleType(IReadOnlyList<TypeSymbol> elements) =>
-		elements.Any(e => e.Kind == TypeKind.Error) ? TypeSymbol.Error : TypeSymbol.From(Tuples.Make([.. elements.Select(e => e.ClrType)]));
+	/// <summary>The tuple type of <paramref name="elements"/>, named by <paramref name="names"/>, or the error type when one is.</summary>
+	static TypeSymbol TupleType(IReadOnlyList<TypeSymbol> elements, IReadOnlyList<string?>? names = null) =>
+		elements.Any(e => e.Kind == TypeKind.Error) ? TypeSymbol.Error : TypeSymbol.Tuple(elements, names);
+
+	/// <summary>
+	/// A .NET member's value, <paramref name="value"/>, of the tuple type that names its elements as
+	/// C# declared them (<see cref="TypeSymbol.OfMember"/>); the value as it is when there are none.
+	/// </summary>
+	static BoundExpression WithElementNames(BoundExpression value, Type type, ICustomAttributeProvider member) =>
+		TypeSymbol.OfMember(type, member) is var named && !ReferenceEquals(named, value.Type)
+			? new BoundConversion(value.Syntax, value, named, ConversionKind.Identity, false)
+			: value;
+
+	/// <summary>
+	/// The index of the element of the tuple type <paramref name="type"/> that <paramref name="name"/>
+	/// reads: its name, or <c>ItemN</c> for element N, the elements past the seventh included;
+	/// <see langword="null"/> for any other name, which is the tuple's own member if it has one.
+	/// </summary>
+	static int? TupleElementIndex(TypeSymbol type, string name)
+	{
+		if (!type.ElementNames.IsDefault && type.ElementNames.IndexOf(name) is var named and >= 0)
+			return named;
+		return ItemNumber(name) is { } n && n <= type.TupleElements.Length ? n - 1 : null;
+	}
+
+	/// <summary>N for <c>ItemN</c>, with N one or more and written without a leading zero; otherwise <see langword="null"/>.</summary>
+	static int? ItemNumber(string name) =>
+		name.StartsWith("Item", StringComparison.Ordinal) && name.Length > 4 && name[4] != '0'
+			&& int.TryParse(name.AsSpan(4), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)
+			? n : null;
 
 	/// <summary>A type name that is qualified (<c>System.Text.StringBuilder</c>) or nested, with <paramref name="arity"/> type parameters.</summary>
 	Type? ResolveQualifiedType(SyntaxNode node, int arity)
@@ -229,11 +256,16 @@ sealed partial class BodyBinder
 			nameNode = nameNode.Children[0];
 		var argumentNode = children[^1];
 		var arguments = new List<TypeSymbol>();
+		var named = false;
 		if (argumentNode.Kind == NodeKind.Tuple)
 		{
 			foreach (var child in argumentNode.Children)
-				if (child.Kind != NodeKind.Token)
-					arguments.Add(BindType(child));
+			{
+				if (child.Kind == NodeKind.Token)
+					continue;
+				named |= child.Kind == NodeKind.Declaration;
+				arguments.Add(BindType(child.Kind == NodeKind.Declaration ? child.Children[^1] : child));
+			}
 
 			// The list counts against the type's parameters (language design §4): a type that takes one
 			// gets the list as one tuple type, 'List of (int, int)', unless one takes them all. Simple
@@ -244,6 +276,13 @@ sealed partial class BodyBinder
 		else
 		{
 			arguments.Add(BindType(argumentNode));
+		}
+
+		// A type argument's symbol is the one of its .NET type, so names on it would be lost without a word (§16).
+		if (named || arguments.Exists(a => !a.ElementNames.IsDefault))
+		{
+			NotSupported(argumentNode, "element names on a type argument");
+			return TypeSymbol.Error;
 		}
 
 		// 'array of T' (§4): the keyword before 'of', which no .NET type spells in lowercase.
@@ -466,6 +505,10 @@ sealed partial class BodyBinder
 			}
 		}
 
+		// A tuple's element by its name or as 'ItemN', past the seventh too, as C# reads them (language design §4).
+		if (type.IsTuple && TupleElementIndex(type, name) is { } element)
+			return TupleElement(node, receiver, element);
+
 		if (!CheckGranted(type, node))
 			return new BoundError(node);
 
@@ -517,12 +560,12 @@ sealed partial class BodyBinder
 				// A const: its value, so int.MaxValue folds like a literal.
 				return new BoundLiteral(node, constant.GetValue(null), TypeSymbol.From(constant.FieldType));
 			case FieldInfo field:
-				return new BoundFieldAccess(node, receiver, field);
+				return WithElementNames(new BoundFieldAccess(node, receiver, field), field.FieldType, field);
 			case PropertyInfo property:
-				return new BoundPropertyAccess(node, receiver, property, [])
+				return WithElementNames(new BoundPropertyAccess(node, receiver, property, [])
 				{
 					NullReadsAsEmpty = receiver is not null && CountsElements(property) && ReadsAsSequence(receiver.Type),
-				};
+				}, property.PropertyType, property);
 			default:
 				Report(DiagnosticCode.UnknownMember, node, type.Name, name);
 				return new BoundError(node);
@@ -957,7 +1000,7 @@ sealed partial class BodyBinder
 	{
 		var made = new BoundMethodCall(call, receiver, method, arguments);
 		if (arguments is not [.., BoundByReference { Variable: { Kind: VariableKind.Temporary } hidden }])
-			return made;
+			return WithElementNames(made, method.ReturnType, method.ReturnParameter);
 		return new BoundTryCall(call, made, Convert(new BoundVariable(call, hidden), TypeSymbol.NullableOf(hidden.Type!), call));
 	}
 
@@ -1196,6 +1239,9 @@ sealed partial class BodyBinder
 	BoundExpression? BindAssignmentTarget(SyntaxNode node, ImmutableArray<BoundStatement>.Builder? once)
 	{
 		var bound = node.Kind == NodeKind.Index ? BindIndex(node) : BindMemberAccess(node);
+		// A member read with its tuple element names, or a tuple's 'dynamic' element: the field or property is what is written.
+		if (bound is BoundConversion { Kind: ConversionKind.Identity or ConversionKind.ToDynamic, Operand: BoundFieldAccess or BoundPropertyAccess } retyped)
+			bound = retyped.Operand;
 		switch (bound)
 		{
 			case BoundError:

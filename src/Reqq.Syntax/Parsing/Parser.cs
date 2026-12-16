@@ -1778,11 +1778,22 @@ public static class Parser
 			CloseImplicit(isTuple ? NodeKind.Tuple : NodeKind.Parenthesized, start, startToken);
 		}
 
-		/// <summary>An element in parentheses: an expression, or a lone <c>.</c>, which a deconstruction throws away.</summary>
+		/// <summary>
+		/// An element in parentheses: an expression; <c>name: expression</c>, which names a tuple's element
+		/// (language design §4); or a lone <c>.</c>, which a deconstruction throws away.
+		/// </summary>
 		void ParseElement()
 		{
 			if (Current.Kind == TokenKind.Dot && Peek(1).Kind is TokenKind.Comma or TokenKind.CloseParen)
 				Leaf(NodeKind.Discard);
+			else if (Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.Colon)
+			{
+				var start = count;
+				var name = pos++;
+				Leaf(NodeKind.Token);
+				ParseExpression();
+				Close(NodeKind.NamedArgument, start, name);
+			}
 			else
 				ParseExpression();
 		}
@@ -1872,6 +1883,21 @@ public static class Parser
 			Close(NodeKind.Lambda, start, keyword);
 		}
 
+		/// <summary>An element of a tuple type: a type, or <c>name as type</c>, which names the element (language design §4).</summary>
+		void ParseTupleTypeElement()
+		{
+			if (Current.Kind == TokenKind.Identifier && Is(Peek(1), Keyword.As))
+			{
+				var start = count;
+				var name = pos++;
+				KeywordLeaf();
+				ParseType();
+				Close(NodeKind.Declaration, start, name);
+			}
+			else
+				ParseType();
+		}
+
 		/// <summary>A type: <c>Name</c>, <c>A.B</c>, <c>(T, U)</c>, each optionally followed by <c>?</c> and <c>of</c> and a type argument.</summary>
 		void ParseType()
 		{
@@ -1887,11 +1913,11 @@ public static class Parser
 			{
 				bracketDepth++;
 				Leaf(NodeKind.Token);
-				ParseType();
+				ParseTupleTypeElement();
 				while (Current.Kind == TokenKind.Comma)
 				{
 					Leaf(NodeKind.Token);
-					ParseType();
+					ParseTupleTypeElement();
 				}
 
 				Expect(TokenKind.CloseParen, "')'");

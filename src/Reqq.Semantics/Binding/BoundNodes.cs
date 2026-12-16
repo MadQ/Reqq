@@ -485,8 +485,12 @@ public sealed class BoundSequence(SyntaxNode syntax, ImmutableArray<BoundAssignm
 	public BoundExpression Value { get; } = value;
 }
 /// <summary>A new object: calling a type, <c>StringBuilder()</c>.</summary>
-public sealed class BoundObjectCreation(SyntaxNode syntax, ConstructorInfo constructor, ImmutableArray<BoundExpression> arguments)
-	: BoundExpression(syntax, TypeSymbol.From(constructor.DeclaringType!))
+/// <remarks>
+/// <paramref name="type"/> is the constructor's type, or a tuple value's own tuple type, which names
+/// its elements or has a <c>dynamic</c> one (language design §4) and is the same .NET type.
+/// </remarks>
+public sealed class BoundObjectCreation(SyntaxNode syntax, ConstructorInfo constructor, ImmutableArray<BoundExpression> arguments, TypeSymbol? type = null)
+	: BoundExpression(syntax, type ?? TypeSymbol.From(constructor.DeclaringType!))
 {
 	/// <summary>The constructor overload resolution chose.</summary>
 	public ConstructorInfo Constructor { get; } = constructor;

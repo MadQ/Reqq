@@ -407,6 +407,8 @@ names as array of string = "a b".Split(' ')
 	elements are `Item1`, `Item2`, …. It converts to another tuple type element by element, so
 	`wide as (long, string) = (1, "a")` takes it, and so does a variable of a tuple type. `=` and
 	`<>` compare two tuples of as many elements element by element. Parentheses around one expression only group it.
+	Elements can have names: `(x as int, y as int)` in a type, `(x: 1, y: 2)` in a value, and a
+	variable or member names the element it gives after itself. A name reads like a member, `p.x`.
 	An element of `null` is RQ0119: pass a variable that has a type, `none as int? = null`. A
 	`dynamic` element is `object` in the tuple's type, so read it into a `dynamic` variable to look
 	its members up at run time.

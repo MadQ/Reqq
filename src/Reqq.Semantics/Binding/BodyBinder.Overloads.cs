@@ -963,16 +963,16 @@ sealed partial class BodyBinder
 	/// <summary>Which of two parameter types the argument converts to better: an exact match, then the better conversion target.</summary>
 	static int BetterConversion(BoundExpression argument, TypeSymbol t1, TypeSymbol t2)
 	{
-		if (ReferenceEquals(t1, t2))
+		if (t1 == t2)
 			return 0;
 		// A reference goes to its variable's type exactly; one that declares its variable has no type to prefer one by (C#'s 'out var').
 		if (argument is BoundByReference)
 			return 0;
 		if (argument is BoundUnboundFunction function)
 			return BetterLambdaConversion(function, t1, t2);
-		if (ReferenceEquals(argument.Type, t1))
+		if (argument.Type == t1)
 			return 1;
-		if (ReferenceEquals(argument.Type, t2))
+		if (argument.Type == t2)
 			return -1;
 
 		var oneToTwo = Conversions.ClassifyImplicit(t1, t2) != ConversionKind.None;

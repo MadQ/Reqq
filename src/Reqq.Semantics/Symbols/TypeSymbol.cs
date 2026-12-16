@@ -1,5 +1,8 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Numerics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Reqq.Semantics.Symbols;
 
@@ -24,7 +27,10 @@ public enum TypeKind : byte
 
 /// <summary>
 /// A type, as the binder sees it. A .NET type is a <see cref="TypeSymbol"/> of kind
-/// <see cref="TypeKind.Clr"/>, one instance per <see cref="Type"/>, so types compare by reference.
+/// <see cref="TypeKind.Clr"/>, one instance per <see cref="Type"/>, so types compare by reference;
+/// the one exception is a tuple type that names its elements or has a <c>dynamic</c> one, made by
+/// <see cref="Tuple"/> each time. It is the same type as the tuple type of its .NET type, and
+/// <c>==</c> says so (language design §4: names never change what a type is).
 /// </summary>
 public sealed class TypeSymbol
 {
@@ -82,6 +88,111 @@ public sealed class TypeSymbol
 		Name = name;
 		Numeric = kind == TypeKind.Clr ? NumericKinds.Of(clrType) : NumericKind.None;
 	}
+
+	TypeSymbol(Type tuple, ImmutableArray<TypeSymbol> elements, ImmutableArray<string?> names, string name)
+		: this(TypeKind.Clr, tuple, name)
+	{
+		this.elements = elements;
+		ElementNames = names;
+	}
+
+	/// <summary>The elements of a tuple type made by <see cref="Tuple"/>; default for any other type.</summary>
+	readonly ImmutableArray<TypeSymbol> elements;
+
+	/// <summary>
+	/// For a tuple type that names its elements, <c>(x as int, y as int)</c>, each element's name, or
+	/// <see langword="null"/> for one without; default for any other type.
+	/// </summary>
+	public ImmutableArray<string?> ElementNames { get; }
+
+	/// <summary>Whether it is a tuple type, <c>(int, string)</c>, of two or more elements.</summary>
+	public bool IsTuple => Kind == TypeKind.Clr && Tuples.IsTuple(ClrType);
+
+	/// <summary>
+	/// For a tuple type, the types of its elements, the rest's included: <c>dynamic</c> for a
+	/// <c>dynamic</c> one, whose .NET type is <see cref="object"/>, and a tuple type that names its
+	/// elements for one that does. Default for any other type.
+	/// </summary>
+	public ImmutableArray<TypeSymbol> TupleElements =>
+		!elements.IsDefault ? elements : IsTuple ? [.. Tuples.ElementTypes(ClrType).Select(From)] : default;
+
+	/// <summary>The name of element <paramref name="index"/> of a tuple type, if it has one.</summary>
+	public string? ElementName(int index) => ElementNames.IsDefault ? null : ElementNames[index];
+
+	/// <summary>
+	/// The tuple type of <paramref name="elements"/>, two or more of them, named by
+	/// <paramref name="names"/> (language design §4): the one symbol of its .NET type when no element
+	/// has a name, a <c>dynamic</c> type or such a tuple type of its own, else a symbol of its own.
+	/// </summary>
+	public static TypeSymbol Tuple(IReadOnlyList<TypeSymbol> elements, IReadOnlyList<string?>? names = null)
+	{
+		var clr = Tuples.Make([.. elements.Select(e => e.ClrType)]);
+		var named = names is not null && names.Any(n => n is not null);
+		if (!named && elements.All(e => e.Kind == TypeKind.Clr && e.elements.IsDefault))
+			return From(clr);
+		var name = $"({string.Join(", ", elements.Select((e, i) => named && names![i] is { } n ? $"{n} as {e.Name}" : e.Name))})";
+		return new(clr, [.. elements], named ? [.. names!] : default, name);
+	}
+
+	/// <summary>
+	/// The type of a .NET member's value, <paramref name="type"/>, with the tuple element names C#
+	/// keeps for it in <see cref="TupleElementNamesAttribute"/> on <paramref name="member"/> (a
+	/// method's return parameter, a property or a field): <c>Math.DivRem</c> returns
+	/// <c>(Quotient as int, Remainder as int)</c>. Names on a type argument are not kept (§16).
+	/// </summary>
+	public static TypeSymbol OfMember(Type type, ICustomAttributeProvider member)
+	{
+		if (!Tuples.IsTuple(type) || member.GetCustomAttributes(typeof(TupleElementNamesAttribute), false) is not [TupleElementNamesAttribute { TransformNames: var names }])
+			return From(type);
+		var index = 0;
+		return Decode(type, names, ref index);
+
+		// C# lists the names of every tuple type in the type, its elements' first, depth first.
+		static TypeSymbol Decode(Type type, IList<string?> names, ref int index)
+		{
+			if (!Tuples.IsTuple(type))
+			{
+				Skip(type, names, ref index);
+				return From(type);
+			}
+
+			var types = Tuples.ElementTypes(type);
+			var own = new string?[types.Count];
+			for (var i = 0; i < own.Length; i++)
+				own[i] = index < names.Count ? names[index++] : null;
+			var elements = new TypeSymbol[types.Count];
+			for (var i = 0; i < elements.Length; i++)
+				elements[i] = Decode(types[i], names, ref index);
+			return Tuple(elements, own);
+		}
+
+		// Past the names of the tuple types in a type that keeps none: an array's element, a type argument.
+		static void Skip(Type type, IList<string?> names, ref int index)
+		{
+			if (type.HasElementType)
+				Skip(type.GetElementType()!, names, ref index);
+			else if (type.IsConstructedGenericType)
+				foreach (var argument in type.GenericTypeArguments)
+					Decode(argument, names, ref index);
+		}
+	}
+
+	/// <summary>
+	/// Whether two types are the same type: the same symbol, or two .NET types that are one, which
+	/// only tuple types with element names or a <c>dynamic</c> element can be (language design §4).
+	/// </summary>
+	public static bool operator ==(TypeSymbol? left, TypeSymbol? right) =>
+		ReferenceEquals(left, right)
+		|| left is { Kind: TypeKind.Clr } && right is { Kind: TypeKind.Clr } && left.ClrType == right.ClrType;
+
+	/// <summary>Whether two types are different types: see <see cref="op_Equality"/>.</summary>
+	public static bool operator !=(TypeSymbol? left, TypeSymbol? right) => !(left == right);
+
+	/// <inheritdoc/>
+	public override bool Equals(object? obj) => obj is TypeSymbol other && this == other;
+
+	/// <inheritdoc/>
+	public override int GetHashCode() => Kind == TypeKind.Clr ? ClrType.GetHashCode() : RuntimeHelpers.GetHashCode(this);
 
 	/// <summary>What sort of type it is.</summary>
 	public TypeKind Kind { get; }

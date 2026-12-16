@@ -107,11 +107,20 @@ sealed partial class BodyBinder
 		if (target.Elements is { } elements && written.Kind == NodeKind.Tuple)
 		{
 			var values = new List<SyntaxNode>();
+			var names = new List<(string? Name, SyntaxNode? Explicit)>();
 			foreach (var child in written.Children)
-				if (child.Kind != NodeKind.Token)
-					values.Add(child);
+			{
+				if (child.Kind == NodeKind.Token)
+					continue;
+				// 'x: 1' names an element nobody reads here, as in C#; the name is still checked (RQ0186).
+				var named = child.Kind == NodeKind.NamedArgument;
+				values.Add(named ? child.Children[^1] : child);
+				names.Add(named ? (child.Text, child) : (null, null));
+			}
+
 			if (values.Count == elements.Count)
 			{
+				ElementNames(names);
 				for (var i = 0; i < values.Count; i++)
 					Evaluate(elements[i], values[i], statements, pending);
 				return;
@@ -215,9 +224,9 @@ sealed partial class BodyBinder
 		}
 		else if (type.Kind == TypeKind.Dynamic)
 			parts = DynamicParts(at, value, elements.Count, statements);
-		else if (type.Kind == TypeKind.Clr && Tuples.IsTuple(type.ClrType))
+		else if (type.IsTuple)
 		{
-			if (Tuples.ElementTypes(type.ClrType).Count == elements.Count)
+			if (type.TupleElements.Length == elements.Count)
 			{
 				parts = new List<BoundExpression>(elements.Count);
 				for (var i = 0; i < elements.Count; i++)
@@ -239,16 +248,25 @@ sealed partial class BodyBinder
 		}
 	}
 
-	/// <summary>Element <paramref name="index"/> of a tuple: its field, through <c>Rest</c> past the seventh.</summary>
+	/// <summary>
+	/// Element <paramref name="index"/> of a tuple: its field, through <c>Rest</c> past the seventh, of
+	/// the element's type in the tuple's type (language design §4): <c>dynamic</c> for a <c>dynamic</c>
+	/// element, whose field is an <c>object</c>, and a tuple type with its names for one that has them.
+	/// </summary>
 	static BoundExpression TupleElement(SyntaxNode syntax, BoundExpression tuple, int index)
 	{
-		while (index >= Tuples.MaxDirect)
+		var type = tuple.Type.TupleElements[index];
+		var field = index;
+		while (field >= Tuples.MaxDirect)
 		{
 			tuple = new BoundFieldAccess(syntax, tuple, tuple.Type.ClrType.GetField("Rest")!);
-			index -= Tuples.MaxDirect;
+			field -= Tuples.MaxDirect;
 		}
 
-		return new BoundFieldAccess(syntax, tuple, tuple.Type.ClrType.GetField($"Item{index + 1}")!);
+		var element = new BoundFieldAccess(syntax, tuple, tuple.Type.ClrType.GetField($"Item{field + 1}")!);
+		if (type.Kind == TypeKind.Dynamic)
+			return new BoundConversion(syntax, element, type, ConversionKind.ToDynamic, false);
+		return ReferenceEquals(type, element.Type) ? element : new BoundConversion(syntax, element, type, ConversionKind.Identity, false);
 	}
 
 	/// <summary>

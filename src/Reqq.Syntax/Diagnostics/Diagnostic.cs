@@ -419,6 +419,9 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0185: a deconstruction of a value that is not a tuple and has no <c>Deconstruct</c> method with as many <c>out</c> parameters as there are targets.</summary>
 	NotDeconstructable = 185,
 
+	/// <summary>RQ0186: a tuple element name used twice, <c>ItemN</c> at another position, a member every tuple has, or a name on something that is not an element of a tuple.</summary>
+	TupleElementName = 186,
+
 	/// <summary>RQ0187: <c>.</c> as an element anywhere but among the targets of a deconstruction.</summary>
 	DiscardOutsideDeconstruction = 187,
 }
@@ -565,6 +568,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.DefaultWithValue => $"'{Argument}' starts as an empty dictionary with the default 'default' gives it, so it takes no '= value'.",
 		DiagnosticCode.DeconstructionCount => $"Cannot deconstruct a {Argument} into {Argument2}: give one target for each element, '.' for one to throw away.",
 		DiagnosticCode.NotDeconstructable => $"Cannot deconstruct a {Argument} into {Argument2}: it is not a tuple, and has no single 'Deconstruct' method with that many 'out' parameters.",
+		DiagnosticCode.TupleElementName => $"'{Argument}' cannot name this tuple element: {Argument2}.",
 		DiagnosticCode.DiscardOutsideDeconstruction => "'.' throws an element away only among the targets of a deconstruction, as in '(first, .) = pair'.",
 		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",

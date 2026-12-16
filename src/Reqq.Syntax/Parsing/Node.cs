@@ -76,7 +76,10 @@ public enum NodeKind : byte
 	/// <summary>Implicit. <c>(x)</c>. Children: Token((), expression, Token()).</summary>
 	Parenthesized,
 
-	/// <summary>Implicit. <c>(a, b)</c>, as an expression or a type. Children: Token((), item, (Token(,), item)*, Token()).</summary>
+	/// <summary>
+	/// Implicit. <c>(a, b)</c>, as an expression or a type. Children: Token((), item, (Token(,), item)*, Token()).
+	/// An item of a value may be a NamedArgument, <c>x: 1</c>; one of a type a Declaration, <c>x as int</c>.
+	/// </summary>
 	Tuple,
 
 	/// <summary><c>-x</c>, <c>+x</c>, <c>not x</c>. Owns the operator. Children: operand.</summary>

@@ -619,12 +619,26 @@ sealed partial class BodyBinder
 			case NodeKind.Tuple:
 			{
 				// '(int, string)' (language design §4). One type in parentheses only groups it, as '(3)' does a value:
-				// the parser makes a Tuple node of any parentheses in a type.
+				// the parser makes a Tuple node of any parentheses in a type. 'x as int' names an element.
 				var elements = new List<TypeSymbol>();
+				var names = new List<(string? Name, SyntaxNode? Explicit)>();
 				foreach (var child in node.Children)
-					if (child.Kind != NodeKind.Token)
-						elements.Add(BindType(child));
-				return elements.Count == 1 ? elements[0] : Holdable(node, TupleType(elements));
+				{
+					if (child.Kind == NodeKind.Token)
+						continue;
+					var named = child.Kind == NodeKind.Declaration;
+					elements.Add(BindType(named ? child.Children[^1] : child));
+					names.Add(named ? (child.Text, child) : (null, null));
+				}
+
+				if (elements.Count == 1)
+				{
+					if (names[0].Explicit is { } single)
+						Report(DiagnosticCode.TupleElementName, single, single.Text, "a tuple has two or more elements, and one type in parentheses only groups it");
+					return elements[0];
+				}
+
+				return Holdable(node, TupleType(elements, ElementNames(names)));
 			}
 			default:
 				NotSupported(node, node.Kind.ToString());
@@ -641,7 +655,7 @@ sealed partial class BodyBinder
 	{
 		if (expression is BoundUnboundFunction function)
 			return function.ConvertTo(type, where);
-		if (ReferenceEquals(expression.Type, type))
+		if (expression.Type == type)
 			return expression;
 		if (ConvertTuple(expression, type) is { } tuple)
 			return tuple;
@@ -708,7 +722,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression ConvertExplicitly(BoundExpression expression, TypeSymbol type, SyntaxNode where)
 	{
-		if (ReferenceEquals(expression.Type, type) || expression.Type.Kind == TypeKind.Error || type.Kind == TypeKind.Error)
+		if (expression.Type == type || expression.Type.Kind == TypeKind.Error || type.Kind == TypeKind.Error)
 			return expression;
 
 		var literal = expression as BoundLiteral;

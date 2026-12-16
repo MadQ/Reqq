@@ -137,6 +137,7 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0183](RQ0183.md) | A declaration with `default` that also gives a value | error |
 | [RQ0184](RQ0184.md) | Wrong number of targets for a tuple | error |
 | [RQ0185](RQ0185.md) | A value that cannot be deconstructed | error |
+| [RQ0186](RQ0186.md) | A name that cannot name this tuple element | error |
 | [RQ0187](RQ0187.md) | `.` outside the targets of a deconstruction | error |
 
 | ID | Title | Severity |
