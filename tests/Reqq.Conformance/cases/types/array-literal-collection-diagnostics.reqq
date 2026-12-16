@@ -1,0 +1,7 @@
+-- invalid: RQ0102 RQ0102
+-- A declared type an array literal cannot be made for is RQ0102, as for any value: a
+-- 'LinkedList' has no public 'Add' (its 'AddLast' is not one), and a variable holding an array is
+-- not a literal, so it does not become a list.
+linked as LinkedList of int = [1]
+typed = [4, 5]
+copy as List of int = typed

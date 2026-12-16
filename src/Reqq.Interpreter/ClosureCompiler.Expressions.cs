@@ -45,6 +45,7 @@ sealed partial class ClosureCompiler
 		BoundObjectCreation creation => ObjectCreation(creation),
 		BoundDynamicOperation operation => DynamicOperation(operation),
 		BoundArrayCreation creation => ArrayCreation(creation),
+		BoundCollectionCreation creation => CollectionCreation(creation),
 		BoundLambda lambda => Lambda(lambda),
 		BoundDelegateCreation creation => DelegateCreation(creation),
 		BoundByReference reference => ByReference(reference),

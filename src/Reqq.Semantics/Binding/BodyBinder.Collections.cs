@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Parsing;
@@ -91,13 +94,114 @@ sealed partial class BodyBinder
 	/// <c>IEnumerable of int</c>).
 	/// </summary>
 	BoundExpression? ConvertCollection(BoundExpression expression, TypeSymbol type) =>
-		expression is BoundArrayCreation { CollectionElements: { IsDefault: false } elements } && ArrayElementType(type) is { } element
-			? MakeArray(expression.Syntax, elements, element)
+		expression is BoundArrayCreation { CollectionElements: { IsDefault: false } elements } && CollectionTargetOf(type) is { } target
+			? MakeCollection(expression.Syntax, elements, target, type)
 			: null;
 
 	/// <summary>The element type of a one-dimensional array type; <see langword="null"/> for any other type.</summary>
 	static TypeSymbol? ArrayElementType(TypeSymbol type) =>
 		type.Kind == TypeKind.Clr && type.ClrType.IsSZArray ? TypeSymbol.From(type.ClrType.GetElementType()!) : null;
+
+	static readonly ConcurrentDictionary<Type, CollectionTarget?> collectionTargets = new();
+
+	/// <summary>
+	/// What an array literal makes for <paramref name="type"/>, as C# makes a collection expression
+	/// (language design §4), or <see langword="null"/> when it is no collection type:
+	/// <list type="bullet">
+	/// <item>an array type: the array;</item>
+	/// <item><c>IEnumerable of T</c>, <c>IReadOnlyCollection of T</c>, <c>IReadOnlyList of T</c>: an array of <c>T</c>, which is all three;</item>
+	/// <item><c>ICollection of T</c>, <c>IList of T</c>: a <c>List of T</c>, which can be changed as they can;</item>
+	/// <item>a type with .NET's collection builder (<c>ImmutableArray of T</c>): its builder's method, by the overload that takes an array;</item>
+	/// <item>a class that can be walked over, with a public constructor that takes nothing and a public <c>Add</c> that takes one element (<c>List of T</c>, <c>HashSet of T</c>): made, then given each element.</item>
+	/// </list>
+	/// </summary>
+	static CollectionTarget? CollectionTargetOf(TypeSymbol type)
+	{
+		if (type.Kind != TypeKind.Clr)
+			return null;
+		return collectionTargets.GetOrAdd(type.ClrType, static clr =>
+		{
+			if (clr.IsSZArray)
+				return new(CollectionKind.Array, TypeSymbol.From(clr.GetElementType()!));
+			if (clr.IsInterface)
+			{
+				if (!clr.IsConstructedGenericType)
+					return null;
+				var definition = clr.GetGenericTypeDefinition();
+				var element = TypeSymbol.From(clr.GenericTypeArguments[0]);
+				if (definition == typeof(IEnumerable<>) || definition == typeof(IReadOnlyCollection<>) || definition == typeof(IReadOnlyList<>))
+					return new(CollectionKind.ReadOnlyInterface, element);
+				if (definition == typeof(ICollection<>) || definition == typeof(IList<>))
+					return AddTarget(typeof(List<>).MakeGenericType(clr.GenericTypeArguments[0])) is { } list ? list with { Kind = CollectionKind.MutableInterface } : null;
+				return null;
+			}
+
+			return Builder(clr) ?? AddTarget(clr);
+		});
+
+		// The overload of the builder's method that takes an array, where C#'s takes a span, which no Reqq value can hold.
+		static CollectionTarget? Builder(Type clr)
+		{
+			if (!clr.IsConstructedGenericType || clr.GenericTypeArguments.Length != 1
+				|| clr.GetGenericTypeDefinition().GetCustomAttribute<CollectionBuilderAttribute>() is not { } builder)
+				return null;
+			var element = clr.GenericTypeArguments[0];
+			foreach (var method in builder.BuilderType.GetMethods(BindingFlags.Public | BindingFlags.Static))
+			{
+				if (method.Name != builder.MethodName || !method.IsGenericMethodDefinition || method.GetGenericArguments().Length != 1
+					|| method.GetParameters() is not [{ ParameterType: { IsSZArray: true } array }] || array.GetElementType() != method.GetGenericArguments()[0])
+					continue;
+				var made = method.MakeGenericMethod(element);
+				if (made.ReturnType == clr)
+					return new(CollectionKind.Builder, TypeSymbol.From(element), Method: made);
+			}
+
+			return null;
+		}
+
+		// C#'s element type is the type walking over it gives; Add must take it.
+		static CollectionTarget? AddTarget(Type clr)
+		{
+			if (clr.IsValueType || clr.IsAbstract || clr == typeof(string) || !typeof(System.Collections.IEnumerable).IsAssignableFrom(clr)
+				|| clr.GetConstructor(Type.EmptyTypes) is not { } constructor)
+				return null;
+			var walked = clr.GetInterfaces().Where(i => i.IsConstructedGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>)).Take(2).ToArray();
+			var element = walked is [var only] ? only.GenericTypeArguments[0] : typeof(object);
+			var add = clr.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance, [element]);
+			return add is { IsGenericMethodDefinition: false }
+				? new(CollectionKind.Add, TypeSymbol.From(element), constructor, add)
+				: null;
+		}
+	}
+
+	/// <summary>
+	/// The collection <paramref name="target"/> says to make of <paramref name="elements"/> for
+	/// <paramref name="type"/>, each element converted to its element type. Everything but a class
+	/// given its elements by <c>Add</c> is made of nodes the tiers already run.
+	/// </summary>
+	BoundExpression MakeCollection(SyntaxNode syntax, ImmutableArray<BoundExpression> elements, CollectionTarget target, TypeSymbol type)
+	{
+		switch (target.Kind)
+		{
+			case CollectionKind.Array:
+				return MakeArray(syntax, elements, target.Element);
+			case CollectionKind.ReadOnlyInterface:
+				return new BoundConversion(syntax, MakeArray(syntax, elements, target.Element), type, ConversionKind.ImplicitReference, false);
+			case CollectionKind.Builder:
+			{
+				var array = new BoundArrayCreation(syntax, TypeSymbol.From(target.Element.ClrType.MakeArrayType()), Converted(target.Element));
+				return new BoundMethodCall(syntax, null, target.Method!, [array]);
+			}
+			default:
+			{
+				var add = target.Method!;
+				BoundExpression made = new BoundCollectionCreation(syntax, TypeSymbol.From(target.Constructor!.DeclaringType!), target.Constructor, add, Converted(target.Element));
+				return target.Kind == CollectionKind.MutableInterface ? new BoundConversion(syntax, made, type, ConversionKind.ImplicitReference, false) : made;
+			}
+		}
+
+		ImmutableArray<BoundExpression> Converted(TypeSymbol element) => [.. elements.Select(e => Convert(e, element, e.Syntax))];
+	}
 
 	/// <summary>The elements of an array literal, typed or not; default for any other expression.</summary>
 	static ImmutableArray<BoundExpression> CollectionElements(BoundExpression expression) => expression switch
@@ -108,22 +212,10 @@ sealed partial class BodyBinder
 	};
 
 	/// <summary>
-	/// The element type of a type an array literal can go to: an array type, or an interface every
-	/// array of its element type implements (<c>IEnumerable of T</c>, <c>IReadOnlyList of T</c>, …);
+	/// The element type of a type an array literal can go to (<see cref="CollectionTargetOf"/>);
 	/// <see langword="null"/> for any other type.
 	/// </summary>
-	static TypeSymbol? CollectionElementType(TypeSymbol type)
-	{
-		if (ArrayElementType(type) is { } element)
-			return element;
-		if (type.Kind != TypeKind.Clr || !type.ClrType.IsInterface || !type.ClrType.IsConstructedGenericType)
-			return null;
-		var definition = type.ClrType.GetGenericTypeDefinition();
-		return definition == typeof(IEnumerable<>) || definition == typeof(IReadOnlyCollection<>) || definition == typeof(IReadOnlyList<>)
-			|| definition == typeof(ICollection<>) || definition == typeof(IList<>)
-			? TypeSymbol.From(type.ClrType.GenericTypeArguments[0])
-			: null;
-	}
+	static TypeSymbol? CollectionElementType(TypeSymbol type) => CollectionTargetOf(type)?.Element;
 
 	/// <summary>
 	/// Which of two collection types an array literal goes to better, as C# ranks a collection
@@ -148,7 +240,7 @@ sealed partial class BodyBinder
 
 	/// <summary>Whether every element of <paramref name="collection"/> converts to the element type of the array type <paramref name="type"/>.</summary>
 	internal static bool CollectionConvertsTo(BoundUnboundCollection collection, TypeSymbol type) =>
-		ArrayElementType(type) is { } element && collection.Elements.All(e => Converts(e, element));
+		CollectionTargetOf(type) is { } target && collection.Elements.All(e => Converts(e, target.Element));
 
 	/// <summary>
 	/// An array literal with no type of its own converted to <paramref name="type"/>: the array of its
@@ -159,8 +251,8 @@ sealed partial class BodyBinder
 	{
 		if (type.Kind == TypeKind.Error)
 			return new BoundError(collection.Syntax);
-		if (ArrayElementType(type) is { } element)
-			return collection.Binder.MakeArray(collection.Syntax, collection.Elements, element);
+		if (CollectionTargetOf(type) is { } target)
+			return collection.Binder.MakeCollection(collection.Syntax, collection.Elements, target, type);
 		if (type.Kind == TypeKind.Dynamic || type == TypeSymbol.Object)
 			return CollectionNatural(collection);
 		collection.Binder.Report(DiagnosticCode.CannotConvert, where, collection.Type.Name, type.Name);
@@ -189,6 +281,28 @@ sealed partial class BodyBinder
 		return new BoundError(collection.Syntax);
 	}
 }
+
+/// <summary>How an array literal is made for a collection type (<see cref="BodyBinder"/>, <c>CollectionTargetOf</c>).</summary>
+enum CollectionKind : byte
+{
+	/// <summary>An array of the element type.</summary>
+	Array,
+
+	/// <summary>An array of the element type, as the read-only interface every such array implements.</summary>
+	ReadOnlyInterface,
+
+	/// <summary>A <c>List of T</c> as <c>ICollection of T</c> or <c>IList of T</c>.</summary>
+	MutableInterface,
+
+	/// <summary>The type's collection builder method, given an array.</summary>
+	Builder,
+
+	/// <summary>The type made by its constructor, then given each element by <c>Add</c>.</summary>
+	Add,
+}
+
+/// <summary>What an array literal makes for a collection type: how, of which element type, and the constructor and method that make it.</summary>
+sealed record CollectionTarget(CollectionKind Kind, TypeSymbol Element, ConstructorInfo? Constructor = null, MethodInfo? Method = null);
 
 /// <summary>Why an array literal has no type of its own (<see cref="BodyBinder"/>, <c>CommonType</c>).</summary>
 enum UntypedReason : byte

@@ -807,7 +807,7 @@ sealed partial class BodyBinder
 		BoundObjectCreation { TupleElements.IsDefault: false } tuple when TupleTargets(type.IsNullableValue ? type.WithoutNullable : type, tuple.TupleElements.Length) is { } targets
 			=> tuple.TupleElements.Zip(targets).All(p => Converts(p.First, p.Second)),
 		// An array literal goes to an array type element by element (language design §4), as a tuple value does.
-		BoundArrayCreation { CollectionElements.IsDefault: false } literal when ArrayElementType(type) is { } element
+		BoundArrayCreation { CollectionElements.IsDefault: false } literal when CollectionElementType(type) is { } element
 			=> literal.CollectionElements.All(e => Converts(e, element)),
 		_ => Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None,
 	};

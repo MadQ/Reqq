@@ -281,7 +281,7 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			string`. *A deliberate difference:* C# gives a collection expression no type of its own
 			yet, but a script often has no declaration to take one from. *Why an array and not a
 			`List`:* it is cheaper, matches `array of T`, and is what a `params` method takes; a list
-			is one declaration away (`names as List of string = …`, not yet).
+			is one declaration away: `names as List of string = ["a", "b"]`.
 		- A declared array type makes the literal of its own element type, element by element, as
 			C# converts a collection expression: `wide as array of long = [1, 2]` holds longs, and
 			`objs as array of object = [1, "a"]` needs no common type of its own. Lambdas and inner
@@ -299,11 +299,26 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			between or not, so a literal after another term of a `say` goes in parentheses:
 			`say total ([5, 6][1])`. A comma may follow the last element, and a literal may span
 			lines.
-		- *As built:* the literal is the array creation a `params` argument already makes, so
-			neither tier runs anything new.
-		- *Not yet* (§16): a literal for other collection types (`List of T`, `HashSet of T`,
-			`ImmutableArray of T`), spreading one collection into another (C#'s `[..xs, 4]`), and
-			an array of `dynamic`.
+		- A declared collection type that is not an array gets what C# makes for it:
+			- `IEnumerable of T`, `IReadOnlyCollection of T` and `IReadOnlyList of T` an array,
+				which is all three;
+			- `ICollection of T` and `IList of T` a `List of T`, which can be changed as they can;
+			- a type with .NET's collection builder (`ImmutableArray of T`) its builder's method;
+				granting the type grants that method, which is how the type is made. C# calls the
+				overload that takes a span, which no Reqq value can hold; Reqq calls the one that
+				takes an array, and a type whose builder has none is no target yet;
+			- a class that can be walked over, with a public constructor that takes nothing and a
+				public `Add` that takes one element (`List of T`, `HashSet of T`), is made, then
+				given each element in turn: each is evaluated and added before the next. Its
+				element type is the one walking over it gives, as in C#.
+			A type that is none of these (`LinkedList of T`, which has `AddLast` but no `Add`) is
+			RQ0102, and so is a variable holding an array: only a literal becomes a list.
+		- *As built:* a literal for an array or an interface is the array creation a `params`
+			argument already makes, and one for a builder a method call, so neither tier runs
+			anything new for them. A class given its elements by `Add` is a node of its own, which
+			both tiers run.
+		- *Not yet* (§16): spreading one collection into another (C#'s `[..xs, 4]`), and an array
+			of `dynamic`.
 	- Multi-dimensional arrays are open (§16).
 	- *Why not `byte[]`:* principle 1 keeps `[ ]` for indexing, and generics are already words
 		(`of`). `byte[]` is shorter, and C#'s.
@@ -1591,9 +1606,9 @@ docs/
 - Async beyond a blocking `await` (async procedures, `RunAsync`): see
 	[.NET interop](dotnet-interop.md#4-open-questions).
 - Nested procedures and procedures in other files (modules, `#load`).
-- Arrays beyond `array of T` (§4): multi-dimensional arrays (`array 2 of int`?). Array literals
-	beyond arrays: other collection types as targets, a spread (C#'s `[..xs, 4]`, which wants a
-	word), and an array of `dynamic`.
+- Arrays beyond `array of T` (§4): multi-dimensional arrays (`array 2 of int`?). Array literals:
+	a spread (C#'s `[..xs, 4]`, which wants a word), an array of `dynamic`, and a builder whose
+	method takes only a span. Should a dictionary have a literal of its own?
 - Should a `[` after a blank start an array literal instead of indexing, as `f (x)` is no call
 	(§6)? Today `say total [5, 6]` indexes `total`; the change would break scripts that index
 	with a blank before the `[`.
@@ -1932,3 +1947,8 @@ docs/
 	Principle 1 (§2) lists `[ ]` for array literals. RQ0188 and RQ0189 are new. §16: other
 	collection types as targets, a spread, an array of `dynamic`, and whether a blank before `[`
 	should start a literal.
+- 2026-12-16: array literals for other collection types (§4): an array for the read-only
+	interfaces, a `List of T` for `ICollection of T` and `IList of T`, the collection builder for
+	`ImmutableArray of T`, and construction plus `Add` for a class such as `List of T` or
+	`HashSet of T`. §16 loses "other collection types" and gains the span-only builder and a
+	dictionary literal.

@@ -416,6 +416,20 @@ sealed partial class MethodCompiler
 		}
 	}
 
+	/// <summary>A collection made, then given each element by <c>Add</c>, one at a time; what <c>Add</c> returns is dropped.</summary>
+	void EmitCollectionCreation(BoundCollectionCreation creation)
+	{
+		il.Emit(OpCodes.Newobj, creation.Constructor);
+		foreach (var element in creation.Elements)
+		{
+			il.Emit(OpCodes.Dup);
+			Emit(element);
+			il.Emit(OpCodes.Callvirt, creation.Add);
+			if (creation.Add.ReturnType != typeof(void))
+				il.Emit(OpCodes.Pop);
+		}
+	}
+
 	// The typed element opcodes, as Roslyn emits them. ILVerify rejects 'stelem char' with an int32 on
 	// the stack, which is what every value narrower than int32 is there; 'stelem.i2' takes it.
 	void EmitLoadElement(Type elementType)

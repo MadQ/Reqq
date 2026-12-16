@@ -523,6 +523,24 @@ public sealed class BoundArrayCreation(SyntaxNode syntax, TypeSymbol arrayType, 
 }
 
 /// <summary>
+/// A collection made by its constructor that takes nothing, then given each element by its
+/// <c>Add</c> method in turn, as C# makes a collection expression of such a type: an array literal
+/// as a <c>List of int</c> or a <c>HashSet of string</c> (language design §4).
+/// </summary>
+public sealed class BoundCollectionCreation(SyntaxNode syntax, TypeSymbol type, ConstructorInfo constructor, MethodInfo add, ImmutableArray<BoundExpression> elements)
+	: BoundExpression(syntax, type)
+{
+	/// <summary>The public constructor of the collection's class that takes no arguments.</summary>
+	public ConstructorInfo Constructor { get; } = constructor;
+
+	/// <summary>The public instance <c>Add</c> method that takes one element; what it returns is dropped.</summary>
+	public MethodInfo Add { get; } = add;
+
+	/// <summary>The elements, converted to <see cref="Add"/>'s parameter type, evaluated and added one at a time.</summary>
+	public ImmutableArray<BoundExpression> Elements { get; } = elements;
+}
+
+/// <summary>
 /// A member of a <c>dynamic</c> value read, written or called, or a call with a <c>dynamic</c>
 /// argument: done by <see cref="Site"/> when it runs, which finds the member or overload by the
 /// run-time types (.NET interop §2, <i>Members of <c>dynamic</c> values</i>). Its value is
