@@ -49,6 +49,13 @@ public sealed class BoundProgram
 	public bool Interprets { get; internal init; }
 
 	/// <summary>
+	/// The culture the program's <c>#culture</c> names (numeric model §6), which the tiers write and parse
+	/// values in instead of the one the host gives the run; <see langword="null"/> without a <c>#culture</c>.
+	/// It is not the thread's culture: .NET's own <c>ToString</c> and <c>Parse</c> keep the host's.
+	/// </summary>
+	public System.Globalization.CultureInfo? Culture { get; internal init; }
+
+	/// <summary>
 	/// What each <c>interpret</c> with an <c>expose</c> or <c>using</c> list gives its code, by
 	/// <see cref="BoundInterpret.List"/>: the host binds the code with it, and the tiers pass the index.
 	/// </summary>

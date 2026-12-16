@@ -434,7 +434,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0189: an array literal with no element that has a type, <c>[]</c> or <c>[null]</c>, and nothing declares its type.</summary>
 	UntypedCollection = 189,
 
-	/// <summary>RQ0190: <c>#culture</c> with a name that is not <c>invariant</c> or a culture .NET knows, or with none.</summary>
+	/// <summary>RQ0190: <c>#culture</c> with a name that is not <c>invariant</c> or a culture .NET knows, or with none; <see cref="Diagnostic.Argument2"/> is set when .NET runs without cultures.</summary>
 	UnknownCulture = 190,
 }
 
@@ -495,7 +495,9 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.UnknownDirective => $"'#{Argument}' is not a directive: Reqq's are '#abutment', '#checked' and '#culture'.",
 		DiagnosticCode.UnknownCulture => Argument is ""
 			? "'#culture' takes a culture's name, as in '#culture nl-BE', or 'invariant'."
-			: $"'{Argument}' is not a culture this machine knows: name one as in '#culture nl-BE', or use 'invariant'.",
+			: Argument2 is not null
+				? $"'{Argument}' is not available: this process runs .NET without cultures (invariant globalization), so only '#culture invariant' is."
+				: $"'{Argument}' is not a culture this machine knows: name one as in '#culture nl-BE', or use 'invariant'.",
 		DiagnosticCode.NestedTooDeeply => "The code is nested too deeply to parse; the rest of the text is skipped.",
 		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: start the loop with a plain 'do' and end it with 'end until …'.",
 		DiagnosticCode.UndefinedName => $"'{Argument}' has not been declared or assigned before this.",

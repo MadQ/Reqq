@@ -1,0 +1,7 @@
+#culture nl-BE
+-- The code takes the script's culture: Belgian Dutch here, so the first code writes 1,5. Code that
+-- names its own culture has it: the second code writes 1.5 in the invariant culture. The script's
+-- own culture is unchanged after it.
+interpret "say 1.5"
+interpret "#culture invariant" || "\n" || "say 1.5"
+say 2.5

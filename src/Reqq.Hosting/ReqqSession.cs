@@ -23,8 +23,10 @@ namespace Reqq.Hosting;
 /// or a run-time error in it, is placed in it: <c>&lt;procedure q&gt;(2,5)</c>.
 /// </para>
 /// <para>
-/// <c>#abutment</c> and <c>#checked</c>, first in an entry, set the mode for that entry and the ones
-/// after it, until another entry sets it again. A procedure keeps the modes of the entry that defined it.
+/// <c>#abutment</c>, <c>#checked</c> and <c>#culture</c>, first in an entry, set the mode for that entry
+/// and the ones after it, until another entry sets it again. A procedure keeps the <c>#abutment</c> and
+/// <c>#checked</c> modes of the entry that defined it; the culture is the run's, so it formats in the
+/// culture of the entry that calls it.
 /// </para>
 /// <para>
 /// An entry that is an expression, or a call that has a value, says the value, as <c>say</c> would.
@@ -56,6 +58,9 @@ public sealed class ReqqSession
 
 	/// <summary>The session's <c>#checked</c> mode, kept as <see cref="abutment"/> is.</summary>
 	bool isChecked = true;
+
+	/// <summary>The culture the last entry with a <c>#culture</c> named, for it and the entries after it; null, for the engine's, until one does.</summary>
+	CultureInfo? culture;
 
 	/// <summary>
 	/// What stops the entry that runs, shared by all of them: a lambda an earlier entry made runs in that
@@ -117,7 +122,7 @@ public sealed class ReqqSession
 	/// variable it assigns without a declaration is <c>dynamic</c>, as an entry's is, so a type error a
 	/// script would report before it runs is a run-time error here. Otherwise it is a script: an
 	/// expression alone is an error (RQ0022) rather than an echo, its places name
-	/// <paramref name="path"/>, its <c>#abutment</c> and <c>#checked</c> are its own and do not change the session's, and its
+	/// <paramref name="path"/>, its directives are its own and do not change the session's, and its
 	/// <c>exit</c> ends the script, not the session.
 	/// </summary>
 	/// <param name="text">The script's text.</param>
@@ -143,7 +148,8 @@ public sealed class ReqqSession
 		// Read on the caller's thread: the properties as they are when the entry starts.
 		var scope = engine.Scope;
 		var output = engine.Output;
-		var culture = engine.Culture ?? CultureInfo.CurrentCulture;
+		// An entry's own #culture is applied by the run, over the session's.
+		var culture = this.culture ?? engine.Culture ?? CultureInfo.CurrentCulture;
 
 		if (own.IsIncomplete)
 		{
@@ -177,6 +183,8 @@ public sealed class ReqqSession
 			{
 				// Kept after a run-time error too: what the entry assigned and defined before it stays, as in Python's REPL.
 				Keep(program, made, length, mode, sessionMode);
+				if (!script && program.Culture is { } own)
+					this.culture = own;
 			}
 		});
 

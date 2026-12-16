@@ -142,6 +142,7 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0187](RQ0187.md) | `.` outside the targets of a deconstruction | error |
 | [RQ0188](RQ0188.md) | An array literal whose elements have no common type | error |
 | [RQ0189](RQ0189.md) | An array literal with no element that has a type | error |
+| [RQ0190](RQ0190.md) | Not a culture | error |
 
 | ID | Title | Severity |
 |---|---|---|

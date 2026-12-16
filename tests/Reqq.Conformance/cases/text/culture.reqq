@@ -1,0 +1,13 @@
+#culture nl-BE
+-- '#culture' names the culture values are written in (numeric model §6), in place of the one the
+-- host gives the run (the invariant culture, for the conformance suite): Belgian Dutch writes a
+-- decimal comma. It holds for 'say', concatenation and interpolation, and in procedures too, as
+-- it is the whole file's.
+x = 1.5
+say x
+say "half:" x || "!"
+say $"{x * 3}"
+call show 2.25
+procedure show(v as double)
+	say v
+end

@@ -52,7 +52,8 @@ public sealed class LoadedScript : IDisposable
 		// Checked before the run, as the interpreter checks it, rather than failing at the first command.
 		if (environments.Length < image.Environments)
 			throw new ArgumentException($"The program sends commands to {image.Environments} environment(s), and {environments.Length} handler(s) were given.", nameof(environments));
-		var script = (CompiledScript)constructor.Invoke([output, culture, arguments ?? [], environments, image.Path, image.Places, image.Sites, interpret]);
+		// The script's #culture takes the place of the host's, as on the interpreter.
+		var script = (CompiledScript)constructor.Invoke([output, image.Culture ?? culture, arguments ?? [], environments, image.Path, image.Places, image.Sites, interpret]);
 		try
 		{
 			return script.Execute(cancellationToken);

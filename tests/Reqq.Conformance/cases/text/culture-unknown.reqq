@@ -1,0 +1,6 @@
+-- invalid: RQ0190
+-- '#culture' takes the name of a culture .NET knows, or 'invariant' (numeric model §6). It is
+-- looked up when the script is compiled, so a name that names none is an error before the run,
+-- not a culture made up with the invariant culture's data.
+#culture nowhere
+say 1.5

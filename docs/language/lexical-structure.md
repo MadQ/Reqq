@@ -61,11 +61,13 @@ has three, and any other is [RQ0041](../diagnostics/RQ0041.md):
 |---|---|
 | `#abutment on` or `off` | Whether a blank between two terms concatenates ([syntax](syntax.md#concatenation)). `on` is the default. |
 | `#checked on` or `off` | Whether integer arithmetic and numeric conversions throw `OverflowException` or wrap, as C#'s `checked` and `unchecked` ([numeric model §6](../design/numeric-model.md#6-overflow-division-and-formatting)). `on` is the default. |
-| `#culture invariant` or `#culture nl-BE` | The culture values are written and parsed in ([numeric model §6](../design/numeric-model.md#6-overflow-division-and-formatting)). |
+| `#culture invariant` or `#culture nl-BE` | The culture `say`, concatenation and interpolation write values in, in place of the host's ([numeric model §6](../design/numeric-model.md#6-overflow-division-and-formatting)). A name .NET does not know is [RQ0190](../diagnostics/RQ0190.md). .NET's own methods, such as `x.ToString()`, keep the host's culture. |
 
 A setting other than `on` or `off` is [RQ0032](../diagnostics/RQ0032.md). The code of an
 `interpret` takes its script's settings unless it has its own directives, and in the REPL a
-directive holds for the entry and the ones after it.
+directive holds for the entry and the ones after it. A procedure an earlier entry defined keeps
+that entry's `#abutment` and `#checked`; the culture is the run's, so it writes in the culture of
+the entry that calls it.
 
 ```rexx
 #checked off

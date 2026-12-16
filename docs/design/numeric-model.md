@@ -263,7 +263,10 @@ concatenates as `1,5` on a German machine.
 	checked when the script is compiled: an unknown one is RQ0190. Like `#checked`, it comes
 	before the first clause, holds for the whole file, is taken by code run by `interpret`
 	unless that code has its own, and in the REPL holds for the entries after the one that
-	sets it. It does not change the thread's culture, so `x.ToString()` and `double.Parse(s)`
+	sets it. What it covers today is `say`, concatenation and interpolation: `parse` changes
+	case with the invariant culture's rules, an open question of its own ([language design
+	§16](language-design.md#16-open-questions)), and Reqq has no format functions yet. It does
+	not change the thread's culture, so `x.ToString()` and `double.Parse(s)`
 	still format and parse in the host's: Reqq does not patch the BCL. *Not yet:* a
 	`#culture current` that turns a pinned culture back into the host's.
 
