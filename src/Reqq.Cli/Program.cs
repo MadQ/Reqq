@@ -15,6 +15,9 @@ static class Command
 	/// <summary>What a script read from standard input is called in its diagnostics and errors, as compilers call it.</summary>
 	const string StandardInput = "<stdin>";
 
+	/// <summary>The exit code of a script Ctrl+C stopped (RQ1010): 128 plus SIGINT's 2, as a shell reports an interrupted command.</summary>
+	const int Interrupted = 130;
+
 	const string Usage = """
 		Usage: reqq [options] [<script> [arguments]]
 
@@ -110,20 +113,42 @@ static class Command
 		var engine = new ReqqEngine { Output = Console.Out, Tier = tier };
 		engine.Allow([.. allowed]);
 
+		// The first Ctrl+C stops the run at its next check (RQ1010, where it stopped); a second one, for a run
+		// that waits in a .NET call and so never gets there, ends reqq as Ctrl+C always does.
+		var cancel = new CancellationTokenSource();
+		ConsoleCancelEventHandler stop = (_, e) =>
+		{
+			if (cancel.IsCancellationRequested)
+				return;
+			e.Cancel = true;
+			cancel.Cancel();
+		};
+		Console.CancelKeyPress += stop;
+
 		RunResult result;
 		try
 		{
-			result = engine.Run(source, path, arguments);
+			result = engine.Run(source, path, arguments, cancel.Token);
 		}
 		catch (Exception e)
 		{
 			// Reqq's own errors by their ID, a .NET exception by its type's name, each where it happened.
-			var (id, message) = e is ReqqException reqq ? (reqq.Id, reqq.Description) : (e.GetType().Name, e.Message);
+			var (id, message) = e switch
+			{
+				ReqqException reqq => (reqq.Id, reqq.Description),
+				ReqqCanceledException canceled => (canceled.Id, canceled.Description),
+				_ => (e.GetType().Name, e.Message),
+			};
 			Console.Error.WriteLine($"{ScriptPlace.Of(e)?.ToString() ?? path}: error {id}: {message}");
 			// Code an interpret gave is compiled as it runs: what it needs is found then (RQ1009).
 			if (e is ReqqException { MissingGrants.Count: > 0 } failed)
 				WriteAllowHint(failed.MissingGrants);
-			return 1;
+			// 130, 128 plus SIGINT's 2, is what a shell reports for a command an interrupt stopped.
+			return e is ReqqCanceledException ? Interrupted : 1;
+		}
+		finally
+		{
+			Console.CancelKeyPress -= stop;
 		}
 
 		foreach (var diagnostic in result.Diagnostics)
@@ -199,23 +224,34 @@ static class Command
 			Console.Error.WriteLine($"reqq: to grant what the entry needs, type #allow {string.Join(" ", types.Select(AllowName))}");
 
 		// The editor draws on standard output, so only at a console on both ends; otherwise plain lines.
+		// Ctrl+C while an entry runs stops the entry (RQ1010), and the REPL reads the next one. A second
+		// Ctrl+C, for an entry that waits in a .NET call and so never stops, ends reqq.
 		object? value;
 		if (Console.IsOutputRedirected)
-			value = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, MissingGrants = hint }.Run();
+		{
+			var loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, MissingGrants = hint };
+			Console.CancelKeyPress += (_, e) => e.Cancel = loop.CancelEntry();
+			value = loop.Run();
+		}
 		else
 		{
 			using var editor = new ReplEditor(session, HistoryPath());
+			var loop = new ReplLoop(session, editor, Console.Error) { Allow = allow, MissingGrants = hint };
 
-			// PrettyPrompt cancels Ctrl+C while an entry runs (see ReplEditor), and nothing can stop a run yet,
-			// so an endless loop could not be stopped at all. Added after the editor's, this handler decides:
-			// Ctrl+C ends reqq, as it does without the editor, once the console is given back as it was.
-			// At the prompt Ctrl+C is a key press, so this never sees it there.
+			// Added after the editor's handler (see ReplEditor), so this one decides. Ending reqq gives the
+			// console back as it was first. At the prompt Ctrl+C is a key press, so this never sees it there.
 			Console.CancelKeyPress += (_, e) =>
 			{
+				if (loop.CancelEntry())
+				{
+					e.Cancel = true;
+					return;
+				}
+
 				editor.Dispose();
 				e.Cancel = false;
 			};
-			value = new ReplLoop(session, editor, Console.Error) { Allow = allow, MissingGrants = hint }.Run();
+			value = loop.Run();
 		}
 
 		return session.Ended ? ExitCode(value) : 0;

@@ -237,13 +237,22 @@ public sealed class ReqqEngine
 	/// separated by commas. They are copied when the run starts; null is none, and a null argument
 	/// reads as <c>""</c>.
 	/// </param>
+	/// <param name="cancellationToken">
+	/// Stops the run (language design §7, <i>Cancellation</i>): the script stops at its next loop pass,
+	/// <c>jump</c>, procedure or lambda call, <c>interpret</c> or <c>exit</c>, and throws
+	/// <see cref="ReqqCanceledException"/> with the place it had got to; a token already cancelled stops
+	/// it before it starts. No <c>catch</c> of the script catches it, and its <c>finally</c> blocks run.
+	/// A .NET call the script is waiting in, such as <c>Thread.Sleep</c>, is not interrupted: the run
+	/// stops once it returns.
+	/// </param>
 	/// <returns>The diagnostics, and the value the script passed to <c>exit</c>.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><see cref="Tier"/> is not an execution tier.</exception>
 	/// <exception cref="PlatformNotSupportedException">
 	/// <see cref="Tier"/> is <see cref="ExecutionTier.Compiled"/> and the process cannot run generated code (Native AOT).
 	/// </exception>
-	public RunResult Run(string source, string path = "", IReadOnlyList<string>? arguments = null)
+	/// <exception cref="ReqqCanceledException"><paramref name="cancellationToken"/> stopped the run (RQ1010).</exception>
+	public RunResult Run(string source, string path = "", IReadOnlyList<string>? arguments = null, CancellationToken cancellationToken = default)
 	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
@@ -262,7 +271,7 @@ public sealed class ReqqEngine
 		var scope = Volatile.Read(ref types);
 
 		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
-			return RunHere(source, path, copied, output, culture, tier, scope);
+			return RunHere(source, path, copied, output, culture, tier, scope, cancellationToken);
 
 		// The script's own exception comes back with its stack trace, as if it had run on this thread.
 		RunResult? result = null;
@@ -270,12 +279,12 @@ public sealed class ReqqEngine
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			result = RunHere(source, path, copied, output, culture, tier, scope);
+			result = RunHere(source, path, copied, output, culture, tier, scope, cancellationToken);
 		});
 		return result!;
 	}
 
-	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, CultureInfo culture, ExecutionTier tier, TypeScope scope)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, CultureInfo culture, ExecutionTier tier, TypeScope scope, CancellationToken cancellationToken)
 	{
 		var cached = programs.Get(source, path, scope);
 		var program = cached.Program;
@@ -286,8 +295,8 @@ public sealed class ReqqEngine
 		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program).Run : (InterpretCode?)null;
 		var exit = tier switch
 		{
-			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret),
-			ExecutionTier.Compiled => cached.RunCompiled(output, culture, arguments, interpret),
+			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken),
+			ExecutionTier.Compiled => cached.RunCompiled(output, culture, arguments, interpret, cancellationToken),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
 		return new RunResult(cached.Diagnostics, program.MissingGrants, ran: true, exit.ToObject());

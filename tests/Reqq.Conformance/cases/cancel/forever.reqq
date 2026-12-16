@@ -1,0 +1,7 @@
+-- 'do forever' and 'do while' check at every pass too, so a loop that never ends can be stopped.
+-- address: halt
+n = 0
+do forever
+	n += 1
+	if n = 1000 then address halt "now"
+end

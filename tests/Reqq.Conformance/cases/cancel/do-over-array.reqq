@@ -1,0 +1,17 @@
+-- 'do over' an array checks as it does a List (do-over.reqq): once the element is stored, before the
+-- body, so the finally sees 30, the element of the pass that stopped. The IL tier walks an array by
+-- index, apart from its enumerator path, so it gets a case of its own.
+-- address: halt
+numbers = List of int()
+numbers.Add(10)
+numbers.Add(20)
+numbers.Add(30)
+values = numbers.ToArray()
+try
+	do n over values
+		say n
+		if n = 20 then address halt "now"
+	end
+finally
+	say "stopped at" n
+end

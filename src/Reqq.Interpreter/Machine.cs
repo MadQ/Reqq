@@ -110,7 +110,14 @@ sealed class Machine
 	/// </summary>
 	readonly ScriptRun identity;
 
-	public Machine(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, int globals, SourceText source, InterpretCode? interpret)
+	/// <summary>
+	/// The run's <see cref="ScriptRun.Cancellation"/>, kept here once it has started (<see cref="Watch"/>), so the
+	/// check at every loop pass is one load from this and a branch (<see cref="Check"/>).
+	/// </summary>
+	RunCancellation cancellation;
+
+	/// <summary>The machine of a run; <paramref name="cancellation"/> is what stops it, when the run shares one (a REPL session's entries), otherwise its own.</summary>
+	public Machine(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, int globals, SourceText source, InterpretCode? interpret, RunCancellation? cancellation = null)
 	{
 		Output = output;
 		Culture = culture;
@@ -120,7 +127,8 @@ sealed class Machine
 		Interpret = interpret;
 		this.source = source;
 		root = this;
-		identity = new ScriptRun();
+		identity = cancellation is null ? new ScriptRun() : new ScriptRun(cancellation);
+		this.cancellation = identity.Cancellation;
 	}
 
 	/// <summary>
@@ -141,6 +149,7 @@ sealed class Machine
 		this.source = source;
 		root = this;
 		identity = context.Run;
+		cancellation = identity.Cancellation;
 		placesErrors = false;
 	}
 
@@ -156,6 +165,7 @@ sealed class Machine
 		source = run.source;
 		root = run;
 		identity = run.identity;
+		cancellation = identity.Cancellation;
 	}
 
 	/// <summary>
@@ -187,8 +197,28 @@ sealed class Machine
 	/// <summary>Marks the run as ended, once its top level has returned, however it ended (<see cref="Exiting"/>).</summary>
 	public void End() => identity.End();
 
+	/// <summary>Lets <paramref name="cancellationToken"/> cancel the run (<see cref="ScriptRun.Watch"/>).</summary>
+	public void Watch(CancellationToken cancellationToken)
+	{
+		identity.Watch(cancellationToken);
+		cancellation = identity.Cancellation;
+	}
+
+	/// <summary>Throws <see cref="ReqqCanceledException"/> once the host has cancelled the run (<see cref="ScriptRun.Check"/>): at every loop pass, <c>jump</c>, call, <c>interpret</c> and <c>exit</c>.</summary>
+	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+	public void Check()
+	{
+		if (cancellation.Cancelled)
+			identity.ThrowCanceled();
+	}
+
 	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, to throw; RQ1008 once the run has ended (<see cref="ScriptExit.Exiting"/>).</summary>
-	public Exception Exiting(ReqqValue value) => ScriptExit.Exiting(value, identity, identity.Ended);
+	public Exception Exiting(ReqqValue value)
+	{
+		// exit checks too: an exit in a finally would otherwise end a cancelled run as if it had not been, its error dropped.
+		Check();
+		return ScriptExit.Exiting(value, identity, identity.Ended);
+	}
 
 	/// <summary>What the code of an <c>interpret</c> gets from this run, its calls counted from <paramref name="depth"/> (<see cref="InterpretContext"/>).</summary>
 	public InterpretContext Interpreting(int depth) =>

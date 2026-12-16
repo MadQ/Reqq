@@ -32,7 +32,13 @@ argument, so a quoted `"two words"` stays whole for `parse arg a, b`.
 | ends without a value | 0 |
 | has a compile-time error (it does not run) | 1 |
 | ends with a run-time error | 1 |
+| is stopped with Ctrl+C (RQ1010) | 130 |
 | cannot be run: an unknown option, a missing file | 1 |
+
+Ctrl+C stops a script at its next loop pass, `jump`, call or `interpret`, reports RQ1010 where it
+stopped, and runs its `finally` blocks on the way out
+([language design §7, Cancellation](../design/language-design.md#cancellation)). A second Ctrl+C,
+for a script waiting in a .NET call that has not stopped yet, ends `reqq` at once.
 
 On Linux and macOS the shell sees only the low 8 bits of the exit code, from 0 to 255: `exit 256`
 reads as 0 there, and `exit -1` as 255. Windows passes the whole `int` on.

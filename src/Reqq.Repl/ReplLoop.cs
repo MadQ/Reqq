@@ -25,6 +25,13 @@ public sealed class ReplLoop
 	readonly TextWriter? prompts;
 	readonly ReplEditor? editor;
 
+	/// <summary>
+	/// What stops the entry or <c>#load</c> that is running (<see cref="CancelEntry"/>); null between them.
+	/// Never disposed: a source with no timer holds nothing to free, and a host's Ctrl+C handler may
+	/// still be cancelling it on another thread as the entry ends.
+	/// </summary>
+	CancellationTokenSource? running;
+
 	/// <summary>A loop that reads its entries a line at a time from <paramref name="input"/>.</summary>
 	/// <param name="session">The session the entries run in.</param>
 	/// <param name="input">Where the entries are read from, a line at a time.</param>
@@ -78,6 +85,23 @@ public sealed class ReplLoop
 	/// </summary>
 	public Func<string, string?>? Allow { get; init; }
 
+	/// <summary>
+	/// Stops the entry or <c>#load</c> that is running, from any thread, as a token given to
+	/// <see cref="ReqqSession.Run(string, CancellationToken)"/> stops it: it reports RQ1010 where it
+	/// stopped, keeps what it assigned, and the loop reads the next entry. For a host's Ctrl+C.
+	/// </summary>
+	/// <returns>
+	/// True when this stopped one; false when none is running, or the one running was already told to
+	/// stop and has not, as it waits in a .NET call: a host's Ctrl+C then ends the process.
+	/// </returns>
+	public bool CancelEntry()
+	{
+		if (Volatile.Read(ref running) is not { IsCancellationRequested: false } entry)
+			return false;
+		entry.Cancel();
+		return true;
+	}
+
 	/// <summary>Runs entries until the input ends or one runs <c>exit</c> (<see cref="ReqqSession.Ended"/>).</summary>
 	/// <returns>The value <c>exit</c> was given; null when there was none, or the input ended.</returns>
 	public object? Run()
@@ -130,7 +154,7 @@ public sealed class ReplLoop
 			return false;
 		}
 
-		if (Report(() => session.Run(text)) is not { } result || !session.Ended)
+		if (Report(cancellationToken => session.Run(text, cancellationToken)) is not { } result || !session.Ended)
 			return false;
 		exitValue = result.ExitValue;
 		return true;
@@ -140,21 +164,32 @@ public sealed class ReplLoop
 	/// Runs <paramref name="run"/> and reports its errors: its diagnostics, or the run-time error it
 	/// threw, each where it happened; null when it threw.
 	/// </summary>
-	RunResult? Report(Func<RunResult> run)
+	RunResult? Report(Func<CancellationToken, RunResult> run)
 	{
 		RunResult result;
+		var cancel = new CancellationTokenSource();
+		Volatile.Write(ref running, cancel);
 		try
 		{
-			result = run();
+			result = run(cancel.Token);
 		}
 		catch (Exception e)
 		{
 			// Reqq's own errors by their ID, a .NET exception by its type's name, each where it happened.
-			var (id, message) = e is ReqqException reqq ? (reqq.Id, reqq.Description) : (e.GetType().Name, e.Message);
+			var (id, message) = e switch
+			{
+				ReqqException reqq => (reqq.Id, reqq.Description),
+				ReqqCanceledException canceled => (canceled.Id, canceled.Description),
+				_ => (e.GetType().Name, e.Message),
+			};
 			errors.WriteLine(ScriptPlace.Of(e) is { } place ? $"{place}: error {id}: {message}" : $"error {id}: {message}");
 			if (e is ReqqException { MissingGrants.Count: > 0 } failed)
 				MissingGrants?.Invoke(failed.MissingGrants);
 			return null;
+		}
+		finally
+		{
+			Volatile.Write(ref running, null);
 		}
 
 		foreach (var diagnostic in result.Diagnostics)
@@ -286,7 +321,7 @@ public sealed class ReplLoop
 		}
 
 		// A script's exit ends the script, so the session goes on whatever it ran.
-		Report(() => session.RunScript(text, path));
+		Report(cancellationToken => session.RunScript(text, path, cancellationToken));
 	}
 
 	/// <summary>What <c>#help</c> says.</summary>

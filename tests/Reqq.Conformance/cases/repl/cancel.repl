@@ -1,0 +1,14 @@
+-- A running entry is stopped as Ctrl+C stops it in reqq (ReplLoop.CancelEntry), here by the 'halt'
+-- environment: the entry stops at its next check with RQ1010, placed in the entry, what it assigned
+-- stays, and the session goes on. A #load is stopped the same way, placed in its script. A lambda an
+-- earlier entry made is stopped with the entry that calls it: a session's entries share what stops them.
+-- So is one .NET code calls and wraps the error of (List.Sort): it is still RQ1010, at the lambda's loop.
+n = 0
+do forever; n += 1; if n = 5 then address halt "now"; end
+n
+#load loaded/spin.rq
+n
+spin = lam (limit as int) do; count = 0; do i = 1 to limit; count += 1; if count = 3 then address halt "now"; end; return count; end
+spin(1000000)
+order as Comparison of int = lam (a, b) do; do forever; address halt "now"; end; return 0; end
+items = List of int(); items.Add(2); items.Add(1); items.Sort(order)

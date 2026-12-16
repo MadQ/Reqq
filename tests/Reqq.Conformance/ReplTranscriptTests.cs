@@ -58,7 +58,9 @@ public partial class ReplTranscriptTests
 	/// command does: a transcript of <c>#allow</c> then shows what it leads to. A <c>#load</c> path is
 	/// taken from the transcript's folder rather than the test run's, so it is made absolute before the
 	/// lines are typed, and the folder is taken out of the output again: a place in a loaded script
-	/// reads <c>loaded/tools.rq(2,1)</c> on every machine.
+	/// reads <c>loaded/tools.rq(2,1)</c> on every machine. The <c>halt</c> environment stops the entry or
+	/// <c>#load</c> that sends it a command, with <see cref="ReplLoop.CancelEntry"/>, as the command's
+	/// Ctrl+C does: the run stops at its next check.
 	/// </remarks>
 	[Test]
 	[MethodDataSource(nameof(Transcripts))]
@@ -89,6 +91,9 @@ public partial class ReplTranscriptTests
 				return null;
 			},
 		};
+		// The key press of the reqq command's Ctrl+C, which stops a running entry through the same call: a
+		// transcript stops its own entry with 'address halt "now"', at a line it chooses, with no timing involved.
+		engine.Address("halt", (FormattableString _) => loop.CancelEntry());
 		var value = loop.Run();
 		if (session.Ended && value is not null)
 			output.Write($"=> {Convert.ToString(value, CultureInfo.InvariantCulture)}\n");

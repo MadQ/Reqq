@@ -142,6 +142,13 @@ sealed partial class MethodCompiler
 		il.Emit(OpCodes.Stloc, current);
 	}
 
+	/// <summary>The check for cancellation (<see cref="CompiledScript.Check"/>), at the statement last marked.</summary>
+	void EmitCheck()
+	{
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Call, Members.Check);
+	}
+
 	void EmitBlock(BoundBlock block)
 	{
 		foreach (var statement in block.Statements)
@@ -286,6 +293,9 @@ sealed partial class MethodCompiler
 				il.MarkLabel(LabelOf(label.Label));
 				break;
 			case BoundJump jump:
+				// A jump back is a loop, so every jump checks for cancellation, as the interpreter's does.
+				Mark(jump);
+				EmitCheck();
 				il.Emit(OpCodes.Leave, LabelOf(jump.Label));
 				break;
 			case BoundReturn ret:
@@ -404,10 +414,12 @@ sealed partial class MethodCompiler
 			EmitStatement(initializer);
 
 		il.MarkLabel(top);
+		// The test runs again after the body: an error in it is the loop's, not the body's last statement's.
+		// So is the check for cancellation, every pass before the test, as the interpreter makes it.
+		Mark(number);
+		EmitCheck();
 		if (loop.Condition is { } condition)
 		{
-			// The test runs again after the body: an error in it is the loop's, not the body's last statement's.
-			Mark(number);
 			EmitCondition(condition);
 			il.Emit(OpCodes.Brfalse, exit);
 		}
@@ -503,6 +515,8 @@ sealed partial class MethodCompiler
 				else
 					il.Emit(OpCodes.Ldelem, clrType.GetElementType()!);
 			});
+			Mark(number);
+			EmitCheck();
 			il.Emit(OpCodes.Ldloc, index);
 			il.Emit(OpCodes.Ldc_I4_1);
 			il.Emit(OpCodes.Add);
@@ -540,6 +554,9 @@ sealed partial class MethodCompiler
 		CallOn(enumerator, moveNext);
 		il.Emit(OpCodes.Brfalse, done);
 		EmitStore(loop.Element, () => CallOn(enumerator, current));
+		// After the element is stored, as the interpreter checks it.
+		Mark(number);
+		EmitCheck();
 		EmitStatement(loop.Body);
 		il.MarkLabel(next);
 		if (loop.BottomCondition is { } bottom)

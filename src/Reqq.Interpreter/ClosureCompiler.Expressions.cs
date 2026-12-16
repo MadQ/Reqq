@@ -435,6 +435,7 @@ sealed partial class ClosureCompiler
 				// script on a small stack of its own: a stack overflow would end the process, InsufficientExecutionStackException can be caught.
 				if (depth == ReqqException.MaxCallDepth)
 					throw ReqqErrors.CallTooDeep();
+				m.Check();
 				RuntimeHelpers.EnsureSufficientExecutionStack();
 
 				m.Base = frame;

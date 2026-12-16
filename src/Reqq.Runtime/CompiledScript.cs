@@ -44,6 +44,12 @@ public abstract class CompiledScript
 	/// </summary>
 	readonly ScriptRun identity = new();
 
+	/// <summary>
+	/// The run's <see cref="ScriptRun.Cancellation"/>, kept here once it has started, so the check at every loop
+	/// pass is one load from this and a branch (<see cref="Check"/>).
+	/// </summary>
+	RunCancellation cancellation = RunCancellation.None;
+
 	/// <summary>The thread the script was made on, whose calls <see cref="depth"/> counts; a lambda called on another thread counts in <see cref="otherThreads"/>.</summary>
 	readonly int thread = Environment.CurrentManagedThreadId;
 	int depth;
@@ -74,11 +80,19 @@ public abstract class CompiledScript
 	/// </summary>
 	public abstract ReqqValue Run();
 
-	/// <summary><see cref="Run"/>, after which the run has ended, however it ended (<see cref="Exiting"/>).</summary>
-	public ReqqValue Execute()
+	/// <summary>
+	/// <see cref="Run"/>, after which the run has ended, however it ended (<see cref="Exiting"/>).
+	/// <paramref name="cancellationToken"/> cancels it at its next loop pass, <c>jump</c>, call,
+	/// <c>interpret</c> or <c>exit</c>, and before it starts when it is already cancelled (<see cref="ScriptRun.Watch"/>).
+	/// </summary>
+	/// <exception cref="ReqqCanceledException">The run was cancelled.</exception>
+	public ReqqValue Execute(CancellationToken cancellationToken = default)
 	{
+		identity.Watch(cancellationToken);
+		cancellation = identity.Cancellation;
 		try
 		{
+			Check();
 			return Run();
 		}
 		finally
@@ -89,7 +103,12 @@ public abstract class CompiledScript
 	}
 
 	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, for compiled code to throw; RQ1008 once the run has ended (<see cref="ScriptExit.Exiting"/>).</summary>
-	protected Exception Exiting(ReqqValue value) => ScriptExit.Exiting(value, identity, identity.Ended);
+	protected Exception Exiting(ReqqValue value)
+	{
+		// exit checks too: an exit in a finally would otherwise end a cancelled run as if it had not been, its error dropped.
+		Check();
+		return ScriptExit.Exiting(value, identity, identity.Ended);
+	}
 
 	/// <summary>
 	/// <c>interpret</c>: runs <paramref name="code"/> (null reads as empty) on the interpreter, in this run
@@ -149,8 +168,18 @@ public abstract class CompiledScript
 			ScriptErrors.Locate(error, identity, path, 0, 0);
 			throw error;
 		}
+		// After the limit, as the interpreter checks it; before the callee's filter, so the caller places it.
+		Check();
 		RuntimeHelpers.EnsureSufficientExecutionStack();
 		calls++;
+	}
+
+	/// <summary>The check at every loop pass and <c>jump</c>: <see cref="ReqqCanceledException"/> once the host has cancelled the run (<see cref="ScriptRun.Check"/>).</summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	protected void Check()
+	{
+		if (cancellation.Cancelled)
+			identity.ThrowCanceled();
 	}
 
 	/// <summary>The end of a procedure call, however it ended.</summary>

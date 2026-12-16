@@ -39,6 +39,8 @@ public static class ReqqErrors
 	public static ReqqException RaisedNull() =>
 		new(1007, "'raise' was given null: it needs an exception to throw, such as 'raise InvalidOperationException(\"…\")'.");
 
+	// RQ1010, a run its host cancelled, is ReqqCanceledException: an OperationCanceledException, as a host expects.
+
 	/// <summary>RQ1008: <c>exit</c> in a lambda whose script has ended, which a host kept and called later.</summary>
 	public static ReqqException ExitAfterItsRun() =>
 		new(1008, "'exit' in a lambda whose script has ended: there is no script left to end. Return a value from the lambda instead.");
