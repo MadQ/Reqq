@@ -486,6 +486,14 @@ public sealed class BoundObjectCreation(SyntaxNode syntax, ConstructorInfo const
 
 	/// <summary>One argument per parameter, as for <see cref="BoundMethodCall.Arguments"/>.</summary>
 	public ImmutableArray<BoundExpression> Arguments { get; } = arguments;
+
+	/// <summary>
+	/// For a tuple value, <c>(1, "a")</c> (language design §4), its elements as bound, before they
+	/// were converted to the natural tuple's types; default for any other creation. The binder
+	/// converts the value to another tuple type element by element from these, as C# does, so
+	/// <c>(1, "a")</c> becomes a <c>(long, string)</c>. The tiers never read them.
+	/// </summary>
+	internal ImmutableArray<BoundExpression> TupleElements { get; init; }
 }
 
 /// <summary>A one-dimensional array of the given elements: the arguments of a <c>params</c> parameter.</summary>

@@ -166,6 +166,19 @@ sealed partial class BodyBinder
 		return null;
 	}
 
+	/// <summary>
+	/// Whether <paramref name="count"/> type arguments after <paramref name="name"/>'s <c>of</c> are one
+	/// tuple type: <c>array</c>, or a simple name with a generic type of one parameter and none of
+	/// <paramref name="count"/> (language design §4).
+	/// </summary>
+	bool OneTupleArgument(SyntaxNode name, int count) =>
+		count > 1 && name is { Kind: NodeKind.Name, IsMissing: false }
+		&& (name.Text == "array" || program.Types.Find(name.Text, count).Length == 0 && program.Types.Find(name.Text, 1).Length > 0);
+
+	/// <summary>The tuple type of <paramref name="elements"/>, or the error type when one is.</summary>
+	static TypeSymbol TupleType(IReadOnlyList<TypeSymbol> elements) =>
+		elements.Any(e => e.Kind == TypeKind.Error) ? TypeSymbol.Error : TypeSymbol.From(Tuples.Make([.. elements.Select(e => e.ClrType)]));
+
 	/// <summary>A type name that is qualified (<c>System.Text.StringBuilder</c>) or nested, with <paramref name="arity"/> type parameters.</summary>
 	Type? ResolveQualifiedType(SyntaxNode node, int arity)
 	{
@@ -221,10 +234,25 @@ sealed partial class BodyBinder
 			foreach (var child in argumentNode.Children)
 				if (child.Kind != NodeKind.Token)
 					arguments.Add(BindType(child));
+
+			// The list counts against the type's parameters (language design §4): a type that takes one
+			// gets the list as one tuple type, 'List of (int, int)', unless one takes them all. Simple
+			// names only: a qualified one says '((int, int))', as anyone may.
+			if (OneTupleArgument(nameNode, arguments.Count))
+				arguments = [TupleType(arguments)];
 		}
 		else
 		{
 			arguments.Add(BindType(argumentNode));
+		}
+
+		// 'array of T' (§4): the keyword before 'of', which no .NET type spells in lowercase.
+		if (nameNode is { Kind: NodeKind.Name, Text: "array" })
+		{
+			if (arguments.Any(a => a.Kind == TypeKind.Error))
+				return TypeSymbol.Error;
+			var array = TypeSymbol.From(arguments[0].ClrType.MakeArrayType());
+			return nullable ? TypeSymbol.NullableOf(array) : array;
 		}
 
 		var definition = nameNode.Kind switch
@@ -552,7 +580,7 @@ sealed partial class BodyBinder
 				return BindDelegateCall(call, callee, ReadMember(callee, null, type, name, OfStaticness(members, isStatic: true)), argumentNodes);
 			if (methods.Count == 0)
 				return NoMethod(call, callee, type, name, members, argumentNodes, isStatic: true);
-			return BindMethodCall(call, callee, null, name, methods, argumentNodes, typeArguments);
+			return BindMethodCall(call, callee, null, name, methods, argumentNodes, CountedTypeArguments(typeArguments, methods));
 		}
 
 		var receiver = target.Value!;
@@ -586,8 +614,9 @@ sealed partial class BodyBinder
 		if (receiverType == TypeSymbol.String)
 			receiver = ReadAsText(receiver);
 		if (extensions.Length == 0)
-			return BindMethodCall(call, callee, receiver, name, instance, argumentNodes, typeArguments);
-		return BindInstanceOrExtensionCall(call, callee, receiver, name, found, instance, extensions, argumentNodes, typeArguments);
+			return BindMethodCall(call, callee, receiver, name, instance, argumentNodes, CountedTypeArguments(typeArguments, instance));
+		return BindInstanceOrExtensionCall(call, callee, receiver, name, found, instance, extensions, argumentNodes,
+			CountedTypeArguments(typeArguments, instance.Concat<MethodBase>(extensions)));
 	}
 
 	/// <summary>
@@ -756,6 +785,20 @@ sealed partial class BodyBinder
 		var thisType = TypeSymbol.From(type);
 		var empty = Convert(new BoundMethodCall(first.Syntax, null, EmptyArray.MakeGenericMethod(element), []), thisType, first.Syntax);
 		return arguments.SetItem(0, new BoundCoalesce(first.Syntax, first, empty, thisType));
+	}
+
+	/// <summary>
+	/// The type arguments after a generic method's <c>of</c>, counted as after a type's (language
+	/// design §4): a list that no candidate takes as written, where some take one type argument, is
+	/// one tuple type, so <c>Enumerable.Empty of (int, int)()</c> is an empty sequence of pairs as
+	/// <c>List of (int, int)</c> is a list of them. Any other list is as written.
+	/// </summary>
+	static Type[]? CountedTypeArguments(Type[]? typeArguments, IEnumerable<MethodBase> candidates)
+	{
+		if (typeArguments is not { Length: > 1 })
+			return typeArguments;
+		var arities = candidates.Where(m => m.IsGenericMethodDefinition).Select(m => m.GetGenericArguments().Length);
+		return !arities.Contains(typeArguments.Length) && arities.Contains(1) ? [Tuples.Make(typeArguments)] : typeArguments;
 	}
 
 	/// <summary>The type nodes after <c>of</c> in a generic name: one, or those of a list in parentheses.</summary>
@@ -1025,9 +1068,17 @@ sealed partial class BodyBinder
 		}
 
 		var bound = BindArguments(argumentNodes);
+		var candidates = indexers;
+		if (TupleKey(node, indexers, bound, argumentNodes) is { } key)
+		{
+			bound = [key.Value];
+			argumentNodes = [node];
+			candidates = key.Indexers;
+		}
+
 		if (HasDynamic(bound))
 			return BindDynamicIndexer(node, target, indexers, bound, argumentNodes);
-		var resolved = ResolveOverload(node, "this[]", [.. indexers.Select(p => p.GetMethod!)], bound, argumentNodes);
+		var resolved = ResolveOverload(node, "this[]", [.. candidates.Select(p => p.GetMethod!)], bound, argumentNodes);
 		if (resolved is not var (getter, arguments))
 			return new BoundError(node);
 		return new BoundPropertyAccess(node, target, indexers.First(p => p.GetMethod == getter), arguments)

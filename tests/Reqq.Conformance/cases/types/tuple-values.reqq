@@ -1,0 +1,8 @@
+-- A tuple value is its elements in parentheses (language design §4): '(1, "a")' is an
+-- (int, string), whose elements are Item1 and Item2, and it writes as .NET writes a ValueTuple.
+-- Parentheses around one expression only group it.
+pair = (1, "a")
+say pair.Item1 pair.Item2
+say (2, true)
+one = (3)
+say one + 1

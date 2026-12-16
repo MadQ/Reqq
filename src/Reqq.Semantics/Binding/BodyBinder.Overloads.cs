@@ -800,9 +800,14 @@ sealed partial class BodyBinder
 		return new Candidate(method, parameters, expanded, usesDefaults, targets, map);
 	}
 
-	static bool Converts(BoundExpression argument, TypeSymbol type) => argument is BoundUnboundFunction function
-		? function.ConvertsTo(type)
-		: Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None;
+	static bool Converts(BoundExpression argument, TypeSymbol type) => argument switch
+	{
+		BoundUnboundFunction function => function.ConvertsTo(type),
+		// A tuple value converts element by element (language design §4), as in C#, to a nullable tuple type too.
+		BoundObjectCreation { TupleElements.IsDefault: false } tuple when TupleTargets(type.IsNullableValue ? type.WithoutNullable : type, tuple.TupleElements.Length) is { } targets
+			=> tuple.TupleElements.Zip(targets).All(p => Converts(p.First, p.Second)),
+		_ => Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None,
+	};
 
 	/// <summary>
 	/// Whether <paramref name="argument"/> can go to <paramref name="parameter"/>, and the type it goes

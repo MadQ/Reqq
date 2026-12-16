@@ -2,7 +2,7 @@
 -- Type arguments written with 'of' are checked when the script is compiled, a dynamic argument
 -- or not: the call is chosen at run time, but among methods already given their type
 -- arguments, and when none can take them that is known now. CreateChecked of string breaks its
--- INumberBase constraint; Repeat takes one type argument, not two.
+-- INumberBase constraint; Max is not generic, so it takes no type argument.
 d as dynamic = 5
 x = int.CreateChecked of string(d)
-y = Enumerable.Repeat of (int, int)(d, 2)
+y = Math.Max of int(d, 2)

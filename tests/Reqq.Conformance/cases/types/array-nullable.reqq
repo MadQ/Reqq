@@ -1,0 +1,4 @@
+-- 'array? of T' may be null (language design §4): it starts as null where 'array of T' starts
+-- empty, and still reads as empty (§5).
+maybe as array? of int
+say maybe is null maybe.Length

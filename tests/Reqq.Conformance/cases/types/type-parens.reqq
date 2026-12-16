@@ -1,0 +1,6 @@
+-- One type in parentheses only groups it (language design §4), as '(3)' does a value: '(int)' is an
+-- int, and '((int, string))' the tuple (int, string), not a tuple of one element.
+x as (int) = 5
+say x + 1
+p as ((int, string)) = (1, "a")
+say p.Item2

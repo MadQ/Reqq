@@ -45,15 +45,20 @@ public static class ReqqText
 			handler.AppendFormatted(value.ToObject(), alignment, format);
 	}
 
-	/// <summary>A type's name as Reqq writes it, for messages: <c>int</c>, <c>string</c>, <c>byte[]</c>, <c>int?</c>.</summary>
+	/// <summary>A type's name as Reqq writes it, for messages: <c>int</c>, <c>string</c>, <c>array of byte</c>, <c>(int, string)</c>, <c>int?</c>.</summary>
 	public static string TypeName(Type? type)
 	{
 		if (type is null)
 			return "null";
 		if (Nullable.GetUnderlyingType(type) is { } underlying)
 			return TypeName(underlying) + "?";
+		// As Reqq writes them (language design §4), and as the binder's TypeSymbol names them: array of byte, (int, string).
+		if (type.IsSZArray)
+			return "array of " + TypeName(type.GetElementType());
 		if (type.IsArray)
-			return TypeName(type.GetElementType()) + "[]";
+			return TypeName(type.GetElementType()) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
+		if (type.IsConstructedGenericType && TupleElements(type) is { } elements)
+			return $"({string.Join(", ", elements.Select(TypeName))})";
 		if (type == typeof(nint))
 			return "nint";
 		if (type == typeof(nuint))
@@ -88,5 +93,30 @@ public static class ReqqText
 			_ when type == typeof(object) => "object",
 			_ => type.Name,
 		};
+	}
+
+	/// <summary>
+	/// The element types of a tuple type of two or more elements, those of its rest included, as C#
+	/// nests a <c>ValueTuple</c> past seven; otherwise <see langword="null"/>. The binder's own
+	/// <c>Tuples</c> is out of the runtime's reach, so this repeats its rule.
+	/// </summary>
+	static List<Type>? TupleElements(Type type)
+	{
+		var elements = new List<Type>();
+		while (type.IsConstructedGenericType && type.Namespace == "System" && type.Name.StartsWith("ValueTuple`", StringComparison.Ordinal))
+		{
+			var arguments = type.GenericTypeArguments;
+			if (arguments.Length < 8)
+			{
+				elements.AddRange(arguments);
+				return elements.Count > 1 ? elements : null;
+			}
+
+			elements.AddRange(arguments[..7]);
+			type = arguments[7];
+		}
+
+		// Not a ValueTuple, or an eighth argument that is not one: not a tuple C# writes.
+		return null;
 	}
 }

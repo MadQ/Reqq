@@ -1,0 +1,12 @@
+-- Tuples across entries (language design §4, §13): a typed top-level variable keeps its tuple
+-- type, so a later entry indexes it with 'grid[x, y]' as one script would. An untyped one is
+-- dynamic, and its indexer is found when the entry runs: 'cells[x, y]' still makes the arguments
+-- into the key's tuple there.
+grid as Dictionary of ((int, int), char) default '.'
+grid[1, 2] = '#'
+say grid[1, 2] grid[2, 1]
+cells = Dictionary of ((int, int), string) default "-"
+cells[0, 1] = "x"
+say cells[0, 1] cells[1, 0]
+pair = (3, "c")
+say pair.Item2

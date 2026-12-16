@@ -386,6 +386,40 @@ empty = List of int()
 known = lookup is not null and empty is List of int
 ```
 
+- **A tuple type** is its element types in parentheses: `pair as (int, string)`. After `of`, a
+	parenthesized list counts against the type's parameters: `Dictionary of (string, int)` gives
+	both of `Dictionary`'s, and `List of (int, int)` is a list of pairs, since `List` takes one.
+	`List of ((int, int))` is always a tuple. The rule goes by simple names; after a qualified one
+	(`System.Collections.Generic.List`), write the double parentheses. A generic method's type
+	arguments count the same way: `Enumerable.Empty of (int, int)()`. One type in parentheses only
+	groups it: `(int)` is an `int`.
+- **An array type** is `array of T`: `array of byte`, `array of array of int`, `array? of int`.
+	Calling it with a length makes one: `array of int(5)`. `array` means this only before `of`.
+- Messages name types as they are written here: `array of byte`, `(int, string)`.
+
+```rexx
+pairs as List of (int, int)
+cells = array of (int, int)(3)
+names as array of string = "a b".Split(' ')
+```
+
+- **A tuple value** is its elements in parentheses: `(1, "a")` is an `(int, string)`, whose
+	elements are `Item1`, `Item2`, …. It converts to another tuple type element by element, so
+	`wide as (long, string) = (1, "a")` takes it. Parentheses around one expression only group it.
+	An element of `null` is RQ0119: pass a variable that has a type, `none as int? = null`. A
+	`dynamic` element is `object` in the tuple's type, so read it into a `dynamic` variable to look
+	its members up at run time.
+- **`grid[x, y]` on a tuple key** is `grid[(x, y)]`: where no indexer takes the arguments as
+	written and some take a single tuple of that many elements, the arguments are made into one,
+	and overload resolution chooses among those indexers as it would for `grid[(x, y)]`.
+	It is Rexx's stem `grid.x.y`, and with `default` the cells never written read as the default.
+
+```rexx
+grid = Dictionary of ((int, int), char) default '.'
+grid[1, 2] = '#'
+say grid[1, 2] grid[2, 1] grid[(1, 2)]
+```
+
 ### Lambdas
 
 ```rexx

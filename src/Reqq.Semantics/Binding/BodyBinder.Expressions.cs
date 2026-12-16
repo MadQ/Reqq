@@ -63,7 +63,7 @@ sealed partial class BodyBinder
 			case NodeKind.Address:
 				return BindAddress(node);
 			case NodeKind.Tuple:
-				return Unsupported(node, "tuples");
+				return BindTuple(node);
 			case NodeKind.MemberAccess:
 				return BindMemberAccess(node);
 			case NodeKind.Index:
@@ -612,8 +612,15 @@ sealed partial class BodyBinder
 			case NodeKind.Generic:
 				return Holdable(node, BindGenericType(node));
 			case NodeKind.Tuple:
-				NotSupported(node, "tuple types");
-				return TypeSymbol.Error;
+			{
+				// '(int, string)' (language design §4). One type in parentheses only groups it, as '(3)' does a value:
+				// the parser makes a Tuple node of any parentheses in a type.
+				var elements = new List<TypeSymbol>();
+				foreach (var child in node.Children)
+					if (child.Kind != NodeKind.Token)
+						elements.Add(BindType(child));
+				return elements.Count == 1 ? elements[0] : Holdable(node, TupleType(elements));
+			}
 			default:
 				NotSupported(node, node.Kind.ToString());
 				return TypeSymbol.Error;
@@ -631,6 +638,8 @@ sealed partial class BodyBinder
 			return function.ConvertTo(type, where);
 		if (ReferenceEquals(expression.Type, type))
 			return expression;
+		if (ConvertTuple(expression, type) is { } tuple)
+			return tuple;
 
 		var literal = expression as BoundLiteral;
 		var kind = Conversions.ClassifyImplicit(expression.Type, type, literal);

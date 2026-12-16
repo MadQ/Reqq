@@ -72,9 +72,9 @@ public class ExpressionBindingTests
 	}
 
 	/// <summary>
-	/// Hex, binary and UTF-8 strings are <c>byte[]</c> (language design §3), and Rexx's grouping
-	/// rule pads the first group on the left: <c>"abc"x</c> is <c>0A BC</c>, <c>"1 0000 0001"b</c>
-	/// is <c>01 01</c>.
+	/// Hex, binary and UTF-8 strings are <c>byte[]</c>, which Reqq writes <c>array of byte</c>
+	/// (language design §3, §4), and Rexx's grouping rule pads the first group on the left:
+	/// <c>"abc"x</c> is <c>0A BC</c>, <c>"1 0000 0001"b</c> is <c>01 01</c>.
 	/// </summary>
 	[Test]
 	public async Task Byte_strings_are_byte_arrays()
@@ -82,7 +82,38 @@ public class ExpressionBindingTests
 		await Assert.That(Value("x = \"abc\"x")).IsEqualTo("bytes:0ABC");
 		await Assert.That(Value("x = \"1 0000 0001\"b")).IsEqualTo("bytes:0101");
 		await Assert.That(Value("x = \"é\"u8")).IsEqualTo("bytes:C3A9");
-		await Assert.That(TypeOf("x = \"ff\"x")).IsEqualTo("byte[]");
+		await Assert.That(TypeOf("x = \"ff\"x")).IsEqualTo("array of byte");
+	}
+
+	/// <summary>
+	/// A type is named in messages as a script writes it (language design §4), so that the name
+	/// can be copied into a declaration: an array as <c>array of T</c>, a tuple as its elements in
+	/// parentheses, nested ones as they nest. The inputs make each kind with .NET's own spelling
+	/// (<c>ValueTuple of …</c>, <c>Split</c>'s <c>string[]</c>), so the name comes from the type,
+	/// not from how the script wrote it. The nine-element tuple checks that the eighth type
+	/// argument, .NET's nested rest, is flattened into one list as C# shows it.
+	/// </summary>
+	[Test]
+	public async Task Types_are_named_as_Reqq_writes_them()
+	{
+		await Assert.That(TypeOf("x = \"a b\".Split(' ')")).IsEqualTo("array of string");
+		await Assert.That(TypeOf("x = ValueTuple of (int, string)(1, \"a\")")).IsEqualTo("(int, string)");
+		await Assert.That(TypeOf("x = List of array of (int, bool)()")).IsEqualTo("List of array of (int, bool)");
+		await Assert.That(TypeOf("x as (int, int, int, int, int, int, int, int, string)")).IsEqualTo("(int, int, int, int, int, int, int, int, string)");
+	}
+
+	/// <summary>
+	/// RQ0119's advice fits where the null is. For a variable it is <c>as Type</c>, written on the
+	/// variable; a tuple element has nowhere to write that, so its message says what does work there,
+	/// a variable that has a type, and names the element in words rather than quoting it as if it
+	/// were a name. Both are checked so that the tuple wording cannot replace the variable's.
+	/// </summary>
+	[Test]
+	public async Task A_null_tuple_element_says_how_to_give_it_a_type()
+	{
+		await Assert.That(Messages("pair = (null, \"a\")"))
+			.IsEqualTo("RQ0119: Cannot infer a type for a tuple element from null; pass a variable that has a type instead, such as 'none as int? = null'.");
+		await Assert.That(Messages("name = null")).IsEqualTo("RQ0119: Cannot infer a type for 'name' from null; give it one with 'as Type'.");
 	}
 
 	/// <summary>

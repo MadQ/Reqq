@@ -1,0 +1,7 @@
+-- A tuple key through a 'dynamic' argument (language design §4, Stems): the arguments are made
+-- into the key's tuple when the script is bound, converting the dynamic one as an assignment would,
+-- so the indexer is found as for typed arguments.
+grid = Dictionary of ((int, int), string) default "-"
+x as dynamic = 2
+grid[x, 3] = "here"
+say grid[2, 3] grid[3, 2]

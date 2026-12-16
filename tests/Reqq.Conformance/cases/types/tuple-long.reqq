@@ -1,0 +1,9 @@
+-- A tuple of more than seven elements is .NET's nested ValueTuple, as in C# (language design §4):
+-- the eighth and later elements are in the rest, so the ninth is Rest.Item2. Eight elements leave a
+-- rest of one, a ValueTuple of one element, which is still the rest of a tuple.
+nine as (int, int, int, int, int, int, int, int, int)
+say nine.Item7 nine.Rest.Item2
+eight as (int, int, int, int, int, int, int, string) = (1, 2, 3, 4, 5, 6, 7, "h")
+say eight.Item7 eight.Rest.Item1
+long8 as (long, long, long, long, long, long, long, long) = (1, 2, 3, 4, 5, 6, 7, 8)
+say long8.Rest.Item1 + 5000000000
