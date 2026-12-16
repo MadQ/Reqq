@@ -48,8 +48,8 @@ words["ahoy"] += 1
 	a sequence empty: `items as List of int` holds an empty list, ready for `items.Add(1)`. A
 	collection interface starts as its obvious class (`IList of int` as a `List of int`,
 	`IDictionary` as a `Dictionary`, `ISet` as a `HashSet`), and a type with no parameterless
-	constructor as its own `Empty`. One that has neither is
-	[RQ0182](../diagnostics/RQ0182.md). A type that may be null starts as null:
+	constructor as its own `Empty`. One that has neither (`IGrouping`, a LINQ result) starts as
+	null, which every read of a sequence takes as empty. A type that may be null starts as null:
 	`items as List? of int`.
 - **`Dictionary of (K, V) default v`** makes a dictionary whose missing keys read as `v`, as a
 	Rexx stem's default does: `words["nope"]` is `0` above, where a plain dictionary throws
@@ -57,8 +57,9 @@ words["ahoy"] += 1
 	says the same, and starts empty: `words as Dictionary of (string, int) default 0`. The
 	dictionary is a `Reqq.Runtime.DefaultDictionary`, which derives from `Dictionary`: seen as a
 	plain `Dictionary` (a variable of that type, or .NET code), it has C#'s indexer. `default`
-	after anything but a dictionary type is [RQ0183](../diagnostics/RQ0183.md), and a declaration
-	with `default` takes no value ([RQ0184](../diagnostics/RQ0184.md)).
+	takes one operand, as a unary operator does: write `default (limit + 1)` for more. It follows
+	a dictionary type with no `?` ([RQ0182](../diagnostics/RQ0182.md)), and a declaration with
+	`default` takes no value ([RQ0183](../diagnostics/RQ0183.md)).
 - An assignment's target is a name, a member (`a.b`) or an indexer (`a[i]`); anything else is
 	[RQ0023](../diagnostics/RQ0023.md). Inside an expression, `=` compares.
 

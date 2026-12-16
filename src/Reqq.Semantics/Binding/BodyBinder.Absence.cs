@@ -53,7 +53,8 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// What a declaration with no value starts as (language design §4, <i>Initialization</i>): a
 	/// sequence starts empty, unless its type syntax says it may be null (<c>List? of int</c>, which
-	/// the bound type no longer shows); anything else starts at <see cref="DefaultValue"/>.
+	/// the bound type no longer shows) or it has no empty value to make (<c>IGrouping</c>, a LINQ
+	/// result); anything else starts at <see cref="DefaultValue"/>, null for those two.
 	/// </summary>
 	BoundExpression StartingValue(SyntaxNode clause, SyntaxNode? typeNode, TypeSymbol type)
 	{
@@ -61,10 +62,8 @@ sealed partial class BodyBinder
 			return type.Kind == TypeKind.Error ? BindError(dictionary.Children[^1]) : NewDefaultDictionary(dictionary, type);
 		if (typeNode is not { } node || type == TypeSymbol.String || !ReadsAsSequence(type) || SaysNullable(node))
 			return DefaultValue(clause, type);
-		if (EmptyOf(clause, type.ClrType) is { } empty)
-			return Convert(empty, type, node);
-		Report(DiagnosticCode.NoEmptyValue, node, type.Name, clause.Text);
-		return DefaultValue(clause, type);
+		// No empty value: null, which every read of a sequence takes as empty anyway (§5).
+		return EmptyOf(clause, type.ClrType) is { } empty ? Convert(empty, type, node) : DefaultValue(clause, type);
 
 		// 'List?' and 'List? of int' say so; 'List of int?' is about the elements.
 		static bool SaysNullable(SyntaxNode node) =>
@@ -121,7 +120,7 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// The default dictionary of what <paramref name="node"/>'s <c>default</c> follows, which must be
-	/// a <c>Dictionary of (K, V)</c> type; otherwise RQ0183 and <see langword="null"/>. A variable that
+	/// a <c>Dictionary of (K, V)</c> type, without <c>?</c>; otherwise RQ0182 and <see langword="null"/>. A variable that
 	/// holds a dictionary is not one: <c>default</c> makes the dictionary.
 	/// </summary>
 	TypeSymbol? DefaultDictionaryType(SyntaxNode node)
@@ -130,7 +129,9 @@ sealed partial class BodyBinder
 		var type = dictionary.Kind == NodeKind.Generic ? BindType(dictionary) : null;
 		if (type is { Kind: TypeKind.Error })
 			return null;
-		if (type is not { Kind: TypeKind.Clr, ClrType: { IsGenericType: true } clr } || clr.GetGenericTypeDefinition() != typeof(Dictionary<,>))
+		// 'Dictionary? of (K, V)' would say the variable may be null, where 'default' always makes a dictionary.
+		var nullable = dictionary.Kind == NodeKind.Generic && dictionary.Children[0].Kind == NodeKind.Nullable;
+		if (nullable || type is not { Kind: TypeKind.Clr, ClrType: { IsGenericType: true } clr } || clr.GetGenericTypeDefinition() != typeof(Dictionary<,>))
 		{
 			Report(DiagnosticCode.DefaultNotDictionary, dictionary);
 			return null;

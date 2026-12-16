@@ -1,10 +1,14 @@
 -- Declared sequences start empty and default dictionaries keep their default across entries
 -- (language design §4): a typed top-level variable is declared once and keeps its value, so the
 -- list one entry declares takes the next entry's Add, and the dictionary's missing keys still read
--- as its default after an entry has written to it.
+-- as its default after an entry has written to it. An untyped top-level variable is dynamic
+-- (§13), and a compound assignment through it reads the default by the dictionary's run-time type.
 items as List of int
 items.Add(1)
 items.Count
 counts as Dictionary of (string, int) default 0
 counts["a"] += 1
 say counts["a"] counts["b"]
+tally = Dictionary of (string, int) default 10
+tally["x"] += 1
+say tally["x"] tally["y"]

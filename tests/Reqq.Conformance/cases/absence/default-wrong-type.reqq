@@ -1,0 +1,4 @@
+-- invalid: RQ0102
+-- The default is converted to the dictionary's value type (language design §4, Stems), as an
+-- assigned value is: a string is not an int.
+counts = Dictionary of (string, int) default "none"

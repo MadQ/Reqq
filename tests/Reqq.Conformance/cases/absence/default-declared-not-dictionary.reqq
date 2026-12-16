@@ -1,0 +1,4 @@
+-- invalid: RQ0182
+-- A declaration's 'default' follows a dictionary type too (language design §4, Stems): a list's
+-- type has no keys to miss.
+items as List of int default 0

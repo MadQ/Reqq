@@ -1,5 +1,0 @@
--- invalid: RQ0182
--- A declared sequence starts empty (language design §4), but an abstract class with no Empty of
--- its own has no empty value to make: the declaration must give one, or say the variable may be
--- null.
-parts as Array
