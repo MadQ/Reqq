@@ -239,7 +239,7 @@ public sealed class ReqqEngine
 	/// </param>
 	/// <param name="cancellationToken">
 	/// Stops the run (language design §7, <i>Cancellation</i>): the script stops at its next loop pass,
-	/// <c>jump</c>, procedure or lambda call, or <c>interpret</c>, and throws
+	/// <c>jump</c>, procedure or lambda call, <c>interpret</c> or <c>exit</c>, and throws
 	/// <see cref="ReqqCanceledException"/> with the place it had got to; a token already cancelled stops
 	/// it before it starts. No <c>catch</c> of the script catches it, and its <c>finally</c> blocks run.
 	/// A .NET call the script is waiting in, such as <c>Thread.Sleep</c>, is not interrupted: the run

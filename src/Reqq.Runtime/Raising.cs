@@ -10,9 +10,9 @@ namespace Reqq.Runtime;
 public static class Raising
 {
 	/// <summary>
-	/// What a <c>catch</c> sees of <paramref name="error"/>: <see langword="null"/> for an <c>exit</c> or a
-	/// run its host cancelled (<see cref="ReqqCanceledException"/>), wrapped by .NET code or not, which no
-	/// <c>catch</c> catches; the <see cref="ReqqException"/> a
+	/// What a <c>catch</c> sees of <paramref name="error"/>: <see langword="null"/> for an <c>exit</c> or the
+	/// cancellation of <paramref name="run"/> (<see cref="ReqqCanceledException"/>, <see cref="ScriptRun.StoppedBy"/>),
+	/// wrapped by .NET code or not, which no <c>catch</c> catches; the <see cref="ReqqException"/> a
 	/// .NET caller wrapped (<c>List.Sort</c> makes one an <see cref="InvalidOperationException"/>),
 	/// as the host sees it, when it was thrown in <paramref name="run"/> (<see cref="ScriptErrors.Unwrap"/>);
 	/// otherwise <paramref name="error"/>.
@@ -20,7 +20,9 @@ public static class Raising
 	/// <remarks>Takes <see cref="object"/>: that is what an IL exception filter is given.</remarks>
 	public static Exception? Caught(object error, object run)
 	{
-		if (error is not Exception exception || exception is ScriptExit or ReqqCanceledException)
+		static bool Stops(ReqqCanceledException canceled, object run) => run is ScriptRun stopped && stopped.StoppedBy(canceled);
+
+		if (error is not Exception exception || exception is ScriptExit || exception is ReqqCanceledException canceled && Stops(canceled, run))
 			return null;
 		return ScriptErrors.Unwrap(exception, run) switch
 		{

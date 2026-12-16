@@ -148,4 +148,66 @@ public class CancellationTests
 			await Assert.That(total).IsEqualTo(10).Because($"{tier}: the run had ended before its token was cancelled");
 		}
 	}
+
+	/// <summary>
+	/// The cancellation of a nested run, which a host method lets out into the script that called it, is
+	/// an exception that script may catch: its own host did not cancel it. Only a run's own cancellation
+	/// passes every <c>catch</c>.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The outer script calls <see cref="NestedRuns.RunCancelled"/> inside a <c>try</c> that catches
+	/// <see cref="OperationCanceledException"/> (granted for the <c>catch</c>, as it is not in the safe core).
+	/// That method runs a nested script with a token already cancelled, so the nested run throws
+	/// <see cref="ReqqCanceledException"/> before its first statement, and the method lets it out. The outer
+	/// script must say "caught RQ1010", the start of the exception's message, then "goes on", and end normally.
+	/// Before the fix, every <see cref="ReqqCanceledException"/> passed every <c>catch</c>, so the outer
+	/// script was torn down with RQ1010 although nothing had cancelled it.
+	/// </para>
+	/// <para>
+	/// All four pairs of tiers run: the outer and the nested run can each be either tier, and each tier's
+	/// <c>catch</c> asks the same question (<see cref="Raising.Caught"/>).
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task A_nested_runs_cancellation_is_caught_by_the_script_that_ran_it_on_all_tier_pairs()
+	{
+		foreach (var outer in Tiers)
+		{
+			foreach (var nested in Tiers)
+			{
+				var script = $"""
+					try
+						NestedRuns.RunCancelled("{nested}")
+					catch e as OperationCanceledException
+						say "caught" e.Message.Substring(0, 6)
+					end
+					say "goes on"
+					""";
+				var output = new StringWriter { NewLine = "\n" };
+				var engine = new ReqqEngine { Output = output, Tier = outer };
+				engine.Allow(typeof(NestedRuns), typeof(OperationCanceledException));
+
+				var result = engine.Run(script, "outer.reqq");
+				await Assert.That(result.Diagnostics).IsEmpty().Because($"{outer} over {nested}");
+				await Assert.That(output.ToString()).IsEqualTo("caught RQ1010\ngoes on\n").Because($"{outer} over {nested}");
+			}
+		}
+	}
+}
+
+/// <summary>
+/// The host for <see cref="CancellationTests.A_nested_runs_cancellation_is_caught_by_the_script_that_ran_it_on_all_tier_pairs"/>:
+/// a method a script calls that runs another script and does not catch its errors.
+/// </summary>
+public static class NestedRuns
+{
+	/// <summary>Runs a script that says one thing, on the tier named by <paramref name="tier"/>, with a token already cancelled, and lets its <see cref="ReqqCanceledException"/> out.</summary>
+	public static void RunCancelled(string tier)
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null, Tier = Enum.Parse<ExecutionTier>(tier) };
+		using var cancel = new CancellationTokenSource();
+		cancel.Cancel();
+		engine.Run("say \"never said\"", "nested.reqq", cancellationToken: cancel.Token);
+	}
 }

@@ -82,12 +82,12 @@ public static class ScriptErrors
 					reqq.Locate(run, path.Length == 0 ? null : path, line, column);
 				return inner;
 			}
-			// Or a run that shares this one's cancellation: a lambda an earlier REPL entry made, which its own run placed.
-			if (inner is ReqqCanceledException canceled && (ReferenceEquals(canceled.Run, run) || canceled.Run is ScriptRun from && run is ScriptRun to && from.SharesCancellation(to)))
+			// What stops this run, or another entry of its REPL session (a lambda an earlier entry made); not a nested run's.
+			if (inner is ReqqCanceledException canceled && run is ScriptRun stopped && stopped.StoppedBy(canceled))
 			{
 				// As a ReqqException: a lambda's call checks before its own filter, so .NET code may wrap it unplaced.
 				if (canceled.Line == 0 && TryGetPlace(placed, out var path, out var line, out var column))
-					canceled.Locate(run, path.Length == 0 ? null : path, line, column);
+					canceled.Locate(path.Length == 0 ? null : path, line, column);
 				return inner;
 			}
 
@@ -142,7 +142,7 @@ public static class ScriptErrors
 				reqq.Locate(run, path, line, column);
 				break;
 			case ReqqCanceledException canceled:
-				canceled.Locate(run, path, line, column);
+				canceled.Locate(path, line, column);
 				break;
 			case ScriptExit:
 				break;

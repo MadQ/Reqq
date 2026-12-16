@@ -715,16 +715,21 @@ which a host raises and a script does not handle.
 	loop it was. A token already cancelled stops the run before its first statement, with no place.
 - **A run checks at every loop pass** (`do` with or without a header, `do forever`, `do over`),
 	**every `jump`** (a `jump` back is a loop), **every procedure and lambda call**, and **every
-	`interpret`**: every way a script can run without end. A loop's check is placed at the loop, a
+	`interpret`**: every way a script can run without end. **And every `exit`:** an `exit` in a
+	`finally` replaces the error that is unwinding, so without its check a cancelled run whose
+	`finally` exits would end as if it had not been cancelled, and its host would never know. A loop's check is placed at the loop, a
 	`jump`'s at the `jump`, a call's at the statement that makes the call. `do over` checks once the
 	pass's element is stored, so a `finally` that reads it agrees on both tiers.
 	- *How:* the run (`ScriptRun`, shared by both tiers and by the code of its `interpret`s) has a
-		flag the token's callback sets, so a check is one read and a branch, and both tiers check
-		through the same call, so they stop at the same places.
+		flag the token's callback sets (`RunCancellation`), which each tier keeps in a field once the
+		run starts, so a check is one load and a branch; both tiers read the same flag, so they stop
+		at the same places. A run without a token that can be cancelled allocates nothing for it.
 	- *Not interrupted:* a .NET call the script is waiting in (`Thread.Sleep`, reading the console,
 		an `await` of a task). The run stops at its next check after the call returns.
-- **No `catch` catches it**, whatever type it names, `catch e as Exception` included: a script
-	cannot keep its host from stopping it. It unwinds as `exit` does, so `finally` blocks run and
+- **No `catch` of the run it stops catches it**, whatever type it names, `catch e as Exception`
+	included: a script cannot keep its host from stopping it. A nested run's cancellation, which a
+	host method lets out into the script that called it, is an exception like any other there: that
+	script's host did not cancel it, so it may catch it (`catch e as OperationCanceledException`). It unwinds as `exit` does, so `finally` blocks run and
 	`do using` disposes. The run stays cancelled, so a loop in a `finally` is stopped at its next
 	check too, and that RQ1010 replaces the first, as a C# `finally`'s exception does. Wrapped by .NET
 	code (a comparison lambda in `List.Sort`), it is unwrapped as `exit` and the run's own errors are.
@@ -1349,6 +1354,12 @@ docs/
 	its run's token is no longer watched. A host that calls a kept lambda that may run long has no
 	way to stop it. A token per call (an overload that takes one, or a token the host sets on the
 	engine for the calls on a thread) would be a design of its own.
+- A cancelled run that calls a lambda of another run that is still going (a script that runs a
+	nested one, which calls back into the first) is not stopped while the lambda runs: the lambda
+	checks its own run's cancellation, as it `exit`s its own run. Should it also check the run that
+	called it? Checking the calling run at every loop pass inside the lambda costs a thread-local read
+	per check, or a link from run to run that a nested run sets up and tears down; a REPL session
+	already shares one cancellation among its entries, which covers the common case.
 - Should `await` watch the run's token, so a script waiting on a task is stopped without waiting
 	for the task (`Task.WaitAsync(token)`)? It would end the wait, not the task, which goes on.
 - A kept lambda whose run is still going, called where that run is not waiting (from another
@@ -1659,5 +1670,9 @@ docs/
 	next loop pass, `jump`, call or `interpret` with `ReqqCanceledException` (RQ1010), which no
 	`catch` catches; `reqq` exits with 130 on Ctrl+C, and the REPL's Ctrl+C stops the entry alone.
 	A REPL session's entries share what stops them, so a lambda an earlier entry made is stopped too.
+	Review: `exit` checks too, so an `exit` in a `finally` cannot hide the cancellation; a nested run's
+	cancellation is catchable by the script that ran it; the check is one load (the tiers keep the
+	run's `RunCancellation` in a field), and a run without a token allocates nothing for it. §16: a
+	new question on another run's lambda.
 	§16: the question of catching the host's cancellation is answered; new questions on kept lambdas
 	and `await`.

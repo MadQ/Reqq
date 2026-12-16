@@ -1,0 +1,13 @@
+-- An 'exit' checks too. An exit in a finally replaces the error that is unwinding (see
+-- errors/exit-in-finally-unwinding.reqq), so without the check a cancelled run whose finally exits
+-- would end as if it had not been cancelled, and its host would never know. It is RQ1010 instead,
+-- placed at the exit.
+-- address: halt
+try
+	address halt "now"
+	do forever
+	end
+finally
+	say "finally"
+	exit 3
+end
