@@ -1,0 +1,33 @@
+-- invalid: RQ0191 RQ0119 RQ0104 RQ0100 RQ0191 RQ0191 RQ0192 RQ0192 RQ0192 RQ0192 RQ0192 RQ0192 RQ0104 RQ0042 RQ0104 RQ0193 RQ0193
+-- A constant's value must be known when the script compiles (RQ0191): no variable or call in it,
+-- and it needs a type (RQ0119).
+-- Its name is declared once (RQ0104), and a constant's value sees only the constants above it
+-- (RQ0100). Nothing assigns a constant (RQ0192): not '=', a compound assignment, a loop, 'parse',
+-- a deconstruction or an 'out' argument; nor does a declaration or a parameter take its name
+-- (RQ0104). A constant needs a value (RQ0042), and 'expose' gives none (RQ0193).
+constant Max = 3
+constant Started = DateTime.Now
+constant Empty = null
+constant Max = 4
+constant Later = Afterwards
+constant Afterwards = 1
+v = 5
+constant FromVariable = v * 2
+constant FromCall = twice(1)
+Max = 5
+Max += 1
+do Max = 1 to 2
+end
+parse value "a" with Max
+(Max, y) = (1, 2)
+ok = int.TryParse("1", out Max)
+Max as int = 9
+constant Size as int
+procedure p(Max as int)
+end p
+procedure q expose Max
+end q
+interpret "say 1" expose Max
+procedure twice(n as int) as int
+	return n * 2
+end twice

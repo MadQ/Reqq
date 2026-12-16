@@ -26,6 +26,7 @@ sealed partial class BodyBinder
 
 		var variables = ImmutableArray.CreateBuilder<VariableSymbol>();
 		var writable = ImmutableArray.CreateBuilder<bool>();
+		List<BoundStatement>? setup = null;
 		foreach (var list in clause.Children)
 		{
 			if (list.Kind is not (NodeKind.Expose or NodeKind.Using))
@@ -35,6 +36,12 @@ sealed partial class BodyBinder
 			{
 				if (name.Kind != NodeKind.Name || name.IsMissing)
 					continue;
+				if (FindConstant(name.Text) is { } constant)
+				{
+					GiveConstant(name, constant, exposes, variables, writable, ref setup);
+					continue;
+				}
+
 				var variable = Lookup(name.Text);
 				if (variable?.Type is null)
 				{
@@ -79,6 +86,39 @@ sealed partial class BodyBinder
 			program.InterpretLists.Add((variables.ToImmutable(), writable.ToImmutable()));
 		}
 
-		return new BoundInterpret(clause, code, program.Tree.AbutmentAt(clause.Span.Start), IsChecked, index, variables.ToImmutable());
+		var interpret = new BoundInterpret(clause, code, program.Tree.AbutmentAt(clause.Span.Start), IsChecked, index, variables.ToImmutable());
+		return setup is null ? interpret : new BoundBlock(clause, [.. setup, interpret]);
+	}
+
+	/// <summary>
+	/// A constant in an <c>interpret</c>'s list: <c>expose</c> cannot give it (RQ0193), as the code could assign
+	/// it; <c>using</c> gives the code its value, in a read-only variable of its name that the clause fills
+	/// first (in <paramref name="setup"/>). The code is compiled when it runs, so to it the name is a variable.
+	/// </summary>
+	void GiveConstant(SyntaxNode name, ConstantSymbol constant, bool exposes, ImmutableArray<VariableSymbol>.Builder variables, ImmutableArray<bool>.Builder writable, ref List<BoundStatement>? setup)
+	{
+		if (exposes)
+		{
+			Report(DiagnosticCode.ConstantExposed, name, name.Text, "interpret");
+			return;
+		}
+
+		foreach (var given in variables)
+			if (given.Name == constant.Name)
+			{
+				Report(DiagnosticCode.GivenTwice, name, name.Text);
+				return;
+			}
+
+		if (constant.Type.Kind == TypeKind.Error)
+			return;
+
+		// Not in the scope, as a catch variable is not after its block: no name of the body reaches it.
+		var held = new VariableSymbol(constant.Name, constant.Type, owner is null ? VariableKind.TopLevel : VariableKind.Local, owner, slots.Count)
+			{ IsCaptured = true, IsHoisted = owner is null };
+		slots.Add(held);
+		(setup ??= []).Add(new BoundAssignment(name, held, UseConstant(name, constant)));
+		variables.Add(held);
+		writable.Add(false);
 	}
 }

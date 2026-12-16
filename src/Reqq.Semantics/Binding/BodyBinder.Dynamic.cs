@@ -63,7 +63,7 @@ sealed partial class BodyBinder
 
 		var name = target.Text;
 		var variable = Lookup(name);
-		if (variable is not null && !Writable(variable, target))
+		if (AssignsConstant(name, target) || variable is not null && !Writable(variable, target))
 			return new BoundError(node);
 		if (variable?.Type is { } type)
 			return type.Kind == TypeKind.Error ? new BoundError(node) : new BoundByReference(node, isOut, variable, type);

@@ -28,6 +28,9 @@ sealed partial class BodyBinder
 	readonly Dictionary<string, VariableSymbol> scope;
 	readonly List<VariableSymbol> slots;
 
+	/// <summary>The body's constants (<c>BodyBinder.Constants.cs</c>): the script's own at the top level, a procedure's in one.</summary>
+	readonly Dictionary<string, ConstantSymbol> constants;
+
 	/// <summary>
 	/// The variables of the <c>do using</c> blocks being bound, innermost last: each lives only in its
 	/// block, an exception to one scope per procedure, as a catch variable is (language design §7).
@@ -58,11 +61,13 @@ sealed partial class BodyBinder
 		{
 			scope = program.Globals;
 			slots = program.GlobalSlots;
+			constants = program.Constants;
 		}
 		else
 		{
 			scope = new(StringComparer.Ordinal);
 			slots = owner.Variables;
+			constants = new(StringComparer.Ordinal);
 			foreach (var parameter in owner.Parameters)
 				scope.TryAdd(parameter.Name, parameter);
 		}
@@ -130,7 +135,7 @@ sealed partial class BodyBinder
 			}
 
 			var parameter = new ParameterSymbol(name, type, procedure, slots.Count, defaultValue);
-			if (!scope.TryAdd(name, parameter))
+			if (!DeclaresConstant(name, node) && !scope.TryAdd(name, parameter))
 				Report(DiagnosticCode.AlreadyDeclared, node, name);
 			slots.Add(parameter);
 			parameters.Add(parameter);
@@ -161,6 +166,7 @@ sealed partial class BodyBinder
 				body.Add(child);
 		}
 
+		BindConstants(body);
 		procedure.Body = BindStatements(body, procedure.Declaration);
 		procedure.ReturnType ??= TypeSymbol.Void;
 		if (procedure.ReturnType.Kind is TypeKind.Void or TypeKind.Error)
@@ -179,6 +185,11 @@ sealed partial class BodyBinder
 		{
 			if (name.Kind != NodeKind.Name || name.IsMissing)
 				continue;
+			if (program.Constants.ContainsKey(name.Text))
+			{
+				Report(DiagnosticCode.ConstantExposed, name, name.Text);
+				continue;
+			}
 
 			if (!program.Globals.TryGetValue(name.Text, out var variable))
 			{
@@ -317,6 +328,8 @@ sealed partial class BodyBinder
 		{
 			case NodeKind.Declaration:
 				return BindDeclaration(clause);
+			case NodeKind.Constant:
+				return null; // bound before the body (BindConstants): nothing runs
 			case NodeKind.Assignment:
 				return BindAssignment(clause);
 			case NodeKind.CallClause:
@@ -417,7 +430,7 @@ sealed partial class BodyBinder
 
 		var name = target.Text;
 		var variable = Lookup(name);
-		if (variable is not null && !Writable(variable, target))
+		if (AssignsConstant(name, target) || variable is not null && !Writable(variable, target))
 		{
 			BindExpression(valueNode);
 			return null;
@@ -719,6 +732,8 @@ sealed partial class BodyBinder
 			return null;
 		if (node.Kind == NodeKind.Declaration)
 			return Declare(node.Text, node.After(Keyword.As) is { } t ? BindType(t) : TypeSymbol.Error, node);
+		if (AssignsConstant(node.Text, node))
+			return null;
 
 		var variable = Lookup(node.Text);
 		if (variable?.Type is not null)
@@ -1022,6 +1037,14 @@ sealed partial class BodyBinder
 	/// <summary><c>name as Type</c>: a new variable; declaring a name the scope already has is an error.</summary>
 	VariableSymbol Declare(string name, TypeSymbol type, SyntaxNode at)
 	{
+		// A constant's name (RQ0104): a variable of its own, which no name reaches, so the clause still binds.
+		if (DeclaresConstant(name, at))
+		{
+			var unreachable = new VariableSymbol(name, type, owner is null ? VariableKind.TopLevel : VariableKind.Local, owner, slots.Count);
+			slots.Add(unreachable);
+			return unreachable;
+		}
+
 		var existing = Lookup(name);
 		if (existing is null || existing.Type is null)
 			return Define(name, type, existing, declared: true);

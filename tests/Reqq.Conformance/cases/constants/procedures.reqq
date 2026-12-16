@@ -1,0 +1,21 @@
+-- Every procedure sees the script's constants without 'expose' (language design §7): they cannot
+-- change, so sharing them is safe. A parameter's default can be one, as the constants are bound
+-- before the signatures. A constant in a procedure is that procedure's, and a lambda sees the
+-- constants of the body it is written in.
+constant MaxRetries = 3
+say retry()
+say retry(5)
+twice = lam (x as int) to x * MaxRetries
+say twice(2)
+say Scaled(4)
+
+procedure retry(times as int = MaxRetries) as string
+	constant Word = "try"
+	return Word times "of" MaxRetries
+end retry
+
+procedure Scaled(n as int) as int
+	constant Factor = MaxRetries * 2
+	scale = lam (x as int) to x * Factor
+	return scale(n)
+end Scaled

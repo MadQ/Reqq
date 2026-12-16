@@ -1,0 +1,20 @@
+-- An entry's constants hold for the entries after it, and in the procedures they define (language
+-- design §13). Nothing assigns one, but declaring it again replaces it, and the procedure kept from
+-- before then sees the new value. A constant replaces a session variable of its name, and a variable
+-- declared with 'as' replaces a constant. A script #load runs adds its constants to the session's.
+constant Rate = 2
+x = 5
+x * Rate
+procedure scaled(n as int)
+	return n * Rate
+end
+scaled(3)
+Rate = 3
+constant Rate = 4
+scaled(3)
+constant x = 1
+x + 1
+x as int = 7
+x
+#load loaded/constants.rq
+Answer + 1

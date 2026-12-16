@@ -68,6 +68,12 @@ public sealed class BoundProgram
 	/// </summary>
 	public ImmutableArray<VariableSymbol> EntryVariables { get; internal init; } = [];
 
+	/// <summary>
+	/// The constants of the script's top level, in the order they are declared (language design §4,
+	/// <i>Constants</i>): what a REPL session keeps of an entry's, by their text (§13).
+	/// </summary>
+	public ImmutableArray<ConstantSymbol> Constants { get; internal init; } = [];
+
 	/// <summary>The problems the lexer, the parser and the binder found, in source order.</summary>
 	public IReadOnlyList<Diagnostic> Diagnostics { get; }
 

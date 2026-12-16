@@ -11,7 +11,7 @@ public enum Keyword : byte
 #pragma warning disable CS1591 // Each member is its own documentation: the keyword it spells.
 	Address, And, Anyway, Arg, As, Await,
 	By,
-	Call, Caseless, Catch,
+	Call, Caseless, Catch, Constant,
 	Default, Do, Dynamic,
 	Else, End, Exit, Expose,
 	False, Finally, Forever,
@@ -61,6 +61,7 @@ public static class Keywords
 			(byte)'c' => text.SequenceEqual("call"u8) ? Keyword.Call
 				: text.SequenceEqual("caseless"u8) ? Keyword.Caseless
 				: text.SequenceEqual("catch"u8) ? Keyword.Catch
+				: text.SequenceEqual("constant"u8) ? Keyword.Constant
 				: Keyword.None,
 			(byte)'d' => text.SequenceEqual("default"u8) ? Keyword.Default
 				: text.SequenceEqual("do"u8) ? Keyword.Do

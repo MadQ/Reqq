@@ -148,6 +148,10 @@ sealed partial class BodyBinder
 	BoundExpression BindName(SyntaxNode node)
 	{
 		var name = node.Text;
+		if (FindConstant(name) is { } constant)
+			return UseConstant(node, constant);
+		if (constantBeingBound is not null && NotConstantName(node, name))
+			return new BoundError(node);
 		var variable = Lookup(name);
 		if (variable?.Type is not null)
 			return new BoundVariable(node, variable);
@@ -505,6 +509,14 @@ sealed partial class BodyBinder
 	/// <summary>A call to the procedure <paramref name="callee"/> names: arguments converted to the parameter types, defaults for the ones left out.</summary>
 	BoundExpression BindProcedureCall(SyntaxNode syntax, SyntaxNode callee, List<SyntaxNode> argumentNodes)
 	{
+		// In a constant's value, before the signatures are bound: no call gives a constant, and binding one could
+		// bind the procedure's body against signatures that are not there yet.
+		if (constantBeingBound is { } constantName && program.Procedures.ContainsKey(callee.Text))
+		{
+			Report(DiagnosticCode.NotConstant, syntax, constantName, callee.Text);
+			return new BoundError(syntax);
+		}
+
 		var arguments = new List<BoundExpression>(argumentNodes.Count);
 		foreach (var node in argumentNodes)
 			arguments.Add(BindValue(ArgumentValue(node)));

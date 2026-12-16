@@ -146,6 +146,13 @@ public enum NodeKind : byte
 	Declaration,
 
 	/// <summary>
+	/// <c>constant Name [as Type] = value</c> (language design §4, <i>Constants</i>). Owns the name.
+	/// Children: Token(constant), [Token(as), type], Token(=), value; no value after RQ0042. The keyword is
+	/// a child so the node's span is the whole clause, which a REPL session keeps as text (§13).
+	/// </summary>
+	Constant,
+
+	/// <summary>
 	/// <c>target = value</c>, or a compound assignment (<c>+=</c>, …). Owns the operator. Children:
 	/// target, value. With <c>=</c> the target may be a Tuple of targets, a deconstruction
 	/// (language design §4), whose elements may be <see cref="Discard"/>s and Tuples in turn.

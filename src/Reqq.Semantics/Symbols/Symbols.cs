@@ -102,6 +102,35 @@ public sealed class ParameterSymbol : VariableSymbol
 	public BoundLiteral? Default { get; }
 }
 
+/// <summary>
+/// A constant: <c>constant Name [as Type] = value</c> (language design §4, <i>Constants</i>). It has no
+/// storage: each use is its value, folded where it stands, so neither tier sees it. One of the script's
+/// top level is seen by every procedure and lambda; one of a procedure by that procedure.
+/// </summary>
+public sealed class ConstantSymbol : Symbol
+{
+	internal ConstantSymbol(string name, TypeSymbol type, object? value, SyntaxNode declaration, ProcedureSymbol? owner)
+		: base(name)
+	{
+		Type = type;
+		Value = value;
+		Declaration = declaration;
+		Owner = owner;
+	}
+
+	/// <summary>The type: the one written after <c>as</c>, or the value's. <see cref="TypeSymbol.Error"/> after an error in the declaration.</summary>
+	public TypeSymbol Type { get; }
+
+	/// <summary>The value, of <see cref="Type"/>, as a <see cref="BoundLiteral"/> holds one.</summary>
+	public object? Value { get; }
+
+	/// <summary>The <see cref="NodeKind.Constant"/> node.</summary>
+	public SyntaxNode Declaration { get; }
+
+	/// <summary>The procedure it belongs to; <see langword="null"/> for the script's top level.</summary>
+	public ProcedureSymbol? Owner { get; }
+}
+
 /// <summary>A procedure: <c>procedure name(parameters) … end</c>. A lambda is one too (<see cref="LambdaSymbol"/>).</summary>
 public class ProcedureSymbol : Symbol
 {

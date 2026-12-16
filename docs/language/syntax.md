@@ -63,6 +63,37 @@ words["ahoy"] += 1
 - An assignment's target is a name, a member (`a.b`) or an indexer (`a[i]`); anything else is
 	[RQ0023](../diagnostics/RQ0023.md). Inside an expression, `=` compares.
 
+### Constants
+
+```rexx
+constant MaxRetries = 3
+constant Greeting = "hello"
+constant Limit as byte = 200
+constant Tau = 2 * 3.14159
+
+say retry()            -- try 3 of 3
+
+procedure retry(times as int = MaxRetries) as string
+	return "try" times "of" MaxRetries
+end retry
+```
+
+- `constant Name [as Type] = value` names a value known when the script compiles: literals, enum
+	members, other constants, and operators and casts on them. Anything else is
+	[RQ0191](../diagnostics/RQ0191.md); the value is required ([RQ0042](../diagnostics/RQ0042.md)).
+	`null` needs a type: `constant None as string = null`.
+- A use of a constant is its value, as if the literal were written there: `small as byte = Limit`
+	converts as `small as byte = 200` does.
+- A constant holds for its whole scope, above its line too. Its value sees only the constants
+	above it.
+- Every procedure sees the script's constants without `expose`, which is
+	[RQ0193](../diagnostics/RQ0193.md) for a constant. A constant in a procedure is that
+	procedure's.
+- Nothing assigns a constant ([RQ0192](../diagnostics/RQ0192.md)), and its name is not declared
+	again, as a constant, a variable or a parameter ([RQ0104](../diagnostics/RQ0104.md)).
+- `constant` is a keyword only before a name and its `=` or `as`: `constant = 1` assigns a variable
+	named `constant`.
+
 ### Calls and commands
 
 A call is a clause on its own, and its result is discarded. Any other expression is
@@ -178,6 +209,8 @@ say total              -- 30
 	A null string is empty code, which does nothing.
 - The code sees none of the script's variables or procedures, except the variables its lists
 	give it. Its other variables and procedures are its own, and are gone when it ends.
+- `using` gives the code a constant as its value, which the code reads as a variable; `expose`
+	cannot give one ([RQ0193](../diagnostics/RQ0193.md)).
 - **The lists.** An `interpret` may have an `expose` list, a `using` list, or both, in either
 	order.
 	- A listed variable is shared with the code, not copied: what the code assigns is what the
