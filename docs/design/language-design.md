@@ -121,9 +121,13 @@ Lines starting with `#` are directives (C#-style), scoped to the file. `#` is fr
 because it is not an identifier character.
 
 - `#abutment on|off`: see [§6](#blank-concatenation-and-abutment).
-- `#checked off`: wrapping integer arithmetic; see the [numeric model](numeric-model.md#overflow-checked-by-default).
+- `#checked on|off`: `off` for wrapping integer arithmetic; see the [numeric model](numeric-model.md#overflow-checked-by-default).
 - `#culture <name>`: pin the culture; see the [numeric model](numeric-model.md#culture).
 - REPL meta-commands share the same syntax (`#load`, `#r`, …): see [§13](#13-repl).
+- Every directive comes before the file's first clause (RQ0031). Any other is RQ0041: a misspelt
+	`#cheked off` that did nothing would hide the very overflow it was meant to allow. *Decided
+	2026-12-16;* until then other directives were ignored. A REPL meta-command is handled
+	before the entry is read, so it is not one of them.
 
 ### String literals
 
@@ -1619,9 +1623,6 @@ docs/
 - Should a `[` after a blank start an array literal instead of indexing, as `f (x)` is no call
 	(§6)? Today `say total [5, 6]` indexes `total`; the change would break scripts that index
 	with a blank before the `[`.
-- The `#checked` and `#culture` directives (numeric model) are not parsed yet; the binder
-	treats every file as checked, and scripts format in the engine's culture (`ReqqEngine.Culture`,
-	the current culture unless the host sets one).
 - Whether the `reqq` command's own errors get IDs (§12, the `reqq` command). AGENTS.md gives every
 	diagnostic an `RQnnnn`, and compilers number their command-line errors too (csc's CS2001,
 	"source file could not be found"). Today `reqq: no option '--frob'` and `reqq: cannot read …`
@@ -1963,3 +1964,6 @@ docs/
 	(`ImmutableArray? of int`) takes a literal; two equally good `Add` methods make a type no
 	target (RQ0102); a literal's own array type no longer breaks a tie between collection
 	overloads, so `array of int` against `List of int` is ambiguous for `[1]` as for `[]`.
+- 2026-12-16: the `#checked` and `#culture` directives decided ([numeric model §6](numeric-model.md#6-overflow-division-and-formatting));
+	§16 loses their entry. An unknown directive, ignored until now, is RQ0041: Reqq's are
+	`#abutment`, `#checked` and `#culture`.

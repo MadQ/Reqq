@@ -53,6 +53,28 @@ A `#` that is the first token on its line, outside brackets, starts a **directiv
 runs to the end of the line: `#checked off`. A `#` anywhere else is
 [RQ0001](../diagnostics/RQ0001.md).
 
+A directive sets something for the whole file, its procedures and lambdas included, so it comes
+before the first clause ([RQ0031](../diagnostics/RQ0031.md)); comments may come before it. Reqq
+has three, and any other is [RQ0041](../diagnostics/RQ0041.md):
+
+| Directive | What it sets |
+|---|---|
+| `#abutment on` or `off` | Whether a blank between two terms concatenates ([syntax](syntax.md#concatenation)). `on` is the default. |
+| `#checked on` or `off` | Whether integer arithmetic and numeric conversions throw `OverflowException` or wrap, as C#'s `checked` and `unchecked` ([numeric model §6](../design/numeric-model.md#6-overflow-division-and-formatting)). `on` is the default. |
+| `#culture invariant` or `#culture nl-BE` | The culture values are written and parsed in ([numeric model §6](../design/numeric-model.md#6-overflow-division-and-formatting)). |
+
+A setting other than `on` or `off` is [RQ0032](../diagnostics/RQ0032.md). The code of an
+`interpret` takes its script's settings unless it has its own directives, and in the REPL a
+directive holds for the entry and the ones after it.
+
+```rexx
+#checked off
+big = 2147483647
+say big + 1
+```
+
+This says `-2147483648`. Without the directive, `big + 1` throws `OverflowException`.
+
 ## Identifiers and keywords
 
 - An identifier starts with a letter (any script), a letter number or `_`, and continues with

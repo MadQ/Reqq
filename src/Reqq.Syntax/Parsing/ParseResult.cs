@@ -22,10 +22,10 @@ public sealed class ParseResult
 {
 	readonly Node[] nodes;
 
-	readonly (int Start, bool Abutment)[]? modes;
+	readonly (int Start, bool Abutment, bool Checked)[]? modes;
 
 	internal ParseResult(LexResult lex, Node[] nodes, int count, IReadOnlyList<Diagnostic> diagnostics, bool isIncomplete, bool abutment,
-		(int Start, bool Abutment)[]? modes = null)
+		(int Start, bool Abutment, bool Checked)[]? modes = null)
 	{
 		this.modes = modes;
 		Lex = lex;
@@ -34,6 +34,15 @@ public sealed class ParseResult
 		Diagnostics = diagnostics;
 		IsIncomplete = isIncomplete;
 		Abutment = abutment;
+	}
+
+	/// <summary><paramref name="result"/> with the file's <c>#checked</c> mode and its <c>#culture</c>, which the parser records for the binder.</summary>
+	internal ParseResult(ParseResult result, bool isChecked, string? culture, TextSpan cultureSpan)
+		: this(result.Lex, result.nodes, result.Count, result.Diagnostics, result.IsIncomplete, result.Abutment, result.modes)
+	{
+		IsChecked = isChecked;
+		Culture = culture;
+		CultureSpan = cultureSpan;
 	}
 
 	/// <summary>The tokens the tree was parsed from.</summary>
@@ -88,7 +97,7 @@ public sealed class ParseResult
 		if (modes is null)
 			return Abutment;
 		var mode = Abutment;
-		foreach (var (start, abutment) in modes)
+		foreach (var (start, abutment, _) in modes)
 		{
 			if (start > position)
 				break;
@@ -96,6 +105,34 @@ public sealed class ParseResult
 		}
 		return mode;
 	}
+
+	/// <summary>
+	/// Whether integer arithmetic and numeric conversions are checked for the file (numeric model §6):
+	/// <c>#checked on</c>, the default, unless the caller gave another (the code of an <c>interpret</c>
+	/// takes its script's).
+	/// </summary>
+	public bool IsChecked { get; } = true;
+
+	/// <summary>Whether arithmetic is checked at <paramref name="position"/>: <see cref="IsChecked"/>, except in a part of a REPL entry with another mode, as <see cref="AbutmentAt"/>.</summary>
+	public bool CheckedAt(int position)
+	{
+		if (modes is null)
+			return IsChecked;
+		var mode = IsChecked;
+		foreach (var (start, _, isChecked) in modes)
+		{
+			if (start > position)
+				break;
+			mode = isChecked;
+		}
+		return mode;
+	}
+
+	/// <summary>The name the file's <c>#culture</c> gives, <c>""</c> when it gives none; <see langword="null"/> without a <c>#culture</c>.</summary>
+	public string? Culture { get; }
+
+	/// <summary>Where the file's <c>#culture</c> is, for a diagnostic about its name.</summary>
+	public TextSpan CultureSpan { get; }
 
 	/// <summary>The children of <paramref name="node"/>, last first. Allocates nothing.</summary>
 	public ReverseChildEnumerator ChildrenReversed(int node)

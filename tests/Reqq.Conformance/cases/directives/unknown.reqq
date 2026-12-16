@@ -1,0 +1,10 @@
+-- invalid: RQ0041 RQ0032 RQ0031 RQ0031
+-- Reqq's directives are '#abutment', '#checked' and '#culture' (language design §3). A misspelt
+-- one is an error rather than nothing, since '#cheked off' that did nothing would hide the
+-- overflow it was meant to allow. '#checked' takes on or off, and every directive comes before
+-- the first clause: the last two are after 'say 1'.
+#cheked off
+#checked maybe
+say 1
+#checked off
+#culture invariant

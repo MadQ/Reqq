@@ -1,0 +1,6 @@
+-- invalid: RQ0108
+-- A constant expression that overflows is an error whatever '#checked' says (numeric model §6):
+-- it is folded when the script is compiled, and folding is always checked, so a wrap that no run
+-- could avoid is reported before the script runs.
+#checked off
+say 2147483647 + 1

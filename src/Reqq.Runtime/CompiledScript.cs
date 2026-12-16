@@ -117,13 +117,13 @@ public abstract class CompiledScript
 	/// code that interprets itself without end is RQ1003.
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The host gave no <see cref="InterpretCode"/>.</exception>
-	protected void Interpret(string? code, bool abutment, int list, VariableCell[] variables)
+	protected void Interpret(string? code, bool abutment, bool isChecked, int list, VariableCell[] variables)
 	{
 		var run = interpret ?? throw new InvalidOperationException("The script interprets code, and its host gave it nothing to interpret code with.");
 		Enter();
 		try
 		{
-			run(code ?? "", abutment, list, variables, new InterpretContext(Output, Culture, Arguments, identity, Depth()));
+			run(code ?? "", abutment, isChecked, list, variables, new InterpretContext(Output, Culture, Arguments, identity, Depth()));
 		}
 		finally
 		{

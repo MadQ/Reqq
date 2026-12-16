@@ -13,11 +13,12 @@ namespace Reqq.Semantics.Binding;
 sealed partial class BodyBinder
 {
 	/// <summary>
-	/// Whether arithmetic and numeric conversions are checked (numeric model §6): always, until the
-	/// <c>#checked</c> directive is designed. Every operator and conversion carries it, and the tiers
-	/// read it from there, so they cannot disagree on overflow.
+	/// Whether arithmetic and numeric conversions are checked (numeric model §6): <c>#checked</c>, where
+	/// the body starts (a REPL's procedure keeps the mode of the entry that defined it), and a lambda
+	/// its body's. Every operator and conversion carries it, and the tiers read it from there, so they
+	/// cannot disagree on overflow.
 	/// </summary>
-	const bool IsChecked = true;
+	readonly bool IsChecked;
 
 	readonly ProgramBinder program;
 	readonly ProcedureSymbol? owner;
@@ -52,6 +53,7 @@ sealed partial class BodyBinder
 		this.program = program;
 		this.owner = owner;
 		this.parent = parent;
+		IsChecked = parent?.IsChecked ?? (owner is null ? program.Tree.IsChecked : program.Tree.CheckedAt(owner.Declaration.Span.Start));
 		if (owner is null)
 		{
 			scope = program.Globals;

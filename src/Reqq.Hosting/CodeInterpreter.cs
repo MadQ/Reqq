@@ -20,10 +20,10 @@ sealed class CodeInterpreter(ProgramCache cache, TypeScope types, BoundProgram p
 	/// their places in the code, and with the types it needs that were not granted, so a host learns
 	/// what to grant as it does from <see cref="RunResult.MissingGrants"/>.
 	/// </summary>
-	public void Run(string code, bool abutment, int list, VariableCell[] variables, InterpretContext context)
+	public void Run(string code, bool abutment, bool isChecked, int list, VariableCell[] variables, InterpretContext context)
 	{
 		var given = list < 0 ? null : program.InterpretLists[list];
-		var cached = cache.Get(code, "", types, abutment, given);
+		var cached = cache.Get(code, "", types, abutment, given, isChecked);
 		if (cached.Program.HasErrors)
 			throw ReqqErrors.InterpretedCodeErrors(string.Join(" ", cached.Diagnostics.Where(d => d.Severity == ScriptSeverity.Error).Select(d => $"({d.Line},{d.Column}) {d.Id}: {d.Message}")), cached.Program.MissingGrants);
 		// The code's own interprets give their code variables by its lists, not by this program's.

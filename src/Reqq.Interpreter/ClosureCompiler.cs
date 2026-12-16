@@ -539,6 +539,7 @@ sealed partial class ClosureCompiler
 	{
 		var code = Typed<string?>(statement.Code);
 		var abutment = statement.Abutment;
+		var isChecked = statement.IsChecked;
 		var list = statement.List;
 		var given = new Func<Machine, VariableCell>[statement.Variables.Length];
 		for (var i = 0; i < given.Length; i++)
@@ -559,7 +560,7 @@ sealed partial class ClosureCompiler
 			m.Depth = depth + 1;
 			try
 			{
-				interpret(text, abutment, list, cells, m.Interpreting(depth + 1));
+				interpret(text, abutment, isChecked, list, cells, m.Interpreting(depth + 1));
 			}
 			finally
 			{

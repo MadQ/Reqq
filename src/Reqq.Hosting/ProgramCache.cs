@@ -10,7 +10,7 @@ namespace Reqq.Hosting;
 
 /// <summary>
 /// The programs an engine compiled lately, by source and path (and for the code of an <c>interpret</c>,
-/// its <c>#abutment</c> mode and the variables it is given), the most recently used last. A host
+/// its <c>#abutment</c> and <c>#checked</c> modes and the variables it is given), the most recently used last. A host
 /// or a REPL that runs the same script again gets the same <see cref="CachedProgram"/>: the bound
 /// program, and on the IL tier the script loaded once, so it is not parsed, bound, emitted, loaded
 /// or JIT-compiled again (language design §11, §12).
@@ -29,10 +29,11 @@ sealed class ProgramCache(int capacity)
 	/// <summary>
 	/// The program for <paramref name="source"/> at <paramref name="path"/>, parsed with blank
 	/// concatenation on or off as <paramref name="abutment"/> says until an <c>#abutment</c> says
-	/// otherwise, and for the code of an <c>interpret</c> with the variables its lists give it,
+	/// otherwise, and arithmetic checked as <paramref name="isChecked"/> says until a <c>#checked</c>
+	/// does, and for the code of an <c>interpret</c> with the variables its lists give it,
 	/// <paramref name="given"/>: the cached one, or a new one, cached.
 	/// </summary>
-	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null)
+	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true)
 	{
 		lock (gate)
 		{
@@ -40,7 +41,7 @@ sealed class ProgramCache(int capacity)
 			{
 				var entry = entries[i];
 				// A program bound before a grant changed its scope is bound again.
-				if (entry.Types == types && entry.Abutment == abutment && Equals(entry.Given, given) && entry.Path == path && entry.Source == source)
+				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && Equals(entry.Given, given) && entry.Path == path && entry.Source == source)
 				{
 					entries.RemoveAt(i);
 					entries.Add(entry);
@@ -49,7 +50,7 @@ sealed class ProgramCache(int capacity)
 			}
 		}
 
-		var added = new CachedProgram(source, path, types, abutment, given, Binder.BindInterpreted(Parser.Parse(SourceText.From(source, path), abutment), types, given));
+		var added = new CachedProgram(source, path, types, abutment, isChecked, given, Binder.BindInterpreted(Parser.Parse(SourceText.From(source, path), abutment, isChecked), types, given));
 		lock (gate)
 		{
 			// A scope is replaced, never restored (a grant or a switch makes a new one), so programs bound with another can
@@ -74,12 +75,13 @@ sealed class ProgramCache(int capacity)
 /// would only start that one collection sooner, and would need the runs counted, so that a run that
 /// took the program just before it left the cache is not left holding unloaded code.
 /// </remarks>
-sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, GivenVariables? given, BoundProgram program)
+sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, bool isChecked, GivenVariables? given, BoundProgram program)
 {
 	public readonly string Source = source;
 	public readonly string Path = path;
 	public readonly TypeScope Types = types;
 	public readonly bool Abutment = abutment;
+	public readonly bool IsChecked = isChecked;
 	public readonly GivenVariables? Given = given;
 	public readonly BoundProgram Program = program;
 

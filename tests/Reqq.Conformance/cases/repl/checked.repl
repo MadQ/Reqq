@@ -1,0 +1,12 @@
+-- '#checked', first in an entry, sets the mode for that entry and the ones after it. A procedure
+-- keeps the mode of the entry that defined it: inc, defined with checking off, wraps after
+-- checking is on again, while the entry's own i + 1 throws.
+#checked off
+i = 2147483647
+i + 1
+procedure inc(v as int)
+	return v + 1
+end
+#checked on
+inc(i)
+i + 1

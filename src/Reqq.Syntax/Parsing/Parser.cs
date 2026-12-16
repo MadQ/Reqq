@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
 using Reqq.Syntax.Text;
@@ -30,10 +31,11 @@ public static class Parser
 
 	/// <summary>
 	/// Lexes and parses <paramref name="text"/>, with blank concatenation on or off as
-	/// <paramref name="abutment"/> says, unless the text has its own <c>#abutment</c>: the code of an
+	/// <paramref name="abutment"/> says, and arithmetic checked or not as <paramref name="isChecked"/>
+	/// says, unless the text has its own <c>#abutment</c> or <c>#checked</c>: the code of an
 	/// <c>interpret</c> takes its script's (language design §3).
 	/// </summary>
-	public static ParseResult Parse(SourceText text, bool abutment) => Parse(Lexer.Lex(text), abutment);
+	public static ParseResult Parse(SourceText text, bool abutment, bool isChecked = true) => Parse(Lexer.Lex(text), abutment, entry: false, null, isChecked);
 
 	/// <summary>
 	/// Lexes and parses <paramref name="text"/> as a REPL entry (language design §13): as a script, except
@@ -41,20 +43,22 @@ public static class Parser
 	/// value the REPL says.
 	/// </summary>
 	/// <remarks>
-	/// <paramref name="modes"/>, in the order of their starts, turns blank concatenation on or off from
-	/// the clause at or after each start to the next: a REPL appends the procedures of earlier entries
-	/// to an entry's text, each parsed in the mode of the entry that defined it. With <paramref name="echo"/>
-	/// false an expression alone is an error, as in a script: a REPL's <c>#load</c> runs a script so.
+	/// <paramref name="modes"/>, in the order of their starts, turns blank concatenation and checked
+	/// arithmetic on or off from the clause at or after each start to the next: a REPL appends the
+	/// procedures of earlier entries to an entry's text, each in the modes of the entry that defined it
+	/// (<see cref="ParseResult.AbutmentAt"/>, <see cref="ParseResult.CheckedAt"/>). <paramref name="isChecked"/>
+	/// is the entry's own until a <c>#checked</c> says otherwise. With <paramref name="echo"/> false an
+	/// expression alone is an error, as in a script: a REPL's <c>#load</c> runs a script so.
 	/// </remarks>
-	public static ParseResult ParseEntry(SourceText text, bool abutment, IReadOnlyList<(int Start, bool Abutment)>? modes = null, bool echo = true) =>
-		Parse(Lexer.Lex(text), abutment, entry: echo, modes);
+	public static ParseResult ParseEntry(SourceText text, bool abutment, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes = null, bool echo = true, bool isChecked = true) =>
+		Parse(Lexer.Lex(text), abutment, entry: echo, modes, isChecked);
 
 	/// <summary>Parses the tokens of <paramref name="lex"/>, with blank concatenation on unless <paramref name="abutment"/> or an <c>#abutment</c> says otherwise; as a REPL entry when <paramref name="entry"/> is set.</summary>
-	public static ParseResult Parse(LexResult lex, bool abutment = true, bool entry = false) => Parse(lex, abutment, entry, null);
+	public static ParseResult Parse(LexResult lex, bool abutment = true, bool entry = false) => Parse(lex, abutment, entry, null, isChecked: true);
 
-	static ParseResult Parse(LexResult lex, bool abutment, bool entry, IReadOnlyList<(int Start, bool Abutment)>? modes)
+	static ParseResult Parse(LexResult lex, bool abutment, bool entry, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes, bool isChecked)
 	{
-		var parser = new State(lex, abutment, entry, modes is { Count: > 0 } ? [.. modes] : null);
+		var parser = new State(lex, abutment, entry, modes is { Count: > 0 } ? [.. modes] : null, isChecked);
 		parser.ParseCompilationUnit();
 		return parser.Finish();
 	}
@@ -207,8 +211,8 @@ public static class Parser
 		/// <summary>How many procedure and block lambda bodies the parser is in: an entry echoes only outside them.</summary>
 		int bodies;
 
-		/// <summary>Where blank concatenation turns on or off in an entry (see <see cref="ParseEntry"/>); null for nowhere.</summary>
-		readonly (int Start, bool Abutment)[]? modes;
+		/// <summary>Where blank concatenation and checked arithmetic turn on or off in an entry (see <see cref="ParseEntry"/>); null for nowhere.</summary>
+		readonly (int Start, bool Abutment, bool Checked)[]? modes;
 
 		/// <summary>The next of <see cref="modes"/> to take.</summary>
 		int nextMode;
@@ -216,10 +220,21 @@ public static class Parser
 		/// <summary>The file's mode, as it was before the first of <see cref="modes"/>.</summary>
 		bool fileAbutment;
 
-		public State(LexResult lex, bool abutment, bool entry, (int Start, bool Abutment)[]? modes)
+		/// <summary>Whether arithmetic is checked: the caller's, until <c>#checked</c> says otherwise. The parser only records it, for the binder.</summary>
+		bool isChecked;
+
+		/// <summary>The file's <see cref="isChecked"/>, as it was before the first of <see cref="modes"/>.</summary>
+		bool fileChecked;
+
+		/// <summary>The name a <c>#culture</c> gives, <c>""</c> for none, and where it is; null without one. The binder looks the name up.</summary>
+		string? cultureName;
+		TextSpan cultureSpan;
+
+		public State(LexResult lex, bool abutment, bool entry, (int Start, bool Abutment, bool Checked)[]? modes, bool isChecked)
 		{
 			this.lex = lex;
 			this.abutment = abutment;
+			this.isChecked = isChecked;
 			this.entry = entry;
 			this.modes = modes;
 			tokens = lex.Tokens;
@@ -286,9 +301,10 @@ public static class Parser
 				all = merged;
 			}
 
-			return nextMode == 0
+			var result = nextMode == 0
 				? new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, abutment)
 				: new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, fileAbutment, modes.AsSpan(0, nextMode).ToArray());
+			return new(result, nextMode == 0 ? isChecked : fileChecked, cultureName, cultureSpan);
 		}
 
 		// ── Building the tree ───────────────────────────────────────────────────────
@@ -477,8 +493,8 @@ public static class Parser
 					while (nextMode < modes.Length && Current.Start >= modes[nextMode].Start)
 					{
 						if (nextMode == 0)
-							fileAbutment = abutment;
-						abutment = modes[nextMode++].Abutment;
+							(fileAbutment, fileChecked) = (abutment, isChecked);
+						(_, abutment, isChecked) = modes[nextMode++];
 					}
 
 				var before = pos;
@@ -794,24 +810,56 @@ public static class Parser
 			}
 		}
 
+		/// <summary>
+		/// A directive (language design §3): <c>#abutment</c> and <c>#checked</c>, <c>on</c> or <c>off</c>, and
+		/// <c>#culture</c> with a name, which the binder looks up. Each comes before the first clause
+		/// (RQ0031); any other is RQ0041, so a misspelt one does not quietly do nothing.
+		/// </summary>
 		void ParseDirective()
 		{
 			var span = Current.Span;
 			Leaf(NodeKind.Directive);
 
 			var rest = text.Slice(span.Start + 1, span.Length - 1);
-			if (!TakeWord(ref rest).SequenceEqual("abutment"u8))
-				return; // Other directives are for the binder or the host.
+			var word = TakeArgument(ref rest);
+			string? name = word.SequenceEqual("abutment"u8) ? "abutment" : word.SequenceEqual("checked"u8) ? "checked" : word.SequenceEqual("culture"u8) ? "culture" : null;
+			if (name is null)
+			{
+				Report(DiagnosticCode.UnknownDirective, span, Encoding.UTF8.GetString(word));
+				return;
+			}
 
 			if (sawClause)
-				Report(DiagnosticCode.DirectiveTooLate, span);
+				Report(DiagnosticCode.DirectiveTooLate, span, name);
+			if (name == "culture")
+			{
+				cultureName = Encoding.UTF8.GetString(TakeArgument(ref rest));
+				cultureSpan = span;
+				return;
+			}
+
 			var setting = TakeWord(ref rest);
-			if (setting.SequenceEqual("on"u8))
-				abutment = true;
-			else if (setting.SequenceEqual("off"u8))
-				abutment = false;
+			bool? on = setting.SequenceEqual("on"u8) ? true : setting.SequenceEqual("off"u8) ? false : null;
+			if (on is not { } value)
+				Report(DiagnosticCode.InvalidSwitchDirective, span, name);
+			else if (name == "abutment")
+				abutment = value;
 			else
-				Report(DiagnosticCode.InvalidAbutmentDirective, span);
+				isChecked = value;
+		}
+
+		/// <summary>The next run of characters that are not blanks: a directive's name, or a culture's (<c>nl-BE</c>).</summary>
+		static ReadOnlySpan<byte> TakeArgument(ref ReadOnlySpan<byte> s)
+		{
+			var i = 0;
+			while (i < s.Length && s[i] is (byte)' ' or (byte)'\t')
+				i++;
+			var start = i;
+			while (i < s.Length && s[i] is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+				i++;
+			var argument = s[start..i];
+			s = s[i..];
+			return argument;
 		}
 
 		static ReadOnlySpan<byte> TakeWord(ref ReadOnlySpan<byte> s)

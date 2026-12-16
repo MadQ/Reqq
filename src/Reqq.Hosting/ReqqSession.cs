@@ -23,8 +23,8 @@ namespace Reqq.Hosting;
 /// or a run-time error in it, is placed in it: <c>&lt;procedure q&gt;(2,5)</c>.
 /// </para>
 /// <para>
-/// <c>#abutment</c>, first in an entry, sets the mode for that entry and the ones after it, until
-/// another entry sets it again. A procedure keeps the mode of the entry that defined it.
+/// <c>#abutment</c> and <c>#checked</c>, first in an entry, set the mode for that entry and the ones
+/// after it, until another entry sets it again. A procedure keeps the modes of the entry that defined it.
 /// </para>
 /// <para>
 /// An entry that is an expression, or a call that has a value, says the value, as <c>say</c> would.
@@ -48,11 +48,14 @@ public sealed class ReqqSession
 	readonly List<GivenVariable> variables = [];
 	readonly List<VariableCell> cells = [];
 
-	/// <summary>The text of each procedure the entries defined, in the order they were first defined, with the <c>#abutment</c> mode of the entry that defined it.</summary>
-	readonly List<(string Name, string Text, bool Abutment)> procedures = [];
+	/// <summary>The text of each procedure the entries defined, in the order they were first defined, with the <c>#abutment</c> and <c>#checked</c> modes of the entry that defined it.</summary>
+	readonly List<(string Name, string Text, bool Abutment, bool Checked)> procedures = [];
 
 	/// <summary>The session's <c>#abutment</c> mode: the last an entry that compiled set, on until one does.</summary>
 	bool abutment = true;
+
+	/// <summary>The session's <c>#checked</c> mode, kept as <see cref="abutment"/> is.</summary>
+	bool isChecked = true;
 
 	/// <summary>
 	/// What stops the entry that runs, shared by all of them: a lambda an earlier entry made runs in that
@@ -105,7 +108,7 @@ public sealed class ReqqSession
 	public RunResult Run(string entry, CancellationToken cancellationToken = default)
 	{
 		ArgumentNullException.ThrowIfNull(entry);
-		return Run(Parser.ParseEntry(SourceText.From(entry), abutment), script: false, cancellationToken);
+		return Run(Parser.ParseEntry(SourceText.From(entry), abutment, isChecked: isChecked), script: false, cancellationToken);
 	}
 
 	/// <summary>
@@ -114,7 +117,7 @@ public sealed class ReqqSession
 	/// variable it assigns without a declaration is <c>dynamic</c>, as an entry's is, so a type error a
 	/// script would report before it runs is a run-time error here. Otherwise it is a script: an
 	/// expression alone is an error (RQ0022) rather than an echo, its places name
-	/// <paramref name="path"/>, its <c>#abutment</c> is its own and does not change the session's, and its
+	/// <paramref name="path"/>, its <c>#abutment</c> and <c>#checked</c> are its own and do not change the session's, and its
 	/// <c>exit</c> ends the script, not the session.
 	/// </summary>
 	/// <param name="text">The script's text.</param>
@@ -151,9 +154,9 @@ public sealed class ReqqSession
 
 		var program = Bind(own, scope, echo: !script);
 		var length = own.Source.Length;
-		// A script's #abutment is its own: the session's mode stays.
-		var mode = own.Abutment;
-		var sessionMode = script ? abutment : mode;
+		// A script's #abutment and #checked are its own: the session's modes stay.
+		var mode = (own.Abutment, own.IsChecked);
+		var sessionMode = script ? (abutment, isChecked) : mode;
 		var diagnostics = ScriptDiagnostic.From(program);
 		if (program.HasErrors)
 			return new RunResult(diagnostics, program.MissingGrants, ran: false, exitValue: null);
@@ -186,7 +189,7 @@ public sealed class ReqqSession
 	/// Binds the entry <paramref name="own"/>, which is whole, with the session's variables and, after its own text, the
 	/// procedures of earlier entries that it does not define again: bound again with each entry, so a
 	/// procedure sees the session's variables as they are now. Each is parsed in the <c>#abutment</c>
-	/// mode it was defined in, and its places are its own (<c>&lt;procedure q&gt;(2,5)</c>), so the entry's
+	/// and <c>#checked</c> modes it was defined in, and its places are its own (<c>&lt;procedure q&gt;(2,5)</c>), so the entry's
 	/// lines keep their numbers and a procedure's are counted in it. An expression alone is an echo unless
 	/// <paramref name="echo"/> is false, for a script.
 	/// </summary>
@@ -207,19 +210,19 @@ public sealed class ReqqSession
 			var text = new StringBuilder(entry);
 			var bytes = length;
 			var parts = new List<(int Start, string Path)>();
-			var modes = new List<(int Start, bool Abutment)>();
-			foreach (var (name, procedure, procedureMode) in procedures)
+			var modes = new List<(int Start, bool Abutment, bool Checked)>();
+			foreach (var (name, procedure, procedureMode, procedureChecked) in procedures)
 				if (defined is null || !defined.Contains(name))
 				{
 					text.Append('\n');
 					bytes++;
 					parts.Add((bytes, $"<procedure {name}>"));
-					modes.Add((bytes, procedureMode));
+					modes.Add((bytes, procedureMode, procedureChecked));
 					text.Append(procedure);
 					bytes += Encoding.UTF8.GetByteCount(procedure);
 				}
 			if (parts.Count > 0)
-				tree = Parser.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo);
+				tree = Parser.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked);
 		}
 
 		return Binder.BindEntry(tree, scope, variables.Count == 0 ? null : new GivenVariables([.. variables]));
@@ -227,12 +230,12 @@ public sealed class ReqqSession
 
 	/// <summary>
 	/// Keeps what an entry defined: its variables' cells, from <paramref name="made"/>, and its procedures'
-	/// text, each with the entry's <c>#abutment</c> <paramref name="mode"/>; and <paramref name="sessionMode"/>
-	/// as the session's mode from now on.
+	/// text, each with the entry's <c>#abutment</c> and <c>#checked</c> <paramref name="mode"/>; and
+	/// <paramref name="sessionMode"/> as the session's modes from now on.
 	/// </summary>
-	void Keep(BoundProgram program, VariableCell?[] made, int length, bool mode, bool sessionMode)
+	void Keep(BoundProgram program, VariableCell?[] made, int length, (bool Abutment, bool Checked) mode, (bool Abutment, bool Checked) sessionMode)
 	{
-		abutment = sessionMode;
+		(abutment, isChecked) = sessionMode;
 		foreach (var variable in program.EntryVariables)
 			if (made[variable.Slot] is { } cell)
 			{
@@ -258,9 +261,9 @@ public sealed class ReqqSession
 			var text = program.Syntax.Source.ToString(span);
 			var at = procedures.FindIndex(p => p.Name == procedure.Name);
 			if (at < 0)
-				procedures.Add((procedure.Name, text, mode));
+				procedures.Add((procedure.Name, text, mode.Abutment, mode.Checked));
 			else
-				procedures[at] = (procedure.Name, text, mode);
+				procedures[at] = (procedure.Name, text, mode.Abutment, mode.Checked);
 		}
 	}
 
