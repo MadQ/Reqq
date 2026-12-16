@@ -412,6 +412,15 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0183: a declaration with <c>default</c> that also gives a value.</summary>
 	DefaultWithValue = 183,
+
+	/// <summary>RQ0184: a deconstruction with more or fewer targets than its tuple has elements.</summary>
+	DeconstructionCount = 184,
+
+	/// <summary>RQ0185: a deconstruction of a value that is not a tuple and has no <c>Deconstruct</c> method with as many <c>out</c> parameters as there are targets.</summary>
+	NotDeconstructable = 185,
+
+	/// <summary>RQ0187: <c>.</c> as an element anywhere but among the targets of a deconstruction.</summary>
+	DiscardOutsideDeconstruction = 187,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -554,6 +563,9 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ExposedReadOnly => $"'{Argument}' may not be assigned here, so 'expose' cannot give it to the code, which could assign it; 'using' gives it to the code to read.",
 		DiagnosticCode.DefaultNotDictionary => "'default' makes a dictionary whose missing keys read as a value, so it follows a dictionary type, with no '?': 'Dictionary of (K, V) default v'.",
 		DiagnosticCode.DefaultWithValue => $"'{Argument}' starts as an empty dictionary with the default 'default' gives it, so it takes no '= value'.",
+		DiagnosticCode.DeconstructionCount => $"Cannot deconstruct a {Argument} into {Argument2}: give one target for each element, '.' for one to throw away.",
+		DiagnosticCode.NotDeconstructable => $"Cannot deconstruct a {Argument} into {Argument2}: it is not a tuple, and has no single 'Deconstruct' method with that many 'out' parameters.",
+		DiagnosticCode.DiscardOutsideDeconstruction => "'.' throws an element away only among the targets of a deconstruction, as in '(first, .) = pair'.",
 		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",

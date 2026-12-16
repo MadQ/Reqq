@@ -1,0 +1,29 @@
+-- Targets that are not names (language design §4): list elements and a member are written as
+-- 'items[0] = 7' writes them. A value that is not a tuple is taken apart by its own Deconstruct
+-- method: KeyValuePair gives its key and value, DateOnly its year, month and day. 'do (k, v) over'
+-- takes each item apart at the top of the pass: a dictionary's entries, and a list of tuples.
+items = List of int()
+items.Add(0)
+items.Add(0)
+(items[0], items[1]) = (7, 8)
+say items[0] items[1]
+builder = StringBuilder()
+(builder.Capacity, label) = (64, "cap")
+say label builder.Capacity
+entry = KeyValuePair of (string, int)("z", 26)
+(k, v) = entry
+say k v
+(year, month, day) = DateOnly(2026, 12, 16)
+say year month day
+counts = Dictionary of (string, int)()
+counts["a"] = 1
+counts["b"] = 2
+do (key, value) over counts
+	say key value
+end
+pairs = List of (int, string)()
+pairs.Add((1, "one"))
+pairs.Add((2, "two"))
+do (number, name) over pairs
+	say number name
+end

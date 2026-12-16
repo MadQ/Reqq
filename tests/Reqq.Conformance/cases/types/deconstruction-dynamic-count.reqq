@@ -1,0 +1,6 @@
+-- A dynamic tuple of three elements given two targets: known only when the line runs, RQ1011, after
+-- what the script wrote before it.
+d as dynamic = (1, 2, 3)
+say "before"
+(a, b) = d
+say a b

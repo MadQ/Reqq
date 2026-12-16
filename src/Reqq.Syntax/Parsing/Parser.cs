@@ -762,10 +762,12 @@ public static class Parser
 			else
 			{
 				// Only a postfix expression can be assigned to, and inside an expression '=' compares.
+				// A tuple of targets is a deconstruction, which '=' alone does (language design §4).
 				ParsePostfix();
 				if (IsAssignment(Current.Kind))
 				{
-					if (nodes[count - 1].Kind is not (NodeKind.Name or NodeKind.MemberAccess or NodeKind.Index))
+					if (nodes[count - 1].Kind is not (NodeKind.Name or NodeKind.MemberAccess or NodeKind.Index)
+						&& !(nodes[count - 1].Kind == NodeKind.Tuple && Current.Kind == TokenKind.Equals))
 						Report(DiagnosticCode.InvalidAssignmentTarget, TextSpan.FromBounds(tokens[startToken].Start, tokens[pos - 1].End));
 					var op = pos++;
 					ParseExpression();
@@ -912,6 +914,20 @@ public static class Parser
 				{
 					ParseUsingResource();
 					header = NodeKind.UsingResource;
+				}
+				else if (Current.Kind == TokenKind.OpenParen)
+				{
+					// 'do (key, value) over items': each item deconstructed (language design §4).
+					ParseParenthesized();
+					if (AtLoose(Keyword.Over))
+					{
+						var over = TakeKeyword();
+						ParseExpression();
+						Close(NodeKind.Over, headerStart, over);
+						header = NodeKind.Over;
+					}
+					else
+						Report(DiagnosticCode.Expected, Here, "'over'");
 				}
 				else if (Current.Kind == TokenKind.Identifier)
 				{
@@ -1748,18 +1764,27 @@ public static class Parser
 			var startToken = pos;
 			bracketDepth++;
 			Leaf(NodeKind.Token);
-			ParseExpression();
+			ParseElement();
 			var isTuple = false;
 			while (Current.Kind == TokenKind.Comma)
 			{
 				isTuple = true;
 				Leaf(NodeKind.Token);
-				ParseExpression();
+				ParseElement();
 			}
 
 			Expect(TokenKind.CloseParen, "')'");
 			bracketDepth--;
 			CloseImplicit(isTuple ? NodeKind.Tuple : NodeKind.Parenthesized, start, startToken);
+		}
+
+		/// <summary>An element in parentheses: an expression, or a lone <c>.</c>, which a deconstruction throws away.</summary>
+		void ParseElement()
+		{
+			if (Current.Kind == TokenKind.Dot && Peek(1).Kind is TokenKind.Comma or TokenKind.CloseParen)
+				Leaf(NodeKind.Discard);
+			else
+				ParseExpression();
 		}
 
 		void ParseInterpolatedString()

@@ -420,6 +420,26 @@ grid[1, 2] = '#'
 say grid[1, 2] grid[2, 1] grid[(1, 2)]
 ```
 
+- **Deconstruction** gives each element of a tuple to a target of its own: `(n, s) = pair`. A new
+	name takes its element's type, an existing variable, member or element is assigned as `=`
+	assigns it, and `.` throws an element away. Targets nest, `(a, (b, c)) = …`. The right side is
+	evaluated whole before any target is assigned, so `(x, y) = (y, x)` swaps. A value that is not
+	a tuple is taken apart by its type's own `Deconstruct` method (`KeyValuePair`, `DateOnly`), and
+	a `dynamic` value when the line runs, giving `dynamic` names. Each target needs its element:
+	RQ0184 for a tuple with another number of elements, RQ0185 for a value that cannot be taken
+	apart.
+- **`do (key, value) over items`** takes each item apart at the top of each pass.
+
+```rexx
+(n, s) = (1, "a")
+(n, .) = (2, "b")
+counts = Dictionary of (string, int)()
+counts["a"] = 1
+do (key, value) over counts
+	say key value n s
+end
+```
+
 ### Lambdas
 
 ```rexx

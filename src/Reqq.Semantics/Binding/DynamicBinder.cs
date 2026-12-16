@@ -33,6 +33,12 @@ enum DynamicKind : byte
 
 	/// <summary><c>d.Name -= handler</c>, the handler of a delegate type: an event's remove accessor, or a delegate field or property with it removed.</summary>
 	RemoveHandler,
+
+	/// <summary>
+	/// <c>(a, b) = d</c>: a tuple's elements, or what its <c>Deconstruct</c> method gives, as an
+	/// <c>object?[]</c> of <see cref="DynamicBinder.Elements"/> elements (language design §4).
+	/// </summary>
+	Deconstruct,
 }
 
 /// <summary>
@@ -107,6 +113,13 @@ sealed class DynamicBinder : DynamicSite
 
 	/// <summary>Whether the binder found the site's candidates on a receiver whose type is static, rather than leaving them to the run-time type.</summary>
 	internal bool HasStaticCandidates => candidates is not null;
+
+	/// <summary>For a <see cref="DynamicKind.Deconstruct"/> site: how many targets the value is deconstructed into.</summary>
+	internal int Elements { get; init; }
+
+	/// <summary>The site that deconstructs a <c>dynamic</c> value into <paramref name="elements"/> targets; <paramref name="receiver"/> is the value as written, for RQ1004.</summary>
+	internal static DynamicBinder ForDeconstruct(TypeScope scope, int elements, string? receiver) =>
+		new(scope, DynamicKind.Deconstruct, "Deconstruct", null, [], receiver, "deconstruct it") { Elements = elements };
 
 	/// <summary>
 	/// The site that writes what this one reads (a member or an indexer), with
@@ -196,6 +209,8 @@ sealed class DynamicBinder : DynamicSite
 				return SetMember(receiverType!, view[0]);
 			case DynamicKind.AddHandler or DynamicKind.RemoveHandler:
 				return Handler(receiverType!, view[0]);
+			case DynamicKind.Deconstruct:
+				return Deconstruct(receiverType!);
 			case DynamicKind.Call:
 			{
 				if (candidates is null && IsDelegateMember(receiverType!))
@@ -312,6 +327,44 @@ sealed class DynamicBinder : DynamicSite
 		if (scope.FindExtensions(name).Length > 0)
 			return ReqqErrors.NoUsableMember($"{Describe(runtime)} has no member '{name}'; the extension method '{name}' needs a value whose type is known when the script is compiled: declare it with 'as Type'.");
 		return ReqqErrors.NoUsableMember($"{Describe(runtime)} has no member '{name}'.");
+	}
+
+	/// <summary>
+	/// A <c>dynamic</c> value taken apart into <see cref="Elements"/> targets, as the binder takes apart
+	/// one whose type is static: a tuple of that many elements, or the value's own <c>Deconstruct</c>
+	/// method with that many <c>out</c> parameters, as the sandbox shows its members. RQ1011 for
+	/// anything else.
+	/// </summary>
+	Plan Deconstruct(Type runtime)
+	{
+		if (Tuples.IsTuple(runtime))
+		{
+			var length = Tuples.ElementTypes(runtime).Count;
+			if (length != Elements)
+				throw ReqqErrors.NotDeconstructable($"{Describe(runtime)} cannot be deconstructed into {Elements} targets: it has {length} elements.");
+			return (target, _) =>
+			{
+				var tuple = (ITuple)target!;
+				var items = new object?[tuple.Length];
+				for (var i = 0; i < items.Length; i++)
+					items[i] = tuple[i];
+				return ReqqValue.FromObject(items);
+			};
+		}
+
+		var methods = BodyBinder.DeconstructMethods(Members(runtime), Elements);
+		if (methods.Count != 1)
+			throw ReqqErrors.NotDeconstructable(methods.Count == 0
+				? $"{Describe(runtime)} cannot be deconstructed into {Elements} targets: it is not a tuple, and has no 'Deconstruct' method with that many 'out' parameters."
+				: $"{Describe(runtime)} cannot be deconstructed into {Elements} targets: it has {methods.Count} 'Deconstruct' methods with that many 'out' parameters, and nothing to choose between them.");
+		var invoker = MethodInvoker.Create(methods[0]);
+		return (target, _) =>
+		{
+			// The out arguments come back in the array the invoker is given.
+			var items = new object?[Elements];
+			Call(invoker, target, items);
+			return ReqqValue.FromObject(items);
+		};
 	}
 
 	Plan GetMember(Type runtime)

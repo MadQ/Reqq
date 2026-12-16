@@ -190,13 +190,40 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 	- Messages name a tuple type as written, `(int, string)`.
 	- **A tuple value** is its elements in parentheses, as principle 1 allows: `(1, "a")` is a
 		`(int, string)`, and converts to a declared tuple type element by element, as in C#
-		(`pair as (long, string) = (1, "a")`). Its elements are `Item1`, `Item2`, …; names,
-		deconstruction and `=` on tuples are open (§16). An element of `null` has no type to give
+		(`pair as (long, string) = (1, "a")`). Its elements are `Item1`, `Item2`, …; names and
+		`=` on tuples are open (§16). An element of `null` has no type to give
 		the tuple, so it is RQ0119, as in C# with no target type; Reqq has no target-typed tuple
 		value, so the element is a variable that has a type (`none as int? = null`). A `dynamic`
 		element is `object` in the tuple's type, since a .NET type argument cannot say `dynamic`:
 		`(d, 1)` is an `(object, int)`, and `t.Item1.Length` is a compile-time error where C#'s
 		`(dynamic, int)` would look it up at run time (§16).
+	- **Deconstruction** gives each element to a target of its own, as C#'s does: `(n, s) = pair`.
+		*Decided and built 2026-12-16.*
+		- A target is a name, a member or an element (`items[0]`), `.` to throw the element away, or
+			a tuple of targets in turn: `(a, (b, c)) = (1, (2, 3))`. A new name is declared with its
+			element's type, as `x = 5` declares one; an existing target is assigned as `=` assigns it,
+			converting the element. Declaring a type in the targets (`(n as long, s) = t`) is not
+			there yet (§16); declare the variable first.
+		- *Why `.` and not C#'s `_`:* `.` is already a `parse` template's placeholder, and `_` is an
+			ordinary name in Reqq.
+		- C#'s order: the receivers and indexes of member and element targets are evaluated first,
+			then the right side, whole, then the targets are assigned from left to right, so
+			`(x, y) = (y, x)` swaps. A tuple value written on the right of a tuple of as many targets
+			gives each target its element directly, so `(a, b) = (null, 1)` converts the `null` to
+			the type of an existing `a`.
+		- What can be taken apart: a tuple of as many elements (RQ0184 otherwise), or a value whose
+			type has a single `Deconstruct` method with that many `out` parameters, such as
+			`KeyValuePair` and `DateOnly` (RQ0185 otherwise). An extension method called
+			`Deconstruct` is not looked for, as `await` does not look for an extension `GetAwaiter`
+			(.NET interop §4).
+		- A `dynamic` value is taken apart when the line runs, by the same rules applied to its
+			run-time type, as the sandbox shows its members (RQ1011 when it cannot be); the names it
+			declares are `dynamic`.
+		- `do (key, value) over items` takes each item apart at the top of each pass, so a
+			dictionary's entries read as `do (key, value) over counts`.
+		- *As built:* the binder lowers it, as it lowers `parse`, to temporaries, a tuple's fields,
+			a `Deconstruct` call with `out` temporaries, or a run-time site, and assignments, so the
+			two tiers run nothing new.
 	- *Rejected:* always the double parentheses, which is simpler to explain but makes the common
 		case, `List of ((int, int))`, ugly.
 - **Array types** are `array of T`: `parts as array of string` is C#'s `string[]`, an array of
@@ -1483,8 +1510,8 @@ docs/
 - Does the `reqq` command offer environments of its own (a `shell` that runs processes), and
 	how is one granted on its command line (§12)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
-- Tuples beyond values and types: element names (`(x as int, y as int)`, read as `t.x`),
-	deconstruction (`(a, b) = t`), `=` on two tuples ([.NET interop](dotnet-interop.md)), and
+- Tuples beyond values, types and deconstruction: element names (`(x as int, y as int)`, read as
+	`t.x`), typed targets in a deconstruction (`(n as long, s) = t`), `=` on two tuples ([.NET interop](dotnet-interop.md)), and
 	conversions between tuple types: C# converts a `(int, int)` variable to `(long, long)` element
 	by element, where Reqq converts only a tuple value and reports RQ0102 for the variable. The
 	same rule would rank `(long, long)` over `(double, double)` for `(1, 2)`, which is ambiguous now.
@@ -1800,3 +1827,12 @@ docs/
 	generic method's type arguments follow the count rule (`Enumerable.Empty of (int, int)()`);
 	run-time messages name arrays and tuples as the binder does. §4: a `dynamic` tuple element is
 	`object`. §16: what a `dynamic` element should be asked.
+- 2026-12-16: tuples, part 2, decided (§4): deconstruction `(a, b) = t` with `.` to throw an element
+	away, from a tuple, a type's own `Deconstruct` method or a `dynamic` value, and in
+	`do (key, value) over`; a tuple-typed expression converts to another tuple type element by
+	element, ranked as C# ranks it; `=` and `<>` compare tuples element by element, `dynamic` ones
+	too; element names `(x as int, y as int)`, `(x: 1, y: 2)`, names inferred from variables and read
+	from .NET members, never part of a type's identity; a `dynamic` element reads as `dynamic`.
+	Names on a generic type's arguments (`List of (x as int, y as int)`) and typed deconstruction
+	targets stay in §16. Deconstruction built, on both tiers: RQ0184, RQ0185, RQ0187 and RQ1011 are
+	new.

@@ -405,6 +405,8 @@ sealed partial class BodyBinder
 		var valueNode = children[1];
 		if (target.Kind is NodeKind.MemberAccess or NodeKind.Index)
 			return BindMemberAssignment(clause, target, valueNode);
+		if (target.Kind == NodeKind.Tuple && clause.TokenKind == TokenKind.Equals)
+			return BindDeconstruction(clause, target, valueNode);
 		if (target.Kind != NodeKind.Name || target.IsMissing)
 		{
 			BindExpression(valueNode);
@@ -682,10 +684,21 @@ sealed partial class BodyBinder
 			elementType = TypeSymbol.Error;
 		}
 
+		var yielded = enumerator is null ? elementType : TypeSymbol.From(enumerator.Current.ReturnType);
+		if (children[0].Kind is NodeKind.Tuple or NodeKind.Parenthesized)
+		{
+			// 'do (key, value) over items': each item deconstructed at the top of the pass (language design §4).
+			var item = Temporary(yielded);
+			BoundExpression read = new BoundVariable(children[0], item);
+			if (!ReferenceEquals(yielded, elementType))
+				read = ConvertExplicitly(read, elementType, children[0]);
+			DeconstructItem(children[0], read is BoundVariable ? read : Once(read, conversion), conversion);
+			return (null, item, collection, enumerator);
+		}
+
 		var variable = BindControlVariable(children[0], elementType);
 		if (variable is null)
 			return (null, null, collection, enumerator);
-		var yielded = enumerator is null ? elementType : TypeSymbol.From(enumerator.Current.ReturnType);
 		if (ReferenceEquals(variable.Type, yielded))
 			return (variable.Name, variable, collection, enumerator);
 

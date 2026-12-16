@@ -64,6 +64,9 @@ sealed partial class BodyBinder
 				return BindAddress(node);
 			case NodeKind.Tuple:
 				return BindTuple(node);
+			case NodeKind.Discard:
+				Report(DiagnosticCode.DiscardOutsideDeconstruction, node);
+				return new BoundError(node);
 			case NodeKind.MemberAccess:
 				return BindMemberAccess(node);
 			case NodeKind.Index:
