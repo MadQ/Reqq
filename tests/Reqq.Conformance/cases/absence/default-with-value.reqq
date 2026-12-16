@@ -1,0 +1,4 @@
+-- invalid: RQ0184
+-- A declaration with 'default' starts as an empty dictionary with that default (language design §4,
+-- Stems), so a value as well would leave the default unused.
+count as Dictionary of (string, int) default 0 = Dictionary of (string, int)()

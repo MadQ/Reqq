@@ -134,6 +134,8 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0180](RQ0180.md) | A variable an `interpret` lists twice | error |
 | [RQ0181](RQ0181.md) | `expose` of a variable that may not be assigned there | error |
 | [RQ0182](RQ0182.md) | A declared sequence with no empty value to start with | error |
+| [RQ0183](RQ0183.md) | `default` after something that is not a dictionary type | error |
+| [RQ0184](RQ0184.md) | A declaration with `default` that also gives a value | error |
 
 | ID | Title | Severity |
 |---|---|---|

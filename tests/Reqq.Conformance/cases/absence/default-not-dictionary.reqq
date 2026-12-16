@@ -1,0 +1,4 @@
+-- invalid: RQ0183
+-- 'default' makes a dictionary whose missing keys read as its value (language design §4, Stems), so
+-- it follows a dictionary type: a list has no keys to miss.
+items = List of int default 0

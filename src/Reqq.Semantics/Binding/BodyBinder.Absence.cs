@@ -57,6 +57,8 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression StartingValue(SyntaxNode clause, SyntaxNode? typeNode, TypeSymbol type)
 	{
+		if (typeNode is { Kind: NodeKind.DefaultValue } dictionary)
+			return type.Kind == TypeKind.Error ? BindError(dictionary.Children[^1]) : NewDefaultDictionary(dictionary, type);
 		if (typeNode is not { } node || type == TypeSymbol.String || !ReadsAsSequence(type) || SaysNullable(node))
 			return DefaultValue(clause, type);
 		if (EmptyOf(clause, type.ClrType) is { } empty)
@@ -90,6 +92,51 @@ sealed partial class BodyBinder
 		if (type.GetProperty("Empty", own) is { GetMethod.IsPublic: true } property && property.PropertyType == type && property.GetIndexParameters().Length == 0)
 			return new BoundPropertyAccess(syntax, null, property, []);
 		return null;
+	}
+
+	/// <summary>
+	/// <c>Dictionary of (K, V) default v</c> (language design §4, <i>Stems</i>): a new
+	/// <see cref="Runtime.DefaultDictionary{TKey, TValue}"/>, whose missing keys read as <c>v</c>. Its
+	/// static type is that type, so the binder calls its indexer, which gives the default; as a
+	/// <c>Dictionary</c> it has C#'s.
+	/// </summary>
+	BoundExpression BindDefaultDictionary(SyntaxNode node) =>
+		DefaultDictionaryType(node) is { } type ? NewDefaultDictionary(node, type) : BindError(node.Children[^1]);
+
+	/// <summary>The value is bound for its own diagnostics, as the error already reported leaves nothing to put it in.</summary>
+	BoundExpression BindError(SyntaxNode value)
+	{
+		BindValue(value);
+		return new BoundError(value);
+	}
+
+	/// <summary>A new <paramref name="type"/>, a default dictionary, whose default is <paramref name="node"/>'s value converted to its value type.</summary>
+	BoundExpression NewDefaultDictionary(SyntaxNode node, TypeSymbol type)
+	{
+		var valueType = type.ClrType.GetGenericArguments()[1];
+		var valueNode = node.Children[^1];
+		var value = Convert(BindValue(valueNode), TypeSymbol.From(valueType), valueNode);
+		return new BoundObjectCreation(node, type.ClrType.GetConstructor([valueType])!, [value]);
+	}
+
+	/// <summary>
+	/// The default dictionary of what <paramref name="node"/>'s <c>default</c> follows, which must be
+	/// a <c>Dictionary of (K, V)</c> type; otherwise RQ0183 and <see langword="null"/>. A variable that
+	/// holds a dictionary is not one: <c>default</c> makes the dictionary.
+	/// </summary>
+	TypeSymbol? DefaultDictionaryType(SyntaxNode node)
+	{
+		var dictionary = node.Children[0];
+		var type = dictionary.Kind == NodeKind.Generic ? BindType(dictionary) : null;
+		if (type is { Kind: TypeKind.Error })
+			return null;
+		if (type is not { Kind: TypeKind.Clr, ClrType: { IsGenericType: true } clr } || clr.GetGenericTypeDefinition() != typeof(Dictionary<,>))
+		{
+			Report(DiagnosticCode.DefaultNotDictionary, dictionary);
+			return null;
+		}
+
+		return TypeSymbol.From(typeof(Runtime.DefaultDictionary<,>).MakeGenericType(clr.GetGenericArguments()));
 	}
 
 	/// <summary>

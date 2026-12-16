@@ -720,7 +720,16 @@ public static class Parser
 			var start = count;
 			var name = pos++;
 			KeywordLeaf();
+			var type = count;
 			ParseType();
+			// A dictionary with a default for missing keys (language design §4, Stems), which starts empty with it.
+			if (allowValue && At(Keyword.Default))
+			{
+				var keyword = pos++;
+				ParseUnary();
+				Close(NodeKind.DefaultValue, type, keyword);
+			}
+
 			if (allowValue && Current.Kind == TokenKind.Equals)
 			{
 				Leaf(NodeKind.Token);

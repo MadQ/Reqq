@@ -123,7 +123,9 @@ With no grants, a script may use a safe core of .NET (`TypeScope.SafeCore`):
 - the non-generic `IEnumerable`, `IEnumerator`, `ICollection`, `IList` and `IDictionary`, and
 	`IComparable`, `IComparable<T>`, `IEquatable<T>`, `IFormattable`, which collections and values
 	are seen through;
-- every public type of `System.Collections.Generic` and `System.Text.RegularExpressions`;
+- every public type of `System.Collections.Generic` and `System.Text.RegularExpressions`, and
+	Reqq's `DefaultDictionary`, what `Dictionary of (K, V) default v` makes
+	([language design §4](language-design.md#stems-are-replaced-by-indexed-collections));
 - the exceptions a script catches and raises most ([language design §7](language-design.md#errors)):
 	`Exception`, Reqq's own `ReqqException` (to catch and read; a script cannot make one), and what .NET's core throws: `ArgumentException`,
 	`ArgumentNullException`, `ArgumentOutOfRangeException`, `ArithmeticException`,

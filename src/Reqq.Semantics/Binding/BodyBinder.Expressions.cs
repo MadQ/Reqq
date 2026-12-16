@@ -74,7 +74,7 @@ sealed partial class BodyBinder
 				// Where nothing gives it a delegate type: its natural type (BindValue leaves it for a conversion).
 				return BindLambda(node, null);
 			case NodeKind.DefaultValue:
-				return Unsupported(node, "'default'");
+				return BindDefaultDictionary(node);
 			case NodeKind.NamedArgument:
 				// Every place that takes named arguments unwraps them first (BindArguments); here, none can be.
 				Report(DiagnosticCode.NamedArgumentNotAllowed, node, node.Text);

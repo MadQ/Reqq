@@ -276,6 +276,9 @@ public sealed class TypeScope
 			typeof(IEnumerable), typeof(IEnumerator), typeof(ICollection), typeof(IList), typeof(IDictionary),
 			typeof(IComparable), typeof(IComparable<>), typeof(IEquatable<>), typeof(IFormattable),
 
+			// What 'Dictionary of (K, V) default v' makes (language design §4, Stems).
+			typeof(Runtime.DefaultDictionary<,>),
+
 			// The delegates lambdas are made into (.NET interop §2, Lambdas and delegates); Action and Func of every arity below.
 			typeof(Action), typeof(Predicate<>), typeof(Comparison<>), typeof(Converter<,>),
 

@@ -39,8 +39,8 @@ rate as decimal = 0.5m
 items as List? of string = null
 count = 3
 count += 1
-grid = Dictionary of ((int, int), char) default " "
-grid[1, 2] = "#"
+words = Dictionary of (string, int) default 0
+words["ahoy"] += 1
 ```
 
 - A declaration declares one name: `name as Type [= value]`.
@@ -51,6 +51,14 @@ grid[1, 2] = "#"
 	constructor as its own `Empty`. One that has neither is
 	[RQ0182](../diagnostics/RQ0182.md). A type that may be null starts as null:
 	`items as List? of int`.
+- **`Dictionary of (K, V) default v`** makes a dictionary whose missing keys read as `v`, as a
+	Rexx stem's default does: `words["nope"]` is `0` above, where a plain dictionary throws
+	`KeyNotFoundException`. Reading a missing key does not add it; writing it does. A declaration
+	says the same, and starts empty: `words as Dictionary of (string, int) default 0`. The
+	dictionary is a `Reqq.Runtime.DefaultDictionary`, which derives from `Dictionary`: seen as a
+	plain `Dictionary` (a variable of that type, or .NET code), it has C#'s indexer. `default`
+	after anything but a dictionary type is [RQ0183](../diagnostics/RQ0183.md), and a declaration
+	with `default` takes no value ([RQ0184](../diagnostics/RQ0184.md)).
 - An assignment's target is a name, a member (`a.b`) or an indexer (`a[i]`); anything else is
 	[RQ0023](../diagnostics/RQ0023.md). Inside an expression, `=` compares.
 

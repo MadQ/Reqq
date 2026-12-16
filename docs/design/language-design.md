@@ -272,9 +272,12 @@ only where the script asked for one.**
 	empty (§4, *Initialization*) with that default.
 - Reading a missing key **returns** the default; it does not add it (writes never invent values).
 	`count[word] = count[word] + 1` writes, so it adds the key.
-- It is a `Dictionary`: a type of Reqq's runtime that derives from `Dictionary of (K, V)`, whose
-	indexer read the binder calls when the script's static type is that type. Passed to .NET, it is
-	an ordinary dictionary, with C#'s indexer. A variable declared with the plain type
+- It is a `Dictionary`: `Reqq.Runtime.DefaultDictionary`, which derives from
+	`Dictionary of (K, V)` and hides its indexer with one that reads the default; the binder calls
+	it when the script's static type is that type, and a `dynamic` value finds it by its run-time
+	type. Passed to .NET, it is an ordinary dictionary, with C#'s indexer. It is in the safe core.
+	`default` after anything but a `Dictionary of (K, V)` type is RQ0183; a declaration with
+	`default` starts empty with it, so it takes no `= value` (RQ0184). A variable declared with the plain type
 	(`d as Dictionary of (string, int) = … default 0`) has C#'s indexer too: the declaration form
 	is what keeps the default.
 - The default is one value, read for every missing key: `default List of int()` gives each
@@ -1716,6 +1719,8 @@ docs/
 	`Empty`, else an error; `T?` keeps null. A missing key reads as the default only on a dictionary
 	made with `default v` (§4, *Stems*); every other dictionary keeps C#'s indexer. A string passed
 	to a method stays exact. §16: the three questions answered; `grid[x, y]` for a tuple key asked.
-	Declared sequences starting empty is implemented, with RQ0182 for a type with no empty value.
+	Declared sequences starting empty is implemented, with RQ0182 for a type with no empty value,
+	and so is `Dictionary of (K, V) default v`, as `Reqq.Runtime.DefaultDictionary` (in the safe
+	core), with RQ0183 and RQ0184.
 
 	**Breaking:** a declared sequence with no value is no longer null.
