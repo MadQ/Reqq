@@ -184,8 +184,9 @@ static class Command
 		var engine = new ReqqEngine { Output = Console.Out };
 		engine.Allow([.. allowed]);
 		var session = new ReqqSession(engine);
-		Console.Out.WriteLine($"reqq {Version()}, the Reqq REPL: 'exit' ends it.");
-		var loop = new ReplLoop(session, Console.In, Console.Error, Console.Out)
+		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.
+		Console.Error.WriteLine($"reqq {Version()}, the Reqq REPL: 'exit' ends it.");
+		var loop = new ReplLoop(session, Console.In, Console.Error, Console.Error)
 		{
 			MissingGrants = types => WriteAllowHint(types, "what the entry needs, start reqq with"),
 		};

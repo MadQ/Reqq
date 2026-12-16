@@ -14,10 +14,14 @@ public sealed class SourceText
 
 	int[]? lineStarts;
 
-	SourceText(string path, ReadOnlyMemory<byte> utf8)
+	/// <summary>The parts placed as texts of their own (see <see cref="GetPlace"/>), in the order of their starts; null for none.</summary>
+	readonly (int Start, string Path)[]? parts;
+
+	SourceText(string path, ReadOnlyMemory<byte> utf8, (int Start, string Path)[]? parts = null)
 	{
 		Path = path;
 		Utf8 = utf8;
+		this.parts = parts;
 	}
 
 	/// <summary>The file the text came from, or an empty string.</summary>
@@ -31,6 +35,14 @@ public sealed class SourceText
 
 	/// <summary>Creates a source text from a string.</summary>
 	public static SourceText From(string text, string path = "") => new(path, Encoding.UTF8.GetBytes(text));
+
+	/// <summary>
+	/// Creates a source text from a string, with <paramref name="parts"/> placed as texts of their own
+	/// (<see cref="GetPlace"/>): each from its start, a byte offset at the start of a line, to the next.
+	/// A REPL appends the procedures of earlier entries to an entry so, each placed by its name.
+	/// </summary>
+	public static SourceText From(string text, string path, IReadOnlyList<(int Start, string Path)> parts) =>
+		new(path, Encoding.UTF8.GetBytes(text), parts.Count == 0 ? null : [.. parts]);
 
 	/// <summary>Creates a source text from UTF-8 bytes, without copying them.</summary>
 	public static SourceText FromUtf8(ReadOnlyMemory<byte> utf8, string path = "") => new(path, utf8);
@@ -59,6 +71,24 @@ public sealed class SourceText
 
 		var lineText = Utf8.Span[starts[line]..offset];
 		return new(line, Encoding.UTF8.GetCharCount(lineText));
+	}
+
+	/// <summary>
+	/// The path and the line and character of a byte offset, as a host shows them: <see cref="Path"/> and
+	/// <see cref="GetLinePosition"/>, except in a part placed as a text of its own, whose path it has
+	/// and whose lines it counts from the part's first.
+	/// </summary>
+	public (string Path, LinePosition Position) GetPlace(int offset)
+	{
+		var position = GetLinePosition(offset);
+		if (parts is null || offset < parts[0].Start)
+			return (Path, position);
+
+		var part = parts.Length - 1;
+		while (parts[part].Start > offset)
+			part--;
+		var first = GetLinePosition(parts[part].Start).Line;
+		return (parts[part].Path, position with { Line = position.Line - first });
 	}
 
 	static int[] ComputeLineStarts(ReadOnlySpan<byte> text)

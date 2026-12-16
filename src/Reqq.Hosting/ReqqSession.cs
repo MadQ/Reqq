@@ -19,7 +19,12 @@ namespace Reqq.Hosting;
 /// assign it. One assigned without a declaration is <c>dynamic</c>, so a later entry may give it a
 /// value of another type; one declared with a type (<c>n as int = 1</c>) keeps that type, and a later
 /// entry may declare it again with another. A procedure an entry defines can be called by the entries
-/// after it, and an entry that defines it again replaces it.
+/// after it, and an entry that defines it again replaces it. A compile-time error in such a procedure,
+/// or a run-time error in it, is placed in it: <c>&lt;procedure q&gt;(2,5)</c>.
+/// </para>
+/// <para>
+/// <c>#abutment</c>, first in an entry, sets the mode for that entry and the ones after it, until
+/// another entry sets it again. A procedure keeps the mode of the entry that defined it.
 /// </para>
 /// <para>
 /// An entry that is an expression, or a call that has a value, says the value, as <c>say</c> would.
@@ -43,8 +48,11 @@ public sealed class ReqqSession
 	readonly List<GivenVariable> variables = [];
 	readonly List<VariableCell> cells = [];
 
-	/// <summary>The text of each procedure the entries defined, in the order they were first defined.</summary>
-	readonly List<(string Name, string Text)> procedures = [];
+	/// <summary>The text of each procedure the entries defined, in the order they were first defined, with the <c>#abutment</c> mode of the entry that defined it.</summary>
+	readonly List<(string Name, string Text, bool Abutment)> procedures = [];
+
+	/// <summary>The session's <c>#abutment</c> mode: the last an entry that compiled set, on until one does.</summary>
+	bool abutment = true;
 
 	/// <summary>Starts a session that runs its entries with <paramref name="engine"/>'s settings.</summary>
 	/// <param name="engine">The engine whose output, culture, grants and environments the entries have.</param>
@@ -70,7 +78,7 @@ public sealed class ReqqSession
 	public bool IsComplete(string text)
 	{
 		ArgumentNullException.ThrowIfNull(text);
-		return !Parser.ParseEntry(SourceText.From(text), abutment: true).IsIncomplete;
+		return !Parser.ParseEntry(SourceText.From(text), abutment).IsIncomplete;
 	}
 
 	/// <summary>
@@ -93,7 +101,17 @@ public sealed class ReqqSession
 		var output = engine.Output;
 		var culture = engine.Culture ?? CultureInfo.CurrentCulture;
 
-		var program = Bind(entry, scope, out var length);
+		var own = Parser.ParseEntry(SourceText.From(entry), abutment);
+		if (own.IsIncomplete)
+		{
+			// Input that ended inside the entry: what it leaves open is the error. Binding it would add errors for
+			// the procedures of earlier entries it calls, which cannot be appended inside an open block.
+			return new RunResult(ScriptDiagnostic.From(own.Diagnostics, own.Source), [], ran: false, exitValue: null);
+		}
+
+		var program = Bind(own, scope);
+		var length = own.Source.Length;
+		var mode = own.Abutment;
 		var diagnostics = ScriptDiagnostic.From(program);
 		if (program.HasErrors)
 			return new RunResult(diagnostics, program.MissingGrants, ran: false, exitValue: null);
@@ -113,7 +131,7 @@ public sealed class ReqqSession
 			finally
 			{
 				// Kept after a run-time error too: what the entry assigned and defined before it stays, as in Python's REPL.
-				Keep(program, made, length);
+				Keep(program, made, length, mode);
 			}
 		});
 
@@ -122,15 +140,17 @@ public sealed class ReqqSession
 	}
 
 	/// <summary>
-	/// Binds <paramref name="entry"/> with the session's variables and, after its own text, the
+	/// Binds the entry <paramref name="own"/>, which is whole, with the session's variables and, after its own text, the
 	/// procedures of earlier entries that it does not define again: bound again with each entry, so a
-	/// procedure sees the session's variables as they are now. The entry's own lines keep their numbers.
-	/// <paramref name="length"/> is where the entry's text ends in the program's, in UTF-8 bytes.
+	/// procedure sees the session's variables as they are now. Each is parsed in the <c>#abutment</c>
+	/// mode it was defined in, and its places are its own (<c>&lt;procedure q&gt;(2,5)</c>), so the entry's
+	/// lines keep their numbers and a procedure's are counted in it.
 	/// </summary>
-	BoundProgram Bind(string entry, TypeScope scope, out int length)
+	BoundProgram Bind(ParseResult own, TypeScope scope)
 	{
-		var own = Parser.ParseEntry(SourceText.From(entry), abutment: true);
-		length = own.Source.Length;
+		var entry = own.Source.ToString();
+		var length = own.Source.Length;
+		var mode = own.Abutment;
 
 		HashSet<string>? defined = null;
 		foreach (var clause in SyntaxNode.RootOf(own).Children)
@@ -141,19 +161,30 @@ public sealed class ReqqSession
 		if (procedures.Count > 0)
 		{
 			var text = new StringBuilder(entry);
-			foreach (var (name, procedure) in procedures)
+			var bytes = length;
+			var parts = new List<(int Start, string Path)>();
+			var modes = new List<(int Start, bool Abutment)>();
+			foreach (var (name, procedure, procedureMode) in procedures)
 				if (defined is null || !defined.Contains(name))
-					text.Append('\n').Append(procedure);
-			if (text.Length > entry.Length)
-				tree = Parser.ParseEntry(SourceText.From(text.ToString()), abutment: true);
+				{
+					text.Append('\n');
+					bytes++;
+					parts.Add((bytes, $"<procedure {name}>"));
+					modes.Add((bytes, procedureMode));
+					text.Append(procedure);
+					bytes += Encoding.UTF8.GetByteCount(procedure);
+				}
+			if (parts.Count > 0)
+				tree = Parser.ParseEntry(SourceText.From(text.ToString(), "", parts), mode, modes);
 		}
 
 		return Binder.BindEntry(tree, scope, variables.Count == 0 ? null : new GivenVariables([.. variables]));
 	}
 
-	/// <summary>Keeps what an entry defined: its variables' cells, from <paramref name="made"/>, and its procedures' text.</summary>
-	void Keep(BoundProgram program, VariableCell?[] made, int length)
+	/// <summary>Keeps what an entry defined: its variables' cells, from <paramref name="made"/>, its procedures' text, and its <c>#abutment</c> <paramref name="mode"/>.</summary>
+	void Keep(BoundProgram program, VariableCell?[] made, int length, bool mode)
 	{
+		abutment = mode;
 		foreach (var variable in program.EntryVariables)
 			if (made[variable.Slot] is { } cell)
 			{
@@ -179,9 +210,9 @@ public sealed class ReqqSession
 			var text = program.Syntax.Source.ToString(span);
 			var at = procedures.FindIndex(p => p.Name == procedure.Name);
 			if (at < 0)
-				procedures.Add((procedure.Name, text));
+				procedures.Add((procedure.Name, text, mode));
 			else
-				procedures[at] = (procedure.Name, text);
+				procedures[at] = (procedure.Name, text, mode);
 		}
 	}
 

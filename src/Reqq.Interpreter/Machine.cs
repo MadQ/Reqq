@@ -167,14 +167,14 @@ sealed class Machine
 	/// </summary>
 	public bool Locate(Exception error)
 	{
-		var (line, column) = (0, 0);
+		var (path, line, column) = (source.Path, 0, 0);
 		if (placesErrors && Current is { } statement)
 		{
-			var position = source.GetLinePosition(statement.Syntax.Span.Start);
+			(path, var position) = source.GetPlace(statement.Syntax.Span.Start);
 			(line, column) = (position.Line + 1, position.Character + 1);
 		}
 
-		ScriptErrors.Locate(error, identity, source.Path, line, column);
+		ScriptErrors.Locate(error, identity, path, line, column);
 		return false;
 	}
 

@@ -79,6 +79,6 @@ sealed partial class BodyBinder
 			program.InterpretLists.Add((variables.ToImmutable(), writable.ToImmutable()));
 		}
 
-		return new BoundInterpret(clause, code, program.Tree.Abutment, index, variables.ToImmutable());
+		return new BoundInterpret(clause, code, program.Tree.AbutmentAt(clause.Span.Start), index, variables.ToImmutable());
 	}
 }

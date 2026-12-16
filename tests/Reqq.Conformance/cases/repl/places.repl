@@ -1,0 +1,12 @@
+-- An error in a procedure an earlier entry defined is placed in that procedure, by its name and
+-- its own line, at compile time (bump expects n to be a number) and at run time alike.
+n = 1
+procedure bump expose n
+	n += 1
+end
+n as string = "s"
+procedure fail(v as int)
+	return v / 0
+end
+fail(1)
+n

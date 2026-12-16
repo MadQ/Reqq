@@ -21,7 +21,8 @@ namespace Reqq.Conformance;
 /// <para>
 /// An error line the loop writes, <c>(2,5): error RQ0100: message</c>, becomes <c>!! (2,5) RQ0100</c>:
 /// its place in the entry and its ID, without the message, which would make every transcript churn
-/// with every rewording.
+/// with every rewording. A place in a procedure an earlier entry defined keeps its name:
+/// <c>!! &lt;procedure q&gt;(2,5) RQ0106</c>.
 /// </para>
 /// </remarks>
 public partial class ReplTranscriptTests
@@ -30,8 +31,8 @@ public partial class ReplTranscriptTests
 	[GeneratedRegex(@"^-- grant:(.+)$", RegexOptions.Multiline)]
 	private static partial Regex GrantLine();
 
-	/// <summary>An error line as the loop writes it: an optional place, <c>error</c>, the ID, the message.</summary>
-	[GeneratedRegex(@"^(?:(\(\d+,\d+\)): )?error (\S+): .*$", RegexOptions.Multiline)]
+	/// <summary>An error line as the loop writes it: an optional place (a path, which may hold blanks, and a line and column), <c>error</c>, the ID, the message.</summary>
+	[GeneratedRegex(@"^(?:(.*?\(\d+,\d+\)): )?error (\S+): .*$", RegexOptions.Multiline)]
 	private static partial Regex ErrorLine();
 
 	static string CasesRoot => Path.Combine(AppContext.BaseDirectory, "cases");

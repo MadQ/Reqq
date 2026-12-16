@@ -1,0 +1,15 @@
+-- '#abutment', first in an entry, sets the mode for that entry and the ones after it. A procedure
+-- keeps the mode of the entry that defined it: with abutment off, 'twice (v)' is a call, and it
+-- stays one once abutment is on again, where 'a b' is a blank concatenation.
+#abutment off
+a = "x"; b = "y"
+a b
+procedure twice(v as int)
+	return v * 2
+end
+procedure four(v as int)
+	return twice (twice (v))
+end
+#abutment on
+four(3)
+a b

@@ -1129,11 +1129,21 @@ highlighting, completion, meta-commands and `trace` are not yet.*
 	the session's variables as they are now and the entry's lines keep their numbers. Defining one
 	again replaces it. *Rejected:* binding a call to a procedure of an earlier entry's program, which
 	both tiers would have to call across programs, for no gain at a REPL's size. An error in a kept
-	procedure (one that calls a procedure defined again with other parameters) is reported at its
-	line after the entry's own.
-- **An expression says its value.** An entry's top-level clause that is an expression, or a call
-	with a value, is an echo (`NodeKind.Echo`): the REPL says the value as `say` would. A script has
-	no such clause (an expression alone is RQ0022), so echo takes nothing away. A null value says
+	procedure (one that uses a session variable declared again with another type) is placed in it,
+	by its name and its own line, `<procedure q>(2,5)`, at compile time and at run time alike: the
+	appended text is a part of the source with a path of its own (`SourceText.GetPlace`). An error in
+	a lambda an earlier entry made is placed in the lines of that entry.
+- **`#abutment` lasts.** First in an entry, as in a file, it sets the mode for that entry and the
+	ones after it, until an entry sets it again; an entry that does not compile sets nothing. A
+	kept procedure is parsed in the mode of the entry that defined it, whatever the mode is now
+	(`Parser.ParseEntry` turns the mode at the start of each appended procedure), so turning the mode
+	back does not change what a procedure means.
+- **An expression says its value.** An entry's clause that is an expression, or a call with a
+	value, is an echo (`NodeKind.Echo`): the REPL says the value as `say` would, each time it runs,
+	at the top level and in blocks and branches alike (`do i = 1 to 3; i * i; end` says three
+	values), as in Python's REPL. In the body of a procedure or a lambda it is RQ0022, as in a script:
+	that code runs when it is called, not as the entry. A script has no such clause (an expression
+	alone is RQ0022), so echo takes nothing away. A null value says
 	nothing, as Python's REPL says nothing for `None`: a call on a `dynamic` session variable to a
 	method with no value gives null, which the binder cannot tell from a value.
 - **Errors.** An entry with compile-time errors runs nothing and changes nothing. A run-time error
@@ -1141,14 +1151,18 @@ highlighting, completion, meta-commands and `trace` are not yet.*
 	in the entry.
 - **Continuation** comes from the parser's `IsIncomplete`, built for this: an open block, bracket,
 	`/*` comment, raw string or interpolation hole, or a `then` or `else` with nothing after it,
-	asks for another line. Any other error is reported when the entry runs.
+	asks for another line. Any other error is reported when the entry runs. Input that ends inside
+	an entry runs it, which reports only what it leaves open: the kept procedures are not appended
+	inside an open block.
+- **The banner and the prompts go to standard error**, as Python's do, so `reqq > log` keeps only
+	what the entries say.
 - **`exit` ends the session**, with its value as the command's exit code; `return` at the top level
 	ends only the entry. The end of the input ends the session with 0.
 - Syntax highlighting uses the real lexer, which is therefore resumable and incremental.
 - Continuation prompt while a `do`/`select` block or a bracket is open.
 - Tab completion from the binder and reflection over granted types.
 - Interactive `trace` (Rexx's `trace ?r`) as a built-in step debugger.
-- Meta-commands use directive syntax (`#load`, `#r`, `#abutment off`, …).
+- Meta-commands use directive syntax (`#load`, `#r`, …).
 - Top-level variables are dynamic (`ReqqValue` slots).
 
 ## 14. Solution structure
@@ -1552,3 +1566,7 @@ docs/
 	nothing for null); compile errors change nothing, a run-time error keeps what came before it;
 	`exit` ends the session. §4 and §12 follow: declared REPL variables keep their type, and `reqq`
 	with no script starts the REPL at a console or runs piped input as a script.
+- 2026-12-15: §13 slice 1, after review: `#abutment` lasts past its entry, and a kept procedure keeps
+	the mode it was defined in; errors in a kept procedure are placed in it (`<procedure q>(2,5)`);
+	echo works in an entry's blocks and branches, not in procedure or lambda bodies; input that ends
+	inside an entry reports only what it leaves open; banner and prompts go to standard error.
