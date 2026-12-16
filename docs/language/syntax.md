@@ -405,7 +405,8 @@ names as array of string = "a b".Split(' ')
 
 - **A tuple value** is its elements in parentheses: `(1, "a")` is an `(int, string)`, whose
 	elements are `Item1`, `Item2`, …. It converts to another tuple type element by element, so
-	`wide as (long, string) = (1, "a")` takes it. Parentheses around one expression only group it.
+	`wide as (long, string) = (1, "a")` takes it, and so does a variable of a tuple type. `=` and
+	`<>` compare two tuples of as many elements element by element. Parentheses around one expression only group it.
 	An element of `null` is RQ0119: pass a variable that has a type, `none as int? = null`. A
 	`dynamic` element is `object` in the tuple's type, so read it into a `dynamic` variable to look
 	its members up at run time.

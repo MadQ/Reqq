@@ -1,0 +1,13 @@
+-- '=' and '<>' compare two tuples element by element (language design §4), each with Reqq's own
+-- '=': an int against a long compares as numbers, and a null string reads as "", so it equals
+-- (1, ""). '<>' is true when any element differs. Tuples nest. A dynamic tuple compares the same
+-- way when the line runs.
+a = (1, "x")
+b as (long, string) = (1, "x")
+say (a = b) (a <> b)
+none as string = null
+say ((1, none) = (1, "")) ((1, "x") = (1, "y")) ((1, "x") <> (2, "x"))
+say ((1, 2), 3) = ((1, 2), 3)
+d as dynamic = (1, "x")
+e as dynamic = (1, "y")
+say (d = a) (d = e) (d <> e)

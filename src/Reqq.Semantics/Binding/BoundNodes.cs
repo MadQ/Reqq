@@ -260,6 +260,13 @@ public enum ConversionKind : byte
 	/// so no <see cref="BoundConversion"/> carries this kind.
 	/// </summary>
 	UserDefined,
+
+	/// <summary>
+	/// A tuple type to another of as many elements, each converting implicitly (language design §4),
+	/// or to a nullable one. The binder makes the target tuple of the source's elements, each
+	/// converted, so no <see cref="BoundConversion"/> carries this kind.
+	/// </summary>
+	ImplicitTuple,
 }
 
 /// <summary>A conversion made explicit by the binder.</summary>

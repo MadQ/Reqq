@@ -20,7 +20,30 @@ public static class Conversions
 		var standard = ClassifyStandardImplicit(from, to, constant);
 		if (standard != ConversionKind.None)
 			return standard;
+		if (IsTupleConversion(from, to))
+			return ConversionKind.ImplicitTuple;
 		return FindUserDefined(from, to, constant, isExplicit: false, isChecked: false) is not null ? ConversionKind.UserDefined : ConversionKind.None;
+	}
+
+	/// <summary>
+	/// C#'s implicit tuple conversion (language design §4): a tuple type to another of as many elements,
+	/// each converting implicitly, or to a nullable one. Not from a nullable tuple type, which would need
+	/// its null carried through.
+	/// </summary>
+	static bool IsTupleConversion(TypeSymbol from, TypeSymbol to)
+	{
+		if (to.IsNullableValue && !from.IsNullableValue)
+			to = to.WithoutNullable;
+		if (from.Kind != TypeKind.Clr || to.Kind != TypeKind.Clr || !Tuples.IsTuple(from.ClrType) || !Tuples.IsTuple(to.ClrType))
+			return false;
+		var sources = Tuples.ElementTypes(from.ClrType);
+		var targets = Tuples.ElementTypes(to.ClrType);
+		if (sources.Count != targets.Count)
+			return false;
+		for (var i = 0; i < sources.Count; i++)
+			if (ClassifyImplicit(TypeSymbol.From(sources[i]), TypeSymbol.From(targets[i])) == ConversionKind.None)
+				return false;
+		return true;
 	}
 
 	/// <summary>C#'s standard implicit conversions (C# spec §10.4.2): every implicit conversion but a user-defined one.</summary>

@@ -235,8 +235,10 @@ Slice 2a. A .NET type's own operators and conversions work as they do in C#.
 - **A condition on a `dynamic` value** (`if d`, and the test of a `do` loop whose control
 	variable is `dynamic`) is a conversion to `bool` like any other: a type's own implicit
 	conversion to `bool` applies.
-- **Not yet:** `=` on tuples, and `op_True`/`op_False`, which make a type usable as a condition
-	without a conversion to `bool`.
+- **`=` on tuples** compares them element by element ([language design §4](language-design.md#type-syntax)),
+	`dynamic` ones too.
+- **Not yet:** `op_True`/`op_False`, which make a type usable as a condition without a conversion
+	to `bool`.
 
 ### Enums
 
@@ -1039,8 +1041,8 @@ say ok n
 	`GetEnumerator()`. Look for extension methods in both?
 - **Async procedures and `RunAsync`:** a procedure that awaits without blocking (an IL state
 	machine, continuations in the interpreter), and a host API that awaits a script.
-- **`=` on two `dynamic` structs without `operator ==`** (a tuple, a `KeyValuePair`) compares
-	them by `Equals`, where the same code on static types is RQ0105. Make it RQ1002, as C# does,
+- **`=` on two `dynamic` structs without `operator ==`** (a `KeyValuePair`; tuples compare element
+	by element since 2026-12-16) compares them by `Equals`, where the same code on static types is RQ0105. Make it RQ1002, as C# does,
 	or keep the comparison (it predates slice 3b)?
 - **Several resources in one `do using`** (`do using a = …, b = …`), disposed in the reverse
 	order, as C# does for several declarations. Today it takes nested blocks.
@@ -1388,3 +1390,7 @@ say ok n
 	RQ0021.
 - 2026-12-15: §2, lambdas: the IL tier's boxes are the runtime's `VariableCell<T>`, not `StrongBox<T>`,
 	so the code of an `interpret` can share a variable of either tier (language design §9).
+- 2026-12-16: `=` on two tuples compares them element by element, `dynamic` ones too
+	([language design §4](language-design.md#type-syntax)), which answers the open question about
+	`dynamic` structs for tuples; a `KeyValuePair` stays open. A call chosen at run time converts a
+	tuple-typed argument element by element, as the binder does.

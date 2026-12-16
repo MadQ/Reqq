@@ -190,13 +190,25 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 	- Messages name a tuple type as written, `(int, string)`.
 	- **A tuple value** is its elements in parentheses, as principle 1 allows: `(1, "a")` is a
 		`(int, string)`, and converts to a declared tuple type element by element, as in C#
-		(`pair as (long, string) = (1, "a")`). Its elements are `Item1`, `Item2`, …; names and
-		`=` on tuples are open (§16). An element of `null` has no type to give
+		(`pair as (long, string) = (1, "a")`). Its elements are `Item1`, `Item2`, …; names are open
+		(§16). An element of `null` has no type to give
 		the tuple, so it is RQ0119, as in C# with no target type; Reqq has no target-typed tuple
 		value, so the element is a variable that has a type (`none as int? = null`). A `dynamic`
 		element is `object` in the tuple's type, since a .NET type argument cannot say `dynamic`:
 		`(d, 1)` is an `(object, int)`, and `t.Item1.Length` is a compile-time error where C#'s
 		`(dynamic, int)` would look it up at run time (§16).
+	- **Conversions between tuple types** (*decided and built 2026-12-16*): any expression of a
+		tuple type, a variable as well as a tuple value, converts implicitly to another tuple type
+		of as many elements when each element does, and to a nullable one, as in C#:
+		`wide as (long, long) = pair`. Overload resolution ranks two tuple targets as it ranks any
+		two types, by which converts to the other, so a pair of ints prefers `(long, long)` to
+		`(double, double)`. From a nullable tuple type to another, which would carry the null
+		through, is not there (§16).
+	- **`=` and `<>` on two tuples** of as many elements compare them element by element, each with
+		Reqq's own `=` (so a null string still reads as `""`), and stop at the first element that
+		settles it, as C#'s tuple equality does. Both tuples are evaluated first. Tuples of other
+		sizes, or elements with no `=` between them, are RQ0105. Two `dynamic` tuples compare the
+		same way when the line runs. *Decided and built 2026-12-16.*
 	- **Deconstruction** gives each element to a target of its own, as C#'s does: `(n, s) = pair`.
 		*Decided and built 2026-12-16.*
 		- A target is a name, a member or an element (`items[0]`), `.` to throw the element away, or
@@ -1510,13 +1522,11 @@ docs/
 - Does the `reqq` command offer environments of its own (a `shell` that runs processes), and
 	how is one granted on its command line (§12)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
-- Tuples beyond values, types and deconstruction: element names (`(x as int, y as int)`, read as
-	`t.x`), typed targets in a deconstruction (`(n as long, s) = t`), `=` on two tuples ([.NET interop](dotnet-interop.md)), and
-	conversions between tuple types: C# converts a `(int, int)` variable to `(long, long)` element
-	by element, where Reqq converts only a tuple value and reports RQ0102 for the variable. The
-	same rule would rank `(long, long)` over `(double, double)` for `(1, 2)`, which is ambiguous now.
-	And a `dynamic` element (§4): keep it `dynamic` on read, as C# does, report it, or leave it
-	`object`, as now?
+- Tuples beyond values, types, deconstruction, conversions and `=`: element names
+	(`(x as int, y as int)`, read as `t.x`), typed targets in a deconstruction (`(n as long, s) = t`),
+	and a conversion from one nullable tuple type to another (`(int, int)?` to `(long, long)?`),
+	which C# lifts. And a `dynamic` element (§4): keep it `dynamic` on read, as C# does, report it,
+	or leave it `object`, as now?
 - Async beyond a blocking `await` (async procedures, `RunAsync`): see
 	[.NET interop](dotnet-interop.md#4-open-questions).
 - Nested procedures and procedures in other files (modules, `#load`).
@@ -1836,3 +1846,7 @@ docs/
 	Names on a generic type's arguments (`List of (x as int, y as int)`) and typed deconstruction
 	targets stay in §16. Deconstruction built, on both tiers: RQ0184, RQ0185, RQ0187 and RQ1011 are
 	new.
+- 2026-12-16: tuple conversions and `=` built (§4): a tuple-typed expression converts to another
+	tuple type element by element (`ConversionKind.ImplicitTuple`, lowered by the binder), overload
+	resolution ranks tuple targets, and `=`/`<>` compare tuples element by element, static and
+	`dynamic`. §16 adds the conversion between nullable tuple types, which C# lifts.

@@ -30,3 +30,23 @@ public sealed class TwoKeys
 	/// <summary>The indexer for a pair of strings.</summary>
 	public string this[(string, string) key] => "strings";
 }
+
+/// <summary>
+/// Two overloads that differ only in the tuple type they take, for
+/// <c>cases/types/tuple-conversions-variables.reqq</c>, granted with
+/// <c>-- grant: Reqq.Conformance.Pairs</c>. A pair of ints converts to both, element by element
+/// (language design §4), and overload resolution must prefer <c>(long, long)</c>, which converts to
+/// <c>(double, double)</c> where the reverse does not, as C# ranks them. No granted .NET type has
+/// such a pair of overloads. Each says which one ran.
+/// </summary>
+public static class Pairs
+{
+	/// <summary>The better target for a pair of ints.</summary>
+	public static string Pick((long, long) pair) => $"long {pair.Item1 + pair.Item2}";
+
+	/// <summary>The worse target, which a pair of doubles needs.</summary>
+	public static string Pick((double, double) pair) => $"double {pair.Item1 + pair.Item2}";
+
+	/// <summary>A pair and a factor, which a call with a <c>dynamic</c> factor chooses when it runs, converting a pair of ints there.</summary>
+	public static long Scale((long, long) pair, int factor) => (pair.Item1 + pair.Item2) * factor;
+}

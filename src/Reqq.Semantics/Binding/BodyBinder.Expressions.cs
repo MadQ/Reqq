@@ -320,6 +320,8 @@ sealed partial class BodyBinder
 
 		static bool IsTextOrDynamic(TypeSymbol type) => type == TypeSymbol.String || type.Kind == TypeKind.Dynamic;
 
+		if (op is BinaryOperator.Equal or BinaryOperator.NotEqual && BindTupleEquality(node, op, left, right) is { } tuples)
+			return tuples;
 		if ((BindEnumBinary(node, op, left, right) ?? BindUserBinary(node, op, left, right)) is { } special)
 			return special;
 
@@ -657,6 +659,8 @@ sealed partial class BodyBinder
 				return new BoundLiteral(expression.Syntax, null, type);
 			case ConversionKind.UserDefined:
 				return UserConversion(expression, type, Conversions.FindUserDefined(expression.Type, type, literal, isExplicit: false, isChecked: false)!.Value, where);
+			case ConversionKind.ImplicitTuple:
+				return ConvertTupleExpression(expression, type, where);
 			case ConversionKind.FromDynamic:
 				return FromDynamic(expression, type);
 			case ConversionKind.ImplicitConstant when Conversions.IsEnum(type):

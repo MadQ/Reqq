@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Reqq.Runtime;
 
 /// <summary>
@@ -70,6 +72,21 @@ public static class DynamicOperations
 		// are declared strings. Two nulls are left to AreEqual, which gives the same answer.
 		var lo = left.ToObject();
 		var ro = right.ToObject();
+
+		// Two tuples compare element by element, each with Reqq's own '=', and stop at the first that
+		// settles it, as the binder lowers '=' on two tuples whose types are static (language design §4).
+		if (op is BinaryOperator.Equal or BinaryOperator.NotEqual && IsValueTuple(lo) && IsValueTuple(ro))
+		{
+			var lt = (ITuple)lo!;
+			var rt = (ITuple)ro!;
+			if (lt.Length != rt.Length)
+				throw NotDefined(op, left, right);
+			for (var i = 0; i < lt.Length; i++)
+				if (!Binary(BinaryOperator.Equal, ReqqValue.FromObject(lt[i]), ReqqValue.FromObject(rt[i]), isChecked).AsBoolean)
+					return ReqqValue.From(op == BinaryOperator.NotEqual);
+			return ReqqValue.From(op == BinaryOperator.Equal);
+		}
+
 		if ((lo is string || ro is string) && (lo is string or null) && (ro is string or null))
 		{
 			// Ordinal, as Reqq compares strings (numeric model §5). '+' does not concatenate.
@@ -91,6 +108,10 @@ public static class DynamicOperations
 
 		throw NotDefined(op, left, right);
 	}
+
+	/// <summary>Whether <paramref name="value"/> is a <c>ValueTuple</c>, as Reqq's tuples are; <see cref="ITuple"/> alone could be any type's.</summary>
+	static bool IsValueTuple(object? value) =>
+		value is ITuple && value.GetType() is { IsGenericType: true } type && type.Namespace == "System" && type.Name.StartsWith("ValueTuple`", StringComparison.Ordinal);
 
 	/// <summary>
 	/// <c>=</c> on values of types without a numeric, <c>bool</c> or string comparison: null equals

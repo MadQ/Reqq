@@ -93,6 +93,75 @@ sealed partial class BodyBinder
 		return TupleTargets(type, elements.Length) is { } targets ? MakeTuple(expression.Syntax, elements, targets) : null;
 	}
 
+	/// <summary>
+	/// An expression of a tuple type converted to another tuple type element by element, as C# does
+	/// (language design §4): the target tuple made of the source's elements, each converted, with the
+	/// source evaluated once, into a temporary unless it is a variable. A nullable target wraps it.
+	/// </summary>
+	BoundExpression ConvertTupleExpression(BoundExpression expression, TypeSymbol type, SyntaxNode where)
+	{
+		var target = type.IsNullableValue ? type.WithoutNullable : type;
+		if (ReferenceEquals(expression.Type, target))
+			return Convert(expression, type, where);
+		var syntax = expression.Syntax;
+		var assignments = ImmutableArray<BoundAssignment>.Empty;
+		var source = expression;
+		if (expression is not BoundVariable)
+		{
+			var temporary = Temporary(expression.Type);
+			assignments = [new BoundAssignment(syntax, temporary, expression)];
+			source = new BoundVariable(syntax, temporary);
+		}
+
+		var count = Tuples.ElementTypes(expression.Type.ClrType).Count;
+		var elements = new List<BoundExpression>(count);
+		for (var i = 0; i < count; i++)
+			elements.Add(TupleElement(syntax, source, i));
+		var made = MakeTuple(syntax, elements, TupleTargets(target, count)!);
+		BoundExpression converted = assignments.IsEmpty ? made : new BoundSequence(syntax, assignments, made);
+		return ReferenceEquals(target, type) ? converted : Convert(converted, type, where);
+	}
+
+	/// <summary>
+	/// <c>=</c> or <c>&lt;&gt;</c> on two tuples of as many elements (language design §4): element by
+	/// element, each with Reqq's own <c>=</c> (so a null string still reads as <c>""</c>), joined with
+	/// <c>and</c> for <c>=</c> and <c>or</c> for <c>&lt;&gt;</c>, which stop at the first that settles it,
+	/// as C#'s tuple equality does. Both tuples are evaluated first, the left one first.
+	/// <see langword="null"/> when the operands are not two such tuples.
+	/// </summary>
+	BoundExpression? BindTupleEquality(SyntaxNode node, BinaryOperator op, BoundExpression left, BoundExpression right)
+	{
+		if (TupleCount(left.Type) is not { } count || TupleCount(right.Type) != count)
+			return null;
+		var assignments = ImmutableArray.CreateBuilder<BoundAssignment>();
+		var l = Hold(left);
+		var r = Hold(right);
+		BoundExpression? result = null;
+		for (var i = 0; i < count; i++)
+		{
+			var compared = BindBinary(node, op, TupleElement(node, l, i), TupleElement(node, r, i));
+			if (compared.Type.Kind == TypeKind.Error)
+				return new BoundError(node);
+			compared = compared.Type.Kind == TypeKind.Dynamic ? FromDynamic(compared, TypeSymbol.Bool) : Convert(compared, TypeSymbol.Bool, node);
+			result = result is null ? compared
+				: new BoundBinary(node, op == BinaryOperator.Equal ? BinaryOperator.LogicalAnd : BinaryOperator.LogicalOr, result, compared, TypeSymbol.Bool, TypeSymbol.Bool, IsChecked, null);
+		}
+
+		return assignments.Count == 0 ? result : new BoundSequence(node, assignments.ToImmutable(), result!);
+
+		BoundExpression Hold(BoundExpression operand)
+		{
+			if (operand is BoundVariable)
+				return operand;
+			var temporary = Temporary(operand.Type);
+			assignments.Add(new BoundAssignment(operand.Syntax, temporary, operand));
+			return new BoundVariable(operand.Syntax, temporary);
+		}
+
+		static int? TupleCount(TypeSymbol type) =>
+			type.Kind == TypeKind.Clr && Tuples.IsTuple(type.ClrType) ? Tuples.ElementTypes(type.ClrType).Count : null;
+	}
+
 	/// <summary>The element types of <paramref name="type"/> when it is a tuple type of <paramref name="count"/> elements; otherwise <see langword="null"/>.</summary>
 	internal static TypeSymbol[]? TupleTargets(TypeSymbol type, int count)
 	{
