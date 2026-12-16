@@ -301,10 +301,9 @@ public static class Parser
 				all = merged;
 			}
 
-			var result = nextMode == 0
-				? new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, abutment)
-				: new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, fileAbutment, modes.AsSpan(0, nextMode).ToArray());
-			return new(result, nextMode == 0 ? isChecked : fileChecked, cultureName, cultureSpan);
+			return nextMode == 0
+				? new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, abutment, isChecked, cultureName, cultureSpan, null)
+				: new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, fileAbutment, fileChecked, cultureName, cultureSpan, modes.AsSpan(0, nextMode).ToArray());
 		}
 
 		// ── Building the tree ───────────────────────────────────────────────────────

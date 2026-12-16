@@ -24,8 +24,9 @@ public sealed class ParseResult
 
 	readonly (int Start, bool Abutment, bool Checked)[]? modes;
 
+	/// <remarks>The file's modes, <paramref name="abutment"/> and <paramref name="isChecked"/>, and its <c>#culture</c>, which the parser records for the binder.</remarks>
 	internal ParseResult(LexResult lex, Node[] nodes, int count, IReadOnlyList<Diagnostic> diagnostics, bool isIncomplete, bool abutment,
-		(int Start, bool Abutment, bool Checked)[]? modes = null)
+		bool isChecked, string? culture, TextSpan cultureSpan, (int Start, bool Abutment, bool Checked)[]? modes)
 	{
 		this.modes = modes;
 		Lex = lex;
@@ -34,12 +35,6 @@ public sealed class ParseResult
 		Diagnostics = diagnostics;
 		IsIncomplete = isIncomplete;
 		Abutment = abutment;
-	}
-
-	/// <summary><paramref name="result"/> with the file's <c>#checked</c> mode and its <c>#culture</c>, which the parser records for the binder.</summary>
-	internal ParseResult(ParseResult result, bool isChecked, string? culture, TextSpan cultureSpan)
-		: this(result.Lex, result.nodes, result.Count, result.Diagnostics, result.IsIncomplete, result.Abutment, result.modes)
-	{
 		IsChecked = isChecked;
 		Culture = culture;
 		CultureSpan = cultureSpan;
@@ -111,7 +106,7 @@ public sealed class ParseResult
 	/// <c>#checked on</c>, the default, unless the caller gave another (the code of an <c>interpret</c>
 	/// takes its script's).
 	/// </summary>
-	public bool IsChecked { get; } = true;
+	public bool IsChecked { get; }
 
 	/// <summary>Whether arithmetic is checked at <paramref name="position"/>: <see cref="IsChecked"/>, except in a part of a REPL entry with another mode, as <see cref="AbutmentAt"/>.</summary>
 	public bool CheckedAt(int position)

@@ -1082,7 +1082,8 @@ interpret code                       -- sees no locals
 	- The runtime defines the hook, `InterpretCode`, and the host gives one to each tier: the
 		binder and the interpreter are not the runtime's to reach, and the IL tier may not
 		reference the interpreter (§14). Both tiers call it the same way, with the code, the
-		script's `#abutment` mode and the run (its output, culture, arguments and call depth).
+		script's `#abutment` and `#checked` modes and the run (its output, culture, arguments and
+		call depth).
 	- The code runs in the script's run (`ScriptRun`, shared): its `exit` is the run's and ends
 		the script on both tiers, and a `catch` of the script sees its errors as the script's own.
 	- An `interpret` counts as a call, on both tiers, and the code's calls count on from it, so
@@ -1094,9 +1095,11 @@ interpret code                       -- sees no locals
 		as it finds a script's in `RunResult.MissingGrants`; `reqq` prints its `--allow` line for them. Warnings in code that
 		compiles are dropped: a run has nowhere to show them. A run-time error in the code is
 		itself, recorded as the run's with no place, so the `interpret` gives it its place.
-	- The code inherits the caller's `#abutment` mode unless it declares its own (§3), its
-		arguments (`parse arg`), output, culture, grants and environments. `use` may come at its top.
-	- The engine keeps the last 64 pieces of code it compiled, by text and `#abutment` mode, apart
+	- The code inherits the caller's `#abutment` and `#checked` modes and culture unless it
+		declares its own (§3), its arguments (`parse arg`), output, grants and environments. `use`
+		may come at its top.
+	- The engine keeps the last 64 pieces of code it compiled, by text and `#abutment` and
+		`#checked` modes, apart
 		from its 16 scripts, so a loop that interprets a few strings does not push the scripts out.
 		Both caches drop the programs bound with an older scope as soon as a program is bound with
 		a newer one: a scope is replaced, never restored, so they could not match again.
@@ -1406,11 +1409,13 @@ are not yet.*
 	by its name and its own line, `<procedure q>(2,5)`, at compile time and at run time alike: the
 	appended text is a part of the source with a path of its own (`SourceText.GetPlace`). An error in
 	a lambda an earlier entry made is placed in the lines of that entry.
-- **`#abutment` lasts.** First in an entry, as in a file, it sets the mode for that entry and the
-	ones after it, until an entry sets it again; an entry that does not compile sets nothing. A
-	kept procedure is parsed in the mode of the entry that defined it, whatever the mode is now
-	(`Parser.ParseEntry` turns the mode at the start of each appended procedure), so turning the mode
-	back does not change what a procedure means.
+- **Directives last.** First in an entry, as in a file, `#abutment`, `#checked` and `#culture`
+	set the mode for that entry and the ones after it, until an entry sets it again; an entry that
+	does not compile sets nothing. A kept procedure is parsed in the `#abutment` and `#checked`
+	modes of the entry that defined it, whatever they are now (`Parser.ParseEntry` turns the modes
+	at the start of each appended procedure), so turning a mode back does not change what a
+	procedure means. The culture is the run's: a kept procedure writes in the culture of the entry
+	that calls it.
 - **An expression says its value.** An entry's clause that is an expression, or a call with a
 	value, is an echo (`NodeKind.Echo`): the REPL says the value as `say` would, each time it runs,
 	at the top level and in blocks and branches alike (`do i = 1 to 3; i * i; end` says three
@@ -1461,8 +1466,8 @@ are not yet.*
 		afterwards, as an entry's are, and so a top-level variable it assigns without a declaration
 		is `dynamic`, as an entry's is: a type error a script would report before it runs is a
 		run-time error here. Otherwise it is a script: an expression alone is RQ0022, its places name
-		its path, its `#abutment` is its own (on unless it says otherwise) and does
-		not change the session's, and its `exit` ends the script, not the session.
+		its path, its directives are its own (`#abutment` and `#checked` on unless it says
+		otherwise) and do not change the session's, and its `exit` ends the script, not the session.
 	- `#help` lists the meta-commands, and the editor's keys when there is an editor.
 - **`use` does not last past its entry**, and need not: it states what code needs, and grants
 	nothing (.NET interop §1). A granted type is in scope in every entry with or without one.
@@ -1966,4 +1971,5 @@ docs/
 	overloads, so `array of int` against `List of int` is ambiguous for `[1]` as for `[]`.
 - 2026-12-16: the `#checked` and `#culture` directives decided ([numeric model §6](numeric-model.md#6-overflow-division-and-formatting));
 	§16 loses their entry. An unknown directive, ignored until now, is RQ0041: Reqq's are
-	`#abutment`, `#checked` and `#culture`.
+	`#abutment`, `#checked` and `#culture`. §9 (`interpret`) and §13 (directives last in the REPL)
+	cover all three.
