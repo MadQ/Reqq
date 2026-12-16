@@ -22,8 +22,12 @@ public sealed class ParseResult
 {
 	readonly Node[] nodes;
 
-	internal ParseResult(LexResult lex, Node[] nodes, int count, IReadOnlyList<Diagnostic> diagnostics, bool isIncomplete, bool abutment)
+	readonly (int Start, bool Abutment)[]? modes;
+
+	internal ParseResult(LexResult lex, Node[] nodes, int count, IReadOnlyList<Diagnostic> diagnostics, bool isIncomplete, bool abutment,
+		(int Start, bool Abutment)[]? modes = null)
 	{
+		this.modes = modes;
 		Lex = lex;
 		this.nodes = nodes;
 		Count = count;
@@ -74,6 +78,24 @@ public sealed class ParseResult
 
 	/// <summary>Whether blank concatenation and abuttal are on for the file: <c>#abutment on</c>, the default.</summary>
 	public bool Abutment { get; }
+
+	/// <summary>
+	/// Whether blank concatenation is on at <paramref name="position"/>: <see cref="Abutment"/>, except in
+	/// a part of a REPL entry that was parsed in another mode (<see cref="Parser.ParseEntry"/>).
+	/// </summary>
+	public bool AbutmentAt(int position)
+	{
+		if (modes is null)
+			return Abutment;
+		var mode = Abutment;
+		foreach (var (start, abutment) in modes)
+		{
+			if (start > position)
+				break;
+			mode = abutment;
+		}
+		return mode;
+	}
 
 	/// <summary>The children of <paramref name="node"/>, last first. Allocates nothing.</summary>
 	public ReverseChildEnumerator ChildrenReversed(int node)

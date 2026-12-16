@@ -1,0 +1,9 @@
+-- An entry that is an expression says its value, as say would; so does a call that has a value.
+-- A call with none (Add) says nothing. A comment alone is an entry that does nothing.
+1 + 2
+"text"
+numbers = List of int()
+numbers.Add(4)
+numbers.Count
+numbers.Remove(4)
+Math.Max(3, 9)

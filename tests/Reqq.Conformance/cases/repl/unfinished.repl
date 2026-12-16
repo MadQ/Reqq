@@ -1,0 +1,7 @@
+-- Input that ends inside an entry still runs it, which reports the block it leaves open and
+-- nothing else: the procedures of earlier entries are not parsed into it.
+procedure p
+	return 1
+end
+do
+	say p()

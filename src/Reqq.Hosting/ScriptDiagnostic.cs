@@ -1,5 +1,6 @@
 using Reqq.Semantics.Binding;
 using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Text;
 
 namespace Reqq.Hosting;
 
@@ -29,7 +30,10 @@ public sealed class ScriptDiagnostic
 	/// <summary>What is wrong, in a sentence or two.</summary>
 	public string Message { get; }
 
-	/// <summary>The path the script was run with; empty when it had none.</summary>
+	/// <summary>
+	/// The path the script was run with; empty when it had none. In a REPL entry (<see cref="ReqqSession"/>),
+	/// <c>&lt;procedure q&gt;</c> for a place in a procedure an earlier entry defined, with its line counted in it.
+	/// </summary>
 	public string Path { get; }
 
 	/// <summary>The line it starts on, from 1.</summary>
@@ -54,25 +58,26 @@ public sealed class ScriptDiagnostic
 	}
 
 	/// <summary>The diagnostics of <paramref name="program"/>, in source order, each placed in its source.</summary>
-	internal static IReadOnlyList<ScriptDiagnostic> From(BoundProgram program)
+	internal static IReadOnlyList<ScriptDiagnostic> From(BoundProgram program) => From(program.Diagnostics, program.Syntax.Source);
+
+	/// <summary><paramref name="diagnostics"/>, each placed in <paramref name="source"/>.</summary>
+	internal static IReadOnlyList<ScriptDiagnostic> From(IReadOnlyList<Diagnostic> diagnostics, SourceText source)
 	{
-		var diagnostics = program.Diagnostics;
 		if (diagnostics.Count == 0)
 			return [];
 
-		var source = program.Syntax.Source;
 		var placed = new ScriptDiagnostic[diagnostics.Count];
 		for (var i = 0; i < placed.Length; i++)
 		{
 			var d = diagnostics[i];
-			var position = source.GetLinePosition(d.Span.Start);
+			var (path, position) = source.GetPlace(d.Span.Start);
 			var severity = d.Severity switch
 			{
 				DiagnosticSeverity.Error => ScriptSeverity.Error,
 				DiagnosticSeverity.Warning => ScriptSeverity.Warning,
 				_ => ScriptSeverity.Info,
 			};
-			placed[i] = new(d.Id, severity, d.Message, source.Path, position.Line + 1, position.Character + 1);
+			placed[i] = new(d.Id, severity, d.Message, path, position.Line + 1, position.Character + 1);
 		}
 
 		return placed;

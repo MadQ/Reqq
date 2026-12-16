@@ -54,6 +54,13 @@ public sealed class BoundProgram
 	/// </summary>
 	public ImmutableArray<GivenVariables> InterpretLists { get; internal init; } = [];
 
+	/// <summary>
+	/// For a REPL entry (<see cref="Binder.BindEntry"/>), the top-level variables it defines, each in a cell
+	/// the session keeps for the entries after it: the ones it assigns or declares first, and a session
+	/// variable it declares again, which this one replaces. Empty for a script.
+	/// </summary>
+	public ImmutableArray<VariableSymbol> EntryVariables { get; internal init; } = [];
+
 	/// <summary>The problems the lexer, the parser and the binder found, in source order.</summary>
 	public IReadOnlyList<Diagnostic> Diagnostics { get; }
 

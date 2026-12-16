@@ -106,6 +106,56 @@ public static class ScriptInterpreter
 		main(machine);
 	}
 
+	/// <summary>
+	/// Runs a REPL entry (language design §13), bound by <see cref="Binder.BindEntry"/>: with the session's
+	/// variables, <paramref name="given"/>, in its first slots, on a machine of its own that writes to
+	/// <paramref name="output"/>. When the run ends, an error included, <paramref name="cells"/> (one per
+	/// variable of the program) gets the cell of each variable the entry defines
+	/// (<see cref="BoundProgram.EntryVariables"/>), so what it assigned before an error is kept.
+	/// </summary>
+	/// <returns>Whether the entry ran <c>exit</c>, which ends the session; its value is <paramref name="exitValue"/>.</returns>
+	/// <exception cref="InvalidOperationException">The program has errors.</exception>
+	public static bool RunEntry(BoundProgram program, TextWriter output, CultureInfo culture, Delegate[]? environments, VariableCell[] given, VariableCell?[] cells, InterpretCode? interpret, out ReqqValue exitValue)
+	{
+		if (program.HasErrors)
+			throw new InvalidOperationException("A program with errors cannot run.");
+
+		var main = Programs.GetValue(program, ClosureCompiler.Compile);
+		var machine = new Machine(output, culture, [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
+		for (var i = 0; i < given.Length; i++)
+			machine.Globals[i] = ReqqValue.FromReference(given[i]);
+		exitValue = ReqqValue.Null;
+		try
+		{
+			// return at the top level ends the entry, as it ends interpreted code: only exit ends the session.
+			main(machine);
+			exitValue = machine.Exited ? machine.ReturnValue : ReqqValue.Null;
+			return machine.Exited;
+		}
+		catch (ScriptExit exit) when (machine.Ends(exit))
+		{
+			exitValue = exit.Value;
+			return true;
+		}
+		catch (Exception error) when (machine.Locate(error))
+		{
+			throw; // never: Locate is a filter that says no
+		}
+		catch (Exception error) when (machine.Unwrap(error) is { } inner)
+		{
+			// As in Run: exit or an error in a lambda that .NET code wrapped.
+			exitValue = ScriptErrors.Finish(inner);
+			return true;
+		}
+		finally
+		{
+			// The main closure puts each one in a cell when it starts (ClosureCompiler.Compile).
+			foreach (var variable in program.EntryVariables)
+				cells[variable.Slot] = machine.Globals[variable.Slot].AsReference as VariableCell;
+			machine.End();
+		}
+	}
+
 	/// <summary>The run's handlers, checked before it starts rather than failing at its first command.</summary>
 	static Delegate[] Environments(BoundProgram program, Delegate[]? environments)
 	{

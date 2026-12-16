@@ -20,7 +20,10 @@ public sealed class ScriptPlace
 		Column = column;
 	}
 
-	/// <summary>The path the script was run with; empty when it had none.</summary>
+	/// <summary>
+	/// The path the script was run with; empty when it had none. In a REPL entry (<see cref="ReqqSession"/>),
+	/// <c>&lt;procedure q&gt;</c> for a place in a procedure an earlier entry defined, with its line counted in it.
+	/// </summary>
 	public string Path { get; }
 
 	/// <summary>The line of the statement that was running, from 1.</summary>

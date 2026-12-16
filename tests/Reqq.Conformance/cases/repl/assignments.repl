@@ -1,0 +1,10 @@
+-- Every way of assigning a variable makes it the session's, as = does: an out argument, parse,
+-- and a loop's control variable, which the loop leaves past its limit (4). interpret in an entry
+-- runs its code as in a script.
+ok = Int32.TryParse("41", out n)
+n + 1
+parse value "a b" with first rest
+first rest
+do k = 1 to 3; end
+k
+interpret "say 6 * 7"

@@ -60,6 +60,12 @@ sealed class Machine
 	/// <summary>The value of a <c>return</c> (or top-level <c>exit</c>), on its way to the call it returns from.</summary>
 	public ReqqValue ReturnValue;
 
+	/// <summary>
+	/// Whether the top level ended with <c>exit</c> rather than <c>return</c>: the same to a script, but a REPL
+	/// entry's <c>exit</c> ends the session and its <c>return</c> only the entry (<see cref="ScriptInterpreter.RunEntry"/>).
+	/// </summary>
+	public bool Exited;
+
 	/// <summary>The statement running, for the place of a run-time error.</summary>
 	public BoundStatement? Current;
 
@@ -161,14 +167,14 @@ sealed class Machine
 	/// </summary>
 	public bool Locate(Exception error)
 	{
-		var (line, column) = (0, 0);
+		var (path, line, column) = (source.Path, 0, 0);
 		if (placesErrors && Current is { } statement)
 		{
-			var position = source.GetLinePosition(statement.Syntax.Span.Start);
+			(path, var position) = source.GetPlace(statement.Syntax.Span.Start);
 			(line, column) = (position.Line + 1, position.Character + 1);
 		}
 
-		ScriptErrors.Locate(error, identity, source.Path, line, column);
+		ScriptErrors.Locate(error, identity, path, line, column);
 		return false;
 	}
 

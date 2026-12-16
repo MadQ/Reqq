@@ -319,6 +319,8 @@ sealed partial class BodyBinder
 				return BindAssignment(clause);
 			case NodeKind.CallClause:
 				return new BoundExpressionStatement(clause, BindCall(clause.Children[0]));
+			case NodeKind.Echo:
+				return BindEcho(clause);
 			case NodeKind.AwaitClause:
 				return new BoundExpressionStatement(clause, BindAwait(clause.Children[0]));
 			case NodeKind.CallInstruction:
@@ -955,8 +957,11 @@ sealed partial class BodyBinder
 	/// Gives a variable its type the first time something assigns it: a new variable, or one a
 	/// procedure exposed before the top level assigned it (<paramref name="existing"/>).
 	/// </summary>
-	VariableSymbol Define(string name, TypeSymbol type, VariableSymbol? existing)
+	VariableSymbol Define(string name, TypeSymbol type, VariableSymbol? existing, bool declared = false)
 	{
+		// A REPL entry's top-level variable holds any value, unless it is declared with a type (language design §4, §13).
+		if (program.IsEntry && !declared && type.Kind != TypeKind.Error && (existing?.Kind ?? (owner is null ? VariableKind.TopLevel : VariableKind.Local)) == VariableKind.TopLevel)
+			type = TypeSymbol.Dynamic;
 		if (existing is not null)
 		{
 			existing.Type = type;
@@ -973,12 +978,30 @@ sealed partial class BodyBinder
 		return variable;
 	}
 
+	/// <summary>
+	/// An expression or a call on its own at the top level of a REPL entry (language design §13): said as
+	/// <c>say</c> says it, except a null value (<see cref="BoundSay.IsEcho"/>). A call with no value is only called.
+	/// </summary>
+	BoundStatement BindEcho(SyntaxNode clause)
+	{
+		var node = clause.Children[0];
+		var value = node.Kind == NodeKind.Call ? BindCall(node) : BindExpression(node);
+		return value.Type.Kind == TypeKind.Void ? new BoundExpressionStatement(clause, value) : new BoundSay(clause, value) { IsEcho = true };
+	}
+
 	/// <summary><c>name as Type</c>: a new variable; declaring a name the scope already has is an error.</summary>
 	VariableSymbol Declare(string name, TypeSymbol type, SyntaxNode at)
 	{
 		var existing = Lookup(name);
 		if (existing is null || existing.Type is null)
-			return Define(name, type, existing);
+			return Define(name, type, existing, declared: true);
+
+		// A REPL entry may declare a session variable again, with another type: a new variable, which the session keeps instead.
+		if (program.IsEntry && existing is { IsGiven: true } && owner is null)
+		{
+			scope.Remove(name);
+			return Define(name, type, null, declared: true);
+		}
 
 		Report(DiagnosticCode.AlreadyDeclared, at, name);
 		return existing;

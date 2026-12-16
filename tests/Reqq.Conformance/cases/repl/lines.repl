@@ -1,0 +1,12 @@
+-- Other things that go on to the next line make the entry go on too: an open bracket and a raw
+-- string. return at the top level ends only the entry ("b" is never said); the next one runs.
+values = Math.Max(1,
+	2)
+values
+text = """
+	two
+	lines
+	"""
+text.Length
+say "a"; return; say "b"
+say "next"

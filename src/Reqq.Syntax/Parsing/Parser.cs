@@ -35,10 +35,25 @@ public static class Parser
 	/// </summary>
 	public static ParseResult Parse(SourceText text, bool abutment) => Parse(Lexer.Lex(text), abutment);
 
-	/// <summary>Parses the tokens of <paramref name="lex"/>, with blank concatenation on unless <paramref name="abutment"/> or an <c>#abutment</c> says otherwise.</summary>
-	public static ParseResult Parse(LexResult lex, bool abutment = true)
+	/// <summary>
+	/// Lexes and parses <paramref name="text"/> as a REPL entry (language design §13): as a script, except
+	/// that an expression or a call as a clause at its top level is an <see cref="NodeKind.Echo"/>, whose
+	/// value the REPL says.
+	/// </summary>
+	/// <remarks>
+	/// <paramref name="modes"/>, in the order of their starts, turns blank concatenation on or off from
+	/// the clause at or after each start to the next: a REPL appends the procedures of earlier entries
+	/// to an entry's text, each parsed in the mode of the entry that defined it.
+	/// </remarks>
+	public static ParseResult ParseEntry(SourceText text, bool abutment, IReadOnlyList<(int Start, bool Abutment)>? modes = null) =>
+		Parse(Lexer.Lex(text), abutment, entry: true, modes);
+
+	/// <summary>Parses the tokens of <paramref name="lex"/>, with blank concatenation on unless <paramref name="abutment"/> or an <c>#abutment</c> says otherwise; as a REPL entry when <paramref name="entry"/> is set.</summary>
+	public static ParseResult Parse(LexResult lex, bool abutment = true, bool entry = false) => Parse(lex, abutment, entry, null);
+
+	static ParseResult Parse(LexResult lex, bool abutment, bool entry, IReadOnlyList<(int Start, bool Abutment)>? modes)
 	{
-		var parser = new State(lex, abutment);
+		var parser = new State(lex, abutment, entry, modes is { Count: > 0 } ? [.. modes] : null);
 		parser.ParseCompilationUnit();
 		return parser.Finish();
 	}
@@ -182,10 +197,30 @@ public static class Parser
 		/// </summary>
 		int withDepth = -1;
 
-		public State(LexResult lex, bool abutment)
+		/// <summary>Whether the text is a REPL entry, whose top-level expressions are <see cref="NodeKind.Echo"/>s.</summary>
+		readonly bool entry;
+
+		/// <summary>How many lists of clauses the parser is in: 1 at the top level.</summary>
+		int nesting;
+
+		/// <summary>How many procedure and block lambda bodies the parser is in: an entry echoes only outside them.</summary>
+		int bodies;
+
+		/// <summary>Where blank concatenation turns on or off in an entry (see <see cref="ParseEntry"/>); null for nowhere.</summary>
+		readonly (int Start, bool Abutment)[]? modes;
+
+		/// <summary>The next of <see cref="modes"/> to take.</summary>
+		int nextMode;
+
+		/// <summary>The file's mode, as it was before the first of <see cref="modes"/>.</summary>
+		bool fileAbutment;
+
+		public State(LexResult lex, bool abutment, bool entry, (int Start, bool Abutment)[]? modes)
 		{
 			this.lex = lex;
 			this.abutment = abutment;
+			this.entry = entry;
+			this.modes = modes;
 			tokens = lex.Tokens;
 			text = lex.Source.Utf8.Span;
 			// A node per token, more or less, plus the implicit ones.
@@ -250,7 +285,9 @@ public static class Parser
 				all = merged;
 			}
 
-			return new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, abutment);
+			return nextMode == 0
+				? new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, abutment)
+				: new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, fileAbutment, modes.AsSpan(0, nextMode).ToArray());
 		}
 
 		// ── Building the tree ───────────────────────────────────────────────────────
@@ -428,17 +465,27 @@ public static class Parser
 		/// <summary>Parses clauses until the end of the text or a keyword in <paramref name="terminators"/>, which is left for the caller.</summary>
 		void ParseStatements(ulong terminators)
 		{
+			nesting++;
 			while (true)
 			{
 				SkipClauseEnds();
 				if (Current.Kind == TokenKind.EndOfFile || IsTerminator(terminators))
-					return;
+					break;
+
+				if (nesting == 1 && modes is not null)
+					while (nextMode < modes.Length && Current.Start >= modes[nextMode].Start)
+					{
+						if (nextMode == 0)
+							fileAbutment = abutment;
+						abutment = modes[nextMode++].Abutment;
+					}
 
 				var before = pos;
 				ParseStatement();
 				if (pos == before)
 					Leaf(NodeKind.Skipped);
 			}
+			nesting--;
 		}
 
 		void ParseStatement()
@@ -721,6 +768,8 @@ public static class Parser
 
 			if (addressDepth > 0 && IsStringStart(firstKind))
 				CloseImplicit(NodeKind.Command, start, startToken);
+			else if (entry && bodies == 0 && nodes[count - 1].Kind != NodeKind.Await && pos > startToken && !HasLexErrorSince(startToken))
+				CloseImplicit(NodeKind.Echo, start, startToken);
 			else if (nodes[count - 1].Kind == NodeKind.Call)
 				CloseImplicit(NodeKind.CallClause, start, startToken);
 			else if (nodes[count - 1].Kind == NodeKind.Await)
@@ -1177,7 +1226,9 @@ public static class Parser
 			// A procedure's body is not inside the 'do address' block the procedure is written in.
 			var outerAddressDepth = addressDepth;
 			addressDepth = 0;
+			bodies++;
 			ParseStatements(Bit(Keyword.End));
+			bodies--;
 			addressDepth = outerAddressDepth;
 
 			ParseEnd(keyword, name, -1, allowCondition: false);
@@ -1770,7 +1821,9 @@ public static class Parser
 				var outerReported = reported;
 				var outerLineBreakDepth = lineBreakDepth;
 				lineBreakDepth = bracketDepth > 0 ? bracketDepth : -1;
+				bodies++;
 				ParseStatements(Bit(Keyword.End));
+				bodies--;
 				ParseEnd(doToken, -1, -1, allowCondition: false);
 				lineBreakDepth = outerLineBreakDepth;
 				reported = outerReported;

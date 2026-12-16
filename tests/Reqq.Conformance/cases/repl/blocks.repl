@@ -1,0 +1,10 @@
+-- An expression in a block of an entry echoes too, each time it runs. In the body of a procedure
+-- or a lambda it is an error, as in a script.
+do i = 1 to 3
+	i * i
+end
+if i > 3 then
+	"after"
+procedure p
+	5
+end

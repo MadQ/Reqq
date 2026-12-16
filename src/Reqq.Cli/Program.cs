@@ -3,10 +3,11 @@ using System.Numerics;
 using System.Reflection;
 using System.Text;
 using Reqq.Hosting;
+using Reqq.Repl;
 using Reqq.Runtime;
 
-// The `reqq` command (language design §12, the `reqq` command): runs a script, and will start the
-// REPL. What a script says goes to standard output; diagnostics and errors go to standard error.
+// The `reqq` command (language design §12, the `reqq` command): runs a script, or starts the REPL
+// (§13). What a script says goes to standard output; diagnostics and errors go to standard error.
 return Command.Run(args);
 
 static class Command
@@ -15,10 +16,11 @@ static class Command
 	const string StandardInput = "<stdin>";
 
 	const string Usage = """
-		Usage: reqq [options] <script> [arguments]
+		Usage: reqq [options] [<script> [arguments]]
 
 		Runs a Reqq script. Its 'exit' value, when it is an integer, is the exit code; any
-		other value is written out, and the code is 0. Errors are exit code 1.
+		other value is written out, and the code is 0. Errors are exit code 1. With no
+		script, it starts the REPL at a console, and runs what is piped in as a script.
 
 		  <script>                 the script's path, or - to read it from standard input
 		  [arguments]              what the script's 'parse arg' reads: everything after the
@@ -85,10 +87,10 @@ static class Command
 
 		if (script is null)
 		{
-			Console.Error.Write(Usage);
-			Console.Error.WriteLine();
-			Console.Error.WriteLine("reqq: no script to run (the REPL is not built yet)");
-			return 1;
+			// Typed at a console: the REPL. Piped in: a script, as with '-'.
+			if (!Console.IsInputRedirected)
+				return Repl(allowed);
+			script = "-";
 		}
 
 		string path, source;
@@ -171,9 +173,30 @@ static class Command
 		_ => null,
 	};
 
+	/// <summary>
+	/// The REPL (language design §13), when the command is given no script at a console. Its entries
+	/// have the command line's grants, and run on the interpreter whatever <c>--tier</c> says, as every
+	/// session's do. An entry's <c>exit</c> ends it with that value as the exit code; the end of the input
+	/// ends it with 0.
+	/// </summary>
+	static int Repl(List<Type> allowed)
+	{
+		var engine = new ReqqEngine { Output = Console.Out };
+		engine.Allow([.. allowed]);
+		var session = new ReqqSession(engine);
+		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.
+		Console.Error.WriteLine($"reqq {Version()}, the Reqq REPL: 'exit' ends it.");
+		var loop = new ReplLoop(session, Console.In, Console.Error, Console.Error)
+		{
+			MissingGrants = types => WriteAllowHint(types, "what the entry needs, start reqq with"),
+		};
+		var value = loop.Run();
+		return session.Ended ? ExitCode(value) : 0;
+	}
+
 	/// <summary>The line that tells the user which <c>--allow</c> options grant <paramref name="types"/>.</summary>
-	static void WriteAllowHint(IReadOnlyList<Type> types) =>
-		Console.Error.WriteLine($"reqq: to grant what the script needs, run it with {string.Join(" ", types.Select(t => $"--allow {AllowName(t)}"))}");
+	static void WriteAllowHint(IReadOnlyList<Type> types, string what = "what the script needs, run it with") =>
+		Console.Error.WriteLine($"reqq: to grant {what} {string.Join(" ", types.Select(t => $"--allow {AllowName(t)}"))}");
 
 	/// <summary>
 	/// How <c>--allow</c> names <paramref name="type"/>, as <see cref="Grantable"/> reads it: its full

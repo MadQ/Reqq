@@ -247,7 +247,7 @@ grid[x, y] = '#'
 
 Untyped locals get an **inferred static type**, like C# `var`: the first assignment fixes it.
 Holding values of any type needs an explicit `dynamic` declaration. REPL top-level variables
-are dynamic.
+are dynamic, unless declared with a type (§13).
 
 ### Runtime values
 
@@ -1082,7 +1082,9 @@ The hosting API is a product surface and is designed alongside the language.
 
 ### The `reqq` command
 
-`Reqq.Cli` is the first host: `reqq script.reqq` runs a file, and later starts the REPL (§13).
+`Reqq.Cli` is the first host: `reqq script.reqq` runs a file, and `reqq` with no script starts
+the REPL at a console (§13). With no script and input piped in, it runs the input as a script, as
+`reqq -` does: piped input is a script, not entries typed one by one.
 
 - **The script's `exit` value is the process's exit code** when it is an integer that fits an
 	`int`, as a C# `Main`'s return value is, and as Rexx's `exit` hands its value to the shell. No
@@ -1107,11 +1109,60 @@ The hosting API is a product surface and is designed alongside the language.
 
 ## 13. REPL
 
+*Decided 2026-12-15. Slice 1 is built: entries that keep their variables and procedures, echo,
+continuation lines, and `reqq` with no script ([REPL](../repl/README.md)). The line editor,
+highlighting, completion, meta-commands and `trace` are not yet.*
+
+- **A session runs entries**, each a piece of Reqq, one after another
+	(`ReqqSession` in the hosting API, so any host can embed a REPL; `Reqq.Repl`'s loop reads
+	the lines). An entry runs on the interpreter, whatever the engine's tier, as `interpret`'s code
+	does: compiling each entry to IL would cost more than it runs. It has the engine's output,
+	culture, grants and environments as they are when it starts.
+- **Variables live in cells the session keeps**, as `interpret`'s lists keep them (§9): each entry
+	is bound with the session's variables given to it, and each top-level variable it defines gets
+	a cell, which the session keeps for the entries after it. One assigned without a declaration is
+	`dynamic` (§4), so a later entry may give it a value of another type; one declared with a type
+	(`n as int = 1`) keeps it, as a declaration says what the user wants checked. Declaring a session
+	variable again, with any type, replaces it (in a script that is RQ0104), so a mistyped
+	declaration can be fixed without starting over.
+- **Procedures are kept as text** and bound again after each later entry's own text, so they see
+	the session's variables as they are now and the entry's lines keep their numbers. Defining one
+	again replaces it. *Rejected:* binding a call to a procedure of an earlier entry's program, which
+	both tiers would have to call across programs, for no gain at a REPL's size. An error in a kept
+	procedure (one that uses a session variable declared again with another type) is placed in it,
+	by its name and its own line, `<procedure q>(2,5)`, at compile time and at run time alike: the
+	appended text is a part of the source with a path of its own (`SourceText.GetPlace`). An error in
+	a lambda an earlier entry made is placed in the lines of that entry.
+- **`#abutment` lasts.** First in an entry, as in a file, it sets the mode for that entry and the
+	ones after it, until an entry sets it again; an entry that does not compile sets nothing. A
+	kept procedure is parsed in the mode of the entry that defined it, whatever the mode is now
+	(`Parser.ParseEntry` turns the mode at the start of each appended procedure), so turning the mode
+	back does not change what a procedure means.
+- **An expression says its value.** An entry's clause that is an expression, or a call with a
+	value, is an echo (`NodeKind.Echo`): the REPL says the value as `say` would, each time it runs,
+	at the top level and in blocks and branches alike (`do i = 1 to 3; i * i; end` says three
+	values), as in Python's REPL. In the body of a procedure or a lambda it is RQ0022, as in a script:
+	that code runs when it is called, not as the entry. A script has no such clause (an expression
+	alone is RQ0022), so echo takes nothing away. A null value says
+	nothing, as Python's REPL says nothing for `None`: a call on a `dynamic` session variable to a
+	method with no value gives null, which the binder cannot tell from a value.
+- **Errors.** An entry with compile-time errors runs nothing and changes nothing. A run-time error
+	ends the entry; what it assigned and defined before the error stays, as in Python. Places are
+	in the entry.
+- **Continuation** comes from the parser's `IsIncomplete`, built for this: an open block, bracket,
+	`/*` comment, raw string or interpolation hole, or a `then` or `else` with nothing after it,
+	asks for another line. Any other error is reported when the entry runs. Input that ends inside
+	an entry runs it, which reports only what it leaves open: the kept procedures are not appended
+	inside an open block.
+- **The banner and the prompts go to standard error**, as Python's do, so `reqq > log` keeps only
+	what the entries say.
+- **`exit` ends the session**, with its value as the command's exit code; `return` at the top level
+	ends only the entry. The end of the input ends the session with 0.
 - Syntax highlighting uses the real lexer, which is therefore resumable and incremental.
 - Continuation prompt while a `do`/`select` block or a bracket is open.
 - Tab completion from the binder and reflection over granted types.
 - Interactive `trace` (Rexx's `trace ?r`) as a built-in step debugger.
-- Meta-commands use directive syntax (`#load`, `#r`, `#abutment off`, …).
+- Meta-commands use directive syntax (`#load`, `#r`, …).
 - Top-level variables are dynamic (`ReqqValue` slots).
 
 ## 14. Solution structure
@@ -1509,3 +1560,13 @@ docs/
 	variable keeps the change on both tiers (the interpreter stores the box back into an IL cell);
 	`expose` of a variable that may not be assigned there is RQ0181 of its own (was RQ0162, or
 	RQ0179 for a `using` variable given on).
+- 2026-12-15: §13 slice 1 built: `ReqqSession` runs entries on the interpreter, with the session's
+	variables in cells (`dynamic` unless declared; declaring one again replaces it); procedures kept
+	as text and bound again with each entry; an expression entry says its value (`NodeKind.Echo`,
+	nothing for null); compile errors change nothing, a run-time error keeps what came before it;
+	`exit` ends the session. §4 and §12 follow: declared REPL variables keep their type, and `reqq`
+	with no script starts the REPL at a console or runs piped input as a script.
+- 2026-12-15: §13 slice 1, after review: `#abutment` lasts past its entry, and a kept procedure keeps
+	the mode it was defined in; errors in a kept procedure are placed in it (`<procedure q>(2,5)`);
+	echo works in an entry's blocks and branches, not in procedure or lambda bodies; input that ends
+	inside an entry reports only what it leaves open; banner and prompts go to standard error.

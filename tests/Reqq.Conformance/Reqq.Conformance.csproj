@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<!--
 		The conformance suite: Reqq programs in cases/ with their expected output or
-		diagnostics, each run on both execution tiers through the hosting API.
+		diagnostics, each run on both execution tiers through the hosting API, and REPL
+		transcripts in cases/repl/, typed into the REPL's loop.
 	-->
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Reqq.Hosting\Reqq.Hosting.csproj" />
+		<ProjectReference Include="..\..\src\Reqq.Repl\Reqq.Repl.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

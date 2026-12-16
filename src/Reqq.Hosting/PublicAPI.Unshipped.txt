@@ -39,3 +39,8 @@ override Reqq.Hosting.ScriptPlace.ToString() -> string!
 static Reqq.Hosting.ScriptPlace.Of(System.Exception! error) -> Reqq.Hosting.ScriptPlace?
 Reqq.Hosting.ReqqEngine.Address(string! name, System.Action<System.FormattableString!>! handler) -> void
 Reqq.Hosting.ReqqEngine.Address<TResult>(string! name, System.Func<System.FormattableString!, TResult>! handler) -> void
+Reqq.Hosting.ReqqSession
+Reqq.Hosting.ReqqSession.ReqqSession(Reqq.Hosting.ReqqEngine! engine) -> void
+Reqq.Hosting.ReqqSession.Ended.get -> bool
+Reqq.Hosting.ReqqSession.IsComplete(string! text) -> bool
+Reqq.Hosting.ReqqSession.Run(string! entry) -> Reqq.Hosting.RunResult!

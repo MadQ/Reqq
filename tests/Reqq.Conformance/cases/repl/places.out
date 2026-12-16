@@ -1,0 +1,3 @@
+!! <procedure bump>(2,2) RQ0106
+!! <procedure fail>(2,2) DivideByZeroException
+1

@@ -579,6 +579,14 @@ public sealed class BoundSay(SyntaxNode syntax, BoundExpression? value) : BoundS
 {
 	/// <summary>What to write; <see langword="null"/> for an empty line.</summary>
 	public BoundExpression? Value { get; } = value;
+
+	/// <summary>
+	/// Whether it is a REPL entry's expression (<see cref="Syntax.Parsing.NodeKind.Echo"/>), which writes nothing
+	/// for a null value: a call on a <c>dynamic</c> session variable gives null for a method with no value,
+	/// which the binder cannot tell, and a REPL says nothing for those, as Python's says nothing for <c>None</c>.
+	/// Entries run on the interpreter alone, so only it reads this.
+	/// </summary>
+	public bool IsEcho { get; init; }
 }
 
 /// <summary><c>if condition then … [else …]</c>.</summary>

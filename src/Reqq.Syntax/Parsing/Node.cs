@@ -302,4 +302,11 @@ public enum NodeKind : byte
 	/// (Token(,), type)*.
 	/// </summary>
 	Use,
+
+	/// <summary>
+	/// Implicit. An expression, or a call, as a clause at the top level of a REPL entry (language design
+	/// §13): the REPL says its value. Anywhere else an expression alone is an <see cref="InvalidClause"/>
+	/// and a call a <see cref="CallClause"/>. Children: the expression.
+	/// </summary>
+	Echo,
 }
