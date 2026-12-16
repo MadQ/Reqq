@@ -5,3 +5,4 @@
 0
 3 3
 eval 1; add 1; eval 2; add 2; 2
+Int32 Int32 2

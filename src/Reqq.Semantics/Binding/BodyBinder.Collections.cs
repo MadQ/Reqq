@@ -11,8 +11,9 @@ namespace Reqq.Semantics.Binding;
 // Array literals (language design §4): '[2, 3, 5]' is an array of its elements' common type, made by
 // the BoundArrayCreation a 'params' argument already uses, so the tiers see nothing new. As with a
 // tuple value, the binder keeps the elements as bound on it (CollectionElements) and makes the
-// literal again for a declared array type, element by element, in Convert and in overload
-// resolution's Converts. A literal with no type of its own ('[]', '[1, "a"]') waits for one as an
+// literal again for a declared collection type, element by element, in Convert and in overload
+// resolution's Converts: an array, a list, a builder's call, or a BoundCollectionCreation that
+// gives a class its elements by 'Add'. A literal with no type of its own ('[]', '[1, "a"]') waits for one as an
 // unbound lambda waits for its delegate type: BoundUnboundCollection.
 sealed partial class BodyBinder
 {
@@ -87,11 +88,11 @@ sealed partial class BodyBinder
 		};
 
 	/// <summary>
-	/// An array literal converted to an array type element by element (language design §4), as C#
+	/// An array literal converted to a collection type element by element (language design §4), as C#
 	/// converts a collection expression: <c>[1, 2]</c> to <c>array of long</c> is made of longs, where
-	/// the array of ints it is on its own would not convert. <see langword="null"/> for anything else,
-	/// which the ordinary conversion of its own array type handles (to <c>object</c>, to
-	/// <c>IEnumerable of int</c>).
+	/// the array of ints it is on its own would not convert, and to <c>List of int</c> is a list.
+	/// <see langword="null"/> for any other type, which the ordinary conversion of its own array type
+	/// handles (to <c>object</c>, to the non-generic <c>IEnumerable</c>).
 	/// </summary>
 	BoundExpression? ConvertCollection(BoundExpression expression, TypeSymbol type) =>
 		expression is BoundArrayCreation { CollectionElements: { IsDefault: false } elements } && CollectionTargetOf(type) is { } target
@@ -159,17 +160,31 @@ sealed partial class BodyBinder
 			return null;
 		}
 
-		// C#'s element type is the type walking over it gives; Add must take it.
+		// C#'s element type is the type walking over it gives, and Add must take it. The elements are
+		// converted to Add's own parameter type, which may be wider ('object' for an 'IEnumerable of
+		// int'): the IL tier passes them as they are, so an int must be boxed on the way.
 		static CollectionTarget? AddTarget(Type clr)
 		{
-			if (clr.IsValueType || clr.IsAbstract || clr == typeof(string) || !typeof(System.Collections.IEnumerable).IsAssignableFrom(clr)
-				|| clr.GetConstructor(Type.EmptyTypes) is not { } constructor)
+			if (clr.IsValueType || clr.IsAbstract || clr.ContainsGenericParameters || clr == typeof(string)
+				|| !typeof(System.Collections.IEnumerable).IsAssignableFrom(clr) || clr.GetConstructor(Type.EmptyTypes) is not { } constructor)
 				return null;
-			var walked = clr.GetInterfaces().Where(i => i.IsConstructedGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>)).Take(2).ToArray();
-			var element = walked is [var only] ? only.GenericTypeArguments[0] : typeof(object);
-			var add = clr.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance, [element]);
-			return add is { IsGenericMethodDefinition: false }
-				? new(CollectionKind.Add, TypeSymbol.From(element), constructor, add)
+			Type? walked = null;
+			foreach (var face in clr.GetInterfaces())
+			{
+				if (!face.IsConstructedGenericType || face.GetGenericTypeDefinition() != typeof(IEnumerable<>))
+					continue;
+				if (walked is not null)
+				{
+					walked = typeof(object);
+					break;
+				}
+
+				walked = face.GenericTypeArguments[0];
+			}
+
+			var add = clr.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance, [walked ?? typeof(object)]);
+			return add is { IsGenericMethodDefinition: false } && add.GetParameters() is [{ ParameterType: { IsByRef: false, IsPointer: false } parameter }]
+				? new(CollectionKind.Add, TypeSymbol.From(parameter), constructor, add)
 				: null;
 		}
 	}
@@ -238,13 +253,13 @@ sealed partial class BodyBinder
 		return better == worse ? 0 : better ? 1 : -1;
 	}
 
-	/// <summary>Whether every element of <paramref name="collection"/> converts to the element type of the array type <paramref name="type"/>.</summary>
+	/// <summary>Whether every element of <paramref name="collection"/> converts to the element type of the collection type <paramref name="type"/> (<see cref="CollectionTargetOf"/>).</summary>
 	internal static bool CollectionConvertsTo(BoundUnboundCollection collection, TypeSymbol type) =>
 		CollectionTargetOf(type) is { } target && collection.Elements.All(e => Converts(e, target.Element));
 
 	/// <summary>
-	/// An array literal with no type of its own converted to <paramref name="type"/>: the array of its
-	/// elements when that is an array type. To <c>object</c> or <c>dynamic</c> it needs the type it does
+	/// An array literal with no type of its own converted to <paramref name="type"/>: the collection
+	/// <see cref="CollectionTargetOf"/> says to make of its elements, for a collection type. To <c>object</c> or <c>dynamic</c> it needs the type it does
 	/// not have, so the diagnostic says why it has none; anything else is RQ0102, as for any value.
 	/// </summary>
 	internal static BoundExpression ConvertCollectionTo(BoundUnboundCollection collection, TypeSymbol type, SyntaxNode where)

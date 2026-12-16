@@ -36,3 +36,30 @@ public sealed class Tally : IEnumerable<int>
 
 	IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
+
+/// <summary>
+/// A collection that is walked over as ints but whose <c>Add</c> takes <c>object</c>, for
+/// <c>array-literal-collections.reqq</c>. An array literal for it converts each element to
+/// <c>Add</c>'s parameter type, not to the type walking gives, so an int is boxed on its way in;
+/// passed as a bare int, the IL tier's call would not verify. <see cref="Kinds"/> names what each
+/// added value arrived as, so the case shows they came in as ints.
+/// </summary>
+public sealed class Bag : IEnumerable<int>
+{
+	readonly List<int> items = [];
+
+	/// <summary>The type names of the values added, in order, joined by blanks.</summary>
+	public string Kinds { get; private set; } = "";
+
+	/// <summary>Adds <paramref name="item"/>, an int as an object, recording its type name.</summary>
+	public void Add(object item)
+	{
+		Kinds = (Kinds + " " + item.GetType().Name).TrimStart();
+		items.Add((int)item);
+	}
+
+	/// <inheritdoc/>
+	public IEnumerator<int> GetEnumerator() => items.GetEnumerator();
+
+	IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}

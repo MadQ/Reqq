@@ -1,11 +1,12 @@
--- grant: Reqq.Conformance.Tally System.Collections.Immutable.ImmutableArray`1,System.Collections.Immutable
+-- grant: Reqq.Conformance.Tally Reqq.Conformance.Bag System.Collections.Immutable.ImmutableArray`1,System.Collections.Immutable
 -- An array literal makes the collection a declared type asks for, as C# makes a collection
 -- expression (language design §4): a 'List of T' or a 'HashSet of T' is made and given each element
 -- by 'Add'; 'IList of T' and 'ICollection of T' get a list, which can be changed as they can;
 -- 'IEnumerable of T' and 'IReadOnlyList of T' an array, which is both; 'ImmutableArray of T' is
 -- made by its collection builder. Each element is converted to the element type, so ints go into
 -- an 'IReadOnlyList of object', and '[]' takes any of them. A class given its elements by 'Add'
--- evaluates each and adds it before the next.
+-- evaluates each and adds it before the next, and converts each to the type its 'Add' takes: a
+-- 'Bag' walks over ints, but its 'Add' takes objects.
 names as List of string = ["a", "b"]
 names.Add("c")
 say names.Count names[2]
@@ -23,3 +24,5 @@ say fixed.Length fixed[2]
 Tally.Log = ""
 tally as Tally = [Tally.Note(1), Tally.Note(2)]
 say Tally.Log.Trim() tally.Count()
+bag as Bag = [1, 2]
+say bag.Kinds bag.Count()
