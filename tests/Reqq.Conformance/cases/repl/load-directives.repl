@@ -1,0 +1,7 @@
+-- A script that #load runs keeps its directives to itself: it wraps and writes a decimal comma, and
+-- afterwards the session is still checked and in the engine's culture (the invariant one here), so
+-- 1.5 is written with a point and int.MaxValue + 1 throws.
+#load loaded/directives.rq
+1.5
+i = 2147483647
+i + 1

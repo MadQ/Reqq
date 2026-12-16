@@ -1,0 +1,9 @@
+-- '#culture', first in an entry, sets the culture for that entry and the ones after it, until
+-- another entry sets it again. The session starts in the engine's culture, the invariant one here.
+1.5
+#culture nl-BE
+1.5
+x = 2.5
+x
+#culture invariant
+x

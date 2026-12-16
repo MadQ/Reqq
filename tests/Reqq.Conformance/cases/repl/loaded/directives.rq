@@ -1,0 +1,6 @@
+#checked off
+#culture nl-BE
+-- A script with directives of its own, for repl/load-directives: it wraps and writes a decimal comma.
+say 1.5
+big = 2147483647
+say big + 1

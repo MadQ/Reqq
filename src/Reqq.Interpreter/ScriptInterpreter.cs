@@ -29,8 +29,9 @@ namespace Reqq.Interpreter;
 /// </para>
 /// <para>
 /// Whether arithmetic is checked comes from each operator and conversion (<c>IsChecked</c> on the
-/// bound node), as the IL tier reads it: <c>#checked</c> is not parsed yet, and the binder makes
-/// every one checked (numeric model §6).
+/// bound node), as the IL tier reads it: the binder gives each the file's <c>#checked</c> (numeric
+/// model §6). A program's <c>#culture</c> (<see cref="BoundProgram.Culture"/>) takes the place of the
+/// culture the host gives the run, as the IL tier's does.
 /// </para>
 /// </remarks>
 public static class ScriptInterpreter
@@ -60,7 +61,7 @@ public static class ScriptInterpreter
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
-		var machine = new Machine(output, culture, arguments ?? [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
+		var machine = new Machine(output, program.Culture ?? culture, arguments ?? [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
 		machine.Watch(cancellationToken);
 		try
 		{
@@ -106,6 +107,9 @@ public static class ScriptInterpreter
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
+		// The code formats in the script's culture unless it names its own.
+		if (program.Culture is { } own)
+			context = new InterpretContext(context.Output, own, context.Arguments, context.Run, context.Depth);
 		var machine = new Machine(context, Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
 		// The given variables are the code's first, in the order of the list that gives them (Binder.BindInterpreted).
 		for (var i = 0; i < given.Length; i++)
@@ -134,7 +138,7 @@ public static class ScriptInterpreter
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
-		var machine = new Machine(output, culture, [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret, cancellation);
+		var machine = new Machine(output, program.Culture ?? culture, [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret, cancellation);
 		for (var i = 0; i < given.Length; i++)
 			machine.Globals[i] = ReqqValue.FromReference(given[i]);
 		exitValue = ReqqValue.Null;

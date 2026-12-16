@@ -346,6 +346,7 @@ sealed partial class MethodCompiler
 				il.Emit(OpCodes.Ldloc, text);
 				Free(text);
 				il.Emit(interpret.Abutment ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+				il.Emit(interpret.IsChecked ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
 				il.Emit(OpCodes.Ldc_I4, interpret.List);
 				// The boxes of the variables its lists give the code, which shares them.
 				il.Emit(OpCodes.Ldc_I4, interpret.Variables.Length);

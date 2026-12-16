@@ -862,7 +862,7 @@ public sealed class BoundExit(SyntaxNode syntax, BoundExpression? value) : Bound
 /// interpreter in the same run (language design §9). It sees the variables its lists give it, in
 /// their cells (<see cref="VariableSymbol.IsCaptured"/>), and none of the script's procedures.
 /// </summary>
-public sealed class BoundInterpret(SyntaxNode syntax, BoundExpression code, bool abutment, int list, ImmutableArray<VariableSymbol> variables) : BoundStatement(syntax)
+public sealed class BoundInterpret(SyntaxNode syntax, BoundExpression code, bool abutment, bool isChecked, int list, ImmutableArray<VariableSymbol> variables) : BoundStatement(syntax)
 {
 	/// <summary>Its index in <see cref="BoundProgram.InterpretLists"/>; -1 when it gives the code no variables.</summary>
 	public int List { get; } = list;
@@ -875,4 +875,7 @@ public sealed class BoundInterpret(SyntaxNode syntax, BoundExpression code, bool
 
 	/// <summary>Whether blank concatenation is on in the script, and so in the code unless it says otherwise (<c>#abutment</c>).</summary>
 	public bool Abutment { get; } = abutment;
+
+	/// <summary>Whether arithmetic is checked where the <c>interpret</c> is, and so in the code unless it says otherwise (<c>#checked</c>).</summary>
+	public bool IsChecked { get; } = isChecked;
 }

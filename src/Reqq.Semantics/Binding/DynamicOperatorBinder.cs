@@ -41,7 +41,7 @@ sealed class DynamicOperatorBinder : DynamicSite
 	/// <summary>A <see cref="Plan"/> and the run-time types it was found for: a <c>dynamic</c> operand's, null for a null value and for an operand whose type is static.</summary>
 	sealed record Entry(Type? Left, Type? Right, Plan Plan);
 
-	enum Shape : byte { Binary, Unary, Conversion }
+	enum Shape : byte { Binary, Unary, Conversion, ExplicitConversion }
 
 	readonly TypeScope scope;
 	readonly Shape shape;
@@ -97,6 +97,16 @@ sealed class DynamicOperatorBinder : DynamicSite
 	public static DynamicOperatorBinder ForConversion(TypeScope scope, TypeSymbol type) =>
 		new(scope, Shape.Conversion, default, default, false, null, null, type);
 
+	/// <summary>
+	/// The site for a <c>dynamic</c> value converted explicitly to <paramref name="type"/>, a number or an
+	/// enum (or a nullable one): <c>byte(d)</c>, as C#'s <c>(byte)d</c>. An implicit conversion first, else
+	/// the explicit numeric or enumeration conversion of the value's run-time type, checked as
+	/// <paramref name="isChecked"/> says (<c>#checked</c>). An explicit operator a type defines is not
+	/// looked for: such a value is an <see cref="InvalidCastException"/>, as a value of no number type is.
+	/// </summary>
+	public static DynamicOperatorBinder ForExplicitConversion(TypeScope scope, TypeSymbol type, bool isChecked) =>
+		new(scope, Shape.ExplicitConversion, default, default, isChecked, null, null, type);
+
 	static BoundExpression? StaticOrNull(BoundExpression operand) => operand.Type.Kind == TypeKind.Dynamic ? null : operand;
 
 	/// <inheritdoc/>
@@ -119,6 +129,8 @@ sealed class DynamicOperatorBinder : DynamicSite
 	public override ReqqValue Convert(ReqqValue value)
 	{
 		if (DynamicOperations.TryConvertTo(value, target!.ClrType, out var converted))
+			return converted;
+		if (shape == Shape.ExplicitConversion && DynamicOperations.TryConvertExplicitly(value, target.ClrType, isChecked, out converted))
 			return converted;
 		return Find(value.RuntimeType, null)(value, default);
 	}
@@ -316,6 +328,8 @@ sealed class DynamicOperatorBinder : DynamicSite
 		if (Conversions.ClassifyImplicit(from, to, null) == ConversionKind.None)
 		{
 			var clrType = to.ClrType;
+			if (shape == Shape.ExplicitConversion)
+				return (value, _) => throw new InvalidCastException($"Cannot convert type '{ReqqText.TypeName(value.RuntimeType!)}' to '{ReqqText.TypeName(clrType)}'.");
 			return (value, _) => throw DynamicOperations.NotImplicit(value.RuntimeType!, clrType);
 		}
 

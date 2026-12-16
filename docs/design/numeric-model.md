@@ -231,6 +231,17 @@ the same class of silent surprise this model is trying to remove. So:
 - Reqq defaults to **checked** arithmetic (`OverflowException`).
 - `#checked off` opts a file out, for code that wants wrapping (hashing, bit tricks).
 	Whether a block-level form is also needed is *open*.
+- *Decided 2026-12-16:* `#checked on` and `#checked off`, `on` the default; `on` lets code run
+	by `interpret` turn checking back on. Like `#abutment`, it comes before the first clause
+	(RQ0031), takes `on` or `off` (RQ0032), and holds for the whole file, its procedures and
+	lambdas included. It covers integer `+ - * **` and unary `-`, explicit numeric conversions
+	(`byte(x)`), compound assignment, enum arithmetic, a loop's step, and operations on
+	`dynamic` values, `byte(d)` of one included: a cast of a `dynamic` value is C#'s explicit
+	conversion of its run-time type, as `(byte)d` is. `decimal` throws either way, as in C#, and
+	a constant that does not fit is RQ0108 either way, an enum constant (`DayOfWeek(4294967297)`)
+	included.
+- Code run by `interpret` takes the script's setting unless it has its own `#checked`; in the
+	REPL, an entry's `#checked` holds for the entries after it. Both as `#abutment` does.
 - Cost: the IL tier emits `add.ovf`/`mul.ovf`/`conv.ovf.*`, which is a branch-predicted
 	flag check. Negligible for scripts; measurable only in tight numeric loops, which can opt
 	out.
@@ -251,6 +262,16 @@ concatenates as `1,5` on a German machine.
 - .NET APIs called directly (`double.Parse(s)`) keep their own .NET behaviour; Reqq does not
 	patch the BCL.
 - A host can set the default culture for the scripts it runs.
+- *Decided 2026-12-16:* the name is `invariant` or a culture .NET knows (`nl-BE`, any case),
+	checked when the script is compiled: an unknown one is RQ0190. Like `#checked`, it comes
+	before the first clause, holds for the whole file, is taken by code run by `interpret`
+	unless that code has its own, and in the REPL holds for the entries after the one that
+	sets it. What it covers today is `say`, concatenation and interpolation: `parse` changes
+	case with the invariant culture's rules, an open question of its own ([language design
+	§16](language-design.md#16-open-questions)), and Reqq has no format functions yet. It does
+	not change the thread's culture, so `x.ToString()` and `double.Parse(s)`
+	still format and parse in the host's: Reqq does not patch the BCL. *Not yet:* a
+	`#culture current` that turns a pinned culture back into the host's.
 
 An invariant-by-default rule was considered (see [§9](#9-considered-and-rejected)).
 
@@ -360,3 +381,9 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 	does.
 - 2026-12-11: §4 a cast takes a nullable value too, through its value (review of slice 2a).
 - 2026-12-14: §5 `await` joins the unary operators' level (interop slice 4d4).
+- 2026-12-16: §6 the `#checked` and `#culture` directives decided: spelling, placement, what they
+	cover, and how `interpret` and the REPL take them. An unknown directive is an error (RQ0041).
+- 2026-12-16: §6 review of the directives: a cast of a `dynamic` value to a number or an enum is
+	C#'s explicit conversion (it was the implicit one, so `byte(d)` failed for an int that fits),
+	checked as `#checked` says; an enum constant that does not fit is RQ0108 under `#checked off`
+	too.

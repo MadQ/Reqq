@@ -136,6 +136,33 @@ public class InterpretTests
 		await Assert.That(second!.Id).IsEqualTo("RQ1009");
 	}
 
+	/// <summary>
+	/// The engine also keeps interpreted code by the <c>#checked</c> mode it takes from its script
+	/// (numeric model §6), since the mode is bound into every operator: one program can only be
+	/// checked or not. Two scripts on one engine interpret the same <c>say i + 1</c> on an
+	/// <c>int.MaxValue</c>, one with <c>#checked off</c>, which wraps to <c>int.MinValue</c>, and one
+	/// with the default, which throws <see cref="OverflowException"/>. Run alternately, each gets its
+	/// own mode's result, on both tiers. A cache keyed without the mode would hand the second script
+	/// the first one's program: the wrap where the overflow belongs, or the other way round.
+	/// </summary>
+	[Test]
+	public async Task The_cache_of_interpreted_code_tells_checked_modes_apart()
+	{
+		const string on = "interpret \"i = 2147483647; say i + 1\"";
+		const string off = "#checked off\n" + on;
+		foreach (var tier in new[] { ExecutionTier.Interpreter, ExecutionTier.Compiled })
+		{
+			var engine = Engine(tier, out var output);
+
+			engine.Run(off);
+			await Assert.That(() => engine.Run(on)).Throws<OverflowException>().Because(tier.ToString());
+			engine.Run(off);
+			await Assert.That(() => engine.Run(on)).Throws<OverflowException>().Because(tier.ToString());
+
+			await Assert.That(output.ToString()).IsEqualTo("-2147483648\n-2147483648\n").Because(tier.ToString());
+		}
+	}
+
 	static ReqqEngine Engine(ExecutionTier tier, out StringWriter output)
 	{
 		output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };

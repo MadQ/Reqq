@@ -34,8 +34,8 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0028](RQ0028.md) | `catch` or `finally` outside a `try` | error |
 | [RQ0029](RQ0029.md) | Blank around `.` | error |
 | [RQ0030](RQ0030.md) | Not supported yet | error |
-| [RQ0031](RQ0031.md) | `#abutment` after the first clause | error |
-| [RQ0032](RQ0032.md) | Invalid `#abutment` setting | error |
+| [RQ0031](RQ0031.md) | A directive after the first clause | error |
+| [RQ0032](RQ0032.md) | A directive that takes `on` or `off` | error |
 | [RQ0033](RQ0033.md) | `do until` at the top | error |
 | [RQ0034](RQ0034.md) | Nested too deeply | error |
 | [RQ0035](RQ0035.md) | `try` without `catch` or `finally` | error |
@@ -44,6 +44,7 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0038](RQ0038.md) | Comma between templates outside `parse arg` | error |
 | [RQ0039](RQ0039.md) | `address` without a command | error |
 | [RQ0040](RQ0040.md) | `use` after the first instruction | error |
+| [RQ0041](RQ0041.md) | Not a directive | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
 are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the REPL's
@@ -141,6 +142,7 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0187](RQ0187.md) | `.` outside the targets of a deconstruction | error |
 | [RQ0188](RQ0188.md) | An array literal whose elements have no common type | error |
 | [RQ0189](RQ0189.md) | An array literal with no element that has a type | error |
+| [RQ0190](RQ0190.md) | Not a culture | error |
 
 | ID | Title | Severity |
 |---|---|---|

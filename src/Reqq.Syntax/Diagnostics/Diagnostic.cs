@@ -111,11 +111,11 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0030: an instruction that is planned but not designed yet; the argument is its keyword.</summary>
 	NotSupportedYet = 30,
 
-	/// <summary>RQ0031: <c>#abutment</c> after the first clause.</summary>
+	/// <summary>RQ0031: a directive (<c>#abutment</c>, <c>#checked</c>, <c>#culture</c>) after the first clause.</summary>
 	DirectiveTooLate = 31,
 
-	/// <summary>RQ0032: <c>#abutment</c> with something other than <c>on</c> or <c>off</c>.</summary>
-	InvalidAbutmentDirective = 32,
+	/// <summary>RQ0032: <c>#abutment</c> or <c>#checked</c> with something other than <c>on</c> or <c>off</c>.</summary>
+	InvalidSwitchDirective = 32,
 
 	/// <summary>RQ0033: <c>do until</c>; Reqq writes the condition at the bottom, <c>end until</c>.</summary>
 	TopTestedUntil = 33,
@@ -140,6 +140,9 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0040: a <c>use</c> after the script's first instruction, or inside a block or a procedure.</summary>
 	UseTooLate = 40,
+
+	/// <summary>RQ0041: a directive Reqq does not have: its directives are <c>#abutment</c>, <c>#checked</c> and <c>#culture</c>.</summary>
+	UnknownDirective = 41,
 
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
@@ -430,6 +433,9 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0189: an array literal with no element that has a type, <c>[]</c> or <c>[null]</c>, and nothing declares its type.</summary>
 	UntypedCollection = 189,
+
+	/// <summary>RQ0190: <c>#culture</c> with a name that is not <c>invariant</c> or a culture .NET knows, or with none; <see cref="Diagnostic.Argument2"/> is set when .NET runs without cultures.</summary>
+	UnknownCulture = 190,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -484,8 +490,14 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.AddressWithoutCommand => $"'address {Argument}' needs a command: for several, write them inside 'do address {Argument}' … 'end'.",
 		DiagnosticCode.BlankAroundDot => "No blank is allowed before or after '.'.",
 		DiagnosticCode.NotSupportedYet => $"'{Argument}' is not supported yet.",
-		DiagnosticCode.DirectiveTooLate => "'#abutment' must come before the first clause: it applies to the whole file.",
-		DiagnosticCode.InvalidAbutmentDirective => "'#abutment' takes 'on' or 'off'.",
+		DiagnosticCode.DirectiveTooLate => $"'#{Argument}' must come before the first clause: it applies to the whole file.",
+		DiagnosticCode.InvalidSwitchDirective => $"'#{Argument}' takes 'on' or 'off', and nothing after it but a comment.",
+		DiagnosticCode.UnknownDirective => $"'#{Argument}' is not a directive: Reqq's are '#abutment', '#checked' and '#culture'.",
+		DiagnosticCode.UnknownCulture => Argument is ""
+			? "'#culture' takes a culture's name, as in '#culture nl-BE', or 'invariant'."
+			: Argument2 is not null
+				? $"'{Argument}' is not available: this process runs .NET without cultures (invariant globalization), so only '#culture invariant' is."
+				: $"'{Argument}' is not a culture this machine knows: name one as in '#culture nl-BE', or use 'invariant'.",
 		DiagnosticCode.NestedTooDeeply => "The code is nested too deeply to parse; the rest of the text is skipped.",
 		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: start the loop with a plain 'do' and end it with 'end until …'.",
 		DiagnosticCode.UndefinedName => $"'{Argument}' has not been declared or assigned before this.",

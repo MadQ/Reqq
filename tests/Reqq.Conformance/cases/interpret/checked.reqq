@@ -1,0 +1,7 @@
+#checked off
+-- The code takes the script's '#checked' mode: off here, so int.MaxValue + 1 wraps in the first
+-- code. Code that sets its own mode has it: the second code turns checking back on, and the same
+-- sum throws.
+interpret "i = 2147483647; say i + 1"
+interpret "#checked on" || "\n" || "i = 2147483647; say i + 1"
+say "not reached"

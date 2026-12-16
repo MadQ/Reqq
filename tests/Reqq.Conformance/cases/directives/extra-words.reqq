@@ -1,0 +1,8 @@
+-- invalid: RQ0032 RQ0190
+-- Only a comment may follow a directive's setting (language design §3): 'off, please' is no
+-- setting, and 'nl BE', a blank where the dash belongs, is not taken as 'nl' with the rest
+-- dropped but reported whole as no culture. A comment after a setting is fine.
+#abutment on -- the default
+#checked off, please
+#culture nl BE
+say 1

@@ -145,6 +145,11 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		foreach (var variable in GlobalSlots)
 			variable.Type ??= TypeSymbol.Error;
 
+		// The culture is looked up now, on the machine that compiles the script, so a name it does not know fails before the run.
+		System.Globalization.CultureInfo? culture = null;
+		if (Tree.Culture is { } cultureName && (culture = Cultures.Find(cultureName)) is null)
+			Diagnostics.Add(new(DiagnosticCode.UnknownCulture, Tree.CultureSpan, cultureName, Cultures.InvariantOnly && cultureName.Length > 0 ? "invariant" : null));
+
 		// What a REPL entry defines outlives it, in a cell the session keeps, as an interpret's list is.
 		List<VariableSymbol>? kept = null;
 		if (IsEntry)
@@ -162,6 +167,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)])
 		{
 			Interprets = Interprets,
+			Culture = culture,
 			EntryVariables = kept is null ? [] : [.. kept],
 			InterpretLists = [.. InterpretLists.Select(list => new GivenVariables([.. list.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, list.Writable[i]))]))],
 		};

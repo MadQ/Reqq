@@ -192,8 +192,9 @@ say total              -- 30
 - It is in the script's run: its `say` writes to the script's output, its `parse arg` reads the
 	script's arguments, and it has the script's grants and `address` environments. `exit` in it
 	ends the script; `return` at its top level ends the code alone.
-- It takes the script's `#abutment` mode, unless it starts with an `#abutment` of its own, and
-	may start with `use`.
+- It takes the script's `#abutment` and `#checked` modes and its culture, unless it starts
+	with directives of its own ([lexical structure](lexical-structure.md#directives)), and may
+	start with `use`.
 - It runs on the interpreter, whichever tier runs the script, and each `interpret` counts as a
 	call: code that interprets itself without end is [RQ1003](../diagnostics/RQ1003.md).
 - Code that does not compile is the run-time error [RQ1009](../diagnostics/RQ1009.md), which

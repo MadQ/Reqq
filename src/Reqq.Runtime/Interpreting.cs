@@ -223,12 +223,14 @@ public sealed class VariableCell<T> : VariableCell
 
 /// <summary>
 /// Runs the code of an <c>interpret</c> (language design §9): compiles <paramref name="code"/>, with
-/// blank concatenation on or off as <paramref name="abutment"/> says unless the code sets its own, and
-/// runs it in the run of <paramref name="context"/>. The host gives one to each tier, which calls it at
+/// blank concatenation on or off as <paramref name="abutment"/> says and arithmetic checked or not as
+/// <paramref name="isChecked"/> says, unless the code sets its own, and runs it in the run of
+/// <paramref name="context"/>, whose culture is the code's unless it has a <c>#culture</c>. The host gives one to each tier, which calls it at
 /// every <c>interpret</c>; it runs the code on the interpreter, whatever tier runs the script.
 /// </summary>
 /// <param name="code">The code.</param>
 /// <param name="abutment">Whether blank concatenation is on where the <c>interpret</c> is.</param>
+/// <param name="isChecked">Whether arithmetic is checked where the <c>interpret</c> is (<c>#checked</c>).</param>
 /// <param name="list">
 /// Which of the program's <c>interpret</c>s with an <c>expose</c> or <c>using</c> list this is, by its
 /// index in the program's lists, which say the variables' names and types and which the code may
@@ -241,7 +243,7 @@ public sealed class VariableCell<T> : VariableCell
 /// <c>exit</c> in the code throws the run's <see cref="ScriptExit"/>, and a run-time error is thrown
 /// as itself, recorded as the run's but with no place: the <c>interpret</c> gives it its place.
 /// </remarks>
-public delegate void InterpretCode(string code, bool abutment, int list, VariableCell[] variables, InterpretContext context);
+public delegate void InterpretCode(string code, bool abutment, bool isChecked, int list, VariableCell[] variables, InterpretContext context);
 
 /// <summary>What the code of an <c>interpret</c> gets from the run that interprets it (language design §9).</summary>
 /// <param name="output">Where its <c>say</c> writes.</param>

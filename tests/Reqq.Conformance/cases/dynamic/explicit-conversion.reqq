@@ -1,0 +1,12 @@
+-- A functional cast of a 'dynamic' value is C#'s explicit conversion of its run-time type, as
+-- (byte)d is: an int that fits converts to byte, an enum to its number and a number to an enum.
+-- The conversion is checked (numeric model §6), so 300 does not fit a byte.
+d as dynamic = 3
+say byte(d)
+e as dynamic = DayOfWeek.Friday
+say int(e)
+n as dynamic = 2
+say DayOfWeek(n)
+big as dynamic = 300
+say byte(big)
+say "not reached"

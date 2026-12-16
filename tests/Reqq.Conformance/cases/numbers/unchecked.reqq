@@ -1,0 +1,43 @@
+#checked off
+-- '#checked off' (numeric model §6): integer arithmetic wraps, as in a C# unchecked context, where
+-- it would otherwise throw OverflowException (numbers/overflow). Each line is the value that fits
+-- one past the edge: int.MaxValue + 1 is int.MinValue, long likewise, an unsigned 0 - 1 is the
+-- type's MaxValue, int.MaxValue * 2 is -2, and 2 ** 31 is int.MinValue. Negating int.MinValue
+-- gives it back, byte(300) keeps the low byte (44), and a byte that outgrows 255 in a compound
+-- assignment wraps to 4. Enum arithmetic wraps in its underlying int, a 'dynamic' operation and a
+-- 'dynamic' byte(300) as the static ones do, and a loop's step too: the loop goes on past int.MaxValue into the
+-- negatives. decimal has no unchecked form in .NET: it still throws.
+i = 2147483647
+say i + 1
+l as long = 9223372036854775807
+say l + 1
+one as uint = 1
+u as uint = 0
+say u - one
+lone as ulong = 1
+ul as ulong = 0
+say ul - lone
+say i * 2
+two = 2
+say two ** 31
+m = -2147483647
+m -= 1
+say -m
+x = 300
+say byte(x)
+b as byte = 250
+b += 10
+say b
+d = DayOfWeek.Monday
+say d + i
+dyn as dynamic = i
+say dyn + 1
+wide as dynamic = x
+say byte(wide)
+do n = 2147483646 by 1
+	say n
+	if n < 0 then leave
+end
+money = decimal.MaxValue
+money = money + 1
+say "not reached"
