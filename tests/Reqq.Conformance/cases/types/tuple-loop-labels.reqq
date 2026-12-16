@@ -1,0 +1,8 @@
+-- A loop that deconstructs has no one control variable, so a label names it (language design §4).
+counts = Dictionary of (string, int)()
+counts["a"] = 1
+counts["b"] = 2
+pairs: do (key, value) over counts
+	if key = "a" then iterate pairs
+	say key value
+end pairs

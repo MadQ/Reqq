@@ -203,7 +203,10 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			A tuple value names one with `:`, as a named argument does: `(x: 1, y: 2)`. A variable or
 			a member written as an element names it after itself, `(a, p.Count)` giving `a` and
 			`Count`.
-		- A name reads and writes the element, as its `ItemN` still does: `p.x`, `p.x = 9`.
+		- A name reads and writes the element, as its `ItemN` still does: `p.x`, `p.x = 9`. An
+			element of an element is written in place too, `n.outer.a = 5`, and so is one past the
+			seventh, `t.Item9 = 90`, which lives in `t.Rest`: a value-type field of a variable is a
+			variable, as in C#.
 		- A .NET member keeps the names C# gave its tuple: `Math.DivRem(7, 2).Quotient`.
 		- Names never change the type: `(x as int, y as int)` is `(int, int)`, so either is
 			assigned from, passed as, and compared with the other, and messages name the tuple type
@@ -211,7 +214,7 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 		- A written name is RQ0186 when another element has it, when it is `ItemN` for another
 			position (`Item2` for the first), when every tuple has a member of that name (`Rest`,
 			`ToString`, `Equals`, `GetHashCode`, `CompareTo`, `Deconstruct`), or on one type in
-			parentheses, `(x as int)`, which only groups it. A name taken from a variable or a
+			parentheses, `(x as int)`, or one value, `(x: 1)`, which only groups it. A name taken from a variable or a
 			member that would break one of these rules is dropped without a word, as C# drops it.
 		- *Not yet* (§16): names and `dynamic` on a type argument, `List of (x as int, y as int)`,
 			which is RQ0030. A type argument's symbol is the one of its .NET type, with no room for
@@ -254,7 +257,9 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			run-time type, as the sandbox shows its members (RQ1011 when it cannot be); the names it
 			declares are `dynamic`.
 		- `do (key, value) over items` takes each item apart at the top of each pass, so a
-			dictionary's entries read as `do (key, value) over counts`.
+			dictionary's entries read as `do (key, value) over counts`. Such a loop has no one
+			control variable, so its targets do not name it: a label does, `pairs: do (key, value)
+			over counts` … `iterate pairs`.
 		- *As built:* the binder lowers it, as it lowers `parse`, to temporaries, a tuple's fields,
 			a `Deconstruct` call with `out` temporaries, or a run-time site, and assignments, so the
 			two tiers run nothing new.
@@ -532,7 +537,8 @@ Classic Rexx's `do until x` (tested at the bottom but written at the top) is rep
 ### Labels, `leave`, `iterate`, `jump`
 
 - One label syntax, `name:`. What it means depends on the verb that uses it.
-- A loop's control variable also names the loop (Rexx): `leave i`, `iterate i`, `end i`.
+- A loop's control variable also names the loop (Rexx): `leave i`, `iterate i`, `end i`. A loop
+	that deconstructs, `do (key, value) over`, has none, so only a label names it.
 - `end name` is checked against the block it closes.
 
 ```rexx
@@ -1879,3 +1885,8 @@ docs/
 	reads as `dynamic`. A tuple type with names or a `dynamic` element is a type symbol of its own,
 	equal (`==`) to the one of its .NET type. RQ0186 is new; names on a type argument are RQ0030
 	and stay in §16 with the nullable tuple type and `DynamicAttribute`.
+- 2026-12-16: review fixes for tuples part 2 (§4): an element of an element, and one past the
+	seventh, is written in place (`n.outer.a = 5`, `t.Item9 = 90`); so is any value-type field of a
+	variable or of a reference, `obj.point.X = 1`, which was RQ0138. `+=` on a `dynamic` element reads
+	it as `dynamic`. `(x: 1)` is RQ0186, as `(x as int)` is. A `do (key, value) over` loop is named
+	only by a label (Labels).

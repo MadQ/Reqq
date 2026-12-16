@@ -410,8 +410,8 @@ names as array of string = "a b".Split(' ')
 	Elements can have names: `(x as int, y as int)` in a type, `(x: 1, y: 2)` in a value, and a
 	variable or member names the element it gives after itself. A name reads like a member, `p.x`.
 	An element of `null` is RQ0119: pass a variable that has a type, `none as int? = null`. A
-	`dynamic` element is `object` in the tuple's type, so read it into a `dynamic` variable to look
-	its members up at run time.
+	`dynamic` element reads as `dynamic`: `(d, 1)` is a `(dynamic, int)`, whose first element's
+	members are looked up when the line runs.
 - **`grid[x, y]` on a tuple key** is `grid[(x, y)]`: where no indexer takes the arguments as
 	written and some take a single tuple of that many elements, the arguments are made into one,
 	and overload resolution chooses among those indexers as it would for `grid[(x, y)]`.

@@ -42,6 +42,14 @@ sealed partial class BodyBinder
 			case NodeKind.Name:
 				return BindName(node);
 			case NodeKind.Parenthesized:
+				// '(x: 1)' is a tuple of one named element, which no tuple is: as for '(x as int)' (RQ0186).
+				if (node.Children is [_, { Kind: NodeKind.NamedArgument } single, ..])
+				{
+					Report(DiagnosticCode.TupleElementName, single, single.Text, "a tuple has two or more elements, and one value in parentheses only groups it");
+					if (single.Children[^1] is { Kind: not NodeKind.ByReference } element)
+						BindValue(element);
+					return new BoundError(node);
+				}
 				return node.Children is [_, var inner, ..] ? BindExpressionCore(inner) : new BoundError(node);
 			case NodeKind.Unary:
 				return BindUnary(node);

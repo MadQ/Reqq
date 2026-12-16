@@ -315,7 +315,10 @@ which was reachable this way until the slice 4a review.
 	global); any other value-type receiver is copied to a temporary first, as C# does. A method the
 	struct inherits or implements is called through `constrained.`.
 - **Assigning to a member of a copy** (a list element, a call's result, a property) is RQ0138,
-	as in C#.
+	as in C#. A struct field of a variable or of an object is no copy, as in C#: `obj.Point.X = 5`
+	and `outer.Inner.X = 5` write it in place. The binder lowers such a write to reading the field
+	into a temporary, assigning its member and writing it back, level by level, so the tiers need
+	no field addresses.
 - **Known gaps from C#**, the same on both tiers:
 	- an array element of a struct type is a copy too, so `points[0].X = 5` is RQ0138 where C#
 		changes the element in place;
@@ -1399,3 +1402,6 @@ say ok n
 	tuple-typed argument element by element, as the binder does.
 - 2026-12-16: the tuple element names a .NET member declares are kept on its value, so
 	`Math.DivRem(7, 2).Quotient` reads ([language design §4](language-design.md#type-syntax)).
+- 2026-12-16: assigning to a member of a struct field of a variable or of an object
+	(`obj.Point.X = 5`) writes it in place, as in C#, where it was RQ0138; the binder lowers it to
+	read, change and write back.

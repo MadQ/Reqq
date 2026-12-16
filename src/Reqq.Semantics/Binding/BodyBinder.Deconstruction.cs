@@ -152,7 +152,7 @@ sealed partial class BodyBinder
 		}
 
 		if (target.Place is { } place)
-			return Convert(value, place.Type, value.Syntax);
+			return Convert(value, Written(place).Type, value.Syntax);
 		if (Lookup(target.Syntax.Text) is { Type: { } type, IsReadOnly: false })
 			return Convert(value, type, value.Syntax);
 		value = Natural(value);
@@ -188,8 +188,9 @@ sealed partial class BodyBinder
 
 		if (target.Place is { } place)
 		{
+			place = Written(place);
 			if (value.Type.Kind != TypeKind.Error)
-				statements.Add(new BoundMemberAssignment(at, place, Convert(value, place.Type, at)));
+				statements.Add(MemberAssignment(at, place, Convert(value, place.Type, at)));
 			return;
 		}
 
