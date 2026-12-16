@@ -1,0 +1,4 @@
+-- invalid: RQ0119
+-- A tuple element of null has no type of its own (language design §4), as in C#: a variable that
+-- has a type ('none as int? = null') gives it one.
+pair = (null, "a")

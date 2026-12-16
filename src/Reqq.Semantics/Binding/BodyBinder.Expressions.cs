@@ -63,7 +63,7 @@ sealed partial class BodyBinder
 			case NodeKind.Address:
 				return BindAddress(node);
 			case NodeKind.Tuple:
-				return Unsupported(node, "tuples");
+				return BindTuple(node);
 			case NodeKind.MemberAccess:
 				return BindMemberAccess(node);
 			case NodeKind.Index:
@@ -637,6 +637,8 @@ sealed partial class BodyBinder
 			return function.ConvertTo(type, where);
 		if (ReferenceEquals(expression.Type, type))
 			return expression;
+		if (ConvertTuple(expression, type) is { } tuple)
+			return tuple;
 
 		var literal = expression as BoundLiteral;
 		var kind = Conversions.ClassifyImplicit(expression.Type, type, literal);

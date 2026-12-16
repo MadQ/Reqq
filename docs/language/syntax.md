@@ -401,6 +401,20 @@ cells = array of (int, int)(3)
 names as array of string = "a b".Split(' ')
 ```
 
+- **A tuple value** is its elements in parentheses: `(1, "a")` is an `(int, string)`, whose
+	elements are `Item1`, `Item2`, …. It converts to another tuple type element by element, so
+	`wide as (long, string) = (1, "a")` takes it. Parentheses around one expression only group it.
+	An element of `null` is RQ0119: pass a variable that has a type, `none as int? = null`.
+- **`grid[x, y]` on a tuple key** is `grid[(x, y)]`: where no indexer takes the arguments as
+	written and one takes a single tuple of that many elements, the arguments are made into it.
+	It is Rexx's stem `grid.x.y`, and with `default` the cells never written read as the default.
+
+```rexx
+grid = Dictionary of ((int, int), char) default '.'
+grid[1, 2] = '#'
+say grid[1, 2] grid[2, 1] grid[(1, 2)]
+```
+
 ### Lambdas
 
 ```rexx

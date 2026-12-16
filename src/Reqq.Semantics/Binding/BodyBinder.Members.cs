@@ -1053,6 +1053,12 @@ sealed partial class BodyBinder
 		}
 
 		var bound = BindArguments(argumentNodes);
+		if (TupleKey(node, indexers, bound, argumentNodes) is { } key)
+		{
+			bound = [key];
+			argumentNodes = [node];
+		}
+
 		if (HasDynamic(bound))
 			return BindDynamicIndexer(node, target, indexers, bound, argumentNodes);
 		var resolved = ResolveOverload(node, "this[]", [.. indexers.Select(p => p.GetMethod!)], bound, argumentNodes);

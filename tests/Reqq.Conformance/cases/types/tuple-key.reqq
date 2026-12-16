@@ -1,0 +1,19 @@
+-- 'grid[x, y]' on a tuple key is 'grid[(x, y)]' (language design §4, Stems): the Rexx stem
+-- 'grid.x.y', with the dictionary's default for the cells never written. Reading and writing both
+-- take it, a compound assignment too, and the arguments convert to the key's elements: ints for a
+-- key of longs.
+grid = Dictionary of ((int, int), char) default '.'
+grid[1, 2] = '#'
+grid[0, 0] = '@'
+do y = 0 to 2
+	row = ""
+	do x = 0 to 2
+		row = row || grid[x, y]
+	end
+	say row
+end
+say grid[(1, 2)] grid.Count
+hits = Dictionary of ((long, long), int) default 0
+hits[3, 4] += 1
+hits[3, 4] += 1
+say hits[3, 4]

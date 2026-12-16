@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace Reqq.Semantics.Symbols;
 
 /// <summary>
@@ -23,13 +25,45 @@ static class Tuples
 			: definitions[MaxDirect].MakeGenericType([.. elements[..MaxDirect], Make(elements[MaxDirect..])]);
 
 	/// <summary>Whether <paramref name="type"/> is a tuple type of two or more elements.</summary>
-	public static bool IsTuple(Type type)
+	// ValueTuple of one element is not a tuple Reqq writes, but it is the rest of an eight-element one.
+	public static bool IsTuple(Type type) => IsValueTuple(type, out var arity) && arity > 1;
+
+	/// <summary>Whether <paramref name="type"/> is a <c>ValueTuple</c> of any arity whose rest, if it has one, is a tuple too, as C# nests them.</summary>
+	static bool IsValueTuple(Type type, out int arity)
 	{
+		arity = 0;
 		if (!type.IsConstructedGenericType)
 			return false;
 		var index = Array.IndexOf(definitions, type.GetGenericTypeDefinition());
-		// ValueTuple of one element is not a tuple Reqq writes, and an eighth argument that is not a tuple is not C#'s.
-		return index > 0 && (index < MaxDirect || IsTuple(type.GenericTypeArguments[MaxDirect]));
+		if (index < 0)
+			return false;
+		arity = index + 1;
+		if (index < MaxDirect)
+			return true;
+		if (!IsValueTuple(type.GenericTypeArguments[MaxDirect], out var rest))
+			return false;
+		arity = MaxDirect + rest;
+		return true;
+	}
+
+	/// <summary>
+	/// How the run-time binder makes a tuple of type <paramref name="type"/> of its elements, each
+	/// already of its element type: the constructors found once, for a call site's cached plan.
+	/// </summary>
+	public static Func<object?[], object> Factory(Type type)
+	{
+		var arguments = type.GenericTypeArguments;
+		var constructor = ConstructorInvoker.Create(type.GetConstructor(arguments)!);
+		if (arguments.Length <= MaxDirect)
+			return elements => constructor.Invoke(elements.AsSpan());
+		var rest = Factory(arguments[MaxDirect]);
+		return elements =>
+		{
+			var direct = new object?[MaxDirect + 1];
+			Array.Copy(elements, direct, MaxDirect);
+			direct[MaxDirect] = rest(elements[MaxDirect..]);
+			return constructor.Invoke(direct.AsSpan());
+		};
 	}
 
 	/// <summary>The element types of the tuple type <paramref name="type"/>, the rest's included.</summary>

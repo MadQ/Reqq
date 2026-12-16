@@ -216,17 +216,20 @@ sealed class DynamicBinder : DynamicSite
 						throw ReqqErrors.NoSingleOverload($"'{named}:' names an index of {TypeSymbol.From(receiverType).Name}, whose indexes have no names.");
 					return ArrayPlan(receiverType, indexes, isSet ? view[^1] : null);
 				}
-				var chosen = Choose(candidates ?? Indexers(receiverType!), indexes);
-				if (!isSet)
-					return CallPlan(chosen, indexes);
-				// The getter's own property: by metadata, since a getter found through a derived type is not == the one its declaring type gives.
-				var getter = (MethodInfo)chosen.Method;
-				var property = getter.DeclaringType!.GetProperties().First(p => p.GetMethod?.HasSameMetadataDefinitionAs(getter) == true);
-				if (property.SetMethod is not { IsPublic: true } setter || BodyBinder.IsInitOnly(setter))
-					throw ReqqErrors.NoUsableMember($"'this[]' of {TypeSymbol.From(getter.DeclaringType!).Name} is read-only.");
-				if (BodyBinder.Resolve([setter], view, byReference: BodyBinder.References.ReadOnly, names: names.IsDefault ? default : names.Add(BodyBinder.LastParameter)).Best is not { } write)
-					throw new InvalidCastException($"Cannot implicitly convert type '{view[^1].Type.Name}' to '{TypeSymbol.From(property.PropertyType).Name}'.");
-				return CallPlan(write, view);
+				var getters = candidates ?? Indexers(receiverType!);
+				if (TupleKey(getters, indexes) is not { } key)
+					return IndexPlan(getters, view, isSet);
+
+				// grid[x, y] on a tuple key: the indexes made into the key, then the indexer called with it.
+				var count = indexes.Count;
+				var keyed = IndexPlan(getters, [new BoundRunTimeValue(TypeSymbol.From(key.Type)), .. view.GetRange(count, view.Count - count)], isSet);
+				return (target, values) =>
+				{
+					var packed = new ReqqValue[values.Length - count + 1];
+					packed[0] = ReqqValue.FromObject(key.Make(values));
+					Array.Copy(values, count, packed, 1, values.Length - count);
+					return keyed(target, packed);
+				};
 			}
 			default:
 				throw new InvalidOperationException($"Not a dynamic operation: {kind}.");
@@ -537,6 +540,55 @@ sealed class DynamicBinder : DynamicSite
 		return [.. indexers.Select(p => p.GetMethod!).Distinct()];
 	}
 
+	/// <summary>An indexer read, or written when <paramref name="isSet"/> (the value last in <paramref name="view"/>): the getter that best takes the indexes, and for a write its property's setter.</summary>
+	Plan IndexPlan(MethodBase[] getters, List<BoundExpression> view, bool isSet)
+	{
+		var indexes = isSet ? view.GetRange(0, view.Count - 1) : view;
+		var chosen = Choose(getters, indexes);
+		if (!isSet)
+			return CallPlan(chosen, indexes);
+		// The getter's own property: by metadata, since a getter found through a derived type is not == the one its declaring type gives.
+		var getter = (MethodInfo)chosen.Method;
+		var property = getter.DeclaringType!.GetProperties().First(p => p.GetMethod?.HasSameMetadataDefinitionAs(getter) == true);
+		if (property.SetMethod is not { IsPublic: true } setter || BodyBinder.IsInitOnly(setter))
+			throw ReqqErrors.NoUsableMember($"'this[]' of {TypeSymbol.From(getter.DeclaringType!).Name} is read-only.");
+		if (BodyBinder.Resolve([setter], view, byReference: BodyBinder.References.ReadOnly, names: names.IsDefault ? default : names.Add(BodyBinder.LastParameter)).Best is not { } write)
+			throw new InvalidCastException($"Cannot implicitly convert type '{view[^1].Type.Name}' to '{TypeSymbol.From(property.PropertyType).Name}'.");
+		return CallPlan(write, view);
+	}
+
+	/// <summary>
+	/// <c>grid[x, y]</c> on a tuple key (language design §4, <i>Stems</i>), as the binder's own
+	/// <c>TupleKey</c> decides it: when no indexer takes <paramref name="indexes"/> as written and one
+	/// takes a single tuple of as many elements, each of which an index converts to, that tuple's type
+	/// and how to make it of the first values; otherwise <see langword="null"/>.
+	/// </summary>
+	(Type Type, Func<ReqqValue[], object> Make)? TupleKey(MethodBase[] getters, List<BoundExpression> indexes)
+	{
+		if (indexes.Count < 2 || !names.IsDefault && names.Any(n => n is not null and not BodyBinder.LastParameter)
+			|| getters.Any(g => g.GetParameters().Length == indexes.Count))
+			return null;
+		foreach (var getter in getters)
+		{
+			if (getter.GetParameters() is not [var key] || !Tuples.IsTuple(key.ParameterType))
+				continue;
+			var elements = Tuples.ElementTypes(key.ParameterType);
+			if (elements.Count != indexes.Count
+				|| indexes.Where((index, i) => Conversions.ClassifyImplicit(index.Type, TypeSymbol.From(elements[i]), index as BoundLiteral) == ConversionKind.None).Any())
+				continue;
+			var converters = indexes.Select((index, i) => Converter(index, TypeSymbol.From(elements[i]))).ToArray();
+			var make = Tuples.Factory(key.ParameterType);
+			return (key.ParameterType, values =>
+			{
+				var converted = new object?[converters.Length];
+				for (var i = 0; i < converted.Length; i++)
+					converted[i] = converters[i](values[i].ToObject());
+				return make(converted);
+			});
+		}
+
+		return null;
+	}
 	/// <summary>The candidate that best takes <paramref name="view"/>, or RQ1005 (none can be called) or RQ1006 (none or two take them).</summary>
 	BodyBinder.Candidate Choose(MethodBase[] methods, List<BoundExpression> view)
 	{

@@ -191,7 +191,9 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 	- **A tuple value** is its elements in parentheses, as principle 1 allows: `(1, "a")` is a
 		`(int, string)`, and converts to a declared tuple type element by element, as in C#
 		(`pair as (long, string) = (1, "a")`). Its elements are `Item1`, `Item2`, …; names,
-		deconstruction and `=` on tuples are open (§16).
+		deconstruction and `=` on tuples are open (§16). An element of `null` has no type to give
+		the tuple, so it is RQ0119, as in C# with no target type; Reqq has no target-typed tuple
+		value, so the element is a variable that has a type (`none as int? = null`).
 	- *Rejected:* always the double parentheses, which is simpler to explain but makes the common
 		case, `List of ((int, int))`, ugly.
 - **Array types** are `array of T`: `parts as array of string` is C#'s `string[]`, an array of
@@ -292,7 +294,8 @@ do word over text.Split(' ')
 	count[word] = count[word] + 1
 end
 
-grid[x, y] = '#'
+grid = Dictionary of ((int, int), char) default ' '
+grid[3, 4] = '#'
 ```
 
 *Decided 2026-12-15* (the missing-key half of principle 4): **a missing key reads as the default
@@ -326,7 +329,8 @@ only where the script asked for one.**
 - **`grid[x, y]` on a tuple key is `grid[(x, y)]`** (*decided 2026-12-15*): where no indexer
 	takes the arguments as written and one takes a single tuple of that many elements, they are
 	made into the tuple, as a try-call leaves out an `out` argument only when no overload takes the
-	call as written. Indexers only, not method calls: it is the stem's `grid.x.y`.
+	call as written. Indexers only, not method calls: it is the stem's `grid.x.y`. A receiver
+	typed `dynamic` follows the same rule when the indexer is found, at run time.
 
 ### Untyped locals
 
@@ -1778,4 +1782,5 @@ docs/
 	answered; tuple names, deconstruction, multi-dimensional arrays and array literals asked.
 	Tuple and array types are implemented, and messages name them as Reqq writes them. An array is
 	made through the constructor .NET gives every array type, so neither tier needed a new node.
-	The count rule after `of` looks at simple names only.
+	The count rule after `of` looks at simple names only. Tuple values and
+	`grid[x, y]` are implemented on both tiers and in the run-time binder.
