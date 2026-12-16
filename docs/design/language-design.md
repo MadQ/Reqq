@@ -1480,7 +1480,10 @@ docs/
 	how is one granted on its command line (§12)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
 - Tuples beyond values and types: element names (`(x as int, y as int)`, read as `t.x`),
-	deconstruction (`(a, b) = t`), and `=` on two tuples ([.NET interop](dotnet-interop.md)).
+	deconstruction (`(a, b) = t`), `=` on two tuples ([.NET interop](dotnet-interop.md)), and
+	conversions between tuple types: C# converts a `(int, int)` variable to `(long, long)` element
+	by element, where Reqq converts only a tuple value and reports RQ0102 for the variable. The
+	same rule would rank `(long, long)` over `(double, double)` for `(1, 2)`, which is ambiguous now.
 - Async beyond a blocking `await` (async procedures, `RunAsync`): see
 	[.NET interop](dotnet-interop.md#4-open-questions).
 - Nested procedures and procedures in other files (modules, `#load`).
@@ -1783,4 +1786,5 @@ docs/
 	Tuple and array types are implemented, and messages name them as Reqq writes them. An array is
 	made through the constructor .NET gives every array type, so neither tier needed a new node.
 	The count rule after `of` looks at simple names only. Tuple values and
-	`grid[x, y]` are implemented on both tiers and in the run-time binder.
+	`grid[x, y]` are implemented on both tiers and in the run-time binder. §16: conversions
+	between tuple types asked.
