@@ -82,7 +82,7 @@ public sealed partial class ReqqSession
 	{
 		ArgumentNullException.ThrowIfNull(engine);
 		this.engine = engine;
-		trace = engine.Trace;
+		trace = engine.Trace.ToSetting();
 	}
 
 	/// <summary>Whether an entry ran <c>exit</c>, which ends the session: it runs no more entries.</summary>

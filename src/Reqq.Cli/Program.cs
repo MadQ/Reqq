@@ -42,7 +42,7 @@ static class Command
 	{
 		string? script = null;
 		var tier = ExecutionTier.Interpreter;
-		var trace = TraceSetting.Off;
+		var trace = ScriptTrace.Off;
 		List<Type> allowed = [];
 		string[] arguments = [];
 
@@ -72,9 +72,17 @@ static class Command
 					break;
 				case "--trace":
 					// The words a script's 'trace' takes, and no empty one: 'off' says it.
-					if (args[++i] is not { Length: > 0 } word || ScriptTracer.Parse(word) is not { } setting)
+					ScriptTrace? setting = args[++i] switch
+					{
+						"off" => ScriptTrace.Off,
+						"labels" => ScriptTrace.Labels,
+						"all" => ScriptTrace.All,
+						"results" => ScriptTrace.Results,
+						_ => null,
+					};
+					if (setting is null)
 						return Fail($"no trace setting '{args[i]}': it is off, labels, all or results");
-					trace = setting;
+					trace = setting.Value;
 					break;
 				case "--allow":
 					var (type, refusal) = Grantable(args[++i]);
@@ -216,7 +224,7 @@ static class Command
 	/// more <c>--allow</c> options. The entries start with the <c>--trace</c> setting; trace lines go to standard
 	/// error, dimmed at a console.
 	/// </summary>
-	static int Repl(List<Type> allowed, TraceSetting trace)
+	static int Repl(List<Type> allowed, ScriptTrace trace)
 	{
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
 		var engine = new ReqqEngine { Output = Console.Out, Trace = trace, TraceOutput = traceOutput };

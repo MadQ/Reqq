@@ -58,16 +58,16 @@ public sealed class ReqqEngine
 
 	/// <summary>
 	/// The trace setting a script's run starts with, as if its first clause were a <c>trace</c> (language design §7,
-	/// <i>Tracing</i>): <see cref="TraceSetting.Off"/> unless set. The script's own <c>trace</c> changes it for the rest
+	/// <i>Tracing</i>): <see cref="ScriptTrace.Off"/> unless set. The script's own <c>trace</c> changes it for the rest
 	/// of its run. A <see cref="ReqqSession"/> starts with the setting as it is when the session is made.
 	/// </summary>
 	/// <remarks>
 	/// A script with no <c>trace</c> and no <c>interpret</c> is compiled with no tracing at all while this is
-	/// <see cref="TraceSetting.Off"/>, so it costs nothing; with another setting every script can trace. A script
+	/// <see cref="ScriptTrace.Off"/>, so it costs nothing; with another setting every script can trace. A script
 	/// compiled before a change is compiled again on its next run.
 	/// </remarks>
 	/// <exception cref="ArgumentOutOfRangeException">The value is not a trace setting.</exception>
-	public TraceSetting Trace
+	public ScriptTrace Trace
 	{
 		get;
 		set => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a trace setting.");
@@ -293,7 +293,7 @@ public sealed class ReqqEngine
 		var output = Output;
 		var tier = Tier;
 		var scope = Volatile.Read(ref types);
-		var trace = (Trace, TraceOutput ?? output);
+		var trace = (Trace.ToSetting(), TraceOutput ?? output);
 
 		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
 			return RunHere(source, path, copied, output, culture, tier, scope, trace, cancellationToken);

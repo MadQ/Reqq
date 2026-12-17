@@ -721,11 +721,13 @@ public static class Parser
 			}
 			else if (!AtClauseEnd())
 			{
-				if (Current.Kind == TokenKind.Question)
+				// A lone '?' is Rexx's interactive toggle: whole, so the binder's RQ0030 is its only error.
+				var question = Current.Kind == TokenKind.Question;
+				if (question)
 					Leaf(NodeKind.Token);
 				if (Current.Kind == TokenKind.Identifier && !AtClauseEnd())
 					Leaf(NodeKind.Name);
-				else
+				else if (!question || !AtClauseEnd())
 				{
 					Report(DiagnosticCode.Expected, Here, "a trace setting: off, labels, all or results");
 					MissingLeaf(NodeKind.Name);

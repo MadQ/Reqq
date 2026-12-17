@@ -1112,7 +1112,8 @@ say total
 - **Whose setting:** a procedure starts with its caller's setting, and the caller's comes back
 	when it returns, an error included, as in Rexx. A block lambda's `trace` is not given back: it
 	is the run's from then on, as the code of an `interpret` is. A host starts a run with one
-	(`ReqqEngine.Trace`), the `reqq` command with `--trace results`; in the REPL a setting carries
+	(`ReqqEngine.Trace`, of the hosting API's own `ScriptTrace` enum, so an embedder does not
+	depend on the runtime's), the `reqq` command with `--trace results`; in the REPL a setting carries
 	on to the entries after it. A session starts with the engine's setting as it is when the
 	session is made; a script it runs with `#load` keeps its setting to itself, as its directives.
 - **Indentation:** the clauses in a block are indented two blanks under it, as Rexx indents them;
@@ -2222,3 +2223,5 @@ docs/
 - 2026-12-17: §7 tracing slice 1 built on both tiers. Added while building: a block lambda's `trace`
 	is not given back, a session starts with the engine's setting and a `#load`ed script keeps its
 	own, and a `select`'s `when` and `otherwise` are indented under it. §13 says `trace` is built.
+	From review: `ReqqEngine.Trace` takes the hosting API's own `ScriptTrace` enum, and a bare
+	`trace ?` gets RQ0030 alone.

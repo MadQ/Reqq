@@ -252,7 +252,7 @@ public enum NodeKind : byte
 
 	/// <summary>
 	/// <c>trace [setting]</c>. Children: none (<c>off</c>); [Name] for a setting; [Token(<c>?</c>), Name] for an
-	/// interactive one; [Token(<c>value</c>), expression] for a setting given as a string.
+	/// interactive one, or [Token(<c>?</c>)] alone for the interactive toggle; [Token(<c>value</c>), expression] for a setting given as a string.
 	/// </summary>
 	Trace,
 

@@ -33,7 +33,7 @@ public class TraceTests
 			engine.Run(script);
 			await Assert.That(trace.ToString()).IsEqualTo("").Because($"{tier}: off");
 
-			engine.Trace = TraceSetting.Results;
+			engine.Trace = ScriptTrace.Results;
 			engine.Run(script);
 			await Assert.That(trace.ToString()).IsEqualTo("     1 *-* x = 1 + 1\n       >>>   2\n     2 *-* say x\n       >>>   2\n").Because($"{tier}: results");
 			await Assert.That(output.ToString()).IsEqualTo("2\n2\n").Because($"{tier}: the script's output");
@@ -51,11 +51,11 @@ public class TraceTests
 	public async Task Session_starts_with_the_engine_s_setting_and_keeps_its_own()
 	{
 		var output = Writer();
-		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Trace = TraceSetting.All };
+		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Trace = ScriptTrace.All };
 		var session = new ReqqSession(engine);
 
 		session.Run("x = 1\ntrace off");
-		engine.Trace = TraceSetting.Results;
+		engine.Trace = ScriptTrace.Results;
 		session.Run("y = 2");
 
 		await Assert.That(output.ToString()).IsEqualTo("     1 *-* x = 1\n     2 *-* trace off\n");
@@ -63,14 +63,14 @@ public class TraceTests
 
 	/// <summary>
 	/// <see cref="ReqqEngine.Trace"/> refuses a value that is not one of the settings, as a cast from a number can
-	/// make one: 4 is past <see cref="TraceSetting.Results"/>, and a tracer compares settings by their order, so it
+	/// make one: 4 is past <see cref="ScriptTrace.Results"/>, and a tracer compares settings by their order, so it
 	/// would act as a setting no script can name.
 	/// </summary>
 	[Test]
 	public async Task Trace_refuses_a_value_that_is_no_setting()
 	{
 		var engine = new ReqqEngine();
-		await Assert.That(() => engine.Trace = (TraceSetting)4).Throws<ArgumentOutOfRangeException>();
+		await Assert.That(() => engine.Trace = (ScriptTrace)4).Throws<ArgumentOutOfRangeException>();
 	}
 
 	static StringWriter Writer() => new(CultureInfo.InvariantCulture) { NewLine = "\n" };
