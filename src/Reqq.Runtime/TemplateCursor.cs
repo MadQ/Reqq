@@ -163,6 +163,61 @@ public struct TemplateCursor
 		return rest.IsEmpty ? null : Read<T>(rest, culture, name, type);
 	}
 
+	/// <summary>
+	/// The next word of the segment read as a member's name of the enum <typeparamref name="T"/>, for a typed target
+	/// that is not its last (<c>day as DayOfWeek</c>): RQ1012 when none is left or no member has that name. A name
+	/// only: a number is not read, even one a member has, nor several names joined by commas. The name's case must
+	/// match, unless the parse is <c>caseless</c>. <paramref name="culture"/> is not used, as a name has none; it is
+	/// there so that every typed reader is called alike.
+	/// </summary>
+	public T EnumWord<T>(CultureInfo culture, string name, string type) where T : struct, Enum
+	{
+		var (start, end) = NextWord();
+		return ReadEnum<T>(text.AsSpan(start, end - start), name, type);
+	}
+
+	/// <summary>What is left of the segment read as an enum member's name, for a typed last target; as <see cref="EnumWord{T}"/>.</summary>
+	public T EnumRest<T>(CultureInfo culture, string name, string type) where T : struct, Enum
+	{
+		var rest = text.AsSpan(word, segmentEnd - word);
+		word = segmentEnd;
+		return ReadEnum<T>(rest, name, type);
+	}
+
+	/// <summary>As <see cref="EnumWord{T}"/>, for a nullable target (<c>day as DayOfWeek?</c>): null when no word is left.</summary>
+	public T? EnumWordOrNull<T>(CultureInfo culture, string name, string type) where T : struct, Enum
+	{
+		var (start, end) = NextWord();
+		return start == end ? null : ReadEnum<T>(text.AsSpan(start, end - start), name, type);
+	}
+
+	/// <summary>As <see cref="EnumRest{T}"/>, for a nullable last target: null when only blanks are left.</summary>
+	public T? EnumRestOrNull<T>(CultureInfo culture, string name, string type) where T : struct, Enum
+	{
+		var rest = text.AsSpan(word, segmentEnd - word).Trim(Blanks);
+		word = segmentEnd;
+		return rest.IsEmpty ? null : ReadEnum<T>(rest, name, type);
+	}
+
+	/// <summary>
+	/// <paramref name="word"/>, trimmed of blanks, as a member's name of <typeparamref name="T"/>. <c>Enum.TryParse</c>
+	/// also reads a number, any number, and names joined by commas, after trimming every kind of white space; so a
+	/// word is refused before it is asked when it starts with white space (<c>"\n3"</c> would otherwise read as 3) or
+	/// as a number does to .NET (a digit, <c>+</c> or <c>-</c>), or when it holds a comma. Any other first character
+	/// is left to the names, which may start with a letter number (<c>Ⅰ</c>) as well as a letter or <c>_</c>. White
+	/// space after the name, as a CRLF line's <c>\r</c>, is trimmed by <c>Enum.TryParse</c> and ignored, as a number's is.
+	/// </summary>
+	T ReadEnum<T>(ReadOnlySpan<char> word, string name, string type) where T : struct, Enum
+	{
+		word = word.Trim(Blanks);
+		if (word.IsEmpty)
+			throw ReqqErrors.NoWordFor(name, type);
+		var first = word[0];
+		if (char.IsWhiteSpace(first) || char.IsAsciiDigit(first) || first is '+' or '-' || word.Contains(',') || !Enum.TryParse<T>(word, caseless, out var value))
+			throw ReqqErrors.WordNotRead(word.ToString(), name, type);
+		return value;
+	}
+
 	/// <summary>A space or a tab: what a word ends at, and what a typed target's text is trimmed of.</summary>
 	const string Blanks = " \t";
 

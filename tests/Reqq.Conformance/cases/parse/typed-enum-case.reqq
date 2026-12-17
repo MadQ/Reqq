@@ -1,0 +1,5 @@
+-- A typed enum target's name must match in case, unless the parse is 'caseless' (language design §7).
+parse caseless value "monday" with ok as DayOfWeek
+say ok
+parse value "monday" with day as DayOfWeek
+say day

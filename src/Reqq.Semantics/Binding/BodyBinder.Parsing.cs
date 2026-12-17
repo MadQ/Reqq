@@ -27,6 +27,10 @@ sealed partial class BodyBinder
 	static readonly MethodInfo CursorRestOrNull = GenericCursorMethod(nameof(TemplateCursor.RestOrNull));
 	static readonly MethodInfo CursorWordOrNullReference = GenericCursorMethod(nameof(TemplateCursor.WordOrNullReference));
 	static readonly MethodInfo CursorRestOrNullReference = GenericCursorMethod(nameof(TemplateCursor.RestOrNullReference));
+	static readonly MethodInfo CursorEnumWord = GenericCursorMethod(nameof(TemplateCursor.EnumWord));
+	static readonly MethodInfo CursorEnumRest = GenericCursorMethod(nameof(TemplateCursor.EnumRest));
+	static readonly MethodInfo CursorEnumWordOrNull = GenericCursorMethod(nameof(TemplateCursor.EnumWordOrNull));
+	static readonly MethodInfo CursorEnumRestOrNull = GenericCursorMethod(nameof(TemplateCursor.EnumRestOrNull));
 
 	static MethodInfo GenericCursorMethod(string name) =>
 		typeof(TemplateCursor).GetMethods().Single(m => m.Name == name && m.IsGenericMethodDefinition);
@@ -237,9 +241,9 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// <c>count as int</c>: a new variable of that type, declared as a declaration declares one (RQ0104 for a
 	/// name the scope has), given its word read by the type's own parser in the run's culture. A type a string
-	/// converts to (<c>string</c>, <c>object</c>, <c>dynamic</c>) takes the word as it is; any other must be one
-	/// .NET parses from text, <c>ISpanParsable</c>, or a nullable one, which takes null when no word is left
-	/// (RQ0195 otherwise).
+	/// converts to (<c>string</c>, <c>object</c>, <c>dynamic</c>) takes the word as it is; any other must be an enum,
+	/// read by a member's name, or one .NET parses from text, <c>ISpanParsable</c>; or a nullable one of those,
+	/// which takes null when no word is left (RQ0195 otherwise).
 	/// </summary>
 	void AssignTypedTarget(SyntaxNode target, bool last, VariableSymbol cursor, ImmutableArray<BoundStatement>.Builder statements)
 	{
@@ -253,18 +257,25 @@ sealed partial class BodyBinder
 		}
 		else if (Conversions.ClassifyImplicit(TypeSymbol.String, type, null) != ConversionKind.None)
 			read = new BoundMethodCall(target, new BoundVariable(target, cursor), last ? CursorRest : CursorWord, []);
-		else if (type.Kind == TypeKind.Clr && Parsable(type.WithoutNullable.ClrType))
+		else
 		{
 			// A reference type's '?' is not in its TypeSymbol, so it is read from what is written: 'address as IPAddress?'.
+			var nullable = type.IsNullableValue || typeNode!.Value.Kind == NodeKind.Nullable;
 			var clr = type.WithoutNullable.ClrType;
-			var method = !type.IsNullableValue && typeNode!.Value.Kind != NodeKind.Nullable ? (last ? CursorTypedRest : CursorTypedWord)
-				: clr.IsValueType ? (last ? CursorRestOrNull : CursorWordOrNull)
-				: last ? CursorRestOrNullReference : CursorWordOrNullReference;
-			read = new BoundMethodCall(target, new BoundVariable(target, cursor), method.MakeGenericMethod(clr),
-				[new BoundScriptCulture(target), new BoundLiteral(target, name, TypeSymbol.String), new BoundLiteral(target, type.Name, TypeSymbol.String)]);
+			MethodInfo? method = null;
+			if (EnumOf(type) is not null)
+				method = nullable ? (last ? CursorEnumRestOrNull : CursorEnumWordOrNull) : last ? CursorEnumRest : CursorEnumWord;
+			else if (type.Kind == TypeKind.Clr && Parsable(clr))
+				method = !nullable ? (last ? CursorTypedRest : CursorTypedWord)
+					: clr.IsValueType ? (last ? CursorRestOrNull : CursorWordOrNull)
+					: last ? CursorRestOrNullReference : CursorWordOrNullReference;
+
+			if (method is not null)
+				read = new BoundMethodCall(target, new BoundVariable(target, cursor), method.MakeGenericMethod(clr),
+					[new BoundScriptCulture(target), new BoundLiteral(target, name, TypeSymbol.String), new BoundLiteral(target, type.Name, TypeSymbol.String)]);
+			else
+				Report(DiagnosticCode.ParseTargetNotParsable, typeNode!.Value, type.Name);
 		}
-		else
-			Report(DiagnosticCode.ParseTargetNotParsable, typeNode!.Value, type.Name);
 
 		if (read is not null)
 			statements.Add(new BoundAssignment(target, variable, Convert(read, type, target)));

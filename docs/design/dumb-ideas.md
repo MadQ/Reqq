@@ -237,7 +237,7 @@ raise "no such user:" name
 
 **Status:** adopted (2026-12-16), see [`parse`](language-design.md#parsing-text-parse). The questions
 below were answered there: the run's culture; no word left is an error, or null for a nullable
-type; any type .NET parses from text (`ISpanParsable`).
+type; any type .NET parses from text (`ISpanParsable`), and an enum by a member's name.
 
 A target could carry a type, and the word it takes would go through that type's `Parse`:
 
