@@ -1,2 +1,3 @@
-     7 *-* say "traced"
-traced
+     5 *-* say "inside"
+inside
+untraced

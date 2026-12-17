@@ -45,8 +45,8 @@ public sealed class ScriptRun
 
 	/// <summary>
 	/// What the run's <c>trace</c> writes with (language design §7, <i>Tracing</i>): the host's, set before the run
-	/// starts, or one the tier makes for a program that can trace, so the code of the run's <c>interpret</c>s traces
-	/// with the same setting as the run. <see langword="null"/> for a run that cannot trace.
+	/// starts, or one the tier makes for a program that can trace or for the code of an <c>interpret</c>, so the code of
+	/// the run's <c>interpret</c>s traces with the same setting as the run. <see langword="null"/> until either.
 	/// </summary>
 	public ScriptTracer? Tracer { get; set; }
 

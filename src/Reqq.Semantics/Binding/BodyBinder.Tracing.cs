@@ -25,11 +25,12 @@ sealed partial class BodyBinder
 	{
 		var children = clause.Children;
 		if (children.Length == 0)
-			return new BoundTrace(clause, TraceSetting.Off, null);
+			return TraceOff(clause);
 		if (children[0].Is(Keyword.Value))
 		{
 			if (children.Length < 2)
 				return null; // the parser reported the missing expression
+			SetsTrace();
 			return new BoundTrace(clause, TraceSetting.Off, Convert(BindExpression(children[1]), TypeSymbol.String, children[1]));
 		}
 
@@ -45,7 +46,32 @@ sealed partial class BodyBinder
 			return null;
 		}
 
+		if (setting == TraceSetting.Off)
+			return TraceOff(clause);
+		SetsTrace();
 		return new BoundTrace(clause, setting, null);
+	}
+
+	/// <summary>
+	/// <c>trace off</c>: nothing in a program that cannot trace, which has no setting to turn off, so it does not make
+	/// a program trace. In one that can, it changes the setting where its body runs traced, so the body gives its
+	/// caller's back as for any other <c>trace</c>.
+	/// </summary>
+	BoundStatement TraceOff(SyntaxNode clause)
+	{
+		if (!Traces)
+			return new BoundBlock(clause, []);
+		SetsTrace();
+		return new BoundTrace(clause, TraceSetting.Off, null);
+	}
+
+	/// <summary>Marks the body being bound as one that may change the trace setting (<see cref="ProcedureSymbol.SetsTrace"/>).</summary>
+	void SetsTrace()
+	{
+		if (owner is null)
+			program.MainSetsTrace = true;
+		else
+			owner.SetsTrace = true;
 	}
 
 	/// <summary>
@@ -118,20 +144,30 @@ sealed partial class BodyBinder
 	BoundTracePoint LabelPoint(SyntaxNode label) => Point(TraceSetting.Labels, label, label.Span.End);
 
 	/// <summary>
-	/// A procedure's body, traced: its first line shown when it is entered, at <c>trace labels</c>; and its caller's
-	/// setting kept as it starts and given back however it ends, an error included, as Rexx gives it back.
+	/// A procedure's body, traced: its first line shown when it is entered, at <c>trace labels</c>; and, when it may
+	/// change the setting, its caller's kept (<see cref="KeepTraceSetting"/>). One that cannot change it needs nothing
+	/// kept: what it calls gives the setting back.
 	/// </summary>
 	BoundBlock TraceProcedure(ProcedureSymbol procedure, BoundBlock body)
 	{
 		var declaration = procedure.Declaration;
-		var start = declaration.Span.Start;
-		var entered = Point(TraceSetting.Labels, declaration, LineEnd(start, declaration.Span.End));
+		var entered = Point(TraceSetting.Labels, declaration, LineEnd(declaration.Span.Start, declaration.Span.End));
+		body = new BoundBlock(body.Syntax, [entered, .. body.Statements]);
+		return procedure.SetsTrace ? KeepTraceSetting(declaration, body) : body;
+	}
+
+	/// <summary>
+	/// <paramref name="body"/> with its caller's trace setting kept as it starts and given back however it ends, an
+	/// error included, as Rexx gives it back: for a procedure or a block lambda that may change it.
+	/// </summary>
+	public BoundBlock KeepTraceSetting(SyntaxNode at, BoundBlock body)
+	{
 		var kept = Temporary(TypeSymbol.Int, 'r');
-		BoundStatement giveBack = new BoundTrace(declaration, TraceSetting.Off, new BoundVariable(declaration, kept));
-		return new BoundBlock(declaration,
+		BoundStatement giveBack = new BoundTrace(at, TraceSetting.Off, new BoundVariable(at, kept));
+		return new BoundBlock(at,
 		[
-			new BoundAssignment(declaration, kept, new BoundTraceSetting(declaration)),
-			new BoundTryFinally(declaration, new BoundBlock(declaration, [entered, .. body.Statements]), new BoundBlock(declaration, [giveBack])),
+			new BoundAssignment(at, kept, new BoundTraceSetting(at)),
+			new BoundTryFinally(at, body, new BoundBlock(at, [giveBack])),
 		]);
 	}
 

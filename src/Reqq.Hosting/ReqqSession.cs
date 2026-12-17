@@ -198,7 +198,8 @@ public sealed partial class ReqqSession
 		Delegate[] environments = [.. program.Environments.Select(name => scope.FindEnvironment(name)!.Value.Handler)];
 		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, scope, program).Run : (InterpretCode?)null;
 		var given = cells.ToArray();
-		var tracer = program.Traces ? new ScriptTracer(traceOutput, program.Culture ?? culture, trace) : null;
+		// One for an entry that interprets too, so the setting its code makes carries on, as the entry's own would.
+		var tracer = program.Traces || program.Interprets ? new ScriptTracer(traceOutput, program.Culture ?? culture, trace) : null;
 		var made = new VariableCell?[program.Variables.Length];
 		var exited = false;
 		var exitValue = ReqqValue.Null;

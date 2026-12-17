@@ -1,0 +1,9 @@
+-- In a script that can trace for a reason of its own (here a trace in a procedure it never calls),
+-- the trace in an interpret's code traces the script's clauses after it too, as in Rexx.
+interpret "trace results"
+y = 3
+exit
+
+procedure debug
+	trace all
+end

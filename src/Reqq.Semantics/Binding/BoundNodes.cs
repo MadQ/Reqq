@@ -934,4 +934,22 @@ public sealed class BoundTraced(SyntaxNode syntax, BoundExpression value, string
 
 	/// <summary>The clause's lines, written before <see cref="Value"/> is evaluated; <see langword="null"/> when a <see cref="BoundTracePoint"/> wrote them.</summary>
 	public string? Text { get; } = text;
+
+	/// <summary><paramref name="expression"/> without its trace, for a body a tier compiles without tracing (<see cref="Symbols.ProcedureSymbol.SetsTrace"/>).</summary>
+	public static BoundExpression Untraced(BoundExpression expression) => expression is BoundTraced traced ? traced.Value : expression;
+
+	/// <summary>
+	/// <paramref name="statement"/> without the trace of the value it computes, as the binder had it before it added
+	/// one (<c>BodyBinder.TraceClause</c>), for a body a tier compiles without tracing.
+	/// </summary>
+	public static BoundStatement Untraced(BoundStatement statement) => statement switch
+	{
+		BoundAssignment { Value: BoundTraced traced } a => new BoundAssignment(a.Syntax, a.Variable, traced.Value),
+		BoundMemberAssignment { Value: BoundTraced traced } m => new BoundMemberAssignment(m.Syntax, m.Target, traced.Value),
+		BoundSay { Value: BoundTraced traced } say => new BoundSay(say.Syntax, traced.Value) { IsEcho = say.IsEcho },
+		BoundReturn { Value: BoundTraced traced } ret => new BoundReturn(ret.Syntax, traced.Value),
+		BoundExit { Value: BoundTraced traced } exit => new BoundExit(exit.Syntax, traced.Value),
+		BoundIf { Condition: BoundTraced traced } branch => new BoundIf(branch.Syntax, traced.Value, branch.Then, branch.Else),
+		_ => statement,
+	};
 }

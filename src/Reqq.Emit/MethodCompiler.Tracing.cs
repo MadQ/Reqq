@@ -11,6 +11,12 @@ namespace Reqq.Emit;
 // ldstr constants, so both tiers show the same lines.
 sealed partial class MethodCompiler
 {
+	/// <summary>
+	/// Whether this method traces: false in the method of a body's copy without tracing (<see cref="ScriptBuilder.TracedTwin"/>),
+	/// where trace points and <c>trace</c>s are nothing and a traced value is just its value.
+	/// </summary>
+	bool tracing = true;
+
 	/// <summary>Pushes the run's tracer.</summary>
 	void EmitTracer()
 	{

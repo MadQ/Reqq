@@ -9,6 +9,8 @@ sealed partial class ClosureCompiler
 {
 	Eval<ReqqValue> Expression(BoundExpression expression)
 	{
+		if (!tracing && expression is BoundTraced traced)
+			expression = traced.Value;
 		if (IsTypedNumeric(expression))
 			return Boxed(expression);
 		if (IsTypedBool(expression))
@@ -444,7 +446,7 @@ sealed partial class ClosureCompiler
 
 				m.Base = frame;
 				m.Depth = depth + 1;
-				var result = procedure.Body(m) == Flow.Return ? m.ReturnValue : ReqqValue.Null;
+				var result = BodyFor(m, procedure.Body, procedure.Untraced)(m) == Flow.Return ? m.ReturnValue : ReqqValue.Null;
 				m.ReturnValue = default;
 				return result;
 			}

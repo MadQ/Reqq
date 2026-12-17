@@ -104,11 +104,16 @@ sealed class ScriptBuilder
 
 		var run = type.DefineMethod(nameof(CompiledScript.Run), MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(ReqqValue), Type.EmptyTypes);
 		type.DefineMethodOverride(run, Members.Run);
-		MethodCompiler.CompileTopLevel(this, run.GetILGenerator(), program.Main);
+		if (TracedTwin(run, program.MainSetsTrace, typeof(ReqqValue), Type.EmptyTypes) is { } tracedRun)
+			MethodCompiler.CompileTopLevel(this, tracedRun.GetILGenerator(), program.Main);
+		MethodCompiler.CompileTopLevel(this, run.GetILGenerator(), program.Main, tracing: !Twinned(program.MainSetsTrace));
 		foreach (var procedure in program.Procedures)
-			MethodCompiler.CompileProcedure(this, methods[procedure].GetILGenerator(), procedure);
+			CompileProcedure(methods[procedure], procedure, [.. procedure.Parameters.Select(p => MethodCompiler.ClrTypeOf(p.Type!))]);
 		while (pendingLambdas.TryDequeue(out var lambda))
-			MethodCompiler.CompileProcedure(this, lambdas[lambda].Body.GetILGenerator(), lambda);
+		{
+			var built = lambdas[lambda];
+			CompileProcedure(built.Body, lambda, [built.Closure, .. lambda.Parameters.Select(p => MethodCompiler.ClrTypeOf(p.Type!))]);
+		}
 
 		type.CreateType();
 		foreach (var lambda in lambdas.Values)
@@ -118,6 +123,49 @@ sealed class ScriptBuilder
 		var image = stream.ToArray();
 		ExceptionTables.Sort(image);
 		return new CompiledImage(image, [.. places], program.Syntax.Source.Path, [.. sites], program.Environments.Length, program.Culture, program.Traces);
+	}
+
+	/// <summary>A procedure's or a lambda's body, into <paramref name="method"/>, of <paramref name="parameters"/>; and its copy with tracing beside it when it has two (<see cref="TracedTwin"/>).</summary>
+	void CompileProcedure(MethodBuilder method, ProcedureSymbol procedure, Type[] parameters)
+	{
+		if (TracedTwin(method, procedure.SetsTrace, ReturnTypeOf(procedure), parameters) is { } traced)
+			MethodCompiler.CompileProcedure(this, traced.GetILGenerator(), procedure);
+		MethodCompiler.CompileProcedure(this, method.GetILGenerator(), procedure, tracing: !Twinned(procedure.SetsTrace));
+	}
+
+	/// <summary>
+	/// Whether a body is compiled twice (language design §7, <i>Tracing</i>): in a program that can trace, one that cannot
+	/// change the setting (<see cref="ProcedureSymbol.SetsTrace"/>). Nothing in it can turn tracing on, so while the setting
+	/// is off its copy without tracing does what the traced one would, and tracing that is off costs a test per call.
+	/// </summary>
+	bool Twinned(bool setsTrace) => program.Traces && !setsTrace;
+
+	/// <summary>
+	/// For a body compiled twice (<see cref="Twinned"/>), the method its copy with tracing goes into, beside
+	/// <paramref name="method"/>, which gets the copy without; null for a body compiled once. <paramref name="method"/>,
+	/// which its callers call, starts by passing its arguments on to the twin while the setting is not off, as a tail call,
+	/// so a traced call takes one frame of the stack, not two. Two methods, not two copies in one: in one method the
+	/// JIT's code for the copy without tracing ran some 30% slower than alone (TraceBenchmarks).
+	/// </summary>
+	MethodBuilder? TracedTwin(MethodBuilder method, bool setsTrace, Type returnType, Type[] parameters)
+	{
+		if (!Twinned(setsTrace))
+			return null;
+
+		var twin = type.DefineMethod(method.Name + "'traced", MethodAttributes.Private | MethodAttributes.HideBySig, returnType, parameters);
+		var il = method.GetILGenerator();
+		var untraced = il.DefineLabel();
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldfld, Members.Tracer);
+		il.Emit(OpCodes.Ldfld, Members.TraceSettingField);
+		il.Emit(OpCodes.Brfalse, untraced);
+		for (var i = 0; i <= parameters.Length; i++)
+			il.Emit(OpCodes.Ldarg, (short)i);
+		il.Emit(OpCodes.Tailcall);
+		il.Emit(OpCodes.Call, twin);
+		il.Emit(OpCodes.Ret);
+		il.MarkLabel(untraced);
+		return twin;
 	}
 
 	/// <summary>The field that holds a top-level variable a procedure exposes, or the box of one an <c>interpret</c> lists; null for any other variable.</summary>

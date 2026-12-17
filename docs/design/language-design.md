@@ -1110,8 +1110,9 @@ say total
 	lines and what the script says come in the order they happened. The `reqq` command writes them
 	to standard error, and the REPL dims them.
 - **Whose setting:** a procedure starts with its caller's setting, and the caller's comes back
-	when it returns, an error included, as in Rexx. A block lambda's `trace` is not given back: it
-	is the run's from then on, as the code of an `interpret` is. A host starts a run with one
+	when it returns, an error included, as in Rexx. So does a block lambda's: a lambda with a
+	`trace` gives its caller's setting back when it returns. The code of an `interpret` does not:
+	its setting is its caller's from then on, as in Rexx. A host starts a run with one
 	(`ReqqEngine.Trace`, of the hosting API's own `ScriptTrace` enum, so an embedder does not
 	depend on the runtime's), the `reqq` command with `--trace results`; in the REPL a setting carries
 	on to the entries after it. A session starts with the engine's setting as it is when the
@@ -1119,15 +1120,30 @@ say total
 - **Indentation:** the clauses in a block are indented two blanks under it, as Rexx indents them;
 	so are a `select`'s `when` and `otherwise`. The clause after `then` or `else` is not: it is on
 	the same level as its `if`, as in Rexx.
-- **What it costs when unused: nothing.** The tiers add tracing only to a program (its procedures
-	included) that has a `trace` or an `interpret`, or whose host asked for a setting; any other is
-	the code it was. With it and the setting `off`, each clause checks the setting before it runs:
-	on the IL tier a load and a branch, on the interpreter a closure call too. Measured on a tight
-	loop and on 75,000 recursive calls (`TraceBenchmarks`), that is about 1.4 times the time on the
-	IL tier and 1.7 to 2 times on the interpreter; a traced procedure call also keeps its caller's
-	setting in a `try`. *Why `interpret` too:* its code shares its caller's run, so its
-	`trace results` traces the caller's clauses after it, as in Rexx. That puts the cost on every
-	program with an `interpret` (an open question, §16).
+- **What it costs while off: nothing.** A program can trace only when it has a `trace` that can
+	turn tracing on (`trace off` and a bare `trace` cannot, so a program whose only `trace` is one
+	of them compiles as if it had none, and they do nothing) or when its host asks for a setting.
+	Any other program is the code it was before tracing existed. In one that can trace, a body (a
+	procedure's, a lambda's or the top level's) that has a `trace` or an `interpret` *sets the
+	setting*: it always runs traced, keeps its caller's setting, and gives it back when it returns.
+	Every other body is compiled twice, with tracing and without, and a call runs the copy without
+	while the setting is `off`. That copy does what the traced one would: nothing in it can turn
+	tracing on, and what it calls gives the setting back. So tracing that is off costs a test per
+	call, not per clause. On the IL tier the copies are two methods, the one callers call starting
+	with "if the setting is not `off`, call the traced one" (a tail call, so a traced call takes one
+	frame); in one method the JIT's code for the untraced copy ran some 30% slower, as the copies
+	share their locals. On the interpreter a call picks one of the two compiled bodies. Measured
+	with `TraceBenchmarks` (a million passes of a loop, and 75,000 recursive calls; the program
+	that can trace runs with the setting `off`), the difference is within the noise on both tiers:
+	the IL tier 1.93 against 1.91 ms and 1.75 against 1.77 ms, the interpreter 18.8 against 19.1 ms
+	and 3.92 against 3.91 ms. Slice 1, which checked the setting at every clause, took 1.4 times as
+	long on the IL tier and 1.7 to 2 times on the interpreter.
+	*`interpret`, a break from Rexx:* an `interpret` alone does not make a program traceable. Its
+	code traces itself, with a tracer the run makes when it has none, so `interpret "trace
+	results"` traces the code after it in the `interpret`, but its caller's clauses only when the
+	caller can trace for a reason of its own. In Rexx it traces the caller too; that would put the
+	cost on every program with an `interpret`, for a rare use. The host's trace writer and the
+	REPL's setting carry on through such a tracer as through the program's own.
 - *Not in slice 1:* `trace intermediates`; Rexx's `commands`, `errors` and `failure`, which trace
 	host commands and belong with `address` (§8); interactive tracing.
 
@@ -1792,11 +1808,6 @@ docs/
 	parsers skip it: `parse value "x \n3" with a b as int` reads 3, where an enum target refuses
 	`"\n3"` (RQ1012). Should a number refuse it too, or should a word also end at a line break?
 - Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
-- Tracing in a program with an `interpret` ([Tracing](#tracing-trace)): such a program is
-	compiled able to trace, so an interpreted `trace results` traces the clauses after it, as in
-	Rexx, and it pays for that while tracing is off (1.7 to 2 times on the interpreter, 1.4 on the
-	IL tier, on tight code). Keep that, or trace only what the interpreted code itself runs, so a
-	program with no `trace` of its own costs nothing unless its host asks for a setting?
 - Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
 - A lambda a host keeps cannot be cancelled once its run has ended ([Cancellation](#cancellation)):
@@ -2225,3 +2236,11 @@ docs/
 	own, and a `select`'s `when` and `otherwise` are indented under it. §13 says `trace` is built.
 	From review: `ReqqEngine.Trace` takes the hosting API's own `ScriptTrace` enum, and a bare
 	`trace ?` gets RQ0030 alone.
+- 2026-12-17: §7 decided: tracing costs nothing while off. `interpret` alone will no longer make a
+	program traceable; how a program with a `trace` avoids the cost is in §16.
+- 2026-12-17: §7 zero-cost tracing built on both tiers, closing its §16 question. A body with a
+	`trace` or an `interpret` always runs traced and gives its caller's setting back; every other
+	body of a program that can trace is compiled a second time without tracing, run while the
+	setting is `off`. A block lambda now gives the setting back as a procedure does (a break from
+	slice 1); `trace off` alone no longer makes a program traceable. `TraceBenchmarks` shows no
+	difference left on either tier.

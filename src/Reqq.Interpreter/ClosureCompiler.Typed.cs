@@ -45,6 +45,8 @@ sealed partial class ClosureCompiler
 	{
 		switch (expression)
 		{
+			case BoundTraced traced when !tracing:
+				return Typed<T>(traced.Value);
 			case BoundVariable { Variable: { IsCaptured: false } variable }:
 			{
 				var slot = variable.Slot;

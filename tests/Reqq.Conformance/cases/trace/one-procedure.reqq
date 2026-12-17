@@ -1,0 +1,14 @@
+-- Only a body with a trace runs traced while the setting is off. What it calls while tracing is on
+-- runs traced too, and its caller's setting, off, comes back when it returns.
+say double(2)
+call debug()
+say double(3)
+
+procedure debug
+	trace results
+	say double(4)
+end
+
+procedure double(n as int) as int
+	return n * 2
+end

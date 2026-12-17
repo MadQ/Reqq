@@ -156,6 +156,14 @@ public class ProcedureSymbol : Symbol
 	/// <summary>The body.</summary>
 	public BoundBlock Body { get; internal set; } = BoundBlock.Empty;
 
+	/// <summary>
+	/// Whether its body may change the trace setting (language design §7, <i>Tracing</i>): it has a <c>trace</c>, or an
+	/// <c>interpret</c>, whose code shares the run's setting. In a program that traces, such a body always runs traced
+	/// and gives its caller's setting back; any other is compiled a second time without tracing, which it runs while
+	/// the setting is off, as nothing in it can change it.
+	/// </summary>
+	public bool SetsTrace { get; internal set; }
+
 	/// <summary>Every variable of the procedure, parameters first, in slot order. Exposed top-level variables are not among them.</summary>
 	public List<VariableSymbol> Variables { get; } = [];
 

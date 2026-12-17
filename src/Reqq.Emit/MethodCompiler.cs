@@ -51,17 +51,17 @@ sealed partial class MethodCompiler
 		end = il.DefineLabel();
 	}
 
-	/// <summary>The top level: returns its <c>exit</c> value, from wherever the <c>exit</c> was.</summary>
-	public static void CompileTopLevel(ScriptBuilder script, ILGenerator il, BoundBlock main)
+	/// <summary>The top level: returns its <c>exit</c> value, from wherever the <c>exit</c> was; without its trace points when not <paramref name="tracing"/>.</summary>
+	public static void CompileTopLevel(ScriptBuilder script, ILGenerator il, BoundBlock main, bool tracing = true)
 	{
-		var compiler = new MethodCompiler(script, il, null, typeof(ReqqValue));
+		var compiler = new MethodCompiler(script, il, null, typeof(ReqqValue)) { tracing = tracing };
 		compiler.CompileBody(main);
 	}
 
-	/// <summary>A procedure, with its parameters as the method's arguments 1 and up.</summary>
-	public static void CompileProcedure(ScriptBuilder script, ILGenerator il, ProcedureSymbol procedure)
+	/// <summary>A procedure, with its parameters as the method's arguments 1 and up; without its trace points when not <paramref name="tracing"/>.</summary>
+	public static void CompileProcedure(ScriptBuilder script, ILGenerator il, ProcedureSymbol procedure, bool tracing = true)
 	{
-		var compiler = new MethodCompiler(script, il, procedure, ScriptBuilder.ReturnTypeOf(procedure));
+		var compiler = new MethodCompiler(script, il, procedure, ScriptBuilder.ReturnTypeOf(procedure)) { tracing = tracing };
 		compiler.CompileBody(procedure.Body);
 	}
 
@@ -166,6 +166,8 @@ sealed partial class MethodCompiler
 	/// </summary>
 	void EmitStatement(BoundStatement statement)
 	{
+		if (!tracing)
+			statement = BoundTraced.Untraced(statement);
 		var start = clearing.Enter();
 		EmitStatementKind(statement);
 		switch (statement)
@@ -361,11 +363,14 @@ sealed partial class MethodCompiler
 
 				il.Emit(OpCodes.Call, Members.Interpret);
 				break;
+			// A body emitted without tracing has no trace: one would have made it a body that sets the setting.
 			case BoundTrace trace:
-				EmitTrace(trace);
+				if (tracing)
+					EmitTrace(trace);
 				break;
 			case BoundTracePoint point:
-				EmitTracePoint(point);
+				if (tracing)
+					EmitTracePoint(point);
 				break;
 			default:
 				throw new InvalidOperationException($"Not a statement the IL tier knows: {statement.GetType().Name}.");
@@ -853,7 +858,10 @@ sealed partial class MethodCompiler
 				EmitDynamicOperation(operation);
 				break;
 			case BoundTraced traced:
-				EmitTraced(traced);
+				if (tracing)
+					EmitTraced(traced);
+				else
+					Emit(traced.Value);
 				break;
 			case BoundTraceSetting:
 				EmitTracer();
