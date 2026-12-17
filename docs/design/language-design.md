@@ -796,11 +796,32 @@ say what               -- disk full
 	- *positional patterns:* `10` or `=10` splits at a column (from 1), `+5` and `-3` move from
 		the last split, and `=(expr)`, `+(expr)`, `-(expr)` take an `int` expression;
 	- Rexx's rules for a pattern that is not found and for a column past the end of the text.
-- **Targets are strings.** A new name is declared `string`, as an assignment of a string would
-	declare it; an existing variable must take a `string` implicitly (`string`, `object`,
-	`dynamic`), otherwise it is a compile-time error. A word is never converted to a number
-	(principle 3). Targets are plain variables, not members or elements. Typed targets
-	(`count as int`) are [dumb idea 6](dumb-ideas.md#6-typed-targets-in-a-parse-template).
+- **Targets are strings, unless typed.** A new name is declared `string`, as an assignment of a
+	string would declare it; an existing variable must take a `string` implicitly (`string`,
+	`object`, `dynamic`), otherwise it is a compile-time error. A plain target's word is never
+	converted to a number (principle 3). Targets are plain variables, not members or elements.
+- **A typed target**, `count as int`, declares its variable, as a declaration does (RQ0104 for a
+	name the scope has), and its word is read by the type's own parser: the type is written where
+	the word lands, so it is no silent coercion. *Decided and built 2026-12-16*, from
+	[dumb idea 6](dumb-ideas.md#6-typed-targets-in-a-parse-template).
+	- *Which types:* `string`, `object` and `dynamic` take the word as it is; any other type .NET
+		parses from text (`ISpanParsable`: the numeric types, `bool`, `char`, `DateTime`,
+		`DateOnly`, `TimeSpan`, `Guid`, …) reads it, and a nullable one too. Anything else is
+		RQ0195. Enums are left out for now.
+	- *The culture* is the run's, which formatting uses and `#culture` sets: a script that
+		prints a number reads it back the same way, and one that must read the same input on every
+		machine says `#culture invariant`.
+	- *The word* is trimmed of blanks first, so a typed last target, which takes the rest, reads
+		`"42 "` as 42.
+	- *No word left* is RQ1012 for a plain type, and null for a nullable one: `ms as double?`
+		says that the value may be missing. A word the type cannot read is RQ1012 too, naming the
+		target and the word. *Why not the type's default:* a missing number that reads as 0 hides
+		the mistake. *Why Reqq's error and not the type's `FormatException`:* it names the target,
+		and Reqq's run-time errors are all `ReqqException`s with an ID.
+	- *As built:* `TemplateCursor.Word<T>` and its kin read the word straight from the text
+		with `TryParse`, without making a string of it; both tiers call them.
+	- `as` after a target name is the keyword, so a target named `as` is no longer written so:
+		`parse var x a as b` declares `a` of type `b`.
 - **Absence reads as empty** (§5): a null source parses as `""`, and a target that nothing is
 	left for gets `""`, never null, as in Rexx.
 - **Both tiers run one plan.** The binder turns a template into a fixed list of steps, and a
@@ -2057,3 +2078,7 @@ docs/
 - 2026-12-16: typed deconstruction targets decided and built (§4): `(n as long, s) = t` declares
 	`n`, converting its element implicitly; RQ0194 for `name as Type` in other parentheses. §16 loses
 	the item.
+- 2026-12-16: typed `parse` targets decided and built (§7): `count as int` reads its word by the
+	type's parser in the run's culture; no word left is RQ1012, or null for `int?`; a word the type
+	cannot read is RQ1012; RQ0195 for a type that cannot read one. Breaking: `as` after a target
+	name is the keyword. In any type, a `.` with a blank before it ends the type.

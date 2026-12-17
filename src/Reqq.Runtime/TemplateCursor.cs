@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Reqq.Runtime;
 
 /// <summary>
@@ -5,7 +7,8 @@ namespace Reqq.Runtime;
 /// a template to calls on one cursor in a hidden variable: <see cref="Start"/>, then for each pattern
 /// <see cref="Literal"/>, <see cref="Absolute"/>, <see cref="Relative"/> or <see cref="Back"/>, which sets the segment the
 /// targets before the pattern share, then <see cref="Word"/>, <see cref="SkipWord"/> and
-/// <see cref="Rest"/> for those targets; <see cref="Last"/> gives the segment after the last pattern.
+/// <see cref="Rest"/> for those targets (<see cref="Word{T}"/>, <see cref="Rest{T}"/> and their nullable forms
+/// for a typed one, <c>count as int</c>); <see cref="Last"/> gives the segment after the last pattern.
 /// Both tiers make the same calls, so they cannot disagree about a template.
 /// </summary>
 /// <remarks>
@@ -109,6 +112,56 @@ public struct TemplateCursor
 	{
 		var (start, end) = NextWord();
 		return text[start..end];
+	}
+
+	/// <summary>
+	/// The next word of the segment read as <typeparamref name="T"/> in <paramref name="culture"/>, for a typed
+	/// target that is not its last (<c>count as int</c>): RQ1012 when none is left or its type cannot read it.
+	/// <paramref name="name"/> and <paramref name="type"/> are the target as written, for the message.
+	/// </summary>
+	public T Word<T>(CultureInfo culture, string name, string type) where T : ISpanParsable<T>
+	{
+		var (start, end) = NextWord();
+		return Read<T>(text.AsSpan(start, end - start), culture, name, type);
+	}
+
+	/// <summary>What is left of the segment read as <typeparamref name="T"/>, for a typed last target; as <see cref="Word{T}"/>.</summary>
+	public T Rest<T>(CultureInfo culture, string name, string type) where T : ISpanParsable<T>
+	{
+		var rest = text.AsSpan(word, segmentEnd - word);
+		word = segmentEnd;
+		return Read<T>(rest, culture, name, type);
+	}
+
+	/// <summary>As <see cref="Word{T}"/>, for a nullable target (<c>count as int?</c>): null when no word is left.</summary>
+	public T? WordOrNull<T>(CultureInfo culture, string name, string type) where T : struct, ISpanParsable<T>
+	{
+		var (start, end) = NextWord();
+		return start == end ? null : Read<T>(text.AsSpan(start, end - start), culture, name, type);
+	}
+
+	/// <summary>As <see cref="Rest{T}"/>, for a nullable last target: null when only blanks are left.</summary>
+	public T? RestOrNull<T>(CultureInfo culture, string name, string type) where T : struct, ISpanParsable<T>
+	{
+		var rest = text.AsSpan(word, segmentEnd - word).Trim(Blanks);
+		word = segmentEnd;
+		return rest.IsEmpty ? null : Read<T>(rest, culture, name, type);
+	}
+
+	/// <summary>A space or a tab: what a word ends at, and what a typed target's text is trimmed of.</summary>
+	const string Blanks = " \t";
+
+	/// <summary>
+	/// <paramref name="word"/>, trimmed of blanks, read by the type's own parser straight from the span, with no
+	/// string made of it. <c>TryParse</c>, not <c>Parse</c>, so a word the type cannot read costs no .NET
+	/// exception before Reqq's own.
+	/// </summary>
+	static T Read<T>(ReadOnlySpan<char> word, CultureInfo culture, string name, string type) where T : ISpanParsable<T>
+	{
+		word = word.Trim(Blanks);
+		if (word.IsEmpty)
+			throw ReqqErrors.NoWordFor(name, type);
+		return T.TryParse(word, culture, out var value) ? value : throw ReqqErrors.WordNotRead(word.ToString(), name, type);
 	}
 
 	/// <summary>Skips the next word of the segment, for a <c>.</c> that is not its last target.</summary>

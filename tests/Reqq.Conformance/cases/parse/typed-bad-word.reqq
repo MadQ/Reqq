@@ -1,0 +1,4 @@
+-- A word a typed target's type cannot read is RQ1012 when the script runs (language design §7):
+-- "300" is a number, but not a byte.
+parse value "12 300" with small as byte big as byte
+say small big

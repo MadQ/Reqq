@@ -451,6 +451,9 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0194: <c>name as Type</c> in parentheses that are not a deconstruction's targets; the argument is the name.</summary>
 	DeclarationOutsideDeconstruction = 194,
+
+	/// <summary>RQ0195: a typed <c>parse</c> target whose type cannot read a word: not one a string converts to, nor one .NET parses from text; the argument is the type.</summary>
+	ParseTargetNotParsable = 195,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -521,6 +524,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ConstantExposed => Argument2 is null
 			? $"'{Argument}' is a constant, which every procedure sees without 'expose'."
 			: $"'{Argument}' is a constant, so 'expose' cannot give it to the code, which could assign it; 'using' gives it to the code to read.",
+		DiagnosticCode.ParseTargetNotParsable => $"'parse' cannot read a word as {Argument}: a typed target takes string, object, dynamic, or a type .NET parses from text, such as int, decimal, bool, DateTime or Guid, with '?' to take null when no word is left.",
 		DiagnosticCode.DeclarationOutsideDeconstruction => $"'{Argument} as Type' declares a variable, which in parentheses only a deconstruction's target does, as in '({Argument} as long, rest) = pair'.",
 		DiagnosticCode.NestedTooDeeply => "The code is nested too deeply to parse; the rest of the text is skipped.",
 		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: start the loop with a plain 'do' and end it with 'end until …'.",

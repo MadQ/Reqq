@@ -1590,12 +1590,19 @@ public static class Parser
 		}
 
 		/// <summary>
-		/// A target: a name. A member, an element or a call is parsed whole, so that what follows is not
+		/// A target: a name, or <c>name as Type</c>. A member, an element or a call is parsed whole, so that what follows is not
 		/// taken for patterns, and reported (RQ0037); a blank before <c>(</c> makes it a pattern, as in
 		/// an expression with abutment on.
 		/// </summary>
 		void ParseTemplateTarget()
 		{
+			// 'count as int': a typed target, which declares its variable as a declaration does (language design §7).
+			if (Is(Peek(1), Keyword.As))
+			{
+				ParseDeclaration(allowValue: false);
+				return;
+			}
+
 			ref readonly var next = ref Peek(1);
 			if (next.Kind == TokenKind.Dot && (next.Flags & TokenFlags.PrecededByBlank) == 0
 				|| next.Kind is TokenKind.OpenParen or TokenKind.OpenBracket && (next.Flags & TokenFlags.PrecededByBlank) == 0)
@@ -2053,7 +2060,9 @@ public static class Parser
 			else if (Current.Kind == TokenKind.Identifier)
 			{
 				Leaf(NodeKind.Name);
-				while (Current.Kind == TokenKind.Dot)
+				// A dot with a blank before it ends the type: in a parse template, 'count as int .' is a typed
+				// target and the placeholder. A type's own dots have none (System.Text.Rune).
+				while (Current.Kind == TokenKind.Dot && (Current.Flags & TokenFlags.PrecededByBlank) == 0)
 				{
 					var dot = pos++;
 					ExpectName();

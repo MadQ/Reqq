@@ -95,8 +95,27 @@ parse value "abcdef" with a 4 b 1 c
 say a b c              -- abc def abcdef
 ```
 
-## Targets are strings
+## Targets are strings, unless typed
 
 A new target is declared a `string`. An existing variable must take a string implicitly
-(`string`, `object`, `dynamic`); one that does not is [RQ0174](../diagnostics/RQ0174.md): a word
-is never converted to a number. Parse into a string, then convert it with the type's `Parse`.
+(`string`, `object`, `dynamic`); one that does not is [RQ0174](../diagnostics/RQ0174.md): a plain
+target's word is never converted to a number.
+
+A typed target, `name as Type`, declares its variable and reads its word with the type's own
+parser, in the run's culture (`#culture`). The word is trimmed of blanks first. The type is
+`string`, `object` or `dynamic`, which take the word as it is, or one .NET parses from text: the
+numeric types, `bool`, `char`, `DateTime`, `DateOnly`, `TimeSpan`, `Guid` and others; anything
+else is [RQ0195](../diagnostics/RQ0195.md). No word left, or a word the type cannot read, is
+[RQ1012](../diagnostics/RQ1012.md) when the script runs, except that a nullable type takes null
+when no word is left.
+
+```rexx
+line = "3 4.5 widgets"
+parse var line count as int price as decimal name
+say count * price name     -- 13.5 widgets
+parse value "took 12.5 ms" with . ms as double? .
+parse value "took" with . missing as double? .
+say ms (missing is null)    -- 12.5 True
+```
+
+`as` after a target's name is the keyword, so `parse var x a as b` declares `a` as a `b`.

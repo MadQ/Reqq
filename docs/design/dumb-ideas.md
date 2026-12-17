@@ -235,8 +235,9 @@ raise "no such user:" name
 
 ## 6. Typed targets in a parse template
 
-**Status:** promising (2026-12-15). Left out of [`parse`](language-design.md#parsing-text-parse), whose
-targets are strings only, to keep the first version small.
+**Status:** adopted (2026-12-16), see [`parse`](language-design.md#parsing-text-parse). The questions
+below were answered there: the run's culture; no word left is an error, or null for a nullable
+type; any type .NET parses from text (`ISpanParsable`).
 
 A target could carry a type, and the word it takes would go through that type's `Parse`:
 

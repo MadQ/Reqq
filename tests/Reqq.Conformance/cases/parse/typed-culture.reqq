@@ -1,0 +1,5 @@
+-- A typed target reads its word in the run's culture, which '#culture' sets (language design §7):
+-- in Dutch (Belgium) the decimal separator is a comma, so "1,5" is one and a half.
+#culture nl-BE
+parse value "1,5 2" with x as double n as int
+say x * 2 + n

@@ -55,4 +55,12 @@ public static class ReqqErrors
 
 	/// <summary>RQ1011: a <c>dynamic</c> value that cannot be deconstructed into as many targets as it is given: <paramref name="why"/> says why.</summary>
 	public static ReqqException NotDeconstructable(string why) => new(1011, why);
+
+	/// <summary>RQ1012: a typed <c>parse</c> target, <c>count as int</c>, that no word is left for.</summary>
+	public static ReqqException NoWordFor(string name, string type) =>
+		new(1012, $"No word is left for '{name} as {type}'; '{name} as {type}?' takes null when none is.");
+
+	/// <summary>RQ1012: a typed <c>parse</c> target whose word its type cannot read.</summary>
+	public static ReqqException WordNotRead(string word, string name, string type) =>
+		new(1012, $"'{word}' cannot be read as {type}, for '{name} as {type}'.");
 }

@@ -1,0 +1,19 @@
+-- A typed target reads its word with its type's own parser (language design §7): numbers, a date, a
+-- bool, a char and a time span. The word is trimmed of blanks, so a typed last target reads the rest.
+-- A nullable target takes null when no word is left; string, object and dynamic take the word as it
+-- is; typed targets mix with patterns and the '.' placeholder.
+line = "3 4.5 widgets and more"
+parse var line count as int price as decimal name
+say count * 2 price * 2 name
+parse value "2026-12-16 true x 12:30:00 " with day as DateOnly ok as bool c as char t as TimeSpan
+say day.Year ok c t.Minutes
+parse value "a" with first second as int? third as long?
+say first (second is null) (third is null)
+parse value "  42  " with n as int
+say n + 1
+parse value "7,8" with a as int "," b as int
+say a + b
+parse value "x 5 y" with s as string . o as object
+say s o
+parse value "12 apples" with dozen as long .
+say dozen * 1000000000
