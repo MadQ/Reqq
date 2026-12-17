@@ -1,0 +1,10 @@
+-- Code run by 'interpret' sees only what its lists give it (language design §9): 'using' gives it a
+-- constant's value, in a variable it can read but not assign, at the top level and in a procedure.
+constant Greeting = "hello"
+interpret "say Greeting.ToUpper()" using Greeting
+show()
+
+procedure show
+	constant Count = 2
+	interpret "say Count + 1" using Count
+end show

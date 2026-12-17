@@ -39,6 +39,9 @@ public enum NodeFlags : byte
 
 	/// <summary>A node with no token of its own, such as a call or a blank concatenation: only its children have tokens.</summary>
 	Implicit = 2,
+
+	/// <summary>The name of a tuple type's element, <c>(name as Type, …)</c>: a <see cref="NodeKind.Declaration"/> that declares no variable.</summary>
+	TupleElement = 4,
 }
 
 /// <summary>
@@ -144,6 +147,13 @@ public enum NodeKind : byte
 
 	/// <summary><c>name as Type [= value]</c>. Owns the name. Children: Token(as), type, [Token(=), value].</summary>
 	Declaration,
+
+	/// <summary>
+	/// <c>constant Name [as Type] = value</c> (language design §4, <i>Constants</i>). Owns the name.
+	/// Children: Token(constant), [Token(as), type], Token(=), value; no value after RQ0042. The keyword is
+	/// a child so the node's span is the whole clause, which a REPL session keeps as text (§13).
+	/// </summary>
+	Constant,
 
 	/// <summary>
 	/// <c>target = value</c>, or a compound assignment (<c>+=</c>, …). Owns the operator. Children:

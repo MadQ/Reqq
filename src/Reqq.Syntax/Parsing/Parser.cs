@@ -546,6 +546,9 @@ public static class Parser
 					ParseDeclaration(allowValue: true);
 				else if (IsAssignment(next.Kind))
 					ParseNameAssignment();
+				// 'constant' is a keyword only before a name and its '=' or 'as': 'constant = 1' and 'say constant x' are a variable's.
+				else if (IsLoose(first, Keyword.Constant) && next.Kind == TokenKind.Identifier && (Peek(2).Kind == TokenKind.Equals || Is(Peek(2), Keyword.As)))
+					ParseConstant();
 				else if (InstructionKeyword() is var keyword and not Keyword.None)
 					ParseInstruction(keyword, label);
 				else
@@ -752,6 +755,35 @@ public static class Parser
 			}
 
 			Close(NodeKind.Declaration, start, name);
+		}
+
+		/// <summary>
+		/// <c>constant Name [as Type] = value</c> (language design §4, <i>Constants</i>): a name for a value the
+		/// binder folds. The value is required (RQ0042); whether it is constant is the binder's to say (RQ0191).
+		/// </summary>
+		void ParseConstant()
+		{
+			var start = count;
+			KeywordLeaf();
+			var name = pos++;
+			if (AtLoose(Keyword.As))
+			{
+				KeywordLeaf();
+				ParseType();
+			}
+
+			if (Current.Kind == TokenKind.Equals)
+			{
+				Leaf(NodeKind.Token);
+				ParseExpression();
+			}
+			else
+			{
+				var span = tokens[name].Span;
+				Report(DiagnosticCode.ConstantWithoutValue, Here, Encoding.UTF8.GetString(text.Slice(span.Start, span.Length)));
+			}
+
+			Close(NodeKind.Constant, start, name);
 		}
 
 		void ParseNameAssignment()
@@ -1983,7 +2015,7 @@ public static class Parser
 				var name = pos++;
 				KeywordLeaf();
 				ParseType();
-				Close(NodeKind.Declaration, start, name);
+				Add(new Node(name, count - start + 1, NodeKind.Declaration, NodeFlags.TupleElement));
 			}
 			else
 				ParseType();

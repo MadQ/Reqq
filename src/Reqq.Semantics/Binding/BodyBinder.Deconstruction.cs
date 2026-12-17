@@ -197,7 +197,7 @@ sealed partial class BodyBinder
 		// A name: assigned as 'name = value' assigns it, declared with the value's type the first time.
 		var name = at.Text;
 		var variable = Lookup(name);
-		if (variable is not null && !Writable(variable, at))
+		if (AssignsConstant(name, at) || variable is not null && !Writable(variable, at))
 			return;
 		if (variable?.Type is null)
 			variable = Define(name, value.Type, variable);

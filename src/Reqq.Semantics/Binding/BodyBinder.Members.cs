@@ -42,6 +42,8 @@ sealed partial class BodyBinder
 			case NodeKind.Name:
 			{
 				var name = node.Text;
+				if (FindConstant(name) is { } constant)
+					return Target.Of(UseConstant(node, constant));
 				if (Lookup(name) is { Type: not null } variable)
 					return Target.Of(new BoundVariable(node, variable));
 				if (TypeSymbol.FromKeyword(name) is { Kind: TypeKind.Clr } keyword)

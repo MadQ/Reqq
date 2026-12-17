@@ -363,7 +363,7 @@ end i
 	`int`; use separate clauses.
 - **Declaring a name that already exists in the same scope is an error.** A procedure is one
 	scope ([§7](#scope)), so there is no shadowing inside it.
-- **Constants are deferred** (`name as const int = 5`, `const name = 5`, …).
+- **Constants** are `constant Name = value`, below.
 - `as` is provisional. It is words over symbols, but VB shows where a keyword per declaration
 	part can lead (`ByRef name As String`), so the spelling may be revisited once there is real
 	code to read.
@@ -411,6 +411,51 @@ Initialization:
 		longer null (`items is null` was true).
 - Reading a variable that was never declared or assigned is an error. Rexx's rule that an
 	uninitialized variable evaluates to its own name in uppercase is dropped.
+
+### Constants
+
+*Decided 2026-12-16. Built ([reference](../language/syntax.md#constants)).* A constant names a value
+the script knows when it compiles:
+
+```rexx
+constant MaxRetries = 3
+constant Greeting = "hello"
+constant Limit as byte = 200
+
+say retry()
+
+procedure retry(times as int = MaxRetries) as string
+	return "try" times "of" MaxRetries Greeting
+end retry
+```
+
+- **The spelling is `constant Name [as Type] = value`**, a whole word at the start of a clause, as
+	`procedure` and `interpret` are, with the declaration's `as Type`. Keywords stay unreserved:
+	`constant` is the keyword only before a name and its `=` or `as`, so `constant = 1` still
+	assigns a variable named `constant`. A constant with no value is RQ0042. *Rejected:* `const`,
+	C#'s, which is an abbreviation; `name as constant int = 5`, which puts what the name is where
+	its type goes.
+- **The value is known when the script compiles**, as a C# `const`'s: literals, enum members,
+	other constants, and operators and casts on them, of a number, `bool`, `char`, `string`, an
+	enum, or `null` with a type. Anything else is RQ0191; a value known only when the script runs
+	goes in a variable. `null` alone has no type (RQ0119): `constant None as string = null`.
+- **A use is the value itself**, folded where it stands: nothing is stored, and neither tier
+	knows constants exist. So a constant converts as its literal would (`small as byte = Limit`),
+	overflow in its value is RQ0108, and it can be a parameter's default.
+- **A constant holds for its whole scope**, above its line too, as a label does: the constants
+	of a body are bound before the rest of it. A constant's value sees only the constants above
+	it, so they cannot refer to each other in a circle (RQ0100 for one below).
+- **Every procedure sees the script's constants without `expose`** (§7): they cannot change, so
+	sharing them is safe, and this is most of what they are for. A constant in a procedure is that
+	procedure's. A lambda sees the constants of the body it is written in, and one in a block
+	lambda (`lam … do … end`) is that lambda's; it hides nothing the lambda sees (RQ0104). `expose`
+	of a constant is RQ0193.
+- **Nothing assigns a constant** (RQ0192): not `=`, a compound assignment, a loop's variable, a
+	`parse` target, a deconstruction or an `out` argument. Declaring its name again, as a constant,
+	a variable or a parameter, is RQ0104, as a procedure is one scope; a procedure cannot hide a
+	constant of the script.
+- `interpret` gives its code a constant with `using` (§9), and the REPL keeps an entry's
+	constants for the entries after it (§13).
 
 ### Stems are replaced by indexed collections
 
@@ -705,6 +750,8 @@ end log
 	top-level variable itself. Only exposed variables are hoisted out of the top level's local
 	slots (the same hoisting `interpret` needs, §9); the rest stay fast locals. Exposing a
 	name the top level never declares or assigns is an error.
+- A procedure **sees the script's constants** without `expose` ([§4](#constants)): they cannot
+	change, so there is nothing to share.
 
 ### Parsing text: `parse`
 
@@ -1060,6 +1107,9 @@ interpret code                       -- sees no locals
 	(optionally returned as a dictionary).
 - The **REPL top level is a dynamic scope**, so `interpret` there sees everything.
 - A host can disable `interpret` entirely.
+- **A constant** is given with `using`, as its value, in a variable the code can read and not
+	assign; to the code, compiled when it runs, the name is a variable. `expose` of a constant is
+	RQ0193. *Decided 2026-12-16* ([§4](#constants)).
 
 *Decided 2026-12-15. Built: slice 1, `interpret code` with no list, and slice 2, its `expose` and
 `using` lists ([reference](../language/syntax.md#interpret)).*
@@ -1411,6 +1461,17 @@ are not yet.*
 	by its name and its own line, `<procedure q>(2,5)`, at compile time and at run time alike: the
 	appended text is a part of the source with a path of its own (`SourceText.GetPlace`). An error in
 	a lambda an earlier entry made is placed in the lines of that entry.
+- **Constants are kept as text** too, as procedures are, appended after the entry and before the
+	procedures, in the order they were defined; an error in one is placed in it by its name,
+	`<constant Rate>`, as a procedure's is. Each is a part of its own, and a constant's value sees
+	those of other parts wherever they are placed: they were defined in an earlier entry, so they
+	count as above it. An entry's constant can use a kept one (`constant B = A * 3`), and a kept one
+	uses the value an entry gives its name again, as a kept procedure does. Assigning one is RQ0192, but declaring it again
+	replaces it: as a constant, or as a variable with `as`. A constant also replaces a session
+	variable of its name. A script `#load` runs adds its constants to the session's. A kept
+	procedure or constant that uses a constant still needs it: an entry that makes the name a
+	variable fails in that procedure (RQ0100 in `<procedure scaled>`), and the constant stays until
+	the entry defines the procedure again too. *Decided 2026-12-16* ([§4](#constants)).
 - **Directives last.** First in an entry, as in a file, `#abutment`, `#checked` and `#culture`
 	set the mode for that entry and the ones after it, until an entry sets it again; an entry that
 	does not compile sets nothing. A kept procedure is parsed in the `#abutment` and `#checked`
@@ -1570,7 +1631,9 @@ docs/
 ## 16. Open questions
 
 - Revisit the `as` in declarations once there is real code to read (§4).
-- Constants: spelling and semantics.
+- A read-only variable that holds any value (`Started = DateTime.Now`, set once): constants
+	(§4) take only values known when the script compiles. A word of its own, or `constant` with a
+	value that does not fold?
 - `parse upper` and `parse lower` ([Parsing text](#parsing-text-parse)): the invariant culture,
 	as Rexx's ASCII-only case change becomes for all of Unicode, or the run's culture
 	(`ReqqEngine.Culture`), as formatting uses? The invariant one keeps a script's parsing the
@@ -1977,3 +2040,11 @@ docs/
 	cover all three.
 - 2026-12-16: §3 review of the directives: only a comment may follow a directive's setting or
 	name (RQ0032, RQ0190), where the rest of the line was ignored.
+- 2026-12-16: §4 constants decided and built: `constant Name [as Type] = value`, values known
+	when the script compiles, folded at each use, seen by every procedure without `expose` (§7);
+	`interpret` gives one with `using` (§9) and the REPL keeps them (§13). New diagnostics RQ0042,
+	RQ0191, RQ0192, RQ0193. §16 loses the question and gains read-only variables of any value.
+	`constant` becomes a keyword, by position only.
+- 2026-12-16: constants after review: a block lambda's constants are its own (§4); in the REPL a
+	constant sees those kept from earlier entries, wherever their text is placed, and replacing one
+	with a variable needs the kept procedures that use it defined again (§13).

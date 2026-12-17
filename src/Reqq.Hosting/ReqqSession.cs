@@ -54,6 +54,9 @@ public sealed class ReqqSession
 	/// <summary>The text of each procedure the entries defined, in the order they were first defined, with the <c>#abutment</c> and <c>#checked</c> modes of the entry that defined it.</summary>
 	readonly List<(string Name, string Text, bool Abutment, bool Checked)> procedures = [];
 
+	/// <summary>The text of each constant the entries defined at their top level, kept as <see cref="procedures"/> are (language design §13).</summary>
+	readonly List<(string Name, string Text, bool Abutment, bool Checked)> constants = [];
+
 	/// <summary>The session's <c>#abutment</c> mode: the last an entry that compiled set, on until one does.</summary>
 	bool abutment = true;
 
@@ -214,22 +217,33 @@ public sealed class ReqqSession
 				(defined ??= new(StringComparer.Ordinal)).Add(name.Text);
 
 		var tree = own;
-		if (procedures.Count > 0)
+		if (procedures.Count > 0 || constants.Count > 0)
 		{
 			var text = new StringBuilder(entry);
 			var bytes = length;
 			var parts = new List<(int Start, string Path)>();
 			var modes = new List<(int Start, bool Abutment, bool Checked)>();
+			// The kept constants before the procedures, in the order they were defined. Each is a part of its own, so a
+			// constant of the entry or a later one can use it though it is placed below (BodyBinder.KeptConstantBelow).
+			// One the entry declares again, as a constant or a variable, is replaced (§13), so not appended.
+			var declared = constants.Count > 0 ? Declared(own) : null;
+			foreach (var (name, constant, constantMode, constantChecked) in constants)
+				if (declared is null || !declared.Contains(name))
+					Append($"<constant {name}>", constant, constantMode, constantChecked);
 			foreach (var (name, procedure, procedureMode, procedureChecked) in procedures)
 				if (defined is null || !defined.Contains(name))
-				{
-					text.Append('\n');
-					bytes++;
-					parts.Add((bytes, $"<procedure {name}>"));
-					modes.Add((bytes, procedureMode, procedureChecked));
-					text.Append(procedure);
-					bytes += Encoding.UTF8.GetByteCount(procedure);
-				}
+					Append($"<procedure {name}>", procedure, procedureMode, procedureChecked);
+
+			void Append(string path, string kept, bool keptAbutment, bool keptChecked)
+			{
+				text.Append('\n');
+				bytes++;
+				parts.Add((bytes, path));
+				modes.Add((bytes, keptAbutment, keptChecked));
+				text.Append(kept);
+				bytes += Encoding.UTF8.GetByteCount(kept);
+			}
+
 			if (parts.Count > 0)
 				tree = Parser.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked);
 		}
@@ -262,6 +276,30 @@ public sealed class ReqqSession
 				}
 			}
 
+		// A constant the entry defines replaces a session variable of its name, and a variable it defines a constant (§13).
+		foreach (var constant in program.Constants)
+		{
+			var span = constant.Declaration.Span;
+			if (span.Start >= length)
+				continue; // one an earlier entry defined, bound again
+			var variable = variables.FindIndex(v => v.Name == constant.Name);
+			if (variable >= 0)
+			{
+				variables.RemoveAt(variable);
+				cells.RemoveAt(variable);
+			}
+
+			var text = program.Syntax.Source.ToString(span);
+			var at = constants.FindIndex(c => c.Name == constant.Name);
+			if (at < 0)
+				constants.Add((constant.Name, text, mode.Abutment, mode.Checked));
+			else
+				constants[at] = (constant.Name, text, mode.Abutment, mode.Checked);
+		}
+
+		foreach (var variable in program.EntryVariables)
+			constants.RemoveAll(c => c.Name == variable.Name);
+
 		foreach (var procedure in program.Procedures)
 		{
 			var span = procedure.Declaration.Span;
@@ -274,6 +312,27 @@ public sealed class ReqqSession
 			else
 				procedures[at] = (procedure.Name, text, mode.Abutment, mode.Checked);
 		}
+	}
+
+	/// <summary>
+	/// The names an entry declares outside its procedures and lambdas, as constants or as variables with
+	/// <c>as</c>: a kept constant of one of them is replaced, so the entry is bound without it.
+	/// </summary>
+	static HashSet<string>? Declared(ParseResult tree)
+	{
+		HashSet<string>? names = null;
+		var nodes = tree.Nodes;
+		// A subtree is contiguous in Nodes, its root last: walked backwards, a procedure or a lambda is skipped whole.
+		for (var i = nodes.Length - 1; i >= 0; i--)
+		{
+			var kind = nodes[i].Kind;
+			if (kind is NodeKind.Procedure or NodeKind.Lambda)
+				i -= nodes[i].SubtreeSize - 1;
+			else if (kind is NodeKind.Constant || kind is NodeKind.Declaration && (nodes[i].Flags & NodeFlags.TupleElement) == 0)
+				(names ??= new(StringComparer.Ordinal)).Add(new SyntaxNode(tree, i).Text);
+		}
+
+		return names;
 	}
 
 	/// <summary>Runs <paramref name="work"/> as <see cref="ReqqEngine.Run"/> runs a script: on a script thread, with the caller's cultures.</summary>

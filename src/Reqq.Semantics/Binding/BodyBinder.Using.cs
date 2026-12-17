@@ -71,7 +71,7 @@ sealed partial class BodyBinder
 			var name = named.Text;
 			// A name the body has already, or a lambda's outer body: C# refuses a local that hides another.
 			// A name a procedure exposes before the top level assigns it has no type yet, and no variable.
-			if (Peek(name) is { Type: not null })
+			if (Peek(name) is { Type: not null } || FindConstant(name) is not null)
 				Report(DiagnosticCode.AlreadyDeclared, named, name);
 			var type = declared ?? (usable ? value.Type : TypeSymbol.Error);
 			variable = new VariableSymbol(name, type, owner is null ? VariableKind.TopLevel : VariableKind.Local, owner, slots.Count) { IsReadOnly = true };

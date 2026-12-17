@@ -144,6 +144,9 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0041: a directive Reqq does not have: its directives are <c>#abutment</c>, <c>#checked</c> and <c>#culture</c>.</summary>
 	UnknownDirective = 41,
 
+	/// <summary>RQ0042: <c>constant Name as Type</c> with no value; the argument is the name.</summary>
+	ConstantWithoutValue = 42,
+
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
 	/// <summary>RQ0100: a variable read before anything declares or assigns it.</summary>
@@ -436,6 +439,15 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0190: <c>#culture</c> with a name that is not <c>invariant</c> or a culture .NET knows, or with none; <see cref="Diagnostic.Argument2"/> is set when .NET runs without cultures.</summary>
 	UnknownCulture = 190,
+
+	/// <summary>RQ0191: a <c>constant</c> whose value is not a constant expression; the argument is the constant's name, <see cref="Diagnostic.Argument2"/> the variable, procedure or unknown name it uses, when that is why.</summary>
+	NotConstant = 191,
+
+	/// <summary>RQ0192: an assignment to a constant, in any form (<c>=</c>, compound, a loop's variable, a <c>parse</c> target, <c>out</c>); the argument is its name.</summary>
+	AssignConstant = 192,
+
+	/// <summary>RQ0193: a constant named by <c>expose</c>, a procedure's (which sees it anyway) or an <c>interpret</c>'s (<see cref="Diagnostic.Argument2"/> set: <c>using</c> gives it).</summary>
+	ConstantExposed = 193,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -493,11 +505,19 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.DirectiveTooLate => $"'#{Argument}' must come before the first clause: it applies to the whole file.",
 		DiagnosticCode.InvalidSwitchDirective => $"'#{Argument}' takes 'on' or 'off', and nothing after it but a comment.",
 		DiagnosticCode.UnknownDirective => $"'#{Argument}' is not a directive: Reqq's are '#abutment', '#checked' and '#culture'.",
+		DiagnosticCode.ConstantWithoutValue => $"'constant {Argument}' needs a value: constant {Argument} = value.",
 		DiagnosticCode.UnknownCulture => Argument is ""
 			? "'#culture' takes a culture's name, as in '#culture nl-BE', or 'invariant'."
 			: Argument2 is not null
 				? $"'{Argument}' is not available: this process runs .NET without cultures (invariant globalization), so only '#culture invariant' is."
 				: $"'{Argument}' is not a culture this machine knows: name one as in '#culture nl-BE', or use 'invariant'.",
+		DiagnosticCode.NotConstant => Argument2 is null
+			? $"The value of constant '{Argument}' is not known until the script runs: a constant takes literals, enum members, other constants, and operators and casts on them. Use a variable."
+			: $"The value of constant '{Argument}' uses '{Argument2}', which is not a constant: a constant takes literals, enum members, other constants, and operators and casts on them.",
+		DiagnosticCode.AssignConstant => $"'{Argument}' is a constant, so it cannot be assigned.",
+		DiagnosticCode.ConstantExposed => Argument2 is null
+			? $"'{Argument}' is a constant, which every procedure sees without 'expose'."
+			: $"'{Argument}' is a constant, so 'expose' cannot give it to the code, which could assign it; 'using' gives it to the code to read.",
 		DiagnosticCode.NestedTooDeeply => "The code is nested too deeply to parse; the rest of the text is skipped.",
 		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: start the loop with a plain 'do' and end it with 'end until …'.",
 		DiagnosticCode.UndefinedName => $"'{Argument}' has not been declared or assigned before this.",

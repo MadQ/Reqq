@@ -203,7 +203,7 @@ sealed partial class BodyBinder
 	{
 		var name = target.Text;
 		var variable = Lookup(name);
-		if (variable is not null && !Writable(variable, target))
+		if (AssignsConstant(name, target) || variable is not null && !Writable(variable, target))
 			return null;
 		if (variable?.Type is null)
 			return Define(name, TypeSymbol.String, variable);

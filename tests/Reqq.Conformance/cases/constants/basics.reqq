@@ -1,0 +1,16 @@
+-- A constant names a value the script knows when it compiles (language design §4, Constants):
+-- literals, enum members, other constants, and operators and casts on them. Each use is the value
+-- itself, so a constant int of 200 converts to byte as the literal 200 would, and 'as Type' gives
+-- the value a type of its own. A constant holds for its whole scope, above its line too.
+say Ten "is ten"
+constant Ten = 10
+constant Greeting = "hello"
+constant Limit as byte = 200
+constant Tau = 2 * 3.14159
+constant Big = Ten * 1000L
+constant Day = DayOfWeek.Friday
+constant Nothing as string = null
+small as byte = Limit
+say small Greeting Tau Big Day
+say Nothing is null
+say Greeting.Length Day + 1

@@ -17,7 +17,8 @@ namespace Reqq.Semantics.Binding;
 /// <c>parse</c>, tuples and <c>default</c>.
 /// </para>
 /// <para>
-/// Order: procedures are collected first (they are hoisted) and their signatures bound; then the
+/// Order: procedures are collected first (they are hoisted); then the script's constants are bound,
+/// which a parameter's default may use (BodyBinder.Constants.cs), and the signatures; then the
 /// top level, in source order; then the procedures not bound yet, in source order. A procedure
 /// whose return type is inferred is bound when a call first needs that type, so a variable's type
 /// comes from its first assignment in that order.
@@ -63,6 +64,12 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	public readonly Dictionary<string, ProcedureSymbol> Procedures = new(StringComparer.Ordinal);
 	public readonly Dictionary<string, VariableSymbol> Globals = new(StringComparer.Ordinal);
 	public readonly List<VariableSymbol> GlobalSlots = [];
+
+	/// <summary>The script's top-level constants, which every body sees (language design §4, <i>Constants</i>).</summary>
+	public readonly Dictionary<string, ConstantSymbol> Constants = new(StringComparer.Ordinal);
+
+	/// <summary>The same, in source order: <see cref="BoundProgram.Constants"/>.</summary>
+	public readonly List<ConstantSymbol> TopLevelConstants = [];
 
 	/// <summary>Top-level variables the top level itself declares or assigns: what <c>expose</c> may name.</summary>
 	public readonly HashSet<VariableSymbol> DefinedAtTopLevel = [];
@@ -130,6 +137,8 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		foreach (var clause in clauses)
 			if (clause.Kind == NodeKind.Procedure)
 				Declare(clause);
+		// The script's constants before the signatures, so a parameter's default can be one.
+		new BodyBinder(this, null).BindConstants(clauses);
 		foreach (var procedure in order)
 			new BodyBinder(this, procedure).BindSignature();
 
@@ -169,6 +178,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			Interprets = Interprets,
 			Culture = culture,
 			EntryVariables = kept is null ? [] : [.. kept],
+			Constants = [.. TopLevelConstants],
 			InterpretLists = [.. InterpretLists.Select(list => new GivenVariables([.. list.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, list.Writable[i]))]))],
 		};
 	}

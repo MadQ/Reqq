@@ -170,7 +170,7 @@ sealed partial class BodyBinder
 			}
 
 			// Nothing shadows (language design §7): not a name the lambda can see, nor another parameter.
-			if (Sees(name) || binder.scope.ContainsKey(name))
+			if (Sees(name) || FindConstant(name) is not null || binder.scope.ContainsKey(name))
 				Report(DiagnosticCode.AlreadyDeclared, node, name);
 			var parameter = new ParameterSymbol(name, type, lambda, lambda.Variables.Count, null);
 			binder.scope[name] = parameter;
@@ -243,6 +243,8 @@ sealed partial class BodyBinder
 			return new BoundBlock(expression, [new BoundReturn(expression, value)]);
 		}
 
+		// A block lambda is a body of its own, with its constants (language design §7).
+		BindConstants(shape.Statements!);
 		var body = BindStatements(shape.Statements!, syntax);
 		lambda.ReturnType ??= TypeSymbol.Void;
 		if (lambda.ReturnType.Kind is TypeKind.Void or TypeKind.Error)

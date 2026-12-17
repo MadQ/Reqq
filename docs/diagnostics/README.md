@@ -45,6 +45,7 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0039](RQ0039.md) | `address` without a command | error |
 | [RQ0040](RQ0040.md) | `use` after the first instruction | error |
 | [RQ0041](RQ0041.md) | Not a directive | error |
+| [RQ0042](RQ0042.md) | Constant without a value | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
 are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the REPL's
@@ -143,6 +144,9 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0188](RQ0188.md) | An array literal whose elements have no common type | error |
 | [RQ0189](RQ0189.md) | An array literal with no element that has a type | error |
 | [RQ0190](RQ0190.md) | Not a culture | error |
+| [RQ0191](RQ0191.md) | Constant value not known when compiling | error |
+| [RQ0192](RQ0192.md) | Constant assigned | error |
+| [RQ0193](RQ0193.md) | Constant exposed | error |
 
 | ID | Title | Severity |
 |---|---|---|

@@ -1,0 +1,34 @@
+-- An entry's constants hold for the entries after it, and in the procedures they define (language
+-- design §13). Nothing assigns one, but declaring it again replaces it, and the procedure kept from
+-- before then sees the new value. A constant replaces a session variable of its name, and a variable
+-- declared with 'as' replaces a constant. A script #load runs adds its constants to the session's.
+-- An entry's constant can use a kept one, and a kept one uses the value an entry gives its name
+-- again. A name inside a tuple type declares nothing, so it does not replace a constant. A kept
+-- procedure that uses a constant keeps it: making the name a variable fails there.
+constant Rate = 2
+x = 5
+x * Rate
+procedure scaled(n as int)
+	return n * Rate
+end
+scaled(3)
+Rate = 3
+constant Rate = 4
+scaled(3)
+constant x = 1
+x + 1
+x as int = 7
+x
+#load loaded/constants.rq
+Answer + 1
+constant Base = 2
+constant Twice = Base * 2
+Twice
+constant Base = 5
+Twice
+do
+	p as (Base as int, n as int) = (1, 2)
+	say Base + p.n
+end
+Rate as int = 9
+Rate
