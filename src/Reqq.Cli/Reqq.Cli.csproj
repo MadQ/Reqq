@@ -10,6 +10,16 @@
 		<PackageId>Reqq.Cli</PackageId>
 	</PropertyGroup>
 
+	<!--
+		Precompiled where a publish names a runtime ('dotnet publish -r win-x64'): a cold 'reqq' then JITs 123 methods
+		instead of 418, 'exit 1' takes 129 ms instead of 147, and a million-pass loop 177 ms instead of 222 (language
+		design §12, the reqq command). The tool package stays portable, JIT and all: a per-runtime tool package installs
+		behind a .cmd shim on Windows, which costs more (about 50 ms) than ReadyToRun saves.
+	-->
+	<PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+		<PublishReadyToRun>true</PublishReadyToRun>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<ProjectReference Include="..\Reqq.Repl\Reqq.Repl.csproj" />
 	</ItemGroup>

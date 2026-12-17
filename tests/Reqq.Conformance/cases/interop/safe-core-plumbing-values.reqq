@@ -1,0 +1,12 @@
+-- A value whose own type the safe core leaves out is still used through the granted types it is seen
+-- as (.NET interop §1, a safe core): the comparer of a string-keyed dictionary and of an int set is
+-- a GenericEqualityComparer (the dictionary hands out the default comparer, not the
+-- NonRandomizedStringEqualityComparer it keeps inside), used here through the IEqualityComparer it
+-- implements, statically and as a dynamic value.
+d = Dictionary of (string, int)()
+c as dynamic = d.Comparer
+say c.Equals("a", "a")
+say c.Equals("a", "b")
+e as dynamic = HashSet of int().Comparer
+say e.Equals(1, 2)
+say HashSet of int().Comparer.Equals(3, 3)

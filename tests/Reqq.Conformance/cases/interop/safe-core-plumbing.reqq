@@ -1,0 +1,7 @@
+-- invalid: RQ0133 RQ0133 RQ0133
+-- The safe core lists its collection and regular-expression types by name (.NET interop §1, a safe
+-- core): the public plumbing of their namespaces is not among them, so naming it is a type the host
+-- has not granted, as a file or a process would be.
+c as ObjectEqualityComparer of int
+s as TreeSet of int
+r as RegexRunnerFactory

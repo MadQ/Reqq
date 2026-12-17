@@ -239,10 +239,6 @@ public sealed class TypeScope
 		return null;
 	}
 
-	/// <summary>The public types of <paramref name="assembly"/> in namespace <paramref name="ns"/>, nested ones left to their declaring type.</summary>
-	static IEnumerable<Type> Namespace(Assembly assembly, string ns) =>
-		assembly.GetExportedTypes().Where(t => !t.IsNested && t.Namespace == ns);
-
 	/// <summary><c>Action</c> with <paramref name="parameters"/> type parameters, 1 to 16.</summary>
 	internal static Type GenericAction(int parameters) => typeof(Action).Assembly.GetType("System.Action`" + parameters, throwOnError: true)!;
 
@@ -289,13 +285,28 @@ public sealed class TypeScope
 			typeof(FormatException), typeof(InvalidCastException), typeof(InvalidOperationException), typeof(NotSupportedException),
 			typeof(NotImplementedException), typeof(NullReferenceException), typeof(IndexOutOfRangeException),
 			typeof(ObjectDisposedException), typeof(TimeoutException), typeof(AggregateException), typeof(OperationCanceledException),
+
+			// Collections, listed rather than taken by namespace: the namespace also has public plumbing nobody would grant
+			// (NonRandomizedStringEqualityComparer, ObjectEqualityComparer, TreeSet), a new .NET would widen the sandbox
+			// unseen, and reflecting all of CoreLib's exported types to find these cost 10 ms of every cold start.
+			typeof(List<>), typeof(Dictionary<,>), typeof(HashSet<>), typeof(Queue<>), typeof(Stack<>), typeof(LinkedList<>),
+			typeof(LinkedListNode<>), typeof(PriorityQueue<,>), typeof(SortedDictionary<,>), typeof(SortedList<,>),
+			typeof(SortedSet<>), typeof(OrderedDictionary<,>), typeof(KeyValuePair), typeof(KeyValuePair<,>),
+			typeof(CollectionExtensions), typeof(KeyNotFoundException), typeof(Comparer<>), typeof(EqualityComparer<>),
+			typeof(ReferenceEqualityComparer), typeof(IEnumerable<>), typeof(IEnumerator<>), typeof(ICollection<>), typeof(IList<>),
+			typeof(IDictionary<,>), typeof(ISet<>), typeof(IReadOnlyCollection<>), typeof(IReadOnlyList<>),
+			typeof(IReadOnlyDictionary<,>), typeof(IReadOnlySet<>), typeof(IComparer<>), typeof(IEqualityComparer<>),
+			typeof(IAlternateEqualityComparer<,>), typeof(IAsyncEnumerable<>), typeof(IAsyncEnumerator<>),
+
+			// Regular expressions, without what only a regex compiler or source generator uses (RegexRunner,
+			// RegexRunnerFactory, RegexCompilationInfo, GeneratedRegexAttribute).
+			typeof(Regex), typeof(RegexOptions), typeof(Match), typeof(MatchCollection), typeof(Group), typeof(GroupCollection),
+			typeof(Capture), typeof(CaptureCollection), typeof(MatchEvaluator), typeof(ValueMatch),
+			typeof(RegexMatchTimeoutException), typeof(RegexParseException), typeof(RegexParseError),
 		];
 
 		return types
 			.Concat(Enumerable.Range(1, 16).Select(GenericAction))
-			.Concat(Enumerable.Range(0, 17).Select(GenericFunc))
-			.Concat(Namespace(typeof(List<>).Assembly, "System.Collections.Generic"))
-			.Concat(Namespace(typeof(LinkedList<>).Assembly, "System.Collections.Generic"))
-			.Concat(Namespace(typeof(Regex).Assembly, "System.Text.RegularExpressions"));
+			.Concat(Enumerable.Range(0, 17).Select(GenericFunc));
 	}
 }

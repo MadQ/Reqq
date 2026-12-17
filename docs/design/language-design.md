@@ -1563,6 +1563,16 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	stops reading options at the script, so `reqq s.reqq --tier x` passes `--tier` on: a script's
 	arguments are its own business, and a word that happens to look like an option must not change
 	how the command runs it.
+- **Start-up** (measured 2026-12-17, Release, cold process, median of 25): `exit 1` took 157 ms,
+	of which an empty .NET console app takes 85 to 90; the rest is the JIT (418 methods before the
+	script runs), the safe core (built once per process, [.NET interop §1](dotnet-interop.md#what-a-script-may-use-by-default-a-safe-core))
+	and the first bind and run. Listing the safe core's types instead of reflecting CoreLib's
+	brought it to 147 ms. A publish for one runtime (`dotnet publish -r win-x64`) is ReadyToRun:
+	123 methods are JIT-compiled, `exit 1` takes 129 ms instead of 147, and a million-pass loop
+	177 ms instead of 222 (233 before the listing). The dotnet tool package stays portable. *Rejected:* a tool package per runtime, ReadyToRun inside: on Windows
+	it installs behind a `.cmd` shim, which costs about 50 ms, more than ReadyToRun saves. What is
+	left is mostly the JIT of .NET's generics over Reqq's own value types, which ReadyToRun cannot
+	compile outside a self-contained image; only Native AOT, interpreter-only, would remove it.
 
 ## 13. REPL
 
@@ -2249,3 +2259,8 @@ docs/
 	difference left on either tier. From review: a program that interprets but cannot trace
 	still keeps the setting its code makes (its `trace off`, and the give-back of its procedures
 	and lambdas), with a tracer from the start of its run.
+- 2026-12-17: §12, the `reqq` command's start-up measured and recorded: a publish for one
+	runtime is ReadyToRun (`exit 1` 157 → 147 ms from listing the safe core, then 129 with
+	ReadyToRun; a million-pass loop 233 → 222 → 177 ms); the tool package stays portable, since a per-runtime one installs behind a
+	`.cmd` shim on Windows that costs more than it saves. The safe core is listed type by type
+	([.NET interop §1](dotnet-interop.md#what-a-script-may-use-by-default-a-safe-core)).
