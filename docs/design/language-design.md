@@ -1610,7 +1610,8 @@ are not yet.*
 		namespace without a granted type, and only members a script can reach: no indexers,
 		operators, constructors or events.
 	- *When it opens*: by itself after a dot, and on Ctrl+Space or Tab after part of a word; not
-		on every letter. Tab with no word before the caret still indents. *Rejected:* opening on
+		on every letter. Tab still indents where nothing completes the word before the caret (in a
+		string, a comment, a number, or after a blank). *Rejected:* opening on
 		every letter, which covers the line while the user types words they know.
 	- *Nothing* in a string, a comment or a number (`1.5`).
 	- *In the hosting API* (`ReqqSession.Complete`), as `Classify` is.

@@ -71,7 +71,8 @@ public class CompleteTests
 	/// After a dot, a typed variable's members: <c>s</c> is declared a string, so <c>s.Tri</c> offers string's
 	/// <c>Trim</c>, <c>TrimEnd</c> and <c>TrimStart</c>, each once with its overloads counted, and its signature as
 	/// Reqq would declare it. The members of a call's result are found too: <c>s.Trim().Len</c> offers
-	/// <c>Length</c>, read-only, which is how binding the left side, rather than looking up a name, shows.
+	/// <c>Length</c>, read-only, which is how binding the left side, rather than looking up a name, shows. So are a
+	/// string literal's: the dot right after its closing quote is a member access, not inside the string.
 	/// </summary>
 	[Test]
 	public async Task After_a_dot_a_typed_value_offers_its_type_s_members()
@@ -83,6 +84,8 @@ public class CompleteTests
 		await Assert.That(Names(trim)).IsEquivalentTo(["Trim", "TrimEnd", "TrimStart"]);
 		await Assert.That(Item(trim, "Trim").Kind).IsEqualTo(ScriptCompletionKind.Method);
 		await Assert.That(Item(trim, "Trim").Detail).StartsWith("Trim() as string (+");
+
+		await Assert.That(Names(Complete(session, "say \"abc\".Len|"))).Contains("Length");
 
 		var length = Item(Complete(session, "say s.Trim().Len|"), "Length");
 		await Assert.That(length.Kind).IsEqualTo(ScriptCompletionKind.Property);
@@ -155,9 +158,29 @@ public class CompleteTests
 	}
 
 	/// <summary>
+	/// <see cref="ReqqSession.WordStart"/> is the start of the word <see cref="ReqqSession.Complete"/> replaces, which
+	/// the REPL's editor asks for at every key without binding: the start of the letters, digits and <c>_</c> before
+	/// the caret (<c>s.Tri</c> gives the <c>T</c>, a word after a dot is just the part after it), the caret itself with
+	/// none (after a blank, or at 0); and Complete reports the same 6 for <c>s.Tri</c>, so the two agree on what to replace.
+	/// </summary>
+	[Test]
+	public async Task WordStart_is_where_the_word_Complete_replaces_starts()
+	{
+		await Assert.That(ReqqSession.WordStart("say s.Tri", 9)).IsEqualTo(6);
+		await Assert.That(ReqqSession.WordStart("say a_1", 7)).IsEqualTo(4);
+		await Assert.That(ReqqSession.WordStart("say ", 4)).IsEqualTo(4);
+		await Assert.That(ReqqSession.WordStart("", 0)).IsEqualTo(0);
+		await Assert.That(Complete(NewSession("s as string = \"hi\""), "say s.Tri|").Start).IsEqualTo(6);
+	}
+
+	/// <summary>
 	/// Nothing is offered where no name is being typed: in a string, an unclosed one included, after a dot in it; in a
 	/// comment, after its last word too, as a <c>--</c> comment runs to the end of its line, though not on the next
-	/// line; and in a number, where <c>1.5</c>'s dot is a decimal point. A list there would get in the way of typing.
+	/// line, and also when a <c>/* */</c> comment comes before it in the same gap, which makes one span of the two;
+	/// but a <c>--</c> inside a closed <c>/* */</c> comment, nested ones included, does not run on, while a <c>*/</c> in
+	/// a <c>--</c> comment is only its text; a <c>//</c> comment runs on as a <c>--</c> one does, and so does a second
+	/// line comment on the next line inside brackets, where the line break is no clause end; and in a number, where <c>1.5</c>'s dot is
+	/// a decimal point. A list there would get in the way of typing.
 	/// </summary>
 	[Test]
 	public async Task Nothing_in_a_string_a_comment_or_a_number()
@@ -169,6 +192,13 @@ public class CompleteTests
 		await Assert.That(Complete(session, "say 1 -- s.Tr|").Items).IsEmpty();
 		await Assert.That(Complete(session, "say 1 -- a note |").Items).IsEmpty();
 		await Assert.That(Complete(session, "say 1 -- a note\nsa|").Items).IsNotEmpty();
+		await Assert.That(Complete(session, "say 1 /* a */ -- b |").Items).IsEmpty();
+		await Assert.That(Complete(session, "say 1 /* -- */ sa|").Items).IsNotEmpty();
+		await Assert.That(Complete(session, "say 1 -- see /* x */ |").Items).IsEmpty();
+		await Assert.That(Complete(session, "say 1 -- a */ b |").Items).IsEmpty();
+		await Assert.That(Complete(session, "say 1 /* a /* b */ -- c */ sa|").Items).IsNotEmpty();
+		await Assert.That(Complete(session, "say 1 // note |").Items).IsEmpty();
+		await Assert.That(Complete(session, "say f(1, -- a\n  -- b |").Items).IsEmpty();
 		await Assert.That(Complete(session, "say 1.5|").Items).IsEmpty();
 	}
 }

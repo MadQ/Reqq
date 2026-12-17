@@ -41,13 +41,11 @@ public sealed partial class ReqqSession
 		ArgumentOutOfRangeException.ThrowIfNegative(caret);
 		ArgumentOutOfRangeException.ThrowIfGreaterThan(caret, text.Length);
 
-		var start = caret;
-		while (start > 0 && IsWordChar(text[start - 1]))
-			start--;
+		var start = WordStart(text, caret);
 		var word = text.AsSpan(start, caret - start);
 		var dot = start > 0 && text[start - 1] == '.';
 		// Part of a number (1e5, 0x1F, 1.5) or something no name can be: nothing to complete.
-		if (word.Length > 0 && !Lexer.IsName(word) || InStringOrComment(text, caret, dot ? start - 1 : start))
+		if (word.Length > 0 && !Lexer.IsName(word) || InStringOrComment(text, start))
 			return new(start, word.Length, []);
 
 		var items = new Completions(word.ToString());
@@ -58,23 +56,40 @@ public sealed partial class ReqqSession
 		return new(start, word.Length, items.List);
 	}
 
-	static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_' || char.IsSurrogate(c);
+	/// <summary>
+	/// Where the word that ends at <paramref name="caret"/> starts: the start of the run of letters, digits and
+	/// <c>_</c> before it, or <paramref name="caret"/> itself when there is none. The word <see cref="Complete"/>
+	/// replaces, worked out without parsing or binding, for an editor that asks for it at every key.
+	/// </summary>
+	/// <param name="text">The lines of the entry so far.</param>
+	/// <param name="caret">Where the caret is, in UTF-16 characters from the start of <paramref name="text"/>.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="caret"/> is not in <paramref name="text"/>.</exception>
+	public static int WordStart(string text, int caret)
+	{
+		ArgumentNullException.ThrowIfNull(text);
+		ArgumentOutOfRangeException.ThrowIfNegative(caret);
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(caret, text.Length);
+		var start = caret;
+		while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == '_' || char.IsSurrogate(text[start - 1])))
+			start--;
+		return start;
+	}
 
 	/// <summary>
-	/// Whether <paramref name="at"/> is inside a string or a comment, an unclosed one included, as the entry is read up
-	/// to the caret. A <c>--</c> comment goes on to the end of its line, past the blanks its span leaves out.
+	/// Whether <paramref name="at"/> is inside a string or a comment, an unclosed one included. The lexer says, not a
+	/// scan of its own: the text up to <paramref name="at"/> with a letter after it is classified, and the letter is in a
+	/// string or a comment span exactly when <paramref name="at"/> is. A blank-trimmed comment span alone could not
+	/// say whether a <c>--</c> or <c>//</c> comment runs on past its last word, and copying the lexer's rules (nested
+	/// <c>/* */</c>, line breaks inside brackets) would drift from them. <paramref name="at"/> is the word's start, after
+	/// any dot: a letter on a closing quote would be read as the string's suffix (<c>"abc"x</c>), one after the dot
+	/// cannot be (<c>"abc".x</c>), while in a string or a comment the dot changes nothing (<c>"s.x</c>, <c>-- s.x</c>).
 	/// </summary>
-	bool InStringOrComment(string text, int caret, int at)
+	bool InStringOrComment(string text, int at)
 	{
-		foreach (var span in TextClassifier.Classify(Parser.ParseEntry(SourceText.From(text[..caret]), abutment)))
-		{
-			if (span.Kind is not (ScriptTextKind.String or ScriptTextKind.Comment) || span.Start >= at)
-				continue;
-			if (at < span.Start + span.Length)
+		foreach (var span in TextClassifier.Classify(Parser.ParseEntry(SourceText.From(string.Concat(text.AsSpan(0, at), "x")), abutment)))
+			if (span.Kind is ScriptTextKind.String or ScriptTextKind.Comment && span.Start <= at && at < span.Start + span.Length)
 				return true;
-			if (span.Kind == ScriptTextKind.Comment && text.AsSpan(span.Start).StartsWith("--") && text.AsSpan(span.Start, at - span.Start).IndexOfAny('\r', '\n') < 0)
-				return true;
-		}
 		return false;
 	}
 

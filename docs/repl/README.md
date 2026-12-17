@@ -32,8 +32,9 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	session's variables, constants and procedures, then keywords, then the types and namespaces
 	you may use. Typing a **dot** lists the members of what is left of it: `s.` lists a string's
 	members, `Math.` its static ones, `System.Collections.` what that namespace holds. A
-	`dynamic` variable lists the members of the value it holds now. **Tab** with no word before
-	the caret indents; with the list open, Tab or Enter picks the item.
+	`dynamic` variable lists the members of the value it holds now. **Tab** indents where nothing
+	completes the word before the caret, in a string or a comment too; with the list open, Tab or
+	Enter picks the item.
 - **Ctrl+D**, or **Ctrl+Z** on Windows, at an empty prompt ends the REPL with 0.
 
 The entry is colored as you type: keywords, types, numbers, strings, comments and directives,

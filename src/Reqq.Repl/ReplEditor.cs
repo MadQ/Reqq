@@ -32,6 +32,7 @@ namespace Reqq.Repl;
 public sealed class ReplEditor : IDisposable
 {
 	readonly Prompt prompt;
+	readonly Callbacks callbacks;
 	int disposed;
 
 	/// <summary>Starts an editor for <paramref name="session"/>'s entries.</summary>
@@ -42,12 +43,15 @@ public sealed class ReplEditor : IDisposable
 	{
 		ArgumentNullException.ThrowIfNull(session);
 		var colors = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
-		prompt = new Prompt(historyPath, new Callbacks(session, colors), console: null, new PromptConfiguration(prompt: promptText));
+		callbacks = new Callbacks(session, colors);
+		prompt = new Prompt(historyPath, callbacks, console: null, new PromptConfiguration(prompt: promptText));
 	}
 
 	/// <summary>The next entry: <c>""</c> when the user cleared it with Ctrl+C, null when the input ended.</summary>
 	public string? ReadEntry()
 	{
+		// No list is open when a read starts, whether or not PrettyPrompt said the last one closed (Ctrl+C with it open).
+		callbacks.CompletionOpen = false;
 		var result = prompt.ReadLineAsync().GetAwaiter().GetResult();
 		if (result is EndOfInput)
 			return null;
@@ -86,15 +90,36 @@ public sealed class ReplEditor : IDisposable
 			null,                       // Operator
 		];
 
+		/// <summary>The entry's colors; none when the classifier throws, which would otherwise end the REPL (see <see cref="Guarded"/>).</summary>
 		protected override Task<IReadOnlyCollection<FormatSpan>> HighlightCallbackAsync(string text, CancellationToken cancellationToken)
 		{
 			if (!colors)
 				return Task.FromResult<IReadOnlyCollection<FormatSpan>>([]);
-			var spans = new List<FormatSpan>();
-			foreach (var span in session.Classify(text))
-				if ((int)span.Kind < palette.Length && palette[(int)span.Kind] is { } color)
-					spans.Add(new FormatSpan(span.Start, span.Length, color));
-			return Task.FromResult<IReadOnlyCollection<FormatSpan>>(spans);
+			return Task.FromResult(Guarded<IReadOnlyCollection<FormatSpan>>(() =>
+			{
+				var spans = new List<FormatSpan>();
+				foreach (var span in session.Classify(text))
+					if ((int)span.Kind < palette.Length && palette[(int)span.Kind] is { } color)
+						spans.Add(new FormatSpan(span.Start, span.Length, color));
+				return spans;
+			}, []));
+		}
+
+		/// <summary>
+		/// <paramref name="work"/>'s result, or <paramref name="fallback"/> when it throws. An exception in a PrettyPrompt
+		/// callback escapes <c>ReadLineAsync</c> and ends the REPL, losing the session's variables; colors and completion
+		/// only help the typing, so a bug in them, or reflection that fails on a granted type, costs the help and no more.
+		/// </summary>
+		static T Guarded<T>(Func<T> work, T fallback)
+		{
+			try
+			{
+				return work();
+			}
+			catch (Exception)
+			{
+				return fallback;
+			}
 		}
 
 		protected override IEnumerable<(KeyPressPattern Pattern, KeyPressCallbackAsync Callback)> GetKeyPressCallbacks()
@@ -109,35 +134,38 @@ public sealed class ReplEditor : IDisposable
 			Task.FromResult<KeyPressCallbackResult?>(text.Length == 0 ? new EndOfInput() : null);
 
 		/// <summary>
-		/// Enter on an entry that is not whole adds a line, as Shift+Enter does. Tab after part of a word opens the
-		/// completion list, as Ctrl+Space does; elsewhere it indents. Neither while the list is open: there both pick
-		/// the item.
+		/// Enter on an entry that is not whole adds a line, as Shift+Enter does. Tab after part of a word that something
+		/// can complete opens the completion list, as Ctrl+Space does; elsewhere, in a string, a comment or a number
+		/// included, it indents. Neither while the list is open: there both pick the item.
 		/// </summary>
 		protected override Task<KeyPress> TransformKeyPressAsync(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
 		{
-			if (completionOpen)
+			if (CompletionOpen)
 				return Task.FromResult(keyPress);
-			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Enter, Modifiers: 0 } && !session.IsComplete(text))
+			// Unparsable to the point of throwing: Enter submits, and running the entry reports what is wrong.
+			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Enter, Modifiers: 0 } && Guarded(() => !session.IsComplete(text), false))
 				keyPress = new(new ConsoleKeyInfo('\r', ConsoleKey.Enter, shift: true, alt: false, control: false), null);
-			else if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Tab, Modifiers: 0 } && caret > 0 && IsWordChar(text[caret - 1]))
+			else if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Tab, Modifiers: 0 } && ReqqSession.WordStart(text, caret) < caret
+				// Complete binds, but only on Tab; it says where nothing is to be completed better than a look at the text.
+				&& Guarded(() => session.Complete(text, caret).Items.Count > 0, false))
 				keyPress = new(new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, shift: false, alt: false, control: true), null);
 			return Task.FromResult(keyPress);
 		}
 
 		// ── Completion ───────────────────────────────────────────────────────────────
 
-		/// <summary>Whether the completion list is open, which changes what Enter and Tab do.</summary>
-		bool completionOpen;
+		/// <summary>Whether the completion list is open, which changes what Enter and Tab do. Cleared at each read too (<see cref="ReadEntry"/>).</summary>
+		public bool CompletionOpen { get; set; }
 
 		protected override Task CompletionWindowOpenedAsync(string text, int caret, CancellationToken cancellationToken)
 		{
-			completionOpen = true;
+			CompletionOpen = true;
 			return Task.CompletedTask;
 		}
 
 		protected override Task CompletionWindowClosedAsync(string text, int caret, CancellationToken cancellationToken)
 		{
-			completionOpen = false;
+			CompletionOpen = false;
 			return Task.CompletedTask;
 		}
 
@@ -153,35 +181,33 @@ public sealed class ReplEditor : IDisposable
 			if (keyPress.ConsoleKeyInfo.KeyChar != '.')
 				return Task.FromResult(false);
 			// Whether the dot is in the text yet or not, an unclosed string or a comment reaches the caret.
-			foreach (var span in session.Classify(text))
-				if (span.Kind is ScriptTextKind.String or ScriptTextKind.Comment && span.Start < caret && caret <= span.Start + span.Length)
-					return Task.FromResult(false);
-			return Task.FromResult(true);
+			return Task.FromResult(Guarded(() =>
+			{
+				foreach (var span in session.Classify(text))
+					if (span.Kind is ScriptTextKind.String or ScriptTextKind.Comment && span.Start < caret && caret <= span.Start + span.Length)
+						return false;
+				return true;
+			}, false));
 		}
 
 		/// <summary>
-		/// The word before the caret, by the rule <see cref="ReqqSession.Complete"/> uses to find it: worked out here,
-		/// as PrettyPrompt asks for it as the user types, and Complete binds.
+		/// The word before the caret, the one <see cref="ReqqSession.Complete"/> replaces: from
+		/// <see cref="ReqqSession.WordStart"/>, which neither parses nor binds, as PrettyPrompt asks for it as the user types.
 		/// </summary>
-		protected override Task<TextSpan> GetSpanToReplaceByCompletionAsync(string text, int caret, CancellationToken cancellationToken)
-		{
-			var start = caret;
-			while (start > 0 && IsWordChar(text[start - 1]))
-				start--;
-			return Task.FromResult(TextSpan.FromBounds(start, caret));
-		}
+		protected override Task<TextSpan> GetSpanToReplaceByCompletionAsync(string text, int caret, CancellationToken cancellationToken) =>
+			Task.FromResult(TextSpan.FromBounds(ReqqSession.WordStart(text, caret), caret));
 
-		static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_' || char.IsSurrogate(c);
-
-		protected override Task<IReadOnlyList<CompletionItem>> GetCompletionItemsAsync(string text, int caret, TextSpan spanToBeReplaced, CancellationToken cancellationToken)
-		{
-			var items = new List<CompletionItem>();
-			foreach (var item in session.Complete(text, caret).Items)
+		/// <summary>What can complete the word; nothing when completion throws (see <see cref="Guarded"/>).</summary>
+		protected override Task<IReadOnlyList<CompletionItem>> GetCompletionItemsAsync(string text, int caret, TextSpan spanToBeReplaced, CancellationToken cancellationToken) =>
+			Task.FromResult(Guarded<IReadOnlyList<CompletionItem>>(() =>
 			{
-				FormattedString detail = item.Detail;
-				items.Add(new CompletionItem(item.Text, item.Text, getExtendedDescription: _ => Task.FromResult(detail)));
-			}
-			return Task.FromResult<IReadOnlyList<CompletionItem>>(items);
-		}
+				var items = new List<CompletionItem>();
+				foreach (var item in session.Complete(text, caret).Items)
+				{
+					FormattedString detail = item.Detail;
+					items.Add(new CompletionItem(item.Text, item.Text, getExtendedDescription: _ => Task.FromResult(detail)));
+				}
+				return items;
+			}, []));
 	}
 }
