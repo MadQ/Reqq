@@ -43,7 +43,7 @@ namespace Reqq.Hosting;
 /// rather than <see cref="ReqqEngine.Culture"/>, until another entry's <c>#culture</c> names another. A session runs one entry at a time: it is not for several threads at once.
 /// </para>
 /// </remarks>
-public sealed class ReqqSession
+public sealed partial class ReqqSession
 {
 	readonly ReqqEngine engine;
 

@@ -62,3 +62,25 @@ Reqq.Hosting.ScriptTextSpan.ScriptTextSpan() -> void
 Reqq.Hosting.ScriptTextSpan.ScriptTextSpan(int start, int length, Reqq.Hosting.ScriptTextKind kind) -> void
 Reqq.Hosting.ScriptTextSpan.Start.get -> int
 override Reqq.Hosting.ScriptTextSpan.ToString() -> string!
+Reqq.Hosting.ReqqSession.Complete(string! text, int caret) -> Reqq.Hosting.ScriptCompletions!
+Reqq.Hosting.ScriptCompletion
+Reqq.Hosting.ScriptCompletion.Detail.get -> string!
+Reqq.Hosting.ScriptCompletion.Kind.get -> Reqq.Hosting.ScriptCompletionKind
+Reqq.Hosting.ScriptCompletion.ScriptCompletion() -> void
+Reqq.Hosting.ScriptCompletion.ScriptCompletion(string! text, Reqq.Hosting.ScriptCompletionKind kind, string! detail) -> void
+Reqq.Hosting.ScriptCompletion.Text.get -> string!
+Reqq.Hosting.ScriptCompletionKind
+Reqq.Hosting.ScriptCompletionKind.Constant = 1 -> Reqq.Hosting.ScriptCompletionKind
+Reqq.Hosting.ScriptCompletionKind.Field = 8 -> Reqq.Hosting.ScriptCompletionKind
+Reqq.Hosting.ScriptCompletionKind.Keyword = 3 -> Reqq.Hosting.ScriptCompletionKind
+Reqq.Hosting.ScriptCompletionKind.Method = 6 -> Reqq.Hosting.ScriptCompletionKind
+Reqq.Hosting.ScriptCompletionKind.Namespace = 5 -> Reqq.Hosting.ScriptCompletionKind
+Reqq.Hosting.ScriptCompletionKind.Procedure = 2 -> Reqq.Hosting.ScriptCompletionKind
+Reqq.Hosting.ScriptCompletionKind.Property = 7 -> Reqq.Hosting.ScriptCompletionKind
+Reqq.Hosting.ScriptCompletionKind.Type = 4 -> Reqq.Hosting.ScriptCompletionKind
+Reqq.Hosting.ScriptCompletionKind.Variable = 0 -> Reqq.Hosting.ScriptCompletionKind
+Reqq.Hosting.ScriptCompletions
+Reqq.Hosting.ScriptCompletions.Items.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptCompletion>!
+Reqq.Hosting.ScriptCompletions.Length.get -> int
+Reqq.Hosting.ScriptCompletions.Start.get -> int
+override Reqq.Hosting.ScriptCompletion.ToString() -> string!
