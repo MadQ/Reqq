@@ -321,7 +321,7 @@ public sealed class ReqqEngine
 		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program).Run : (InterpretCode?)null;
 		// The run's tracer, which the code of its interprets shares, so their trace goes to the host's writer too;
 		// none for a program that can neither trace nor interpret.
-		var tracer = program.Traces || program.Interprets ? new ScriptTracer(trace.Output, program.Culture ?? culture, trace.Setting) : null;
+		var tracer = program.NeedsTracer ? new ScriptTracer(trace.Output, program.Culture ?? culture, trace.Setting) : null;
 		var exit = tier switch
 		{
 			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer),

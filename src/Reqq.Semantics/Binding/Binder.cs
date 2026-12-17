@@ -67,8 +67,28 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// </summary>
 	public readonly bool Traces = trace || CanTrace(tree);
 
+	/// <summary>
+	/// Whether the program keeps the trace setting as it should, though it may have no trace points: it can trace, or it
+	/// has an <c>interpret</c>, whose code can change the run's setting. Then its <c>trace off</c> turns that setting off,
+	/// and a procedure or block lambda that may change it gives its caller's back, as in a program that traces.
+	/// </summary>
+	public bool KeepsTraceSetting => Traces || hasInterpret;
+
+	// From the syntax, as a trace off can come before the interpret is bound. It must imply BoundProgram.NeedsTracer, or
+	// the trace nodes this adds read a tracer the run does not have: it does, as an interpret that is in the tree but
+	// does not set Interprets (BindInterpret, not allowed) is an error, and a program with errors never runs.
+	readonly bool hasInterpret = HasInterpret(tree);
+
 	/// <summary>Whether the top level may change the trace setting (<see cref="BoundProgram.MainSetsTrace"/>).</summary>
 	public bool MainSetsTrace;
+
+	static bool HasInterpret(ParseResult tree)
+	{
+		foreach (var node in tree.Nodes)
+			if (node.Kind == NodeKind.Interpret)
+				return true;
+		return false;
+	}
 
 	static bool CanTrace(ParseResult tree)
 	{

@@ -6,8 +6,8 @@ using Reqq.Semantics.Symbols;
 namespace Reqq.Emit;
 
 // Tracing (language design §7, Tracing), as the interpreter's ClosureCompiler.Tracing does it. Only a
-// program that can trace has these nodes, and a run of one always has a tracer (LoadedScript.Run), so
-// the code loads CompiledScript.Tracer without a null check. The clause texts are the binder's, as
+// program that can trace or interprets has these nodes (BoundProgram.NeedsTracer), and a run of one
+// always has a tracer (LoadedScript.Run), so the code loads CompiledScript.Tracer without a null check. The clause texts are the binder's, as
 // ldstr constants, so both tiers show the same lines.
 sealed partial class MethodCompiler
 {

@@ -60,6 +60,13 @@ public sealed class BoundProgram
 	public bool MainSetsTrace { get; internal init; }
 
 	/// <summary>
+	/// Whether a run of the program needs a <see cref="Runtime.ScriptTracer"/> from its start: it can trace, or it
+	/// interprets, whose code traces with the run's setting, which the program's own <c>trace off</c> and the give-back
+	/// of its procedures and lambdas then read and set (<see cref="Interprets"/>).
+	/// </summary>
+	public bool NeedsTracer => Traces || Interprets;
+
+	/// <summary>
 	/// The culture the program's <c>#culture</c> names (numeric model §6), which the tiers write and parse
 	/// values in instead of the one the host gives the run; <see langword="null"/> without a <c>#culture</c>.
 	/// It is not the thread's culture: .NET's own <c>ToString</c> and <c>Parse</c> keep the host's.

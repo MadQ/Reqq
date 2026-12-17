@@ -1143,7 +1143,10 @@ say total
 	results"` traces the code after it in the `interpret`, but its caller's clauses only when the
 	caller can trace for a reason of its own. In Rexx it traces the caller too; that would put the
 	cost on every program with an `interpret`, for a rare use. The host's trace writer and the
-	REPL's setting carry on through such a tracer as through the program's own.
+	REPL's setting carry on through such a tracer as through the program's own. Such a program has
+	no trace points, but it still keeps the setting its code makes as Rexx does: its own
+	`trace off` turns it off, and a procedure or block lambda whose `interpret` changes it gives its
+	caller's back. Only the program's own clauses go untraced.
 - *Not in slice 1:* `trace intermediates`; Rexx's `commands`, `errors` and `failure`, which trace
 	host commands and belong with `address` (§8); interactive tracing.
 
@@ -2243,4 +2246,6 @@ docs/
 	body of a program that can trace is compiled a second time without tracing, run while the
 	setting is `off`. A block lambda now gives the setting back as a procedure does (a break from
 	slice 1); `trace off` alone no longer makes a program traceable. `TraceBenchmarks` shows no
-	difference left on either tier.
+	difference left on either tier. From review: a program that interprets but cannot trace
+	still keeps the setting its code makes (its `trace off`, and the give-back of its procedures
+	and lambdas), with a tracer from the start of its run.

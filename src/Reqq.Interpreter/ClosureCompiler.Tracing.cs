@@ -4,8 +4,9 @@ using Reqq.Semantics.Symbols;
 
 namespace Reqq.Interpreter;
 
-// Tracing (language design §7, Tracing). Only a program that can trace has these nodes, and a run of
-// one always has a tracer (Machine.Trace), so they read m.Tracer without a null check.
+// Tracing (language design §7, Tracing). Only a program that can trace or interprets has these nodes
+// (BoundProgram.NeedsTracer), and a run of one always has a tracer (Machine.Trace), so they read
+// m.Tracer without a null check.
 sealed partial class ClosureCompiler
 {
 	/// <summary>Whether the program can trace (<see cref="BoundProgram.Traces"/>).</summary>

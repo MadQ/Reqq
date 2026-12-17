@@ -53,13 +53,13 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>
-	/// <c>trace off</c>: nothing in a program that cannot trace, which has no setting to turn off, so it does not make
-	/// a program trace. In one that can, it changes the setting where its body runs traced, so the body gives its
-	/// caller's back as for any other <c>trace</c>.
+	/// <c>trace off</c>: nothing in a program with no setting to turn off, so it does not make a program trace. One that
+	/// can trace, or that interprets (whose code can turn tracing on), turns it off, and the body gives its caller's
+	/// setting back as for any other <c>trace</c>.
 	/// </summary>
 	BoundStatement TraceOff(SyntaxNode clause)
 	{
-		if (!Traces)
+		if (!program.KeepsTraceSetting)
 			return new BoundBlock(clause, []);
 		SetsTrace();
 		return new BoundTrace(clause, TraceSetting.Off, null);
