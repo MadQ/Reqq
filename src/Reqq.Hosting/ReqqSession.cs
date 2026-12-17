@@ -100,6 +100,25 @@ public sealed class ReqqSession
 	}
 
 	/// <summary>
+	/// The pieces of <paramref name="text"/> and what each is, in order, for a REPL to color the entry as it is
+	/// typed (language design §13): keywords, names, types, numbers, strings, comments, directives and operators.
+	/// Blanks and punctuation are left out.
+	/// </summary>
+	/// <remarks>
+	/// From the parser, as the entry would be read now: a word is a <see cref="ScriptTextKind.Keyword"/> only where
+	/// the parser reads it as one, as Reqq's keywords are not reserved, and a name is a
+	/// <see cref="ScriptTextKind.Type"/> only in a type's place. The text need not be a whole entry, nor one without
+	/// errors. Nothing is bound or run, so it is cheap enough for every key.
+	/// </remarks>
+	/// <param name="text">The lines of the entry so far.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+	public IReadOnlyList<ScriptTextSpan> Classify(string text)
+	{
+		ArgumentNullException.ThrowIfNull(text);
+		return TextClassifier.Classify(Parser.ParseEntry(SourceText.From(text), abutment));
+	}
+
+	/// <summary>
 	/// Compiles and runs <paramref name="entry"/> in the session. With compile-time errors it does not
 	/// run, and the result has its diagnostics, placed in the entry. A run-time error is thrown to the
 	/// caller as <see cref="ReqqEngine.Run"/> throws it.

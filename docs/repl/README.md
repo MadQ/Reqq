@@ -30,6 +30,11 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	.NET call that has not stopped yet, ends `reqq`.
 - **Ctrl+D**, or **Ctrl+Z** on Windows, at an empty prompt ends the REPL with 0.
 
+The entry is colored as you type: keywords, types, numbers, strings, comments and directives,
+in the terminal's own colors, so its theme decides how they look. A word is colored as a keyword
+only where Reqq reads it as one: in `value = 5`, `value` is a variable. Set the `NO_COLOR`
+environment variable to anything to turn the colors off.
+
 When standard input or standard output is redirected, the REPL reads plain lines instead, with
 the `...` prompt for each line after the first of an entry.
 
@@ -88,4 +93,4 @@ is there for every entry with or without one.
 
 ## Not yet
 
-Syntax highlighting, tab completion and an interactive `trace`.
+Tab completion, help with a call's overloads, and an interactive `trace`.

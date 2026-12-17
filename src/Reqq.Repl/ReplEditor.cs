@@ -1,5 +1,6 @@
 using PrettyPrompt;
 using PrettyPrompt.Consoles;
+using PrettyPrompt.Highlighting;
 using Reqq.Hosting;
 
 namespace Reqq.Repl;
@@ -8,7 +9,8 @@ namespace Reqq.Repl;
 /// The REPL's line editor at a console (language design §13): PrettyPrompt, with an entry edited
 /// whole. Enter runs the entry when it is whole (<see cref="ReqqSession.IsComplete"/>) and adds a
 /// line otherwise; Shift+Enter always adds one. The history recalls whole entries and is kept in
-/// <c>historyPath</c> between sessions (PrettyPrompt keeps the last 500).
+/// <c>historyPath</c> between sessions (PrettyPrompt keeps the last 500). The entry is colored as it is typed
+/// (<see cref="ReqqSession.Classify"/>), unless the <c>NO_COLOR</c> environment variable is set to anything.
 /// </summary>
 /// <remarks>
 /// For a console whose standard input and output are not redirected: PrettyPrompt draws on standard
@@ -35,7 +37,8 @@ public sealed class ReplEditor : IDisposable
 	public ReplEditor(ReqqSession session, string? historyPath, string promptText = "reqq> ")
 	{
 		ArgumentNullException.ThrowIfNull(session);
-		prompt = new Prompt(historyPath, new Callbacks(session), console: null, new PromptConfiguration(prompt: promptText));
+		var colors = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
+		prompt = new Prompt(historyPath, new Callbacks(session, colors), console: null, new PromptConfiguration(prompt: promptText));
 	}
 
 	/// <summary>The next entry: <c>""</c> when the user cleared it with Ctrl+C, null when the input ended.</summary>
@@ -60,8 +63,36 @@ public sealed class ReplEditor : IDisposable
 	/// <summary>The result of Ctrl+D or Ctrl+Z at an empty prompt.</summary>
 	sealed class EndOfInput() : KeyPressCallbackResult("", null);
 
-	sealed class Callbacks(ReqqSession session) : PromptCallbacks
+	sealed class Callbacks(ReqqSession session, bool colors) : PromptCallbacks
 	{
+		/// <summary>
+		/// Each kind's color, by <see cref="ScriptTextKind"/>; null for none. The terminal's sixteen colors, not fixed
+		/// ones, so the user's theme decides what they look like, on a dark background or a light one; yellow, which a
+		/// light one washes out, is not used. Names and operators keep the text's own color.
+		/// </summary>
+		static readonly AnsiColor?[] palette =
+		[
+			AnsiColor.BrightBlue,       // Keyword
+			null,                       // Name
+			AnsiColor.Cyan,             // Type
+			AnsiColor.Magenta,          // Number
+			AnsiColor.Green,            // String
+			AnsiColor.BrightBlack,      // Comment
+			AnsiColor.BrightMagenta,    // Directive
+			null,                       // Operator
+		];
+
+		protected override Task<IReadOnlyCollection<FormatSpan>> HighlightCallbackAsync(string text, CancellationToken cancellationToken)
+		{
+			if (!colors)
+				return Task.FromResult<IReadOnlyCollection<FormatSpan>>([]);
+			var spans = new List<FormatSpan>();
+			foreach (var span in session.Classify(text))
+				if ((int)span.Kind < palette.Length && palette[(int)span.Kind] is { } color)
+					spans.Add(new FormatSpan(span.Start, span.Length, color));
+			return Task.FromResult<IReadOnlyCollection<FormatSpan>>(spans);
+		}
+
 		protected override IEnumerable<(KeyPressPattern Pattern, KeyPressCallbackAsync Callback)> GetKeyPressCallbacks()
 		{
 			yield return (new(ConsoleModifiers.Control, ConsoleKey.D), End);

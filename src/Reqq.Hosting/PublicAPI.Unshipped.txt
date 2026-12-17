@@ -45,3 +45,20 @@ Reqq.Hosting.ReqqSession.Ended.get -> bool
 Reqq.Hosting.ReqqSession.IsComplete(string! text) -> bool
 Reqq.Hosting.ReqqSession.Run(string! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Reqq.Hosting.RunResult!
 Reqq.Hosting.ReqqSession.RunScript(string! text, string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Reqq.Hosting.RunResult!
+Reqq.Hosting.ReqqSession.Classify(string! text) -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptTextSpan>!
+Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.Comment = 5 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.Directive = 6 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.Keyword = 0 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.Name = 1 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.Number = 3 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.Operator = 7 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.String = 4 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.Type = 2 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextSpan
+Reqq.Hosting.ScriptTextSpan.Kind.get -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextSpan.Length.get -> int
+Reqq.Hosting.ScriptTextSpan.ScriptTextSpan() -> void
+Reqq.Hosting.ScriptTextSpan.ScriptTextSpan(int start, int length, Reqq.Hosting.ScriptTextKind kind) -> void
+Reqq.Hosting.ScriptTextSpan.Start.get -> int
+override Reqq.Hosting.ScriptTextSpan.ToString() -> string!
