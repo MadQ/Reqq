@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Reflection;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Lexing;
 using Reqq.Syntax.Parsing;
 
 namespace Reqq.Semantics.Binding;
@@ -13,7 +14,7 @@ namespace Reqq.Semantics.Binding;
 // whole, then the assignments from left to right, so '(x, y) = (y, x)' swaps.
 sealed partial class BodyBinder
 {
-	/// <summary>One target of a deconstruction: a name, a member or element, a discard, or a tuple of targets.</summary>
+	/// <summary>One target of a deconstruction: a name, <c>name as Type</c>, a member or element, a discard, or a tuple of targets.</summary>
 	sealed class DeconstructionTarget(SyntaxNode syntax)
 	{
 		public SyntaxNode Syntax { get; } = syntax;
@@ -23,6 +24,9 @@ sealed partial class BodyBinder
 
 		/// <summary>For a tuple of targets, its targets; <see langword="null"/> for a single one.</summary>
 		public List<DeconstructionTarget>? Elements { get; init; }
+
+		/// <summary>For <c>name as Type</c>, the type its new variable is declared with when it is assigned.</summary>
+		public TypeSymbol? Declared { get; init; }
 
 		/// <summary>Whether the target is a <c>.</c>, which throws its element away.</summary>
 		public bool IsDiscard { get; init; }
@@ -76,6 +80,9 @@ sealed partial class BodyBinder
 				return new DeconstructionTarget(node) { IsDiscard = true };
 			case NodeKind.Name when !node.IsMissing:
 				return new DeconstructionTarget(node);
+			// 'name as Type': the type now, the variable when it is assigned, so the right side cannot see it.
+			case NodeKind.Declaration:
+				return new DeconstructionTarget(node) { Declared = node.After(Keyword.As) is { } type ? BindType(type) : TypeSymbol.Error };
 			case NodeKind.MemberAccess or NodeKind.Index:
 			{
 				var place = BindAssignmentTarget(node, statements);
@@ -153,6 +160,8 @@ sealed partial class BodyBinder
 
 		if (target.Place is { } place)
 			return Convert(value, Written(place).Type, value.Syntax);
+		if (target.Declared is { } declared)
+			return declared.Kind == TypeKind.Error ? Natural(value) : Convert(value, declared, value.Syntax);
 		if (Lookup(target.Syntax.Text) is { Type: { } type, IsReadOnly: false })
 			return Convert(value, type, value.Syntax);
 		value = Natural(value);
@@ -194,8 +203,17 @@ sealed partial class BodyBinder
 			return;
 		}
 
-		// A name: assigned as 'name = value' assigns it, declared with the value's type the first time.
+		// 'name as Type': declared now, as 'name as Type' is (RQ0104 for a name the scope has), and given the value.
 		var name = at.Text;
+		if (target.Declared is { } declared)
+		{
+			var declaredVariable = Declare(name, declared, at);
+			if (value.Type.Kind != TypeKind.Error && declared.Kind != TypeKind.Error)
+				statements.Add(new BoundAssignment(at, declaredVariable, Convert(value, declared, at)));
+			return;
+		}
+
+		// A name: assigned as 'name = value' assigns it, declared with the value's type the first time.
 		var variable = Lookup(name);
 		if (AssignsConstant(name, at) || variable is not null && !Writable(variable, at))
 			return;

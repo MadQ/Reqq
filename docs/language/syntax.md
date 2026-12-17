@@ -470,8 +470,9 @@ say grid[1, 2] grid[2, 1] grid[(1, 2)]
 ```
 
 - **Deconstruction** gives each element of a tuple to a target of its own: `(n, s) = pair`. A new
-	name takes its element's type, an existing variable, member or element is assigned as `=`
-	assigns it, and `.` throws an element away. Targets nest, `(a, (b, c)) = …`. The right side is
+	name takes its element's type, `name as Type` declares one of that type (the element converts
+	to it implicitly; RQ0194 elsewhere in parentheses), an existing variable, member or element is
+	assigned as `=` assigns it, and `.` throws an element away. Targets nest, `(a, (b, c)) = …`. The right side is
 	evaluated whole before any target is assigned, so `(x, y) = (y, x)` swaps. A value that is not
 	a tuple is taken apart by its type's own `Deconstruct` method (`KeyValuePair`, `DateOnly`), and
 	a `dynamic` value when the line runs, giving `dynamic` names. Each target needs its element:
@@ -482,6 +483,7 @@ say grid[1, 2] grid[2, 1] grid[(1, 2)]
 ```rexx
 (n, s) = (1, "a")
 (n, .) = (2, "b")
+(big as long, label as string) = (3, null)
 counts = Dictionary of (string, int)()
 counts["a"] = 1
 do (key, value) over counts

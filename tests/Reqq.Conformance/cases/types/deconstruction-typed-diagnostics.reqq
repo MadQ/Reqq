@@ -1,0 +1,13 @@
+-- invalid: RQ0104 RQ0102 RQ0194 RQ0101 RQ0104 RQ0100
+-- A typed target is a declaration: a name the scope has is RQ0104, and the element converts only
+-- implicitly (RQ0102). 'name as Type' in other parentheses declares nothing (RQ0194). The type must
+-- exist (RQ0101), a constant's name is taken (RQ0104), and the right side cannot see the variable
+-- a target declares (RQ0100).
+n = 1
+(n as long, s) = (1, "a")
+(x as int, s2) = (2L, "b")
+say (z as int, 2)
+(w as Frob, v) = (1, 2)
+constant K = 1
+(K as int, u) = (1, 2)
+(r as int, r2) = (r, 1)

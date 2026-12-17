@@ -246,8 +246,14 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 		- A target is a name, a member or an element (`items[0]`), `.` to throw the element away, or
 			a tuple of targets in turn: `(a, (b, c)) = (1, (2, 3))`. A new name is declared with its
 			element's type, as `x = 5` declares one; an existing target is assigned as `=` assigns it,
-			converting the element. Declaring a type in the targets (`(n as long, s) = t`) is not
-			there yet (§16); declare the variable first.
+			converting the element. *Decided and built 2026-12-16.*
+		- **A typed target** declares its variable, as a declaration does: `(n as long, s) = t`.
+			The element converts to the type implicitly (no silent coercion), so a written `null` has a
+			type to take: `(n as long, s as string) = (1, null)`. Typed and plain targets mix, as in
+			C#. The variable is declared when it is assigned, after the right side, which cannot see
+			it; a name the scope has is RQ0104, as for any declaration. `name as Type` elsewhere in
+			parentheses declares nothing (RQ0194). `do (word as string, count as long) over counts`
+			types a loop's targets the same way. *Decided and built 2026-12-16.*
 		- *Why `.` and not C#'s `_`:* `.` is already a `parse` template's placeholder, and `_` is an
 			ordinary name in Reqq.
 		- C#'s order: the receivers and indexes of member and element targets are evaluated first,
@@ -1678,7 +1684,7 @@ docs/
 - Does the `reqq` command offer environments of its own (a `shell` that runs processes), and
 	how is one granted on its command line (§12)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
-- Tuples, what is left (§4): typed targets in a deconstruction (`(n as long, s) = t`); a
+- Tuples, what is left (§4): a
 	conversion from one nullable tuple type to another (`(int, int)?` to `(long, long)?`), which C#
 	lifts; element names and `dynamic` elements on a type argument (`List of (x as int, y as int)`)
 	and on a nullable tuple type, which need a type symbol for a constructed type that is more than
@@ -2048,3 +2054,6 @@ docs/
 - 2026-12-16: constants after review: a block lambda's constants are its own (§4); in the REPL a
 	constant sees those kept from earlier entries, wherever their text is placed, and replacing one
 	with a variable needs the kept procedures that use it defined again (§13).
+- 2026-12-16: typed deconstruction targets decided and built (§4): `(n as long, s) = t` declares
+	`n`, converting its element implicitly; RQ0194 for `name as Type` in other parentheses. §16 loses
+	the item.

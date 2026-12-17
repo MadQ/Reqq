@@ -1903,12 +1903,15 @@ public static class Parser
 
 		/// <summary>
 		/// An element in parentheses: an expression; <c>name: expression</c>, which names a tuple's element
-		/// (language design §4); or a lone <c>.</c>, which a deconstruction throws away.
+		/// (language design §4); a lone <c>.</c>, which a deconstruction throws away; or <c>name as Type</c>,
+		/// a deconstruction's target that declares its variable. The binder says where the last two may be.
 		/// </summary>
 		void ParseElement()
 		{
 			if (Current.Kind == TokenKind.Dot && Peek(1).Kind is TokenKind.Comma or TokenKind.CloseParen)
 				Leaf(NodeKind.Discard);
+			else if (Current.Kind == TokenKind.Identifier && Is(Peek(1), Keyword.As))
+				ParseDeclaration(allowValue: false);
 			else if (Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.Colon)
 			{
 				var start = count;

@@ -147,6 +147,7 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0191](RQ0191.md) | Constant value not known when compiling | error |
 | [RQ0192](RQ0192.md) | Constant assigned | error |
 | [RQ0193](RQ0193.md) | Constant exposed | error |
+| [RQ0194](RQ0194.md) | Declaration outside a deconstruction | error |
 
 | ID | Title | Severity |
 |---|---|---|
