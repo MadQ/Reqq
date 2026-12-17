@@ -25,6 +25,8 @@ sealed partial class BodyBinder
 	static readonly MethodInfo CursorTypedRest = GenericCursorMethod(nameof(TemplateCursor.Rest));
 	static readonly MethodInfo CursorWordOrNull = GenericCursorMethod(nameof(TemplateCursor.WordOrNull));
 	static readonly MethodInfo CursorRestOrNull = GenericCursorMethod(nameof(TemplateCursor.RestOrNull));
+	static readonly MethodInfo CursorWordOrNullReference = GenericCursorMethod(nameof(TemplateCursor.WordOrNullReference));
+	static readonly MethodInfo CursorRestOrNullReference = GenericCursorMethod(nameof(TemplateCursor.RestOrNullReference));
 
 	static MethodInfo GenericCursorMethod(string name) =>
 		typeof(TemplateCursor).GetMethods().Single(m => m.Name == name && m.IsGenericMethodDefinition);
@@ -253,8 +255,12 @@ sealed partial class BodyBinder
 			read = new BoundMethodCall(target, new BoundVariable(target, cursor), last ? CursorRest : CursorWord, []);
 		else if (type.Kind == TypeKind.Clr && Parsable(type.WithoutNullable.ClrType))
 		{
-			var method = type.IsNullableValue ? (last ? CursorRestOrNull : CursorWordOrNull) : last ? CursorTypedRest : CursorTypedWord;
-			read = new BoundMethodCall(target, new BoundVariable(target, cursor), method.MakeGenericMethod(type.WithoutNullable.ClrType),
+			// A reference type's '?' is not in its TypeSymbol, so it is read from what is written: 'address as IPAddress?'.
+			var clr = type.WithoutNullable.ClrType;
+			var method = !type.IsNullableValue && typeNode!.Value.Kind != NodeKind.Nullable ? (last ? CursorTypedRest : CursorTypedWord)
+				: clr.IsValueType ? (last ? CursorRestOrNull : CursorWordOrNull)
+				: last ? CursorRestOrNullReference : CursorWordOrNullReference;
+			read = new BoundMethodCall(target, new BoundVariable(target, cursor), method.MakeGenericMethod(clr),
 				[new BoundScriptCulture(target), new BoundLiteral(target, name, TypeSymbol.String), new BoundLiteral(target, type.Name, TypeSymbol.String)]);
 		}
 		else

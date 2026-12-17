@@ -278,6 +278,9 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			two tiers run nothing new.
 	- *Rejected:* always the double parentheses, which is simpler to explain but makes the common
 		case, `List of ((int, int))`, ugly.
+- **A type's dots have no blanks around them**: `System.Text.Rune`. A `.` with a blank before
+	it ends the type, so in a `parse` template `count as int .` is a typed target and the
+	placeholder (§7). *Decided 2026-12-16.*
 - **Array types** are `array of T`: `parts as array of string` is C#'s `string[]`, an array of
 	arrays is `array of array of int`, and a nullable one `array? of int`. *Decided 2026-12-15.*
 	- `array` is a type keyword only before `of`, in a type, so `Array` (.NET's class) and a
@@ -806,8 +809,9 @@ say what               -- disk full
 	[dumb idea 6](dumb-ideas.md#6-typed-targets-in-a-parse-template).
 	- *Which types:* `string`, `object` and `dynamic` take the word as it is; any other type .NET
 		parses from text (`ISpanParsable`: the numeric types, `bool`, `char`, `DateTime`,
-		`DateOnly`, `TimeSpan`, `Guid`, …) reads it, and a nullable one too. Anything else is
-		RQ0195. Enums are left out for now.
+		`DateOnly`, `TimeSpan`, `Guid`, …) reads it, and a nullable one too, of a value type or a
+		reference type (`address as IPAddress?`). Anything else is RQ0195. Enums are left out for
+		now (§16).
 	- *The culture* is the run's, which formatting uses and `#culture` sets: a script that
 		prints a number reads it back the same way, and one that must read the same input on every
 		machine says `#culture invariant`.
@@ -1668,6 +1672,9 @@ docs/
 	settled.
 - File extension: `.reqq`, `.rqq`, …?
 - `jump` to a label that names a block: allow or forbid?
+- Enums as typed `parse` targets ([Parsing text](#parsing-text-parse)): `day as DayOfWeek` would read
+	a member's name, but how: case-sensitive or not, and what of a number, which `Enum.Parse` takes
+	even when no member has that value? Left out until that is settled; RQ0195 today.
 - `end while` / `end until` after a loop that has a header (`do i = 1 to 3 … end until x`,
 	`do c over xs … end until x`): the parser reads the word as the block's name today (RQ0027),
 	though the binder and both tiers already test a condition at the bottom of any loop. Allow
@@ -2082,3 +2089,5 @@ docs/
 	type's parser in the run's culture; no word left is RQ1012, or null for `int?`; a word the type
 	cannot read is RQ1012; RQ0195 for a type that cannot read one. Breaking: `as` after a target
 	name is the keyword. In any type, a `.` with a blank before it ends the type.
+- 2026-12-16: typed targets after review: a nullable reference type takes null when no word is
+	left (§7); the type dot rule written into §4; enums as typed `parse` targets added to §16.

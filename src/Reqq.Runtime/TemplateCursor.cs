@@ -148,6 +148,21 @@ public struct TemplateCursor
 		return rest.IsEmpty ? null : Read<T>(rest, culture, name, type);
 	}
 
+	/// <summary>As <see cref="WordOrNull{T}"/>, for a nullable target of a reference type (<c>address as IPAddress?</c>).</summary>
+	public T? WordOrNullReference<T>(CultureInfo culture, string name, string type) where T : class, ISpanParsable<T>
+	{
+		var (start, end) = NextWord();
+		return start == end ? null : Read<T>(text.AsSpan(start, end - start), culture, name, type);
+	}
+
+	/// <summary>As <see cref="RestOrNull{T}"/>, for a nullable last target of a reference type.</summary>
+	public T? RestOrNullReference<T>(CultureInfo culture, string name, string type) where T : class, ISpanParsable<T>
+	{
+		var rest = text.AsSpan(word, segmentEnd - word).Trim(Blanks);
+		word = segmentEnd;
+		return rest.IsEmpty ? null : Read<T>(rest, culture, name, type);
+	}
+
 	/// <summary>A space or a tab: what a word ends at, and what a typed target's text is trimmed of.</summary>
 	const string Blanks = " \t";
 
