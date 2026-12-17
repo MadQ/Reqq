@@ -1,10 +1,11 @@
--- invalid: RQ0191 RQ0119 RQ0104 RQ0100 RQ0191 RQ0191 RQ0192 RQ0192 RQ0192 RQ0192 RQ0192 RQ0192 RQ0104 RQ0042 RQ0104 RQ0193 RQ0193
+-- invalid: RQ0191 RQ0119 RQ0104 RQ0100 RQ0191 RQ0191 RQ0192 RQ0192 RQ0192 RQ0192 RQ0192 RQ0192 RQ0104 RQ0042 RQ0104 RQ0193 RQ0193 RQ0104 RQ0104
 -- A constant's value must be known when the script compiles (RQ0191): no variable or call in it,
 -- and it needs a type (RQ0119).
 -- Its name is declared once (RQ0104), and a constant's value sees only the constants above it
 -- (RQ0100). Nothing assigns a constant (RQ0192): not '=', a compound assignment, a loop, 'parse',
 -- a deconstruction or an 'out' argument; nor does a declaration or a parameter take its name
--- (RQ0104). A constant needs a value (RQ0042), and 'expose' gives none (RQ0193).
+-- (RQ0104). A constant needs a value (RQ0042), and 'expose' gives none (RQ0193). A block lambda's
+-- constant hides nothing the lambda sees (RQ0104).
 constant Max = 3
 constant Started = DateTime.Now
 constant Empty = null
@@ -28,6 +29,12 @@ end p
 procedure q expose Max
 end q
 interpret "say 1" expose Max
+w = 2
+hide = lam () do
+	constant Max = 1
+	constant w = 3
+	return Max + w
+end
 procedure twice(n as int) as int
 	return n * 2
 end twice

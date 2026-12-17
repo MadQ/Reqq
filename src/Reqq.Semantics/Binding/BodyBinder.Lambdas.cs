@@ -243,6 +243,8 @@ sealed partial class BodyBinder
 			return new BoundBlock(expression, [new BoundReturn(expression, value)]);
 		}
 
+		// A block lambda is a body of its own, with its constants (language design §7).
+		BindConstants(shape.Statements!);
 		var body = BindStatements(shape.Statements!, syntax);
 		lambda.ReturnType ??= TypeSymbol.Void;
 		if (lambda.ReturnType.Kind is TypeKind.Void or TypeKind.Error)

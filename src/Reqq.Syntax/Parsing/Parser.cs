@@ -2015,7 +2015,7 @@ public static class Parser
 				var name = pos++;
 				KeywordLeaf();
 				ParseType();
-				Close(NodeKind.Declaration, start, name);
+				Add(new Node(name, count - start + 1, NodeKind.Declaration, NodeFlags.TupleElement));
 			}
 			else
 				ParseType();

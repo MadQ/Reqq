@@ -223,7 +223,8 @@ public sealed class ReqqSession
 			var bytes = length;
 			var parts = new List<(int Start, string Path)>();
 			var modes = new List<(int Start, bool Abutment, bool Checked)>();
-			// The kept constants before the procedures, in the order they were defined, so one can use those before it.
+			// The kept constants before the procedures, in the order they were defined. Each is a part of its own, so a
+			// constant of the entry or a later one can use it though it is placed below (BodyBinder.KeptConstantBelow).
 			// One the entry declares again, as a constant or a variable, is replaced (§13), so not appended.
 			var declared = constants.Count > 0 ? Declared(own) : null;
 			foreach (var (name, constant, constantMode, constantChecked) in constants)
@@ -327,7 +328,7 @@ public sealed class ReqqSession
 			var kind = nodes[i].Kind;
 			if (kind is NodeKind.Procedure or NodeKind.Lambda)
 				i -= nodes[i].SubtreeSize - 1;
-			else if (kind is NodeKind.Constant or NodeKind.Declaration)
+			else if (kind is NodeKind.Constant || kind is NodeKind.Declaration && (nodes[i].Flags & NodeFlags.TupleElement) == 0)
 				(names ??= new(StringComparer.Ordinal)).Add(new SyntaxNode(tree, i).Text);
 		}
 

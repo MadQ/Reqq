@@ -88,7 +88,7 @@ end retry
 	above it.
 - Every procedure sees the script's constants without `expose`, which is
 	[RQ0193](../diagnostics/RQ0193.md) for a constant. A constant in a procedure is that
-	procedure's.
+	procedure's, and one in a block lambda (`lam … do … end`) that lambda's.
 - Nothing assigns a constant ([RQ0192](../diagnostics/RQ0192.md)), and its name is not declared
 	again, as a constant, a variable or a parameter ([RQ0104](../diagnostics/RQ0104.md)).
 - `constant` is a keyword only before a name and its `=` or `as`: `constant = 1` assigns a variable

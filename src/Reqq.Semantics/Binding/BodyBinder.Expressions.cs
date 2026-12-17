@@ -150,8 +150,17 @@ sealed partial class BodyBinder
 		var name = node.Text;
 		if (FindConstant(name) is { } constant)
 			return UseConstant(node, constant);
-		if (constantBeingBound is not null && NotConstantName(node, name))
-			return new BoundError(node);
+		if (constantBeingBound is not null)
+		{
+			if (KeptConstantBelow(name) is { } kept)
+			{
+				BindConstant(kept);
+				return FindConstant(name) is { } early ? UseConstant(node, early) : new BoundError(node);
+			}
+
+			if (NotConstantName(node, name))
+				return new BoundError(node);
+		}
 		var variable = Lookup(name);
 		if (variable?.Type is not null)
 			return new BoundVariable(node, variable);

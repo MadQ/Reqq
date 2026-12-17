@@ -39,6 +39,9 @@ public enum NodeFlags : byte
 
 	/// <summary>A node with no token of its own, such as a call or a blank concatenation: only its children have tokens.</summary>
 	Implicit = 2,
+
+	/// <summary>The name of a tuple type's element, <c>(name as Type, …)</c>: a <see cref="NodeKind.Declaration"/> that declares no variable.</summary>
+	TupleElement = 4,
 }
 
 /// <summary>

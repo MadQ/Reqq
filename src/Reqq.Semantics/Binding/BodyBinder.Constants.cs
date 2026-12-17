@@ -7,15 +7,25 @@ namespace Reqq.Semantics.Binding;
 
 // Constants (language design §4, Constants): 'constant Name [as Type] = value'. A body's constants are bound
 // before anything else in it, in source order, so a use finds one wherever it stands in the body (a parameter's
-// default included, for the script's), and a constant's value finds the constants above it. A use is the value
-// itself, a BoundLiteral where it stands: nothing is stored, so neither tier knows constants exist.
+// default included, for the script's), and a constant's value finds the constants above it, and in a REPL entry
+// those kept from earlier entries, wherever their text is placed (KeptConstantBelow). A use is the value itself,
+// a BoundLiteral where it stands: nothing is stored, so neither tier knows constants exist.
 sealed partial class BodyBinder
 {
 	/// <summary>The name of the constant whose value is being bound, while it is: a name or a call in it is then no constant.</summary>
 	string? constantBeingBound;
 
+	/// <summary>Where the constant whose value is being bound starts, while it is: which part of the text it is in (<see cref="KeptConstantBelow"/>).</summary>
+	int constantStart;
+
 	/// <summary>The names of the body's constants, for a use of one declared below another's value (RQ0100, not RQ0191).</summary>
 	HashSet<string>? constantNames;
+
+	/// <summary>The body's constants not bound yet, the first of each name: those a value may use from another part (<see cref="KeptConstantBelow"/>).</summary>
+	Dictionary<string, SyntaxNode>? unboundConstants;
+
+	/// <summary>The constants a value bound before their turn came, by node index: <see cref="BindConstants"/> skips them.</summary>
+	HashSet<int>? boundEarly;
 
 	/// <summary>
 	/// Binds the constants inside <paramref name="clauses"/>, in source order: those in the blocks among them
@@ -44,10 +54,35 @@ sealed partial class BodyBinder
 		if (found is null)
 			return;
 		constantNames = new(StringComparer.Ordinal);
-		foreach (var index in found)
-			constantNames.Add(new SyntaxNode(tree, index).Text);
+		unboundConstants = new(StringComparer.Ordinal);
+		// found is in reverse source order: walked backwards, the first constant of a name is the one kept.
 		for (var k = found.Count - 1; k >= 0; k--)
-			BindConstant(new SyntaxNode(tree, found[k]));
+		{
+			var constant = new SyntaxNode(tree, found[k]);
+			constantNames.Add(constant.Text);
+			unboundConstants.TryAdd(constant.Text, constant);
+		}
+
+		for (var k = found.Count - 1; k >= 0; k--)
+			if (boundEarly is null || !boundEarly.Contains(found[k]))
+				BindConstant(new SyntaxNode(tree, found[k]));
+	}
+
+	/// <summary>
+	/// The constant <paramref name="name"/> stands for in the value being bound although it is below and not bound
+	/// yet, or null: one in another part of the text. A REPL entry's text is followed by the constants kept from
+	/// earlier entries, each a part of its own (§13), which count as above the entry and above the constants kept
+	/// after them, as they were defined earlier. Within one text, a constant below stays out of reach (RQ0100).
+	/// </summary>
+	SyntaxNode? KeptConstantBelow(string name)
+	{
+		if (unboundConstants is null || !unboundConstants.TryGetValue(name, out var below))
+			return null;
+		var source = program.Tree.Source;
+		if (source.GetPlace(below.Span.Start).Path == source.GetPlace(constantStart).Path)
+			return null;
+		(boundEarly ??= []).Add(below.Index);
+		return below;
 	}
 
 	/// <summary>
@@ -78,6 +113,8 @@ sealed partial class BodyBinder
 	void BindConstant(SyntaxNode node)
 	{
 		var name = node.Text;
+		if (unboundConstants is not null && unboundConstants.TryGetValue(name, out var first) && first.Index == node.Index)
+			unboundConstants.Remove(name);
 		var type = node.After(Keyword.As) is { } typeNode ? BindType(typeNode) : null;
 		object? value = null;
 		if (node.After(TokenKind.Equals) is { } valueNode)
@@ -91,14 +128,17 @@ sealed partial class BodyBinder
 			}
 			else
 			{
+				// Saved, as binding the value may bind a kept constant it uses first (KeptConstantBelow).
+				var (outerName, outerStart) = (constantBeingBound, constantStart);
 				constantBeingBound = name;
+				constantStart = node.Span.Start;
 				try
 				{
 					bound = Natural(BindExpression(valueNode));
 				}
 				finally
 				{
-					constantBeingBound = null;
+					(constantBeingBound, constantStart) = (outerName, outerStart);
 				}
 			}
 
@@ -135,12 +175,12 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// Whether <paramref name="name"/> is taken where a constant of it is declared (RQ0104): by a constant it
-	/// would hide, or a variable of the body, such as a parameter. A REPL entry may make a session variable a
-	/// constant, which the session then keeps instead (§13).
+	/// would hide, or a variable of the body, such as a parameter, or one a lambda sees. A REPL entry may make a
+	/// session variable a constant, which the session then keeps instead (§13).
 	/// </summary>
 	bool ConstantNameTaken(string name, SyntaxNode at)
 	{
-		if (FindConstant(name) is null)
+		if (FindConstant(name) is null && (parent is null || !parent.Sees(name)))
 		{
 			if (!scope.TryGetValue(name, out var variable))
 				return false;

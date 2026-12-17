@@ -447,8 +447,9 @@ end retry
 	it, so they cannot refer to each other in a circle (RQ0100 for one below).
 - **Every procedure sees the script's constants without `expose`** (§7): they cannot change, so
 	sharing them is safe, and this is most of what they are for. A constant in a procedure is that
-	procedure's. A lambda sees the constants of the body it is written in. `expose` of a constant
-	is RQ0193.
+	procedure's. A lambda sees the constants of the body it is written in, and one in a block
+	lambda (`lam … do … end`) is that lambda's; it hides nothing the lambda sees (RQ0104). `expose`
+	of a constant is RQ0193.
 - **Nothing assigns a constant** (RQ0192): not `=`, a compound assignment, a loop's variable, a
 	`parse` target, a deconstruction or an `out` argument. Declaring its name again, as a constant,
 	a variable or a parameter, is RQ0104, as a procedure is one scope; a procedure cannot hide a
@@ -1460,11 +1461,17 @@ are not yet.*
 	by its name and its own line, `<procedure q>(2,5)`, at compile time and at run time alike: the
 	appended text is a part of the source with a path of its own (`SourceText.GetPlace`). An error in
 	a lambda an earlier entry made is placed in the lines of that entry.
-- **Constants are kept as text** too, as procedures are, and appended before them in the order
-	they were defined, so one can use those before it; an error in one is placed in it by its
-	name, `<constant Rate>`, as a procedure's is. Assigning one is RQ0192, but declaring it again
+- **Constants are kept as text** too, as procedures are, appended after the entry and before the
+	procedures, in the order they were defined; an error in one is placed in it by its name,
+	`<constant Rate>`, as a procedure's is. Each is a part of its own, and a constant's value sees
+	those of other parts wherever they are placed: they were defined in an earlier entry, so they
+	count as above it. An entry's constant can use a kept one (`constant B = A * 3`), and a kept one
+	uses the value an entry gives its name again, as a kept procedure does. Assigning one is RQ0192, but declaring it again
 	replaces it: as a constant, or as a variable with `as`. A constant also replaces a session
-	variable of its name. A script `#load` runs adds its constants to the session's. *Decided 2026-12-16* ([§4](#constants)).
+	variable of its name. A script `#load` runs adds its constants to the session's. A kept
+	procedure or constant that uses a constant still needs it: an entry that makes the name a
+	variable fails in that procedure (RQ0100 in `<procedure scaled>`), and the constant stays until
+	the entry defines the procedure again too. *Decided 2026-12-16* ([§4](#constants)).
 - **Directives last.** First in an entry, as in a file, `#abutment`, `#checked` and `#culture`
 	set the mode for that entry and the ones after it, until an entry sets it again; an entry that
 	does not compile sets nothing. A kept procedure is parsed in the `#abutment` and `#checked`
@@ -2038,3 +2045,6 @@ docs/
 	`interpret` gives one with `using` (§9) and the REPL keeps them (§13). New diagnostics RQ0042,
 	RQ0191, RQ0192, RQ0193. §16 loses the question and gains read-only variables of any value.
 	`constant` becomes a keyword, by position only.
+- 2026-12-16: constants after review: a block lambda's constants are its own (§4); in the REPL a
+	constant sees those kept from earlier entries, wherever their text is placed, and replacing one
+	with a variable needs the kept procedures that use it defined again (§13).
