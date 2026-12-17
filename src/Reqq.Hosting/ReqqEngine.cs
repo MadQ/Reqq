@@ -15,7 +15,8 @@ public enum ExecutionTier
 {
 	/// <summary>
 	/// The default: a run starts on the interpreter, and a run that gets hot has its program compiled to IL off its
-	/// thread, so that the program's later runs start on the IL tier. A short script never pays for compiling. Where the
+	/// thread. Once that is done, the run's procedure calls go to the compiled code, and the program's later runs start
+	/// on the IL tier. A short script never pays for compiling. Where the
 	/// process cannot run generated code (Native AOT), or has no thread to compile on (a browser, WASI), every run is
 	/// interpreted. The results are the same on every tier.
 	/// </summary>
@@ -69,6 +70,12 @@ public sealed class ReqqEngine
 	/// first compile of a small program takes in a warm process.
 	/// </summary>
 	const int DefaultTieredHeat = 50_000;
+
+	/// <summary>
+	/// What a tiered run that may move asks instead of its program (<see cref="TierUp"/>), given its program's: for the
+	/// conformance suite, which compiles synchronously, to move a run at a safe point of its choosing. Null, the program's own.
+	/// </summary>
+	internal Func<TierUp, TierUp>? TierUpProbe { get; set; }
 
 	/// <summary>
 	/// Where trace lines go: the clauses a script's <c>trace</c>, or <see cref="Trace"/>, shows as they run
@@ -314,7 +321,7 @@ public sealed class ReqqEngine
 		var culture = Culture ?? callerCulture;
 		var output = Output;
 		var tier = Tier;
-		var heat = TieredHeat;
+		var heat = (TieredHeat, TierUpProbe);
 		var scope = Volatile.Read(ref types);
 		var trace = (Trace.ToSetting(), TraceOutput ?? output);
 
@@ -332,9 +339,11 @@ public sealed class ReqqEngine
 		return result!;
 	}
 
-	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, CultureInfo culture, ExecutionTier tier, int heat, TypeScope scope, (TraceSetting Setting, TextWriter Output) trace, CancellationToken cancellationToken)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, (TraceSetting Setting, TextWriter Output) trace, CancellationToken cancellationToken)
 	{
-		var cached = programs.Get(source, path, scope, trace: trace.Setting != TraceSetting.Off);
+		// A tiered run may move to the IL tier while it runs, where the process can run what a compile makes.
+		var tiered = tier == ExecutionTier.Tiered && RuntimeFeature.IsDynamicCodeSupported;
+		var cached = programs.Get(source, path, scope, trace: trace.Setting != TraceSetting.Off, mayMove: tiered);
 		var program = cached.Program;
 		if (program.HasErrors)
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null);
@@ -348,7 +357,7 @@ public sealed class ReqqEngine
 		{
 			// Compiled once an earlier run got hot; until then interpreted, with heat, unless the process cannot run what a compile makes.
 			ExecutionTier.Tiered when cached.Loaded => cached.RunCompiled(output, culture, arguments, interpret, cancellationToken, tracer),
-			ExecutionTier.Tiered when RuntimeFeature.IsDynamicCodeSupported => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, heat, () => cached.CompileInBackground()),
+			ExecutionTier.Tiered when tiered => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, heat.Budget, heat.Probe is { } probe ? probe(cached) : cached),
 			ExecutionTier.Tiered or ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer),
 			ExecutionTier.Compiled => cached.RunCompiled(output, culture, arguments, interpret, cancellationToken, tracer),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),

@@ -115,6 +115,8 @@ sealed class ScriptBuilder
 			CompileProcedure(methods[procedure], procedure, parameterTypes[procedure]);
 		while (pendingLambdas.TryDequeue(out var lambda))
 			CompileProcedure(lambdas[lambda].Body, lambda, lambdas[lambda].BodyParameters);
+		if (program.MayMove)
+			BuildMove();
 
 		type.CreateType();
 		foreach (var lambda in lambdas.Values)
@@ -124,6 +126,77 @@ sealed class ScriptBuilder
 		var image = stream.ToArray();
 		ExceptionTables.Sort(image);
 		return new CompiledImage(image, [.. places], program.Syntax.Source.Path, [.. sites], program.Environments.Length, program.Culture, program.NeedsTracer);
+	}
+
+	/// <summary>
+	/// What an interpreted run of a program that may move needs to move here (language design §11, <i>Tiering</i>):
+	/// <see cref="CompiledScript.AdoptGlobals"/>, which takes over the cells of the top-level variables that procedures share,
+	/// each from its slot (in such a program every one is in a cell, <see cref="BoundProgram.MayMove"/>); and
+	/// <see cref="CompiledScript.Call"/>, which calls a procedure by its number with the arguments an interpreted call put in
+	/// its frame, at their slots.
+	/// </summary>
+	void BuildMove()
+	{
+		var adopt = type.DefineMethod("AdoptGlobals", MethodAttributes.Family | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(void), [typeof(ReqqValue[])]);
+		type.DefineMethodOverride(adopt, Members.AdoptGlobals);
+		var il = adopt.GetILGenerator();
+		foreach (var (variable, field) in fields)
+		{
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldarg_1);
+			il.Emit(OpCodes.Ldc_I4, variable.Slot);
+			il.Emit(OpCodes.Ldelema, typeof(ReqqValue));
+			il.Emit(OpCodes.Call, Members.AsReference);
+			il.Emit(OpCodes.Castclass, field.FieldType);
+			il.Emit(OpCodes.Stfld, field);
+		}
+		il.Emit(OpCodes.Ret);
+
+		// No procedures, no calls to take: the base's Call (and an empty switch is no IL).
+		if (program.Procedures.Length == 0)
+			return;
+		var call = type.DefineMethod(nameof(CompiledScript.Call), MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(ReqqValue), [typeof(int), typeof(ReqqValue[]), typeof(int)]);
+		type.DefineMethodOverride(call, Members.CallProcedure);
+		il = call.GetILGenerator();
+		var cases = new Label[program.Procedures.Length];
+		for (var i = 0; i < cases.Length; i++)
+			cases[i] = il.DefineLabel();
+		il.Emit(OpCodes.Ldarg_1);
+		il.Emit(OpCodes.Switch, cases);
+		// No such procedure: the base's error.
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldarg_1);
+		il.Emit(OpCodes.Ldarg_2);
+		il.Emit(OpCodes.Ldarg_3);
+		il.Emit(OpCodes.Call, Members.CallProcedure);
+		il.Emit(OpCodes.Ret);
+		for (var i = 0; i < cases.Length; i++)
+		{
+			il.MarkLabel(cases[i]);
+			var procedure = program.Procedures[i];
+			il.Emit(OpCodes.Ldarg_0);
+			for (var p = 0; p < procedure.Parameters.Length; p++)
+			{
+				il.Emit(OpCodes.Ldarg_2);
+				il.Emit(OpCodes.Ldarg_3);
+				il.Emit(OpCodes.Ldc_I4, procedure.Parameters[p].Slot);
+				il.Emit(OpCodes.Add);
+				il.Emit(OpCodes.Ldelem, typeof(ReqqValue));
+				il.Emit(OpCodes.Call, Members.Argument.MakeGenericMethod(parameterTypes[procedure][p]));
+			}
+			il.Emit(OpCodes.Call, methods[procedure]);
+			var returns = ReturnTypeOf(procedure);
+			if (returns == typeof(void))
+			{
+				var none = il.DeclareLocal(typeof(ReqqValue));
+				il.Emit(OpCodes.Ldloca, none);
+				il.Emit(OpCodes.Initobj, typeof(ReqqValue));
+				il.Emit(OpCodes.Ldloc, none);
+			}
+			else
+				il.Emit(OpCodes.Call, Members.Result.MakeGenericMethod(returns));
+			il.Emit(OpCodes.Ret);
+		}
 	}
 
 	/// <summary>A procedure's or a lambda's body, into <paramref name="method"/>, of <paramref name="parameters"/>; and its copy with tracing beside it when it has two (<see cref="TracedTwin"/>).</summary>

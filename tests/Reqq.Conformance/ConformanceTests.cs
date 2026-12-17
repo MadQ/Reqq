@@ -64,19 +64,18 @@ public partial class ConformanceTests
 		var expected = File.Exists(outFile) ? File.ReadAllText(outFile).Replace("\r\n", "\n") : "";
 
 		var marker = InvalidMarker().Match(source);
-		var tiers = Enum.GetValues<ExecutionTier>();
+		var ways = Ways(source, name);
 		string? firstPlace = null;
-		foreach (var tier in tiers)
+		foreach (var (tier, (actual, diagnostics, failed, place)) in ways)
 		{
-			var actual = Run(source, name, tier, out var diagnostics, out var failed, out var place);
 			// The .out file has no place for an error (it would churn with every edit above it), but every run-time error has
 			// one, Reqq's own and .NET's alike (language design §7), and the tiers must agree on it.
 			if (failed)
 				await Assert.That(place).IsNotNull().Because($"{tier}: a run-time error says where it happened");
-			if (tier == tiers[0])
+			if (tier == ways[0].Way)
 				firstPlace = place;
 			else
-				await Assert.That(place).IsEqualTo(firstPlace).Because($"{tier}: the place of the run-time error, as {tiers[0]} gave it");
+				await Assert.That(place).IsEqualTo(firstPlace).Because($"{tier}: the place of the run-time error, as {ways[0].Way} gave it");
 			if (marker.Success)
 			{
 				await Assert.That(diagnostics).IsEqualTo(marker.Groups[1].Value.Trim()).Because($"{tier}: the diagnostics the marker lists");
@@ -116,15 +115,75 @@ public partial class ConformanceTests
 		{
 			var code = sample.Groups[1].Value;
 			var marker = InvalidMarker().Match(code);
-			foreach (var tier in Enum.GetValues<ExecutionTier>())
+			foreach (var (tier, (actual, diagnostics, failed, _)) in Ways(code, page))
 			{
-				var actual = Run(code, page, tier, out var diagnostics, out var failed, out _);
 				await Assert.That(diagnostics).IsEqualTo("").Because($"{tier}: a run-time error's sample must compile\n{code}");
 				// The line Run adds for the error is the last; a sample that only prints a "!! " line did not fail.
 				var error = failed ? actual.TrimEnd('\n').Split('\n')[^1] : null;
 				await Assert.That(error).IsEqualTo(marker.Success ? "!! " + marker.Groups[1].Value.Trim() : null).Because($"{tier}\n{code}");
 			}
 		}
+	}
+
+	/// <summary>What one way of running a case gave: what <see cref="Run"/> returns and tells.</summary>
+	readonly record struct Outcome(string Output, string Diagnostics, bool Failed, string? Place);
+
+	/// <summary>
+	/// Runs <paramref name="source"/> every way a host can see it run, each of which must give the same result: on each
+	/// <see cref="ExecutionTier"/>, and on <see cref="ExecutionTier.Tiered"/> moved to the IL tier in the middle of the run
+	/// (language design §11, <i>Tiering</i>), once at its first safe point (a loop pass, a <c>jump</c>, a call, an
+	/// <c>interpret</c>) and once halfway through its safe points. The tiered run that is not moved counts them
+	/// (<see cref="Counting"/>); the moved ones compile before the move, on the run's thread (<see cref="Synchronous"/>), so
+	/// a run moves at exactly the safe point picked, every time. A case with no safe points never moves.
+	/// </summary>
+	static List<(string Way, Outcome Outcome)> Ways(string source, string path)
+	{
+		List<(string, Outcome)> ways = [];
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Interpreter, ExecutionTier.Compiled])
+			ways.Add((tier.ToString(), Once(tier, 0, null)));
+
+		var counting = new Counting();
+		ways.Add(("Tiered", Once(ExecutionTier.Tiered, 1, _ => counting)));
+		var halfway = counting.Checks / 2;
+		if (counting.Checks > 0)
+			ways.Add(("Tiered, moved at its first safe point", Once(ExecutionTier.Tiered, 1, program => new Synchronous(program))));
+		if (halfway > 1)
+			ways.Add(($"Tiered, moved at safe point {halfway} of {counting.Checks}", Once(ExecutionTier.Tiered, halfway, program => new Synchronous(program))));
+		return ways;
+
+		Outcome Once(ExecutionTier tier, int heat, Func<TierUp, TierUp>? probe)
+		{
+			var output = Run(source, path, tier, out var diagnostics, out var failed, out var place, heat, probe);
+			return new(output, diagnostics, failed, place);
+		}
+	}
+
+	/// <summary>
+	/// What a tiered run asks that never gives it a compiled script, and is asked at every safe point the run passes, from
+	/// the first (a heat of 1): so <see cref="Checks"/> is how many safe points the run has, for <see cref="Ways"/> to pick one.
+	/// </summary>
+	sealed class Counting : TierUp
+	{
+		public int Checks;
+		public override int AskEvery => 1;
+		public override void Start() { }
+		public override CompiledScript? Script(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, InterpretCode? interpret)
+		{
+			Checks++;
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// The program's own <see cref="TierUp"/>, with its compile waited for when the run gets hot, so the run moves at the
+	/// safe point its heat names, and not whenever a compile on another thread is done. A compile that fails fails the case.
+	/// </summary>
+	sealed class Synchronous(TierUp program) : TierUp
+	{
+		public override void Start() => ((CachedProgram)program).CompileInBackground()?.GetAwaiter().GetResult();
+
+		public override CompiledScript? Script(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, InterpretCode? interpret) =>
+			program.Script(output, culture, arguments, environments, interpret) ?? throw new InvalidOperationException("The compiled program is not there to move to.");
 	}
 
 	/// <summary>
@@ -136,10 +195,15 @@ public partial class ConformanceTests
 	/// <paramref name="failed"/> whether the run ended in an error (told by the catch, not read from the output, which a script
 	/// could make look like one), and <paramref name="place"/> the line and column of the run-time error, as <see cref="ScriptPlace"/> gives it (null for none).
 	/// </summary>
-	static string Run(string source, string path, ExecutionTier tier, out string diagnostics, out bool failed, out string? place)
+	static string Run(string source, string path, ExecutionTier tier, out string diagnostics, out bool failed, out string? place, int heat = 0, Func<TierUp, TierUp>? probe = null)
 	{
 		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
 		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
+		if (probe is not null)
+		{
+			engine.TieredHeat = heat;
+			engine.TierUpProbe = probe;
+		}
 		// What the halt environment cancels: this run's own token, as a host's Ctrl+C or timeout would.
 		var cancel = new CancellationTokenSource();
 		foreach (System.Text.RegularExpressions.Match grant in GrantLine().Matches(source))

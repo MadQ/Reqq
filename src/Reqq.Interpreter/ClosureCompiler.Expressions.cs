@@ -431,6 +431,17 @@ sealed partial class ClosureCompiler
 					m.Stack[frame + slots[i]] = value;
 				}
 
+				// A run that has moved to the IL tier calls the compiled procedure, with the arguments in their slots (language design
+				// §11, Tiering). Its limit and its check come first, as below, so RQ1003 is placed at this call on both; the compiled
+				// procedure counts the call itself, in the count the tiers share, and makes its own variables.
+				if (m.Compiled() is { } compiled)
+				{
+					if (depth == ReqqException.MaxCallDepth)
+						throw ReqqErrors.CallTooDeep();
+					m.Check();
+					return compiled.Call(procedure.Index, m.Stack, frame);
+				}
+
 				foreach (var (slot, value) in procedure.Defaults)
 					m.Stack[frame + slot] = value(m);
 				foreach (var slot in procedure.CapturedSlots)

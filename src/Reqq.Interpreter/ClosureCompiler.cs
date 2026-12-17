@@ -25,8 +25,8 @@ sealed partial class ClosureCompiler
 	public static Code Compile(BoundProgram program)
 	{
 		var compiler = new ClosureCompiler { traces = program.Traces };
-		foreach (var procedure in program.Procedures)
-			compiler.procedures.Add(procedure, new Procedure(procedure));
+		for (var i = 0; i < program.Procedures.Length; i++)
+			compiler.procedures.Add(program.Procedures[i], new Procedure(program.Procedures[i], i));
 
 		// The bodies once every procedure has its holder: a body can call any of them, itself included.
 		foreach (var procedure in program.Procedures)
@@ -42,16 +42,34 @@ sealed partial class ClosureCompiler
 		// A variable an interpret gives this code starts as the cell it is given (ScriptInterpreter.RunInterpreted); one
 		// an interpret of this program lists starts at its default, in a cell of its own.
 		var defaults = SlotDefaults(program.Variables.Where(v => !v.IsGiven));
-		var cells = program.Variables.Where(v => v is { IsCaptured: true, IsGiven: false }).Select(v => v.Slot).ToArray();
+		var cells = program.Variables.Where(v => v is { IsCaptured: true, IsGiven: false }).Select(v => (v.Slot, Make: program.MayMove ? TypedCell(v) : null)).ToArray();
 		if (defaults.Length == 0 && cells.Length == 0)
 			return main;
 		return m =>
 		{
 			foreach (var (slot, value) in defaults)
 				m.Globals[slot] = value(m);
-			foreach (var slot in cells)
-				m.Globals[slot] = ReqqValue.FromReference(new Cell(m.Globals[slot]));
+			foreach (var (slot, make) in cells)
+				m.Globals[slot] = ReqqValue.FromReference(make is null ? new Cell(m.Globals[slot]) : make(m.Globals[slot]));
 			return main(m);
+		};
+	}
+
+	/// <summary>
+	/// What makes the cell of <paramref name="variable"/> in a program that may move to the IL tier (<see cref="BoundProgram.MayMove"/>):
+	/// the IL tier's own, <see cref="VariableCell{T}"/> of the type compiled code holds it as, so that code takes it over as it is.
+	/// </summary>
+	static Func<ReqqValue, VariableCell> TypedCell(VariableSymbol variable)
+	{
+		var type = variable.Type!.Kind == TypeKind.Dynamic ? typeof(ReqqValue) : variable.Type.ClrType;
+		var cellType = typeof(VariableCell<>).MakeGenericType(type);
+		return value =>
+		{
+			var cell = (VariableCell)Activator.CreateInstance(cellType)!;
+			// A slot no default was given to holds nothing, which the cell's own default stands for.
+			if (!value.IsNull)
+				cell.Store(value);
+			return cell;
 		};
 	}
 
@@ -66,8 +84,12 @@ sealed partial class ClosureCompiler
 		/// <summary>The body's copy without tracing, run while the setting is off; null for a body compiled once (<see cref="Bodies"/>).</summary>
 		public Code? Untraced;
 
-		public Procedure(ProcedureSymbol symbol)
+		/// <summary>The procedure's number in the program, by which a run that has moved calls its compiled code (<see cref="CompiledScript.Call"/>).</summary>
+		public readonly int Index;
+
+		public Procedure(ProcedureSymbol symbol, int index)
 		{
+			Index = index;
 			FrameSize = symbol.Variables.Count;
 			Defaults = SlotDefaults(symbol.Variables);
 			CapturedSlots = ClosureCompiler.CapturedSlots(symbol);

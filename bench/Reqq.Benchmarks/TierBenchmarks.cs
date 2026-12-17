@@ -52,6 +52,8 @@ public class TierBenchmarks
 		StaticOperators,
 		/// <summary>The work of <see cref="StaticOperators"/> on <c>dynamic</c> TimeSpans: every operator goes through its site, found in its cache after the first.</summary>
 		DynamicOperators,
+		/// <summary>100,000 calls of a procedure that adds to a variable the top level exposes to it, and reads of it at the top level: what a shared variable costs, in a cell or not (<see cref="MayMove"/>).</summary>
+		Shared,
 	}
 
 	static readonly Dictionary<Workload, string> sources = new()
@@ -147,6 +149,19 @@ public class TierBenchmarks
 			end
 			exit t.TotalSeconds
 			""",
+		[Workload.Shared] = """
+			total = 0
+			last = 0
+			do i = 1 to 100000
+				call add(i)
+				if total > last then last = total
+			end
+			exit total
+
+			procedure add(n as int) expose total
+				total += n % 7
+			end
+			""",
 	};
 
 	static readonly CultureInfo culture = CultureInfo.InvariantCulture;
@@ -157,6 +172,11 @@ public class TierBenchmarks
 	// The two tiers that run a whole program: Tiered is one of them for each run, which the engine picks.
 	[Params(ExecutionTier.Interpreter, ExecutionTier.Compiled)]
 	public ExecutionTier Tier { get; set; }
+
+	// Bound for a run that may move between the tiers (BoundProgram.MayMove), as a tiered engine binds: what keeping the
+	// variables procedures share in cells costs each tier. Engine binds as its tier says, so it is the same either way.
+	[Params(false, true)]
+	public bool MayMove { get; set; }
 
 	string source = null!;
 	BoundProgram program = null!;
@@ -196,5 +216,6 @@ public class TierBenchmarks
 		_ => throw new ArgumentOutOfRangeException(nameof(Tier), Tier, null),
 	};
 
-	static BoundProgram Bind(string text) => Binder.Bind(Parser.Parse(SourceText.From(text)));
+	BoundProgram Bind(string text) =>
+		MayMove ? Binder.BindTiered(Parser.Parse(SourceText.From(text))) : Binder.Bind(Parser.Parse(SourceText.From(text)));
 }

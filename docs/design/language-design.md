@@ -1452,11 +1452,34 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	- **Safe points**, built in three slices:
 		1. *The next run:* a run that gets hot compiles its program, and later runs of it start
 			compiled. This alone helps a host that runs a script many times.
-		2. *Calls:* an interpreted call to a procedure goes to compiled code once the image is
-			ready. Both tiers then share one run state (output, culture, call sites, tracer,
-			cancellation, the run's identity, and one call depth, so RQ1003 comes at the same
-			call), the top-level variables that procedures expose live in cells in a program that
-			may move, and each procedure has a bridge that takes `ReqqValue` arguments.
+		2. *Calls (built 2026-12-17):* an interpreted call to a procedure goes to compiled code
+			once the image is ready. Once hot, the run asks for the image every 4,096 safe points,
+			about 0.1 ms of work. Then:
+			- *A program that may move is bound for it.* A tiered engine binds with
+				`Binder.BindTiered`, which keeps every top-level variable that a procedure or a
+				lambda shares in a cell, as an `interpret`'s list does. On both tiers the cell is the
+				IL tier's own `VariableCell<T>`, of the type compiled code holds the variable as. So
+				the compiled script takes the interpreter's cells over as they are, field by field,
+				and no value is copied or converted at the move. The price, measured 2026-12-17 on a
+				procedure that adds to an exposed variable 100,000 times: 26% on the interpreter
+				(4.9 → 6.2 ms, a virtual call and a conversion per access), 3% compiled. It is paid
+				only until the run moves, which a run long enough to notice does.
+			- *The run state is the interpreter's:* the compiled script, made with the run's
+				output, culture, arguments, environments and `interpret`, adopts the run's identity
+				(so an `exit`, an error or a `catch` belongs to one run on either tier), its
+				cancellation, its tracer, and its call count. That is one box per thread, which the
+				interpreter's machine keeps and both tiers count in, so RQ1003 comes at the same call
+				however the run moved.
+			- *A bridge per script, not per procedure:* the compiled script overrides
+				`Call(procedure, stack, frame)`, a `switch` on the procedure's number that converts
+				each argument from its slot in the interpreter's frame to the parameter's type, calls
+				the procedure's method (traced or not, as compiled code chooses), and gives back its
+				value as a `ReqqValue`. The interpreter checks its limit and polls before calling it,
+				as it does before an interpreted body, and the compiled method counts the call itself.
+			- *What stays interpreted:* a body already running when the run moves (only the calls
+				it makes move), a lambda the interpreter made, a procedure turned into a delegate
+				before the move, the machines that run lambdas on other threads, and `interpret`
+				code. Each still gives the same results; it is only not faster.
 		3. *Loop passes (on-stack replacement):* each loop has a compiled entry that takes the
 			interpreter's variables and runs the rest of the loop. IL cannot branch into a `try`,
 			and `do over`'s enumerator lives where the IL tier cannot reach it, so a loop inside a
@@ -1466,6 +1489,8 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 		`Compiled` still throws there.
 	- **Conformance** runs every case a third way, compiled ahead and moved at the first safe
 		point and again halfway, so the tiers are checked to agree across a move, not only apart.
+		A tiered run that never moves counts the case's safe points, and the moved runs compile
+		on the run's thread, so a run moves at exactly the safe point picked, every time.
 - **Where a run-time error happened**, on the IL tier: each method keeps the number of the
 	statement it is running in a local; its `try` has an exception filter that gives a
 	`ReqqException` the place of that statement from a table of (line, column) pairs and never
@@ -2301,3 +2326,10 @@ docs/
 	moves at the next run, then at calls, then at loop passes (on-stack replacement), in three
 	slices; under Native AOT it stays on the interpreter. Conformance adds a run that moves at the
 	first safe point and again halfway.
+- 2026-12-17: §11 tiering slices 1 and 2 built. A hot run compiles its program for its later runs,
+	and its calls move to compiled code once the compile is done. A program a tiered engine runs is
+	bound to move (`Binder.BindTiered`): the variables procedures share are in `VariableCell<T>`
+	cells on both tiers, which the compiled script takes over at the move. The compiled script
+	adopts the interpreted run's identity, cancellation, tracer and call count, and calls a
+	procedure for the interpreter through one `Call(procedure, stack, frame)` override per script.
+	The conformance suite runs every case moved at its first safe point and halfway through its safe points.

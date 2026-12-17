@@ -1,8 +1,9 @@
 namespace Reqq.Hosting.Tests;
 
 /// <summary>
-/// <see cref="ExecutionTier.Tiered"/> across runs (language design §11, <i>Tiering</i>, slice 1): a run that gets hot has
-/// its program compiled off its thread, and the program's later runs start on the IL tier. Which tier ran is not in the
+/// <see cref="ExecutionTier.Tiered"/> (language design §11, <i>Tiering</i>, slices 1 and 2): a run that gets hot has
+/// its program compiled off its thread, its own calls move to the IL tier once that is done, and the program's later runs
+/// start there. Which tier ran is not in the
 /// output, which the tiers must agree on; it is in where a .NET error was thrown, which a host sees in its stack trace:
 /// the IL tier's code is a method of the script's own class, <c>ReqqScript</c>, and the interpreter has none.
 /// </summary>
@@ -70,6 +71,44 @@ public class TieringTests
 			await Assert.That(Compiled(Throws(forced))).IsFalse().Because($"interpreter run {i + 1} is not tiered");
 			Thread.Sleep(50);
 		}
+	}
+
+	/// <summary>
+	/// A tiered run that gets hot moves to the IL tier itself, at a call (slice 2): once the compile is done, the run's calls
+	/// of its procedures run compiled code, and the run ends there with what it had made on the interpreter.
+	/// </summary>
+	/// <remarks>
+	/// The script calls a procedure in a loop until the procedure finds itself compiled, and exits with the pass it got there
+	/// at and the total its calls kept in a variable the top level shares. It asks the host, through an environment that
+	/// answers whether the command came from the IL tier's code (<c>ReqqScript</c> on the stack). With a heat of 10 the
+	/// compile starts at the tenth check, and takes about a millisecond, some thousands of passes; a run that never moves
+	/// ends its 10,000,000 passes with 0, which fails. The total is checked against the pass, so a variable the compiled
+	/// code did not take over from the interpreter (it would start again at 0) fails too.
+	/// </remarks>
+	[Test]
+	public async Task A_hot_run_moves_its_own_calls_to_compiled_code()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null, Tier = ExecutionTier.Tiered, TieredHeat = 10 };
+		engine.Address("where", (FormattableString _) => Environment.StackTrace.Contains("ReqqScript", StringComparison.Ordinal));
+
+		var result = engine.Run("""
+			total = 0
+			do i = 1 to 10000000
+				if compiled() then exit $"{i} {total}"
+			end
+			exit "0"
+
+			procedure compiled() as bool expose total
+				total += 1
+				return address where "am I compiled?"
+			end
+			""");
+
+		await Assert.That(string.Join("; ", result.Diagnostics)).IsEqualTo("").Because("the script compiles");
+		var parts = ((string)result.ExitValue!).Split(' ');
+		var pass = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+		await Assert.That(pass).IsGreaterThan(10).Because("the run moves only once it is hot, and the compile is done");
+		await Assert.That(parts[1]).IsEqualTo(parts[0]).Because("every call counted in the variable the tiers share, before the move and after");
 	}
 
 	static DivideByZeroException Throws(ReqqEngine engine)

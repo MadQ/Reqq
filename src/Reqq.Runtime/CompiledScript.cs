@@ -45,7 +45,7 @@ public abstract class CompiledScript
 	/// This run, as an error thrown in it records it (<see cref="ScriptErrors.Locate"/>), and whether it
 	/// has ended: not the script, so an error a host keeps does not keep the script and its values alive.
 	/// </summary>
-	readonly ScriptRun identity = new();
+	ScriptRun identity = new();
 
 	/// <summary>
 	/// The run's <see cref="ScriptRun.Cancellation"/>, kept here once it has started, so the check at every loop
@@ -55,8 +55,11 @@ public abstract class CompiledScript
 
 	/// <summary>The thread the script was made on, whose calls <see cref="depth"/> counts; a lambda called on another thread counts in <see cref="otherThreads"/>.</summary>
 	readonly int thread = Environment.CurrentManagedThreadId;
-	int depth;
+	StrongBox<int> depth = new();
 	ThreadLocal<StrongBox<int>>? otherThreads;
+
+	/// <summary>The interpreter's count of the calls on the current thread, for a script that took over an interpreted run (<see cref="Adopt"/>).</summary>
+	Func<StrongBox<int>>? adoptedOtherThreads;
 
 	/// <summary>
 	/// A script that writes to <paramref name="output"/>, formats with <paramref name="culture"/> and
@@ -108,6 +111,53 @@ public abstract class CompiledScript
 			// A lambda of the script that a host kept and calls later cannot exit (RQ1008).
 			identity.End();
 		}
+	}
+
+	/// <summary>
+	/// Takes this script into an interpreted run that moves to the IL tier while it runs (language design §11, <i>Tiering</i>), in
+	/// place of <see cref="Execute"/>: the run's identity, so an error, an <c>exit</c> or a <c>catch</c> of either tier is the
+	/// same run's; its cancellation and tracer; its count of the calls on its thread, <paramref name="calls"/>, and on any other,
+	/// <paramref name="callsOnThisThread"/>, so RQ1003 comes at the same call on both; and its top-level variables that
+	/// procedures share, each in its cell in <paramref name="globals"/>, by slot (<see cref="AdoptGlobals"/>).
+	/// Called on the run's thread, which made the script.
+	/// </summary>
+	public void Adopt(ScriptRun run, ScriptTracer? tracer, StrongBox<int> calls, Func<StrongBox<int>> callsOnThisThread, ReqqValue[] globals)
+	{
+		identity = run;
+		cancellation = run.Cancellation;
+		Tracer = tracer;
+		depth = calls;
+		adoptedOtherThreads = callsOnThisThread;
+		AdoptGlobals(globals);
+	}
+
+	/// <summary>
+	/// Sets the fields of the top-level variables that procedures share to their cells, which an interpreted run of a program
+	/// that may move keeps in <paramref name="globals"/> at their slots (<see cref="Adopt"/>). Compiled for each script.
+	/// </summary>
+	protected virtual void AdoptGlobals(ReqqValue[] globals)
+	{
+	}
+
+	/// <summary>
+	/// Calls procedure number <paramref name="procedure"/> (in the program's order) with the arguments an interpreted call put
+	/// in <paramref name="stack"/> from <paramref name="frame"/>, each at its parameter's slot, converted to its parameter's
+	/// type, and returns its value as the interpreter holds it: the call of an interpreted run that has moved (<see cref="Adopt"/>).
+	/// Compiled for each script.
+	/// </summary>
+	public virtual ReqqValue Call(int procedure, ReqqValue[] stack, int frame) =>
+		throw new ArgumentOutOfRangeException(nameof(procedure), procedure, "The script has no such procedure.");
+
+	/// <summary>An argument an interpreted call gives a compiled procedure (<see cref="Call"/>): its value as a <typeparamref name="T"/>, which the binder made it.</summary>
+	protected static T Argument<T>(ReqqValue value) =>
+		typeof(T) == typeof(ReqqValue) ? Unsafe.As<ReqqValue, T>(ref value) : ReqqValue.To<T>(value);
+
+	/// <summary>What a compiled procedure returns to an interpreted call (<see cref="Call"/>), as the interpreter holds it, as <see cref="VariableCell{T}.Load"/> gives it.</summary>
+	protected static ReqqValue Result<T>(T value)
+	{
+		if (typeof(T) == typeof(ReqqValue))
+			return Unsafe.As<T, ReqqValue>(ref value);
+		return typeof(T).IsValueType ? ReqqValue.Of(value) : ReqqValue.FromReference(value);
 	}
 
 	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, for compiled code to throw; RQ1008 once the run has ended (<see cref="ScriptExit.Exiting"/>).</summary>
@@ -200,7 +250,9 @@ public abstract class CompiledScript
 	ref int Depth()
 	{
 		if (Environment.CurrentManagedThreadId == thread)
-			return ref depth;
+			return ref depth.Value;
+		if (adoptedOtherThreads is not null)
+			return ref adoptedOtherThreads().Value;
 		if (otherThreads is null)
 			Interlocked.CompareExchange(ref otherThreads, new ThreadLocal<StrongBox<int>>(static () => new StrongBox<int>()), null);
 		return ref otherThreads.Value!.Value;

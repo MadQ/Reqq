@@ -32,17 +32,20 @@ sealed class ProgramCache(int capacity)
 	/// otherwise, and arithmetic checked as <paramref name="isChecked"/> says until a <c>#checked</c>
 	/// does, and for the code of an <c>interpret</c> with the variables its lists give it,
 	/// <paramref name="given"/>: the cached one, or a new one, cached. With <paramref name="trace"/>, it can trace
-	/// whether or not it has a <c>trace</c> (<see cref="BoundProgram.Traces"/>).
+	/// whether or not it has a <c>trace</c> (<see cref="BoundProgram.Traces"/>); with <paramref name="mayMove"/>, a run of it
+	/// can move to the IL tier while it runs (<see cref="BoundProgram.MayMove"/>).
 	/// </summary>
-	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true, bool trace = false)
+	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true, bool trace = false, bool mayMove = false)
 	{
+		// An interpret's code stays on the interpreter, so it never moves; the key must say what the program was bound as.
+		mayMove &= given is null;
 		lock (gate)
 		{
 			for (var i = entries.Count - 1; i >= 0; i--)
 			{
 				var entry = entries[i];
 				// A program bound before a grant changed its scope is bound again.
-				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && entry.Trace == trace && Equals(entry.Given, given) && entry.Path == path && entry.Source == source)
+				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && entry.Trace == trace && entry.Program.MayMove == mayMove && Equals(entry.Given, given) && entry.Path == path && entry.Source == source)
 				{
 					entries.RemoveAt(i);
 					entries.Add(entry);
@@ -51,7 +54,9 @@ sealed class ProgramCache(int capacity)
 			}
 		}
 
-		var added = new CachedProgram(source, path, types, abutment, isChecked, trace, given, Binder.BindInterpreted(Parser.Parse(SourceText.From(source, path), abutment, isChecked), types, given, trace));
+		var tree = Parser.Parse(SourceText.From(source, path), abutment, isChecked);
+		var added = new CachedProgram(source, path, types, abutment, isChecked, trace, given,
+			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace));
 		lock (gate)
 		{
 			// A scope is replaced, never restored (a grant or a switch makes a new one), so programs bound with another can
@@ -76,7 +81,7 @@ sealed class ProgramCache(int capacity)
 /// would only start that one collection sooner, and would need the runs counted, so that a run that
 /// took the program just before it left the cache is not left holding unloaded code.
 /// </remarks>
-sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, bool isChecked, bool trace, GivenVariables? given, BoundProgram program)
+sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, bool isChecked, bool trace, GivenVariables? given, BoundProgram program) : TierUp
 {
 	public readonly string Source = source;
 	public readonly string Path = path;
@@ -111,8 +116,9 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 
 	/// <summary>
 	/// Compiles and loads the program for the IL tier on a thread-pool thread, once, for a tiered run that got hot
-	/// (language design §11, <i>Tiering</i>); the run goes on meanwhile. What it compiled is the next run's, through
-	/// <see cref="Loaded"/>. Null once a compile has started: the task of the one that started it.
+	/// (language design §11, <i>Tiering</i>); the run goes on meanwhile. What it compiled is the hot run's, which moves
+	/// to it (<see cref="Script"/>), and the next run's (<see cref="Loaded"/>). Null once a compile has started: the task
+	/// of the one that started it.
 	/// </summary>
 	/// <remarks>
 	/// A compile that fails is left failed, and the program's runs stay on the interpreter, which gives the same results:
@@ -133,6 +139,13 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 	}
 
 	int compiling;
+
+	/// <summary>A run of the program got hot: compiles it, off the run's thread (<see cref="CompileInBackground"/>).</summary>
+	public override void Start() => CompileInBackground();
+
+	/// <summary>A new instance of the compiled program for a run that moves to it, once it is compiled; null until then, and for a program that cannot move.</summary>
+	public override CompiledScript? Script(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, InterpretCode? interpret) =>
+		Program.MayMove && Volatile.Read(ref script) is { } loaded ? loaded.Create(output, culture, arguments, environments, interpret) : null;
 
 	/// <summary>Runs the program on the IL tier, loading it the first time, with <paramref name="interpret"/> for its <c>interpret</c>s.</summary>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
