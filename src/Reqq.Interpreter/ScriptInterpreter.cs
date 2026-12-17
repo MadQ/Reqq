@@ -55,13 +55,14 @@ public static class ScriptInterpreter
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	/// <exception cref="ArgumentException"><paramref name="environments"/> has fewer handlers than the program uses.</exception>
 	/// <exception cref="ReqqCanceledException">The run was cancelled, with the place it had got to.</exception>
-	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default)
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
 		var machine = new Machine(output, program.Culture ?? culture, arguments ?? [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
+		machine.Trace(tracer, program.Traces);
 		machine.Watch(cancellationToken);
 		try
 		{
@@ -111,6 +112,8 @@ public static class ScriptInterpreter
 		if (program.Culture is { } own)
 			context = new InterpretContext(context.Output, own, context.Arguments, context.Run, context.Depth);
 		var machine = new Machine(context, Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
+		// The run's tracer, shared with the script; one of the run's own when a host's context came without.
+		machine.Trace(context.Run.Tracer, program.Traces);
 		// The given variables are the code's first, in the order of the list that gives them (Binder.BindInterpreted).
 		for (var i = 0; i < given.Length; i++)
 			machine.Globals[i] = ReqqValue.FromReference(given[i]);
@@ -132,13 +135,15 @@ public static class ScriptInterpreter
 	/// stopped with this one (<see cref="RunCancellation"/>).
 	/// </remarks>
 	/// <exception cref="ReqqCanceledException"><paramref name="cancellationToken"/> cancelled the entry, as it cancels a run (<see cref="Run"/>).</exception>
-	public static bool RunEntry(BoundProgram program, TextWriter output, CultureInfo culture, Delegate[]? environments, VariableCell[] given, VariableCell?[] cells, InterpretCode? interpret, RunCancellation cancellation, CancellationToken cancellationToken, out ReqqValue exitValue)
+	public static bool RunEntry(BoundProgram program, TextWriter output, CultureInfo culture, Delegate[]? environments, VariableCell[] given, VariableCell?[] cells, InterpretCode? interpret, RunCancellation cancellation, ScriptTracer? tracer, CancellationToken cancellationToken, out ReqqValue exitValue)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
 		var machine = new Machine(output, program.Culture ?? culture, [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret, cancellation);
+		// The session's tracer, whose setting an entry leaves for the entries after it.
+		machine.Trace(tracer, program.Traces);
 		for (var i = 0; i < given.Length; i++)
 			machine.Globals[i] = ReqqValue.FromReference(given[i]);
 		exitValue = ReqqValue.Null;

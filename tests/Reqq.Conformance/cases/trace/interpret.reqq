@@ -1,0 +1,5 @@
+-- The code of an interpret shares its caller's run, and so its trace setting: the trace in the
+-- code traces the code's own clauses after it, with their lines in the code, and the script's
+-- clauses after the interpret.
+interpret "trace results\nx = 2"
+y = 3

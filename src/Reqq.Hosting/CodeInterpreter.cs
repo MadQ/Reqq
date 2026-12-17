@@ -23,7 +23,8 @@ sealed class CodeInterpreter(ProgramCache cache, TypeScope types, BoundProgram p
 	public void Run(string code, bool abutment, bool isChecked, int list, VariableCell[] variables, InterpretContext context)
 	{
 		var given = list < 0 ? null : program.InterpretLists[list];
-		var cached = cache.Get(code, "", types, abutment, given, isChecked);
+		// Always able to trace: the code shares the script's run, and its setting (language design §7, Tracing).
+		var cached = cache.Get(code, "", types, abutment, given, isChecked, trace: true);
 		if (cached.Program.HasErrors)
 			throw ReqqErrors.InterpretedCodeErrors(string.Join(" ", cached.Diagnostics.Where(d => d.Severity == ScriptSeverity.Error).Select(d => $"({d.Line},{d.Column}) {d.Id}: {d.Message}")), cached.Program.MissingGrants);
 		// The code's own interprets give their code variables by its lists, not by this program's.

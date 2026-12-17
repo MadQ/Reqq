@@ -49,6 +49,30 @@ public sealed class ReqqEngine
 	/// <summary>The execution tier that runs scripts. <see cref="ExecutionTier.Interpreter"/> unless set.</summary>
 	public ExecutionTier Tier { get; set; } = ExecutionTier.Interpreter;
 
+	/// <summary>
+	/// Where trace lines go: the clauses a script's <c>trace</c>, or <see cref="Trace"/>, shows as they run
+	/// (language design §7, <i>Tracing</i>). <see langword="null"/>, the default, is <see cref="Output"/>, so trace
+	/// lines and what the script says come in the order they happened.
+	/// </summary>
+	public TextWriter? TraceOutput { get; set; }
+
+	/// <summary>
+	/// The trace setting a script's run starts with, as if its first clause were a <c>trace</c> (language design §7,
+	/// <i>Tracing</i>): <see cref="TraceSetting.Off"/> unless set. The script's own <c>trace</c> changes it for the rest
+	/// of its run. A <see cref="ReqqSession"/> starts with the setting as it is when the session is made.
+	/// </summary>
+	/// <remarks>
+	/// A script with no <c>trace</c> and no <c>interpret</c> is compiled with no tracing at all while this is
+	/// <see cref="TraceSetting.Off"/>, so it costs nothing; with another setting every script can trace. A script
+	/// compiled before a change is compiled again on its next run.
+	/// </remarks>
+	/// <exception cref="ArgumentOutOfRangeException">The value is not a trace setting.</exception>
+	public TraceSetting Trace
+	{
+		get;
+		set => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a trace setting.");
+	}
+
 	readonly ProgramCache programs = new(16);
 
 	/// <summary>The code of <c>interpret</c>s compiled lately: more than scripts, as one script may interpret several strings in a loop.</summary>
@@ -269,9 +293,10 @@ public sealed class ReqqEngine
 		var output = Output;
 		var tier = Tier;
 		var scope = Volatile.Read(ref types);
+		var trace = (Trace, TraceOutput ?? output);
 
 		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
-			return RunHere(source, path, copied, output, culture, tier, scope, cancellationToken);
+			return RunHere(source, path, copied, output, culture, tier, scope, trace, cancellationToken);
 
 		// The script's own exception comes back with its stack trace, as if it had run on this thread.
 		RunResult? result = null;
@@ -279,24 +304,26 @@ public sealed class ReqqEngine
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			result = RunHere(source, path, copied, output, culture, tier, scope, cancellationToken);
+			result = RunHere(source, path, copied, output, culture, tier, scope, trace, cancellationToken);
 		});
 		return result!;
 	}
 
-	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, CultureInfo culture, ExecutionTier tier, TypeScope scope, CancellationToken cancellationToken)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, CultureInfo culture, ExecutionTier tier, TypeScope scope, (TraceSetting Setting, TextWriter Output) trace, CancellationToken cancellationToken)
 	{
-		var cached = programs.Get(source, path, scope);
+		var cached = programs.Get(source, path, scope, trace: trace.Setting != TraceSetting.Off);
 		var program = cached.Program;
 		if (program.HasErrors)
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null);
 
 		// The code of its interprets is compiled with the scope the script was, so it has the script's grants and environments.
 		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program).Run : (InterpretCode?)null;
+		// The run's tracer, which the code of its interprets shares; none for a program that cannot trace.
+		var tracer = program.Traces ? new ScriptTracer(trace.Output, program.Culture ?? culture, trace.Setting) : null;
 		var exit = tier switch
 		{
-			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken),
-			ExecutionTier.Compiled => cached.RunCompiled(output, culture, arguments, interpret, cancellationToken),
+			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer),
+			ExecutionTier.Compiled => cached.RunCompiled(output, culture, arguments, interpret, cancellationToken, tracer),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
 		return new RunResult(cached.Diagnostics, program.MissingGrants, ran: true, exit.ToObject());

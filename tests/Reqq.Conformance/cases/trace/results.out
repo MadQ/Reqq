@@ -1,0 +1,22 @@
+     6 *-* total = 0
+       >>>   0
+     7 *-* do n over [1, 2, 3]
+       >>>   1
+     8 *-*   total = total + n
+       >>>   1
+     7 *-* do n over [1, 2, 3]
+       >>>   2
+     8 *-*   total = total + n
+       >>>   3
+     7 *-* do n over [1, 2, 3]
+       >>>   3
+     8 *-*   total = total + n
+       >>>   6
+    10 *-* say total
+       >>>   6
+6
+    11 *-* if total > 5
+       >>>   True
+    11 *-* say "big"
+       >>>   big
+big

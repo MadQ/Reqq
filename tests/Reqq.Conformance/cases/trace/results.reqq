@@ -1,0 +1,11 @@
+-- trace results (language design §7, Tracing): each clause before it runs, as its line number,
+-- *-* and its text, then what it computed after >>>. A loop's header is traced again at each
+-- pass with its variable's new value, and the clauses in a block are indented two blanks.
+-- say writes its line after its own trace; the if shows its condition, then its then clause.
+trace results
+total = 0
+do n over [1, 2, 3]
+	total = total + n
+end
+say total
+if total > 5 then say "big"

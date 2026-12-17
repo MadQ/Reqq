@@ -1,0 +1,9 @@
+-- trace all shows each clause before it runs, with no results. A clause on several lines shows
+-- its first line after *-* and each other one after *,*, trimmed. A bare trace is off, so the
+-- last say runs untraced.
+trace all
+list = [1,
+	2]
+say list.Length
+trace
+say "quiet"

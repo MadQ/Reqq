@@ -42,10 +42,12 @@ public sealed class LoadedScript : IDisposable
 	/// <paramref name="interpret"/> runs the script's <c>interpret</c>s (language design §9); a script that
 	/// has one fails there when it is null. <paramref name="cancellationToken"/> cancels the run at its
 	/// next loop pass, <c>jump</c>, call or <c>interpret</c> (<see cref="CompiledScript.Execute"/>).
+	/// <paramref name="tracer"/> shows its clauses when it traces (language design §7, <i>Tracing</i>); a program
+	/// that can trace and gets none has one of its own, writing to <paramref name="output"/> and starting <c>off</c>.
 	/// </remarks>
 	/// <exception cref="ObjectDisposedException">The script was disposed.</exception>
 	/// <exception cref="ReqqCanceledException">The run was cancelled, with the place it had got to.</exception>
-	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default)
+	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null)
 	{
 		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
 		environments ??= [];
@@ -54,9 +56,11 @@ public sealed class LoadedScript : IDisposable
 			throw new ArgumentException($"The program sends commands to {image.Environments} environment(s), and {environments.Length} handler(s) were given.", nameof(environments));
 		// The script's #culture takes the place of the host's, as on the interpreter.
 		var script = (CompiledScript)constructor.Invoke([output, image.Culture ?? culture, arguments ?? [], environments, image.Path, image.Places, image.Sites, interpret]);
+		if (tracer is null && image.Traces)
+			tracer = new ScriptTracer(output, image.Culture ?? culture);
 		try
 		{
-			return script.Execute(cancellationToken);
+			return script.Execute(cancellationToken, tracer);
 		}
 		catch (Exception error) when (script.Unwrap(error) is { } inner)
 		{

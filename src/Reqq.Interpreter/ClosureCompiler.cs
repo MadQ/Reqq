@@ -97,6 +97,8 @@ sealed partial class ClosureCompiler
 		BoundReturn ret => Return(ret),
 		BoundExit exit => Exit(exit),
 		BoundInterpret interpret => Interpret(interpret),
+		BoundTrace trace => Trace(trace),
+		BoundTracePoint point => TracePoint(point, static m => Flow.Normal),
 		_ => throw new InvalidOperationException($"Not a statement the interpreter knows: {statement.GetType().Name}."),
 	};
 
@@ -106,6 +108,9 @@ sealed partial class ClosureCompiler
 		var statements = block.Statements;
 		if (statements.Length == 0)
 			return static m => Flow.Normal;
+		// A clause's trace point goes into the closure of what follows it, so tracing does not cost a block per clause.
+		if (statements[0] is BoundTracePoint point && !HasLabel(statements))
+			return TracePoint(point, Block(new BoundBlock(block.Syntax, statements[1..])));
 
 		var code = new Code[statements.Length];
 		Dictionary<LabelSymbol, int>? labels = null;

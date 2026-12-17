@@ -1,0 +1,17 @@
+-- The tests of loops are traced where they run: a while test at each pass, before the body,
+-- and an until test after it, each with its result. A counted loop shows its variable's value
+-- at each pass. An otherwise shows its own clause, and a when its condition.
+trace results
+i = 0
+do while i < 2
+	i += 1
+end
+do
+	i += 1
+end until i > 3
+do k = 1 to 2
+end
+select
+	when i = 0 then say "zero"
+	otherwise say "other"
+end

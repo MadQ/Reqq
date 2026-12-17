@@ -75,8 +75,10 @@ the `...` prompt for each line after the first of an entry.
 	entry. The end of the input ends it with 0.
 
 The command line's `--allow` options grant the REPL's entries as they grant a script; `--tier` does
-not apply, as entries run on the interpreter. The banner and the prompts go to standard error, so
-`reqq > log` keeps only what the entries say.
+not apply, as entries run on the interpreter. `--trace results` starts the entries with that
+[trace](../language/syntax.md#trace) setting, and an entry's `trace` carries on to the entries
+after it. The trace lines, the banner and the prompts go to standard error, so `reqq > log` keeps
+only what the entries say; at a console the trace lines are dimmed (unless `NO_COLOR` is set).
 
 ## Meta-commands
 
@@ -101,4 +103,4 @@ is there for every entry with or without one.
 ## Not yet
 
 Help with a call's overloads, the members of a variable the entry itself assigns, extension
-methods in the completion list, and an interactive `trace`.
+methods in the completion list, and interactive tracing (`trace ?results`).

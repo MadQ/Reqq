@@ -1,0 +1,4 @@
+-- invalid: RQ0196 RQ0196
+-- Settings are words: Rexx's letters, and any other word, are RQ0196, which names the settings.
+trace r
+trace everything

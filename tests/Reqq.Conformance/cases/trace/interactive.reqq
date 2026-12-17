@@ -1,0 +1,3 @@
+-- invalid: RQ0030
+-- Interactive tracing, Rexx's trace ?results, is not supported yet.
+trace ?results

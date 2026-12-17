@@ -12,6 +12,10 @@ Reqq.Hosting.ReqqEngine.ReqqEngine() -> void
 Reqq.Hosting.ReqqEngine.Run(string! source, string! path = "", System.Collections.Generic.IReadOnlyList<string!>? arguments = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Reqq.Hosting.RunResult!
 Reqq.Hosting.ReqqEngine.Tier.get -> Reqq.Hosting.ExecutionTier
 Reqq.Hosting.ReqqEngine.Tier.set -> void
+Reqq.Hosting.ReqqEngine.Trace.get -> Reqq.Runtime.TraceSetting
+Reqq.Hosting.ReqqEngine.Trace.set -> void
+Reqq.Hosting.ReqqEngine.TraceOutput.get -> System.IO.TextWriter?
+Reqq.Hosting.ReqqEngine.TraceOutput.set -> void
 Reqq.Hosting.RunResult
 Reqq.Hosting.RunResult.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptDiagnostic!>!
 Reqq.Hosting.RunResult.ExitValue.get -> object?

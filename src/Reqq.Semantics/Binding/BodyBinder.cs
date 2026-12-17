@@ -169,13 +169,17 @@ sealed partial class BodyBinder
 		BindConstants(body);
 		procedure.Body = BindStatements(body, procedure.Declaration);
 		procedure.ReturnType ??= TypeSymbol.Void;
-		if (procedure.ReturnType.Kind is TypeKind.Void or TypeKind.Error)
-			return;
+		if (procedure.ReturnType.Kind is not (TypeKind.Void or TypeKind.Error))
+		{
+			foreach (var bare in bareReturns)
+				Report(DiagnosticCode.ReturnNeedsValue, bare, procedure.Name, procedure.ReturnType.Name);
+			if (!EndsFlow(procedure.Body))
+				Report(DiagnosticCode.NotAllPathsReturn, children[0], procedure.Name);
+		}
 
-		foreach (var bare in bareReturns)
-			Report(DiagnosticCode.ReturnNeedsValue, bare, procedure.Name, procedure.ReturnType.Name);
-		if (!EndsFlow(procedure.Body))
-			Report(DiagnosticCode.NotAllPathsReturn, children[0], procedure.Name);
+		// After the checks of the body as written, which the try that gives the caller's setting back would hide.
+		if (Traces)
+			procedure.Body = TraceProcedure(procedure, procedure.Body);
 	}
 
 	/// <summary><c>expose a, b</c>: the procedure shares the top-level variables (§7), which are hoisted out of the top level's slots.</summary>
@@ -234,6 +238,7 @@ sealed partial class BodyBinder
 		}
 
 		labelBlocks.Add(labels);
+		traceDepth++;
 		var statements = ImmutableArray.CreateBuilder<BoundStatement>(clauses.Count);
 		string? label = null;
 		foreach (var clause in clauses)
@@ -242,7 +247,12 @@ sealed partial class BodyBinder
 			{
 				var name = LabelName(clause);
 				if (name is not null && labels.TryGetValue(name.Value.Text, out var symbol))
+				{
 					statements.Add(new BoundLabelStatement(clause, symbol));
+					// After the label, so a jump to it shows it too.
+					if (Traces)
+						statements.Add(LabelPoint(clause));
+				}
 				label = name?.Text;
 				continue;
 			}
@@ -253,6 +263,7 @@ sealed partial class BodyBinder
 		}
 
 		labelBlocks.RemoveAt(labelBlocks.Count - 1);
+		traceDepth--;
 		return new BoundBlock(syntax, statements.ToImmutable());
 
 		static SyntaxNode? LabelName(SyntaxNode label) =>
@@ -289,6 +300,10 @@ sealed partial class BodyBinder
 				clearing.Branch(jump.Label);
 				break;
 		}
+
+		// After the branches are seen, as written; a trace point in front changes nothing of the flow.
+		if (Traces && statement is not null)
+			statement = TraceClause(clause, statement);
 
 		// A loop or try keeps its shape when it ends the flow: a 'do forever' still resolves its own
 		// branches, and a try still unsettles what an error inside it may have skipped. Nothing is
@@ -376,7 +391,7 @@ sealed partial class BodyBinder
 			case NodeKind.Interpret:
 				return BindInterpret(clause);
 			case NodeKind.Trace:
-				return NotSupported(clause, clause.Text);
+				return BindTrace(clause);
 			default:
 				return NotSupported(clause, clause.Kind.ToString());
 		}
@@ -545,6 +560,8 @@ sealed partial class BodyBinder
 		{
 			case NodeKind.While:
 				condition = BindCondition(header.Value.Children[0]);
+				if (Traces)
+					condition = TraceTest(condition, clause.Span.Start, header.Value.Children[0]);
 				break;
 			case NodeKind.Until:
 				// Already reported by the parser (RQ0033); bound as written so its names are checked.
@@ -561,17 +578,24 @@ sealed partial class BodyBinder
 		var loop = new LoopSymbol(label, control);
 		loops.Add(loop);
 		var loopBody = BindStatements(body, clause);
+		var conversions = 0;
 		if (statements.Count > 0 && element is not null)
 		{
 			// do x over items where x is not of the element type: convert at the top of each pass.
 			loopBody = new BoundBlock(clause, [.. statements, .. loopBody.Statements]);
+			conversions = statements.Count;
 			statements.Clear();
 		}
+
+		if (Traces)
+			loopBody = TraceLoop(clause, header, control, loopBody, conversions);
 
 		BoundExpression? bottom = null;
 		if (bottomNode is { } b && b.Children is [var test, ..])
 		{
 			bottom = BindCondition(test);
+			if (Traces)
+				bottom = TraceTest(bottom, end!.Value.Span.Start, test);
 			if (b.Kind == NodeKind.Until)
 				bottom = Not(bottom);
 		}
@@ -759,14 +783,26 @@ sealed partial class BodyBinder
 	{
 		var cases = ImmutableArray.CreateBuilder<BoundWhen>();
 		BoundStatement? otherwise = null;
+		// Its whens and otherwise are traced inside it, as a block's clauses are, and the clauses of an otherwise inside that.
+		traceDepth++;
 		foreach (var child in clause.Children)
 		{
 			if (child.Kind == NodeKind.When && child.Children is [var condition, ..])
-				cases.Add(new BoundWhen(BindCondition(condition), BindClause(child.After(Keyword.Then))));
+			{
+				var test = BindCondition(condition);
+				if (Traces)
+					test = TraceTest(test, child.Span.Start, condition);
+				cases.Add(new BoundWhen(test, BindClause(child.After(Keyword.Then))));
+			}
 			else if (child.Kind == NodeKind.Otherwise)
+			{
 				otherwise = BindStatements(child.Children, child);
+				if (Traces)
+					otherwise = new BoundBlock(child, [Point(TraceSetting.All, child, HeaderEnd(child)), .. ((BoundBlock)otherwise).Statements]);
+			}
 		}
 
+		traceDepth--;
 		return new BoundSelect(clause, cases.ToImmutable(), otherwise);
 	}
 

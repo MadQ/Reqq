@@ -1,0 +1,131 @@
+using Reqq.Runtime;
+using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
+
+namespace Reqq.Interpreter;
+
+// Tracing (language design §7, Tracing). Only a program that can trace has these nodes, and a run of
+// one always has a tracer (Machine.Trace), so they read m.Tracer without a null check.
+sealed partial class ClosureCompiler
+{
+	/// <summary><c>trace setting</c>, <c>trace value text</c> (RQ1013 for a word that names none), or a procedure giving its caller's setting back.</summary>
+	Code Trace(BoundTrace trace)
+	{
+		if (trace.Value is null)
+		{
+			var setting = trace.Setting;
+			return m =>
+			{
+				m.Current = trace;
+				m.Tracer!.Setting = setting;
+				return Flow.Normal;
+			};
+		}
+
+		var value = Expression(trace.Value);
+		if (trace.Value.Type == TypeSymbol.Int)
+		{
+			// A procedure's finally: no place of its own, as the procedure's last statement keeps it.
+			return m =>
+			{
+				m.Tracer!.Set(value(m).AsInt32);
+				return Flow.Normal;
+			};
+		}
+
+		return m =>
+		{
+			m.Current = trace;
+			m.Tracer!.Set((string?)value(m).ToObject());
+			return Flow.Normal;
+		};
+	}
+
+	/// <summary>
+	/// A clause's trace: its text from its level on, and its result, evaluated only then, at <c>trace results</c>;
+	/// then <paramref name="next"/>, the clause itself, in the same closure (<see cref="Block"/>).
+	/// </summary>
+	Code TracePoint(BoundTracePoint point, Code next)
+	{
+		var level = point.Level;
+		var text = point.Text;
+		if (point.Result is null)
+		{
+			return m =>
+			{
+				var tracer = m.Tracer!;
+				if (tracer.Setting >= level)
+					tracer.Clause(text);
+				return next(m);
+			};
+		}
+
+		var result = Expression(point.Result);
+		return m =>
+		{
+			var tracer = m.Tracer!;
+			if (tracer.Setting >= level)
+			{
+				tracer.Clause(text);
+				if (tracer.Setting == TraceSetting.Results)
+					tracer.Result(result(m));
+			}
+
+			return next(m);
+		};
+	}
+
+	/// <summary>Whether <paramref name="statements"/> has a label, which a jump finds by its index in the block.</summary>
+	static bool HasLabel(System.Collections.Immutable.ImmutableArray<BoundStatement> statements)
+	{
+		foreach (var statement in statements)
+			if (statement is BoundLabelStatement)
+				return true;
+		return false;
+	}
+
+	/// <summary>A traced <c>bool</c> test, kept a <c>bool</c>, as <see cref="Bool"/> keeps the test itself: <see cref="Traced"/> without a <see cref="ReqqValue"/> unless it is shown.</summary>
+	Eval<bool> TracedBool(BoundTraced traced)
+	{
+		var value = Bool(traced.Value);
+		var text = traced.Text;
+		return m =>
+		{
+			var tracer = m.Tracer!;
+			if (text is not null && tracer.Setting >= TraceSetting.All)
+				tracer.Clause(text);
+			var result = value(m);
+			if (tracer.Setting == TraceSetting.Results)
+				tracer.Result(ReqqValue.From(result));
+			return result;
+		};
+	}
+
+	/// <summary>A value shown at <c>trace results</c> once it is known; with a text, a test's clause shown first, from <c>trace all</c> on.</summary>
+	Eval<ReqqValue> Traced(BoundTraced traced)
+	{
+		var value = Expression(traced.Value);
+		if (traced.Text is not { } text)
+		{
+			return m =>
+			{
+				var result = value(m);
+				var tracer = m.Tracer!;
+				if (tracer.Setting == TraceSetting.Results)
+					tracer.Result(result);
+				return result;
+			};
+		}
+
+		return m =>
+		{
+			var tracer = m.Tracer!;
+			if (tracer.Setting >= TraceSetting.All)
+				tracer.Clause(text);
+			var result = value(m);
+			if (tracer.Setting == TraceSetting.Results)
+				tracer.Result(result);
+			return result;
+		};
+	}
+}

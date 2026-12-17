@@ -1,0 +1,7 @@
+-- A trace setting carries on to the entries after it (language design §7, Tracing): each entry's
+-- lines count from 1. An echoed expression shows its value as its result, then the echo.
+trace results
+x = 1
+x + 1
+trace off
+y = 2

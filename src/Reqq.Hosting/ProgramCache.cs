@@ -31,9 +31,10 @@ sealed class ProgramCache(int capacity)
 	/// concatenation on or off as <paramref name="abutment"/> says until an <c>#abutment</c> says
 	/// otherwise, and arithmetic checked as <paramref name="isChecked"/> says until a <c>#checked</c>
 	/// does, and for the code of an <c>interpret</c> with the variables its lists give it,
-	/// <paramref name="given"/>: the cached one, or a new one, cached.
+	/// <paramref name="given"/>: the cached one, or a new one, cached. With <paramref name="trace"/>, it can trace
+	/// whether or not it has a <c>trace</c> (<see cref="BoundProgram.Traces"/>).
 	/// </summary>
-	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true)
+	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true, bool trace = false)
 	{
 		lock (gate)
 		{
@@ -41,7 +42,7 @@ sealed class ProgramCache(int capacity)
 			{
 				var entry = entries[i];
 				// A program bound before a grant changed its scope is bound again.
-				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && Equals(entry.Given, given) && entry.Path == path && entry.Source == source)
+				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && entry.Trace == trace && Equals(entry.Given, given) && entry.Path == path && entry.Source == source)
 				{
 					entries.RemoveAt(i);
 					entries.Add(entry);
@@ -50,7 +51,7 @@ sealed class ProgramCache(int capacity)
 			}
 		}
 
-		var added = new CachedProgram(source, path, types, abutment, isChecked, given, Binder.BindInterpreted(Parser.Parse(SourceText.From(source, path), abutment, isChecked), types, given));
+		var added = new CachedProgram(source, path, types, abutment, isChecked, trace, given, Binder.BindInterpreted(Parser.Parse(SourceText.From(source, path), abutment, isChecked), types, given, trace));
 		lock (gate)
 		{
 			// A scope is replaced, never restored (a grant or a switch makes a new one), so programs bound with another can
@@ -75,13 +76,14 @@ sealed class ProgramCache(int capacity)
 /// would only start that one collection sooner, and would need the runs counted, so that a run that
 /// took the program just before it left the cache is not left holding unloaded code.
 /// </remarks>
-sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, bool isChecked, GivenVariables? given, BoundProgram program)
+sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, bool isChecked, bool trace, GivenVariables? given, BoundProgram program)
 {
 	public readonly string Source = source;
 	public readonly string Path = path;
 	public readonly TypeScope Types = types;
 	public readonly bool Abutment = abutment;
 	public readonly bool IsChecked = isChecked;
+	public readonly bool Trace = trace;
 	public readonly GivenVariables? Given = given;
 	public readonly BoundProgram Program = program;
 
@@ -106,7 +108,7 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 
 	/// <summary>Runs the program on the IL tier, loading it the first time, with <paramref name="interpret"/> for its <c>interpret</c>s.</summary>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
-	public ReqqValue RunCompiled(TextWriter output, CultureInfo culture, string[] arguments, InterpretCode? interpret, CancellationToken cancellationToken)
+	public ReqqValue RunCompiled(TextWriter output, CultureInfo culture, string[] arguments, InterpretCode? interpret, CancellationToken cancellationToken, ScriptTracer? tracer)
 	{
 		// Two first runs at once may both load it; the copy that loses the race is collected.
 		var loaded = Volatile.Read(ref script);
@@ -116,6 +118,6 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 			loaded = Interlocked.CompareExchange(ref script, fresh, null) ?? fresh;
 		}
 
-		return loaded.Run(output, culture, arguments, Environments, interpret, cancellationToken);
+		return loaded.Run(output, culture, arguments, Environments, interpret, cancellationToken, tracer);
 	}
 }
