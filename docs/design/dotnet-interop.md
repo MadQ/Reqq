@@ -123,9 +123,18 @@ With no grants, a script may use a safe core of .NET (`TypeScope.SafeCore`):
 - the non-generic `IEnumerable`, `IEnumerator`, `ICollection`, `IList` and `IDictionary`, and
 	`IComparable`, `IComparable<T>`, `IEquatable<T>`, `IFormattable`, which collections and values
 	are seen through;
-- every public type of `System.Collections.Generic` and `System.Text.RegularExpressions`, and
-	Reqq's `DefaultDictionary`, what `Dictionary of (K, V) default v` makes
+- the collections: `List`, `Dictionary`, `HashSet`, `Queue`, `Stack`, `LinkedList` (and
+	`LinkedListNode`), `PriorityQueue`, `SortedDictionary`, `SortedList`, `SortedSet`,
+	`OrderedDictionary`, `KeyValuePair` (both), `CollectionExtensions`, `KeyNotFoundException`,
+	`Comparer`, `EqualityComparer`, `ReferenceEqualityComparer`, and the generic interfaces
+	collections are seen through (`IEnumerable`, `IEnumerator`, `ICollection`, `IList`,
+	`IDictionary`, `ISet`, their `IReadOnly…` forms, `IComparer`, `IEqualityComparer`,
+	`IAlternateEqualityComparer`, `IAsyncEnumerable`, `IAsyncEnumerator`); and Reqq's
+	`DefaultDictionary`, what `Dictionary of (K, V) default v` makes
 	([language design §4](language-design.md#stems-are-replaced-by-indexed-collections));
+- regular expressions: `Regex`, `RegexOptions`, `Match`, `MatchCollection`, `Group`,
+	`GroupCollection`, `Capture`, `CaptureCollection`, `MatchEvaluator`, `ValueMatch`,
+	`RegexMatchTimeoutException`, `RegexParseException` and `RegexParseError`;
 - the exceptions a script catches and raises most ([language design §7](language-design.md#errors)):
 	`Exception`, Reqq's own `ReqqException` (to catch and read; a script cannot make one), and what .NET's core throws: `ArgumentException`,
 	`ArgumentNullException`, `ArgumentOutOfRangeException`, `ArithmeticException`,
@@ -140,6 +149,15 @@ With no grants, a script may use a safe core of .NET (`TypeScope.SafeCore`):
 Nothing that reaches outside the script: no file system, processes, network, environment,
 reflection or threads, until the host grants them. The exact list is a public part of the
 hosting API, and changing it is a deliberate change.
+
+Every type is listed by name, never a whole namespace: `System.Collections.Generic` also has
+public plumbing nobody would grant (`NonRandomizedStringEqualityComparer`,
+`ObjectEqualityComparer`, `TreeSet`), and so has `System.Text.RegularExpressions` for its compiler
+and source generator (`RegexRunner`, `RegexRunnerFactory`, `RegexCompilationInfo`,
+`GeneratedRegexAttribute`). A namespace would also grow with each .NET, widening the sandbox
+unseen. And finding a namespace's types meant reflecting all of CoreLib's 1,447 exported types,
+10 ms of every cold start of `reqq`
+([language design §12](language-design.md#the-reqq-command)).
 
 - *Rejected:* granting nothing by default (every host would repeat the same core list), and
 	granting everything with sandboxing as an opt-in (it reverses "sandboxed by default",
@@ -1405,3 +1423,11 @@ say ok n
 - 2026-12-16: assigning to a member of a struct field of a variable or of an object
 	(`obj.Point.X = 5`) writes it in place, as in C#, where it was RQ0138; the binder lowers it to
 	read, change and write back.
+- 2026-12-17: §1, the safe core lists its collection and regular-expression types by name in
+	place of granting `System.Collections.Generic` and `System.Text.RegularExpressions` whole.
+	Left out: the public plumbing of those namespaces (`NonRandomizedStringEqualityComparer`,
+	`ByteEqualityComparer`, `EnumEqualityComparer`, `GenericComparer`, `GenericEqualityComparer`,
+	`NullableComparer`, `NullableEqualityComparer`, `ObjectComparer`, `ObjectEqualityComparer`,
+	`TreeSet`, `RegexRunner`, `RegexRunnerFactory`, `RegexCompilationInfo`,
+	`GeneratedRegexAttribute`). A new .NET no longer widens the sandbox unseen, and a cold `reqq`
+	no longer reflects all of CoreLib's exported types (10 ms).
