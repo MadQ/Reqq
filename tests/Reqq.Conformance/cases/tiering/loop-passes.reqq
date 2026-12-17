@@ -1,0 +1,69 @@
+-- A loop that a run moves to the IL tier at one of its passes (language design §11, Tiering) goes
+-- on with the variables it had, and the code after it sees what the loop left. The hosting tests
+-- run every case moved at its first pass and halfway; this one checks what crosses over and back:
+-- typed variables of several kinds, a dynamic one and a struct; a counted loop's limit and step,
+-- which 'do i = a to b by c' takes once; a 'leave' and an 'iterate' of an outer loop from an inner
+-- one; a 'jump' out, back to before the loop; a 'return' from loops in a procedure, which also
+-- changes its parameter; and a declared variable with no value, which reads as empty after.
+total as long = 0
+mean as double = 0
+cents = 0.10m
+name = "x"
+any as dynamic = 1
+day = DateTime(2026, 12, 17)
+note as string
+limit = 7
+step = 2
+do i = 1 to limit by step
+	limit = 100
+	step = 1
+	total += i
+	mean = total / 4.0
+	cents += 0.01m
+	name = name || i
+	any = any * 2
+	day = day.AddDays(1)
+end
+say i total mean cents name any day.Day limit step "[" || note || "]"
+
+hits = 0
+outer: do r = 1 to 4
+	do c = 1 to 4
+		if c > r then iterate outer
+		if r = 4 then leave outer
+		hits += r * c
+	end
+end
+say "hits" hits r c
+
+tries = 0
+again:
+tries += 1
+do k = 1 to 5
+	if k = 3 and tries < 3 then jump again
+end
+say "tries" tries k
+
+say find(3)
+say find(200)
+say countdown(10)
+
+procedure find(target as int)
+	count = 0
+	do i = 1 to 10
+		do j = 1 to 10
+			count += 1
+			if i * j = target * 4 then return "found" i j count
+		end
+	end
+	return "none" count
+end
+
+procedure countdown(n as int)
+	steps = 0
+	do while n > 0
+		n -= 3
+		steps += 1
+	end
+	return steps n
+end

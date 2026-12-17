@@ -264,10 +264,10 @@ sealed class Machine
 	}
 
 	/// <summary>
-	/// The compiled script the run has moved to, which its procedure calls now go to (<see cref="CompiledScript.Call"/>); null
-	/// while it has not. The script takes the run into itself (<see cref="CompiledScript.Adopt"/>) at the first call that goes
-	/// to it, not at the check that found it ready: a call is sure to come after the top level has made its cells, which the
-	/// script takes over.
+	/// The compiled script the run has moved to, which its procedure calls now go to (<see cref="CompiledScript.Call"/>), and
+	/// the loops that can move, at their next pass (<see cref="CompiledScript.Resume"/>); null while it has not. The script takes
+	/// the run into itself (<see cref="CompiledScript.Adopt"/>) at the first call or pass that goes to it, not at the check that
+	/// found it ready: those are sure to come after the top level has made its cells, which the script takes over.
 	/// </summary>
 	public CompiledScript? Compiled()
 	{

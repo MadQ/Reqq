@@ -148,11 +148,37 @@ public abstract class CompiledScript
 	public virtual ReqqValue Call(int procedure, ReqqValue[] stack, int frame) =>
 		throw new ArgumentOutOfRangeException(nameof(procedure), procedure, "The script has no such procedure.");
 
-	/// <summary>An argument an interpreted call gives a compiled procedure (<see cref="Call"/>): its value as a <typeparamref name="T"/>, which the binder made it.</summary>
+	/// <summary>
+	/// Runs the rest of loop number <paramref name="loop"/> (in the program's order of the loops that can move), for an interpreted
+	/// run that has moved (<see cref="Adopt"/>) at the top of one of its passes, after the pass's check: with the variables of the
+	/// frame it is in, at their slots in <paramref name="slots"/> from <paramref name="frame"/>, which it takes and gives back,
+	/// converted. Returns how the loop ended: <see cref="LoopEnded"/>; <see cref="LoopReturned"/>, with the value in
+	/// <paramref name="returned"/>; or <see cref="FirstLoopExit"/> and up, by a branch to the loop's exit of that number less
+	/// <see cref="FirstLoopExit"/>. An <c>exit</c> throws, as it does in a procedure. Compiled for each script.
+	/// </summary>
+	public virtual int Resume(int loop, ReqqValue[] slots, int frame, out ReqqValue returned) =>
+		throw new ArgumentOutOfRangeException(nameof(loop), loop, "The script has no such loop.");
+
+	/// <summary>What <see cref="Resume"/> returns for a loop that ended, by its tests or a <c>leave</c> of itself.</summary>
+	public const int LoopEnded = 0;
+
+	/// <summary>What <see cref="Resume"/> returns for a loop a <c>return</c> ended.</summary>
+	public const int LoopReturned = 1;
+
+	/// <summary>What <see cref="Resume"/> returns for a branch to the loop's first exit; the next one is one more.</summary>
+	public const int FirstLoopExit = 2;
+
+	/// <summary>
+	/// An argument an interpreted call gives a compiled procedure (<see cref="Call"/>), or a variable a loop that moved takes
+	/// from the interpreter's frame (<see cref="Resume"/>): its value as a <typeparamref name="T"/>, which the binder made it.
+	/// </summary>
 	protected static T Argument<T>(ReqqValue value) =>
 		typeof(T) == typeof(ReqqValue) ? Unsafe.As<ReqqValue, T>(ref value) : ReqqValue.To<T>(value);
 
-	/// <summary>What a compiled procedure returns to an interpreted call (<see cref="Call"/>), as the interpreter holds it, as <see cref="VariableCell{T}.Load"/> gives it.</summary>
+	/// <summary>
+	/// What a compiled procedure returns to an interpreted call (<see cref="Call"/>), or a value a loop that moved gives back to
+	/// the interpreter's frame (<see cref="Resume"/>): as the interpreter holds it, as <see cref="VariableCell{T}.Load"/> gives it.
+	/// </summary>
 	protected static ReqqValue Result<T>(T value)
 	{
 		if (typeof(T) == typeof(ReqqValue))

@@ -237,6 +237,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		{
 			Interprets = Interprets,
 			MayMove = MayMove,
+			Loops = MayMove ? MovableLoops.Find(main, [.. order]) : [],
 			Traces = Traces,
 			MainSetsTrace = MainSetsTrace,
 			Culture = culture,

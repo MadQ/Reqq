@@ -1,0 +1,9 @@
+-- An error in a loop that a run moved to the IL tier at a pass is placed where it happened, as on
+-- either tier alone (language design §11, Tiering): here the third statement of the body, on its
+-- fourth pass, when 'divisor' has come down to zero. The lines before it still ran.
+divisor = 4
+do i = 1 to 10
+	say i
+	divisor -= 1
+	say 12 / divisor
+end

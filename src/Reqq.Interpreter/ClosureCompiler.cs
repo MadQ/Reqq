@@ -25,6 +25,8 @@ sealed partial class ClosureCompiler
 	public static Code Compile(BoundProgram program)
 	{
 		var compiler = new ClosureCompiler { traces = program.Traces };
+		foreach (var loop in program.Loops)
+			compiler.movable.Add(loop.Loop.Loop, loop);
 		for (var i = 0; i < program.Procedures.Length; i++)
 			compiler.procedures.Add(program.Procedures[i], new Procedure(program.Procedures[i], i));
 
@@ -333,6 +335,8 @@ sealed partial class ClosureCompiler
 	/// </summary>
 	Code Loop(BoundLoop loop)
 	{
+		var moves = movable.GetValueOrDefault(loop.Loop);
+		var frameSize = moves?.Owner?.Variables.Count ?? 0;
 		var initializer = loop.Initializer is { } i ? Statement(i) : null;
 		var condition = loop.Condition is { } c ? Condition(c) : null;
 		var body = Statement(loop.Body);
@@ -348,6 +352,10 @@ sealed partial class ClosureCompiler
 				// Every pass, before the test, as compiled code checks it: a cancelled run stops at the loop.
 				m.Current = loop;
 				m.Check();
+				// A run that has moved to the IL tier goes on with the rest of the loop there, from this pass (language design §11,
+				// Tiering, slice 3), when the loop can move.
+				if (moves is not null && m.Compiled() is { } compiled)
+					return Resume(m, compiled, moves, frameSize);
 				if (condition is not null && !condition(m))
 					break;
 
@@ -371,6 +379,54 @@ sealed partial class ClosureCompiler
 
 			return Flow.Normal;
 		};
+	}
+
+	/// <summary>The loops a run can move to the IL tier at a pass (<see cref="BoundProgram.Loops"/>), by their symbol.</summary>
+	readonly Dictionary<LoopSymbol, MovableLoop> movable = [];
+
+	/// <summary>
+	/// The rest of <paramref name="moved"/>, run by its compiled code (<see cref="CompiledScript.Resume"/>) with the variables of
+	/// the frame it is in, which that code takes and gives back; then the flow that goes on from how it ended, as the interpreted
+	/// loop would have given it. A procedure's frame goes as a copy: compiled code can call an interpreted lambda, whose frame can
+	/// grow <see cref="Machine.Stack"/> into a new array. An error leaves the frame as it was, which nothing reads after it.
+	/// </summary>
+	static Flow Resume(Machine m, CompiledScript compiled, MovableLoop moved, int frameSize)
+	{
+		int code;
+		ReqqValue returned;
+		if (moved.Owner is null)
+		{
+			code = compiled.Resume(moved.Index, m.Globals, 0, out returned);
+		}
+		else
+		{
+			var frame = m.Stack.AsSpan(m.Base, frameSize).ToArray();
+			code = compiled.Resume(moved.Index, frame, 0, out returned);
+			frame.CopyTo(m.Stack, m.Base);
+		}
+
+		switch (code)
+		{
+			case CompiledScript.LoopEnded:
+				return Flow.Normal;
+			case CompiledScript.LoopReturned:
+				m.ReturnValue = returned;
+				return Flow.Return;
+		}
+
+		var exit = moved.Exits[code - CompiledScript.FirstLoopExit];
+		switch (exit.Kind)
+		{
+			case LoopExitKind.Leave:
+				m.FlowLoop = (LoopSymbol)exit.Target;
+				return Flow.Leave;
+			case LoopExitKind.Iterate:
+				m.FlowLoop = (LoopSymbol)exit.Target;
+				return Flow.Iterate;
+			default:
+				m.FlowLabel = (LabelSymbol)exit.Target;
+				return Flow.Jump;
+		}
 	}
 
 	/// <summary>

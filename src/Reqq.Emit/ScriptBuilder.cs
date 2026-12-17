@@ -113,6 +113,8 @@ sealed class ScriptBuilder
 		MethodCompiler.CompileTopLevel(this, run.GetILGenerator(), program.Main, tracing: !Twinned(program.MainSetsTrace));
 		foreach (var procedure in program.Procedures)
 			CompileProcedure(methods[procedure], procedure, parameterTypes[procedure]);
+		foreach (var loop in program.Loops)
+			CompileLoopEntry(loop);
 		while (pendingLambdas.TryDequeue(out var lambda))
 			CompileProcedure(lambdas[lambda].Body, lambda, lambdas[lambda].BodyParameters);
 		if (program.MayMove)
@@ -152,12 +154,19 @@ sealed class ScriptBuilder
 		}
 		il.Emit(OpCodes.Ret);
 
-		// No procedures, no calls to take: the base's Call (and an empty switch is no IL).
-		if (program.Procedures.Length == 0)
-			return;
+		if (program.Procedures.Length > 0)
+			BuildCall();
+		// No loops to move at, no switch: an empty one is no IL. The base's Resume says so.
+		if (loopEntries.Count > 0)
+			BuildResume();
+	}
+
+	/// <summary><see cref="CompiledScript.Call"/>: a switch on the procedure's number, each case its method with the arguments from their slots.</summary>
+	void BuildCall()
+	{
 		var call = type.DefineMethod(nameof(CompiledScript.Call), MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(ReqqValue), [typeof(int), typeof(ReqqValue[]), typeof(int)]);
 		type.DefineMethodOverride(call, Members.CallProcedure);
-		il = call.GetILGenerator();
+		var il = call.GetILGenerator();
 		var cases = new Label[program.Procedures.Length];
 		for (var i = 0; i < cases.Length; i++)
 			cases[i] = il.DefineLabel();
@@ -195,6 +204,59 @@ sealed class ScriptBuilder
 			}
 			else
 				il.Emit(OpCodes.Call, Members.Result.MakeGenericMethod(returns));
+			il.Emit(OpCodes.Ret);
+		}
+	}
+
+	/// <summary>The parameters of a loop's entry (<see cref="MethodCompiler.CompileLoopEntry"/>): the slots, the frame, and where a <c>return</c>'s value goes.</summary>
+	static readonly Type[] LoopEntryParameters = [typeof(ReqqValue[]), typeof(int), typeof(ReqqValue).MakeByRefType()];
+
+	/// <summary>The entries of the loops a run can move at, by their number (<see cref="BoundProgram.Loops"/>).</summary>
+	readonly List<MethodBuilder> loopEntries = [];
+
+	/// <summary>
+	/// The entry of a loop a run can move at, a method of its own, as its owner's body is compiled: twice when that is, with
+	/// tracing and without (<see cref="TracedTwin"/>).
+	/// </summary>
+	void CompileLoopEntry(MovableLoop loop)
+	{
+		var method = type.DefineMethod($"<loop>{loop.Index}", MethodAttributes.Private | MethodAttributes.HideBySig, typeof(int), LoopEntryParameters);
+		loopEntries.Add(method);
+		var setsTrace = loop.Owner?.SetsTrace ?? program.MainSetsTrace;
+		if (TracedTwin(method, setsTrace, typeof(int), LoopEntryParameters) is { } traced)
+			MethodCompiler.CompileLoopEntry(this, traced.GetILGenerator(), loop);
+		MethodCompiler.CompileLoopEntry(this, method.GetILGenerator(), loop, tracing: !Twinned(setsTrace));
+	}
+
+	/// <summary><see cref="CompiledScript.Resume"/>: a switch on the loop's number, each case its entry.</summary>
+	void BuildResume()
+	{
+		var resume = type.DefineMethod(nameof(CompiledScript.Resume), MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(int),
+			[typeof(int), .. LoopEntryParameters]);
+		resume.DefineParameter(4, ParameterAttributes.Out, "returned");
+		type.DefineMethodOverride(resume, Members.Resume);
+		var il = resume.GetILGenerator();
+		var cases = new Label[loopEntries.Count];
+		for (var i = 0; i < cases.Length; i++)
+			cases[i] = il.DefineLabel();
+		il.Emit(OpCodes.Ldarg_1);
+		il.Emit(OpCodes.Switch, cases);
+		// No such loop: the base's error.
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldarg_1);
+		il.Emit(OpCodes.Ldarg_2);
+		il.Emit(OpCodes.Ldarg_3);
+		il.Emit(OpCodes.Ldarg_S, (byte)4);
+		il.Emit(OpCodes.Call, Members.Resume);
+		il.Emit(OpCodes.Ret);
+		for (var i = 0; i < cases.Length; i++)
+		{
+			il.MarkLabel(cases[i]);
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldarg_2);
+			il.Emit(OpCodes.Ldarg_3);
+			il.Emit(OpCodes.Ldarg_S, (byte)4);
+			il.Emit(OpCodes.Call, loopEntries[i]);
 			il.Emit(OpCodes.Ret);
 		}
 	}

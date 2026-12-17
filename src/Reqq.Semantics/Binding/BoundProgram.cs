@@ -56,6 +56,12 @@ public sealed class BoundProgram
 	public bool MayMove { get; internal init; }
 
 	/// <summary>
+	/// In a program that may move (<see cref="MayMove"/>), the loops a run can move to the IL tier at a pass, numbered for both
+	/// tiers (<see cref="MovableLoop"/>); empty in any other.
+	/// </summary>
+	public ImmutableArray<MovableLoop> Loops { get; internal init; } = [];
+
+	/// <summary>
 	/// Whether the program can trace (language design §7, <i>Tracing</i>): it has a <c>trace</c> other than
 	/// <c>trace off</c>, or its host asked for one. Only then has it trace points, and a run of it needs a
 	/// <see cref="Runtime.ScriptTracer"/>. Its bodies that may change the setting (<see cref="Symbols.ProcedureSymbol.SetsTrace"/>,

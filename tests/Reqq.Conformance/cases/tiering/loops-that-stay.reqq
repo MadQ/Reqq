@@ -1,0 +1,41 @@
+-- Some loops a run does not move to the IL tier at a pass (language design §11, Tiering): one in
+-- a 'try', 'catch' or 'finally', one in a 'do over', the 'do over' itself, and one in a procedure
+-- whose variables a lambda shares. They run on in the interpreter until a loop around them moves
+-- or the next call goes to compiled code, and give the same results either way. The outer loop
+-- here can move, with the 'try' and the 'do over' inside it.
+total = 0
+do round = 1 to 3
+	try
+		do i = 1 to 4
+			total += i
+		end
+		if round = 2 then raise InvalidOperationException("round two")
+	catch e
+		do i = 1 to 2
+			total += 100
+		end
+	finally
+		do i = 1 to 2
+			total += 1000
+		end
+	end
+	do word over ["ab", "cde"]
+		do n = 1 to word.Length
+			total += 10000
+		end
+	end
+end
+say total
+say shared(4)
+say shared(5)
+
+procedure shared(limit as int)
+	sum = 0
+	add as Action of int = lam x do
+		sum += x
+	end
+	do i = 1 to limit
+		add.Invoke(i)
+	end
+	return sum
+end

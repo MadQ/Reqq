@@ -286,10 +286,16 @@ sealed partial class MethodCompiler
 			// leave may exit (running its finally). Within one block leave is a plain branch, and a
 			// jump never enters a block, since a label is visible only in its own block and inner ones.
 			case BoundLeave leave:
-				il.Emit(OpCodes.Leave, loops[leave.Loop].Break);
+				if (loops.TryGetValue(leave.Loop, out var left))
+					il.Emit(OpCodes.Leave, left.Break);
+				else
+					EmitLoopExit(new(LoopExitKind.Leave, leave.Loop));
 				break;
 			case BoundIterate iterate:
-				il.Emit(OpCodes.Leave, loops[iterate.Loop].Continue);
+				if (loops.TryGetValue(iterate.Loop, out var iterated))
+					il.Emit(OpCodes.Leave, iterated.Continue);
+				else
+					EmitLoopExit(new(LoopExitKind.Iterate, iterate.Loop));
 				break;
 			case BoundLabelStatement label:
 				il.MarkLabel(LabelOf(label.Label));
@@ -298,7 +304,10 @@ sealed partial class MethodCompiler
 				// A jump back is a loop, so every jump checks for cancellation, as the interpreter's does.
 				Mark(jump);
 				EmitCheck();
-				il.Emit(OpCodes.Leave, LabelOf(jump.Label));
+				if (entry is not null && entry.Exits.Contains(new(LoopExitKind.Jump, jump.Label)))
+					EmitLoopExit(new(LoopExitKind.Jump, jump.Label));
+				else
+					il.Emit(OpCodes.Leave, LabelOf(jump.Label));
 				break;
 			case BoundReturn ret:
 				Mark(ret);
@@ -319,7 +328,8 @@ sealed partial class MethodCompiler
 					EmitDefault(typeof(ReqqValue));
 				}
 
-				if (procedure is not null || finallyDepth > 0)
+				// In a moved loop's code it throws too: the top level it ends is the interpreter's (CompileLoopEntry).
+				if (procedure is not null || finallyDepth > 0 || entry is not null)
 				{
 					// This run's exit, or RQ1008 in a lambda a host kept past the run's end (#12). The value
 					// waits in a local, not under it on the stack: an expression may open a try, which needs it empty.
@@ -386,6 +396,12 @@ sealed partial class MethodCompiler
 
 	void EmitReturn(BoundExpression? value)
 	{
+		if (entry is not null)
+		{
+			EmitLoopReturn(value);
+			return;
+		}
+
 		if (procedure is null)
 		{
 			// A top-level return ends the script like exit.
@@ -413,16 +429,23 @@ sealed partial class MethodCompiler
 		il.Emit(OpCodes.Leave, end);
 	}
 
-	/// <summary>The shape <see cref="BoundLoop"/> describes: test, body, (iterate lands here) increment, bottom test.</summary>
-	void EmitLoop(BoundLoop loop)
+	/// <summary>
+	/// The shape <see cref="BoundLoop"/> describes: test, body, (iterate lands here) increment, bottom test. A loop
+	/// <paramref name="resumed"/> by a run that moved to this tier at one of its passes (<see cref="CompileLoopEntry"/>) starts at
+	/// that pass's test: its initializer ran, and so did the pass's check, on the interpreter.
+	/// </summary>
+	void EmitLoop(BoundLoop loop, bool resumed = false)
 	{
 		var number = Mark(loop);
 		var top = il.DefineLabel();
+		var test = il.DefineLabel();
 		var exit = il.DefineLabel();
 		var next = il.DefineLabel();
 		loops[loop.Loop] = (exit, next);
 
-		if (loop.Initializer is { } initializer)
+		if (resumed)
+			il.Emit(OpCodes.Br, test);
+		else if (loop.Initializer is { } initializer)
 			EmitStatement(initializer);
 
 		il.MarkLabel(top);
@@ -430,6 +453,7 @@ sealed partial class MethodCompiler
 		// So is the check for cancellation, every pass before the test, as the interpreter makes it.
 		Mark(number);
 		EmitCheck();
+		il.MarkLabel(test);
 		if (loop.Condition is { } condition)
 		{
 			EmitCondition(condition);
@@ -686,7 +710,7 @@ sealed partial class MethodCompiler
 			EmitBox(variable);
 			il.Emit(OpCodes.Ldfld, ValueOf(variable));
 		}
-		else if (variable is ParameterSymbol parameter)
+		else if (variable is ParameterSymbol parameter && entry is null)
 		{
 			il.Emit(OpCodes.Ldarg, ArgumentOf(parameter));
 		}
@@ -709,7 +733,7 @@ sealed partial class MethodCompiler
 			emitValue();
 			il.Emit(OpCodes.Stfld, ValueOf(variable));
 		}
-		else if (variable is ParameterSymbol parameter)
+		else if (variable is ParameterSymbol parameter && entry is null)
 		{
 			emitValue();
 			il.Emit(OpCodes.Starg, ArgumentOf(parameter));

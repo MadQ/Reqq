@@ -1450,8 +1450,10 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 		millisecond or two of interpreted work, calibrated by benchmark; it has no public setting.
 	- **The whole program is compiled, off the script's thread**, into the image the IL tier
 		makes today, cached with the program. The interpreter keeps running meanwhile and moves
-		at its next safe point once the image is ready. A run that has moved never comes back;
-		`interpret` code stays on the interpreter, as on the IL tier.
+		at its next safe point once the image is ready. A run that has moved never comes back: its
+		calls and loops go to compiled code from then on, though the interpreted body a loop moved
+		from takes up again after that loop (slice 3). `interpret` code stays on the interpreter, as
+		on the IL tier.
 	- **Safe points**, built in three slices:
 		1. *The next run:* a run that gets hot compiles its program, and later runs of it start
 			compiled. This alone helps a host that runs a script many times.
@@ -1483,11 +1485,43 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 				it makes move), a lambda the interpreter made, a procedure turned into a delegate
 				before the move, the machines that run lambdas on other threads, and `interpret`
 				code. Each still gives the same results; it is only not faster.
-		3. *Loop passes (on-stack replacement):* each loop has a compiled entry that takes the
-			interpreter's variables and runs the rest of the loop. IL cannot branch into a `try`,
-			and `do over`'s enumerator lives where the IL tier cannot reach it, so a loop inside a
-			`try`, `catch`, `finally`, `do using` or `do over` waits for an enclosing loop or the
-			next call.
+		3. *Loop passes (on-stack replacement, built 2026-12-17):* a loop that can move checks, at
+			the top of each pass, after the pass's poll, whether the run has moved, and if so hands
+			the rest of the loop to compiled code. This is what moves a script whose hot spot is a
+			loop at the top level, the CLI's usual case, with no call to move at. Then:
+			- *One table for both tiers.* `Binder.BindTiered` numbers the loops that can move in
+				`BoundProgram.Loops`, each with the procedure it is in and its exits: the loops
+				around it that a `leave` or `iterate` in it names, and the labels outside it that a
+				`jump` in it goes to.
+			- *A compiled entry per loop:* a method of the script that takes the frame's variables
+				from the interpreter's slots, converted to their types (as a call's arguments are),
+				runs the loop from the test of the pass it moved at (the initializer, and this pass's
+				poll, already ran), and writes every variable it took back, converted to slots. It
+				returns how the loop ended: normally, by a `return` with its value, or by a branch
+				to one of its exits, by number, which the interpreter then takes as the interpreted
+				loop would have. An `exit` throws, as in a procedure; an error is placed by the
+				same filter as any compiled method's. A top-level variable that a procedure or a
+				lambda shares is in a cell, which the compiled script already took over (slice 2),
+				so it is not copied. The compiled script overrides `Resume(loop, slots, frame, out
+				returned)`, a `switch` on the loop's number, as `Call` is for procedures.
+			- *Only the loop moves.* The code after it, in the same body, runs on the interpreter
+				again, and moves at its next loop pass or call. Moving a whole body would take a
+				compiled entry at every statement; a loop is where the time is.
+			- *Measured 2026-12-17*, a cold `reqq` process (Release build, not published), a
+				top-level loop of typed arithmetic, median of 5 to 11 runs. With 10,000,000 passes,
+				`--tier tiered` went from 605 ms (it stayed interpreted, as slice 2 has no call to
+				move at; the interpreter alone takes 530 to 600 ms) to 350 ms, against 330 ms on
+				`--tier compiled`. With 1,000,000 passes nothing changed (321 → 324 ms, the
+				interpreter and the IL tier both 306): the loop is some 25 ms of interpreted work,
+				less than the IL tier costs to start in a cold process. The check at each pass, on the
+				tier benchmarks interpreted and bound to move, was within the noise of a short job.
+			- *What waits:* IL cannot branch into a `try`, and `do over`'s enumerator lives where
+				compiled code cannot reach it, so a loop inside a `try`, `catch`, `finally`,
+				`do using` or `do over`, and a `do over` itself, waits for a loop around it or the
+				next call. So does a loop in a procedure some of whose variables a lambda shares:
+				the interpreter keeps those in cells of its own kind, which compiled code cannot
+				take over (only the top level's are `VariableCell<T>`, slice 2). A lambda's body
+				and `interpret` code never move.
 	- **Under Native AOT** `Tiered` runs on the interpreter: it promises results, not speed.
 		`Compiled` still throws there.
 	- **Conformance:** the suite runs each case on the three tiers as a host would, and the
@@ -1943,6 +1977,11 @@ docs/
 	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
 	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
 	([#3](https://github.com/MadQ/Reqq/issues/3))
+- Tiering at loop passes, what waits (§11, slice 3): should a `do over` an array or a string move
+	too? Its position is an index the interpreter could hand over like a variable (a collection's
+	enumerator cannot be). And should a loop in a procedure whose variables a lambda shares move,
+	which needs the interpreter to keep those in typed `VariableCell<T>` cells in a program that
+	may move, as the top level's are, at a cost to every access of them until the run moves?
 
 ## Change log
 
@@ -2340,3 +2379,10 @@ docs/
 	procedure for the interpreter through one `Call(procedure, stack, frame)` override per script.
 	Every conformance case that has safe points also runs moved at its first one and halfway
 	through them, in `Reqq.Hosting.Tests`, which can reach the engine's internals.
+- 2026-12-17: §11 tiering slice 3 built: a run moves at a loop's pass. The binder numbers the loops
+	that can move, with their exits, for both tiers; each has a compiled entry that takes the
+	frame's variables from the interpreter's slots, runs the rest of the loop, writes them back,
+	and returns how it ended, through one `Resume(loop, slots, frame, out returned)` override per
+	script. The code after the loop runs interpreted again. A loop in a procedure whose variables a
+	lambda shares waits for the next call, which the plan had not said; whether it, and a `do over`
+	an array or a string, should move is a §16 question.
