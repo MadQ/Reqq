@@ -77,6 +77,9 @@ sealed partial class BodyBinder
 			case NodeKind.Discard:
 				Report(DiagnosticCode.DiscardOutsideDeconstruction, node);
 				return new BoundError(node);
+			case NodeKind.Declaration:
+				Report(DiagnosticCode.DeclarationOutsideDeconstruction, node, node.Text);
+				return new BoundError(node);
 			case NodeKind.MemberAccess:
 				return BindMemberAccess(node);
 			case NodeKind.Index:

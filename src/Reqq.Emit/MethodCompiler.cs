@@ -792,6 +792,10 @@ sealed partial class MethodCompiler
 				il.Emit(OpCodes.Ldarg_0);
 				il.Emit(OpCodes.Ldfld, Members.Arguments);
 				break;
+			case BoundScriptCulture:
+				il.Emit(OpCodes.Ldarg_0);
+				il.Emit(OpCodes.Ldfld, Members.Culture);
+				break;
 			case BoundEnvironment node:
 				il.Emit(OpCodes.Ldarg_0);
 				il.Emit(OpCodes.Ldfld, Members.Environments);

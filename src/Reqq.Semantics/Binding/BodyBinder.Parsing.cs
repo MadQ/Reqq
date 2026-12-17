@@ -18,9 +18,18 @@ sealed partial class BodyBinder
 	static readonly MethodInfo CursorRelative = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Relative))!;
 	static readonly MethodInfo CursorBack = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Back))!;
 	static readonly MethodInfo CursorLast = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Last))!;
-	static readonly MethodInfo CursorWord = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Word))!;
+	static readonly MethodInfo CursorWord = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Word), Type.EmptyTypes)!;
 	static readonly MethodInfo CursorSkipWord = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.SkipWord))!;
-	static readonly MethodInfo CursorRest = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Rest))!;
+	static readonly MethodInfo CursorRest = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Rest), Type.EmptyTypes)!;
+	static readonly MethodInfo CursorTypedWord = GenericCursorMethod(nameof(TemplateCursor.Word));
+	static readonly MethodInfo CursorTypedRest = GenericCursorMethod(nameof(TemplateCursor.Rest));
+	static readonly MethodInfo CursorWordOrNull = GenericCursorMethod(nameof(TemplateCursor.WordOrNull));
+	static readonly MethodInfo CursorRestOrNull = GenericCursorMethod(nameof(TemplateCursor.RestOrNull));
+	static readonly MethodInfo CursorWordOrNullReference = GenericCursorMethod(nameof(TemplateCursor.WordOrNullReference));
+	static readonly MethodInfo CursorRestOrNullReference = GenericCursorMethod(nameof(TemplateCursor.RestOrNullReference));
+
+	static MethodInfo GenericCursorMethod(string name) =>
+		typeof(TemplateCursor).GetMethods().Single(m => m.Name == name && m.IsGenericMethodDefinition);
 
 	/// <summary>
 	/// <c>parse var</c>, <c>parse value … with</c> and <c>parse arg</c> (language design §7,
@@ -179,6 +188,12 @@ sealed partial class BodyBinder
 		{
 			var target = targets[k];
 			var last = k == targets.Count - 1;
+			if (target.Kind == NodeKind.Declaration)
+			{
+				AssignTypedTarget(target, last, cursor, statements);
+				continue;
+			}
+
 			var variable = target.Kind == NodeKind.Name && !target.IsMissing ? ParseTarget(target) : null;
 			if (variable is null)
 			{
@@ -217,6 +232,53 @@ sealed partial class BodyBinder
 		if (owner is null)
 			program.DefinedAtTopLevel.Add(variable);
 		return variable;
+	}
+
+	/// <summary>
+	/// <c>count as int</c>: a new variable of that type, declared as a declaration declares one (RQ0104 for a
+	/// name the scope has), given its word read by the type's own parser in the run's culture. A type a string
+	/// converts to (<c>string</c>, <c>object</c>, <c>dynamic</c>) takes the word as it is; any other must be one
+	/// .NET parses from text, <c>ISpanParsable</c>, or a nullable one, which takes null when no word is left
+	/// (RQ0195 otherwise).
+	/// </summary>
+	void AssignTypedTarget(SyntaxNode target, bool last, VariableSymbol cursor, ImmutableArray<BoundStatement>.Builder statements)
+	{
+		var name = target.Text;
+		var typeNode = target.After(Keyword.As);
+		var type = typeNode is { } written ? BindType(written) : TypeSymbol.Error;
+		var variable = Declare(name, type, target);
+		BoundExpression? read = null;
+		if (type.Kind == TypeKind.Error)
+		{
+		}
+		else if (Conversions.ClassifyImplicit(TypeSymbol.String, type, null) != ConversionKind.None)
+			read = new BoundMethodCall(target, new BoundVariable(target, cursor), last ? CursorRest : CursorWord, []);
+		else if (type.Kind == TypeKind.Clr && Parsable(type.WithoutNullable.ClrType))
+		{
+			// A reference type's '?' is not in its TypeSymbol, so it is read from what is written: 'address as IPAddress?'.
+			var clr = type.WithoutNullable.ClrType;
+			var method = !type.IsNullableValue && typeNode!.Value.Kind != NodeKind.Nullable ? (last ? CursorTypedRest : CursorTypedWord)
+				: clr.IsValueType ? (last ? CursorRestOrNull : CursorWordOrNull)
+				: last ? CursorRestOrNullReference : CursorWordOrNullReference;
+			read = new BoundMethodCall(target, new BoundVariable(target, cursor), method.MakeGenericMethod(clr),
+				[new BoundScriptCulture(target), new BoundLiteral(target, name, TypeSymbol.String), new BoundLiteral(target, type.Name, TypeSymbol.String)]);
+		}
+		else
+			Report(DiagnosticCode.ParseTargetNotParsable, typeNode!.Value, type.Name);
+
+		if (read is not null)
+			statements.Add(new BoundAssignment(target, variable, Convert(read, type, target)));
+		else if (!last)
+			statements.Add(CursorCall(target, cursor, CursorSkipWord));
+	}
+
+	/// <summary>Whether <paramref name="type"/> parses itself from text: it implements <c>ISpanParsable</c> of itself, as int, decimal, DateTime and Guid do.</summary>
+	static bool Parsable(Type type)
+	{
+		foreach (var face in type.GetInterfaces())
+			if (face.IsGenericType && face.GetGenericTypeDefinition() == typeof(ISpanParsable<>) && face.GenericTypeArguments[0] == type)
+				return true;
+		return false;
 	}
 
 	static BoundExpressionStatement CursorCall(SyntaxNode syntax, VariableSymbol cursor, MethodInfo method, params ImmutableArray<BoundExpression> arguments) =>

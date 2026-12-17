@@ -307,8 +307,8 @@ public enum NodeKind : byte
 	Parse,
 
 	/// <summary>
-	/// Implicit. One template of a <see cref="Parse"/>. Children, in order: targets (Name, or Token(.)
-	/// for the placeholder) and patterns: a string (literal), a number (an absolute column), a
+	/// Implicit. One template of a <see cref="Parse"/>. Children, in order: targets (Name, a Declaration for
+	/// a typed one, <c>count as int</c>, or Token(.) for the placeholder) and patterns: a string (literal), a number (an absolute column), a
 	/// TemplatePosition, or a Parenthesized expression (a variable pattern).
 	/// </summary>
 	Template,

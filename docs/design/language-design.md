@@ -246,8 +246,14 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 		- A target is a name, a member or an element (`items[0]`), `.` to throw the element away, or
 			a tuple of targets in turn: `(a, (b, c)) = (1, (2, 3))`. A new name is declared with its
 			element's type, as `x = 5` declares one; an existing target is assigned as `=` assigns it,
-			converting the element. Declaring a type in the targets (`(n as long, s) = t`) is not
-			there yet (§16); declare the variable first.
+			converting the element. *Decided and built 2026-12-16.*
+		- **A typed target** declares its variable, as a declaration does: `(n as long, s) = t`.
+			The element converts to the type implicitly (no silent coercion), so a written `null` has a
+			type to take: `(n as long, s as string) = (1, null)`. Typed and plain targets mix, as in
+			C#. The variable is declared when it is assigned, after the right side, which cannot see
+			it; a name the scope has is RQ0104, as for any declaration. `name as Type` elsewhere in
+			parentheses declares nothing (RQ0194). `do (word as string, count as long) over counts`
+			types a loop's targets the same way. *Decided and built 2026-12-16.*
 		- *Why `.` and not C#'s `_`:* `.` is already a `parse` template's placeholder, and `_` is an
 			ordinary name in Reqq.
 		- C#'s order: the receivers and indexes of member and element targets are evaluated first,
@@ -272,6 +278,9 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			two tiers run nothing new.
 	- *Rejected:* always the double parentheses, which is simpler to explain but makes the common
 		case, `List of ((int, int))`, ugly.
+- **A type's dots have no blanks around them**: `System.Text.Rune`. A `.` with a blank before
+	it ends the type, so in a `parse` template `count as int .` is a typed target and the
+	placeholder (§7). *Decided 2026-12-16.*
 - **Array types** are `array of T`: `parts as array of string` is C#'s `string[]`, an array of
 	arrays is `array of array of int`, and a nullable one `array? of int`. *Decided 2026-12-15.*
 	- `array` is a type keyword only before `of`, in a type, so `Array` (.NET's class) and a
@@ -790,11 +799,33 @@ say what               -- disk full
 	- *positional patterns:* `10` or `=10` splits at a column (from 1), `+5` and `-3` move from
 		the last split, and `=(expr)`, `+(expr)`, `-(expr)` take an `int` expression;
 	- Rexx's rules for a pattern that is not found and for a column past the end of the text.
-- **Targets are strings.** A new name is declared `string`, as an assignment of a string would
-	declare it; an existing variable must take a `string` implicitly (`string`, `object`,
-	`dynamic`), otherwise it is a compile-time error. A word is never converted to a number
-	(principle 3). Targets are plain variables, not members or elements. Typed targets
-	(`count as int`) are [dumb idea 6](dumb-ideas.md#6-typed-targets-in-a-parse-template).
+- **Targets are strings, unless typed.** A new name is declared `string`, as an assignment of a
+	string would declare it; an existing variable must take a `string` implicitly (`string`,
+	`object`, `dynamic`), otherwise it is a compile-time error. A plain target's word is never
+	converted to a number (principle 3). Targets are plain variables, not members or elements.
+- **A typed target**, `count as int`, declares its variable, as a declaration does (RQ0104 for a
+	name the scope has), and its word is read by the type's own parser: the type is written where
+	the word lands, so it is no silent coercion. *Decided and built 2026-12-16*, from
+	[dumb idea 6](dumb-ideas.md#6-typed-targets-in-a-parse-template).
+	- *Which types:* `string`, `object` and `dynamic` take the word as it is; any other type .NET
+		parses from text (`ISpanParsable`: the numeric types, `bool`, `char`, `DateTime`,
+		`DateOnly`, `TimeSpan`, `Guid`, …) reads it, and a nullable one too, of a value type or a
+		reference type (`address as IPAddress?`). Anything else is RQ0195. Enums are left out for
+		now (§16).
+	- *The culture* is the run's, which formatting uses and `#culture` sets: a script that
+		prints a number reads it back the same way, and one that must read the same input on every
+		machine says `#culture invariant`.
+	- *The word* is trimmed of blanks first, so a typed last target, which takes the rest, reads
+		`"42 "` as 42.
+	- *No word left* is RQ1012 for a plain type, and null for a nullable one: `ms as double?`
+		says that the value may be missing. A word the type cannot read is RQ1012 too, naming the
+		target and the word. *Why not the type's default:* a missing number that reads as 0 hides
+		the mistake. *Why Reqq's error and not the type's `FormatException`:* it names the target,
+		and Reqq's run-time errors are all `ReqqException`s with an ID.
+	- *As built:* `TemplateCursor.Word<T>` and its kin read the word straight from the text
+		with `TryParse`, without making a string of it; both tiers call them.
+	- `as` after a target name is the keyword, so a target named `as` is no longer written so:
+		`parse var x a as b` declares `a` of type `b`.
 - **Absence reads as empty** (§5): a null source parses as `""`, and a target that nothing is
 	left for gets `""`, never null, as in Rexx.
 - **Both tiers run one plan.** The binder turns a template into a fixed list of steps, and a
@@ -1641,6 +1672,9 @@ docs/
 	settled.
 - File extension: `.reqq`, `.rqq`, …?
 - `jump` to a label that names a block: allow or forbid?
+- Enums as typed `parse` targets ([Parsing text](#parsing-text-parse)): `day as DayOfWeek` would read
+	a member's name, but how: case-sensitive or not, and what of a number, which `Enum.Parse` takes
+	even when no member has that value? Left out until that is settled; RQ0195 today.
 - `end while` / `end until` after a loop that has a header (`do i = 1 to 3 … end until x`,
 	`do c over xs … end until x`): the parser reads the word as the block's name today (RQ0027),
 	though the binder and both tiers already test a condition at the bottom of any loop. Allow
@@ -1678,7 +1712,7 @@ docs/
 - Does the `reqq` command offer environments of its own (a `shell` that runs processes), and
 	how is one granted on its command line (§12)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
-- Tuples, what is left (§4): typed targets in a deconstruction (`(n as long, s) = t`); a
+- Tuples, what is left (§4): a
 	conversion from one nullable tuple type to another (`(int, int)?` to `(long, long)?`), which C#
 	lifts; element names and `dynamic` elements on a type argument (`List of (x as int, y as int)`)
 	and on a nullable tuple type, which need a type symbol for a constructed type that is more than
@@ -2048,3 +2082,12 @@ docs/
 - 2026-12-16: constants after review: a block lambda's constants are its own (§4); in the REPL a
 	constant sees those kept from earlier entries, wherever their text is placed, and replacing one
 	with a variable needs the kept procedures that use it defined again (§13).
+- 2026-12-16: typed deconstruction targets decided and built (§4): `(n as long, s) = t` declares
+	`n`, converting its element implicitly; RQ0194 for `name as Type` in other parentheses. §16 loses
+	the item.
+- 2026-12-16: typed `parse` targets decided and built (§7): `count as int` reads its word by the
+	type's parser in the run's culture; no word left is RQ1012, or null for `int?`; a word the type
+	cannot read is RQ1012; RQ0195 for a type that cannot read one. Breaking: `as` after a target
+	name is the keyword. In any type, a `.` with a blank before it ends the type.
+- 2026-12-16: typed targets after review: a nullable reference type takes null when no word is
+	left (§7); the type dot rule written into §4; enums as typed `parse` targets added to §16.

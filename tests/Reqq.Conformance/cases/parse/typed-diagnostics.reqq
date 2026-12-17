@@ -1,0 +1,10 @@
+-- invalid: RQ0104 RQ0195 RQ0195 RQ0104 RQ0101
+-- A typed target is a declaration: a name the scope has is RQ0104, as is a constant's. Its type must
+-- read a word: a list or an exception cannot (RQ0195). The type must exist (RQ0101).
+n = 1
+parse value "1 2" with n as int m as int
+parse value "1 2" with k as List of int .
+parse value "1 2" with e as Exception rest
+constant C = 1
+parse value "1" with C as int
+parse value "1" with f as Frob

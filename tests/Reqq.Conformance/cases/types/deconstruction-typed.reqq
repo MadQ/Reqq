@@ -1,0 +1,23 @@
+-- A typed target declares its variable, as a declaration does (language design §4): the element
+-- converts to the type implicitly, so n holds a long and takes a value an int cannot. A written null
+-- has a type to take, typed and plain targets mix, a Deconstruct method and a dynamic value feed
+-- typed targets too, and a loop's targets can be typed.
+pair = (1, "a")
+(n as long, s) = pair
+n = 5000000000
+say n s
+(year as int, month as int, day as int) = DateOnly(2026, 12, 16)
+say year month day
+(k as long, label as string) = (2, null)
+say k (label = "")
+(a as int, (b as double, c)) = (1, (2, "c"))
+say a b c
+loose as dynamic = (7, "z")
+(p as int, q as string) = loose
+say p q
+counts = Dictionary of (string, int)()
+counts["x"] = 3
+do (word as string, count as long) over counts
+	count = 5000000000 + count
+	say word count
+end

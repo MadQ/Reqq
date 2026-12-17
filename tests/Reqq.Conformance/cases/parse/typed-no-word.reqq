@@ -1,0 +1,6 @@
+-- A typed target that no word is left for is RQ1012 when the script runs (language design §7): an
+-- int has no value for nothing. The first parse gives the nullable target null instead.
+parse value "1" with a as int b as int?
+say a (b is null)
+parse value "1" with c as int d as int
+say d

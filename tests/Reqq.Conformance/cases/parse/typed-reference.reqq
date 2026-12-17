@@ -1,0 +1,10 @@
+-- grant: System.Net.IPAddress,System.Net.Primitives
+-- A typed target of a reference type .NET parses from text reads its word, and with '?' takes null
+-- when no word is left, as a nullable value type does (language design §7). The '?' of a reference
+-- type is read from what is written, as its type alone does not show it.
+parse value "127.0.0.1" with host as IPAddress
+say host
+parse value "" with missing as IPAddress?
+say missing is null
+parse value "10.0.0.1 tail" with first as IPAddress? rest
+say first rest
