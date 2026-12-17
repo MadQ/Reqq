@@ -1443,7 +1443,10 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 		never help it.
 	- **Heat comes from the polls the interpreter already has.** Every loop pass, `jump`, call,
 		lambda call and `interpret` checks for cancellation; a budget per run is folded into that
-		one check, so a script that never gets hot pays nothing for it. The threshold is about a
+		one check, so a script that never gets hot pays nothing for it. Measured 2026-12-17 on the
+		tier benchmarks, interpreted and not bound to move: the heat (slice 1, against `dev`) and the
+		check for a compiled script at every call with the call count in a box (slice 2, against
+		slice 1) left every workload within noise, calls 4.0 → 3.9 → 4.1 ms. The threshold is about a
 		millisecond or two of interpreted work, calibrated by benchmark; it has no public setting.
 	- **The whole program is compiled, off the script's thread**, into the image the IL tier
 		makes today, cached with the program. The interpreter keeps running meanwhile and moves
@@ -1487,10 +1490,13 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 			next call.
 	- **Under Native AOT** `Tiered` runs on the interpreter: it promises results, not speed.
 		`Compiled` still throws there.
-	- **Conformance** runs every case a third way, compiled ahead and moved at the first safe
-		point and again halfway, so the tiers are checked to agree across a move, not only apart.
-		A tiered run that never moves counts the case's safe points, and the moved runs compile
-		on the run's thread, so a run moves at exactly the safe point picked, every time.
+	- **Conformance:** the suite runs each case on the three tiers as a host would, and the
+		hosting tests (`MovedConformanceTests`) also run every case that has safe points moved at
+		its first one and, with four or more, again halfway, so the tiers are checked to agree
+		across a move, not only apart. A tiered run that never moves counts the case's safe
+		points, and a moved run waits for its compile when it gets hot, so it moves at exactly
+		the safe point picked, every time. Picking that point takes the engine's internals, which is why the moved runs are in
+		`Reqq.Hosting.Tests`, with the conformance suite's own case runner linked in.
 - **Where a run-time error happened**, on the IL tier: each method keeps the number of the
 	statement it is running in a local; its `try` has an exception filter that gives a
 	`ReqqException` the place of that statement from a table of (line, column) pairs and never
@@ -2332,4 +2338,5 @@ docs/
 	cells on both tiers, which the compiled script takes over at the move. The compiled script
 	adopts the interpreted run's identity, cancellation, tracer and call count, and calls a
 	procedure for the interpreter through one `Call(procedure, stack, frame)` override per script.
-	The conformance suite runs every case moved at its first safe point and halfway through its safe points.
+	Every conformance case that has safe points also runs moved at its first one and halfway
+	through them, in `Reqq.Hosting.Tests`, which can reach the engine's internals.

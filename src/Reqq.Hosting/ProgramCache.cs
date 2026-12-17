@@ -140,8 +140,13 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 
 	int compiling;
 
-	/// <summary>A run of the program got hot: compiles it, off the run's thread (<see cref="CompileInBackground"/>).</summary>
-	public override void Start() => CompileInBackground();
+	/// <summary>
+	/// A run of the program got hot: compiles it, off the run's thread (<see cref="CompileInBackground"/>). A compile that fails
+	/// is observed here, so it never reaches a host as <see cref="TaskScheduler.UnobservedTaskException"/>: the runs stay on
+	/// the interpreter, as the remarks there say, and nothing else is to be done about it.
+	/// </summary>
+	public override void Start() =>
+		CompileInBackground()?.ContinueWith(static failed => _ = failed.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
 	/// <summary>A new instance of the compiled program for a run that moves to it, once it is compiled; null until then, and for a program that cannot move.</summary>
 	public override CompiledScript? Script(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, InterpretCode? interpret) =>

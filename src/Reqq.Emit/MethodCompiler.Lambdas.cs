@@ -19,7 +19,7 @@ sealed partial class MethodCompiler
 	readonly Dictionary<VariableSymbol, LocalBuilder> boxes = [];
 
 	/// <summary>The box a captured variable lives in: <see cref="VariableCell{T}"/> of the type that holds its value.</summary>
-	public static Type BoxOf(VariableSymbol variable) => typeof(VariableCell<>).MakeGenericType(ClrTypeOf(variable.Type!));
+	public static Type BoxOf(VariableSymbol variable) => variable.CellType;
 
 	/// <summary>The argument a parameter is: from 1 in a procedure, from 2 in a lambda's body, after its closure.</summary>
 	short ArgumentOf(ParameterSymbol parameter) =>

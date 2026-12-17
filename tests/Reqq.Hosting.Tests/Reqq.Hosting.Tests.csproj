@@ -2,4 +2,15 @@
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Reqq.Hosting\Reqq.Hosting.csproj" />
 	</ItemGroup>
+
+	<!--
+		The conformance cases, run moved between the tiers mid-run (MovedConformanceTests), which takes the engine's
+		internals: the conformance suite's own runner, linked, and its cases, copied as that suite copies them.
+	-->
+	<ItemGroup>
+		<Compile Include="..\Reqq.Conformance\ConformanceRunner.cs" Link="Conformance\ConformanceRunner.cs" />
+		<!-- The .NET types the cases' grant lines name, which a case finds by name in the assembly that runs it. -->
+		<Compile Include="..\Reqq.Conformance\Collections.cs;..\Reqq.Conformance\Later.cs;..\Reqq.Conformance\TupleIndexers.cs" LinkBase="Conformance" />
+		<None Include="..\Reqq.Conformance\cases\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="cases" />
+	</ItemGroup>
 </Project>

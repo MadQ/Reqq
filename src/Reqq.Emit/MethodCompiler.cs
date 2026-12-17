@@ -734,13 +734,8 @@ sealed partial class MethodCompiler
 		return local;
 	}
 
-	/// <summary>The .NET type that holds a value of <paramref name="type"/> in IL: <see cref="ReqqValue"/> for <c>dynamic</c>.</summary>
-	public static Type ClrTypeOf(TypeSymbol type) => type.Kind switch
-	{
-		TypeKind.Dynamic => typeof(ReqqValue),
-		TypeKind.Void => typeof(void),
-		_ => type.ClrType,
-	};
+	/// <summary>The .NET type that holds a value of <paramref name="type"/> in IL: <see cref="ReqqValue"/> for <c>dynamic</c> (<see cref="TypeSymbol.StorageType"/>).</summary>
+	public static Type ClrTypeOf(TypeSymbol type) => type.StorageType;
 
 	// ── Expressions ─────────────────────────────────────────────────────────────────
 

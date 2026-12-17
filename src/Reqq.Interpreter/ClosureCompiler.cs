@@ -57,21 +57,24 @@ sealed partial class ClosureCompiler
 
 	/// <summary>
 	/// What makes the cell of <paramref name="variable"/> in a program that may move to the IL tier (<see cref="BoundProgram.MayMove"/>):
-	/// the IL tier's own, <see cref="VariableCell{T}"/> of the type compiled code holds it as, so that code takes it over as it is.
+	/// the IL tier's own (<see cref="VariableSymbol.CellType"/>), so that code takes it over as it is. Its constructor is found
+	/// once, here, not at every run.
 	/// </summary>
 	static Func<ReqqValue, VariableCell> TypedCell(VariableSymbol variable)
 	{
-		var type = variable.Type!.Kind == TypeKind.Dynamic ? typeof(ReqqValue) : variable.Type.ClrType;
-		var cellType = typeof(VariableCell<>).MakeGenericType(type);
+		var make = typeof(ClosureCompiler).GetMethod(nameof(NewCell), BindingFlags.NonPublic | BindingFlags.Static)!
+			.MakeGenericMethod(variable.Type!.StorageType).CreateDelegate<Func<VariableCell>>();
 		return value =>
 		{
-			var cell = (VariableCell)Activator.CreateInstance(cellType)!;
+			var cell = make();
 			// A slot no default was given to holds nothing, which the cell's own default stands for.
 			if (!value.IsNull)
 				cell.Store(value);
 			return cell;
 		};
 	}
+
+	static VariableCell NewCell<T>() => new VariableCell<T>();
 
 	/// <summary>What a call needs: the size of the callee's frame, the slots of its parameters, of its variables that start at a default (<see cref="SlotDefaults"/>) and of those that live in cells (<see cref="CapturedSlots"/>), and its body.</summary>
 	sealed class Procedure

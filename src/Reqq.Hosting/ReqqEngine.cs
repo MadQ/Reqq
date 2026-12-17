@@ -73,7 +73,8 @@ public sealed class ReqqEngine
 
 	/// <summary>
 	/// What a tiered run that may move asks instead of its program (<see cref="TierUp"/>), given its program's: for the
-	/// conformance suite, which compiles synchronously, to move a run at a safe point of its choosing. Null, the program's own.
+	/// hosting tests, which run the conformance cases moved at the safe points they pick, compiling synchronously. Null, the
+	/// program's own.
 	/// </summary>
 	internal Func<TierUp, TierUp>? TierUpProbe { get; set; }
 

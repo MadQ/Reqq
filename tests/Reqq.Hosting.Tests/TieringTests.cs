@@ -26,8 +26,9 @@ public class TieringTests
 	/// A tiered run that gets hot runs on the interpreter to its end, and a later run of the same script starts compiled.
 	/// </summary>
 	/// <remarks>
-	/// The heat is 10 checks, which the first run passes in its loop, so it starts the compile; that run itself is
-	/// interpreted (slice 1 moves only the next run), which its error shows. The compile runs on another thread, so the
+	/// The heat is 10 checks, which the first run passes in its loop, so it starts the compile; that run itself ends
+	/// interpreted, which its error shows, as the division is at the top level and a run moves at its calls (slice 2),
+	/// and the script makes none. The compile runs on another thread, so the
 	/// later runs are repeated until one is compiled, for up to 10 seconds, far more than a compile of this script takes
 	/// (about a millisecond): a run that never moves fails. Without the heat, or with a compile that never reaches the
 	/// cache, every run stays interpreted and the test fails at its timeout.

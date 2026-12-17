@@ -56,12 +56,16 @@ public static class ScriptInterpreter
 	/// compiled code. For that, <paramref name="program"/> must have been bound to move (<see cref="BoundProgram.MayMove"/>).
 	/// </remarks>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
-	/// <exception cref="ArgumentException"><paramref name="environments"/> has fewer handlers than the program uses.</exception>
+	/// <exception cref="ArgumentException"><paramref name="environments"/> has fewer handlers than the program uses, or there is a
+	/// <paramref name="tierUp"/> and the program was not bound to move.</exception>
 	/// <exception cref="ReqqCanceledException">The run was cancelled, with the place it had got to.</exception>
 	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null, int heat = 0, TierUp? tierUp = null)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
+		// Its compiled script has no way in for the run (CompiledScript.Call), and its variables are not in the cells it takes over.
+		if (tierUp is not null && !program.MayMove)
+			throw new ArgumentException("A run can move to the IL tier only when its program was bound to move (Binder.BindTiered).", nameof(tierUp));
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
 		var machine = new Machine(output, program.Culture ?? culture, arguments ?? [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);

@@ -21,7 +21,5 @@
 
 	<ItemGroup>
 		<InternalsVisibleTo Include="Reqq.Hosting.Tests" />
-		<!-- The conformance suite moves tiered runs mid-run at the places it picks (ReqqEngine.TierUpProbe), which no host should. -->
-		<InternalsVisibleTo Include="Reqq.Conformance" />
 	</ItemGroup>
 </Project>

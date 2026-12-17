@@ -87,7 +87,8 @@ public class LambdaBenchmarks
 	[ParamsAllValues]
 	public Workload Script { get; set; }
 
-	[ParamsAllValues]
+	// The two tiers that run a whole program: Tiered is one of them for each run, which the engine picks.
+	[Params(ExecutionTier.Interpreter, ExecutionTier.Compiled)]
 	public ExecutionTier Tier { get; set; }
 
 	BoundProgram program = null!;

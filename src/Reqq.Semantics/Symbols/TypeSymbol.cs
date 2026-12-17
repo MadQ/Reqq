@@ -207,6 +207,19 @@ public sealed class TypeSymbol
 	/// <summary>The .NET type that holds its values: the type itself, or <see cref="object"/> for <c>dynamic</c>.</summary>
 	public Type ClrType { get; }
 
+	/// <summary>
+	/// The .NET type compiled code holds a value of the type in, and a cell holds it in on both tiers
+	/// (<see cref="VariableSymbol.CellType"/>): <see cref="ClrType"/>, <see cref="ReqqValue"/> for <c>dynamic</c>, <c>void</c>
+	/// for no value. One place for both tiers, so the cells an interpreted run makes are the IL tier's own, which it takes over
+	/// when the run moves (language design §11, <i>Tiering</i>).
+	/// </summary>
+	public Type StorageType => Kind switch
+	{
+		TypeKind.Dynamic => typeof(ReqqValue),
+		TypeKind.Void => typeof(void),
+		_ => ClrType,
+	};
+
 	/// <summary>The name as Reqq writes it: <c>int</c>, <c>string?</c>, <c>byte[]</c>, <c>BigInteger</c>.</summary>
 	public string Name { get; }
 
