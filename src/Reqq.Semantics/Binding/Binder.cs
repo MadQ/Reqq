@@ -61,18 +61,46 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	public readonly TypeScope Types = types;
 
 	/// <summary>
-	/// Whether the program can trace (<see cref="BoundProgram.Traces"/>): its host asked, or it has a <c>trace</c>, or an
-	/// <c>interpret</c>, whose code may hold one, which sets the run's setting for the clauses after it.
+	/// Whether the program can trace (<see cref="BoundProgram.Traces"/>): its host asked, or it has a <c>trace</c> that
+	/// can turn tracing on. Not for an <c>interpret</c>: tracing must cost nothing while it is off, so its code's
+	/// <c>trace</c> traces that code, and its caller's clauses only in a program that traces for a reason of its own.
 	/// </summary>
 	public readonly bool Traces = trace || CanTrace(tree);
 
-	static bool CanTrace(ParseResult tree)
+	/// <summary>
+	/// Whether the program keeps the trace setting as it should, though it may have no trace points: it can trace, or it
+	/// has an <c>interpret</c>, whose code can change the run's setting. Then its <c>trace off</c> turns that setting off,
+	/// and a procedure or block lambda that may change it gives its caller's back, as in a program that traces.
+	/// </summary>
+	public bool KeepsTraceSetting => Traces || hasInterpret;
+
+	// From the syntax, as a trace off can come before the interpret is bound. It must imply BoundProgram.NeedsTracer, or
+	// the trace nodes this adds read a tracer the run does not have: it does, as an interpret that is in the tree but
+	// does not set Interprets (BindInterpret, not allowed) is an error, and a program with errors never runs.
+	readonly bool hasInterpret = HasInterpret(tree);
+
+	/// <summary>Whether the top level may change the trace setting (<see cref="BoundProgram.MainSetsTrace"/>).</summary>
+	public bool MainSetsTrace;
+
+	static bool HasInterpret(ParseResult tree)
 	{
 		foreach (var node in tree.Nodes)
-			if (node.Kind is NodeKind.Trace or NodeKind.Interpret)
+			if (node.Kind == NodeKind.Interpret)
 				return true;
 		return false;
 	}
+
+	static bool CanTrace(ParseResult tree)
+	{
+		for (var i = 0; i < tree.Nodes.Length; i++)
+			if (tree.Nodes[i].Kind == NodeKind.Trace && !IsTraceOff(new SyntaxNode(tree, i)))
+				return true;
+		return false;
+	}
+
+	/// <summary>Whether <paramref name="trace"/> is <c>trace off</c>, or a bare <c>trace</c>, which can only turn tracing off.</summary>
+	static bool IsTraceOff(SyntaxNode trace) =>
+		trace.Children is [] or [{ Kind: NodeKind.Name, IsMissing: false, Text: "off" }];
 
 	/// <summary>Whether the program is a REPL entry (<see cref="Binder.BindEntry"/>).</summary>
 	public bool IsEntry { get; init; }
@@ -193,6 +221,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		{
 			Interprets = Interprets,
 			Traces = Traces,
+			MainSetsTrace = MainSetsTrace,
 			Culture = culture,
 			EntryVariables = kept is null ? [] : [.. kept],
 			Constants = [.. TopLevelConstants],

@@ -180,6 +180,8 @@ sealed partial class BodyBinder
 		// After the checks of the body as written, which the try that gives the caller's setting back would hide.
 		if (Traces)
 			procedure.Body = TraceProcedure(procedure, procedure.Body);
+		else if (program.KeepsTraceSetting && procedure.SetsTrace)
+			procedure.Body = KeepTraceSetting(procedure.Declaration, procedure.Body);
 	}
 
 	/// <summary><c>expose a, b</c>: the procedure shares the top-level variables (§7), which are hoisted out of the top level's slots.</summary>

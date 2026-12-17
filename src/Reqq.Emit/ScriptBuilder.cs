@@ -9,15 +9,16 @@ using Reqq.Syntax.Parsing;
 namespace Reqq.Emit;
 
 /// <summary>A compiled script: the bytes of its assembly, the place of each statement number, and the dynamic sites its code calls by index.</summary>
-sealed record CompiledImage(byte[] Assembly, int[] Places, string Path, DynamicSite[] Sites, int Environments, System.Globalization.CultureInfo? Culture, bool Traces);
+sealed record CompiledImage(byte[] Assembly, int[] Places, string Path, DynamicSite[] Sites, int Environments, System.Globalization.CultureInfo? Culture, bool NeedsTracer);
 
 /// <summary>
 /// A lambda's closure class (its constructor, its field for the script, its fields for the boxes of
 /// the captured variables, in <see cref="LambdaSymbol.Captures"/> order, and the <c>Invoke</c> its
-/// delegate calls), the script's method that is its body, and the delegate type's constructor.
+/// delegate calls), the script's method that is its body, the delegate type's constructor, and the body's parameter
+/// types (the closure first), which its traced twin is defined with (<see cref="ScriptBuilder.TracedTwin"/>).
 /// </summary>
 sealed record LambdaBuilder(TypeBuilder Closure, ConstructorBuilder Constructor, FieldBuilder Script, FieldBuilder[] Captures,
-	MethodBuilder Body, MethodBuilder Invoke, ConstructorInfo DelegateConstructor);
+	MethodBuilder Body, MethodBuilder Invoke, ConstructorInfo DelegateConstructor, Type[] BodyParameters);
 
 /// <summary>
 /// Builds the assembly a script compiles to: one sealed class, <see cref="TypeName"/>, derived from
@@ -33,6 +34,8 @@ sealed class ScriptBuilder
 	readonly BoundProgram program;
 	readonly Dictionary<VariableSymbol, FieldBuilder> fields = [];
 	readonly Dictionary<ProcedureSymbol, MethodBuilder> methods = [];
+	/// <summary>The parameter types each procedure's method was defined with, which its traced twin is defined with too.</summary>
+	readonly Dictionary<ProcedureSymbol, Type[]> parameterTypes = [];
 	readonly List<int> places = [];
 	readonly Dictionary<DynamicSite, int> siteIndexes = [];
 	readonly List<DynamicSite> sites = [];
@@ -100,15 +103,18 @@ sealed class ScriptBuilder
 			for (var i = 0; i < parameters.Length; i++)
 				method.DefineParameter(i + 1, ParameterAttributes.None, parameters[i].Name);
 			methods[procedure] = method;
+			this.parameterTypes[procedure] = parameterTypes;
 		}
 
 		var run = type.DefineMethod(nameof(CompiledScript.Run), MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(ReqqValue), Type.EmptyTypes);
 		type.DefineMethodOverride(run, Members.Run);
-		MethodCompiler.CompileTopLevel(this, run.GetILGenerator(), program.Main);
+		if (TracedTwin(run, program.MainSetsTrace, typeof(ReqqValue), Type.EmptyTypes) is { } tracedRun)
+			MethodCompiler.CompileTopLevel(this, tracedRun.GetILGenerator(), program.Main);
+		MethodCompiler.CompileTopLevel(this, run.GetILGenerator(), program.Main, tracing: !Twinned(program.MainSetsTrace));
 		foreach (var procedure in program.Procedures)
-			MethodCompiler.CompileProcedure(this, methods[procedure].GetILGenerator(), procedure);
+			CompileProcedure(methods[procedure], procedure, parameterTypes[procedure]);
 		while (pendingLambdas.TryDequeue(out var lambda))
-			MethodCompiler.CompileProcedure(this, lambdas[lambda].Body.GetILGenerator(), lambda);
+			CompileProcedure(lambdas[lambda].Body, lambda, lambdas[lambda].BodyParameters);
 
 		type.CreateType();
 		foreach (var lambda in lambdas.Values)
@@ -117,7 +123,50 @@ sealed class ScriptBuilder
 		assembly.Save(stream);
 		var image = stream.ToArray();
 		ExceptionTables.Sort(image);
-		return new CompiledImage(image, [.. places], program.Syntax.Source.Path, [.. sites], program.Environments.Length, program.Culture, program.Traces);
+		return new CompiledImage(image, [.. places], program.Syntax.Source.Path, [.. sites], program.Environments.Length, program.Culture, program.NeedsTracer);
+	}
+
+	/// <summary>A procedure's or a lambda's body, into <paramref name="method"/>, of <paramref name="parameters"/>; and its copy with tracing beside it when it has two (<see cref="TracedTwin"/>).</summary>
+	void CompileProcedure(MethodBuilder method, ProcedureSymbol procedure, Type[] parameters)
+	{
+		if (TracedTwin(method, procedure.SetsTrace, ReturnTypeOf(procedure), parameters) is { } traced)
+			MethodCompiler.CompileProcedure(this, traced.GetILGenerator(), procedure);
+		MethodCompiler.CompileProcedure(this, method.GetILGenerator(), procedure, tracing: !Twinned(procedure.SetsTrace));
+	}
+
+	/// <summary>
+	/// Whether a body is compiled twice (language design §7, <i>Tracing</i>): in a program that can trace, one that cannot
+	/// change the setting (<see cref="ProcedureSymbol.SetsTrace"/>). Nothing in it can turn tracing on, so while the setting
+	/// is off its copy without tracing does what the traced one would, and tracing that is off costs a test per call.
+	/// </summary>
+	bool Twinned(bool setsTrace) => program.Traces && !setsTrace;
+
+	/// <summary>
+	/// For a body compiled twice (<see cref="Twinned"/>), the method its copy with tracing goes into, beside
+	/// <paramref name="method"/>, which gets the copy without; null for a body compiled once. <paramref name="method"/>,
+	/// which its callers call, starts by passing its arguments on to the twin while the setting is not off, as a tail call,
+	/// so a traced call takes one frame of the stack, not two. Two methods, not two copies in one: in one method the
+	/// JIT's code for the copy without tracing ran some 30% slower than alone (TraceBenchmarks).
+	/// </summary>
+	MethodBuilder? TracedTwin(MethodBuilder method, bool setsTrace, Type returnType, Type[] parameters)
+	{
+		if (!Twinned(setsTrace))
+			return null;
+
+		var twin = type.DefineMethod(method.Name + "'traced", MethodAttributes.Private | MethodAttributes.HideBySig, returnType, parameters);
+		var il = method.GetILGenerator();
+		var untraced = il.DefineLabel();
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldfld, Members.Tracer);
+		il.Emit(OpCodes.Ldfld, Members.TraceSettingField);
+		il.Emit(OpCodes.Brfalse, untraced);
+		for (var i = 0; i <= parameters.Length; i++)
+			il.Emit(OpCodes.Ldarg, (short)i);
+		il.Emit(OpCodes.Tailcall);
+		il.Emit(OpCodes.Call, twin);
+		il.Emit(OpCodes.Ret);
+		il.MarkLabel(untraced);
+		return twin;
 	}
 
 	/// <summary>The field that holds a top-level variable a procedure exposes, or the box of one an <c>interpret</c> lists; null for any other variable.</summary>
@@ -212,7 +261,7 @@ sealed class ScriptBuilder
 		il.Emit(OpCodes.Ret);
 
 		built = new LambdaBuilder(closure, constructor, scriptField, captures, body, invoke,
-			lambda.DelegateType.ClrType.GetConstructor([typeof(object), typeof(IntPtr)])!);
+			lambda.DelegateType.ClrType.GetConstructor([typeof(object), typeof(IntPtr)])!, bodyParameters);
 		lambdas[lambda] = built;
 		pendingLambdas.Enqueue(lambda);
 		return built;

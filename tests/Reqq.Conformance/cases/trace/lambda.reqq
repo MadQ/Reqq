@@ -1,7 +1,8 @@
--- Only a procedure gives its caller's setting back: a block lambda's trace is the run's from
--- then on, so the say after the call is traced.
+-- A block lambda gives its caller's setting back when it returns, as a procedure does: its trace
+-- traces its own clauses, and the say after the call is not traced.
 on = lam () do
 	trace all
+	say "inside"
 end
 call on()
-say "traced"
+say "untraced"

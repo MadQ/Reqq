@@ -1,0 +1,14 @@
+-- A procedure or a block lambda whose interpret turns tracing on gives its caller's setting back
+-- when it returns, in a script that cannot trace too: the interprets after the calls are not traced.
+call loud()
+interpret "y = 2"
+quiet = lam () do
+	interpret "trace results\nz = 3"
+end
+call quiet()
+interpret "w = 4"
+exit
+
+procedure loud
+	interpret "trace results\nx = 1"
+end

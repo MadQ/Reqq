@@ -62,7 +62,7 @@ public static class ScriptInterpreter
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
 		var machine = new Machine(output, program.Culture ?? culture, arguments ?? [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
-		machine.Trace(tracer, program.Traces);
+		machine.Trace(tracer, program.NeedsTracer);
 		machine.Watch(cancellationToken);
 		try
 		{
@@ -143,7 +143,7 @@ public static class ScriptInterpreter
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
 		var machine = new Machine(output, program.Culture ?? culture, [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret, cancellation);
 		// The session's tracer, whose setting an entry leaves for the entries after it.
-		machine.Trace(tracer, program.Traces);
+		machine.Trace(tracer, program.NeedsTracer);
 		for (var i = 0; i < given.Length; i++)
 			machine.Globals[i] = ReqqValue.FromReference(given[i]);
 		exitValue = ReqqValue.Null;

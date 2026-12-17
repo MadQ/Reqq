@@ -4,10 +4,46 @@ using Reqq.Semantics.Symbols;
 
 namespace Reqq.Interpreter;
 
-// Tracing (language design §7, Tracing). Only a program that can trace has these nodes, and a run of
-// one always has a tracer (Machine.Trace), so they read m.Tracer without a null check.
+// Tracing (language design §7, Tracing). Only a program that can trace or interprets has these nodes
+// (BoundProgram.NeedsTracer), and a run of one always has a tracer (Machine.Trace), so they read
+// m.Tracer without a null check.
 sealed partial class ClosureCompiler
 {
+	/// <summary>Whether the program can trace (<see cref="BoundProgram.Traces"/>).</summary>
+	bool traces;
+
+	/// <summary>Whether the body being compiled traces: false while compiling its copy without tracing (<see cref="Bodies"/>).</summary>
+	bool tracing = true;
+
+	/// <summary>
+	/// The body of a procedure, a lambda or the top level. In a program that can trace, one that cannot change the
+	/// setting (<see cref="ProcedureSymbol.SetsTrace"/>) is compiled twice, and runs the copy without tracing while
+	/// the setting is off: nothing in it can turn tracing on, as what it calls gives the setting back, so that copy
+	/// does what the traced one would, and tracing costs a test per call, not per clause. A call picks the copy itself
+	/// (<see cref="Call"/>, <see cref="LambdaCode.Run"/>), so the test is not one more closure to call as well.
+	/// </summary>
+	(Code Traced, Code? Untraced) Bodies(BoundBlock body, bool setsTrace)
+	{
+		var outer = tracing;
+		try
+		{
+			tracing = true;
+			var traced = Block(body);
+			if (!traces || setsTrace)
+				return (traced, null);
+			tracing = false;
+			return (traced, Block(body));
+		}
+		finally
+		{
+			tracing = outer;
+		}
+	}
+
+	/// <summary>The copy of a body that a run with <paramref name="m"/>'s setting runs (<see cref="Bodies"/>).</summary>
+	static Code BodyFor(Machine m, Code traced, Code? untraced) =>
+		untraced is not null && m.Tracer!.Setting == TraceSetting.Off ? untraced : traced;
+
 	/// <summary><c>trace setting</c>, <c>trace value text</c> (RQ1013 for a word that names none), or a procedure giving its caller's setting back.</summary>
 	Code Trace(BoundTrace trace)
 	{
@@ -87,6 +123,8 @@ sealed partial class ClosureCompiler
 	/// <summary>A traced <c>bool</c> test, kept a <c>bool</c>, as <see cref="Bool"/> keeps the test itself: <see cref="Traced"/> without a <see cref="ReqqValue"/> unless it is shown.</summary>
 	Eval<bool> TracedBool(BoundTraced traced)
 	{
+		if (!tracing)
+			return Bool(traced.Value);
 		var value = Bool(traced.Value);
 		var text = traced.Text;
 		return m =>
@@ -104,6 +142,8 @@ sealed partial class ClosureCompiler
 	/// <summary>A value shown at <c>trace results</c> once it is known; with a text, a test's clause shown first, from <c>trace all</c> on.</summary>
 	Eval<ReqqValue> Traced(BoundTraced traced)
 	{
+		if (!tracing)
+			return Expression(traced.Value);
 		var value = Expression(traced.Value);
 		if (traced.Text is not { } text)
 		{

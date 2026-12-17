@@ -12,19 +12,20 @@ namespace Reqq.Benchmarks;
 
 /// <summary>
 /// What tracing costs while it is off (language design §7, <i>Tracing</i>): the same program bound without trace
-/// points, as every program with no <c>trace</c> or <c>interpret</c> is, and with them (<see cref="Traced"/>), as a
-/// host that asks for a setting or a script with a <c>trace</c> gets, run with the setting <c>off</c>. The difference
-/// is a check of the setting per clause: a load and a branch on the IL tier, a closure call too on the interpreter,
-/// and a kept setting per procedure call. The untraced program is the code it was before tracing existed.
+/// points, as every program with no <c>trace</c> that can turn tracing on is, and with them (<see cref="Traced"/>), as
+/// a host that asks for a setting or a script with a <c>trace</c> gets, run with the setting <c>off</c>. Neither body
+/// here sets the setting, so the traced program runs each body's copy without tracing: the difference is a test of
+/// the setting per call (the top level's entry, and each <c>fib</c>), and should be within the noise. The untraced
+/// program is the code it was before tracing existed.
 /// </summary>
 [MemoryDiagnoser]
 public class TraceBenchmarks
 {
 	public enum Workload
 	{
-		/// <summary>A million passes of a loop of one assignment: a trace point per pass for the header and one for the clause.</summary>
+		/// <summary>A million passes of a loop of one assignment: traced, a trace point per pass for the header and one for the clause.</summary>
 		Arithmetic,
-		/// <summary>Recursive Fibonacci: some 75,000 procedure calls, each with an entry point and its setting kept and given back.</summary>
+		/// <summary>Recursive Fibonacci: some 75,000 procedure calls, each testing the setting to pick its body.</summary>
 		Calls,
 	}
 

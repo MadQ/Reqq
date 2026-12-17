@@ -1,0 +1,5 @@
+-- A script with no trace of its own that interprets keeps the setting its code makes, and its own
+-- trace off turns that setting off: only the first interpret's x = 1 is traced, not y = 2.
+interpret "trace results\nx = 1"
+trace off
+interpret "y = 2"

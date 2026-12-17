@@ -62,9 +62,10 @@ public sealed class ReqqEngine
 	/// of its run. A <see cref="ReqqSession"/> starts with the setting as it is when the session is made.
 	/// </summary>
 	/// <remarks>
-	/// A script with no <c>trace</c> and no <c>interpret</c> is compiled with no tracing at all while this is
-	/// <see cref="ScriptTrace.Off"/>, so it costs nothing; with another setting every script can trace. A script
-	/// compiled before a change is compiled again on its next run.
+	/// Tracing costs nothing while the setting is off: a script with no <c>trace</c> that can turn tracing on is
+	/// compiled with no tracing at all while this is <see cref="ScriptTrace.Off"/>, and one with such a <c>trace</c>
+	/// runs untraced code until tracing is on. With another setting every script can trace. A script compiled before a
+	/// change is compiled again on its next run.
 	/// </remarks>
 	/// <exception cref="ArgumentOutOfRangeException">The value is not a trace setting.</exception>
 	public ScriptTrace Trace
@@ -318,8 +319,9 @@ public sealed class ReqqEngine
 
 		// The code of its interprets is compiled with the scope the script was, so it has the script's grants and environments.
 		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program).Run : (InterpretCode?)null;
-		// The run's tracer, which the code of its interprets shares; none for a program that cannot trace.
-		var tracer = program.Traces ? new ScriptTracer(trace.Output, program.Culture ?? culture, trace.Setting) : null;
+		// The run's tracer, which the code of its interprets shares, so their trace goes to the host's writer too;
+		// none for a program that can neither trace nor interpret.
+		var tracer = program.NeedsTracer ? new ScriptTracer(trace.Output, program.Culture ?? culture, trace.Setting) : null;
 		var exit = tier switch
 		{
 			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer),

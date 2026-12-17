@@ -24,7 +24,7 @@ sealed partial class ClosureCompiler
 	/// <summary>The closures of <paramref name="program"/>: its top level, which reaches its procedures through its calls.</summary>
 	public static Code Compile(BoundProgram program)
 	{
-		var compiler = new ClosureCompiler();
+		var compiler = new ClosureCompiler { traces = program.Traces };
 		foreach (var procedure in program.Procedures)
 			compiler.procedures.Add(procedure, new Procedure(procedure));
 
@@ -32,11 +32,12 @@ sealed partial class ClosureCompiler
 		foreach (var procedure in program.Procedures)
 		{
 			compiler.context = procedure;
-			compiler.procedures[procedure].Body = compiler.Block(procedure.Body);
+			(compiler.procedures[procedure].Body, compiler.procedures[procedure].Untraced) = compiler.Bodies(procedure.Body, procedure.SetsTrace);
 		}
 
 		compiler.context = null;
-		var main = compiler.Block(program.Main);
+		var (traced, untraced) = compiler.Bodies(program.Main, program.MainSetsTrace);
+		var main = untraced is null ? traced : m => BodyFor(m, traced, untraced)(m);
 
 		// A variable an interpret gives this code starts as the cell it is given (ScriptInterpreter.RunInterpreted); one
 		// an interpret of this program lists starts at its default, in a cell of its own.
@@ -62,6 +63,8 @@ sealed partial class ClosureCompiler
 		public readonly (int Slot, Eval<ReqqValue> Value)[] Defaults;
 		public readonly int[] CapturedSlots;
 		public Code Body = static m => Flow.Normal;
+		/// <summary>The body's copy without tracing, run while the setting is off; null for a body compiled once (<see cref="Bodies"/>).</summary>
+		public Code? Untraced;
 
 		public Procedure(ProcedureSymbol symbol)
 		{
@@ -76,7 +79,7 @@ sealed partial class ClosureCompiler
 
 	// ── Statements ──────────────────────────────────────────────────────────────────
 
-	Code Statement(BoundStatement statement) => statement switch
+	Code Statement(BoundStatement statement) => (tracing ? statement : BoundTraced.Untraced(statement)) switch
 	{
 		BoundBlock block => Block(block),
 		BoundAssignment assignment => Assignment(assignment),
@@ -97,8 +100,9 @@ sealed partial class ClosureCompiler
 		BoundReturn ret => Return(ret),
 		BoundExit exit => Exit(exit),
 		BoundInterpret interpret => Interpret(interpret),
-		BoundTrace trace => Trace(trace),
-		BoundTracePoint point => TracePoint(point, static m => Flow.Normal),
+		// A body compiled without tracing has no trace: one would have made it a body that sets the setting.
+		BoundTrace trace => tracing ? Trace(trace) : static m => Flow.Normal,
+		BoundTracePoint point => tracing ? TracePoint(point, static m => Flow.Normal) : static m => Flow.Normal,
 		_ => throw new InvalidOperationException($"Not a statement the interpreter knows: {statement.GetType().Name}."),
 	};
 
@@ -110,7 +114,10 @@ sealed partial class ClosureCompiler
 			return static m => Flow.Normal;
 		// A clause's trace point goes into the closure of what follows it, so tracing does not cost a block per clause.
 		if (statements[0] is BoundTracePoint point && !HasLabel(statements))
-			return TracePoint(point, Block(new BoundBlock(block.Syntax, statements[1..])));
+		{
+			var rest = Block(new BoundBlock(block.Syntax, statements[1..]));
+			return tracing ? TracePoint(point, rest) : rest;
+		}
 
 		var code = new Code[statements.Length];
 		Dictionary<LabelSymbol, int>? labels = null;

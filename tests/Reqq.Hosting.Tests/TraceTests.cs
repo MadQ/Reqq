@@ -62,6 +62,48 @@ public class TraceTests
 	}
 
 	/// <summary>
+	/// The code of an <c>interpret</c> traces itself even in a script that cannot trace (one with no <c>trace</c> of its
+	/// own, compiled with no tracing so that tracing costs nothing while off), and its lines must still go to the host's
+	/// <see cref="ReqqEngine.TraceOutput"/>: the run makes its tracer for the interpret's code to share, on the host's
+	/// writer. If it did not, the interpreted code would make one on the script's output, and the trace lines would land
+	/// among what the script says. The interpreted <c>x = 2</c> is traced with its result, on line 2 of the code; the
+	/// script's own <c>say x</c> after it is not, as the script cannot trace. Both tiers.
+	/// </summary>
+	[Test]
+	public async Task Interpreted_trace_in_a_script_that_cannot_trace_goes_to_the_trace_writer_on_both_tiers()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var output = Writer();
+			var trace = Writer();
+			var engine = new ReqqEngine { Output = output, TraceOutput = trace, Culture = CultureInfo.InvariantCulture, Tier = tier };
+
+			engine.Run("x = 1\ninterpret \"trace results\\nx = 2\" expose x\nsay x");
+
+			await Assert.That(trace.ToString()).IsEqualTo("     2 *-* x = 2\n       >>>   2\n").Because($"{tier}: the trace writer");
+			await Assert.That(output.ToString()).IsEqualTo("2\n").Because($"{tier}: the script's output");
+		}
+	}
+
+	/// <summary>
+	/// In a session, a setting made by an entry's <c>interpret</c> carries on to the entries after it, as one made by
+	/// the entry's own <c>trace</c> does. The first entry has no <c>trace</c> of its own, so it cannot trace; the session
+	/// must still give it a tracer to share with its interpret's code and read the setting back from it, or the
+	/// <c>results</c> its code set would be lost with the run. The second entry is then traced with its result.
+	/// </summary>
+	[Test]
+	public async Task Session_keeps_a_setting_an_entry_s_interpret_made()
+	{
+		var output = Writer();
+		var session = new ReqqSession(new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture });
+
+		session.Run("interpret \"trace results\"");
+		session.Run("y = 2");
+
+		await Assert.That(output.ToString()).IsEqualTo("     1 *-* y = 2\n       >>>   2\n");
+	}
+
+	/// <summary>
 	/// <see cref="ReqqEngine.Trace"/> refuses a value that is not one of the settings, as a cast from a number can
 	/// make one: 4 is past <see cref="ScriptTrace.Results"/>, and a tracer compares settings by their order, so it
 	/// would act as a setting no script can name.

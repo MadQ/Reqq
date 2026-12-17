@@ -20,6 +20,9 @@ sealed partial class ClosureCompiler
 	/// <summary>The procedure or lambda whose body is being compiled; <see langword="null"/> for the top level. Says where a captured variable's cell is.</summary>
 	ProcedureSymbol? context;
 
+	/// <summary>What each lambda compiled so far needs to run, so a lambda in a body compiled twice is compiled once.</summary>
+	readonly Dictionary<LambdaSymbol, LambdaCode> lambdaCodes = [];
+
 	/// <summary>
 	/// The cell of a captured variable, from the body being compiled: in the variable's own slot when
 	/// the body is its owner's, else among the cells the lambda was made with.
@@ -63,19 +66,24 @@ sealed partial class ClosureCompiler
 	Eval<ReqqValue> Lambda(BoundLambda node)
 	{
 		var lambda = node.Lambda;
-		var outer = context;
-		context = lambda;
-		Code body;
-		try
+		// Once per lambda: the body it is in may be compiled twice, with tracing and without (Bodies).
+		if (!lambdaCodes.TryGetValue(lambda, out var code))
 		{
-			body = Block(lambda.Body);
-		}
-		finally
-		{
-			context = outer;
+			var outer = context;
+			context = lambda;
+			(Code Traced, Code? Untraced) bodies;
+			try
+			{
+				bodies = Bodies(lambda.Body, lambda.SetsTrace);
+			}
+			finally
+			{
+				context = outer;
+			}
+
+			lambdaCodes[lambda] = code = new LambdaCode(lambda, bodies.Traced, bodies.Untraced);
 		}
 
-		var code = new LambdaCode(lambda, body);
 		var captures = lambda.Captures;
 		if (captures.Count == 0)
 			return m => ReqqValue.FromReference(code.Create(m, []));
@@ -101,6 +109,7 @@ sealed partial class ClosureCompiler
 		readonly (int Slot, Eval<ReqqValue> Value)[] defaults;
 		readonly int[] capturedSlots;
 		readonly Code body;
+		readonly Code? untraced;
 
 		/// <summary>Bit <c>i</c> set: parameter <c>i</c> is <c>dynamic</c>, an <c>object</c> to .NET whose primitive values are held inline.</summary>
 		readonly ulong dynamicParameters;
@@ -112,9 +121,10 @@ sealed partial class ClosureCompiler
 		/// <summary>Whether the delegate type is the thunk's own <c>Func</c> or <c>Action</c>, which it makes without reflection.</summary>
 		readonly bool natural;
 
-		public LambdaCode(LambdaSymbol lambda, Code body)
+		public LambdaCode(LambdaSymbol lambda, Code body, Code? untraced)
 		{
 			this.body = body;
+			this.untraced = untraced;
 			frameSize = lambda.Variables.Count + 1;
 			closureSlot = lambda.Variables.Count;
 			defaults = SlotDefaults(lambda.Variables);
@@ -195,7 +205,7 @@ sealed partial class ClosureCompiler
 
 				m.Base = frame;
 				m.Depth = depth + 1;
-				var result = body(m) == Flow.Return ? m.ReturnValue : ReqqValue.Null;
+				var result = BodyFor(m, body, untraced)(m) == Flow.Return ? m.ReturnValue : ReqqValue.Null;
 				m.ReturnValue = default;
 				return result;
 			}

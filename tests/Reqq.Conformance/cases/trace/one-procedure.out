@@ -1,0 +1,8 @@
+4
+     9 *-* say double(4)
+    12 *-* procedure double(n as int) as int
+    13 *-* return n * 2
+       >>>   8
+       >>>   8
+8
+6

@@ -1,0 +1,4 @@
+-- A script whose only trace is trace off cannot trace, so it is compiled without tracing and its
+-- trace off does nothing.
+trace off
+say "quiet"

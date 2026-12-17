@@ -49,11 +49,22 @@ public sealed class BoundProgram
 	public bool Interprets { get; internal init; }
 
 	/// <summary>
-	/// Whether the program can trace (language design §7, <i>Tracing</i>): it has a <c>trace</c> or an
-	/// <c>interpret</c>, or its host asked for one. Only then has it trace points, and a run of it needs a
-	/// <see cref="Runtime.ScriptTracer"/>; its procedures keep their caller's setting and give it back.
+	/// Whether the program can trace (language design §7, <i>Tracing</i>): it has a <c>trace</c> other than
+	/// <c>trace off</c>, or its host asked for one. Only then has it trace points, and a run of it needs a
+	/// <see cref="Runtime.ScriptTracer"/>. Its bodies that may change the setting (<see cref="Symbols.ProcedureSymbol.SetsTrace"/>,
+	/// <see cref="MainSetsTrace"/>) always run traced; the others run a copy without tracing while the setting is off.
 	/// </summary>
 	public bool Traces { get; internal init; }
+
+	/// <summary>Whether the top level may change the trace setting: <see cref="Symbols.ProcedureSymbol.SetsTrace"/>, for <see cref="Main"/>.</summary>
+	public bool MainSetsTrace { get; internal init; }
+
+	/// <summary>
+	/// Whether a run of the program needs a <see cref="Runtime.ScriptTracer"/> from its start: it can trace, or it
+	/// interprets, whose code traces with the run's setting, which the program's own <c>trace off</c> and the give-back
+	/// of its procedures and lambdas then read and set (<see cref="Interprets"/>).
+	/// </summary>
+	public bool NeedsTracer => Traces || Interprets;
 
 	/// <summary>
 	/// The culture the program's <c>#culture</c> names (numeric model §6), which the tiers write and parse

@@ -279,7 +279,11 @@ say total
 - `trace value expression` takes the word from a string when the script runs; an empty string, or
 	null, is `off`, and a string that names no setting is [RQ1013](../diagnostics/RQ1013.md).
 - A procedure starts with its caller's setting, and the caller's comes back when it returns, after
-	an error too. A block lambda's `trace` is the run's from then on.
+	an error too; so does a block lambda. The code of an `interpret` shares its caller's setting: its
+	`trace` traces the code after it, and the caller's clauses after the `interpret` only when the
+	script has a `trace` of its own that can turn tracing on, or its host started it with a setting.
+- Tracing costs nothing while it is off: a script whose only `trace` is `trace off` runs as if it
+	had none, and one with a `trace` runs at full speed until tracing is turned on.
 - Interactive tracing, Rexx's `trace ?results`, is not supported yet
 	([RQ0030](../diagnostics/RQ0030.md)), nor is `trace intermediates`.
 - Trace lines go to the host's `ReqqEngine.TraceOutput`, or its output when it has none. The

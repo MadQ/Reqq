@@ -187,6 +187,9 @@ sealed partial class BodyBinder
 		}
 
 		lambda.Body = binder.BindLambdaBody(shape, syntax);
+		// After the checks of the body as written, as a procedure's (BindProcedure).
+		if (program.KeepsTraceSetting && lambda.SetsTrace)
+			lambda.Body = binder.KeepTraceSetting(syntax, lambda.Body);
 		if (!ok || lambda.ReturnType is not { Kind: not TypeKind.Error })
 			return new BoundError(syntax);
 		if (target is null)

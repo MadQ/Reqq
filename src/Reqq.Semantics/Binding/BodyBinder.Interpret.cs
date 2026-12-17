@@ -78,6 +78,7 @@ sealed partial class BodyBinder
 		}
 
 		program.Interprets = true;
+		SetsTrace(); // its code's trace is the run's
 		// A lambda bound on trial (ProbeLambda) adds a list too, which nothing refers to: harmless, and cheaper than undoing it.
 		var index = -1;
 		if (variables.Count > 0)
