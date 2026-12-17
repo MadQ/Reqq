@@ -1,0 +1,6 @@
+-- A typed enum target reads a member's name only (language design §7): "3" is RQ1012, though
+-- Wednesday's value is 3, as a number would let any value in, even one no member has.
+parse value "Wednesday" with ok as DayOfWeek
+say ok
+parse value "3" with day as DayOfWeek
+say day

@@ -787,7 +787,12 @@ say what               -- disk full
 	input, waits for a host input (`ReqqEngine.Input`). Rexx's `parse source`, `parse version`
 	and `parse linein` are not planned.
 - **Options**, after `parse`: `upper` and `lower` change the case of the text before it is
-	split; `caseless` matches literal patterns without regard to case.
+	split; `caseless` matches literal patterns, and an enum target's names, without regard to case.
+	- *`upper` and `lower` use the invariant culture's rules*, whatever the run's culture: a
+		script then splits text the same way on every machine, Turkish `i` included, as Rexx's
+		case change knows no culture. *Why not the run's culture, as a typed target reads with:*
+		a number is read in the culture it is written in, so that a script reads back what it
+		prints; a case change has no such round trip. *Decided 2026-12-16.*
 - **Templates are Rexx's classic set:**
 	- *words:* each target but the last takes the next blank-delimited word; the last takes
 		what is left, by Rexx's rule for the blanks around it (ANSI X3.274), which conformance
@@ -810,8 +815,13 @@ say what               -- disk full
 	- *Which types:* `string`, `object` and `dynamic` take the word as it is; any other type .NET
 		parses from text (`ISpanParsable`: the numeric types, `bool`, `char`, `DateTime`,
 		`DateOnly`, `TimeSpan`, `Guid`, …) reads it, and a nullable one too, of a value type or a
-		reference type (`address as IPAddress?`). Anything else is RQ0195. Enums are left out for
-		now (§16).
+		reference type (`address as IPAddress?`), and an enum (below). Anything else is RQ0195.
+	- *An enum* (`day as DayOfWeek`) reads a member's name, case and all, or without regard to
+		case in a `caseless` parse. A name only: a number is RQ1012 even when a member has it, as
+		.NET's `Enum.Parse` would let any number in; one that is meant reads into an `int` and
+		converts. One name per word: a `[Flags]` value's names joined by commas are RQ1012, as .NET
+		writes them with a blank after the comma, which no word holds. *Decided and built
+		2026-12-16.*
 	- *The culture* is the run's, which formatting uses and `#culture` sets: a script that
 		prints a number reads it back the same way, and one that must read the same input on every
 		machine says `#culture invariant`.
@@ -1665,16 +1675,8 @@ docs/
 - A read-only variable that holds any value (`Started = DateTime.Now`, set once): constants
 	(§4) take only values known when the script compiles. A word of its own, or `constant` with a
 	value that does not fold?
-- `parse upper` and `parse lower` ([Parsing text](#parsing-text-parse)): the invariant culture,
-	as Rexx's ASCII-only case change becomes for all of Unicode, or the run's culture
-	(`ReqqEngine.Culture`), as formatting uses? The invariant one keeps a script's parsing the
-	same on every machine (Turkish `i` included); proposed, and what slice 1 does until this is
-	settled.
 - File extension: `.reqq`, `.rqq`, …?
 - `jump` to a label that names a block: allow or forbid?
-- Enums as typed `parse` targets ([Parsing text](#parsing-text-parse)): `day as DayOfWeek` would read
-	a member's name, but how: case-sensitive or not, and what of a number, which `Enum.Parse` takes
-	even when no member has that value? Left out until that is settled; RQ0195 today.
 - `end while` / `end until` after a loop that has a header (`do i = 1 to 3 … end until x`,
 	`do c over xs … end until x`): the parser reads the word as the block's name today (RQ0027),
 	though the binder and both tiers already test a condition at the bottom of any loop. Allow
@@ -2091,3 +2093,6 @@ docs/
 	name is the keyword. In any type, a `.` with a blank before it ends the type.
 - 2026-12-16: typed targets after review: a nullable reference type takes null when no word is
 	left (§7); the type dot rule written into §4; enums as typed `parse` targets added to §16.
+- 2026-12-16: `parse` finished but for `parse pull` (§7): an enum is a typed target, read by a
+	member's name only, its case matched unless the parse is `caseless`; `upper` and `lower` keep the
+	invariant culture (both §16 questions closed).

@@ -1,0 +1,13 @@
+-- A typed target of an enum reads a member's name (language design §7). The name's case must match,
+-- unless the parse is 'caseless'; a nullable enum takes null when no word is left; an enum may be the
+-- last target, which takes the rest, trimmed.
+parse value "Monday 3" with day as DayOfWeek n as int
+say day (day = DayOfWeek.Monday) n
+parse caseless value "friday SATURDAY" with a as DayOfWeek b as DayOfWeek
+say a b
+parse value "x" with . missing as DayOfWeek?
+say missing is null
+parse value "today is  Sunday " with . . last as DayOfWeek
+say last
+parse value "Tuesday" with next as DayOfWeek? .
+say next

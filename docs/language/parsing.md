@@ -19,9 +19,10 @@ say name               -- ada
 - `parse var name` parses the value of a variable; `parse value expression with` the value of any
 	expression. Either must be a `string` (or convert to one implicitly). A null source parses as
 	`""`.
-- `upper` and `lower` change the text to upper or lower case, with the invariant culture's rules,
-	before it is split. `caseless` makes literal and variable patterns match without regard to case;
-	the targets still get the text as it is.
+- `upper` and `lower` change the text to upper or lower case, with the invariant culture's rules
+	whatever the run's culture, before it is split. `caseless` makes literal and variable patterns,
+	and an enum target's names, match without regard to case; the targets still get the text as it
+	is.
 - `parse arg` parses the script's arguments ([below](#script-arguments)). `parse pull` is not
 	supported yet ([RQ0030](../diagnostics/RQ0030.md)).
 
@@ -104,8 +105,9 @@ target's word is never converted to a number.
 A typed target, `name as Type`, declares its variable and reads its word with the type's own
 parser, in the run's culture (`#culture`). The word is trimmed of blanks first. The type is
 `string`, `object` or `dynamic`, which take the word as it is, or one .NET parses from text: the
-numeric types, `bool`, `char`, `DateTime`, `DateOnly`, `TimeSpan`, `Guid` and others; anything
-else is [RQ0195](../diagnostics/RQ0195.md). No word left, or a word the type cannot read, is
+numeric types, `bool`, `char`, `DateTime`, `DateOnly`, `TimeSpan`, `Guid` and others, or an enum,
+which reads a member's name (not a number), its case matched unless the parse is `caseless`.
+Anything else is [RQ0195](../diagnostics/RQ0195.md). No word left, or a word the type cannot read, is
 [RQ1012](../diagnostics/RQ1012.md) when the script runs, except that a nullable type takes null
 when no word is left.
 
@@ -116,6 +118,8 @@ say count * price name     -- 13.5 widgets
 parse value "took 12.5 ms" with . ms as double? .
 parse value "took" with . missing as double? .
 say ms (missing is null)    -- 12.5 True
+parse caseless value "friday" with day as DayOfWeek
+say day                     -- Friday
 ```
 
 `as` after a target's name is the keyword, so `parse var x a as b` declares `a` as a `b`.

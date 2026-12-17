@@ -1,0 +1,8 @@
+-- 'parse upper' and 'parse lower' change case with the invariant culture's rules, whatever the run's
+-- culture (language design §7): in Turkish, 'i' would become a dotted capital I, and 'I' a dotless
+-- small i. The invariant rules keep a script's parsing the same on every machine.
+#culture tr-TR
+parse upper value "istanbul is big" with city .
+say city (city = "ISTANBUL")
+parse lower value "TITLE CASE" with word .
+say word (word = "title")
