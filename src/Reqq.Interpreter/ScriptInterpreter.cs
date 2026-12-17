@@ -51,11 +51,13 @@ public static class ScriptInterpreter
 	/// <paramref name="interpret"/> runs its <c>interpret</c>s (language design §9); a program that has one
 	/// fails there when it is null. <paramref name="cancellationToken"/> cancels the run at its next loop
 	/// pass, <c>jump</c>, call or <c>interpret</c>, and before it starts when it is already cancelled.
+	/// <paramref name="hot"/> is called once, on the run's thread, when the run has made <paramref name="heat"/> of
+	/// those checks: a tiered run is hot then (language design §11, <i>Tiering</i>).
 	/// </remarks>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	/// <exception cref="ArgumentException"><paramref name="environments"/> has fewer handlers than the program uses.</exception>
 	/// <exception cref="ReqqCanceledException">The run was cancelled, with the place it had got to.</exception>
-	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null)
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null, int heat = 0, Action? hot = null)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
@@ -64,6 +66,8 @@ public static class ScriptInterpreter
 		var machine = new Machine(output, program.Culture ?? culture, arguments ?? [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
 		machine.Trace(tracer, program.NeedsTracer);
 		machine.Watch(cancellationToken);
+		if (hot is not null)
+			machine.Heat(heat, hot);
 		try
 		{
 			machine.Check();

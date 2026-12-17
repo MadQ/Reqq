@@ -1433,8 +1433,39 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	run uses it, nothing refers to the context, and the collector unloads it; unloading it
 	explicitly would only start that one collection sooner, at the price of counting runs. A
 	program run outside the engine is loaded and unloaded around its one run.
-- **Tiering, later:** a script starts on the interpreter and only its hot code is compiled, so
-	a short script never pays for loading IL at all (§16).
+- **Tiering** (`ExecutionTier.Tiered`, the default, §12): a run starts on the interpreter, and
+	a run that gets hot moves to the IL tier, so a short script never pays for IL at all.
+	- *Why mid-run:* measured on 2026-12-17, a cached program runs faster compiled on every
+		workload, `dynamic` code included, but a first compile costs 1 to 2.5 ms in a warm process,
+		and in a cold `reqq` process using the IL tier at all costs about 60 ms (the JIT of the
+		emitter), which a million-pass loop only just pays back. The CLI runs a script once, and
+		its hot spot is usually a loop at the top level, so switching only between runs would
+		never help it.
+	- **Heat comes from the polls the interpreter already has.** Every loop pass, `jump`, call,
+		lambda call and `interpret` checks for cancellation; a budget per run is folded into that
+		one check, so a script that never gets hot pays nothing for it. The threshold is about a
+		millisecond or two of interpreted work, calibrated by benchmark; it has no public setting.
+	- **The whole program is compiled, off the script's thread**, into the image the IL tier
+		makes today, cached with the program. The interpreter keeps running meanwhile and moves
+		at its next safe point once the image is ready. A run that has moved never comes back;
+		`interpret` code stays on the interpreter, as on the IL tier.
+	- **Safe points**, built in three slices:
+		1. *The next run:* a run that gets hot compiles its program, and later runs of it start
+			compiled. This alone helps a host that runs a script many times.
+		2. *Calls:* an interpreted call to a procedure goes to compiled code once the image is
+			ready. Both tiers then share one run state (output, culture, call sites, tracer,
+			cancellation, the run's identity, and one call depth, so RQ1003 comes at the same
+			call), the top-level variables that procedures expose live in cells in a program that
+			may move, and each procedure has a bridge that takes `ReqqValue` arguments.
+		3. *Loop passes (on-stack replacement):* each loop has a compiled entry that takes the
+			interpreter's variables and runs the rest of the loop. IL cannot branch into a `try`,
+			and `do over`'s enumerator lives where the IL tier cannot reach it, so a loop inside a
+			`try`, `catch`, `finally`, `do using` or `do over` waits for an enclosing loop or the
+			next call.
+	- **Under Native AOT** `Tiered` runs on the interpreter: it promises results, not speed.
+		`Compiled` still throws there.
+	- **Conformance** runs every case a third way, compiled ahead and moved at the first safe
+		point and again halfway, so the tiers are checked to agree across a move, not only apart.
 - **Where a run-time error happened**, on the IL tier: each method keeps the number of the
 	statement it is running in a local; its `try` has an exception filter that gives a
 	`ReqqException` the place of that statement from a table of (line, column) pairs and never
@@ -1481,10 +1512,12 @@ The hosting API is a product surface and is designed alongside the language.
 	property of the engine, because they belong to one run as its source does: an engine that
 	runs many scripts, on several threads, needs no lock to give each its own. They are copied
 	when the run starts; null is none, and a null argument reads as `""`.
-- `Tier` picks the execution tier: `ExecutionTier.Interpreter` (the default) or
-	`ExecutionTier.Compiled`, the IL tier (§11). It is a real option, not a test hook: Native
-	AOT hosts have no `Reflection.Emit` and need the interpreter, and `Compiled` throws
-	`PlatformNotSupportedException` there. `Culture` is the default culture of the
+- `Tier` picks the execution tier: `ExecutionTier.Tiered` (the default: the interpreter, moving
+	to IL when a run gets hot, §11), `ExecutionTier.Interpreter` or `ExecutionTier.Compiled`, the
+	IL tier, each forced for the whole run. It is a real option, not a test hook: Native AOT
+	hosts have no `Reflection.Emit`, `Tiered` runs on the interpreter there, and `Compiled`
+	throws `PlatformNotSupportedException`. The `reqq` command takes the same three
+	(`--tier tiered`, the default). `Culture` is the default culture of the
 	scripts the engine runs (numeric model §6); unset, it is the current culture.
 - **Sandboxed by default**: a host grants the assemblies, types and `address` environments a
 	script may use. Scripts do not get unrestricted reflection. Without grants a script gets a
@@ -1878,8 +1911,6 @@ docs/
 	code page: `say "😀"` in a console that is not UTF-8 writes `?`. Setting the console to UTF-8
 	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
 	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
-- Tiering (§11): what makes code hot (calls, loop iterations, time), what is compiled (the
-	script, a procedure, a loop), and does a running script switch tiers, or only its next run?
 	([#3](https://github.com/MadQ/Reqq/issues/3))
 
 ## Change log
@@ -2264,3 +2295,9 @@ docs/
 	ReadyToRun; a million-pass loop 233 → 222 → 177 ms); the tool package stays portable, since a per-runtime one installs behind a
 	`.cmd` shim on Windows that costs more than it saves. The safe core is listed type by type
 	([.NET interop §1](dotnet-interop.md#what-a-script-may-use-by-default-a-safe-core)).
+- 2026-12-17: §11 tiering decided (closes its §16 question): `ExecutionTier.Tiered`, the default
+	for the engine and the `reqq` command, starts on the interpreter and moves a hot run to IL. Heat
+	is a budget in the cancellation poll; the whole program compiles off the script's thread; a run
+	moves at the next run, then at calls, then at loop passes (on-stack replacement), in three
+	slices; under Native AOT it stays on the interpreter. Conformance adds a run that moves at the
+	first safe point and again halfway.

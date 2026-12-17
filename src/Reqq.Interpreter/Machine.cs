@@ -123,6 +123,14 @@ sealed class Machine
 	/// </summary>
 	RunCancellation cancellation;
 
+	/// <summary>
+	/// How many more checks (<see cref="Check"/>) until the run counts as hot (language design §11, <i>Tiering</i>), and
+	/// what to call then, once (<see cref="Heat"/>). A run that is not tiered never gets hot: its count starts at the
+	/// most there is and starts there again each time it runs out (every 2 seconds, at a check a nanosecond).
+	/// </summary>
+	int heat = int.MaxValue;
+	Action? hot;
+
 	/// <summary>The machine of a run; <paramref name="cancellation"/> is what stops it, when the run shares one (a REPL session's entries), otherwise its own.</summary>
 	public Machine(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, int globals, SourceText source, InterpretCode? interpret, RunCancellation? cancellation = null)
 	{
@@ -226,12 +234,39 @@ sealed class Machine
 		cancellation = identity.Cancellation;
 	}
 
-	/// <summary>Throws <see cref="ReqqCanceledException"/> once the host has cancelled the run (<see cref="ScriptRun.Check"/>): at every loop pass, <c>jump</c>, call, <c>interpret</c> and <c>exit</c>.</summary>
+	/// <summary>
+	/// Calls <paramref name="hot"/> once the run has made <paramref name="budget"/> checks (<see cref="Check"/>): the
+	/// heat of a tiered run (language design §11, <i>Tiering</i>). Only the run's own machine counts; its machines for
+	/// other threads, whose lambdas a host or .NET calls, do not.
+	/// </summary>
+	public void Heat(int budget, Action hot)
+	{
+		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(budget);
+		heat = budget;
+		this.hot = hot;
+	}
+
+	/// <summary>
+	/// Throws <see cref="ReqqCanceledException"/> once the host has cancelled the run (<see cref="ScriptRun.Check"/>): at
+	/// every loop pass, <c>jump</c>, call, <c>interpret</c> and <c>exit</c>. Counts the run's heat too (<see cref="Heat"/>):
+	/// these are the places where interpreted work repeats.
+	/// </summary>
 	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 	public void Check()
 	{
 		if (cancellation.Cancelled)
 			identity.ThrowCanceled();
+		if (--heat == 0)
+			GotHot();
+	}
+
+	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	void GotHot()
+	{
+		heat = int.MaxValue;
+		var called = hot;
+		hot = null;
+		called?.Invoke();
 	}
 
 	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, to throw; RQ1008 once the run has ended (<see cref="ScriptExit.Exiting"/>).</summary>

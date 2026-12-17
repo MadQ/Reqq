@@ -106,6 +106,34 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 	/// </summary>
 	public InterpretCode? Hook(ProgramCache cache) => !Program.Interprets ? null : hook ??= new CodeInterpreter(cache, Types, Program).Run;
 
+	/// <summary>Whether the program has been compiled and loaded for the IL tier, so a run of it can start there.</summary>
+	public bool Loaded => Volatile.Read(ref script) is not null;
+
+	/// <summary>
+	/// Compiles and loads the program for the IL tier on a thread-pool thread, once, for a tiered run that got hot
+	/// (language design §11, <i>Tiering</i>); the run goes on meanwhile. What it compiled is the next run's, through
+	/// <see cref="Loaded"/>. Null once a compile has started: the task of the one that started it.
+	/// </summary>
+	/// <remarks>
+	/// A compile that fails is left failed, and the program's runs stay on the interpreter, which gives the same results:
+	/// a failure here is a bug of the IL tier, which the conformance suite finds on <see cref="ExecutionTier.Compiled"/>,
+	/// where it is thrown. The task carries it, for the tests.
+	/// </remarks>
+	public Task? CompileInBackground()
+	{
+		if (Interlocked.Exchange(ref compiling, 1) != 0)
+			return null;
+		// Not the host's work: the compile does not carry the run's execution context (its AsyncLocal values) along.
+		using var _ = ExecutionContext.SuppressFlow();
+		return Task.Run(() =>
+		{
+			var fresh = ScriptCompiler.Load(Program);
+			Interlocked.CompareExchange(ref script, fresh, null);
+		});
+	}
+
+	int compiling;
+
 	/// <summary>Runs the program on the IL tier, loading it the first time, with <paramref name="interpret"/> for its <c>interpret</c>s.</summary>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
 	public ReqqValue RunCompiled(TextWriter output, CultureInfo culture, string[] arguments, InterpretCode? interpret, CancellationToken cancellationToken, ScriptTracer? tracer)

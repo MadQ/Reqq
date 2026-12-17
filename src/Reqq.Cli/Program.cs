@@ -28,7 +28,8 @@ static class Command
 		  <script>                 the script's path, or - to read it from standard input
 		  [arguments]              what the script's 'parse arg' reads: everything after the
 		                           script, options included, goes to the script as it is
-		  --tier <tier>            interpreter (the default) or compiled (the IL tier)
+		  --tier <tier>            tiered (the default: interpreted, compiled once hot),
+		                           interpreter, or compiled (the IL tier)
 		  --trace <setting>        traces the script, or the REPL's entries, to standard error, as
 		                           if it started with 'trace <setting>': off, labels, all or results
 		  --allow <type>           lets the script use a .NET type beyond the safe core, by its
@@ -41,7 +42,7 @@ static class Command
 	public static int Run(string[] args)
 	{
 		string? script = null;
-		var tier = ExecutionTier.Interpreter;
+		var tier = ExecutionTier.Tiered;
 		var trace = ScriptTrace.Off;
 		List<Type> allowed = [];
 		string[] arguments = [];
@@ -68,7 +69,7 @@ static class Command
 					return Fail($"'{arg}' needs a value");
 				case "--tier":
 					if (!TryTier(args[++i], out tier))
-						return Fail($"no tier '{args[i]}': it is 'interpreter' or 'compiled'");
+						return Fail($"no tier '{args[i]}': it is 'tiered', 'interpreter' or 'compiled'");
 					break;
 				case "--trace":
 					// The words a script's 'trace' takes, and no empty one: 'off' says it.
@@ -348,7 +349,9 @@ static class Command
 
 	static bool TryTier(string name, out ExecutionTier tier)
 	{
-		if (name.Equals("interpreter", StringComparison.OrdinalIgnoreCase))
+		if (name.Equals("tiered", StringComparison.OrdinalIgnoreCase))
+			tier = ExecutionTier.Tiered;
+		else if (name.Equals("interpreter", StringComparison.OrdinalIgnoreCase))
 			tier = ExecutionTier.Interpreter;
 		else if (name.Equals("compiled", StringComparison.OrdinalIgnoreCase))
 			tier = ExecutionTier.Compiled;
