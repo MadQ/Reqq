@@ -49,6 +49,13 @@ public sealed class BoundProgram
 	public bool Interprets { get; internal init; }
 
 	/// <summary>
+	/// Whether the program can trace (language design §7, <i>Tracing</i>): it has a <c>trace</c> or an
+	/// <c>interpret</c>, or its host asked for one. Only then has it trace points, and a run of it needs a
+	/// <see cref="Runtime.ScriptTracer"/>; its procedures keep their caller's setting and give it back.
+	/// </summary>
+	public bool Traces { get; internal init; }
+
+	/// <summary>
 	/// The culture the program's <c>#culture</c> names (numeric model §6), which the tiers write and parse
 	/// values in instead of the one the host gives the run; <see langword="null"/> without a <c>#culture</c>.
 	/// It is not the thread's culture: .NET's own <c>ToString</c> and <c>Parse</c> keep the host's.

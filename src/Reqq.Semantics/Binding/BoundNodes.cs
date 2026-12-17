@@ -882,3 +882,56 @@ public sealed class BoundInterpret(SyntaxNode syntax, BoundExpression code, bool
 	/// <summary>Whether arithmetic is checked where the <c>interpret</c> is, and so in the code unless it says otherwise (<c>#checked</c>).</summary>
 	public bool IsChecked { get; } = isChecked;
 }
+
+// ── Tracing (language design §7, Tracing) ─────────────────────────────────────────
+
+/// <summary>
+/// <c>trace setting</c> or <c>trace value text</c>: sets the run's <see cref="ScriptTracer.Setting"/>. Also what
+/// a procedure of a program that traces ends with, in a <c>finally</c>, to give its caller's setting back.
+/// </summary>
+public sealed class BoundTrace(SyntaxNode syntax, TraceSetting setting, BoundExpression? value) : BoundStatement(syntax)
+{
+	/// <summary>The setting, when <see cref="Value"/> is null.</summary>
+	public TraceSetting Setting { get; } = setting;
+
+	/// <summary>
+	/// The setting when the clause runs: a <c>string</c> (<c>trace value</c>, RQ1013 for a word that names no
+	/// setting), or an <c>int</c>, a setting <see cref="BoundTraceSetting"/> kept; <see langword="null"/> for <see cref="Setting"/>.
+	/// </summary>
+	public BoundExpression? Value { get; } = value;
+}
+
+/// <summary>The run's trace setting now, as an <c>int</c>: what a procedure keeps, to give back when it returns.</summary>
+public sealed class BoundTraceSetting(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.Int);
+
+/// <summary>
+/// A clause shown by <c>trace</c>: when the setting is <see cref="Level"/> or more, writes <see cref="Text"/> and,
+/// at <see cref="TraceSetting.Results"/>, <see cref="Result"/>. The binder adds these only to a program that can
+/// trace (<see cref="BoundProgram.Traces"/>), so any other runs as if <c>trace</c> did not exist.
+/// </summary>
+public sealed class BoundTracePoint(SyntaxNode syntax, TraceSetting level, string text, BoundExpression? result) : BoundStatement(syntax)
+{
+	/// <summary>The least setting that shows it: <see cref="TraceSetting.Labels"/> for a label or a procedure entered, <see cref="TraceSetting.All"/> for a clause.</summary>
+	public TraceSetting Level { get; } = level;
+
+	/// <summary>The clause's lines, as the trace shows them: its line number, <c>*-*</c> and its text.</summary>
+	public string Text { get; } = text;
+
+	/// <summary>What to show as the clause's result, evaluated only to show it: a loop's variable at each pass; or <see langword="null"/>.</summary>
+	public BoundExpression? Result { get; } = result;
+}
+
+/// <summary>
+/// A value a clause computes, shown by <c>trace results</c>: <see cref="Value"/>, written once it is known. With
+/// <see cref="Text"/>, the clause's text first, at <c>trace all</c> or more: for a test made again at each pass
+/// (<c>do while</c>, <c>end until</c>, <c>when</c>), whose clause has no statement of its own to put a
+/// <see cref="BoundTracePoint"/> before.
+/// </summary>
+public sealed class BoundTraced(SyntaxNode syntax, BoundExpression value, string? text) : BoundExpression(syntax, value.Type)
+{
+	/// <summary>The value, whose type this is.</summary>
+	public BoundExpression Value { get; } = value;
+
+	/// <summary>The clause's lines, written before <see cref="Value"/> is evaluated; <see langword="null"/> when a <see cref="BoundTracePoint"/> wrote them.</summary>
+	public string? Text { get; } = text;
+}

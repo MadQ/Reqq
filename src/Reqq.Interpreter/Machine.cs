@@ -72,6 +72,13 @@ sealed class Machine
 	/// <summary>How many procedure calls are running, against <see cref="ReqqException.MaxCallDepth"/>.</summary>
 	public int Depth;
 
+	/// <summary>
+	/// What the run traces with (language design §7, <i>Tracing</i>): the run's <see cref="ScriptRun.Tracer"/>, kept
+	/// here, so a trace point's check is one load from this and one from it. Null when the program cannot trace,
+	/// which then has no trace points to read it.
+	/// </summary>
+	public ScriptTracer? Tracer;
+
 	/// <summary>What runs an <c>interpret</c> (language design §9); null when the host gave none.</summary>
 	public readonly InterpretCode? Interpret;
 
@@ -150,6 +157,7 @@ sealed class Machine
 		root = this;
 		identity = context.Run;
 		cancellation = identity.Cancellation;
+		Tracer = identity.Tracer;
 		placesErrors = false;
 	}
 
@@ -166,6 +174,20 @@ sealed class Machine
 		root = run;
 		identity = run.identity;
 		cancellation = identity.Cancellation;
+		Tracer = run.Tracer;
+	}
+
+	/// <summary>
+	/// Gives the run <paramref name="tracer"/>, the host's, before it starts; for a program that can trace
+	/// (<paramref name="traces"/>) and no tracer from the host, one of its own that writes to its output, starting
+	/// <c>off</c>. The run keeps it too, for the code of its <c>interpret</c>s.
+	/// </summary>
+	public void Trace(ScriptTracer? tracer, bool traces)
+	{
+		if (tracer is null && traces)
+			tracer = new ScriptTracer(Output, Culture);
+		identity.Tracer = tracer;
+		Tracer = tracer;
 	}
 
 	/// <summary>

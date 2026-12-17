@@ -63,4 +63,8 @@ public static class ReqqErrors
 	/// <summary>RQ1012: a typed <c>parse</c> target whose word its type cannot read.</summary>
 	public static ReqqException WordNotRead(string word, string name, string type) =>
 		new(1012, $"'{word}' cannot be read as {type}, for '{name} as {type}'.");
+
+	/// <summary>RQ1013: <c>trace value</c> given a string that names no setting.</summary>
+	public static ReqqException UnknownTraceSetting(string text) =>
+		new(1013, $"'{text}' is not a trace setting: 'trace value' takes off, labels, all or results.");
 }

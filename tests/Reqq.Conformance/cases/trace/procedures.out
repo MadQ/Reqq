@@ -1,0 +1,9 @@
+     5 *-* zero = 0
+     6 *-* say quiet(1)
+    15 *-* procedure quiet(n as int)
+    16 *-* trace off
+1
+     7 *-* trace off
+    22 *-* say 1 / zero
+caught
+still off

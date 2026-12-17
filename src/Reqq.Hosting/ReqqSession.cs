@@ -72,6 +72,9 @@ public sealed partial class ReqqSession
 	/// </summary>
 	readonly RunCancellation cancellation = new();
 
+	/// <summary>The session's trace setting: the engine's when it starts, then the last an entry left (language design §7, <i>Tracing</i>).</summary>
+	TraceSetting trace;
+
 	/// <summary>Starts a session that runs its entries with <paramref name="engine"/>'s settings.</summary>
 	/// <param name="engine">The engine whose output, culture, grants and environments the entries have.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="engine"/> is null.</exception>
@@ -79,6 +82,7 @@ public sealed partial class ReqqSession
 	{
 		ArgumentNullException.ThrowIfNull(engine);
 		this.engine = engine;
+		trace = engine.Trace.ToSetting();
 	}
 
 	/// <summary>Whether an entry ran <c>exit</c>, which ends the session: it runs no more entries.</summary>
@@ -171,6 +175,7 @@ public sealed partial class ReqqSession
 		// Read on the caller's thread: the properties as they are when the entry starts.
 		var scope = engine.Scope;
 		var output = engine.Output;
+		var traceOutput = engine.TraceOutput ?? output;
 		// An entry's own #culture is applied by the run, over the session's.
 		var culture = this.culture ?? engine.Culture ?? CultureInfo.CurrentCulture;
 
@@ -181,7 +186,7 @@ public sealed partial class ReqqSession
 			return new RunResult(ScriptDiagnostic.From(own.Diagnostics, own.Source), [], ran: false, exitValue: null);
 		}
 
-		var program = Bind(own, scope, echo: !script);
+		var program = Bind(own, scope, echo: !script, trace: trace != TraceSetting.Off);
 		var length = own.Source.Length;
 		// A script's #abutment and #checked are its own: the session's modes stay.
 		var mode = (own.Abutment, own.IsChecked);
@@ -193,6 +198,7 @@ public sealed partial class ReqqSession
 		Delegate[] environments = [.. program.Environments.Select(name => scope.FindEnvironment(name)!.Value.Handler)];
 		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, scope, program).Run : (InterpretCode?)null;
 		var given = cells.ToArray();
+		var tracer = program.Traces ? new ScriptTracer(traceOutput, program.Culture ?? culture, trace) : null;
 		var made = new VariableCell?[program.Variables.Length];
 		var exited = false;
 		var exitValue = ReqqValue.Null;
@@ -200,7 +206,7 @@ public sealed partial class ReqqSession
 		{
 			try
 			{
-				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, cancellationToken, out exitValue);
+				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, out exitValue);
 			}
 			finally
 			{
@@ -208,6 +214,9 @@ public sealed partial class ReqqSession
 				Keep(program, made, length, mode, sessionMode);
 				if (!script && program.Culture is { } entryCulture)
 					this.culture = entryCulture;
+				// An entry's setting carries on to the entries after it; a script's is its own, as its directives are.
+				if (!script && tracer is not null)
+					trace = tracer.Setting;
 			}
 		});
 
@@ -224,7 +233,7 @@ public sealed partial class ReqqSession
 	/// lines keep their numbers and a procedure's are counted in it. An expression alone is an echo unless
 	/// <paramref name="echo"/> is false, for a script.
 	/// </summary>
-	BoundProgram Bind(ParseResult own, TypeScope scope, bool echo)
+	BoundProgram Bind(ParseResult own, TypeScope scope, bool echo, bool trace)
 	{
 		var entry = own.Source.ToString();
 		var length = own.Source.Length;
@@ -267,7 +276,7 @@ public sealed partial class ReqqSession
 				tree = Parser.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked);
 		}
 
-		return Binder.BindEntry(tree, scope, variables.Count == 0 ? null : new GivenVariables([.. variables]));
+		return Binder.BindEntry(tree, scope, variables.Count == 0 ? null : new GivenVariables([.. variables]), trace);
 	}
 
 	/// <summary>

@@ -1,0 +1,13 @@
+-- trace labels shows a label passed or jumped to, and a procedure entered, and no other clause:
+-- the jump and the say are not shown, the label after the jump and the procedure's first line are.
+trace labels
+jump there
+say "skipped"
+there:
+say twice(3)
+mark:
+say "end"
+
+procedure twice(n as int)
+	return n * 2
+end

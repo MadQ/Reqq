@@ -1,0 +1,9 @@
+-- trace value takes the setting from a string at run time, in the same words; an empty string is
+-- off, as a bare trace is. A word that names no setting is RQ1013, at the trace.
+setting = "all"
+trace value setting
+say "traced"
+trace value ""
+say "not traced"
+trace value "loud"
+say "not reached"

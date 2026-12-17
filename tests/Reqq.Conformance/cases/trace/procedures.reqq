@@ -1,0 +1,23 @@
+-- A procedure starts with its caller's setting, and the caller's comes back when it returns, an
+-- error included, as in Rexx. quiet turns tracing off for itself alone, so the trace off after
+-- its call is traced again; loud turns it on and then fails, and the catch runs untraced again.
+trace all
+zero = 0
+say quiet(1)
+trace off
+try
+	call loud()
+catch
+	say "caught"
+end
+say "still off"
+
+procedure quiet(n as int)
+	trace off
+	return n
+end
+
+procedure loud expose zero
+	trace all
+	say 1 / zero
+end

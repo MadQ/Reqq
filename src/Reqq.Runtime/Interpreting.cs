@@ -44,6 +44,13 @@ public sealed class ScriptRun
 	public RunCancellation Cancellation => cancellation;
 
 	/// <summary>
+	/// What the run's <c>trace</c> writes with (language design §7, <i>Tracing</i>): the host's, set before the run
+	/// starts, or one the tier makes for a program that can trace, so the code of the run's <c>interpret</c>s traces
+	/// with the same setting as the run. <see langword="null"/> for a run that cannot trace.
+	/// </summary>
+	public ScriptTracer? Tracer { get; set; }
+
+	/// <summary>
 	/// Lets <paramref name="cancellationToken"/> cancel the run (language design §7, <i>Cancellation</i>):
 	/// from its next check on, the run throws <see cref="ReqqCanceledException"/>. Called once, before the
 	/// run starts; a token already cancelled cancels it at once. A token that cannot be cancelled costs

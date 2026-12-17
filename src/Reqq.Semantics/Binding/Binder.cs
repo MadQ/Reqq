@@ -13,8 +13,7 @@ namespace Reqq.Semantics.Binding;
 /// <para>
 /// The core language, and the .NET types the host grants: their members, events and delegates,
 /// generic methods, lambdas and <c>dynamic</c> values (.NET interop). What is still missing reports
-/// "not supported yet" (RQ0030): <c>trace</c>, <c>address</c> and host commands, <c>interpret</c>,
-/// <c>parse</c>, tuples and <c>default</c>.
+/// "not supported yet" (RQ0030), such as <c>parse pull</c> and interactive tracing (<c>trace ?</c>).
 /// </para>
 /// <para>
 /// Order: procedures are collected first (they are hoisted); then the script's constants are bound,
@@ -29,34 +28,51 @@ public static class Binder
 	/// <summary>
 	/// Binds <paramref name="tree"/>, with the .NET types of <paramref name="types"/> in scope
 	/// (<see cref="TypeScope.SafeCore"/> when it is <see langword="null"/>). Binds even when the tree
-	/// has errors, so one pass reports as much as it can.
+	/// has errors, so one pass reports as much as it can. <paramref name="trace"/> makes the program able to trace
+	/// though it has no <c>trace</c>, for a host that starts its run with a setting (<see cref="BoundProgram.Traces"/>).
 	/// </summary>
-	public static BoundProgram Bind(ParseResult tree, TypeScope? types = null) => new ProgramBinder(tree, types ?? TypeScope.SafeCore, null).Bind();
+	public static BoundProgram Bind(ParseResult tree, TypeScope? types = null, bool trace = false) => new ProgramBinder(tree, types ?? TypeScope.SafeCore, null, trace).Bind();
 
 	/// <summary>
 	/// Binds the code of an <c>interpret</c> (language design §9), with <paramref name="given"/>: the
 	/// variables its lists give it, which are top-level variables of the code, in the first slots, each
 	/// living in a cell the run that interprets it hands over (<see cref="VariableSymbol.IsGiven"/>).
+	/// <paramref name="trace"/>: the run traces, so the code must too, as its <c>trace</c> setting is the run's.
 	/// </summary>
-	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given) => new ProgramBinder(tree, types, given).Bind();
+	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, bool trace = false) => new ProgramBinder(tree, types, given, trace).Bind();
 
 	/// <summary>
 	/// Binds a REPL entry (language design §13), parsed by <see cref="Parser.ParseEntry"/>, with
 	/// <paramref name="given"/>: the session's variables so far, given as an <c>interpret</c>'s list gives
 	/// them. Each top-level variable the entry defines lives in a cell, which the session keeps
 	/// (<see cref="BoundProgram.EntryVariables"/>), and is <c>dynamic</c> unless declared with a type.
+	/// <paramref name="trace"/>: the session traces, as a setting an entry makes goes on to the entries after it.
 	/// </summary>
-	public static BoundProgram BindEntry(ParseResult tree, TypeScope types, GivenVariables? given) => new ProgramBinder(tree, types, given) { IsEntry = true }.Bind();
+	public static BoundProgram BindEntry(ParseResult tree, TypeScope types, GivenVariables? given, bool trace = false) => new ProgramBinder(tree, types, given, trace) { IsEntry = true }.Bind();
 }
 
 /// <summary>Where a procedure's binding stands.</summary>
 enum BindState : byte { NotStarted, InProgress, Done }
 
 /// <summary>The binder's state for the whole program: procedures, top-level variables, diagnostics.</summary>
-sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? given)
+sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? given, bool trace = false)
 {
 	public readonly ParseResult Tree = tree;
 	public readonly TypeScope Types = types;
+
+	/// <summary>
+	/// Whether the program can trace (<see cref="BoundProgram.Traces"/>): its host asked, or it has a <c>trace</c>, or an
+	/// <c>interpret</c>, whose code may hold one, which sets the run's setting for the clauses after it.
+	/// </summary>
+	public readonly bool Traces = trace || CanTrace(tree);
+
+	static bool CanTrace(ParseResult tree)
+	{
+		foreach (var node in tree.Nodes)
+			if (node.Kind is NodeKind.Trace or NodeKind.Interpret)
+				return true;
+		return false;
+	}
 
 	/// <summary>Whether the program is a REPL entry (<see cref="Binder.BindEntry"/>).</summary>
 	public bool IsEntry { get; init; }
@@ -176,6 +192,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)])
 		{
 			Interprets = Interprets,
+			Traces = Traces,
 			Culture = culture,
 			EntryVariables = kept is null ? [] : [.. kept],
 			Constants = [.. TopLevelConstants],

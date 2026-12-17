@@ -1,0 +1,6 @@
+     5 *-* list = [1,
+       *,* 2]
+     7 *-* say list.Length
+2
+     8 *-* trace
+quiet

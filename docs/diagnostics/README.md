@@ -149,6 +149,7 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0193](RQ0193.md) | Constant exposed | error |
 | [RQ0194](RQ0194.md) | Declaration outside a deconstruction | error |
 | [RQ0195](RQ0195.md) | Typed parse target that cannot read a word | error |
+| [RQ0196](RQ0196.md) | Trace setting that is not one of Reqq's words | error |
 
 | ID | Title | Severity |
 |---|---|---|
@@ -165,6 +166,7 @@ own, for its meta-commands, which are not Reqq.
 | [RQ1010](RQ1010.md) | The run was cancelled by its host | error |
 | [RQ1011](RQ1011.md) | A dynamic value that cannot be deconstructed | error |
 | [RQ1012](RQ1012.md) | Word a typed parse target cannot read | error |
+| [RQ1013](RQ1013.md) | `trace value` that names no setting | error |
 
 ## The REPL
 

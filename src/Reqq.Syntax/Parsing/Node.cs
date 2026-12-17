@@ -250,7 +250,10 @@ public enum NodeKind : byte
 	/// <summary><c>raise [expression]</c>; without one, a rethrow. Children: [expression].</summary>
 	Raise,
 
-	/// <summary><c>trace [setting]</c>. Children: [expression].</summary>
+	/// <summary>
+	/// <c>trace [setting]</c>. Children: none (<c>off</c>); [Name] for a setting; [Token(<c>?</c>), Name] for an
+	/// interactive one, or [Token(<c>?</c>)] alone for the interactive toggle; [Token(<c>value</c>), expression] for a setting given as a string.
+	/// </summary>
 	Trace,
 
 	/// <summary>

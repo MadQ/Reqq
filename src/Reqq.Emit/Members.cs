@@ -37,6 +37,15 @@ static class Members
 	public static readonly MethodInfo SiteUnary = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Unary), [typeof(ReqqValue)])!;
 	public static readonly MethodInfo SiteConvert = typeof(DynamicSite).GetMethod(nameof(DynamicSite.Convert), [typeof(ReqqValue)])!;
 
+	// ── Tracing (language design §7) ──
+
+	public static readonly FieldInfo Tracer = typeof(CompiledScript).GetField("Tracer", AnyInstance)!;
+	public static readonly FieldInfo TraceSettingField = typeof(ScriptTracer).GetField(nameof(ScriptTracer.Setting))!;
+	public static readonly MethodInfo TraceClause = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Clause), [typeof(string)])!;
+	public static readonly MethodInfo TraceResult = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Result), [typeof(ReqqValue)])!;
+	public static readonly MethodInfo TraceSet = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Set), [typeof(string)])!;
+	public static readonly MethodInfo TraceRestore = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Set), [typeof(int)])!;
+
 	// ── Runtime ─────────────────────────────────────────────────────────────────────
 	// Every lookup names its parameter types, so a new overload of a runtime helper cannot make it ambiguous.
 

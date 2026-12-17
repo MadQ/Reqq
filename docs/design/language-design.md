@@ -1064,6 +1064,73 @@ which a host raises and a script does not handle.
 	for a run stuck in a .NET call, ends `reqq` at once. In the REPL, Ctrl+C stops the running entry
 	alone (§13).
 
+### Tracing: `trace`
+
+*Decided and slice 1 built 2026-12-17.* Rexx's `trace`: a script, a host or the REPL asks for each clause to be shown
+as it runs, with what it computed. Slice 1 is the instruction and its output on both tiers;
+`trace intermediates` (every subexpression) and interactive tracing (`trace ?results`, a step
+debugger) are slices of their own.
+
+```rexx
+trace results
+total = 0
+do n over [1, 2, 3]
+	total = total + n
+end
+say total
+```
+
+```
+     2 *-* total = 0
+       >>>   0
+     3 *-* do n over [1, 2, 3]
+       >>>   1
+     4 *-*   total = total + n
+       >>>   1
+     ...
+     6 *-* say total
+       >>>   6
+6
+```
+
+- **Settings are words:** `trace off`, `trace all` (each clause before it runs), `trace results`
+	(each clause, and what it computed), `trace labels` (each label passed or jumped to, and each
+	procedure entered). A bare `trace` goes back to `off`, as Rexx's goes back to its default.
+	Rexx's one-letter forms (`trace r`) and any other word are RQ0196, which names the settings.
+	*Why:* words over symbols; a letter saves two keystrokes and costs every reader.
+- **`trace value expr`** sets it from a string at run time, as Rexx's does; a string that names no
+	setting is **RQ1013**, at the `trace`.
+- **`trace ?results`**, Rexx's interactive tracing, is reserved: RQ0030 until its slice.
+- **The output, Rexx's form:** a clause's first line as `line *-* text` (the line number right
+	aligned in six columns), its other lines as `*,*`; a result as `>>>` and the value as the REPL
+	echoes it. What has a result: an assignment (the value assigned), `say` (what it says), an echoed
+	expression, the condition of `if`, `when`, `while` and `until`, the value of `return` and
+	`exit`, and a loop's header, which is traced again at each pass with its variable's new value.
+- **Where it goes:** `ReqqEngine.TraceOutput`, or the engine's `Output` when that is null, so trace
+	lines and what the script says come in the order they happened. The `reqq` command writes them
+	to standard error, and the REPL dims them.
+- **Whose setting:** a procedure starts with its caller's setting, and the caller's comes back
+	when it returns, an error included, as in Rexx. A block lambda's `trace` is not given back: it
+	is the run's from then on, as the code of an `interpret` is. A host starts a run with one
+	(`ReqqEngine.Trace`, of the hosting API's own `ScriptTrace` enum, so an embedder does not
+	depend on the runtime's), the `reqq` command with `--trace results`; in the REPL a setting carries
+	on to the entries after it. A session starts with the engine's setting as it is when the
+	session is made; a script it runs with `#load` keeps its setting to itself, as its directives.
+- **Indentation:** the clauses in a block are indented two blanks under it, as Rexx indents them;
+	so are a `select`'s `when` and `otherwise`. The clause after `then` or `else` is not: it is on
+	the same level as its `if`, as in Rexx.
+- **What it costs when unused: nothing.** The tiers add tracing only to a program (its procedures
+	included) that has a `trace` or an `interpret`, or whose host asked for a setting; any other is
+	the code it was. With it and the setting `off`, each clause checks the setting before it runs:
+	on the IL tier a load and a branch, on the interpreter a closure call too. Measured on a tight
+	loop and on 75,000 recursive calls (`TraceBenchmarks`), that is about 1.4 times the time on the
+	IL tier and 1.7 to 2 times on the interpreter; a traced procedure call also keeps its caller's
+	setting in a `try`. *Why `interpret` too:* its code shares its caller's run, so its
+	`trace results` traces the caller's clauses after it, as in Rexx. That puts the cost on every
+	program with an `interpret` (an open question, §16).
+- *Not in slice 1:* `trace intermediates`; Rexx's `commands`, `errors` and `failure`, which trace
+	host commands and belong with `address` (§8); interactive tracing.
+
 ## 8. Host commands: `address`
 
 - There are **no implicit commands** at the top level: a clause that is not a keyword
@@ -1483,7 +1550,7 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 *Decided 2026-12-15. Slice 1 is built: entries that keep their variables and procedures, echo,
 continuation lines, and `reqq` with no script ([REPL](../repl/README.md)). Slice 2 is the line
 editor and the meta-commands `#allow`, `#load` and `#help`. Highlighting, completion and `trace`
-are not yet.*
+(§7, *Tracing*) are built too; interactive tracing is not yet.*
 
 - **A session runs entries**, each a piece of Reqq, one after another
 	(`ReqqSession` in the hosting API, so any host can embed a REPL; `Reqq.Repl`'s loop reads
@@ -1725,6 +1792,11 @@ docs/
 	parsers skip it: `parse value "x \n3" with a b as int` reads 3, where an enum target refuses
 	`"\n3"` (RQ1012). Should a number refuse it too, or should a word also end at a line break?
 - Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
+- Tracing in a program with an `interpret` ([Tracing](#tracing-trace)): such a program is
+	compiled able to trace, so an interpreted `trace results` traces the clauses after it, as in
+	Rexx, and it pays for that while tracing is off (1.7 to 2 times on the interpreter, 1.4 on the
+	IL tier, on tight code). Keep that, or trace only what the interpreted code itself runs, so a
+	program with no `trace` of its own costs nothing unless its host asks for a setting?
 - Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
 - A lambda a host keeps cannot be cancelled once its run has ended ([Cancellation](#cancellation)):
@@ -2145,3 +2217,11 @@ docs/
 	terminal's sixteen colors, `NO_COLOR` to turn them off.
 - 2026-12-16: §13 completion decided and built: `ReqqSession.Complete`, a dot's left side bound with
 	the session's variables, a `dynamic` variable's members from its value, only granted types.
+- 2026-12-17: §7 tracing decided: `trace off|all|labels|results` and `trace value`, Rexx's output
+	form, `ReqqEngine.TraceOutput` and `Trace`, `reqq --trace`, a procedure's setting restored on
+	return, and no cost to a program without `trace` or `interpret`.
+- 2026-12-17: §7 tracing slice 1 built on both tiers. Added while building: a block lambda's `trace`
+	is not given back, a session starts with the engine's setting and a `#load`ed script keeps its
+	own, and a `select`'s `when` and `otherwise` are indented under it. §13 says `trace` is built.
+	From review: `ReqqEngine.Trace` takes the hosting API's own `ScriptTrace` enum, and a bare
+	`trace ?` gets RQ0030 alone.

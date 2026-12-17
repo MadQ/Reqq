@@ -286,6 +286,8 @@ sealed partial class ClosureCompiler
 				var operand = Bool(unary.Operand);
 				return m => !operand(m);
 			}
+			case BoundTraced traced when traced.Value.Type == TypeSymbol.Bool:
+				return TracedBool(traced);
 			case BoundIsNull isNull:
 			{
 				var operand = Expression(isNull.Operand);

@@ -1,0 +1,7 @@
+-- Only a procedure gives its caller's setting back: a block lambda's trace is the run's from
+-- then on, so the say after the call is traced.
+on = lam () do
+	trace all
+end
+call on()
+say "traced"

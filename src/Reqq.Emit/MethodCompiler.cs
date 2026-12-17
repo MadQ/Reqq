@@ -361,6 +361,12 @@ sealed partial class MethodCompiler
 
 				il.Emit(OpCodes.Call, Members.Interpret);
 				break;
+			case BoundTrace trace:
+				EmitTrace(trace);
+				break;
+			case BoundTracePoint point:
+				EmitTracePoint(point);
+				break;
 			default:
 				throw new InvalidOperationException($"Not a statement the IL tier knows: {statement.GetType().Name}.");
 		}
@@ -845,6 +851,13 @@ sealed partial class MethodCompiler
 				break;
 			case BoundDynamicOperation operation:
 				EmitDynamicOperation(operation);
+				break;
+			case BoundTraced traced:
+				EmitTraced(traced);
+				break;
+			case BoundTraceSetting:
+				EmitTracer();
+				il.Emit(OpCodes.Ldfld, Members.TraceSettingField);
 				break;
 			default:
 				throw new InvalidOperationException($"Not an expression the IL tier knows: {expression.GetType().Name}.");

@@ -1,0 +1,5 @@
+     5 *-* say "traced"
+traced
+     6 *-* trace value ""
+not traced
+!! RQ1013

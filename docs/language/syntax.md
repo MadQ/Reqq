@@ -125,7 +125,8 @@ argument list.
 |---|---|
 | `say` | `say [expression]` |
 | `nop` | `nop` |
-| `return`, `exit`, `raise`, `trace` | `keyword [expression]` |
+| `return`, `exit`, `raise` | `keyword [expression]` |
+| `trace` | `trace [off \| labels \| all \| results]`<br>`trace value expression` |
 | `leave`, `iterate` | `keyword [name]` |
 | `jump` | `jump [anyway] label` |
 | `call` | `call callee [arguments]` |
@@ -255,6 +256,35 @@ a template splits. Here is what the parser takes.
 		one is a relative move.
 - A comma between templates is for `parse arg` only ([RQ0038](../diagnostics/RQ0038.md)), where
 	each template takes one argument. A template may be empty: `parse arg , b` skips the first.
+
+### `trace`
+
+`trace` shows each clause as it runs, Rexx's way: its line number, `*-*` and its text, and at
+`results` what it computed after `>>>`. The [design note](../design/language-design.md#tracing-trace)
+has the output in full.
+
+```rexx
+trace results
+total = 0
+do n over [1, 2]
+	total = total + n
+end
+trace off
+say total
+```
+
+- The setting is a word: `off`, `labels` (labels passed or jumped to, and procedures entered),
+	`all` (each clause before it runs) or `results` (each clause and its result). A bare `trace` is
+	`off`. A letter, Rexx's `trace r`, or any other word is [RQ0196](../diagnostics/RQ0196.md).
+- `trace value expression` takes the word from a string when the script runs; an empty string, or
+	null, is `off`, and a string that names no setting is [RQ1013](../diagnostics/RQ1013.md).
+- A procedure starts with its caller's setting, and the caller's comes back when it returns, after
+	an error too. A block lambda's `trace` is the run's from then on.
+- Interactive tracing, Rexx's `trace ?results`, is not supported yet
+	([RQ0030](../diagnostics/RQ0030.md)), nor is `trace intermediates`.
+- Trace lines go to the host's `ReqqEngine.TraceOutput`, or its output when it has none. The
+	`reqq` command writes them to standard error, and starts a script with a setting with
+	`--trace results`.
 
 ## Blocks
 

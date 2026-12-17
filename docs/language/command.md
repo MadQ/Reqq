@@ -14,6 +14,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `<script>` | The script's path, or `-` to read it from standard input. |
 | `[arguments]` | The script's arguments, which it reads with [`parse arg`](parsing.md#script-arguments). |
 | `--tier <tier>` | `interpreter` (the default) or `compiled`, the IL tier. Both give the same results. |
+| `--trace <setting>` | Starts the script with a [trace](syntax.md#trace) setting, `off`, `labels`, `all` or `results`, as if its first clause were `trace` with it. The trace lines go to standard error, so `reqq s.reqq > out` keeps only what the script says. With no script, the REPL's entries start with it. |
 | `--allow <type>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`. A type outside the core library needs its assembly-qualified name. Repeat it for more types. |
 | `--version` | Shows the version. |
 | `-h`, `--help` | Shows the usage. |

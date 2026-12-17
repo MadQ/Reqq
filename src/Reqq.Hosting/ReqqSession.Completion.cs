@@ -210,7 +210,7 @@ public sealed partial class ReqqSession
 		var own = Parser.ParseEntry(SourceText.From(text), abutment, isChecked: isChecked);
 		if (own.IsIncomplete || own.Diagnostics.Count > 0)
 			return null;
-		var program = Bind(own, engine.Scope, echo: true);
+		var program = Bind(own, engine.Scope, echo: true, trace: false);
 		if (program.HasErrors || program.Main.Statements is not [BoundSay { IsEcho: true, Value: { } value }, ..])
 			return null;
 

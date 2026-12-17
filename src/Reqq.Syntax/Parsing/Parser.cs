@@ -636,7 +636,7 @@ public static class Parser
 					ParseSimple(NodeKind.Raise, withExpression: true);
 					break;
 				case Keyword.Trace:
-					ParseSimple(NodeKind.Trace, withExpression: true);
+					ParseTrace();
 					break;
 				case Keyword.Leave:
 					ParseLeave(NodeKind.Leave);
@@ -702,6 +702,40 @@ public static class Parser
 			if (withExpression && !AtClauseEnd())
 				ParseExpression();
 			Close(kind, start, keyword);
+		}
+
+		/// <summary>
+		/// <c>trace [setting]</c>, <c>trace value expression</c> or <c>trace ?setting</c> (language design §7,
+		/// <i>Tracing</i>). The setting is a word, which the binder checks against the settings it knows, so
+		/// the parser need not; <c>value</c> starts an expression, as in <c>parse value</c>. The <c>?</c> is
+		/// Rexx's interactive tracing, which the binder reports as not supported yet.
+		/// </summary>
+		void ParseTrace()
+		{
+			var start = count;
+			var keyword = pos++;
+			if (AtLoose(Keyword.Value))
+			{
+				KeywordLeaf();
+				ParseExpression();
+			}
+			else if (!AtClauseEnd())
+			{
+				// A lone '?' is Rexx's interactive toggle: whole, so the binder's RQ0030 is its only error.
+				var question = Current.Kind == TokenKind.Question;
+				if (question)
+					Leaf(NodeKind.Token);
+				if (Current.Kind == TokenKind.Identifier && !AtClauseEnd())
+					Leaf(NodeKind.Name);
+				else if (!question || !AtClauseEnd())
+				{
+					Report(DiagnosticCode.Expected, Here, "a trace setting: off, labels, all or results");
+					MissingLeaf(NodeKind.Name);
+					SkipRest();
+				}
+			}
+
+			Close(NodeKind.Trace, start, keyword);
 		}
 
 		void ParseLeave(NodeKind kind)

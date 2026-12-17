@@ -32,6 +32,9 @@ public abstract class CompiledScript
 	/// <summary>The script's dynamic sites, by the index the compiled code uses (.NET interop §2, <i>Members of <c>dynamic</c> values</i>).</summary>
 	protected readonly DynamicSite[] Sites;
 
+	/// <summary>The run's tracer (language design §7, <i>Tracing</i>), which compiled trace points read; null for a program that cannot trace, which has none.</summary>
+	protected ScriptTracer? Tracer;
+
 	readonly string? path;
 	readonly int[] places;
 
@@ -85,11 +88,16 @@ public abstract class CompiledScript
 	/// <paramref name="cancellationToken"/> cancels it at its next loop pass, <c>jump</c>, call,
 	/// <c>interpret</c> or <c>exit</c>, and before it starts when it is already cancelled (<see cref="ScriptRun.Watch"/>).
 	/// </summary>
+	/// <remarks>
+	/// <paramref name="tracer"/> is the run's tracer, which the run keeps for the code of its <c>interpret</c>s too;
+	/// a program that can trace needs one (the caller makes it when the host gave none).
+	/// </remarks>
 	/// <exception cref="ReqqCanceledException">The run was cancelled.</exception>
-	public ReqqValue Execute(CancellationToken cancellationToken = default)
+	public ReqqValue Execute(CancellationToken cancellationToken = default, ScriptTracer? tracer = null)
 	{
 		identity.Watch(cancellationToken);
 		cancellation = identity.Cancellation;
+		identity.Tracer = Tracer = tracer;
 		try
 		{
 			Check();

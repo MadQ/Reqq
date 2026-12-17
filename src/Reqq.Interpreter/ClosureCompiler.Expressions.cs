@@ -52,6 +52,8 @@ sealed partial class ClosureCompiler
 		BoundByReference reference => ByReference(reference),
 		BoundTryCall node => TryCall(node),
 		BoundSequence sequence => Sequence(sequence),
+		BoundTraced traced => Traced(traced),
+		BoundTraceSetting => static m => ReqqValue.From((int)m.Tracer!.Setting),
 		_ => throw new InvalidOperationException($"Not an expression the interpreter knows: {expression.GetType().Name}."),
 	};
 
