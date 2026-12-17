@@ -201,8 +201,11 @@ public struct TemplateCursor
 
 	/// <summary>
 	/// <paramref name="word"/>, trimmed of blanks, as a member's name of <typeparamref name="T"/>. <c>Enum.TryParse</c>
-	/// also reads a number, any number, and names joined by commas; a word that starts as a number does
-	/// (<c>+</c>, <c>-</c> or a digit, as .NET tells them) or holds a comma is refused before it is asked.
+	/// also reads a number, any number, and names joined by commas, after trimming every kind of white space; so a
+	/// word is refused before it is asked when it starts with white space (<c>"\n3"</c> would otherwise read as 3) or
+	/// as a number does to .NET (a digit, <c>+</c> or <c>-</c>), or when it holds a comma. Any other first character
+	/// is left to the names, which may start with a letter number (<c>Ⅰ</c>) as well as a letter or <c>_</c>. White
+	/// space after the name, as a CRLF line's <c>\r</c>, is trimmed by <c>Enum.TryParse</c> and ignored, as a number's is.
 	/// </summary>
 	T ReadEnum<T>(ReadOnlySpan<char> word, string name, string type) where T : struct, Enum
 	{
@@ -210,7 +213,7 @@ public struct TemplateCursor
 		if (word.IsEmpty)
 			throw ReqqErrors.NoWordFor(name, type);
 		var first = word[0];
-		if (char.IsAsciiDigit(first) || first is '+' or '-' || word.Contains(',') || !Enum.TryParse<T>(word, caseless, out var value))
+		if (char.IsWhiteSpace(first) || char.IsAsciiDigit(first) || first is '+' or '-' || word.Contains(',') || !Enum.TryParse<T>(word, caseless, out var value))
 			throw ReqqErrors.WordNotRead(word.ToString(), name, type);
 		return value;
 	}

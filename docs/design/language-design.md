@@ -820,8 +820,11 @@ say what               -- disk full
 		case in a `caseless` parse. A name only: a number is RQ1012 even when a member has it, as
 		.NET's `Enum.Parse` would let any number in; one that is meant reads into an `int` and
 		converts. One name per word: a `[Flags]` value's names joined by commas are RQ1012, as .NET
-		writes them with a blank after the comma, which no word holds. *Decided and built
-		2026-12-16.*
+		writes them with a blank after the comma, which no word holds. `upper` and `lower` change a
+		name's case too, so with an enum target they want `caseless`: `parse upper caseless`. A
+		name must start the word, after its blanks; white space after it (a CRLF line's `\r`) is
+		ignored, as a number's is.
+		*Decided and built 2026-12-16.*
 	- *The culture* is the run's, which formatting uses and `#culture` sets: a script that
 		prints a number reads it back the same way, and one that must read the same input on every
 		machine says `#culture invariant`.
@@ -1681,6 +1684,10 @@ docs/
 	`do c over xs … end until x`): the parser reads the word as the block's name today (RQ0027),
 	though the binder and both tiers already test a condition at the bottom of any loop. Allow
 	it, as Rexx's `do i = 1 to 3 until x` did, or keep the bottom test to a plain `do`?
+- Typed `parse` targets and white space that is not a blank ([Parsing text](#parsing-text-parse)):
+	a word splits at spaces and tabs only, so a number's word can start with a newline, and .NET's
+	parsers skip it: `parse value "x \n3" with a b as int` reads 3, where an enum target refuses
+	`"\n3"` (RQ1012). Should a number refuse it too, or should a word also end at a line break?
 - Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
 - Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
@@ -2096,3 +2103,5 @@ docs/
 - 2026-12-16: `parse` finished but for `parse pull` (§7): an enum is a typed target, read by a
 	member's name only, its case matched unless the parse is `caseless`; `upper` and `lower` keep the
 	invariant culture (both §16 questions closed).
+- 2026-12-16: after review, an enum target refuses a word that starts with white space (`"\n3"`)
+	and ignores white space after a name (§7); §16 asks whether a number's word should do the same.

@@ -106,7 +106,8 @@ A typed target, `name as Type`, declares its variable and reads its word with th
 parser, in the run's culture (`#culture`). The word is trimmed of blanks first. The type is
 `string`, `object` or `dynamic`, which take the word as it is, or one .NET parses from text: the
 numeric types, `bool`, `char`, `DateTime`, `DateOnly`, `TimeSpan`, `Guid` and others, or an enum,
-which reads a member's name (not a number), its case matched unless the parse is `caseless`.
+which reads a member's name (not a number), its case matched unless the parse is `caseless`;
+`upper` and `lower` change a name's case too, so with an enum target they want `caseless`.
 Anything else is [RQ0195](../diagnostics/RQ0195.md). No word left, or a word the type cannot read, is
 [RQ1012](../diagnostics/RQ1012.md) when the script runs, except that a nullable type takes null
 when no word is left.

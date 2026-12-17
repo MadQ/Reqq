@@ -1,0 +1,4 @@
+-- A typed enum target reads a member's name only, so a word that starts with a newline is not one
+-- (language design §7): words split at blanks alone, and "\n3" would otherwise read as 3, Wednesday.
+parse value "Monday \n3" with a as DayOfWeek b as DayOfWeek
+say b

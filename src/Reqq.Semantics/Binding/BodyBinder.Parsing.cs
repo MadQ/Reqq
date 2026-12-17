@@ -241,9 +241,9 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// <c>count as int</c>: a new variable of that type, declared as a declaration declares one (RQ0104 for a
 	/// name the scope has), given its word read by the type's own parser in the run's culture. A type a string
-	/// converts to (<c>string</c>, <c>object</c>, <c>dynamic</c>) takes the word as it is; any other must be one
-	/// .NET parses from text, <c>ISpanParsable</c>, or a nullable one, which takes null when no word is left
-	/// (RQ0195 otherwise).
+	/// converts to (<c>string</c>, <c>object</c>, <c>dynamic</c>) takes the word as it is; any other must be an enum,
+	/// read by a member's name, or one .NET parses from text, <c>ISpanParsable</c>; or a nullable one of those,
+	/// which takes null when no word is left (RQ0195 otherwise).
 	/// </summary>
 	void AssignTypedTarget(SyntaxNode target, bool last, VariableSymbol cursor, ImmutableArray<BoundStatement>.Builder statements)
 	{
