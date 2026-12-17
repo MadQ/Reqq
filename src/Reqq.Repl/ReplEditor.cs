@@ -1,5 +1,8 @@
 using PrettyPrompt;
 using PrettyPrompt.Consoles;
+using PrettyPrompt.Completion;
+using PrettyPrompt.Documents;
+using PrettyPrompt.Highlighting;
 using Reqq.Hosting;
 
 namespace Reqq.Repl;
@@ -8,7 +11,10 @@ namespace Reqq.Repl;
 /// The REPL's line editor at a console (language design §13): PrettyPrompt, with an entry edited
 /// whole. Enter runs the entry when it is whole (<see cref="ReqqSession.IsComplete"/>) and adds a
 /// line otherwise; Shift+Enter always adds one. The history recalls whole entries and is kept in
-/// <c>historyPath</c> between sessions (PrettyPrompt keeps the last 500).
+/// <c>historyPath</c> between sessions (PrettyPrompt keeps the last 500). The entry is colored as it is typed
+/// (<see cref="ReqqSession.Classify"/>), unless the <c>NO_COLOR</c> environment variable is set to anything.
+/// A completion list (<see cref="ReqqSession.Complete"/>) opens after a dot, on Ctrl+Space, and on Tab after part
+/// of a word; Tab elsewhere indents.
 /// </summary>
 /// <remarks>
 /// For a console whose standard input and output are not redirected: PrettyPrompt draws on standard
@@ -26,6 +32,7 @@ namespace Reqq.Repl;
 public sealed class ReplEditor : IDisposable
 {
 	readonly Prompt prompt;
+	readonly Callbacks callbacks;
 	int disposed;
 
 	/// <summary>Starts an editor for <paramref name="session"/>'s entries.</summary>
@@ -35,12 +42,16 @@ public sealed class ReplEditor : IDisposable
 	public ReplEditor(ReqqSession session, string? historyPath, string promptText = "reqq> ")
 	{
 		ArgumentNullException.ThrowIfNull(session);
-		prompt = new Prompt(historyPath, new Callbacks(session), console: null, new PromptConfiguration(prompt: promptText));
+		var colors = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
+		callbacks = new Callbacks(session, colors);
+		prompt = new Prompt(historyPath, callbacks, console: null, new PromptConfiguration(prompt: promptText));
 	}
 
 	/// <summary>The next entry: <c>""</c> when the user cleared it with Ctrl+C, null when the input ended.</summary>
 	public string? ReadEntry()
 	{
+		// No list is open when a read starts, whether or not PrettyPrompt said the last one closed (Ctrl+C with it open).
+		callbacks.CompletionOpen = false;
 		var result = prompt.ReadLineAsync().GetAwaiter().GetResult();
 		if (result is EndOfInput)
 			return null;
@@ -60,8 +71,57 @@ public sealed class ReplEditor : IDisposable
 	/// <summary>The result of Ctrl+D or Ctrl+Z at an empty prompt.</summary>
 	sealed class EndOfInput() : KeyPressCallbackResult("", null);
 
-	sealed class Callbacks(ReqqSession session) : PromptCallbacks
+	sealed class Callbacks(ReqqSession session, bool colors) : PromptCallbacks
 	{
+		/// <summary>
+		/// Each kind's color, by <see cref="ScriptTextKind"/>; null for none. The terminal's sixteen colors, not fixed
+		/// ones, so the user's theme decides what they look like, on a dark background or a light one; yellow, which a
+		/// light one washes out, is not used. Names and operators keep the text's own color.
+		/// </summary>
+		static readonly AnsiColor?[] palette =
+		[
+			AnsiColor.BrightBlue,       // Keyword
+			null,                       // Name
+			AnsiColor.Cyan,             // Type
+			AnsiColor.Magenta,          // Number
+			AnsiColor.Green,            // String
+			AnsiColor.BrightBlack,      // Comment
+			AnsiColor.BrightMagenta,    // Directive
+			null,                       // Operator
+		];
+
+		/// <summary>The entry's colors; none when the classifier throws, which would otherwise end the REPL (see <see cref="Guarded"/>).</summary>
+		protected override Task<IReadOnlyCollection<FormatSpan>> HighlightCallbackAsync(string text, CancellationToken cancellationToken)
+		{
+			if (!colors)
+				return Task.FromResult<IReadOnlyCollection<FormatSpan>>([]);
+			return Task.FromResult(Guarded<IReadOnlyCollection<FormatSpan>>(() =>
+			{
+				var spans = new List<FormatSpan>();
+				foreach (var span in session.Classify(text))
+					if ((int)span.Kind < palette.Length && palette[(int)span.Kind] is { } color)
+						spans.Add(new FormatSpan(span.Start, span.Length, color));
+				return spans;
+			}, []));
+		}
+
+		/// <summary>
+		/// <paramref name="work"/>'s result, or <paramref name="fallback"/> when it throws. An exception in a PrettyPrompt
+		/// callback escapes <c>ReadLineAsync</c> and ends the REPL, losing the session's variables; colors and completion
+		/// only help the typing, so a bug in them, or reflection that fails on a granted type, costs the help and no more.
+		/// </summary>
+		static T Guarded<T>(Func<T> work, T fallback)
+		{
+			try
+			{
+				return work();
+			}
+			catch (Exception)
+			{
+				return fallback;
+			}
+		}
+
 		protected override IEnumerable<(KeyPressPattern Pattern, KeyPressCallbackAsync Callback)> GetKeyPressCallbacks()
 		{
 			yield return (new(ConsoleModifiers.Control, ConsoleKey.D), End);
@@ -73,12 +133,81 @@ public sealed class ReplEditor : IDisposable
 		static Task<KeyPressCallbackResult?> End(string text, int caret, CancellationToken cancellationToken) =>
 			Task.FromResult<KeyPressCallbackResult?>(text.Length == 0 ? new EndOfInput() : null);
 
-		/// <summary>Enter on an entry that is not whole adds a line, as Shift+Enter does.</summary>
+		/// <summary>
+		/// Enter on an entry that is not whole adds a line, as Shift+Enter does. Tab after part of a word that something
+		/// can complete opens the completion list, as Ctrl+Space does; elsewhere, in a string, a comment or a number
+		/// included, it indents. Neither while the list is open: there both pick the item.
+		/// </summary>
 		protected override Task<KeyPress> TransformKeyPressAsync(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
 		{
-			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Enter, Modifiers: 0 } && !session.IsComplete(text))
+			if (CompletionOpen)
+				return Task.FromResult(keyPress);
+			// Unparsable to the point of throwing: Enter submits, and running the entry reports what is wrong.
+			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Enter, Modifiers: 0 } && Guarded(() => !session.IsComplete(text), false))
 				keyPress = new(new ConsoleKeyInfo('\r', ConsoleKey.Enter, shift: true, alt: false, control: false), null);
+			else if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Tab, Modifiers: 0 } && ReqqSession.WordStart(text, caret) < caret
+				// Complete binds, but only on Tab; it says where nothing is to be completed better than a look at the text.
+				&& Guarded(() => session.Complete(text, caret).Items.Count > 0, false))
+				keyPress = new(new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, shift: false, alt: false, control: true), null);
 			return Task.FromResult(keyPress);
 		}
+
+		// ── Completion ───────────────────────────────────────────────────────────────
+
+		/// <summary>Whether the completion list is open, which changes what Enter and Tab do. Cleared at each read too (<see cref="ReadEntry"/>).</summary>
+		public bool CompletionOpen { get; set; }
+
+		protected override Task CompletionWindowOpenedAsync(string text, int caret, CancellationToken cancellationToken)
+		{
+			CompletionOpen = true;
+			return Task.CompletedTask;
+		}
+
+		protected override Task CompletionWindowClosedAsync(string text, int caret, CancellationToken cancellationToken)
+		{
+			CompletionOpen = false;
+			return Task.CompletedTask;
+		}
+
+		/// <summary>
+		/// The list opens by itself after a dot, and on Ctrl+Space (or Tab after part of a word, which becomes it); not
+		/// on every letter, which would cover the line while the user types words they know. Nor after a dot in a string
+		/// or a comment, a full stop in a sentence: Classify says where those are, without binding anything.
+		/// </summary>
+		protected override Task<bool> ShouldOpenCompletionWindowAsync(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
+		{
+			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Spacebar, Modifiers: ConsoleModifiers.Control })
+				return Task.FromResult(true);
+			if (keyPress.ConsoleKeyInfo.KeyChar != '.')
+				return Task.FromResult(false);
+			// Whether the dot is in the text yet or not, an unclosed string or a comment reaches the caret.
+			return Task.FromResult(Guarded(() =>
+			{
+				foreach (var span in session.Classify(text))
+					if (span.Kind is ScriptTextKind.String or ScriptTextKind.Comment && span.Start < caret && caret <= span.Start + span.Length)
+						return false;
+				return true;
+			}, false));
+		}
+
+		/// <summary>
+		/// The word before the caret, the one <see cref="ReqqSession.Complete"/> replaces: from
+		/// <see cref="ReqqSession.WordStart"/>, which neither parses nor binds, as PrettyPrompt asks for it as the user types.
+		/// </summary>
+		protected override Task<TextSpan> GetSpanToReplaceByCompletionAsync(string text, int caret, CancellationToken cancellationToken) =>
+			Task.FromResult(TextSpan.FromBounds(ReqqSession.WordStart(text, caret), caret));
+
+		/// <summary>What can complete the word; nothing when completion throws (see <see cref="Guarded"/>).</summary>
+		protected override Task<IReadOnlyList<CompletionItem>> GetCompletionItemsAsync(string text, int caret, TextSpan spanToBeReplaced, CancellationToken cancellationToken) =>
+			Task.FromResult(Guarded<IReadOnlyList<CompletionItem>>(() =>
+			{
+				var items = new List<CompletionItem>();
+				foreach (var item in session.Complete(text, caret).Items)
+				{
+					FormattedString detail = item.Detail;
+					items.Add(new CompletionItem(item.Text, item.Text, getExtendedDescription: _ => Task.FromResult(detail)));
+				}
+				return items;
+			}, []));
 	}
 }

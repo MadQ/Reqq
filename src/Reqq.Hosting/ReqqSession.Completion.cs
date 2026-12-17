@@ -1,0 +1,381 @@
+using System.Reflection;
+using System.Text;
+using Reqq.Runtime;
+using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Lexing;
+using Reqq.Syntax.Parsing;
+using Reqq.Syntax.Text;
+
+namespace Reqq.Hosting;
+
+public sealed partial class ReqqSession
+{
+	/// <summary>
+	/// What the word before <paramref name="caret"/> in <paramref name="text"/> may be completed with, for a REPL's
+	/// completion list (language design §13).
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// After a dot, the members of what is left of it. A value's are those of its type, found by binding the
+	/// expression with the session's variables, constants and procedures; for a <c>dynamic</c> variable of the
+	/// session, those of the type of the value it holds now. A type's are its static members and the types nested in
+	/// it, a namespace's the namespaces and types in it. Elsewhere, the session's variables, constants and procedures,
+	/// then the keywords, then the types and namespaces the script may use.
+	/// </para>
+	/// <para>
+	/// Only what a script may use: the members of a type the host did not grant are not offered (RQ0133), nor
+	/// indexers, operators, constructors and events. A variable the entry itself assigns is not known yet, as the
+	/// entry has not run, so neither are its members. Nothing runs, but the left side of a dot is bound, so call it
+	/// when the user asks for completion, not for every key.
+	/// </para>
+	/// </remarks>
+	/// <param name="text">The lines of the entry so far.</param>
+	/// <param name="caret">Where the caret is, in UTF-16 characters from the start of <paramref name="text"/>.</param>
+	/// <returns>The word before the caret, which may be empty, and what may replace it.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="caret"/> is not in <paramref name="text"/>.</exception>
+	public ScriptCompletions Complete(string text, int caret)
+	{
+		ArgumentNullException.ThrowIfNull(text);
+		ArgumentOutOfRangeException.ThrowIfNegative(caret);
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(caret, text.Length);
+
+		var start = WordStart(text, caret);
+		var word = text.AsSpan(start, caret - start);
+		var dot = start > 0 && text[start - 1] == '.';
+		// Part of a number (1e5, 0x1F, 1.5) or something no name can be: nothing to complete.
+		if (word.Length > 0 && !Lexer.IsName(word) || InStringOrComment(text, start))
+			return new(start, word.Length, []);
+
+		var items = new Completions(word.ToString());
+		if (dot)
+			Members(text, start - 1, items);
+		else
+			Words(items);
+		return new(start, word.Length, items.List);
+	}
+
+	/// <summary>
+	/// Where the word that ends at <paramref name="caret"/> starts: the start of the run of letters, digits and
+	/// <c>_</c> before it, or <paramref name="caret"/> itself when there is none. The word <see cref="Complete"/>
+	/// replaces, worked out without parsing or binding, for an editor that asks for it at every key.
+	/// </summary>
+	/// <param name="text">The lines of the entry so far.</param>
+	/// <param name="caret">Where the caret is, in UTF-16 characters from the start of <paramref name="text"/>.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="caret"/> is not in <paramref name="text"/>.</exception>
+	public static int WordStart(string text, int caret)
+	{
+		ArgumentNullException.ThrowIfNull(text);
+		ArgumentOutOfRangeException.ThrowIfNegative(caret);
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(caret, text.Length);
+		var start = caret;
+		while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == '_' || char.IsSurrogate(text[start - 1])))
+			start--;
+		return start;
+	}
+
+	/// <summary>
+	/// Whether <paramref name="at"/> is inside a string or a comment, an unclosed one included. The lexer says, not a
+	/// scan of its own: the text up to <paramref name="at"/> with a letter after it is classified, and the letter is in a
+	/// string or a comment span exactly when <paramref name="at"/> is. A blank-trimmed comment span alone could not
+	/// say whether a <c>--</c> or <c>//</c> comment runs on past its last word, and copying the lexer's rules (nested
+	/// <c>/* */</c>, line breaks inside brackets) would drift from them. <paramref name="at"/> is the word's start, after
+	/// any dot: a letter on a closing quote would be read as the string's suffix (<c>"abc"x</c>), one after the dot
+	/// cannot be (<c>"abc".x</c>), while in a string or a comment the dot changes nothing (<c>"s.x</c>, <c>-- s.x</c>).
+	/// </summary>
+	bool InStringOrComment(string text, int at)
+	{
+		foreach (var span in TextClassifier.Classify(Parser.ParseEntry(SourceText.From(string.Concat(text.AsSpan(0, at), "x")), abutment)))
+			if (span.Kind is ScriptTextKind.String or ScriptTextKind.Comment && span.Start <= at && at < span.Start + span.Length)
+				return true;
+		return false;
+	}
+
+	/// <summary>What may be offered: each name once, the first offered, among those that start with the word typed.</summary>
+	sealed class Completions(string prefix)
+	{
+		readonly HashSet<string> names = new(StringComparer.Ordinal);
+
+		public List<ScriptCompletion> List { get; } = [];
+
+		public void Add(string name, ScriptCompletionKind kind, string detail)
+		{
+			if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && names.Add(name))
+				List.Add(new(name, kind, detail));
+		}
+
+		/// <summary>Whether <paramref name="name"/> could be offered: whether it starts with the word typed.</summary>
+		public bool Wants(string name) => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+	}
+
+	// ── Words ─────────────────────────────────────────────────────────────────────
+
+	/// <summary>
+	/// The keyword types of <see cref="TypeSymbol.FromKeyword"/>, which every script may use: the binder names them
+	/// in a switch, so they are listed here again.
+	/// </summary>
+	static readonly string[] keywordTypes =
+	[
+		"bool", "byte", "sbyte", "short", "ushort", "int", "uint", "long", "ulong", "nint", "nuint", "char", "float", "double",
+		"decimal", "string", "object", "dynamic", "Half", "Int128", "UInt128", "BigInteger", "Complex",
+	];
+
+	static readonly string[] keywords = [.. Enum.GetValues<Keyword>().Where(k => k != Keyword.None).Select(Keywords.GetText).Order(StringComparer.Ordinal)];
+
+	void Words(Completions items)
+	{
+		foreach (var variable in variables.OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase))
+			items.Add(variable.Name, ScriptCompletionKind.Variable, $"{variable.Name} as {variable.Type.Name}");
+		foreach (var constant in constants.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+			items.Add(constant.Name, ScriptCompletionKind.Constant, FirstLine(constant.Text));
+		foreach (var procedure in procedures.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+			items.Add(procedure.Name, ScriptCompletionKind.Procedure, FirstLine(procedure.Text));
+		foreach (var keyword in keywords)
+			items.Add(keyword, ScriptCompletionKind.Keyword, "keyword");
+
+		foreach (var name in keywordTypes)
+			if (items.Wants(name))
+				items.Add(name, ScriptCompletionKind.Type, name == "dynamic" ? "dynamic: any value" : TypeTitle(TypeSymbol.FromKeyword(name)!.ClrType));
+
+		// Every granted type is in scope by its simple name (.NET interop §1), and every namespace by its first part.
+		var scope = engine.Scope;
+		var types = new List<Type>();
+		var namespaces = new SortedSet<string>(StringComparer.Ordinal);
+		foreach (var type in scope.Granted)
+		{
+			if (type.IsNested)
+				continue;
+			if (items.Wants(SimpleName(type)))
+				types.Add(type);
+			if (type.Namespace is { Length: > 0 } ns)
+				namespaces.Add(ns.IndexOf('.') is var dot and > 0 ? ns[..dot] : ns);
+		}
+
+		types.Sort((a, b) => string.Compare(SimpleName(a), SimpleName(b), StringComparison.OrdinalIgnoreCase) is var c and not 0 ? c : string.CompareOrdinal(a.FullName, b.FullName));
+		foreach (var type in types)
+			items.Add(SimpleName(type), ScriptCompletionKind.Type, TypeTitle(type));
+		foreach (var ns in namespaces)
+			items.Add(ns, ScriptCompletionKind.Namespace, "namespace " + ns);
+	}
+
+	static string FirstLine(string text) => text.AsSpan().Trim() is var trimmed && trimmed.IndexOfAny('\r', '\n') is var end and >= 0 ? trimmed[..end].TrimEnd().ToString() : text.Trim();
+
+	// ── Members ───────────────────────────────────────────────────────────────────
+
+	/// <summary>The members of what is left of the dot at <paramref name="dot"/>.</summary>
+	void Members(string text, int dot, Completions items)
+	{
+		// The entry up to the dot, read as far as it goes: the member access that owns the dot has what is left of it.
+		var prefix = text[..(dot + 1)];
+		var tree = Parser.ParseEntry(SourceText.From(prefix), abutment);
+		var dotByte = Encoding.UTF8.GetByteCount(prefix.AsSpan(0, dot));
+		var nodes = tree.Nodes;
+		var tokens = tree.Lex.Tokens;
+		SyntaxNode? left = null;
+		for (var n = 0; n < nodes.Length; n++)
+			if (nodes[n] is { Kind: NodeKind.MemberAccess, OwnsToken: true } node && tokens[node.Token].Start == dotByte)
+			{
+				left = new SyntaxNode(tree, n).Children[0];
+				break;
+			}
+
+		if (left is not { IsMissing: false } target)
+			return;
+
+		var scope = engine.Scope;
+		if (ValueType(tree.Source.ToString(target.Span), target) is { } valueType)
+		{
+			if (scope.IsGranted(valueType))
+				AddMembers(valueType, instance: true, items);
+			return;
+		}
+
+		if (DottedName(target) is not { } name)
+			return;
+		if (scope.IsNamespace(name))
+			NamespaceMembers(name, items);
+		else if (ResolveType(name) is { } type && scope.IsGranted(type))
+			AddMembers(type, instance: false, items);
+	}
+
+	/// <summary>
+	/// The type of the expression <paramref name="text"/>, bound as an entry of its own with the session's variables;
+	/// for a <c>dynamic</c> variable of the session, the type of the value it holds. <see langword="null"/> when it is
+	/// not a value, or has an error: a type or a namespace, say.
+	/// </summary>
+	Type? ValueType(string text, SyntaxNode syntax)
+	{
+		var own = Parser.ParseEntry(SourceText.From(text), abutment, isChecked: isChecked);
+		if (own.IsIncomplete || own.Diagnostics.Count > 0)
+			return null;
+		var program = Bind(own, engine.Scope, echo: true);
+		if (program.HasErrors || program.Main.Statements is not [BoundSay { IsEcho: true, Value: { } value }, ..])
+			return null;
+
+		var type = value.Type;
+		if (type.Kind == TypeKind.Clr)
+			return type.ClrType;
+		if (type.Kind == TypeKind.Dynamic && syntax.Kind == NodeKind.Name && variables.FindIndex(v => v.Name == syntax.Text) is var at and >= 0)
+			return cells[at].Load().ToObject()?.GetType();
+		return null;
+	}
+
+	/// <summary><c>a.b.c</c> as text, when <paramref name="node"/> is only names and dots.</summary>
+	static string? DottedName(SyntaxNode node) => node.Kind switch
+	{
+		NodeKind.Name when !node.IsMissing => node.Text,
+		NodeKind.MemberAccess when node.Children is [var left, { Kind: NodeKind.Name, IsMissing: false } right] && DottedName(left) is { } prefix => prefix + "." + right.Text,
+		_ => null,
+	};
+
+	/// <summary>The type <paramref name="name"/> names, as a script would write it: a keyword type, a granted type by its simple or qualified name, or a type nested in one.</summary>
+	Type? ResolveType(string name)
+	{
+		var scope = engine.Scope;
+		var dot = name.LastIndexOf('.');
+		if (dot < 0)
+		{
+			if (TypeSymbol.FromKeyword(name) is { Kind: TypeKind.Clr } keyword)
+				return keyword.ClrType;
+			return scope.Find(name, 0) is [var only] ? only : null;
+		}
+
+		var outer = name[..dot];
+		var last = name[(dot + 1)..];
+		if (scope.IsNamespace(outer))
+			return scope.FindQualified(outer, last, 0);
+		return ResolveType(outer)?.GetNestedType(last, BindingFlags.Public);
+	}
+
+	void NamespaceMembers(string ns, Completions items)
+	{
+		var namespaces = new SortedSet<string>(StringComparer.Ordinal);
+		var types = new List<Type>();
+		foreach (var type in engine.Scope.Granted)
+		{
+			if (type.IsNested || type.Namespace is not { } typeNs)
+				continue;
+			if (typeNs == ns)
+				types.Add(type);
+			else if (typeNs.Length > ns.Length && typeNs.StartsWith(ns, StringComparison.Ordinal) && typeNs[ns.Length] == '.')
+			{
+				var rest = typeNs[(ns.Length + 1)..];
+				namespaces.Add(rest.IndexOf('.') is var dot and > 0 ? rest[..dot] : rest);
+			}
+		}
+
+		types.Sort((a, b) => string.Compare(SimpleName(a), SimpleName(b), StringComparison.OrdinalIgnoreCase));
+		foreach (var type in types)
+			items.Add(SimpleName(type), ScriptCompletionKind.Type, TypeTitle(type));
+		foreach (var child in namespaces)
+			items.Add(child, ScriptCompletionKind.Namespace, $"namespace {ns}.{child}");
+	}
+
+	/// <summary>
+	/// The members of <paramref name="type"/> that a script may use, a value's or the type's own: as the binder finds
+	/// them (BodyBinder.FindMembers), inherited ones included, and for an interface, those of the interfaces it
+	/// extends and of <see cref="object"/>. A type's own include the types nested in it.
+	/// </summary>
+	static void AddMembers(Type type, bool instance, Completions items)
+	{
+		var flags = BindingFlags.Public | BindingFlags.FlattenHierarchy | (instance ? BindingFlags.Instance : BindingFlags.Static);
+		var found = new Dictionary<string, (MemberInfo First, int Count)>(StringComparer.Ordinal);
+		Collect(type.GetMembers(flags));
+		if (instance && type.IsInterface)
+		{
+			foreach (var inherited in type.GetInterfaces())
+				Collect(inherited.GetMembers(BindingFlags.Public | BindingFlags.Instance));
+			Collect(typeof(object).GetMembers(BindingFlags.Public | BindingFlags.Instance));
+		}
+
+		foreach (var (name, (member, count)) in found.OrderBy(m => m.Key, StringComparer.OrdinalIgnoreCase))
+		{
+			var (kind, detail) = member switch
+			{
+				MethodInfo method => (ScriptCompletionKind.Method, Signature(method) + (count > 1 ? $" (+{count - 1} overload{(count > 2 ? "s" : "")})" : "")),
+				PropertyInfo property => (ScriptCompletionKind.Property, $"{name} as {ReqqText.TypeName(property.PropertyType)}" + (property.CanWrite && property.SetMethod is { IsPublic: true } ? "" : " (read-only)")),
+				FieldInfo field => (ScriptCompletionKind.Field, $"{name} as {ReqqText.TypeName(field.FieldType)}" + (field.IsLiteral || field.IsInitOnly ? " (read-only)" : "")),
+				Type nested => (ScriptCompletionKind.Type, TypeTitle(nested)),
+				_ => throw new InvalidOperationException("Not a member that Collect keeps: " + member),
+			};
+			items.Add(name, kind, detail);
+		}
+
+		void Collect(MemberInfo[] members)
+		{
+			foreach (var member in members)
+			{
+				var keep = member switch
+				{
+					MethodInfo method => !method.IsSpecialName,
+					PropertyInfo property => property.GetIndexParameters().Length == 0 && property.GetMethod is { IsPublic: true },
+					FieldInfo => true,
+					Type nested => !instance && nested.IsNestedPublic,
+					_ => false, // constructors, events
+				};
+				if (!keep)
+					continue;
+				var name = member is Type t ? SimpleName(t) : member.Name;
+				found[name] = found.TryGetValue(name, out var seen) ? (seen.First, seen.Count + 1) : (member, 1);
+			}
+		}
+	}
+
+	/// <summary><c>Substring(startIndex as int, length as int) as string</c>: a method as Reqq would declare it.</summary>
+	static string Signature(MethodInfo method)
+	{
+		var text = new StringBuilder(method.Name).Append('(');
+		var parameters = method.GetParameters();
+		for (var i = 0; i < parameters.Length; i++)
+		{
+			if (i > 0)
+				text.Append(", ");
+			var parameter = parameters[i];
+			var type = parameter.ParameterType;
+			if (type.IsByRef)
+			{
+				text.Append(parameter.IsOut ? "out " : "ref ");
+				type = type.GetElementType()!;
+			}
+			text.Append(parameter.Name).Append(" as ").Append(ReqqText.TypeName(type));
+		}
+
+		text.Append(')');
+		if (method.ReturnType != typeof(void))
+			text.Append(" as ").Append(ReqqText.TypeName(method.ReturnType));
+		return text.ToString();
+	}
+
+	/// <summary>A type's name as a script writes it: <c>List</c> for <c>List`1</c>.</summary>
+	static string SimpleName(Type type) => type.Name.IndexOf('`') is var tick and > 0 ? type.Name[..tick] : type.Name;
+
+	/// <summary><c>class System.Text.StringBuilder</c>, <c>enum System.DayOfWeek</c>, <c>class System.Collections.Generic.List of T</c>.</summary>
+	static string TypeTitle(Type type)
+	{
+		var kind = type.IsEnum ? "enum"
+			: type.IsInterface ? "interface"
+			: type.IsValueType ? "struct"
+			: typeof(Delegate).IsAssignableFrom(type) ? "delegate"
+			: "class";
+		var name = new StringBuilder();
+		for (var outer = type.DeclaringType; outer is not null; outer = outer.DeclaringType)
+			name.Insert(0, SimpleName(outer) + ".");
+		if (type.Namespace is { Length: > 0 } ns)
+			name.Insert(0, ns + ".");
+		name.Append(SimpleName(type));
+		if (type.IsGenericTypeDefinition)
+		{
+			// Only the type's own parameters: a nested type of a generic one has its outer type's too.
+			var all = type.GetGenericArguments();
+			var own = type.DeclaringType is { IsGenericType: true } declaring ? all[declaring.GetGenericArguments().Length..] : all;
+			if (own.Length == 1)
+				name.Append(" of ").Append(own[0].Name);
+			else if (own.Length > 1)
+				name.Append(" of (").AppendJoin(", ", own.Select(p => p.Name)).Append(')');
+		}
+
+		return $"{kind} {name}";
+	}
+}

@@ -28,7 +28,19 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	pass, `jump`, call or `interpret`: the error is RQ1010, placed where it stopped, what it
 	assigned stays, and the REPL reads the next entry. A second Ctrl+C, for an entry waiting in a
 	.NET call that has not stopped yet, ends `reqq`.
+- **Ctrl+Space**, or **Tab** after part of a word, lists what can complete the word: the
+	session's variables, constants and procedures, then keywords, then the types and namespaces
+	you may use. Typing a **dot** lists the members of what is left of it: `s.` lists a string's
+	members, `Math.` its static ones, `System.Collections.` what that namespace holds. A
+	`dynamic` variable lists the members of the value it holds now. **Tab** indents where nothing
+	completes the word before the caret, in a string or a comment too; with the list open, Tab or
+	Enter picks the item.
 - **Ctrl+D**, or **Ctrl+Z** on Windows, at an empty prompt ends the REPL with 0.
+
+The entry is colored as you type: keywords, types, numbers, strings, comments and directives,
+in the terminal's own colors, so its theme decides how they look. A word is colored as a keyword
+only where Reqq reads it as one: in `value = 5`, `value` is a variable. Set the `NO_COLOR`
+environment variable to anything to turn the colors off.
 
 When standard input or standard output is redirected, the REPL reads plain lines instead, with
 the `...` prompt for each line after the first of an entry.
@@ -88,4 +100,5 @@ is there for every entry with or without one.
 
 ## Not yet
 
-Syntax highlighting, tab completion and an interactive `trace`.
+Help with a call's overloads, the members of a variable the entry itself assigns, extension
+methods in the completion list, and an interactive `trace`.

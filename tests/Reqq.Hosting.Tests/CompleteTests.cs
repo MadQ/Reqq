@@ -1,0 +1,204 @@
+namespace Reqq.Hosting.Tests;
+
+/// <summary>
+/// What <see cref="ReqqSession.Complete"/> offers for the word before the caret, for a REPL's completion list
+/// (language design §13). The REPL's list on the console cannot be tested; what it lists is these items, so they are
+/// pinned here.
+/// </summary>
+/// <remarks>
+/// The caret is written into each entry as <c>|</c>, which <see cref="Complete"/> takes out, so a test reads as what
+/// the user sees. No mocks: each test makes a real engine and session, and runs real entries to give the session its
+/// variables. The safe core grants <c>Math</c>, <c>DayOfWeek</c>, <c>StringBuilder</c> and
+/// <c>System.Collections.Generic</c>, and not <c>System.IO.File</c>, which is what the tests about grants lean on.
+/// </remarks>
+public class CompleteTests
+{
+	/// <summary>Completes <paramref name="entry"/>, whose caret is its <c>|</c>, in <paramref name="session"/>.</summary>
+	static ScriptCompletions Complete(ReqqSession session, string entry)
+	{
+		var caret = entry.IndexOf('|');
+		return session.Complete(entry.Remove(caret, 1), caret);
+	}
+
+	static ReqqSession NewSession(params string[] entries)
+	{
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null });
+		foreach (var entry in entries)
+			session.Run(entry);
+		return session;
+	}
+
+	static string[] Names(ScriptCompletions completions) => [.. completions.Items.Select(i => i.Text)];
+
+	static ScriptCompletion Item(ScriptCompletions completions, string text) => completions.Items.Single(i => i.Text == text);
+
+	/// <summary>
+	/// At the start of a word, the session's own names come first, then the keywords, each only when it starts with
+	/// what is typed, ignoring case: after <c>to</c>, the variable <c>total</c> an earlier entry assigned and the
+	/// keyword <c>to</c>, and not <c>say</c>. The word to replace is the two letters typed, so the span is checked too.
+	/// </summary>
+	[Test]
+	public async Task A_word_offers_session_names_then_keywords_that_start_with_it()
+	{
+		var completions = Complete(NewSession("total = 1"), "say to|");
+
+		await Assert.That(completions.Start).IsEqualTo(4);
+		await Assert.That(completions.Length).IsEqualTo(2);
+		await Assert.That(Names(completions)).IsEquivalentTo(["total", "to"]);
+		await Assert.That(completions.Items[0].Kind).IsEqualTo(ScriptCompletionKind.Variable);
+		await Assert.That(completions.Items[0].Detail).IsEqualTo("total as dynamic");
+		await Assert.That(Item(completions, "to").Kind).IsEqualTo(ScriptCompletionKind.Keyword);
+	}
+
+	/// <summary>
+	/// A word also offers the types and namespaces a script may use: <c>StringBuilder</c>, which the safe core grants,
+	/// with its full name in the detail, and the keyword type <c>string</c>; and <c>System</c>, the first part of every
+	/// granted namespace. A generic type is offered by the name a script writes, <c>List</c>, not <c>List`1</c>.
+	/// </summary>
+	[Test]
+	public async Task A_word_offers_granted_types_and_namespaces()
+	{
+		var session = NewSession();
+
+		var str = Complete(session, "x as Str|");
+		await Assert.That(Item(str, "StringBuilder").Detail).IsEqualTo("class System.Text.StringBuilder");
+		await Assert.That(Item(str, "string").Kind).IsEqualTo(ScriptCompletionKind.Type);
+		await Assert.That(Item(Complete(session, "Sys|"), "System").Kind).IsEqualTo(ScriptCompletionKind.Namespace);
+		await Assert.That(Item(Complete(session, "Lis|"), "List").Detail).IsEqualTo("class System.Collections.Generic.List of T");
+	}
+
+	/// <summary>
+	/// After a dot, a typed variable's members: <c>s</c> is declared a string, so <c>s.Tri</c> offers string's
+	/// <c>Trim</c>, <c>TrimEnd</c> and <c>TrimStart</c>, each once with its overloads counted, and its signature as
+	/// Reqq would declare it. The members of a call's result are found too: <c>s.Trim().Len</c> offers
+	/// <c>Length</c>, read-only, which is how binding the left side, rather than looking up a name, shows. So are a
+	/// string literal's: the dot right after its closing quote is a member access, not inside the string.
+	/// </summary>
+	[Test]
+	public async Task After_a_dot_a_typed_value_offers_its_type_s_members()
+	{
+		var session = NewSession("s as string = \"hi\"");
+
+		var trim = Complete(session, "say s.Tri|");
+		await Assert.That(trim.Start).IsEqualTo(6);
+		await Assert.That(Names(trim)).IsEquivalentTo(["Trim", "TrimEnd", "TrimStart"]);
+		await Assert.That(Item(trim, "Trim").Kind).IsEqualTo(ScriptCompletionKind.Method);
+		await Assert.That(Item(trim, "Trim").Detail).StartsWith("Trim() as string (+");
+
+		await Assert.That(Names(Complete(session, "say \"abc\".Len|"))).Contains("Length");
+
+		var length = Item(Complete(session, "say s.Trim().Len|"), "Length");
+		await Assert.That(length.Kind).IsEqualTo(ScriptCompletionKind.Property);
+		await Assert.That(length.Detail).IsEqualTo("Length as int (read-only)");
+	}
+
+	/// <summary>
+	/// A <c>dynamic</c> session variable's members are those of the value it holds now, as Python's REPL does: <c>d</c>
+	/// holding a string offers <c>Length</c>; after an entry gives it an int, it offers int's <c>CompareTo</c> and no
+	/// longer <c>Length</c>. Its static type, <c>dynamic</c>, has no members to offer, so this is the only way to
+	/// offer any.
+	/// </summary>
+	[Test]
+	public async Task After_a_dot_a_dynamic_variable_offers_the_members_of_its_value()
+	{
+		var session = NewSession("d = \"hi\"");
+		await Assert.That(Names(Complete(session, "d.|"))).Contains("Length");
+
+		session.Run("d = 5");
+		var members = Names(Complete(session, "d.|"));
+		await Assert.That(members).Contains("CompareTo");
+		await Assert.That(members).DoesNotContain("Length");
+	}
+
+	/// <summary>
+	/// After a type's name, its static members: <c>Math.Ab</c> offers <c>Abs</c>, <c>int.Max</c> the field
+	/// <c>MaxValue</c> (a keyword type is a type too), and <c>DayOfWeek.</c> the enum's values. A type offers no
+	/// instance members: <c>int.</c> has no <c>CompareTo</c>.
+	/// </summary>
+	[Test]
+	public async Task After_a_type_s_name_its_static_members()
+	{
+		var session = NewSession();
+
+		await Assert.That(Names(Complete(session, "say Math.Ab|"))).IsEquivalentTo(["Abs"]);
+		await Assert.That(Item(Complete(session, "say int.Max|"), "MaxValue").Detail).IsEqualTo("MaxValue as int (read-only)");
+		await Assert.That(Names(Complete(session, "say int.|"))).DoesNotContain("CompareTo");
+		await Assert.That(Item(Complete(session, "say DayOfWeek.Mon|"), "Monday").Kind).IsEqualTo(ScriptCompletionKind.Field);
+	}
+
+	/// <summary>
+	/// After a namespace, the namespaces and the granted types in it: <c>System.Collections.</c> offers
+	/// <c>Generic</c>, and <c>System.Collections.Generic.</c> offers <c>List</c>.
+	/// </summary>
+	[Test]
+	public async Task After_a_namespace_its_namespaces_and_types()
+	{
+		var session = NewSession();
+
+		await Assert.That(Item(Complete(session, "x as System.Collections.|"), "Generic").Kind).IsEqualTo(ScriptCompletionKind.Namespace);
+		await Assert.That(Names(Complete(session, "x as System.Collections.Generic.|"))).Contains("List");
+	}
+
+	/// <summary>
+	/// Only what the script may use (language design §13): <c>File</c> is not granted, so <c>File.</c> offers nothing,
+	/// as using it would be RQ0133, and <c>System.IO</c> is no namespace of the script's. Once the host grants it,
+	/// <c>File.ReadAllT</c> offers <c>ReadAllText</c>, and <c>System.IO.</c> offers <c>File</c>.
+	/// </summary>
+	[Test]
+	public async Task Only_granted_types_are_offered()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null };
+		var session = new ReqqSession(engine);
+		await Assert.That(Complete(session, "say File.|").Items).IsEmpty();
+		await Assert.That(Complete(session, "say System.IO.|").Items).IsEmpty();
+
+		engine.Allow([typeof(File)]);
+		await Assert.That(Names(Complete(session, "say File.ReadAllT|"))).Contains("ReadAllText");
+		await Assert.That(Names(Complete(session, "say System.IO.|"))).Contains("File");
+	}
+
+	/// <summary>
+	/// <see cref="ReqqSession.WordStart"/> is the start of the word <see cref="ReqqSession.Complete"/> replaces, which
+	/// the REPL's editor asks for at every key without binding: the start of the letters, digits and <c>_</c> before
+	/// the caret (<c>s.Tri</c> gives the <c>T</c>, a word after a dot is just the part after it), the caret itself with
+	/// none (after a blank, or at 0); and Complete reports the same 6 for <c>s.Tri</c>, so the two agree on what to replace.
+	/// </summary>
+	[Test]
+	public async Task WordStart_is_where_the_word_Complete_replaces_starts()
+	{
+		await Assert.That(ReqqSession.WordStart("say s.Tri", 9)).IsEqualTo(6);
+		await Assert.That(ReqqSession.WordStart("say a_1", 7)).IsEqualTo(4);
+		await Assert.That(ReqqSession.WordStart("say ", 4)).IsEqualTo(4);
+		await Assert.That(ReqqSession.WordStart("", 0)).IsEqualTo(0);
+		await Assert.That(Complete(NewSession("s as string = \"hi\""), "say s.Tri|").Start).IsEqualTo(6);
+	}
+
+	/// <summary>
+	/// Nothing is offered where no name is being typed: in a string, an unclosed one included, after a dot in it; in a
+	/// comment, after its last word too, as a <c>--</c> comment runs to the end of its line, though not on the next
+	/// line, and also when a <c>/* */</c> comment comes before it in the same gap, which makes one span of the two;
+	/// but a <c>--</c> inside a closed <c>/* */</c> comment, nested ones included, does not run on, while a <c>*/</c> in
+	/// a <c>--</c> comment is only its text; a <c>//</c> comment runs on as a <c>--</c> one does, and so does a second
+	/// line comment on the next line inside brackets, where the line break is no clause end; and in a number, where <c>1.5</c>'s dot is
+	/// a decimal point. A list there would get in the way of typing.
+	/// </summary>
+	[Test]
+	public async Task Nothing_in_a_string_a_comment_or_a_number()
+	{
+		var session = NewSession("s as string = \"hi\"");
+
+		await Assert.That(Complete(session, "say \"s.|").Items).IsEmpty();
+		await Assert.That(Complete(session, "say \"a b|\"").Items).IsEmpty();
+		await Assert.That(Complete(session, "say 1 -- s.Tr|").Items).IsEmpty();
+		await Assert.That(Complete(session, "say 1 -- a note |").Items).IsEmpty();
+		await Assert.That(Complete(session, "say 1 -- a note\nsa|").Items).IsNotEmpty();
+		await Assert.That(Complete(session, "say 1 /* a */ -- b |").Items).IsEmpty();
+		await Assert.That(Complete(session, "say 1 /* -- */ sa|").Items).IsNotEmpty();
+		await Assert.That(Complete(session, "say 1 -- see /* x */ |").Items).IsEmpty();
+		await Assert.That(Complete(session, "say 1 -- a */ b |").Items).IsEmpty();
+		await Assert.That(Complete(session, "say 1 /* a /* b */ -- c */ sa|").Items).IsNotEmpty();
+		await Assert.That(Complete(session, "say 1 // note |").Items).IsEmpty();
+		await Assert.That(Complete(session, "say f(1, -- a\n  -- b |").Items).IsEmpty();
+		await Assert.That(Complete(session, "say 1.5|").Items).IsEmpty();
+	}
+}

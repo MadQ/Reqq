@@ -1580,9 +1580,45 @@ are not yet.*
 	nothing (.NET interop §1). A granted type is in scope in every entry with or without one.
 - **`exit` ends the session**, with its value as the command's exit code; `return` at the top level
 	ends only the entry. The end of the input ends the session with 0.
-- Not yet: syntax highlighting from the real lexer (PrettyPrompt's highlight callback), tab
-	completion from the binder and reflection over granted types (its completion callback),
-	and interactive `trace` (Rexx's `trace ?r`) as a built-in step debugger.
+- **Highlighting** colors the entry as it is typed, through PrettyPrompt's highlight callback.
+	*Decided and built 2026-12-16.*
+	- *From the parser, not the lexer.* `ReqqSession.Classify` parses the entry, as `IsComplete`
+		does, and says what each piece is: a keyword, a name, a type, a number, a string, a comment,
+		a directive or an operator. A word is a keyword only where the parser read it as one, as
+		keywords are not reserved (§3): in `value = 5`, `value` is a name. A name is a type in a
+		type's place: after `as`, in `List of int` and `int?`, after `is`, in `use`. Comments are
+		not tokens; they are what the gaps between tokens hold besides blanks.
+	- *In the hosting API*, because `Reqq.Repl` may reference only `Reqq.Hosting` (§14), and so
+		that any host's REPL can color an entry the same way. Offsets are UTF-16 characters, as
+		editors count, though the lexer counts UTF-8 bytes.
+	- *The terminal's sixteen colors*, so its theme decides how they look, without yellow, which
+		a light background washes out. Names and operators keep the text's color.
+	- *`NO_COLOR`*, set to anything, turns them off (no-color.org). *Rejected for now:* a
+		meta-command for it.
+	- *Rejected:* colors from the binder (procedures apart from variables), which would bind the
+		entry at every key; a later slice may add them.
+- **Completion** lists what can complete the word before the caret, through PrettyPrompt's
+	completion callbacks. *Decided and built 2026-12-16.*
+	- *What it lists.* At a word: the session's variables, constants and procedures, then the
+		keywords, then the types and namespaces the script may use, each that starts with what is
+		typed. After a dot: the members of what is left of it, found by binding that expression as
+		an entry of its own with the session's variables (`s.Trim().` lists a string's members); after a
+		type, its static members and nested types; after a namespace, what it holds.
+	- *A `dynamic` session variable* lists the members of the type of the value it holds now, as
+		Python's REPL does: `d = "hi"`, then `d.` lists a string's. Its static type has none.
+	- *Only what the script may use*: no member of a type the host did not grant (RQ0133), no
+		namespace without a granted type, and only members a script can reach: no indexers,
+		operators, constructors or events.
+	- *When it opens*: by itself after a dot, and on Ctrl+Space or Tab after part of a word; not
+		on every letter. Tab still indents where nothing completes the word before the caret (in a
+		string, a comment, a number, or after a blank). *Rejected:* opening on
+		every letter, which covers the line while the user types words they know.
+	- *Nothing* in a string, a comment or a number (`1.5`).
+	- *In the hosting API* (`ReqqSession.Complete`), as `Classify` is.
+- Not yet: help with a call's overloads (PrettyPrompt's overload callback); the members of a
+	variable the entry itself assigns, as only the session's are known before it runs; extension
+	methods after a dot; colors from the binder; and interactive `trace` (Rexx's `trace ?r`) as a
+	built-in step debugger.
 
 ## 14. Solution structure
 
@@ -2105,3 +2141,7 @@ docs/
 	invariant culture (both §16 questions closed).
 - 2026-12-16: after review, an enum target refuses a word that starts with white space (`"\n3"`)
 	and ignores white space after a name (§7); §16 asks whether a number's word should do the same.
+- 2026-12-16: §13 highlighting decided and built: `ReqqSession.Classify` from the parser, the
+	terminal's sixteen colors, `NO_COLOR` to turn them off.
+- 2026-12-16: §13 completion decided and built: `ReqqSession.Complete`, a dot's left side bound with
+	the session's variables, a `dynamic` variable's members from its value, only granted types.

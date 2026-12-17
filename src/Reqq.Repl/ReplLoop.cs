@@ -340,7 +340,8 @@ public sealed class ReplLoop
 	const string EditorKeys = """
 
 		Keys: Enter runs a whole entry and adds a line to one that is not; Shift+Enter adds a line;
-		Up and Down recall earlier entries; Ctrl+C clears the entry; Ctrl+D (Ctrl+Z on Windows) at an
-		empty prompt ends the REPL.
+		Up and Down recall earlier entries; Ctrl+Space, or Tab after part of a word, lists what can
+		complete it, as a dot does; Ctrl+C clears the entry; Ctrl+D (Ctrl+Z on Windows) at an empty
+		prompt ends the REPL.
 		""";
 }
