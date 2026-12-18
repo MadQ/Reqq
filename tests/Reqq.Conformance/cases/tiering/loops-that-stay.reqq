@@ -2,8 +2,14 @@
 -- a 'try', 'catch' or 'finally', a 'do over' that an enumerator walks (a list, a dynamic value)
 -- and one inside it. They run on in the interpreter until a loop around them moves or the next
 -- call goes to compiled code, and give the same results either way. The outer loop here can move,
--- with the 'try' and the walks inside it.
+-- with the 'try' and the walks inside it. 'odd' is an array of rank 1 whose lower bound is 1, which
+-- each tier walks with its enumerator, as it does any array but a zero-based one.
+-- grant: System.Type
 total = 0
+odd as dynamic = Array.CreateInstance(Type.GetType("System.Int32"), [3], [1])
+odd.SetValue(5, 1)
+odd.SetValue(6, 2)
+odd.SetValue(7, 3)
 words = List of string()
 words.Add("ab")
 words.Add("cde")
@@ -30,6 +36,9 @@ do round = 1 to 3
 	end
 	do x over any
 		total += x * 100000
+	end
+	do x over odd
+		total += x * 1000000
 	end
 end
 say total

@@ -523,12 +523,12 @@ sealed partial class MethodCompiler
 			return;
 		}
 
-		// A string or an array: an index, with nothing to dispose; in the loop's own variables when it has them, else in locals.
+		// A string or an array: an index, with nothing to dispose; in the loop's own variables when a run can move at its pass (ScriptBuilder.Moves), else in locals.
 		{
 			var clrType = type.ClrType;
 			Action loadItems, loadIndex;
 			Action<Action> storeItems, storeIndex;
-			if (loop is { Items: { } items, Index: { } counter })
+			if (loop is { Items: { } items, Index: { } counter } && script.Moves(loop))
 			{
 				loadItems = () => EmitLoad(items);
 				loadIndex = () => EmitLoad(counter);

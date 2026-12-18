@@ -8,6 +8,17 @@
 -- element and a captured parameter; 'pair' changes the fields of a struct the lambda shares, in
 -- place, which the IL tier's cell holds as the struct itself, so the interpreter has to give the
 -- changed struct back to it. The hosting tests move each loop at its first pass and halfway.
+-- 'ahead' and the top level's 'u' set one field of a struct a lambda shares to what the lambda
+-- gives back, while the lambda sets the other: the interpreter reads the struct from its cell
+-- only after the value, as the IL tier stores into the struct in its cell, so both changes stay.
+u as ValueTuple of (int, int)
+early as Func of int = lam () do
+	u.Item1 = 7
+	return 2
+end
+u.Item2 = early.Invoke()
+say u.Item1 u.Item2
+say ahead()
 say shared(4)
 say shared(5)
 say both(6)
@@ -70,5 +81,15 @@ procedure pair(limit as int)
 		t.Item1 = t.Item1 + i
 		t.Item2 = sum.Invoke()
 	end
+	return t.Item1 t.Item2
+end
+
+procedure ahead()
+	t as ValueTuple of (int, int)
+	later as Func of int = lam () do
+		t.Item1 = 5
+		return 1
+	end
+	t.Item2 = later.Invoke()
 	return t.Item1 t.Item2
 end

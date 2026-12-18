@@ -503,8 +503,9 @@ sealed partial class ClosureCompiler
 						if (Pass(m, ReqqValue.From(bytes[i]), bytes, i + 1) is { } flow)
 							return flow;
 					return Flow.Normal;
-				case Array { Rank: 1 } array:
-					// The binder walks a typed multi-dimensional array with its enumerator; a dynamic one goes on to IEnumerable below.
+				case Array array when array.GetType().IsSZArray:
+					// A zero-based vector only: the binder walks a typed multi-dimensional array with its enumerator, and any other
+					// array (one of rank 1 whose lower bound is not 0 too) goes on to IEnumerable below, as the IL tier walks it.
 					for (var i = 0; i < array.Length; i++)
 					{
 						var item = array.GetValue(i);

@@ -183,10 +183,12 @@ sealed partial class ClosureCompiler
 			var given = access.Arguments.IsEmpty ? null : Arguments(access.Arguments);
 			return m =>
 			{
+				// The struct after the indexes, which may change it through a lambda: the IL tier calls on it in its cell.
+				var indexes = given?.Invoke(m);
 				var obj = target!(m);
 				try
 				{
-					return wrap(Invoke(getter, obj, given?.Invoke(m)));
+					return wrap(Invoke(getter, obj, indexes));
 				}
 				finally
 				{
@@ -363,10 +365,11 @@ sealed partial class ClosureCompiler
 			var copyBack = CopyBack(call.Arguments);
 			return m =>
 			{
+				// The struct after the arguments, which may change it through a lambda: the IL tier calls on it in its cell.
+				var values = arguments(m);
 				var obj = target!(m);
 				try
 				{
-					var values = arguments(m);
 					var result = wrap(Invoke(invoker, obj, values));
 					copyBack?.Invoke(m, values);
 					return result;
@@ -645,13 +648,26 @@ sealed partial class ClosureCompiler
 			{
 				var field = access.Field;
 				var target = Target(access);
-				var store = StoreBack(access.Receiver);
+				if (StoreBack(access.Receiver) is { } store)
+				{
+					// A struct in a cell is read after the value, which may change it through a lambda: the IL tier stores into
+					// the struct in its cell. Reading a variable has no other effect, and a struct is never null.
+					return m =>
+					{
+						m.Current = assignment;
+						var item = value(m).ToObject();
+						var obj = target!(m);
+						field.SetValue(obj, item);
+						store(m, obj);
+						return Flow.Normal;
+					};
+				}
+
 				return m =>
 				{
 					m.Current = assignment;
 					var obj = target?.Invoke(m);
 					field.SetValue(obj, value(m).ToObject());
-					store?.Invoke(m, obj);
 					return Flow.Normal;
 				};
 			}
@@ -661,19 +677,31 @@ sealed partial class ClosureCompiler
 				var target = Target(access);
 				var arguments = new List<BoundExpression>(access.Arguments) { assignment.Value };
 				var values = Arguments(arguments);
-				var store = StoreBack(access.Receiver);
+				if (StoreBack(access.Receiver) is { } store)
+				{
+					// The struct after the indexes and the value, as for a field above.
+					return m =>
+					{
+						m.Current = assignment;
+						var given = values(m);
+						var obj = target!(m);
+						try
+						{
+							Invoke(setter, obj, given);
+						}
+						finally
+						{
+							store(m, obj);
+						}
+						return Flow.Normal;
+					};
+				}
+
 				return m =>
 				{
 					m.Current = assignment;
 					var obj = target?.Invoke(m);
-					try
-					{
-						Invoke(setter, obj, values(m));
-					}
-					finally
-					{
-						store?.Invoke(m, obj);
-					}
+					Invoke(setter, obj, values(m));
 					return Flow.Normal;
 				};
 			}

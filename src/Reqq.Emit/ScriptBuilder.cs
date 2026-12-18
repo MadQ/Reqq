@@ -310,6 +310,17 @@ sealed class ScriptBuilder
 	/// <summary>The program being compiled.</summary>
 	public BoundProgram Program => program;
 
+	/// <summary>
+	/// Whether a run can move at a pass of <paramref name="walk"/> (<see cref="BoundProgram.Loops"/>), so the walk keeps its place in its
+	/// own variables (<see cref="BoundForEach.Items"/>), where the move hands it over. The binder gives them to every walk over an array
+	/// or a string in a program that may move, before it knows which walks can; any other walk keeps its place in locals.
+	/// </summary>
+	public bool Moves(BoundForEach walk) =>
+		(movableWalks ??= [.. program.Loops.Select(loop => loop.Loop).OfType<BoundForEach>()]).Contains(walk);
+
+	/// <summary>The walks <see cref="Moves"/> answers for, found when it is first asked.</summary>
+	HashSet<BoundForEach>? movableWalks;
+
 	/// <summary>The index of <paramref name="site"/> in the script's <see cref="CompiledScript"/> sites, given it the first time it is asked for.</summary>
 	public int SiteOf(DynamicSite site)
 	{

@@ -578,7 +578,7 @@ sealed partial class BodyBinder
 				// Where both tiers keep the walk over an array or a string, so a run can move at a pass (language design §11,
 				// Tiering, slice 3b). Not in a lambda, whose loops never move.
 				if (program.MayMove && owner is not LambdaSymbol && enumerator is null && collection is { Type: var walked }
-					&& (walked == TypeSymbol.String || walked.Kind == TypeKind.Clr && walked.ClrType.IsArray && walked.ClrType.GetArrayRank() == 1))
+					&& (walked == TypeSymbol.String || walked.Kind == TypeKind.Clr && walked.ClrType.IsSZArray))
 				{
 					items = Temporary(walked, 'o');
 					index = Temporary(TypeSymbol.Int, 'o');
@@ -716,7 +716,7 @@ sealed partial class BodyBinder
 		TypeSymbol elementType;
 		EnumeratorInfo? enumerator = null;
 		string? why = null;
-		if (type.Kind == TypeKind.Clr && type.ClrType.IsArray && type.ClrType.GetArrayRank() == 1)
+		if (type.Kind == TypeKind.Clr && type.ClrType.IsSZArray)
 			elementType = TypeSymbol.From(type.ClrType.GetElementType()!);
 		else if (type == TypeSymbol.String)
 			elementType = TypeSymbol.From(typeof(char));
