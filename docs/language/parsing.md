@@ -67,7 +67,7 @@ lambda and in the code an `interpret` runs too, and so do a REPL session's entri
 	runs. The `reqq` command gives its standard input; a script it reads from standard input with
 	`-` has used that up, so its `parse pull` reads the end at once.
 - A read waits until a line comes or the input ends, and cancelling the run does not stop it: the
-	run stops at its next check after the read returns.
+	run stops as soon as the read returns, before it uses the line.
 
 ```rexx
 -- input: three

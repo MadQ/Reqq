@@ -963,7 +963,8 @@ say what               -- disk full
 		saying so (principle 6, errors early and specific). The `reqq` command gives its standard
 		input, read as UTF-8 when it is piped in, as a script's source is.
 	- *A read is not cancelled:* `TextReader.ReadLine` cannot be stopped, so a cancelled run stops
-		at its next check after the read returns. A host that must stop a waiting script gives an
+		as soon as the read returns, before it acts on the line: at a Windows console, Ctrl+C ends the
+		read with null, which must not read as the end of the input. A host that must stop a waiting script gives an
 		input it can end.
 - **Built in slices:** templates with `parse var` and `parse value`; then `parse arg`, the
 	hosting API and the `reqq` command; then `parse pull`, with `ReqqEngine.Input`.

@@ -112,6 +112,63 @@ public class CancellationTests
 			await Assert.That(output.ToString()).IsEqualTo("");
 		}
 	}
+	/// <summary>
+	/// A run cancelled while <c>parse pull</c> waits for a line stops when the read returns, at the <c>parse</c>, before the
+	/// script sees what the read gave: a null that a cancelled read returned must not read as the end of the input
+	/// (language design §7, <i>Parsing text</i>).
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// At a Windows console, Ctrl+C ends a blocked <see cref="TextReader.ReadLine"/> with null, while the <c>reqq</c>
+	/// command's handler cancels the run. <see cref="CancelWhileReading"/> plays both parts on the script's thread: it cancels
+	/// the host's token, then returns null, so the run is cancelled before the read returns, as it is at a console once the
+	/// handler has run.
+	/// </para>
+	/// <para>
+	/// The script's next statement is an <c>if</c> that says <c>ended</c> when the line is null; neither makes a check of
+	/// its own, so a run that did not check after the read would say it and end normally. The run must instead end with
+	/// RQ1010 placed at line 1, the <c>parse</c>, having said nothing.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task A_run_cancelled_while_parse_pull_reads_stops_at_the_parse()
+	{
+		const string script = """
+			parse pull line
+			if line is null then say "ended"
+			""";
+		foreach (var tier in Tiers)
+		{
+			var output = new StringWriter();
+			using var cancel = new CancellationTokenSource();
+			var engine = new ReqqEngine { Output = output, Tier = tier, Input = new CancelWhileReading(cancel) };
+
+			ReqqCanceledException? stopped = null;
+			try
+			{
+				engine.Run(script, "pull.reqq", cancellationToken: cancel.Token);
+			}
+			catch (ReqqCanceledException e)
+			{
+				stopped = e;
+			}
+
+			await Assert.That(stopped).IsNotNull().Because($"{tier}: the run was cancelled during the read");
+			await Assert.That((stopped!.SourcePath, stopped.Line)).IsEqualTo(("pull.reqq", 1)).Because($"{tier}: placed at the parse");
+			await Assert.That(output.ToString()).IsEqualTo("").Because($"{tier}: the null was not taken for the end of the input");
+		}
+	}
+
+	/// <summary>An input whose read is ended by a cancellation, as a console's is by Ctrl+C: it cancels <c>cancel</c>, then gives null.</summary>
+	sealed class CancelWhileReading(CancellationTokenSource cancel) : TextReader
+	{
+		public override string? ReadLine()
+		{
+			cancel.Cancel();
+			return null;
+		}
+	}
+
 
 	/// <summary>
 	/// A lambda the host keeps is not cancelled by its run's token once that run has ended: called

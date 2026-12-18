@@ -388,16 +388,19 @@ static class Command
 /// Standard input for a script's <c>parse pull</c>, opened at its first read: a script that pulls nothing costs nothing
 /// for it, which matters to the command's cold start. Redirected, it is read as UTF-8, as a script's source is, since
 /// <see cref="Console.In"/> would decode it in the console's code page; typed at a console, it is <see cref="Console.In"/>.
+/// One read at a time, as <see cref="Console.In"/> is: a script's lambdas may pull from other threads, and a
+/// <see cref="StreamReader"/> is not safe to share between them, nor is opening it twice.
 /// </summary>
 sealed class StandardInputReader : TextReader
 {
+	readonly Lock gate = new();
 	TextReader? reader;
 
 	TextReader Reader => reader ??= Console.IsInputRedirected ? new StreamReader(Console.OpenStandardInput(), Encoding.UTF8) : Console.In;
 
-	public override string? ReadLine() => Reader.ReadLine();
+	public override string? ReadLine() { lock (gate) return Reader.ReadLine(); }
 
-	public override int Read() => Reader.Read();
+	public override int Read() { lock (gate) return Reader.Read(); }
 
-	public override int Peek() => Reader.Peek();
+	public override int Peek() { lock (gate) return Reader.Peek(); }
 }

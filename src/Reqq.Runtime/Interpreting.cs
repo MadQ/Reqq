@@ -58,9 +58,17 @@ public sealed class ScriptRun
 
 	/// <summary>
 	/// <c>parse pull</c>'s line: the next of <see cref="Input"/>, its line break dropped, or null at its end, which sets
-	/// every target to null. RQ1014 when the host gives no input. A read blocks until a line comes, and is not cancelled.
+	/// every target to null. RQ1014 when the host gives no input. A read blocks until a line comes, and is not cancelled:
+	/// a run cancelled meanwhile stops once it returns, before it acts on the line.
 	/// </summary>
-	public string? Pull() => (Input ?? throw ReqqErrors.NoInput()).ReadLine();
+	public string? Pull()
+	{
+		var line = (Input ?? throw ReqqErrors.NoInput()).ReadLine();
+		// A Ctrl+C at a Windows console ends the read with null, which would read as the end of the input: the run stops
+		// here instead, as it would at its next check, rather than carry on as if the input had ended.
+		Check();
+		return line;
+	}
 
 	/// <summary>
 	/// Lets <paramref name="cancellationToken"/> cancel the run (language design §7, <i>Cancellation</i>):
