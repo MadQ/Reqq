@@ -1,0 +1,6 @@
+#checked off
+
+use System.Runtime.Intrinsics.X86.FloatComparisonMode
+
+-- Unchecked here: a byte enum's - wraps, as C# does in unchecked code, whatever the script that requires it says.
+constant Below = FloatComparisonMode.OrderedEqualNonSignaling - 1

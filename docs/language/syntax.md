@@ -189,6 +189,17 @@ say Path.GetExtension("notes.txt")
 
 ```rexx
 requires "lib/strings.reqq"
+
+say shout("ahoy")
+```
+
+with `lib/strings.reqq` beside the script:
+
+```rexx
+-- module: lib/strings.reqq
+procedure shout(text as string) as string
+	return text.ToUpper() || "!"
+end shout
 ```
 
 - `requires "path"` loads a module: a file of procedures and constants, which the script calls

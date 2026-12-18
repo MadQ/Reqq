@@ -80,9 +80,17 @@ public static class Parser
 		return parser.Finish();
 	}
 
-	// There are more than 64 keywords, and a shift counts modulo 64: the ones past it are in no set, rather than in another's
-	// place. A set only ever holds block ends and select's words, which come before them.
-	static ulong Bit(Keyword keyword) => (int)keyword < 64 ? 1UL << (int)keyword : 0;
+	/// <summary>
+	/// The set of the one keyword <paramref name="keyword"/>. A set is a ulong, and there are more than 64 keywords: one
+	/// that could not be in a set is a mistake in the parser, which a shift (counted modulo 64) would turn into another
+	/// keyword's bit without a word, so it throws. Sets hold block ends and select's words, which are all below 64
+	/// (RecoveryAndInvariantTests).
+	/// </summary>
+	static ulong Bit(Keyword keyword) =>
+		(int)keyword < 64 ? 1UL << (int)keyword : throw new InvalidOperationException($"The keyword '{keyword}' is past the 64 a keyword set holds.");
+
+	/// <summary>Whether <paramref name="keyword"/> is in <paramref name="keywords"/>: a token's keyword may be any, and one past 64 is in no set.</summary>
+	static bool In(ulong keywords, Keyword keyword) => (int)keyword < 64 && (keywords & 1UL << (int)keyword) != 0;
 
 	const ulong blockEnds = 1UL << (int)Keyword.End | 1UL << (int)Keyword.Catch | 1UL << (int)Keyword.Finally;
 
@@ -300,7 +308,7 @@ public static class Parser
 		/// <summary>Whether the token at <paramref name="index"/> is one of <paramref name="keywords"/> used as a keyword, not as a name being defined.</summary>
 		readonly bool IsTerminatorAt(int index, ulong keywords) =>
 			tokens[index].Kind == TokenKind.Identifier && tokens[index].Keyword != Keyword.None
-			&& (keywords & Bit(tokens[index].Keyword)) != 0 && !StartsDefinition(tokens[Math.Min(index + 1, tokens.Length - 1)]);
+			&& In(keywords, tokens[index].Keyword) && !StartsDefinition(tokens[Math.Min(index + 1, tokens.Length - 1)]);
 
 		public ParseResult Finish()
 		{

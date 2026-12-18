@@ -26,6 +26,17 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"```rexx\n(.*?)```", RegexOptions.Singleline)]
 	private static partial Regex RexxFence();
 
+	/// <summary>A sample's first line <c>-- module: lib/text.reqq</c>: the sample is that module, which the page's other samples may require.</summary>
+	[GeneratedRegex(@"\A-- module: (\S+)\n")]
+	private static partial Regex ModuleMarker();
+
+	/// <summary>A line <c>-- modules: off</c>: the host loads no modules, so every <c>requires</c> is RQ0046.</summary>
+	[GeneratedRegex(@"^-- modules: off$", RegexOptions.Multiline)]
+	private static partial Regex ModulesOffLine();
+
+	/// <summary>The modules of the page being checked (<see cref="CheckPage"/>), by name, which <see cref="Run"/> loads in place of files.</summary>
+	static readonly AsyncLocal<Dictionary<string, string>?> pageModules = new();
+
 	/// <summary>A line <c>-- grant: System.Threading.Tasks.Task …</c>: the types the host grants the case, by full name.</summary>
 	[GeneratedRegex(@"^-- grant:(.+)$", RegexOptions.Multiline)]
 	private static partial Regex GrantLine();
@@ -95,12 +106,18 @@ static partial class ConformanceRunner
 	/// <summary>
 	/// Checks that every sample of the run-time diagnostic's <paramref name="page"/> runs as the page says, every way
 	/// <paramref name="ways"/> runs it: the invalid one, marked <c>-- invalid: RQ1nnn</c>, compiles and ends with exactly that
-	/// error; the fix the page recommends runs without one.
+	/// error; the fix the page recommends runs without one. A sample marked <c>-- module: name</c> is no program but a module,
+	/// which the others may require by that name (cases/README.md).
 	/// </summary>
 	public static async Task CheckPage(string page, Func<string, string, List<(string Way, Outcome Outcome)>> ways)
 	{
 		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n");
 		var samples = RexxFence().Matches(markdown);
+		Dictionary<string, string>? modules = null;
+		foreach (Match sample in samples)
+			if (ModuleMarker().Match(sample.Groups[1].Value) is { Success: true } module)
+				(modules ??= new(StringComparer.Ordinal))[module.Groups[1].Value] = sample.Groups[1].Value;
+		pageModules.Value = modules;
 		// A page whose fences stopped matching would otherwise pass with nothing run.
 		var invalidSamples = samples.Count(sample => InvalidMarker().IsMatch(sample.Groups[1].Value));
 		await Assert.That(invalidSamples).IsGreaterThanOrEqualTo(1).Because("every run-time diagnostic's page shows the error");
@@ -108,6 +125,8 @@ static partial class ConformanceRunner
 		foreach (Match sample in samples)
 		{
 			var code = sample.Groups[1].Value;
+			if (ModuleMarker().IsMatch(code))
+				continue;
 			var marker = InvalidMarker().Match(code);
 			foreach (var (way, (actual, diagnostics, failed, _)) in ways(code, page))
 			{
@@ -133,7 +152,16 @@ static partial class ConformanceRunner
 	{
 		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
 		// A case's modules are files beside it (cases/README.md), found as the reqq command finds them: path is the case's, under cases/.
-		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier, Modules = ModuleResolvers.Files(CasesRoot) };
+		// A page's are its samples marked '-- module:' (CheckPage).
+		// A line '-- modules: off' is a host that loads none.
+		var modules = pageModules.Value;
+		var engine = new ReqqEngine
+		{
+			Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier,
+			Modules = ModulesOffLine().IsMatch(source) ? null
+				: modules is null ? ModuleResolvers.Files(CasesRoot)
+				: (name, _) => modules.TryGetValue(name, out var text) ? new ScriptModule(name, text) : null,
+		};
 		configure?.Invoke(engine);
 		// What the halt environment cancels: this run's own token, as a host's Ctrl+C or timeout would.
 		var cancel = new CancellationTokenSource();

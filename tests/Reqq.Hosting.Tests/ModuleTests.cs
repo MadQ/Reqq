@@ -115,4 +115,81 @@ public class ModuleTests
 
 		await Assert.That(output.ToString()).IsEqualTo("one\ntwo\ntwo\n");
 	}
+
+	/// <summary>
+	/// A module that requires the script back loads nothing more, through the resolver the <c>reqq</c> command uses: the
+	/// script and its modules are one program, in which each file is loaded once, and a cycle is no error (language design
+	/// §7, <i>Modules</i>).
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The script is run as <c>main.reqq</c>, relative to a new directory, as the command runs a path its user typed; the
+	/// module finds it as <c>../main.reqq</c>, a different text for the same file, which <see cref="ModuleResolvers.Files"/>
+	/// must give the script's own spelling for the parse to see it is already loaded. Loaded a second time, the script's
+	/// <c>say</c> would be RQ0197 and its procedure RQ0198, declared in two files that are one.
+	/// </para>
+	/// <para>
+	/// The module's procedure calls the script's, so the run also shows the two are one program: <c>hello</c> is the
+	/// script's procedure's answer, through the module.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task A_module_that_requires_the_script_loads_nothing_more()
+	{
+		var directory = Directory.CreateTempSubdirectory("reqq-modules-");
+		try
+		{
+			const string script = "requires \"lib/greet.reqq\"\n\nsay greet()\n\nprocedure word() as string\n\treturn \"hello\"\nend word\n";
+			File.WriteAllText(Path.Combine(directory.FullName, "main.reqq"), script);
+			Directory.CreateDirectory(Path.Combine(directory.FullName, "lib"));
+			File.WriteAllText(Path.Combine(directory.FullName, "lib", "greet.reqq"),
+				"requires \"../main.reqq\"\n\nprocedure greet() as string\n\treturn word()\nend greet\n");
+			var output = new StringWriter { NewLine = "\n" };
+			var engine = new ReqqEngine { Output = output, Modules = ModuleResolvers.Files(directory.FullName) };
+
+			var result = engine.Run(script, "main.reqq");
+
+			using var _ = Assert.Multiple();
+			await Assert.That(string.Join(" ", result.Diagnostics.Select(d => d.Id))).IsEqualTo("");
+			await Assert.That(output.ToString()).IsEqualTo("hello\n");
+		}
+		finally
+		{
+			directory.Delete(recursive: true);
+		}
+	}
+
+	/// <summary>
+	/// <see cref="ModuleResolvers.Files"/> sees a module file that changed, though it keeps the text of one that did not:
+	/// a script run again from the engine's cache, which asks for every module again, runs the module as the file is now.
+	/// </summary>
+	/// <remarks>
+	/// The resolver knows a file by its time and length; the new text is longer (<c>three</c> for <c>one</c>), so the edit
+	/// is seen whatever the file system's clock. The third run, with the file as it was for the second, still says
+	/// <c>three</c>: the kept text is the file's.
+	/// </remarks>
+	[Test]
+	public async Task A_module_file_that_changed_is_read_again()
+	{
+		var directory = Directory.CreateTempSubdirectory("reqq-modules-");
+		try
+		{
+			var module = Path.Combine(directory.FullName, "word.reqq");
+			File.WriteAllText(module, "procedure word() as string\n\treturn \"one\"\nend word\n");
+			var output = new StringWriter { NewLine = "\n" };
+			var engine = new ReqqEngine { Output = output, Modules = ModuleResolvers.Files(directory.FullName) };
+			const string script = "requires \"word.reqq\"\nsay word()\n";
+
+			engine.Run(script, "main.reqq");
+			File.WriteAllText(module, "procedure word() as string\n\treturn \"three\"\nend word\n");
+			engine.Run(script, "main.reqq");
+			engine.Run(script, "main.reqq");
+
+			await Assert.That(output.ToString()).IsEqualTo("one\nthree\nthree\n");
+		}
+		finally
+		{
+			directory.Delete(recursive: true);
+		}
+	}
 }

@@ -33,7 +33,9 @@ public static class Modules
 	/// <remarks>
 	/// Each file is lexed on its own and ends with its own end of file, so a string, a comment or a block one leaves open
 	/// ends with it, as at the end of any text, rather than taking the next file into it. An exception from
-	/// <paramref name="lookup"/> is not caught.
+	/// <paramref name="lookup"/> is not caught. The lookup is also asked for the script's own path as required by itself, so
+	/// the script is known by the path the lookup gives it (only that path is used); that question is not one of the
+	/// <paramref name="loads"/>, as the script's text is the program's own.
 	/// </remarks>
 	/// <param name="loads">Every question asked of <paramref name="lookup"/>, in order, and its answer.</param>
 	public static ParseResult Parse(SourceText script, bool abutment, bool isChecked, ModuleLookup? lookup, out ModuleLoad[] loads)
@@ -46,6 +48,10 @@ public static class Modules
 
 		List<(string Path, LexResult Lex)> files = [(script.Path, lex)];
 		HashSet<string> paths = new(StringComparer.Ordinal) { script.Path };
+		// The script by the path the lookup gives it, asked as the script required by itself: a module that requires the
+		// script back, by another text for the same file, is then the script, and loads nothing more. Only the path is used.
+		if (lookup is not null && script.Path.Length > 0 && lookup(script.Path, script.Path) is { } self)
+			paths.Add(self.Path);
 		List<(int File, Diagnostic Diagnostic)> problems = [];
 		List<ModuleLoad> asked = [];
 		for (var f = 0; f < files.Count; f++)

@@ -791,9 +791,11 @@ requires "strings.reqq"
 say shout("ahoy")
 ```
 
-with `strings.reqq` beside the script:
+with `strings.reqq` beside the script (a sample in the docs marks a module with a first line
+`-- module: strings.reqq`; the tests that check a page's samples load it for the page's others):
 
 ```rexx
+-- module: strings.reqq
 constant Mark = "!"
 
 procedure shout(text as string) as string
@@ -2507,3 +2509,8 @@ docs/
 	bound and run as one program with the script; names are flat; the host resolves the file, and
 	a host that sets no resolver loads none. RQ0045 to RQ0048 and RQ0197 to RQ0199. Part of the
 	§16 question on procedures in other files; nested procedures stay open.
+- 2026-12-17: §7 *Modules*, after review: a module's constants fold in its own `#checked` (an
+	enum's `+` and `-` wrap where unchecked); a module that requires the script back loads nothing
+	more (the engine asks the resolver for the script's own path, and `ModuleResolvers.Files`
+	gives each file one spelling); `-- module:` marks a module sample in the docs, and
+	`-- modules: off` a host that loads none.

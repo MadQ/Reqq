@@ -16,9 +16,10 @@ sealed partial class BodyBinder
 	/// Whether arithmetic and numeric conversions are checked (numeric model §6): <c>#checked</c>, where
 	/// the body starts (a REPL's procedure keeps the mode of the entry that defined it), and a lambda
 	/// its body's. Every operator and conversion carries it, and the tiers read it from there, so they
-	/// cannot disagree on overflow.
+	/// cannot disagree on overflow. A module's top-level constant is folded in its module's mode
+	/// (<see cref="BindConstant"/>), the one place it changes.
 	/// </summary>
-	readonly bool IsChecked;
+	bool IsChecked;
 
 	readonly ProgramBinder program;
 	readonly ProcedureSymbol? owner;
