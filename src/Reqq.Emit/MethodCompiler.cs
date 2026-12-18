@@ -870,6 +870,10 @@ sealed partial class MethodCompiler
 				il.Emit(OpCodes.Ldarg_0);
 				il.Emit(OpCodes.Call, Members.Pull);
 				break;
+			case BoundScriptRun:
+				il.Emit(OpCodes.Ldarg_0);
+				il.Emit(OpCodes.Call, Members.ThisRun);
+				break;
 			case BoundScriptCulture:
 				il.Emit(OpCodes.Ldarg_0);
 				il.Emit(OpCodes.Ldfld, Members.Culture);

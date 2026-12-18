@@ -40,7 +40,8 @@ namespace Reqq.Hosting;
 /// <see cref="ReqqEngine.Tier"/>, with the engine's output, culture, grants and <c>address</c>
 /// environments as they are when each entry starts, on a script thread as <see cref="ReqqEngine.Run"/>
 /// runs a script. Once an entry has run <c>#culture</c>, the entries after it write in that culture
-/// rather than <see cref="ReqqEngine.Culture"/>, until another entry's <c>#culture</c> names another. A session runs one entry at a time: it is not for several threads at once.
+/// rather than <see cref="ReqqEngine.Culture"/>, until another entry's <c>#culture</c> names another. A session runs one entry at a time: starting another while one runs, from another thread or by not awaiting
+/// <see cref="RunAsync(string, CancellationToken)"/>, is <see cref="InvalidOperationException"/>.
 /// </para>
 /// </remarks>
 public sealed partial class ReqqSession
@@ -98,6 +99,9 @@ public sealed partial class ReqqSession
 
 	/// <summary>Whether a pause of an entry has said what the keys do (<see cref="ScriptTracer.Introduced"/>): once a session.</summary>
 	bool introduced;
+
+	/// <summary>1 while an entry runs (<see cref="Enter"/>).</summary>
+	int running;
 
 	/// <summary>Starts a session that runs its entries with <paramref name="engine"/>'s settings.</summary>
 	/// <param name="engine">The engine whose output, culture, grants and environments the entries have.</param>
@@ -160,7 +164,7 @@ public sealed partial class ReqqSession
 	/// </param>
 	/// <returns>The diagnostics, and the value of <c>exit</c> when the entry ran it.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="entry"/> is null.</exception>
-	/// <exception cref="InvalidOperationException">The session has ended (<see cref="Ended"/>).</exception>
+	/// <exception cref="InvalidOperationException">The session has ended (<see cref="Ended"/>), or an entry is still running.</exception>
 	/// <exception cref="ReqqCanceledException"><paramref name="cancellationToken"/> stopped the entry (RQ1010).</exception>
 	public RunResult Run(string entry, CancellationToken cancellationToken = default)
 	{
@@ -182,7 +186,7 @@ public sealed partial class ReqqSession
 	/// <param name="cancellationToken">Stops the script as <see cref="Run(string, CancellationToken)"/>'s token stops an entry.</param>
 	/// <returns>The diagnostics, and the value of the script's <c>exit</c> when it ran one.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="path"/> is null.</exception>
-	/// <exception cref="InvalidOperationException">The session has ended (<see cref="Ended"/>).</exception>
+	/// <exception cref="InvalidOperationException">The session has ended (<see cref="Ended"/>), or an entry is still running.</exception>
 	/// <exception cref="ReqqCanceledException"><paramref name="cancellationToken"/> stopped the script (RQ1010).</exception>
 	public RunResult RunScript(string text, string path, CancellationToken cancellationToken = default)
 	{
@@ -191,9 +195,118 @@ public sealed partial class ReqqSession
 		return Run(Parser.ParseEntry(SourceText.From(text, path), abutment: true, echo: false), script: true, cancellationToken);
 	}
 
+	/// <summary>
+	/// Compiles and runs <paramref name="entry"/> as <see cref="Run(string, CancellationToken)"/> does, without blocking the
+	/// calling thread, as <see cref="ReqqEngine.RunAsync"/> runs a script: the task completes when the entry has run, and holds
+	/// what <see cref="Run(string, CancellationToken)"/> would throw. The entry is bound before this method returns, with the
+	/// engine's properties as they are then.
+	/// </summary>
+	/// <remarks>
+	/// Await it before the next entry: a session runs one entry at a time, and starting another while one runs is
+	/// <see cref="InvalidOperationException"/>. A cancelled entry gives a cancelled task, whose <see cref="ReqqCanceledException"/>
+	/// awaiting it throws.
+	/// </remarks>
+	/// <param name="entry">The entry: one or more clauses, as a script's.</param>
+	/// <param name="cancellationToken">Stops the entry, as for <see cref="Run(string, CancellationToken)"/>.</param>
+	/// <returns>The diagnostics, and the value of <c>exit</c> when the entry ran it.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="entry"/> is null.</exception>
+	/// <exception cref="InvalidOperationException">The session has ended (<see cref="Ended"/>), or an entry is still running.</exception>
+	public Task<RunResult> RunAsync(string entry, CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(entry);
+		return RunAsync(Parser.ParseEntry(SourceText.From(entry), abutment, isChecked: isChecked), script: false, cancellationToken);
+	}
+
+	/// <summary>
+	/// Compiles and runs the script <paramref name="text"/> in the session as <see cref="RunScript"/> does, without blocking the
+	/// calling thread, as <see cref="RunAsync(string, CancellationToken)"/> runs an entry.
+	/// </summary>
+	/// <param name="text">The script's text.</param>
+	/// <param name="path">The script's path, for its places.</param>
+	/// <param name="cancellationToken">Stops the script, as for <see cref="RunScript"/>.</param>
+	/// <returns>The diagnostics, and the value of the script's <c>exit</c> when it ran one.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="path"/> is null.</exception>
+	/// <exception cref="InvalidOperationException">The session has ended (<see cref="Ended"/>), or an entry is still running.</exception>
+	public Task<RunResult> RunScriptAsync(string text, string path, CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(text);
+		ArgumentNullException.ThrowIfNull(path);
+		return RunAsync(Parser.ParseEntry(SourceText.From(text, path), abutment: true, echo: false), script: true, cancellationToken);
+	}
+
 	/// <summary>Runs <paramref name="own"/>, an entry, or a script when <paramref name="script"/> is set (<see cref="RunScript"/>).</summary>
 	RunResult Run(ParseResult own, bool script, CancellationToken cancellationToken)
 	{
+		Enter();
+		try
+		{
+			var run = Prepare(own, script, cancellationToken, out var here);
+			if (here)
+				return run();
+
+			RunResult? result = null;
+			ScriptThreads.Run(() => result = run());
+			return result!;
+		}
+		finally
+		{
+			Leave();
+		}
+	}
+
+	/// <summary>Runs <paramref name="own"/> as <see cref="Run(ParseResult, bool, CancellationToken)"/> does, without blocking the calling thread.</summary>
+	Task<RunResult> RunAsync(ParseResult own, bool script, CancellationToken cancellationToken)
+	{
+		Enter();
+		Func<RunResult> run;
+		bool here;
+		try
+		{
+			run = Prepare(own, script, cancellationToken, out here);
+		}
+		catch
+		{
+			Leave();
+			throw;
+		}
+
+		return Leaving(ReqqEngine.Awaited(run, here));
+
+		async Task<RunResult> Leaving(Task<RunResult> running)
+		{
+			try
+			{
+				return await running.ConfigureAwait(false);
+			}
+			finally
+			{
+				Leave();
+			}
+		}
+	}
+
+	/// <summary>
+	/// Marks an entry as running: a second while one runs is <see cref="InvalidOperationException"/>, as the entries share
+	/// their variables and what stops them, which one entry at a time can use. <see cref="RunAsync(string, CancellationToken)"/>
+	/// makes a second easy to start by mistake, by not awaiting the first.
+	/// </summary>
+	void Enter()
+	{
+		if (Interlocked.Exchange(ref running, 1) != 0)
+			throw new InvalidOperationException("An entry of the session is still running: a session runs one entry at a time.");
+	}
+
+	/// <summary>Marks the entry as done (<see cref="Enter"/>).</summary>
+	void Leave() => Volatile.Write(ref running, 0);
+
+	/// <summary>
+	/// Binds <paramref name="own"/> on the caller's thread, with the engine's properties as they are now, and gives the work
+	/// that runs it: on a script thread, with the caller's cultures; or, when <paramref name="here"/> is set, on the caller's
+	/// own, as in a browser or under WASI, and for an entry that does not run, whose work gives its diagnostics.
+	/// </summary>
+	Func<RunResult> Prepare(ParseResult own, bool script, CancellationToken cancellationToken, out bool here)
+	{
+		here = true;
 		if (Ended)
 			throw new InvalidOperationException("The session has ended: an entry ran 'exit'.");
 
@@ -209,7 +322,8 @@ public sealed partial class ReqqSession
 		{
 			// Input that ended inside the entry: what it leaves open is the error. Binding it would add errors for
 			// the procedures of earlier entries it calls, which cannot be appended inside an open block.
-			return new RunResult(ScriptDiagnostic.From(own.Diagnostics, own.Source), [], ran: false, exitValue: null);
+			var incomplete = new RunResult(ScriptDiagnostic.From(own.Diagnostics, own.Source), [], ran: false, exitValue: null);
+			return () => incomplete;
 		}
 
 		var program = Bind(own, scope, echo: !script, trace: ScriptTraces.Binding(trace, pauses), engine.Modules, out var loads, out var replaced);
@@ -219,7 +333,10 @@ public sealed partial class ReqqSession
 		var sessionMode = script ? (abutment, isChecked) : mode;
 		var diagnostics = replaced.Length == 0 ? ScriptDiagnostic.From(program) : [.. ScriptDiagnostic.From(program), .. replaced];
 		if (program.HasErrors)
-			return new RunResult(diagnostics, program.MissingGrants, ran: false, exitValue: null);
+		{
+			var refused = new RunResult(diagnostics, program.MissingGrants, ran: false, exitValue: null);
+			return () => refused;
+		}
 
 		Delegate[] environments = [.. program.Environments.Select(name => scope.FindEnvironment(name)!.Value.Handler)];
 		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, scope, program, engine.Modules, own.Source.Path).Run : (InterpretCode?)null;
@@ -229,10 +346,20 @@ public sealed partial class ReqqSession
 		if (tracer is not null)
 			tracer.Introduced = introduced;
 		var made = new VariableCell?[program.Variables.Length];
-		var exited = false;
-		var exitValue = ReqqValue.Null;
-		OnScriptThread(() =>
+		var callerCulture = CultureInfo.CurrentCulture;
+		var callerUICulture = CultureInfo.CurrentUICulture;
+		here = OperatingSystem.IsBrowser() || OperatingSystem.IsWasi();
+		var onScriptThread = !here;
+		return () =>
 		{
+			if (onScriptThread)
+			{
+				CultureInfo.CurrentCulture = callerCulture;
+				CultureInfo.CurrentUICulture = callerUICulture;
+			}
+
+			var exited = false;
+			var exitValue = ReqqValue.Null;
 			try
 			{
 				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, input, out exitValue);
@@ -249,11 +376,11 @@ public sealed partial class ReqqSession
 				if (tracer is not null)
 					introduced |= tracer.Introduced;
 			}
-		});
 
-		// A script's exit ends the script.
-		Ended = exited && !script;
-		return new RunResult(diagnostics, program.MissingGrants, ran: true, exited ? exitValue.ToObject() : null);
+			// A script's exit ends the script.
+			Ended = exited && !script;
+			return new RunResult(diagnostics, program.MissingGrants, ran: true, exited ? exitValue.ToObject() : null);
+		};
 	}
 
 	/// <summary>
@@ -491,24 +618,5 @@ public sealed partial class ReqqSession
 		}
 
 		return names;
-	}
-
-	/// <summary>Runs <paramref name="work"/> as <see cref="ReqqEngine.Run"/> runs a script: on a script thread, with the caller's cultures.</summary>
-	static void OnScriptThread(Action work)
-	{
-		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
-		{
-			work();
-			return;
-		}
-
-		var callerCulture = CultureInfo.CurrentCulture;
-		var callerUICulture = CultureInfo.CurrentUICulture;
-		ScriptThreads.Run(() =>
-		{
-			CultureInfo.CurrentCulture = callerCulture;
-			CultureInfo.CurrentUICulture = callerUICulture;
-			work();
-		});
 	}
 }

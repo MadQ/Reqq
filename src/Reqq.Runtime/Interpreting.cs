@@ -34,6 +34,12 @@ public sealed class ScriptRun
 	/// </summary>
 	public ScriptRun(RunCancellation cancellation) => this.cancellation = cancellation;
 
+	/// <summary>
+	/// Waits until <paramref name="done"/> is set, the wait of an <c>await</c> (.NET interop §2, <i>Awaiting</i>):
+	/// a run its host cancels meanwhile, or had cancelled already, stops here (<see cref="RunCancellation.Wait"/>).
+	/// </summary>
+	public void Wait(ManualResetEventSlim done) => cancellation.Wait(done);
+
 	/// <summary>Whether the run's top level has returned, however it ended: a lambda of the run that a host kept cannot <c>exit</c> any more (RQ1008).</summary>
 	public bool Ended => ended;
 
@@ -163,6 +169,9 @@ public sealed class RunCancellation
 
 	CancellationTokenRegistration registration;
 
+	/// <summary>The token it watches, until <see cref="Stop"/>: what ends the wait of an <c>await</c> (<see cref="Wait"/>).</summary>
+	CancellationToken watched;
+
 	/// <summary>Whether the token it watches has been cancelled.</summary>
 	public bool Cancelled => cancelled;
 
@@ -174,6 +183,7 @@ public sealed class RunCancellation
 	{
 		if (!cancellationToken.CanBeCanceled)
 			return;
+		watched = cancellationToken;
 		// Unsafe: the callback only sets two fields, so it needs none of the registering thread's context.
 		registration = cancellationToken.UnsafeRegister(static (state, token) =>
 		{
@@ -189,7 +199,40 @@ public sealed class RunCancellation
 		// Dispose waits for a callback that is running, so none sets the flag after it is cleared.
 		registration.Dispose();
 		registration = default;
+		watched = default;
 		cancelled = false;
+	}
+
+	/// <summary>
+	/// Waits until <paramref name="done"/> is set, or until the token it watches is cancelled, which ends the wait with
+	/// <see cref="ReqqCanceledException"/> (.NET interop §2, <i>Awaiting</i>): a run waiting for a task that never ends can
+	/// still be stopped. The task goes on; only the wait ends, as <see cref="Task.WaitAsync(CancellationToken)"/> ends it.
+	/// </summary>
+	/// <remarks>
+	/// The exception has no place yet, as <see cref="ScriptRun.ThrowCanceled"/>'s has none: the statement that awaits places
+	/// it. A wait that starts after the run has ended (a lambda a host kept) watches nothing, as the run's checks do then.
+	/// </remarks>
+	public void Wait(ManualResetEventSlim done)
+	{
+		var token = watched;
+		if (!token.CanBeCanceled)
+		{
+			done.Wait();
+			return;
+		}
+
+		try
+		{
+			done.Wait(token);
+		}
+		catch (OperationCanceledException) when (token.IsCancellationRequested)
+		{
+			// The token's own callback may still be running on the thread that cancelled it, so what the exception carries
+			// is set here too: the same token, so the two writes agree. The flag is the callback's to set, which it does
+			// only while the run watches the token.
+			canceledBy = token;
+			throw new ReqqCanceledException(this);
+		}
 	}
 }
 

@@ -40,6 +40,7 @@ sealed partial class ClosureCompiler
 		BoundScriptArguments => static m => ReqqValue.FromObject(m.Arguments),
 		BoundPulledLine => static m => ReqqValue.FromObject(m.Pull()),
 		BoundScriptCulture => static m => ReqqValue.FromObject(m.Culture),
+		BoundScriptRun => static m => ReqqValue.FromReference(m.ThisRun),
 		BoundEnvironment node => EnvironmentHandler(node.Index),
 		BoundFieldAccess access => FieldAccess(access),
 		BoundPropertyAccess access => PropertyAccess(access),

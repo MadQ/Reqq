@@ -12,7 +12,8 @@ public static class Awaiting
 	/// <summary>
 	/// <paramref name="awaiter"/>, once it is complete. When <paramref name="isCompleted"/> is false
 	/// the thread waits until the awaiter runs the continuation it is given; its <c>GetResult</c> may
-	/// then be called, and gives the result or throws the awaited work's own exception.
+	/// then be called, and gives the result or throws the awaited work's own exception. A wait ends early when
+	/// <paramref name="run"/> is cancelled, with <see cref="ReqqCanceledException"/> (<see cref="ScriptRun.Wait"/>).
 	/// </summary>
 	/// <remarks>
 	/// <para>
@@ -31,7 +32,7 @@ public static class Awaiting
 	/// when the wait returns, and an event whose wait handle was never asked for holds nothing to free.
 	/// </para>
 	/// </remarks>
-	public static TAwaiter Wait<TAwaiter>(TAwaiter awaiter, bool isCompleted) where TAwaiter : INotifyCompletion
+	public static TAwaiter Wait<TAwaiter>(TAwaiter awaiter, bool isCompleted, ScriptRun run) where TAwaiter : INotifyCompletion
 	{
 		if (!isCompleted)
 		{
@@ -52,7 +53,7 @@ public static class Awaiting
 					SynchronizationContext.SetSynchronizationContext(context);
 			}
 
-			done.Wait();
+			run.Wait(done);
 		}
 
 		return awaiter;

@@ -109,3 +109,6 @@ Reqq.Hosting.ScriptModule
 Reqq.Hosting.ScriptModule.Path.get -> string!
 Reqq.Hosting.ScriptModule.ScriptModule(string! path, string! source) -> void
 Reqq.Hosting.ScriptModule.Source.get -> string!
+Reqq.Hosting.ReqqEngine.RunAsync(string! source, string! path = "", System.Collections.Generic.IReadOnlyList<string!>? arguments = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Reqq.Hosting.RunResult!>!
+Reqq.Hosting.ReqqSession.RunAsync(string! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Reqq.Hosting.RunResult!>!
+Reqq.Hosting.ReqqSession.RunScriptAsync(string! text, string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Reqq.Hosting.RunResult!>!

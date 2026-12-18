@@ -344,6 +344,9 @@ public sealed class BoundPulledLine(SyntaxNode syntax) : BoundExpression(syntax,
 /// <summary>The run's culture, which formatting uses (language design §7, <c>#culture</c>): what a typed <c>parse</c> target reads its word in.</summary>
 public sealed class BoundScriptCulture(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.From(typeof(System.Globalization.CultureInfo)));
 
+/// <summary>The run itself, which an <c>await</c> waits in, so that cancelling the run ends the wait (.NET interop §2, <i>Awaiting</i>).</summary>
+public sealed class BoundScriptRun(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.From(typeof(ScriptRun)));
+
 /// <summary>A field read: <c>t.Item1</c>, <c>DateTime.MinValue</c>. A <c>const</c> field is bound as a <see cref="BoundLiteral"/> instead.</summary>
 public sealed class BoundFieldAccess(SyntaxNode syntax, BoundExpression? receiver, FieldInfo field)
 	: BoundExpression(syntax, TypeSymbol.From(field.FieldType)), IBoundMemberUse
