@@ -73,6 +73,28 @@ public sealed class ReqqEngine
 	public ExecutionTier Tier { get; set; } = ExecutionTier.Tiered;
 
 	/// <summary>
+	/// Whether scripts run on script threads (language design §12): true by default, false in a browser or under WASI, which
+	/// have none. With false, a script runs as it does there: on the thread that calls <see cref="Run"/> (or
+	/// <see cref="RunAsync"/>, whose task is then done when it returns), a tiered run is interpreted, each <c>async</c> body runs
+	/// to its end on its caller's thread, and an <c>await</c> of a task that is not done is RQ1017 (.NET interop §3, slice 5c,
+	/// <i>Without script threads</i>). Read when a run starts, as the other properties are; <see cref="ReqqSession"/> entries use it
+	/// too.
+	/// </summary>
+	/// <remarks>
+	/// Setting it to true in a browser or under WASI changes nothing: there are still no threads to run on. False elsewhere is
+	/// for a host that must keep a script on its own thread, and for trying a script as it will run in a browser; its runs
+	/// lose what script threads give (<see cref="Run"/>): a deep recursion may end with
+	/// <see cref="InsufficientExecutionStackException"/> on a small stack before it reaches RQ1003.
+	/// </remarks>
+	public bool ScriptThreads { get; set; } = !NoThreadsHere;
+
+	/// <summary>A browser or WASI: no script threads, whatever <see cref="ScriptThreads"/> says.</summary>
+	internal static bool NoThreadsHere => OperatingSystem.IsBrowser() || OperatingSystem.IsWasi();
+
+	/// <summary>The threads a run's <c>async</c> calls start on: the script threads, or none (<see cref="ScriptThreads"/>).</summary>
+	internal static Runtime.ScriptThreadSource? AsyncCallThreads(bool here) => here ? null : Hosting.ScriptThreads.ForAsyncCalls;
+
+	/// <summary>
 	/// How many loop passes, jumps, calls and <c>interpret</c>s make a tiered run hot (language design §11,
 	/// <i>Tiering</i>). Not public: a host has no better number than the benchmark that set it. The tests set their own.
 	/// </summary>
@@ -304,8 +326,8 @@ public sealed class ReqqEngine
 	/// for one another.
 	/// </para>
 	/// <para>
-	/// In a browser or under WASI, where a thread may not be available, the script runs on the
-	/// caller's thread instead, and a deep recursion may end with
+	/// In a browser or under WASI, where a thread may not be available, or with <see cref="ScriptThreads"/> false, the script
+	/// runs on the caller's thread instead, and a deep recursion may end with
 	/// <see cref="InsufficientExecutionStackException"/> before it reaches RQ1003.
 	/// </para>
 	/// <para>
@@ -322,8 +344,9 @@ public sealed class ReqqEngine
 	/// needs the thread calling this method, such as one started on a UI thread that posts its
 	/// continuation back to it, never finishes while this method waits for the script: call it from
 	/// a thread no awaited task needs, or await <see cref="RunAsync"/> instead, which leaves the thread free. A
-	/// run cancelled while its <c>await</c> waits stops there, without waiting for the task. In a browser or under WASI, where the script runs on the
-	/// caller's thread, a task that is not done yet may not be waited for at all.
+	/// run cancelled while its <c>await</c> waits stops there, without waiting for the task. In a browser or under WASI, or with <see cref="ScriptThreads"/>
+	/// false, where the script runs on the caller's thread, a task that is not done yet cannot be waited for: its <c>await</c> is
+	/// RQ1017.
 	/// </para>
 	/// <para>
 	/// The engine keeps the last 16 programs it compiled, by source and path, so a script run again
@@ -361,7 +384,7 @@ public sealed class ReqqEngine
 
 		// The script's own exception comes back with its stack trace, as if it had run on this thread.
 		RunResult? result = null;
-		ScriptThreads.Run(() => result = run());
+		Hosting.ScriptThreads.Run(() => result = run());
 		return result!;
 	}
 
@@ -384,8 +407,8 @@ public sealed class ReqqEngine
 	/// <see cref="OperationCanceledException"/> the script lets out, such as that of a task it awaited that was cancelled.
 	/// </para>
 	/// <para>
-	/// In a browser or under WASI, the script runs on the caller's thread, as <see cref="Run"/> runs it there, and the
-	/// task is complete when this method returns.
+	/// In a browser or under WASI, or with <see cref="ScriptThreads"/> false, the script runs on the caller's thread, as
+	/// <see cref="Run"/> runs it there, and the task is complete when this method returns.
 	/// </para>
 	/// </remarks>
 	/// <param name="source">The script.</param>
@@ -411,13 +434,14 @@ public sealed class ReqqEngine
 
 		RunResult? result = null;
 		// Not back to the caller's context: nothing here needs it, and a UI thread may be busy.
-		await ScriptThreads.RunAsync(() => result = run()).ConfigureAwait(false);
+		await Hosting.ScriptThreads.RunAsync(() => result = run()).ConfigureAwait(false);
 		return result!;
 	}
 
 	/// <summary>
 	/// Checks and reads what a run needs on the caller's thread, and gives the work that runs the script: on a script thread,
-	/// with the caller's cultures, or, when <paramref name="here"/> is set (a browser, WASI), on the caller's own.
+	/// with the caller's cultures, or, when <paramref name="here"/> is set (a browser, WASI, or <see cref="ScriptThreads"/> false), on
+	/// the caller's own.
 	/// </summary>
 	Func<RunResult> Prepare(string source, string path, IReadOnlyList<string>? arguments, CancellationToken cancellationToken, out bool here)
 	{
@@ -441,19 +465,19 @@ public sealed class ReqqEngine
 		var trace = (Trace.ToSetting(), TracePauses, TraceOutput ?? output);
 		var modules = Modules;
 
-		here = OperatingSystem.IsBrowser() || OperatingSystem.IsWasi();
+		here = !ScriptThreads || NoThreadsHere;
 		if (here)
-			return () => RunHere(source, path, copied, output, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, trace, cancellationToken);
+			return () => RunHere(source, path, copied, output, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, trace, null, cancellationToken);
 
 		return () =>
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			return RunHere(source, path, copied, output, input, culture, tier, heat, scope, modules, trace, cancellationToken);
+			return RunHere(source, path, copied, output, input, culture, tier, heat, scope, modules, trace, AsyncCallThreads(here: false), cancellationToken);
 		};
 	}
 
-	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, CancellationToken cancellationToken)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, Runtime.ScriptThreadSource? threads, CancellationToken cancellationToken)
 	{
 		// A tiered run may move to the IL tier while it runs, where the process can run what a compile makes.
 		var tiered = tier == ExecutionTier.Tiered && RuntimeFeature.IsDynamicCodeSupported;
@@ -470,10 +494,10 @@ public sealed class ReqqEngine
 		var exit = tier switch
 		{
 			// Compiled once an earlier run got hot; until then interpreted, with heat, unless the process cannot run what a compile makes.
-			ExecutionTier.Tiered when cached.Loaded => cached.RunCompiled(output, input, culture, arguments, interpret, cancellationToken, tracer),
-			ExecutionTier.Tiered when tiered => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, heat.Budget, heat.Probe is { } probe ? probe(cached) : cached, input, ScriptThreads.ForAsyncCalls),
-			ExecutionTier.Tiered or ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, input: input, threads: ScriptThreads.ForAsyncCalls),
-			ExecutionTier.Compiled => cached.RunCompiled(output, input, culture, arguments, interpret, cancellationToken, tracer),
+			ExecutionTier.Tiered when cached.Loaded => cached.RunCompiled(output, input, culture, arguments, interpret, cancellationToken, tracer, threads),
+			ExecutionTier.Tiered when tiered => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, heat.Budget, heat.Probe is { } probe ? probe(cached) : cached, input, threads),
+			ExecutionTier.Tiered or ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, input: input, threads: threads),
+			ExecutionTier.Compiled => cached.RunCompiled(output, input, culture, arguments, interpret, cancellationToken, tracer, threads),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
 		return new RunResult(cached.Diagnostics, program.MissingGrants, ran: true, exit.ToObject());

@@ -193,6 +193,58 @@ public class AsyncCallTests
 	}
 
 	/// <summary>
+	/// With <see cref="ReqqEngine.ScriptThreads"/> false, a run and its async bodies stay on the thread that called
+	/// <see cref="ReqqEngine.Run"/>, as in a browser, and so does a session's entry, on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The switch is what lets a desktop host, and the conformance suite (<c>-- threads: off</c>), run a script as a browser or
+	/// WASI does. The script says the ID of the thread its main body runs on, then awaits a body that says "same" when it runs on
+	/// that thread: the main body's ID equal to the test's calling thread shows <see cref="ReqqEngine.Run"/> did not hand the
+	/// run to a script thread, and "same" shows the body ran inline on its caller's, given no thread source. With the default,
+	/// the first would be a script thread's ID and the second "other", which
+	/// <see cref="An_async_body_runs_on_a_thread_of_its_own_with_its_callers_context_on_both_tiers"/> shows.
+	/// </para>
+	/// <para>
+	/// The same entry run in a <see cref="ReqqSession"/> of the engine gives the same, as the session reads the engine's
+	/// setting when the entry starts.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task Without_script_threads_a_run_and_its_bodies_stay_on_the_callers_thread_on_both_tiers()
+	{
+		const string script = """
+			main = Ambient.Thread()
+			say main
+			say await inside()
+
+			async procedure inside() expose main
+				return Ambient.Where(main)
+			end
+			""";
+		foreach (var tier in Tiers)
+		{
+			var output = new StringWriter { NewLine = "\n" };
+			var engine = new ReqqEngine { Output = output, Tier = tier, ScriptThreads = false };
+			engine.Allow(typeof(Ambient));
+			var caller = await Task.Run(() =>
+			{
+				engine.Run(script, "here.reqq");
+				return Environment.CurrentManagedThreadId;
+			}).WaitAsync(Bound);
+			await Assert.That(output.ToString()).IsEqualTo($"{caller}\nsame\n").Because($"{tier}: the caller's thread, for the run and its body");
+
+			output.GetStringBuilder().Clear();
+			var entryCaller = await Task.Run(() =>
+			{
+				new ReqqSession(engine).RunScript(script, "here.reqq");
+				return Environment.CurrentManagedThreadId;
+			}).WaitAsync(Bound);
+			await Assert.That(output.ToString()).IsEqualTo($"{entryCaller}\nsame\n").Because($"{tier}: a session's entry too");
+		}
+	}
+
+	/// <summary>
 	/// In a REPL session, a call that a lambda of an earlier entry starts is the calling entry's: the entry waits for it before
 	/// it ends, and an error in it that nothing awaited ends the entry, on both tiers.
 	/// </summary>

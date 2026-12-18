@@ -1798,7 +1798,11 @@ The hosting API is a product surface and is designed alongside the language.
 	culture and execution context (its `AsyncLocal` values), the thread is a background thread
 	(a runaway script does not keep the process alive), and an exception comes back to the
 	caller with its stack trace. In a browser or under WASI, where there may be no thread to
-	start, the script runs on the caller's thread instead.
+	start, the script runs on the caller's thread instead. A host may ask for that anywhere with
+	`ReqqEngine.ScriptThreads = false` (its sessions too): a tiered run is then interpreted, each
+	async body runs to its end on its caller's thread, and an `await` of a task that is not done is
+	RQ1017 ([.NET interop §3](dotnet-interop.md#3-slices), slice 5c). *Why:* to try a script as it
+	will run in a browser, and for the conformance suite to run it so.
 - **16 MB is chosen for headroom, not left over** ([#2](https://github.com/MadQ/Reqq/issues/2)).
 	A thread's stack is reserved address space; the system commits only the pages a run touches,
 	so a script that never recurses deeply costs the same on 16 MB as on 1. A smaller stack would
@@ -2686,3 +2690,5 @@ docs/
 	an earlier REPL entry pauses in the entry that calls it; another thread's clause makes no pause due.
 - 2026-12-18: §7 *Tracing*, from review: a body run inline, without script threads, pauses on the main body's
 	thread.
+- 2026-12-18: §12: `ReqqEngine.ScriptThreads`, false runs a script on the caller's thread as in a
+	browser, with RQ1017 for an `await` that would wait.

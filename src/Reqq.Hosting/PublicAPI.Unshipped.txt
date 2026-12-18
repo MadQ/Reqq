@@ -11,6 +11,8 @@ Reqq.Hosting.ReqqEngine.Output.get -> System.IO.TextWriter!
 Reqq.Hosting.ReqqEngine.Output.set -> void
 Reqq.Hosting.ReqqEngine.Input.get -> System.IO.TextReader?
 Reqq.Hosting.ReqqEngine.Input.set -> void
+Reqq.Hosting.ReqqEngine.ScriptThreads.get -> bool
+Reqq.Hosting.ReqqEngine.ScriptThreads.set -> void
 Reqq.Hosting.ReqqEngine.TracePauses.get -> bool
 Reqq.Hosting.ReqqEngine.TracePauses.set -> void
 Reqq.Hosting.ReqqEngine.ReqqEngine() -> void

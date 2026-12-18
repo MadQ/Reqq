@@ -84,18 +84,24 @@ public class AsyncMachineTests
 	}
 
 	/// <summary>
-	/// With no script threads (a browser, WASI), a compiled body that awaits what its caller does after the call still goes
-	/// on: its first step runs on the caller's thread, gives it back at the wait, and the next runs where the task completes.
+	/// With no script threads (a browser, WASI), a body that awaits what its caller does after the call ends with RQ1017 at
+	/// its <c>await</c>, on both tiers, rather than waiting for ever (the interpreter) or suspending (the IL tier's machine).
 	/// </summary>
 	/// <remarks>
-	/// The body awaits <see cref="Gate.Task"/>, which only the main body completes, after the call. A 5b body run inline
-	/// (what the interpreter still does without threads, .NET interop §4) waits for ever there, as its caller never goes on to
-	/// open the gate; so the test runs the compiled tier only. "the caller goes on" before "body done" shows the body gave
-	/// the thread back at its wait; "body done" at all shows it went on, here inside <see cref="Gate.Open"/>, on the main
-	/// body's thread, where completing the task runs its continuation.
+	/// <para>
+	/// The body awaits <see cref="Gate.Task"/>, which only the main body completes, after the call. Without threads the body
+	/// runs on its caller's thread, so nothing could open the gate while it waits: the interpreter used to block there for ever,
+	/// and the compiled machine gave the thread back and went on later, so the tiers disagreed (.NET interop §3, slice 5c,
+	/// <i>Without script threads</i>). Before this rule, this test expected the compiled tier's "body done".
+	/// </para>
+	/// <para>
+	/// Now the body's <c>await</c> is RQ1017 at once, which ends the call: the caller goes on ("the caller goes on" is said),
+	/// opens the gate, and its own <c>await t</c> throws the call's error, with the place it was made, line 7. The output and
+	/// the error are the same on both tiers, which is the point. The bound fails the test if either tier waits instead.
+	/// </para>
 	/// </remarks>
 	[Test, NotInParallel(nameof(Gate))]
-	public async Task Without_script_threads_a_compiled_body_that_awaits_its_caller_goes_on()
+	public async Task Without_script_threads_a_body_that_awaits_its_caller_ends_with_RQ1017_on_both_tiers()
 	{
 		const string source = """
 			t = waits()
@@ -108,11 +114,107 @@ public class AsyncMachineTests
 				return "body done"
 			end
 			""";
-		Gate.Reset(null);
-		var output = new StringWriter { NewLine = "\n" };
-		await Task.Run(() => ScriptCompiler.Run(Bind(source), output, CultureInfo.InvariantCulture, threads: null)).WaitAsync(Bound);
+		var program = Bind(source);
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Compiled, ExecutionTier.Interpreter])
+		{
+			Gate.Reset(null);
+			var (output, error) = await RunWithoutThreads(program, tier);
 
-		await Assert.That(output.ToString()).IsEqualTo("the caller goes on\nbody done\n");
+			await Assert.That(output).IsEqualTo("the caller goes on\n").Because($"{tier}: the caller went on past the failed call");
+			await Assert.That(error?.Code).IsEqualTo(1017).Because($"{tier}: the body's await of a task that is not done");
+			await Assert.That(error!.Line).IsEqualTo(7).Because($"{tier}: placed at the body's await");
+		}
+	}
+
+	/// <summary>
+	/// With no script threads, the main body's own <c>await</c> of a task that is not done is RQ1017 at that <c>await</c>, on
+	/// both tiers, rather than a wait that could never end.
+	/// </summary>
+	/// <remarks>
+	/// The main body is no async body: on both tiers its <c>await</c> blocks in <see cref="Awaiting.Wait{TAwaiter}"/>, which is
+	/// where the rule is checked for it (and for the interpreter's bodies, and the compiled ones' awaits that do not suspend).
+	/// <see cref="Gate.Later"/> gives a task done after 50 ms: on another thread, as the test host has a thread pool, so before
+	/// this rule the run waited and said "done". A browser or WASI runtime has nobody to complete it; Reqq does not try to tell
+	/// the two apart, so the rule is the same whatever completes the task, and line 2's <c>say</c> is never reached.
+	/// </remarks>
+	[Test, NotInParallel(nameof(Gate))]
+	public async Task Without_script_threads_the_main_body_awaiting_a_task_not_done_is_RQ1017_on_both_tiers()
+	{
+		const string source = """
+			await Gate.Later(50)
+			say "done"
+			""";
+		var program = Bind(source);
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Compiled, ExecutionTier.Interpreter])
+		{
+			var (output, error) = await RunWithoutThreads(program, tier);
+
+			await Assert.That(output).IsEqualTo("").Because($"{tier}: nothing runs after the failed await");
+			await Assert.That(error?.Code).IsEqualTo(1017).Because($"{tier}: the main body's await of a task that is not done");
+			await Assert.That(error!.Line).IsEqualTo(1).Because($"{tier}: placed at the await");
+		}
+	}
+
+	/// <summary>
+	/// With no script threads, async calls whose awaits all find their tasks done still work, on both tiers: the rule is only
+	/// for a real wait, so async code that never needs one runs as it does with threads.
+	/// </summary>
+	/// <remarks>
+	/// <c>outer</c> awaits <c>inner</c>, which awaits <see cref="Gate.Later"/> of 0 ms, a task done at once
+	/// (<see cref="Task.Delay(int)"/> gives a completed task for 0). Without threads <c>inner</c> runs to its end on its caller's
+	/// thread, so its task is done by the time <c>outer</c> awaits it, and <c>outer</c>'s is done when the main body awaits it.
+	/// "42" shows each body ran to its end and handed its value on; an over-eager rule (one that refused any <c>await</c> in
+	/// an async body, or any async call, without threads: the alternatives the design note dropped) would give RQ1017 instead.
+	/// </remarks>
+	[Test, NotInParallel(nameof(Gate))]
+	public async Task Without_script_threads_async_calls_whose_tasks_are_done_run_to_their_end_on_both_tiers()
+	{
+		const string source = """
+			say await outer()
+
+			async procedure outer()
+				x = await inner()
+				return x + 1
+			end
+
+			async procedure inner()
+				await Gate.Later(0)
+				return 41
+			end
+			""";
+		var program = Bind(source);
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Compiled, ExecutionTier.Interpreter])
+		{
+			var (output, error) = await RunWithoutThreads(program, tier);
+
+			await Assert.That(error).IsNull().Because($"{tier}: no await had to wait");
+			await Assert.That(output).IsEqualTo("42\n").Because($"{tier}: each body ran to its end and gave its value");
+		}
+	}
+
+	/// <summary>
+	/// Runs <paramref name="program"/> on <paramref name="tier"/> with no script threads, from a pool thread and within
+	/// <see cref="Bound"/>: what it said, and the Reqq error it ended with, if any.
+	/// </summary>
+	static async Task<(string Output, ReqqException? Error)> RunWithoutThreads(BoundProgram program, ExecutionTier tier)
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		ReqqException? error = null;
+		await Task.Run(() =>
+		{
+			try
+			{
+				if (tier == ExecutionTier.Compiled)
+					ScriptCompiler.Run(program, output, CultureInfo.InvariantCulture, threads: null);
+				else
+					ScriptInterpreter.Run(program, output, CultureInfo.InvariantCulture, threads: null);
+			}
+			catch (ReqqException caught)
+			{
+				error = caught;
+			}
+		}).WaitAsync(Bound);
+		return (output.ToString(), error);
 	}
 
 	/// <summary>

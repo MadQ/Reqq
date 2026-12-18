@@ -323,7 +323,8 @@ public sealed partial class ReqqSession
 	/// <summary>
 	/// Binds <paramref name="own"/> on the caller's thread, with the engine's properties as they are now, and gives the work
 	/// that runs it: on a script thread, with the caller's cultures; or, when <paramref name="here"/> is set, on the caller's
-	/// own, as in a browser or under WASI, and for an entry that does not run, whose work gives its diagnostics.
+	/// own, as in a browser or under WASI (or with <see cref="ReqqEngine.ScriptThreads"/> false), and for an entry that does not
+	/// run, whose work gives its diagnostics.
 	/// </summary>
 	Func<RunResult> Prepare(ParseResult own, bool script, CancellationToken cancellationToken, out bool here)
 	{
@@ -369,8 +370,9 @@ public sealed partial class ReqqSession
 		var made = new VariableCell?[program.Variables.Length];
 		var callerCulture = CultureInfo.CurrentCulture;
 		var callerUICulture = CultureInfo.CurrentUICulture;
-		here = OperatingSystem.IsBrowser() || OperatingSystem.IsWasi();
+		here = !engine.ScriptThreads || ReqqEngine.NoThreadsHere;
 		var onScriptThread = !here;
+		var threads = ReqqEngine.AsyncCallThreads(here);
 		return () =>
 		{
 			if (onScriptThread)
@@ -383,7 +385,7 @@ public sealed partial class ReqqSession
 			var exitValue = ReqqValue.Null;
 			try
 			{
-				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, input, ScriptThreads.ForAsyncCalls, out exitValue);
+				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, input, threads, out exitValue);
 			}
 			finally
 			{

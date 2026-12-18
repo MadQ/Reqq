@@ -13,7 +13,8 @@ public static class Awaiting
 	/// <paramref name="awaiter"/>, once it is complete. When <paramref name="isCompleted"/> is false
 	/// the thread waits until the awaiter runs the continuation it is given; its <c>GetResult</c> may
 	/// then be called, and gives the result or throws the awaited work's own exception. A wait ends early when
-	/// <paramref name="run"/> is cancelled, with <see cref="ReqqCanceledException"/> (<see cref="ScriptRun.Wait"/>).
+	/// <paramref name="run"/> is cancelled, with <see cref="ReqqCanceledException"/> (<see cref="ScriptRun.Wait"/>). A run with no
+	/// <see cref="ScriptRun.Threads"/> does not wait at all: RQ1017, as nothing else runs to complete the task.
 	/// <paramref name="awaited"/> is the value awaited when it is an object, so the run knows which of its async calls a script
 	/// <c>await</c> saw (<see cref="ScriptRun.Observe"/>); null for a struct, which no async call gives.
 	/// </summary>
@@ -38,6 +39,11 @@ public static class Awaiting
 	{
 		if (!isCompleted)
 		{
+			// Without script threads nothing else runs to complete it: RQ1017, before the body hands its caller back, as a
+			// compiled body's machine says it (AsyncCalls.Machine<T>.Await), so the tiers agree.
+			if (run.Threads is null)
+				throw ReqqErrors.CannotWaitWithoutThreads();
+
 			// The first real wait of an async call's body lets its caller go on (.NET interop §3, slice 5b).
 			AsyncCalls.Suspending();
 			var done = new ManualResetEventSlim();

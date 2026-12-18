@@ -34,6 +34,13 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"^-- modules: off$", RegexOptions.Multiline)]
 	private static partial Regex ModulesOffLine();
 
+	/// <summary>
+	/// A line <c>-- threads: off</c>: the host gives no script threads (<see cref="ReqqEngine.ScriptThreads"/>), as a browser or
+	/// WASI has none, so the case runs on the test's thread and an <c>await</c> of a task that is not done is RQ1017.
+	/// </summary>
+	[GeneratedRegex(@"^-- threads: off$", RegexOptions.Multiline)]
+	private static partial Regex ThreadsOffLine();
+
 	/// <summary>The modules of the page being checked (<see cref="CheckPage"/>), by name, which <see cref="Run"/> loads in place of files.</summary>
 	static readonly AsyncLocal<Dictionary<string, string>?> pageModules = new();
 
@@ -166,7 +173,7 @@ static partial class ConformanceRunner
 		var input = InputLine().Matches(source);
 		var engine = new ReqqEngine
 		{
-			Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier,
+			Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier, ScriptThreads = !ThreadsOffLine().IsMatch(source),
 			Input = input.Count == 0 ? null : new StringReader(string.Concat(input.Select(line => line.Groups[1].Value + "\n"))),
 			Modules = ModulesOffLine().IsMatch(source) ? null
 				: modules is null ? ModuleResolvers.Files(CasesRoot)
