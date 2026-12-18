@@ -312,15 +312,40 @@ public abstract class CompiledScript
 	}
 
 	/// <summary>
-	/// The start of a step of an async body's state machine after its first (.NET interop §3, slice 5c): counted as a call, as
-	/// its <see cref="Exit"/> counts it off, but with no check, so a cancellation is seen where the body goes on, at its
+	/// The start of a step of an async body's state machine after its first (.NET interop §3, slice 5c): its
+	/// <paramref name="frames"/> calls counted (<see cref="Enter(int)"/>), as its <see cref="Exit(int)"/> counts them off, but with no check, so a cancellation is seen where the body goes on, at its
 	/// <c>await</c>, placed, as the interpreter, blocked in the wait there, sees it. On a script thread of its own it counts from 0.
 	/// </summary>
-	protected void Reenter()
+	protected void Reenter(int frames)
 	{
 		RuntimeHelpers.EnsureSufficientExecutionStack();
-		Depth()++;
+		Depth() += frames;
 	}
+
+	/// <summary>
+	/// The first step of an async body's state machine: <paramref name="frames"/> calls, each counted and checked as
+	/// <see cref="Enter()"/> counts one, as the interpreter counts the calls its lowering makes on the body's thread (a
+	/// procedure's two: the lambda that calls it, and itself). One that fails takes back those before it, which no
+	/// <see cref="Exit"/> would: the step's <c>finally</c> has not begun.
+	/// </summary>
+	protected void Enter(int frames)
+	{
+		for (var entered = 0; entered < frames; entered++)
+		{
+			try
+			{
+				Enter();
+			}
+			catch
+			{
+				Depth() -= entered;
+				throw;
+			}
+		}
+	}
+
+	/// <summary>The end of a step of an async body's state machine: its <paramref name="frames"/> calls counted off.</summary>
+	protected void Exit(int frames) => Depth() -= frames;
 
 	/// <summary>The end of a procedure call, however it ended.</summary>
 	protected void Exit() => Depth()--;

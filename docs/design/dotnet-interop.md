@@ -1187,6 +1187,21 @@ say ok n
 				cell, which the machine holds. A step after a wait counts its call depth again without the
 				cancellation check that starting a call makes, which would give an RQ1010 with no place;
 				the `await` makes that check, placed at the `await`.
+				- *It counts the calls the interpreter's lowering makes:* a procedure's body counts two on
+					its thread, the lambda its call is lowered to and the procedure, as the interpreter and
+					5b's IL tier count them; a `lam async` body counts one. *Why:* RQ1003 then comes at the
+					same depth on both tiers (`cases/async/call-depth.reqq`); counting the procedure alone
+					put it one level deeper compiled, which the review of 5c1 found.
+				- *A body that can trace but does not set the setting* is compiled twice, as a procedure is
+					(language design §7, *Tracing*). The call's first step picks its copy by the setting, and
+					every later step keeps it, as the interpreter's call keeps the copy it started with through
+					its waits: tracing turned on while the body waits traces it on neither tier
+					(`cases/trace/async-steps.reqq`, `async-steps-on.reqq`). The two copies number their
+					`await`s alike and keep the variables in the same fields.
+				- *A host's thread source that fails* when a step is to go on (anything but running out of
+					threads, where the step goes on on the thread that woke it) ends the call with that
+					error, which its `await` throws. *Why:* that request is made in the awaiter's
+					continuation, where nothing would catch it, and the call would never end.
 			- **5c2**: an `await` anywhere in an expression (what was evaluated before it is kept in
 				hidden variables), and in a script's own `try`, `catch`, `finally`, `do using` and `do over`.
 		- *Tiering:* an async body does not move mid-run. An interpreted call of an async procedure
@@ -1634,3 +1649,6 @@ say ok n
 	async procedure's ordinary method, so it is compiled twice; verified and measured. An idle script
 	thread spins briefly before it blocks. §4: a run without script threads now differs between the
 	tiers where a body awaits its caller.
+- 2026-12-18: §3 slice 5c1, from review: a procedure's machine counts two calls, as the lowering
+	does, so RQ1003 comes at the same depth on both tiers; steps get an untraced twin, picked once per
+	call; a thread source that fails ends the call with its error, its wait's registration taken back.

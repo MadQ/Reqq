@@ -41,11 +41,14 @@ sealed partial class MethodCompiler
 	/// </summary>
 	readonly Dictionary<BoundSequence, LocalBuilder?> awaitedValues = new(ReferenceEqualityComparer.Instance);
 
-	/// <summary>The step of <paramref name="machine"/>, a method <c>bool ([closure,] machine)</c> of the script.</summary>
-	public static void CompileStep(ScriptBuilder script, MachineBuilder machine)
+	/// <summary>
+	/// The step of <paramref name="machine"/>, a method <c>bool ([closure,] machine)</c> of the script, into <paramref name="il"/>;
+	/// without its trace points when not <paramref name="tracing"/>.
+	/// </summary>
+	public static void CompileStep(ScriptBuilder script, MachineBuilder machine, ILGenerator il, bool tracing = true)
 	{
 		var body = machine.Body;
-		var compiler = new MethodCompiler(script, machine.Step.GetILGenerator(), body, ScriptBuilder.ReturnTypeOf(body)) { machine = machine };
+		var compiler = new MethodCompiler(script, il, body, ScriptBuilder.ReturnTypeOf(body)) { machine = machine, tracing = tracing };
 		compiler.CompileStepBody();
 	}
 
@@ -71,22 +74,28 @@ sealed partial class MethodCompiler
 				continue;
 			var field = variable is ParameterSymbol parameter
 				? m.Parameters[body.Parameters.IndexOf(parameter)]
-				: m.Field(variable.Name, ClrTypeOf(variable.Type!));
+				: m.Field(variable, ClrTypeOf(variable.Type!));
 			held.Add((LocalOf(variable), field));
 		}
 
+		// The calls the interpreter counts on the body's thread: a procedure's two, the lambda the binder starts and the
+		// procedure that lambda calls (BodyBinder.Async), and a 'lam async' body's one, itself. RQ1003 then comes at the same
+		// depth on both tiers.
+		var frames = body is LambdaSymbol ? 1 : 2;
 		var first = il.DefineLabel();
 		var counted = il.DefineLabel();
 		il.Emit(OpCodes.Ldarg, m.MachineArgument);
 		il.Emit(OpCodes.Ldfld, m.State);
 		il.Emit(OpCodes.Brfalse, first);
 		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldc_I4, frames);
 		il.Emit(OpCodes.Call, Members.Reenter);
 		il.Emit(OpCodes.Br, counted);
 		il.MarkLabel(first);
-		// The first step is the call, counted and checked as one.
+		// The first step is the call, counted and checked as the interpreter's calls are, in turn.
 		il.Emit(OpCodes.Ldarg_0);
-		il.Emit(OpCodes.Call, Members.Enter);
+		il.Emit(OpCodes.Ldc_I4, frames);
+		il.Emit(OpCodes.Call, Members.EnterFrames);
 		il.MarkLabel(counted);
 
 		il.BeginExceptionBlock();
@@ -106,7 +115,7 @@ sealed partial class MethodCompiler
 		MakeBoxes();
 		var boxed = new List<(LocalBuilder Local, System.Reflection.FieldInfo Field)>();
 		foreach (var (variable, local) in boxes)
-			boxed.Add((local, m.Field(variable.Name, local.LocalType)));
+			boxed.Add((local, m.Field(variable, local.LocalType)));
 		var declared = locals.Count;
 
 		EmitBlock(body.Body);
@@ -162,7 +171,8 @@ sealed partial class MethodCompiler
 		il.EndExceptionBlock();
 		il.BeginFinallyBlock();
 		il.Emit(OpCodes.Ldarg_0);
-		il.Emit(OpCodes.Call, Members.Exit);
+		il.Emit(OpCodes.Ldc_I4, frames);
+		il.Emit(OpCodes.Call, Members.ExitFrames);
 		il.EndExceptionBlock();
 
 		il.MarkLabel(end);

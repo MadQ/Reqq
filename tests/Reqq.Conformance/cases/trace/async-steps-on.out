@@ -1,0 +1,4 @@
+waits with 40
+    10 *-* say gate.TrySetResult(2) || await t
+goes on with 40 2
+True42

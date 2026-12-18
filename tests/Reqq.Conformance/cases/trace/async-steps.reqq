@@ -1,0 +1,19 @@
+-- A body that can trace but does not set the setting is compiled twice; its call's first step picks the copy by the
+-- setting, and every later step keeps it (.NET interop §3, slice 5c1), as a procedure's call does. Here the call starts
+-- traced and runs traced to its wait; the main body turns tracing off meanwhile; the step after the wait, still in the
+-- traced copy, writes no trace lines, as each point finds tracing off, and goes on from the variables the first step
+-- left: 'n' is still 40. Nothing else is written meanwhile. async-steps-on.reqq is the mirror.
+-- grant: System.Threading.Tasks.TaskCompletionSource`1
+gate = TaskCompletionSource of int()
+trace all
+t = waits(40)
+trace off
+gate.SetResult(2)
+say await t
+
+async procedure waits(n as int) expose gate
+	say "waits with" n
+	k = await gate.Task
+	say "goes on with" n k
+	return n + k
+end

@@ -20,7 +20,9 @@ static class Members
 	public static readonly MethodInfo Locate = typeof(CompiledScript).GetMethod("Locate", AnyInstance, [typeof(object), typeof(int)])!;
 	public static readonly MethodInfo Caught = typeof(CompiledScript).GetMethod("Caught", AnyInstance, [typeof(object)])!;
 	public static readonly MethodInfo Enter = typeof(CompiledScript).GetMethod("Enter", AnyInstance, Type.EmptyTypes)!;
-	public static readonly MethodInfo Reenter = typeof(CompiledScript).GetMethod("Reenter", AnyInstance, Type.EmptyTypes)!;
+	public static readonly MethodInfo Reenter = typeof(CompiledScript).GetMethod("Reenter", AnyInstance, [typeof(int)])!;
+	public static readonly MethodInfo EnterFrames = typeof(CompiledScript).GetMethod("Enter", AnyInstance, [typeof(int)])!;
+	public static readonly MethodInfo ExitFrames = typeof(CompiledScript).GetMethod("Exit", AnyInstance, [typeof(int)])!;
 	public static readonly MethodInfo Observe = typeof(ScriptRun).GetMethod(nameof(ScriptRun.Observe))!;
 	public static readonly MethodInfo Exit = typeof(CompiledScript).GetMethod("Exit", AnyInstance, Type.EmptyTypes)!;
 	public static readonly MethodInfo Check = typeof(CompiledScript).GetMethod("Check", AnyInstance, Type.EmptyTypes)!;

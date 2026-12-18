@@ -25,7 +25,7 @@ public class AsyncMachineTests
 	static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
 
 	static BoundProgram Bind(string source) =>
-		Binder.Bind(Parser.Parse(SourceText.From(source)), TypeScope.SafeCore.With([typeof(Gate)]));
+		Binder.Bind(Parser.Parse(SourceText.From(source)), TypeScope.SafeCore.With([typeof(Gate), typeof(Gate.NoFlow), typeof(Gate.NoFlowAwaiter)]));
 
 	/// <summary>
 	/// Twenty compiled calls that wait for a task nobody has completed hold no thread while they wait, where twenty
@@ -120,12 +120,19 @@ public class AsyncMachineTests
 	/// with a C# <c>async</c> method, on both tiers.
 	/// </summary>
 	/// <remarks>
-	/// The body sets <see cref="Gate.Local"/> through <see cref="Gate.SetLocal"/>, waits for <see cref="Gate.Later"/> (a real
-	/// wait of 20 ms), and reads it back. On the compiled tier the step after the wait runs on another script thread, in the
-	/// context the wait captured, so it reads "body"; a step run in the context of the thread it landed on would read
-	/// "none". The caller reads it after the call has handed back, before the body ends, and must see its own "host": a
-	/// context the body changed is the body's, not shared with its caller. The interpreter's body blocks on its own thread,
-	/// in the context its call carried, and gives the same.
+	/// <para>
+	/// The body sets <see cref="Gate.Local"/> through <see cref="Gate.SetLocal"/>, waits for <see cref="Gate.Unflowed"/> (a
+	/// real wait of 20 ms), and reads it back. The caller reads it after the call has handed back, before the body ends, and
+	/// must see its own "host": a context the body changed is the body's, not shared with its caller. The interpreter's body
+	/// blocks on its own thread, in the context its call carried, and gives the same.
+	/// </para>
+	/// <para>
+	/// What it awaits is <see cref="Gate.NoFlow"/>, whose <c>OnCompleted</c> runs the continuation on the thread pool without
+	/// the context, as an awaiter written that way may. So on the compiled tier the step after the wait starts in the
+	/// pool's empty context, and only the context the machine captured at the <c>await</c> gives it "body": a machine that
+	/// did not run the step in it would read "none". A <see cref="Task"/> would not show that, as its awaiter carries the
+	/// context to the continuation itself (the review of slice 5c1 found the test passed without the machine's capture).
+	/// </para>
 	/// </remarks>
 	[Test, NotInParallel(nameof(Gate))]
 	public async Task A_body_keeps_its_async_local_across_a_real_wait_and_its_caller_does_not_see_it_on_both_tiers()
@@ -137,7 +144,7 @@ public class AsyncMachineTests
 
 			async procedure sets()
 				Gate.SetLocal("body")
-				await Gate.Later(20)
+				await Gate.Unflowed(20)
 				return "body" Gate.GetLocal()
 			end
 			""";
@@ -158,6 +165,68 @@ public class AsyncMachineTests
 
 			await Assert.That(output.ToString()).IsEqualTo("caller host\nbody body\n").Because($"{tier}: each sees its own value");
 		}
+	}
+
+	/// <summary>
+	/// A compiled body whose host's thread source fails when the body should go on after a wait ends with that error, which
+	/// its caller's <c>await</c> then throws, rather than never ending and keeping the run waiting for it.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// <see cref="ClosingThreads"/> gives the call its first thread and throws for the next, which the state machine asks for
+	/// when the wait for <see cref="Gate.Later"/> ends. That request is made in the awaiter's continuation, on the thread pool,
+	/// where nothing would catch the error: before the review of slice 5c1 only <see cref="OutOfMemoryException"/> and
+	/// <see cref="ThreadStartException"/> were handled there, and anything else escaped and left the call unfinished, so the run
+	/// waited for it until the bound failed the test.
+	/// </para>
+	/// <para>
+	/// The <c>catch</c> in the script takes the error at the <c>await</c>, which shows it went into the call's task, as a body's
+	/// own error does. The compiled tier only: the interpreter's body waits on its thread and never asks for another.
+	/// </para>
+	/// </remarks>
+	[Test, NotInParallel(nameof(Gate))]
+	public async Task A_compiled_body_whose_thread_source_fails_on_going_on_ends_with_that_error()
+	{
+		const string source = """
+			try
+				say await waits()
+			catch e as InvalidOperationException
+				say "caught" e.Message
+			end
+
+			async procedure waits()
+				await Gate.Later(20)
+				return "not reached"
+			end
+			""";
+		var program = Binder.Bind(Parser.Parse(SourceText.From(source)), TypeScope.SafeCore.With([typeof(Gate), typeof(InvalidOperationException)]));
+		var output = new StringWriter { NewLine = "\n" };
+		await Task.Run(() => ScriptCompiler.Run(program, output, CultureInfo.InvariantCulture, threads: new ClosingThreads())).WaitAsync(Bound);
+
+		await Assert.That(output.ToString()).IsEqualTo("caught the thread source is closed\n");
+	}
+}
+
+/// <summary>
+/// A thread source for <see cref="AsyncMachineTests"/> that runs its first piece of work, a call's first step, and throws
+/// <see cref="InvalidOperationException"/> for any after it, as a host's source being shut down might.
+/// </summary>
+sealed class ClosingThreads : ScriptThreadSource
+{
+	int started;
+
+	public override void Start(Action work)
+	{
+		if (Interlocked.Increment(ref started) > 1)
+			throw new InvalidOperationException("the thread source is closed");
+		var context = ExecutionContext.Capture();
+		new Thread(() =>
+		{
+			if (context is null)
+				work();
+			else
+				ExecutionContext.Run(context, static state => ((Action)state!)(), work);
+		}, 16 * 1024 * 1024) { IsBackground = true }.UnsafeStart();
 	}
 }
 
@@ -238,6 +307,41 @@ public static class Gate
 
 	/// <summary>A task done after <paramref name="delay"/> milliseconds.</summary>
 	public static Task Later(int delay) => System.Threading.Tasks.Task.Delay(delay);
+
+	/// <summary>Something to await that is done after <paramref name="delay"/> milliseconds, and that does not flow the context.</summary>
+	public static NoFlow Unflowed(int delay) => new(delay);
+
+	/// <summary>
+	/// An awaitable whose continuation runs on the thread pool without the <see cref="ExecutionContext"/> of whoever awaited
+	/// it (<see cref="ThreadPool.UnsafeQueueUserWorkItem(WaitCallback, object?)"/>): what a state machine must make up for by
+	/// running its next step in the context it captured itself.
+	/// </summary>
+	public readonly struct NoFlow(int delay)
+	{
+		/// <summary>The awaiter, never complete until its continuation has run.</summary>
+		public NoFlowAwaiter GetAwaiter() => new(delay);
+	}
+
+	/// <summary>The awaiter of <see cref="NoFlow"/>.</summary>
+	public readonly struct NoFlowAwaiter(int delay) : System.Runtime.CompilerServices.INotifyCompletion
+	{
+		/// <summary>Never: every await of it is a real wait.</summary>
+		public bool IsCompleted => false;
+
+		/// <summary>Runs <paramref name="continuation"/> on the pool after the delay, in the pool's own empty context.</summary>
+		public void OnCompleted(Action continuation)
+		{
+			var wait = delay;
+			ThreadPool.UnsafeQueueUserWorkItem(_ =>
+			{
+				Thread.Sleep(wait);
+				continuation();
+			}, null);
+		}
+
+		/// <summary>Nothing.</summary>
+		public void GetResult() { }
+	}
 
 	/// <summary>Sets <see cref="Local"/>.</summary>
 	public static void SetLocal(string value) => Local.Value = value;

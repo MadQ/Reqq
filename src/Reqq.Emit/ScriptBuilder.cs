@@ -48,14 +48,24 @@ sealed class MachineBuilder
 
 	public FieldInfo State => Base.GetField(nameof(AsyncCalls.Machine<int>.State))!;
 	public FieldInfo Result => Base.GetField(nameof(AsyncCalls.Machine<int>.Result))!;
+	public FieldInfo Traced => Base.GetField(nameof(AsyncCalls.Machine<int>.Traced))!;
 	public MethodInfo Start => Base.GetMethod(nameof(AsyncCalls.Machine<int>.Start))!;
 	public MethodInfo Resumed => Base.GetMethod(nameof(AsyncCalls.Machine<int>.Resumed))!;
 	public MethodInfo Await(Type awaiter) => Base.GetMethod(nameof(AsyncCalls.Machine<int>.Await))!.MakeGenericMethod(awaiter);
 
-	int fields;
+	readonly Dictionary<VariableSymbol, FieldBuilder> fields = [];
 
-	/// <summary>A new field of the machine, for a variable named <paramref name="name"/>: numbered, as two variables may share a name.</summary>
-	public FieldBuilder Field(string name, Type type) => Type.DefineField($"{name}'{fields++}", type, FieldAttributes.Assembly);
+	/// <summary>
+	/// The field of the machine that holds <paramref name="variable"/> while the body waits, made the first time: one for both
+	/// copies of a step compiled twice (<see cref="ScriptBuilder.CompileStep"/>), as either may stop and the other go on.
+	/// Numbered, as two variables may share a name.
+	/// </summary>
+	public FieldBuilder Field(VariableSymbol variable, Type type)
+	{
+		if (!fields.TryGetValue(variable, out var field))
+			fields[variable] = field = Type.DefineField($"{variable.Name}'{fields.Count}", type, FieldAttributes.Assembly);
+		return field;
+	}
 }
 
 /// <summary>
@@ -167,7 +177,7 @@ sealed class ScriptBuilder
 			if (pendingLambdas.TryDequeue(out var lambda))
 				CompileProcedure(lambdas[lambda].Body, lambda, lambdas[lambda].BodyParameters);
 			else if (pendingMachines.TryDequeue(out var machine))
-				MethodCompiler.CompileStep(this, machine);
+				CompileStep(machine);
 			else
 				break;
 		}
@@ -327,6 +337,49 @@ sealed class ScriptBuilder
 			il.Emit(OpCodes.Call, loopEntries[i]);
 			il.Emit(OpCodes.Ret);
 		}
+	}
+
+	/// <summary>
+	/// The step of <paramref name="machine"/>; and, when its body has two (<see cref="Twinned"/>), its copy with tracing beside it,
+	/// which the call's first step picks by the setting, as a procedure's call does (<see cref="TracedTwin"/>), and every later
+	/// step keeps (<see cref="AsyncCalls.Machine{T}.Traced"/>): the interpreter's call keeps its copy through its waits, so
+	/// tracing turned on while the body waits traces neither. Both copies number their awaits alike and keep the variables in
+	/// the same fields.
+	/// </summary>
+	void CompileStep(MachineBuilder machine)
+	{
+		Type[] parameters = machine.Closure is null ? [machine.Type] : [machine.Closure.FieldType, machine.Type];
+		if (Twinned(machine.Body.SetsTrace))
+		{
+			var traced = type.DefineMethod(machine.Step.Name + "'traced", MethodAttributes.Private | MethodAttributes.HideBySig, typeof(bool), parameters);
+			var il = machine.Step.GetILGenerator();
+			var argument = (short)parameters.Length;
+			var later = il.DefineLabel();
+			var untraced = il.DefineLabel();
+			il.Emit(OpCodes.Ldarg, argument);
+			il.Emit(OpCodes.Ldfld, machine.State);
+			il.Emit(OpCodes.Brtrue, later);
+			il.Emit(OpCodes.Ldarg, argument);
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldfld, Members.Tracer);
+			il.Emit(OpCodes.Ldfld, Members.TraceSettingField);
+			il.Emit(OpCodes.Ldc_I4_0);
+			il.Emit(OpCodes.Cgt_Un);
+			il.Emit(OpCodes.Stfld, machine.Traced);
+			il.MarkLabel(later);
+			il.Emit(OpCodes.Ldarg, argument);
+			il.Emit(OpCodes.Ldfld, machine.Traced);
+			il.Emit(OpCodes.Brfalse, untraced);
+			for (var i = 0; i <= parameters.Length; i++)
+				il.Emit(OpCodes.Ldarg, (short)i);
+			il.Emit(OpCodes.Tailcall);
+			il.Emit(OpCodes.Call, traced);
+			il.Emit(OpCodes.Ret);
+			il.MarkLabel(untraced);
+			MethodCompiler.CompileStep(this, machine, traced.GetILGenerator());
+		}
+
+		MethodCompiler.CompileStep(this, machine, machine.Step.GetILGenerator(), tracing: !Twinned(machine.Body.SetsTrace));
 	}
 
 	/// <summary>A procedure's or a lambda's body, into <paramref name="method"/>, of <paramref name="parameters"/>; and its copy with tracing beside it when it has two (<see cref="TracedTwin"/>).</summary>

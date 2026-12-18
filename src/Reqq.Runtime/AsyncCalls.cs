@@ -205,6 +205,12 @@ public static class AsyncCalls
 		/// <summary>What the body returned, which the compiled step stores as it ends.</summary>
 		public T Result = default!;
 
+		/// <summary>
+		/// For a body compiled with and without tracing: whether the call runs the copy with it, which its first step picks by the
+		/// setting and every later step keeps, as the interpreter keeps the copy a call picked through its waits.
+		/// </summary>
+		public bool Traced;
+
 		/// <summary>The awaiter's continuation, made once.</summary>
 		Action? wake;
 
@@ -309,6 +315,25 @@ public static class AsyncCalls
 				// No thread for it now: it goes on here, on the thread that woke it, rather than never.
 				Execute();
 			}
+			catch (Exception error)
+			{
+				// A host's own thread source that failed otherwise (one it is shutting down): the call ends with that error,
+				// as a body's own would, rather than never ending and keeping its run waiting. Not thrown on: this is the
+				// awaiter's continuation or the run's cancellation callback, where nothing would catch it. No step takes the
+				// wait's registration back now, and a host's long-lived token would keep the call alive through it.
+				registration.Dispose();
+				registration = default;
+				Fail(error);
+			}
+		}
+
+		/// <summary>The call ended by <paramref name="error"/>: recorded with the run before the task fails, as <see cref="AsyncCall{T}"/>'s.</summary>
+		void Fail(Exception error)
+		{
+			Failure = ExceptionDispatchInfo.Capture(error);
+			Run.Failed(this);
+			completion.SetException(error);
+			End();
 		}
 
 		private protected override void Execute()
@@ -351,11 +376,7 @@ public static class AsyncCalls
 				}
 				catch (Exception error)
 				{
-					// As AsyncCall<T>'s: recorded with the run before the task fails.
-					Failure = ExceptionDispatchInfo.Capture(error);
-					Run.Failed(this);
-					completion.SetException(error);
-					End();
+					Fail(error);
 					return;
 				}
 
