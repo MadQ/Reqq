@@ -872,7 +872,8 @@ await Task.Delay(100)                        -- with Task granted
 	thread waits in `ReqqEngine.Run`. The hosting docs say so; a host avoids it with `RunAsync`
 	(slice 5a), which leaves its thread free, or by running scripts from a thread that is not one
 	its tasks need. In a browser or under WASI, where the script runs
-	on the caller's thread, a task that is not done may not be waited for at all.
+	on the caller's thread, a task that is not done cannot be waited for: its `await` is RQ1017
+	(§3, slice 5c, *Without script threads*).
 
 ### `ref` and `out` arguments
 
@@ -1127,9 +1128,8 @@ say ok n
 			whose body starts its own. Both tiers run lambdas on other threads already, with their own
 			frames, so neither has code of its own for `async`. The script threads come from the host,
 			through the run (as tiering's compiler does); a run without any (a browser, WASI) runs each
-			body to its end on the caller's thread, its `await`s blocking. That gives the same results
-			only while a body awaits nothing its caller does after the call: one that awaits a gate its
-			caller opens later waits for ever (§4).
+			body to its end on the caller's thread, and an `await` there of a task that is not done is
+			RQ1017 (slice 5c, *Without script threads*).
 		- *Bodies stay interpreted* on the interpreter until slice 5c: a machine on another thread does
 			not move.
 		- *Which thread code goes on after an `await` is not part of the language:* the conformance
@@ -1172,8 +1172,26 @@ say ok n
 			day. A thread hop per call is the cost; a suspended call holds no thread.
 		- *After a real wait* the body goes on on a script thread, which has the stack the call limit
 			needs, with the context its call captured. A cancellation of the run while it waits ends the
-			wait with RQ1010 at the `await`, and the task goes on, as in §2. Without script threads it
-			goes on where the awaited task completes it.
+			wait with RQ1010 at the `await`, and the task goes on, as in §2.
+		- *Without script threads* (a browser, WASI: `ScriptThreads.ForAsyncCalls` gives none), compiled
+			code starts an async call as the interpreter does, through the 5b helper and the compiled
+			procedure's ordinary method (the one the bridge calls), so neither tier suspends: a body
+			runs to its end on its caller's thread. An `await` there, in a body or the main body, of a
+			task that is not done is RQ1017 at that `await`, on both tiers, without waiting. Settled
+			2026-12-18; not implemented yet.
+			- *Why:* the tiers then agree, as the state machine alone would suspend where the
+				interpreter cannot, and a run's results would depend on whether its code had moved. On
+				one thread nothing else runs to complete the task, so the wait could never end: today it
+				hangs, or the runtime refuses it with a .NET exception (a browser's runtime does not
+				block), and a specific error at the `await` says why instead.
+			- *What it costs:* without script threads an `await` works only on a task that is done, and
+				the state machine is not used there. Refusing every async call in such a run, a queue that
+				starts a body only at its caller's `await`, and keeping the disagreement until an
+				interpreter that can suspend were weighed and dropped: the first fails bodies whose tasks
+				are all done; the second cannot run two bodies that wait on each other, changes when a
+				body writes, and both tiers would need it; the third breaks the tiers' agreement.
+			- *Verified* by host tests that run without script threads, as conformance runs have them.
+			- RQ1017 gets its page in `docs/diagnostics/` once implemented.
 		- *The limit (RQ1016) stays on both tiers,* though a suspended compiled call holds no thread.
 			*Why:* otherwise a script with 10,001 calls nobody awaited fails interpreted and runs once it
 			moves: the tiers would disagree, and a run's result would depend on when it moved.
@@ -1247,12 +1265,6 @@ say ok n
 - **A name that no candidate of a `dynamic` call has** (`Math.Clamp(valu: d, …)`, where `d` is
 	`dynamic`) is found only when the call runs (RQ1006), as in C#. The candidates are known when
 	the type of the receiver is static, so the binder could report it at once. Worth it?
-- **Async calls in a run without script threads** (a browser, WASI) run to their end on the
-	caller's thread, which waits for ever where a body awaits what its caller does after the call
-	(§3, slice 5b). Since slice 5c1 that is so on the interpreter only, and at an `await` the IL tier's
-	state machine does not suspend at yet; the tiers then disagree in such a run. Refuse such a call,
-	run interpreted bodies one at a time from a queue at the caller's `await`s, or accept it until
-	5c2 and an interpreter that does not block?
 - **The limit on suspended calls** (10,000, RQ1016) is far above what many systems give a process
 	in threads, so there the system's limit is the one met. Lower it, size it from the host's
 	thread source, or let the host set it?
@@ -1652,3 +1664,7 @@ say ok n
 - 2026-12-18: §3 slice 5c1, from review: a procedure's machine counts two calls, as the lowering
 	does, so RQ1003 comes at the same depth on both tiers; steps get an untraced twin, picked once per
 	call; a thread source that fails ends the call with its error, its wait's registration taken back.
+- 2026-12-18: §3 slice 5c, *Without script threads*: compiled code starts an async call as the
+	interpreter does, so neither tier suspends, and an `await` of a task that is not done is RQ1017 on
+	both, instead of a hang. Settles §4's question on runs without script threads; §2 *Awaiting* and
+	slice 5b point to it.
