@@ -34,7 +34,8 @@ sealed partial class MethodCompiler
 
 	/// <summary>
 	/// How many places the statement being emitted is in where no await gives up the thread: a <c>catch</c>'s filter, which runs
-	/// while the error is thrown, and a <c>finally</c>.
+	/// while the error is thrown, and a <c>finally</c> that runs as one (one that awaits runs after its block instead,
+	/// <see cref="EmitAwaitingFinally"/>, so this guards only what the binder does not count as an <c>await</c> there).
 	/// </summary>
 	int unsuspendable;
 
