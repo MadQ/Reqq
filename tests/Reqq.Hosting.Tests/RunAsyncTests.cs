@@ -236,6 +236,130 @@ public class RunAsyncTests
 	}
 
 	/// <summary>
+	/// An entry whose binding fails, as when the host's module resolver throws, gives a faulted task from the session's
+	/// <c>RunAsync</c> instead of throwing at the call, and leaves the session free for the next entry.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The design note (language design § 12, <c>RunAsync</c>) throws only a null argument, an ended session or a running entry
+	/// at once; everything else is in the task. The engine's <c>RunAsync</c> binds on the script thread, so a resolver's
+	/// exception lands in its task by construction; the session binds on the caller's thread, which is where this could slip
+	/// out of the call. A host that handles errors where it awaits the task would then miss it.
+	/// </para>
+	/// <para>
+	/// The resolver throws an <see cref="IOException"/>, standing for a module file it cannot read. The call must return a
+	/// task (no exception at the call), the task must fault with that same exception, and a following entry must run: the
+	/// session's one-entry guard was released on that path. Its output "1" shows it ran.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task Session_RunAsync_holds_a_binding_failure_in_the_task_and_goes_on()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		var unreadable = new IOException("the module could not be read");
+		var engine = new ReqqEngine { Output = output, Modules = (_, _) => throw unreadable };
+		var session = new ReqqSession(engine);
+
+		var failing = session.RunAsync("requires \"lost.reqq\"\nsay 0");
+		Exception? held = null;
+		try
+		{
+			await failing.WaitAsync(Bound);
+		}
+		catch (IOException e)
+		{
+			held = e;
+		}
+
+		await session.RunAsync("say 1").WaitAsync(Bound);
+
+		await Assert.That(held).IsSameReferenceAs(unreadable);
+		await Assert.That(output.ToString()).IsEqualTo("1\n");
+	}
+
+	/// <summary>
+	/// A binding failure that is a cancellation, as from a module resolver that honours a token of its own, gives a
+	/// cancelled task from the session's <c>RunAsync</c>, as the engine's gives, keeping the exception the resolver threw.
+	/// </summary>
+	/// <remarks>
+	/// The engine's <c>RunAsync</c> binds inside an <c>async</c> method, whose builder turns an
+	/// <see cref="OperationCanceledException"/> into a cancelled task rather than a faulted one; a host tells a stopped run
+	/// from a failed one by that state. The session binds before its task exists, so it must give the failure the same
+	/// treatment. The resolver throws one particular <see cref="OperationCanceledException"/>: the task must be
+	/// <see cref="Task.IsCanceled"/> (not <see cref="Task.IsFaulted"/>), and awaiting it must throw that very instance, so
+	/// nothing about the cancellation (its token, its message) is lost.
+	/// </remarks>
+	[Test]
+	public async Task Session_RunAsync_gives_a_cancelled_task_for_a_binding_cancellation_as_the_engine_does()
+	{
+		var stopped = new OperationCanceledException("the host stopped looking for the module");
+		var engine = new ReqqEngine { Output = TextWriter.Null, Modules = (_, _) => throw stopped };
+		var session = new ReqqSession(engine);
+
+		var failing = session.RunAsync("requires \"slow.reqq\"\nsay 0");
+		Exception? held = null;
+		try
+		{
+			await failing.WaitAsync(Bound);
+		}
+		catch (OperationCanceledException e)
+		{
+			held = e;
+		}
+
+		await Assert.That(failing.IsCanceled).IsTrue();
+		await Assert.That(held).IsSameReferenceAs(stopped);
+	}
+
+	/// <summary>
+	/// <c>Complete</c> may be called from the host's thread while an entry runs on its script thread, as a REPL on a UI
+	/// thread does when it awaits <c>RunAsync</c>: what the entry keeps when it ends does not disturb the completions.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// An entry keeps what it defined (its variables, constants and procedures) on the script thread as it ends, by
+	/// changing the lists that <c>Complete</c> enumerates. Without a lock between the two, a completion made at that moment
+	/// throws <see cref="InvalidOperationException"/> ("Collection was modified") or reads past the end of a list.
+	/// </para>
+	/// <para>
+	/// A race cannot be forced, only made likely: 300 entries each define a new variable and a new procedure, so every
+	/// entry's end changes the lists, while a second thread asks for completions of the empty word (all the session's
+	/// names, so every list is walked) as fast as it can until they are done. Any exception from <c>Complete</c> fails the
+	/// test. With the lock removed it failed this way ("Collection was modified") in three of five runs, so it catches a
+	/// race more often than not, without ever failing when the lock is there; with it, the last completion offers the last
+	/// variable, showing the reader saw what the entries kept.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task Session_completion_while_entries_run_sees_a_consistent_session()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null };
+		var session = new ReqqSession(engine);
+		using var done = new CancellationTokenSource();
+		Exception? failure = null;
+		var completing = Task.Run(() =>
+		{
+			try
+			{
+				while (!done.IsCancellationRequested)
+					session.Complete("", 0);
+			}
+			catch (Exception e)
+			{
+				failure = e;
+			}
+		});
+
+		for (var i = 0; i < 300; i++)
+			await session.RunAsync($"v{i} = {i}\nprocedure p{i}() as int\n\treturn {i}\nend p{i}\n").WaitAsync(Bound);
+		done.Cancel();
+		await completing.WaitAsync(Bound);
+
+		await Assert.That(failure).IsNull();
+		await Assert.That(session.Complete("v29", 3).Items.Select(c => c.Text)).Contains("v299");
+	}
+
+	/// <summary>
 	/// A thread with a <see cref="SynchronizationContext"/> that runs what is posted to it one at a time, in order, as a UI
 	/// thread's message loop does: an <c>await</c> on it comes back to it.
 	/// </summary>

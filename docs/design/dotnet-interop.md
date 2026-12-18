@@ -850,8 +850,12 @@ await Task.Delay(100)                        -- with Task granted
 	wait. *Why:* a script waiting on a task that never ends could not be stopped otherwise,
 	and the wait is the one blocking call the language makes itself. The lowering passes the run to
 	`Awaiting.Wait` (`Awaiting.Wait(<a>, <a>.IsCompleted, <run>)`), which both tiers give it.
+	A wait that the cancellation ends never calls the awaiter's `GetResult()`: a task that faults
+	afterwards is unobserved (it reaches `TaskScheduler.UnobservedTaskException`, as an abandoned
+	`Task.WaitAsync` leaves it), and a `ValueTask` over a pooled `IValueTaskSource` is not given
+	back to its pool. Both are the cost of not waiting for work that may never end.
 - **Lowered in the binder,** as `do using` is: `<a> = value.GetAwaiter()`, then
-	`Awaiting.Wait(<a>, <a>.IsCompleted).GetResult()`, with `<a>` a hidden variable and
+	`Awaiting.Wait(<a>, <a>.IsCompleted, <run>).GetResult()`, with `<a>` a hidden variable and
 	`Awaiting.Wait` a run-time helper. Both tiers see only calls and a sequence, so they cannot
 	disagree about `await`.
 - **A `dynamic` value** is awaited by the pattern of its run-time type, found once per type. A
@@ -1489,3 +1493,5 @@ say ok n
 	whose `await` suspends, run by one helper both tiers call; 5c a state machine in the IL tier. A
 	run waits for the async calls nobody awaited; which thread code goes on after an `await` is not
 	part of the language; the interpreter limits suspended calls to 10,000.
+- 2026-12-18: §2 *Awaiting*, from review: a wait the cancellation ends leaves the task unobserved
+	and a pooled `ValueTask` source unreturned, said; the lowering bullet shows the run argument.

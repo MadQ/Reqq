@@ -1820,6 +1820,9 @@ The hosting API is a product surface and is designed alongside the language.
 	- **A session runs one entry at a time**, `Run` and `RunAsync` alike: a second while one runs is
 		`InvalidOperationException`, at once. Entries share variables and what stops them, so two at
 		once would corrupt both, and a host that forgets to await one would start a second by mistake.
+		Completion is not an entry: `Complete` works while one runs, offering what the entries before it
+		kept; the running entry keeps what it defined, as it ends, under the same lock. *Why:* a REPL
+		that awaits `RunAsync` on its UI thread is free to complete what the user types meanwhile.
 	- In a browser or under WASI, where `Run` runs on the caller's thread, so does `RunAsync`, and
 		its task is done when it returns.
 - **Script threads are reused**, by every engine in the process: starting a thread with that
@@ -2665,3 +2668,7 @@ docs/
 	engine and the session, which gives a task instead of blocking the host's thread; a session refuses
 	a second entry while one runs (`InvalidOperationException`), `Run` too. §7 *Cancellation*: an
 	`await` that waits is interrupted by a cancellation, closing that open question.
+- 2026-12-18: §12 `RunAsync`, from review: the session's binding failures (a module resolver that
+	throws) are held in the task, as the engine's are; only the three listed cases are thrown at once.
+- 2026-12-18: §12 `RunAsync`, from review: `Complete` works while an entry runs, under a lock the
+	entry takes to keep what it defined; a binding failure that is a cancellation gives a cancelled task.

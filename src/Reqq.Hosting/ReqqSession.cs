@@ -100,6 +100,13 @@ public sealed partial class ReqqSession
 	/// <summary>Whether a pause of an entry has said what the keys do (<see cref="ScriptTracer.Introduced"/>): once a session.</summary>
 	bool introduced;
 
+	/// <summary>
+	/// Held while <see cref="Keep"/> changes what the session holds and while <see cref="Complete"/> reads it: with
+	/// <see cref="RunAsync(string, CancellationToken)"/>, a host's thread is free to ask for completions while an entry runs,
+	/// and the entry keeps what it defined on the script thread when it ends. Entries need no more, one running at a time.
+	/// </summary>
+	readonly Lock state = new();
+
 	/// <summary>1 while an entry runs (<see cref="Enter"/>).</summary>
 	int running;
 
@@ -264,6 +271,20 @@ public sealed partial class ReqqSession
 		{
 			run = Prepare(own, script, cancellationToken, out here);
 		}
+		catch (Exception e) when (!Ended)
+		{
+			// Binding failed, as when the host's module resolver throws: held in the task, as RunAsync of the engine holds
+			// it, which binds on the script thread. Only an ended session (or a running entry, above) is thrown at once.
+			// Rethrown through Awaited, so its builder gives the task the engine's state too: cancelled for an
+			// OperationCanceledException, with the exception kept; and Leaving releases the entry.
+			var failure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e);
+			run = () =>
+			{
+				failure.Throw();
+				return null!;
+			};
+			here = true;
+		}
 		catch
 		{
 			Leave();
@@ -367,7 +388,8 @@ public sealed partial class ReqqSession
 			finally
 			{
 				// Kept after a run-time error too: what the entry assigned and defined before it stays, as in Python's REPL.
-				Keep(program, made, length, mode, sessionMode, loads);
+				lock (state)
+					Keep(program, made, length, mode, sessionMode, loads);
 				if (!script && program.Culture is { } entryCulture)
 					this.culture = entryCulture;
 				// An entry's setting carries on to the entries after it; a script's is its own, as its directives are.
