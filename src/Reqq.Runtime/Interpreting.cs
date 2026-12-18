@@ -70,7 +70,8 @@ public sealed class ScriptRun
 
 	/// <summary>
 	/// Where the bodies of the run's <c>async</c> calls run (.NET interop §3, 5b): the host's script threads, set before the run
-	/// starts. <see langword="null"/> runs each body to its end on its caller's thread, which waits for ever where a body awaits what its caller does after the call (<see cref="AsyncCalls"/>).
+	/// starts. <see langword="null"/> runs each body to its end on its caller's thread, and an <c>await</c> of a task that is not done is RQ1017
+	/// (<see cref="Awaiting.Wait{TAwaiter}"/>, <see cref="AsyncCalls"/>), as nothing else runs to complete it.
 	/// </summary>
 	public ScriptThreadSource? Threads { get; set; }
 

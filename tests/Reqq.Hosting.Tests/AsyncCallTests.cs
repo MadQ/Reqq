@@ -193,7 +193,6 @@ public class AsyncCallTests
 	}
 
 	/// <summary>
-	/// <summary>
 	/// With <see cref="ReqqEngine.ScriptThreads"/> false, a run and its async bodies stay on the thread that called
 	/// <see cref="ReqqEngine.Run"/>, as in a browser, and so does a session's entry, on both tiers.
 	/// </summary>
@@ -245,6 +244,7 @@ public class AsyncCallTests
 		}
 	}
 
+	/// <summary>
 	/// In a REPL session, a call that a lambda of an earlier entry starts is the calling entry's: the entry waits for it before
 	/// it ends, and an error in it that nothing awaited ends the entry, on both tiers.
 	/// </summary>

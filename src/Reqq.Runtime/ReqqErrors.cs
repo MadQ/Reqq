@@ -88,7 +88,7 @@ public static class ReqqErrors
 	/// to complete it, so the wait could never end (.NET interop §3, slice 5c, <i>Without script threads</i>).
 	/// </summary>
 	public static ReqqException CannotWaitWithoutThreads() =>
-		new(1017, "'await' cannot wait for a task that is not done here: a run without script threads (a browser, WASI) has no other thread to complete it.");
+		new(1017, "'await' cannot wait for a task that is not done here: a run without script threads (a browser, WASI, or a host that turns them off) has no other thread to complete it.");
 
 	/// <summary>RQ1015: interactive tracing turned on in a run whose host gives no input (<see cref="ScriptRun.Input"/>), which its pauses would read.</summary>
 	public static ReqqException NoPauseInput() =>

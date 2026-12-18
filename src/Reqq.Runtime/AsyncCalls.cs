@@ -303,15 +303,13 @@ public static class AsyncCalls
 		{
 			if (Interlocked.Decrement(ref gate) != 0)
 				return;
-			if (Run.Threads is not { } threads)
-			{
-				Execute();
-				return;
-			}
+			// Only a run with script threads gets here: without them Await throws RQ1017 before it arranges a wake.
+			var threads = Run.Threads;
+			System.Diagnostics.Debug.Assert(threads is not null, "A machine woke in a run without script threads, where it never suspends.");
 
 			try
 			{
-				threads.Start(execute ??= Execute);
+				threads!.Start(execute ??= Execute);
 			}
 			catch (Exception error) when (error is OutOfMemoryException or ThreadStartException)
 			{
