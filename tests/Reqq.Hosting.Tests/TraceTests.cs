@@ -169,6 +169,25 @@ public class TraceTests
 	}
 
 	/// <summary>
+	/// A <c>trace ?results</c> in a REPL session whose host gives no input is RQ1015 at the <c>trace</c>, and it must change
+	/// nothing: the session keeps the setting an entry leaves, so a tracer left pausing would make every later entry, a
+	/// <c>trace off</c> included, fail with RQ1015 before it runs, and the session could never recover. So after the error,
+	/// an entry runs untraced, as the session started: <c>say 1</c> says 1, with no trace line before it.
+	/// </summary>
+	[Test]
+	public async Task Session_with_no_input_keeps_its_setting_after_trace_with_a_question_mark_fails()
+	{
+		var output = Writer();
+		var session = new ReqqSession(new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture });
+
+		var error = await Assert.That(() => session.Run("trace ?results")).Throws<ReqqException>();
+		await Assert.That(error!.Id).IsEqualTo("RQ1015");
+
+		session.Run("say 1");
+		await Assert.That(output.ToString()).IsEqualTo("1\n");
+	}
+
+	/// <summary>
 	/// Each line typed at a pause runs as the code of an <c>interpret</c>, so a host that does not allow <c>interpret</c>
 	/// cannot have pauses either: a run it starts pausing does not compile, RQ0178, and does not run. The script has no
 	/// <c>interpret</c> and no <c>trace ?</c> of its own, so the error can only come from the host's setting; it has no place

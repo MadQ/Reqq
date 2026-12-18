@@ -1,0 +1,19 @@
+-- input: say twice(3)
+-- input: call loud()
+-- input: say "still pausing"
+-- input:
+-- A line typed at a pause runs with tracing suspended, as Rexx's debug input does (language
+-- design §7, Tracing): a lambda of the script's it calls is not traced and does not pause in
+-- turn, and one whose own trace sets the setting gives it back, so the pausing comes back after
+-- the line. The line after it still runs at the same pause.
+twice = lam (n as int) do
+	doubled = n * 2
+	return doubled
+end
+loud = lam () do
+	trace results
+	say "loud"
+end
+trace ?results
+x = 1
+say x

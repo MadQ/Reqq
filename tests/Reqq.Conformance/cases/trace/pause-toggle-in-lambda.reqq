@@ -1,0 +1,14 @@
+-- input: call flip()
+-- input:
+-- A bare 'trace ?' in a lambda that a line typed at a pause calls toggles the lambda's own
+-- setting, as anywhere else (language design §7, Tracing): only one in the typed line itself
+-- toggles the pausing the line was suspended from. The lambda starts suspended, at off, so its
+-- 'trace ?' turns pausing on at all; it gives the setting back when it returns, and the run goes
+-- on pausing at results.
+flip = lam () do
+	trace ?
+	say "in flip"
+end
+trace ?results
+x = 1
+say x

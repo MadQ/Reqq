@@ -30,6 +30,14 @@ public enum TracePause : byte
 
 	/// <summary>A bare <c>trace ?</c>: pausing on if it was off, off if it was on.</summary>
 	Toggle,
+
+	/// <summary>
+	/// A bare <c>trace ?</c> in a line typed at a pause, which runs with tracing suspended: it toggles the pausing the line was
+	/// suspended from, so that typed at a pause it turns pausing off, as in Rexx. The line's own code is what it says, the code
+	/// of an <c>interpret</c> in it and a lambda written in it included; one in a procedure or lambda of the script's that the
+	/// line calls is <see cref="Toggle"/>, the binder alone knowing which code is the line's own.
+	/// </summary>
+	ToggleTyped,
 }
 
 /// <summary>
@@ -73,6 +81,19 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	/// <summary>The bit of <see cref="Kept"/> that says the run pauses.</summary>
 	const int PausesBit = 0x100;
 
+	/// <summary>The bit of <see cref="Kept"/> that says a <c>trace</c> ran (<see cref="set"/>).</summary>
+	const int SetBit = 0x200;
+
+	/// <summary>
+	/// Whether a <c>trace</c> ran since <see cref="Pause"/> cleared it, other than in a procedure or block lambda that has
+	/// returned, which gives back its caller's with <see cref="Set(int)"/>: whether a line typed at a pause set the setting
+	/// itself, which it then keeps, rather than the one the pause suspended.
+	/// </summary>
+	bool set;
+
+	/// <summary>The setting a pause suspended while a line typed at it runs (<see cref="Pause"/>), which a bare <c>trace ?</c> in the line toggles.</summary>
+	(TraceSetting Setting, bool Pauses)? suspended;
+
 	/// <summary>The prefix of a line a pause writes: what the keys do, or the error of a line typed at it.</summary>
 	const string PausePrefix = "       +++ ";
 
@@ -81,9 +102,10 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 
 	/// <summary>
 	/// The setting and whether the run pauses, as one number: what a procedure or block lambda that may change them keeps,
-	/// and gives back with <see cref="Set(int)"/> when it returns.
+	/// and gives back with <see cref="Set(int)"/> when it returns. It keeps whether a <c>trace</c> ran too, so one in a procedure
+	/// a line typed at a pause calls is not taken for the line's own.
 	/// </summary>
-	public int Kept => (int)Setting | (Pauses ? PausesBit : 0);
+	public int Kept => (int)Setting | (Pauses ? PausesBit : 0) | (set ? SetBit : 0);
 
 	/// <summary>
 	/// Writes a clause's text, as the binder made it: its line number, <c>*-*</c> and the clause. While the run pauses,
@@ -109,6 +131,7 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	{
 		Setting = Parse(text) ?? throw ReqqErrors.UnknownTraceSetting(text!);
 		Pauses = PauseDue = false;
+		set = true;
 	}
 
 	/// <summary>Gives back a setting kept as a number (<see cref="Kept"/>): a procedure's caller's, when the procedure returns.</summary>
@@ -116,31 +139,30 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	{
 		Setting = (TraceSetting)(kept & 0xFF);
 		Pauses = (kept & PausesBit) != 0;
+		set = (kept & SetBit) != 0;
 		PauseDue &= Pauses;
 	}
 
 	/// <summary>
 	/// <c>trace setting</c>, <c>trace ?setting</c> or a bare <c>trace ?</c>, which toggles pausing and keeps the setting,
 	/// or makes it <c>all</c> when it turns pausing on at <c>off</c>. RQ1015 when it turns pausing on in a run whose host
-	/// gives no input (<see cref="ScriptRun.Input"/>), where a pause would have nothing to read.
+	/// gives no input (<see cref="ScriptRun.Input"/>), where a pause would have nothing to read; it then changes nothing, so
+	/// a script that catches it, or a REPL session that keeps the setting an entry left, goes on as before.
 	/// </summary>
 	public void Set(TraceSetting setting, TracePause pause, ScriptRun run)
 	{
-		if (pause == TracePause.Toggle)
-		{
-			Pauses = !Pauses;
-			if (Pauses && Setting == TraceSetting.Off)
-				Setting = TraceSetting.All;
-		}
-		else
-		{
-			Setting = setting;
-			Pauses = pause == TracePause.On;
-		}
-
-		PauseDue &= Pauses;
-		if (Pauses && run.Input is null)
+		// Typed at a pause, a bare 'trace ?' turns off the pausing the line was suspended from, unless the line set another.
+		var toggle = pause is TracePause.Toggle or TracePause.ToggleTyped;
+		var (current, currentPauses) = pause == TracePause.ToggleTyped && !set && suspended is { } outer ? outer : (Setting, Pauses);
+		var pauses = toggle ? !currentPauses : pause == TracePause.On;
+		if (toggle)
+			setting = pauses && current == TraceSetting.Off ? TraceSetting.All : current;
+		if (pauses && run.Input is null)
 			throw ReqqErrors.NoPauseInput();
+
+		(Setting, Pauses) = (setting, pauses);
+		PauseDue &= pauses;
+		set = true;
 	}
 
 	/// <summary>
@@ -174,6 +196,14 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 
 			if (string.IsNullOrWhiteSpace(text))
 				return;
+
+			// The line runs with tracing suspended, as Rexx's debug input does: a lambda or procedure of the script's it calls is
+			// not traced and does not pause in turn. A trace the line runs itself sticks; otherwise the setting comes back.
+			var (setting, pauses) = (Setting, Pauses);
+			// A line that turns pausing on and calls a lambda pauses in it, with its own suspension.
+			var (outer, outerSet) = (suspended, set);
+			suspended = (setting, pauses);
+			(Setting, Pauses, set) = (TraceSetting.Off, false, false);
 			try
 			{
 				line(text);
@@ -183,8 +213,16 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 				// What a catch of the run would see: an exit, or the run's own cancellation, goes on and ends the run.
 				Output.WriteLine(PausePrefix + (caught is ReqqException reqq ? $"{reqq.Id}: {reqq.Description}" : $"{caught.GetType().Name}: {caught.Message}"));
 			}
+			finally
+			{
+				// After an exit or a cancellation too: a REPL session keeps what the run left.
+				// A line that set nothing leaves all as it found it: in a pause inside a pause (a typed line that turned pausing on,
+				// then called a lambda), whether the outer line set a trace too, which it then keeps.
+				if (!set)
+					(Setting, Pauses, set) = (setting, pauses, outerSet);
+				suspended = outer;
+			}
 
-			// What the line showed of its own (a lambda of the script's it called) is not a clause to pause after.
 			PauseDue = false;
 			if (!Pauses)
 				return;

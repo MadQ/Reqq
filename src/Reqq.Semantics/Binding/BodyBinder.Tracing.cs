@@ -56,7 +56,7 @@ sealed partial class BodyBinder
 			if (children.Length == 1)
 			{
 				SetsTrace();
-				return new BoundTrace(clause, TraceSetting.Off, null) { Pause = TracePause.Toggle };
+				return new BoundTrace(clause, TraceSetting.Off, null) { Pause = program.IsTypedLine ? TracePause.ToggleTyped : TracePause.Toggle };
 			}
 		}
 

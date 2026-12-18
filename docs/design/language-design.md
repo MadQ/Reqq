@@ -1229,9 +1229,13 @@ say total
 		`do using` or catch variable among them: it reads and assigns them (`total = 0` mends a value),
 		`say`s, calls .NET, and `exit` ends the script. A variable declared further down, constants and
 		procedures it does not see, as `interpret`'s code does not; in a lambda, the variables it declares
-		and its parameters, not the ones it shares with the body around it. Its own clauses are not traced,
-		as in Rexx, and a `trace` in it sets the setting from then on, as an `interpret`'s does: `trace off`
-		ends the trace, `trace results` runs on without pausing. An error in it, at compile time or when it
+		and its parameters, not the ones it shares with the body around it. It runs with tracing suspended,
+		as Rexx's debug input does: neither its clauses nor a lambda or procedure of the script's it calls
+		are traced or pause, so a call does not start a pause inside a pause. A `trace` in it sets the
+		setting from then on, as an `interpret`'s does: `trace off` ends the trace, `trace results` runs on
+		without pausing, and a bare `trace ?` turns off the pausing it was suspended from. A `trace` in a
+		procedure or lambda it calls is given back when that returns, as ever, and does not count as the
+		line's own. An error in it, at compile time or when it
 		runs, is written to the trace output as `+++ ID: message`, and the run pauses again.
 	- *At the end of the input* pausing turns off and the trace runs on. A run that turns pausing on with no
 		input at all (`ReqqEngine.Input` unset) is RQ1015, at the `trace`: it would otherwise trace without
@@ -2634,3 +2638,11 @@ docs/
 	procedure returns to a caller that does not pause is dropped; `trace ?` in the code of an
 	`interpret` whose script cannot pause is RQ0200; `trace ?off` is `trace off`. RQ0030 no longer
 	covers `trace ?`.
+- 2026-12-18: interactive tracing, from review: a line typed at a pause runs with tracing suspended,
+	as in Rexx, so a lambda it calls neither traces nor pauses in turn, unless the line sets a trace
+	itself. A `trace ?` that fails with RQ1015 changes nothing, so a REPL session without input is not
+	left failing every entry. `reqq --trace ?off` is `--trace off`. A bare `trace ?` toggles the
+	suspended pausing only in the typed line's own code, which the binder marks; one in a lambda the
+	line calls toggles that lambda's setting, as anywhere. A pause inside a pause (a typed line that
+	turns pausing on, then calls a lambda) leaves the outer line's own trace standing. The code of an
+	`interpret` in a typed line, and a lambda written in it, are the line's own code.

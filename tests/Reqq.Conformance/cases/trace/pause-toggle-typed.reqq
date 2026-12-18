@@ -1,0 +1,8 @@
+-- input: trace ?
+-- input: say "not read"
+-- A bare 'trace ?' typed at a pause turns off the pausing the line was suspended from, and keeps
+-- the setting (language design §7, Tracing): the trace runs on at results, and the input's next
+-- line is left unread.
+trace ?results
+x = 1
+say x

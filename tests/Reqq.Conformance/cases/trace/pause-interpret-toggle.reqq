@@ -1,0 +1,8 @@
+-- input: interpret "trace ?"
+-- input: say "not read"
+-- The code of an 'interpret' typed at a pause is the line's own code (language design §7,
+-- Tracing): its bare 'trace ?' turns off the pausing the line was suspended from, as one typed
+-- directly does (pause-toggle-typed), rather than turning pausing on at all.
+trace ?results
+x = 1
+say x

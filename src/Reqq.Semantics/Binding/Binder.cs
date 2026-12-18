@@ -39,7 +39,8 @@ public static class Binder
 	/// living in a cell the run that interprets it hands over (<see cref="VariableSymbol.IsGiven"/>).
 	/// <paramref name="trace"/>: <see cref="TraceBinding.Traces"/> for a run that can trace, so the code must too, as its <c>trace</c>
 	/// setting is the run's; <see cref="TraceBinding.Pauses"/> for one that can pause, where the code may turn pausing on
-	/// (RQ0200 elsewhere) but has no pauses of its own; <see cref="TraceBinding.Untraced"/> for a line typed at a pause.
+	/// (RQ0200 elsewhere) but has no pauses of its own; <see cref="TraceBinding.Untraced"/> for a line typed at a pause, or the
+	/// code of an <c>interpret</c> in one.
 	/// A script that runs on the interpreter alone is bound here too, with no <paramref name="given"/>: <paramref name="code"/>
 	/// says which it is, the code of an <c>interpret</c> or a script.
 	/// </summary>
@@ -113,6 +114,12 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// <c>trace</c> turn pausing on: elsewhere, a run would have nowhere to pause, and <c>trace ?</c> is RQ0200.
 	/// </summary>
 	public bool CanPause => IsInterpreted ? trace is TraceBinding.Pauses or TraceBinding.Untraced : trace == TraceBinding.Pauses || hasPause;
+
+	/// <summary>
+	/// Whether this is a line typed at a pause, or the code of an <c>interpret</c> in one (<see cref="TraceBinding.Untraced"/>), which runs with the run's tracing
+	/// suspended: its own bare <c>trace ?</c> toggles the suspended pausing (<see cref="TracePause.ToggleTyped"/>).
+	/// </summary>
+	public bool IsTypedLine => trace == TraceBinding.Untraced;
 
 	/// <summary>
 	/// Whether the program has pauses (<see cref="BoundPause"/>): one that can pause, but not the code of an <c>interpret</c>,
@@ -308,6 +315,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			Loops = MayMove ? MovableLoops.Find(main, [.. order]) : [],
 			Traces = Traces,
 			CanPause = CanPause,
+			IsTypedLine = IsTypedLine,
 			MainSetsTrace = MainSetsTrace,
 			Culture = culture,
 			EntryVariables = kept is null ? [] : [.. kept],

@@ -1,0 +1,14 @@
+-- input: trace ?results; say twice(2)
+-- input: say n
+-- input:
+-- input:
+-- A line typed at a pause that turns pausing on and calls a lambda pauses inside it (language
+-- design §7, Tracing), a pause inside a pause. A line typed at the inner pause that sets no trace
+-- leaves the outer line's own 'trace ?results' standing: 'say x' is then traced with its result.
+twice = lam (n as int) do
+	doubled = n * 2
+	return doubled
+end
+trace ?all
+x = 1
+say x

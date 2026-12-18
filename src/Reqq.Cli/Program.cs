@@ -91,6 +91,8 @@ static class Command
 					if (setting is null)
 						return Fail($"no trace setting '{args[i]}': it is off, labels, all or results, with a ? in front to pause");
 					trace = setting.Value;
+					// '?off' is 'off', as 'trace ?off' is 'trace off'.
+					pauses &= trace != ScriptTrace.Off;
 					break;
 				case "--allow":
 					var (type, refusal) = Grantable(args[++i]);

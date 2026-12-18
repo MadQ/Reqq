@@ -355,8 +355,12 @@ say total
 - A line typed at a pause sees every variable in reach there, as the code of an `interpret` that
 	listed them all would: a `do using` or catch variable it may read but not assign. Not a variable
 	first assigned further down, constants or procedures; in a lambda, the lambda's own variables.
-	Its own clauses are not traced. A `trace` in it sets the setting from then on: `trace off` ends
-	the trace, `trace results` runs on without pausing. `exit` in it ends the script.
+	It runs with tracing suspended, as Rexx's debug input does: neither its clauses nor a lambda or
+	procedure it calls are traced or pause. A `trace` in it sets the setting from then on: `trace off`
+	ends the trace, `trace results` runs on without pausing, and a bare `trace ?` turns pausing off
+	and keeps the setting; one that turns pausing on and calls a lambda pauses in it too. A `trace` in
+	a procedure or lambda it calls is that procedure's own, given back when it returns. `exit` in it
+	ends the script.
 - An error in a typed line, at compile time or as it runs, is written to the trace output after
 	`+++`, and the run pauses again.
 - A loop pauses after the last clause of each pass, before it steps its variable or makes its

@@ -1,0 +1,11 @@
+    18 *-* x = 1
+       >>>   1
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+6
+    15 *-* say "loud"
+       >>>   loud
+loud
+still pausing
+    19 *-* say x
+       >>>   1
+1
