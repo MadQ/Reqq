@@ -1135,9 +1135,9 @@ say ok n
 		- *Which thread code goes on after an `await` is not part of the language:* the conformance
 			suite never compares threads, so slice 5c's state machine and the helper may differ there
 			and nowhere else.
-		- *A limit on suspended calls* (10,000), RQ1016 once it is reached, so a loop of calls cannot
-			start threads without end. Both tiers use the helper in 5b, so both have the limit; 5c lifts
-			it for the IL tier's state machines, which hold no thread. A system whose own limit on
+		- *A limit on unfinished calls* (10,000), RQ1016 once it is reached, so a loop of calls cannot
+			start threads without end. It is the language's, on both tiers, whether a call holds a thread
+			or not (slice 5c). A system whose own limit on
 			threads is lower ends the call that cannot get one with RQ1016 too, with a message that says
 			so, rather than with a .NET exception.
 		- *A REPL session's entries share their calls*, as they share their cancellation: a call that a
@@ -1156,10 +1156,36 @@ say ok n
 			a run's main body runs on (language design §7, *Tracing*), which settles §16's question on pauses
 			from other threads. `say` and each traced line are written whole, under a lock on the
 			output, so lines from two threads never mix mid-line.
-	- **5c**: the IL tier compiles async procedures to state machines, so a suspended call holds no
-		thread; the interpreter keeps the helper. A loop in an async procedure does not move mid-run;
-		a call to one moves through the script's bridge. Verified against 5b's conformance cases, with
-		benchmark numbers.
+	- **5c**: the IL tier compiles async procedures and `lam async` bodies to state machines, so a
+		suspended call holds no thread; the interpreter keeps the helper. Settled 2026-12-18:
+		- *The binder marks what it lowers:* an async call and an `await` become nodes that carry their
+			5b lowering (`Lowered`), which the interpreter runs as before and the IL tier runs outside an
+			async body. *Why:* the binder still decides once what they mean; the tiers differ only in
+			how a body waits.
+		- *A body starts on its caller's thread,* as a C# `async` method's does, up to its first real
+			wait. What a body on a thread of its own would do stays: it counts its calls from 0
+			(RQ1003), it does not pause (language design §7, *Tracing*), and it starts on a script
+			thread instead when the caller's stack is short, so a chain of async calls cannot overflow it.
+			*Why:* a thread switch per call is the cost the state machine is there to save; which thread
+			runs the body is not part of the language.
+		- *After a real wait* the body goes on on a script thread, which has the stack the call limit
+			needs, with the context its call captured. A cancellation of the run while it waits ends the
+			wait with RQ1010 at the `await`, and the task goes on, as in §2. Without script threads it
+			goes on where the awaited task completes it.
+		- *The limit (RQ1016) stays on both tiers,* though a suspended compiled call holds no thread.
+			*Why:* otherwise a script with 10,001 calls nobody awaited fails interpreted and runs once it
+			moves: the tiers would disagree, and a run's result would depend on when it moved.
+		- *In two parts.* An `await` the state machine does not take yet makes the body fall back to
+			the helper, whose results are the same:
+			- **5c1**: the state machine, with `await` as a whole statement or a whole right-hand side
+				(`await t`, `x = await t`, `return await t`), in loops, `if` and `select`.
+			- **5c2**: an `await` anywhere in an expression (what was evaluated before it is kept in
+				hidden variables), and in a script's own `try`, `catch`, `finally`, `do using` and `do over`.
+		- *Tiering:* an async body does not move mid-run. An interpreted call that the bridge sends to
+			compiled code starts the state machine and waits for its task, blocking the helper's thread,
+			which gives the same results.
+		- Verified against 5b's conformance cases on both tiers, with benchmark numbers (a call whose
+			`await` is done already; many calls suspended at once).
 
 ## 4. Open questions
 
@@ -1576,3 +1602,5 @@ say ok n
 	body awaits its caller. §4: questions on that run and on the limit's size added.
 - 2026-12-18: §3 slice 5b, from review: a host's call of a kept lambda between entries is the next
 	entry's; §4 question on it added.
+- 2026-12-18: §3 slice 5c settled: marked lowering, a body starting on its caller's thread, going
+	on on a script thread, RQ1016 on both tiers (no longer lifted for the IL tier), two parts.
