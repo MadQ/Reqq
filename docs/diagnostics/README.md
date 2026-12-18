@@ -46,6 +46,8 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0040](RQ0040.md) | `use` after the first instruction | error |
 | [RQ0041](RQ0041.md) | Not a directive | error |
 | [RQ0042](RQ0042.md) | Constant without a value | error |
+| [RQ0043](RQ0043.md) | `end while` or `end until` on a block that is not a loop | error |
+| [RQ0044](RQ0044.md) | `end while` or `end until` without a condition | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
 are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the REPL's

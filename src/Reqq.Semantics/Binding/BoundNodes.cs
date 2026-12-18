@@ -657,8 +657,8 @@ public sealed class BoundIf(SyntaxNode syntax, BoundExpression condition, BoundS
 /// while Condition:
 ///     Body
 ///     (iterate lands here)
-///     Increment
 ///     if not BottomCondition: leave
+///     Increment
 /// (leave lands here)
 /// </code>
 /// A missing condition is true. <c>do i = a to b by c</c> evaluates <c>b</c> and <c>c</c> once,
@@ -683,7 +683,10 @@ public sealed class BoundLoop(
 	/// <summary>What runs after each pass, also after <c>iterate</c>.</summary>
 	public BoundStatement? Increment { get; } = increment;
 
-	/// <summary>Tested after each pass (<c>end while x</c>, or <c>not x</c> for <c>end until x</c>); the loop ends when it is false.</summary>
+	/// <summary>
+	/// Tested after each pass (<c>end while x</c>, or <c>not x</c> for <c>end until x</c>), before <see cref="Increment"/>, so it sees
+	/// the pass just run, as Rexx's <c>do i = 1 to 5 until x</c>; the loop ends when it is false.
+	/// </summary>
 	public BoundExpression? BottomCondition { get; } = bottomCondition;
 }
 

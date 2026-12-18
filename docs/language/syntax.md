@@ -343,8 +343,13 @@ end until not more
 - The header is one of: nothing, `forever`, `while condition`, `name = start [to limit] [by
 	step]`, `name over collection`, or `address environment`. The loop variable may be declared
 	with a type: `do i as long = 1 to n`.
-- `end while condition` and `end until condition` test at the bottom, after a plain `do`.
-	`do until` at the top is [RQ0033](../diagnostics/RQ0033.md).
+- `end while condition` and `end until condition` test at the bottom of any loop, a plain `do`
+	or one with a header: after every pass (after an `iterate` too), before the loop variable
+	steps, so `do i = 1 to 5 … end until i = 2` runs two passes and leaves `i` at 2. After `end`,
+	`while` and `until` always start a condition ([RQ0044](../diagnostics/RQ0044.md) when none
+	follows). `do until` at the top is
+	[RQ0033](../diagnostics/RQ0033.md); `do using` and `do address` are no loops
+	([RQ0043](../diagnostics/RQ0043.md)).
 
 ### `try`, `catch` and `finally`
 

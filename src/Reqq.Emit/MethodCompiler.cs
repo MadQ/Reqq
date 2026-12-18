@@ -430,7 +430,7 @@ sealed partial class MethodCompiler
 	}
 
 	/// <summary>
-	/// The shape <see cref="BoundLoop"/> describes: test, body, (iterate lands here) increment, bottom test. A loop
+	/// The shape <see cref="BoundLoop"/> describes: test, body, (iterate lands here) bottom test, increment. A loop
 	/// <paramref name="resumed"/> by a run that moved to this tier at one of its passes (<see cref="CompileLoopEntry"/>) starts at
 	/// that pass's test: its initializer ran, and so did the pass's check, on the interpreter.
 	/// </summary>
@@ -462,14 +462,16 @@ sealed partial class MethodCompiler
 
 		EmitStatement(loop.Body);
 		il.MarkLabel(next);
-		if (loop.Increment is { } increment)
-			EmitStatement(increment);
+		// The bottom test before the step, as the interpreter makes it: it sees the pass just run.
 		if (loop.BottomCondition is { } bottom)
 		{
 			Mark(number);
 			EmitCondition(bottom);
 			il.Emit(OpCodes.Brfalse, exit);
 		}
+
+		if (loop.Increment is { } increment)
+			EmitStatement(increment);
 
 		il.Emit(OpCodes.Br, top);
 		il.MarkLabel(exit);

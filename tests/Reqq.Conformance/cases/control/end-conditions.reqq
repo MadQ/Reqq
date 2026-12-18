@@ -1,0 +1,42 @@
+-- 'end while' and 'end until' after a loop with a header (language design §7, Loops), as Rexx's
+-- 'do i = 1 to 5 until x': the test runs after every pass, an 'iterate' too, and before the
+-- control variable steps, so it sees the pass just run. 'counted' stops after pass 2 and keeps
+-- i = 2; 'skipped' iterates passes 1 and 2, whose tests still run, and stops after pass 4; 'run
+-- out' ends by its 'to' first and leaves i one step past it, as any counted loop; 'while' tests
+-- j < 3 after pass 3 and stops there; a walk stops at "b"; 'forever' ends only by its test; a
+-- loop with a test at both ends runs while both let it, and 'leave' still leaves at once.
+do i = 1 to 5
+	say "counted" i
+end until i = 2
+say "after" i
+do i = 1 to 10
+	if i < 3 then iterate
+	say "skipped" i
+end until i >= 4
+say "after" i
+do i = 1 to 3
+	say "run out" i
+end until i > 10
+say "after" i
+do j = 1 to 10
+	say "while" j
+end while j < 3
+say "after" j
+do w over ["a", "b", "c", "d"]
+	say "over" w
+end until w = "b"
+n = 0
+do forever
+	n += 1
+end until n = 4
+say "forever" n
+m = 0
+do while m < 10
+	m += 3
+end until m > 5
+say "both" m
+do i = 1 to 5
+	if i = 3 then leave
+	say "leave" i
+end until i = 4
+say "after" i
