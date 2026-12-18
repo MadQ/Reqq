@@ -477,9 +477,12 @@ sealed partial class MethodCompiler
 
 	/// <summary>
 	/// <c>do x over items</c>: an index over a string or an array; an enumerator, disposed in a
-	/// <c>finally</c>, over any other collection. A null collection runs no passes.
+	/// <c>finally</c>, over any other collection. A null collection runs no passes. In a program bound to move, the walk over
+	/// an array or a string is in the binder's variables (<see cref="BoundForEach.Items"/>), so a loop <paramref name="resumed"/>
+	/// by a run that moved at one of its passes (<see cref="CompileLoopEntry"/>) starts at that pass's body: the interpreter
+	/// stored its element, counted it, and made its check.
 	/// </summary>
-	void EmitForEach(BoundForEach loop)
+	void EmitForEach(BoundForEach loop, bool resumed = false)
 	{
 		var number = Mark(loop);
 		var top = il.DefineLabel();
@@ -488,7 +491,10 @@ sealed partial class MethodCompiler
 		loops[loop.Loop] = (exit, next);
 
 		var type = loop.Collection.Type;
-		Emit(loop.Collection);
+		if (resumed && loop.Items is null)
+			throw new InvalidOperationException("Only a walk over an array or a string can be resumed.");
+		if (!resumed)
+			Emit(loop.Collection);
 		if (type.Kind == TypeKind.Dynamic)
 		{
 			il.Emit(OpCodes.Call, Members.Elements);
@@ -517,20 +523,47 @@ sealed partial class MethodCompiler
 			return;
 		}
 
-		// A string or an array: an index, with nothing to dispose.
+		// A string or an array: an index, with nothing to dispose; in the loop's own variables when a run can move at its pass (ScriptBuilder.Moves), else in locals.
 		{
 			var clrType = type.ClrType;
-			var collection = Hidden(clrType);
-			var index = il.DeclareLocal(typeof(int));
-			il.Emit(OpCodes.Stloc, collection);
-			il.Emit(OpCodes.Ldloc, collection);
-			il.Emit(OpCodes.Brfalse, exit);
-			il.Emit(OpCodes.Ldc_I4_0);
-			il.Emit(OpCodes.Stloc, index);
+			Action loadItems, loadIndex;
+			Action<Action> storeItems, storeIndex;
+			if (loop is { Items: { } items, Index: { } counter } && script.Moves(loop))
+			{
+				loadItems = () => EmitLoad(items);
+				loadIndex = () => EmitLoad(counter);
+				storeItems = value => EmitStore(items, value);
+				storeIndex = value => EmitStore(counter, value);
+			}
+			else
+			{
+				var collection = Hidden(clrType);
+				var index = il.DeclareLocal(typeof(int));
+				loadItems = () => il.Emit(OpCodes.Ldloc, collection);
+				loadIndex = () => il.Emit(OpCodes.Ldloc, index);
+				storeItems = value => { value(); il.Emit(OpCodes.Stloc, collection); };
+				storeIndex = value => { value(); il.Emit(OpCodes.Stloc, index); };
+			}
+
+			var body = il.DefineLabel();
+			if (resumed)
+			{
+				il.Emit(OpCodes.Br, body);
+			}
+			else
+			{
+				// The collection is on the stack: into a local first, as a store of a field puts the script under it.
+				var spilled = Spill(clrType);
+				storeItems(() => il.Emit(OpCodes.Ldloc, spilled));
+				Free(spilled);
+				loadItems();
+				il.Emit(OpCodes.Brfalse, exit);
+				storeIndex(() => il.Emit(OpCodes.Ldc_I4_0));
+			}
 
 			il.MarkLabel(top);
-			il.Emit(OpCodes.Ldloc, index);
-			il.Emit(OpCodes.Ldloc, collection);
+			loadIndex();
+			loadItems();
 			if (clrType == typeof(string))
 			{
 				il.Emit(OpCodes.Callvirt, Members.StringLength);
@@ -544,19 +577,23 @@ sealed partial class MethodCompiler
 			il.Emit(OpCodes.Bge, exit);
 			EmitStore(loop.Element, () =>
 			{
-				il.Emit(OpCodes.Ldloc, collection);
-				il.Emit(OpCodes.Ldloc, index);
+				loadItems();
+				loadIndex();
 				if (clrType == typeof(string))
 					il.Emit(OpCodes.Callvirt, Members.StringChars);
 				else
 					il.Emit(OpCodes.Ldelem, clrType.GetElementType()!);
 			});
+			// The next element's index before the check, so a pass that moves hands the walk over as it stands after this pass's element.
+			storeIndex(() =>
+			{
+				loadIndex();
+				il.Emit(OpCodes.Ldc_I4_1);
+				il.Emit(OpCodes.Add);
+			});
 			Mark(number);
 			EmitCheck();
-			il.Emit(OpCodes.Ldloc, index);
-			il.Emit(OpCodes.Ldc_I4_1);
-			il.Emit(OpCodes.Add);
-			il.Emit(OpCodes.Stloc, index);
+			il.MarkLabel(body);
 		}
 
 		EmitStatement(loop.Body);

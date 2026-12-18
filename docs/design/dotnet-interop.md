@@ -550,7 +550,10 @@ say double(21)
 		the script, which the closure's `Invoke` calls; the delegate is made with `ldftn` and
 		`newobj` over `Invoke`.
 	- The interpreter keeps a cell for each captured variable in the procedure's frame, and the
-		lambda's frame gets the cells it uses in a slot of its own. The delegate of the target
+		lambda's frame gets the cells it uses in a slot of its own. In a program bound to move between
+		the tiers, a procedure's cell is the IL tier's `VariableCell<T>`, so a loop that moves takes
+		it over ([language design §11](language-design.md#11-execution-architecture), *Tiering*,
+		slice 3b). The delegate of the target
 		type is made over a generic thunk that runs the lambda, without `Reflection.Emit`. Under
 		Native AOT a thunk over value types needs that generic instantiation kept by the host,
 		like the granted types themselves.
@@ -1431,3 +1434,7 @@ say ok n
 	`TreeSet`, `RegexRunner`, `RegexRunnerFactory`, `RegexCompilationInfo`,
 	`GeneratedRegexAttribute`). A new .NET no longer widens the sandbox unseen, and a cold `reqq`
 	no longer reflects all of CoreLib's exported types (10 ms).
+- 2026-12-17: §2, lambdas: in a program bound to move between the tiers, the interpreter keeps a
+	procedure's captured variables in the IL tier's `VariableCell<T>` (language design §11, tiering
+	slice 3b), and a lambda's closure holds `VariableCell`s; a lambda's own variables keep the
+	interpreter's cell.

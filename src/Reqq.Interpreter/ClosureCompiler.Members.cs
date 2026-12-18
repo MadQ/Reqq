@@ -54,18 +54,26 @@ sealed partial class ClosureCompiler
 		receiver is BoundVariable variable ? Load(variable.Variable) : Expression(receiver);
 
 	/// <summary>
-	/// What a member used in place on <paramref name="receiver"/> does after it: a variable in a cell (a top-level one
-	/// a lambda captures or an <c>interpret</c> lists) of a struct something could change takes back the box the
-	/// member changed. The IL tier's cell (<see cref="VariableCell{T}"/>) holds the struct itself and gives a boxed
-	/// copy, so a change to the copy would be lost, where the IL tier changes the struct in the cell; this tier's own
-	/// cell gets its own box back. Null for any other receiver.
+	/// What a member used in place on <paramref name="receiver"/> does after it: a variable in the IL tier's cell (a top-level
+	/// one a lambda captures or an <c>interpret</c> lists, or in a program that may move a procedure's that a lambda captures,
+	/// <see cref="IsTyped"/>) of a struct something could change takes back the box the member changed. That cell
+	/// (<see cref="VariableCell{T}"/>) holds the struct itself and gives a boxed copy, so a change to the copy would be lost,
+	/// where the IL tier changes the struct in the cell; this tier's own cell gets its own box back. Null for any other receiver.
 	/// </summary>
-	static Action<Machine, object?>? StoreBack(BoundExpression? receiver)
+	Action<Machine, object?>? StoreBack(BoundExpression? receiver)
 	{
-		if (receiver is not BoundVariable { Variable: { IsCaptured: true, Owner: null } variable } || !NeedsCopy(variable.Type!))
+		if (receiver is not BoundVariable { Variable: { IsCaptured: true } variable } || !NeedsCopy(variable.Type!))
 			return null;
-		var slot = variable.Slot;
-		return (m, box) => Unsafe.As<VariableCell>(m.Globals[slot].AsReference!).Store(ReqqValue.FromObject(box));
+		if (variable.Owner is null)
+		{
+			var slot = variable.Slot;
+			return (m, box) => Unsafe.As<VariableCell>(m.Globals[slot].AsReference!).Store(ReqqValue.FromObject(box));
+		}
+
+		if (!IsTyped(variable))
+			return null;
+		var cell = CellOf(variable);
+		return (m, box) => cell(m).Store(ReqqValue.FromObject(box));
 	}
 
 	/// <summary>The receiver of <paramref name="use"/> as the object a member is used on, null-checked (RQ1004) for a reference type; <see langword="null"/> for a static member.</summary>
@@ -175,10 +183,12 @@ sealed partial class ClosureCompiler
 			var given = access.Arguments.IsEmpty ? null : Arguments(access.Arguments);
 			return m =>
 			{
+				// The struct after the indexes, which may change it through a lambda: the IL tier calls on it in its cell.
+				var indexes = given?.Invoke(m);
 				var obj = target!(m);
 				try
 				{
-					return wrap(Invoke(getter, obj, given?.Invoke(m)));
+					return wrap(Invoke(getter, obj, indexes));
 				}
 				finally
 				{
@@ -355,10 +365,11 @@ sealed partial class ClosureCompiler
 			var copyBack = CopyBack(call.Arguments);
 			return m =>
 			{
+				// The struct after the arguments, which may change it through a lambda: the IL tier calls on it in its cell.
+				var values = arguments(m);
 				var obj = target!(m);
 				try
 				{
-					var values = arguments(m);
 					var result = wrap(Invoke(invoker, obj, values));
 					copyBack?.Invoke(m, values);
 					return result;
@@ -637,13 +648,26 @@ sealed partial class ClosureCompiler
 			{
 				var field = access.Field;
 				var target = Target(access);
-				var store = StoreBack(access.Receiver);
+				if (StoreBack(access.Receiver) is { } store)
+				{
+					// A struct in a cell is read after the value, which may change it through a lambda: the IL tier stores into
+					// the struct in its cell. Reading a variable has no other effect, and a struct is never null.
+					return m =>
+					{
+						m.Current = assignment;
+						var item = value(m).ToObject();
+						var obj = target!(m);
+						field.SetValue(obj, item);
+						store(m, obj);
+						return Flow.Normal;
+					};
+				}
+
 				return m =>
 				{
 					m.Current = assignment;
 					var obj = target?.Invoke(m);
 					field.SetValue(obj, value(m).ToObject());
-					store?.Invoke(m, obj);
 					return Flow.Normal;
 				};
 			}
@@ -653,19 +677,31 @@ sealed partial class ClosureCompiler
 				var target = Target(access);
 				var arguments = new List<BoundExpression>(access.Arguments) { assignment.Value };
 				var values = Arguments(arguments);
-				var store = StoreBack(access.Receiver);
+				if (StoreBack(access.Receiver) is { } store)
+				{
+					// The struct after the indexes and the value, as for a field above.
+					return m =>
+					{
+						m.Current = assignment;
+						var given = values(m);
+						var obj = target!(m);
+						try
+						{
+							Invoke(setter, obj, given);
+						}
+						finally
+						{
+							store(m, obj);
+						}
+						return Flow.Normal;
+					};
+				}
+
 				return m =>
 				{
 					m.Current = assignment;
 					var obj = target?.Invoke(m);
-					try
-					{
-						Invoke(setter, obj, values(m));
-					}
-					finally
-					{
-						store?.Invoke(m, obj);
-					}
+					Invoke(setter, obj, values(m));
 					return Flow.Normal;
 				};
 			}

@@ -1,0 +1,7 @@
+-- An error in a walk over an array that a run moved to the IL tier at a pass (language design §11,
+-- Tiering, slice 3b) is placed at its statement, as in the interpreter: the hosting tests move the
+-- walk at its first pass and halfway, and the error comes at its fourth pass either way.
+do d over [3, 2, 1, 0]
+	say d 6 / d
+end
+say "not reached"

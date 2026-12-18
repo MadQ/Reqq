@@ -444,8 +444,12 @@ sealed partial class ClosureCompiler
 
 				foreach (var (slot, value) in procedure.Defaults)
 					m.Stack[frame + slot] = value(m);
-				foreach (var slot in procedure.CapturedSlots)
-					m.Stack[frame + slot] = ReqqValue.FromReference(new Cell(m.Stack[frame + slot]));
+				var captured = procedure.CapturedSlots;
+				for (var i = 0; i < captured.Length; i++)
+				{
+					var held = m.Stack[frame + captured[i]];
+					m.Stack[frame + captured[i]] = ReqqValue.FromReference(procedure.CellMakers[i] is { } make ? make(held) : new Cell(held));
+				}
 
 				// Past the limit is RQ1003 on both tiers, after the arguments as in C# (and in compiled code, where the callee counts the
 				// call): an argument that fails at the limit fails the same way on both. The stack check is a net for a host that runs a

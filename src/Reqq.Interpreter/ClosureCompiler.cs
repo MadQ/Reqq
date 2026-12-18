@@ -24,11 +24,11 @@ sealed partial class ClosureCompiler
 	/// <summary>The closures of <paramref name="program"/>: its top level, which reaches its procedures through its calls.</summary>
 	public static Code Compile(BoundProgram program)
 	{
-		var compiler = new ClosureCompiler { traces = program.Traces };
+		var compiler = new ClosureCompiler { traces = program.Traces, typedCells = program.MayMove };
 		foreach (var loop in program.Loops)
-			compiler.movable.Add(loop.Loop.Loop, loop);
+			compiler.movable.Add(loop.Symbol, loop);
 		for (var i = 0; i < program.Procedures.Length; i++)
-			compiler.procedures.Add(program.Procedures[i], new Procedure(program.Procedures[i], i));
+			compiler.procedures.Add(program.Procedures[i], new Procedure(program.Procedures[i], i, compiler.CellMakers(program.Procedures[i])));
 
 		// The bodies once every procedure has its holder: a body can call any of them, itself included.
 		foreach (var procedure in program.Procedures)
@@ -85,6 +85,9 @@ sealed partial class ClosureCompiler
 		public readonly int[] ParameterSlots;
 		public readonly (int Slot, Eval<ReqqValue> Value)[] Defaults;
 		public readonly int[] CapturedSlots;
+
+		/// <summary>For each of <see cref="CapturedSlots"/>, what makes its cell; null for the interpreter's own (<see cref="CellMakers"/>).</summary>
+		public readonly Func<ReqqValue, VariableCell>?[] CellMakers;
 		public Code Body = static m => Flow.Normal;
 		/// <summary>The body's copy without tracing, run while the setting is off; null for a body compiled once (<see cref="Bodies"/>).</summary>
 		public Code? Untraced;
@@ -92,12 +95,13 @@ sealed partial class ClosureCompiler
 		/// <summary>The procedure's number in the program, by which a run that has moved calls its compiled code (<see cref="CompiledScript.Call"/>).</summary>
 		public readonly int Index;
 
-		public Procedure(ProcedureSymbol symbol, int index)
+		public Procedure(ProcedureSymbol symbol, int index, Func<ReqqValue, VariableCell>?[] cellMakers)
 		{
 			Index = index;
 			FrameSize = symbol.Variables.Count;
 			Defaults = SlotDefaults(symbol.Variables);
 			CapturedSlots = ClosureCompiler.CapturedSlots(symbol);
+			CellMakers = cellMakers;
 			ParameterSlots = new int[symbol.Parameters.Length];
 			for (var i = 0; i < ParameterSlots.Length; i++)
 				ParameterSlots[i] = symbol.Parameters[i].Slot;
@@ -233,12 +237,11 @@ sealed partial class ClosureCompiler
 
 		if (assignment.Variable.IsCaptured)
 		{
-			var cell = CellOf(assignment.Variable);
+			var store = CellStore(assignment.Variable);
 			return m =>
 			{
 				m.Current = assignment;
-				var result = value(m);
-				cell(m).Value = result;
+				store(m, value(m));
 				return Flow.Normal;
 			};
 		}
@@ -432,16 +435,23 @@ sealed partial class ClosureCompiler
 	/// <summary>
 	/// <c>do x over items</c>: an array's elements, a string's characters, or what the collection's
 	/// enumerator gives, which is disposed however the loop ends; a null collection runs no passes (§5).
+	/// A walk over an array or a string that can move (language design §11, Tiering, slice 3b) hands the
+	/// rest of it to compiled code after a pass's check, with the collection and the next index in the
+	/// loop's variables (<see cref="BoundForEach.Items"/>), where that code takes them from.
 	/// </summary>
 	Code ForEach(BoundForEach loop)
 	{
+		var moves = movable.GetValueOrDefault(loop.Loop);
+		var frameSize = moves?.Owner?.Variables.Count ?? 0;
+		var storeItems = moves is not null ? Store(loop.Items!) : null;
+		var storeIndex = moves is not null ? Store(loop.Index!) : null;
 		var collection = Expression(loop.Collection);
 		var body = Statement(loop.Body);
 		var bottom = loop.BottomCondition is { } b ? Condition(b) : null;
 		var symbol = loop.Loop;
 		var slot = loop.Element.Slot;
 		var global = loop.Element.Owner is null;
-		var cell = loop.Element.IsCaptured && !global ? CellOf(loop.Element) : null;
+		var cell = loop.Element.IsCaptured && !global ? CellStore(loop.Element) : null;
 		var shared = loop.Element.IsCaptured && global ? Store(loop.Element) : null;
 		var elementIsReference = IsReference(loop.Element.Type!);
 		if (loop.Enumerator is { } info)
@@ -461,7 +471,7 @@ sealed partial class ClosureCompiler
 				{
 					while ((bool)Invoke(moveNext, enumerator)!)
 					{
-						if (Pass(m, wrap(Invoke(current, enumerator))) is { } flow)
+						if (Pass(m, wrap(Invoke(current, enumerator)), null, 0) is { } flow)
 							return flow;
 						m.Current = loop;
 					}
@@ -484,25 +494,31 @@ sealed partial class ClosureCompiler
 				case null:
 					return Flow.Normal;
 				case string text:
-					foreach (var c in text)
-						if (Pass(m, ReqqValue.From(c)) is { } flow)
+					for (var i = 0; i < text.Length; i++)
+						if (Pass(m, ReqqValue.From(text[i]), text, i + 1) is { } flow)
 							return flow;
 					return Flow.Normal;
 				case byte[] bytes:
-					foreach (var x in bytes)
-						if (Pass(m, ReqqValue.From(x)) is { } flow)
+					for (var i = 0; i < bytes.Length; i++)
+						if (Pass(m, ReqqValue.From(bytes[i]), bytes, i + 1) is { } flow)
 							return flow;
 					return Flow.Normal;
-				case Array array:
-					foreach (var item in array)
-						if (Pass(m, elementIsReference ? ReqqValue.FromReference(item) : ReqqValue.FromObject(item)) is { } flow)
+				case Array array when array.GetType().IsSZArray:
+					// A zero-based vector only: the binder walks a typed multi-dimensional array with its enumerator, and any other
+					// array (one of rank 1 whose lower bound is not 0 too) goes on to IEnumerable below, as the IL tier walks it.
+					for (var i = 0; i < array.Length; i++)
+					{
+						var item = array.GetValue(i);
+						if (Pass(m, elementIsReference ? ReqqValue.FromReference(item) : ReqqValue.FromObject(item), array, i + 1) is { } flow)
 							return flow;
+					}
+
 					return Flow.Normal;
 				case System.Collections.IEnumerable items:
 					// Only a dynamic collection gets here; C#'s foreach disposes the enumerator, as dynamic's does.
 					foreach (var item in items)
 					{
-						if (Pass(m, ReqqValue.FromObject(item)) is { } flow)
+						if (Pass(m, ReqqValue.FromObject(item), null, 0) is { } flow)
 							return flow;
 						m.Current = loop;
 					}
@@ -513,11 +529,12 @@ sealed partial class ClosureCompiler
 			}
 		};
 
-		// One pass: null to go on, or the flow that ends the loop (Normal for a leave of this loop).
-		Flow? Pass(Machine m, ReqqValue value)
+		// One pass: null to go on, or the flow that ends the loop (Normal for a leave of this loop). A walk by index gives its
+		// collection and the next element's index, which a pass that moves hands over.
+		Flow? Pass(Machine m, ReqqValue value, object? walked, int next)
 		{
 			if (cell is not null)
-				cell(m).Value = value; // one cell for the whole loop: every lambda made in it shares the variable
+				cell(m, value); // one cell for the whole loop: every lambda made in it shares the variable
 			else if (shared is not null)
 				shared(m, value); // a top-level variable an interpret lists
 			else if (global)
@@ -527,6 +544,14 @@ sealed partial class ClosureCompiler
 			// After the element is stored, as compiled code checks it, so a finally that reads it agrees on both tiers.
 			m.Current = loop;
 			m.Check();
+			// A run that has moved goes on with the rest of the walk in compiled code, from this pass's body, as Loop does.
+			if (moves is not null && m.Compiled() is { } compiled)
+			{
+				storeItems!(m, ReqqValue.FromReference(walked));
+				storeIndex!(m, ReqqValue.From(next));
+				return Resume(m, compiled, moves, frameSize);
+			}
+
 			var flow = body(m);
 			if (flow == Flow.Leave && m.FlowLoop == symbol)
 				return Flow.Normal;
@@ -680,10 +705,7 @@ sealed partial class ClosureCompiler
 			return m => Unsafe.As<VariableCell>(m.Globals[slot].AsReference)!.Load();
 
 		if (variable.IsCaptured)
-		{
-			var cell = CellOf(variable);
-			return m => cell(m).Value;
-		}
+			return CellLoad(variable);
 
 		if (variable.Owner is null)
 			return m => m.Globals[slot];
@@ -698,10 +720,7 @@ sealed partial class ClosureCompiler
 			return (m, value) => Unsafe.As<VariableCell>(m.Globals[slot].AsReference)!.Store(value);
 
 		if (variable.IsCaptured)
-		{
-			var cell = CellOf(variable);
-			return (m, value) => cell(m).Value = value;
-		}
+			return CellStore(variable);
 
 		if (variable.Owner is null)
 			return (m, value) => m.Globals[slot] = value;
