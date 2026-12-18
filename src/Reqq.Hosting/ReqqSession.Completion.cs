@@ -132,6 +132,8 @@ public sealed partial class ReqqSession
 			items.Add(constant.Name, ScriptCompletionKind.Constant, FirstLine(constant.Text));
 		foreach (var procedure in procedures.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
 			items.Add(procedure.Name, ScriptCompletionKind.Procedure, FirstLine(procedure.Text));
+		foreach (var (name, procedure, text) in moduleDeclarations.OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
+			items.Add(name, procedure ? ScriptCompletionKind.Procedure : ScriptCompletionKind.Constant, FirstLine(text));
 		foreach (var keyword in keywords)
 			items.Add(keyword, ScriptCompletionKind.Keyword, "keyword");
 
@@ -210,7 +212,7 @@ public sealed partial class ReqqSession
 		var own = Parser.ParseEntry(SourceText.From(text), abutment, isChecked: isChecked);
 		if (own.IsIncomplete || own.Diagnostics.Count > 0)
 			return null;
-		var program = Bind(own, engine.Scope, echo: true, trace: false);
+		var program = Bind(own, engine.Scope, echo: true, trace: false, engine.Modules, out _);
 		if (program.HasErrors || program.Main.Statements is not [BoundSay { IsEcho: true, Value: { } value }, ..])
 			return null;
 

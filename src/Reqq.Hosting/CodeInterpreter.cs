@@ -11,9 +11,12 @@ namespace Reqq.Hosting;
 /// engine's cache of interpreted code, and run on the interpreter in the script's run, whatever tier
 /// runs the script. Both tiers call it the same way, so they cannot disagree about the code. One is
 /// made for each program that interprets code, <paramref name="program"/>, whose lists say what the
-/// variables its <c>interpret</c>s give the code are.
+/// variables its <c>interpret</c>s give the code are. The code's <c>requires</c> are resolved by
+/// <paramref name="modules"/>, the script's resolver, from the file each <c>interpret</c> is in, or
+/// from <paramref name="from"/> where that has no path: the code of an <c>interpret</c> has none, so
+/// code it interprets in turn counts from where its own counted.
 /// </summary>
-sealed class CodeInterpreter(ProgramCache cache, TypeScope types, BoundProgram program)
+sealed class CodeInterpreter(ProgramCache cache, TypeScope types, BoundProgram program, ModuleResolver? modules, string from)
 {
 	/// <summary>
 	/// An <see cref="InterpretCode"/>: RQ1009 when the code does not compile, listing its errors with
@@ -22,9 +25,9 @@ sealed class CodeInterpreter(ProgramCache cache, TypeScope types, BoundProgram p
 	/// </summary>
 	public void Run(string code, bool abutment, bool isChecked, int list, VariableCell[] variables, InterpretContext context)
 	{
-		var given = list < 0 ? null : program.InterpretLists[list];
+		var site = program.InterpretSites[list];
 		// Always able to trace: the code shares the script's run, and its setting (language design §7, Tracing).
-		var cached = cache.Get(code, "", types, abutment, given, isChecked, trace: true);
+		var cached = cache.Get(code, "", types, abutment, site.Given, isChecked, trace: true, modules: modules, from: site.From.Length > 0 ? site.From : from);
 		if (cached.Program.HasErrors)
 			throw ReqqErrors.InterpretedCodeErrors(string.Join(" ", cached.Diagnostics.Where(d => d.Severity == ScriptSeverity.Error).Select(d => $"({d.Line},{d.Column}) {d.Id}: {d.Message}")), cached.Program.MissingGrants);
 		// The code's own interprets give their code variables by its lists, not by this program's.

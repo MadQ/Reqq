@@ -834,6 +834,18 @@ end shout
 	sandboxed script cannot read the host's files by asking. The `reqq` command loads them from
 	disk, relative to the file whose `requires` names them. A name the resolver does not find is
 	RQ0047.
+- **In the REPL (§13)** an entry may `requires` a module, relative to the current folder, as an
+	entry has no file. The session keeps the module, whole and with its own path, for the entries
+	after it, as it keeps procedures and constants, and asks the host for it again at each entry,
+	so an edited module is picked up without requiring it again. A module that a later entry
+	requires replaces what earlier entries defined of its names; an entry that defines a name a
+	module holds is RQ0198, as in a script: to change a module's procedure, edit the module. A
+	script `#load` runs keeps its modules in the session too. *Decided 2026-12-18.*
+- **`interpret` code may `requires`** its own modules, relative to the file the `interpret` is
+	in, through the host's resolver (§9). It still sees only what it is given and what it loads,
+	not the script's modules: *rejected*, giving it the script's modules, which would break that
+	rule for a convenience. A module starts in Reqq's default modes, whatever the code's. *Decided
+	2026-12-18.*
 
 ### Parsing text: `parse`
 
@@ -1330,7 +1342,8 @@ interpret code                       -- sees no locals
 	so it can do nothing the script could not. `ReqqEngine.AllowInterpret = false` turns it off,
 	and `interpret` is then a compile-time error at each use (RQ0178).
 - **It sees only what it is given:** the variables its `expose` or `using` list names, and its
-	own procedures, not the script's. Procedures may get a list of their own later.
+	own procedures, not the script's. Procedures may get a list of their own later. Its own
+	procedures may come from modules it `requires` (§7, *Modules*).
 - *As built (slice 1):*
 	- The code is a `string`; anything else is RQ0102, as no conversion to text is silent. A null
 		string is empty code.
@@ -1821,6 +1834,9 @@ editor and the meta-commands `#allow`, `#load` and `#help`. Highlighting, comple
 	procedure or constant that uses a constant still needs it: an entry that makes the name a
 	variable fails in that procedure (RQ0100 in `<procedure scaled>`), and the constant stays until
 	the entry defines the procedure again too. *Decided 2026-12-16* ([§4](#constants)).
+- **Modules stay** (§7, *Modules*): an entry may `requires` one, relative to the folder the REPL
+	started in, and the session asks for it again with each entry after it, so an edit to the file
+	is in the next entry. *Decided 2026-12-18.*
 - **Directives last.** First in an entry, as in a file, `#abutment`, `#checked` and `#culture`
 	set the mode for that entry and the ones after it, until an entry sets it again; an entry that
 	does not compile sets nothing. A kept procedure is parsed in the `#abutment` and `#checked`
@@ -2514,3 +2530,7 @@ docs/
 	more (the engine asks the resolver for the script's own path, and `ModuleResolvers.Files`
 	gives each file one spelling); `-- module:` marks a module sample in the docs, and
 	`-- modules: off` a host that loads none.
+- 2026-12-18: §7 *Modules*, §9, §13: `requires` in a REPL entry (the session keeps the module
+	and asks for it again at each entry; an entry's name that a module holds is RQ0198), in a
+	script `#load` runs, and in `interpret`'s code (its own modules, relative to the file of the
+	`interpret`).

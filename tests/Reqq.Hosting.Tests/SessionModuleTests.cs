@@ -1,0 +1,222 @@
+namespace Reqq.Hosting.Tests;
+
+/// <summary>
+/// Modules in a REPL session and in an <c>interpret</c>'s code (language design §7, <i>Modules</i>, §9 and §13): what the
+/// transcripts cannot show, as a transcript cannot edit a file between two entries, places a module's error by a path
+/// that differs between operating systems, and does not see which file a <c>requires</c> was asked from.
+/// </summary>
+/// <remarks>
+/// The resolver of these tests is a dictionary of module texts by name, each module placed at <c>lib/</c> and its name,
+/// and it records every question it is asked: no file system, a module changed or removed between two entries by
+/// changing the dictionary, and the file each <c>requires</c> counted from read off the record.
+/// </remarks>
+public class SessionModuleTests
+{
+	/// <summary>A module of one procedure, <c>shout</c>, that gives its text as <paramref name="body"/> says, on its third line.</summary>
+	static string Shout(string body) => $"-- text\nprocedure shout(s as string) as string\n\treturn {body}\nend shout\n";
+
+	/// <summary>
+	/// A resolver over <paramref name="modules"/>: a name it holds is the module at <c>lib/name</c>, any other none. Each
+	/// question goes into <paramref name="asked"/>, when given, as the name and the file it was asked from.
+	/// </summary>
+	static ModuleResolver Resolver(Dictionary<string, string> modules, List<(string Name, string RequiredBy)>? asked = null) =>
+		(name, requiredBy) =>
+		{
+			asked?.Add((name, requiredBy));
+			return modules.TryGetValue(name, out var text) ? new ScriptModule("lib/" + name, text) : null;
+		};
+
+	/// <summary>
+	/// A module an entry requires stays for the entries after it, and is read again with each: an edit to it is in the
+	/// next entry, with no <c>requires</c> again.
+	/// </summary>
+	/// <remarks>
+	/// The module first gives its text in capitals, then, edited between the second entry and the third, in small letters
+	/// with a mark: the third entry must say the edited result. Kept as text from the first load, it would say "A" twice.
+	/// </remarks>
+	[Test]
+	public async Task An_edited_module_is_read_again_at_the_next_entry()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		var modules = new Dictionary<string, string> { ["text.reqq"] = Shout("s.ToUpper()") };
+		var session = new ReqqSession(new ReqqEngine { Output = output, Modules = Resolver(modules) });
+
+		session.Run("""requires "text.reqq" """);
+		session.Run("""shout("a")""");
+		modules["text.reqq"] = Shout("""s.ToLower() || "!" """);
+		session.Run("""shout("A")""");
+
+		await Assert.That(output.ToString()).IsEqualTo("A\na!\n");
+	}
+
+	/// <summary>
+	/// A compile-time error in a kept module, from an edit after the entry that required it, stops the next entry, and is
+	/// placed in the module: its path, and its line counted from the module's first.
+	/// </summary>
+	/// <remarks>
+	/// The edit makes the module's third line return a name nothing declares (RQ0100), at column 9, after a tab and
+	/// <c>return </c>. The entry that meets it says "ran" if it runs, which it must not. Placed by the entry's text, the
+	/// error would be past the end of its one line.
+	/// </remarks>
+	[Test]
+	public async Task An_error_in_a_kept_module_names_the_module()
+	{
+		var output = new StringWriter();
+		var modules = new Dictionary<string, string> { ["text.reqq"] = Shout("s") };
+		var session = new ReqqSession(new ReqqEngine { Output = output, Modules = Resolver(modules) });
+
+		session.Run("""requires "text.reqq" """);
+		modules["text.reqq"] = Shout("nowhere");
+		var result = session.Run("""say "ran" """);
+
+		var diagnostic = result.Diagnostics.Single();
+		await Assert.That((diagnostic.Id, diagnostic.Path, diagnostic.Line, diagnostic.Column)).IsEqualTo(("RQ0100", "lib/text.reqq", 3, 9));
+		await Assert.That(output.ToString()).IsEqualTo("");
+	}
+
+	/// <summary>
+	/// An entry that defines a procedure of a name a loaded module holds is RQ0198, as a script that does is, and names
+	/// the entry as the other file; it does not run, and the module's procedure stays.
+	/// </summary>
+	/// <remarks>
+	/// Unlike a procedure of an earlier entry, which an entry replaces, a module's is changed by editing the module: an
+	/// entry that replaced it would be undone at the next entry, which reads the module again. The entry after the
+	/// failed one calls <c>shout</c> and gets the module's capitals, not the failed entry's text unchanged.
+	/// </remarks>
+	[Test]
+	public async Task An_entry_that_declares_a_name_a_module_holds_is_an_error()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		var session = new ReqqSession(new ReqqEngine { Output = output, Modules = Resolver(new() { ["text.reqq"] = Shout("s.ToUpper()") }) });
+
+		session.Run("""requires "text.reqq" """);
+		var result = session.Run("""
+			procedure shout(s as string) as string
+				return s
+			end shout
+			""");
+		session.Run("""shout("a")""");
+
+		var diagnostic = result.Diagnostics.Single();
+		await Assert.That(diagnostic.Id).IsEqualTo("RQ0198");
+		await Assert.That(diagnostic.Message).Contains("the entry");
+		await Assert.That(output.ToString()).IsEqualTo("A\n");
+	}
+
+	/// <summary>
+	/// A kept module the resolver no longer finds is forgotten: the entries after it run, with nothing of it, rather than
+	/// failing for a <c>requires</c> they do not have.
+	/// </summary>
+	/// <remarks>
+	/// The module is removed from the dictionary after the entry that required it. The next entry, which does not use it,
+	/// must run with no diagnostic; the one after, which calls its procedure, must fail to compile, as the procedure is
+	/// gone with the module.
+	/// </remarks>
+	[Test]
+	public async Task A_kept_module_that_is_gone_is_forgotten()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		var modules = new Dictionary<string, string> { ["text.reqq"] = Shout("s") };
+		var session = new ReqqSession(new ReqqEngine { Output = output, Modules = Resolver(modules) });
+
+		session.Run("""requires "text.reqq" """);
+		modules.Clear();
+		var still = session.Run("""say "still here" """);
+		var gone = session.Run("""shout("a")""");
+
+		await Assert.That(still.Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("still here\n");
+		await Assert.That(gone.Ran).IsFalse();
+	}
+
+	/// <summary>
+	/// An entry's <c>requires</c> is asked from no file, as an entry has none, and a script's that <c>#load</c> runs
+	/// (<see cref="ReqqSession.RunScript"/>) from the script's path; both stay in the session and are asked again, from
+	/// the same file, with the next entry.
+	/// </summary>
+	/// <remarks>
+	/// The resolver's record says which file each question counted from: <c>""</c> for the entry, so a file resolver takes
+	/// the folder it was made for, and <c>scripts/main.reqq</c> for the script, so it takes the script's folder. The last
+	/// entry asks both again, from where they were first asked. The script's own path is asked too, as required by itself,
+	/// which is how the engine learns which file the script is; that question is no <c>requires</c> and is not kept.
+	/// </remarks>
+	[Test]
+	public async Task An_entry_requires_from_no_file_and_a_loaded_script_from_its_own()
+	{
+		var asked = new List<(string Name, string RequiredBy)>();
+		var modules = new Dictionary<string, string> { ["text.reqq"] = Shout("s"), ["more.reqq"] = "constant More = 1\n" };
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Modules = Resolver(modules, asked) });
+
+		session.Run("""requires "text.reqq" """);
+		session.RunScript("""requires "more.reqq" """, "scripts/main.reqq");
+		asked.Clear();
+		session.Run("More");
+
+		await Assert.That(asked).IsEquivalentTo([("text.reqq", ""), ("more.reqq", "scripts/main.reqq")]);
+	}
+
+	/// <summary>
+	/// The code of an <c>interpret</c> may <c>requires</c> a module, asked from the file the <c>interpret</c> is in, and
+	/// sees what the module holds, on both tiers: the code is compiled when the <c>interpret</c> runs, by the host, with
+	/// the script's resolver.
+	/// </summary>
+	/// <remarks>
+	/// The script is at <c>app/main.reqq</c>; the code requires <c>text.reqq</c> and calls its procedure. The record must
+	/// hold that question from <c>app/main.reqq</c>, the file a file resolver would count from, and the code must say the
+	/// procedure's result. The two tiers forced, as the conformance suite runs them, as each passes the interpret's place
+	/// its own way.
+	/// </remarks>
+	[Test]
+	[Arguments(ExecutionTier.Interpreter)]
+	[Arguments(ExecutionTier.Compiled)]
+	public async Task Interpreted_code_requires_from_the_file_of_the_interpret(ExecutionTier tier)
+	{
+		var asked = new List<(string Name, string RequiredBy)>();
+		var output = new StringWriter { NewLine = "\n" };
+		var engine = new ReqqEngine { Output = output, Tier = tier, Modules = Resolver(new() { ["text.reqq"] = Shout("s.ToUpper()") }, asked) };
+
+		var result = engine.Run("""interpret "requires \"text.reqq\"; say shout(\"a\")" """, "app/main.reqq");
+
+		await Assert.That(result.Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("A\n");
+		await Assert.That(asked).Contains(("text.reqq", "app/main.reqq"));
+	}
+
+	/// <summary>
+	/// A session whose engine loads no modules makes an entry's <c>requires</c> RQ0046, as a script's is, and the entry
+	/// does not run.
+	/// </summary>
+	/// <remarks>The entry would say "ran" if it ran: the sandbox's default, which the transcripts cannot show, as their engine always has a resolver.</remarks>
+	[Test]
+	public async Task Without_a_resolver_an_entry_requires_is_an_error()
+	{
+		var output = new StringWriter();
+		var result = new ReqqSession(new ReqqEngine { Output = output }).Run("""
+			requires "text.reqq"
+			say "ran"
+			""");
+
+		await Assert.That(string.Join(" ", result.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0046");
+		await Assert.That(output.ToString()).IsEqualTo("");
+	}
+
+	/// <summary>
+	/// Completion offers a loaded module's procedures and constants with the session's own, each with its first line, so
+	/// a REPL user sees what a <c>requires</c> brought in.
+	/// </summary>
+	/// <remarks>
+	/// After the entry that requires the module, completing <c>sh</c> must offer <c>shout</c> as a procedure, with the line
+	/// that declares it as its detail.
+	/// </remarks>
+	[Test]
+	public async Task Completion_offers_a_module_s_procedures()
+	{
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Modules = Resolver(new() { ["text.reqq"] = Shout("s") }) });
+		session.Run("""requires "text.reqq" """);
+
+		var item = session.Complete("sh", 2).Items.Single(i => i.Text == "shout");
+
+		await Assert.That(item.Kind).IsEqualTo(ScriptCompletionKind.Procedure);
+		await Assert.That(item.Detail).IsEqualTo("procedure shout(s as string) as string");
+	}
+}

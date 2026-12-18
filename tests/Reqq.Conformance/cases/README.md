@@ -52,7 +52,8 @@ what it should do next to it:
 	once, on the interpreter, as every REPL entry does. `-- grant:` lines work as in a case, and
 	`#allow` grants as the `reqq` command's does. A `#load` path is taken from the transcript's
 	folder: the scripts transcripts load are in `cases/repl/loaded/`, as `.rq` files, which the
-	script cases (`.reqq`) leave alone.
+	script cases (`.reqq`) leave alone. An entry's `requires` counts from the transcript's folder
+	too; the modules transcripts require are in `cases/repl/lib/`.
 
 Cases run with the invariant culture (`Culture` on the engine), so `1.5` is written `1.5`
 everywhere.

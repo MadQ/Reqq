@@ -79,13 +79,12 @@ sealed partial class BodyBinder
 
 		program.Interprets = true;
 		SetsTrace(); // its code's trace is the run's
-		// A lambda bound on trial (ProbeLambda) adds a list too, which nothing refers to: harmless, and cheaper than undoing it.
-		var index = -1;
-		if (variables.Count > 0)
-		{
-			index = program.InterpretLists.Count;
-			program.InterpretLists.Add((variables.ToImmutable(), writable.ToImmutable()));
-		}
+		// A lambda bound on trial (ProbeLambda) adds one too, which nothing refers to: harmless, and cheaper than undoing it.
+		// The code's requires count from the file the interpret is in: a module's, or the program's own (§7, Modules).
+		var index = program.InterpretSites.Count;
+		var tree = program.Tree;
+		var from = tree.InModule(clause.Span.Start) ? tree.Source.GetPlace(clause.Span.Start).Path : tree.Source.Path;
+		program.InterpretSites.Add((variables.ToImmutable(), writable.ToImmutable(), from));
 
 		var interpret = new BoundInterpret(clause, code, program.Tree.AbutmentAt(clause.Span.Start), IsChecked, index, variables.ToImmutable());
 		return setup is null ? interpret : new BoundBlock(clause, [.. setup, interpret]);

@@ -56,7 +56,8 @@ public static class Parser
 	/// <summary>Parses the tokens of <paramref name="lex"/>, with blank concatenation on unless <paramref name="abutment"/> or an <c>#abutment</c> says otherwise; as a REPL entry when <paramref name="entry"/> is set.</summary>
 	public static ParseResult Parse(LexResult lex, bool abutment = true, bool entry = false) => Parse(lex, abutment, entry, null, isChecked: true);
 
-	static ParseResult Parse(LexResult lex, bool abutment, bool entry, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes, bool isChecked)
+	/// <summary>Parses the tokens of <paramref name="lex"/>, as a REPL entry with <paramref name="modes"/> when <paramref name="entry"/> is set (see <see cref="ParseEntry"/>).</summary>
+	internal static ParseResult Parse(LexResult lex, bool abutment, bool entry, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes, bool isChecked)
 	{
 		var parser = new State(lex, abutment, entry, modes is { Count: > 0 } ? [.. modes] : null, isChecked);
 		parser.ParseCompilationUnit();
@@ -70,12 +71,15 @@ public static class Parser
 	/// Parses a script and the modules it requires as one program (<see cref="Modules"/>): <paramref name="lex"/> has the
 	/// tokens of each file, each file's ending with its own <see cref="TokenKind.EndOfFile"/>, and the files after the first
 	/// start at <paramref name="moduleStarts"/>. A block a file leaves open ends with it, as at the end of any text; each
-	/// module starts in the modes the script started in, and has its own directives. <paramref name="loading"/> are the
-	/// problems found loading the modules, reported with the parser's own.
+	/// module starts in <paramref name="moduleStart"/>'s modes, the script's start modes when it is null, and has its own
+	/// directives. <paramref name="loading"/> are the problems found loading the modules, reported with the parser's own.
+	/// The first file is a REPL entry when <paramref name="entry"/> is set, with <paramref name="modes"/> as
+	/// <see cref="ParseEntry"/> takes them; a module never echoes.
 	/// </summary>
-	internal static ParseResult ParseModules(LexResult lex, bool abutment, bool isChecked, int[] moduleStarts, IEnumerable<Diagnostic> loading)
+	internal static ParseResult ParseModules(LexResult lex, bool abutment, bool isChecked, int[] moduleStarts, IEnumerable<Diagnostic> loading,
+		bool entry = false, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes = null, (bool Abutment, bool Checked)? moduleStart = null)
 	{
-		var parser = new State(lex, abutment, entry: false, null, isChecked, moduleStarts, loading);
+		var parser = new State(lex, abutment, entry, modes is { Count: > 0 } ? [.. modes] : null, isChecked, moduleStarts, loading, moduleStart);
 		parser.ParseCompilationUnit();
 		return parser.Finish();
 	}
@@ -229,8 +233,8 @@ public static class Parser
 		/// </summary>
 		int withDepth = -1;
 
-		/// <summary>Whether the text is a REPL entry, whose top-level expressions are <see cref="NodeKind.Echo"/>s.</summary>
-		readonly bool entry;
+		/// <summary>Whether the text is a REPL entry, whose top-level expressions are <see cref="NodeKind.Echo"/>s; not in the modules after it.</summary>
+		bool entry;
 
 		/// <summary>How many lists of clauses the parser is in: 1 at the top level.</summary>
 		int nesting;
@@ -260,17 +264,19 @@ public static class Parser
 		/// <summary>Where each module of the program starts (<see cref="ParseModules"/>); null for a text that is one file.</summary>
 		readonly int[]? moduleStarts;
 
-		/// <summary>The modes each module starts in: the script's, as the caller gave them.</summary>
+		/// <summary>The modes each module starts in: the script's, as the caller gave them, unless the caller gave others for modules.</summary>
 		readonly bool startAbutment, startChecked;
 
 		/// <summary>Each module's start and modes, once the parser has reached it; null before the first.</summary>
 		List<(int Start, bool Abutment, bool Checked)>? moduleModes;
 
-		public State(LexResult lex, bool abutment, bool entry, (int Start, bool Abutment, bool Checked)[]? modes, bool isChecked, int[]? moduleStarts = null, IEnumerable<Diagnostic>? loading = null)
+		public State(LexResult lex, bool abutment, bool entry, (int Start, bool Abutment, bool Checked)[]? modes, bool isChecked, int[]? moduleStarts = null, IEnumerable<Diagnostic>? loading = null,
+			(bool Abutment, bool Checked)? moduleStart = null)
 		{
 			this.lex = lex;
-			this.abutment = startAbutment = abutment;
-			this.isChecked = startChecked = isChecked;
+			this.abutment = abutment;
+			this.isChecked = isChecked;
+			(startAbutment, startChecked) = moduleStart ?? (abutment, isChecked);
 			this.entry = entry;
 			this.modes = modes;
 			this.moduleStarts = moduleStarts;
@@ -343,7 +349,9 @@ public static class Parser
 			if (moduleModes is not null)
 			{
 				moduleModes[^1] = (moduleModes[^1].Start, abutment, isChecked);
-				return new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, fileAbutment, fileChecked, cultureName, cultureSpan, [.. moduleModes], moduleStarts);
+				// An entry's parts first: they are all before the first module.
+				return new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, fileAbutment, fileChecked, cultureName, cultureSpan,
+					nextMode == 0 ? [.. moduleModes] : [.. modes.AsSpan(0, nextMode), .. moduleModes], moduleStarts);
 			}
 
 			return nextMode == 0
@@ -562,8 +570,14 @@ public static class Parser
 		{
 			if (moduleModes is null)
 			{
-				(fileAbutment, fileChecked) = (abutment, isChecked);
+				// An entry's file modes were kept when its first part's were taken.
+				if (nextMode == 0)
+					(fileAbutment, fileChecked) = (abutment, isChecked);
+				// Every part of an entry starts before its modules: none is left to turn a mode inside one.
+				if (modes is not null)
+					nextMode = modes.Length;
 				moduleModes = [];
+				entry = false;
 			}
 			else
 				moduleModes[^1] = (moduleModes[^1].Start, abutment, isChecked);

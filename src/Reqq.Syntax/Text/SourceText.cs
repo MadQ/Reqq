@@ -48,6 +48,9 @@ public sealed class SourceText
 	internal static SourceText FromParts(string path, byte[] utf8, (int Start, string Path)[] parts) =>
 		new(path, utf8, parts.Length == 0 ? null : parts);
 
+	/// <summary>The parts placed as texts of their own (<see cref="GetPlace"/>), in the order of their starts; empty for none.</summary>
+	internal ReadOnlySpan<(int Start, string Path)> Parts => parts;
+
 	/// <summary>Creates a source text from UTF-8 bytes, without copying them.</summary>
 	public static SourceText FromUtf8(ReadOnlyMemory<byte> utf8, string path = "") => new(path, utf8);
 

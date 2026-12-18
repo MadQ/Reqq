@@ -91,8 +91,10 @@ public sealed class ReqqEngine
 	/// the host's to allow, as granting types is. <see cref="ModuleResolvers.Files"/> reads them from disk.
 	/// </summary>
 	/// <remarks>
-	/// The script and its modules compile and run as one program, on every tier. The code of an <c>interpret</c> and an entry
-	/// of a <see cref="ReqqSession"/> load none. A script run again is compiled again when the resolver's answers changed.
+	/// The script and its modules compile and run as one program, on every tier. The code of an <c>interpret</c> loads its own,
+	/// counted from the file the <c>interpret</c> is in, and an entry of a <see cref="ReqqSession"/> loads them from no file
+	/// (<c>requiredBy</c> empty), with the property as it is when the code or the entry runs. A script run again
+	/// is compiled again when the resolver's answers changed.
 	/// </remarks>
 	public ModuleResolver? Modules { get; set; }
 
@@ -362,7 +364,7 @@ public sealed class ReqqEngine
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null);
 
 		// The code of its interprets is compiled with the scope the script was, so it has the script's grants and environments.
-		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program).Run : (InterpretCode?)null;
+		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program, modules, path).Run : (InterpretCode?)null;
 		// The run's tracer, which the code of its interprets shares, so their trace goes to the host's writer too;
 		// none for a program that can neither trace nor interpret.
 		var tracer = program.NeedsTracer ? new ScriptTracer(trace.Output, program.Culture ?? culture, trace.Setting) : null;

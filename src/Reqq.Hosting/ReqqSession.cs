@@ -57,6 +57,16 @@ public sealed partial class ReqqSession
 	/// <summary>The text of each constant the entries defined at their top level, kept as <see cref="procedures"/> are (language design §13).</summary>
 	readonly List<(string Name, string Text, bool Abutment, bool Checked)> constants = [];
 
+	/// <summary>
+	/// The <c>requires</c> of the entries so far, by the name and the path they were asked from, in the order they were
+	/// first made: asked again with each entry, so the modules stay loaded, and an edited one is read again (language
+	/// design §7, <i>Modules</i>). One the resolver no longer finds is forgotten.
+	/// </summary>
+	List<(string Name, string RequiredBy)> modules = [];
+
+	/// <summary>What the modules declared when the last entry that loaded them ran, for completion: each name, whether it is a procedure, and its text.</summary>
+	List<(string Name, bool Procedure, string Text)> moduleDeclarations = [];
+
 	/// <summary>The session's <c>#abutment</c> mode: the last an entry that compiled set, on until one does.</summary>
 	bool abutment = true;
 
@@ -186,7 +196,7 @@ public sealed partial class ReqqSession
 			return new RunResult(ScriptDiagnostic.From(own.Diagnostics, own.Source), [], ran: false, exitValue: null);
 		}
 
-		var program = Bind(own, scope, echo: !script, trace: trace != TraceSetting.Off);
+		var program = Bind(own, scope, echo: !script, trace: trace != TraceSetting.Off, engine.Modules, out var loads);
 		var length = own.Source.Length;
 		// A script's #abutment and #checked are its own: the session's modes stay.
 		var mode = (own.Abutment, own.IsChecked);
@@ -196,7 +206,7 @@ public sealed partial class ReqqSession
 			return new RunResult(diagnostics, program.MissingGrants, ran: false, exitValue: null);
 
 		Delegate[] environments = [.. program.Environments.Select(name => scope.FindEnvironment(name)!.Value.Handler)];
-		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, scope, program).Run : (InterpretCode?)null;
+		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, scope, program, engine.Modules, own.Source.Path).Run : (InterpretCode?)null;
 		var given = cells.ToArray();
 		// One for an entry that interprets too, so the setting its code makes carries on, as the entry's own would.
 		var tracer = program.NeedsTracer ? new ScriptTracer(traceOutput, program.Culture ?? culture, trace) : null;
@@ -212,7 +222,7 @@ public sealed partial class ReqqSession
 			finally
 			{
 				// Kept after a run-time error too: what the entry assigned and defined before it stays, as in Python's REPL.
-				Keep(program, made, length, mode, sessionMode);
+				Keep(program, made, length, mode, sessionMode, loads);
 				if (!script && program.Culture is { } entryCulture)
 					this.culture = entryCulture;
 				// An entry's setting carries on to the entries after it; a script's is its own, as its directives are.
@@ -232,62 +242,120 @@ public sealed partial class ReqqSession
 	/// procedure sees the session's variables as they are now. Each is parsed in the <c>#abutment</c>
 	/// and <c>#checked</c> modes it was defined in, and its places are its own (<c>&lt;procedure q&gt;(2,5)</c>), so the entry's
 	/// lines keep their numbers and a procedure's are counted in it. An expression alone is an echo unless
-	/// <paramref name="echo"/> is false, for a script.
+	/// <paramref name="echo"/> is false, for a script. The modules of earlier entries and the entry's own <c>requires</c> are
+	/// loaded by <paramref name="resolver"/> after all that, each whole, with its own path (language design §7, <i>Modules</i>);
+	/// <paramref name="loads"/> is what it was asked.
 	/// </summary>
-	BoundProgram Bind(ParseResult own, TypeScope scope, bool echo, bool trace)
+	BoundProgram Bind(ParseResult own, TypeScope scope, bool echo, bool trace, ModuleResolver? resolver, out ModuleLoad[] loads)
 	{
 		var entry = own.Source.ToString();
 		var length = own.Source.Length;
 		var mode = own.Abutment;
 
 		HashSet<string>? defined = null;
+		var requires = false;
 		foreach (var clause in SyntaxNode.RootOf(own).Children)
 			if (clause.Kind == NodeKind.Procedure && clause.Children is [{ IsMissing: false } name, ..])
 				(defined ??= new(StringComparer.Ordinal)).Add(name.Text);
+			else if (clause.Kind == NodeKind.Requires)
+				requires = true;
 
 		var tree = own;
-		if (procedures.Count > 0 || constants.Count > 0)
+		ModuleLoad[] asked = [];
+		if (procedures.Count > 0 || constants.Count > 0 || modules.Count > 0 || requires)
 		{
-			var text = new StringBuilder(entry);
-			var bytes = length;
-			var parts = new List<(int Start, string Path)>();
-			var modes = new List<(int Start, bool Abutment, bool Checked)>();
-			// The kept constants before the procedures, in the order they were defined. Each is a part of its own, so a
-			// constant of the entry or a later one can use it though it is placed below (BodyBinder.KeptConstantBelow).
+			ModuleLookup? lookup = resolver is null ? null : (name, requiredBy) => resolver(name, requiredBy) is { } module ? new ModuleText(module.Path, module.Source) : null;
 			// One the entry declares again, as a constant or a variable, is replaced (§13), so not appended.
 			var declared = constants.Count > 0 ? Declared(own) : null;
-			foreach (var (name, constant, constantMode, constantChecked) in constants)
-				if (declared is null || !declared.Contains(name))
-					Append($"<constant {name}>", constant, constantMode, constantChecked);
-			foreach (var (name, procedure, procedureMode, procedureChecked) in procedures)
-				if (defined is null || !defined.Contains(name))
-					Append($"<procedure {name}>", procedure, procedureMode, procedureChecked);
+			tree = Parse(null);
+			// A module replaces what earlier entries defined of its names (§7): bound again without them. Only the entry that
+			// loads it, or the first after an edit that gave it a name, parses twice; Keep then forgets them.
+			if (tree.LoadedModules && ModuleNames(tree) is { } names
+				&& (procedures.Exists(p => names.Contains(p.Name)) || constants.Exists(c => names.Contains(c.Name))))
+				tree = Parse(names);
 
-			void Append(string path, string kept, bool keptAbutment, bool keptChecked)
+			ParseResult Parse(HashSet<string>? replaced)
 			{
-				text.Append('\n');
-				bytes++;
-				parts.Add((bytes, path));
-				modes.Add((bytes, keptAbutment, keptChecked));
-				text.Append(kept);
-				bytes += Encoding.UTF8.GetByteCount(kept);
-			}
+				var text = new StringBuilder(entry);
+				var bytes = length;
+				var parts = new List<(int Start, string Path)>();
+				var modes = new List<(int Start, bool Abutment, bool Checked)>();
+				// The kept constants before the procedures, in the order they were defined. Each is a part of its own, so a
+				// constant of the entry or a later one can use it though it is placed below (BodyBinder.KeptConstantBelow).
+				foreach (var (name, constant, constantMode, constantChecked) in constants)
+					if ((declared is null || !declared.Contains(name)) && (replaced is null || !replaced.Contains(name)))
+						Append($"<constant {name}>", constant, constantMode, constantChecked);
+				foreach (var (name, procedure, procedureMode, procedureChecked) in procedures)
+					if ((defined is null || !defined.Contains(name)) && (replaced is null || !replaced.Contains(name)))
+						Append($"<procedure {name}>", procedure, procedureMode, procedureChecked);
 
-			if (parts.Count > 0)
-				tree = Parser.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked);
+				void Append(string path, string kept, bool keptAbutment, bool keptChecked)
+				{
+					text.Append('\n');
+					bytes++;
+					parts.Add((bytes, path));
+					modes.Add((bytes, keptAbutment, keptChecked));
+					text.Append(kept);
+					bytes += Encoding.UTF8.GetByteCount(kept);
+				}
+
+				return Modules.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked, lookup, modules, out asked);
+			}
 		}
 
+		loads = asked;
 		return Binder.BindEntry(tree, scope, variables.Count == 0 ? null : new GivenVariables([.. variables]), trace);
+	}
+
+	/// <summary>The names the modules of <paramref name="tree"/> declare, as procedures or constants; null for none.</summary>
+	static HashSet<string>? ModuleNames(ParseResult tree)
+	{
+		HashSet<string>? names = null;
+		foreach (var clause in SyntaxNode.RootOf(tree).Children)
+			if (tree.InModule(clause.Span.Start))
+				if (clause.Kind == NodeKind.Procedure && clause.Children is [{ IsMissing: false } name, ..])
+					(names ??= new(StringComparer.Ordinal)).Add(name.Text);
+				else if (clause.Kind == NodeKind.Constant)
+					(names ??= new(StringComparer.Ordinal)).Add(clause.Text);
+		return names;
 	}
 
 	/// <summary>
 	/// Keeps what an entry defined: its variables' cells, from <paramref name="made"/>, and its procedures'
 	/// text, each with the entry's <c>#abutment</c> and <c>#checked</c> <paramref name="mode"/>; and
-	/// <paramref name="sessionMode"/> as the session's modes from now on.
+	/// <paramref name="sessionMode"/> as the session's modes from now on; and the <c>requires</c> it made, of <paramref name="loads"/>,
+	/// and those of earlier entries still found, with what earlier entries defined of a name a module holds forgotten.
 	/// </summary>
-	void Keep(BoundProgram program, VariableCell?[] made, int length, (bool Abutment, bool Checked) mode, (bool Abutment, bool Checked) sessionMode)
+	void Keep(BoundProgram program, VariableCell?[] made, int length, (bool Abutment, bool Checked) mode, (bool Abutment, bool Checked) sessionMode, ModuleLoad[] loads)
 	{
 		(abutment, isChecked) = sessionMode;
+		if (loads.Length > 0)
+		{
+			var from = program.Syntax.Source.Path;
+			List<(string Name, string RequiredBy)> now = [];
+			foreach (var (name, requiredBy, found) in loads)
+				if (found is not null && (requiredBy == from || modules.Contains((name, requiredBy))) && !now.Contains((name, requiredBy)))
+					now.Add((name, requiredBy));
+			modules = now;
+		}
+
+		var tree = program.Syntax;
+		if (tree.LoadedModules)
+			moduleDeclarations = [.. program.Procedures.Where(p => tree.InModule(p.Declaration.Span.Start)).Select(p => (p.Name, true, tree.Source.ToString(p.Declaration.Span))),
+				.. program.Constants.Where(c => tree.InModule(c.Declaration.Span.Start)).Select(c => (c.Name, false, tree.Source.ToString(c.Declaration.Span)))];
+		else if (modules.Count == 0)
+			moduleDeclarations = [];
+		if (tree.LoadedModules && ModuleNames(tree) is { } names)
+		{
+			procedures.RemoveAll(p => names.Contains(p.Name));
+			constants.RemoveAll(c => names.Contains(c.Name));
+			for (var i = variables.Count - 1; i >= 0; i--)
+				if (names.Contains(variables[i].Name) && program.Constants.Any(c => c.Name == variables[i].Name))
+				{
+					variables.RemoveAt(i);
+					cells.RemoveAt(i);
+				}
+		}
 		foreach (var variable in program.EntryVariables)
 			if (made[variable.Slot] is { } cell)
 			{

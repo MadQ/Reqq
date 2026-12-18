@@ -880,7 +880,7 @@ public sealed class BoundExit(SyntaxNode syntax, BoundExpression? value) : Bound
 /// </summary>
 public sealed class BoundInterpret(SyntaxNode syntax, BoundExpression code, bool abutment, bool isChecked, int list, ImmutableArray<VariableSymbol> variables) : BoundStatement(syntax)
 {
-	/// <summary>Its index in <see cref="BoundProgram.InterpretLists"/>; -1 when it gives the code no variables.</summary>
+	/// <summary>Its index in <see cref="BoundProgram.InterpretSites"/>.</summary>
 	public int List { get; } = list;
 
 	/// <summary>The variables it gives the code, in the order of the list: their cells are what the code gets.</summary>

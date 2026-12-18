@@ -1,0 +1,3 @@
+-- A script #load runs: its requires count from its own folder.
+requires "../lib/greet.reqq"
+say greet("from the script")

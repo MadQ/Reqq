@@ -209,9 +209,16 @@ end shout
 	else is [RQ0045](../diagnostics/RQ0045.md). A module may require others.
 - `requires` is the keyword only before a string. Assigned or called, it is a name.
 - The host finds the file. A host that loads no modules, the default, makes every `requires`
-	[RQ0046](../diagnostics/RQ0046.md), and so does one in a REPL entry or in the code of an
-	`interpret`; a module the host does not find is [RQ0047](../diagnostics/RQ0047.md). The `reqq`
-	command loads modules from disk, relative to the file that requires them.
+	[RQ0046](../diagnostics/RQ0046.md); a module the host does not find is
+	[RQ0047](../diagnostics/RQ0047.md). The `reqq` command loads modules from disk, relative to the
+	file that requires them.
+- In the REPL, an entry may `requires` a module, relative to the folder `reqq` started in. The
+	module stays for the entries after it and is read again with each, so an edit to it is in the
+	next entry. It replaces what earlier entries defined of its names; an entry that defines one
+	of them is [RQ0198](../diagnostics/RQ0198.md). A script `#load` runs keeps its modules in the
+	session too.
+- The code of an `interpret` may `requires` its own modules, relative to the file the
+	`interpret` is in. It sees only those, not the script's.
 - A module holds procedures, constants, `use`, `requires` and its directives. Any other clause is
 	[RQ0197](../diagnostics/RQ0197.md); `expose` on a module's procedure is
 	[RQ0199](../diagnostics/RQ0199.md); `#culture` in a module is

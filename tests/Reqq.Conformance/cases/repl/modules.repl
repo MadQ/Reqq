@@ -1,0 +1,13 @@
+-- An entry may require a module, relative to the folder the REPL started in (language design §7,
+-- Modules). The module's procedures and constants, and those of the modules it requires, stay for
+-- the entries after it; what an earlier entry defined of one of its names is replaced.
+procedure greet(name as string) as string
+	return "hello" name
+end greet
+greet("you")
+requires "lib/greet.reqq"
+greet("matey")
+Salute
+-- Requiring it again loads nothing more.
+requires "lib/greet.reqq"
+greet("again")

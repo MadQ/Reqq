@@ -87,10 +87,10 @@ public sealed class BoundProgram
 	public System.Globalization.CultureInfo? Culture { get; internal init; }
 
 	/// <summary>
-	/// What each <c>interpret</c> with an <c>expose</c> or <c>using</c> list gives its code, by
-	/// <see cref="BoundInterpret.List"/>: the host binds the code with it, and the tiers pass the index.
+	/// What each <c>interpret</c> gives its code, by <see cref="BoundInterpret.List"/>: the host binds the
+	/// code with it, and the tiers pass the index.
 	/// </summary>
-	public ImmutableArray<GivenVariables> InterpretLists { get; internal init; } = [];
+	public ImmutableArray<InterpretSite> InterpretSites { get; internal init; } = [];
 
 	/// <summary>
 	/// For a REPL entry (<see cref="Binder.BindEntry"/>), the top-level variables it defines, each in a cell
