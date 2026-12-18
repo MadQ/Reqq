@@ -1,0 +1,11 @@
+-- An entry's 'parse pull' reads the REPL's input, as the reqq command reads it from the console
+-- (language design §13): the line typed after the entry is its data, not an entry.
+parse pull name rest
+ahoy there, matey
+say name "|" rest
+procedure ask()
+	parse upper pull answer
+	return answer
+end ask
+say ask()
+aye

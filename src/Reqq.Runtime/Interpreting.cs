@@ -51,6 +51,26 @@ public sealed class ScriptRun
 	public ScriptTracer? Tracer { get; set; }
 
 	/// <summary>
+	/// What the run's <c>parse pull</c> reads a line from (language design §7, <i>Parsing text</i>): the host's, set before
+	/// the run starts, which the code of its <c>interpret</c>s reads too. <see langword="null"/> when the host gives none.
+	/// </summary>
+	public TextReader? Input { get; set; }
+
+	/// <summary>
+	/// <c>parse pull</c>'s line: the next of <see cref="Input"/>, its line break dropped, or null at its end, which sets
+	/// every target to null. RQ1014 when the host gives no input. A read blocks until a line comes, and is not cancelled:
+	/// a run cancelled meanwhile stops once it returns, before it acts on the line.
+	/// </summary>
+	public string? Pull()
+	{
+		var line = (Input ?? throw ReqqErrors.NoInput()).ReadLine();
+		// A Ctrl+C at a Windows console ends the read with null, which would read as the end of the input: the run stops
+		// here instead, as it would at its next check, rather than carry on as if the input had ended.
+		Check();
+		return line;
+	}
+
+	/// <summary>
 	/// Lets <paramref name="cancellationToken"/> cancel the run (language design §7, <i>Cancellation</i>):
 	/// from its next check on, the run throws <see cref="ReqqCanceledException"/>. Called once, before the
 	/// run starts; a token already cancelled cancels it at once. A token that cannot be cancelled costs

@@ -23,8 +23,8 @@ say name               -- ada
 	whatever the run's culture, before it is split. `caseless` makes literal and variable patterns,
 	and an enum target's names, match without regard to case; the targets still get the text as it
 	is.
-- `parse arg` parses the script's arguments ([below](#script-arguments)). `parse pull` is not
-	supported yet ([RQ0030](../diagnostics/RQ0030.md)).
+- `parse arg` parses the script's arguments ([below](#script-arguments)), and `parse pull` a line
+	of input ([below](#input-lines)).
 
 ## Script arguments
 
@@ -48,6 +48,38 @@ parse arg , , phrase
 say phrase             -- two words
 parse arg , , , missing
 say "[" || missing || "]"   -- []
+```
+
+## Input lines
+
+`parse pull` reads the next line of the host's input and parses it with one template, as
+`parse var` parses a variable. The line comes without its line break, so a script reads a file
+piped to the [`reqq` command](command.md) a line at a time; a host gives the input as a
+`TextReader`, `ReqqEngine.Input`. Every `parse pull` reads the next line, in a procedure, in a
+lambda and in the code an `interpret` runs too, and so do a REPL session's entries.
+
+- **An empty line** parses `""`, as an empty string does.
+- **At the end of the input**, every target is null, which reads as empty, so a script that does
+	not look still sees `""`, and a loop can stop on it with `is null`. A typed target takes null
+	when its type is nullable (`count as int?`); one that is not is
+	[RQ1012](../diagnostics/RQ1012.md), as when no word is left for it.
+- **A host that gives no input** makes `parse pull` [RQ1014](../diagnostics/RQ1014.md) when it
+	runs. The `reqq` command gives its standard input; a script it reads from standard input with
+	`-` has used that up, so its `parse pull` reads the end at once.
+- A read waits until a line comes or the input ends, and cancelling the run does not stop it: the
+	run stops as soon as the read returns, before it uses the line.
+
+```rexx
+-- input: three
+-- input:
+-- input: lines
+count = 0
+do forever
+	parse pull line
+	if line is null then leave
+	count += 1
+end
+say count   -- 3
 ```
 
 ## Templates

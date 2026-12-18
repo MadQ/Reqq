@@ -200,6 +200,32 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// A script's <c>parse pull</c> reads the command's standard input, a line at a time, as UTF-8 when it is piped in,
+	/// as a script's source is; and the end of it gives null. A script read from standard input with <c>-</c> has used it
+	/// up, so its <c>parse pull</c> reads the end at once rather than waiting or failing.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The first script pulls three times from two piped lines: the first line split into two words, the second whole,
+	/// its length checked (<c>"é€😀"</c> is 4 UTF-16 characters read as UTF-8, 9 read as a one-byte code page, as in the
+	/// test below), then the end, which is null. Its output is ASCII, so it does not depend on how the test decodes it.
+	/// </para>
+	/// <para>
+	/// The second is itself the piped input: its own pull must say the input is at its end (null), not RQ1014, which
+	/// is what a host that gives no input gets.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task Parse_pull_reads_standard_input()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("pull.reqq", "parse pull a b\nsay b a\nparse pull text\nsay text.Length\nparse pull gone\nsay gone is null");
+		await Assert.That(ReqqWithInput("ahoy matey\né€😀\n", script)).IsEqualTo(new Run(0, "matey ahoy\n4\nTrue\n", ""));
+
+		await Assert.That(ReqqWithInput("parse pull line\nsay line is null", "-")).IsEqualTo(new Run(0, "True\n", ""));
+	}
+
+	/// <summary>
 	/// <c>-</c> reads the script from standard input, and its diagnostics name it <c>&lt;stdin&gt;</c>,
 	/// as compilers do.
 	/// </summary>

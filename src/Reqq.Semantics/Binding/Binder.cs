@@ -13,7 +13,7 @@ namespace Reqq.Semantics.Binding;
 /// <para>
 /// The core language, and the .NET types the host grants: their members, events and delegates,
 /// generic methods, lambdas and <c>dynamic</c> values (.NET interop). What is still missing reports
-/// "not supported yet" (RQ0030), such as <c>parse pull</c> and interactive tracing (<c>trace ?</c>).
+/// "not supported yet" (RQ0030), such as interactive tracing (<c>trace ?</c>).
 /// </para>
 /// <para>
 /// Order: procedures are collected first (they are hoisted); then the script's constants are bound,

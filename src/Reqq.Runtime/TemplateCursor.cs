@@ -39,6 +39,9 @@ public struct TemplateCursor
 	string text;
 	bool caseless;
 
+	/// <summary>Whether <c>parse pull</c> found its input ended (<see cref="Pulled"/>): every target is then null.</summary>
+	bool ended;
+
 	/// <summary>Where the previous match started and ended; a positional pattern matches an empty span.</summary>
 	int matchStart, matchEnd;
 
@@ -58,6 +61,18 @@ public struct TemplateCursor
 		else if (lower)
 			text = text.ToLowerInvariant();
 		return new TemplateCursor { text = text, caseless = caseless, segmentEnd = text.Length };
+	}
+
+	/// <summary>
+	/// A cursor over the line <c>parse pull</c> read, as <see cref="Start"/>; a null <paramref name="line"/> is the end of the
+	/// input, not an empty line: every target is then null, a typed one as when no word is left for it (RQ1012 unless it is
+	/// nullable), so a loop can stop on it (language design §7, <i>Parsing text</i>).
+	/// </summary>
+	public static TemplateCursor Pulled(string? line, bool upper, bool lower, bool caseless)
+	{
+		var cursor = Start(line, upper, lower, caseless);
+		cursor.ended = line is null;
+		return cursor;
 	}
 
 	/// <summary>The source of <c>parse arg</c> with one template: the arguments joined with single blanks, as Rexx's one argument string.</summary>
@@ -107,11 +122,11 @@ public struct TemplateCursor
 		segmentEnd = text.Length;
 	}
 
-	/// <summary>The next word of the segment, for a target that is not its last; <c>""</c> when none is left.</summary>
-	public string Word()
+	/// <summary>The next word of the segment, for a target that is not its last; <c>""</c> when none is left, null when the input ended (<see cref="Pulled"/>).</summary>
+	public string? Word()
 	{
 		var (start, end) = NextWord();
-		return text[start..end];
+		return ended ? null : text[start..end];
 	}
 
 	/// <summary>
@@ -237,12 +252,12 @@ public struct TemplateCursor
 	/// <summary>Skips the next word of the segment, for a <c>.</c> that is not its last target.</summary>
 	public void SkipWord() => NextWord();
 
-	/// <summary>What is left of the segment, for its last target, blanks and all.</summary>
-	public string Rest()
+	/// <summary>What is left of the segment, for its last target, blanks and all; null when the input ended (<see cref="Pulled"/>).</summary>
+	public string? Rest()
 	{
 		var rest = text[word..segmentEnd];
 		word = segmentEnd;
-		return rest;
+		return ended ? null : rest;
 	}
 
 	(int Start, int End) NextWord()

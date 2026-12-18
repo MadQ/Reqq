@@ -31,6 +31,11 @@ what it should do next to it:
 	rest of the line after the one blank, so it may hold blanks; `-- argument:` alone is an empty
 	one. A case without one runs with no arguments.
 
+- **Input** is lines of the form `-- input: a line`, anywhere in the `.reqq` file: the lines the
+	host gives the run for `parse pull`, in order, each the rest of the line after the one blank;
+	`-- input:` alone is an empty line. A case without one runs with no input, so its `parse pull`
+	is RQ1014. A sample on a run-time diagnostic's page takes the same lines.
+
 - **Modules** a case `requires` are files beside it, found as the `reqq` command finds them:
 	relative to the file that requires them. They go in a `lib/` folder, which holds no cases
 	(`cases/modules/lib/`), so a module is not run as a case of its own. On a page of

@@ -176,6 +176,7 @@ own, for its meta-commands, which are not Reqq, and for what its session keeps b
 | [RQ1011](RQ1011.md) | A dynamic value that cannot be deconstructed | error |
 | [RQ1012](RQ1012.md) | Word a typed parse target cannot read | error |
 | [RQ1013](RQ1013.md) | `trace value` that names no setting | error |
+| [RQ1014](RQ1014.md) | `parse pull` with no input | error |
 
 ## The REPL
 

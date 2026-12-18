@@ -38,6 +38,7 @@ sealed partial class ClosureCompiler
 		BoundBytes bytes => Bytes(bytes),
 		BoundDefault node => Default(node),
 		BoundScriptArguments => static m => ReqqValue.FromObject(m.Arguments),
+		BoundPulledLine => static m => ReqqValue.FromObject(m.Pull()),
 		BoundScriptCulture => static m => ReqqValue.FromObject(m.Culture),
 		BoundEnvironment node => EnvironmentHandler(node.Index),
 		BoundFieldAccess access => FieldAccess(access),

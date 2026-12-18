@@ -1,0 +1,9 @@
+-- input: first line
+-- input: second line
+-- input: third line
+-- The code an 'interpret' runs reads the script's input (language design §9): its 'parse pull' takes
+-- the next line, and the script's own next one after it, as if the script had read it.
+parse pull a
+interpret "parse pull b; say b"
+parse pull c
+say a "/" c

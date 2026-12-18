@@ -45,6 +45,13 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"^-- argument:(?: ?)(.*)$", RegexOptions.Multiline)]
 	private static partial Regex ArgumentLine();
 
+	/// <summary>
+	/// A line <c>-- input: text</c>: one line of the input the host gives the case, which its <c>parse pull</c> reads, the rest
+	/// of the line after the one blank. A case with none is given no input, so its <c>parse pull</c> is RQ1014.
+	/// </summary>
+	[GeneratedRegex(@"^-- input:(?: ?)(.*)$", RegexOptions.Multiline)]
+	private static partial Regex InputLine();
+
 	/// <summary>A line <c>-- address: echo count …</c>: the test environments the host registers for the case (<see cref="RegisterEnvironment"/>).</summary>
 	[GeneratedRegex(@"^-- address:(.+)$", RegexOptions.Multiline)]
 	private static partial Regex AddressLine();
@@ -140,7 +147,8 @@ static partial class ConformanceRunner
 
 	/// <summary>
 	/// Runs <paramref name="source"/> on <paramref name="tier"/>, with the types its <c>-- grant:</c> lines name granted and
-	/// the arguments its <c>-- argument:</c> lines give, in order, on an engine <paramref name="configure"/> may set up
+	/// the arguments its <c>-- argument:</c> lines give, in order, and the input its <c>-- input:</c> lines give, one line each
+	/// (none without them), on an engine <paramref name="configure"/> may set up
 	/// further. Its output is what the script wrote, followed by a <c>=> </c> line for the value it ended with, when it is not
 	/// null, or a <c>!! </c> line for the error it ended with: the ID of a <see cref="ReqqException"/>, the type name of any
 	/// other exception. The value is there so that each tier is seen to hand the host what an <c>exit</c> gave. The outcome
@@ -155,9 +163,11 @@ static partial class ConformanceRunner
 		// A page's are its samples marked '-- module:' (CheckPage).
 		// A line '-- modules: off' is a host that loads none.
 		var modules = pageModules.Value;
+		var input = InputLine().Matches(source);
 		var engine = new ReqqEngine
 		{
 			Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier,
+			Input = input.Count == 0 ? null : new StringReader(string.Concat(input.Select(line => line.Groups[1].Value + "\n"))),
 			Modules = ModulesOffLine().IsMatch(source) ? null
 				: modules is null ? ModuleResolvers.Files(CasesRoot)
 				: (name, _) => modules.TryGetValue(name, out var text) ? new ScriptModule(name, text) : null,

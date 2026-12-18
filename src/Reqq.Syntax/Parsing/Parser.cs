@@ -1613,8 +1613,7 @@ public static class Parser
 		/// <summary>
 		/// <c>parse [upper | lower] [caseless] source template</c> (language design §7, <i>Parsing
 		/// text</i>). The options come in any order, each once. Only <c>parse arg</c> takes several
-		/// templates, separated by commas. <c>parse pull</c> is reported as not supported yet, and the
-		/// rest of the clause is skipped.
+		/// templates, separated by commas.
 		/// </summary>
 		void ParseParse()
 		{
@@ -1626,7 +1625,7 @@ public static class Parser
 				ref var seen = ref Current.Keyword == Keyword.Caseless ? ref sawCaseless : ref sawCase;
 				// A second case option, or a repeated one: what belongs there is the source.
 				if (seen)
-					Report(DiagnosticCode.Expected, Current.Span, "'var' or 'value'");
+					Report(DiagnosticCode.Expected, Current.Span, "'var', 'value', 'arg' or 'pull'");
 				seen = true;
 				KeywordLeaf();
 			}
@@ -1657,17 +1656,10 @@ public static class Parser
 				ExpectKeyword(Keyword.With);
 			}
 			else if (AtLoose(Keyword.Pull))
-			{
-				// Slice 3 of parse, with a host input (language design §7, Parsing text).
-				Report(DiagnosticCode.NotSupportedYet, TextSpan.FromBounds(tokens[keyword].Start, Current.End), "parse pull");
 				KeywordLeaf();
-				SkipRest();
-				Close(NodeKind.Parse, start, keyword);
-				return;
-			}
 			else
 			{
-				Report(DiagnosticCode.Expected, Here, "'var' or 'value'");
+				Report(DiagnosticCode.Expected, Here, "'var', 'value', 'arg' or 'pull'");
 				MissingLeaf(NodeKind.Token);
 				SkipRest();
 				Close(NodeKind.Parse, start, keyword);

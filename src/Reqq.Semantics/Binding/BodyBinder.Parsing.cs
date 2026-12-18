@@ -12,6 +12,7 @@ sealed partial class BodyBinder
 {
 	static readonly MethodInfo CursorStart = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Start))!;
 	static readonly MethodInfo CursorJoined = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Joined))!;
+	static readonly MethodInfo CursorPulled = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Pulled))!;
 	static readonly MethodInfo CursorArgument = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Argument))!;
 	static readonly MethodInfo CursorLiteral = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Literal))!;
 	static readonly MethodInfo CursorAbsolute = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Absolute))!;
@@ -70,14 +71,14 @@ sealed partial class BodyBinder
 			break;
 		}
 
-		// 'parse pull' is reported by the parser until its slice, as is a missing source.
-		if (i >= children.Length || children[i].IsMissing || children[i].Keyword is not (Keyword.Var or Keyword.Value or Keyword.Arg))
+		// A missing source is reported by the parser.
+		if (i >= children.Length || children[i].IsMissing || children[i].Keyword is not (Keyword.Var or Keyword.Value or Keyword.Arg or Keyword.Pull))
 			return null;
 
 		var cursor = Temporary(TypeSymbol.From(typeof(TemplateCursor)), 'p');
 		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
-		void Start(SyntaxNode at, BoundExpression source) =>
-			statements.Add(new BoundAssignment(at, cursor, new BoundMethodCall(at, null, CursorStart,
+		void Start(SyntaxNode at, BoundExpression source, MethodInfo? start = null) =>
+			statements.Add(new BoundAssignment(at, cursor, new BoundMethodCall(at, null, start ?? CursorStart,
 				[source, BoolLiteral(at, upper), BoolLiteral(at, lower), BoolLiteral(at, caseless)])));
 
 		BoundExpression source;
@@ -109,6 +110,15 @@ sealed partial class BodyBinder
 				BindTemplate(template, cursor, statements);
 			}
 
+			return new BoundBlock(clause, statements.ToImmutable());
+		}
+
+		if (sourceKeyword.Keyword == Keyword.Pull)
+		{
+			// A line of the run's input; at its end every target is null (TemplateCursor.Pulled).
+			Start(clause, new BoundPulledLine(sourceKeyword), CursorPulled);
+			if (i < children.Length && children[i].Kind == NodeKind.Template)
+				BindTemplate(children[i], cursor, statements);
 			return new BoundBlock(clause, statements.ToImmutable());
 		}
 

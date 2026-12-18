@@ -133,11 +133,10 @@ argument list.
 | `address` | `address environment command` |
 | `use` | `use type {, type}` |
 | `interpret` | `interpret expression [expose names] [using names]` |
-| `parse` | `parse [upper \| lower] [caseless] var name [template]`<br>`parse [upper \| lower] [caseless] value [expression] with [template]`<br>`parse [upper \| lower] [caseless] arg [template] {, [template]}` |
+| `parse` | `parse [upper \| lower] [caseless] var name [template]`<br>`parse [upper \| lower] [caseless] value [expression] with [template]`<br>`parse [upper \| lower] [caseless] arg [template] {, [template]}`<br>`parse [upper \| lower] [caseless] pull [template]` |
 | `if`, `do`, `select`, `procedure` | blocks, below |
 
-`parse pull` is not supported yet ([RQ0030](../diagnostics/RQ0030.md)). Rexx's
-`arg` and `pull` alone are not Reqq ([RQ0036](../diagnostics/RQ0036.md)); followed by `(`, `[` or
+Rexx's `arg` and `pull` alone are not Reqq ([RQ0036](../diagnostics/RQ0036.md)); followed by `(`, `[` or
 `.` with no blank between, either word is a name, as any keyword is.
 
 ### `address`
