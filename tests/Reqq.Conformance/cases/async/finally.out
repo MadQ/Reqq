@@ -1,0 +1,21 @@
+  body
+  finally 2
+returned 1
+  body
+  finally 2
+caught from the body
+caught from the finally
+  inner finally 4
+  outer finally 5
+returned inner
+pass 1
+  finally of pass 1 1
+  finally of pass 2 2
+  finally of pass 3 3
+the when saw it seen
+  finally of jump 1 7
+  finally of jump 2 7
+  finally of jump 3 7
+n 3
+top
+top finally 8

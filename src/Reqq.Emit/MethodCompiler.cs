@@ -273,9 +273,12 @@ sealed partial class MethodCompiler
 			case BoundSelect select:
 				EmitSelect(select);
 				break;
+			case BoundTryFinally { Awaits: true } awaiting:
+				EmitAwaitingFinally(awaiting);
+				break;
 			case BoundTryFinally protectedBlock:
 				// Every way out of the body is a leave (below, and EmitReturn), which runs the finally; a step that stops in the body
-				// leaves too, and the finally skips its body then (SkipWhenStopping). An await in the finally blocks its thread.
+				// leaves too, and the finally skips its body then (SkipWhenStopping).
 			{
 				var end = BeginRegion();
 				EmitBlock(protectedBlock.Body);
@@ -303,13 +306,13 @@ sealed partial class MethodCompiler
 			// jump never enters a block, since a label is visible only in its own block and inner ones.
 			case BoundLeave leave:
 				if (loops.TryGetValue(leave.Loop, out var left))
-					il.Emit(OpCodes.Leave, left.Break);
+					EmitOut(left.Break, new(LoopExitKind.Leave, leave.Loop));
 				else
 					EmitLoopExit(new(LoopExitKind.Leave, leave.Loop));
 				break;
 			case BoundIterate iterate:
 				if (loops.TryGetValue(iterate.Loop, out var iterated))
-					il.Emit(OpCodes.Leave, iterated.Continue);
+					EmitOut(iterated.Continue, new(LoopExitKind.Iterate, iterate.Loop));
 				else
 					EmitLoopExit(new(LoopExitKind.Iterate, iterate.Loop));
 				break;
@@ -323,7 +326,7 @@ sealed partial class MethodCompiler
 				if (entry is not null && entry.Exits.Contains(new(LoopExitKind.Jump, jump.Label)))
 					EmitLoopExit(new(LoopExitKind.Jump, jump.Label));
 				else
-					il.Emit(OpCodes.Leave, LabelOf(jump.Label));
+					EmitOut(LabelOf(jump.Label), new(LoopExitKind.Jump, jump.Label));
 				break;
 			case BoundReturn ret:
 				Mark(ret);
@@ -362,7 +365,7 @@ sealed partial class MethodCompiler
 					il.Emit(OpCodes.Ldarg_0);
 					il.Emit(OpCodes.Call, Members.Exits);
 					il.Emit(OpCodes.Stloc, result!);
-					il.Emit(OpCodes.Leave, end);
+					EmitOut(end);
 				}
 
 				break;
@@ -450,7 +453,7 @@ sealed partial class MethodCompiler
 				il.Emit(OpCodes.Pop);
 		}
 
-		il.Emit(OpCodes.Leave, end);
+		EmitOut(end);
 	}
 
 	/// <summary>

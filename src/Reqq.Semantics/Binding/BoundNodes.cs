@@ -807,13 +807,29 @@ public sealed class BoundForEach(
 /// it. C#'s <c>try/finally</c>. Made by the binder for <c>try … finally</c> and <c>do using</c>; no
 /// <c>leave</c>, <c>iterate</c>, <c>jump</c> or <c>return</c> leaves <see cref="Finally"/> (RQ0173).
 /// </summary>
-public sealed class BoundTryFinally(SyntaxNode syntax, BoundBlock body, BoundBlock @finally) : BoundStatement(syntax)
+public sealed class BoundTryFinally(SyntaxNode syntax, BoundBlock body, BoundBlock @finally, bool awaits = false) : BoundStatement(syntax)
 {
 	/// <summary>The protected statements.</summary>
 	public BoundBlock Body { get; } = body;
 
 	/// <summary>What runs when <see cref="Body"/> ends.</summary>
 	public BoundBlock Finally { get; } = @finally;
+
+	/// <summary>
+	/// Whether <see cref="Finally"/> holds an <c>await</c>. Then both tiers run it as C# compiles a <c>finally</c> that awaits:
+	/// an error from <see cref="Body"/> is caught, placed where it was thrown, held while <see cref="Finally"/> runs after
+	/// the block, and thrown again after it with its stack trace. So <see cref="Finally"/> runs before the <c>when</c> of a
+	/// <c>catch</c> further out tests the error, not after, as C#'s does; and a compiled body can stop in it at a real wait.
+	/// </summary>
+	public bool Awaits { get; } = awaits;
+
+	/// <summary>
+	/// Where the <c>leave</c>s, <c>iterate</c>s and <c>jump</c>s in <see cref="Body"/> go outside it, each once: the branches the
+	/// IL tier takes through a <see cref="Finally"/> that awaits, which it runs after the block. Found when first asked.
+	/// </summary>
+	public ImmutableArray<LoopExit> BodyExits => bodyExits.IsDefault ? bodyExits = MovableLoops.ExitsOf(Body) : bodyExits;
+
+	ImmutableArray<LoopExit> bodyExits;
 }
 
 /// <summary>

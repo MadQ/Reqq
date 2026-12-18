@@ -84,33 +84,34 @@ public class AsyncMachineTests
 	}
 
 	/// <summary>
-	/// Compiled calls that wait deep in an expression, in a <c>try</c>, and in a <c>do over</c> in a <c>try</c> hold no thread
-	/// while they wait either (slice 5c2), where interpreted ones hold one each; once the task completes, every one goes on and
-	/// finishes, on both tiers.
+	/// Compiled calls that wait deep in an expression, in a <c>try</c>, in a <c>finally</c>, and in a <c>do over</c> in a
+	/// <c>try</c> hold no thread while they wait either (slice 5c2), where interpreted ones hold one each; once the task
+	/// completes, every one goes on and finishes, on both tiers.
 	/// </summary>
 	/// <remarks>
 	/// <para>
 	/// Until slice 5c2 the IL tier gave up the thread only at an await that was a whole statement outside every protected
-	/// block: these three places blocked, as the interpreter does. The conformance suite shows that what a script sees there is
-	/// the same on both tiers (<c>cases/async/expressions</c>, <c>cases/async/protected</c>); only the thread count shows that
+	/// block: these four places blocked, as the interpreter does. The conformance suite shows that what a script sees there is
+	/// the same on both tiers (<c>cases/async/expressions</c>, <c>cases/async/protected</c>, <c>cases/async/finally</c>); only the thread count shows that
 	/// the compiled step really stopped, and so only a host can check it.
 	/// </para>
 	/// <para>
 	/// The set-up is <see cref="Waiting_compiled_calls_hold_no_thread_and_all_go_on_once_the_task_completes"/>'s: a
 	/// <see cref="CountingThreads"/> source counts the work running on it, the main body starts the calls, asks
-	/// <see cref="Gate.Settle"/> how many still run, and opens the gate. Twenty-one calls, seven at each place, chosen by
-	/// <c>n % 3</c>, so that a place that still blocks shows as 7 or 14 rather than hiding in a total. Each waits for
+	/// <see cref="Gate.Settle"/> how many still run, and opens the gate. Twenty-four calls, six at each place, chosen by
+	/// <c>n % 4</c>, so that a place that still blocks shows as a multiple of 6 rather than hiding in a total. Each waits for
 	/// <see cref="Gate.Value"/>, a task with a result, as an await deep in an expression needs a value: in an addition that is
-	/// an argument; in a <c>try</c> whose <c>finally</c> must run once, after the wait; and in a walk over a one-element list,
+	/// an argument; in a <c>try</c> whose <c>finally</c> must run once, after the wait; in a <c>finally</c>, which then runs
+	/// after its block (<see cref="Reqq.Semantics.Binding.BoundTryFinally.Awaits"/>); and in a walk over a one-element list,
 	/// whose enumerator is a disposable struct and so sits in a protected block of its own. A call counts itself with
-	/// <see cref="Gate.Finish"/> only after its wait, so <see cref="Gate.Finished"/> at 21 says that every one went on.
+	/// <see cref="Gate.Finish"/> only after its wait, so <see cref="Gate.Finished"/> at 24 says that every one went on.
 	/// </para>
 	/// </remarks>
 	[Test, NotInParallel(nameof(Gate))]
-	public async Task Compiled_calls_waiting_in_an_expression_a_try_or_a_walk_hold_no_thread()
+	public async Task Compiled_calls_waiting_in_an_expression_a_try_a_finally_or_a_walk_hold_no_thread()
 	{
 		const string source = """
-			do i = 1 to 21
+			do i = 1 to 24
 				call waits(i)
 			end
 			say Gate.Settle()
@@ -118,12 +119,18 @@ public class AsyncMachineTests
 
 			async procedure waits(n as int)
 				select
-					when n % 3 = 0 then Gate.Finish(n + await Gate.Value(1))
-					when n % 3 = 1 then
+					when n % 4 = 0 then Gate.Finish(n + await Gate.Value(1))
+					when n % 4 = 1 then
 						try
 							await Gate.Value(1)
 						finally
 							Gate.Finish(n)
+						end
+					when n % 4 = 2 then
+						try
+							n = n + 1
+						finally
+							Gate.Finish(n + await Gate.Value(1))
 						end
 					otherwise
 						items = List of int()
@@ -151,9 +158,9 @@ public class AsyncMachineTests
 					ScriptInterpreter.Run(program, output, CultureInfo.InvariantCulture, threads: threads);
 			}).WaitAsync(Bound);
 
-			var holding = tier == ExecutionTier.Compiled ? "0" : "21";
+			var holding = tier == ExecutionTier.Compiled ? "0" : "24";
 			await Assert.That(output.ToString()).IsEqualTo(holding + "\n").Because($"{tier}: the threads the waiting calls hold");
-			await Assert.That(Gate.Finished).IsEqualTo(21).Because($"{tier}: every call went on and finished");
+			await Assert.That(Gate.Finished).IsEqualTo(24).Because($"{tier}: every call went on and finished");
 		}
 	}
 

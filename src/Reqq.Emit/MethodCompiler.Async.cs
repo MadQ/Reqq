@@ -14,8 +14,10 @@ namespace Reqq.Emit;
 //
 // An await gives up the thread wherever it is in an expression (MethodCompiler.Ahead, slice 5c2), also in a try, a catch,
 // a 'do using' and a 'do over': a step stops in a protected block by leaving it, its finally bodies skipped (stopping), and
-// the next goes back in through each block's start, as IL cannot branch into one (BeginRegion). An await in a finally or a
-// catch's when filter blocks the step's thread, as in 5b (Awaiting.Wait), which hands the caller back all the same.
+// the next goes back in through each block's start, as IL cannot branch into one (BeginRegion). A finally that awaits runs
+// after its block, as C# runs one (EmitAwaitingFinally), so it can stop there too. Only an await in a catch's when filter,
+// which runs while the error is thrown, blocks the step's thread, as in 5b (Awaiting.Wait), which hands the caller back all
+// the same.
 sealed partial class MethodCompiler
 {
 	/// <summary>In a step of an async body's state machine, that machine; null in any other method.</summary>

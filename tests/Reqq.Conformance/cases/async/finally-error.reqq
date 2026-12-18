@@ -1,0 +1,16 @@
+-- An error that no 'catch' takes, from a block whose 'finally' awaits, waits while the 'finally' runs and is
+-- thrown again after it (.NET interop §3, slice 5c2), still placed where it was first thrown, the 'raise', not at
+-- the 'finally''s last statement: the runner checks that every tier gives the same place. The 'finally' runs,
+-- waits and says so first.
+-- grant: System.Threading.Tasks.Task
+async procedure fails()
+	try
+		say "body"
+		raise InvalidOperationException("thrown in the body")
+	finally
+		await Task.Delay(1)
+		say "finally"
+	end
+end
+
+await fails()

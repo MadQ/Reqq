@@ -1,0 +1,95 @@
+-- An await in a 'finally' gives up a compiled body's thread there too (.NET interop §3, slice 5c2), as C# runs a
+-- 'finally' that awaits: after its block. So a 'return', a 'leave', an 'iterate' or a 'jump' out of the block
+-- runs the 'finally' first, waits and all, and then goes where it was going; an error from the block waits
+-- while the 'finally' runs and is thrown again after it, unless the 'finally' throws one of its own, which
+-- goes on instead. As in C#, the 'when' of a 'catch' further out tests the error after such a 'finally' ran,
+-- so it sees what the 'finally' did; the interpreter runs it the same way, so every tier says the same.
+-- The main body, which is no state machine, runs one the same way. 'later' waits 1 ms, so every await of it is
+-- a real wait.
+-- grant: System.Threading.Tasks.Task
+async procedure later(v as int)
+	await Task.Delay(1)
+	return v
+end
+
+async procedure closes(fail as bool)
+	try
+		say "  body"
+		if fail then raise InvalidOperationException("from the body")
+		return await later(1)
+	finally
+		say "  finally" await later(2)
+	end
+end
+
+async procedure replaced()
+	try
+		raise InvalidOperationException("from the body")
+	finally
+		await later(3)
+		raise NotSupportedException("from the finally")
+	end
+end
+
+async procedure nested()
+	try
+		try
+			return "inner"
+		finally
+			say "  inner finally" await later(4)
+		end
+	finally
+		say "  outer finally" await later(5)
+	end
+end
+
+async procedure run()
+	say "returned" await closes(false)
+	try
+		await closes(true)
+	catch e as InvalidOperationException
+		say "caught" e.Message
+	end
+	try
+		await replaced()
+	catch e as NotSupportedException
+		say "caught" e.Message
+	end
+	say "returned" await nested()
+	do i = 1 to 3
+		try
+			if i = 2 then iterate
+			if i = 3 then leave
+			say "pass" i
+		finally
+			say "  finally of pass" i await later(i)
+		end
+	end
+	state = "before the finally"
+	try
+		try
+			raise InvalidOperationException("seen")
+		finally
+			await later(6)
+			state = "after the finally"
+		end
+	catch e as InvalidOperationException when state = "after the finally"
+		say "the when saw it" e.Message
+	end
+	n = 0
+	again:
+	n = n + 1
+	try
+		if n < 3 then jump again
+	finally
+		say "  finally of jump" n await later(7)
+	end
+	say "n" n
+end
+
+await run()
+try
+	say "top"
+finally
+	say "top finally" await later(8)
+end

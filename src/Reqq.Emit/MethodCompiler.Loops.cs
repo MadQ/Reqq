@@ -112,7 +112,7 @@ sealed partial class MethodCompiler
 			throw new InvalidOperationException($"A {exit.Kind} to {exit.Target.Name}, which is not around it.");
 		il.Emit(OpCodes.Ldc_I4, CompiledScript.FirstLoopExit + index);
 		il.Emit(OpCodes.Stloc, result!);
-		il.Emit(OpCodes.Leave, end);
+		EmitOut(end);
 	}
 
 	/// <summary>
@@ -138,6 +138,6 @@ sealed partial class MethodCompiler
 
 		il.Emit(OpCodes.Ldc_I4, CompiledScript.LoopReturned);
 		il.Emit(OpCodes.Stloc, result!);
-		il.Emit(OpCodes.Leave, end);
+		EmitOut(end);
 	}
 }

@@ -110,6 +110,115 @@ sealed partial class MethodCompiler
 		il.MarkLabel(after);
 	}
 
+	/// <summary>
+	/// The <c>try … finally</c>s that await (<see cref="BoundTryFinally.Awaits"/>) whose body is being emitted, innermost last:
+	/// a branch out of one goes through its <c>finally</c> (<see cref="EmitOut"/>).
+	/// </summary>
+	readonly List<Deferral> deferrals = [];
+
+	/// <summary>
+	/// A <c>try</c> whose <c>finally</c> runs after it (<see cref="EmitAwaitingFinally"/>): the branches out of its body, by the
+	/// number in <see cref="Pending"/> less 1, which the code after the <c>finally</c> takes; <see cref="Statement"/>'s
+	/// <see cref="BoundTryFinally.BodyExits"/> says which branches leave the body.
+	/// </summary>
+	sealed class Deferral(BoundTryFinally statement, LocalBuilder pending, Label after)
+	{
+		public BoundTryFinally Statement { get; } = statement;
+		public LocalBuilder Pending { get; } = pending;
+		public Label After { get; } = after;
+		public List<(Label Target, LoopExit? Exit)> Branches { get; } = [];
+	}
+
+	/// <summary>
+	/// A branch to <paramref name="target"/>: a <c>leave</c>, which runs the <c>finally</c>s on the way; through the code after a
+	/// <c>finally</c> that awaits, when it leaves that one's body, as <paramref name="exit"/> does when its loop or label is outside
+	/// it, and the method's end (null) always does.
+	/// </summary>
+	void EmitOut(Label target, LoopExit? exit = null)
+	{
+		if (deferrals.Count > 0 && deferrals[^1] is var deferral && (exit is not { } e || deferral.Statement.BodyExits.Contains(e)))
+		{
+			deferral.Branches.Add((target, exit));
+			il.Emit(OpCodes.Ldc_I4, deferral.Branches.Count);
+			il.Emit(OpCodes.Stloc, deferral.Pending);
+			il.Emit(OpCodes.Leave, deferral.After);
+			return;
+		}
+
+		il.Emit(OpCodes.Leave, target);
+	}
+
+	/// <summary>
+	/// A <c>try … finally</c> whose <c>finally</c> awaits, as C# compiles one: the body in a <c>try</c> whose <c>catch</c> takes any
+	/// error, placed by its filter as it is thrown (the method's own filter would see it only when it is thrown again), and holds
+	/// it; then the <c>finally</c> as code after the block, where a compiled body can stop at an await as anywhere else; then the
+	/// error thrown again with its stack trace, or the branch out of the body that was taken (<see cref="EmitOut"/>). The
+	/// interpreter's <c>TryFinally</c> does the same, so the <c>when</c> of a <c>catch</c> further out tests an error after this
+	/// <c>finally</c> ran on both tiers.
+	/// </summary>
+	void EmitAwaitingFinally(BoundTryFinally statement)
+	{
+		var held = Hidden(typeof(Exception));
+		var pending = Hidden(typeof(int));
+		var thrown = Hidden(typeof(object));
+		il.Emit(OpCodes.Ldnull);
+		il.Emit(OpCodes.Stloc, held);
+		il.Emit(OpCodes.Ldc_I4_0);
+		il.Emit(OpCodes.Stloc, pending);
+
+		var end = BeginRegion();
+		var deferral = new Deferral(statement, pending, end);
+		deferrals.Add(deferral);
+		EmitBlock(statement.Body);
+		deferrals.RemoveAt(deferrals.Count - 1);
+		EndRegion(end);
+
+		il.BeginExceptFilterBlock();
+		il.Emit(OpCodes.Stloc, thrown);
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldloc, thrown);
+		il.Emit(OpCodes.Ldloc, current);
+		il.Emit(OpCodes.Call, Members.Locate);
+		il.Emit(OpCodes.Pop);
+		il.Emit(OpCodes.Ldc_I4_1);
+		il.BeginCatchBlock(null!);
+		il.Emit(OpCodes.Isinst, typeof(Exception));
+		il.Emit(OpCodes.Stloc, held);
+		il.EndExceptionBlock();
+
+		finallyDepth++;
+		EmitBlock(statement.Finally);
+		finallyDepth--;
+
+		var clean = il.DefineLabel();
+		il.Emit(OpCodes.Ldloc, held);
+		il.Emit(OpCodes.Brfalse, clean);
+		il.Emit(OpCodes.Ldloc, held);
+		il.Emit(OpCodes.Call, Members.Rethrow);
+		il.Emit(OpCodes.Throw);
+		il.MarkLabel(clean);
+
+		if (deferral.Branches.Count == 0)
+			return;
+		var on = il.DefineLabel();
+		var cases = new Label[deferral.Branches.Count];
+		for (var i = 0; i < cases.Length; i++)
+			cases[i] = il.DefineLabel();
+		il.Emit(OpCodes.Ldloc, pending);
+		il.Emit(OpCodes.Ldc_I4_1);
+		il.Emit(OpCodes.Sub);
+		il.Emit(OpCodes.Switch, cases);
+		il.Emit(OpCodes.Br, on);
+		for (var i = 0; i < cases.Length; i++)
+		{
+			il.MarkLabel(cases[i]);
+			var (target, exit) = deferral.Branches[i];
+			EmitOut(target, exit);
+		}
+
+		il.MarkLabel(on);
+	}
+
 	/// <summary><c>raise value</c>, thrown here (RQ1007 for null); a bare <c>raise</c> throws what its <c>catch</c> caught again, with its stack trace.</summary>
 	void EmitRaise(BoundRaise raise)
 	{
