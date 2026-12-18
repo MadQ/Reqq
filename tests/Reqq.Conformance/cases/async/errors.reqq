@@ -1,0 +1,15 @@
+-- An error in an async call's body goes into its Task, as in C#: the call itself does not fail, and
+-- an await of the task throws the body's own exception, which a catch around the await sees.
+-- grant: System.InvalidOperationException
+async procedure fails(message as string)
+	say "failing"
+	raise InvalidOperationException(message)
+end
+
+t = fails("boom")
+say "the call came back"
+try
+	await t
+catch e as InvalidOperationException
+	say "caught" e.Message
+end

@@ -1,0 +1,10 @@
+-- An exit in an async call's body goes into its Task too, and ends the run where an await of the task
+-- takes it out: 'after' is never said, and the run ends with the exit's value.
+async procedure leaves()
+	exit 7
+end
+
+t = leaves()
+say "before"
+await t
+say "after"

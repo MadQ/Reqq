@@ -25,6 +25,13 @@ public sealed class BoundProgram
 	/// <summary>The top level: every clause outside a procedure, in order.</summary>
 	public BoundBlock Main { get; }
 
+	/// <summary>
+	/// The syntax of <see cref="Main"/>'s last statement, null for none: the place a run waits for its <c>async</c> calls at its
+	/// end (<see cref="Runtime.ScriptRun.FinishCalls"/>), which both tiers give an RQ1010 there, as neither has a statement
+	/// running then.
+	/// </summary>
+	public SyntaxNode? MainEnd => Main.Statements.IsEmpty ? null : Main.Statements[^1].Syntax;
+
 	/// <summary>The procedures, in source order.</summary>
 	public ImmutableArray<ProcedureSymbol> Procedures { get; }
 

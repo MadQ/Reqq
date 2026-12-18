@@ -1,0 +1,7 @@
+     9 *-* call quiet
+    12 *-* async procedure quiet()
+    13 *-* say "inside"
+inside
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+    10 *-* say "after"
+after

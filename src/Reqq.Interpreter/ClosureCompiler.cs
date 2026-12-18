@@ -286,7 +286,7 @@ sealed partial class ClosureCompiler
 			return m =>
 			{
 				m.Current = say;
-				m.Output.WriteLine("");
+				ScriptOutput.Say(m.Output, "");
 				return Flow.Normal;
 			};
 		}
@@ -299,7 +299,7 @@ sealed partial class ClosureCompiler
 				m.Current = say;
 				var said = value(m);
 				if (!said.IsNull)
-					m.Output.WriteLine(ReqqText.Format(said, m.Culture));
+					ScriptOutput.Say(m.Output, ReqqText.Format(said, m.Culture));
 				return Flow.Normal;
 			};
 		}
@@ -307,7 +307,7 @@ sealed partial class ClosureCompiler
 		return m =>
 		{
 			m.Current = say;
-			m.Output.WriteLine(ReqqText.Format(value(m), m.Culture));
+			ScriptOutput.Say(m.Output, ReqqText.Format(value(m), m.Culture));
 			return Flow.Normal;
 		};
 	}

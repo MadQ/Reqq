@@ -95,11 +95,13 @@ public abstract class CompiledScript
 	/// <remarks>
 	/// <paramref name="tracer"/> is the run's tracer, which the run keeps for the code of its <c>interpret</c>s too;
 	/// a program that can trace needs one (the caller makes it when the host gave none). <paramref name="input"/> is what its
-	/// <c>parse pull</c> reads (<see cref="ScriptRun.Input"/>).
+	/// <c>parse pull</c> reads (<see cref="ScriptRun.Input"/>), and <paramref name="threads"/> where the bodies of its <c>async</c>
+	/// calls run (<see cref="ScriptRun.Threads"/>).
 	/// </remarks>
 	/// <exception cref="ReqqCanceledException">The run was cancelled.</exception>
-	public ReqqValue Execute(CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null)
+	public ReqqValue Execute(CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null, ScriptThreadSource? threads = null)
 	{
+		identity.Threads = threads;
 		identity.Watch(cancellationToken);
 		cancellation = identity.Cancellation;
 		identity.Tracer = Tracer = tracer;
@@ -107,10 +109,25 @@ public abstract class CompiledScript
 		try
 		{
 			Check();
-			return Run();
+			var value = Run();
+			// The run waits for its async calls; one nobody awaited may end it with its error or exit (.NET interop §3, 5b).
+			if (!exited)
+			{
+				// At the main body's end, the last place (ScriptBuilder), as the interpreter places it.
+				var end = places.Length - 3;
+				identity.FinishCalls(paths[places[end + 2]], places[end], places[end + 1]);
+			}
+			return value;
+		}
+		catch (ScriptExit exit) when (exit.Ends(identity))
+		{
+			// Only from FinishCalls: the main body catches its own.
+			return exit.Value;
 		}
 		finally
 		{
+			// After an exit or an error of the main body, which wins: the calls still finish before the run ends.
+			identity.WaitForCalls();
 			// A lambda of the script that a host kept and calls later cannot exit (RQ1008).
 			identity.End();
 		}
@@ -234,8 +251,17 @@ public abstract class CompiledScript
 	protected void Pause(bool abutment, bool isChecked, int list, VariableCell[] variables) =>
 		Tracer!.Pause(identity, code => Interpret(code, abutment, isChecked, list, variables));
 
-	/// <summary>The exception filter of the top level's <c>catch</c> of <c>exit</c>: this run's own only (<see cref="ScriptExit.Ends"/>).</summary>
-	protected bool Ends(object error) => error is ScriptExit exit && exit.Ends(identity);
+	/// <summary>
+	/// The exception filter of the top level's <c>catch</c> of <c>exit</c>: this run's own only (<see cref="ScriptExit.Ends"/>).
+	/// One it catches is the main body's own ending (<see cref="Exits"/>).
+	/// </summary>
+	protected bool Ends(object error) => error is ScriptExit exit && exit.Ends(identity) && (exited = true);
+
+	/// <summary>Whether the main body ended with an <c>exit</c>, which wins over one in an async call nobody awaited (<see cref="ScriptRun.FinishCalls"/>).</summary>
+	bool exited;
+
+	/// <summary>A top-level <c>exit</c>, which ends the main body without a throw.</summary>
+	protected void Exits() => exited = true;
 
 	/// <summary>
 	/// The exception filter of every compiled method: records that <paramref name="error"/> happened

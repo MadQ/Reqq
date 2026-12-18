@@ -134,7 +134,7 @@ public sealed class TypeScope
 			if (!IsGranted(type.GetGenericTypeDefinition()))
 				return false;
 			foreach (var argument in type.GenericTypeArguments)
-				if (!IsGranted(argument))
+				if (!IsGranted(argument) && !IsLanguageTask(argument))
 					return false;
 			return true;
 		}
@@ -143,6 +143,15 @@ public sealed class TypeScope
 			return true;
 		return type.DeclaringType is { } outer && IsGranted(outer.IsGenericType ? outer.GetGenericTypeDefinition() : outer);
 	}
+
+	/// <summary>
+	/// Whether <paramref name="type"/> is <c>Task</c>, or <c>Task of T</c> of a granted T: what a call of an <c>async</c> procedure or
+	/// lambda gives (.NET interop §3, slice 5b), so a delegate of one (<c>Func of (int, Task of int)</c>) can be called without a
+	/// grant. Only as a type argument: the members of <c>Task</c> itself (<c>Task.Run</c>, <c>ContinueWith</c>) start work on
+	/// other threads, which only the host may allow, and <c>await</c> needs none of them.
+	/// </summary>
+	bool IsLanguageTask(Type type) =>
+		type == typeof(Task) || type.IsConstructedGenericType && type.GetGenericTypeDefinition() == typeof(Task<>) && IsGranted(type.GenericTypeArguments[0]);
 
 	/// <summary>
 	/// What to grant for a script to use <paramref name="type"/>: the first part of it that is not

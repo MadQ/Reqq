@@ -181,6 +181,31 @@ public class ExpressionTests
 	}
 
 	/// <summary>
+	/// <c>async</c> (.NET interop §3, slice 5b) is a keyword in three places only, and a name everywhere else, so no
+	/// script that used it as a name breaks: before <c>procedure</c>, and in a lambda before its parameter list or its
+	/// one parameter's name.
+	/// </summary>
+	/// <remarks>
+	/// Each line tries one side of the parser's look-ahead, with the full tree, since the keyword is a token leaf that
+	/// <see cref="ParserTestHelpers.Tree"/> leaves out. <c>async procedure</c> leaves a <c>Token:async</c> leaf after the
+	/// name, which is what the binder reads; <c>lam async (n)</c> and <c>lam async n</c> leave one before the
+	/// parameters. <c>lam async to …</c> and <c>lam async do</c> have no parameter after <c>async</c> (the next word is
+	/// the body's keyword), so <c>async</c> is the parameter, as it would have been before the keyword existed; that is
+	/// why an async lambda with no parameters is written <c>lam async () …</c>. The assignment and the call show it is an
+	/// ordinary name as a variable and as a procedure.
+	/// </remarks>
+	[Test]
+	public async Task Async_is_a_keyword_only_before_procedure_and_a_lambdas_parameters()
+	{
+		await Assert.That(FullTree("async procedure p()\nend")).IsEqualTo("(Procedure Name:p Token:async Token:( Token:) End:end)");
+		await Assert.That(FullTree("f = lam async (n) to n")).IsEqualTo("(Assignment:= Name:f (Lambda Token:async Token:( Parameter:n Token:) Token:to Name:n))");
+		await Assert.That(FullTree("f = lam async n to n")).IsEqualTo("(Assignment:= Name:f (Lambda Token:async Parameter:n Token:to Name:n))");
+		await Assert.That(FullTree("f = lam async to async")).IsEqualTo("(Assignment:= Name:f (Lambda Parameter:async Token:to Name:async))");
+		await Assert.That(Tree("async = 1")).IsEqualTo("(Assignment:= Name:async Literal:1)");
+		await Assert.That(Tree("call async")).IsEqualTo("(CallInstruction Name:async)");
+	}
+
+	/// <summary>
 	/// A block lambda inside call parentheses gets no clause ends from the lexer (a newline inside
 	/// brackets ends nothing), so the parser ends its clauses at line starts instead. Without that,
 	/// <c>say x</c> would run on into the next line.

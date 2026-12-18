@@ -72,6 +72,17 @@ public static class ReqqErrors
 	public static ReqqException NoInput() =>
 		new(1014, "'parse pull' has no input to read: the host gives the script none.");
 
+	/// <summary>RQ1016: an <c>async</c> call started while <see cref="AsyncCalls.Limit"/> calls of the run are unfinished, each holding a thread.</summary>
+	public static ReqqException TooManySuspendedCalls() =>
+		new(1016, $"More than {AsyncCalls.Limit:N0} async calls unfinished at once: is a loop starting calls that nothing awaits?");
+
+	/// <summary>
+	/// RQ1016 too: no thread could be started for an <c>async</c> call, short of <see cref="AsyncCalls.Limit"/>, as a system's
+	/// own limit on threads is lower; <paramref name="unfinished"/> calls of the run were unfinished then.
+	/// </summary>
+	public static ReqqException NoThreadForCall(int unfinished) =>
+		new(1016, $"No thread could be started for an async call, with {unfinished:N0} unfinished: the system limits threads below Reqq's {AsyncCalls.Limit:N0}. Is a loop starting calls that nothing awaits?");
+
 	/// <summary>RQ1015: interactive tracing turned on in a run whose host gives no input (<see cref="ScriptRun.Input"/>), which its pauses would read.</summary>
 	public static ReqqException NoPauseInput() =>
 		new(1015, "'trace ?' pauses to read lines, and the host gives the script no input to read them from.");

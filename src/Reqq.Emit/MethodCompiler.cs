@@ -240,7 +240,7 @@ sealed partial class MethodCompiler
 					EmitFormat(value);
 				else
 					il.Emit(OpCodes.Ldstr, "");
-				il.Emit(OpCodes.Callvirt, Members.WriteLine);
+				il.Emit(OpCodes.Call, Members.Say);
 				break;
 			case BoundIf branch:
 			{
@@ -342,6 +342,9 @@ sealed partial class MethodCompiler
 				}
 				else
 				{
+					// The main body's own exit, which wins over one in an async call nobody awaited.
+					il.Emit(OpCodes.Ldarg_0);
+					il.Emit(OpCodes.Call, Members.Exits);
 					il.Emit(OpCodes.Stloc, result!);
 					il.Emit(OpCodes.Leave, end);
 				}

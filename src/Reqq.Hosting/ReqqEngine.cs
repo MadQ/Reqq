@@ -471,8 +471,8 @@ public sealed class ReqqEngine
 		{
 			// Compiled once an earlier run got hot; until then interpreted, with heat, unless the process cannot run what a compile makes.
 			ExecutionTier.Tiered when cached.Loaded => cached.RunCompiled(output, input, culture, arguments, interpret, cancellationToken, tracer),
-			ExecutionTier.Tiered when tiered => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, heat.Budget, heat.Probe is { } probe ? probe(cached) : cached, input),
-			ExecutionTier.Tiered or ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, input: input),
+			ExecutionTier.Tiered when tiered => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, heat.Budget, heat.Probe is { } probe ? probe(cached) : cached, input, ScriptThreads.ForAsyncCalls),
+			ExecutionTier.Tiered or ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, input: input, threads: ScriptThreads.ForAsyncCalls),
 			ExecutionTier.Compiled => cached.RunCompiled(output, input, culture, arguments, interpret, cancellationToken, tracer),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};

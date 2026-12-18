@@ -374,7 +374,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		var name = declaration.Children[0];
 		if (name.IsMissing)
 			return;
-		var procedure = new ProcedureSymbol(name.Text, declaration);
+		var procedure = new ProcedureSymbol(name.Text, declaration) { IsAsync = declaration.Has(Syntax.Lexing.Keyword.Async) };
 		if (!Procedures.TryAdd(procedure.Name, procedure))
 		{
 			Diagnostics.Add(Redeclared(procedure.Name, name, Procedures[procedure.Name].Declaration.Children[0], DiagnosticCode.ProcedureAlreadyDeclared));

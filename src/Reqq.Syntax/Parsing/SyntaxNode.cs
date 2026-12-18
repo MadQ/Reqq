@@ -61,6 +61,18 @@ public readonly struct SyntaxNode(ParseResult tree, int index) : IEquatable<Synt
 	/// <summary>Whether this is a <see cref="NodeKind.Token"/> leaf for a token of <paramref name="kind"/>.</summary>
 	public bool Is(TokenKind kind) => Kind == NodeKind.Token && !IsMissing && Token.Kind == kind;
 
+	/// <summary>
+	/// Whether one of the node's children is a <see cref="NodeKind.Token"/> leaf for <paramref name="keyword"/>: an
+	/// <c>async</c> procedure or lambda has one (<see cref="NodeKind.Procedure"/>, <see cref="NodeKind.Lambda"/>).
+	/// </summary>
+	public bool Has(Keyword keyword)
+	{
+		foreach (var child in Tree.GetChildren(Index))
+			if (Tree[child].Kind == NodeKind.Token && new SyntaxNode(Tree, child).Is(keyword))
+				return true;
+		return false;
+	}
+
 	/// <summary>The child right after the <see cref="NodeKind.Token"/> leaf for <paramref name="keyword"/>, if there is one.</summary>
 	public SyntaxNode? After(Keyword keyword)
 	{

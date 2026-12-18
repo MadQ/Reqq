@@ -31,7 +31,7 @@ sealed class AwaitSite(string receiver) : DynamicSite(receiver, "await it")
 		var awaiter = (INotifyCompletion)DynamicBinder.Call(plan.GetAwaiter, target, [])!;
 		var isCompleted = (bool)DynamicBinder.Call(plan.IsCompleted, awaiter, [])!;
 		// The binder gives the run as the one argument, so that cancelling it ends the wait.
-		Awaiting.Wait(awaiter, isCompleted, (ScriptRun)arguments[0].ToObject()!);
+		Awaiting.Wait(awaiter, isCompleted, (ScriptRun)arguments[0].ToObject()!, target);
 		var result = DynamicBinder.Call(plan.GetResult, awaiter, []);
 		return plan.ReturnsNothing ? ReqqValue.Null : ReqqValue.FromObject(result);
 	}

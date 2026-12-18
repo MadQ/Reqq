@@ -156,6 +156,12 @@ public class ProcedureSymbol : Symbol
 	/// <summary>Whether the return type was written rather than inferred.</summary>
 	public bool HasDeclaredReturnType { get; internal set; }
 
+	/// <summary>
+	/// Whether it is an <c>async procedure</c> (.NET interop §3, slice 5b): a call starts its body and gives a <c>Task</c> of
+	/// <see cref="ReturnType"/>, which stays what its <c>return</c> gives.
+	/// </summary>
+	public bool IsAsync { get; internal set; }
+
 	/// <summary>The body.</summary>
 	public BoundBlock Body { get; internal set; } = BoundBlock.Empty;
 

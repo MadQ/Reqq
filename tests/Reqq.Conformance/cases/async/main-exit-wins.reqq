@@ -1,0 +1,11 @@
+-- When the main body ends with an exit of its own, its value is the run's: the run still waits for the
+-- call nobody awaited, which says 'late', but that call's exit does not take the main body's place.
+-- grant: System.Threading.Tasks.Task
+async procedure leaves()
+	await Task.Delay(20)
+	say "late"
+	exit 7
+end
+
+call leaves
+exit 3

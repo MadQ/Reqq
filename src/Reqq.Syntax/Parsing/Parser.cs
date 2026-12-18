@@ -637,6 +637,9 @@ public static class Parser
 				// 'constant' is a keyword only before a name and its '=' or 'as': 'constant = 1' and 'say constant x' are a variable's.
 				else if (IsLoose(first, Keyword.Constant) && next.Kind == TokenKind.Identifier && (Peek(2).Kind == TokenKind.Equals || Is(Peek(2), Keyword.As)))
 					ParseConstant();
+				// 'async' is a keyword only before 'procedure': 'async = 1' and 'say async' are a variable's.
+				else if (IsLoose(first, Keyword.Async) && IsLoose(next, Keyword.Procedure))
+					ParseProcedure(async: true);
 				else if (InstructionKeyword() is var keyword and not Keyword.None)
 					ParseInstruction(keyword, label);
 				else
@@ -1480,12 +1483,17 @@ public static class Parser
 			Close(NodeKind.CallInstruction, start, keyword);
 		}
 
-		void ParseProcedure()
+		void ParseProcedure(bool async = false)
 		{
 			var start = count;
-			var keyword = pos++;
+			// An 'async procedure' was not checked as an instruction keyword, so both words are checked here.
+			var asyncToken = async ? TakeKeyword() : -1;
+			var keyword = async ? TakeKeyword() : pos++;
 			var name = Current.Kind == TokenKind.Identifier ? pos : -1;
 			ExpectName();
+			// After the name, so that the name stays the first child; the node's span still starts at 'async'.
+			if (asyncToken >= 0)
+				Add(new Node(asyncToken, 1, NodeKind.Token));
 			if (Current.Kind == TokenKind.OpenParen)
 				ParseParameterList(allowDefaults: true);
 			if (AtLoose(Keyword.As))
@@ -2127,6 +2135,14 @@ public static class Parser
 		{
 			var start = count;
 			var keyword = pos++;
+			// 'async' is a keyword only before a parameter: 'lam async to async * 2' has a parameter named async.
+			if (IsLoose(Current, Keyword.Async))
+			{
+				ref readonly var next = ref Peek(1);
+				if (next.Kind == TokenKind.OpenParen
+					|| next.Kind == TokenKind.Identifier && !IsLoose(next, Keyword.To) && !IsLoose(next, Keyword.Do) && !IsLoose(next, Keyword.As))
+					KeywordLeaf();
+			}
 			if (Current.Kind == TokenKind.OpenParen)
 				ParseParameterList(allowDefaults: false);
 			else

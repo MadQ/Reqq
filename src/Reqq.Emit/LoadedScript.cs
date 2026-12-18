@@ -57,10 +57,11 @@ public sealed class LoadedScript : IDisposable
 	/// next loop pass, <c>jump</c>, call or <c>interpret</c> (<see cref="CompiledScript.Execute"/>).
 	/// <paramref name="tracer"/> shows its clauses when it traces (language design §7, <i>Tracing</i>); a program
 	/// that can trace or interprets and gets none has one of its own, writing to <paramref name="output"/> and starting <c>off</c>.
+	/// <paramref name="threads"/> are where the bodies of its <c>async</c> calls run (<see cref="ScriptRun.Threads"/>).
 	/// </remarks>
 	/// <exception cref="ObjectDisposedException">The script was disposed.</exception>
 	/// <exception cref="ReqqCanceledException">The run was cancelled, with the place it had got to.</exception>
-	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null)
+	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null, ScriptThreadSource? threads = null)
 	{
 		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
 		environments ??= [];
@@ -73,7 +74,7 @@ public sealed class LoadedScript : IDisposable
 			tracer = new ScriptTracer(output, image.Culture ?? culture);
 		try
 		{
-			return script.Execute(cancellationToken, tracer, input);
+			return script.Execute(cancellationToken, tracer, input, threads);
 		}
 		catch (Exception error) when (script.Unwrap(error) is { } inner)
 		{
