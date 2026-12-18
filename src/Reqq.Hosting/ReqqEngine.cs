@@ -321,7 +321,8 @@ public sealed class ReqqEngine
 	/// script starts, or the host methods it calls start, continue on the thread pool. A task that
 	/// needs the thread calling this method, such as one started on a UI thread that posts its
 	/// continuation back to it, never finishes while this method waits for the script: call it from
-	/// a thread no awaited task needs. In a browser or under WASI, where the script runs on the
+	/// a thread no awaited task needs, or await <see cref="RunAsync"/> instead, which leaves the thread free. A
+	/// run cancelled while its <c>await</c> waits stops there, without waiting for the task. In a browser or under WASI, where the script runs on the
 	/// caller's thread, a task that is not done yet may not be waited for at all.
 	/// </para>
 	/// <para>
@@ -354,6 +355,72 @@ public sealed class ReqqEngine
 	/// <exception cref="ReqqCanceledException"><paramref name="cancellationToken"/> stopped the run (RQ1010).</exception>
 	public RunResult Run(string source, string path = "", IReadOnlyList<string>? arguments = null, CancellationToken cancellationToken = default)
 	{
+		var run = Prepare(source, path, arguments, cancellationToken, out var here);
+		if (here)
+			return run();
+
+		// The script's own exception comes back with its stack trace, as if it had run on this thread.
+		RunResult? result = null;
+		ScriptThreads.Run(() => result = run());
+		return result!;
+	}
+
+	/// <summary>
+	/// Compiles and runs <paramref name="source"/> as <see cref="Run"/> does, without blocking the calling thread: the
+	/// task completes when the script has run (language design §12). What <see cref="Run"/> would throw, the task holds
+	/// instead, the script's own exceptions with their places (<see cref="ScriptPlace.Of"/>).
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The script runs on a script thread, as for <see cref="Run"/>, and the engine's properties are read when this
+	/// method is called. Its own <c>await</c> still blocks its script thread (.NET interop §2, <i>Awaiting</i>): this
+	/// method frees the host's thread, not the script's. So a host on a UI thread can await it there, and a task the
+	/// script awaits that needs the UI thread is not kept waiting for it, as it is while <see cref="Run"/> blocks that
+	/// thread. What awaits the task goes on where it chose to, never on the script thread.
+	/// </para>
+	/// <para>
+	/// A run that <paramref name="cancellationToken"/> stops gives a cancelled task, as a C# <c>async</c> method does: awaiting
+	/// it throws the run's <see cref="ReqqCanceledException"/>, with its place. So does any other
+	/// <see cref="OperationCanceledException"/> the script lets out, such as that of a task it awaited that was cancelled.
+	/// </para>
+	/// <para>
+	/// In a browser or under WASI, the script runs on the caller's thread, as <see cref="Run"/> runs it there, and the
+	/// task is complete when this method returns.
+	/// </para>
+	/// </remarks>
+	/// <param name="source">The script.</param>
+	/// <param name="path">The script's file name, for diagnostics and run-time errors; empty for none.</param>
+	/// <param name="arguments">The script's arguments, as for <see cref="Run"/>; copied when this method is called.</param>
+	/// <param name="cancellationToken">Stops the run, as for <see cref="Run"/>.</param>
+	/// <returns>The diagnostics, and the value the script passed to <c>exit</c>.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
+	public Task<RunResult> RunAsync(string source, string path = "", IReadOnlyList<string>? arguments = null, CancellationToken cancellationToken = default)
+	{
+		var run = Prepare(source, path, arguments, cancellationToken, out var here);
+		return Awaited(run, here);
+	}
+
+	/// <summary>
+	/// <paramref name="run"/>, run on a script thread without blocking, or at once when <paramref name="here"/>: an
+	/// <c>async</c> method, so that a cancellation makes the task cancelled and keeps its exception, place and all.
+	/// </summary>
+	internal static async Task<RunResult> Awaited(Func<RunResult> run, bool here)
+	{
+		if (here)
+			return run();
+
+		RunResult? result = null;
+		// Not back to the caller's context: nothing here needs it, and a UI thread may be busy.
+		await ScriptThreads.RunAsync(() => result = run()).ConfigureAwait(false);
+		return result!;
+	}
+
+	/// <summary>
+	/// Checks and reads what a run needs on the caller's thread, and gives the work that runs the script: on a script thread,
+	/// with the caller's cultures, or, when <paramref name="here"/> is set (a browser, WASI), on the caller's own.
+	/// </summary>
+	Func<RunResult> Prepare(string source, string path, IReadOnlyList<string>? arguments, CancellationToken cancellationToken, out bool here)
+	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
 
@@ -374,18 +441,16 @@ public sealed class ReqqEngine
 		var trace = (Trace.ToSetting(), TracePauses, TraceOutput ?? output);
 		var modules = Modules;
 
-		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
-			return RunHere(source, path, copied, output, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, trace, cancellationToken);
+		here = OperatingSystem.IsBrowser() || OperatingSystem.IsWasi();
+		if (here)
+			return () => RunHere(source, path, copied, output, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, trace, cancellationToken);
 
-		// The script's own exception comes back with its stack trace, as if it had run on this thread.
-		RunResult? result = null;
-		ScriptThreads.Run(() =>
+		return () =>
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			result = RunHere(source, path, copied, output, input, culture, tier, heat, scope, modules, trace, cancellationToken);
-		});
-		return result!;
+			return RunHere(source, path, copied, output, input, culture, tier, heat, scope, modules, trace, cancellationToken);
+		};
 	}
 
 	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, CancellationToken cancellationToken)

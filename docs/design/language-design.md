@@ -1147,8 +1147,11 @@ which a host raises and a script does not handle.
 		flag the token's callback sets (`RunCancellation`), which each tier keeps in a field once the
 		run starts, so a check is one load and a branch; both tiers read the same flag, so they stop
 		at the same places. A run without a token that can be cancelled allocates nothing for it.
-	- *Not interrupted:* a .NET call the script is waiting in (`Thread.Sleep`, reading the console,
-		an `await` of a task). The run stops at its next check after the call returns.
+	- *Not interrupted:* a .NET call the script is waiting in (`Thread.Sleep`, reading the console).
+		The run stops at its next check after the call returns.
+	- *An `await` is interrupted* (.NET interop §2, *Awaiting*): a run waiting for a task stops at
+		once, at the `await`, and the task goes on. An `await` whose task is done already does not
+		check.
 - **No `catch` of the run it stops catches it**, whatever type it names, `catch e as Exception`
 	included: a script cannot keep its host from stopping it. A nested run's cancellation, which a
 	host method lets out into the script that called it, is an exception like any other there: that
@@ -1803,6 +1806,25 @@ The hosting API is a product surface and is designed alongside the language.
 	quarter of the stack, so a change that makes frames much larger fails it, and the size is
 	decided again with numbers; another measures the stack while an error unwinds, so nothing on
 	the way out comes to take stack a level again.
+- **`RunAsync`** (`ReqqEngine.RunAsync`, `ReqqSession.RunAsync` and `RunScriptAsync`, async slice
+	5a, [.NET interop §3](dotnet-interop.md#3-slices)) runs as `Run` does but gives a `Task of RunResult`
+	instead of waiting: the script thread completes it, and what awaits it goes on where it chose to,
+	never on the script thread. *Why:* a host on a UI thread that waits in `Run` blocks that thread,
+	and a task the script awaits that needs it never ends. The script's own `await` still blocks its
+	script thread: `RunAsync` frees the host's thread, not the script's.
+	- What `Run` would throw, the task holds: a script's error with its place, and a cancellation as
+		a *cancelled* task, as an `async` method gives, whose `await` throws the run's own
+		`ReqqCanceledException`. Only a null argument, an ended session, or a session entry that is
+		still running is thrown at once.
+	- The engine's properties are read, and a session's entry bound, when the method is called.
+	- **A session runs one entry at a time**, `Run` and `RunAsync` alike: a second while one runs is
+		`InvalidOperationException`, at once. Entries share variables and what stops them, so two at
+		once would corrupt both, and a host that forgets to await one would start a second by mistake.
+		Completion is not an entry: `Complete` works while one runs, offering what the entries before it
+		kept; the running entry keeps what it defined, as it ends, under the same lock. *Why:* a REPL
+		that awaits `RunAsync` on its UI thread is free to complete what the user types meanwhile.
+	- In a browser or under WASI, where `Run` runs on the caller's thread, so does `RunAsync`, and
+		its task is done when it returns.
 - **Script threads are reused**, by every engine in the process: starting a thread with that
 	stack costs about 0.75 ms, which a run that finds one idle does not pay
 	([#4](https://github.com/MadQ/Reqq/issues/4)). A thread idle for 30 seconds ends. There is
@@ -2137,8 +2159,6 @@ docs/
 	called it? Checking the calling run at every loop pass inside the lambda costs a thread-local read
 	per check, or a link from run to run that a nested run sets up and tears down; a REPL session
 	already shares one cancellation among its entries, which covers the common case.
-- Should `await` watch the run's token, so a script waiting on a task is stopped without waiting
-	for the task (`Task.WaitAsync(token)`)? It would end the wait, not the task, which goes on.
 - A kept lambda whose run is still going, called where that run is not waiting (from another
 	script's run on a thread of the host's own, or a task nobody awaits): its `exit` cannot reach
 	its run, so whoever called it gets the `ScriptExit` itself, an exception no host expects (§7,
@@ -2163,8 +2183,6 @@ docs/
 	and on a nullable tuple type, which need a type symbol for a constructed type that is more than
 	its .NET type; and a .NET member's `dynamic` element (`DynamicAttribute`), which reads as
 	`object` now.
-- Async beyond a blocking `await` (async procedures, `RunAsync`): see
-	[.NET interop](dotnet-interop.md#4-open-questions).
 - Nested procedures. (Procedures in other files: modules, §7.)
 - Should a `trace` line in a module say which file it is in (§7, *Modules*)? Its line number is
 	counted in the module, which reads as the script's line unless the clause is recognized.
@@ -2646,3 +2664,11 @@ docs/
 	line calls toggles that lambda's setting, as anywhere. A pause inside a pause (a typed line that
 	turns pausing on, then calls a lambda) leaves the outer line's own trace standing. The code of an
 	`interpret` in a typed line, and a lambda written in it, are the line's own code.
+- 2026-12-18: §12 `RunAsync` (async slice 5a, [.NET interop §3](dotnet-interop.md#3-slices)) on the
+	engine and the session, which gives a task instead of blocking the host's thread; a session refuses
+	a second entry while one runs (`InvalidOperationException`), `Run` too. §7 *Cancellation*: an
+	`await` that waits is interrupted by a cancellation, closing that open question.
+- 2026-12-18: §12 `RunAsync`, from review: the session's binding failures (a module resolver that
+	throws) are held in the task, as the engine's are; only the three listed cases are thrown at once.
+- 2026-12-18: §12 `RunAsync`, from review: `Complete` works while an entry runs, under a lock the
+	entry takes to keep what it defined; a binding failure that is a cancellation gives a cancelled task.

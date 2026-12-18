@@ -842,8 +842,20 @@ await Task.Delay(100)                        -- with Task granted
 - **How it waits:** when `IsCompleted` is false, the script's thread gives the awaiter a
 	continuation that sets an event, waits for the event, and then calls `GetResult()`. A task that
 	is done already costs a call or two and no wait.
+- **A cancelled run stops at the `await` it is waiting in** (slice 5a), with RQ1010 placed at
+	the `await`'s statement, without waiting for the task, which goes on: the run ends the wait, not
+	the work, as `Task.WaitAsync(token)` does. An `await` that has to wait watches the run's
+	cancellation (language design §7, *Cancellation*) from before the wait to its end, so a run
+	cancelled already stops there too; one whose task is done already makes no check, as it does not
+	wait. *Why:* a script waiting on a task that never ends could not be stopped otherwise,
+	and the wait is the one blocking call the language makes itself. The lowering passes the run to
+	`Awaiting.Wait` (`Awaiting.Wait(<a>, <a>.IsCompleted, <run>)`), which both tiers give it.
+	A wait that the cancellation ends never calls the awaiter's `GetResult()`: a task that faults
+	afterwards is unobserved (it reaches `TaskScheduler.UnobservedTaskException`, as an abandoned
+	`Task.WaitAsync` leaves it), and a `ValueTask` over a pooled `IValueTaskSource` is not given
+	back to its pool. Both are the cost of not waiting for work that may never end.
 - **Lowered in the binder,** as `do using` is: `<a> = value.GetAwaiter()`, then
-	`Awaiting.Wait(<a>, <a>.IsCompleted).GetResult()`, with `<a>` a hidden variable and
+	`Awaiting.Wait(<a>, <a>.IsCompleted, <run>).GetResult()`, with `<a>` a hidden variable and
 	`Awaiting.Wait` a run-time helper. Both tiers see only calls and a sequence, so they cannot
 	disagree about `await`.
 - **A `dynamic` value** is awaited by the pattern of its run-time type, found once per type. A
@@ -857,8 +869,9 @@ await Task.Delay(100)                        -- with Task granted
 	host's, it is given from a task on the default scheduler, as a `Task`'s awaiter with no context
 	queues it to the current scheduler, which may need the blocked thread too. What can deadlock is a task that needs a thread the host is
 	blocking: one started on a UI thread, whose continuation is posted back to it, while that UI
-	thread waits in `ReqqEngine.Run`. The hosting docs say so; a host avoids it by running scripts
-	from a thread that is not one its tasks need. In a browser or under WASI, where the script runs
+	thread waits in `ReqqEngine.Run`. The hosting docs say so; a host avoids it with `RunAsync`
+	(slice 5a), which leaves its thread free, or by running scripts from a thread that is not one
+	its tasks need. In a browser or under WASI, where the script runs
 	on the caller's thread, a task that is not done may not be waited for at all.
 
 ### `ref` and `out` arguments
@@ -1052,6 +1065,44 @@ say ok n
 		- **4d4** (done, 2026-12-14): `await expr`, which blocks the script until the task is
 			done: any `Task`, `ValueTask` or awaitable, the same on both tiers. Async procedures
 			and a host `RunAsync` come later.
+5. **Async**, decided 2026-12-18, in three parts, the behaviour settled before the speed:
+	- **5a**: the host's `RunAsync` (`ReqqEngine.RunAsync`, `ReqqSession.RunAsync`), which gives a
+		`Task of RunResult` instead of blocking the host's thread (language design §12); and an
+		`await` that a cancelled run is waiting in stops it (§2, *Awaiting*). The script's own
+		`await` still blocks the script's thread.
+	- **5b**: async procedures and lambdas, the same on both tiers through one run-time helper:
+		- *Spelling:* `async procedure fetch(url as string) as string … end fetch`, and
+			`lam async (x) do … end`. `async` is a word, unreserved, as `await` is. The `as` names
+			what `return` gives, as for any procedure, and a call gives `Task of` it; one that returns
+			nothing gives `Task`.
+		- *`await` inside one suspends,* and everywhere else blocks, as it does now. C# makes an
+			`await` outside an `async` method an error; Reqq keeps it, as its results are the same and
+			only the thread differs.
+		- *Order as in C#:* a call runs its body at once, up to the first `await` of a task that is
+			not done, and only then does the caller go on; from there the two run at once. An error, or
+			an `exit`, goes into the call's task, and comes out where the task is awaited: an `exit`
+			awaited ends the run.
+		- *How:* the helper runs the body on a script thread of its own (with its own frames, as a
+			lambda on another thread has) and hands back to the caller at the first real suspension.
+			Both tiers call the helper, so they cannot disagree. Its cost is a thread per call that is
+			suspended, reused as script threads are.
+		- *A run waits for its async calls that nobody awaited* before it ends, and an error in one is
+			the run's error. *Why:* otherwise their output comes after `Run` has returned and their
+			errors are lost, and a script that forgets an `await` fails without a word.
+		- *Which thread code goes on after an `await` is not part of the language:* the conformance
+			suite never compares threads, so slice 5c's state machine and the helper may differ there
+			and nowhere else.
+		- *A limit on suspended calls on the interpreter* (10,000), with a run-time error of its own
+			once it is reached, so a loop of calls cannot start threads without end.
+		- *Concurrency:* two pieces of a script can now run at once, so a top-level variable a
+			procedure shares can be raced on, as a lambda .NET runs on another thread can already. A
+			script gets a task that is not done only from what its host granted, so the host still
+			decides whether it can run concurrently at all. Pauses (`trace ?`) are settled here:
+			language design §16's question on pauses from other threads.
+	- **5c**: the IL tier compiles async procedures to state machines, so a suspended call holds no
+		thread; the interpreter keeps the helper. A loop in an async procedure does not move mid-run;
+		a call to one moves through the script's bridge. Verified against 5b's conformance cases, with
+		benchmark numbers.
 
 ## 4. Open questions
 
@@ -1066,8 +1117,6 @@ say ok n
 - **An extension method called `GetAwaiter`** makes a type awaitable in C#; Reqq's `await` looks
 	only for the type's own (§2, *Awaiting*), as `do over` looks only for a type's own
 	`GetEnumerator()`. Look for extension methods in both?
-- **Async procedures and `RunAsync`:** a procedure that awaits without blocking (an IL state
-	machine, continuations in the interpreter), and a host API that awaits a script.
 - **`=` on two `dynamic` structs without `operator ==`** (a `KeyValuePair`; tuples compare element
 	by element since 2026-12-16) compares them by `Equals`, where the same code on static types is RQ0105. Make it RQ1002, as C# does,
 	or keep the comparison (it predates slice 3b)?
@@ -1438,3 +1487,11 @@ say ok n
 	procedure's captured variables in the IL tier's `VariableCell<T>` (language design §11, tiering
 	slice 3b), and a lambda's closure holds `VariableCell`s; a lambda's own variables keep the
 	interpreter's cell.
+- 2026-12-18: Async planned (§3, slice 5), closing the open question on async procedures and
+	`RunAsync`. Decided: three parts, the behaviour before the speed: 5a the host's `RunAsync` and
+	an `await` that a cancellation stops (§2, *Awaiting*); 5b `async procedure` and `lam async`,
+	whose `await` suspends, run by one helper both tiers call; 5c a state machine in the IL tier. A
+	run waits for the async calls nobody awaited; which thread code goes on after an `await` is not
+	part of the language; the interpreter limits suspended calls to 10,000.
+- 2026-12-18: §2 *Awaiting*, from review: a wait the cancellation ends leaves the task unobserved
+	and a pooled `ValueTask` source unreturned, said; the lowering bullet shows the run argument.

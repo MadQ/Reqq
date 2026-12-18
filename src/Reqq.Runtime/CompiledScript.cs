@@ -200,6 +200,9 @@ public abstract class CompiledScript
 	/// <summary><c>parse pull</c>'s line, from the run's input (<see cref="ScriptRun.Pull"/>): one the run took over (<see cref="Adopt"/>) reads the interpreted run's.</summary>
 	protected string? Pull() => identity.Pull();
 
+	/// <summary>The run, which an <c>await</c> waits in (<see cref="Awaiting.Wait"/>): one the run took over (<see cref="Adopt"/>) gives the interpreted run.</summary>
+	protected ScriptRun ThisRun() => identity;
+
 	/// <summary>
 	/// <c>interpret</c>: runs <paramref name="code"/> (null reads as empty) on the interpreter, in this run
 	/// (<see cref="InterpretCode"/>), with the cells of the variables its <c>expose</c> or <c>using</c>

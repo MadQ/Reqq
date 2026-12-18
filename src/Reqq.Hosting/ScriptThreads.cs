@@ -43,7 +43,30 @@ static class ScriptThreads
 	/// <summary>Runs <paramref name="work"/> on a script thread and waits for it; rethrows what it threw, with its stack trace.</summary>
 	public static void Run(Action work)
 	{
-		var job = new Job(work, ExecutionContext.Capture());
+		var job = new Job(work, ExecutionContext.Capture(), completion: null);
+		Start(job);
+		job.Wait();
+		job.Error?.Throw();
+	}
+
+	/// <summary>
+	/// Runs <paramref name="work"/> on a script thread without waiting for it: the task completes when it is done, or
+	/// with what it threw (<c>ReqqEngine.RunAsync</c>, language design §12).
+	/// </summary>
+	/// <remarks>
+	/// The task's continuations run asynchronously, so none runs on the script thread: the host's code that awaits the
+	/// task goes on where it chose to, and the thread is free for the next run.
+	/// </remarks>
+	public static Task RunAsync(Action work)
+	{
+		var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		Start(new Job(work, ExecutionContext.Capture(), completion));
+		return completion.Task;
+	}
+
+	/// <summary>Hands <paramref name="job"/> to an idle script thread, or to a new one when none is idle.</summary>
+	static void Start(Job job)
+	{
 		Worker? worker = null;
 		lock (gate)
 		{
@@ -58,13 +81,13 @@ static class ScriptThreads
 			Worker.Start(job);
 		else
 			worker.Hand(job);
-
-		job.Wait();
-		job.Error?.Throw();
 	}
 
-	/// <summary>One run: the work, the caller's context, and what it threw.</summary>
-	sealed class Job(Action work, ExecutionContext? context)
+	/// <summary>
+	/// One run: the work, the caller's context, and what it threw; and the task that says it is done, for a caller that does
+	/// not wait (<see cref="RunAsync"/>), or none, for one that waits (<see cref="Wait"/>).
+	/// </summary>
+	sealed class Job(Action work, ExecutionContext? context, TaskCompletionSource? completion)
 	{
 		// A plain object: Monitor.Wait and Pulse need its monitor, which a System.Threading.Lock does not take.
 		readonly object done = new();
@@ -89,6 +112,16 @@ static class ScriptThreads
 
 		public void Complete()
 		{
+			if (completion is not null)
+			{
+				// The exception keeps the stack trace it was thrown with, as it does when Wait's caller rethrows it.
+				if (Error is null)
+					completion.SetResult();
+				else
+					completion.SetException(Error.SourceException);
+				return;
+			}
+
 			lock (done)
 			{
 				finished = true;

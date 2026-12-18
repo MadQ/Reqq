@@ -207,6 +207,9 @@ sealed class Machine
 	/// <summary><c>parse pull</c>'s line, from the run's input (<see cref="ScriptRun.Pull"/>).</summary>
 	public string? Pull() => identity.Pull();
 
+	/// <summary>The run, which an <c>await</c> waits in (<see cref="Awaiting.Wait"/>).</summary>
+	public ScriptRun ThisRun => identity;
+
 	/// <summary><c>trace ?setting</c>, <c>trace ?</c> or a setting without <c>?</c> in a program that can pause (<see cref="ScriptTracer.Set(TraceSetting, TracePause, ScriptRun)"/>).</summary>
 	public void SetTrace(TraceSetting setting, TracePause pause) => Tracer!.Set(setting, pause, identity);
 

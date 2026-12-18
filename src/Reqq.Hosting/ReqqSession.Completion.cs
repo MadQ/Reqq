@@ -33,6 +33,11 @@ public sealed partial class ReqqSession
 	/// Binding the left side of a dot asks the engine's <see cref="ReqqEngine.Modules"/> for the session's modules, as an
 	/// entry does (language design §7, <i>Modules</i>): an exception the resolver throws is thrown to the caller.
 	/// </para>
+	/// <para>
+	/// It may be called while an entry runs (<see cref="RunAsync(string, CancellationToken)"/>): it offers what the entries
+	/// before it kept, and the entry, if it ends meanwhile, keeps what it defined once the completions are made. So a
+	/// resolver that completing a dot calls delays the end of a running entry until it returns: keep it quick, or cached.
+	/// </para>
 	/// </remarks>
 	/// <param name="text">The lines of the entry so far.</param>
 	/// <param name="caret">Where the caret is, in UTF-16 characters from the start of <paramref name="text"/>.</param>
@@ -53,10 +58,14 @@ public sealed partial class ReqqSession
 			return new(start, word.Length, []);
 
 		var items = new Completions(word.ToString());
-		if (dot)
-			Members(text, start - 1, items);
-		else
-			Words(items);
+		// An entry that runs (RunAsync) keeps what it defined when it ends, on its script thread.
+		lock (state)
+		{
+			if (dot)
+				Members(text, start - 1, items);
+			else
+				Words(items);
+		}
 		return new(start, word.Length, items.List);
 	}
 
