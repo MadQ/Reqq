@@ -1,0 +1,29 @@
+-- An async body's calls count against the limit of 1,000 (RQ1003) from where its call left them, on its own thread,
+-- the same on every tier. 'probe' finds the deepest call of 'depth' that still runs there. The call of an async
+-- procedure counts two: the lambda its call is lowered to, which calls the procedure, and the procedure itself
+-- (.NET interop §3, slice 5b); so with 'probe' a third, 'depth' reaches 997. The body of a 'lam async' counts one, so
+-- 'depth' reaches 998. The compiled tier's state machine counts what the interpreter's lowering does (slice 5c1).
+async procedure inside()
+	return probe()
+end
+
+procedure probe() as int
+	n = 990
+	do forever
+		try
+			call depth(n)
+		catch e
+			return n - 1
+		end
+		n = n + 1
+	end
+end
+
+procedure depth(n as int)
+	if n = 1 then return 1
+	return 1 + depth(n - 1)
+end
+
+say await inside()
+f = lam async () to probe()
+say await f()

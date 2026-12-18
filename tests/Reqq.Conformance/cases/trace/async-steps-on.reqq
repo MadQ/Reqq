@@ -1,0 +1,17 @@
+-- The mirror of async-steps.reqq: a call that starts while tracing is off runs the copy without tracing to its end,
+-- even once tracing is on before it goes on after its wait, on every tier, as a procedure's call keeps the copy it
+-- started with (.NET interop §3, slice 5c1). Its line after the wait is said untraced. The gate opens inside the
+-- main body's traced 'say', which then waits for the call, so nothing else is written meanwhile.
+-- grant: System.Threading.Tasks.TaskCompletionSource`1
+gate = TaskCompletionSource of int()
+trace off
+t = waits(40)
+trace all
+say gate.TrySetResult(2) || await t
+
+async procedure waits(n as int) expose gate
+	say "waits with" n
+	k = await gate.Task
+	say "goes on with" n k
+	return n + k
+end

@@ -138,6 +138,7 @@ sealed partial class MethodCompiler
 
 	void Mark(int number)
 	{
+		lastMark = number;
 		il.Emit(OpCodes.Ldc_I4, number);
 		il.Emit(OpCodes.Stloc, current);
 	}
@@ -169,7 +170,15 @@ sealed partial class MethodCompiler
 		if (!tracing)
 			statement = BoundTraced.Untraced(statement);
 		var start = clearing.Enter();
+		// A protected block, or a walk, keeps what an await could not leave and come back to: no await in it gives up the thread.
+		var protects = statement is BoundTryFinally or BoundTryCatch or BoundForEach;
+		if (protects)
+			unsuspendable++;
+		else if (machine is not null && unsuspendable == 0 && StatementAwait(statement) is { } wait)
+			EmitStatementAwait(statement, wait);
 		EmitStatementKind(statement);
+		if (protects)
+			unsuspendable--;
 		switch (statement)
 		{
 			case BoundLeave leave:
@@ -757,7 +766,7 @@ sealed partial class MethodCompiler
 			EmitBox(variable);
 			il.Emit(OpCodes.Ldfld, ValueOf(variable));
 		}
-		else if (variable is ParameterSymbol parameter && entry is null)
+		else if (variable is ParameterSymbol parameter && ParametersAreArguments)
 		{
 			il.Emit(OpCodes.Ldarg, ArgumentOf(parameter));
 		}
@@ -780,7 +789,7 @@ sealed partial class MethodCompiler
 			emitValue();
 			il.Emit(OpCodes.Stfld, ValueOf(variable));
 		}
-		else if (variable is ParameterSymbol parameter && entry is null)
+		else if (variable is ParameterSymbol parameter && ParametersAreArguments)
 		{
 			emitValue();
 			il.Emit(OpCodes.Starg, ArgumentOf(parameter));
@@ -897,6 +906,9 @@ sealed partial class MethodCompiler
 			case BoundArrayElement element:
 				EmitArrayElement(element, null);
 				break;
+			case BoundMethodCall { Starts: { } starts }:
+				EmitStart(starts);
+				break;
 			case BoundMethodCall call:
 				EmitMemberCall(call, call.Method, call.Arguments, []);
 				break;
@@ -915,6 +927,15 @@ sealed partial class MethodCompiler
 			}
 			case BoundTryCall tryCall:
 				EmitTryCall(tryCall);
+				break;
+			case BoundSequence sequence when awaitedValues.Remove(sequence, out var awaitedValue):
+				// An await its statement ran first (EmitStatementAwait): its value, waiting in a local.
+				if (awaitedValue is not null)
+				{
+					il.Emit(OpCodes.Ldloc, awaitedValue);
+					Free(awaitedValue);
+				}
+
 				break;
 			case BoundSequence sequence:
 				// Named arguments evaluated in the order written: stores to temporaries, which leave the stack as it was.

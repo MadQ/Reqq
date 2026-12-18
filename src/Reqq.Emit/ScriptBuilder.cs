@@ -21,6 +21,54 @@ sealed record LambdaBuilder(TypeBuilder Closure, ConstructorBuilder Constructor,
 	MethodBuilder Body, MethodBuilder Invoke, ConstructorInfo DelegateConstructor, Type[] BodyParameters);
 
 /// <summary>
+/// The state machine an async body compiles to (.NET interop §3, slice 5c): a class derived from
+/// <see cref="AsyncCalls.Machine{T}"/>, with a field for the script, one for the closure of an async lambda's body, one for each
+/// parameter, which the start stores, and one for each variable the body holds in a local, which a step stores as it stops at an
+/// <c>await</c> and loads as the next starts (<see cref="Field"/>); and the script's method that is a step
+/// (<see cref="MethodCompiler.CompileStep"/>), whose last argument is the machine, which its <c>Step</c> calls.
+/// </summary>
+sealed class MachineBuilder
+{
+	public required TypeBuilder Type { get; init; }
+
+	/// <summary>The async procedure, or the body of a <c>lam async</c>.</summary>
+	public required ProcedureSymbol Body { get; init; }
+
+	/// <summary>The <see cref="AsyncCalls.Machine{T}"/> it derives from: of the body's result, <c>object</c> for none.</summary>
+	public required Type Base { get; init; }
+
+	public required ConstructorBuilder Constructor { get; init; }
+	public required FieldBuilder Script { get; init; }
+	public required FieldBuilder? Closure { get; init; }
+	public required FieldBuilder[] Parameters { get; init; }
+	public required MethodBuilder Step { get; init; }
+
+	/// <summary>The argument of the step that is the machine: after the closure of a lambda's body.</summary>
+	public short MachineArgument => (short)(Body is LambdaSymbol ? 2 : 1);
+
+	public FieldInfo State => Base.GetField(nameof(AsyncCalls.Machine<int>.State))!;
+	public FieldInfo Result => Base.GetField(nameof(AsyncCalls.Machine<int>.Result))!;
+	public FieldInfo Traced => Base.GetField(nameof(AsyncCalls.Machine<int>.Traced))!;
+	public MethodInfo Start => Base.GetMethod(nameof(AsyncCalls.Machine<int>.Start))!;
+	public MethodInfo Resumed => Base.GetMethod(nameof(AsyncCalls.Machine<int>.Resumed))!;
+	public MethodInfo Await(Type awaiter) => Base.GetMethod(nameof(AsyncCalls.Machine<int>.Await))!.MakeGenericMethod(awaiter);
+
+	readonly Dictionary<VariableSymbol, FieldBuilder> fields = [];
+
+	/// <summary>
+	/// The field of the machine that holds <paramref name="variable"/> while the body waits, made the first time: one for both
+	/// copies of a step compiled twice (<see cref="ScriptBuilder.CompileStep"/>), as either may stop and the other go on.
+	/// Numbered, as two variables may share a name.
+	/// </summary>
+	public FieldBuilder Field(VariableSymbol variable, Type type)
+	{
+		if (!fields.TryGetValue(variable, out var field))
+			fields[variable] = field = Type.DefineField($"{variable.Name}'{fields.Count}", type, FieldAttributes.Assembly);
+		return field;
+	}
+}
+
+/// <summary>
 /// Builds the assembly a script compiles to: one sealed class, <see cref="TypeName"/>, derived from
 /// <see cref="CompiledScript"/>. The top level is its <see cref="CompiledScript.Run"/>, each procedure
 /// a method of its own name, and each top-level variable a procedure exposes a field (§7: shared
@@ -47,6 +95,12 @@ sealed class ScriptBuilder
 
 	/// <summary>Lambdas defined but not compiled yet: compiling one body can define more.</summary>
 	readonly Queue<LambdaSymbol> pendingLambdas = [];
+
+	/// <summary>The state machines of the async bodies compiled code starts, by body (<see cref="MachineOf"/>).</summary>
+	readonly Dictionary<ProcedureSymbol, MachineBuilder> machines = [];
+
+	/// <summary>Machines defined but whose step is not compiled yet: compiling one body can define more.</summary>
+	readonly Queue<MachineBuilder> pendingMachines = [];
 	ModuleBuilder module = null!;
 	TypeBuilder type = null!;
 
@@ -118,8 +172,15 @@ sealed class ScriptBuilder
 			CompileProcedure(methods[procedure], procedure, parameterTypes[procedure]);
 		foreach (var loop in program.Loops)
 			CompileLoopEntry(loop);
-		while (pendingLambdas.TryDequeue(out var lambda))
-			CompileProcedure(lambdas[lambda].Body, lambda, lambdas[lambda].BodyParameters);
+		while (true)
+		{
+			if (pendingLambdas.TryDequeue(out var lambda))
+				CompileProcedure(lambdas[lambda].Body, lambda, lambdas[lambda].BodyParameters);
+			else if (pendingMachines.TryDequeue(out var machine))
+				CompileStep(machine);
+			else
+				break;
+		}
 		if (program.MayMove)
 			BuildMove();
 		// The last place is the main body's end, where the run waits for its async calls (CompiledScript.Execute), as the
@@ -138,6 +199,8 @@ sealed class ScriptBuilder
 		type.CreateType();
 		foreach (var lambda in lambdas.Values)
 			lambda.Closure.CreateType();
+		foreach (var machine in machines.Values)
+			machine.Type.CreateType();
 		using var stream = new MemoryStream();
 		assembly.Save(stream);
 		var image = stream.ToArray();
@@ -274,6 +337,49 @@ sealed class ScriptBuilder
 			il.Emit(OpCodes.Call, loopEntries[i]);
 			il.Emit(OpCodes.Ret);
 		}
+	}
+
+	/// <summary>
+	/// The step of <paramref name="machine"/>; and, when its body has two (<see cref="Twinned"/>), its copy with tracing beside it,
+	/// which the call's first step picks by the setting, as a procedure's call does (<see cref="TracedTwin"/>), and every later
+	/// step keeps (<see cref="AsyncCalls.Machine{T}.Traced"/>): the interpreter's call keeps its copy through its waits, so
+	/// tracing turned on while the body waits traces neither. Both copies number their awaits alike and keep the variables in
+	/// the same fields.
+	/// </summary>
+	void CompileStep(MachineBuilder machine)
+	{
+		Type[] parameters = machine.Closure is null ? [machine.Type] : [machine.Closure.FieldType, machine.Type];
+		if (Twinned(machine.Body.SetsTrace))
+		{
+			var traced = type.DefineMethod(machine.Step.Name + "'traced", MethodAttributes.Private | MethodAttributes.HideBySig, typeof(bool), parameters);
+			var il = machine.Step.GetILGenerator();
+			var argument = (short)parameters.Length;
+			var later = il.DefineLabel();
+			var untraced = il.DefineLabel();
+			il.Emit(OpCodes.Ldarg, argument);
+			il.Emit(OpCodes.Ldfld, machine.State);
+			il.Emit(OpCodes.Brtrue, later);
+			il.Emit(OpCodes.Ldarg, argument);
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldfld, Members.Tracer);
+			il.Emit(OpCodes.Ldfld, Members.TraceSettingField);
+			il.Emit(OpCodes.Ldc_I4_0);
+			il.Emit(OpCodes.Cgt_Un);
+			il.Emit(OpCodes.Stfld, machine.Traced);
+			il.MarkLabel(later);
+			il.Emit(OpCodes.Ldarg, argument);
+			il.Emit(OpCodes.Ldfld, machine.Traced);
+			il.Emit(OpCodes.Brfalse, untraced);
+			for (var i = 0; i <= parameters.Length; i++)
+				il.Emit(OpCodes.Ldarg, (short)i);
+			il.Emit(OpCodes.Tailcall);
+			il.Emit(OpCodes.Call, traced);
+			il.Emit(OpCodes.Ret);
+			il.MarkLabel(untraced);
+			MethodCompiler.CompileStep(this, machine, traced.GetILGenerator());
+		}
+
+		MethodCompiler.CompileStep(this, machine, machine.Step.GetILGenerator(), tracing: !Twinned(machine.Body.SetsTrace));
 	}
 
 	/// <summary>A procedure's or a lambda's body, into <paramref name="method"/>, of <paramref name="parameters"/>; and its copy with tracing beside it when it has two (<see cref="TracedTwin"/>).</summary>
@@ -425,6 +531,60 @@ sealed class ScriptBuilder
 			lambda.DelegateType.ClrType.GetConstructor([typeof(object), typeof(IntPtr)])!, bodyParameters);
 		lambdas[lambda] = built;
 		pendingLambdas.Enqueue(lambda);
+		return built;
+	}
+
+	/// <summary>
+	/// The state machine of the async body <paramref name="body"/>, an async procedure or the body of a <c>lam async</c>, defined
+	/// the first time it is asked for, its step compiled after the procedures. A procedure's sync method stays as it is, for an
+	/// interpreted run that calls it as it moves (<see cref="CompiledScript.Call"/>): there its <c>await</c>s block, as in 5b.
+	/// </summary>
+	public MachineBuilder MachineOf(ProcedureSymbol body)
+	{
+		if (machines.TryGetValue(body, out var built))
+			return built;
+
+		var name = $"<async>{machines.Count}";
+		var result = body.ReturnType is { Kind: not TypeKind.Void } returns ? returns.ClrType : typeof(object);
+		var baseType = typeof(AsyncCalls.Machine<>).MakeGenericType(result);
+		var machineType = module.DefineType(name, TypeAttributes.NotPublic | TypeAttributes.Sealed | TypeAttributes.Class, baseType);
+		var scriptField = machineType.DefineField("script", type, FieldAttributes.Assembly);
+		var closure = body is LambdaSymbol lambda ? machineType.DefineField("closure", LambdaOf(lambda).Closure, FieldAttributes.Assembly) : null;
+		var parameters = new FieldBuilder[body.Parameters.Length];
+		for (var i = 0; i < parameters.Length; i++)
+			parameters[i] = machineType.DefineField(body.Parameters[i].Name, MethodCompiler.ClrTypeOf(body.Parameters[i].Type!), FieldAttributes.Assembly);
+
+		var constructor = machineType.DefineConstructor(MethodAttributes.Public | MethodAttributes.HideBySig, CallingConventions.Standard, [typeof(ScriptRun)]);
+		var il = constructor.GetILGenerator();
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldarg_1);
+		il.Emit(OpCodes.Call, baseType.GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, [typeof(ScriptRun)])!);
+		il.Emit(OpCodes.Ret);
+
+		Type[] stepParameters = closure is null ? [machineType] : [closure.FieldType, machineType];
+		var step = type.DefineMethod(name + "'step", MethodAttributes.Assembly | MethodAttributes.HideBySig, typeof(bool), stepParameters);
+		var stepOverride = machineType.DefineMethod("Step", MethodAttributes.Family | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(bool), Type.EmptyTypes);
+		machineType.DefineMethodOverride(stepOverride, baseType.GetMethod("Step", BindingFlags.NonPublic | BindingFlags.Instance)!);
+		il = stepOverride.GetILGenerator();
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldfld, scriptField);
+		if (closure is not null)
+		{
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldfld, closure);
+		}
+
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Call, step);
+		il.Emit(OpCodes.Ret);
+
+		built = new MachineBuilder
+		{
+			Type = machineType, Body = body, Base = baseType, Constructor = constructor, Script = scriptField, Closure = closure,
+			Parameters = parameters, Step = step,
+		};
+		machines[body] = built;
+		pendingMachines.Enqueue(built);
 		return built;
 	}
 

@@ -41,27 +41,38 @@ public static class Awaiting
 			// The first real wait of an async call's body lets its caller go on (.NET interop §3, slice 5b).
 			AsyncCalls.Suspending();
 			var done = new ManualResetEventSlim();
-			var context = SynchronizationContext.Current;
-			if (context is not null)
-				SynchronizationContext.SetSynchronizationContext(null);
-			try
-			{
-				if (TaskScheduler.Current == TaskScheduler.Default)
-					awaiter.OnCompleted(done.Set);
-				else
-					awaiter = OnCompletedFromThePool(awaiter, done.Set);
-			}
-			finally
-			{
-				if (context is not null)
-					SynchronizationContext.SetSynchronizationContext(context);
-			}
-
+			awaiter = OnCompleted(awaiter, done.Set);
 			run.Wait(done);
 		}
 
 		// What the await saw: an async call's error that comes out here is the awaiting code's, not the run's.
 		run.Observe(awaited);
+		return awaiter;
+	}
+
+	/// <summary>
+	/// Gives <paramref name="awaiter"/> <paramref name="continuation"/> so that it runs on the thread pool whatever context the
+	/// caller has (see <see cref="Wait{TAwaiter}"/>), and returns it as that left it. A compiled async body's state machine
+	/// gives its own the same way (<see cref="AsyncCalls.Machine{T}.Await{TAwaiter}"/>).
+	/// </summary>
+	internal static TAwaiter OnCompleted<TAwaiter>(TAwaiter awaiter, Action continuation) where TAwaiter : INotifyCompletion
+	{
+		var context = SynchronizationContext.Current;
+		if (context is not null)
+			SynchronizationContext.SetSynchronizationContext(null);
+		try
+		{
+			if (TaskScheduler.Current == TaskScheduler.Default)
+				awaiter.OnCompleted(continuation);
+			else
+				awaiter = OnCompletedFromThePool(awaiter, continuation);
+		}
+		finally
+		{
+			if (context is not null)
+				SynchronizationContext.SetSynchronizationContext(context);
+		}
+
 		return awaiter;
 	}
 

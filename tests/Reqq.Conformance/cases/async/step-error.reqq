@@ -1,0 +1,14 @@
+-- An error after a real wait is placed where it happened, in the body, on the line of the division, as one
+-- before the wait would be: the compiled tier's body goes on in a step of its own after each wait (.NET
+-- interop §3, slice 5c), and still knows which statement it is in. Nothing catches the error, so the run
+-- ends with it, and every tier must give it the same place.
+-- grant: System.Threading.Tasks.Task
+async procedure fails(n as int)
+	await Task.Delay(1)
+	m = n
+	await Task.Delay(1)
+	say "after the waits"
+	return 10 % (m - n)
+end
+
+say await fails(3)
