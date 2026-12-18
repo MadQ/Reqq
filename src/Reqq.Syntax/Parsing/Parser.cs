@@ -64,9 +64,6 @@ public static class Parser
 		return parser.Finish();
 	}
 
-	/// <summary>Parses the tokens of <paramref name="lex"/> as a script, in the modes the caller gives (see <see cref="Parse(SourceText, bool, bool)"/>).</summary>
-	internal static ParseResult ParseScript(LexResult lex, bool abutment, bool isChecked) => Parse(lex, abutment, entry: false, null, isChecked);
-
 	/// <summary>
 	/// Parses a script and the modules it requires as one program (<see cref="Modules"/>): <paramref name="lex"/> has the
 	/// tokens of each file, each file's ending with its own <see cref="TokenKind.EndOfFile"/>, and the files after the first

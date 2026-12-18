@@ -21,7 +21,7 @@ namespace Reqq.Hosting;
 /// The other questions are asked again each time a script the engine has compiled is run again, and the script is
 /// compiled again when an answer changed, so an edited module is not run from an old program; so are an
 /// <c>interpret</c>'s each time it runs code it ran before. A <see cref="ReqqSession"/> asks again for the modules of its
-/// earlier entries with each entry, and forgets one the resolver no longer finds. An exception the resolver throws is
+/// earlier entries with each entry, and leaves one the resolver does not find out of that entry only. An exception the resolver throws is
 /// thrown to the caller of <see cref="ReqqEngine.Run"/>, or of the session's run.
 /// </para>
 /// </remarks>

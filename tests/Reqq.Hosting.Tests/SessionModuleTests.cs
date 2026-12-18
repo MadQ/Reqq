@@ -104,29 +104,98 @@ public class SessionModuleTests
 	}
 
 	/// <summary>
-	/// A kept module the resolver no longer finds is forgotten: the entries after it run, with nothing of it, rather than
-	/// failing for a <c>requires</c> they do not have.
+	/// While a kept module is not found, an entry may define one of its names, as nothing holds it then; when the module is
+	/// found again it replaces that definition, as a module replaces what entries defined of its names, but with the
+	/// warning RQ9004, since no entry asked for the module this time. The entry still runs: an error would leave the
+	/// session stuck, as no entry can take a kept procedure back.
+	/// </summary>
+	/// <remarks>
+	/// The module's <c>shout</c> upper-cases; the entry's own, defined while the module is gone, lower-cases, so the output
+	/// tells which one ran. With the module back, the next entry must run with exactly one diagnostic, the warning RQ9004
+	/// placed in the module's file, and call the module's <c>shout</c>. The entry after that must run with none: the
+	/// replacement is told once.
+	/// </remarks>
+	[Test]
+	public async Task A_module_found_again_replaces_what_an_entry_defined_meanwhile_with_a_warning()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		var modules = new Dictionary<string, string> { ["text.reqq"] = Shout("s.ToUpper()") };
+		var session = new ReqqSession(new ReqqEngine { Output = output, Modules = Resolver(modules) });
+
+		session.Run("""requires "text.reqq" """);
+		modules.Clear();
+		var defined = session.Run("procedure shout(s as string) as string\n\treturn s.ToLower()\nend shout\nsay shout(\"A\")");
+		modules["text.reqq"] = Shout("s.ToUpper()");
+		var back = session.Run("""say shout("b")""");
+		var after = session.Run("""say shout("c")""");
+
+		await Assert.That(defined.Diagnostics).IsEmpty();
+		await Assert.That(back.Ran).IsTrue();
+		await Assert.That(back.Diagnostics).Count().IsEqualTo(1);
+		await Assert.That(back.Diagnostics[0].Id).IsEqualTo("RQ9004");
+		await Assert.That(back.Diagnostics[0].Severity).IsEqualTo(ScriptSeverity.Warning);
+		await Assert.That(back.Diagnostics[0].Path).IsEqualTo("lib/text.reqq");
+		await Assert.That(after.Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("a\nB\nC\n");
+	}
+
+	/// <summary>
+	/// An entry that requires a kept module again, to bring it back, asked for it: the module replaces what an entry
+	/// defined of its names while it was gone, as RQ9004 says otherwise, but with no warning, which would tell the user
+	/// what they just asked for.
+	/// </summary>
+	/// <remarks>
+	/// As in the test above, the entry's own <c>shout</c> lower-cases and the module's upper-cases. The entry that brings
+	/// the module back says <c>requires</c> it in the same entry as the call: it must run with no diagnostic and call the
+	/// module's <c>shout</c>.
+	/// </remarks>
+	[Test]
+	public async Task Requiring_a_module_again_replaces_what_an_entry_defined_meanwhile_with_no_warning()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		var modules = new Dictionary<string, string> { ["text.reqq"] = Shout("s.ToUpper()") };
+		var session = new ReqqSession(new ReqqEngine { Output = output, Modules = Resolver(modules) });
+
+		session.Run("""requires "text.reqq" """);
+		modules.Clear();
+		session.Run("procedure shout(s as string) as string\n\treturn s.ToLower()\nend shout");
+		modules["text.reqq"] = Shout("s.ToUpper()");
+		var back = session.Run("requires \"text.reqq\"\nsay shout(\"b\")");
+
+		await Assert.That(back.Ran).IsTrue();
+		await Assert.That(back.Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("B\n");
+	}
+
+	/// <summary>
+	/// A kept module the resolver does not find is left out of that entry only: the entries meanwhile run, with nothing of
+	/// it, and once the resolver finds it again it is back, with no <c>requires</c> again. A file an editor holds while it
+	/// saves, which a file resolver cannot read for a moment, is not lost to the session.
 	/// </summary>
 	/// <remarks>
 	/// The module is removed from the dictionary after the entry that required it. The next entry, which does not use it,
 	/// must run with no diagnostic; the one after, which calls its procedure, must fail to compile, as the procedure is
-	/// gone with the module.
+	/// gone with the module. The module is then put back, and the last entry's call must say its result: a session that
+	/// forgot the module at the first miss would fail it, which is what makes this test fail if forgetting comes back.
 	/// </remarks>
 	[Test]
-	public async Task A_kept_module_that_is_gone_is_forgotten()
+	public async Task A_kept_module_that_is_gone_is_back_when_found_again()
 	{
 		var output = new StringWriter { NewLine = "\n" };
-		var modules = new Dictionary<string, string> { ["text.reqq"] = Shout("s") };
+		var modules = new Dictionary<string, string> { ["text.reqq"] = Shout("s.ToUpper()") };
 		var session = new ReqqSession(new ReqqEngine { Output = output, Modules = Resolver(modules) });
 
 		session.Run("""requires "text.reqq" """);
 		modules.Clear();
 		var still = session.Run("""say "still here" """);
 		var gone = session.Run("""shout("a")""");
+		modules["text.reqq"] = Shout("s.ToUpper()");
+		var back = session.Run("""shout("b")""");
 
 		await Assert.That(still.Diagnostics).IsEmpty();
-		await Assert.That(output.ToString()).IsEqualTo("still here\n");
 		await Assert.That(gone.Ran).IsFalse();
+		await Assert.That(back.Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("still here\nB\n");
 	}
 
 	/// <summary>

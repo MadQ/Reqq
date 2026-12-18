@@ -60,12 +60,20 @@ public sealed partial class ReqqSession
 	/// <summary>
 	/// The <c>requires</c> of the entries so far, by the name and the path they were asked from, in the order they were
 	/// first made: asked again with each entry, so the modules stay loaded, and an edited one is read again (language
-	/// design §7, <i>Modules</i>). One the resolver no longer finds is forgotten.
+	/// design §7, <i>Modules</i>). One the resolver does not find is left out of that entry and asked for again with the
+	/// next: a file an editor holds while it saves, or one moved away and back, is not lost to the session.
 	/// </summary>
-	List<(string Name, string RequiredBy)> modules = [];
+	readonly List<(string Name, string RequiredBy)> modules = [];
 
-	/// <summary>What the modules declared when the last entry that loaded them ran, for completion: each name, whether it is a procedure, and its text.</summary>
+	/// <summary>What the modules of the last entry declared, none when it loaded none, for completion: each name, whether it is a procedure, and its text.</summary>
 	List<(string Name, bool Procedure, string Text)> moduleDeclarations = [];
+
+	/// <summary>
+	/// Every name a module of an earlier entry declared. An entry can define one only while the module is not found, as
+	/// it is RQ0198 while the module is loaded; when the module is found again and replaces the definition, that is the
+	/// warning RQ9004, as nothing in the entry asked for it.
+	/// </summary>
+	readonly HashSet<string> moduleNames = new(StringComparer.Ordinal);
 
 	/// <summary>The session's <c>#abutment</c> mode: the last an entry that compiled set, on until one does.</summary>
 	bool abutment = true;
@@ -196,12 +204,12 @@ public sealed partial class ReqqSession
 			return new RunResult(ScriptDiagnostic.From(own.Diagnostics, own.Source), [], ran: false, exitValue: null);
 		}
 
-		var program = Bind(own, scope, echo: !script, trace: trace != TraceSetting.Off, engine.Modules, out var loads);
+		var program = Bind(own, scope, echo: !script, trace: trace != TraceSetting.Off, engine.Modules, out var loads, out var replaced);
 		var length = own.Source.Length;
 		// A script's #abutment and #checked are its own: the session's modes stay.
 		var mode = (own.Abutment, own.IsChecked);
 		var sessionMode = script ? (abutment, isChecked) : mode;
-		var diagnostics = ScriptDiagnostic.From(program);
+		var diagnostics = replaced.Length == 0 ? ScriptDiagnostic.From(program) : [.. ScriptDiagnostic.From(program), .. replaced];
 		if (program.HasErrors)
 			return new RunResult(diagnostics, program.MissingGrants, ran: false, exitValue: null);
 
@@ -244,11 +252,14 @@ public sealed partial class ReqqSession
 	/// lines keep their numbers and a procedure's are counted in it. An expression alone is an echo unless
 	/// <paramref name="echo"/> is false, for a script. The modules of earlier entries and the entry's own <c>requires</c> are
 	/// loaded by <paramref name="resolver"/> after all that, each whole, with its own path (language design §7, <i>Modules</i>);
-	/// <paramref name="loads"/> is what it was asked.
+	/// <paramref name="loads"/> is what it was asked; <paramref name="replaced"/> the warnings RQ9004, for what an entry
+	/// defined while a module was not found and the module, found again, replaces.
 	/// </summary>
-	BoundProgram Bind(ParseResult own, TypeScope scope, bool echo, bool trace, ModuleResolver? resolver, out ModuleLoad[] loads)
+	BoundProgram Bind(ParseResult own, TypeScope scope, bool echo, bool trace, ModuleResolver? resolver, out ModuleLoad[] loads, out ScriptDiagnostic[] replaced)
 	{
+		replaced = [];
 		var entry = own.Source.ToString();
+		var entryPath = own.Source.Path;
 		var length = own.Source.Length;
 		var mode = own.Abutment;
 
@@ -272,7 +283,16 @@ public sealed partial class ReqqSession
 			// loads it, or the first after an edit that gave it a name, parses twice; Keep then forgets them.
 			if (tree.LoadedModules && ModuleNames(tree) is { } names
 				&& (procedures.Exists(p => names.Contains(p.Name)) || constants.Exists(c => names.Contains(c.Name))))
+			{
 				tree = Parse(names);
+				// The modules the entry's own requires found: asked for, so what they replace is no surprise. The loader asks
+				// the kept ones first, then the entry's.
+				HashSet<string>? required = null;
+				foreach (var (_, requiredBy, found) in asked.AsSpan(Math.Min(modules.Count, asked.Length)))
+					if (found is { } module && requiredBy == entryPath)
+						(required ??= new(StringComparer.Ordinal)).Add(module.Path);
+				replaced = Replaced(tree, names, defined, declared, required);
+			}
 
 			ParseResult Parse(HashSet<string>? replaced)
 			{
@@ -307,6 +327,40 @@ public sealed partial class ReqqSession
 		return Binder.BindEntry(tree, scope, variables.Count == 0 ? null : new GivenVariables([.. variables]), trace);
 	}
 
+	/// <summary>
+	/// RQ9004 for each procedure or constant an earlier entry defined that a module of <paramref name="tree"/> replaces,
+	/// when a module declared its name before (<see cref="moduleNames"/>): the entry defined it while the module was not
+	/// found, or after an edit of the module dropped the name. Placed at the module's declaration. One the entry defines
+	/// itself, <paramref name="defined"/> or <paramref name="declared"/>, is RQ0198 instead; none for a module the
+	/// entry's own <c>requires</c> loaded, the paths in <paramref name="required"/>, as the entry asked for it.
+	/// </summary>
+	ScriptDiagnostic[] Replaced(ParseResult tree, HashSet<string> names, HashSet<string>? defined, HashSet<string>? declared, HashSet<string>? required)
+	{
+		List<ScriptDiagnostic>? warnings = null;
+		foreach (var clause in SyntaxNode.RootOf(tree).Children)
+		{
+			if (!tree.InModule(clause.Span.Start))
+				continue;
+			var (name, at, kind) = clause.Kind switch
+			{
+				NodeKind.Procedure when clause.Children is [{ IsMissing: false } n, ..] => (n.Text, n.Span.Start, "procedure"),
+				NodeKind.Constant => (clause.Text, clause.Span.Start, "constant"),
+				_ => (null, 0, null),
+			};
+			if (name is null || !names.Contains(name) || !moduleNames.Contains(name) || defined?.Contains(name) == true || declared?.Contains(name) == true)
+				continue;
+			if (kind == "procedure" ? !procedures.Exists(p => p.Name == name) : !constants.Exists(c => c.Name == name))
+				continue;
+			var path = tree.Source.GetPlace(at).Path;
+			if (required?.Contains(path) == true)
+				continue;
+			(warnings ??= []).Add(ScriptDiagnostic.Warning("RQ9004",
+				$"The {kind} '{name}' of the module '{path}' replaces the one an earlier entry defined, while the module did not hold it.", tree.Source, at));
+		}
+
+		return warnings is null ? [] : [.. warnings];
+	}
+
 	/// <summary>The names the modules of <paramref name="tree"/> declare, as procedures or constants; null for none.</summary>
 	static HashSet<string>? ModuleNames(ParseResult tree)
 	{
@@ -324,29 +378,24 @@ public sealed partial class ReqqSession
 	/// Keeps what an entry defined: its variables' cells, from <paramref name="made"/>, and its procedures'
 	/// text, each with the entry's <c>#abutment</c> and <c>#checked</c> <paramref name="mode"/>; and
 	/// <paramref name="sessionMode"/> as the session's modes from now on; and the <c>requires</c> it made, of <paramref name="loads"/>,
-	/// and those of earlier entries still found, with what earlier entries defined of a name a module holds forgotten.
+	/// with what earlier entries defined of a name a module holds forgotten.
 	/// </summary>
 	void Keep(BoundProgram program, VariableCell?[] made, int length, (bool Abutment, bool Checked) mode, (bool Abutment, bool Checked) sessionMode, ModuleLoad[] loads)
 	{
 		(abutment, isChecked) = sessionMode;
-		if (loads.Length > 0)
-		{
-			var from = program.Syntax.Source.Path;
-			List<(string Name, string RequiredBy)> now = [];
-			foreach (var (name, requiredBy, found) in loads)
-				if (found is not null && (requiredBy == from || modules.Contains((name, requiredBy))) && !now.Contains((name, requiredBy)))
-					now.Add((name, requiredBy));
-			modules = now;
-		}
+		// The entry's own requires, which it found, as it compiled; those of its modules are asked again through them.
+		var from = program.Syntax.Source.Path;
+		foreach (var (name, requiredBy, found) in loads)
+			if (found is not null && requiredBy == from && !modules.Contains((name, requiredBy)))
+				modules.Add((name, requiredBy));
 
 		var tree = program.Syntax;
-		if (tree.LoadedModules)
-			moduleDeclarations = [.. program.Procedures.Where(p => tree.InModule(p.Declaration.Span.Start)).Select(p => (p.Name, true, tree.Source.ToString(p.Declaration.Span))),
+		moduleDeclarations = !tree.LoadedModules ? []
+			: [.. program.Procedures.Where(p => tree.InModule(p.Declaration.Span.Start)).Select(p => (p.Name, true, tree.Source.ToString(p.Declaration.Span))),
 				.. program.Constants.Where(c => tree.InModule(c.Declaration.Span.Start)).Select(c => (c.Name, false, tree.Source.ToString(c.Declaration.Span)))];
-		else if (modules.Count == 0)
-			moduleDeclarations = [];
 		if (tree.LoadedModules && ModuleNames(tree) is { } names)
 		{
+			moduleNames.UnionWith(names);
 			procedures.RemoveAll(p => names.Contains(p.Name));
 			constants.RemoveAll(c => names.Contains(c.Name));
 			for (var i = variables.Count - 1; i >= 0; i--)
