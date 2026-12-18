@@ -1,7 +1,7 @@
 namespace Reqq.Hosting.Tests;
 
 /// <summary>
-/// <see cref="ExecutionTier.Tiered"/> (language design §11, <i>Tiering</i>, slices 1 to 3): a run that gets hot has
+/// <see cref="ExecutionTier.Tiered"/> (language design §11, <i>Tiering</i>, slices 1 to 3b): a run that gets hot has
 /// its program compiled off its thread, its own calls and loops move to the IL tier once that is done, and the program's
 /// later runs start there. Which tier ran is not in the
 /// output, which the tiers must agree on; it is in where a .NET error was thrown, which a host sees in its stack trace:
@@ -84,7 +84,7 @@ public class TieringTests
 	/// at and the total its calls kept in a variable the top level shares. It asks the host, through an environment that
 	/// answers whether the command came from the IL tier's code (<c>ReqqScript</c> on the stack). With a heat of 10 the
 	/// compile starts at the tenth check, and takes about a millisecond, some thousands of passes; a run that never moves
-	/// ends its 10,000,000 passes with 0, which fails. The total is checked against the pass, so a variable the compiled
+	/// ends its 1,000,000 passes with 0, which fails in seconds although each pass asks for a stack trace. The total is checked against the pass, so a variable the compiled
 	/// code did not take over from the interpreter (it would start again at 0) fails too.
 	/// </remarks>
 	[Test]
@@ -95,7 +95,7 @@ public class TieringTests
 
 		var result = engine.Run("""
 			total = 0
-			do i = 1 to 10000000
+			do i = 1 to 1000000
 				if compiled() then exit $"{i} {total}"
 			end
 			exit "0"
@@ -147,6 +147,78 @@ public class TieringTests
 		await Assert.That(pass).IsGreaterThan(10).Because("the run moves only once it is hot, and the compile is done");
 		await Assert.That(pass).IsLessThan(1_000_000).Because("the loop left at a pass that ran compiled");
 		await Assert.That(parts[1]).IsEqualTo(parts[0]).Because("every pass counted, before the move and after, and the loop gave its variables back");
+	}
+
+	/// <summary>
+	/// A tiered run that gets hot in a <c>do over</c> an array moves to the IL tier at one of its passes (slice 3b): compiled
+	/// code walks on from the next element, with the array and the index the interpreter had.
+	/// </summary>
+	/// <remarks>
+	/// As the test above, with a walk over the array 1 to 1,000,000 in place of the counted loop: each pass counts itself and
+	/// leaves once it runs compiled. The element is the pass's number, so an index that did not cross, or crossed one off,
+	/// makes the element and the count disagree; a run that never moves walks the whole array, which fails on the element.
+	/// </remarks>
+	[Test]
+	public async Task A_hot_run_moves_to_compiled_code_at_a_walks_pass()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null, Tier = ExecutionTier.Tiered, TieredHeat = 10 };
+		engine.Address("where", (FormattableString _) => Environment.StackTrace.Contains("ReqqScript", StringComparison.Ordinal));
+
+		var result = engine.Run("""
+			count = 0
+			do n over Enumerable.Range(1, 1000000).ToArray()
+				count += 1
+				if address where "am I compiled?" then leave
+			end
+			exit $"{n} {count}"
+			""");
+
+		await Assert.That(string.Join("; ", result.Diagnostics)).IsEqualTo("").Because("the script compiles");
+		var parts = ((string)result.ExitValue!).Split(' ');
+		var element = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+		await Assert.That(element).IsGreaterThan(10).Because("the run moves only once it is hot, and the compile is done");
+		await Assert.That(element).IsLessThan(1_000_000).Because("the walk left at a pass that ran compiled");
+		await Assert.That(parts[1]).IsEqualTo(parts[0]).Because("every element walked once, before the move and after, in order");
+	}
+
+	/// <summary>
+	/// A tiered run that gets hot in a loop of a procedure whose variable a lambda shares moves to the IL tier at one of the
+	/// loop's passes (slice 3b), in the same call: the compiled loop takes over the variable's cell, which the lambda the
+	/// interpreter made before the move goes on sharing.
+	/// </summary>
+	/// <remarks>
+	/// The procedure is called once, so its call cannot move it (slice 2): only its loop can. Each pass counts itself through
+	/// the lambda, and leaves once it runs compiled. Had the compiled loop made a cell of its own, or copied the value out of
+	/// the cell, the count would stop at the pass it moved at, and disagree with the pass the loop left at.
+	/// </remarks>
+	[Test]
+	public async Task A_hot_procedure_with_a_shared_variable_moves_at_a_loops_pass()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null, Tier = ExecutionTier.Tiered, TieredHeat = 10 };
+		engine.Address("where", (FormattableString _) => Environment.StackTrace.Contains("ReqqScript", StringComparison.Ordinal));
+
+		var result = engine.Run("""
+			exit counted()
+
+			procedure counted()
+				count = 0
+				bump as Action = lam () do
+					count += 1
+				end
+				do i = 1 to 1000000
+					bump.Invoke()
+					if address where "am I compiled?" then leave
+				end
+				return $"{i} {count}"
+			end
+			""");
+
+		await Assert.That(string.Join("; ", result.Diagnostics)).IsEqualTo("").Because("the script compiles");
+		var parts = ((string)result.ExitValue!).Split(' ');
+		var pass = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+		await Assert.That(pass).IsGreaterThan(10).Because("the run moves only once it is hot, and the compile is done");
+		await Assert.That(pass).IsLessThan(1_000_000).Because("the loop left at a pass that ran compiled");
+		await Assert.That(parts[1]).IsEqualTo(parts[0]).Because("the lambda made before the move and the compiled loop share one variable");
 	}
 
 	static DivideByZeroException Throws(ReqqEngine engine)

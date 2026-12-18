@@ -1,0 +1,74 @@
+-- A 'do over' an array or a string is a walk by index, which a run moves to the IL tier at a pass
+-- (language design §11, Tiering, slice 3b) with the collection and the next index: the rest of the
+-- walk runs compiled, from that pass's body. The hosting tests run every case moved at its first
+-- pass and halfway, so each walk here moves at its start and in its middle. They cover an int
+-- array, a string array, a string's characters and a byte array; a null array; a 'leave' and an
+-- 'iterate' of an outer walk from an inner one; a 'leave' of the walk; a counted loop inside it; a
+-- 'return' from a walk in a procedure; and the element as the walk leaves it.
+sum = 0
+do n over [3, 1, 4, 1, 5, 9, 2, 6]
+	sum = sum * 10 + n
+end
+say sum n
+
+lengths = ""
+do w over "the quick brown fox".Split(' ')
+	lengths = lengths || w.Length
+end
+say lengths w
+
+backwards = ""
+do c over "reqq"
+	backwards = c || backwards
+end
+say backwards
+
+bytes = 0
+do b over "ff 01 10"x
+	bytes += b
+end
+say bytes
+
+none as array of int = null
+count = 0
+do n over none
+	count += 1
+end
+say "none" count
+
+found = ""
+rows: do row over ["ab", "cd", "ef", "gh"]
+	do part over row.Split('d')
+		if part = "c" then iterate rows
+		if part = "ef" then leave rows
+		found = found || part
+	end
+end
+say found row
+
+seen = 0
+do n over [5, 6, 7, 8]
+	seen += 1
+	if n = 6 then leave
+end
+say "leave" seen n
+
+grid = 0
+do r over [1, 2, 3, 4]
+	do col = 1 to r
+		grid += r * col
+	end
+end
+say grid
+
+say firstLong(["a", "bb", "ccc", "dddd"], 3)
+say firstLong(["a", "bb"], 3)
+
+procedure firstLong(words as array of string, size as int)
+	tried = 0
+	do w over words
+		tried += 1
+		if w.Length >= size then return w tried
+	end
+	return "none" tried
+end

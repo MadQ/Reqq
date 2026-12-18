@@ -9,7 +9,8 @@ namespace Reqq.Emit;
 // loop that can move (MovableLoop), which runs the rest of that loop. It is a method of the script of its own, with the
 // frame's variables as its locals: it takes them from the interpreter's slots, and gives them back however the loop ends
 // but by an error, with a number for how it ended (CompiledScript.Resume). In it, a parameter is a local like any other
-// variable, and a top-level variable in a cell is the script's field, which it took over when the run moved.
+// variable, and a top-level variable in a cell is the script's field, which it took over when the run moved. A procedure's
+// variable in a cell stays in that cell, which the entry takes from its slot (slice 3b).
 sealed partial class MethodCompiler
 {
 	/// <summary>In a loop's compiled entry (<see cref="CompileLoopEntry"/>), that loop; null in any other method.</summary>
@@ -44,10 +45,25 @@ sealed partial class MethodCompiler
 			il.Emit(OpCodes.Stloc, LocalOf(variable));
 		}
 
+		// The cells of the procedure's shared variables, as they are: lambdas the interpreter made before the move share them.
+		foreach (var variable in loop.Cells)
+		{
+			var box = BoxOf(variable);
+			EmitSlotAddress(variable);
+			il.Emit(OpCodes.Call, Members.AsReference);
+			il.Emit(OpCodes.Castclass, box);
+			var local = il.DeclareLocal(box);
+			il.Emit(OpCodes.Stloc, local);
+			boxes[variable] = local;
+		}
+
 		il.BeginExceptionBlock();
 		var start = clearing.Enter();
-		EmitLoop(loop.Loop, resumed: true);
-		foreach (var local in clearing.Exit(start, ClearingShape.Loop, loop: loop.Loop.Loop))
+		if (loop.Loop is BoundForEach walk)
+			EmitForEach(walk, resumed: true);
+		else
+			EmitLoop((BoundLoop)loop.Loop, resumed: true);
+		foreach (var local in clearing.Exit(start, ClearingShape.Loop, loop: loop.Symbol))
 			Clear(local);
 		il.Emit(OpCodes.Ldc_I4, CompiledScript.LoopEnded);
 		il.Emit(OpCodes.Stloc, result!);

@@ -60,6 +60,16 @@ public class TierBenchmarks
 		/// emitted six times. <see cref="FirstRun"/> on the IL tier shows what that costs a compile.
 		/// </summary>
 		Nested,
+		/// <summary>
+		/// 500,000 passes of <c>do over</c> an <c>int</c> array: a walk by index, which a run bound to move (<see cref="MayMove"/>)
+		/// keeps in the loop's variables on the IL tier, so it can take a walk over at a pass (slice 3b).
+		/// </summary>
+		Over,
+		/// <summary>
+		/// 100,000 passes of a loop in a procedure that read and write a variable a lambda shares: what that variable's cell costs
+		/// the interpreter, its own when not bound to move, the IL tier's, read through a virtual call, when it is (<see cref="MayMove"/>).
+		/// </summary>
+		Captured,
 	}
 
 	static readonly Dictionary<Workload, string> sources = new()
@@ -182,6 +192,31 @@ public class TierBenchmarks
 				end
 			end
 			exit total
+			""",
+		[Workload.Over] = """
+			items = Enumerable.Range(1, 100000).ToArray()
+			total = 0
+			do round = 1 to 5
+				do n over items
+					total += n % 7
+				end
+			end
+			exit total
+			""",
+		[Workload.Captured] = """
+			exit counted(100000)
+
+			procedure counted(limit as int)
+				count = 0
+				bump as Action = lam () do
+					count += 1
+				end
+				do i = 1 to limit
+					count += i % 7
+					if count % 1000 = 0 then bump.Invoke()
+				end
+				return count
+			end
 			""",
 	};
 

@@ -14,11 +14,16 @@ namespace Reqq.Interpreter;
 // slot from the start of each call: every lambda made in that call shares it (by reference, as in
 // C#), and it outlives the frame. A lambda's frame has one more slot, after its variables, for the
 // cells it was made with (its LambdaSymbol.Captures, in order). Top-level variables need no cell:
-// they live in Machine.Globals, which every lambda of the run reaches.
+// they live in Machine.Globals, which every lambda of the run reaches. In a program that may move to
+// the IL tier, a procedure's captured variable lives in that tier's cell instead (VariableCell<T>,
+// IsTyped), read through its virtual Load and Store, so a loop that moves takes it over as it is.
 sealed partial class ClosureCompiler
 {
 	/// <summary>The procedure or lambda whose body is being compiled; <see langword="null"/> for the top level. Says where a captured variable's cell is.</summary>
 	ProcedureSymbol? context;
+
+	/// <summary>Whether the program may move to the IL tier (<see cref="BoundProgram.MayMove"/>), so a procedure's captured variables live in that tier's cells (<see cref="IsTyped"/>).</summary>
+	bool typedCells;
 
 	/// <summary>What each lambda compiled so far needs to run, so a lambda in a body compiled twice is compiled once.</summary>
 	readonly Dictionary<LambdaSymbol, LambdaCode> lambdaCodes = [];
@@ -27,16 +32,55 @@ sealed partial class ClosureCompiler
 	/// The cell of a captured variable, from the body being compiled: in the variable's own slot when
 	/// the body is its owner's, else among the cells the lambda was made with.
 	/// </summary>
-	Func<Machine, Cell> CellOf(VariableSymbol variable)
+	Func<Machine, VariableCell> CellOf(VariableSymbol variable)
 	{
 		var slot = variable.Slot;
 		if (ReferenceEquals(variable.Owner, context))
-			return m => Unsafe.As<Cell>(m.Stack[m.Base + slot].AsReference)!;
+			return m => Unsafe.As<VariableCell>(m.Stack[m.Base + slot].AsReference)!;
 
 		var lambda = (LambdaSymbol)context!;
 		var closure = lambda.Variables.Count;
 		var index = lambda.Captures.IndexOf(variable);
-		return m => Unsafe.As<Cell[]>(m.Stack[m.Base + closure].AsReference)![index];
+		return m => Unsafe.As<VariableCell[]>(m.Stack[m.Base + closure].AsReference)![index];
+	}
+
+	/// <summary>
+	/// Whether a captured variable with an owner lives in the IL tier's cell (<see cref="VariableCell{T}"/>) rather than the
+	/// interpreter's (<see cref="Cell"/>): a procedure's, in a program that may move (language design §11, Tiering, slice 3b), so a
+	/// loop of that procedure that moves takes the cell over as it is. A lambda's own variables keep the interpreter's cell, which
+	/// is read without a virtual call: no loop of a lambda moves.
+	/// </summary>
+	bool IsTyped(VariableSymbol variable) => typedCells && variable.Owner is not (null or LambdaSymbol);
+
+	/// <summary>Reads a captured variable with an owner from its cell (<see cref="CellOf"/>), of whichever kind it is (<see cref="IsTyped"/>).</summary>
+	Eval<ReqqValue> CellLoad(VariableSymbol variable)
+	{
+		var cell = CellOf(variable);
+		if (IsTyped(variable))
+			return m => cell(m).Load();
+		return m => Unsafe.As<Cell>(cell(m)).Value;
+	}
+
+	/// <summary>Writes a captured variable with an owner, where <see cref="CellLoad"/> reads it.</summary>
+	Action<Machine, ReqqValue> CellStore(VariableSymbol variable)
+	{
+		var cell = CellOf(variable);
+		if (IsTyped(variable))
+			return (m, value) => cell(m).Store(value);
+		return (m, value) => Unsafe.As<Cell>(cell(m)).Value = value;
+	}
+
+	/// <summary>
+	/// What a call puts in the slot of each of a procedure's captured variables, in the order of <see cref="CapturedSlots"/>: a cell
+	/// of the kind <see cref="IsTyped"/> says, holding what the slot held; null for the interpreter's own <see cref="Cell"/>.
+	/// </summary>
+	Func<ReqqValue, VariableCell>?[] CellMakers(ProcedureSymbol owner)
+	{
+		var makers = new List<Func<ReqqValue, VariableCell>?>();
+		foreach (var variable in owner.Variables)
+			if (variable.IsCaptured)
+				makers.Add(IsTyped(variable) ? TypedCell(variable) : null);
+		return [.. makers];
 	}
 
 	/// <summary>
@@ -88,12 +132,12 @@ sealed partial class ClosureCompiler
 		if (captures.Count == 0)
 			return m => ReqqValue.FromReference(code.Create(m, []));
 
-		var cells = new Func<Machine, Cell>[captures.Count];
+		var cells = new Func<Machine, VariableCell>[captures.Count];
 		for (var i = 0; i < cells.Length; i++)
 			cells[i] = CellOf(captures[i]);
 		return m =>
 		{
-			var closure = new Cell[cells.Length];
+			var closure = new VariableCell[cells.Length];
 			for (var i = 0; i < closure.Length; i++)
 				closure[i] = cells[i](m);
 			return ReqqValue.FromReference(code.Create(m, closure));
@@ -165,7 +209,7 @@ sealed partial class ClosureCompiler
 		public bool HasDynamicParameters => dynamicParameters != 0;
 
 		/// <summary>A delegate of the lambda's type, for <paramref name="run"/>, with <paramref name="cells"/>.</summary>
-		public Delegate Create(Machine run, Cell[] cells)
+		public Delegate Create(Machine run, VariableCell[] cells)
 		{
 			var thunk = (Thunk)newThunk.Invoke(this, run, cells);
 			var made = natural ? thunk.Natural() : invoke.CreateDelegate(delegateType, thunk);
@@ -177,7 +221,7 @@ sealed partial class ClosureCompiler
 		/// One call of the lambda, as <see cref="ClosureCompiler.Call"/> runs a procedure: a frame with the
 		/// arguments, the defaults and the cells, the depth checked, the body, the frame given back.
 		/// </summary>
-		public ReqqValue Run(Machine run, Cell[] cells, scoped ReadOnlySpan<ReqqValue> arguments)
+		public ReqqValue Run(Machine run, VariableCell[] cells, scoped ReadOnlySpan<ReqqValue> arguments)
 		{
 			var m = run.ForThisThread();
 			// Counted before the filter below, as compiled code counts it (Enter): the error then has no place,

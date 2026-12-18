@@ -723,9 +723,19 @@ public sealed record EnumeratorInfo(MethodInfo GetEnumerator, MethodInfo MoveNex
 /// </summary>
 public sealed class BoundForEach(
 	SyntaxNode syntax, LoopSymbol loop, VariableSymbol element, BoundExpression collection, BoundStatement body, BoundExpression? bottomCondition,
-	EnumeratorInfo? enumerator = null)
+	EnumeratorInfo? enumerator = null, VariableSymbol? items = null, VariableSymbol? index = null)
 	: BoundStatement(syntax)
 {
+	/// <summary>
+	/// In a program bound to move (language design §11, <i>Tiering</i>, slice 3b), for an array or a string: the hidden
+	/// variable that holds the collection while the loop walks it, which a pass that moves hands to compiled code with
+	/// <see cref="Index"/>. Null in any other loop.
+	/// </summary>
+	public VariableSymbol? Items { get; } = items;
+
+	/// <summary>With <see cref="Items"/>: the hidden <c>int</c> variable that holds the index of the next element.</summary>
+	public VariableSymbol? Index { get; } = index;
+
 	/// <summary>How to walk the collection, when it is neither an array, a string nor <c>dynamic</c>.</summary>
 	public EnumeratorInfo? Enumerator { get; } = enumerator;
 

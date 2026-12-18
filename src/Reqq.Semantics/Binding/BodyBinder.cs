@@ -557,6 +557,7 @@ sealed partial class BodyBinder
 		VariableSymbol? element = null;
 		BoundExpression? collection = null;
 		EnumeratorInfo? enumerator = null;
+		VariableSymbol? items = null, index = null;
 		string? control = null;
 		switch (header?.Kind)
 		{
@@ -574,6 +575,14 @@ sealed partial class BodyBinder
 				break;
 			case NodeKind.Over:
 				(control, element, collection, enumerator) = BindOver(header.Value, statements);
+				// Where both tiers keep the walk over an array or a string, so a run can move at a pass (language design §11,
+				// Tiering, slice 3b). Not in a lambda, whose loops never move.
+				if (program.MayMove && owner is not LambdaSymbol && enumerator is null && collection is { Type: var walked }
+					&& (walked == TypeSymbol.String || walked.Kind == TypeKind.Clr && walked.ClrType.IsArray && walked.ClrType.GetArrayRank() == 1))
+				{
+					items = Temporary(walked, 'o');
+					index = Temporary(TypeSymbol.Int, 'o');
+				}
 				break;
 		}
 
@@ -604,7 +613,7 @@ sealed partial class BodyBinder
 
 		loops.RemoveAt(loops.Count - 1);
 		if (collection is not null)
-			return new BoundForEach(clause, loop, element!, collection, loopBody, bottom, enumerator);
+			return new BoundForEach(clause, loop, element!, collection, loopBody, bottom, enumerator, items, index);
 
 		var initializer = statements.Count > 0 ? new BoundBlock(clause, statements.ToImmutable()) : null;
 		return new BoundLoop(clause, loop, initializer, condition, loopBody, increment, bottom);

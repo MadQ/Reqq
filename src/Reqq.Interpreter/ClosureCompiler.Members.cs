@@ -54,18 +54,26 @@ sealed partial class ClosureCompiler
 		receiver is BoundVariable variable ? Load(variable.Variable) : Expression(receiver);
 
 	/// <summary>
-	/// What a member used in place on <paramref name="receiver"/> does after it: a variable in a cell (a top-level one
-	/// a lambda captures or an <c>interpret</c> lists) of a struct something could change takes back the box the
-	/// member changed. The IL tier's cell (<see cref="VariableCell{T}"/>) holds the struct itself and gives a boxed
-	/// copy, so a change to the copy would be lost, where the IL tier changes the struct in the cell; this tier's own
-	/// cell gets its own box back. Null for any other receiver.
+	/// What a member used in place on <paramref name="receiver"/> does after it: a variable in the IL tier's cell (a top-level
+	/// one a lambda captures or an <c>interpret</c> lists, or in a program that may move a procedure's that a lambda captures,
+	/// <see cref="IsTyped"/>) of a struct something could change takes back the box the member changed. That cell
+	/// (<see cref="VariableCell{T}"/>) holds the struct itself and gives a boxed copy, so a change to the copy would be lost,
+	/// where the IL tier changes the struct in the cell; this tier's own cell gets its own box back. Null for any other receiver.
 	/// </summary>
-	static Action<Machine, object?>? StoreBack(BoundExpression? receiver)
+	Action<Machine, object?>? StoreBack(BoundExpression? receiver)
 	{
-		if (receiver is not BoundVariable { Variable: { IsCaptured: true, Owner: null } variable } || !NeedsCopy(variable.Type!))
+		if (receiver is not BoundVariable { Variable: { IsCaptured: true } variable } || !NeedsCopy(variable.Type!))
 			return null;
-		var slot = variable.Slot;
-		return (m, box) => Unsafe.As<VariableCell>(m.Globals[slot].AsReference!).Store(ReqqValue.FromObject(box));
+		if (variable.Owner is null)
+		{
+			var slot = variable.Slot;
+			return (m, box) => Unsafe.As<VariableCell>(m.Globals[slot].AsReference!).Store(ReqqValue.FromObject(box));
+		}
+
+		if (!IsTyped(variable))
+			return null;
+		var cell = CellOf(variable);
+		return (m, box) => cell(m).Store(ReqqValue.FromObject(box));
 	}
 
 	/// <summary>The receiver of <paramref name="use"/> as the object a member is used on, null-checked (RQ1004) for a reference type; <see langword="null"/> for a static member.</summary>

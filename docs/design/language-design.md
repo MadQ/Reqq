@@ -1522,13 +1522,38 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 				five nested loops, a first run on the IL tier: 1.15 → 1.26 ms, 199 → 297 KB allocated,
 				when bound to move. An entry that called the inner
 				loop's entry instead would share it, at the price of a frame handed across per call.
-			- *What waits:* IL cannot branch into a `try`, and `do over`'s enumerator lives where
-				compiled code cannot reach it, so a loop inside a `try`, `catch`, `finally`,
-				`do using` or `do over`, and a `do over` itself, waits for a loop around it or the
-				next call. So does a loop in a procedure some of whose variables a lambda shares:
-				the interpreter keeps those in cells of its own kind, which compiled code cannot
-				take over (only the top level's are `VariableCell<T>`, slice 2). A lambda's body
-				and `interpret` code never move.
+			- *Walks over an array or a string (slice 3b, built 2026-12-17)* move too. In a program
+				bound to move, the binder gives such a `do over` two hidden variables, the collection
+				and the next element's index (`BoundForEach.Items` and `Index`). The IL tier keeps the
+				walk in them, as locals like any other; the interpreter walks by index in C# locals,
+				and writes both only when it hands the walk over, after a pass's element is stored
+				and its check made, so a walk that never moves pays nothing for them. The compiled
+				entry takes them as it takes any variable, and starts at that pass's body.
+			- *Procedures whose variables a lambda shares (slice 3b)* move at a loop's pass too. In a
+				program bound to move, the interpreter keeps such a variable of a procedure in the IL
+				tier's cell (`VariableCell<T>`) from the start of each call, as it keeps the top
+				level's since slice 2, and reads and writes it through the cell's virtual `Load` and
+				`Store`. A loop's compiled entry takes each of those cells from its slot as it is, so
+				a lambda the interpreter made before the move and the compiled loop share the
+				variable. A struct in such a cell is held as itself, so a member that changes it in
+				place gives the changed struct back to the cell, as the top level's does. A lambda's
+				own variables keep the interpreter's cell: no loop of a lambda moves.
+			- *Measured 2026-12-17 (slice 3b)*, a cold `reqq` process (Release, median of 7 runs):
+				a top-level walk over an array of 10,000,000 `int`s went from 660 ms on `--tier
+				tiered` (it stayed interpreted; the interpreter alone takes 677) to 466 ms, against
+				369 ms compiled; a procedure called once, whose loop of 10,000,000 passes is beside a
+				lambda that shares a variable, went from 638 ms to 443 ms, against 414 ms compiled.
+				The price, on the tier benchmarks (short job): a procedure loop of 100,000 passes
+				that reads and writes a shared variable takes 4.89 ms interpreted when bound to move,
+				against 3.76 to 3.89 ms otherwise, some 30%, as the top level's cells cost in slice 2;
+				it is paid only until the run moves. The interpreted walk itself (500,000 passes over
+				an `int` array) is unchanged within the noise.
+			- *What waits:* IL cannot branch into a `try`, so a loop inside a `try`, `catch`,
+				`finally` or `do using` waits for a loop around it or the next call. So does a
+				`do over` that an enumerator walks (a list, a dictionary, a `dynamic` value), and a
+				loop inside one: the enumerator lives in the interpreter, and walking on by index
+				instead would lose the check a list makes that it was not changed while walked. A
+				lambda's body and `interpret` code never move.
 	- **Under Native AOT** `Tiered` runs on the interpreter: it promises results, not speed.
 		`Compiled` still throws there.
 	- **Conformance:** the suite runs each case on the three tiers as a host would, and the
@@ -1984,11 +2009,6 @@ docs/
 	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
 	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
 	([#3](https://github.com/MadQ/Reqq/issues/3))
-- Tiering at loop passes, what waits (§11, slice 3): should a `do over` an array or a string move
-	too? Its position is an index the interpreter could hand over like a variable (a collection's
-	enumerator cannot be). And should a loop in a procedure whose variables a lambda shares move,
-	which needs the interpreter to keep those in typed `VariableCell<T>` cells in a program that
-	may move, as the top level's are, at a cost to every access of them until the run moves?
 
 ## Change log
 
@@ -2393,3 +2413,12 @@ docs/
 	script. The code after the loop runs interpreted again. A loop in a procedure whose variables a
 	lambda shares waits for the next call, which the plan had not said; whether it, and a `do over`
 	an array or a string, should move is a §16 question.
+- 2026-12-17: §11 tiering slice 3b built, closing its §16 question: a `do over` an array or a string
+	moves at a pass, with its collection and next index in two hidden variables the binder makes in
+	a program bound to move; and a loop in a procedure whose variables a lambda shares moves too, as
+	the interpreter keeps those in the IL tier's cells in such a program. Found while building: a
+	member that changes a struct in such a cell in place gives the struct back to the cell, as the
+	top level's already did. A `do over` that an enumerator walks still waits. Measured: cold
+	`reqq` runs of a 10,000,000-element walk 660 → 466 ms and of a procedure loop beside a lambda
+	638 → 443 ms; a shared procedure variable costs some 30% more interpreted while a run bound to
+	move has not moved.

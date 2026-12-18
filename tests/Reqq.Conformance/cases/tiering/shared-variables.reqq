@@ -1,0 +1,74 @@
+-- A loop in a procedure whose variables a lambda shares moves to the IL tier at a pass too
+-- (language design §11, Tiering, slice 3b): in a program that may move, such a variable lives in
+-- the IL tier's cell from the start of the call, and the moved loop takes that cell over as it is.
+-- So a lambda made before the move and the compiled loop change one variable, and each sees what
+-- the other did: 'shared' adds through the lambda only; 'both' changes 'total' in the loop and in
+-- the lambda, which reads the loop's change and gives back its own; 'made' makes a lambda in the
+-- loop at every pass, which compiled code makes with the same cell; 'walked' shares a walk's
+-- element and a captured parameter; 'pair' changes the fields of a struct the lambda shares, in
+-- place, which the IL tier's cell holds as the struct itself, so the interpreter has to give the
+-- changed struct back to it. The hosting tests move each loop at its first pass and halfway.
+say shared(4)
+say shared(5)
+say both(6)
+say made(5)
+say walked(["a", "bb", "ccc"], 10)
+say pair(3)
+
+procedure shared(limit as int)
+	sum = 0
+	add as Action of int = lam x do
+		sum += x
+	end
+	do i = 1 to limit
+		add.Invoke(i)
+	end
+	return sum
+end
+
+procedure both(limit as int)
+	total = 0
+	double as Func of int = lam () do
+		total = total * 2
+		return total
+	end
+	trail = ""
+	do i = 1 to limit
+		total += i
+		trail = trail || double.Invoke() || " "
+	end
+	return trail || total
+end
+
+procedure made(limit as int)
+	count = 0
+	do i = 1 to limit
+		bump as Action = lam () do
+			count += i * 100
+		end
+		bump.Invoke()
+		count += 1
+	end
+	return count
+end
+
+procedure walked(words as array of string, base as int)
+	last = ""
+	note as Func of string = lam () to last || base
+	trail = ""
+	do last over words
+		base += 1
+		trail = trail || note.Invoke() || " "
+	end
+	return trail || base
+end
+
+procedure pair(limit as int)
+	t as ValueTuple of (int, int)
+	sum as Func of int = lam () to t.Item1 + t.Item2
+	do i = 1 to limit
+		t.Item1 = t.Item1 + i
+		t.Item2 = sum.Invoke()
+	end
+	return t.Item1 t.Item2
+end
