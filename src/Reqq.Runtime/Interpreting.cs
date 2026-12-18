@@ -239,9 +239,9 @@ public sealed class VariableCell<T> : VariableCell
 /// <param name="abutment">Whether blank concatenation is on where the <c>interpret</c> is.</param>
 /// <param name="isChecked">Whether arithmetic is checked where the <c>interpret</c> is (<c>#checked</c>).</param>
 /// <param name="list">
-/// Which of the program's <c>interpret</c>s with an <c>expose</c> or <c>using</c> list this is, by its
-/// index in the program's lists, which say the variables' names and types and which the code may
-/// assign; -1 for one without.
+/// Which of the program's <c>interpret</c>s this is, by its index in the program's list of them, which
+/// says the names and types of the variables its <c>expose</c> or <c>using</c> list gives the code, and
+/// which the code may assign, and the file its <c>requires</c> count from.
 /// </param>
 /// <param name="variables">The cells of the listed variables, in the list's order, which the code shares.</param>
 /// <param name="context">The run.</param>

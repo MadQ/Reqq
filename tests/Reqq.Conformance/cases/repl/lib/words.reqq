@@ -1,0 +1,2 @@
+-- A module greet.reqq requires.
+constant Salute = "ahoy"

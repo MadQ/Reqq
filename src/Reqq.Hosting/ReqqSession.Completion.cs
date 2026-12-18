@@ -29,6 +29,10 @@ public sealed partial class ReqqSession
 	/// entry has not run, so neither are its members. Nothing runs, but the left side of a dot is bound, so call it
 	/// when the user asks for completion, not for every key.
 	/// </para>
+	/// <para>
+	/// Binding the left side of a dot asks the engine's <see cref="ReqqEngine.Modules"/> for the session's modules, as an
+	/// entry does (language design §7, <i>Modules</i>): an exception the resolver throws is thrown to the caller.
+	/// </para>
 	/// </remarks>
 	/// <param name="text">The lines of the entry so far.</param>
 	/// <param name="caret">Where the caret is, in UTF-16 characters from the start of <paramref name="text"/>.</param>
@@ -132,6 +136,8 @@ public sealed partial class ReqqSession
 			items.Add(constant.Name, ScriptCompletionKind.Constant, FirstLine(constant.Text));
 		foreach (var procedure in procedures.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
 			items.Add(procedure.Name, ScriptCompletionKind.Procedure, FirstLine(procedure.Text));
+		foreach (var (name, procedure, text) in moduleDeclarations.OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
+			items.Add(name, procedure ? ScriptCompletionKind.Procedure : ScriptCompletionKind.Constant, FirstLine(text));
 		foreach (var keyword in keywords)
 			items.Add(keyword, ScriptCompletionKind.Keyword, "keyword");
 
@@ -210,7 +216,7 @@ public sealed partial class ReqqSession
 		var own = Parser.ParseEntry(SourceText.From(text), abutment, isChecked: isChecked);
 		if (own.IsIncomplete || own.Diagnostics.Count > 0)
 			return null;
-		var program = Bind(own, engine.Scope, echo: true, trace: false);
+		var program = Bind(own, engine.Scope, echo: true, trace: false, engine.Modules, out _, out _);
 		if (program.HasErrors || program.Main.Statements is not [BoundSay { IsEcho: true, Value: { } value }, ..])
 			return null;
 

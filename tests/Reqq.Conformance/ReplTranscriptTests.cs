@@ -58,7 +58,8 @@ public partial class ReplTranscriptTests
 	/// command does: a transcript of <c>#allow</c> then shows what it leads to. A <c>#load</c> path is
 	/// taken from the transcript's folder rather than the test run's, so it is made absolute before the
 	/// lines are typed, and the folder is taken out of the output again: a place in a loaded script
-	/// reads <c>loaded/tools.rq(2,1)</c> on every machine. The <c>halt</c> environment stops the entry or
+	/// reads <c>loaded/tools.rq(2,1)</c> on every machine. An entry's <c>requires</c> count from the transcript's folder too
+	/// (language design §7, <i>Modules</i>). The <c>halt</c> environment stops the entry or
 	/// <c>#load</c> that sends it a command, with <see cref="ReplLoop.CancelEntry"/>, as the command's
 	/// Ctrl+C does: the run stops at its next check.
 	/// </remarks>
@@ -72,7 +73,8 @@ public partial class ReplTranscriptTests
 		var expected = File.Exists(outFile) ? File.ReadAllText(outFile).Replace("\r\n", "\n") : "";
 
 		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
-		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture };
+		// An entry's requires count from the transcript's folder, as the reqq command's count from the folder it started in.
+		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Modules = ModuleResolvers.Files(Path.GetDirectoryName(file)) };
 		foreach (Match grant in GrantLine().Matches(input))
 			foreach (var type in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 				engine.Allow(Type.GetType(type, throwOnError: true)!);

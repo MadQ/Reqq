@@ -1,0 +1,6 @@
+-- A module the REPL transcripts require, which requires another.
+requires "words.reqq"
+
+procedure greet(name as string) as string
+	return Salute name
+end greet

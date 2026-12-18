@@ -5,7 +5,8 @@ namespace Reqq.Hosting;
 /// <summary>
 /// Finds the module a script's <c>requires</c> names (language design §7, <i>Modules</i>): <paramref name="name"/> is the
 /// text of the <c>requires</c>, and <paramref name="requiredBy"/> the path of the file it is in, the script's or another
-/// module's, so a name can be found relative to it. Returns null when there is no such module, which is the error RQ0047.
+/// module's, so a name can be found relative to it: for an <c>interpret</c>'s code, the file the <c>interpret</c> is in,
+/// and empty for a REPL entry, which has no file. Returns null when there is no such module, which is the error RQ0047.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,8 +19,10 @@ namespace Reqq.Hosting;
 /// </para>
 /// <para>
 /// The other questions are asked again each time a script the engine has compiled is run again, and the script is
-/// compiled again when an answer changed, so an edited module is not run from an old program. An exception the resolver throws is thrown to the caller of
-/// <see cref="ReqqEngine.Run"/>.
+/// compiled again when an answer changed, so an edited module is not run from an old program; so are an
+/// <c>interpret</c>'s each time it runs code it ran before. A <see cref="ReqqSession"/> asks again for the modules of its
+/// earlier entries with each entry, and leaves one the resolver does not find out of that entry only. An exception the resolver throws is
+/// thrown to the caller of <see cref="ReqqEngine.Run"/>, or of the session's run.
 /// </para>
 /// </remarks>
 public delegate ScriptModule? ModuleResolver(string name, string requiredBy);

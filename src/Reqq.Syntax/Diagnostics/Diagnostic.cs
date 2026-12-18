@@ -156,7 +156,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0045: a <c>requires</c> after the first instruction of its file.</summary>
 	RequiresTooLate = 45,
 
-	/// <summary>RQ0046: a <c>requires</c> where the host loads no modules, or where none can be loaded (a REPL entry, the code of an <c>interpret</c>).</summary>
+	/// <summary>RQ0046: a <c>requires</c> where the host loads no modules: a script's, a REPL entry's or an <c>interpret</c>'s code's alike.</summary>
 	NoModuleResolver = 46,
 
 	/// <summary>RQ0047: a <c>requires</c> whose module the host's resolver does not find; the argument is the name.</summary>
@@ -560,7 +560,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.NestedTooDeeply => "The code is nested too deeply to parse; the rest of the text is skipped.",
 		DiagnosticCode.EndConditionMissing => $"'end {Argument}' needs a condition: after 'end', '{Argument}' always starts one, so a loop or a label called '{Argument}' cannot be named there; end it with a plain 'end'.",
 		DiagnosticCode.RequiresTooLate => "A 'requires' goes at the top of its file, before the first instruction: the modules it loads are part of the whole program.",
-		DiagnosticCode.NoModuleResolver => "No module can be loaded here: the host loads no modules (it sets no module resolver), or this is code that cannot load one, such as a REPL entry or an 'interpret'.",
+		DiagnosticCode.NoModuleResolver => "No module can be loaded here: the host loads no modules (it sets no module resolver).",
 		DiagnosticCode.ModuleNotFound => $"The host finds no module '{Argument}'.",
 		DiagnosticCode.ModuleCulture => "A module cannot set the culture: '#culture' sets the run's, which only the script sets.",
 		DiagnosticCode.ModuleStatement => "A module holds only procedures and constants, with its 'use' and 'requires': it is loaded, not run, so it has no code of its own to run.",

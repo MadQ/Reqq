@@ -1,0 +1,3 @@
+-- A script #load runs counts its requires from its own folder, and its modules stay in the session.
+#load loaded/requires.rq
+greet("later")

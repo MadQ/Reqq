@@ -80,6 +80,10 @@ not apply, as entries run on the interpreter. `--trace results` starts the entri
 after it. The trace lines, the banner and the prompts go to standard error, so `reqq > log` keeps
 only what the entries say; at a console the trace lines are dimmed (unless `NO_COLOR` is set).
 
+An entry may `requires "lib/tools.reqq"` a module, relative to the folder `reqq` was started in:
+its procedures and constants stay for the entries after it, and an edit to the file is in the next
+entry ([`requires`](../language/syntax.md#requires)).
+
 ## Meta-commands
 
 A line that starts with `#` and one of these names is the REPL's, not Reqq: the REPL runs it

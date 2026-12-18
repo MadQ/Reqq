@@ -57,6 +57,13 @@ public sealed class ScriptDiagnostic
 		return $"{Path}({Line},{Column}): {severity} {Id}: {Message}";
 	}
 
+	/// <summary>A warning of the host's own, not the compiler's, such as a <see cref="ReqqSession"/>'s (RQ9004), at <paramref name="offset"/> in <paramref name="source"/>.</summary>
+	internal static ScriptDiagnostic Warning(string id, string message, SourceText source, int offset)
+	{
+		var (path, position) = source.GetPlace(offset);
+		return new(id, ScriptSeverity.Warning, message, path, position.Line + 1, position.Character + 1);
+	}
+
 	/// <summary>The diagnostics of <paramref name="program"/>, in source order, each placed in its source.</summary>
 	internal static IReadOnlyList<ScriptDiagnostic> From(BoundProgram program) => From(program.Diagnostics, program.Syntax.Source);
 

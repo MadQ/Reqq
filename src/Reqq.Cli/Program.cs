@@ -230,7 +230,8 @@ static class Command
 	static int Repl(List<Type> allowed, ScriptTrace trace)
 	{
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
-		var engine = new ReqqEngine { Output = Console.Out, Trace = trace, TraceOutput = traceOutput };
+		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
+		var engine = new ReqqEngine { Output = Console.Out, Trace = trace, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
 		engine.Allow([.. allowed]);
 		var session = new ReqqSession(engine);
 		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.

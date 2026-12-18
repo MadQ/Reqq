@@ -1,0 +1,14 @@
+-- The code of an interpret may require modules of its own, relative to the file the interpret is
+-- in (language design §9): this script's folder here, the module's folder for a module's
+-- interpret. It sees only what it loads, not the script's modules.
+requires "lib/numbers.reqq"
+requires "lib/interpreting.reqq"
+
+interpret "requires \"lib/text.reqq\"; say shout(\"ahoy\")"
+say twice(21)
+try
+	interpret "say twice(21)"
+catch e as ReqqException
+	say e.Id
+end
+run("requires \"text.reqq\"; say shout(\"deep\")")

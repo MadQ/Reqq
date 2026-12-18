@@ -38,13 +38,45 @@ public static class Modules
 	/// <paramref name="loads"/>, as the script's text is the program's own.
 	/// </remarks>
 	/// <param name="loads">Every question asked of <paramref name="lookup"/>, in order, and its answer.</param>
-	public static ParseResult Parse(SourceText script, bool abutment, bool isChecked, ModuleLookup? lookup, out ModuleLoad[] loads)
+	public static ParseResult Parse(SourceText script, bool abutment, bool isChecked, ModuleLookup? lookup, out ModuleLoad[] loads) =>
+		Load(script, new(abutment, isChecked), lookup, script.Path, [], out loads);
+
+	/// <summary>
+	/// Parses the REPL entry <paramref name="entry"/> as <see cref="Parser.ParseEntry"/> does, with the modules its
+	/// <c>requires</c> name and the modules <paramref name="kept"/> asks for again (language design §7, <i>Modules</i>, and
+	/// §13), loaded as <see cref="Parse"/> loads a script's. A kept module the lookup no longer finds is left out, with no
+	/// diagnostic: nothing in the entry names it. The entry's own <c>requires</c> count from <paramref name="entry"/>'s
+	/// path, empty for an entry typed at the REPL. Each module starts in Reqq's default modes, whatever the session's are,
+	/// so what a module means does not change with them.
+	/// </summary>
+	/// <param name="kept">The <c>requires</c> of earlier entries, by the name and the path they were asked from.</param>
+	/// <param name="loads">Every question asked of <paramref name="lookup"/>, the kept ones first, and its answer.</param>
+	public static ParseResult ParseEntry(SourceText entry, bool abutment, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes, bool echo,
+		bool isChecked, ModuleLookup? lookup, IReadOnlyList<(string Name, string RequiredBy)> kept, out ModuleLoad[] loads) =>
+		Load(entry, new(abutment, isChecked, echo, modes, (true, true)), lookup, entry.Path, kept, out loads);
+
+	/// <summary>
+	/// Parses the code of an <c>interpret</c> (language design §9) with the modules its <c>requires</c> name, which count
+	/// from <paramref name="from"/>: the file the <c>interpret</c> is in. Each module starts in Reqq's default modes, not
+	/// in the modes the code was given.
+	/// </summary>
+	/// <param name="loads">Every question asked of <paramref name="lookup"/>, in order, and its answer.</param>
+	public static ParseResult ParseCode(SourceText code, bool abutment, bool isChecked, string from, ModuleLookup? lookup, out ModuleLoad[] loads) =>
+		Load(code, new(abutment, isChecked, ModuleStart: (true, true)), lookup, from, [], out loads);
+
+	/// <summary>How the first file of a program is parsed, and the modes its modules start in; null for the first file's.</summary>
+	readonly record struct Options(bool Abutment, bool IsChecked, bool Echo = false, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? Modes = null,
+		(bool Abutment, bool Checked)? ModuleStart = null);
+
+	/// <summary>Loads and parses as <see cref="Parse"/>, <see cref="ParseEntry"/> and <see cref="ParseCode"/> say; the first file's <c>requires</c> count from <paramref name="from"/>.</summary>
+	static ParseResult Load(SourceText script, Options options, ModuleLookup? lookup, string from, IReadOnlyList<(string Name, string RequiredBy)> kept, out ModuleLoad[] loads)
 	{
 		ArgumentNullException.ThrowIfNull(script);
+		ArgumentNullException.ThrowIfNull(from);
 		var lex = Lexer.Lex(script);
 		loads = [];
-		if (NextRequires(lex, -1) < 0)
-			return Parser.ParseScript(lex, abutment, isChecked);
+		if (NextRequires(lex, -1) < 0 && (kept.Count == 0 || lookup is null))
+			return Parser.Parse(lex, options.Abutment, options.Echo, options.Modes, options.IsChecked);
 
 		List<(string Path, LexResult Lex)> files = [(script.Path, lex)];
 		HashSet<string> paths = new(StringComparer.Ordinal) { script.Path };
@@ -54,9 +86,21 @@ public static class Modules
 			paths.Add(self.Path);
 		List<(int File, Diagnostic Diagnostic)> problems = [];
 		List<ModuleLoad> asked = [];
+		// An earlier entry's modules first, asked again so an edited one is read again; one that is gone is left out.
+		if (lookup is not null)
+			foreach (var (name, requiredBy) in kept)
+			{
+				var found = lookup(name, requiredBy);
+				asked.Add(new(name, requiredBy, found));
+				if (found is { } module && paths.Add(module.Path))
+					files.Add((module.Path, Lexer.Lex(SourceText.From(module.Text, module.Path))));
+			}
+
 		for (var f = 0; f < files.Count; f++)
 		{
 			var (path, fileLex) = files[f];
+			if (f == 0)
+				path = from;
 			for (var at = NextRequires(fileLex, -1); at >= 0; at = NextRequires(fileLex, at))
 			{
 				var nameToken = fileLex[at + 1];
@@ -78,13 +122,16 @@ public static class Modules
 
 		loads = [.. asked];
 
-		// One text: the files in the order they were found, with a line break between two, where each but the last ends.
+		// One text: the files in the order they were found, with a line break between two, where each but the last ends. The
+		// first file's own parts (a REPL entry's kept procedures and constants) stay, before the modules.
 		var length = files.Count - 1;
 		foreach (var (_, fileLex) in files)
 			length += fileLex.Source.Length;
 		var bytes = new byte[length];
 		var starts = new int[files.Count];
-		var parts = new (int Start, string Path)[files.Count - 1];
+		var own = script.Parts;
+		var parts = new (int Start, string Path)[own.Length + files.Count - 1];
+		own.CopyTo(parts);
 		for (var f = 0; f < files.Count; f++)
 		{
 			var text = files[f].Lex.Source.Utf8.Span;
@@ -93,13 +140,14 @@ public static class Modules
 			{
 				bytes[starts[f] + text.Length] = (byte)'\n';
 				starts[f + 1] = starts[f] + text.Length + 1;
-				parts[f] = (starts[f + 1], files[f + 1].Path);
+				parts[own.Length + f] = (starts[f + 1], files[f + 1].Path);
 			}
 		}
 
 		var source = SourceText.FromParts(script.Path, bytes, parts);
-		return Parser.ParseModules(Combine(source, files, starts), abutment, isChecked, starts[1..],
-			problems.Select(p => p.Diagnostic with { Span = new(p.Diagnostic.Span.Start + starts[p.File], p.Diagnostic.Span.Length) }));
+		return Parser.ParseModules(Combine(source, files, starts), options.Abutment, options.IsChecked, starts[1..],
+			problems.Select(p => p.Diagnostic with { Span = new(p.Diagnostic.Span.Start + starts[p.File], p.Diagnostic.Span.Length) }),
+			options.Echo, options.Modes, options.ModuleStart);
 	}
 
 	/// <summary>The tokens of every file, moved to where it starts in <paramref name="source"/>; each keeps its end of file.</summary>

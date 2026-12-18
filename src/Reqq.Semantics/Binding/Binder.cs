@@ -154,8 +154,11 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// <summary>Whether the program has an <c>interpret</c> (<see cref="BoundProgram.Interprets"/>).</summary>
 	public bool Interprets;
 
-	/// <summary>The variables of each <c>interpret</c> with a list, and which the code may assign: <see cref="BoundProgram.InterpretLists"/> once every type is known.</summary>
-	public readonly List<(ImmutableArray<VariableSymbol> Variables, ImmutableArray<bool> Writable)> InterpretLists = [];
+	/// <summary>
+	/// The variables each <c>interpret</c> gives its code, which the code may assign, and the file it is in:
+	/// <see cref="BoundProgram.InterpretSites"/> once every type is known.
+	/// </summary>
+	public readonly List<(ImmutableArray<VariableSymbol> Variables, ImmutableArray<bool> Writable, string From)> InterpretSites = [];
 
 	/// <summary>The types the script needs and the host did not grant, each with the place it was first needed at (<see cref="BoundProgram.MissingGrants"/>).</summary>
 	readonly Dictionary<Type, int> missingGrants = [];
@@ -243,7 +246,8 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			Culture = culture,
 			EntryVariables = kept is null ? [] : [.. kept],
 			Constants = [.. TopLevelConstants],
-			InterpretLists = [.. InterpretLists.Select(list => new GivenVariables([.. list.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, list.Writable[i]))]))],
+			InterpretSites = [.. InterpretSites.Select(site => new InterpretSite(site.Variables.IsEmpty ? null
+				: new GivenVariables([.. site.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, site.Writable[i]))]), site.From))],
 		};
 	}
 
@@ -287,7 +291,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	{
 		var there = Tree.Source.GetPlace(first.Span.Start).Path;
 		return Tree.LoadedModules && there != Tree.Source.GetPlace(at.Span.Start).Path
-			? new(DiagnosticCode.DeclaredInTwoFiles, at.Span, name, there.Length == 0 ? "the script" : $"'{there}'")
+			? new(DiagnosticCode.DeclaredInTwoFiles, at.Span, name, there.Length > 0 ? $"'{there}'" : IsEntry ? "the entry" : "the script")
 			: new(sameFile, at.Span, name);
 	}
 
