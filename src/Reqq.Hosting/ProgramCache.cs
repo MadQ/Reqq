@@ -212,6 +212,6 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 			loaded = Interlocked.CompareExchange(ref script, fresh, null) ?? fresh;
 		}
 
-		return loaded.Run(output, culture, arguments, Environments, interpret, cancellationToken, tracer, input);
+		return loaded.Run(output, culture, arguments, Environments, interpret, cancellationToken, tracer, input, ScriptThreads.ForAsyncCalls);
 	}
 }

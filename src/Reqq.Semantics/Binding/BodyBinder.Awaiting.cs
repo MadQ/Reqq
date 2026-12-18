@@ -37,11 +37,24 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		}
 
+		// A task is kept to be given to the wait, so the run knows which of its async calls an await saw (.NET interop §3, 5b);
+		// no async call gives anything else, so another awaitable is not.
+		var before = System.Collections.Immutable.ImmutableArray.CreateBuilder<BoundAssignment>(2);
+		BoundExpression awaited = Convert(new BoundLiteral(node, null, TypeSymbol.Null), TypeSymbol.Object, node);
+		if (typeof(Task).IsAssignableFrom(operand.Type.ClrType))
+		{
+			var task = Temporary(operand.Type);
+			before.Add(new BoundAssignment(node, task, operand));
+			operand = new BoundVariable(node, task);
+			awaited = Convert(operand, TypeSymbol.Object, node);
+		}
+
 		var awaiter = Temporary(TypeSymbol.From(pattern.Awaiter));
 		var getAwaiter = new BoundMethodCall(node, operand, pattern.GetAwaiter, []) { Action = "await it" };
 		var read = new BoundVariable(node, awaiter);
+		before.Add(new BoundAssignment(node, awaiter, getAwaiter));
 		var wait = new BoundMethodCall(node, null, WaitMethod.MakeGenericMethod(pattern.Awaiter),
-			[read, new BoundPropertyAccess(node, read, pattern.IsCompleted, []), new BoundScriptRun(node)]);
-		return new BoundSequence(node, [new BoundAssignment(node, awaiter, getAwaiter)], new BoundMethodCall(node, wait, pattern.GetResult, []));
+			[read, new BoundPropertyAccess(node, read, pattern.IsCompleted, []), new BoundScriptRun(node), awaited]);
+		return new BoundSequence(node, before.DrainToImmutable(), new BoundMethodCall(node, wait, pattern.GetResult, []));
 	}
 }

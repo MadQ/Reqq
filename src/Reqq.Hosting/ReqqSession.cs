@@ -383,7 +383,7 @@ public sealed partial class ReqqSession
 			var exitValue = ReqqValue.Null;
 			try
 			{
-				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, input, out exitValue);
+				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, input, ScriptThreads.ForAsyncCalls, out exitValue);
 			}
 			finally
 			{

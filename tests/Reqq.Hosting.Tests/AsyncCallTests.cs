@@ -1,0 +1,220 @@
+using Reqq.Runtime;
+
+namespace Reqq.Hosting.Tests;
+
+/// <summary>
+/// Async slice 5b (.NET interop §3): <c>async procedure</c> and <c>lam async</c>, as a host sees them. The conformance
+/// suite (<c>cases/async/</c>) shows what a script sees on every tier; these show what only a host can: a run cancelled
+/// while it waits for its calls at its end, and the thread and <see cref="ExecutionContext"/> a body runs with.
+/// </summary>
+/// <remarks>
+/// Every wait here has a bound (<see cref="Bound"/>), so a test whose behaviour is broken fails after ten seconds instead of
+/// hanging the test run: a call that never finishes would otherwise keep its run waiting for ever.
+/// </remarks>
+public class AsyncCallTests
+{
+	static readonly ExecutionTier[] Tiers = [ExecutionTier.Interpreter, ExecutionTier.Compiled];
+
+	/// <summary>How long a test waits for what it expects before it fails.</summary>
+	static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
+
+	/// <summary>
+	/// A run waits for its async calls nobody awaited before it ends, and a cancellation stops that wait as it stops an
+	/// <c>await</c>: the run ends with <see cref="ReqqCanceledException"/> carrying the host's token, on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The body awaits <see cref="Waiting.Forever"/>, a task nobody completes, so it hands back to the main body and never
+	/// finishes; the main body says "main done" and ends, and the run then waits for the call. Only the cancellation can end
+	/// that wait: without it (a wait that ignored the token) the bound fails the test with a <see cref="TimeoutException"/>,
+	/// and a run that did not wait for its calls at all would end with no exception, which the not-null assertion catches.
+	/// </para>
+	/// <para>
+	/// The token is cancelled 50 ms after <c>address started</c>, the main body's last clause, so the run is at its end or
+	/// about to be, waiting for the call, when it is cancelled: never still in the call, whose body's thread may be slow to
+	/// start on a loaded machine. "main done" shows the main body ran to its end: the call handed back at its first wait, as
+	/// the slice says, rather than blocking its caller.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task A_cancelled_run_stops_waiting_for_the_calls_nobody_awaited_on_both_tiers()
+	{
+		const string script = """
+			call waits
+			say "main done"
+			address started "go"
+
+			async procedure waits()
+				await Waiting.Forever()
+				say "not said"
+			end
+			""";
+		foreach (var tier in Tiers)
+		{
+			var output = new StringWriter { NewLine = "\n" };
+			var engine = new ReqqEngine { Output = output, Tier = tier };
+			engine.Allow(typeof(Waiting));
+			using var cancel = new CancellationTokenSource();
+			engine.Address("started", (FormattableString _) => cancel.CancelAfter(50));
+
+			ReqqCanceledException? stopped = null;
+			try
+			{
+				await Task.Run(() => engine.Run(script, "waits.reqq", cancellationToken: cancel.Token)).WaitAsync(Bound);
+			}
+			catch (ReqqCanceledException e)
+			{
+				stopped = e;
+			}
+
+			await Assert.That(stopped).IsNotNull().Because($"{tier}: the run was cancelled while it waited for its call");
+			await Assert.That(stopped!.CancellationToken).IsEqualTo(cancel.Token).Because($"{tier}: the host's own token");
+			await Assert.That(output.ToString()).IsEqualTo("main done\n").Because($"{tier}: the main body ran to its end, and the body never went on");
+		}
+	}
+
+	/// <summary>
+	/// A cancelled run stops its async calls too, before it ends: a body in a loop that never awaits stops at its loop's
+	/// next check, and does not go on running on its script thread once <see cref="ReqqEngine.Run"/> has returned, on both
+	/// tiers.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The body spins in <c>do forever</c>, calling <see cref="Ticks.Tick"/> each pass, and never waits, so its caller waits
+	/// in the call for it to hand back, and the cancellation ends that wait with RQ1010. The run then waits for its calls. A
+	/// run that ended without waiting would stop watching its token (<see cref="RunCancellation.Stop"/> clears the flag a
+	/// check reads), and the body would spin for ever: the count would go on rising after the run returned, which is what the
+	/// test measures, 200 ms apart. Each pass sleeps 30 ms in the .NET call, so the body is almost always inside it when the
+	/// token fires, and its next check comes after a run that does not wait has already ended. Without the sleep the check
+	/// comes a microsecond after the token, before the run gets that far, and the test passes either way: so it did, until
+	/// the sleep was added. A run that waited for its calls ignoring the cancellation would never end, which the bound
+	/// catches.
+	/// </para>
+	/// <para>
+	/// The count is a static the tiers share, read as a difference, so the order of the two runs does not matter. The token is
+	/// cancelled 50 ms after <c>address started</c>, as in <see cref="RunAsyncTests"/>; the body is spinning by then or soon
+	/// after, and stops at whichever check comes first. Where the main body stops depends on which sees the cancellation
+	/// first: its wait in the call, or the body, whose task then fails with RQ1010 and hands back, so the call returns and
+	/// the run stops at its end. Either way the run ends with RQ1010, so the main body says nothing that could tell them
+	/// apart (a <c>say</c> after the call, which makes no check, would say its line in the second case only).
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task A_cancelled_run_stops_its_async_calls_before_it_ends_on_both_tiers()
+	{
+		const string script = """
+			address started "go"
+			call spins
+
+			async procedure spins()
+				do forever
+					Ticks.Tick(30)
+				end
+			end
+			""";
+		foreach (var tier in Tiers)
+		{
+			var output = new StringWriter { NewLine = "\n" };
+			var engine = new ReqqEngine { Output = output, Tier = tier };
+			engine.Allow(typeof(Ticks));
+			using var cancel = new CancellationTokenSource();
+			engine.Address("started", (FormattableString _) => cancel.CancelAfter(50));
+
+			ReqqCanceledException? stopped = null;
+			try
+			{
+				await Task.Run(() => engine.Run(script, "spins.reqq", cancellationToken: cancel.Token)).WaitAsync(Bound);
+			}
+			catch (ReqqCanceledException e)
+			{
+				stopped = e;
+			}
+
+			var ended = Ticks.Count;
+			await Task.Delay(200);
+
+			await Assert.That(stopped).IsNotNull().Because($"{tier}: the run was cancelled");
+			await Assert.That(Ticks.Count - ended).IsEqualTo(0L).Because($"{tier}: the body stopped before the run ended");
+		}
+	}
+
+	/// <summary>
+	/// The body of an async call runs on a script thread of its own, not its caller's, and with its caller's
+	/// <see cref="ExecutionContext"/>, as a C# <c>async</c> method keeps it: a host's <see cref="AsyncLocal{T}"/> value reaches
+	/// the body, on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The script notes its main thread's ID, then calls an async procedure that asks <see cref="Ambient"/>, a host class
+	/// granted for the test, whether it runs on that thread and what the host's <see cref="AsyncLocal{T}"/> holds. "other"
+	/// shows the body did not run inline on the caller's thread (which it does only for a run with no script threads, as in
+	/// a browser); "host value" shows the context flowed: a body started on a thread without its caller's context would see
+	/// null, which <see cref="Ambient.Read"/> gives as "none".
+	/// </para>
+	/// <para>
+	/// The host sets the value before the run, on the test's thread, so it reaches the run's own script thread through the
+	/// context <see cref="ReqqEngine.Run"/> carries, and the body's thread only through the one the call carries.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task An_async_body_runs_on_a_thread_of_its_own_with_its_callers_context_on_both_tiers()
+	{
+		const string script = """
+			main = Ambient.Thread()
+			say await inside()
+
+			async procedure inside() expose main
+				return Ambient.Where(main) Ambient.Read()
+			end
+			""";
+		foreach (var tier in Tiers)
+		{
+			var output = new StringWriter { NewLine = "\n" };
+			var engine = new ReqqEngine { Output = output, Tier = tier };
+			engine.Allow(typeof(Ambient));
+			Ambient.Value.Value = "host value";
+			try
+			{
+				await Task.Run(() => engine.Run(script, "context.reqq")).WaitAsync(Bound);
+			}
+			finally
+			{
+				Ambient.Value.Value = null;
+			}
+
+			await Assert.That(output.ToString()).IsEqualTo("other host value\n").Because($"{tier}: another thread, the caller's context");
+		}
+	}
+}
+
+/// <summary>A count a script's loop raises, for <see cref="AsyncCallTests"/>: whether a loop still runs.</summary>
+public static class Ticks
+{
+	static long count;
+
+	/// <summary>How many times <see cref="Tick"/> was called.</summary>
+	public static long Count => Interlocked.Read(ref count);
+
+	/// <summary>Counts one, after <paramref name="sleep"/> milliseconds: a .NET call that takes a while, as a script's often do.</summary>
+	public static void Tick(int sleep)
+	{
+		Thread.Sleep(sleep);
+		Interlocked.Increment(ref count);
+	}
+}
+
+/// <summary>What a script asks of its host in <see cref="AsyncCallTests"/>: which thread it runs on, and an <see cref="AsyncLocal{T}"/> value.</summary>
+public static class Ambient
+{
+	/// <summary>The value the host sets before a run, which flows with the <see cref="ExecutionContext"/>.</summary>
+	public static readonly AsyncLocal<string?> Value = new();
+
+	/// <summary>The current thread's managed ID.</summary>
+	public static int Thread() => Environment.CurrentManagedThreadId;
+
+	/// <summary>"same" on the thread <paramref name="main"/> names, "other" elsewhere.</summary>
+	public static string Where(int main) => main == Environment.CurrentManagedThreadId ? "same" : "other";
+
+	/// <summary><see cref="Value"/>, or "none".</summary>
+	public static string Read() => Value.Value ?? "none";
+}

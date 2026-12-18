@@ -1,0 +1,20 @@
+-- An exit in an async call nobody awaited ends the run as an error there does, with its value, when the
+-- main body ended without an exit or an error of its own. An error that an await saw is the awaiting
+-- code's: the first call's, caught here, does not end the run.
+-- grant: System.Threading.Tasks.Task System.InvalidOperationException
+async procedure fails()
+	raise InvalidOperationException("seen")
+end
+
+async procedure leaves()
+	await Task.Delay(20)
+	exit 7
+end
+
+try
+	await fails()
+catch e as InvalidOperationException
+	say "caught" e.Message
+end
+call leaves
+say "main done"

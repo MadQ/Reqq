@@ -64,6 +64,20 @@ static class ScriptThreads
 		return completion.Task;
 	}
 
+	/// <summary>
+	/// Where the bodies of a run's <c>async</c> calls start (.NET interop §3, 5b): these threads, each body with its caller's
+	/// <see cref="ExecutionContext"/>, as a C# <c>async</c> method keeps it; none in a browser or under WASI, which run scripts on
+	/// the caller's thread, and so each body to its end on its caller's.
+	/// </summary>
+	public static Runtime.ScriptThreadSource? ForAsyncCalls { get; } = OperatingSystem.IsBrowser() || OperatingSystem.IsWasi() ? null : new AsyncCallThreads();
+
+	/// <summary>The script threads, as the run gives them to its async calls.</summary>
+	sealed class AsyncCallThreads : Runtime.ScriptThreadSource
+	{
+		// Nobody waits for the job: the body tells its caller and its task itself (AsyncCalls).
+		public override void Start(Action work) => ScriptThreads.Start(new Job(work, ExecutionContext.Capture(), completion: null));
+	}
+
 	/// <summary>Hands <paramref name="job"/> to an idle script thread, or to a new one when none is idle.</summary>
 	static void Start(Job job)
 	{

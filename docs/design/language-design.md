@@ -1244,6 +1244,11 @@ say total
 		input at all (`ReqqEngine.Input` unset) is RQ1015, at the `trace`: it would otherwise trace without
 		the pauses its script asked for, or wait for ever on nothing (principle 6). A Ctrl+C during a pause
 		stops the run, as during `parse pull`.
+	- *Only the run's own thread pauses* (async slice 5b, [.NET interop §3](dotnet-interop.md#3-slices)): a
+		lambda .NET runs on another thread, or the body of an `async` procedure on its script thread, is traced
+		at the setting but does not pause. *Why:* a pause reads the run's input, which the run's own thread may
+		be reading at a pause or a `parse pull`; two readers of one console would each get half the lines. A
+		traced line from another thread is written whole, never mixed with another's.
 	- *What it costs:* nothing for a program with no `trace ?`. In one with a `trace ?`, or whose host asks for
 		pauses, the variables a pause can reach live in cells, as an `interpret`'s listed ones do, and every body
 		keeps its caller's setting, as one with an `interpret` does. The run is waiting for a person, so the cost
@@ -2203,10 +2208,10 @@ docs/
 	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
 	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
 	([#3](https://github.com/MadQ/Reqq/issues/3))
-- A pausing run's lambda that runs on another thread (a task, a .NET callback) pauses there too
-	([Tracing](#tracing-trace), interactive tracing), and reads the run's input while the script's own
-	thread may be reading it at a pause or a `parse pull`: two readers of one console. Should a pause
-	only be taken on the thread the run started on, the others tracing without pausing?
+- The trace setting is the run's, one for all its threads: a `trace` in an `async` procedure's body,
+	or a procedure giving its caller's setting back, changes it for code running at the same time on
+	another thread. Known since slice 5b ([.NET interop §3](dotnet-interop.md#3-slices)) and left as it
+	is for now: a setting per thread, or per async call, taken from the caller when it starts?
 
 ## Change log
 
@@ -2672,3 +2677,5 @@ docs/
 	throws) are held in the task, as the engine's are; only the three listed cases are thrown at once.
 - 2026-12-18: §12 `RunAsync`, from review: `Complete` works while an entry runs, under a lock the
 	entry takes to keep what it defined; a binding failure that is a cancellation gives a cancelled task.
+- 2026-12-18: §7 *Tracing*: only the run's own thread pauses (async slice 5b); §16's question on
+	pauses from other threads closed, and one on the trace setting shared by a run's threads added.

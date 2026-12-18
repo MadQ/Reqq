@@ -14,6 +14,8 @@ public static class Awaiting
 	/// the thread waits until the awaiter runs the continuation it is given; its <c>GetResult</c> may
 	/// then be called, and gives the result or throws the awaited work's own exception. A wait ends early when
 	/// <paramref name="run"/> is cancelled, with <see cref="ReqqCanceledException"/> (<see cref="ScriptRun.Wait"/>).
+	/// <paramref name="awaited"/> is the value awaited when it is an object, so the run knows which of its async calls a script
+	/// <c>await</c> saw (<see cref="ScriptRun.Observe"/>); null for a struct, which no async call gives.
 	/// </summary>
 	/// <remarks>
 	/// <para>
@@ -32,10 +34,12 @@ public static class Awaiting
 	/// when the wait returns, and an event whose wait handle was never asked for holds nothing to free.
 	/// </para>
 	/// </remarks>
-	public static TAwaiter Wait<TAwaiter>(TAwaiter awaiter, bool isCompleted, ScriptRun run) where TAwaiter : INotifyCompletion
+	public static TAwaiter Wait<TAwaiter>(TAwaiter awaiter, bool isCompleted, ScriptRun run, object? awaited) where TAwaiter : INotifyCompletion
 	{
 		if (!isCompleted)
 		{
+			// The first real wait of an async call's body lets its caller go on (.NET interop §3, slice 5b).
+			AsyncCalls.Suspending();
 			var done = new ManualResetEventSlim();
 			var context = SynchronizationContext.Current;
 			if (context is not null)
@@ -56,6 +60,8 @@ public static class Awaiting
 			run.Wait(done);
 		}
 
+		// What the await saw: an async call's error that comes out here is the awaiting code's, not the run's.
+		run.Observe(awaited);
 		return awaiter;
 	}
 

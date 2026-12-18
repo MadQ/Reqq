@@ -1,0 +1,11 @@
+-- invalid: RQ0201 RQ0201
+-- An async lambda, or an async procedure's name, gives a Task, so it cannot be a delegate that returns
+-- nothing (C#'s async void): nothing could await it.
+act as Action = lam async () do
+	say "x"
+end
+go as Action = quiet
+
+async procedure quiet()
+	say "quiet"
+end

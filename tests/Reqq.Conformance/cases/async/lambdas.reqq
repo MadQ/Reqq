@@ -1,0 +1,23 @@
+-- 'lam async' is a lambda whose body runs as an async procedure's: called, it gives a Task of what the
+-- body gives. Its natural type is a Func of a Task; given a Func of a Task, it takes the parameters
+-- from it and the body gives the Task's type. An async procedure's name converts to a delegate of the
+-- same shape, and 'async' stays a name everywhere else: here a variable. Writing 'Task' as a type needs
+-- its grant, as any type's name does; a script that never writes it needs none (calls.reqq).
+-- grant: System.Threading.Tasks.Task System.Threading.Tasks.Task`1
+g = lam async (n as int) to n + 1
+say await g(4)
+h as Func of (int, Task of string) = lam async (n) do
+	return "n is" n
+end
+say await h(5)
+k = twice
+say await k(9)
+nothing as Func of Task = lam async () to await twice(1)
+await nothing()
+say "nothing awaited"
+async = 3
+say async * 2
+
+async procedure twice(x as int) as int
+	return x * 2
+end

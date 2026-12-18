@@ -1072,9 +1072,11 @@ say ok n
 		`await` still blocks the script's thread.
 	- **5b**: async procedures and lambdas, the same on both tiers through one run-time helper:
 		- *Spelling:* `async procedure fetch(url as string) as string … end fetch`, and
-			`lam async (x) do … end`. `async` is a word, unreserved, as `await` is. The `as` names
-			what `return` gives, as for any procedure, and a call gives `Task of` it; one that returns
-			nothing gives `Task`.
+			`lam async (x) do … end`. `async` is a word, unreserved, as `await` is: the keyword only
+			right before `procedure`, and in a lambda before its parameter list or its one parameter's
+			name. So `lam async to …` has a parameter named `async`, and an async lambda with no
+			parameters is `lam async () …`. The `as` names what `return` gives, as for any procedure,
+			and a call gives `Task of` it; one that returns nothing gives `Task`.
 		- *`await` inside one suspends,* and everywhere else blocks, as it does now. C# makes an
 			`await` outside an `async` method an error; Reqq keeps it, as its results are the same and
 			only the thread differs.
@@ -1089,16 +1091,58 @@ say ok n
 		- *A run waits for its async calls that nobody awaited* before it ends, and an error in one is
 			the run's error. *Why:* otherwise their output comes after `Run` has returned and their
 			errors are lost, and a script that forgets an `await` fails without a word.
+			- *Awaited* means a script `await` of that very task finished. A task the script hands to
+				.NET instead (`Task.WhenAll(t1, t2)`, awaited) is not awaited itself: an error in it that the
+				script caught at the `WhenAll` is the run's error again at its end. *Why:* .NET does not say
+				whether a task's error was seen, and seeing it only through another task is rare enough to
+				document rather than track.
+			- *An `exit` in a call nobody awaited* ends the run as an error in one does: when the main
+				body ended without an error or an `exit` of its own, the run ends with that `exit`'s value;
+				otherwise the main body's ending wins, as the first error does. The first of several, by
+				when it happened, counts.
+			- A cancellation ends the run with RQ1010, as it ends an `await`, once its calls have
+				stopped too, each at its next check. *Why:* the run's end stops watching its token, so a
+				call still inside a .NET method then would never see the cancellation, and a loop in it
+				would run for ever on its script thread.
+			- *It waits after its main body's own error or `exit` too*, so a call that never finishes
+				(one waiting for a task nobody completes) keeps the run going until its host cancels it.
+				*Why:* ending the run under a call still running would let its output and its
+				side effects land after `Run` returned. The RQ1016 page says so.
+			- A failure the run ends with, or drops because the main body's ending won, is marked as
+				seen on its task: otherwise the task's finalizer would report it as unobserved, and it
+				would keep the run, and through it the script's loaded code, alive until then.
+		- *No async lambda for a delegate that returns nothing* (C#'s `async void`): `lam async` given
+			to an `Action`, or an async procedure's name as one, is a compile-time error. *Why:* nothing
+			could await it, so its error would surface only at the run's end, far from its cause.
+			[RQ0201](../diagnostics/RQ0201.md).
+		- *`Task` as a type argument needs no grant.* A lambda's natural type, `Func of (int, Task of
+			int)`, must be callable in a script granted nothing, and `Task` is not in the safe core. So
+			`Task` and `Task of T`, with `T` granted, count as granted where they are a generic
+			argument; `Task` written as a type, and its own members, still need the grant. *Why:* the
+			language makes these tasks itself, and a script that never names `Task` should not need it
+			granted to call what it wrote.
+		- *Lowered in the binder* to calls of the helper, `AsyncCalls.Start(run, body)`, where `body` is
+			a lambda with no parameters: a call's arguments are evaluated first, into hidden variables
+			the lambda shares, then the lambda calls the procedure; `lam async (x) … end` is `lam (x)`
+			whose body starts its own. Both tiers run lambdas on other threads already, with their own
+			frames, so neither has code of its own for `async`. The script threads come from the host,
+			through the run (as tiering's compiler does); a run without any (a browser, WASI) runs each
+			body to its end on the caller's thread, its `await`s blocking, with the same results.
+		- *Bodies stay interpreted* on the interpreter until slice 5c: a machine on another thread does
+			not move.
 		- *Which thread code goes on after an `await` is not part of the language:* the conformance
 			suite never compares threads, so slice 5c's state machine and the helper may differ there
 			and nowhere else.
-		- *A limit on suspended calls on the interpreter* (10,000), with a run-time error of its own
-			once it is reached, so a loop of calls cannot start threads without end.
+		- *A limit on suspended calls* (10,000), RQ1016 once it is reached, so a loop of calls cannot
+			start threads without end. Both tiers use the helper in 5b, so both have the limit; 5c lifts
+			it for the IL tier's state machines, which hold no thread.
 		- *Concurrency:* two pieces of a script can now run at once, so a top-level variable a
 			procedure shares can be raced on, as a lambda .NET runs on another thread can already. A
 			script gets a task that is not done only from what its host granted, so the host still
-			decides whether it can run concurrently at all. Pauses (`trace ?`) are settled here:
-			language design §16's question on pauses from other threads.
+			decides whether it can run concurrently at all. Pauses (`trace ?`) are taken only on the
+			run's own thread (language design §7, *Tracing*), which settles §16's question on pauses
+			from other threads. `say` and each traced line are written whole, under a lock on the
+			output, so lines from two threads never mix mid-line.
 	- **5c**: the IL tier compiles async procedures to state machines, so a suspended call holds no
 		thread; the interpreter keeps the helper. A loop in an async procedure does not move mid-run;
 		a call to one moves through the script's bridge. Verified against 5b's conformance cases, with
@@ -1495,3 +1539,10 @@ say ok n
 	part of the language; the interpreter limits suspended calls to 10,000.
 - 2026-12-18: §2 *Awaiting*, from review: a wait the cancellation ends leaves the task unobserved
 	and a pooled `ValueTask` source unreturned, said; the lowering bullet shows the run argument.
+- 2026-12-18: §3 slice 5b settled before it is built: what counts as awaited (a script `await` of
+	that task), an `exit` in a call nobody awaited, no async lambda for a delegate that returns nothing,
+	the lowering to `AsyncCalls.Start`, the limit on both tiers (RQ1016), pauses only on the run's thread.
+- 2026-12-18: §3 slice 5b, as built: where `async` is a keyword (`lam async ()` for no parameters);
+	`Task` as a type argument needs no grant; the run waits for its calls after a main error or `exit`
+	too; the failures it handles are marked as seen; `say` and trace lines are written whole; RQ0201
+	named. From review: a cancelled run waits for its calls to stop at their checks before it ends.

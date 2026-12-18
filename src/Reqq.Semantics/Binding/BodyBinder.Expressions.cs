@@ -584,7 +584,7 @@ sealed partial class BodyBinder
 
 		if (!spilled.IsDefaultOrEmpty)
 			result[from] = new BoundSequence(syntax, spilled, result[from]);
-		return new BoundCall(syntax, procedure, result.MoveToImmutable(), program.ReturnTypeOf(procedure, callee));
+		return CallProcedure(syntax, procedure, result.MoveToImmutable(), callee);
 	}
 
 	// ── Interpolated strings ────────────────────────────────────────────────────────

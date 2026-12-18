@@ -186,7 +186,8 @@ sealed partial class BodyBinder
 			lambda.HasDeclaredReturnType = true;
 		}
 
-		lambda.Body = binder.BindLambdaBody(shape, syntax);
+		// An async lambda's body is a lambda of its own, which it starts (BindAsyncLambdaBody).
+		lambda.Body = syntax.Has(Keyword.Async) ? binder.BindAsyncLambdaBody(shape, syntax) : binder.BindLambdaBody(shape, syntax);
 		// After the checks of the body as written, as a procedure's (BindProcedure).
 		if (program.KeepsTraceSetting && lambda.SetsTrace)
 			lambda.Body = binder.KeepTraceSetting(syntax, lambda.Body);
@@ -218,7 +219,8 @@ sealed partial class BodyBinder
 			if (lambda.HasDeclaredReturnType && lambda.ReturnType!.Kind == TypeKind.Void)
 			{
 				var call = BindExpression(expression, allowVoid: true);
-				if (Unparenthesized(expression).Kind != NodeKind.Call && call.Type.Kind != TypeKind.Error)
+				// An await is a call's wait, as in an async lambda for a Func of Task: 'lam async to await t'.
+				if (Unparenthesized(expression).Kind is not (NodeKind.Call or NodeKind.Await) && call.Type.Kind != TypeKind.Error)
 					Report(DiagnosticCode.LambdaBodyNotCall, expression, lambda.DelegateType.Name);
 				return new BoundBlock(expression, [new BoundExpressionStatement(expression, call)]);
 			}

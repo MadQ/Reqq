@@ -63,6 +63,12 @@ public sealed class ScriptRun
 	public TextReader? Input { get; set; }
 
 	/// <summary>
+	/// Where the bodies of the run's <c>async</c> calls run (.NET interop §3, 5b): the host's script threads, set before the run
+	/// starts. <see langword="null"/> runs each body to its end on its caller's thread, with the same results (<see cref="AsyncCalls"/>).
+	/// </summary>
+	public ScriptThreadSource? Threads { get; set; }
+
+	/// <summary>
 	/// <c>parse pull</c>'s line: the next of <see cref="Input"/>, its line break dropped, or null at its end, which sets
 	/// every target to null. RQ1014 when the host gives no input. A read blocks until a line comes, and is not cancelled:
 	/// a run cancelled meanwhile stops once it returns, before it acts on the line.
@@ -84,6 +90,8 @@ public sealed class ScriptRun
 	/// </summary>
 	public void Watch(CancellationToken cancellationToken)
 	{
+		// Called on the run's own thread as it starts: the one thread that pauses (OnItsThread).
+		thread = Environment.CurrentManagedThreadId;
 		if (cancellation == RunCancellation.None)
 		{
 			if (!cancellationToken.CanBeCanceled)
@@ -133,6 +141,152 @@ public sealed class ScriptRun
 		ended = true;
 		if (cancellation != RunCancellation.None)
 			cancellation.Stop();
+	}
+
+	/// <summary>The thread the run started on (<see cref="Watch"/>), 0 before it starts.</summary>
+	int thread;
+
+	/// <summary>
+	/// Whether this is the thread the run started on, the one that pauses (language design §7, <i>Tracing</i>): a lambda .NET
+	/// runs on another, or an <c>async</c> call's body, traces without pausing. Any thread is, for a run that never started
+	/// (the code of an <c>interpret</c> a host runs alone).
+	/// </summary>
+	public bool OnItsThread => thread == 0 || thread == Environment.CurrentManagedThreadId;
+
+	/// <summary>The run's <c>async</c> calls (<see cref="AsyncCalls"/>): null until its first.</summary>
+	PendingCalls? calls;
+
+	/// <summary>Counts <paramref name="call"/> as unfinished: RQ1016 past <see cref="AsyncCalls.Limit"/>.</summary>
+	internal void Register(AsyncCalls.AsyncCall call) => LazyInitializer.EnsureInitialized(ref calls).Add(call);
+
+	/// <summary>Counts <paramref name="call"/> as finished, however it ended.</summary>
+	internal void Finished(AsyncCalls.AsyncCall call) => calls!.Finished(call);
+
+	/// <summary>Records that <paramref name="call"/> ended with an error or an <c>exit</c>, before its task says so.</summary>
+	internal void Failed(AsyncCalls.AsyncCall call) => calls!.Failed(call);
+
+	/// <summary>
+	/// Records that a script <c>await</c> of <paramref name="awaited"/> finished: when it is the task of one of the run's
+	/// calls, that call's error or <c>exit</c> was the awaiting code's, not the run's (<see cref="FinishCalls"/>).
+	/// </summary>
+	public void Observe(object? awaited)
+	{
+		if (calls is { } set && awaited is Task task)
+			set.Observe(task);
+	}
+
+	/// <summary>
+	/// Waits for the run's <c>async</c> calls to finish, once its main body has ended without an <c>exit</c> or an error of its
+	/// own (.NET interop §3, slice 5b), then throws the error or <c>exit</c> of the first that failed and that no script
+	/// <c>await</c> saw, which ends the run as its own would. A cancellation stops the wait (RQ1010).
+	/// </summary>
+	public void FinishCalls()
+	{
+		if (calls is not { } set)
+			return;
+		set.WaitIdle(this);
+		set.TakeFailures()?.Throw();
+	}
+
+	/// <summary>
+	/// Waits for the run's <c>async</c> calls to finish, after its main body ended with an <c>exit</c> or an error, which
+	/// wins: their own endings are dropped. A cancellation stops the calls too, each at its next check, and the run waits for
+	/// that, as it waits for its main body to reach one.
+	/// </summary>
+	/// <remarks>
+	/// The wait goes on without the token once it is cancelled: the run's end (<see cref="End"/>) clears the flag the checks
+	/// read, so a call still in a .NET method then, in a loop, would never see the cancellation and would run for ever.
+	/// </remarks>
+	public void WaitForCalls()
+	{
+		if (calls is not { } set)
+			return;
+		try
+		{
+			set.WaitIdle(this);
+		}
+		catch (ReqqCanceledException)
+		{
+			set.WaitIdle(null);
+		}
+
+		set.TakeFailures();
+	}
+
+	/// <summary>The run's unfinished calls, and the failures no <c>await</c> saw yet, in the order they failed.</summary>
+	sealed class PendingCalls
+	{
+		readonly Lock gate = new();
+		// Set while no call is unfinished. Not disposed, as Awaiting's event is not.
+		readonly ManualResetEventSlim idle = new(initialState: true);
+		readonly List<AsyncCalls.AsyncCall> failures = [];
+		int unfinished;
+
+		public void Add(AsyncCalls.AsyncCall call)
+		{
+			lock (gate)
+			{
+				if (unfinished >= AsyncCalls.Limit)
+					throw ReqqErrors.TooManySuspendedCalls();
+				if (unfinished++ == 0)
+					idle.Reset();
+			}
+		}
+
+		public void Finished(AsyncCalls.AsyncCall call)
+		{
+			lock (gate)
+				if (--unfinished == 0)
+					idle.Set();
+		}
+
+		public void Failed(AsyncCalls.AsyncCall call)
+		{
+			lock (gate)
+				failures.Add(call);
+		}
+
+		// A task completes only after its call is recorded as failed, so an await that saw it finds it here.
+		public void Observe(Task task)
+		{
+			lock (gate)
+				failures.RemoveAll(call => ReferenceEquals(call.Task, task));
+		}
+
+		/// <summary>
+		/// The first failure no await saw, which the run ends with or drops: each is taken off the list and its task's error
+		/// marked as seen, as the run's end handles it. Otherwise a task's finalizer would report it as unobserved, and keep
+		/// it, with the run its <c>exit</c> or error refers to and the script's code, alive until then.
+		/// </summary>
+		public System.Runtime.ExceptionServices.ExceptionDispatchInfo? TakeFailures()
+		{
+			lock (gate)
+			{
+				var first = failures.Count > 0 ? failures[0].Failure : null;
+				foreach (var call in failures)
+					_ = call.Task.Exception;
+				failures.Clear();
+				return first;
+			}
+		}
+
+		/// <summary>
+		/// Waits until no call is unfinished: a call may start another meanwhile, so the count is read again each time. A
+		/// cancellation of <paramref name="run"/> ends the wait (RQ1010); with no run, nothing does.
+		/// </summary>
+		public void WaitIdle(ScriptRun? run)
+		{
+			while (true)
+			{
+				lock (gate)
+					if (unfinished == 0)
+						return;
+				if (run is null)
+					idle.Wait();
+				else
+					run.Wait(idle);
+			}
+		}
 	}
 }
 

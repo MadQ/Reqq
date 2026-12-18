@@ -131,6 +131,13 @@ sealed partial class BodyBinder
 			return Unsupported(group.Syntax, $"a procedure as a {type.Name}: {why}");
 		if (group.Signature() is not var (parameters, returns))
 			return new BoundError(group.Syntax);
+		// C#'s async void: nothing could await it (.NET interop §3, 5b).
+		if (group.Procedure.IsAsync && TaskResult(invoke.ReturnType) is null)
+		{
+			Report(DiagnosticCode.AsyncNotTask, group.Syntax, $"'{group.Name}'", type.Name);
+			return new BoundError(group.Syntax);
+		}
+
 		if (!ProcedureFits(parameters, returns, invoke))
 		{
 			Report(DiagnosticCode.MethodGroupMismatch, group.Syntax, group.Name, type.Name);
@@ -160,7 +167,7 @@ sealed partial class BodyBinder
 		lambda.Parameters = lambdaParameters.MoveToImmutable();
 		lambda.DelegateType = type;
 		lambda.HasDeclaredReturnType = true;
-		var call = new BoundCall(at, procedure, arguments.MoveToImmutable(), returns);
+		var call = procedure.IsAsync ? StartFromDelegate(at, lambda, procedure, arguments.MoveToImmutable()) : new BoundCall(at, procedure, arguments.MoveToImmutable(), returns);
 		if (invoke.ReturnType == typeof(void))
 		{
 			lambda.ReturnType = TypeSymbol.Void;
@@ -226,6 +233,9 @@ sealed partial class BodyBinder
 	internal (TypeSymbol[] Parameters, TypeSymbol Returns)? ProcedureSignature(ProcedureSymbol procedure, SyntaxNode at)
 	{
 		var returns = program.ReturnTypeOf(procedure, at);
+		// What a call of it gives, which an async procedure's callers see as a Task.
+		if (procedure.IsAsync)
+			returns = TaskOf(returns);
 		var parameters = new TypeSymbol[procedure.Parameters.Length];
 		for (var i = 0; i < parameters.Length; i++)
 			parameters[i] = procedure.Parameters[i].Type ?? TypeSymbol.Error;

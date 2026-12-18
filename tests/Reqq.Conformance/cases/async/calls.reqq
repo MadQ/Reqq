@@ -1,0 +1,27 @@
+-- A call of an async procedure runs its body at once, on a thread of its own, and goes on when the body
+-- finishes or first waits: nothing here waits, so each body has finished before its caller goes on, and
+-- the output is in the order of the calls. The call gives a Task of what the body returns, and await
+-- gives that back; a body that returns nothing gives a Task, whose await gives nothing. The arguments
+-- are evaluated by the caller, before the body starts: 'next()' says so first. With no grant, an async
+-- lambda's natural type, a Func of int and Task of int, can still be called: Task as a type argument is
+-- the language's own.
+async procedure twice(x as int)
+	say "twice of" x
+	return x * 2
+end
+
+async procedure greet(name as string)
+	say "hello," name
+end
+
+procedure next() as int
+	say "argument"
+	return 21
+end
+
+t = twice(next())
+say "called"
+say await t
+await greet("world")
+g = lam async (n as int) to n + 1
+say await g(4)

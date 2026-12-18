@@ -24,6 +24,7 @@ static class Members
 	public static readonly MethodInfo Check = typeof(CompiledScript).GetMethod("Check", AnyInstance, Type.EmptyTypes)!;
 	public static readonly MethodInfo Exiting = typeof(CompiledScript).GetMethod("Exiting", AnyInstance, [typeof(ReqqValue)])!;
 	public static readonly MethodInfo Ends = typeof(CompiledScript).GetMethod("Ends", AnyInstance, [typeof(object)])!;
+	public static readonly MethodInfo Exits = typeof(CompiledScript).GetMethod("Exits", AnyInstance, Type.EmptyTypes)!;
 	public static readonly MethodInfo Interpret = typeof(CompiledScript).GetMethod("Interpret", AnyInstance, [typeof(string), typeof(bool), typeof(bool), typeof(int), typeof(VariableCell[])])!;
 	public static readonly MethodInfo AdoptGlobals = typeof(CompiledScript).GetMethod("AdoptGlobals", AnyInstance)!;
 	public static readonly MethodInfo CallProcedure = typeof(CompiledScript).GetMethod(nameof(CompiledScript.Call))!;
@@ -89,7 +90,7 @@ static class Members
 
 	// ── .NET ────────────────────────────────────────────────────────────────────────
 
-	public static readonly MethodInfo WriteLine = typeof(TextWriter).GetMethod(nameof(TextWriter.WriteLine), [typeof(string)])!;
+	public static readonly MethodInfo Say = typeof(ScriptOutput).GetMethod(nameof(ScriptOutput.Say))!;
 	public static readonly MethodInfo Concat3 = typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string), typeof(string)])!;
 	public static readonly MethodInfo CompareOrdinal = typeof(string).GetMethod(nameof(string.CompareOrdinal), [typeof(string), typeof(string)])!;
 	public static readonly MethodInfo StringLength = typeof(string).GetProperty(nameof(string.Length))!.GetMethod!;

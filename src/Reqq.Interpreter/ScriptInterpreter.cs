@@ -54,12 +54,14 @@ public static class ScriptInterpreter
 	/// A tiered run (language design §11, <i>Tiering</i>) is hot once it has made <paramref name="heat"/> of those checks:
 	/// <paramref name="tierUp"/> starts compiling it then, and once the compile is done the run's procedure calls go to the
 	/// compiled code. For that, <paramref name="program"/> must have been bound to move (<see cref="BoundProgram.MayMove"/>).
+	/// <paramref name="threads"/> are where the bodies of its <c>async</c> calls run (<see cref="ScriptRun.Threads"/>); with none,
+	/// each runs to its end on its caller's thread. The run waits for them before it ends (<see cref="ScriptRun.FinishCalls"/>).
 	/// </remarks>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	/// <exception cref="ArgumentException"><paramref name="environments"/> has fewer handlers than the program uses, or there is a
 	/// <paramref name="tierUp"/> and the program was not bound to move.</exception>
 	/// <exception cref="ReqqCanceledException">The run was cancelled, with the place it had got to.</exception>
-	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null, int heat = 0, TierUp? tierUp = null, TextReader? input = null)
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null, int heat = 0, TierUp? tierUp = null, TextReader? input = null, ScriptThreadSource? threads = null)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
@@ -69,6 +71,7 @@ public static class ScriptInterpreter
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
 		var machine = new Machine(output, program.Culture ?? culture, arguments ?? [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret);
+		machine.ThisRun.Threads = threads;
 		machine.Trace(tracer, program.NeedsTracer);
 		machine.Read(input);
 		machine.Watch(cancellationToken);
@@ -77,7 +80,11 @@ public static class ScriptInterpreter
 		try
 		{
 			machine.Check();
-			return main(machine) == Flow.Return ? machine.ReturnValue : ReqqValue.Null;
+			var value = main(machine) == Flow.Return ? machine.ReturnValue : ReqqValue.Null;
+			// The run waits for its async calls; one nobody awaited may end it with its error or exit (.NET interop §3, 5b).
+			if (!machine.Exited)
+				machine.ThisRun.FinishCalls();
+			return value;
 		}
 		catch (ScriptExit exit) when (machine.Ends(exit))
 		{
@@ -95,6 +102,8 @@ public static class ScriptInterpreter
 		}
 		finally
 		{
+			// After an exit or an error of the main body, which wins: the calls still finish before the run ends.
+			machine.ThisRun.WaitForCalls();
 			// A lambda a host kept and calls later cannot exit any more (RQ1008).
 			machine.End();
 		}
@@ -145,13 +154,14 @@ public static class ScriptInterpreter
 	/// stopped with this one (<see cref="RunCancellation"/>).
 	/// </remarks>
 	/// <exception cref="ReqqCanceledException"><paramref name="cancellationToken"/> cancelled the entry, as it cancels a run (<see cref="Run"/>).</exception>
-	public static bool RunEntry(BoundProgram program, TextWriter output, CultureInfo culture, Delegate[]? environments, VariableCell[] given, VariableCell?[] cells, InterpretCode? interpret, RunCancellation cancellation, ScriptTracer? tracer, CancellationToken cancellationToken, TextReader? input, out ReqqValue exitValue)
+	public static bool RunEntry(BoundProgram program, TextWriter output, CultureInfo culture, Delegate[]? environments, VariableCell[] given, VariableCell?[] cells, InterpretCode? interpret, RunCancellation cancellation, ScriptTracer? tracer, CancellationToken cancellationToken, TextReader? input, ScriptThreadSource? threads, out ReqqValue exitValue)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
 
 		var main = Programs.GetValue(program, ClosureCompiler.Compile);
 		var machine = new Machine(output, program.Culture ?? culture, [], Environments(program, environments), program.Variables.Length, program.Syntax.Source, interpret, cancellation);
+		machine.ThisRun.Threads = threads;
 		// The session's tracer, whose setting an entry leaves for the entries after it.
 		machine.Trace(tracer, program.NeedsTracer);
 		machine.Read(input);
@@ -164,6 +174,9 @@ public static class ScriptInterpreter
 			machine.Check();
 			// return at the top level ends the entry, as it ends interpreted code: only exit ends the session.
 			main(machine);
+			// As in Run: the entry waits for its async calls.
+			if (!machine.Exited)
+				machine.ThisRun.FinishCalls();
 			exitValue = machine.Exited ? machine.ReturnValue : ReqqValue.Null;
 			return machine.Exited;
 		}
@@ -185,6 +198,7 @@ public static class ScriptInterpreter
 		finally
 		{
 			// The main closure puts each one in a cell when it starts (ClosureCompiler.Compile).
+			machine.ThisRun.WaitForCalls();
 			foreach (var variable in program.EntryVariables)
 				cells[variable.Slot] = machine.Globals[variable.Slot].AsReference as VariableCell;
 			machine.End();

@@ -1,0 +1,16 @@
+-- A run waits for the async calls nobody awaited before it ends, and an error in one that no await saw
+-- is the run's error then, so a forgotten await does not lose it. The body waits for a gate the main
+-- body opens as its last clause, so the main body has said all it says when the error comes, however
+-- long either takes.
+-- grant: System.Threading.Tasks.TaskCompletionSource`1 System.InvalidOperationException
+gate = TaskCompletionSource of int()
+
+async procedure forgotten() expose gate
+	await gate.Task
+	say "late"
+	raise InvalidOperationException("nobody saw this")
+end
+
+call forgotten
+say "main done"
+gate.SetResult(1)

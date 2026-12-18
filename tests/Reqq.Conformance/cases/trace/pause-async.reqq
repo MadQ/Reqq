@@ -1,0 +1,14 @@
+-- input:
+-- input: say "never asked"
+-- Only the run's own thread pauses (language design §7, Tracing): the body of an async call runs on a
+-- thread of its own, so its clauses are traced at the run's setting but do not pause there, and read
+-- no input. The run pauses once the body has handed back, before it shows its next clause: the empty
+-- line runs on, and the script ends after 'say "after"' with no clause left to pause before, so the
+-- second line is never read.
+trace ?all
+call quiet
+say "after"
+
+async procedure quiet()
+	say "inside"
+end

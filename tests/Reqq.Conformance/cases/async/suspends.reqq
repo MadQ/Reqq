@@ -1,0 +1,18 @@
+-- A body that waits for a task that is not done hands back to its caller there, and the two then run at
+-- once, as in C#. The gate is a task only the main body completes, so the order is fixed: the body
+-- says it waits, the caller goes on and opens the gate, and the caller's await of the call waits until
+-- the body has gone on and returned.
+-- grant: System.Threading.Tasks.TaskCompletionSource`1
+gate = TaskCompletionSource of int()
+
+async procedure waits(name as string) expose gate
+	say name "waits"
+	n = await gate.Task
+	say name "got" n
+	return n + 1
+end
+
+t = waits("a")
+say "the caller goes on"
+gate.SetResult(41)
+say await t

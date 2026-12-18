@@ -40,6 +40,21 @@ public enum TracePause : byte
 	ToggleTyped,
 }
 
+/// <summary>The lines a run writes with <c>say</c>, which both tiers write through.</summary>
+public static class ScriptOutput
+{
+	/// <summary>
+	/// Writes <paramref name="text"/> and a line break to <paramref name="output"/>, under the writer's lock: the body of an
+	/// <c>async</c> call says on a thread of its own (.NET interop §3, 5b), and a host's writer (a <see cref="StringWriter"/>)
+	/// is not made for two at once. A trace takes the same lock (<see cref="ScriptTracer.Clause"/>), so no line is mixed with another.
+	/// </summary>
+	public static void Say(TextWriter output, string text)
+	{
+		lock (output)
+			output.WriteLine(text);
+	}
+}
+
 /// <summary>
 /// Where a run's trace goes, and its setting (language design §7, <i>Tracing</i>). Both tiers write the
 /// same lines through it: the clause texts come from the binder, made once, and the values are formatted
@@ -113,15 +128,23 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	/// </summary>
 	public void Clause(string text)
 	{
-		// A clause on several lines has them separated by \n, each written with the writer's own line break.
-		foreach (var line in text.AsSpan().EnumerateLines())
-			Output.WriteLine(line);
+		// A clause on several lines has them separated by \n, each written with the writer's own line break; under the
+		// writer's lock, so a clause traced on another thread (an async call's body) is never mixed with this one.
+		lock (Output)
+			foreach (var line in text.AsSpan().EnumerateLines())
+				Output.WriteLine(line);
 		if (Pauses)
 			PauseDue = true;
 	}
 
 	/// <summary>Writes what a clause computed: <c>>>></c> and the value, as the REPL echoes it, null as <c>null</c>.</summary>
-	public void Result(ReqqValue value) => Output.WriteLine(string.Concat(ResultPrefix, value.IsNull ? "null" : ReqqText.Format(value, culture)));
+	public void Result(ReqqValue value)
+	{
+		var text = string.Concat(ResultPrefix, value.IsNull ? "null" : ReqqText.Format(value, culture));
+		// As a clause is: whole, whichever thread writes it.
+		lock (Output)
+			Output.WriteLine(text);
+	}
 
 	/// <summary>
 	/// <c>trace value text</c>: RQ1013 when <paramref name="text"/> names no setting; empty, or null, is <c>off</c>, as a bare
@@ -176,6 +199,10 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	public void Pause(ScriptRun run, Action<string> line)
 	{
 		PauseDue = false;
+		// Only the run's own thread pauses (language design §7, Tracing): another (an async call's body, a lambda .NET runs
+		// elsewhere) would read the input the run's thread may be reading, and the lines typed would go to either.
+		if (!run.OnItsThread)
+			return;
 		if (!Introduced)
 		{
 			Introduced = true;

@@ -487,6 +487,12 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0200: <c>trace ?</c> in the code of an <c>interpret</c> whose run cannot pause.</summary>
 	PauseInInterpret = 200,
+
+	/// <summary>
+	/// RQ0201: an <c>async</c> lambda, or an async procedure's name, as a delegate whose result is not a <c>Task</c> (C#'s
+	/// <c>async void</c> among them); the arguments are what is async, as the message names it, and the delegate type.
+	/// </summary>
+	AsyncNotTask = 201,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -665,6 +671,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
+		DiagnosticCode.AsyncNotTask => $"{Argument} is async, so it gives a Task, which '{Argument2}' does not return: nothing could await it, and an error in it would surface only when the run ends.",
 		_ => Code.ToString(),
 	};
 

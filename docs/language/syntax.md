@@ -374,6 +374,8 @@ say total
 - A script with a `trace ?`, or one its host starts pausing (`ReqqEngine.TracePauses`, or the `reqq`
 	command's `--trace ?results`), keeps the variables a pause can reach where a typed line can reach
 	them: a small cost, which a script without `trace ?` does not pay.
+- Only the run's own thread pauses. A lambda .NET runs on another thread, or the body of an `async`
+	call, traces at the setting but does not pause; each traced line is written whole.
 - Rexx's `=`, which runs the traced clause again, and its skip counts (`trace 5`) are not taken.
 
 ## Blocks
@@ -488,6 +490,40 @@ end greet
 
 `procedure name[(parameters)] [as Type] [expose names]`, then its clauses and `end`. A parameter
 is `name [as Type] [= default]`.
+
+#### `async procedure`
+
+```rexx
+async procedure twice(x as int)
+	say "twice of" x
+	return x * 2
+end
+
+t = twice(21)
+say "called"
+say await t
+```
+
+`async procedure` declares a procedure whose call runs its body at once, on a thread of its own, and
+gives a `Task` of what the body returns (a `Task` when it returns nothing): `as Type`, and its
+`return`s, are the body's. The caller goes on when the body finishes or first waits for a task that
+is not done, and from then on the two run at once
+([.NET interop §3, slice 5b](../design/dotnet-interop.md#3-slices)). The arguments are evaluated by
+the caller, before the body starts.
+
+- What the body gives, the error it ends with, or its `exit`, goes into the task, and an `await` of
+	the task gives it back there.
+- A run waits for its calls that nobody awaited before it ends. When its main body ended without
+	an error or an `exit` of its own, the first such call to end with one ends the run with it, so a
+	forgotten `await` does not lose an error; otherwise the main body's ending stands. A cancellation
+	stops the calls too, each at its next check, and the run ends with RQ1010 once they have.
+- A body waits only for a task that is not done, which a script gets only from what its host
+	granted: without such grants every body has finished before its caller goes on.
+- `async` is a keyword only right before `procedure`; elsewhere it is a name.
+- No more than 10,000 calls of a run may be unfinished at once:
+	[RQ1016](../diagnostics/RQ1016.md).
+- An async procedure's name converts to a delegate that returns a `Task`, not to one that returns
+	nothing: [RQ0201](../diagnostics/RQ0201.md).
 
 ## Expressions
 
@@ -632,6 +668,18 @@ end)
 
 A block lambda inside brackets ends its clauses at line starts, since the brackets keep the
 lexer from ending them.
+
+```rexx
+next = lam async (n as int) to n + 1
+say await next(4)
+```
+
+`lam async` makes a lambda whose body runs as an `async procedure`'s does: called, it gives a `Task`
+of what the body gives, and its natural type is a `Func` of that. Given a delegate type, the type's
+result must be a `Task` ([RQ0201](../diagnostics/RQ0201.md)). `async` is the keyword only before a
+parameter list or a parameter's name: `lam async to async * 2` has a parameter named `async`, and an
+async lambda with no parameters is `lam async () to …`. `Task` as a type argument, as in such a
+lambda's `Func`, needs no grant; `Task` written as a type, and its members, do.
 
 ### Arguments passed by reference
 
