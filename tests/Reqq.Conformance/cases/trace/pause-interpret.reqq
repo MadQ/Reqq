@@ -1,0 +1,10 @@
+-- input:
+-- input:
+-- The code of an interpret may turn pausing on in a script that can pause, one with a 'trace ?'
+-- of its own (language design §7, Tracing): the script's clauses then pause, while the code's
+-- own do not.
+trace ?all
+trace off
+interpret "trace ?all"
+say "pauses after this"
+say "and runs on"

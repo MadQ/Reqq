@@ -43,4 +43,8 @@ public sealed class GivenVariables(ImmutableArray<GivenVariable> variables) : IE
 /// <summary>What an <c>interpret</c> gives its code (language design §9), by <see cref="BoundInterpret.List"/>.</summary>
 /// <param name="Given">The variables its <c>expose</c> and <c>using</c> lists give the code; null for none.</param>
 /// <param name="From">The file the <c>interpret</c> is in, which the code's <c>requires</c> count from (§7, <i>Modules</i>): a module's path, or the program's own.</param>
-public sealed record InterpretSite(GivenVariables? Given, string From);
+/// <param name="IsPause">
+/// Whether it is a <see cref="BoundPause"/>, whose code is a line typed at a pause: bound with no trace of its own
+/// (<see cref="TraceBinding.Untraced"/>), as Rexx does not trace what is typed at a pause.
+/// </param>
+public sealed record InterpretSite(GivenVariables? Given, string From, bool IsPause = false);

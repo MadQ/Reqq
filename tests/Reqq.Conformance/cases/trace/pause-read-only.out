@@ -1,0 +1,6 @@
+     9 *-* do using items = numbers.GetEnumerator()
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+       +++ RQ1009: The line typed at the pause does not compile: (1,1) RQ0179: 'items' is given to this code with 'using', so the code can read it but not assign it; 'expose' gives a variable the code may assign.
+1
+    10 *-*   say "in the block"
+in the block

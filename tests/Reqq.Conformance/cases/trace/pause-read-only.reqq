@@ -1,0 +1,11 @@
+-- input: items = numbers.GetEnumerator()
+-- input: say numbers.Count
+-- input:
+-- A 'do using' variable is read-only in a line typed at a pause, as in the block itself (language
+-- design §7, Tracing): assigning it does not compile, and the run pauses again.
+numbers = List of int()
+numbers.Add(10)
+trace ?all
+do using items = numbers.GetEnumerator()
+	say "in the block"
+end

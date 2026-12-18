@@ -1,0 +1,10 @@
+-- input: say nothing(
+-- input: say 1 / 0
+-- input: say "still here"
+-- input:
+-- An error in a line typed at a pause, at compile time or as it runs, is written to the trace
+-- output, and the run pauses again (language design §7, Tracing): the script goes on as if the
+-- line had not been typed.
+trace ?all
+say "first"
+say "second"

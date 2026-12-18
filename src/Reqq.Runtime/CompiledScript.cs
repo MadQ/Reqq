@@ -221,6 +221,16 @@ public abstract class CompiledScript
 		}
 	}
 
+	/// <summary><c>trace setting</c>, <c>trace ?setting</c> or <c>trace ?</c> (<see cref="ScriptTracer.Set(TraceSetting, TracePause, ScriptRun)"/>): RQ1015 when it turns pausing on and the run has no input.</summary>
+	protected void SetTrace(int setting, int pause) => Tracer!.Set((TraceSetting)setting, (TracePause)pause, identity);
+
+	/// <summary>
+	/// The pause due at a trace point (<see cref="ScriptTracer.Pause"/>): each line typed runs as the code of an
+	/// <c>interpret</c> of the pause's list (<paramref name="list"/>), with the cells of the variables in reach.
+	/// </summary>
+	protected void Pause(bool abutment, bool isChecked, int list, VariableCell[] variables) =>
+		Tracer!.Pause(identity, code => Interpret(code, abutment, isChecked, list, variables));
+
 	/// <summary>The exception filter of the top level's <c>catch</c> of <c>exit</c>: this run's own only (<see cref="ScriptExit.Ends"/>).</summary>
 	protected bool Ends(object error) => error is ScriptExit exit && exit.Ends(identity);
 

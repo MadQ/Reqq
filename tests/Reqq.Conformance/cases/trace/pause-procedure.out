@@ -1,0 +1,6 @@
+    13 *-* m = n + 1
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+3
+    14 *-* return m
+4
+after

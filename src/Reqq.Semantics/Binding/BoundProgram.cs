@@ -69,6 +69,22 @@ public sealed class BoundProgram
 	/// </summary>
 	public bool Traces { get; internal init; }
 
+	/// <summary>
+	/// Whether a run of the program can pause (interactive tracing, language design §7): it has a <c>trace ?</c>, or its host
+	/// starts it pausing, or it is the code of an <c>interpret</c> in such a run, or a line typed at a pause. Only then may a
+	/// <c>trace</c> turn pausing on. A script or REPL entry that can pause has a <see cref="BoundPause"/> in front of each
+	/// clause's trace, whose variables live in cells, and it <see cref="Interprets"/>, as each line typed at a pause is code
+	/// its run interprets.
+	/// </summary>
+	public bool CanPause { get; internal init; }
+
+	/// <summary>
+	/// Whether this is a line typed at a pause, or the code of an <c>interpret</c> in one, which runs with the run's tracing
+	/// suspended (language design §7, <i>Tracing</i>): the code its own <c>interpret</c>s run is bound as such a line too, so a
+	/// bare <c>trace ?</c> in it toggles the suspended pausing, as one typed directly does.
+	/// </summary>
+	public bool IsTypedLine { get; internal init; }
+
 	/// <summary>Whether the top level may change the trace setting: <see cref="Symbols.ProcedureSymbol.SetsTrace"/>, for <see cref="Main"/>.</summary>
 	public bool MainSetsTrace { get; internal init; }
 

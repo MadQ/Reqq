@@ -1,0 +1,6 @@
+     7 *-* trace off
+     9 *-* say "pauses after this"
+pauses after this
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+    10 *-* say "and runs on"
+and runs on

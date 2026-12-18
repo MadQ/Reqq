@@ -1173,10 +1173,10 @@ which a host raises and a script does not handle.
 
 ### Tracing: `trace`
 
-*Decided and slice 1 built 2026-12-17.* Rexx's `trace`: a script, a host or the REPL asks for each clause to be shown
-as it runs, with what it computed. Slice 1 is the instruction and its output on both tiers;
-`trace intermediates` (every subexpression) and interactive tracing (`trace ?results`, a step
-debugger) are slices of their own.
+*Decided and slice 1 built 2026-12-17; interactive tracing decided and built 2026-12-18.* Rexx's `trace`: a script,
+a host or the REPL asks for each clause to be shown as it runs, with what it computed. Slice 1 is the instruction and
+its output on both tiers; interactive tracing (`trace ?results`, a step debugger, below) came next; `trace
+intermediates` (every subexpression) is a slice of its own.
 
 ```rexx
 trace results
@@ -1207,7 +1207,52 @@ say total
 	*Why:* words over symbols; a letter saves two keystrokes and costs every reader.
 - **`trace value expr`** sets it from a string at run time, as Rexx's does; a string that names no
 	setting is **RQ1013**, at the `trace`.
-- **`trace ?results`**, Rexx's interactive tracing, is reserved: RQ0030 until its slice.
+- **Interactive tracing**, Rexx's `trace ?results`: the run *pauses* after each clause it shows, and reads a
+	line from its user, from the same input as `parse pull` (`ReqqEngine.Input`, §12). An empty line runs on to
+	the next pause; a line of Reqq runs right there and the run pauses again.
+	- *The instruction:* `trace ?labels`, `?all` and `?results` set the setting and turn pausing on. A bare
+		`trace ?` toggles pausing and keeps the setting, as Rexx's does; turned on at `off`, the setting is `all`.
+		A setting without `?`, `trace off` included, turns pausing off, so a `trace` says all of what it does.
+		`trace value` takes no `?` (RQ1013): any program with a `trace value` would otherwise have to be ready to
+		pause, which costs it (below). `trace ?off` is `trace off`. The pausing goes with the setting: a procedure
+		gives its caller's back.
+	- *Where it pauses:* after a clause and its results, as Rexx does. The run holds the pause and takes it
+		before it shows the next clause, so a trace reads as Rexx's: the clause, its `>>>` lines, the pause.
+		A pause comes before a procedure's first clause too, in the procedure. At `?labels` it pauses after
+		each label and each procedure entered. A loop pauses after the last clause of each pass, before it
+		steps its variable or makes its test again, so a typed line sees the pass as it ended; after an
+		`iterate`, at the next pass's first clause. A test made again (`do while`, `end until`, `when`) is
+		shown, then pauses at the clause it leads to. A pause due when a procedure returns is dropped when its
+		caller does not pause: the caller's untraced code has nowhere to take it. The first pause of a run
+		says once what the keys do.
+	- *A typed line* runs as the code of an `interpret` that lists every variable in reach there, a
+		`do using` or catch variable among them: it reads and assigns them (`total = 0` mends a value),
+		`say`s, calls .NET, and `exit` ends the script. A variable declared further down, constants and
+		procedures it does not see, as `interpret`'s code does not; in a lambda, the variables it declares
+		and its parameters, not the ones it shares with the body around it. It runs with tracing suspended,
+		as Rexx's debug input does: neither its clauses nor a lambda or procedure of the script's it calls
+		are traced or pause, so a call does not start a pause inside a pause. A `trace` in it sets the
+		setting from then on, as an `interpret`'s does: `trace off` ends the trace, `trace results` runs on
+		without pausing, and a bare `trace ?` turns off the pausing it was suspended from. A `trace` in a
+		procedure or lambda it calls is given back when that returns, as ever, and does not count as the
+		line's own. An error in it, at compile time or when it
+		runs, is written to the trace output as `+++ ID: message`, and the run pauses again.
+	- *At the end of the input* pausing turns off and the trace runs on. A run that turns pausing on with no
+		input at all (`ReqqEngine.Input` unset) is RQ1015, at the `trace`: it would otherwise trace without
+		the pauses its script asked for, or wait for ever on nothing (principle 6). A Ctrl+C during a pause
+		stops the run, as during `parse pull`.
+	- *What it costs:* nothing for a program with no `trace ?`. In one with a `trace ?`, or whose host asks for
+		pauses, the variables a pause can reach live in cells, as an `interpret`'s listed ones do, and every body
+		keeps its caller's setting, as one with an `interpret` does. The run is waiting for a person, so the cost
+		is of no account there; it is kept off every other program.
+	- *The code of an `interpret`* is traced at a pausing run's setting, but does not pause: its clauses are not
+		the script's, and a pause in it would see only what its lists give it. It may turn pausing on only in a
+		script that can pause (RQ0200 elsewhere, inside RQ1009): any other has nowhere to pause, and would trace
+		without the pauses asked for.
+	- *A host that does not allow `interpret`* (§12): a typed line is an `interpret`, so `trace ?` is RQ0178
+		there, and so is a host asking for pauses.
+	- *Not taken from Rexx:* `=`, which runs the clause just traced again: the IL tier has no way back into a
+		clause it has left. The skip counts, `trace 5` and `trace -5`: numbers where Reqq uses words.
 - **The output, Rexx's form:** a clause's first line as `line *-* text` (the line number right
 	aligned in six columns), its other lines as `*,*`; a result as `>>>` and the value as the REPL
 	echoes it. What has a result: an assignment (the value assigned), `say` (what it says), an echoed
@@ -1255,7 +1300,7 @@ say total
 	`trace off` turns it off, and a procedure or block lambda whose `interpret` changes it gives its
 	caller's back. Only the program's own clauses go untraced.
 - *Not in slice 1:* `trace intermediates`; Rexx's `commands`, `errors` and `failure`, which trace
-	host commands and belong with `address` (§8); interactive tracing.
+	host commands and belong with `address` (§8).
 
 ## 8. Host commands: `address`
 
@@ -1777,6 +1822,10 @@ The hosting API is a product surface and is designed alongside the language.
 	`TextReader`; unset, scripts get none, and `parse pull` is RQ1014. Not `Console.In` by default,
 	as `Output` is `Console.Out`: a host with no console would leave a script waiting. The code of
 	a script's `interpret`s and a session's entries read the same input.
+- **`TracePauses`** (off unless set) starts a run pausing after each clause it shows, as `trace ?results`
+	does (§7, *Tracing*), with `Trace` the setting; the `reqq` command's `--trace ?results`. It needs an
+	`Input` (RQ1015 otherwise) and `AllowInterpret` (RQ0178 otherwise), and a run asked for it is bound
+	ready to pause.
 - `AllowInterpret` (on unless set) says whether scripts may `interpret` code (§9). Off, an
 	`interpret` does not compile (RQ0178). The engine keeps the code it interpreted lately apart
 	from its scripts, the last 64 pieces.
@@ -1830,7 +1879,7 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 *Decided 2026-12-15. Slice 1 is built: entries that keep their variables and procedures, echo,
 continuation lines, and `reqq` with no script ([REPL](../repl/README.md)). Slice 2 is the line
 editor and the meta-commands `#allow`, `#load` and `#help`. Highlighting, completion and `trace`
-(§7, *Tracing*) are built too; interactive tracing is not yet.*
+(§7, *Tracing*) are built too, interactive tracing included.*
 
 - **A session runs entries**, each a piece of Reqq, one after another
 	(`ReqqSession` in the hosting API, so any host can embed a REPL; `Reqq.Repl`'s loop reads
@@ -1863,6 +1912,9 @@ editor and the meta-commands `#allow`, `#load` and `#help`. Highlighting, comple
 	procedure or constant that uses a constant still needs it: an entry that makes the name a
 	variable fails in that procedure (RQ0100 in `<procedure scaled>`), and the constant stays until
 	the entry defines the procedure again too. *Decided 2026-12-16* ([§4](#constants)).
+- **`trace ?results` pauses at the console** (§7, *Tracing*): an entry's pauses read the engine's
+	`Input`, the console in the `reqq` REPL, and pausing goes on to the entries after it, as the setting
+	does. *Decided 2026-12-18.*
 - **Modules stay** (§7, *Modules*): an entry may `requires` one, relative to the folder the REPL
 	started in, and the session asks for it again with each entry after it, so an edit to the file
 	is in the next entry. *Decided 2026-12-17.*
@@ -1970,8 +2022,7 @@ editor and the meta-commands `#allow`, `#load` and `#help`. Highlighting, comple
 	- *In the hosting API* (`ReqqSession.Complete`), as `Classify` is.
 - Not yet: help with a call's overloads (PrettyPrompt's overload callback); the members of a
 	variable the entry itself assigns, as only the session's are known before it runs; extension
-	methods after a dot; colors from the binder; and interactive `trace` (Rexx's `trace ?r`) as a
-	built-in step debugger.
+	methods after a dot; and colors from the binder.
 
 ## 14. Solution structure
 
@@ -2134,6 +2185,10 @@ docs/
 	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
 	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
 	([#3](https://github.com/MadQ/Reqq/issues/3))
+- A pausing run's lambda that runs on another thread (a task, a .NET callback) pauses there too
+	([Tracing](#tracing-trace), interactive tracing), and reads the run's input while the script's own
+	thread may be reading it at a pause or a `parse pull`: two readers of one console. Should a pause
+	only be taken on the thread the run started on, the others tracing without pausing?
 
 ## Change log
 
@@ -2573,3 +2628,21 @@ docs/
 	the input every target is null (a typed one that is not nullable is RQ1012). The `reqq`
 	command gives its standard input, the REPL the console; `interpret` code and a session's
 	entries share the input. A read is not cancelled. RQ0030 is now the binder's alone.
+- 2026-12-18: §7 *Tracing*, §12, §13: interactive tracing. `trace ?setting` turns pausing on, a bare
+	`trace ?` toggles it, a setting without `?` turns it off; `trace value` takes no `?`. The run
+	pauses after each clause it shows and reads a line from `ReqqEngine.Input`: empty runs on, Reqq
+	runs as an `interpret` of every variable in reach (its errors written, then a pause again). End of
+	input turns pausing off; no input is RQ1015, a host that forbids `interpret` RQ0178. Not taken:
+	Rexx's `=` and skip counts. `ReqqEngine.TracePauses`, `reqq --trace ?results`. From building it: a
+	loop pauses at the end of each pass, so a typed line sees the pass as it ended; a pause due when a
+	procedure returns to a caller that does not pause is dropped; `trace ?` in the code of an
+	`interpret` whose script cannot pause is RQ0200; `trace ?off` is `trace off`. RQ0030 no longer
+	covers `trace ?`.
+- 2026-12-18: interactive tracing, from review: a line typed at a pause runs with tracing suspended,
+	as in Rexx, so a lambda it calls neither traces nor pauses in turn, unless the line sets a trace
+	itself. A `trace ?` that fails with RQ1015 changes nothing, so a REPL session without input is not
+	left failing every entry. `reqq --trace ?off` is `--trace off`. A bare `trace ?` toggles the
+	suspended pausing only in the typed line's own code, which the binder marks; one in a lambda the
+	line calls toggles that lambda's setting, as anywhere. A pause inside a pause (a typed line that
+	turns pausing on, then calls a lambda) leaves the outer line's own trace standing. The code of an
+	`interpret` in a typed line, and a lambda written in it, are the line's own code.

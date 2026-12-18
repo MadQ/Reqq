@@ -1,5 +1,14 @@
--- invalid: RQ0030 RQ0030
--- Interactive tracing, Rexx's trace ?results, is not supported yet; nor is its toggle, a bare
--- trace ?, which gets that one error and no other.
+-- input:
+-- input: say "i is" i
+-- input:
+-- Interactive tracing (language design §7, Tracing): trace ?results traces as trace results does,
+-- and pauses after each clause it shows, once that clause's results are written, to read a line
+-- of the host's input. An empty line runs on; a line of Reqq runs there, then the run pauses
+-- again. The first pause says once what the keys do. Here the third pause finds the input at its
+-- end, and the run goes on traced, without pausing.
+total = 0
 trace ?results
-trace ?
+do i = 1 to 2
+	total = total + i
+end
+say "total" total

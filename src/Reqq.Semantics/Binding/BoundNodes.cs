@@ -915,14 +915,44 @@ public sealed class BoundTrace(SyntaxNode syntax, TraceSetting setting, BoundExp
 	public TraceSetting Setting { get; } = setting;
 
 	/// <summary>
+	/// What it does to pausing (interactive tracing), with <see cref="Setting"/>: <c>trace ?setting</c>, a bare <c>trace ?</c>,
+	/// or a setting without <c>?</c>, which turns it off. Null in a program that cannot pause (<see cref="BoundProgram.CanPause"/>),
+	/// where it is off and stays off, so the setting is all there is to set.
+	/// </summary>
+	public TracePause? Pause { get; init; }
+
+	/// <summary>
 	/// The setting when the clause runs: a <c>string</c> (<c>trace value</c>, RQ1013 for a word that names no
 	/// setting), or an <c>int</c>, a setting <see cref="BoundTraceSetting"/> kept; <see langword="null"/> for <see cref="Setting"/>.
 	/// </summary>
 	public BoundExpression? Value { get; } = value;
 }
 
-/// <summary>The run's trace setting now, as an <c>int</c>: what a procedure keeps, to give back when it returns.</summary>
+/// <summary>
+/// The run's trace setting now, and whether it pauses, as an <c>int</c> (<see cref="ScriptTracer.Kept"/>): what a procedure
+/// keeps, to give back when it returns.
+/// </summary>
 public sealed class BoundTraceSetting(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.Int);
+
+/// <summary>
+/// Where a run that pauses (interactive tracing, language design §7) takes the pause due after the clause before: in front of
+/// a clause's trace, in a program that can pause (<see cref="BoundProgram.CanPause"/>). Each line typed at it runs as the code
+/// of an <c>interpret</c> that gives it every variable in reach there, by its own entry in <see cref="BoundProgram.InterpretSites"/>.
+/// </summary>
+public sealed class BoundPause(SyntaxNode syntax, bool abutment, bool isChecked, int list, ImmutableArray<VariableSymbol> variables) : BoundStatement(syntax)
+{
+	/// <summary>Its index in <see cref="BoundProgram.InterpretSites"/>.</summary>
+	public int List { get; } = list;
+
+	/// <summary>The variables in reach, in the order of its site's list: their cells are what a line gets.</summary>
+	public ImmutableArray<VariableSymbol> Variables { get; } = variables;
+
+	/// <summary>Whether blank concatenation is on where it is, and so in a line typed at it.</summary>
+	public bool Abutment { get; } = abutment;
+
+	/// <summary>Whether arithmetic is checked where it is, and so in a line typed at it.</summary>
+	public bool IsChecked { get; } = isChecked;
+}
 
 /// <summary>
 /// A clause shown by <c>trace</c>: when the setting is <see cref="Level"/> or more, writes <see cref="Text"/> and,

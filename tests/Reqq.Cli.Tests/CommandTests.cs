@@ -226,6 +226,36 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// <c>--trace ?results</c> starts the script pausing, as its own <c>trace ?results</c> would, and the pauses read the
+	/// command's standard input, as <c>parse pull</c> does: the typed <c>n = 41</c> mends the variable before
+	/// <c>say n + 1</c> uses it, and the trace, the pause's line included, goes to standard error, apart from what the script
+	/// says. The end of the input after the empty line turns pausing off. A <c>?</c> with a word that is no setting is
+	/// refused as a word alone is, before anything runs: the parsing of the <c>?</c> must not let one through. And
+	/// <c>?off</c> is <c>off</c>, as <c>trace ?off</c> is <c>trace off</c>: the run is not traced and does not pause, so the
+	/// script's own <c>parse pull</c> gets the first line of the input, and standard error stays empty. A host told to pause at
+	/// <c>off</c> starts at <c>all</c> instead, so a <c>?off</c> taken for pausing would write <c>x = 1</c>'s trace line to
+	/// standard error and run <c>first</c> at the pause after it, as a line of Reqq, leaving the pull nothing.
+	/// </summary>
+	[Test]
+	public async Task Trace_with_a_question_mark_pauses_and_reads_standard_input()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("pause.reqq", "n = 1\nsay n + 1");
+
+		await Assert.That(ReqqWithInput("n = 41\n\n", "--trace", "?results", script)).IsEqualTo(new Run(0, "42\n",
+			"     1 *-* n = 1\n       >>>   1\n"
+			+ "       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++\n"
+			+ "     2 *-* say n + 1\n       >>>   42\n"));
+
+		var refused = Reqq("--trace", "?r", script);
+		await Assert.That(refused.Code).IsNotEqualTo(0);
+		await Assert.That(refused.Output).IsEqualTo("");
+
+		var pull = folder.Write("pull.reqq", "x = 1\nparse pull line\nsay line");
+		await Assert.That(ReqqWithInput("first\n", "--trace", "?off", pull)).IsEqualTo(new Run(0, "first\n", ""));
+	}
+
+	/// <summary>
 	/// <c>-</c> reads the script from standard input, and its diagnostics name it <c>&lt;stdin&gt;</c>,
 	/// as compilers do.
 	/// </summary>

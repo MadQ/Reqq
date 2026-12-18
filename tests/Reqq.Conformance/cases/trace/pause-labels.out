@@ -1,0 +1,8 @@
+    16 *-* procedure twice(n as int)
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+4
+8
+    11 *-* again:
+0
+    11 *-* again:
+done

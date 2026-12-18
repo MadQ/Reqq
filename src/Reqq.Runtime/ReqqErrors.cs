@@ -50,8 +50,8 @@ public static class ReqqErrors
 	/// errors, each with its place in the code, and <paramref name="missingGrants"/> the types it needs
 	/// that the host did not grant (<see cref="ReqqException.MissingGrants"/>).
 	/// </summary>
-	public static ReqqException InterpretedCodeErrors(string errors, IReadOnlyList<Type> missingGrants) =>
-		new(1009, $"The code given to 'interpret' does not compile: {errors}") { MissingGrants = missingGrants };
+	public static ReqqException InterpretedCodeErrors(string errors, IReadOnlyList<Type> missingGrants, bool typed = false) =>
+		new(1009, $"{(typed ? "The line typed at the pause" : "The code given to 'interpret'")} does not compile: {errors}") { MissingGrants = missingGrants };
 
 	/// <summary>RQ1011: a <c>dynamic</c> value that cannot be deconstructed into as many targets as it is given: <paramref name="why"/> says why.</summary>
 	public static ReqqException NotDeconstructable(string why) => new(1011, why);
@@ -71,4 +71,8 @@ public static class ReqqErrors
 	/// <summary>RQ1014: <c>parse pull</c> in a run whose host gives no input (<see cref="ScriptRun.Input"/>).</summary>
 	public static ReqqException NoInput() =>
 		new(1014, "'parse pull' has no input to read: the host gives the script none.");
+
+	/// <summary>RQ1015: interactive tracing turned on in a run whose host gives no input (<see cref="ScriptRun.Input"/>), which its pauses would read.</summary>
+	public static ReqqException NoPauseInput() =>
+		new(1015, "'trace ?' pauses to read lines, and the host gives the script no input to read them from.");
 }

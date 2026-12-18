@@ -1,0 +1,12 @@
+-- Interactive tracing carries on to the entries after it, as the setting does (language design §7,
+-- Tracing, and §13): an entry pauses between its clauses, and the line typed at a pause runs
+-- there, seeing the session's variables. An empty line runs on; 'trace off' ends the trace. After
+-- an entry's last clause the REPL's prompt is the pause, so the entry does not pause again.
+x = 1
+trace ?results
+x = x + 1; say x
+say "x is" x
+
+y = x * 10; say y
+trace off
+say "done"

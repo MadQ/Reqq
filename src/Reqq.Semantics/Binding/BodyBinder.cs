@@ -296,6 +296,8 @@ sealed partial class BodyBinder
 	BoundStatement? BindStatement(SyntaxNode clause, string? label)
 	{
 		var start = clearing.Enter();
+		// Before the clause is bound, so a line typed at the pause does not see a variable the clause itself declares.
+		var pause = Traces && program.Pauses ? PausePoint(clause) : null;
 		var statement = BindStatementKind(clause, label);
 		switch (statement)
 		{
@@ -325,14 +327,17 @@ sealed partial class BodyBinder
 			_ => (ClearingShape.Ordinary, null),
 		};
 		var clear = clearing.Exit(start, shape, statement is null || EndsFlow(statement), loop);
+		// In front of everything, a loop's own trace included, so the pause due after the clause before comes before it.
 		if (clear.IsEmpty)
-			return statement;
+			return pause is null || statement is null ? statement : new BoundBlock(clause, [pause, statement]);
 
-		var clears = ImmutableArray.CreateBuilder<BoundStatement>(clear.Length + 1);
+		var clears = ImmutableArray.CreateBuilder<BoundStatement>(clear.Length + 2);
+		if (pause is not null)
+			clears.Add(pause);
 		clears.Add(statement!);
 		foreach (var variable in clear)
 			clears.Add(new BoundAssignment(clause, variable, DefaultValue(clause, variable.Type!)));
-		return new BoundBlock(clause, clears.MoveToImmutable());
+		return new BoundBlock(clause, clears.ToImmutable());
 	}
 
 	/// <summary>

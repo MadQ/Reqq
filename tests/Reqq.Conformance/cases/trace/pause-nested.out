@@ -1,0 +1,11 @@
+    13 *-* x = 1
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+     9 *-* doubled = n * 2
+       >>>   4
+2
+    10 *-* return doubled
+       >>>   4
+4
+    14 *-* say x
+       >>>   1
+1

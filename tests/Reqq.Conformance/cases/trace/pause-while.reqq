@@ -1,0 +1,12 @@
+-- input: say n
+-- input:
+-- input: say n
+-- A loop pauses after the last clause of each pass, before it makes its test again (language
+-- design §7, Tracing): a line typed there sees the pass as it ended. The pause after the test's
+-- own line is taken at the first clause it leads to.
+n = 0
+trace ?all
+do while n < 2
+	n = n + 1
+end
+say "n is" n

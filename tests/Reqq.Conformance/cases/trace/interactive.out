@@ -1,0 +1,13 @@
+    11 *-* do i = 1 to 2
+       >>>   1
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+    12 *-*   total = total + i
+       >>>   1
+i is 1
+    11 *-* do i = 1 to 2
+       >>>   2
+    12 *-*   total = total + i
+       >>>   3
+    14 *-* say "total" total
+       >>>   total 3
+total 3

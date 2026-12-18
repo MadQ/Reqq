@@ -207,6 +207,12 @@ sealed class Machine
 	/// <summary><c>parse pull</c>'s line, from the run's input (<see cref="ScriptRun.Pull"/>).</summary>
 	public string? Pull() => identity.Pull();
 
+	/// <summary><c>trace ?setting</c>, <c>trace ?</c> or a setting without <c>?</c> in a program that can pause (<see cref="ScriptTracer.Set(TraceSetting, TracePause, ScriptRun)"/>).</summary>
+	public void SetTrace(TraceSetting setting, TracePause pause) => Tracer!.Set(setting, pause, identity);
+
+	/// <summary>The pause due at a trace point, each line typed at it run by <paramref name="line"/> (<see cref="ScriptTracer.Pause"/>).</summary>
+	public void Pause(Action<string> line) => Tracer!.Pause(identity, line);
+
 	/// <summary>
 	/// Gives the run <paramref name="tracer"/>, the host's, before it starts; for a program that can trace
 	/// (<paramref name="traces"/>) and no tracer from the host, one of its own that writes to its output, starting

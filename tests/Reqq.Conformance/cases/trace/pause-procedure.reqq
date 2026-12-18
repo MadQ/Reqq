@@ -1,0 +1,15 @@
+-- input: say n
+-- input:
+-- input: say "never asked"
+-- A procedure keeps its caller's setting, pausing included, and gives it back when it returns
+-- (language design §7, Tracing): the trace ?all in 'look' pauses inside it, and its caller goes on
+-- untraced and without pauses after it returns. The pause due after 'return' is the caller's to
+-- take, and the caller does not pause, so there is none.
+say look(3)
+say "after"
+
+procedure look(n as int)
+	trace ?all
+	m = n + 1
+	return m
+end

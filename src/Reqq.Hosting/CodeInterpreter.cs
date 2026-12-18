@@ -26,10 +26,13 @@ sealed class CodeInterpreter(ProgramCache cache, TypeScope types, BoundProgram p
 	public void Run(string code, bool abutment, bool isChecked, int list, VariableCell[] variables, InterpretContext context)
 	{
 		var site = program.InterpretSites[list];
-		// Always able to trace: the code shares the script's run, and its setting (language design §7, Tracing).
-		var cached = cache.Get(code, "", types, abutment, site.Given, isChecked, trace: true, modules: modules, from: site.From.Length > 0 ? site.From : from);
+		// The code shares the script's run, and its setting (language design §7, Tracing), so it is able to trace; it may turn
+		// pausing on only in a run that can pause. A line typed at a pause, and the code of an interpret in one, which is the line's
+		// own code, run with tracing suspended and are bound untraced.
+		var trace = site.IsPause || program.IsTypedLine ? TraceBinding.Untraced : program.CanPause ? TraceBinding.Pauses : TraceBinding.Traces;
+		var cached = cache.Get(code, "", types, abutment, site.Given, isChecked, trace: trace, modules: modules, from: site.From.Length > 0 ? site.From : from);
 		if (cached.Program.HasErrors)
-			throw ReqqErrors.InterpretedCodeErrors(string.Join(" ", cached.Diagnostics.Where(d => d.Severity == ScriptSeverity.Error).Select(d => $"({d.Line},{d.Column}) {d.Id}: {d.Message}")), cached.Program.MissingGrants);
+			throw ReqqErrors.InterpretedCodeErrors(string.Join(" ", cached.Diagnostics.Where(d => d.Severity == ScriptSeverity.Error).Select(d => $"({d.Line},{d.Column}) {d.Id}: {d.Message}")), cached.Program.MissingGrants, typed: site.IsPause);
 		// The code's own interprets give their code variables by its lists, not by this program's.
 		ScriptInterpreter.RunInterpreted(cached.Program, cached.Environments, context, variables, cached.Hook(cache));
 	}

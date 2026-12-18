@@ -1,0 +1,6 @@
+-- 'trace ?' in a run whose host gives no input is RQ1015 when it runs (language design §7,
+-- Tracing): its pauses would have nothing to read, so the script is told, rather than traced
+-- without the pauses it asked for.
+say "before"
+trace ?results
+say "after"

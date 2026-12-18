@@ -159,6 +159,7 @@ own, for its meta-commands, which are not Reqq, and for what its session keeps b
 | [RQ0197](RQ0197.md) | A clause a module cannot hold | error |
 | [RQ0198](RQ0198.md) | Declared in two files of the program | error |
 | [RQ0199](RQ0199.md) | `expose` on a module's procedure | error |
+| [RQ0200](RQ0200.md) | `trace ?` in the code of an `interpret` whose run cannot pause | error |
 
 | ID | Title | Severity |
 |---|---|---|
@@ -177,6 +178,7 @@ own, for its meta-commands, which are not Reqq, and for what its session keeps b
 | [RQ1012](RQ1012.md) | Word a typed parse target cannot read | error |
 | [RQ1013](RQ1013.md) | `trace value` that names no setting | error |
 | [RQ1014](RQ1014.md) | `parse pull` with no input | error |
+| [RQ1015](RQ1015.md) | `trace ?` with no input | error |
 
 ## The REPL
 

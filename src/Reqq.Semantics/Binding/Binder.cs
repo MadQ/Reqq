@@ -13,7 +13,7 @@ namespace Reqq.Semantics.Binding;
 /// <para>
 /// The core language, and the .NET types the host grants: their members, events and delegates,
 /// generic methods, lambdas and <c>dynamic</c> values (.NET interop). What is still missing reports
-/// "not supported yet" (RQ0030), such as interactive tracing (<c>trace ?</c>).
+/// "not supported yet" (RQ0030).
 /// </para>
 /// <para>
 /// Order: procedures are collected first (they are hoisted); then the script's constants are bound,
@@ -28,41 +28,66 @@ public static class Binder
 	/// <summary>
 	/// Binds <paramref name="tree"/>, with the .NET types of <paramref name="types"/> in scope
 	/// (<see cref="TypeScope.SafeCore"/> when it is <see langword="null"/>). Binds even when the tree
-	/// has errors, so one pass reports as much as it can. <paramref name="trace"/> makes the program able to trace
-	/// though it has no <c>trace</c>, for a host that starts its run with a setting (<see cref="BoundProgram.Traces"/>).
+	/// has errors, so one pass reports as much as it can. <paramref name="trace"/> makes the program able to trace, or
+	/// to pause, though it has no <c>trace</c>, for a host that starts its run with a setting (<see cref="BoundProgram.Traces"/>).
 	/// </summary>
-	public static BoundProgram Bind(ParseResult tree, TypeScope? types = null, bool trace = false) => new ProgramBinder(tree, types ?? TypeScope.SafeCore, null, trace).Bind();
+	public static BoundProgram Bind(ParseResult tree, TypeScope? types = null, TraceBinding trace = TraceBinding.Default) => new ProgramBinder(tree, types ?? TypeScope.SafeCore, null, trace).Bind();
 
 	/// <summary>
 	/// Binds the code of an <c>interpret</c> (language design §9), with <paramref name="given"/>: the
 	/// variables its lists give it, which are top-level variables of the code, in the first slots, each
 	/// living in a cell the run that interprets it hands over (<see cref="VariableSymbol.IsGiven"/>).
-	/// <paramref name="trace"/>: the run traces, so the code must too, as its <c>trace</c> setting is the run's.
+	/// <paramref name="trace"/>: <see cref="TraceBinding.Traces"/> for a run that can trace, so the code must too, as its <c>trace</c>
+	/// setting is the run's; <see cref="TraceBinding.Pauses"/> for one that can pause, where the code may turn pausing on
+	/// (RQ0200 elsewhere) but has no pauses of its own; <see cref="TraceBinding.Untraced"/> for a line typed at a pause, or the
+	/// code of an <c>interpret</c> in one.
+	/// A script that runs on the interpreter alone is bound here too, with no <paramref name="given"/>: <paramref name="code"/>
+	/// says which it is, the code of an <c>interpret</c> or a script.
 	/// </summary>
-	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, bool trace = false) => new ProgramBinder(tree, types, given, trace).Bind();
+	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, bool code = false) =>
+		new ProgramBinder(tree, types, given, trace) { IsInterpreted = code }.Bind();
 
 	/// <summary>
 	/// Binds <paramref name="tree"/> as <see cref="Bind"/> does, for a run that may move from the interpreter to the IL tier
 	/// (<see cref="BoundProgram.MayMove"/>, language design §11, <i>Tiering</i>): every top-level variable that is shared
 	/// with a procedure or a lambda (<see cref="VariableSymbol.IsHoisted"/>) lives in a cell.
 	/// </summary>
-	public static BoundProgram BindTiered(ParseResult tree, TypeScope? types = null, bool trace = false) => new ProgramBinder(tree, types ?? TypeScope.SafeCore, null, trace) { MayMove = true }.Bind();
+	public static BoundProgram BindTiered(ParseResult tree, TypeScope? types = null, TraceBinding trace = TraceBinding.Default) => new ProgramBinder(tree, types ?? TypeScope.SafeCore, null, trace) { MayMove = true }.Bind();
 
 	/// <summary>
 	/// Binds a REPL entry (language design §13), parsed by <see cref="Parser.ParseEntry"/>, with
 	/// <paramref name="given"/>: the session's variables so far, given as an <c>interpret</c>'s list gives
 	/// them. Each top-level variable the entry defines lives in a cell, which the session keeps
 	/// (<see cref="BoundProgram.EntryVariables"/>), and is <c>dynamic</c> unless declared with a type.
-	/// <paramref name="trace"/>: the session traces, as a setting an entry makes goes on to the entries after it.
+	/// <paramref name="trace"/>: the session traces, or pauses, as a setting an entry makes goes on to the entries after it.
 	/// </summary>
-	public static BoundProgram BindEntry(ParseResult tree, TypeScope types, GivenVariables? given, bool trace = false) => new ProgramBinder(tree, types, given, trace) { IsEntry = true }.Bind();
+	public static BoundProgram BindEntry(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default) => new ProgramBinder(tree, types, given, trace) { IsEntry = true }.Bind();
+}
+
+/// <summary>What a program is bound for, as to tracing (language design §7, <i>Tracing</i>), beyond what its own <c>trace</c>s ask.</summary>
+public enum TraceBinding : byte
+{
+	/// <summary>What its <c>trace</c>s ask: it can trace if one can turn tracing on, and pause if one has a <c>?</c>.</summary>
+	Default,
+
+	/// <summary>Able to trace: its host starts the run with a setting, or it is the code of an <c>interpret</c>, which shares its run's.</summary>
+	Traces,
+
+	/// <summary>
+	/// Able to pause too: its host starts the run pausing (a script), or the run it is the code of an <c>interpret</c> of can pause, so
+	/// it may turn pausing on.
+	/// </summary>
+	Pauses,
+
+	/// <summary>A line typed at a pause: its <c>trace</c>s set the run's setting, and pausing, but its own clauses are not traced.</summary>
+	Untraced,
 }
 
 /// <summary>Where a procedure's binding stands.</summary>
 enum BindState : byte { NotStarted, InProgress, Done }
 
 /// <summary>The binder's state for the whole program: procedures, top-level variables, diagnostics.</summary>
-sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? given, bool trace = false)
+sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default)
 {
 	public readonly ParseResult Tree = tree;
 	public readonly TypeScope Types = types;
@@ -71,15 +96,41 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// Whether the program can trace (<see cref="BoundProgram.Traces"/>): its host asked, or it has a <c>trace</c> that
 	/// can turn tracing on. Not for an <c>interpret</c>: tracing must cost nothing while it is off, so its code's
 	/// <c>trace</c> traces that code, and its caller's clauses only in a program that traces for a reason of its own.
+	/// A line typed at a pause (<see cref="TraceBinding.Untraced"/>) has none: Rexx does not trace what is typed there.
 	/// </summary>
-	public readonly bool Traces = trace || CanTrace(tree);
+	public readonly bool Traces = trace is TraceBinding.Traces or TraceBinding.Pauses || trace != TraceBinding.Untraced && CanTrace(tree);
 
 	/// <summary>
-	/// Whether the program keeps the trace setting as it should, though it may have no trace points: it can trace, or it
-	/// has an <c>interpret</c>, whose code can change the run's setting. Then its <c>trace off</c> turns that setting off,
-	/// and a procedure or block lambda that may change it gives its caller's back, as in a program that traces.
+	/// Whether the program keeps the trace setting as it should, though it may have no trace points: it can trace, it
+	/// has an <c>interpret</c>, whose code can change the run's setting, or it is a line typed at a pause. Then its <c>trace
+	/// off</c> turns that setting off, and a procedure or block lambda that may change it gives its caller's back, as in a
+	/// program that traces.
 	/// </summary>
-	public bool KeepsTraceSetting => Traces || hasInterpret;
+	public bool KeepsTraceSetting => Traces || hasInterpret || trace == TraceBinding.Untraced;
+
+	/// <summary>
+	/// Whether a run of the program can pause (<see cref="BoundProgram.CanPause"/>): a script, or REPL entry, with a <c>trace ?</c>
+	/// or whose host asks; the code of an <c>interpret</c> in such a run, or a line typed at a pause there. Only then may its
+	/// <c>trace</c> turn pausing on: elsewhere, a run would have nowhere to pause, and <c>trace ?</c> is RQ0200.
+	/// </summary>
+	public bool CanPause => IsInterpreted ? trace is TraceBinding.Pauses or TraceBinding.Untraced : trace == TraceBinding.Pauses || hasPause;
+
+	/// <summary>
+	/// Whether this is a line typed at a pause, or the code of an <c>interpret</c> in one (<see cref="TraceBinding.Untraced"/>), which runs with the run's tracing
+	/// suspended: its own bare <c>trace ?</c> toggles the suspended pausing (<see cref="TracePause.ToggleTyped"/>).
+	/// </summary>
+	public bool IsTypedLine => trace == TraceBinding.Untraced;
+
+	/// <summary>
+	/// Whether the program has pauses (<see cref="BoundPause"/>): one that can pause, but not the code of an <c>interpret</c>,
+	/// which sees only what its lists give it, and whose clauses are not its script's.
+	/// </summary>
+	public bool Pauses => CanPause && !IsInterpreted;
+
+	readonly bool hasPause = HasPause(tree);
+
+	/// <summary>Whether the program is the code of an <c>interpret</c> (<see cref="Binder.BindInterpreted"/>).</summary>
+	public bool IsInterpreted { get; init; }
 
 	// From the syntax, as a trace off can come before the interpret is bound. It must imply BoundProgram.NeedsTracer, or
 	// the trace nodes this adds read a tracer the run does not have: it does, as an interpret that is in the tree but
@@ -93,6 +144,18 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	{
 		foreach (var node in tree.Nodes)
 			if (node.Kind == NodeKind.Interpret)
+				return true;
+		return false;
+	}
+
+	/// <summary>
+	/// Whether the tree has a <c>trace ?</c>: its parser makes the <c>?</c> a token, the clause's first child, as it makes
+	/// the <c>value</c> of <c>trace value</c>, which does not pause.
+	/// </summary>
+	static bool HasPause(ParseResult tree)
+	{
+		for (var i = 0; i < tree.Nodes.Length; i++)
+			if (tree.Nodes[i].Kind == NodeKind.Trace && new SyntaxNode(tree, i).Children is [{ Kind: NodeKind.Token } first, ..] && !first.Is(Syntax.Lexing.Keyword.Value))
 				return true;
 		return false;
 	}
@@ -158,7 +221,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// The variables each <c>interpret</c> gives its code, which the code may assign, and the file it is in:
 	/// <see cref="BoundProgram.InterpretSites"/> once every type is known.
 	/// </summary>
-	public readonly List<(ImmutableArray<VariableSymbol> Variables, ImmutableArray<bool> Writable, string From)> InterpretSites = [];
+	public readonly List<(ImmutableArray<VariableSymbol> Variables, ImmutableArray<bool> Writable, string From, bool IsPause)> InterpretSites = [];
 
 	/// <summary>The types the script needs and the host did not grant, each with the place it was first needed at (<see cref="BoundProgram.MissingGrants"/>).</summary>
 	readonly Dictionary<Type, int> missingGrants = [];
@@ -198,6 +261,15 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		new BodyBinder(this, null).BindConstants(clauses);
 		foreach (var procedure in order)
 			new BodyBinder(this, procedure).BindSignature();
+
+		// A line typed at a pause is an interpret: where the host forbids one, so are pauses. One the script asks for is
+		// reported at its trace (BindTrace), one the host asks for at the start, as it has no place of its own.
+		if (Pauses)
+		{
+			Interprets = true;
+			if (!Types.AllowsInterpret && !hasPause)
+				Diagnostics.Add(new(DiagnosticCode.InterpretNotAllowed, default));
+		}
 
 		var main = new BodyBinder(this, null).BindTopLevel(clauses, root);
 		foreach (var procedure in order)
@@ -242,12 +314,14 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			MayMove = MayMove,
 			Loops = MayMove ? MovableLoops.Find(main, [.. order]) : [],
 			Traces = Traces,
+			CanPause = CanPause,
+			IsTypedLine = IsTypedLine,
 			MainSetsTrace = MainSetsTrace,
 			Culture = culture,
 			EntryVariables = kept is null ? [] : [.. kept],
 			Constants = [.. TopLevelConstants],
 			InterpretSites = [.. InterpretSites.Select(site => new InterpretSite(site.Variables.IsEmpty ? null
-				: new GivenVariables([.. site.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, site.Writable[i]))]), site.From))],
+				: new GivenVariables([.. site.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, site.Writable[i]))]), site.From, site.IsPause))],
 		};
 	}
 

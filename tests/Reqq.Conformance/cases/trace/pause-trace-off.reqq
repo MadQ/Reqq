@@ -1,0 +1,9 @@
+-- input: trace off
+-- input: say "not read"
+-- A 'trace off' typed at a pause ends the trace: the run goes on without tracing or pausing, as
+-- after a trace off in the script (language design §7, Tracing). The line runs on by itself,
+-- with no empty line after it, and the next line of the input is left unread.
+trace ?results
+x = 1
+y = 2
+say x + y

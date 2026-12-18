@@ -84,7 +84,7 @@ sealed partial class BodyBinder
 		var index = program.InterpretSites.Count;
 		var tree = program.Tree;
 		var from = tree.InModule(clause.Span.Start) ? tree.Source.GetPlace(clause.Span.Start).Path : tree.Source.Path;
-		program.InterpretSites.Add((variables.ToImmutable(), writable.ToImmutable(), from));
+		program.InterpretSites.Add((variables.ToImmutable(), writable.ToImmutable(), from, false));
 
 		var interpret = new BoundInterpret(clause, code, program.Tree.AbutmentAt(clause.Span.Start), IsChecked, index, variables.ToImmutable());
 		return setup is null ? interpret : new BoundBlock(clause, [.. setup, interpret]);

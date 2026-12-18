@@ -42,6 +42,35 @@ sealed partial class MethodCompiler
 		il.Emit(OpCodes.Bne_Un, skip);
 	}
 
+	/// <summary>
+	/// A pause (interactive tracing), as the interpreter's: when one is due (<see cref="ScriptTracer.PauseDue"/>), the lines typed
+	/// at it, each run as the code of an <c>interpret</c> with the cells of the variables in reach; otherwise a field test.
+	/// </summary>
+	void EmitPause(BoundPause pause)
+	{
+		var skip = il.DefineLabel();
+		EmitTracer();
+		il.Emit(OpCodes.Ldfld, Members.TracePauseDue);
+		il.Emit(OpCodes.Brfalse, skip);
+		Mark(pause);
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(pause.Abutment ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+		il.Emit(pause.IsChecked ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+		il.Emit(OpCodes.Ldc_I4, pause.List);
+		il.Emit(OpCodes.Ldc_I4, pause.Variables.Length);
+		il.Emit(OpCodes.Newarr, typeof(VariableCell));
+		for (var i = 0; i < pause.Variables.Length; i++)
+		{
+			il.Emit(OpCodes.Dup);
+			il.Emit(OpCodes.Ldc_I4, i);
+			EmitBox(pause.Variables[i]);
+			il.Emit(OpCodes.Stelem_Ref);
+		}
+
+		il.Emit(OpCodes.Call, Members.Pause);
+		il.MarkLabel(skip);
+	}
+
 	void EmitClause(string text)
 	{
 		EmitTracer();
@@ -55,6 +84,16 @@ sealed partial class MethodCompiler
 		if (trace.Value is null)
 		{
 			Mark(trace);
+			if (trace.Pause is { } pause)
+			{
+				// In a program that can pause: a setting with ? turns pausing on (RQ1015 with no input), one without turns it off.
+				il.Emit(OpCodes.Ldarg_0);
+				il.Emit(OpCodes.Ldc_I4, (int)trace.Setting);
+				il.Emit(OpCodes.Ldc_I4, (int)pause);
+				il.Emit(OpCodes.Call, Members.SetTrace);
+				return;
+			}
+
 			EmitTracer();
 			il.Emit(OpCodes.Ldc_I4, (int)trace.Setting);
 			il.Emit(OpCodes.Stfld, Members.TraceSettingField);

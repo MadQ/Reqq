@@ -810,7 +810,7 @@ public static class Parser
 		/// <c>trace [setting]</c>, <c>trace value expression</c> or <c>trace ?setting</c> (language design §7,
 		/// <i>Tracing</i>). The setting is a word, which the binder checks against the settings it knows, so
 		/// the parser need not; <c>value</c> starts an expression, as in <c>parse value</c>. The <c>?</c> is
-		/// Rexx's interactive tracing, which the binder reports as not supported yet.
+		/// Rexx's interactive tracing, a token leaf before the setting, or alone.
 		/// </summary>
 		void ParseTrace()
 		{
@@ -823,7 +823,7 @@ public static class Parser
 			}
 			else if (!AtClauseEnd())
 			{
-				// A lone '?' is Rexx's interactive toggle: whole, so the binder's RQ0030 is its only error.
+				// A lone '?' is Rexx's interactive toggle, whole as it is: the binder makes it one.
 				var question = Current.Kind == TokenKind.Question;
 				if (question)
 					Leaf(NodeKind.Token);

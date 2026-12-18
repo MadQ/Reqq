@@ -93,6 +93,12 @@ public sealed partial class ReqqSession
 	/// <summary>The session's trace setting: the engine's when it starts, then the last an entry left (language design §7, <i>Tracing</i>).</summary>
 	TraceSetting trace;
 
+	/// <summary>Whether the session's entries pause (interactive tracing): the engine's <see cref="ReqqEngine.TracePauses"/>, then as the last entry left it, as <see cref="trace"/>.</summary>
+	bool pauses;
+
+	/// <summary>Whether a pause of an entry has said what the keys do (<see cref="ScriptTracer.Introduced"/>): once a session.</summary>
+	bool introduced;
+
 	/// <summary>Starts a session that runs its entries with <paramref name="engine"/>'s settings.</summary>
 	/// <param name="engine">The engine whose output, culture, grants and environments the entries have.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="engine"/> is null.</exception>
@@ -101,6 +107,7 @@ public sealed partial class ReqqSession
 		ArgumentNullException.ThrowIfNull(engine);
 		this.engine = engine;
 		trace = engine.Trace.ToSetting();
+		pauses = engine.TracePauses;
 	}
 
 	/// <summary>Whether an entry ran <c>exit</c>, which ends the session: it runs no more entries.</summary>
@@ -205,7 +212,7 @@ public sealed partial class ReqqSession
 			return new RunResult(ScriptDiagnostic.From(own.Diagnostics, own.Source), [], ran: false, exitValue: null);
 		}
 
-		var program = Bind(own, scope, echo: !script, trace: trace != TraceSetting.Off, engine.Modules, out var loads, out var replaced);
+		var program = Bind(own, scope, echo: !script, trace: ScriptTraces.Binding(trace, pauses), engine.Modules, out var loads, out var replaced);
 		var length = own.Source.Length;
 		// A script's #abutment and #checked are its own: the session's modes stay.
 		var mode = (own.Abutment, own.IsChecked);
@@ -218,7 +225,9 @@ public sealed partial class ReqqSession
 		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, scope, program, engine.Modules, own.Source.Path).Run : (InterpretCode?)null;
 		var given = cells.ToArray();
 		// One for an entry that interprets too, so the setting its code makes carries on, as the entry's own would.
-		var tracer = program.NeedsTracer ? new ScriptTracer(traceOutput, program.Culture ?? culture, trace) : null;
+		var tracer = ScriptTraces.Tracer(program, traceOutput, culture, trace, pauses, input);
+		if (tracer is not null)
+			tracer.Introduced = introduced;
 		var made = new VariableCell?[program.Variables.Length];
 		var exited = false;
 		var exitValue = ReqqValue.Null;
@@ -236,7 +245,9 @@ public sealed partial class ReqqSession
 					this.culture = entryCulture;
 				// An entry's setting carries on to the entries after it; a script's is its own, as its directives are.
 				if (!script && tracer is not null)
-					trace = tracer.Setting;
+					(trace, pauses) = (tracer.Setting, tracer.Pauses);
+				if (tracer is not null)
+					introduced |= tracer.Introduced;
 			}
 		});
 
@@ -256,7 +267,7 @@ public sealed partial class ReqqSession
 	/// <paramref name="loads"/> is what it was asked; <paramref name="replaced"/> the warnings RQ9004, for what an entry
 	/// defined while a module was not found and the module, found again, replaces.
 	/// </summary>
-	BoundProgram Bind(ParseResult own, TypeScope scope, bool echo, bool trace, ModuleResolver? resolver, out ModuleLoad[] loads, out ScriptDiagnostic[] replaced)
+	BoundProgram Bind(ParseResult own, TypeScope scope, bool echo, TraceBinding trace, ModuleResolver? resolver, out ModuleLoad[] loads, out ScriptDiagnostic[] replaced)
 	{
 		replaced = [];
 		var entry = own.Source.ToString();

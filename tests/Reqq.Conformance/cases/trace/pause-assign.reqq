@@ -1,0 +1,11 @@
+-- input: say total
+-- input: total = 100
+-- input: say total
+-- input:
+-- A line typed at a pause sees every variable in reach there, and may assign it (language
+-- design §7, Tracing): it runs as the code of an interpret that exposes them all, so what it
+-- assigns is what the script reads on. Its own clauses are not traced.
+total = 1
+trace ?results
+total = total + 1
+say total

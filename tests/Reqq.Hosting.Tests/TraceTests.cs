@@ -115,5 +115,94 @@ public class TraceTests
 		await Assert.That(() => engine.Trace = (ScriptTrace)4).Throws<ArgumentOutOfRangeException>();
 	}
 
+	/// <summary>The line the first pause of a run writes, saying what the keys do.</summary>
+	const string Banner = "       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++\n";
+
+	/// <summary>
+	/// <see cref="ReqqEngine.TracePauses"/> makes a run pause though its script has no <c>trace ?</c>, and a script must be
+	/// compiled again for it: one compiled without pauses has none, and nowhere for a typed line to reach its variables.
+	/// So the script runs twice on one engine, first without pauses, which caches it, then with them. The setting is
+	/// <see cref="ScriptTrace.Off"/>, which a pausing run starts at <c>all</c>, so <c>x = 1</c> is shown with no result;
+	/// the pause after it reads <c>x = 5</c> from <see cref="ReqqEngine.Input"/>, which assigns the script's own
+	/// variable, then an empty line, which runs on, and <c>say x</c> says 5. A cached program without pauses would say 1
+	/// and leave the input unread; a typed line that assigned a copy would say 1 too. The pause after <c>say x</c>, the
+	/// last clause, is dropped with the run, so the input's last line is left for the next reader. Both tiers.
+	/// </summary>
+	[Test]
+	public async Task Host_pauses_a_script_without_trace_and_a_typed_line_assigns_its_variable_on_both_tiers()
+	{
+		const string script = "x = 1\nsay x";
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var output = Writer();
+			var trace = Writer();
+			var engine = new ReqqEngine { Output = output, TraceOutput = trace, Culture = CultureInfo.InvariantCulture, Tier = tier };
+			engine.Run(script);
+
+			var input = new StringReader("x = 5\n\nleft\n");
+			engine.Input = input;
+			engine.TracePauses = true;
+			engine.Run(script);
+
+			await Assert.That(output.ToString()).IsEqualTo("1\n5\n").Because($"{tier}: the script's output");
+			await Assert.That(trace.ToString()).IsEqualTo("     1 *-* x = 1\n" + Banner + "     2 *-* say x\n").Because($"{tier}: the trace writer");
+			await Assert.That(input.ReadToEnd()).IsEqualTo("left\n").Because($"{tier}: the input after the run");
+		}
+	}
+
+	/// <summary>
+	/// A run the host starts pausing with no <see cref="ReqqEngine.Input"/> is RQ1015 before the script starts: its pauses
+	/// would have nothing to read, and a run that went on without them would not be what the host asked for. The script
+	/// says something first, so an error raised at its first pause, rather than before it starts, would leave that in the
+	/// output.
+	/// </summary>
+	[Test]
+	public async Task Host_pauses_with_no_input_is_RQ1015_before_the_script_starts()
+	{
+		var output = Writer();
+		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, TracePauses = true };
+
+		var error = await Assert.That(() => engine.Run("say \"started\"\nx = 1")).Throws<ReqqException>();
+
+		await Assert.That(error!.Id).IsEqualTo("RQ1015");
+		await Assert.That(output.ToString()).IsEqualTo("");
+	}
+
+	/// <summary>
+	/// A <c>trace ?results</c> in a REPL session whose host gives no input is RQ1015 at the <c>trace</c>, and it must change
+	/// nothing: the session keeps the setting an entry leaves, so a tracer left pausing would make every later entry, a
+	/// <c>trace off</c> included, fail with RQ1015 before it runs, and the session could never recover. So after the error,
+	/// an entry runs untraced, as the session started: <c>say 1</c> says 1, with no trace line before it.
+	/// </summary>
+	[Test]
+	public async Task Session_with_no_input_keeps_its_setting_after_trace_with_a_question_mark_fails()
+	{
+		var output = Writer();
+		var session = new ReqqSession(new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture });
+
+		var error = await Assert.That(() => session.Run("trace ?results")).Throws<ReqqException>();
+		await Assert.That(error!.Id).IsEqualTo("RQ1015");
+
+		session.Run("say 1");
+		await Assert.That(output.ToString()).IsEqualTo("1\n");
+	}
+
+	/// <summary>
+	/// Each line typed at a pause runs as the code of an <c>interpret</c>, so a host that does not allow <c>interpret</c>
+	/// cannot have pauses either: a run it starts pausing does not compile, RQ0178, and does not run. The script has no
+	/// <c>interpret</c> and no <c>trace ?</c> of its own, so the error can only come from the host's setting; it has no place
+	/// in the script, as nothing there asked for it.
+	/// </summary>
+	[Test]
+	public async Task Host_pauses_where_interpret_is_not_allowed_is_RQ0178()
+	{
+		var engine = new ReqqEngine { Output = Writer(), Input = new StringReader(""), TracePauses = true, AllowInterpret = false };
+
+		var result = engine.Run("x = 1");
+
+		await Assert.That(result.Ran).IsFalse();
+		await Assert.That(string.Join(" ", result.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0178");
+	}
+
 	static StringWriter Writer() => new(CultureInfo.InvariantCulture) { NewLine = "\n" };
 }

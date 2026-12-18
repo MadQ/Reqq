@@ -129,6 +129,26 @@ public sealed class ReqqEngine
 		set => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Not a trace setting.");
 	}
 
+	/// <summary>
+	/// Whether a script's run starts pausing after each clause it shows, as if its first clause were <c>trace ?results</c>,
+	/// with <see cref="Trace"/> the setting (language design §7, <i>Tracing</i>, interactive tracing). <see langword="false"/> unless
+	/// set. A <see cref="ReqqSession"/> starts with it as it is when the session is made.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// At each pause the run reads lines from <see cref="Input"/>: an empty one runs on to the next pause, and any other runs
+	/// there as the code of an <c>interpret</c> that lists every variable in reach, which it may read and assign; an error in
+	/// it is written to the trace output, and the run pauses again. At the end of the input the run goes on without pausing.
+	/// With <see cref="Trace"/> at <see cref="ScriptTrace.Off"/>, the run starts at <see cref="ScriptTrace.All"/>.
+	/// </para>
+	/// <para>
+	/// The script is compiled ready to pause, its variables in cells a typed line can reach, and so compiled again on its next
+	/// run after a change. A run with no <see cref="Input"/> is RQ1015, thrown before the script starts; one where
+	/// <see cref="AllowInterpret"/> is off does not compile (RQ0178), as each typed line is an <c>interpret</c>.
+	/// </para>
+	/// </remarks>
+	public bool TracePauses { get; set; }
+
 	readonly ProgramCache programs = new(16);
 
 	/// <summary>The code of <c>interpret</c>s compiled lately: more than scripts, as one script may interpret several strings in a loop.</summary>
@@ -351,7 +371,7 @@ public sealed class ReqqEngine
 		var tier = Tier;
 		var heat = (TieredHeat, TierUpProbe);
 		var scope = Volatile.Read(ref types);
-		var trace = (Trace.ToSetting(), TraceOutput ?? output);
+		var trace = (Trace.ToSetting(), TracePauses, TraceOutput ?? output);
 		var modules = Modules;
 
 		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
@@ -368,11 +388,11 @@ public sealed class ReqqEngine
 		return result!;
 	}
 
-	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, (TraceSetting Setting, TextWriter Output) trace, CancellationToken cancellationToken)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, CancellationToken cancellationToken)
 	{
 		// A tiered run may move to the IL tier while it runs, where the process can run what a compile makes.
 		var tiered = tier == ExecutionTier.Tiered && RuntimeFeature.IsDynamicCodeSupported;
-		var cached = programs.Get(source, path, scope, trace: trace.Setting != TraceSetting.Off, mayMove: tiered, modules: modules);
+		var cached = programs.Get(source, path, scope, trace: ScriptTraces.Binding(trace.Setting, trace.Pauses), mayMove: tiered, modules: modules);
 		var program = cached.Program;
 		if (program.HasErrors)
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null);
@@ -381,7 +401,7 @@ public sealed class ReqqEngine
 		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program, modules, path).Run : (InterpretCode?)null;
 		// The run's tracer, which the code of its interprets shares, so their trace goes to the host's writer too;
 		// none for a program that can neither trace nor interpret.
-		var tracer = program.NeedsTracer ? new ScriptTracer(trace.Output, program.Culture ?? culture, trace.Setting) : null;
+		var tracer = ScriptTraces.Tracer(program, trace.Output, culture, trace.Setting, trace.Pauses, input);
 		var exit = tier switch
 		{
 			// Compiled once an earlier run got hot; until then interpreted, with heat, unless the process cannot run what a compile makes.
