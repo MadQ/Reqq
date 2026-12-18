@@ -1,0 +1,24 @@
+-- A 'return' in a loop that a run moved to the IL tier at a pass (language design §11, Tiering)
+-- gives its value as the interpreted loop would: from a procedure, as the call's value, and at the
+-- top level, as the script's. The values are of types whose form the tiers must agree on: a
+-- nullable int, null on even passes, and a char, stepped through its code.
+say firstOdd(4)
+say firstOdd(0)
+maybe as int? = 1
+letter = "a"[0]
+total = 0
+do i = 1 to 6
+	if i % 2 = 0 then maybe = null
+	else maybe = i
+	letter = char(int(letter) + 1)
+	total += i
+	if total > 9 then return $"{total} {maybe is null} {letter}"
+end
+say "not reached"
+
+procedure firstOdd(from as int) as int?
+	do n = from to from + 3
+		if n % 2 = 1 then return n
+	end
+	return null
+end

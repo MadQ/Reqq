@@ -42,6 +42,13 @@ public static class Binder
 	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, bool trace = false) => new ProgramBinder(tree, types, given, trace).Bind();
 
 	/// <summary>
+	/// Binds <paramref name="tree"/> as <see cref="Bind"/> does, for a run that may move from the interpreter to the IL tier
+	/// (<see cref="BoundProgram.MayMove"/>, language design §11, <i>Tiering</i>): every top-level variable that is shared
+	/// with a procedure or a lambda (<see cref="VariableSymbol.IsHoisted"/>) lives in a cell.
+	/// </summary>
+	public static BoundProgram BindTiered(ParseResult tree, TypeScope? types = null, bool trace = false) => new ProgramBinder(tree, types ?? TypeScope.SafeCore, null, trace) { MayMove = true }.Bind();
+
+	/// <summary>
 	/// Binds a REPL entry (language design §13), parsed by <see cref="Parser.ParseEntry"/>, with
 	/// <paramref name="given"/>: the session's variables so far, given as an <c>interpret</c>'s list gives
 	/// them. Each top-level variable the entry defines lives in a cell, which the session keeps
@@ -104,6 +111,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 
 	/// <summary>Whether the program is a REPL entry (<see cref="Binder.BindEntry"/>).</summary>
 	public bool IsEntry { get; init; }
+
+	/// <summary>Whether a run of the program may move to the IL tier (<see cref="Binder.BindTiered"/>).</summary>
+	public bool MayMove { get; init; }
 	public readonly List<Diagnostic> Diagnostics = [];
 	public readonly Dictionary<string, ProcedureSymbol> Procedures = new(StringComparer.Ordinal);
 	public readonly Dictionary<string, VariableSymbol> Globals = new(StringComparer.Ordinal);
@@ -214,12 +224,20 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 					(kept ??= []).Add(variable);
 				}
 
+		// What a procedure or a lambda shares with the top level is in a cell, the one storage both tiers can reach (Binder.BindTiered).
+		if (MayMove)
+			foreach (var variable in GlobalSlots)
+				if (variable.IsHoisted)
+					variable.IsCaptured = true;
+
 		// Stable: diagnostics at one place stay in the order they were found.
 		Diagnostic[] all = [.. Tree.Diagnostics, .. Diagnostics];
 		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)], [.. Environments],
 			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)])
 		{
 			Interprets = Interprets,
+			MayMove = MayMove,
+			Loops = MayMove ? MovableLoops.Find(main, [.. order]) : [],
 			Traces = Traces,
 			MainSetsTrace = MainSetsTrace,
 			Culture = culture,

@@ -113,8 +113,12 @@ sealed class ScriptBuilder
 		MethodCompiler.CompileTopLevel(this, run.GetILGenerator(), program.Main, tracing: !Twinned(program.MainSetsTrace));
 		foreach (var procedure in program.Procedures)
 			CompileProcedure(methods[procedure], procedure, parameterTypes[procedure]);
+		foreach (var loop in program.Loops)
+			CompileLoopEntry(loop);
 		while (pendingLambdas.TryDequeue(out var lambda))
 			CompileProcedure(lambdas[lambda].Body, lambda, lambdas[lambda].BodyParameters);
+		if (program.MayMove)
+			BuildMove();
 
 		type.CreateType();
 		foreach (var lambda in lambdas.Values)
@@ -124,6 +128,137 @@ sealed class ScriptBuilder
 		var image = stream.ToArray();
 		ExceptionTables.Sort(image);
 		return new CompiledImage(image, [.. places], program.Syntax.Source.Path, [.. sites], program.Environments.Length, program.Culture, program.NeedsTracer);
+	}
+
+	/// <summary>
+	/// What an interpreted run of a program that may move needs to move here (language design §11, <i>Tiering</i>):
+	/// <see cref="CompiledScript.AdoptGlobals"/>, which takes over the cells of the top-level variables that procedures share,
+	/// each from its slot (in such a program every one is in a cell, <see cref="BoundProgram.MayMove"/>); and
+	/// <see cref="CompiledScript.Call"/>, which calls a procedure by its number with the arguments an interpreted call put in
+	/// its frame, at their slots.
+	/// </summary>
+	void BuildMove()
+	{
+		var adopt = type.DefineMethod("AdoptGlobals", MethodAttributes.Family | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(void), [typeof(ReqqValue[])]);
+		type.DefineMethodOverride(adopt, Members.AdoptGlobals);
+		var il = adopt.GetILGenerator();
+		foreach (var (variable, field) in fields)
+		{
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldarg_1);
+			il.Emit(OpCodes.Ldc_I4, variable.Slot);
+			il.Emit(OpCodes.Ldelema, typeof(ReqqValue));
+			il.Emit(OpCodes.Call, Members.AsReference);
+			il.Emit(OpCodes.Castclass, field.FieldType);
+			il.Emit(OpCodes.Stfld, field);
+		}
+		il.Emit(OpCodes.Ret);
+
+		if (program.Procedures.Length > 0)
+			BuildCall();
+		// No loops to move at, no switch: an empty one is no IL. The base's Resume says so.
+		if (loopEntries.Count > 0)
+			BuildResume();
+	}
+
+	/// <summary><see cref="CompiledScript.Call"/>: a switch on the procedure's number, each case its method with the arguments from their slots.</summary>
+	void BuildCall()
+	{
+		var call = type.DefineMethod(nameof(CompiledScript.Call), MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(ReqqValue), [typeof(int), typeof(ReqqValue[]), typeof(int)]);
+		type.DefineMethodOverride(call, Members.CallProcedure);
+		var il = call.GetILGenerator();
+		var cases = new Label[program.Procedures.Length];
+		for (var i = 0; i < cases.Length; i++)
+			cases[i] = il.DefineLabel();
+		il.Emit(OpCodes.Ldarg_1);
+		il.Emit(OpCodes.Switch, cases);
+		// No such procedure: the base's error.
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldarg_1);
+		il.Emit(OpCodes.Ldarg_2);
+		il.Emit(OpCodes.Ldarg_3);
+		il.Emit(OpCodes.Call, Members.CallProcedure);
+		il.Emit(OpCodes.Ret);
+		for (var i = 0; i < cases.Length; i++)
+		{
+			il.MarkLabel(cases[i]);
+			var procedure = program.Procedures[i];
+			il.Emit(OpCodes.Ldarg_0);
+			for (var p = 0; p < procedure.Parameters.Length; p++)
+			{
+				il.Emit(OpCodes.Ldarg_2);
+				il.Emit(OpCodes.Ldarg_3);
+				il.Emit(OpCodes.Ldc_I4, procedure.Parameters[p].Slot);
+				il.Emit(OpCodes.Add);
+				il.Emit(OpCodes.Ldelem, typeof(ReqqValue));
+				il.Emit(OpCodes.Call, Members.Argument.MakeGenericMethod(parameterTypes[procedure][p]));
+			}
+			il.Emit(OpCodes.Call, methods[procedure]);
+			var returns = ReturnTypeOf(procedure);
+			if (returns == typeof(void))
+			{
+				var none = il.DeclareLocal(typeof(ReqqValue));
+				il.Emit(OpCodes.Ldloca, none);
+				il.Emit(OpCodes.Initobj, typeof(ReqqValue));
+				il.Emit(OpCodes.Ldloc, none);
+			}
+			else
+				il.Emit(OpCodes.Call, Members.Result.MakeGenericMethod(returns));
+			il.Emit(OpCodes.Ret);
+		}
+	}
+
+	/// <summary>The parameters of a loop's entry (<see cref="MethodCompiler.CompileLoopEntry"/>): the slots, the frame, and where a <c>return</c>'s value goes.</summary>
+	static readonly Type[] LoopEntryParameters = [typeof(ReqqValue[]), typeof(int), typeof(ReqqValue).MakeByRefType()];
+
+	/// <summary>The entries of the loops a run can move at, by their number (<see cref="BoundProgram.Loops"/>).</summary>
+	readonly List<MethodBuilder> loopEntries = [];
+
+	/// <summary>
+	/// The entry of a loop a run can move at, a method of its own, as its owner's body is compiled: twice when that is, with
+	/// tracing and without (<see cref="TracedTwin"/>).
+	/// </summary>
+	void CompileLoopEntry(MovableLoop loop)
+	{
+		var method = type.DefineMethod($"<loop>{loop.Index}", MethodAttributes.Private | MethodAttributes.HideBySig, typeof(int), LoopEntryParameters);
+		loopEntries.Add(method);
+		var setsTrace = loop.Owner?.SetsTrace ?? program.MainSetsTrace;
+		if (TracedTwin(method, setsTrace, typeof(int), LoopEntryParameters) is { } traced)
+			MethodCompiler.CompileLoopEntry(this, traced.GetILGenerator(), loop);
+		MethodCompiler.CompileLoopEntry(this, method.GetILGenerator(), loop, tracing: !Twinned(setsTrace));
+	}
+
+	/// <summary><see cref="CompiledScript.Resume"/>: a switch on the loop's number, each case its entry.</summary>
+	void BuildResume()
+	{
+		var resume = type.DefineMethod(nameof(CompiledScript.Resume), MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(int),
+			[typeof(int), .. LoopEntryParameters]);
+		resume.DefineParameter(4, ParameterAttributes.Out, "returned");
+		type.DefineMethodOverride(resume, Members.Resume);
+		var il = resume.GetILGenerator();
+		var cases = new Label[loopEntries.Count];
+		for (var i = 0; i < cases.Length; i++)
+			cases[i] = il.DefineLabel();
+		il.Emit(OpCodes.Ldarg_1);
+		il.Emit(OpCodes.Switch, cases);
+		// No such loop: the base's error.
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldarg_1);
+		il.Emit(OpCodes.Ldarg_2);
+		il.Emit(OpCodes.Ldarg_3);
+		il.Emit(OpCodes.Ldarg_S, (byte)4);
+		il.Emit(OpCodes.Call, Members.Resume);
+		il.Emit(OpCodes.Ret);
+		for (var i = 0; i < cases.Length; i++)
+		{
+			il.MarkLabel(cases[i]);
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldarg_2);
+			il.Emit(OpCodes.Ldarg_3);
+			il.Emit(OpCodes.Ldarg_S, (byte)4);
+			il.Emit(OpCodes.Call, loopEntries[i]);
+			il.Emit(OpCodes.Ret);
+		}
 	}
 
 	/// <summary>A procedure's or a lambda's body, into <paramref name="method"/>, of <paramref name="parameters"/>; and its copy with tracing beside it when it has two (<see cref="TracedTwin"/>).</summary>

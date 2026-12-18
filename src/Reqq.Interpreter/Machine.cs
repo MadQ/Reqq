@@ -69,8 +69,15 @@ sealed class Machine
 	/// <summary>The statement running, for the place of a run-time error.</summary>
 	public BoundStatement? Current;
 
-	/// <summary>How many procedure calls are running, against <see cref="ReqqException.MaxCallDepth"/>.</summary>
-	public int Depth;
+	/// <summary>How many procedure calls are running on this machine's thread, against <see cref="ReqqException.MaxCallDepth"/>.</summary>
+	public ref int Depth => ref Calls.Value;
+
+	/// <summary>
+	/// Where <see cref="Depth"/> is kept: a box of its own, which compiled code shares once the run has moved to the IL tier
+	/// (<see cref="CompiledScript.Adopt"/>), so both tiers count the calls of the thread together and RQ1003 comes at the
+	/// same call however a run moved.
+	/// </summary>
+	public readonly System.Runtime.CompilerServices.StrongBox<int> Calls = new();
 
 	/// <summary>
 	/// What the run traces with (language design §7, <i>Tracing</i>): the run's <see cref="ScriptRun.Tracer"/>, kept
@@ -122,6 +129,23 @@ sealed class Machine
 	/// check at every loop pass is one load from this and a branch (<see cref="Check"/>).
 	/// </summary>
 	RunCancellation cancellation;
+
+	/// <summary>
+	/// How many more checks (<see cref="Check"/>) until the run counts as hot (language design §11, <i>Tiering</i>), or
+	/// once it is, until it asks again whether the compiled script is ready; and who it asks (<see cref="Heat"/>). A run
+	/// that is not tiered never gets hot: its count starts at the most there is and starts there again each time it runs
+	/// out (every 2 seconds, at a check a nanosecond).
+	/// </summary>
+	int heat = int.MaxValue;
+	TierUp? tierUp;
+	bool compiling;
+
+	/// <summary>
+	/// The compiled script this run moves to, once its compile is done (<see cref="TierUp.Script"/>): from then on its
+	/// procedure calls run compiled code (<see cref="Compiled"/>). Null until then, and on the machines for other threads.
+	/// </summary>
+	CompiledScript? moved;
+	bool adopted;
 
 	/// <summary>The machine of a run; <paramref name="cancellation"/> is what stops it, when the run shares one (a REPL session's entries), otherwise its own.</summary>
 	public Machine(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, int globals, SourceText source, InterpretCode? interpret, RunCancellation? cancellation = null)
@@ -226,12 +250,70 @@ sealed class Machine
 		cancellation = identity.Cancellation;
 	}
 
-	/// <summary>Throws <see cref="ReqqCanceledException"/> once the host has cancelled the run (<see cref="ScriptRun.Check"/>): at every loop pass, <c>jump</c>, call, <c>interpret</c> and <c>exit</c>.</summary>
+	/// <summary>
+	/// Starts <paramref name="tierUp"/> once the run has made <paramref name="budget"/> checks (<see cref="Check"/>), the
+	/// heat of a tiered run (language design §11, <i>Tiering</i>), and from then on asks it now and then for the compiled
+	/// script to move to. Only the run's own machine counts; its machines for other threads, whose lambdas a host or .NET
+	/// calls, do not, and stay on the interpreter.
+	/// </summary>
+	public void Heat(int budget, TierUp tierUp)
+	{
+		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(budget);
+		heat = budget;
+		this.tierUp = tierUp;
+	}
+
+	/// <summary>
+	/// The compiled script the run has moved to, which its procedure calls now go to (<see cref="CompiledScript.Call"/>), and
+	/// the loops that can move, at their next pass (<see cref="CompiledScript.Resume"/>); null while it has not. The script takes
+	/// the run into itself (<see cref="CompiledScript.Adopt"/>) at the first call or pass that goes to it, not at the check that
+	/// found it ready: those are sure to come after the top level has made its cells, which the script takes over.
+	/// </summary>
+	public CompiledScript? Compiled()
+	{
+		var script = moved;
+		if (script is not null && !adopted)
+		{
+			script.Adopt(identity, Tracer, Calls, () => ForThisThread().Calls, Globals);
+			adopted = true;
+		}
+
+		return script;
+	}
+
+	/// <summary>
+	/// Throws <see cref="ReqqCanceledException"/> once the host has cancelled the run (<see cref="ScriptRun.Check"/>): at
+	/// every loop pass, <c>jump</c>, call, <c>interpret</c> and <c>exit</c>. Counts the run's heat too (<see cref="Heat"/>):
+	/// these are the places where interpreted work repeats.
+	/// </summary>
 	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 	public void Check()
 	{
 		if (cancellation.Cancelled)
 			identity.ThrowCanceled();
+		if (--heat == 0)
+			GotHot();
+	}
+
+	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	void GotHot()
+	{
+		heat = int.MaxValue;
+		if (tierUp is not { } up)
+			return;
+		if (!compiling)
+		{
+			compiling = true;
+			up.Start();
+		}
+
+		if (up.Script(Output, Culture, Arguments, Environments, Interpret) is { } script)
+		{
+			moved = script;
+			tierUp = null;
+		}
+		else
+			heat = Math.Max(up.AskEvery, 1);
 	}
 
 	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, to throw; RQ1008 once the run has ended (<see cref="ScriptExit.Exiting"/>).</summary>

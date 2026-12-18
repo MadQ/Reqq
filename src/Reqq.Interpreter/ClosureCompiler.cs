@@ -25,8 +25,10 @@ sealed partial class ClosureCompiler
 	public static Code Compile(BoundProgram program)
 	{
 		var compiler = new ClosureCompiler { traces = program.Traces };
-		foreach (var procedure in program.Procedures)
-			compiler.procedures.Add(procedure, new Procedure(procedure));
+		foreach (var loop in program.Loops)
+			compiler.movable.Add(loop.Loop.Loop, loop);
+		for (var i = 0; i < program.Procedures.Length; i++)
+			compiler.procedures.Add(program.Procedures[i], new Procedure(program.Procedures[i], i));
 
 		// The bodies once every procedure has its holder: a body can call any of them, itself included.
 		foreach (var procedure in program.Procedures)
@@ -42,18 +44,39 @@ sealed partial class ClosureCompiler
 		// A variable an interpret gives this code starts as the cell it is given (ScriptInterpreter.RunInterpreted); one
 		// an interpret of this program lists starts at its default, in a cell of its own.
 		var defaults = SlotDefaults(program.Variables.Where(v => !v.IsGiven));
-		var cells = program.Variables.Where(v => v is { IsCaptured: true, IsGiven: false }).Select(v => v.Slot).ToArray();
+		var cells = program.Variables.Where(v => v is { IsCaptured: true, IsGiven: false }).Select(v => (v.Slot, Make: program.MayMove ? TypedCell(v) : null)).ToArray();
 		if (defaults.Length == 0 && cells.Length == 0)
 			return main;
 		return m =>
 		{
 			foreach (var (slot, value) in defaults)
 				m.Globals[slot] = value(m);
-			foreach (var slot in cells)
-				m.Globals[slot] = ReqqValue.FromReference(new Cell(m.Globals[slot]));
+			foreach (var (slot, make) in cells)
+				m.Globals[slot] = ReqqValue.FromReference(make is null ? new Cell(m.Globals[slot]) : make(m.Globals[slot]));
 			return main(m);
 		};
 	}
+
+	/// <summary>
+	/// What makes the cell of <paramref name="variable"/> in a program that may move to the IL tier (<see cref="BoundProgram.MayMove"/>):
+	/// the IL tier's own (<see cref="VariableSymbol.CellType"/>), so that code takes it over as it is. Its constructor is found
+	/// once, here, not at every run.
+	/// </summary>
+	static Func<ReqqValue, VariableCell> TypedCell(VariableSymbol variable)
+	{
+		var make = typeof(ClosureCompiler).GetMethod(nameof(NewCell), BindingFlags.NonPublic | BindingFlags.Static)!
+			.MakeGenericMethod(variable.Type!.StorageType).CreateDelegate<Func<VariableCell>>();
+		return value =>
+		{
+			var cell = make();
+			// A slot no default was given to holds nothing, which the cell's own default stands for.
+			if (!value.IsNull)
+				cell.Store(value);
+			return cell;
+		};
+	}
+
+	static VariableCell NewCell<T>() => new VariableCell<T>();
 
 	/// <summary>What a call needs: the size of the callee's frame, the slots of its parameters, of its variables that start at a default (<see cref="SlotDefaults"/>) and of those that live in cells (<see cref="CapturedSlots"/>), and its body.</summary>
 	sealed class Procedure
@@ -66,8 +89,12 @@ sealed partial class ClosureCompiler
 		/// <summary>The body's copy without tracing, run while the setting is off; null for a body compiled once (<see cref="Bodies"/>).</summary>
 		public Code? Untraced;
 
-		public Procedure(ProcedureSymbol symbol)
+		/// <summary>The procedure's number in the program, by which a run that has moved calls its compiled code (<see cref="CompiledScript.Call"/>).</summary>
+		public readonly int Index;
+
+		public Procedure(ProcedureSymbol symbol, int index)
 		{
+			Index = index;
 			FrameSize = symbol.Variables.Count;
 			Defaults = SlotDefaults(symbol.Variables);
 			CapturedSlots = ClosureCompiler.CapturedSlots(symbol);
@@ -308,6 +335,8 @@ sealed partial class ClosureCompiler
 	/// </summary>
 	Code Loop(BoundLoop loop)
 	{
+		var moves = movable.GetValueOrDefault(loop.Loop);
+		var frameSize = moves?.Owner?.Variables.Count ?? 0;
 		var initializer = loop.Initializer is { } i ? Statement(i) : null;
 		var condition = loop.Condition is { } c ? Condition(c) : null;
 		var body = Statement(loop.Body);
@@ -323,6 +352,10 @@ sealed partial class ClosureCompiler
 				// Every pass, before the test, as compiled code checks it: a cancelled run stops at the loop.
 				m.Current = loop;
 				m.Check();
+				// A run that has moved to the IL tier goes on with the rest of the loop there, from this pass (language design §11,
+				// Tiering, slice 3), when the loop can move.
+				if (moves is not null && m.Compiled() is { } compiled)
+					return Resume(m, compiled, moves, frameSize);
 				if (condition is not null && !condition(m))
 					break;
 
@@ -346,6 +379,54 @@ sealed partial class ClosureCompiler
 
 			return Flow.Normal;
 		};
+	}
+
+	/// <summary>The loops a run can move to the IL tier at a pass (<see cref="BoundProgram.Loops"/>), by their symbol.</summary>
+	readonly Dictionary<LoopSymbol, MovableLoop> movable = [];
+
+	/// <summary>
+	/// The rest of <paramref name="moved"/>, run by its compiled code (<see cref="CompiledScript.Resume"/>) with the variables of
+	/// the frame it is in, which that code takes and gives back; then the flow that goes on from how it ended, as the interpreted
+	/// loop would have given it. A procedure's frame goes as a copy: compiled code can call an interpreted lambda, whose frame can
+	/// grow <see cref="Machine.Stack"/> into a new array. An error leaves the frame as it was, which nothing reads after it.
+	/// </summary>
+	static Flow Resume(Machine m, CompiledScript compiled, MovableLoop moved, int frameSize)
+	{
+		int code;
+		ReqqValue returned;
+		if (moved.Owner is null)
+		{
+			code = compiled.Resume(moved.Index, m.Globals, 0, out returned);
+		}
+		else
+		{
+			var frame = m.Stack.AsSpan(m.Base, frameSize).ToArray();
+			code = compiled.Resume(moved.Index, frame, 0, out returned);
+			frame.CopyTo(m.Stack, m.Base);
+		}
+
+		switch (code)
+		{
+			case CompiledScript.LoopEnded:
+				return Flow.Normal;
+			case CompiledScript.LoopReturned:
+				m.ReturnValue = returned;
+				return Flow.Return;
+		}
+
+		var exit = moved.Exits[code - CompiledScript.FirstLoopExit];
+		switch (exit.Kind)
+		{
+			case LoopExitKind.Leave:
+				m.FlowLoop = (LoopSymbol)exit.Target;
+				return Flow.Leave;
+			case LoopExitKind.Iterate:
+				m.FlowLoop = (LoopSymbol)exit.Target;
+				return Flow.Iterate;
+			default:
+				m.FlowLabel = (LabelSymbol)exit.Target;
+				return Flow.Jump;
+		}
 	}
 
 	/// <summary>

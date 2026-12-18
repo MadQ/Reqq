@@ -1433,8 +1433,111 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	run uses it, nothing refers to the context, and the collector unloads it; unloading it
 	explicitly would only start that one collection sooner, at the price of counting runs. A
 	program run outside the engine is loaded and unloaded around its one run.
-- **Tiering, later:** a script starts on the interpreter and only its hot code is compiled, so
-	a short script never pays for loading IL at all (§16).
+- **Tiering** (`ExecutionTier.Tiered`, the default, §12): a run starts on the interpreter, and
+	a run that gets hot moves to the IL tier, so a short script never pays for IL at all.
+	- *Why mid-run:* measured on 2026-12-17, a cached program runs faster compiled on every
+		workload, `dynamic` code included, but a first compile costs 1 to 2.5 ms in a warm process,
+		and in a cold `reqq` process using the IL tier at all costs about 60 ms (the JIT of the
+		emitter), which a million-pass loop only just pays back. The CLI runs a script once, and
+		its hot spot is usually a loop at the top level, so switching only between runs would
+		never help it.
+	- **Heat comes from the polls the interpreter already has.** Every loop pass, `jump`, call,
+		lambda call and `interpret` checks for cancellation; a budget per run is folded into that
+		one check, so a script that never gets hot pays nothing for it. Measured 2026-12-17 on the
+		tier benchmarks, interpreted and not bound to move: the heat (slice 1, against `dev`) and the
+		check for a compiled script at every call with the call count in a box (slice 2, against
+		slice 1) left every workload within noise, calls 4.0 → 3.9 → 4.1 ms. The threshold is about a
+		millisecond or two of interpreted work, calibrated by benchmark; it has no public setting.
+	- **The whole program is compiled, off the script's thread**, into the image the IL tier
+		makes today, cached with the program. The interpreter keeps running meanwhile and moves
+		at its next safe point once the image is ready. A run that has moved never comes back: its
+		calls and loops go to compiled code from then on, though the interpreted body a loop moved
+		from takes up again after that loop (slice 3). `interpret` code stays on the interpreter, as
+		on the IL tier.
+	- **Safe points**, built in three slices:
+		1. *The next run:* a run that gets hot compiles its program, and later runs of it start
+			compiled. This alone helps a host that runs a script many times.
+		2. *Calls (built 2026-12-17):* an interpreted call to a procedure goes to compiled code
+			once the image is ready. Once hot, the run asks for the image every 4,096 safe points,
+			about 0.1 ms of work. Then:
+			- *A program that may move is bound for it.* A tiered engine binds with
+				`Binder.BindTiered`, which keeps every top-level variable that a procedure or a
+				lambda shares in a cell, as an `interpret`'s list does. On both tiers the cell is the
+				IL tier's own `VariableCell<T>`, of the type compiled code holds the variable as. So
+				the compiled script takes the interpreter's cells over as they are, field by field,
+				and no value is copied or converted at the move. The price, measured 2026-12-17 on a
+				procedure that adds to an exposed variable 100,000 times: 26% on the interpreter
+				(4.9 → 6.2 ms, a virtual call and a conversion per access), 3% compiled. It is paid
+				only until the run moves, which a run long enough to notice does.
+			- *The run state is the interpreter's:* the compiled script, made with the run's
+				output, culture, arguments, environments and `interpret`, adopts the run's identity
+				(so an `exit`, an error or a `catch` belongs to one run on either tier), its
+				cancellation, its tracer, and its call count. That is one box per thread, which the
+				interpreter's machine keeps and both tiers count in, so RQ1003 comes at the same call
+				however the run moved.
+			- *A bridge per script, not per procedure:* the compiled script overrides
+				`Call(procedure, stack, frame)`, a `switch` on the procedure's number that converts
+				each argument from its slot in the interpreter's frame to the parameter's type, calls
+				the procedure's method (traced or not, as compiled code chooses), and gives back its
+				value as a `ReqqValue`. The interpreter checks its limit and polls before calling it,
+				as it does before an interpreted body, and the compiled method counts the call itself.
+			- *What stays interpreted:* a body already running when the run moves (only the calls
+				it makes move), a lambda the interpreter made, a procedure turned into a delegate
+				before the move, the machines that run lambdas on other threads, and `interpret`
+				code. Each still gives the same results; it is only not faster.
+		3. *Loop passes (on-stack replacement, built 2026-12-17):* a loop that can move checks, at
+			the top of each pass, after the pass's poll, whether the run has moved, and if so hands
+			the rest of the loop to compiled code. This is what moves a script whose hot spot is a
+			loop at the top level, the CLI's usual case, with no call to move at. Then:
+			- *One table for both tiers.* `Binder.BindTiered` numbers the loops that can move in
+				`BoundProgram.Loops`, each with the procedure it is in and its exits: the loops
+				around it that a `leave` or `iterate` in it names, and the labels outside it that a
+				`jump` in it goes to.
+			- *A compiled entry per loop:* a method of the script that takes the frame's variables
+				from the interpreter's slots, converted to their types (as a call's arguments are),
+				runs the loop from the test of the pass it moved at (the initializer, and this pass's
+				poll, already ran), and writes every variable it took back, converted to slots. It
+				returns how the loop ended: normally, by a `return` with its value, or by a branch
+				to one of its exits, by number, which the interpreter then takes as the interpreted
+				loop would have. An `exit` throws, as in a procedure; an error is placed by the
+				same filter as any compiled method's. A top-level variable that a procedure or a
+				lambda shares is in a cell, which the compiled script already took over (slice 2),
+				so it is not copied. The compiled script overrides `Resume(loop, slots, frame, out
+				returned)`, a `switch` on the loop's number, as `Call` is for procedures.
+			- *Only the loop moves.* The code after it, in the same body, runs on the interpreter
+				again, and moves at its next loop pass or call. Moving a whole body would take a
+				compiled entry at every statement; a loop is where the time is.
+			- *Measured 2026-12-17*, a cold `reqq` process (Release build, not published), a
+				top-level loop of typed arithmetic, median of 5 to 11 runs. With 10,000,000 passes,
+				`--tier tiered` went from 605 ms (it stayed interpreted, as slice 2 has no call to
+				move at; the interpreter alone takes 530 to 600 ms) to 350 ms, against 330 ms on
+				`--tier compiled`. With 1,000,000 passes nothing changed (321 → 324 ms, the
+				interpreter and the IL tier both 306): the loop is some 25 ms of interpreted work,
+				less than the IL tier costs to start in a cold process. The check at each pass, on the
+				tier benchmarks interpreted and bound to move, was within the noise of a short job.
+			- *Nested loops are compiled again in each entry around them:* a loop's entry holds its
+				whole body, so a loop that can move, with d loops around it that can, is emitted d + 2
+				times: in the body it is in, in each entry around it, and in its own (twice that when
+				the script traces and that body does not set the trace itself). Measured 2026-12-17 on
+				five nested loops, a first run on the IL tier: 1.15 → 1.26 ms, 199 → 297 KB allocated,
+				when bound to move. An entry that called the inner
+				loop's entry instead would share it, at the price of a frame handed across per call.
+			- *What waits:* IL cannot branch into a `try`, and `do over`'s enumerator lives where
+				compiled code cannot reach it, so a loop inside a `try`, `catch`, `finally`,
+				`do using` or `do over`, and a `do over` itself, waits for a loop around it or the
+				next call. So does a loop in a procedure some of whose variables a lambda shares:
+				the interpreter keeps those in cells of its own kind, which compiled code cannot
+				take over (only the top level's are `VariableCell<T>`, slice 2). A lambda's body
+				and `interpret` code never move.
+	- **Under Native AOT** `Tiered` runs on the interpreter: it promises results, not speed.
+		`Compiled` still throws there.
+	- **Conformance:** the suite runs each case on the three tiers as a host would, and the
+		hosting tests (`MovedConformanceTests`) also run every case that has safe points moved at
+		its first one and, with four or more, again halfway, so the tiers are checked to agree
+		across a move, not only apart. A tiered run that never moves counts the case's safe
+		points, and a moved run waits for its compile when it gets hot, so it moves at exactly
+		the safe point picked, every time. Picking that point takes the engine's internals, which is why the moved runs are in
+		`Reqq.Hosting.Tests`, with the conformance suite's own case runner linked in.
 - **Where a run-time error happened**, on the IL tier: each method keeps the number of the
 	statement it is running in a local; its `try` has an exception filter that gives a
 	`ReqqException` the place of that statement from a table of (line, column) pairs and never
@@ -1481,10 +1584,12 @@ The hosting API is a product surface and is designed alongside the language.
 	property of the engine, because they belong to one run as its source does: an engine that
 	runs many scripts, on several threads, needs no lock to give each its own. They are copied
 	when the run starts; null is none, and a null argument reads as `""`.
-- `Tier` picks the execution tier: `ExecutionTier.Interpreter` (the default) or
-	`ExecutionTier.Compiled`, the IL tier (§11). It is a real option, not a test hook: Native
-	AOT hosts have no `Reflection.Emit` and need the interpreter, and `Compiled` throws
-	`PlatformNotSupportedException` there. `Culture` is the default culture of the
+- `Tier` picks the execution tier: `ExecutionTier.Tiered` (the default: the interpreter, moving
+	to IL when a run gets hot, §11), `ExecutionTier.Interpreter` or `ExecutionTier.Compiled`, the
+	IL tier, each forced for the whole run. It is a real option, not a test hook: Native AOT
+	hosts have no `Reflection.Emit`, `Tiered` runs on the interpreter there, and `Compiled`
+	throws `PlatformNotSupportedException`. The `reqq` command takes the same three
+	(`--tier tiered`, the default). `Culture` is the default culture of the
 	scripts the engine runs (numeric model §6); unset, it is the current culture.
 - **Sandboxed by default**: a host grants the assemblies, types and `address` environments a
 	script may use. Scripts do not get unrestricted reflection. Without grants a script gets a
@@ -1878,9 +1983,12 @@ docs/
 	code page: `say "😀"` in a console that is not UTF-8 writes `?`. Setting the console to UTF-8
 	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
 	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
-- Tiering (§11): what makes code hot (calls, loop iterations, time), what is compiled (the
-	script, a procedure, a loop), and does a running script switch tiers, or only its next run?
 	([#3](https://github.com/MadQ/Reqq/issues/3))
+- Tiering at loop passes, what waits (§11, slice 3): should a `do over` an array or a string move
+	too? Its position is an index the interpreter could hand over like a variable (a collection's
+	enumerator cannot be). And should a loop in a procedure whose variables a lambda shares move,
+	which needs the interpreter to keep those in typed `VariableCell<T>` cells in a program that
+	may move, as the top level's are, at a cost to every access of them until the run moves?
 
 ## Change log
 
@@ -2264,3 +2372,24 @@ docs/
 	ReadyToRun; a million-pass loop 233 → 222 → 177 ms); the tool package stays portable, since a per-runtime one installs behind a
 	`.cmd` shim on Windows that costs more than it saves. The safe core is listed type by type
 	([.NET interop §1](dotnet-interop.md#what-a-script-may-use-by-default-a-safe-core)).
+- 2026-12-17: §11 tiering decided (closes its §16 question): `ExecutionTier.Tiered`, the default
+	for the engine and the `reqq` command, starts on the interpreter and moves a hot run to IL. Heat
+	is a budget in the cancellation poll; the whole program compiles off the script's thread; a run
+	moves at the next run, then at calls, then at loop passes (on-stack replacement), in three
+	slices; under Native AOT it stays on the interpreter. Conformance adds a run that moves at the
+	first safe point and again halfway.
+- 2026-12-17: §11 tiering slices 1 and 2 built. A hot run compiles its program for its later runs,
+	and its calls move to compiled code once the compile is done. A program a tiered engine runs is
+	bound to move (`Binder.BindTiered`): the variables procedures share are in `VariableCell<T>`
+	cells on both tiers, which the compiled script takes over at the move. The compiled script
+	adopts the interpreted run's identity, cancellation, tracer and call count, and calls a
+	procedure for the interpreter through one `Call(procedure, stack, frame)` override per script.
+	Every conformance case that has safe points also runs moved at its first one and halfway
+	through them, in `Reqq.Hosting.Tests`, which can reach the engine's internals.
+- 2026-12-17: §11 tiering slice 3 built: a run moves at a loop's pass. The binder numbers the loops
+	that can move, with their exits, for both tiers; each has a compiled entry that takes the
+	frame's variables from the interpreter's slots, runs the rest of the loop, writes them back,
+	and returns how it ended, through one `Resume(loop, slots, frame, out returned)` override per
+	script. The code after the loop runs interpreted again. A loop in a procedure whose variables a
+	lambda shares waits for the next call, which the plan had not said; whether it, and a `do over`
+	an array or a string, should move is a §16 question.

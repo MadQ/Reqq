@@ -77,6 +77,9 @@ public class VariableSymbol : Symbol
 	/// </summary>
 	public bool IsCaptured { get; internal set; }
 
+	/// <summary>The cell a captured variable lives in, on the IL tier and in an interpreted run that may move to it: <see cref="VariableCell{T}"/> of its <see cref="TypeSymbol.StorageType"/>.</summary>
+	public Type CellType => typeof(VariableCell<>).MakeGenericType(Type!.StorageType);
+
 	/// <summary>
 	/// Whether the script may not assign it: the variable of a <c>do using</c> header, which holds
 	/// what the block disposes (.NET interop §2, <i>Disposing: do using</i>), or one an

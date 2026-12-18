@@ -32,6 +32,19 @@ public sealed class LoadedScript : IDisposable
 	}
 
 	/// <summary>
+	/// A new instance of the script for an interpreted run that moves to it (language design §11, <i>Tiering</i>), with the
+	/// run's <paramref name="output"/>, <paramref name="culture"/> (the run's own, its <c>#culture</c> already applied),
+	/// <paramref name="arguments"/>, <paramref name="environments"/> and <paramref name="interpret"/>. The run then takes it
+	/// into itself (<see cref="CompiledScript.Adopt"/>) and calls its procedures (<see cref="CompiledScript.Call"/>).
+	/// </summary>
+	/// <exception cref="ObjectDisposedException">The script was disposed.</exception>
+	public CompiledScript Create(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, InterpretCode? interpret)
+	{
+		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
+		return (CompiledScript)constructor.Invoke([output, culture, arguments, environments, image.Path, image.Places, image.Sites, interpret]);
+	}
+
+	/// <summary>
 	/// Runs the script, writing what it says to <paramref name="output"/> and formatting with
 	/// <paramref name="culture"/>, with <paramref name="arguments"/> for <c>parse arg</c> (none when
 	/// null). Returns the value of its <c>exit</c> (or top-level <c>return</c>),

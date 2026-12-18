@@ -1,0 +1,212 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Reqq.Hosting;
+using Reqq.Runtime;
+
+namespace Reqq.Conformance;
+
+/// <summary>What one way of running a case gave: what <see cref="ConformanceRunner.Run"/> returns and tells.</summary>
+readonly record struct Outcome(string Output, string Diagnostics, bool Failed, string? Place);
+
+/// <summary>
+/// Reads and runs the conformance cases (<c>cases/</c>) and the samples of the run-time diagnostics' pages, and checks what
+/// every way of running one gave against what it should give. The conformance suite runs them on each tier; the hosting
+/// tests, which can reach the engine's internals, run them moved between the tiers in the middle of a run (language design
+/// §11, <i>Tiering</i>), from this same file, linked into that project, so both read a case and judge its outcome alike.
+/// </summary>
+/// <remarks>
+/// Everything runs with the invariant culture, so a number's text is the same on every machine, and with <c>\n</c> line
+/// ends, so the expected files need no conversion.
+/// </remarks>
+static partial class ConformanceRunner
+{
+	[GeneratedRegex(@"\A-- invalid:((?: RQ\d{4})+)")]
+	private static partial Regex InvalidMarker();
+
+	[GeneratedRegex(@"```rexx\n(.*?)```", RegexOptions.Singleline)]
+	private static partial Regex RexxFence();
+
+	/// <summary>A line <c>-- grant: System.Threading.Tasks.Task …</c>: the types the host grants the case, by full name.</summary>
+	[GeneratedRegex(@"^-- grant:(.+)$", RegexOptions.Multiline)]
+	private static partial Regex GrantLine();
+
+	/// <summary>A line <c>-- argument: text</c>: one argument the host passes the case, the rest of the line after the one blank.</summary>
+	[GeneratedRegex(@"^-- argument:(?: ?)(.*)$", RegexOptions.Multiline)]
+	private static partial Regex ArgumentLine();
+
+	/// <summary>A line <c>-- address: echo count …</c>: the test environments the host registers for the case (<see cref="RegisterEnvironment"/>).</summary>
+	[GeneratedRegex(@"^-- address:(.+)$", RegexOptions.Multiline)]
+	private static partial Regex AddressLine();
+
+	static string CasesRoot => Path.Combine(AppContext.BaseDirectory, "cases");
+
+	/// <summary>Every case, as its path under <c>cases/</c>.</summary>
+	public static IEnumerable<string> Cases() =>
+		Directory.EnumerateFiles(CasesRoot, "*.reqq", SearchOption.AllDirectories)
+			.Select(file => Path.GetRelativePath(CasesRoot, file).Replace('\\', '/'))
+			.Order(StringComparer.Ordinal);
+
+	/// <summary>The pages of the run-time diagnostics (RQ1000 and up), whose samples are run.</summary>
+	public static IEnumerable<string> RunTimeDiagnosticPages() =>
+		Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "docs", "diagnostics"), "RQ1*.md")
+			.Select(page => Path.GetRelativePath(RepositoryRoot(), page).Replace('\\', '/'))
+			.Order(StringComparer.Ordinal);
+
+	/// <summary>
+	/// Checks that case <paramref name="name"/> gives exactly its expected result every way <paramref name="ways"/> runs it
+	/// (given its source and path): the output in its <c>.out</c> file, with the run-time error it ends with, if any, whose
+	/// place every way agrees on; or, for a case marked <c>-- invalid:</c>, exactly the diagnostics the marker lists and no run.
+	/// A way whose result differs fails the case, so two ways that disagree with each other always fail it too.
+	/// </summary>
+	public static async Task CheckCase(string name, Func<string, string, List<(string Way, Outcome Outcome)>> ways)
+	{
+		var file = Path.Combine(CasesRoot, name);
+		var source = File.ReadAllText(file).Replace("\r\n", "\n");
+		var outFile = Path.ChangeExtension(file, ".out");
+		var expected = File.Exists(outFile) ? File.ReadAllText(outFile).Replace("\r\n", "\n") : "";
+
+		var marker = InvalidMarker().Match(source);
+		var results = ways(source, name);
+		string? firstPlace = null;
+		foreach (var (way, (actual, diagnostics, failed, place)) in results)
+		{
+			// The .out file has no place for an error (it would churn with every edit above it), but every run-time error has
+			// one, Reqq's own and .NET's alike (language design §7), and the tiers must agree on it.
+			if (failed)
+				await Assert.That(place).IsNotNull().Because($"{way}: a run-time error says where it happened");
+			if (way == results[0].Way)
+				firstPlace = place;
+			else
+				await Assert.That(place).IsEqualTo(firstPlace).Because($"{way}: the place of the run-time error, as {results[0].Way} gave it");
+			if (marker.Success)
+			{
+				await Assert.That(diagnostics).IsEqualTo(marker.Groups[1].Value.Trim()).Because($"{way}: the diagnostics the marker lists");
+				await Assert.That(actual).IsEqualTo("").Because($"{way}: a case with errors must not run");
+			}
+			else
+			{
+				await Assert.That(diagnostics).IsEqualTo("").Because($"{way}: a case without a marker must compile");
+				await Assert.That(actual).IsEqualTo(expected).Because($"{way}: the output in {Path.GetFileName(outFile)}");
+			}
+		}
+	}
+
+	/// <summary>
+	/// Checks that every sample of the run-time diagnostic's <paramref name="page"/> runs as the page says, every way
+	/// <paramref name="ways"/> runs it: the invalid one, marked <c>-- invalid: RQ1nnn</c>, compiles and ends with exactly that
+	/// error; the fix the page recommends runs without one.
+	/// </summary>
+	public static async Task CheckPage(string page, Func<string, string, List<(string Way, Outcome Outcome)>> ways)
+	{
+		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n");
+		var samples = RexxFence().Matches(markdown);
+		// A page whose fences stopped matching would otherwise pass with nothing run.
+		var invalidSamples = samples.Count(sample => InvalidMarker().IsMatch(sample.Groups[1].Value));
+		await Assert.That(invalidSamples).IsGreaterThanOrEqualTo(1).Because("every run-time diagnostic's page shows the error");
+
+		foreach (Match sample in samples)
+		{
+			var code = sample.Groups[1].Value;
+			var marker = InvalidMarker().Match(code);
+			foreach (var (way, (actual, diagnostics, failed, _)) in ways(code, page))
+			{
+				await Assert.That(diagnostics).IsEqualTo("").Because($"{way}: a run-time error's sample must compile\n{code}");
+				// The line Run adds for the error is the last; a sample that only prints a "!! " line did not fail.
+				var error = failed ? actual.TrimEnd('\n').Split('\n')[^1] : null;
+				await Assert.That(error).IsEqualTo(marker.Success ? "!! " + marker.Groups[1].Value.Trim() : null).Because($"{way}\n{code}");
+			}
+		}
+	}
+
+	/// <summary>
+	/// Runs <paramref name="source"/> on <paramref name="tier"/>, with the types its <c>-- grant:</c> lines name granted and
+	/// the arguments its <c>-- argument:</c> lines give, in order, on an engine <paramref name="configure"/> may set up
+	/// further. Its output is what the script wrote, followed by a <c>=> </c> line for the value it ended with, when it is not
+	/// null, or a <c>!! </c> line for the error it ended with: the ID of a <see cref="ReqqException"/>, the type name of any
+	/// other exception. The value is there so that each tier is seen to hand the host what an <c>exit</c> gave. The outcome
+	/// also has the IDs of the compile-time diagnostics, whether the run ended in an error (told by the catch, not read from
+	/// the output, which a script could make look like one), and the line and column of the run-time error, as
+	/// <see cref="ScriptPlace"/> gives it (null for none).
+	/// </summary>
+	public static Outcome Run(string source, string path, ExecutionTier tier, Action<ReqqEngine>? configure = null)
+	{
+		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
+		configure?.Invoke(engine);
+		// What the halt environment cancels: this run's own token, as a host's Ctrl+C or timeout would.
+		var cancel = new CancellationTokenSource();
+		foreach (Match grant in GrantLine().Matches(source))
+			foreach (var name in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+				engine.Allow(Type.GetType(name, throwOnError: true)!);
+		foreach (Match address in AddressLine().Matches(source))
+			foreach (var name in address.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+				RegisterEnvironment(engine, name, output, cancel);
+		string? place = null;
+		var failed = false;
+		string diagnostics;
+		try
+		{
+			var result = engine.Run(source, path, [.. ArgumentLine().Matches(source).Select(argument => argument.Groups[1].Value)], cancel.Token);
+			diagnostics = string.Join(" ", result.Diagnostics.Select(d => d.Id));
+			if (result.ExitValue is { } value)
+				output.Write($"=> {Convert.ToString(value, CultureInfo.InvariantCulture)}\n");
+		}
+		catch (Exception e)
+		{
+			diagnostics = "";
+			failed = true;
+			place = ScriptPlace.Of(e) is { } at ? $"({at.Line},{at.Column})" : null;
+			output.Write($"!! {e switch { ReqqException reqq => reqq.Id, ReqqCanceledException canceled => canceled.Id, _ => e.GetType().Name }}\n");
+		}
+
+		return new(output.ToString(), diagnostics, failed, place);
+	}
+
+	/// <summary>
+	/// Registers the test environment <paramref name="name"/>, each showing a different part of what a
+	/// handler is given, so a case's output says exactly what crossed from the script to the host:
+	/// <list type="bullet">
+	/// <item><c>echo</c> returns the command's format and each argument's type and text, as a string;</item>
+	/// <item><c>count</c> returns how many arguments the command has, as an <c>int</c>, so a script can compute with a command's value;</item>
+	/// <item><c>log</c> writes the command formatted (alignment and format applied, invariant culture) to the case's output and returns nothing (an <c>Action</c>);</item>
+	/// <item><c>fail</c> throws an <see cref="InvalidOperationException"/> with the format as its message, a failed command;</item>
+	/// <item><c>halt</c> cancels <paramref name="cancel"/>, the token the case's run was given, and returns: a case stops itself as
+	/// a host would stop it from another thread, at its next check (language design §7, <i>Cancellation</i>), and a cancellation
+	/// test needs neither a timer nor a second thread, whose timing would make it flaky.</item>
+	/// </list>
+	/// </summary>
+	static void RegisterEnvironment(ReqqEngine engine, string name, TextWriter output, CancellationTokenSource cancel)
+	{
+		switch (name)
+		{
+			case "echo":
+				engine.Address(name, command => command.Format + " <- [" + string.Join(", ", command.GetArguments().Select(Describe)) + "]");
+				break;
+			case "count":
+				engine.Address(name, command => command.ArgumentCount);
+				break;
+			case "log":
+				engine.Address(name, (FormattableString command) => output.Write($"log: {command.ToString(CultureInfo.InvariantCulture)}\n"));
+				break;
+			case "fail":
+				engine.Address<string>(name, command => throw new InvalidOperationException(command.Format));
+				break;
+			case "halt":
+				engine.Address(name, (FormattableString _) => cancel.Cancel());
+				break;
+			default:
+				throw new ArgumentException($"'{name}' is not one of the conformance suite's environments (echo, count, log, fail, halt).", nameof(name));
+		}
+
+		static string Describe(object? argument) =>
+			argument is null ? "null" : $"{argument.GetType().Name} {Convert.ToString(argument, CultureInfo.InvariantCulture)}";
+	}
+
+	static string RepositoryRoot()
+	{
+		for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+			if (File.Exists(Path.Combine(dir.FullName, "Reqq.slnx")))
+				return dir.FullName;
+		throw new InvalidOperationException("Reqq.slnx not found above " + AppContext.BaseDirectory);
+	}
+}

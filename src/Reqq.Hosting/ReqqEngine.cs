@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Reqq.Interpreter;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
@@ -13,8 +14,17 @@ namespace Reqq.Hosting;
 public enum ExecutionTier
 {
 	/// <summary>
-	/// The tree-walking interpreter. It needs no <c>Reflection.Emit</c>, so it is also the tier for
-	/// Native AOT hosts.
+	/// The default: a run starts on the interpreter, and a run that gets hot has its program compiled to IL off its
+	/// thread. Once that is done, the run's procedure calls go to the compiled code, and the program's later runs start
+	/// on the IL tier. A short script never pays for compiling. Where the
+	/// process cannot run generated code (Native AOT), or has no thread to compile on (a browser, WASI), every run is
+	/// interpreted. The results are the same on every tier.
+	/// </summary>
+	Tiered,
+
+	/// <summary>
+	/// The interpreter, for the whole run, however hot it gets. It needs no <c>Reflection.Emit</c>, so it is also the tier
+	/// for Native AOT hosts.
 	/// </summary>
 	Interpreter,
 
@@ -46,8 +56,27 @@ public sealed class ReqqEngine
 	/// </summary>
 	public CultureInfo? Culture { get; set; }
 
-	/// <summary>The execution tier that runs scripts. <see cref="ExecutionTier.Interpreter"/> unless set.</summary>
-	public ExecutionTier Tier { get; set; } = ExecutionTier.Interpreter;
+	/// <summary>The execution tier that runs scripts. <see cref="ExecutionTier.Tiered"/> unless set.</summary>
+	public ExecutionTier Tier { get; set; } = ExecutionTier.Tiered;
+
+	/// <summary>
+	/// How many loop passes, jumps, calls and <c>interpret</c>s make a tiered run hot (language design §11,
+	/// <i>Tiering</i>). Not public: a host has no better number than the benchmark that set it. The tests set their own.
+	/// </summary>
+	internal int TieredHeat { get; set; } = DefaultTieredHeat;
+
+	/// <summary>
+	/// The heat of a tiered run, measured: about a millisecond of interpreted work on the tier benchmarks, the time a
+	/// first compile of a small program takes in a warm process.
+	/// </summary>
+	const int DefaultTieredHeat = 50_000;
+
+	/// <summary>
+	/// What a tiered run that may move asks instead of its program (<see cref="TierUp"/>), given its program's: for the
+	/// hosting tests, which run the conformance cases moved at the safe points they pick, compiling synchronously. Null, the
+	/// program's own.
+	/// </summary>
+	internal Func<TierUp, TierUp>? TierUpProbe { get; set; }
 
 	/// <summary>
 	/// Where trace lines go: the clauses a script's <c>trace</c>, or <see cref="Trace"/>, shows as they run
@@ -251,7 +280,7 @@ public sealed class ReqqEngine
 	/// </para>
 	/// <para>
 	/// The engine keeps the last 16 programs it compiled, by source and path, so a script run again
-	/// is not parsed, bound or (on <see cref="ExecutionTier.Compiled"/>) compiled to IL again.
+	/// is not parsed, bound or (once it runs on the IL tier) compiled to IL again.
 	/// </para>
 	/// </remarks>
 	/// <param name="source">The script.</param>
@@ -293,11 +322,12 @@ public sealed class ReqqEngine
 		var culture = Culture ?? callerCulture;
 		var output = Output;
 		var tier = Tier;
+		var heat = (TieredHeat, TierUpProbe);
 		var scope = Volatile.Read(ref types);
 		var trace = (Trace.ToSetting(), TraceOutput ?? output);
 
 		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
-			return RunHere(source, path, copied, output, culture, tier, scope, trace, cancellationToken);
+			return RunHere(source, path, copied, output, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, trace, cancellationToken);
 
 		// The script's own exception comes back with its stack trace, as if it had run on this thread.
 		RunResult? result = null;
@@ -305,14 +335,16 @@ public sealed class ReqqEngine
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			result = RunHere(source, path, copied, output, culture, tier, scope, trace, cancellationToken);
+			result = RunHere(source, path, copied, output, culture, tier, heat, scope, trace, cancellationToken);
 		});
 		return result!;
 	}
 
-	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, CultureInfo culture, ExecutionTier tier, TypeScope scope, (TraceSetting Setting, TextWriter Output) trace, CancellationToken cancellationToken)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, (TraceSetting Setting, TextWriter Output) trace, CancellationToken cancellationToken)
 	{
-		var cached = programs.Get(source, path, scope, trace: trace.Setting != TraceSetting.Off);
+		// A tiered run may move to the IL tier while it runs, where the process can run what a compile makes.
+		var tiered = tier == ExecutionTier.Tiered && RuntimeFeature.IsDynamicCodeSupported;
+		var cached = programs.Get(source, path, scope, trace: trace.Setting != TraceSetting.Off, mayMove: tiered);
 		var program = cached.Program;
 		if (program.HasErrors)
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null);
@@ -324,7 +356,10 @@ public sealed class ReqqEngine
 		var tracer = program.NeedsTracer ? new ScriptTracer(trace.Output, program.Culture ?? culture, trace.Setting) : null;
 		var exit = tier switch
 		{
-			ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer),
+			// Compiled once an earlier run got hot; until then interpreted, with heat, unless the process cannot run what a compile makes.
+			ExecutionTier.Tiered when cached.Loaded => cached.RunCompiled(output, culture, arguments, interpret, cancellationToken, tracer),
+			ExecutionTier.Tiered when tiered => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, heat.Budget, heat.Probe is { } probe ? probe(cached) : cached),
+			ExecutionTier.Tiered or ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer),
 			ExecutionTier.Compiled => cached.RunCompiled(output, culture, arguments, interpret, cancellationToken, tracer),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
