@@ -1158,10 +1158,11 @@ say ok n
 			output, so lines from two threads never mix mid-line.
 	- **5c**: the IL tier compiles async procedures and `lam async` bodies to state machines, so a
 		suspended call holds no thread; the interpreter keeps the helper. Settled 2026-12-18:
-		- *The binder marks what it lowers:* an async call and an `await` become nodes that carry their
-			5b lowering (`Lowered`), which the interpreter runs as before and the IL tier runs outside an
-			async body. *Why:* the binder still decides once what they mean; the tiers differ only in
-			how a body waits.
+		- *The binder marks what it lowers:* the 5b lowering's own nodes carry what the IL tier needs, the
+			`Start` call its body, procedure and arguments (`BoundAsyncStart`), and an `await`'s sequence
+			its awaiter, `IsCompleted`, task and result (`BoundAwaitParts`). The interpreter ignores the
+			marks and runs the lowering as before. *Why:* the binder still decides once what they mean;
+			the tiers differ only in how a body waits, and the interpreter needs no new node.
 		- *A body starts on a script thread of its own,* as in 5b, and its caller goes on at its first
 			real wait or its end; the state machine then gives the thread back at every real wait. *Why:*
 			a blocking `await` in a procedure the body calls hands back to the body's caller (5b); on the
@@ -1176,17 +1177,36 @@ say ok n
 		- *The limit (RQ1016) stays on both tiers,* though a suspended compiled call holds no thread.
 			*Why:* otherwise a script with 10,001 calls nobody awaited fails interpreted and runs once it
 			moves: the tiers would disagree, and a run's result would depend on when it moved.
-		- *In two parts.* An `await` the state machine does not take yet makes the body fall back to
-			the helper, whose results are the same:
-			- **5c1**: the state machine, with `await` as a whole statement or a whole right-hand side
-				(`await t`, `x = await t`, `return await t`), in loops, `if` and `select`.
+		- *In two parts.* An `await` the state machine does not suspend at yet blocks its thread there,
+			as 5b's does, with the same results; the body's other `await`s still give the thread up:
+			- **5c1** (built): the state machine, suspending where the `await` is the value of a statement
+				(`await t`, `x = await t`, `return await t`, `say await t`, `if await t then`), under
+				its conversion or trace point only, in loops, `if` and `select`, outside a `try`, `do
+				using` and `do over`. Its variables are held in IL locals, as a moved loop's are, and
+				stored to the machine's fields only when it stops; a variable a lambda captures stays in its
+				cell, which the machine holds. A step after a wait counts its call depth again without the
+				cancellation check that starting a call makes, which would give an RQ1010 with no place;
+				the `await` makes that check, placed at the `await`.
 			- **5c2**: an `await` anywhere in an expression (what was evaluated before it is kept in
 				hidden variables), and in a script's own `try`, `catch`, `finally`, `do using` and `do over`.
-		- *Tiering:* an async body does not move mid-run. An interpreted call that the bridge sends to
-			compiled code starts the state machine and waits for its task, blocking the helper's thread,
-			which gives the same results.
-		- Verified against 5b's conformance cases on both tiers, with benchmark numbers (a call whose
-			`await` is done already; many calls suspended at once).
+		- *Tiering:* an async body does not move mid-run. An interpreted call of an async procedure
+			runs the 5b helper, whose body calls the procedure: when that has moved, through the bridge
+			to the compiled procedure's ordinary method, whose `await`s block as the interpreter's do. So
+			the IL tier compiles an async procedure twice, as that method and as the machine's steps,
+			which compiled code starts. *Why:* the bridge then needs nothing new, and gives the same
+			results.
+		- *Verified* by 5b's conformance cases and new ones (`cases/async/places.reqq`, an `await` in
+			every place, those it suspends at and those it blocks at; `step-error.reqq`, an error's place
+			after a wait) on both tiers, and host tests (`AsyncMachineTests`): twenty suspended compiled
+			calls hold no thread, a compiled body without script threads goes on where its caller completes
+			the task, and an `AsyncLocal` keeps its value across a real wait.
+		- *Measured* (`AsyncBenchmarks`, through the engine; 5b, then 5c1): 200 calls suspended at once
+			and then awaited, 1,832 µs and 167 KB, then 542 µs and 166 KB; one call awaiting
+			`Task.Yield()` 1,000 times, 620 µs and 135 KB, then 1,050 µs and 181 KB. A real wait that is
+			over in microseconds costs some 0.4 µs more: the next step is handed from the thread that
+			completed the task to a script thread, where 5b's blocked thread caught the wake itself. An
+			idle script thread spins briefly before it blocks, so such a hand-over usually finds it awake
+			(without the spin, 2,857 µs).
 
 ## 4. Open questions
 
@@ -1214,8 +1234,10 @@ say ok n
 	the type of the receiver is static, so the binder could report it at once. Worth it?
 - **Async calls in a run without script threads** (a browser, WASI) run to their end on the
 	caller's thread, which waits for ever where a body awaits what its caller does after the call
-	(§3, slice 5b). Refuse such a call, run bodies one at a time from a queue at the caller's `await`s,
-	or leave it until slice 5c's state machines, which need no thread?
+	(§3, slice 5b). Since slice 5c1 that is so on the interpreter only, and at an `await` the IL tier's
+	state machine does not suspend at yet; the tiers then disagree in such a run. Refuse such a call,
+	run interpreted bodies one at a time from a queue at the caller's `await`s, or accept it until
+	5c2 and an interpreter that does not block?
 - **The limit on suspended calls** (10,000, RQ1016) is far above what many systems give a process
 	in threads, so there the system's limit is the one met. Lower it, size it from the host's
 	thread source, or let the host set it?
@@ -1607,3 +1629,8 @@ say ok n
 	on on a script thread, RQ1016 on both tiers (no longer lifted for the IL tier), two parts.
 - 2026-12-18: §3 slice 5c: a body starts on a script thread of its own after all, as in 5b: on its
 	caller's thread, a blocking `await` in a procedure it calls would block the caller.
+- 2026-12-18: §3 slice 5c1, as built: the marks are on the lowering's own nodes; an `await` the
+	machine does not suspend at blocks, rather than the whole body falling back; the bridge runs an
+	async procedure's ordinary method, so it is compiled twice; verified and measured. An idle script
+	thread spins briefly before it blocks. §4: a run without script threads now differs between the
+	tiers where a body awaits its caller.

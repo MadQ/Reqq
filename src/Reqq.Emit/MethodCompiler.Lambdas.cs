@@ -53,7 +53,17 @@ sealed partial class MethodCompiler
 			var box = BoxOf(variable);
 			if (variable is ParameterSymbol parameter)
 			{
-				il.Emit(OpCodes.Ldarg, ArgumentOf(parameter));
+				if (machine is null)
+				{
+					il.Emit(OpCodes.Ldarg, ArgumentOf(parameter));
+				}
+				else
+				{
+					// In a state machine's step: the argument the start stored in the machine.
+					il.Emit(OpCodes.Ldarg, machine.MachineArgument);
+					il.Emit(OpCodes.Ldfld, machine.Parameters[procedure.Parameters.IndexOf(parameter)]);
+				}
+
 				il.Emit(OpCodes.Newobj, box.GetConstructor([ClrTypeOf(variable.Type!)])!);
 			}
 			else
@@ -94,7 +104,14 @@ sealed partial class MethodCompiler
 	/// <summary>A lambda: a new closure, with the script and the boxes of its captured variables as they are here, and a delegate of its <c>Invoke</c>.</summary>
 	void EmitLambda(BoundLambda node)
 	{
-		var lambda = node.Lambda;
+		var built = EmitClosure(node.Lambda);
+		il.Emit(OpCodes.Ldftn, built.Invoke);
+		il.Emit(OpCodes.Newobj, built.DelegateConstructor);
+	}
+
+	/// <summary>A new closure of <paramref name="lambda"/>, with the script and the boxes of its captured variables as they are here.</summary>
+	LambdaBuilder EmitClosure(LambdaSymbol lambda)
+	{
 		var built = script.LambdaOf(lambda);
 		il.Emit(OpCodes.Newobj, built.Constructor);
 		il.Emit(OpCodes.Dup);
@@ -107,7 +124,6 @@ sealed partial class MethodCompiler
 			il.Emit(OpCodes.Stfld, built.Captures[i]);
 		}
 
-		il.Emit(OpCodes.Ldftn, built.Invoke);
-		il.Emit(OpCodes.Newobj, built.DelegateConstructor);
+		return built;
 	}
 }

@@ -68,7 +68,7 @@ sealed partial class MethodCompiler
 			EmitBox(variable);
 			il.Emit(OpCodes.Ldflda, ValueOf(variable));
 		}
-		else if (variable is ParameterSymbol parameter && entry is null)
+		else if (variable is ParameterSymbol parameter && ParametersAreArguments)
 		{
 			il.Emit(OpCodes.Ldarga, ArgumentOf(parameter));
 		}

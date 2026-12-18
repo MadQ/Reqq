@@ -440,12 +440,21 @@ public sealed class RunCancellation
 		}
 		catch (OperationCanceledException) when (token.IsCancellationRequested)
 		{
-			// The token's own callback may still be running on the thread that cancelled it, so what the exception carries
-			// is set here too: the same token, so the two writes agree. The flag is the callback's to set, which it does
-			// only while the run watches the token.
-			canceledBy = token;
-			throw new ReqqCanceledException(this);
+			throw WaitCanceled(token);
 		}
+	}
+
+	/// <summary>The token a wait watches now (<see cref="Wait"/>): a compiled async body's waits watch it too (<see cref="AsyncCalls.Machine{T}"/>).</summary>
+	internal CancellationToken Watched => watched;
+
+	/// <summary>The exception that ends a wait <paramref name="token"/> cancelled, which the <c>await</c> places.</summary>
+	internal ReqqCanceledException WaitCanceled(CancellationToken token)
+	{
+		// The token's own callback may still be running on the thread that cancelled it, so what the exception carries
+		// is set here too: the same token, so the two writes agree. The flag is the callback's to set, which it does
+		// only while the run watches the token.
+		canceledBy = token;
+		return new ReqqCanceledException(this);
 	}
 }
 

@@ -55,6 +55,9 @@ sealed partial class BodyBinder
 		before.Add(new BoundAssignment(node, awaiter, getAwaiter));
 		var wait = new BoundMethodCall(node, null, WaitMethod.MakeGenericMethod(pattern.Awaiter),
 			[read, new BoundPropertyAccess(node, read, pattern.IsCompleted, []), new BoundScriptRun(node), awaited]);
-		return new BoundSequence(node, before.DrainToImmutable(), new BoundMethodCall(node, wait, pattern.GetResult, []));
+		return new BoundSequence(node, before.DrainToImmutable(), new BoundMethodCall(node, wait, pattern.GetResult, []))
+		{
+			Await = new(awaiter, wait.Arguments[1], awaited, new BoundMethodCall(node, read, pattern.GetResult, [])),
+		};
 	}
 }

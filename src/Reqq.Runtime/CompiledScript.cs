@@ -311,6 +311,17 @@ public abstract class CompiledScript
 			identity.ThrowCanceled();
 	}
 
+	/// <summary>
+	/// The start of a step of an async body's state machine after its first (.NET interop §3, slice 5c): counted as a call, as
+	/// its <see cref="Exit"/> counts it off, but with no check, so a cancellation is seen where the body goes on, at its
+	/// <c>await</c>, placed, as the interpreter, blocked in the wait there, sees it. On a script thread of its own it counts from 0.
+	/// </summary>
+	protected void Reenter()
+	{
+		RuntimeHelpers.EnsureSufficientExecutionStack();
+		Depth()++;
+	}
+
 	/// <summary>The end of a procedure call, however it ended.</summary>
 	protected void Exit() => Depth()--;
 

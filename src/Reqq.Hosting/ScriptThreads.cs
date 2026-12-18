@@ -103,8 +103,9 @@ static class ScriptThreads
 	/// </summary>
 	sealed class Job(Action work, ExecutionContext? context, TaskCompletionSource? completion)
 	{
-		// A plain object: Monitor.Wait and Pulse need its monitor, which a System.Threading.Lock does not take.
-		readonly object done = new();
+		// Waited for on its own monitor, which nothing else locks: Monitor.Wait and Pulse need a monitor, which a
+		// System.Threading.Lock does not take, and a separate object for it would cost every job an allocation (each step
+		// of an async body is a job, .NET interop §3, 5c).
 		bool finished;
 
 		public ExceptionDispatchInfo? Error { get; private set; }
@@ -136,19 +137,19 @@ static class ScriptThreads
 				return;
 			}
 
-			lock (done)
+			lock (this)
 			{
 				finished = true;
-				Monitor.PulseAll(done);
+				Monitor.PulseAll(this);
 			}
 		}
 
 		public void Wait()
 		{
-			lock (done)
+			lock (this)
 			{
 				while (!finished)
-					Monitor.Wait(done);
+					Monitor.Wait(this);
 			}
 		}
 	}
@@ -197,6 +198,13 @@ static class ScriptThreads
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		bool RunNext()
 		{
+			// A short spin before the wait: an async body that goes on a few microseconds after it gave up this thread (a
+			// wait that was nearly done) is handed to the thread that went idle last, this one, which then takes it without
+			// the kernel's wake-up. Stops before the spin would yield the processor.
+			var spin = new SpinWait();
+			while (Volatile.Read(ref next) is null && !spin.NextSpinWillYield)
+				spin.SpinOnce();
+
 			Job job;
 			lock (handOver)
 			{

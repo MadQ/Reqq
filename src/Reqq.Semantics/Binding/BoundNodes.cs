@@ -421,7 +421,23 @@ public sealed class BoundMethodCall(SyntaxNode syntax, BoundExpression? receiver
 	/// <inheritdoc/>
 	/// <remarks>Made when an error message asks for it, not for every call bound; <c>await</c> sets its own.</remarks>
 	public string Action { get => field ?? $"call .{Method.Name}"; init; }
+
+	/// <summary>
+	/// For the call of <c>AsyncCalls.Start</c> an async call is lowered to (.NET interop §3, slice 5c): what it starts, which the
+	/// IL tier starts as a state machine instead. The interpreter runs the call as it is. Null on any other call.
+	/// </summary>
+	public BoundAsyncStart? Starts { get; init; }
 }
+
+/// <summary>
+/// What a lowered async call starts (<see cref="BoundMethodCall.Starts"/>): the async procedure <see cref="Procedure"/> with
+/// <see cref="Arguments"/>, which read the hidden variables the call evaluated them into, or are literals; or, with no
+/// procedure, <see cref="Body"/> itself, the body of a <c>lam async</c>.
+/// </summary>
+/// <param name="Body">The lambda the lowering starts: one that calls the procedure, or the async lambda's own body.</param>
+/// <param name="Procedure">The async procedure called; null for an async lambda's body.</param>
+/// <param name="Arguments">The procedure's arguments, read where the call is; empty for an async lambda's body.</param>
+public sealed record BoundAsyncStart(LambdaSymbol Body, ProcedureSymbol? Procedure, ImmutableArray<BoundExpression> Arguments);
 
 /// <summary>
 /// A delegate made of a .NET method, from a method group converted to a delegate type (.NET
@@ -495,7 +511,25 @@ public sealed class BoundSequence(SyntaxNode syntax, ImmutableArray<BoundAssignm
 
 	/// <summary>The value, read after them.</summary>
 	public BoundExpression Value { get; } = value;
+
+	/// <summary>
+	/// For the sequence an <c>await</c> of a value of a known type is lowered to (.NET interop §2, <i>Awaiting</i>): its parts,
+	/// with which the IL tier lets an async body's state machine give up its thread at the wait (§3, slice 5c). The
+	/// interpreter runs the sequence as it is, as does the IL tier anywhere else. Null on any other sequence.
+	/// </summary>
+	public BoundAwaitParts? Await { get; init; }
 }
+
+/// <summary>
+/// The parts of a lowered <c>await</c> (<see cref="BoundSequence.Await"/>), past the stores of <see cref="BoundSequence.Assignments"/>:
+/// the awaiter is in <see cref="Awaiter"/> by then.
+/// </summary>
+/// <param name="Awaiter">The hidden variable that holds the awaiter.</param>
+/// <param name="IsCompleted">The awaiter's <c>IsCompleted</c>, read from <see cref="Awaiter"/>.</param>
+/// <param name="Awaited">What the run is told an await saw (<c>ScriptRun.Observe</c>): the task as an object, or null.</param>
+/// <param name="Result">The awaiter's <c>GetResult()</c>, called on <see cref="Awaiter"/>: the await's value.</param>
+public sealed record BoundAwaitParts(VariableSymbol Awaiter, BoundExpression IsCompleted, BoundExpression Awaited, BoundExpression Result);
+
 /// <summary>A new object: calling a type, <c>StringBuilder()</c>.</summary>
 /// <remarks>
 /// <paramref name="type"/> is the constructor's type, or a tuple value's own tuple type, which names

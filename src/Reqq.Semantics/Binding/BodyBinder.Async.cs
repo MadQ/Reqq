@@ -69,7 +69,7 @@ sealed partial class BodyBinder
 			passed.Add(new BoundVariable(argument.Syntax, hidden));
 		}
 
-		var start = Start(syntax, body, new BoundCall(syntax, procedure, passed.MoveToImmutable(), returns), returns);
+		var start = Start(syntax, body, procedure, passed.MoveToImmutable(), returns);
 		return before.Count == 0 ? start : new BoundSequence(syntax, before.DrainToImmutable(), start);
 	}
 
@@ -87,27 +87,35 @@ sealed partial class BodyBinder
 			body.Captures.Add(parameter);
 		}
 
-		return Start(at, body, new BoundCall(at, procedure, arguments, returns), returns);
+		return Start(at, body, procedure, arguments, returns);
 	}
 
-	/// <summary><paramref name="body"/> made the lambda that runs <paramref name="call"/>, and started.</summary>
-	static BoundExpression Start(SyntaxNode syntax, LambdaSymbol body, BoundExpression call, TypeSymbol returns)
+	/// <summary><paramref name="body"/> made the lambda that calls <paramref name="procedure"/> with <paramref name="arguments"/>, and started.</summary>
+	static BoundExpression Start(SyntaxNode syntax, LambdaSymbol body, ProcedureSymbol procedure, ImmutableArray<BoundExpression> arguments, TypeSymbol returns)
 	{
+		var call = new BoundCall(syntax, procedure, arguments, returns);
 		body.Parameters = [];
 		body.ReturnType = returns;
 		body.HasDeclaredReturnType = true;
 		body.Body = new BoundBlock(syntax, [returns.Kind == TypeKind.Void ? new BoundExpressionStatement(syntax, call) : new BoundReturn(syntax, call)]);
-		return StartLambda(syntax, body);
+		return StartLambda(syntax, body, procedure, arguments);
 	}
 
-	/// <summary><c>AsyncCalls.Start(run, body)</c>, for a <paramref name="body"/> whose return type is known: a Func of it, or an Action.</summary>
-	static BoundExpression StartLambda(SyntaxNode syntax, LambdaSymbol body)
+	/// <summary>
+	/// <c>AsyncCalls.Start(run, body)</c>, for a <paramref name="body"/> whose return type is known: a Func of it, or an Action.
+	/// Marked with what it starts (<see cref="BoundMethodCall.Starts"/>): <paramref name="procedure"/> with
+	/// <paramref name="arguments"/>, or with none the body itself, an async lambda's.
+	/// </summary>
+	static BoundExpression StartLambda(SyntaxNode syntax, LambdaSymbol body, ProcedureSymbol? procedure = null, ImmutableArray<BoundExpression> arguments = default)
 	{
 		var returns = body.ReturnType!;
 		var gives = returns.Kind != TypeKind.Void;
 		body.DelegateType = TypeSymbol.From(gives ? typeof(Func<>).MakeGenericType(returns.ClrType) : typeof(Action));
 		var start = gives ? StartGiving.MakeGenericMethod(returns.ClrType) : StartNothing;
-		return new BoundMethodCall(syntax, null, start, [new BoundScriptRun(syntax), new BoundLambda(syntax, body)]);
+		return new BoundMethodCall(syntax, null, start, [new BoundScriptRun(syntax), new BoundLambda(syntax, body)])
+		{
+			Starts = new(body, procedure, arguments.IsDefault ? [] : arguments),
+		};
 	}
 
 	/// <summary>
