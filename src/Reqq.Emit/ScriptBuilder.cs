@@ -58,7 +58,8 @@ sealed class MachineBuilder
 
 	/// <summary>
 	/// The field of the machine that holds a local of the compiler's own while the body waits (.NET interop §3, slice 5c2): by
-	/// its index and type, as each copy of a step compiled twice keeps its own, which the other never reads.
+	/// its index and type, shared by both copies of a step compiled twice, whose locals of one index may differ in use. That is
+	/// safe because a machine runs only the copy its first step picked (<see cref="Traced"/>), so neither reads what the other stored.
 	/// </summary>
 	public FieldBuilder Field(LocalBuilder local)
 	{
@@ -70,8 +71,9 @@ sealed class MachineBuilder
 
 	/// <summary>
 	/// The field of the machine that holds <paramref name="variable"/> while the body waits, made the first time: one for both
-	/// copies of a step compiled twice (<see cref="ScriptBuilder.CompileStep"/>), as either may stop and the other go on.
-	/// Numbered, as two variables may share a name.
+	/// copies of a step compiled twice (<see cref="ScriptBuilder.CompileStep"/>), which share the machine's type. A machine runs
+	/// only the copy its first step picked (<see cref="Traced"/>), so the field serves whichever that is. Numbered, as two
+	/// variables may share a name.
 	/// </summary>
 	public FieldBuilder Field(VariableSymbol variable, Type type)
 	{

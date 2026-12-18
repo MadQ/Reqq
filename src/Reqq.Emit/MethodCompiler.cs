@@ -752,6 +752,9 @@ sealed partial class MethodCompiler
 		foreach (var when in select.Cases)
 		{
 			var next = il.DefineLabel();
+			// The condition is the select's, as the interpreter places it, not the last statement of the body before it: an await in
+			// it marks this again when the step goes on (AwaitAhead). At run time the select's number is still current here.
+			lastMark = number;
 			Ahead(when.Condition);
 			EmitCondition(when.Condition);
 			il.Emit(OpCodes.Brfalse, next);
