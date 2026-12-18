@@ -1,0 +1,12 @@
+-- invalid: RQ0043 RQ0043
+-- 'do using' and 'do address' are blocks, not loops, so their 'end' takes no 'while' or 'until'
+-- (language design §7, Loops): the condition is parsed, so the rest of the script still is.
+-- address: log
+done = true
+numbers = List of int()
+do using e = numbers.GetEnumerator()
+	say e.MoveNext()
+end until done
+do address log
+	"hello"
+end while done

@@ -648,6 +648,26 @@ do forever … end
 Classic Rexx's `do until x` (tested at the bottom but written at the top) is replaced by
 `end until x`, so the condition sits where it is evaluated.
 
+Any loop may end with `while x` or `until x`, a loop with a header too, as Rexx's
+`do i = 1 to 5 until x` did (decided 2026-12-17):
+
+```rexx
+do i = 1 to 5
+	say i
+end until i = 2
+say i
+```
+
+- The test runs after every pass, after an `iterate` too, and **before** the loop variable
+	steps, as in Rexx: it sees the pass just run. So the loop above says 1 and 2, and `i` stays 2.
+	Testing after the step would have the condition see a value no pass ran with.
+- A loop with a test at both ends (`do while a … end until b`) runs while both let it.
+- After `end`, `while` and `until` always start a condition, though keywords are not reserved:
+	a loop variable or a label called `while` or `until` cannot be named at its `end`. A rule
+	by what follows (nothing after the word: a name) would read the same two words two ways.
+- `do using` and `do address` run their block once and are no loops, so their `end` takes no
+	condition (RQ0043).
+
 ### Labels, `leave`, `iterate`, `jump`
 
 - One label syntax, `name:`. What it means depends on the verb that uses it.
@@ -1942,10 +1962,6 @@ docs/
 	value that does not fold?
 - File extension: `.reqq`, `.rqq`, …?
 - `jump` to a label that names a block: allow or forbid?
-- `end while` / `end until` after a loop that has a header (`do i = 1 to 3 … end until x`,
-	`do c over xs … end until x`): the parser reads the word as the block's name today (RQ0027),
-	though the binder and both tiers already test a condition at the bottom of any loop. Allow
-	it, as Rexx's `do i = 1 to 3 until x` did, or keep the bottom test to a plain `do`?
 - Typed `parse` targets and white space that is not a blank ([Parsing text](#parsing-text-parse)):
 	a word splits at spaces and tabs only, so a number's word can start with a newline, and .NET's
 	parsers skip it: `parse value "x \n3" with a b as int` reads 3, where an enum target refuses
@@ -2422,3 +2438,9 @@ docs/
 	`reqq` runs of a 10,000,000-element walk 660 → 466 ms and of a procedure loop beside a lambda
 	638 → 443 ms; a shared procedure variable costs some 30% more interpreted while a run bound to
 	move has not moved.
+- 2026-12-17: §7, loops: `end while`/`end until` may follow any loop, one with a header too, as
+	Rexx's `do i = 1 to 5 until x` (closes that §16 question). The test runs before the loop
+	variable steps, so it sees the pass just run; both tiers stepped first before, which no loop
+	could show, as only a plain `do` had a bottom test. After `end`, `while` and `until` always
+	start a condition. `end while`/`end until` on `do using` or `do address` is RQ0043 (it was
+	the misleading RQ0027).

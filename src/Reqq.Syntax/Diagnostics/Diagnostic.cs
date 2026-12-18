@@ -147,6 +147,9 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0042: <c>constant Name as Type</c> with no value; the argument is the name.</summary>
 	ConstantWithoutValue = 42,
 
+	/// <summary>RQ0043: <c>end while</c> or <c>end until</c> after <c>do using</c> or <c>do address</c>, which are no loops; the argument is the keyword after <c>do</c>.</summary>
+	EndConditionNotLoop = 43,
+
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
 	/// <summary>RQ0100: a variable read before anything declares or assigns it.</summary>
@@ -531,6 +534,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.UnknownTraceSetting => $"'{Argument}' is not a trace setting: 'trace' takes off, labels, all or results, or 'value' and an expression that gives one.",
 		DiagnosticCode.DeclarationOutsideDeconstruction => $"'{Argument} as Type' declares a variable, which in parentheses only a deconstruction's target does, as in '({Argument} as long, rest) = pair'.",
 		DiagnosticCode.NestedTooDeeply => "The code is nested too deeply to parse; the rest of the text is skipped.",
+		DiagnosticCode.EndConditionNotLoop => $"'do {Argument}' is not a loop, so its 'end' takes no 'while' or 'until'.",
 		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: start the loop with a plain 'do' and end it with 'end until …'.",
 		DiagnosticCode.UndefinedName => $"'{Argument}' has not been declared or assigned before this.",
 		DiagnosticCode.UnknownType => $"Unknown type '{Argument}'.",

@@ -1121,7 +1121,9 @@ public static class Parser
 					ParseFinally();
 			}
 
-			ParseEnd(keyword, label, control, allowCondition: header == NodeKind.Do);
+			// Any loop may test at its end, after a header too (language design §7, Loops); 'do using' and 'do address' are no loops.
+			ParseEnd(keyword, label, control, allowCondition: true,
+				notLoop: header switch { NodeKind.UsingResource => "using", NodeKind.Address => "address", _ => null });
 			Close(NodeKind.Do, start, keyword);
 		}
 
@@ -1238,9 +1240,11 @@ public static class Parser
 		/// <summary>
 		/// The <c>end</c> of a block opened by the keyword at <paramref name="opener"/>. A name after
 		/// <c>end</c> must be the block's label or loop variable (<paramref name="label"/>,
-		/// <paramref name="control"/>; -1 for none).
+		/// <paramref name="control"/>; -1 for none). Where <paramref name="allowCondition"/>, <c>while</c> or <c>until</c>
+		/// after <c>end</c> always starts a condition, even when a loop is named so: a <c>do</c> that is no loop
+		/// (<paramref name="notLoop"/>, its keyword) has it parsed and refused (RQ0043).
 		/// </summary>
-		void ParseEnd(int opener, int label, int control, bool allowCondition)
+		void ParseEnd(int opener, int label, int control, bool allowCondition, string? notLoop = null)
 		{
 			if (!AtLoose(Keyword.End))
 			{
@@ -1261,6 +1265,8 @@ public static class Parser
 			var keyword = TakeKeyword();
 			if (allowCondition && (At(Keyword.While) || At(Keyword.Until)))
 			{
+				if (notLoop is not null)
+					Report(DiagnosticCode.EndConditionNotLoop, Current.Span, notLoop);
 				var conditionStart = count;
 				var condition = pos++;
 				var kind = Is(tokens[condition], Keyword.While) ? NodeKind.While : NodeKind.Until;

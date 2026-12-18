@@ -371,13 +371,15 @@ sealed partial class ClosureCompiler
 						return flow;
 				}
 
-				increment?.Invoke(m);
+				// The bottom test before the step, as Rexx's 'do i = 1 to 5 until x': it sees the pass just run.
 				if (bottom is not null)
 				{
 					m.Current = loop;
 					if (!bottom(m))
 						break;
 				}
+
+				increment?.Invoke(m);
 			}
 
 			return Flow.Normal;

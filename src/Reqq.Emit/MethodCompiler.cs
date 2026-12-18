@@ -462,14 +462,16 @@ sealed partial class MethodCompiler
 
 		EmitStatement(loop.Body);
 		il.MarkLabel(next);
-		if (loop.Increment is { } increment)
-			EmitStatement(increment);
+		// The bottom test before the step, as the interpreter makes it: it sees the pass just run.
 		if (loop.BottomCondition is { } bottom)
 		{
 			Mark(number);
 			EmitCondition(bottom);
 			il.Emit(OpCodes.Brfalse, exit);
 		}
+
+		if (loop.Increment is { } increment)
+			EmitStatement(increment);
 
 		il.Emit(OpCodes.Br, top);
 		il.MarkLabel(exit);
