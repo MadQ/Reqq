@@ -1,0 +1,13 @@
+try 1
+inner 2
+inner finally
+caught after a wait 3
+outer finally
+open True
+still open True 5
+after the block False
+total 6
+a 6
+b 6
+finally of returns
+returned 2

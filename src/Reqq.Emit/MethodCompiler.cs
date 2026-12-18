@@ -174,15 +174,8 @@ sealed partial class MethodCompiler
 			statement = BoundTraced.Untraced(statement);
 		var start = clearing.Enter();
 		var aheadStart = aheadOrder.Count;
-		// A protected block, or a walk, keeps what an await could not leave and come back to: no await in it gives up the thread.
-		var protects = statement is BoundTryFinally or BoundTryCatch or BoundForEach;
-		if (protects)
-			unsuspendable++;
-		else
-			LeadAhead(statement);
+		LeadAhead(statement);
 		EmitStatementKind(statement);
-		if (protects)
-			unsuspendable--;
 		EndAhead(aheadStart);
 		switch (statement)
 		{
@@ -281,15 +274,24 @@ sealed partial class MethodCompiler
 				EmitSelect(select);
 				break;
 			case BoundTryFinally protectedBlock:
-				// Every way out of the body is a leave (below, and EmitReturn), which runs the finally.
-				il.BeginExceptionBlock();
+				// Every way out of the body is a leave (below, and EmitReturn), which runs the finally; a step that stops in the body
+				// leaves too, and the finally skips its body then (SkipWhenStopping). An await in the finally blocks its thread.
+			{
+				var end = BeginRegion();
 				EmitBlock(protectedBlock.Body);
+				EndRegion(end);
 				il.BeginFinallyBlock();
+				var skip = SkipWhenStopping();
 				finallyDepth++;
+				unsuspendable++;
 				EmitBlock(protectedBlock.Finally);
+				unsuspendable--;
 				finallyDepth--;
+				if (skip is { } skipped)
+					il.MarkLabel(skipped);
 				il.EndExceptionBlock();
 				break;
+			}
 			case BoundTryCatch tried:
 				EmitTryCatch(tried);
 				break;
@@ -646,8 +648,7 @@ sealed partial class MethodCompiler
 		var done = il.DefineLabel();
 		// Nothing to dispose, nothing to protect: the loop's leaves then branch as br would.
 		var protect = disposal != EnumeratorDisposal.None;
-		if (protect)
-			il.BeginExceptionBlock();
+		var end = protect ? BeginRegion() : default;
 		il.MarkLabel(top);
 		Mark(number);
 		CallOn(enumerator, moveNext);
@@ -674,8 +675,11 @@ sealed partial class MethodCompiler
 		}
 
 		il.Emit(OpCodes.Leave, exit);
+		EndRegion(end);
 
 		il.BeginFinallyBlock();
+		// A step that stops in the walk leaves it: the enumerator is not done, and the next step goes on with it.
+		var stopped = SkipWhenStopping();
 		var skip = il.DefineLabel();
 		var type = enumerator.LocalType;
 		switch (disposal)
@@ -706,6 +710,8 @@ sealed partial class MethodCompiler
 		}
 
 		il.MarkLabel(skip);
+		if (stopped is { } stops)
+			il.MarkLabel(stops);
 		il.EndExceptionBlock();
 		il.MarkLabel(exit);
 	}

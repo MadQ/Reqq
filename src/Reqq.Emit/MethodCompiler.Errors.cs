@@ -34,15 +34,18 @@ sealed partial class MethodCompiler
 		var which = statement.Catches.Length > 1 ? Hidden(typeof(int)) : null;
 		var chosen = il.DefineLabel();
 		var index = 0;
-		il.BeginExceptionBlock();
+		var end = BeginRegion();
 		EmitBlock(statement.Body);
+		EndRegion(end);
 		foreach (var c in statement.Catches)
 		{
 			var candidate = Hidden(c.ExceptionType);
 			var no = il.DefineLabel();
 			var done = il.DefineLabel();
 
+			// The filter runs while the error is thrown, where nothing may leave: an await in it blocks its thread.
 			il.BeginExceptFilterBlock();
+			unsuspendable++;
 			il.Emit(OpCodes.Stloc, thrown);
 			il.Emit(OpCodes.Ldarg_0);
 			il.Emit(OpCodes.Ldloc, thrown);
@@ -67,6 +70,7 @@ sealed partial class MethodCompiler
 			il.MarkLabel(no);
 			il.Emit(OpCodes.Ldc_I4_0);
 			il.MarkLabel(done);
+			unsuspendable--;
 
 			// BeginCatchBlock ends the filter (endfilter); the handler starts with the exception on the stack.
 			il.BeginCatchBlock(null!);

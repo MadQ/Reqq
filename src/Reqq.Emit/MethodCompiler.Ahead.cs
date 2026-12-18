@@ -243,6 +243,7 @@ sealed partial class MethodCompiler
 			BoundRaise s => s.Value,
 			BoundSay s => s.Value,
 			BoundIf s => s.Condition,
+			BoundForEach s => s.Collection,
 			_ => null,
 		};
 		if (lead is not null && Waits(lead))
@@ -495,16 +496,19 @@ sealed partial class MethodCompiler
 		il.Emit(OpCodes.Brtrue, ready);
 
 		var resume = il.DefineLabel();
-		resumes.Add(resume);
+		var state = AddResume(resume);
 		il.Emit(OpCodes.Ldarg, m.MachineArgument);
 		EmitAddress(parts.Awaiter);
 		il.Emit(OpCodes.Call, m.Await(ClrTypeOf(parts.Awaiter.Type!)));
 		il.Emit(OpCodes.Ldarg, m.MachineArgument);
-		il.Emit(OpCodes.Ldc_I4, resumes.Count);
+		il.Emit(OpCodes.Ldc_I4, state);
 		il.Emit(OpCodes.Stfld, m.State);
 		EmitStop();
 
 		il.MarkLabel(resume);
+		// At the await: the blocks entered from here on are entered afresh.
+		il.Emit(OpCodes.Ldc_I4_0);
+		il.Emit(OpCodes.Stloc, resuming);
 		Mark(number);
 		il.Emit(OpCodes.Ldarg, m.MachineArgument);
 		il.Emit(OpCodes.Call, m.Resumed);

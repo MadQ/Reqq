@@ -12,9 +12,10 @@ namespace Reqq.Emit;
 // and goes on from that await. As a loop's compiled entry (MethodCompiler.Loops) moves a frame's variables in and out,
 // the body itself keeps them in locals, as any method does.
 //
-// An await gives up the thread wherever it is in an expression (MethodCompiler.Ahead, slice 5c2), outside any try, catch,
-// finally, 'do using' and 'do over'. Any other blocks the step's thread, as in 5b (Awaiting.Wait), which hands the caller back
-// all the same.
+// An await gives up the thread wherever it is in an expression (MethodCompiler.Ahead, slice 5c2), also in a try, a catch,
+// a 'do using' and a 'do over': a step stops in a protected block by leaving it, its finally bodies skipped (stopping), and
+// the next goes back in through each block's start, as IL cannot branch into one (BeginRegion). An await in a finally or a
+// catch's when filter blocks the step's thread, as in 5b (Awaiting.Wait), which hands the caller back all the same.
 sealed partial class MethodCompiler
 {
 	/// <summary>In a step of an async body's state machine, that machine; null in any other method.</summary>
@@ -29,8 +30,36 @@ sealed partial class MethodCompiler
 	/// <summary>Where a step that stops stores the variables and returns.</summary>
 	Label save;
 
-	/// <summary>How many protected blocks and walks the statement being emitted is in: no await there gives up the thread.</summary>
+	/// <summary>
+	/// How many places the statement being emitted is in where no await gives up the thread: a <c>catch</c>'s filter, which runs
+	/// while the error is thrown, and a <c>finally</c>.
+	/// </summary>
 	int unsuspendable;
+
+	/// <summary>The protected blocks around what is being emitted that the step can stop in, innermost last (<see cref="BeginRegion"/>).</summary>
+	readonly List<Region> regions = [];
+
+	/// <summary>
+	/// Set by a step that goes on after an await, until it is at that await: each protected block it passes on the way in then
+	/// branches to its dispatch, not its first statement. Not kept in the machine: the step that goes on sets it.
+	/// </summary>
+	LocalBuilder resuming = null!;
+
+	/// <summary>Set by a step that stops in a protected block: each <c>finally</c> on the way out skips its body. Never kept.</summary>
+	LocalBuilder stopping = null!;
+
+	/// <summary>
+	/// A protected block a step can stop in: the label before it, which a step going on jumps to, as IL cannot branch into a
+	/// protected block; its dispatch, where that step goes on to the await or to the entry of the block around it inside; and those,
+	/// by state.
+	/// </summary>
+	sealed class Region(Label entry, Label dispatch, Label end)
+	{
+		public Label Entry { get; } = entry;
+		public Label Dispatch { get; } = dispatch;
+		public Label End { get; } = end;
+		public List<(int State, Label Target)> Inner { get; } = [];
+	}
 
 	/// <summary>The number the last statement marked stored, which a step that goes on after an await stores again.</summary>
 	int lastMark;
@@ -56,6 +85,9 @@ sealed partial class MethodCompiler
 		var m = machine!;
 		var body = procedure!;
 		save = il.DefineLabel();
+		// Declared directly, not kept (Declare): each step starts them afresh.
+		resuming = il.DeclareLocal(typeof(bool));
+		stopping = il.DeclareLocal(typeof(bool));
 		var restore = il.DefineLabel();
 		var suspended = il.DefineLabel();
 
@@ -140,6 +172,8 @@ sealed partial class MethodCompiler
 		// No await that stops, no switch: an empty one is no IL a reader takes, and no state but 0 can come.
 		if (resumes.Count > 0)
 		{
+			il.Emit(OpCodes.Ldc_I4_1);
+			il.Emit(OpCodes.Stloc, resuming);
 			il.Emit(OpCodes.Ldarg, m.MachineArgument);
 			il.Emit(OpCodes.Ldfld, m.State);
 			il.Emit(OpCodes.Ldc_I4_1);
@@ -204,8 +238,102 @@ sealed partial class MethodCompiler
 
 	/// <summary>
 	/// Stops the step at an await, its state stored: to where it stores the variables and returns, with nothing on the stack.
+	/// From a protected block it leaves, with <see cref="stopping"/> set, so that no <c>finally</c> on the way runs its body:
+	/// the block is not over, and the next step goes on in it.
 	/// </summary>
-	void EmitStop() => il.Emit(OpCodes.Br, save);
+	void EmitStop()
+	{
+		if (regions.Count == 0)
+		{
+			il.Emit(OpCodes.Br, save);
+			return;
+		}
+
+		il.Emit(OpCodes.Ldc_I4_1);
+		il.Emit(OpCodes.Stloc, stopping);
+		il.Emit(OpCodes.Leave, save);
+	}
+
+	/// <summary>
+	/// The state the next await is given, and the label it goes on at, <paramref name="resume"/>: the step's dispatch takes it to
+	/// the entry of the outermost protected block around it, whose dispatch takes it on inside, until the innermost takes it there.
+	/// </summary>
+	int AddResume(Label resume)
+	{
+		var state = resumes.Count + 1;
+		var target = resume;
+		for (var i = regions.Count - 1; i >= 0; i--)
+		{
+			regions[i].Inner.Add((state, target));
+			target = regions[i].Entry;
+		}
+
+		resumes.Add(target);
+		return state;
+	}
+
+	/// <summary>
+	/// Begins a protected block: in a step that can stop in it, after the label a step going on jumps to, and with the branch to its
+	/// dispatch as its first instruction. Returns the block's end label, as <see cref="ILGenerator.BeginExceptionBlock"/> does.
+	/// </summary>
+	Label BeginRegion()
+	{
+		if (!CanStop)
+			return il.BeginExceptionBlock();
+		var entry = il.DefineLabel();
+		il.MarkLabel(entry);
+		var end = il.BeginExceptionBlock();
+		var region = new Region(entry, il.DefineLabel(), end);
+		il.Emit(OpCodes.Ldloc, resuming);
+		il.Emit(OpCodes.Brtrue, region.Dispatch);
+		regions.Add(region);
+		return end;
+	}
+
+	/// <summary>
+	/// Ends the protected body begun with <see cref="BeginRegion"/>, whose flow has left it or does now: then its dispatch, which a
+	/// step going on in it reaches from its first instruction, still inside it.
+	/// </summary>
+	void EndRegion(Label end)
+	{
+		if (regions.Count == 0 || regions[^1].End != end)
+			return;
+		var region = regions[^1];
+		regions.RemoveAt(regions.Count - 1);
+		il.Emit(OpCodes.Leave, end);
+		il.MarkLabel(region.Dispatch);
+		if (region.Inner.Count > 0)
+		{
+			var wrong = il.DefineLabel();
+			var table = new Label[region.Inner[^1].State];
+			Array.Fill(table, wrong);
+			foreach (var (state, target) in region.Inner)
+				table[state - 1] = target;
+			il.Emit(OpCodes.Ldarg, machine!.MachineArgument);
+			il.Emit(OpCodes.Ldfld, machine.State);
+			il.Emit(OpCodes.Ldc_I4_1);
+			il.Emit(OpCodes.Sub);
+			il.Emit(OpCodes.Switch, table);
+			il.MarkLabel(wrong);
+		}
+
+		il.Emit(OpCodes.Newobj, typeof(InvalidOperationException).GetConstructor(Type.EmptyTypes)!);
+		il.Emit(OpCodes.Throw);
+	}
+
+	/// <summary>
+	/// The start of a <c>finally</c> a step can leave by stopping (<see cref="EmitStop"/>): its body skipped then, to the label
+	/// returned, which the caller marks at the end of the <c>finally</c>. Null where no step stops.
+	/// </summary>
+	Label? SkipWhenStopping()
+	{
+		if (machine is null)
+			return null;
+		var skip = il.DefineLabel();
+		il.Emit(OpCodes.Ldloc, stopping);
+		il.Emit(OpCodes.Brtrue, skip);
+		return skip;
+	}
 
 	/// <summary>
 	/// The start of an async body (<see cref="BoundAsyncStart"/>) as its state machine: made with the run, the script, and the
