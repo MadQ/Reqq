@@ -60,7 +60,7 @@ public sealed class LoadedScript : IDisposable
 	/// </remarks>
 	/// <exception cref="ObjectDisposedException">The script was disposed.</exception>
 	/// <exception cref="ReqqCanceledException">The run was cancelled, with the place it had got to.</exception>
-	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null)
+	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null)
 	{
 		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
 		environments ??= [];
@@ -73,7 +73,7 @@ public sealed class LoadedScript : IDisposable
 			tracer = new ScriptTracer(output, image.Culture ?? culture);
 		try
 		{
-			return script.Execute(cancellationToken, tracer);
+			return script.Execute(cancellationToken, tracer, input);
 		}
 		catch (Exception error) when (script.Unwrap(error) is { } inner)
 		{

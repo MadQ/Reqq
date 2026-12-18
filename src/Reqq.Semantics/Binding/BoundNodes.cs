@@ -335,6 +335,12 @@ public sealed class BoundEnvironment(SyntaxNode syntax, int index, TypeSymbol ty
 /// <summary>The run's arguments, as the host passed them: what <c>parse arg</c> parses (language design §7, <i>Parsing text</i>).</summary>
 public sealed class BoundScriptArguments(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.From(typeof(string[])));
 
+/// <summary>
+/// The next line of the run's input, null at its end: what <c>parse pull</c> parses (language design §7, <i>Parsing text</i>).
+/// Reading it reads the input, so it is read once, when the clause runs.
+/// </summary>
+public sealed class BoundPulledLine(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.String);
+
 /// <summary>The run's culture, which formatting uses (language design §7, <c>#culture</c>): what a typed <c>parse</c> target reads its word in.</summary>
 public sealed class BoundScriptCulture(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.From(typeof(System.Globalization.CultureInfo)));
 

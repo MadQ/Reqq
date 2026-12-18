@@ -53,8 +53,11 @@ public partial class DocumentationSampleTests
 	[GeneratedRegex(@"^-- modules: off$", RegexOptions.Multiline)]
 	private static partial Regex ModulesOffMarker();
 
+	/// <summary>The binder's pages: RQ0100 and up, and an earlier one that says the binder alone reports it, as RQ0030 does.</summary>
 	public static IEnumerable<string> Documents() =>
-		Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "docs", "diagnostics"), "RQ01*.md")
+		Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "docs", "diagnostics"), "RQ0*.md")
+			.Where(page => Path.GetFileName(page).StartsWith("RQ01", StringComparison.Ordinal)
+				|| File.ReadAllText(page).Contains("**Reported by:** the binder.", StringComparison.Ordinal))
 			.Select(page => Path.GetRelativePath(RepositoryRoot(), page).Replace('\\', '/'));
 
 	/// <summary>

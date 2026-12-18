@@ -852,8 +852,8 @@ end shout
 
 ### Parsing text: `parse`
 
-*Decided 2026-12-15. `parse var`, `parse value` and `parse arg` are built ([reference](../language/parsing.md));
-`parse pull` is not yet.* Rexx's `parse` instruction, with its classic templates.
+*Decided 2026-12-15, `parse pull` 2026-12-18. Built ([reference](../language/parsing.md)).* Rexx's
+`parse` instruction, with its classic templates.
 
 ```rexx
 entry = "2026-12-15 ERROR disk full"
@@ -871,9 +871,9 @@ say what               -- disk full
 ```
 
 - **Sources:** `parse var name` splits a variable; `parse value expr with` any expression (`with`
-	is a keyword there only); `parse arg` the script's arguments (below). `parse pull`, a line of
-	input, waits for a host input (`ReqqEngine.Input`). Rexx's `parse source`, `parse version`
-	and `parse linein` are not planned.
+	is a keyword there only); `parse arg` the script's arguments (below); `parse pull` the next
+	line of the host's input (below). Rexx's `parse source`, `parse version` and `parse linein`
+	are not planned.
 - **Options**, after `parse`: `upper` and `lower` change the case of the text before it is
 	split; `caseless` matches literal patterns, and an enum target's names, without regard to case.
 	- *`upper` and `lower` use the invariant culture's rules*, whatever the run's culture: a
@@ -947,8 +947,26 @@ say what               -- disk full
 - **`arg` and `pull` alone are dropped.** Rexx's short forms uppercase what they read (`arg` is
 	`parse upper arg`), a surprise in a case-sensitive language. Each is an error that says to
 	write `parse arg`, or `parse upper arg` for Rexx's meaning.
+- **`parse pull` reads a line of input**, its line break dropped, from `ReqqEngine.Input`, a
+	`TextReader` (§12), with one template. Each one reads the next line, at the top, in a
+	procedure or a lambda, in the code of an `interpret` (which shares its run's input) and in a
+	REPL session's entries (§13). Rexx's `pull` reads the external data queue first; Reqq has no
+	queue, so it is the input alone.
+	- *At the end of the input every target is null*, which reads as empty (§5), so a script
+		that does not look sees `""`, and a loop stops on it: `if line is null then leave`. A typed
+		target takes null when it is nullable, and is RQ1012 when it is not, as when no word is
+		left for it. *Rejected:* `""`, Rexx's answer, which leaves a loop no way to tell an empty
+		line from the end; and a run-time error, which makes every loop catch it.
+	- *A host that sets no `Input` gives none*, and `parse pull` is RQ1014 when it runs.
+		*Rejected:* `Console.In` by default, as `Output` is `Console.Out`: a service or a window
+		has no console, and a script there would wait for ever on a read or read nothing without
+		saying so (principle 6, errors early and specific). The `reqq` command gives its standard
+		input, read as UTF-8 when it is piped in, as a script's source is.
+	- *A read is not cancelled:* `TextReader.ReadLine` cannot be stopped, so a cancelled run stops
+		at its next check after the read returns. A host that must stop a waiting script gives an
+		input it can end.
 - **Built in slices:** templates with `parse var` and `parse value`; then `parse arg`, the
-	hosting API and the `reqq` command; `parse pull` later, with a host input.
+	hosting API and the `reqq` command; then `parse pull`, with `ReqqEngine.Input`.
 
 ### Errors
 
@@ -1754,6 +1772,10 @@ The hosting API is a product surface and is designed alongside the language.
 	granting types is. `ModuleResolvers.Files` reads them from disk, relative to the requiring
 	file; the `reqq` command uses it. The engine's cache of programs reads each module again
 	when a script is run again, so an edited module is not run from an old program.
+- **`Input`** is what `parse pull` reads lines from (§7, [Parsing text](#parsing-text-parse)), a
+	`TextReader`; unset, scripts get none, and `parse pull` is RQ1014. Not `Console.In` by default,
+	as `Output` is `Console.Out`: a host with no console would leave a script waiting. The code of
+	a script's `interpret`s and a session's entries read the same input.
 - `AllowInterpret` (on unless set) says whether scripts may `interpret` code (§9). Off, an
 	`interpret` does not compile (RQ0178). The engine keeps the code it interpreted lately apart
 	from its scripts, the last 64 pieces.
@@ -1775,6 +1797,9 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 - **An error is exit code 1**: compile-time errors (the script does not run), a run-time error,
 	or a command line it cannot use. A script's own `exit 1` reads the same; telling them apart is
 	what the messages on standard error are for.
+- **Input:** a script's `parse pull` reads standard input, as UTF-8 when it is piped in, opened
+	at the first read so a script that reads none pays nothing for it. A script the command read
+	from standard input (`-`) has used it up: its `parse pull` reads the end.
 - **Output:** what the script says goes to standard output; diagnostics, warnings included, and
 	run-time errors go to standard error, in the form compilers use
 	(`path(line,column): error ID: message`), so editors and build logs can link to the place.
@@ -1840,6 +1865,9 @@ editor and the meta-commands `#allow`, `#load` and `#help`. Highlighting, comple
 - **Modules stay** (§7, *Modules*): an entry may `requires` one, relative to the folder the REPL
 	started in, and the session asks for it again with each entry after it, so an edit to the file
 	is in the next entry. *Decided 2026-12-17.*
+- **`parse pull` reads the REPL's input** (§7, [Parsing text](#parsing-text-parse)): the session's
+	entries read the engine's `Input`, and the `reqq` REPL gives it the console, so an entry's pull
+	takes the next line its user types, as data, not as an entry. *Decided 2026-12-18.*
 - **Directives last.** First in an entry, as in a file, `#abutment`, `#checked` and `#culture`
 	set the mode for that entry and the ones after it, until an entry sets it again; an entry that
 	does not compile sets nothing. A kept procedure is parsed in the `#abutment` and `#checked`
@@ -2539,3 +2567,8 @@ docs/
 	entry's name that a module holds is RQ0198), in a
 	script `#load` runs, and in `interpret`'s code (its own modules, relative to the file of the
 	`interpret`).
+- 2026-12-18: §7 *Parsing text*, §12, §13: `parse pull` built. It reads the next line of
+	`ReqqEngine.Input` (a `TextReader`, none unless set: RQ1014), with one template; at the end of
+	the input every target is null (a typed one that is not nullable is RQ1012). The `reqq`
+	command gives its standard input, the REPL the console; `interpret` code and a session's
+	entries share the input. A read is not cancelled. RQ0030 is now the binder's alone.

@@ -201,6 +201,12 @@ sealed class Machine
 		Tracer = run.Tracer;
 	}
 
+	/// <summary>Gives the run <paramref name="input"/> for its <c>parse pull</c>, which the code of its <c>interpret</c>s reads too (<see cref="ScriptRun.Input"/>).</summary>
+	public void Read(TextReader? input) => identity.Input = input;
+
+	/// <summary><c>parse pull</c>'s line, from the run's input (<see cref="ScriptRun.Pull"/>).</summary>
+	public string? Pull() => identity.Pull();
+
 	/// <summary>
 	/// Gives the run <paramref name="tracer"/>, the host's, before it starts; for a program that can trace
 	/// (<paramref name="traces"/>) and no tracer from the host, one of its own that writes to its output, starting

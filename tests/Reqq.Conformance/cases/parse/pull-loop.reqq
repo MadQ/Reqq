@@ -1,0 +1,13 @@
+-- input: three
+-- input:
+-- input: lines
+-- A loop reads the input to its end: 'parse pull' gives null there, and an empty line before it is
+-- "", so the loop counts it and goes on (language design §7, Parsing text).
+count = 0
+do forever
+	parse pull line
+	if line is null then leave
+	count += 1
+	say count "[" || line || "]"
+end
+say "read" count

@@ -1,0 +1,7 @@
+-- input: 1
+-- A typed target that is not nullable has no value for the end of the input: RQ1012, as when no
+-- word is left for it (language design §7, Parsing text).
+parse pull a as int
+say a
+parse pull b as int
+say b

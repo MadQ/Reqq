@@ -226,13 +226,18 @@ public class ClauseTests
 	}
 
 	/// <summary>
-	/// <c>parse pull</c> waits for its slice of <c>parse</c>, with a host input (language design §7,
-	/// <i>Parsing text</i>); until then it gets a clear "not supported yet" instead of a confusing
-	/// syntax error, and the rest of the clause, a template, is skipped without another.
+	/// <c>parse pull</c> takes one template, as <c>parse var</c> and <c>parse value</c> do (language design §7, <i>Parsing
+	/// text</i>): only <c>parse arg</c> has several, one per argument, and a line of input is one text.
 	/// </summary>
+	/// <remarks>
+	/// The first source parses with no diagnostic, options before the source included. The second has a comma between
+	/// two templates, which is RQ0038 for any source but <c>arg</c>, once: the clause after the comma still parses.
+	/// </remarks>
 	[Test]
-	public async Task Parse_pull_is_not_supported_yet() =>
-		await Assert.That(DiagnosticIds("parse pull a b")).IsEqualTo("RQ0030");
+	[Arguments("parse upper caseless pull first \",\" rest", "")]
+	[Arguments("parse pull first, second", "RQ0038")]
+	public async Task Parse_pull_takes_one_template(string source, string expected) =>
+		await Assert.That(DiagnosticIds(source)).IsEqualTo(expected);
 
 	/// <summary>
 	/// <c>use</c> lists the types a script needs (.NET interop §1), by qualified name, several

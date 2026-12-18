@@ -44,7 +44,11 @@ for a script waiting in a .NET call that has not stopped yet, ends `reqq` at onc
 On Linux and macOS the shell sees only the low 8 bits of the exit code, from 0 to 255: `exit 256`
 reads as 0 there, and `exit -1` as 255. Windows passes the whole `int` on.
 
-## Output
+## Input and output
+
+A script's `parse pull` reads standard input, a line at a time ([parsing](parsing.md#input-lines)):
+piped in, it is read as UTF-8, as a script's source is; at a console, what its user types. A script
+read from standard input with `-` has used it up, so its `parse pull` reads the end at once.
 
 What the script says goes to standard output. Diagnostics and run-time errors go to standard
 error, one per line, in the form compilers use, which editors and build logs link to the place:

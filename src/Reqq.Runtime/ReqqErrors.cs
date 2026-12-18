@@ -67,4 +67,8 @@ public static class ReqqErrors
 	/// <summary>RQ1013: <c>trace value</c> given a string that names no setting.</summary>
 	public static ReqqException UnknownTraceSetting(string text) =>
 		new(1013, $"'{text}' is not a trace setting: 'trace value' takes off, labels, all or results.");
+
+	/// <summary>RQ1014: <c>parse pull</c> in a run whose host gives no input (<see cref="ScriptRun.Input"/>).</summary>
+	public static ReqqException NoInput() =>
+		new(1014, "'parse pull' has no input to read: the host gives the script none.");
 }

@@ -30,6 +30,9 @@ public partial class DocumentationSampleTests
 	[GeneratedRegex(@"^-- modules: off$", RegexOptions.Multiline)]
 	private static partial Regex ModulesOffMarker();
 
+	/// <summary>What a diagnostic's page says when the binder alone reports it.</summary>
+	internal const string BinderPage = "**Reported by:** the binder.";
+
 	public static IEnumerable<string> Documents()
 	{
 		yield return "docs/language/lexical-structure.md";
@@ -56,6 +59,7 @@ public partial class DocumentationSampleTests
 	public async Task Samples_parse_as_documented(string document)
 	{
 		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), document)).Replace("\r\n", "\n");
+		var byBinder = markdown.Contains(BinderPage, StringComparison.Ordinal);
 		// Indented samples in list items carry the list's tab.
 		var samples = RexxFence().Matches(markdown).Select(sample => Regex.Replace(sample.Groups[1].Value, @"^\t", "", RegexOptions.Multiline)).ToArray();
 		var modules = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -69,8 +73,9 @@ public partial class DocumentationSampleTests
 			if (ModuleMarker().IsMatch(code))
 				continue;
 			var marker = InvalidMarker().Match(code);
-			// RQ0100 and up are the binder's: their samples parse cleanly, and the Semantics tests bind them.
-			var expected = marker.Success && string.CompareOrdinal(marker.Groups[1].Value, "RQ0100") < 0 ? marker.Groups[1].Value : "";
+			// RQ0100 and up are the binder's: their samples parse cleanly, and the Semantics tests bind them. So are those of an
+			// earlier page that the binder reports alone, as RQ0030 now is.
+			var expected = marker.Success && string.CompareOrdinal(marker.Groups[1].Value, "RQ0100") < 0 && !byBinder ? marker.Groups[1].Value : "";
 			var tree = Modules.Parse(SourceText.From(code), abutment: true, isChecked: true, ModulesOffMarker().IsMatch(code) ? null : lookup, out _);
 			await Assert.That(string.Join(" ", tree.Diagnostics.Select(d => d.Id))).IsEqualTo(expected).Because(code);
 		}

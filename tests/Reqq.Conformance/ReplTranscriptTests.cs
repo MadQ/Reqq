@@ -59,7 +59,7 @@ public partial class ReplTranscriptTests
 	/// taken from the transcript's folder rather than the test run's, so it is made absolute before the
 	/// lines are typed, and the folder is taken out of the output again: a place in a loaded script
 	/// reads <c>loaded/tools.rq(2,1)</c> on every machine. An entry's <c>requires</c> count from the transcript's folder too
-	/// (language design §7, <i>Modules</i>). The <c>halt</c> environment stops the entry or
+	/// (language design §7, <i>Modules</i>). An entry's <c>parse pull</c> reads the line typed after it, from the same input. The <c>halt</c> environment stops the entry or
 	/// <c>#load</c> that sends it a command, with <see cref="ReplLoop.CancelEntry"/>, as the command's
 	/// Ctrl+C does: the run stops at its next check.
 	/// </remarks>
@@ -83,7 +83,11 @@ public partial class ReplTranscriptTests
 		var session = new ReqqSession(engine);
 		var folder = Path.GetDirectoryName(file)! + Path.DirectorySeparatorChar;
 		var typed = LoadLine().Replace(input, load => $"#load {folder}{load.Groups[1].Value}");
-		var loop = new ReplLoop(session, new StringReader(typed), output, prompts: null)
+		// One reader for the entries and their 'parse pull', as the reqq command's REPL reads both from the console: an
+		// entry's pull takes the line typed after it.
+		var lines = new StringReader(typed);
+		engine.Input = lines;
+		var loop = new ReplLoop(session, lines, output, prompts: null)
 		{
 			Allow = name =>
 			{

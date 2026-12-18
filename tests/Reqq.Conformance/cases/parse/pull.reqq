@@ -1,0 +1,24 @@
+-- input: 2026-12-18 ERROR disk full
+-- input:   ahoy matey
+-- input: 3 4.5
+-- input:
+-- 'parse pull' (language design §7, Parsing text) reads the next line of the host's input, its line
+-- break dropped, and splits it as 'parse var' does, options and typed targets included. An empty
+-- line is "", not the end. At the end of the input every target is null, which reads as empty; a
+-- typed target takes null when it is nullable. A procedure reads the same input as the top level.
+parse pull day level message
+say level "|" message
+parse upper pull greeting
+say "[" || greeting || "]"
+parse pull n as int x as double
+say n + x
+Next()
+parse pull gone rest
+say (gone is null) (rest is null) "[" || gone || "]"
+parse pull count as int?
+say count is null
+
+procedure Next()
+	parse pull line
+	say (line is null) "[" || line || "]"
+end Next

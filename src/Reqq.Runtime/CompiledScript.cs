@@ -94,14 +94,16 @@ public abstract class CompiledScript
 	/// </summary>
 	/// <remarks>
 	/// <paramref name="tracer"/> is the run's tracer, which the run keeps for the code of its <c>interpret</c>s too;
-	/// a program that can trace needs one (the caller makes it when the host gave none).
+	/// a program that can trace needs one (the caller makes it when the host gave none). <paramref name="input"/> is what its
+	/// <c>parse pull</c> reads (<see cref="ScriptRun.Input"/>).
 	/// </remarks>
 	/// <exception cref="ReqqCanceledException">The run was cancelled.</exception>
-	public ReqqValue Execute(CancellationToken cancellationToken = default, ScriptTracer? tracer = null)
+	public ReqqValue Execute(CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null)
 	{
 		identity.Watch(cancellationToken);
 		cancellation = identity.Cancellation;
 		identity.Tracer = Tracer = tracer;
+		identity.Input = input;
 		try
 		{
 			Check();
@@ -194,6 +196,9 @@ public abstract class CompiledScript
 		Check();
 		return ScriptExit.Exiting(value, identity, identity.Ended);
 	}
+
+	/// <summary><c>parse pull</c>'s line, from the run's input (<see cref="ScriptRun.Pull"/>): one the run took over (<see cref="Adopt"/>) reads the interpreted run's.</summary>
+	protected string? Pull() => identity.Pull();
 
 	/// <summary>
 	/// <c>interpret</c>: runs <paramref name="code"/> (null reads as empty) on the interpreter, in this run

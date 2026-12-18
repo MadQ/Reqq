@@ -131,7 +131,12 @@ static class Command
 		// Trace lines to standard error, beside the diagnostics: 'reqq s.reqq > out' keeps only what the script says.
 		// Modules from disk, relative to the file that requires them (language design §7, Modules): the command runs its
 		// user's own scripts, which could read those files anyway.
-		var engine = new ReqqEngine { Output = Console.Out, Tier = tier, Trace = trace, TraceOutput = Console.Error, Modules = ModuleResolvers.Files() };
+		// 'parse pull' reads standard input, which a script read from it has used up: it reads the end at once.
+		var engine = new ReqqEngine
+		{
+			Output = Console.Out, Input = script == "-" ? TextReader.Null : new StandardInputReader(), Tier = tier, Trace = trace,
+			TraceOutput = Console.Error, Modules = ModuleResolvers.Files(),
+		};
 		engine.Allow([.. allowed]);
 
 		// The first Ctrl+C stops the run at its next check (RQ1010, where it stopped); a second one, for a run
@@ -231,7 +236,8 @@ static class Command
 	{
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
-		var engine = new ReqqEngine { Output = Console.Out, Trace = trace, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
+		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
+		var engine = new ReqqEngine { Output = Console.Out, Input = Console.In, Trace = trace, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
 		engine.Allow([.. allowed]);
 		var session = new ReqqSession(engine);
 		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.
@@ -376,4 +382,22 @@ static class Command
 		Console.Error.WriteLine($"reqq: {message}");
 		return 1;
 	}
+}
+
+/// <summary>
+/// Standard input for a script's <c>parse pull</c>, opened at its first read: a script that pulls nothing costs nothing
+/// for it, which matters to the command's cold start. Redirected, it is read as UTF-8, as a script's source is, since
+/// <see cref="Console.In"/> would decode it in the console's code page; typed at a console, it is <see cref="Console.In"/>.
+/// </summary>
+sealed class StandardInputReader : TextReader
+{
+	TextReader? reader;
+
+	TextReader Reader => reader ??= Console.IsInputRedirected ? new StreamReader(Console.OpenStandardInput(), Encoding.UTF8) : Console.In;
+
+	public override string? ReadLine() => Reader.ReadLine();
+
+	public override int Read() => Reader.Read();
+
+	public override int Peek() => Reader.Peek();
 }

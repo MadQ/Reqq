@@ -1,0 +1,5 @@
+-- 'parse pull' in a run whose host gives no input is RQ1014 when it runs (language design §7,
+-- Parsing text): the script is told, rather than left waiting or reading nothing.
+say "before"
+parse pull line
+say "after"
