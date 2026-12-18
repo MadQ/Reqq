@@ -10,6 +10,9 @@ sealed partial class BodyBinder
 {
 	static readonly MethodInfo WaitMethod = typeof(Awaiting).GetMethod(nameof(Awaiting.Wait))!;
 
+	/// <summary>How many <c>await</c>s have been bound: a <c>finally</c> that bound any is one that awaits (<see cref="BoundTryFinally.Awaits"/>).</summary>
+	int awaits;
+
 	/// <summary>
 	/// <c>await value</c> (.NET interop §2, <i>Awaiting</i>), which blocks the script until the value is
 	/// done. Lowered to C#'s awaitable pattern around <see cref="Awaiting.Wait{TAwaiter}"/>:
@@ -21,6 +24,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression BindAwait(SyntaxNode node)
 	{
+		awaits++;
 		var operandNode = node.Children[0];
 		var operand = BindExpression(operandNode);
 		if (operand is BoundError || operand.Type.Kind == TypeKind.Error)

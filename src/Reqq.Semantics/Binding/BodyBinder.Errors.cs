@@ -59,10 +59,11 @@ sealed partial class BodyBinder
 		finallyBlocks.Add((loops.Count, labelBlocks.Count));
 		var outer = rethrowable;
 		rethrowable = null;
+		var awaitsBefore = awaits;
 		var @finally = BindStatements(f.Children, f);
 		rethrowable = outer;
 		finallyBlocks.RemoveAt(finallyBlocks.Count - 1);
-		return new BoundTryFinally(clause, block, @finally);
+		return new BoundTryFinally(clause, block, @finally, awaits > awaitsBefore);
 	}
 
 	/// <summary>

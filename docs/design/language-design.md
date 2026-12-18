@@ -1022,6 +1022,12 @@ end
 	which `catch` was chosen, and run its body after it. A script sees no difference: the `when`
 	filters have chosen, and the `finally` blocks further in have run, before the body either way,
 	and the `try`'s own `finally` runs after it.
+- **A `finally` with an `await` in it runs after its block, as C# runs one**: an error from the
+	block waits while the `finally` runs and is thrown again after it, with its place and stack
+	trace. So a `when` further out tests that error after such a `finally` ran, where it tests
+	one before a `finally` without an `await` runs (.NET's two passes). Both tiers do it; the IL
+	tier needs it to give up the thread at the `await` ([.NET interop §3](dotnet-interop.md),
+	slice 5c2).
 - **A Reqq error that .NET code wrapped** on its way out of a lambda (`List.Sort` makes it an
 	`InvalidOperationException`) is caught as the `ReqqException` it is, not as the wrapper, so a
 	script sees the error the host would see (the run unwraps it the same way, .NET interop
@@ -2692,3 +2698,5 @@ docs/
 	thread.
 - 2026-12-18: §12: `ReqqEngine.ScriptThreads`, false runs a script on the caller's thread as in a
 	browser, with RQ1017 for an `await` that would wait.
+- 2026-12-18: §7: a `finally` with an `await` runs after its block, as C#'s does, so a `when`
+	further out tests the error after it ran (.NET interop slice 5c2).

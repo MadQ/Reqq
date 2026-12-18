@@ -1,0 +1,21 @@
+-- An error in the condition of a later 'when', after a real wait in it, is placed at the 'select', as the
+-- interpreter places every 'when' condition (.NET interop §3, slice 5c2): not at the last statement of the 'when'
+-- body before it, which never ran. The runner checks that every tier gives the same place. The first 'when'
+-- does not match; the second waits 1 ms, then divides by zero.
+-- grant: System.Threading.Tasks.Task
+async procedure later(v as int)
+	await Task.Delay(1)
+	return v
+end
+
+async procedure run()
+	zero = 0
+	select
+		when await later(0) = 1 then
+			say "one"
+		when await later(2) = 10 / zero then
+			say "two"
+	end
+end
+
+await run()

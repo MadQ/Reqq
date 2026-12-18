@@ -209,17 +209,47 @@ sealed partial class ClosureCompiler
 		finallyDepth++;
 		var @finally = Statement(statement.Finally);
 		finallyDepth--;
+		if (!statement.Awaits)
+		{
+			return m =>
+			{
+				try
+				{
+					return body(m);
+				}
+				finally
+				{
+					@finally(m);
+				}
+			};
+		}
+
+		// A finally that awaits runs after the block, as C# and the IL tier run one (BoundTryFinally.Awaits): an error is
+		// placed as it is thrown, held, and thrown again after the finally, which so runs before a 'when' further out tests it.
 		return m =>
 		{
+			Exception? held = null;
+			var flow = default(Flow);
 			try
 			{
-				return body(m);
+				flow = body(m);
 			}
-			finally
+			catch (Exception error) when (Placed(m, error))
 			{
-				@finally(m);
+				held = error;
 			}
+
+			@finally(m);
+			if (held is not null)
+				throw Raising.Rethrow(held);
+			return flow;
 		};
+
+		static bool Placed(Machine m, Exception error)
+		{
+			m.Locate(error);
+			return true;
+		}
 	}
 
 	Code Assignment(BoundAssignment assignment)

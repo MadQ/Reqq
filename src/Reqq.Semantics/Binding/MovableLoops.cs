@@ -142,10 +142,18 @@ static class MovableLoops
 		}
 	}
 
+	/// <summary>
+	/// Where the branches in <paramref name="body"/> go outside it: the loops and labels they name that are not in it. The IL
+	/// tier's <c>finally</c> that awaits runs after its block, so these go through it there.
+	/// </summary>
+	public static ImmutableArray<LoopExit> ExitsOf(BoundStatement body) => ExitsOf(null, body);
+
 	/// <summary>Where the branches in <paramref name="loop"/> go outside it: the loops and labels they name that are not in it.</summary>
-	static ImmutableArray<LoopExit> ExitsOf(BoundStatement loop, BoundStatement body)
+	static ImmutableArray<LoopExit> ExitsOf(BoundStatement? loop, BoundStatement body)
 	{
-		var inside = new HashSet<Symbol> { MovableLoop.SymbolOf(loop) };
+		var inside = new HashSet<Symbol>();
+		if (loop is not null)
+			inside.Add(MovableLoop.SymbolOf(loop));
 		var branches = new List<LoopExit>();
 		Collect(body);
 		var exits = ImmutableArray.CreateBuilder<LoopExit>();

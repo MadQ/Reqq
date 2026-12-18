@@ -1,8 +1,8 @@
 -- A body that waits for a task that is not done gives up its thread there and goes on later from the same
 -- place, with its variables as they were, wherever the await is: alone, assigned, returned, said or tested,
 -- inside a loop, an 'if' or a 'select', in a 'try', in a 'do over', or deep in an expression. The compiled
--- tier gives up the thread at the first kinds and blocks it at the last three, as the interpreter blocks at
--- every one (.NET interop §3, slices 5b and 5c); what the script sees is the same. 'later' waits 1 ms each
+-- tier gives up the thread at every one (only an await in a catch's 'when' blocks it); the interpreter
+-- blocks at every one (.NET interop §3, slices 5b and 5c); what the script sees is the same. 'later' waits 1 ms each
 -- time, so every await of it is a real wait. Task.FromResult is done already, so its await does not wait.
 -- grant: System.Threading.Tasks.Task
 async procedure later(v as int)

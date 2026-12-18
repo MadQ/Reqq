@@ -1231,8 +1231,51 @@ say ok n
 					threads, where the step goes on on the thread that woke it) ends the call with that
 					error, which its `await` throws. *Why:* that request is made in the awaiter's
 					continuation, where nothing would catch it, and the call would never end.
-			- **5c2**: an `await` anywhere in an expression (what was evaluated before it is kept in
-				hidden variables), and in a script's own `try`, `catch`, `finally`, `do using` and `do over`.
+			- **5c2** (built): an `await` anywhere in an expression, and in a script's own `try`, `catch`,
+				`finally`, `do using` and `do over`. Settled 2026-12-18:
+				- *Deep in an expression:* before a step is compiled, a statement whose `await` is not the
+					first thing it runs is split, the IL tier's own rewrite: what is evaluated before the
+					`await` goes to hidden variables in order, the `await` becomes a hidden variable's
+					assignment (a place 5c1 suspends at), and the statement reads the hidden variables. The
+					right operand of `and`, `or` and `otherwise` with an `await` in it becomes an `if` that
+					assigns a hidden variable. A constant is not moved; a variable a .NET method is called on
+					by reference (a struct's) stays that variable, as in C#. The statement keeps its one trace
+					point and its place. *Why:* the order of evaluation, and so every trace line, error and
+					side effect, is the interpreter's; a value on the IL stack cannot outlive a step's return.
+				- *In a protected block* (`try`, its `finally`, `do using`, `do over`): a step going on
+					after a wait in it jumps to the block's start, which jumps on to the `await`, as IL cannot
+					branch into a protected block; a step that stops in it leaves it with a flag set that every
+					`finally` on the way out checks, skipping its body, since the block is not over. The IL
+					tier's own hidden locals (an enumerator, an error a `catch` took, a resource) are kept in
+					the machine's fields with the variables. A `catch` body already runs after its block.
+				- *In a `finally` body:* the `finally` becomes ordinary code after the block, which a
+					catch-all that keeps the error leads to, and which throws that error again at its end;
+					every way out of the block (`return`, `leave`, `iterate`, a jump) goes through it first and
+					then on to where it was going. Only a `finally` with an `await` in it is rewritten. *Why:*
+					an `await` in a cleanup is plausible (`await connection.CloseAsync()`), and a suspended
+					call should hold no thread wherever it waits.
+				- *In a `catch`'s `when` condition* an `await` still blocks its thread. *Why:* the
+					condition runs while the error is being thrown, before any `finally`, where nothing may
+					leave; C# does not allow an `await` there at all.
+				- *As built:*
+					- The split is made while the step is emitted, not as a bound rewrite: before such a
+						statement (or a `when` or loop condition) the step evaluates, in the emission's own
+						order, what comes before each `await` into IL locals, then the `await`, and the
+						statement then reads those locals (`MethodCompiler.Ahead`). A receiver is checked for
+						null as it is kept, so RQ1004 comes before the arguments as before
+						(`cases/async/receiver-checked.reqq`). An `await` of a `dynamic` value, and one in a
+						node the split does not look into, still blocks, with the same results.
+					- A step keeps every IL local the compiler declared in a field of the machine, not only the
+						variables, so an enumerator, a value kept ahead, a pending branch or a caught error
+						lives through a wait. A `ref struct` local (an interpolation's handler) is never alive
+						across one.
+					- *A `finally` with an `await` runs after its block on both tiers, as C# runs one*
+						(`BoundTryFinally.Awaits`, set by the binder): the interpreter too catches the block's
+						error, places it, runs the `finally` and throws it again. So the `when` of a `catch`
+						further out tests such an error after that `finally` ran, and sees what it did, where
+						it tests the error of a `finally` without one before it runs, as .NET's two passes do.
+						*Why:* that is C#'s rule (guiding principle: C# semantics where .NET is involved), and
+						the tiers must agree, though only the IL tier needs the rewrite to give up the thread.
 		- *Tiering:* an async body does not move mid-run. An interpreted call of an async procedure
 			runs the 5b helper, whose body calls the procedure: when that has moved, through the bridge
 			to the compiled procedure's ordinary method, whose `await`s block as the interpreter's do. So
@@ -1241,16 +1284,21 @@ say ok n
 			results.
 		- *Verified* by 5b's conformance cases and new ones (`cases/async/places.reqq`, an `await` in
 			every place, those it suspends at and those it blocks at; `step-error.reqq`, an error's place
-			after a wait) on both tiers, and host tests (`AsyncMachineTests`): twenty suspended compiled
-			calls hold no thread, a compiled body without script threads goes on where its caller completes
-			the task, and an `AsyncLocal` keeps its value across a real wait.
+			after a wait; for 5c2 `expressions.reqq`, `receiver-checked.reqq`, `protected.reqq`,
+			`finally.reqq` and `finally-error.reqq`) on both tiers, and host tests (`AsyncMachineTests`):
+			twenty suspended compiled calls hold no thread, nor do twenty-four waiting deep in an
+			expression, in a `try`, in a `finally` or in a `do over`; a compiled body without script
+			threads goes on where its caller completes the task, and an `AsyncLocal` keeps its value
+			across a real wait.
 		- *Measured* (`AsyncBenchmarks`, through the engine; 5b, then 5c1): 200 calls suspended at once
 			and then awaited, 1,832 µs and 167 KB, then 542 µs and 166 KB; one call awaiting
 			`Task.Yield()` 1,000 times, 620 µs and 135 KB, then 1,050 µs and 181 KB. A real wait that is
 			over in microseconds costs some 0.4 µs more: the next step is handed from the thread that
 			completed the task to a script thread, where 5b's blocked thread caught the wake itself. An
 			idle script thread spins briefly before it blocks, so such a hand-over usually finds it awake
-			(without the spin, 2,857 µs).
+			(without the spin, 2,857 µs). 5c2 changed neither within the error (compiled, before and
+			after: 592 and 575 µs, 167 and 171 KB, the machine's fields for the compiler's own locals;
+			1,122 and 1,131 µs, 178 KB both).
 
 ## 4. Open questions
 
@@ -1682,3 +1730,10 @@ say ok n
 - 2026-12-18: §3 slice 5c, *Without script threads*, implemented: the check is in the two places a
 	wait begins, not a second way to start a call, which gives the same results; `ReqqEngine.ScriptThreads`
 	added for hosts and the conformance suite; RQ1017 has its page.
+- 2026-12-18: §3 slice 5c2 settled: hidden variables for an `await` deep in an expression, the IL
+	tier's own rewrite; resuming into and stopping in a protected block; a `finally` with an `await`
+	rewritten to code after the block; an `await` in a `when` condition still blocks.
+- 2026-12-18: §3 slice 5c2, as built: the split is made as the step is emitted (IL locals, in the
+	emission's order); a step keeps every IL local it declares; a `finally` with an `await` runs after its
+	block on both tiers (`BoundTryFinally.Awaits`), so a `when` further out tests the error after it, as
+	in C#.

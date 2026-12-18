@@ -52,7 +52,7 @@ sealed partial class MethodCompiler
 			EmitSlotAddress(variable);
 			il.Emit(OpCodes.Call, Members.AsReference);
 			il.Emit(OpCodes.Castclass, box);
-			var local = il.DeclareLocal(box);
+			var local = Declare(box);
 			il.Emit(OpCodes.Stloc, local);
 			boxes[variable] = local;
 		}
@@ -69,7 +69,7 @@ sealed partial class MethodCompiler
 		il.Emit(OpCodes.Stloc, result!);
 
 		il.BeginExceptFilterBlock();
-		var error = il.DeclareLocal(typeof(object));
+		var error = Declare(typeof(object));
 		il.Emit(OpCodes.Stloc, error);
 		il.Emit(OpCodes.Ldarg_0);
 		il.Emit(OpCodes.Ldloc, error);
@@ -112,7 +112,7 @@ sealed partial class MethodCompiler
 			throw new InvalidOperationException($"A {exit.Kind} to {exit.Target.Name}, which is not around it.");
 		il.Emit(OpCodes.Ldc_I4, CompiledScript.FirstLoopExit + index);
 		il.Emit(OpCodes.Stloc, result!);
-		il.Emit(OpCodes.Leave, end);
+		EmitOut(end);
 	}
 
 	/// <summary>
@@ -138,6 +138,6 @@ sealed partial class MethodCompiler
 
 		il.Emit(OpCodes.Ldc_I4, CompiledScript.LoopReturned);
 		il.Emit(OpCodes.Stloc, result!);
-		il.Emit(OpCodes.Leave, end);
+		EmitOut(end);
 	}
 }

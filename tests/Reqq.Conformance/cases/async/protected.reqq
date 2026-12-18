@@ -1,0 +1,59 @@
+-- An await in a 'try', in a 'catch', in a 'do using' or in a 'do over' gives up a compiled body's thread
+-- there too (.NET interop §3, slice 5c2): a step that stops in a protected block leaves it without running
+-- its 'finally', and the next step goes on inside it. So each "finally" is said once, after the lines of its
+-- block; the stream is still open after the waits in its 'do using' and closed after it; an error after a
+-- wait is caught by the 'catch' around it, which waits too; the walk over the list goes on with the same
+-- enumerator after each wait; and a 'return' after a wait in a 'try' runs its 'finally' first. 'later'
+-- waits 1 ms, so every await of it is a real wait.
+-- grant: System.Threading.Tasks.Task System.IO.MemoryStream
+async procedure later(v as int)
+	await Task.Delay(1)
+	return v
+end
+
+async procedure returns()
+	try
+		x = await later(1)
+		return x + await later(1)
+	finally
+		say "finally of returns"
+	end
+end
+
+async procedure run()
+	try
+		say "try" await later(1)
+		try
+			say "inner" await later(2)
+			raise InvalidOperationException("after a wait")
+		finally
+			say "inner finally"
+		end
+	catch e as InvalidOperationException
+		say "caught" e.Message await later(3)
+	finally
+		say "outer finally"
+	end
+	stream = MemoryStream()
+	do using s = stream
+		await later(4)
+		say "open" s.CanRead
+		say "still open" s.CanRead await later(5)
+	end
+	say "after the block" stream.CanRead
+	numbers = List of int()
+	numbers.Add(1)
+	numbers.Add(2)
+	numbers.Add(3)
+	total = 0
+	do n over numbers
+		total = total + await later(n)
+	end
+	say "total" total
+	do c over "ab"
+		say c await later(6)
+	end
+	say "returned" await returns()
+end
+
+await run()
