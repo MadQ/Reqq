@@ -14,7 +14,7 @@ static class Members
 
 	// ── The script's base class ─────────────────────────────────────────────────────
 
-	public static readonly Type[] ScriptConstructorParameters = [typeof(TextWriter), typeof(CultureInfo), typeof(string[]), typeof(Delegate[]), typeof(string), typeof(int[]), typeof(DynamicSite[]), typeof(InterpretCode)];
+	public static readonly Type[] ScriptConstructorParameters = [typeof(TextWriter), typeof(CultureInfo), typeof(string[]), typeof(Delegate[]), typeof(string[]), typeof(int[]), typeof(DynamicSite[]), typeof(InterpretCode)];
 	public static readonly ConstructorInfo ScriptConstructor = typeof(CompiledScript).GetConstructor(AnyInstance, ScriptConstructorParameters)!;
 	public static readonly MethodInfo Run = typeof(CompiledScript).GetMethod(nameof(CompiledScript.Run))!;
 	public static readonly MethodInfo Locate = typeof(CompiledScript).GetMethod("Locate", AnyInstance, [typeof(object), typeof(int)])!;

@@ -1,0 +1,6 @@
+-- A run-time error in a module's procedure: both tiers place it in the module, at the same line
+-- and column (the runner checks those; the hosting tests check the file).
+requires "lib/numbers.reqq"
+
+say share(10, 2)
+say share(1, 0)

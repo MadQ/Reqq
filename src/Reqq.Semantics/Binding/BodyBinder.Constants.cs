@@ -191,7 +191,11 @@ sealed partial class BodyBinder
 			}
 		}
 
-		Report(DiagnosticCode.AlreadyDeclared, at, name);
+		// Two top-level constants of one name may be in two files of the program (RQ0198).
+		if (owner is null && parent is null && FindConstant(name) is { Owner: null } other)
+			program.Diagnostics.Add(program.Redeclared(name, at, other.Declaration, DiagnosticCode.AlreadyDeclared));
+		else
+			Report(DiagnosticCode.AlreadyDeclared, at, name);
 		return true;
 	}
 

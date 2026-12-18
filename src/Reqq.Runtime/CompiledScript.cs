@@ -35,7 +35,7 @@ public abstract class CompiledScript
 	/// <summary>The run's tracer (language design §7, <i>Tracing</i>), which compiled trace points read; null for a program that cannot trace, which has none.</summary>
 	protected ScriptTracer? Tracer;
 
-	readonly string? path;
+	readonly string[] paths;
 	readonly int[] places;
 
 	/// <summary>What runs an <c>interpret</c> (language design §9); null when the host gave none.</summary>
@@ -64,18 +64,19 @@ public abstract class CompiledScript
 	/// <summary>
 	/// A script that writes to <paramref name="output"/>, formats with <paramref name="culture"/> and
 	/// has <paramref name="arguments"/> to parse, sending its commands to <paramref name="environments"/>.
-	/// <paramref name="places"/> holds a line and a column (from 1) per statement number, for
+	/// <paramref name="places"/> holds a line and a column (from 1) and the index of its file in <paramref name="paths"/>
+	/// (the script's first, then its modules') per statement number, for
 	/// <see cref="Locate"/>; <paramref name="sites"/> the program's dynamic sites, which the
 	/// interpreter's closures share; <paramref name="interpret"/> runs its <c>interpret</c>s.
 	/// </summary>
-	protected CompiledScript(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, string? path, int[] places, DynamicSite[] sites, InterpretCode? interpret)
+	protected CompiledScript(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, string[] paths, int[] places, DynamicSite[] sites, InterpretCode? interpret)
 	{
 		this.interpret = interpret;
 		Output = output;
 		Culture = culture;
 		Arguments = arguments;
 		Environments = environments;
-		this.path = path;
+		this.paths = paths;
 		this.places = places;
 		Sites = sites;
 	}
@@ -226,7 +227,7 @@ public abstract class CompiledScript
 	protected bool Locate(object error, int statement)
 	{
 		if (error is Exception exception)
-			ScriptErrors.Locate(exception, identity, path, places[2 * statement], places[2 * statement + 1]);
+			ScriptErrors.Locate(exception, identity, paths[places[3 * statement + 2]], places[3 * statement], places[3 * statement + 1]);
 		return false;
 	}
 
@@ -249,7 +250,7 @@ public abstract class CompiledScript
 			// The run, here: a lambda's call is counted before its own filter, so when .NET code called it and wraps what
 			// it throws (List.Sort), no filter of the run sees the error as itself (#7). Unwrap gives it its place.
 			var error = ReqqErrors.CallTooDeep();
-			ScriptErrors.Locate(error, identity, path, 0, 0);
+			ScriptErrors.Locate(error, identity, paths[0], 0, 0);
 			throw error;
 		}
 		// After the limit, as the interpreter checks it; before the callee's filter, so the caller places it.

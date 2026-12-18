@@ -40,10 +40,11 @@ static partial class ConformanceRunner
 
 	static string CasesRoot => Path.Combine(AppContext.BaseDirectory, "cases");
 
-	/// <summary>Every case, as its path under <c>cases/</c>.</summary>
+	/// <summary>Every case, as its path under <c>cases/</c>; a module in a <c>lib/</c> folder, which cases require, is none.</summary>
 	public static IEnumerable<string> Cases() =>
 		Directory.EnumerateFiles(CasesRoot, "*.reqq", SearchOption.AllDirectories)
 			.Select(file => Path.GetRelativePath(CasesRoot, file).Replace('\\', '/'))
+			.Where(name => !name.StartsWith("lib/", StringComparison.Ordinal) && !name.Contains("/lib/", StringComparison.Ordinal))
 			.Order(StringComparer.Ordinal);
 
 	/// <summary>The pages of the run-time diagnostics (RQ1000 and up), whose samples are run.</summary>
@@ -131,7 +132,8 @@ static partial class ConformanceRunner
 	public static Outcome Run(string source, string path, ExecutionTier tier, Action<ReqqEngine>? configure = null)
 	{
 		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
-		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
+		// A case's modules are files beside it (cases/README.md), found as the reqq command finds them: path is the case's, under cases/.
+		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier, Modules = ModuleResolvers.Files(CasesRoot) };
 		configure?.Invoke(engine);
 		// What the halt environment cancels: this run's own token, as a host's Ctrl+C or timeout would.
 		var cancel = new CancellationTokenSource();

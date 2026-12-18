@@ -153,6 +153,18 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0044: <c>end while</c> or <c>end until</c> with no condition, such as a loop named <c>while</c> or <c>until</c>; the argument is the word.</summary>
 	EndConditionMissing = 44,
 
+	/// <summary>RQ0045: a <c>requires</c> after the first instruction of its file.</summary>
+	RequiresTooLate = 45,
+
+	/// <summary>RQ0046: a <c>requires</c> where the host loads no modules, or where none can be loaded (a REPL entry, the code of an <c>interpret</c>).</summary>
+	NoModuleResolver = 46,
+
+	/// <summary>RQ0047: a <c>requires</c> whose module the host's resolver does not find; the argument is the name.</summary>
+	ModuleNotFound = 47,
+
+	/// <summary>RQ0048: a <c>#culture</c> in a module, where the run's culture is not the module's to set.</summary>
+	ModuleCulture = 48,
+
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
 	/// <summary>RQ0100: a variable read before anything declares or assigns it.</summary>
@@ -463,6 +475,15 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0196: a <c>trace</c> setting that is none of Reqq's words (<c>trace r</c>, Rexx's letter); the argument is the word.</summary>
 	UnknownTraceSetting = 196,
+
+	/// <summary>RQ0197: a clause in a module that is not a procedure, a constant, a <c>use</c> or a <c>requires</c>.</summary>
+	ModuleStatement = 197,
+
+	/// <summary>RQ0198: a procedure or a constant declared in two files of the program; the argument is the name, the second the other file.</summary>
+	DeclaredInTwoFiles = 198,
+
+	/// <summary>RQ0199: a procedure of a module with <c>expose</c>; the argument is the procedure.</summary>
+	ModuleExpose = 199,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -538,6 +559,13 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.DeclarationOutsideDeconstruction => $"'{Argument} as Type' declares a variable, which in parentheses only a deconstruction's target does, as in '({Argument} as long, rest) = pair'.",
 		DiagnosticCode.NestedTooDeeply => "The code is nested too deeply to parse; the rest of the text is skipped.",
 		DiagnosticCode.EndConditionMissing => $"'end {Argument}' needs a condition: after 'end', '{Argument}' always starts one, so a loop or a label called '{Argument}' cannot be named there; end it with a plain 'end'.",
+		DiagnosticCode.RequiresTooLate => "A 'requires' goes at the top of its file, before the first instruction: the modules it loads are part of the whole program.",
+		DiagnosticCode.NoModuleResolver => "No module can be loaded here: the host loads no modules (it sets no module resolver), or this is code that cannot load one, such as a REPL entry or an 'interpret'.",
+		DiagnosticCode.ModuleNotFound => $"The host finds no module '{Argument}'.",
+		DiagnosticCode.ModuleCulture => "A module cannot set the culture: '#culture' sets the run's, which only the script sets.",
+		DiagnosticCode.ModuleStatement => "A module holds only procedures and constants, with its 'use' and 'requires': it is loaded, not run, so it has no code of its own to run.",
+		DiagnosticCode.DeclaredInTwoFiles => $"'{Argument}' is declared both here and in {Argument2}: a module's names join the script's, so each file needs names of its own.",
+		DiagnosticCode.ModuleExpose => $"'{Argument}' is in a module, so it cannot expose variables: it does not know which script will load it.",
 		DiagnosticCode.EndConditionNotLoop => $"'do {Argument}' is not a loop, so its 'end' takes no 'while' or 'until'.",
 		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: start the loop with a plain 'do' and end it with 'end until …'.",
 		DiagnosticCode.UndefinedName => $"'{Argument}' has not been declared or assigned before this.",

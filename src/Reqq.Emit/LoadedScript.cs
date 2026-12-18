@@ -41,7 +41,7 @@ public sealed class LoadedScript : IDisposable
 	public CompiledScript Create(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, InterpretCode? interpret)
 	{
 		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-		return (CompiledScript)constructor.Invoke([output, culture, arguments, environments, image.Path, image.Places, image.Sites, interpret]);
+		return (CompiledScript)constructor.Invoke([output, culture, arguments, environments, image.Paths, image.Places, image.Sites, interpret]);
 	}
 
 	/// <summary>
@@ -68,7 +68,7 @@ public sealed class LoadedScript : IDisposable
 		if (environments.Length < image.Environments)
 			throw new ArgumentException($"The program sends commands to {image.Environments} environment(s), and {environments.Length} handler(s) were given.", nameof(environments));
 		// The script's #culture takes the place of the host's, as on the interpreter.
-		var script = (CompiledScript)constructor.Invoke([output, image.Culture ?? culture, arguments ?? [], environments, image.Path, image.Places, image.Sites, interpret]);
+		var script = (CompiledScript)constructor.Invoke([output, image.Culture ?? culture, arguments ?? [], environments, image.Paths, image.Places, image.Sites, interpret]);
 		if (tracer is null && image.NeedsTracer)
 			tracer = new ScriptTracer(output, image.Culture ?? culture);
 		try

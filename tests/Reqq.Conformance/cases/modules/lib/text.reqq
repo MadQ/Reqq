@@ -1,0 +1,17 @@
+-- A module the cases in modules/ require: procedures and constants only.
+-- It requires numbers.reqq, which requires it back: each loads once.
+requires "numbers.reqq"
+
+constant Mark = "!"
+
+procedure shout(text as string) as string
+	return text.ToUpper() || Mark
+end shout
+
+procedure repeat(text as string, times as int) as string
+	result = ""
+	do i = 1 to times
+		result ||= text
+	end
+	return result
+end repeat

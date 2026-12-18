@@ -177,12 +177,20 @@ public class RecoveryAndInvariantTests
 	}
 
 	/// <summary>
-	/// The parser keeps sets of keywords as bits of a <see cref="ulong"/>, so every keyword's value
-	/// must be below 64. Adding keywords past that needs a wider set, and this test says so.
+	/// The parser keeps sets of keywords as bits of a <see cref="ulong"/>: the words that end a list of
+	/// clauses (<c>end</c>, <c>catch</c>, <c>finally</c>) and a <c>select</c>'s (<c>when</c>,
+	/// <c>otherwise</c>). Those must be below 64. Since <c>requires</c> there are more than 64 keywords,
+	/// and a keyword past them is in no set rather than taking another's bit; the second line shows
+	/// <c>xor</c>, the 64th, used as a name inside a block, which a set that mistook it for <c>end</c>
+	/// would end early. A keyword that must be in a set and is not below 64 needs a wider set.
 	/// </summary>
 	[Test]
-	public async Task Every_keyword_fits_in_a_64_bit_set() =>
-		await Assert.That(Enum.GetValues<Reqq.Syntax.Lexing.Keyword>().Max(k => (int)k)).IsLessThan(64);
+	public async Task Every_keyword_in_a_set_fits_in_64_bits()
+	{
+		using var _ = Assert.Multiple();
+		await Assert.That(new[] { Reqq.Syntax.Lexing.Keyword.End, Reqq.Syntax.Lexing.Keyword.Catch, Reqq.Syntax.Lexing.Keyword.Finally, Reqq.Syntax.Lexing.Keyword.When, Reqq.Syntax.Lexing.Keyword.Otherwise }.Max(k => (int)k)).IsLessThan(64);
+		await Assert.That(DiagnosticIds("do\n\txor = 1\n\tsay xor\nend\nselect\n\twhen xor = 1 then say xor\n\totherwise nop\nend")).IsEqualTo("");
+	}
 
 	/// <summary>
 	/// Nesting deep enough to exhaust the stack (100,000 levels of parentheses, unary minus,

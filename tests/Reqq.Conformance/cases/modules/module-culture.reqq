@@ -1,0 +1,5 @@
+-- invalid: RQ0048
+-- '#culture' sets the run's culture, which only the script sets.
+requires "lib/culture.reqq"
+
+call nothing

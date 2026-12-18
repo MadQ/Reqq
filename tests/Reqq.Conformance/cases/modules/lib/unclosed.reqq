@@ -1,0 +1,4 @@
+procedure open()
+	do i = 1 to 3
+		say i
+	-- the 'do' and the procedure are never ended: they end with this file, not in the next one

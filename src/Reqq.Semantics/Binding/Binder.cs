@@ -186,7 +186,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			}
 
 		var root = SyntaxNode.RootOf(Tree);
-		var clauses = root.Children;
+		var clauses = TopLevelClauses(root.Children);
 		new BodyBinder(this, null).BindUses(clauses);
 		foreach (var clause in clauses)
 			if (clause.Kind == NodeKind.Procedure)
@@ -247,6 +247,50 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		};
 	}
 
+	/// <summary>
+	/// The top-level clauses that bind (language design §7, <i>Modules</i>): all of them, but for a module's clause that
+	/// a module may not hold, which is RQ0197 and does not run. A <c>requires</c> where none was loaded is RQ0046.
+	/// </summary>
+	SyntaxNode[] TopLevelClauses(SyntaxNode[] clauses)
+	{
+		if (!Tree.LoadedModules)
+		{
+			foreach (var clause in clauses)
+				if (clause.Kind == NodeKind.Requires)
+					Diagnostics.Add(new(DiagnosticCode.NoModuleResolver, clause.Children[^1].Span));
+			return clauses;
+		}
+
+		List<SyntaxNode>? kept = null;
+		for (var i = 0; i < clauses.Length; i++)
+		{
+			var clause = clauses[i];
+			if (!Tree.InModule(clause.Span.Start) || clause.Kind is NodeKind.Procedure or NodeKind.Constant or NodeKind.Use or NodeKind.Requires
+				or NodeKind.Directive or NodeKind.Skipped)
+			{
+				kept?.Add(clause);
+				continue;
+			}
+
+			Diagnostics.Add(new(DiagnosticCode.ModuleStatement, clause.Span));
+			kept ??= [.. clauses.AsSpan(0, i)];
+		}
+
+		return kept is null ? clauses : [.. kept];
+	}
+
+	/// <summary>
+	/// What a second declaration of <paramref name="name"/> at <paramref name="at"/> is, when the first is at <paramref name="first"/>:
+	/// in another file of the program, RQ0198, which names that file; otherwise <paramref name="sameFile"/>.
+	/// </summary>
+	public Diagnostic Redeclared(string name, SyntaxNode at, SyntaxNode first, DiagnosticCode sameFile)
+	{
+		var there = Tree.Source.GetPlace(first.Span.Start).Path;
+		return Tree.LoadedModules && there != Tree.Source.GetPlace(at.Span.Start).Path
+			? new(DiagnosticCode.DeclaredInTwoFiles, at.Span, name, there.Length == 0 ? "the script" : $"'{there}'")
+			: new(sameFile, at.Span, name);
+	}
+
 	void Declare(SyntaxNode declaration)
 	{
 		var name = declaration.Children[0];
@@ -255,7 +299,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		var procedure = new ProcedureSymbol(name.Text, declaration);
 		if (!Procedures.TryAdd(procedure.Name, procedure))
 		{
-			Diagnostics.Add(new(DiagnosticCode.ProcedureAlreadyDeclared, name.Span, procedure.Name));
+			Diagnostics.Add(Redeclared(procedure.Name, name, Procedures[procedure.Name].Declaration.Children[0], DiagnosticCode.ProcedureAlreadyDeclared));
 			return;
 		}
 

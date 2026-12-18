@@ -1,0 +1,5 @@
+procedure fine()
+	say "fine"
+end fine
+
+say "a module is loaded, not run"

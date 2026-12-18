@@ -327,6 +327,12 @@ public enum NodeKind : byte
 	Use,
 
 	/// <summary>
+	/// <c>requires "path"</c>: a module the script loads (language design §7, <i>Modules</i>). Owns <c>requires</c>.
+	/// Children: the Literal string that names the module.
+	/// </summary>
+	Requires,
+
+	/// <summary>
 	/// Implicit. An expression, or a call, as a clause at the top level of a REPL entry (language design
 	/// §13): the REPL says its value. Anywhere else an expression alone is an <see cref="InvalidClause"/>
 	/// and a call a <see cref="CallClause"/>. Children: the expression.

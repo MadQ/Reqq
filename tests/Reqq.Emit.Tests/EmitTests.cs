@@ -24,13 +24,26 @@ public partial class EmitTests
 
 	/// <summary>
 	/// Every conformance case that compiles, as its path under <c>cases/</c>. The cases with a
-	/// <c>-- invalid:</c> marker have errors and never reach the IL tier, so they are left out here.
+	/// <c>-- invalid:</c> marker have errors and never reach the IL tier, so they are left out here,
+	/// as are the modules in <c>lib/</c> folders, which are no cases (cases/README.md): they compile
+	/// with the cases that require them.
 	/// </summary>
 	public static IEnumerable<string> CompilingCases() =>
 		Directory.EnumerateFiles(CasesRoot, "*.reqq", SearchOption.AllDirectories)
 			.Where(file => !File.ReadAllText(file).StartsWith("-- invalid:", StringComparison.Ordinal))
 			.Select(file => Path.GetRelativePath(CasesRoot, file).Replace('\\', '/'))
+			.Where(name => !name.StartsWith("lib/", StringComparison.Ordinal) && !name.Contains("/lib/", StringComparison.Ordinal))
 			.Order(StringComparer.Ordinal);
+
+	/// <summary>
+	/// A case's modules, found as the conformance runner finds them: a file relative to the one that requires it, the
+	/// case's path being relative to <c>cases/</c>.
+	/// </summary>
+	static ModuleText? CaseModule(string name, string requiredBy)
+	{
+		var path = Path.GetFullPath(name, Path.GetDirectoryName(Path.GetFullPath(requiredBy, CasesRoot))!);
+		return File.Exists(path) ? new ModuleText(path, File.ReadAllText(path)) : null;
+	}
 
 	/// <summary>
 	/// The assembly every conformance program compiles to passes ILVerify with no errors: every
@@ -56,7 +69,8 @@ public partial class EmitTests
 	public async Task A_conformance_program_compiles_to_verifiable_IL(string name)
 	{
 		var source = File.ReadAllText(Path.Combine(CasesRoot, name)).Replace("\r\n", "\n");
-		var program = Binder.Bind(Parser.Parse(SourceText.From(source, name)), Environments(source, TypeScope.SafeCore.With(Grants(source))));
+		var tree = Modules.Parse(SourceText.From(source, name), abutment: true, isChecked: true, CaseModule, out _);
+		var program = Binder.Bind(tree, Environments(source, TypeScope.SafeCore.With(Grants(source))));
 		await Assert.That(program.HasErrors).IsFalse().Because("only a program without errors is compiled");
 
 		var image = ScriptCompiler.Compile(program);

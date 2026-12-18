@@ -44,6 +44,10 @@ public sealed class SourceText
 	public static SourceText From(string text, string path, IReadOnlyList<(int Start, string Path)> parts) =>
 		new(path, Encoding.UTF8.GetBytes(text), parts.Count == 0 ? null : [.. parts]);
 
+	/// <summary>A source text of UTF-8 bytes with <paramref name="parts"/> placed as texts of their own: a script and its modules (<see cref="Parsing.Modules"/>).</summary>
+	internal static SourceText FromParts(string path, byte[] utf8, (int Start, string Path)[] parts) =>
+		new(path, utf8, parts.Length == 0 ? null : parts);
+
 	/// <summary>Creates a source text from UTF-8 bytes, without copying them.</summary>
 	public static SourceText FromUtf8(ReadOnlyMemory<byte> utf8, string path = "") => new(path, utf8);
 

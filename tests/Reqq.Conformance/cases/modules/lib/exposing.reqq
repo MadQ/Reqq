@@ -1,0 +1,3 @@
+procedure count() expose total
+	say "counting"
+end count

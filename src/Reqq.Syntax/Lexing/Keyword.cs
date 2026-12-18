@@ -21,7 +21,7 @@ public enum Keyword : byte
 	Nop, Not, Null,
 	Of, Or, Otherwise, Out, Over,
 	Parse, Procedure, Pull,
-	Raise, Ref, Return,
+	Raise, Ref, Requires, Return,
 	Say, Select, Shl, Shr,
 	Then, To, Trace, True, Try,
 	Until, Upper, Use, Using, Ushr,
@@ -102,6 +102,7 @@ public static class Keywords
 				: Keyword.None,
 			(byte)'r' => text.SequenceEqual("raise"u8) ? Keyword.Raise
 				: text.SequenceEqual("ref"u8) ? Keyword.Ref
+				: text.SequenceEqual("requires"u8) ? Keyword.Requires
 				: text.SequenceEqual("return"u8) ? Keyword.Return
 				: Keyword.None,
 			(byte)'s' => text.SequenceEqual("say"u8) ? Keyword.Say

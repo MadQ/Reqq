@@ -1,0 +1,4 @@
+-- invalid: RQ0045
+-- A 'requires' goes at the top of its file, before the first instruction.
+say "first"
+requires "lib/text.reqq"

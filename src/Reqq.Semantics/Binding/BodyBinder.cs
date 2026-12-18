@@ -161,7 +161,13 @@ sealed partial class BodyBinder
 			if (child.Is(Keyword.As))
 				i++; // and the return type after it
 			else if (child.Kind == NodeKind.Expose)
-				BindExpose(child);
+			{
+				// A module's procedure does not know which script loads it, so it has no top level to expose.
+				if (program.Tree.InModule(child.Span.Start))
+					Report(DiagnosticCode.ModuleExpose, child, procedure.Name);
+				else
+					BindExpose(child);
+			}
 			else if (child.Kind is not (NodeKind.Token or NodeKind.Parameter or NodeKind.End))
 				body.Add(child);
 		}
@@ -386,6 +392,8 @@ sealed partial class BodyBinder
 				return BindBlockCommand(clause);
 			case NodeKind.Use:
 				return null; // Bound before everything else (BindUses); nothing to run.
+			case NodeKind.Requires:
+				return null; // Loaded before the parse (Modules.Parse): the module's procedures and constants are the program's.
 			case NodeKind.Address:
 				return new BoundExpressionStatement(clause, BindAddress(clause));
 			case NodeKind.Procedure:

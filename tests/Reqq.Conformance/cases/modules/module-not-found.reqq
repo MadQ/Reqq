@@ -1,0 +1,4 @@
+-- invalid: RQ0047
+requires "lib/no-such-module.reqq"
+
+say "not run"
