@@ -1515,6 +1515,13 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 				interpreter and the IL tier both 306): the loop is some 25 ms of interpreted work,
 				less than the IL tier costs to start in a cold process. The check at each pass, on the
 				tier benchmarks interpreted and bound to move, was within the noise of a short job.
+			- *Nested loops are compiled again in each entry around them:* a loop's entry holds its
+				whole body, so a loop that can move, with d loops around it that can, is emitted d + 2
+				times: in the body it is in, in each entry around it, and in its own (twice that when
+				the script traces and that body does not set the trace itself). Measured 2026-12-17 on
+				five nested loops, a first run on the IL tier: 1.15 → 1.26 ms, 199 → 297 KB allocated,
+				when bound to move. An entry that called the inner
+				loop's entry instead would share it, at the price of a frame handed across per call.
 			- *What waits:* IL cannot branch into a `try`, and `do over`'s enumerator lives where
 				compiled code cannot reach it, so a loop inside a `try`, `catch`, `finally`,
 				`do using` or `do over`, and a `do over` itself, waits for a loop around it or the
