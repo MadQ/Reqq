@@ -32,15 +32,16 @@ public static class ScriptCompiler
 	/// (or top-level <c>return</c>), null when it has none. A run-time error is thrown with its place: a
 	/// <see cref="ReqqException"/>, or the .NET exception C# would have thrown (<see cref="ScriptErrors.TryGetPlace"/>).
 	/// A host that runs a program again should <see cref="Load"/> it once instead: every load
-	/// JIT-compiles the script again.
+	/// JIT-compiles the script again. <paramref name="threads"/> are where the bodies of its <c>async</c> calls run
+	/// (<see cref="ScriptRun.Threads"/>), as for <see cref="LoadedScript.Run"/>; with none, each runs on its caller's thread.
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
 	/// <exception cref="ReqqCanceledException"><paramref name="cancellationToken"/> cancelled the run (<see cref="LoadedScript.Run"/>).</exception>
-	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, CancellationToken cancellationToken = default)
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, CancellationToken cancellationToken = default, ScriptThreadSource? threads = null)
 	{
 		using var script = Load(program);
-		return script.Run(output, culture, arguments, environments, cancellationToken: cancellationToken);
+		return script.Run(output, culture, arguments, environments, cancellationToken: cancellationToken, threads: threads);
 	}
 
 	/// <summary>

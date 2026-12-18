@@ -122,6 +122,18 @@ sealed class ScriptBuilder
 			CompileProcedure(lambdas[lambda].Body, lambda, lambdas[lambda].BodyParameters);
 		if (program.MayMove)
 			BuildMove();
+		// The last place is the main body's end, where the run waits for its async calls (CompiledScript.Execute), as the
+		// interpreter places it; none, line 0, for a main body with no statement.
+		if (program.MainEnd is { } end)
+		{
+			AddPlace(end);
+		}
+		else
+		{
+			places.Add(0);
+			places.Add(0);
+			places.Add(0);
+		}
 
 		type.CreateType();
 		foreach (var lambda in lambdas.Values)

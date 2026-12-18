@@ -74,16 +74,18 @@ public static class ScriptInterpreter
 		machine.ThisRun.Threads = threads;
 		machine.Trace(tracer, program.NeedsTracer);
 		machine.Read(input);
-		machine.Watch(cancellationToken);
+		// Heat before Watch, as Heat may throw: nothing between Watch and the try may, or End would not lower the thread's
+		// count of main bodies (ScriptRun.MainBodyHere).
 		if (tierUp is not null)
 			machine.Heat(heat, tierUp);
+		machine.Watch(cancellationToken);
 		try
 		{
 			machine.Check();
 			var value = main(machine) == Flow.Return ? machine.ReturnValue : ReqqValue.Null;
 			// The run waits for its async calls; one nobody awaited may end it with its error or exit (.NET interop §3, 5b).
 			if (!machine.Exited)
-				machine.ThisRun.FinishCalls();
+				FinishCalls(machine, program);
 			return value;
 		}
 		catch (ScriptExit exit) when (machine.Ends(exit))
@@ -107,6 +109,22 @@ public static class ScriptInterpreter
 			// A lambda a host kept and calls later cannot exit any more (RQ1008).
 			machine.End();
 		}
+	}
+
+	/// <summary>
+	/// <see cref="ScriptRun.FinishCalls"/> at the end of <paramref name="program"/>'s main body, its last statement, where the
+	/// IL tier places a cancellation of the wait too (<c>ScriptBuilder</c>): the last statement run would differ between them.
+	/// </summary>
+	static void FinishCalls(Machine machine, BoundProgram program)
+	{
+		if (program.MainEnd is not { } end)
+		{
+			machine.ThisRun.FinishCalls(program.Syntax.Source.Path, 0, 0);
+			return;
+		}
+
+		var (path, position) = program.Syntax.Source.GetPlace(end.Span.Start);
+		machine.ThisRun.FinishCalls(path, position.Line + 1, position.Character + 1);
 	}
 
 	/// <summary>
@@ -176,7 +194,7 @@ public static class ScriptInterpreter
 			main(machine);
 			// As in Run: the entry waits for its async calls.
 			if (!machine.Exited)
-				machine.ThisRun.FinishCalls();
+				FinishCalls(machine, program);
 			exitValue = machine.Exited ? machine.ReturnValue : ReqqValue.Null;
 			return machine.Exited;
 		}

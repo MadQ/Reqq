@@ -374,8 +374,10 @@ say total
 - A script with a `trace ?`, or one its host starts pausing (`ReqqEngine.TracePauses`, or the `reqq`
 	command's `--trace ?results`), keeps the variables a pause can reach where a typed line can reach
 	them: a small cost, which a script without `trace ?` does not pay.
-- Only the run's own thread pauses. A lambda .NET runs on another thread, or the body of an `async`
-	call, traces at the setting but does not pause; each traced line is written whole.
+- Only a thread the script's main body runs on pauses. A lambda .NET runs on another thread, or the
+	body of an `async` call on a thread of its own, traces at the setting but does not pause; each traced
+	line is written whole. Where the host gives no script threads, a body runs on the main body's thread,
+	and pauses there.
 - Rexx's `=`, which runs the traced clause again, and its skip counts (`trace 5`) are not taken.
 
 ## Blocks

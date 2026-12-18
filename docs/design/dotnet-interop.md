@@ -1127,7 +1127,9 @@ say ok n
 			whose body starts its own. Both tiers run lambdas on other threads already, with their own
 			frames, so neither has code of its own for `async`. The script threads come from the host,
 			through the run (as tiering's compiler does); a run without any (a browser, WASI) runs each
-			body to its end on the caller's thread, its `await`s blocking, with the same results.
+			body to its end on the caller's thread, its `await`s blocking. That gives the same results
+			only while a body awaits nothing its caller does after the call: one that awaits a gate its
+			caller opens later waits for ever (§4).
 		- *Bodies stay interpreted* on the interpreter until slice 5c: a machine on another thread does
 			not move.
 		- *Which thread code goes on after an `await` is not part of the language:* the conformance
@@ -1135,12 +1137,23 @@ say ok n
 			and nowhere else.
 		- *A limit on suspended calls* (10,000), RQ1016 once it is reached, so a loop of calls cannot
 			start threads without end. Both tiers use the helper in 5b, so both have the limit; 5c lifts
-			it for the IL tier's state machines, which hold no thread.
+			it for the IL tier's state machines, which hold no thread. A system whose own limit on
+			threads is lower ends the call that cannot get one with RQ1016 too, with a message that says
+			so, rather than with a .NET exception.
+		- *A REPL session's entries share their calls*, as they share their cancellation: a call that a
+			lambda of an earlier entry starts is the calling entry's, which waits for it and reports its
+			error. *Why:* the entry that made the lambda has ended, so nothing else would. A call that a
+			host makes of such a lambda between entries joins them too, and is the next entry's (§4).
+		- *A cancelled run's wait for its calls* is placed at the main body's last statement, on both
+			tiers and whichever thread sees the cancellation first: no statement is running then, and
+			the last one run, or a body's `await`, would differ between runs. A cancelled run still
+			waits for a call in a .NET method to reach its next check, as it waits for its main body
+			(RQ1010).
 		- *Concurrency:* two pieces of a script can now run at once, so a top-level variable a
 			procedure shares can be raced on, as a lambda .NET runs on another thread can already. A
 			script gets a task that is not done only from what its host granted, so the host still
-			decides whether it can run concurrently at all. Pauses (`trace ?`) are taken only on the
-			run's own thread (language design §7, *Tracing*), which settles §16's question on pauses
+			decides whether it can run concurrently at all. Pauses (`trace ?`) are taken only on a thread
+			a run's main body runs on (language design §7, *Tracing*), which settles §16's question on pauses
 			from other threads. `say` and each traced line are written whole, under a lock on the
 			output, so lines from two threads never mix mid-line.
 	- **5c**: the IL tier compiles async procedures to state machines, so a suspended call holds no
@@ -1172,6 +1185,17 @@ say ok n
 - **A name that no candidate of a `dynamic` call has** (`Math.Clamp(valu: d, …)`, where `d` is
 	`dynamic`) is found only when the call runs (RQ1006), as in C#. The candidates are known when
 	the type of the receiver is static, so the binder could report it at once. Worth it?
+- **Async calls in a run without script threads** (a browser, WASI) run to their end on the
+	caller's thread, which waits for ever where a body awaits what its caller does after the call
+	(§3, slice 5b). Refuse such a call, run bodies one at a time from a queue at the caller's `await`s,
+	or leave it until slice 5c's state machines, which need no thread?
+- **The limit on suspended calls** (10,000, RQ1016) is far above what many systems give a process
+	in threads, so there the system's limit is the one met. Lower it, size it from the host's
+	thread source, or let the host set it?
+- **A kept lambda's call between REPL entries** (a host calls a lambda an entry made, while no
+	entry runs) is the next entry's to wait for and report, though that entry never started it
+	(§3, slice 5b). Is the next entry the right owner, or should the session report it to its host
+	some other way?
 
 ## Change log
 
@@ -1546,3 +1570,9 @@ say ok n
 	`Task` as a type argument needs no grant; the run waits for its calls after a main error or `exit`
 	too; the failures it handles are marked as seen; `say` and trace lines are written whole; RQ0201
 	named. From review: a cancelled run waits for its calls to stop at their checks before it ends.
+- 2026-12-18: §3 slice 5b, from review: a session's entries share their async calls; a cancelled
+	run's wait for them is placed at the main body's last statement on both tiers; a thread the system
+	will not start is RQ1016; the run without script threads does not give the same results where a
+	body awaits its caller. §4: questions on that run and on the limit's size added.
+- 2026-12-18: §3 slice 5b, from review: a host's call of a kept lambda between entries is the next
+	entry's; §4 question on it added.

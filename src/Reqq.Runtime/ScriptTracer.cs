@@ -124,7 +124,7 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 
 	/// <summary>
 	/// Writes a clause's text, as the binder made it: its line number, <c>*-*</c> and the clause. While the run pauses,
-	/// a pause is then due (<see cref="PauseDue"/>).
+	/// a pause is then due (<see cref="PauseDue"/>), on a thread that pauses (<see cref="ScriptRun.MainBodyHere"/>).
 	/// </summary>
 	public void Clause(string text)
 	{
@@ -133,7 +133,8 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 		lock (Output)
 			foreach (var line in text.AsSpan().EnumerateLines())
 				Output.WriteLine(line);
-		if (Pauses)
+		// Only a pause of a thread that pauses (ScriptRun.MainBodyHere): another's clause must not make one due there.
+		if (Pauses && ScriptRun.MainBodyHere)
 			PauseDue = true;
 	}
 
@@ -198,11 +199,12 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	/// </summary>
 	public void Pause(ScriptRun run, Action<string> line)
 	{
-		PauseDue = false;
-		// Only the run's own thread pauses (language design §7, Tracing): another (an async call's body, a lambda .NET runs
-		// elsewhere) would read the input the run's thread may be reading, and the lines typed would go to either.
-		if (!run.OnItsThread)
+		// Only a thread a main body runs on pauses (language design §7, Tracing): another (an async call's body, a lambda .NET
+		// runs elsewhere) would read the input the run's thread may be reading, and the lines typed would go to either. It
+		// leaves the flag alone, which is the pausing thread's.
+		if (!ScriptRun.MainBodyHere)
 			return;
+		PauseDue = false;
 		if (!Introduced)
 		{
 			Introduced = true;

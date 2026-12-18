@@ -112,7 +112,11 @@ public abstract class CompiledScript
 			var value = Run();
 			// The run waits for its async calls; one nobody awaited may end it with its error or exit (.NET interop §3, 5b).
 			if (!exited)
-				identity.FinishCalls();
+			{
+				// At the main body's end, the last place (ScriptBuilder), as the interpreter places it.
+				var end = places.Length - 3;
+				identity.FinishCalls(paths[places[end + 2]], places[end], places[end + 1]);
+			}
 			return value;
 		}
 		catch (ScriptExit exit) when (exit.Ends(identity))

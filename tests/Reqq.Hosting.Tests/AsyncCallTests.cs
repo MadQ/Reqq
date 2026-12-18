@@ -35,6 +35,11 @@ public class AsyncCallTests
 	/// start on a loaded machine. "main done" shows the main body ran to its end: the call handed back at its first wait, as
 	/// the slice says, rather than blocking its caller.
 	/// </para>
+	/// <para>
+	/// The error's place is the main body's last statement, <c>address started "go"</c> on line 3, on both tiers: no statement
+	/// runs during the wait, and the review of slice 5b found the interpreter placed it at the last one it ran while the IL
+	/// tier gave none. Line 3 rather than the procedure's lines shows the place is the main body's, not the waiting body's.
+	/// </para>
 	/// </remarks>
 	[Test]
 	public async Task A_cancelled_run_stops_waiting_for_the_calls_nobody_awaited_on_both_tiers()
@@ -70,6 +75,7 @@ public class AsyncCallTests
 			await Assert.That(stopped).IsNotNull().Because($"{tier}: the run was cancelled while it waited for its call");
 			await Assert.That(stopped!.CancellationToken).IsEqualTo(cancel.Token).Because($"{tier}: the host's own token");
 			await Assert.That(output.ToString()).IsEqualTo("main done\n").Because($"{tier}: the main body ran to its end, and the body never went on");
+			await Assert.That((stopped.SourcePath, stopped.Line, stopped.Column)).IsEqualTo(("waits.reqq", 3, 1)).Because($"{tier}: placed at the main body's last statement");
 		}
 	}
 
@@ -185,6 +191,62 @@ public class AsyncCallTests
 			await Assert.That(output.ToString()).IsEqualTo("other host value\n").Because($"{tier}: another thread, the caller's context");
 		}
 	}
+
+	/// <summary>
+	/// In a REPL session, a call that a lambda of an earlier entry starts is the calling entry's: the entry waits for it before
+	/// it ends, and an error in it that nothing awaited ends the entry, on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The first entry only makes the lambda, so its run ends with nothing to wait for. The second calls it and keeps the task
+	/// without awaiting it; the body awaits <see cref="Failing.Later"/>, which hands back to the entry at once, so the entry's
+	/// main body says "entry done" and ends before the body, 100 ms on, throws through <see cref="Failing.Now"/>. A
+	/// <c>Thread.Sleep</c> would not do: it is no <c>await</c>, so the caller would wait for the body to throw first. The entry must end with that <see cref="InvalidOperationException"/>, as a script's
+	/// run ends with an error nobody awaited (<c>cases/async/unawaited-error.reqq</c>).
+	/// </para>
+	/// <para>
+	/// Before the review of slice 5b a lambda's call was counted with the run that made the lambda: the first entry's, long
+	/// ended, so the second entry returned at once and the error was lost. The third entry shows the failure was taken, not
+	/// left for a later entry to report again.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task A_session_entry_waits_for_a_call_an_earlier_entrys_lambda_starts_and_reports_its_error_on_both_tiers()
+	{
+		foreach (var tier in Tiers)
+		{
+			var output = new StringWriter { NewLine = "\n" };
+			var engine = new ReqqEngine { Output = output, Tier = tier };
+			engine.Allow(typeof(Failing));
+			var session = new ReqqSession(engine);
+
+			await Task.Run(() => session.Run("f = lam async () do\n\tawait Failing.Later(100)\n\tFailing.Now(\"nobody awaited this\")\nend")).WaitAsync(Bound);
+			InvalidOperationException? failed = null;
+			try
+			{
+				await Task.Run(() => session.Run("t = f()\nsay \"entry done\"")).WaitAsync(Bound);
+			}
+			catch (InvalidOperationException e)
+			{
+				failed = e;
+			}
+
+			await Task.Run(() => session.Run("say \"next entry\"")).WaitAsync(Bound);
+
+			await Assert.That(failed?.Message).IsEqualTo("nobody awaited this").Because($"{tier}: the second entry ended with its call's error");
+			await Assert.That(output.ToString()).IsEqualTo("entry done\nnext entry\n").Because($"{tier}: the entry's main body ran to its end first, and the next entry ran cleanly");
+		}
+	}
+}
+
+/// <summary>A .NET method that fails, for <see cref="AsyncCallTests"/>: an error in a call's body with no grant beyond this class.</summary>
+public static class Failing
+{
+	/// <summary>A task done after <paramref name="delay"/> milliseconds: what a body awaits to hand back to its caller first.</summary>
+	public static Task Later(int delay) => Task.Delay(delay);
+
+	/// <summary>Throws <see cref="InvalidOperationException"/> with <paramref name="message"/>.</summary>
+	public static void Now(string message) => throw new InvalidOperationException(message);
 }
 
 /// <summary>A count a script's loop raises, for <see cref="AsyncCallTests"/>: whether a loop still runs.</summary>

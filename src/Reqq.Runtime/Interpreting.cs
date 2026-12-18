@@ -32,7 +32,13 @@ public sealed class ScriptRun
 	/// session's entries share one, so a lambda an earlier entry made, whose own run has ended, is
 	/// stopped with the entry that calls it.
 	/// </summary>
-	public ScriptRun(RunCancellation cancellation) => this.cancellation = cancellation;
+	public ScriptRun(RunCancellation cancellation)
+	{
+		this.cancellation = cancellation;
+		// The entries' async calls too: one an earlier entry's lambda starts is the calling entry's to wait for and report.
+		if (cancellation != RunCancellation.None)
+			calls = cancellation.Calls ??= new();
+	}
 
 	/// <summary>
 	/// Waits until <paramref name="done"/> is set, the wait of an <c>await</c> (.NET interop §2, <i>Awaiting</i>):
@@ -64,7 +70,7 @@ public sealed class ScriptRun
 
 	/// <summary>
 	/// Where the bodies of the run's <c>async</c> calls run (.NET interop §3, 5b): the host's script threads, set before the run
-	/// starts. <see langword="null"/> runs each body to its end on its caller's thread, with the same results (<see cref="AsyncCalls"/>).
+	/// starts. <see langword="null"/> runs each body to its end on its caller's thread, which waits for ever where a body awaits what its caller does after the call (<see cref="AsyncCalls"/>).
 	/// </summary>
 	public ScriptThreadSource? Threads { get; set; }
 
@@ -90,8 +96,13 @@ public sealed class ScriptRun
 	/// </summary>
 	public void Watch(CancellationToken cancellationToken)
 	{
-		// Called on the run's own thread as it starts: the one thread that pauses (OnItsThread).
-		thread = Environment.CurrentManagedThreadId;
+		// Called on the thread its main body runs on, as it starts: one that may pause (MainBodyHere), until End.
+		if (!counted)
+		{
+			counted = true;
+			mainBodies++;
+		}
+
 		if (cancellation == RunCancellation.None)
 		{
 			if (!cancellationToken.CanBeCanceled)
@@ -139,28 +150,41 @@ public sealed class ScriptRun
 	public void End()
 	{
 		ended = true;
+		if (counted)
+		{
+			counted = false;
+			mainBodies--;
+		}
+
 		if (cancellation != RunCancellation.None)
 			cancellation.Stop();
 	}
 
-	/// <summary>The thread the run started on (<see cref="Watch"/>), 0 before it starts.</summary>
-	int thread;
+	/// <summary>How many runs' main bodies run on this thread now (<see cref="Watch"/> to <see cref="End"/>): a host method may run another.</summary>
+	[ThreadStatic]
+	static int mainBodies;
+
+	/// <summary>Whether this run is counted in <see cref="mainBodies"/>, so <see cref="End"/> takes it off once, as <see cref="Watch"/> adds it once.</summary>
+	bool counted;
 
 	/// <summary>
-	/// Whether this is the thread the run started on, the one that pauses (language design §7, <i>Tracing</i>): a lambda .NET
-	/// runs on another, or an <c>async</c> call's body, traces without pausing. Any thread is, for a run that never started
-	/// (the code of an <c>interpret</c> a host runs alone).
+	/// Whether a run's main body runs on this thread: the threads that pause (language design §7, <i>Tracing</i>). An
+	/// <c>async</c> call's body, or a lambda .NET runs on a thread of its own, traces without pausing (a body a run without
+	/// <see cref="Threads"/> runs inline is on the main body's thread, and pauses there); a lambda an earlier REPL
+	/// entry made pauses in the entry that calls it, on whichever thread that entry runs. Per thread, not per run, so a
+	/// tracer can ask without a run (<see cref="ScriptTracer.Clause"/>). The code of an <c>interpret</c> that a host runs
+	/// alone, outside any run's main body, does not pause.
 	/// </summary>
-	public bool OnItsThread => thread == 0 || thread == Environment.CurrentManagedThreadId;
+	public static bool MainBodyHere => mainBodies > 0;
 
-	/// <summary>The run's <c>async</c> calls (<see cref="AsyncCalls"/>): null until its first.</summary>
+	/// <summary>The run's <c>async</c> calls (<see cref="AsyncCalls"/>): null until its first; a REPL session's, which its entries share, from the start.</summary>
 	PendingCalls? calls;
 
 	/// <summary>Counts <paramref name="call"/> as unfinished: RQ1016 past <see cref="AsyncCalls.Limit"/>.</summary>
 	internal void Register(AsyncCalls.AsyncCall call) => LazyInitializer.EnsureInitialized(ref calls).Add(call);
 
-	/// <summary>Counts <paramref name="call"/> as finished, however it ended.</summary>
-	internal void Finished(AsyncCalls.AsyncCall call) => calls!.Finished(call);
+	/// <summary>Counts <paramref name="call"/> as finished, however it ended; gives how many are still unfinished.</summary>
+	internal int Finished(AsyncCalls.AsyncCall call) => calls!.Finished(call);
 
 	/// <summary>Records that <paramref name="call"/> ended with an error or an <c>exit</c>, before its task says so.</summary>
 	internal void Failed(AsyncCalls.AsyncCall call) => calls!.Failed(call);
@@ -178,14 +202,35 @@ public sealed class ScriptRun
 	/// <summary>
 	/// Waits for the run's <c>async</c> calls to finish, once its main body has ended without an <c>exit</c> or an error of its
 	/// own (.NET interop §3, slice 5b), then throws the error or <c>exit</c> of the first that failed and that no script
-	/// <c>await</c> saw, which ends the run as its own would. A cancellation stops the wait (RQ1010).
+	/// <c>await</c> saw, which ends the run as its own would. A cancellation stops the wait (RQ1010), placed at
+	/// <paramref name="path"/>, <paramref name="line"/> and <paramref name="column"/>: the main body's last statement, which both
+	/// tiers name alike (<c>BoundProgram.MainEnd</c>), as the interpreter's last statement run and the IL tier's could differ.
 	/// </summary>
-	public void FinishCalls()
+	public void FinishCalls(string? path, int line, int column)
 	{
 		if (calls is not { } set)
 			return;
-		set.WaitIdle(this);
-		set.TakeFailures()?.Throw();
+		try
+		{
+			set.WaitIdle(this);
+		}
+		catch (ReqqCanceledException error)
+		{
+			ScriptErrors.Locate(error, this, path, line, column);
+			throw;
+		}
+
+		var failure = set.TakeFailures();
+		// A body that saw the run's cancellation first ends the wait with it, placed in the body: the run's own all the same,
+		// so it ends the run from the same place as when the wait sees it, whichever thread was quicker.
+		if (failure?.SourceException is ReqqCanceledException own && StoppedBy(own))
+		{
+			var stopped = new ReqqCanceledException(cancellation);
+			ScriptErrors.Locate(stopped, this, path, line, column);
+			throw stopped;
+		}
+
+		failure?.Throw();
 	}
 
 	/// <summary>
@@ -214,7 +259,7 @@ public sealed class ScriptRun
 	}
 
 	/// <summary>The run's unfinished calls, and the failures no <c>await</c> saw yet, in the order they failed.</summary>
-	sealed class PendingCalls
+	internal sealed class PendingCalls
 	{
 		readonly Lock gate = new();
 		// Set while no call is unfinished. Not disposed, as Awaiting's event is not.
@@ -233,11 +278,14 @@ public sealed class ScriptRun
 			}
 		}
 
-		public void Finished(AsyncCalls.AsyncCall call)
+		public int Finished(AsyncCalls.AsyncCall call)
 		{
 			lock (gate)
+			{
 				if (--unfinished == 0)
 					idle.Set();
+				return unfinished;
+			}
 		}
 
 		public void Failed(AsyncCalls.AsyncCall call)
@@ -246,11 +294,16 @@ public sealed class ScriptRun
 				failures.Add(call);
 		}
 
-		// A task completes only after its call is recorded as failed, so an await that saw it finds it here.
+		// A task completes only after its call is recorded as failed, so an await that saw it finds it here; and the count
+		// read without the lock is not 0 then, as the await saw the task complete after the failure was added.
 		public void Observe(Task task)
 		{
+			if (failures.Count == 0)
+				return;
 			lock (gate)
-				failures.RemoveAll(call => ReferenceEquals(call.Task, task));
+				for (var i = failures.Count - 1; i >= 0; i--)
+					if (ReferenceEquals(failures[i].Task, task))
+						failures.RemoveAt(i);
 		}
 
 		/// <summary>
@@ -307,6 +360,12 @@ public sealed class RunCancellation
 	/// allocates nothing for its checks (<see cref="ScriptRun.Watch"/> gives a run its own first).
 	/// </summary>
 	public static readonly RunCancellation None = new();
+
+	/// <summary>
+	/// The <c>async</c> calls of the runs that share it (.NET interop §3, slice 5b): a REPL session's entries, so an entry waits
+	/// for, and reports, the calls a lambda of an earlier entry starts in it. Here because this is what the entries share.
+	/// </summary>
+	internal ScriptRun.PendingCalls? Calls;
 
 	/// <summary>
 	/// Set by the token's callback, and read by every check: a field of its own, so a check is one read

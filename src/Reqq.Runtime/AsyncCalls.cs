@@ -24,8 +24,9 @@ public abstract class ScriptThreadSource
 /// </summary>
 /// <remarks>
 /// A run waits for its calls before it ends (<see cref="ScriptRun.FinishCalls"/>). With no <see cref="ScriptRun.Threads"/> (a browser,
-/// WASI, or a tier run without a host) the body runs to its end on the caller's thread, its <c>await</c>s blocking: the
-/// results are the same, only the threads differ.
+/// WASI, or a tier run without a host) the body runs to its end on the caller's thread, its <c>await</c>s blocking. That
+/// gives the same results only while a body waits for nothing its caller does after the call: one that awaits a task its
+/// caller completes later (a gate the caller opens) waits for ever, as the caller never goes on (.NET interop §4).
 /// </remarks>
 public static class AsyncCalls
 {
@@ -85,10 +86,13 @@ public static class AsyncCalls
 				{
 					threads.Start(Execute);
 				}
-				catch
+				catch (Exception error)
 				{
 					// No thread, so no body to finish it: the run must not wait for it at its end.
-					Run.Finished(this);
+					var unfinished = Run.Finished(this);
+					// A system's limit on threads, below Reqq's own (RQ1016): the same mistake, said as a Reqq error.
+					if (error is OutOfMemoryException or ThreadStartException)
+						throw ReqqErrors.NoThreadForCall(unfinished);
 					throw;
 				}
 
