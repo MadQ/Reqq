@@ -226,6 +226,29 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// <c>--trace ?results</c> starts the script pausing, as its own <c>trace ?results</c> would, and the pauses read the
+	/// command's standard input, as <c>parse pull</c> does: the typed <c>n = 41</c> mends the variable before
+	/// <c>say n + 1</c> uses it, and the trace, the pause's line included, goes to standard error, apart from what the script
+	/// says. The end of the input after the empty line turns pausing off. A <c>?</c> with a word that is no setting is
+	/// refused as a word alone is, before anything runs: the parsing of the <c>?</c> must not let one through.
+	/// </summary>
+	[Test]
+	public async Task Trace_with_a_question_mark_pauses_and_reads_standard_input()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("pause.reqq", "n = 1\nsay n + 1");
+
+		await Assert.That(ReqqWithInput("n = 41\n\n", "--trace", "?results", script)).IsEqualTo(new Run(0, "42\n",
+			"     1 *-* n = 1\n       >>>   1\n"
+			+ "       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++\n"
+			+ "     2 *-* say n + 1\n       >>>   42\n"));
+
+		var refused = Reqq("--trace", "?r", script);
+		await Assert.That(refused.Code).IsNotEqualTo(0);
+		await Assert.That(refused.Output).IsEqualTo("");
+	}
+
+	/// <summary>
 	/// <c>-</c> reads the script from standard input, and its diagnostics name it <c>&lt;stdin&gt;</c>,
 	/// as compilers do.
 	/// </summary>

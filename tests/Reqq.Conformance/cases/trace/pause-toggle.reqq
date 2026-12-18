@@ -1,0 +1,9 @@
+-- input:
+-- A bare 'trace ?' toggles pausing and keeps the setting (language design §7, Tracing): at off it
+-- turns pausing on at all, which shows each clause; the second 'trace ?' turns pausing off, and
+-- the trace goes on at all.
+trace ?
+a = 1
+trace ?
+b = 2
+say a + b

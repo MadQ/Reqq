@@ -1,0 +1,4 @@
+     5 *-* say "runs"
+runs
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+=> 7

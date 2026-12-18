@@ -1,0 +1,6 @@
+-- input: trace results
+-- 'trace results' typed at a pause turns pausing off and keeps tracing (language design §7,
+-- Tracing): a setting without '?' does not pause.
+trace ?all
+x = 1
+say x

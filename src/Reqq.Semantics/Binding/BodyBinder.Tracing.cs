@@ -20,7 +20,11 @@ sealed partial class BodyBinder
 	/// <summary>Whether to add trace points: the program can trace.</summary>
 	bool Traces => program.Traces;
 
-	/// <summary><c>trace setting</c>, <c>trace value text</c>; <c>trace ?setting</c> is not supported yet.</summary>
+	/// <summary>
+	/// <c>trace setting</c>, <c>trace value text</c>, <c>trace ?setting</c> and a bare <c>trace ?</c> (interactive tracing). A
+	/// <c>?</c> needs a run that can pause (RQ0200 in the code of an <c>interpret</c> where it cannot), and a host that allows
+	/// <c>interpret</c> (RQ0178), as each line typed at a pause is one. <c>trace ?off</c> is <c>trace off</c>.
+	/// </summary>
 	BoundStatement? BindTrace(SyntaxNode clause)
 	{
 		var children = clause.Children;
@@ -34,10 +38,29 @@ sealed partial class BodyBinder
 			return new BoundTrace(clause, TraceSetting.Off, Convert(BindExpression(children[1]), TypeSymbol.String, children[1]));
 		}
 
-		if (children[0].Kind == NodeKind.Token)
-			return NotSupported(clause, "trace ?");
+		var pauses = children[0].Kind == NodeKind.Token;
+		if (pauses)
+		{
+			if (!program.CanPause)
+			{
+				Report(DiagnosticCode.PauseInInterpret, clause);
+				return null;
+			}
 
-		var name = children[0];
+			if (!program.Types.AllowsInterpret)
+			{
+				Report(DiagnosticCode.InterpretNotAllowed, clause);
+				return null;
+			}
+
+			if (children.Length == 1)
+			{
+				SetsTrace();
+				return new BoundTrace(clause, TraceSetting.Off, null) { Pause = TracePause.Toggle };
+			}
+		}
+
+		var name = children[pauses ? 1 : 0];
 		if (name.IsMissing)
 			return null;
 		if (ScriptTracer.Parse(name.Text) is not { } setting || name.Text.Length == 0)
@@ -49,7 +72,7 @@ sealed partial class BodyBinder
 		if (setting == TraceSetting.Off)
 			return TraceOff(clause);
 		SetsTrace();
-		return new BoundTrace(clause, setting, null);
+		return new BoundTrace(clause, setting, null) { Pause = pauses ? TracePause.On : program.CanPause ? TracePause.Off : null };
 	}
 
 	/// <summary>
@@ -62,7 +85,7 @@ sealed partial class BodyBinder
 		if (!program.KeepsTraceSetting)
 			return new BoundBlock(clause, []);
 		SetsTrace();
-		return new BoundTrace(clause, TraceSetting.Off, null);
+		return new BoundTrace(clause, TraceSetting.Off, null) { Pause = program.CanPause ? TracePause.Off : null };
 	}
 
 	/// <summary>Marks the body being bound as one that may change the trace setting (<see cref="ProcedureSymbol.SetsTrace"/>).</summary>
@@ -124,6 +147,12 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundBlock TraceLoop(SyntaxNode clause, SyntaxNode? header, string? control, BoundBlock body, int conversions)
 	{
+		// A pause last, in a program that pauses: the one due after the pass's last clause is taken before the loop
+		// steps its variable or makes its test again, so a line typed there sees the pass as it ended. Made after the
+		// body, so it sees what the body declares. Not after a body that ends the flow, which never gets there; an
+		// iterate skips it too, and the pause is then taken at the next pass's first clause.
+		if (program.Pauses && !EndsFlow(body))
+			body = new BoundBlock(body.Syntax, [.. body.Statements, PausePoint(clause)]);
 		if (header?.Kind is NodeKind.While or NodeKind.Until)
 			return body;
 
@@ -169,6 +198,42 @@ sealed partial class BodyBinder
 			new BoundAssignment(at, kept, new BoundTraceSetting(at)),
 			new BoundTryFinally(at, body, new BoundBlock(at, [giveBack])),
 		]);
+	}
+
+	/// <summary>
+	/// The pause in front of <paramref name="clause"/>, in a program that pauses (<see cref="ProgramBinder.Pauses"/>), made before
+	/// the clause is bound: what a line typed at it sees is every variable in reach there with a type by now, as an
+	/// <c>interpret</c> that lists them all would, in cells. A <c>do using</c> or catch variable, which may not be assigned there,
+	/// it may read only; in a lambda, the lambda's own variables, not those it shares with the body around it.
+	/// </summary>
+	BoundPause PausePoint(SyntaxNode clause)
+	{
+		// By name, so a block variable hides a variable of the body of its name, as it does for Lookup.
+		var reach = new Dictionary<string, VariableSymbol>(StringComparer.Ordinal);
+		foreach (var (name, variable) in scope)
+			reach[name] = variable;
+		foreach (var (name, variable) in blockVariables)
+			reach[name] = variable;
+
+		var variables = ImmutableArray.CreateBuilder<VariableSymbol>(reach.Count);
+		var writable = ImmutableArray.CreateBuilder<bool>(reach.Count);
+		foreach (var variable in reach.Values)
+		{
+			if (variable.Type is null or { Kind: TypeKind.Error } || variable.Kind == VariableKind.Temporary)
+				continue;
+			// In a cell, as an interpret's listed variable is: a line reads and writes the variable itself.
+			variable.IsCaptured = true;
+			if (variable.Kind == VariableKind.TopLevel)
+				variable.IsHoisted = true;
+			variables.Add(variable);
+			writable.Add(!variable.IsReadOnly);
+		}
+
+		var tree = program.Tree;
+		var from = tree.InModule(clause.Span.Start) ? tree.Source.GetPlace(clause.Span.Start).Path : tree.Source.Path;
+		var index = program.InterpretSites.Count;
+		program.InterpretSites.Add((variables.ToImmutable(), writable.ToImmutable(), from, true));
+		return new BoundPause(clause, tree.AbutmentAt(clause.Span.Start), IsChecked, index, variables.ToImmutable());
 	}
 
 	/// <summary>Where the line that <paramref name="start"/> is on ends, but no further than <paramref name="end"/>.</summary>

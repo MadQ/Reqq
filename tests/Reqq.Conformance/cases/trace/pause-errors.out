@@ -1,0 +1,8 @@
+     9 *-* say "first"
+first
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+       +++ RQ1009: The line typed at the pause does not compile: (1,5) RQ0110: There is no procedure 'nothing'. (1,13) RQ0019: Expected an expression.
+       +++ RQ1009: The line typed at the pause does not compile: (1,5) RQ0109: Division by a constant zero.
+still here
+    10 *-* say "second"
+second

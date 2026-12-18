@@ -382,6 +382,11 @@ sealed partial class MethodCompiler
 				if (tracing)
 					EmitTracePoint(point);
 				break;
+			// While the setting is off nothing pauses: a pause is due only after a clause was shown.
+			case BoundPause pause:
+				if (tracing)
+					EmitPause(pause);
+				break;
 			default:
 				throw new InvalidOperationException($"Not a statement the IL tier knows: {statement.GetType().Name}.");
 		}
@@ -927,7 +932,7 @@ sealed partial class MethodCompiler
 				break;
 			case BoundTraceSetting:
 				EmitTracer();
-				il.Emit(OpCodes.Ldfld, Members.TraceSettingField);
+				il.Emit(OpCodes.Callvirt, Members.TraceKept);
 				break;
 			default:
 				throw new InvalidOperationException($"Not an expression the IL tier knows: {expression.GetType().Name}.");

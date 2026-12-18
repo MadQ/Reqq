@@ -134,6 +134,8 @@ sealed partial class ClosureCompiler
 		// A body compiled without tracing has no trace: one would have made it a body that sets the setting.
 		BoundTrace trace => tracing ? Trace(trace) : static m => Flow.Normal,
 		BoundTracePoint point => tracing ? TracePoint(point, static m => Flow.Normal) : static m => Flow.Normal,
+		// While the setting is off nothing pauses: a pause is due only after a clause was shown.
+		BoundPause pause => tracing ? Pause(pause) : static m => Flow.Normal,
 		_ => throw new InvalidOperationException($"Not a statement the interpreter knows: {statement.GetType().Name}."),
 	};
 
@@ -668,27 +670,35 @@ sealed partial class ClosureCompiler
 		{
 			m.Current = statement;
 			var text = code(m) ?? "";
-			var interpret = m.Interpret ?? throw new InvalidOperationException("The script interprets code, and its host gave it nothing to interpret code with.");
-			var depth = m.Depth;
-			if (depth == ReqqException.MaxCallDepth)
-				throw ReqqErrors.CallTooDeep();
-			m.Check();
-			System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
 			VariableCell[] cells = given.Length == 0 ? [] : new VariableCell[given.Length];
 			for (var i = 0; i < cells.Length; i++)
 				cells[i] = given[i](m);
-			m.Depth = depth + 1;
-			try
-			{
-				interpret(text, abutment, isChecked, list, cells, m.Interpreting(depth + 1));
-			}
-			finally
-			{
-				m.Depth = depth;
-			}
-
+			RunInterpreted(m, text, abutment, isChecked, list, cells);
 			return Flow.Normal;
 		};
+	}
+
+	/// <summary>
+	/// Runs <paramref name="text"/> as the code of an <c>interpret</c>, or a line typed at a pause, with <paramref name="cells"/>:
+	/// counted as a call, so code that interprets itself without end is RQ1003, as on the IL tier (<see cref="CompiledScript"/>).
+	/// </summary>
+	static void RunInterpreted(Machine m, string text, bool abutment, bool isChecked, int list, VariableCell[] cells)
+	{
+		var interpret = m.Interpret ?? throw new InvalidOperationException("The script interprets code, and its host gave it nothing to interpret code with.");
+		var depth = m.Depth;
+		if (depth == ReqqException.MaxCallDepth)
+			throw ReqqErrors.CallTooDeep();
+		m.Check();
+		System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
+		m.Depth = depth + 1;
+		try
+		{
+			interpret(text, abutment, isChecked, list, cells, m.Interpreting(depth + 1));
+		}
+		finally
+		{
+			m.Depth = depth;
+		}
 	}
 
 	/// <summary>A condition: a <c>bool</c>. The binder converts a <c>dynamic</c> one (a loop's test on a dynamic control variable) by a site.</summary>

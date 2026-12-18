@@ -31,7 +31,10 @@ static class Command
 		  --tier <tier>            tiered (the default: interpreted, compiled once hot),
 		                           interpreter, or compiled (the IL tier)
 		  --trace <setting>        traces the script, or the REPL's entries, to standard error, as
-		                           if it started with 'trace <setting>': off, labels, all or results
+		                           if it started with 'trace <setting>': off, labels, all or results;
+		                           with a ? in front (?results), it pauses after each clause it
+		                           shows and reads lines from standard input: Enter runs on, a
+		                           line of Reqq runs there
 		  --allow <type>           lets the script use a .NET type beyond the safe core, by its
 		                           full name (assembly-qualified outside the core library);
 		                           repeat it for more
@@ -44,6 +47,7 @@ static class Command
 		string? script = null;
 		var tier = ExecutionTier.Tiered;
 		var trace = ScriptTrace.Off;
+		var pauses = false;
 		List<Type> allowed = [];
 		string[] arguments = [];
 
@@ -72,9 +76,12 @@ static class Command
 						return Fail($"no tier '{args[i]}': it is 'tiered', 'interpreter' or 'compiled'");
 					break;
 				case "--trace":
-					// The words a script's 'trace' takes, and no empty one: 'off' says it.
-					ScriptTrace? setting = args[++i] switch
+					// The words a script's 'trace' takes, and no empty one: 'off' says it. A '?' in front pauses, as 'trace ?' does;
+					// a lone one pauses at 'all'.
+					pauses = args[++i].StartsWith('?');
+					ScriptTrace? setting = (pauses ? args[i][1..] : args[i]) switch
 					{
+						"" when pauses => ScriptTrace.All,
 						"off" => ScriptTrace.Off,
 						"labels" => ScriptTrace.Labels,
 						"all" => ScriptTrace.All,
@@ -82,7 +89,7 @@ static class Command
 						_ => null,
 					};
 					if (setting is null)
-						return Fail($"no trace setting '{args[i]}': it is off, labels, all or results");
+						return Fail($"no trace setting '{args[i]}': it is off, labels, all or results, with a ? in front to pause");
 					trace = setting.Value;
 					break;
 				case "--allow":
@@ -110,7 +117,7 @@ static class Command
 		{
 			// Typed at a console: the REPL. Piped in: a script, as with '-'.
 			if (!Console.IsInputRedirected)
-				return Repl(allowed, trace);
+				return Repl(allowed, trace, pauses);
 			script = "-";
 		}
 
@@ -135,7 +142,7 @@ static class Command
 		var engine = new ReqqEngine
 		{
 			Output = Console.Out, Input = script == "-" ? TextReader.Null : new StandardInputReader(), Tier = tier, Trace = trace,
-			TraceOutput = Console.Error, Modules = ModuleResolvers.Files(),
+			TracePauses = pauses, TraceOutput = Console.Error, Modules = ModuleResolvers.Files(),
 		};
 		engine.Allow([.. allowed]);
 
@@ -229,15 +236,15 @@ static class Command
 	/// have the command line's grants, and run on the interpreter whatever <c>--tier</c> says, as every
 	/// session's do. An entry's <c>exit</c> ends it with that value as the exit code; the end of the input
 	/// ends it with 0. Its user may grant more types with <c>#allow</c>, as they could start it with
-	/// more <c>--allow</c> options. The entries start with the <c>--trace</c> setting; trace lines go to standard
-	/// error, dimmed at a console.
+	/// more <c>--allow</c> options. The entries start with the <c>--trace</c> setting, pausing at the console with a
+	/// <c>?</c>; trace lines go to standard error, dimmed at a console.
 	/// </summary>
-	static int Repl(List<Type> allowed, ScriptTrace trace)
+	static int Repl(List<Type> allowed, ScriptTrace trace, bool pauses)
 	{
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
 		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
-		var engine = new ReqqEngine { Output = Console.Out, Input = Console.In, Trace = trace, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
+		var engine = new ReqqEngine { Output = Console.Out, Input = Console.In, Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
 		engine.Allow([.. allowed]);
 		var session = new ReqqSession(engine);
 		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.

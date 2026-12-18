@@ -50,6 +50,17 @@ sealed partial class ClosureCompiler
 		if (trace.Value is null)
 		{
 			var setting = trace.Setting;
+			if (trace.Pause is { } pause)
+			{
+				// In a program that can pause: a setting with ? turns pausing on (RQ1015 with no input), one without turns it off.
+				return m =>
+				{
+					m.Current = trace;
+					m.SetTrace(setting, pause);
+					return Flow.Normal;
+				};
+			}
+
 			return m =>
 			{
 				m.Current = trace;
@@ -108,6 +119,31 @@ sealed partial class ClosureCompiler
 			}
 
 			return next(m);
+		};
+	}
+
+	/// <summary>
+	/// A pause (interactive tracing): when one is due (<see cref="ScriptTracer.PauseDue"/>), the lines typed at it, each run as the
+	/// code of an <c>interpret</c> with the cells of the variables in reach (<see cref="Machine.Pause"/>); otherwise a field test.
+	/// </summary>
+	Code Pause(BoundPause pause)
+	{
+		var abutment = pause.Abutment;
+		var isChecked = pause.IsChecked;
+		var list = pause.List;
+		var given = new Func<Machine, VariableCell>[pause.Variables.Length];
+		for (var i = 0; i < given.Length; i++)
+			given[i] = SharedCellOf(pause.Variables[i]);
+		return m =>
+		{
+			if (!m.Tracer!.PauseDue)
+				return Flow.Normal;
+			m.Current = pause;
+			VariableCell[] cells = given.Length == 0 ? [] : new VariableCell[given.Length];
+			for (var i = 0; i < cells.Length; i++)
+				cells[i] = given[i](m);
+			m.Pause(code => RunInterpreted(m, code, abutment, isChecked, list, cells));
+			return Flow.Normal;
 		};
 	}
 

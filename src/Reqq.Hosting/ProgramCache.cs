@@ -31,8 +31,8 @@ sealed class ProgramCache(int capacity)
 	/// concatenation on or off as <paramref name="abutment"/> says until an <c>#abutment</c> says
 	/// otherwise, and arithmetic checked as <paramref name="isChecked"/> says until a <c>#checked</c>
 	/// does, and for the code of an <c>interpret</c> with the variables its lists give it,
-	/// <paramref name="given"/>: the cached one, or a new one, cached. With <paramref name="trace"/>, it can trace
-	/// whether or not it has a <c>trace</c> (<see cref="BoundProgram.Traces"/>); with <paramref name="mayMove"/>, a run of it
+	/// <paramref name="given"/>: the cached one, or a new one, cached. <paramref name="trace"/> says what it is bound for as
+	/// to tracing, beyond what its own <c>trace</c>s ask (<see cref="TraceBinding"/>); with <paramref name="mayMove"/>, a run of it
 	/// can move to the IL tier while it runs (<see cref="BoundProgram.MayMove"/>).
 	/// </summary>
 	/// <remarks>
@@ -41,7 +41,7 @@ sealed class ProgramCache(int capacity)
 	/// <c>interpret</c> is in (§9). A cached program that loaded modules is used again only when <paramref name="modules"/>,
 	/// asked again, gives the same answers, so an edited module is compiled again; that asking is done outside the lock.
 	/// </remarks>
-	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true, bool trace = false, bool mayMove = false, ModuleResolver? modules = null,
+	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true, TraceBinding trace = TraceBinding.Default, bool mayMove = false, ModuleResolver? modules = null,
 		string? from = null)
 	{
 		// An interpret's code stays on the interpreter, so it never moves; the key must say what the program was bound as.
@@ -83,7 +83,7 @@ sealed class ProgramCache(int capacity)
 		ModuleLookup? lookup = modules is null ? null : (name, requiredBy) => modules(name, requiredBy) is { } module ? new ModuleText(module.Path, module.Source) : null;
 		var tree = from is not null ? Modules.ParseCode(text, abutment, isChecked, from, lookup, out loads) : Modules.Parse(text, abutment, isChecked, lookup, out loads);
 		var added = new CachedProgram(source, path, types, abutment, isChecked, trace, given,
-			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace), modules, loads, from);
+			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace, code: from is not null), modules, loads, from);
 		lock (gate)
 		{
 			// A scope is replaced, never restored (a grant or a switch makes a new one), so programs bound with another can
@@ -121,7 +121,7 @@ sealed class ProgramCache(int capacity)
 /// would only start that one collection sooner, and would need the runs counted, so that a run that
 /// took the program just before it left the cache is not left holding unloaded code.
 /// </remarks>
-sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, bool isChecked, bool trace, GivenVariables? given, BoundProgram program,
+sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, bool isChecked, TraceBinding trace, GivenVariables? given, BoundProgram program,
 	ModuleResolver? modules = null, ModuleLoad[]? loads = null, string? from = null) : TierUp
 {
 	/// <summary>For the code of an <c>interpret</c>, the file its <c>requires</c> count from; null for a script (<see cref="ProgramCache.Get"/>).</summary>
@@ -136,7 +136,7 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 	public readonly TypeScope Types = types;
 	public readonly bool Abutment = abutment;
 	public readonly bool IsChecked = isChecked;
-	public readonly bool Trace = trace;
+	public readonly TraceBinding Trace = trace;
 	public readonly GivenVariables? Given = given;
 	public readonly BoundProgram Program = program;
 

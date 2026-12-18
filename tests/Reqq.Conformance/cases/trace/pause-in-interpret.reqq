@@ -1,0 +1,6 @@
+-- The code of an interpret in a script with no 'trace ?' of its own cannot turn pausing on: the
+-- script has nowhere to pause (language design §7, Tracing). The code does not compile, RQ0200,
+-- so the interpret is RQ1009.
+say "before"
+interpret "trace ?results"
+say "after"

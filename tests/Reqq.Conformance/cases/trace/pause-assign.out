@@ -1,0 +1,8 @@
+    10 *-* total = total + 1
+       >>>   2
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+2
+100
+    11 *-* say total
+       >>>   100
+100

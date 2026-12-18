@@ -1,0 +1,6 @@
+-- input: say "not read"
+-- 'trace value' takes no '?' (language design §7, Tracing): a script whose only trace is a
+-- 'trace value' cannot pause, so it traces without reading its input.
+trace value "all"
+x = 1
+say x

@@ -65,7 +65,7 @@ public class TraceBenchmarks
 	[GlobalSetup]
 	public void Setup()
 	{
-		program = Binder.Bind(Parser.Parse(SourceText.From(sources[Script])), trace: Traced);
+		program = Binder.Bind(Parser.Parse(SourceText.From(sources[Script])), trace: Traced ? TraceBinding.Traces : TraceBinding.Default);
 		if (program.HasErrors || program.Traces != Traced)
 			throw new InvalidOperationException($"The {Script} program does not compile as asked.");
 		// Emits the IL image once, so the benchmark measures running it.

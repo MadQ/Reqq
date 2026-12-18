@@ -1,0 +1,6 @@
+-- input: exit 7
+-- 'exit' in a line typed at a pause ends the script, as an exit in an interpret's code does
+-- (language design §7, Tracing): the clauses after the pause do not run.
+trace ?all
+say "runs"
+say "never"

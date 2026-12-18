@@ -52,6 +52,10 @@ static class Members
 	public static readonly MethodInfo TraceResult = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Result), [typeof(ReqqValue)])!;
 	public static readonly MethodInfo TraceSet = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Set), [typeof(string)])!;
 	public static readonly MethodInfo TraceRestore = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Set), [typeof(int)])!;
+	public static readonly MethodInfo TraceKept = typeof(ScriptTracer).GetProperty(nameof(ScriptTracer.Kept))!.GetMethod!;
+	public static readonly FieldInfo TracePauseDue = typeof(ScriptTracer).GetField(nameof(ScriptTracer.PauseDue))!;
+	public static readonly MethodInfo SetTrace = typeof(CompiledScript).GetMethod("SetTrace", AnyInstance, [typeof(int), typeof(int)])!;
+	public static readonly MethodInfo Pause = typeof(CompiledScript).GetMethod("Pause", AnyInstance, [typeof(bool), typeof(bool), typeof(int), typeof(VariableCell[])])!;
 
 	// ── Runtime ─────────────────────────────────────────────────────────────────────
 	// Every lookup names its parameter types, so a new overload of a runtime helper cannot make it ambiguous.

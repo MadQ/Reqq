@@ -484,6 +484,9 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0199: a procedure of a module with <c>expose</c>; the argument is the procedure.</summary>
 	ModuleExpose = 199,
+
+	/// <summary>RQ0200: <c>trace ?</c> in the code of an <c>interpret</c> whose run cannot pause.</summary>
+	PauseInInterpret = 200,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -565,6 +568,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ModuleCulture => "A module cannot set the culture: '#culture' sets the run's, which only the script sets.",
 		DiagnosticCode.ModuleStatement => "A module holds only procedures and constants, with its 'use' and 'requires': it is loaded, not run, so it has no code of its own to run.",
 		DiagnosticCode.DeclaredInTwoFiles => $"'{Argument}' is declared both here and in {Argument2}: a module's names join the script's, so each file needs names of its own.",
+		DiagnosticCode.PauseInInterpret => "'trace ?' cannot pause here: this is the code of an 'interpret', and the script that runs it has no 'trace ?' of its own, so its run has nowhere to pause.",
 		DiagnosticCode.ModuleExpose => $"'{Argument}' is in a module, so it cannot expose variables: it does not know which script will load it.",
 		DiagnosticCode.EndConditionNotLoop => $"'do {Argument}' is not a loop, so its 'end' takes no 'while' or 'until'.",
 		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: start the loop with a plain 'do' and end it with 'end until …'.",

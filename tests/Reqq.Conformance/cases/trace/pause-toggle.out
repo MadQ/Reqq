@@ -1,0 +1,6 @@
+     6 *-* a = 1
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+     7 *-* trace ?
+     8 *-* b = 2
+     9 *-* say a + b
+3

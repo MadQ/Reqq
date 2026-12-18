@@ -1,0 +1,10 @@
+     9 *-* do while n < 2
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+0
+    10 *-*   n = n + 1
+1
+     9 *-* do while n < 2
+    10 *-*   n = n + 1
+     9 *-* do while n < 2
+    12 *-* say "n is" n
+n is 2

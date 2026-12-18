@@ -1,0 +1,19 @@
+-- input: say n
+-- input:
+-- input: say count
+-- input:
+-- 'trace ?labels' pauses after each label passed and each procedure entered, as that is all it
+-- shows (language design §7, Tracing). A pause in a procedure sees its own variables: its
+-- parameters and what it has assigned. A jump back to a label pauses after it again.
+trace ?labels
+say twice(4)
+count = 0
+again:
+count = count + 1
+if count < 2 then jump again
+say "done"
+
+procedure twice(n as int)
+	doubled = n * 2
+	return doubled
+end
