@@ -1,0 +1,5 @@
+-- invalid: RQ0197
+-- A module holds procedures and constants only: its 'say' would have no time to run.
+requires "lib/statements.reqq"
+
+call fine

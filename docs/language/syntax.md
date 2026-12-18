@@ -185,6 +185,42 @@ say Path.GetExtension("notes.txt")
 - A host learns what to grant from `RunResult.MissingGrants`, and the `reqq` command prints the
 	`--allow` options that grant it.
 
+### `requires`
+
+```rexx
+requires "lib/strings.reqq"
+
+say shout("ahoy")
+```
+
+with `lib/strings.reqq` beside the script:
+
+```rexx
+-- module: lib/strings.reqq
+procedure shout(text as string) as string
+	return text.ToUpper() || "!"
+end shout
+```
+
+- `requires "path"` loads a module: a file of procedures and constants, which the script calls
+	and reads as its own. The script and every module it loads, directly or through another
+	module, are one program; a module loads once however many files require it.
+- `requires` comes first, with the `use` clauses, before the file's first instruction; anywhere
+	else is [RQ0045](../diagnostics/RQ0045.md). A module may require others.
+- `requires` is the keyword only before a string. Assigned or called, it is a name.
+- The host finds the file. A host that loads no modules, the default, makes every `requires`
+	[RQ0046](../diagnostics/RQ0046.md), and so does one in a REPL entry or in the code of an
+	`interpret`; a module the host does not find is [RQ0047](../diagnostics/RQ0047.md). The `reqq`
+	command loads modules from disk, relative to the file that requires them.
+- A module holds procedures, constants, `use`, `requires` and its directives. Any other clause is
+	[RQ0197](../diagnostics/RQ0197.md); `expose` on a module's procedure is
+	[RQ0199](../diagnostics/RQ0199.md); `#culture` in a module is
+	[RQ0048](../diagnostics/RQ0048.md). Its `#abutment` and `#checked` are its own.
+- A module's names join the script's: a procedure or constant of one name in two files is
+	[RQ0198](../diagnostics/RQ0198.md).
+- A diagnostic and a run-time error in a module name the module's file and line; a trace line
+	gives the line in the module, and no file.
+
 ### `interpret`
 
 `interpret code` compiles a string when the statement runs, and runs it

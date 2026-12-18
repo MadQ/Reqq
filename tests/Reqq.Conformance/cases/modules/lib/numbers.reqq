@@ -1,0 +1,16 @@
+-- A module with its own '#abutment off': the script's blank concatenation does not reach in here.
+#abutment off
+requires "text.reqq"
+
+procedure twice(n as int) as int
+	return n * 2
+end twice
+
+-- Calls a procedure of text.reqq, which required this module.
+procedure label(n as int) as string
+	return shout("n=" || twice(n))
+end label
+
+procedure share(total as int, parts as int) as int
+	return total / parts
+end share

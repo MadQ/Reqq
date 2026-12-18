@@ -1,0 +1,7 @@
+-- invalid: RQ0026 RQ0026
+-- A block a module leaves open ends with the module (RQ0026 for the do and the procedure): the
+-- module after it is read as it is, and its procedures are found.
+requires "lib/unclosed.reqq"
+requires "lib/text.reqq"
+
+say shout("still here")

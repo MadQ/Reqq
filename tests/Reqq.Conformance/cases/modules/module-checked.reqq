@@ -1,0 +1,5 @@
+-- grant: System.Runtime.Intrinsics.X86.FloatComparisonMode
+-- A module's constants fold in its own #checked: this script is checked, its module is not.
+requires "lib/unchecked.reqq"
+
+say int(Below)

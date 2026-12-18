@@ -129,7 +129,9 @@ static class Command
 		}
 
 		// Trace lines to standard error, beside the diagnostics: 'reqq s.reqq > out' keeps only what the script says.
-		var engine = new ReqqEngine { Output = Console.Out, Tier = tier, Trace = trace, TraceOutput = Console.Error };
+		// Modules from disk, relative to the file that requires them (language design §7, Modules): the command runs its
+		// user's own scripts, which could read those files anyway.
+		var engine = new ReqqEngine { Output = Console.Out, Tier = tier, Trace = trace, TraceOutput = Console.Error, Modules = ModuleResolvers.Files() };
 		engine.Allow([.. allowed]);
 
 		// The first Ctrl+C stops the run at its next check (RQ1010, where it stopped); a second one, for a run

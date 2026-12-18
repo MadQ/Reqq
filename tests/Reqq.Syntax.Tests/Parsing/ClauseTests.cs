@@ -279,6 +279,23 @@ public class ClauseTests
 	}
 
 	/// <summary>
+	/// <c>requires</c> (language design §7, <i>Modules</i>) is the keyword only before a string, the module's name: the
+	/// tree shows the string as the Requires node's child. Before anything else it is a variable's or a procedure's name,
+	/// as any keyword can be, and none of those lines is an error. Like <c>use</c>, it goes before the first instruction:
+	/// after one, or inside a block, it is RQ0045. Parsed alone, the text has no modules loaded, which only the binder
+	/// reports, so a <c>requires</c> at the top is no parser error.
+	/// </summary>
+	[Test]
+	public async Task Requires_is_a_keyword_only_before_a_string_at_the_top()
+	{
+		await Assert.That(Tree("requires \"lib/text.reqq\"")).IsEqualTo("(Requires Literal:\"lib/text.reqq\")");
+		await Assert.That(DiagnosticIds("requires = 1\nrequires += 2\nsay requires\nrequires(3)")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("-- loads\n#checked off\nuse A.B\nrequires \"a\"\nrequires \"b\"\nsay 1")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("say 1\nrequires \"a\"")).IsEqualTo("RQ0045");
+		await Assert.That(DiagnosticIds("procedure f()\n\trequires \"a\"\nend")).IsEqualTo("RQ0045");
+	}
+
+	/// <summary>
 	/// A <c>use</c> names a type by its qualified name, since a simple name says nothing to a host
 	/// that has not granted the type; and it names the type itself, so a <c>?</c> is an error too.
 	/// Both are RQ0019 (expected), once per clause, with the message saying what to write.

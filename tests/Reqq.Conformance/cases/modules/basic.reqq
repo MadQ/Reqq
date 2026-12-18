@@ -1,0 +1,9 @@
+-- A script calls the procedures and reads the constants of the modules it requires, and of
+-- theirs, as its own (language design §7, Modules).
+requires "lib/text.reqq"
+
+say shout("ahoy")
+say repeat("ab", 3)
+say twice(21)
+say label(5)
+say "the mark is" Mark

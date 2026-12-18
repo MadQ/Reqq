@@ -31,6 +31,13 @@ what it should do next to it:
 	rest of the line after the one blank, so it may hold blanks; `-- argument:` alone is an empty
 	one. A case without one runs with no arguments.
 
+- **Modules** a case `requires` are files beside it, found as the `reqq` command finds them:
+	relative to the file that requires them. They go in a `lib/` folder, which holds no cases
+	(`cases/modules/lib/`), so a module is not run as a case of its own. On a page of
+	`docs/`, which has no files beside it, a module is a sample whose first line is
+	`-- module: lib/text.reqq`: it is not run, and the page's other samples may require it by that
+	name. A line `-- modules: off`, in a case or a sample, is a host that loads no modules.
+
 - **Environments** are lines of the form `-- address: echo log`, anywhere in the `.reqq` file:
 	the `address` environments the host registers, from the suite's four, each showing another
 	part of what a handler gets. `echo` returns the command's format and each argument's type and

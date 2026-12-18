@@ -86,6 +86,17 @@ public sealed class ReqqEngine
 	public TextWriter? TraceOutput { get; set; }
 
 	/// <summary>
+	/// Finds the modules a script's <c>requires</c> names (language design §7, <i>Modules</i>, and §12).
+	/// <see langword="null"/>, the default, loads none: every <c>requires</c> is then the error RQ0046, as reading files is
+	/// the host's to allow, as granting types is. <see cref="ModuleResolvers.Files"/> reads them from disk.
+	/// </summary>
+	/// <remarks>
+	/// The script and its modules compile and run as one program, on every tier. The code of an <c>interpret</c> and an entry
+	/// of a <see cref="ReqqSession"/> load none. A script run again is compiled again when the resolver's answers changed.
+	/// </remarks>
+	public ModuleResolver? Modules { get; set; }
+
+	/// <summary>
 	/// The trace setting a script's run starts with, as if its first clause were a <c>trace</c> (language design §7,
 	/// <i>Tracing</i>): <see cref="ScriptTrace.Off"/> unless set. The script's own <c>trace</c> changes it for the rest
 	/// of its run. A <see cref="ReqqSession"/> starts with the setting as it is when the session is made.
@@ -325,9 +336,10 @@ public sealed class ReqqEngine
 		var heat = (TieredHeat, TierUpProbe);
 		var scope = Volatile.Read(ref types);
 		var trace = (Trace.ToSetting(), TraceOutput ?? output);
+		var modules = Modules;
 
 		if (OperatingSystem.IsBrowser() || OperatingSystem.IsWasi())
-			return RunHere(source, path, copied, output, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, trace, cancellationToken);
+			return RunHere(source, path, copied, output, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, trace, cancellationToken);
 
 		// The script's own exception comes back with its stack trace, as if it had run on this thread.
 		RunResult? result = null;
@@ -335,16 +347,16 @@ public sealed class ReqqEngine
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			result = RunHere(source, path, copied, output, culture, tier, heat, scope, trace, cancellationToken);
+			result = RunHere(source, path, copied, output, culture, tier, heat, scope, modules, trace, cancellationToken);
 		});
 		return result!;
 	}
 
-	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, (TraceSetting Setting, TextWriter Output) trace, CancellationToken cancellationToken)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, (TraceSetting Setting, TextWriter Output) trace, CancellationToken cancellationToken)
 	{
 		// A tiered run may move to the IL tier while it runs, where the process can run what a compile makes.
 		var tiered = tier == ExecutionTier.Tiered && RuntimeFeature.IsDynamicCodeSupported;
-		var cached = programs.Get(source, path, scope, trace: trace.Setting != TraceSetting.Off, mayMove: tiered);
+		var cached = programs.Get(source, path, scope, trace: trace.Setting != TraceSetting.Off, mayMove: tiered, modules: modules);
 		var program = cached.Program;
 		if (program.HasErrors)
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null);

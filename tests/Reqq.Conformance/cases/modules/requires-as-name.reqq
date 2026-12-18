@@ -1,0 +1,4 @@
+-- 'requires' is a keyword only before a string: here it is a variable's name.
+requires = 3
+requires += 1
+say requires

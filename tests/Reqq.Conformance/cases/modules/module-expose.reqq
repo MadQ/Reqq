@@ -1,0 +1,6 @@
+-- invalid: RQ0199
+-- A module's procedure cannot expose: it does not know which script loads it.
+requires "lib/exposing.reqq"
+
+total = 0
+call count

@@ -1,0 +1,12 @@
+-- invalid: RQ0198 RQ0198
+-- A module's names join the script's: a procedure or a constant of the same name in the script
+-- and a module is an error, reported at the module's, which names the script.
+requires "lib/text.reqq"
+
+constant Mark = "?"
+
+procedure shout(text as string) as string
+	return text
+end shout
+
+say shout("x") Mark

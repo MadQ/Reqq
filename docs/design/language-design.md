@@ -783,6 +783,58 @@ end log
 - A procedure **sees the script's constants** without `expose` ([§4](#constants)): they cannot
 	change, so there is nothing to share.
 
+### Modules: `requires`
+
+```rexx
+requires "strings.reqq"
+
+say shout("ahoy")
+```
+
+with `strings.reqq` beside the script (a sample in the docs marks a module with a first line
+`-- module: strings.reqq`; the tests that check a page's samples load it for the page's others):
+
+```rexx
+-- module: strings.reqq
+constant Mark = "!"
+
+procedure shout(text as string) as string
+	return text.ToUpper() || Mark
+end shout
+```
+
+- **`requires "path"` loads a module**: a file of procedures and constants, which the script then
+	calls as its own. The word is ooRexx's (`::requires`); a string, not a name, as the file is
+	named, not a type. It goes at the top, before the first instruction, as `use` does (RQ0045).
+	*Rejected:* `#load`, which in the REPL runs a script in the session, and a module is not run;
+	`use "file"`, which would mix files into what a host grants.
+- **Names are flat**, as Rexx finds an external routine by its name: a module's procedures and
+	constants join the script's, and the same name in two files is an error that names both
+	(RQ0198). Qualified names (`strings.shout`) or an alias (`requires "x" as x`) can come later
+	without breaking a script.
+- **A module holds procedures and constants only**, and the `use`, `requires` and directives at
+	its top. Any other clause is RQ0197: a module is a library, not run, so there is no order
+	in which modules run to define. A module's procedure has no `expose` (RQ0199): it does not
+	know which script will load it, or what that script's variables are. Variables shared at a
+	module's level would be a design of their own.
+- **One program.** The script and every module it requires, directly or through another module,
+	are bound together and run as one, on both tiers: a call into a module costs what any call
+	costs. A module loads once however many files require it, so two modules may require each
+	other. A file's directives (`#abutment`, `#checked`) are its own; `#culture` sets the run's
+	culture, which is the script's to set, so in a module it is RQ0048. A diagnostic and a
+	run-time error name the file and line they are in; a `trace` line gives its line in its own
+	file but, as Rexx's trace does, names no file (§16).
+- **What it costs.** Each file is lexed on its own and the tokens joined, so a file that ends
+	inside a block, a string or a comment does not take the next file into it. Measured
+	2026-12-17 (Debug build, cold process, median of 15): a script that requires two modules
+	starts in 190 ms, the same procedures written in the script itself in 193; a script without a
+	`requires` does what it did before, but for a scan of its tokens.
+- **The host finds the files** (§12): `requires` names a module, and the host's resolver says
+	which text that is. A host that loads none, the default, makes every `requires` RQ0046, so a
+	sandboxed script cannot read the host's files by asking. The `reqq` command loads them from
+	disk, relative to the file whose `requires` names them. A name the resolver does not find is
+	RQ0047.
+
 ### Parsing text: `parse`
 
 *Decided 2026-12-15. `parse var`, `parse value` and `parse arg` are built ([reference](../language/parsing.md));
@@ -1680,6 +1732,12 @@ The hosting API is a product surface and is designed alongside the language.
 - The engine **keeps the last 16 programs** it compiled, by source and path, so a script run
 	again is not parsed or bound again; on the IL tier it is not emitted, loaded or JIT-compiled
 	again either.
+- **Modules** (§7, *Modules*): `Modules` is the engine's resolver, which turns the name in a
+	`requires`, and the path of the file it is in, into the module's path and text, or null for
+	none. Unset, a script cannot load modules (RQ0046): reading files is the host's to allow, as
+	granting types is. `ModuleResolvers.Files` reads them from disk, relative to the requiring
+	file; the `reqq` command uses it. The engine's cache of programs reads each module again
+	when a script is run again, so an edited module is not run from an old program.
 - `AllowInterpret` (on unless set) says whether scripts may `interpret` code (§9). Off, an
 	`interpret` does not compile (RQ0178). The engine keeps the code it interpreted lately apart
 	from its scripts, the last 64 pieces.
@@ -2008,7 +2066,9 @@ docs/
 	`object` now.
 - Async beyond a blocking `await` (async procedures, `RunAsync`): see
 	[.NET interop](dotnet-interop.md#4-open-questions).
-- Nested procedures and procedures in other files (modules, `#load`).
+- Nested procedures. (Procedures in other files: modules, §7.)
+- Should a `trace` line in a module say which file it is in (§7, *Modules*)? Its line number is
+	counted in the module, which reads as the script's line unless the clause is recognized.
 - Arrays beyond `array of T` (§4): multi-dimensional arrays (`array 2 of int`?). Array literals:
 	a spread (C#'s `[..xs, 4]`, which wants a word), an array of `dynamic`, and a builder whose
 	method takes only a span. Should a dictionary have a literal of its own?
@@ -2445,3 +2505,12 @@ docs/
 	could show, as only a plain `do` had a bottom test. After `end`, `while` and `until` always
 	start a condition. `end while`/`end until` on `do using` or `do address` is RQ0043 (it was
 	the misleading RQ0027); `end while`/`end until` with no condition is RQ0044.
+- 2026-12-17: §7 *Modules*, §12: `requires "path"` loads a module of procedures and constants,
+	bound and run as one program with the script; names are flat; the host resolves the file, and
+	a host that sets no resolver loads none. RQ0045 to RQ0048 and RQ0197 to RQ0199. Part of the
+	§16 question on procedures in other files; nested procedures stay open.
+- 2026-12-17: §7 *Modules*, after review: a module's constants fold in its own `#checked` (an
+	enum's `+` and `-` wrap where unchecked); a module that requires the script back loads nothing
+	more (the engine asks the resolver for the script's own path, and `ModuleResolvers.Files`
+	gives each file one spelling); `-- module:` marks a module sample in the docs, and
+	`-- modules: off` a host that loads none.

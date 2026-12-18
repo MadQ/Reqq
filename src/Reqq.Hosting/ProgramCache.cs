@@ -35,28 +35,53 @@ sealed class ProgramCache(int capacity)
 	/// whether or not it has a <c>trace</c> (<see cref="BoundProgram.Traces"/>); with <paramref name="mayMove"/>, a run of it
 	/// can move to the IL tier while it runs (<see cref="BoundProgram.MayMove"/>).
 	/// </summary>
-	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true, bool trace = false, bool mayMove = false)
+	/// <remarks>
+	/// A script's <c>requires</c> are resolved by <paramref name="modules"/> (language design §7, <i>Modules</i>); the code of an
+	/// <c>interpret</c> loads none. A cached program that loaded modules is used again only when <paramref name="modules"/>, asked
+	/// again, gives the same answers, so an edited module is compiled again; that asking is done outside the lock.
+	/// </remarks>
+	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true, bool trace = false, bool mayMove = false, ModuleResolver? modules = null)
 	{
 		// An interpret's code stays on the interpreter, so it never moves; the key must say what the program was bound as.
 		mayMove &= given is null;
+		CachedProgram? found = null;
 		lock (gate)
 		{
 			for (var i = entries.Count - 1; i >= 0; i--)
 			{
 				var entry = entries[i];
 				// A program bound before a grant changed its scope is bound again.
-				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && entry.Trace == trace && entry.Program.MayMove == mayMove && Equals(entry.Given, given) && entry.Path == path && entry.Source == source)
+				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && entry.Trace == trace && entry.Program.MayMove == mayMove && Equals(entry.Given, given) && entry.Modules == modules && entry.Path == path && entry.Source == source)
 				{
-					entries.RemoveAt(i);
-					entries.Add(entry);
-					return entry;
+					found = entry;
+					if (entry.Loads.Length == 0)
+					{
+						entries.RemoveAt(i);
+						entries.Add(entry);
+						return entry;
+					}
+
+					break;
 				}
 			}
 		}
 
-		var tree = Parser.Parse(SourceText.From(source, path), abutment, isChecked);
+		if (found is not null)
+		{
+			var same = StillLoads(found, modules!);
+			lock (gate)
+				if (entries.Remove(found) && same)
+					entries.Add(found);
+			if (same)
+				return found;
+		}
+
+		ModuleLoad[] loads = [];
+		var text = SourceText.From(source, path);
+		var tree = given is not null ? Parser.Parse(text, abutment, isChecked)
+			: Modules.Parse(text, abutment, isChecked, modules is null ? null : (name, requiredBy) => modules(name, requiredBy) is { } module ? new ModuleText(module.Path, module.Source) : null, out loads);
 		var added = new CachedProgram(source, path, types, abutment, isChecked, trace, given,
-			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace));
+			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace), modules, loads);
 		lock (gate)
 		{
 			// A scope is replaced, never restored (a grant or a switch makes a new one), so programs bound with another can
@@ -71,6 +96,19 @@ sealed class ProgramCache(int capacity)
 
 		return added;
 	}
+
+	/// <summary>Whether <paramref name="modules"/> answers every question <paramref name="entry"/> asked when it was compiled as it did then.</summary>
+	static bool StillLoads(CachedProgram entry, ModuleResolver modules)
+	{
+		foreach (var (name, requiredBy, found) in entry.Loads)
+		{
+			var now = modules(name, requiredBy);
+			if (now?.Path != found?.Path || now?.Source != found?.Text)
+				return false;
+		}
+
+		return true;
+	}
 }
 
 /// <summary>A program in a <see cref="ProgramCache"/>, with its script for the IL tier once a run needs it.</summary>
@@ -81,8 +119,13 @@ sealed class ProgramCache(int capacity)
 /// would only start that one collection sooner, and would need the runs counted, so that a run that
 /// took the program just before it left the cache is not left holding unloaded code.
 /// </remarks>
-sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, bool isChecked, bool trace, GivenVariables? given, BoundProgram program) : TierUp
+sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, bool isChecked, bool trace, GivenVariables? given, BoundProgram program,
+	ModuleResolver? modules = null, ModuleLoad[]? loads = null) : TierUp
 {
+	/// <summary>The resolver the program's <c>requires</c> were resolved by, and what it was asked and answered (<see cref="ProgramCache.Get"/>).</summary>
+	public readonly ModuleResolver? Modules = modules;
+	public readonly ModuleLoad[] Loads = loads ?? [];
+
 	public readonly string Source = source;
 	public readonly string Path = path;
 	public readonly TypeScope Types = types;

@@ -26,9 +26,10 @@ public sealed class ParseResult
 
 	/// <remarks>The file's modes, <paramref name="abutment"/> and <paramref name="isChecked"/>, and its <c>#culture</c>, which the parser records for the binder.</remarks>
 	internal ParseResult(LexResult lex, Node[] nodes, int count, IReadOnlyList<Diagnostic> diagnostics, bool isIncomplete, bool abutment,
-		bool isChecked, string? culture, TextSpan cultureSpan, (int Start, bool Abutment, bool Checked)[]? modes)
+		bool isChecked, string? culture, TextSpan cultureSpan, (int Start, bool Abutment, bool Checked)[]? modes, int[]? moduleStarts = null)
 	{
 		this.modes = modes;
+		this.moduleStarts = moduleStarts;
 		Lex = lex;
 		this.nodes = nodes;
 		Count = count;
@@ -39,6 +40,17 @@ public sealed class ParseResult
 		Culture = culture;
 		CultureSpan = cultureSpan;
 	}
+
+	readonly int[]? moduleStarts;
+
+	/// <summary>
+	/// Whether the text's <c>requires</c> were looked for and loaded (<see cref="Modules.Parse"/>), the modules found
+	/// following the script. Otherwise a <c>requires</c> loaded nothing, and is an error (RQ0046).
+	/// </summary>
+	public bool LoadedModules => moduleStarts is not null;
+
+	/// <summary>Whether <paramref name="position"/> is in a module the script requires, rather than in the script itself.</summary>
+	public bool InModule(int position) => moduleStarts is { Length: > 0 } && position >= moduleStarts[0];
 
 	/// <summary>The tokens the tree was parsed from.</summary>
 	public LexResult Lex { get; }

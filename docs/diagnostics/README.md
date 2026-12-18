@@ -48,6 +48,10 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0042](RQ0042.md) | Constant without a value | error |
 | [RQ0043](RQ0043.md) | `end while` or `end until` on a block that is not a loop | error |
 | [RQ0044](RQ0044.md) | `end while` or `end until` without a condition | error |
+| [RQ0045](RQ0045.md) | `requires` after the first instruction | error |
+| [RQ0046](RQ0046.md) | No module can be loaded here | error |
+| [RQ0047](RQ0047.md) | Module not found | error |
+| [RQ0048](RQ0048.md) | `#culture` in a module | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
 are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the REPL's
@@ -152,6 +156,9 @@ own, for its meta-commands, which are not Reqq.
 | [RQ0194](RQ0194.md) | Declaration outside a deconstruction | error |
 | [RQ0195](RQ0195.md) | Typed parse target that cannot read a word | error |
 | [RQ0196](RQ0196.md) | Trace setting that is not one of Reqq's words | error |
+| [RQ0197](RQ0197.md) | A clause a module cannot hold | error |
+| [RQ0198](RQ0198.md) | Declared in two files of the program | error |
+| [RQ0199](RQ0199.md) | `expose` on a module's procedure | error |
 
 | ID | Title | Severity |
 |---|---|---|

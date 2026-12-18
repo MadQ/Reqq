@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
-using static Reqq.Syntax.Tests.Parsing.ParserTestHelpers;
+using Reqq.Syntax.Parsing;
+using Reqq.Syntax.Text;
 
 namespace Reqq.Syntax.Tests.Lexing;
 
@@ -21,6 +22,14 @@ public partial class DocumentationSampleTests
 	[GeneratedRegex(@"^-- invalid: (RQ\d{4})")]
 	private static partial Regex InvalidMarker();
 
+	/// <summary>A sample's first line <c>-- module: lib/text.reqq</c>: the sample is a module the page's others may require (tests/Reqq.Conformance/cases/README.md).</summary>
+	[GeneratedRegex(@"\A-- module: (\S+)\n")]
+	private static partial Regex ModuleMarker();
+
+	/// <summary>A line <c>-- modules: off</c>: the sample's host loads no modules, so its <c>requires</c> are RQ0046.</summary>
+	[GeneratedRegex(@"^-- modules: off$", RegexOptions.Multiline)]
+	private static partial Regex ModulesOffMarker();
+
 	public static IEnumerable<string> Documents()
 	{
 		yield return "docs/language/lexical-structure.md";
@@ -37,19 +46,33 @@ public partial class DocumentationSampleTests
 	/// about and not some other one; a valid sample reports nothing. The samples are also the
 	/// fixes the pages recommend, so a fix that does not parse cleanly fails here.
 	/// </summary>
+	/// <remarks>
+	/// A sample is parsed with the page's modules, its samples marked <c>-- module:</c>, which it may require by name, as the
+	/// conformance suite runs it; a module sample is parsed with the one that requires it, not alone. A sample with a line
+	/// <c>-- modules: off</c> is parsed as a host that loads no modules would.
+	/// </remarks>
 	[Test]
 	[MethodDataSource(nameof(Documents))]
 	public async Task Samples_parse_as_documented(string document)
 	{
 		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), document)).Replace("\r\n", "\n");
-		foreach (Match sample in RexxFence().Matches(markdown))
+		// Indented samples in list items carry the list's tab.
+		var samples = RexxFence().Matches(markdown).Select(sample => Regex.Replace(sample.Groups[1].Value, @"^\t", "", RegexOptions.Multiline)).ToArray();
+		var modules = new Dictionary<string, string>(StringComparer.Ordinal);
+		foreach (var sample in samples)
+			if (ModuleMarker().Match(sample) is { Success: true } module)
+				modules[module.Groups[1].Value] = sample;
+		ModuleLookup lookup = (name, _) => modules.TryGetValue(name, out var text) ? new ModuleText(name, text) : null;
+
+		foreach (var code in samples)
 		{
-			// Indented samples in list items carry the list's tab.
-			var code = Regex.Replace(sample.Groups[1].Value, @"^\t", "", RegexOptions.Multiline);
+			if (ModuleMarker().IsMatch(code))
+				continue;
 			var marker = InvalidMarker().Match(code);
 			// RQ0100 and up are the binder's: their samples parse cleanly, and the Semantics tests bind them.
 			var expected = marker.Success && string.CompareOrdinal(marker.Groups[1].Value, "RQ0100") < 0 ? marker.Groups[1].Value : "";
-			await Assert.That(DiagnosticIds(code)).IsEqualTo(expected).Because(code);
+			var tree = Modules.Parse(SourceText.From(code), abutment: true, isChecked: true, ModulesOffMarker().IsMatch(code) ? null : lookup, out _);
+			await Assert.That(string.Join(" ", tree.Diagnostics.Select(d => d.Id))).IsEqualTo(expected).Because(code);
 		}
 	}
 

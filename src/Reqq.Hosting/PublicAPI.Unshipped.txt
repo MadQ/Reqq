@@ -95,3 +95,13 @@ Reqq.Hosting.ScriptCompletions.Length.get -> int
 Reqq.Hosting.ScriptCompletions.Start.get -> int
 override Reqq.Hosting.ScriptCompletion.ToString() -> string!
 static Reqq.Hosting.ReqqSession.WordStart(string! text, int caret) -> int
+Reqq.Hosting.ModuleResolver
+virtual Reqq.Hosting.ModuleResolver.Invoke(string! name, string! requiredBy) -> Reqq.Hosting.ScriptModule?
+Reqq.Hosting.ModuleResolvers
+static Reqq.Hosting.ModuleResolvers.Files(string? directory = null) -> Reqq.Hosting.ModuleResolver!
+Reqq.Hosting.ReqqEngine.Modules.get -> Reqq.Hosting.ModuleResolver?
+Reqq.Hosting.ReqqEngine.Modules.set -> void
+Reqq.Hosting.ScriptModule
+Reqq.Hosting.ScriptModule.Path.get -> string!
+Reqq.Hosting.ScriptModule.ScriptModule(string! path, string! source) -> void
+Reqq.Hosting.ScriptModule.Source.get -> string!

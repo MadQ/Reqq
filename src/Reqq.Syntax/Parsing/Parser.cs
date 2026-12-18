@@ -63,7 +63,34 @@ public static class Parser
 		return parser.Finish();
 	}
 
-	static ulong Bit(Keyword keyword) => 1UL << (int)keyword;
+	/// <summary>Parses the tokens of <paramref name="lex"/> as a script, in the modes the caller gives (see <see cref="Parse(SourceText, bool, bool)"/>).</summary>
+	internal static ParseResult ParseScript(LexResult lex, bool abutment, bool isChecked) => Parse(lex, abutment, entry: false, null, isChecked);
+
+	/// <summary>
+	/// Parses a script and the modules it requires as one program (<see cref="Modules"/>): <paramref name="lex"/> has the
+	/// tokens of each file, each file's ending with its own <see cref="TokenKind.EndOfFile"/>, and the files after the first
+	/// start at <paramref name="moduleStarts"/>. A block a file leaves open ends with it, as at the end of any text; each
+	/// module starts in the modes the script started in, and has its own directives. <paramref name="loading"/> are the
+	/// problems found loading the modules, reported with the parser's own.
+	/// </summary>
+	internal static ParseResult ParseModules(LexResult lex, bool abutment, bool isChecked, int[] moduleStarts, IEnumerable<Diagnostic> loading)
+	{
+		var parser = new State(lex, abutment, entry: false, null, isChecked, moduleStarts, loading);
+		parser.ParseCompilationUnit();
+		return parser.Finish();
+	}
+
+	/// <summary>
+	/// The set of the one keyword <paramref name="keyword"/>. A set is a ulong, and there are more than 64 keywords: one
+	/// that could not be in a set is a mistake in the parser, which a shift (counted modulo 64) would turn into another
+	/// keyword's bit without a word, so it throws. Sets hold block ends and select's words, which are all below 64
+	/// (RecoveryAndInvariantTests).
+	/// </summary>
+	static ulong Bit(Keyword keyword) =>
+		(int)keyword < 64 ? 1UL << (int)keyword : throw new InvalidOperationException($"The keyword '{keyword}' is past the 64 a keyword set holds.");
+
+	/// <summary>Whether <paramref name="keyword"/> is in <paramref name="keywords"/>: a token's keyword may be any, and one past 64 is in no set.</summary>
+	static bool In(ulong keywords, Keyword keyword) => (int)keyword < 64 && (keywords & 1UL << (int)keyword) != 0;
 
 	const ulong blockEnds = 1UL << (int)Keyword.End | 1UL << (int)Keyword.Catch | 1UL << (int)Keyword.Finally;
 
@@ -230,13 +257,25 @@ public static class Parser
 		string? cultureName;
 		TextSpan cultureSpan;
 
-		public State(LexResult lex, bool abutment, bool entry, (int Start, bool Abutment, bool Checked)[]? modes, bool isChecked)
+		/// <summary>Where each module of the program starts (<see cref="ParseModules"/>); null for a text that is one file.</summary>
+		readonly int[]? moduleStarts;
+
+		/// <summary>The modes each module starts in: the script's, as the caller gave them.</summary>
+		readonly bool startAbutment, startChecked;
+
+		/// <summary>Each module's start and modes, once the parser has reached it; null before the first.</summary>
+		List<(int Start, bool Abutment, bool Checked)>? moduleModes;
+
+		public State(LexResult lex, bool abutment, bool entry, (int Start, bool Abutment, bool Checked)[]? modes, bool isChecked, int[]? moduleStarts = null, IEnumerable<Diagnostic>? loading = null)
 		{
 			this.lex = lex;
-			this.abutment = abutment;
-			this.isChecked = isChecked;
+			this.abutment = startAbutment = abutment;
+			this.isChecked = startChecked = isChecked;
 			this.entry = entry;
 			this.modes = modes;
+			this.moduleStarts = moduleStarts;
+			if (loading is not null)
+				diagnostics.AddRange(loading);
 			tokens = lex.Tokens;
 			text = lex.Source.Utf8.Span;
 			// A node per token, more or less, plus the implicit ones.
@@ -269,7 +308,7 @@ public static class Parser
 		/// <summary>Whether the token at <paramref name="index"/> is one of <paramref name="keywords"/> used as a keyword, not as a name being defined.</summary>
 		readonly bool IsTerminatorAt(int index, ulong keywords) =>
 			tokens[index].Kind == TokenKind.Identifier && tokens[index].Keyword != Keyword.None
-			&& (keywords & Bit(tokens[index].Keyword)) != 0 && !StartsDefinition(tokens[Math.Min(index + 1, tokens.Length - 1)]);
+			&& In(keywords, tokens[index].Keyword) && !StartsDefinition(tokens[Math.Min(index + 1, tokens.Length - 1)]);
 
 		public ParseResult Finish()
 		{
@@ -301,8 +340,14 @@ public static class Parser
 				all = merged;
 			}
 
+			if (moduleModes is not null)
+			{
+				moduleModes[^1] = (moduleModes[^1].Start, abutment, isChecked);
+				return new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, fileAbutment, fileChecked, cultureName, cultureSpan, [.. moduleModes], moduleStarts);
+			}
+
 			return nextMode == 0
-				? new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, abutment, isChecked, cultureName, cultureSpan, null)
+				? new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, abutment, isChecked, cultureName, cultureSpan, null, moduleStarts)
 				: new ParseResult(lex, nodes, count, all, incomplete || lex.IsIncomplete, fileAbutment, fileChecked, cultureName, cultureSpan, modes.AsSpan(0, nextMode).ToArray());
 		}
 
@@ -485,6 +530,14 @@ public static class Parser
 			while (true)
 			{
 				SkipClauseEnds();
+				// The end of a file with a module after it (ParseModules): the module's clauses follow, at the top level.
+				if (Current.Kind == TokenKind.EndOfFile && nesting == 1 && pos < tokens.Length - 1)
+				{
+					pos++;
+					EnterModule();
+					continue;
+				}
+
 				if (Current.Kind == TokenKind.EndOfFile || IsTerminator(terminators))
 					break;
 
@@ -502,6 +555,22 @@ public static class Parser
 					Leaf(NodeKind.Skipped);
 			}
 			nesting--;
+		}
+
+		/// <summary>Starts the next module: the modes the script started in, until its own directives, and its own top.</summary>
+		void EnterModule()
+		{
+			if (moduleModes is null)
+			{
+				(fileAbutment, fileChecked) = (abutment, isChecked);
+				moduleModes = [];
+			}
+			else
+				moduleModes[^1] = (moduleModes[^1].Start, abutment, isChecked);
+
+			moduleModes.Add((moduleStarts![moduleModes.Count], startAbutment, startChecked));
+			(abutment, isChecked) = (startAbutment, startChecked);
+			sawClause = sawInstruction = false;
 		}
 
 		void ParseStatement()
@@ -530,6 +599,14 @@ public static class Parser
 				if (IsLoose(first, Keyword.Use) && next.Kind == TokenKind.Identifier && !Is(next, Keyword.As))
 				{
 					ParseUse();
+					ExpectEndOfClause();
+					return;
+				}
+
+				// 'requires' is a keyword only before a string: 'requires = 1' and 'requires(x)' are a variable's.
+				if (IsLoose(first, Keyword.Requires) && next.Kind == TokenKind.String)
+				{
+					ParseRequires();
 					ExpectEndOfClause();
 					return;
 				}
@@ -582,6 +659,20 @@ public static class Parser
 			}
 
 			Close(NodeKind.Use, start, keyword);
+		}
+
+		/// <summary>
+		/// <c>requires "path"</c> (language design §7, <i>Modules</i>): a module the program loads, which
+		/// <see cref="Modules"/> found before the parse. Only at the top of its file, before the first instruction (RQ0045).
+		/// </summary>
+		void ParseRequires()
+		{
+			var start = count;
+			if (sawInstruction)
+				Report(DiagnosticCode.RequiresTooLate, Current.Span);
+			var keyword = TakeKeyword();
+			Leaf(NodeKind.Literal);
+			Close(NodeKind.Requires, start, keyword);
 		}
 
 		void ParseUseType()
@@ -898,6 +989,12 @@ public static class Parser
 				Report(DiagnosticCode.DirectiveTooLate, span, name);
 			if (name == "culture")
 			{
+				if (moduleModes is not null)
+				{
+					Report(DiagnosticCode.ModuleCulture, span);
+					return;
+				}
+
 				var all = rest;
 				var culture = TakeArgument(ref rest);
 				// More than one word ('nl BE') is all of it, so the binder reports the whole as no culture (RQ0190)

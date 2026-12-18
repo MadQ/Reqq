@@ -117,6 +117,12 @@ sealed partial class BodyBinder
 			unboundConstants.Remove(name);
 		var type = node.After(Keyword.As) is { } typeNode ? BindType(typeNode) : null;
 		object? value = null;
+		// A module's constants are bound with the script's top level, but fold in the module's own #checked (language
+		// design §7, Modules). Most folds are the same in either mode (an overflow is RQ0108), but an enum's + and - wrap
+		// where unchecked: 'DayOfWeek.Saturday + 2147483647' must mean the same in a module whichever script requires it.
+		var outerChecked = IsChecked;
+		if (owner is null && parent is null && program.Tree.InModule(node.Span.Start))
+			IsChecked = program.Tree.CheckedAt(node.Span.Start);
 		if (node.After(TokenKind.Equals) is { } valueNode)
 		{
 			BoundExpression bound;
@@ -162,6 +168,8 @@ sealed partial class BodyBinder
 			}
 		}
 
+		IsChecked = outerChecked;
+
 		// No value: the parser has reported it (RQ0042).
 		type ??= TypeSymbol.Error;
 		if (ConstantNameTaken(name, node))
@@ -191,7 +199,11 @@ sealed partial class BodyBinder
 			}
 		}
 
-		Report(DiagnosticCode.AlreadyDeclared, at, name);
+		// Two top-level constants of one name may be in two files of the program (RQ0198).
+		if (owner is null && parent is null && FindConstant(name) is { Owner: null } other)
+			program.Diagnostics.Add(program.Redeclared(name, at, other.Declaration, DiagnosticCode.AlreadyDeclared));
+		else
+			Report(DiagnosticCode.AlreadyDeclared, at, name);
 		return true;
 	}
 

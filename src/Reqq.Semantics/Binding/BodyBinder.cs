@@ -16,9 +16,10 @@ sealed partial class BodyBinder
 	/// Whether arithmetic and numeric conversions are checked (numeric model §6): <c>#checked</c>, where
 	/// the body starts (a REPL's procedure keeps the mode of the entry that defined it), and a lambda
 	/// its body's. Every operator and conversion carries it, and the tiers read it from there, so they
-	/// cannot disagree on overflow.
+	/// cannot disagree on overflow. A module's top-level constant is folded in its module's mode
+	/// (<see cref="BindConstant"/>), the one place it changes.
 	/// </summary>
-	readonly bool IsChecked;
+	bool IsChecked;
 
 	readonly ProgramBinder program;
 	readonly ProcedureSymbol? owner;
@@ -161,7 +162,13 @@ sealed partial class BodyBinder
 			if (child.Is(Keyword.As))
 				i++; // and the return type after it
 			else if (child.Kind == NodeKind.Expose)
-				BindExpose(child);
+			{
+				// A module's procedure does not know which script loads it, so it has no top level to expose.
+				if (program.Tree.InModule(child.Span.Start))
+					Report(DiagnosticCode.ModuleExpose, child, procedure.Name);
+				else
+					BindExpose(child);
+			}
 			else if (child.Kind is not (NodeKind.Token or NodeKind.Parameter or NodeKind.End))
 				body.Add(child);
 		}
@@ -386,6 +393,8 @@ sealed partial class BodyBinder
 				return BindBlockCommand(clause);
 			case NodeKind.Use:
 				return null; // Bound before everything else (BindUses); nothing to run.
+			case NodeKind.Requires:
+				return null; // Loaded before the parse (Modules.Parse): the module's procedures and constants are the program's.
 			case NodeKind.Address:
 				return new BoundExpressionStatement(clause, BindAddress(clause));
 			case NodeKind.Procedure:

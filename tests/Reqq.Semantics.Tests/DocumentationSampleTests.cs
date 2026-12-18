@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
+using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
-using static Reqq.Semantics.Tests.BinderTestHelpers;
+using Reqq.Syntax.Parsing;
+using Reqq.Syntax.Text;
 
 namespace Reqq.Semantics.Tests;
 
@@ -43,6 +45,14 @@ public partial class DocumentationSampleTests
 	[GeneratedRegex(@"^-- interpret: off$", RegexOptions.Multiline)]
 	private static partial Regex InterpretOffMarker();
 
+	/// <summary>A sample's first line <c>-- module: lib/text.reqq</c>: the sample is a module the page's others may require (tests/Reqq.Conformance/cases/README.md).</summary>
+	[GeneratedRegex(@"\A-- module: (\S+)\n")]
+	private static partial Regex ModuleMarker();
+
+	/// <summary>A line <c>-- modules: off</c>: the sample's host loads no modules.</summary>
+	[GeneratedRegex(@"^-- modules: off$", RegexOptions.Multiline)]
+	private static partial Regex ModulesOffMarker();
+
 	public static IEnumerable<string> Documents() =>
 		Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "docs", "diagnostics"), "RQ01*.md")
 			.Select(page => Path.GetRelativePath(RepositoryRoot(), page).Replace('\\', '/'));
@@ -50,16 +60,26 @@ public partial class DocumentationSampleTests
 	/// <summary>
 	/// Every <c>rexx</c> sample of <paramref name="document"/> binds as its marker says: an invalid
 	/// sample reports its diagnostic and nothing else, a valid one nothing. A page whose fix does not
-	/// bind, or whose example shows a different error, fails here.
+	/// bind, or whose example shows a different error, fails here. A sample is bound with the page's modules, its samples
+	/// marked <c>-- module:</c>, which it may require by name; a module sample is bound with the one that requires it, not
+	/// alone.
 	/// </summary>
 	[Test]
 	[MethodDataSource(nameof(Documents))]
 	public async Task Samples_bind_as_documented(string document)
 	{
 		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), document)).Replace("\r\n", "\n");
-		foreach (Match sample in RexxFence().Matches(markdown))
+		var samples = RexxFence().Matches(markdown).Select(sample => sample.Groups[1].Value).ToArray();
+		var modules = new Dictionary<string, string>(StringComparer.Ordinal);
+		foreach (var sample in samples)
+			if (ModuleMarker().Match(sample) is { Success: true } module)
+				modules[module.Groups[1].Value] = sample;
+		ModuleLookup lookup = (name, _) => modules.TryGetValue(name, out var text) ? new ModuleText(name, text) : null;
+
+		foreach (var code in samples)
 		{
-			var code = sample.Groups[1].Value;
+			if (ModuleMarker().IsMatch(code))
+				continue;
 			var marker = InvalidMarker().Match(code);
 			var expected = marker.Success ? marker.Groups[1].Value : "";
 			var types = TypeScope.SafeCore;
@@ -70,7 +90,8 @@ public partial class DocumentationSampleTests
 					types = types.WithEnvironment(name, new Func<FormattableString, int>(command => command.ArgumentCount));
 			if (InterpretOffMarker().IsMatch(code))
 				types = types.WithInterpret(false);
-			await Assert.That(DiagnosticIds(code, types)).IsEqualTo(expected).Because(code);
+			var tree = Modules.Parse(SourceText.From(code), abutment: true, isChecked: true, ModulesOffMarker().IsMatch(code) ? null : lookup, out _);
+			await Assert.That(string.Join(" ", Binder.Bind(tree, types).Diagnostics.Select(d => d.Id))).IsEqualTo(expected).Because(code);
 		}
 	}
 
