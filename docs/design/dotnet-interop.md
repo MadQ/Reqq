@@ -1162,12 +1162,13 @@ say ok n
 			5b lowering (`Lowered`), which the interpreter runs as before and the IL tier runs outside an
 			async body. *Why:* the binder still decides once what they mean; the tiers differ only in
 			how a body waits.
-		- *A body starts on its caller's thread,* as a C# `async` method's does, up to its first real
-			wait. What a body on a thread of its own would do stays: it counts its calls from 0
-			(RQ1003), it does not pause (language design §7, *Tracing*), and it starts on a script
-			thread instead when the caller's stack is short, so a chain of async calls cannot overflow it.
-			*Why:* a thread switch per call is the cost the state machine is there to save; which thread
-			runs the body is not part of the language.
+		- *A body starts on a script thread of its own,* as in 5b, and its caller goes on at its first
+			real wait or its end; the state machine then gives the thread back at every real wait. *Why:*
+			a blocking `await` in a procedure the body calls hands back to the body's caller (5b); on the
+			caller's own thread it could not, and the caller would block where the interpreter goes on, so
+			a script that opens a gate after a call it did not await would hang on the IL tier only. Starting
+			the body on its caller's thread, as C# does, was decided first and dropped for this the same
+			day. A thread hop per call is the cost; a suspended call holds no thread.
 		- *After a real wait* the body goes on on a script thread, which has the stack the call limit
 			needs, with the context its call captured. A cancellation of the run while it waits ends the
 			wait with RQ1010 at the `await`, and the task goes on, as in §2. Without script threads it
@@ -1604,3 +1605,5 @@ say ok n
 	entry's; §4 question on it added.
 - 2026-12-18: §3 slice 5c settled: marked lowering, a body starting on its caller's thread, going
 	on on a script thread, RQ1016 on both tiers (no longer lifted for the IL tier), two parts.
+- 2026-12-18: §3 slice 5c: a body starts on a script thread of its own after all, as in 5b: on its
+	caller's thread, a blocking `await` in a procedure it calls would block the caller.
