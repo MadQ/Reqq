@@ -1173,25 +1173,36 @@ say ok n
 		- *After a real wait* the body goes on on a script thread, which has the stack the call limit
 			needs, with the context its call captured. A cancellation of the run while it waits ends the
 			wait with RQ1010 at the `await`, and the task goes on, as in §2.
-		- *Without script threads* (a browser, WASI: `ScriptThreads.ForAsyncCalls` gives none), compiled
-			code starts an async call as the interpreter does, through the 5b helper and the compiled
-			procedure's ordinary method (the one the bridge calls), so neither tier suspends: a body
-			runs to its end on its caller's thread. An `await` there, in a body or the main body, of a
-			task that is not done is RQ1017 at that `await`, on both tiers, without waiting. Settled
-			2026-12-18; not implemented yet.
+		- *Without script threads* (a browser, WASI, or a host that sets `ReqqEngine.ScriptThreads` to
+			false), neither tier suspends: a body runs to its end on its caller's thread. An `await`
+			there, in a body or the main body, of a task that is not done is RQ1017 at that `await`, on
+			both tiers, without waiting. Settled and implemented 2026-12-18.
+			- *How:* the two places a wait begins check the run's thread source, `Awaiting.Wait` (every
+				`await` of the interpreter, the main body's on both tiers, and the compiled ones the state
+				machine does not suspend at) and `Machine<T>.Await`; compiled code is unchanged. Settled
+				first as starting the call through the 5b helper and the compiled procedure's ordinary
+				method; that is not needed, as the machine's first step already runs on its caller's thread
+				without threads, and with the rule it never has a real wait to suspend at, so both give the
+				same results.
 			- *Why:* the tiers then agree, as the state machine alone would suspend where the
 				interpreter cannot, and a run's results would depend on whether its code had moved. On
 				one thread nothing else runs to complete the task, so the wait could never end: today it
-				hangs, or the runtime refuses it with a .NET exception (a browser's runtime does not
-				block), and a specific error at the `await` says why instead.
+				hangs, or the runtime may refuse it with a .NET exception (a single-threaded browser
+				runtime may not block), and a specific error at the `await` says why instead.
 			- *What it costs:* without script threads an `await` works only on a task that is done, and
 				the state machine is not used there. Refusing every async call in such a run, a queue that
 				starts a body only at its caller's `await`, and keeping the disagreement until an
 				interpreter that can suspend were weighed and dropped: the first fails bodies whose tasks
 				are all done; the second cannot run two bodies that wait on each other, changes when a
 				body writes, and both tiers would need it; the third breaks the tiers' agreement.
-			- *Verified* by host tests that run without script threads, as conformance runs have them.
-			- RQ1017 gets its page in `docs/diagnostics/` once implemented.
+			- *`ReqqEngine.ScriptThreads`* (true unless the platform has none) turns script threads off
+				for a host: its runs go on the calling thread, as in a browser (language design §12). *Why:*
+				the conformance suite runs RQ1017's page and its cases through the engine (`-- threads:
+				off`), on every tier, and a host can try a script as it will run in a browser.
+			- *Verified* by host tests without script threads (`AsyncMachineTests`: a body awaiting its
+				caller, the main body, calls whose tasks are done; `AsyncCallTests`: the switch keeps a run
+				and a session entry on the caller's thread) and by RQ1017's page, both samples run on every
+				tier.
 		- *The limit (RQ1016) stays on both tiers,* though a suspended compiled call holds no thread.
 			*Why:* otherwise a script with 10,001 calls nobody awaited fails interpreted and runs once it
 			moves: the tiers would disagree, and a run's result would depend on when it moved.
@@ -1668,3 +1679,6 @@ say ok n
 	interpreter does, so neither tier suspends, and an `await` of a task that is not done is RQ1017 on
 	both, instead of a hang. Settles §4's question on runs without script threads; §2 *Awaiting* and
 	slice 5b point to it.
+- 2026-12-18: §3 slice 5c, *Without script threads*, implemented: the check is in the two places a
+	wait begins, not a second way to start a call, which gives the same results; `ReqqEngine.ScriptThreads`
+	added for hosts and the conformance suite; RQ1017 has its page.

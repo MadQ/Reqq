@@ -181,6 +181,7 @@ own, for its meta-commands, which are not Reqq, and for what its session keeps b
 | [RQ1014](RQ1014.md) | `parse pull` with no input | error |
 | [RQ1015](RQ1015.md) | `trace ?` with no input | error |
 | [RQ1016](RQ1016.md) | Too many unfinished async calls | error |
+| [RQ1017](RQ1017.md) | An `await` that cannot wait without script threads | error |
 
 ## The REPL
 

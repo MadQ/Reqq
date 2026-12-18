@@ -524,6 +524,9 @@ the caller, before the body starts.
 - `async` is a keyword only right before `procedure`; elsewhere it is a name.
 - No more than 10,000 calls of a run may be unfinished at once:
 	[RQ1016](../diagnostics/RQ1016.md).
+- Without script threads (a browser, WASI, or a host that turns them off), a body runs to its end
+	on its caller's thread, and an `await` of a task that is not done is
+	[RQ1017](../diagnostics/RQ1017.md), as nothing else runs to complete it.
 - An async procedure's name converts to a delegate that returns a `Task`, not to one that returns
 	nothing: [RQ0201](../diagnostics/RQ0201.md).
 

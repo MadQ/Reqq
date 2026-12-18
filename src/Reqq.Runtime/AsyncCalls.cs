@@ -25,11 +25,9 @@ public abstract class ScriptThreadSource
 /// </summary>
 /// <remarks>
 /// A run waits for its calls before it ends (<see cref="ScriptRun.FinishCalls"/>). With no <see cref="ScriptRun.Threads"/> (a browser,
-/// WASI, or a tier run without a host) the body runs to its end on the caller's thread, its <c>await</c>s blocking. That
-/// gives the same results only while a body waits for nothing its caller does after the call: one that awaits a task its
-/// caller completes later (a gate the caller opens) waits for ever, as the caller never goes on (.NET interop §4). The IL
-/// tier's bodies (<see cref="Machine{T}"/>) give their caller's thread back at such a wait, and go on where the task
-/// completes them, except at an <c>await</c> they do not suspend at yet (slice 5c1), which blocks as here.
+/// WASI, or a tier run without a host) the body runs to its end on the caller's thread, on both tiers: an <c>await</c> there of
+/// a task that is not done is RQ1017 (<see cref="Awaiting.Wait{TAwaiter}"/>, <see cref="Machine{T}.Await{TAwaiter}"/>), as
+/// nothing else runs to complete it (.NET interop §3, slice 5c, <i>Without script threads</i>).
 /// </remarks>
 public static class AsyncCalls
 {
@@ -190,8 +188,8 @@ public static class AsyncCalls
 	/// </para>
 	/// <para>
 	/// Each step after the first runs in the <see cref="ExecutionContext"/> the await had, as a C# <c>async</c> method's does, so
-	/// an <see cref="AsyncLocal{T}"/> the body set is still set. With no <see cref="ScriptRun.Threads"/>, the first step runs on
-	/// the caller's thread and each after it where its wake happens: the thread that completed what the body awaited.
+	/// an <see cref="AsyncLocal{T}"/> the body set is still set. With no <see cref="ScriptRun.Threads"/>, the one step runs on
+	/// the caller's thread to the body's end, as there is no real wait: an <c>await</c> of a task that is not done is RQ1017.
 	/// </para>
 	/// </remarks>
 	public abstract class Machine<T> : AsyncCall
@@ -264,6 +262,11 @@ public static class AsyncCalls
 		/// </summary>
 		public void Await<TAwaiter>(ref TAwaiter awaiter) where TAwaiter : INotifyCompletion
 		{
+			// Without script threads a body does not suspend: nothing else runs to complete what it awaits (RQ1017, as
+			// Awaiting.Wait says it). Thrown before anything is set, so the step ends as at any error.
+			if (Run.Threads is null)
+				throw ReqqErrors.CannotWaitWithoutThreads();
+
 			gate = 2;
 			woken = 0;
 			context = ExecutionContext.Capture();

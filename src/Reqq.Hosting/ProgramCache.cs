@@ -202,7 +202,7 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 
 	/// <summary>Runs the program on the IL tier, loading it the first time, with <paramref name="interpret"/> for its <c>interpret</c>s.</summary>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
-	public ReqqValue RunCompiled(TextWriter output, TextReader? input, CultureInfo culture, string[] arguments, InterpretCode? interpret, CancellationToken cancellationToken, ScriptTracer? tracer)
+	public ReqqValue RunCompiled(TextWriter output, TextReader? input, CultureInfo culture, string[] arguments, InterpretCode? interpret, CancellationToken cancellationToken, ScriptTracer? tracer, Runtime.ScriptThreadSource? threads)
 	{
 		// Two first runs at once may both load it; the copy that loses the race is collected.
 		var loaded = Volatile.Read(ref script);
@@ -212,6 +212,6 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 			loaded = Interlocked.CompareExchange(ref script, fresh, null) ?? fresh;
 		}
 
-		return loaded.Run(output, culture, arguments, Environments, interpret, cancellationToken, tracer, input, ScriptThreads.ForAsyncCalls);
+		return loaded.Run(output, culture, arguments, Environments, interpret, cancellationToken, tracer, input, threads);
 	}
 }

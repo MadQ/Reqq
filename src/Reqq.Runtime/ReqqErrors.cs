@@ -83,6 +83,13 @@ public static class ReqqErrors
 	public static ReqqException NoThreadForCall(int unfinished) =>
 		new(1016, $"No thread could be started for an async call, with {unfinished:N0} unfinished: the system limits threads below Reqq's {AsyncCalls.Limit:N0}. Is a loop starting calls that nothing awaits?");
 
+	/// <summary>
+	/// RQ1017: an <c>await</c> of a task that is not done, in a run without script threads (a browser, WASI): nothing else runs
+	/// to complete it, so the wait could never end (.NET interop §3, slice 5c, <i>Without script threads</i>).
+	/// </summary>
+	public static ReqqException CannotWaitWithoutThreads() =>
+		new(1017, "'await' cannot wait for a task that is not done here: a run without script threads (a browser, WASI) has no other thread to complete it.");
+
 	/// <summary>RQ1015: interactive tracing turned on in a run whose host gives no input (<see cref="ScriptRun.Input"/>), which its pauses would read.</summary>
 	public static ReqqException NoPauseInput() =>
 		new(1015, "'trace ?' pauses to read lines, and the host gives the script no input to read them from.");
