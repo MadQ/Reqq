@@ -37,6 +37,9 @@ sealed partial class MethodCompiler
 	/// Only those that can keep an object reachable.
 	/// </summary>
 	readonly HiddenClearing<LocalBuilder> clearing = new();
+
+	/// <summary>Every local of the method, in the order declared (<see cref="Declare"/>): what a step keeps while it waits.</summary>
+	readonly List<LocalBuilder> declaredLocals = [];
 	readonly LocalBuilder current;
 	readonly LocalBuilder? result;
 	readonly Label end;
@@ -46,8 +49,8 @@ sealed partial class MethodCompiler
 		this.script = script;
 		this.il = il;
 		this.procedure = procedure;
-		current = il.DeclareLocal(typeof(int));
-		result = returnType == typeof(void) ? null : il.DeclareLocal(returnType);
+		current = Declare(typeof(int));
+		result = returnType == typeof(void) ? null : Declare(returnType);
 		end = il.DefineLabel();
 	}
 
@@ -85,7 +88,7 @@ sealed partial class MethodCompiler
 		EmitBlock(body);
 
 		il.BeginExceptFilterBlock();
-		var error = il.DeclareLocal(typeof(object));
+		var error = Declare(typeof(object));
 		il.Emit(OpCodes.Stloc, error);
 		il.Emit(OpCodes.Ldarg_0);
 		il.Emit(OpCodes.Ldloc, error);
@@ -170,15 +173,17 @@ sealed partial class MethodCompiler
 		if (!tracing)
 			statement = BoundTraced.Untraced(statement);
 		var start = clearing.Enter();
+		var aheadStart = aheadOrder.Count;
 		// A protected block, or a walk, keeps what an await could not leave and come back to: no await in it gives up the thread.
 		var protects = statement is BoundTryFinally or BoundTryCatch or BoundForEach;
 		if (protects)
 			unsuspendable++;
-		else if (machine is not null && unsuspendable == 0 && StatementAwait(statement) is { } wait)
-			EmitStatementAwait(statement, wait);
+		else
+			LeadAhead(statement);
 		EmitStatementKind(statement);
 		if (protects)
 			unsuspendable--;
+		EndAhead(aheadStart);
 		switch (statement)
 		{
 			case BoundLeave leave:
@@ -473,6 +478,7 @@ sealed partial class MethodCompiler
 		il.MarkLabel(test);
 		if (loop.Condition is { } condition)
 		{
+			Ahead(condition);
 			EmitCondition(condition);
 			il.Emit(OpCodes.Brfalse, exit);
 		}
@@ -483,6 +489,7 @@ sealed partial class MethodCompiler
 		if (loop.BottomCondition is { } bottom)
 		{
 			Mark(number);
+			Ahead(bottom);
 			EmitCondition(bottom);
 			il.Emit(OpCodes.Brfalse, exit);
 		}
@@ -557,7 +564,7 @@ sealed partial class MethodCompiler
 			else
 			{
 				var collection = Hidden(clrType);
-				var index = il.DeclareLocal(typeof(int));
+				var index = Declare(typeof(int));
 				loadItems = () => il.Emit(OpCodes.Ldloc, collection);
 				loadIndex = () => il.Emit(OpCodes.Ldloc, index);
 				storeItems = value => { value(); il.Emit(OpCodes.Stloc, collection); };
@@ -736,6 +743,7 @@ sealed partial class MethodCompiler
 		foreach (var when in select.Cases)
 		{
 			var next = il.DefineLabel();
+			Ahead(when.Condition);
 			EmitCondition(when.Condition);
 			il.Emit(OpCodes.Brfalse, next);
 			EmitStatement(when.Body);
@@ -810,7 +818,7 @@ sealed partial class MethodCompiler
 	LocalBuilder LocalOf(VariableSymbol variable)
 	{
 		if (!locals.TryGetValue(variable, out var local))
-			locals[variable] = local = il.DeclareLocal(ClrTypeOf(variable.Type!));
+			locals[variable] = local = Declare(ClrTypeOf(variable.Type!));
 		return local;
 	}
 
@@ -822,6 +830,8 @@ sealed partial class MethodCompiler
 	/// <summary>Pushes the value of <paramref name="expression"/>, of <see cref="ClrTypeOf"/> its type.</summary>
 	void Emit(BoundExpression expression)
 	{
+		if (EmitKept(expression))
+			return;
 		switch (expression)
 		{
 			case BoundVariable variable:
@@ -927,15 +937,6 @@ sealed partial class MethodCompiler
 			}
 			case BoundTryCall tryCall:
 				EmitTryCall(tryCall);
-				break;
-			case BoundSequence sequence when awaitedValues.Remove(sequence, out var awaitedValue):
-				// An await its statement ran first (EmitStatementAwait): its value, waiting in a local.
-				if (awaitedValue is not null)
-				{
-					il.Emit(OpCodes.Ldloc, awaitedValue);
-					Free(awaitedValue);
-				}
-
 				break;
 			case BoundSequence sequence:
 				// Named arguments evaluated in the order written: stores to temporaries, which leave the stack as it was.
@@ -1260,7 +1261,7 @@ sealed partial class MethodCompiler
 
 		// One temporary per type serves every default: it is dead as soon as it is loaded.
 		if (!defaults.TryGetValue(type, out var temporary))
-			defaults[type] = temporary = il.DeclareLocal(type);
+			defaults[type] = temporary = Declare(type);
 		il.Emit(OpCodes.Ldloca, temporary);
 		il.Emit(OpCodes.Initobj, type);
 		il.Emit(OpCodes.Ldloc, temporary);
@@ -1323,10 +1324,18 @@ sealed partial class MethodCompiler
 	/// path that could reach its next renter. Without this, a method gets a local per operator.
 	/// </summary>
 	LocalBuilder Rent(Type type) =>
-		Used(freeTemporaries.TryGetValue(type, out var free) && free.TryPop(out var local) ? local : il.DeclareLocal(type));
+		Used(freeTemporaries.TryGetValue(type, out var free) && free.TryPop(out var local) ? local : Declare(type));
 
 	/// <summary>A new local of the compiler's own, which the statement using it clears when it is done (<see cref="EmitStatement"/>).</summary>
-	LocalBuilder Hidden(Type type) => Used(il.DeclareLocal(type));
+	LocalBuilder Hidden(Type type) => Used(Declare(type));
+
+	/// <summary>A new local of the method: every local is declared here, so a step knows them all (<see cref="declaredLocals"/>).</summary>
+	LocalBuilder Declare(Type type)
+	{
+		var local = il.DeclareLocal(type);
+		declaredLocals.Add(local);
+		return local;
+	}
 
 	/// <summary>Records that the statement being emitted uses <paramref name="local"/>, if it can keep an object reachable.</summary>
 	LocalBuilder Used(LocalBuilder local)

@@ -1,0 +1,59 @@
+-- An await deep in an expression gives up a compiled body's thread there too (.NET interop §3, slice 5c2):
+-- what the expression evaluated before it is kept, and the rest is evaluated after it, in the order the
+-- interpreter evaluates it, so the lines below come out the same on every tier. 'noted' says when it is
+-- evaluated and waits 1 ms, so every await of it is a real wait; 'note' says when it is evaluated and does
+-- not wait. 'adding' adds to the list when it is called, before its wait: the count read before it is 1.
+-- The right side of 'and', 'or' and 'otherwise' runs only when the left one does not settle it.
+-- grant: System.Threading.Tasks.Task
+async procedure noted(text as string, v as int)
+	say "  " text
+	await Task.Delay(1)
+	return v
+end
+
+procedure note(text as string, v as int) as int
+	say "  " text
+	return v
+end
+
+async procedure adding(items as List of int)
+	items.Add(2)
+	await Task.Delay(1)
+	return 0
+end
+
+async procedure run()
+	say "sum" note("left", 1) + await noted("middle", 2) + note("right", 3)
+	x = note("first", 10) * (await noted("second", 3) - await noted("third", 1))
+	say "x" x
+	items as List of int
+	items.Add(1)
+	say "count" items.Count + await adding(items) items.Count
+	say note("one", 1) await noted("two", 2) note("three", 3)
+	word = "pirate"
+	say word.Substring(note("from", 1), await noted("length", 3))
+	items[0] = await noted("stored", 9)
+	say "items" items[0] items[1]
+	say "nested" await noted("outer", await noted("inner", 4))
+	if note("false", 0) = 1 and await noted("never", 1) = 1 then say "wrong"
+	say "and skipped"
+	if note("true", 1) = 1 or await noted("never", 1) = 1 then say "or skipped"
+	if note("true", 1) = 1 and await noted("and right", 1) = 1 then say "and ran"
+	maybe as int? = null
+	say "otherwise" (maybe otherwise await noted("otherwise right", 7))
+	given as int? = 3
+	say "otherwise" (given otherwise await noted("never", 7))
+	select
+		when await noted("when 1", 0) = 1 then say "one"
+		when await noted("when 2", 2) = 2 then say "two"
+		otherwise say "neither"
+	end
+	n = 0
+	do while await noted("while", n) < 2
+		n = n + 1
+	end
+	say "n" n
+	return note("before return", 1) + await noted("in return", 1)
+end
+
+say "returned" await run()

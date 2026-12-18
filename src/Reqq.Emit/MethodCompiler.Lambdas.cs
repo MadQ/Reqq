@@ -71,7 +71,7 @@ sealed partial class MethodCompiler
 				il.Emit(OpCodes.Newobj, box.GetConstructor(Type.EmptyTypes)!);
 			}
 
-			var local = il.DeclareLocal(box);
+			var local = Declare(box);
 			il.Emit(OpCodes.Stloc, local);
 			boxes[variable] = local;
 		}

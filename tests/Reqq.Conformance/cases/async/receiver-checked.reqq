@@ -1,0 +1,18 @@
+-- A receiver is checked for null before the arguments are evaluated (.NET interop §2, Null receivers), also
+-- when an argument awaits in a compiled body, which keeps the receiver before the wait (slice 5c2): the
+-- argument's call never runs, so 'never said' is not said, and the run ends with RQ1004 on every tier. A read
+-- of the count of a null list reads as empty (language design §5), and the await after it runs.
+-- grant: System.Threading.Tasks.Task
+async procedure noted(text as string, v as int)
+	say text
+	await Task.Delay(1)
+	return v
+end
+
+async procedure run()
+	items as List? of int = null
+	say "count" items.Count + await noted("after the read", 0)
+	items.Add(await noted("never said", 1))
+end
+
+await run()

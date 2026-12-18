@@ -12,9 +12,9 @@ namespace Reqq.Emit;
 // and goes on from that await. As a loop's compiled entry (MethodCompiler.Loops) moves a frame's variables in and out,
 // the body itself keeps them in locals, as any method does.
 //
-// An await gives up the thread only at the top of a statement that runs it first (StatementAwait), outside any try, catch,
-// finally, 'do using' and 'do over', so that the only things alive across it are the body's variables: slice 5c1. Any
-// other blocks the step's thread, as in 5b (Awaiting.Wait), which hands the caller back all the same.
+// An await gives up the thread wherever it is in an expression (MethodCompiler.Ahead, slice 5c2), outside any try, catch,
+// finally, 'do using' and 'do over'. Any other blocks the step's thread, as in 5b (Awaiting.Wait), which hands the caller back
+// all the same.
 sealed partial class MethodCompiler
 {
 	/// <summary>In a step of an async body's state machine, that machine; null in any other method.</summary>
@@ -34,12 +34,6 @@ sealed partial class MethodCompiler
 
 	/// <summary>The number the last statement marked stored, which a step that goes on after an await stores again.</summary>
 	int lastMark;
-
-	/// <summary>
-	/// The awaits their statements ran first (<see cref="EmitStatementAwait"/>), each with the local its value waits in, or
-	/// null for none, until the statement reads it.
-	/// </summary>
-	readonly Dictionary<BoundSequence, LocalBuilder?> awaitedValues = new(ReferenceEqualityComparer.Instance);
 
 	/// <summary>
 	/// The step of <paramref name="machine"/>, a method <c>bool ([closure,] machine)</c> of the script, into <paramref name="il"/>;
@@ -124,9 +118,19 @@ sealed partial class MethodCompiler
 		if (locals.Count != declared)
 			throw new InvalidOperationException($"The async body {body.Name} uses a variable that is not among its own.");
 
+		// What the body keeps in locals while it waits: its variables, in the fields that hold them (the parameters' in those the
+		// start stored them in), and the compiler's own locals (what ran ahead of a statement, an enumerator, a caught error), each in
+		// a field of its own. A ref struct (an interpolation's handler) cannot be a field, and is never alive across an await: what
+		// runs ahead runs before it is made.
+		var kept = new List<(LocalBuilder Local, System.Reflection.FieldInfo Field)>(held.Concat(boxed));
+		var named = new HashSet<LocalBuilder>(kept.Select(k => k.Local));
+		foreach (var local in declaredLocals)
+			if (!named.Contains(local) && !local.LocalType.IsByRefLike)
+				kept.Add((local, m.Field(local)));
+
 		// A later step: the variables back, and on from the await it stopped at.
 		il.MarkLabel(restore);
-		foreach (var (local, field) in held.Concat(boxed))
+		foreach (var (local, field) in kept)
 		{
 			il.Emit(OpCodes.Ldarg, m.MachineArgument);
 			il.Emit(OpCodes.Ldfld, field);
@@ -148,7 +152,7 @@ sealed partial class MethodCompiler
 
 		// A step that stops: the variables kept for the next.
 		il.MarkLabel(save);
-		foreach (var (local, field) in held.Concat(boxed))
+		foreach (var (local, field) in kept)
 		{
 			il.Emit(OpCodes.Ldarg, m.MachineArgument);
 			il.Emit(OpCodes.Ldloc, local);
@@ -158,7 +162,7 @@ sealed partial class MethodCompiler
 		il.Emit(OpCodes.Leave, suspended);
 
 		il.BeginExceptFilterBlock();
-		var error = il.DeclareLocal(typeof(object));
+		var error = Declare(typeof(object));
 		il.Emit(OpCodes.Stloc, error);
 		il.Emit(OpCodes.Ldarg_0);
 		il.Emit(OpCodes.Ldloc, error);
@@ -199,67 +203,9 @@ sealed partial class MethodCompiler
 	}
 
 	/// <summary>
-	/// The await a statement runs before anything else of its own, which can stop the step there: the whole of its value,
-	/// assigned, returned, said or tested, under a conversion or a trace at most. Null for any other statement.
+	/// Stops the step at an await, its state stored: to where it stores the variables and returns, with nothing on the stack.
 	/// </summary>
-	static BoundSequence? StatementAwait(BoundStatement statement) => statement switch
-	{
-		BoundExpressionStatement s => First(s.Expression),
-		BoundAssignment s => First(s.Value),
-		BoundReturn { Value: { } value } => First(value),
-		BoundSay { Value: { } value } => First(value),
-		BoundIf s => First(s.Condition),
-		_ => null,
-	};
-
-	static BoundSequence? First(BoundExpression expression) => expression switch
-	{
-		BoundSequence { Await: not null } sequence => sequence,
-		BoundTraced traced => First(traced.Value),
-		BoundConversion conversion => First(conversion.Operand),
-		_ => null,
-	};
-
-	/// <summary>
-	/// <paramref name="wait"/>, the await <paramref name="statement"/> runs first, run before the rest of it, with nothing
-	/// on the stack: when what it awaits is not done, the step stops here, and the next goes on from here. Its value waits in
-	/// a local for the statement, which reads it there (<see cref="Emit"/>).
-	/// </summary>
-	void EmitStatementAwait(BoundStatement statement, BoundSequence wait)
-	{
-		var m = machine!;
-		var parts = wait.Await!;
-		Mark(statement);
-		var number = lastMark;
-		EmitSequenceStores(wait);
-		var ready = il.DefineLabel();
-		Emit(parts.IsCompleted);
-		il.Emit(OpCodes.Brtrue, ready);
-
-		var resume = il.DefineLabel();
-		resumes.Add(resume);
-		il.Emit(OpCodes.Ldarg, m.MachineArgument);
-		EmitAddress(parts.Awaiter);
-		il.Emit(OpCodes.Call, m.Await(ClrTypeOf(parts.Awaiter.Type!)));
-		il.Emit(OpCodes.Ldarg, m.MachineArgument);
-		il.Emit(OpCodes.Ldc_I4, resumes.Count);
-		il.Emit(OpCodes.Stfld, m.State);
-		il.Emit(OpCodes.Br, save);
-
-		il.MarkLabel(resume);
-		Mark(number);
-		il.Emit(OpCodes.Ldarg, m.MachineArgument);
-		il.Emit(OpCodes.Call, m.Resumed);
-
-		il.MarkLabel(ready);
-		// What the await saw, as Awaiting.Wait tells the run.
-		il.Emit(OpCodes.Ldarg_0);
-		il.Emit(OpCodes.Call, Members.ThisRun);
-		Emit(parts.Awaited);
-		il.Emit(OpCodes.Callvirt, Members.Observe);
-		Emit(parts.Result);
-		awaitedValues[wait] = ClrTypeOf(parts.Result.Type) == typeof(void) ? null : Spill(ClrTypeOf(parts.Result.Type));
-	}
+	void EmitStop() => il.Emit(OpCodes.Br, save);
 
 	/// <summary>
 	/// The start of an async body (<see cref="BoundAsyncStart"/>) as its state machine: made with the run, the script, and the

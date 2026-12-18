@@ -54,6 +54,19 @@ sealed class MachineBuilder
 	public MethodInfo Await(Type awaiter) => Base.GetMethod(nameof(AsyncCalls.Machine<int>.Await))!.MakeGenericMethod(awaiter);
 
 	readonly Dictionary<VariableSymbol, FieldBuilder> fields = [];
+	readonly Dictionary<(int Index, Type Type), FieldBuilder> locals = [];
+
+	/// <summary>
+	/// The field of the machine that holds a local of the compiler's own while the body waits (.NET interop §3, slice 5c2): by
+	/// its index and type, as each copy of a step compiled twice keeps its own, which the other never reads.
+	/// </summary>
+	public FieldBuilder Field(LocalBuilder local)
+	{
+		var key = (local.LocalIndex, local.LocalType);
+		if (!locals.TryGetValue(key, out var field))
+			locals[key] = field = Type.DefineField($"'local{local.LocalIndex}'{locals.Count}", local.LocalType, FieldAttributes.Assembly);
+		return field;
+	}
 
 	/// <summary>
 	/// The field of the machine that holds <paramref name="variable"/> while the body waits, made the first time: one for both
