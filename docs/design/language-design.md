@@ -665,6 +665,7 @@ say i
 - After `end`, `while` and `until` always start a condition, though keywords are not reserved:
 	a loop variable or a label called `while` or `until` cannot be named at its `end`. A rule
 	by what follows (nothing after the word: a name) would read the same two words two ways.
+	The word with nothing after it is RQ0044, which says so, not a bare "expected an expression".
 - `do using` and `do address` run their block once and are no loops, so their `end` takes no
 	condition (RQ0043).
 
@@ -2443,4 +2444,4 @@ docs/
 	variable steps, so it sees the pass just run; both tiers stepped first before, which no loop
 	could show, as only a plain `do` had a bottom test. After `end`, `while` and `until` always
 	start a condition. `end while`/`end until` on `do using` or `do address` is RQ0043 (it was
-	the misleading RQ0027).
+	the misleading RQ0027); `end while`/`end until` with no condition is RQ0044.

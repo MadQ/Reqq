@@ -332,8 +332,8 @@ sealed partial class ClosureCompiler
 	}
 
 	/// <summary>
-	/// The shape <see cref="BoundLoop"/> describes: test, body, (iterate lands here) increment, bottom
-	/// test. The tests run again after the body's statements: an error in one happens in the loop's
+	/// The shape <see cref="BoundLoop"/> describes: test, body, (iterate lands here) bottom test,
+	/// increment. The tests run again after the body's statements: an error in one happens in the loop's
 	/// statement, not the body's last one.
 	/// </summary>
 	Code Loop(BoundLoop loop)

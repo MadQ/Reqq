@@ -1242,7 +1242,8 @@ public static class Parser
 		/// <c>end</c> must be the block's label or loop variable (<paramref name="label"/>,
 		/// <paramref name="control"/>; -1 for none). Where <paramref name="allowCondition"/>, <c>while</c> or <c>until</c>
 		/// after <c>end</c> always starts a condition, even when a loop is named so: a <c>do</c> that is no loop
-		/// (<paramref name="notLoop"/>, its keyword) has it parsed and refused (RQ0043).
+		/// (<paramref name="notLoop"/>, its keyword) has it parsed and refused (RQ0043), and the word with no condition
+		/// after it is RQ0044.
 		/// </summary>
 		void ParseEnd(int opener, int label, int control, bool allowCondition, string? notLoop = null)
 		{
@@ -1270,7 +1271,11 @@ public static class Parser
 				var conditionStart = count;
 				var condition = pos++;
 				var kind = Is(tokens[condition], Keyword.While) ? NodeKind.While : NodeKind.Until;
-				ParseExpression();
+				// No condition after the word: most likely a loop named 'while' or 'until', which the word cannot name here.
+				if (AtClauseEnd())
+					Report(DiagnosticCode.EndConditionMissing, tokens[condition].Span, lex.GetString(tokens[condition]));
+				else
+					ParseExpression();
 				Close(kind, conditionStart, condition);
 			}
 			else if (Current.Kind == TokenKind.Identifier && !AtClauseEnd())

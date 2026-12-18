@@ -4,7 +4,7 @@
 -- i = 2; 'skipped' iterates passes 1 and 2, whose tests still run, and stops after pass 4; 'run
 -- out' ends by its 'to' first and leaves i one step past it, as any counted loop; 'while' tests
 -- j < 3 after pass 3 and stops there; a walk stops at "b"; 'forever' ends only by its test; a
--- loop with a test at both ends runs while either lets it, and 'leave' still leaves at once.
+-- loop with a test at both ends runs while both let it, and 'leave' still leaves at once.
 do i = 1 to 5
 	say "counted" i
 end until i = 2

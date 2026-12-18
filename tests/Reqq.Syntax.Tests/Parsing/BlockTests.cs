@@ -57,8 +57,9 @@ public class BlockTests
 	/// <c>do using</c> (.NET interop §2, <i>Disposing: do using</i>) in its three forms: a name and a
 	/// value, a declaration with a type and a value, and a value alone. <c>using</c> followed by
 	/// <c>=</c> is a loop over a variable called <c>using</c>, as before. A declaration without a value
-	/// has nothing to dispose (RQ0019). The block is not a loop, so <c>end while</c> may not follow it;
-	/// nor may <c>catch</c>, which belongs to a <c>try</c> around it (RQ0028).
+	/// has nothing to dispose (RQ0019). The block is not a loop, so <c>end while</c> may not follow it
+	/// (RQ0043, which names the block rather than reading the word as a wrong name); nor may <c>catch</c>,
+	/// which belongs to a <c>try</c> around it (RQ0028).
 	/// </summary>
 	[Test]
 	public async Task Do_using_headers()
@@ -69,7 +70,27 @@ public class BlockTests
 		await Assert.That(Tree("do using = 1 to 2\nend")).IsEqualTo("(Do (Iteration Name:using Literal:1 Literal:2) End:end)");
 		await Assert.That(DiagnosticIds("do using r as Stream\nend")).IsEqualTo("RQ0019");
 		await Assert.That(DiagnosticIds("do using r = open(p)\ncatch\n\tnop\nend")).IsEqualTo("RQ0028");
-		await Assert.That(DiagnosticIds("do using r = open(p)\nend while more")).IsNotEqualTo("");
+		await Assert.That(DiagnosticIds("do using r = open(p)\nend while more")).IsEqualTo("RQ0043");
+	}
+
+	/// <summary>
+	/// <c>end while x</c> and <c>end until x</c> close any loop (language design § 7, Loops): a plain <c>do</c>, and one
+	/// with a header of each kind, which until 2026-12-17 read the word as a wrong block name (RQ0027). <c>do address</c>,
+	/// like <c>do using</c> above, is no loop (RQ0043). The word always starts a condition, so with none after it, as
+	/// when a loop is itself called <c>while</c>, it is RQ0044 rather than the generic "expected an expression", and
+	/// only that: the missing condition is not reported twice.
+	/// </summary>
+	[Test]
+	public async Task End_conditions_close_any_loop()
+	{
+		await Assert.That(DiagnosticIds("do\nend until done")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("do i = 1 to 3\nend until i = 2")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("do x over xs\nend while x < 3")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("do forever\nend until done")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("do while a\nend until b")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("do address log\nend until done")).IsEqualTo("RQ0043");
+		await Assert.That(DiagnosticIds("do n = 1 to 3\nend until")).IsEqualTo("RQ0044");
+		await Assert.That(DiagnosticIds("do i = 1 to 3\nend while")).IsEqualTo("RQ0044");
 	}
 
 	/// <summary>
