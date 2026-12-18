@@ -1286,6 +1286,15 @@ say total
 	depend on the runtime's), the `reqq` command with `--trace results`; in the REPL a setting carries
 	on to the entries after it. A session starts with the engine's setting as it is when the
 	session is made; a script it runs with `#load` keeps its setting to itself, as its directives.
+	Code running at the same time has a setting of its own (decided 2026-12-18, not built yet): an
+	`async` call, or a lambda .NET runs on another thread, starts with the setting of the code that
+	started it, and what it sets stays with it and the calls it starts, as a procedure's comes back
+	to its caller, from the moment it first waits. *Why:* one setting for all of a run's threads let
+	an async body change what the main body traced while both ran, and its return put back the
+	setting it had saved, undoing a `trace` the main body ran meanwhile; the output depended on
+	timing. It follows the .NET execution context, which both tiers already carry across every wait
+	(an `AsyncLocal`); the read that costs, in place of a field's, is paid only by a program that can
+	trace, and is measured when it is built.
 - **Indentation:** the clauses in a block are indented two blanks under it, as Rexx indents them;
 	so are a `select`'s `when` and `otherwise`. The clause after `then` or `else` is not: it is on
 	the same level as its `if`, as in Rexx.
@@ -2221,10 +2230,6 @@ docs/
 	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
 	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
 	([#3](https://github.com/MadQ/Reqq/issues/3))
-- The trace setting is the run's, one for all its threads: a `trace` in an `async` procedure's body,
-	or a procedure giving its caller's setting back, changes it for code running at the same time on
-	another thread. Known since slice 5b ([.NET interop §3](dotnet-interop.md#3-slices)) and left as it
-	is for now: a setting per thread, or per async call, taken from the caller when it starts?
 
 ## Change log
 
@@ -2700,3 +2705,6 @@ docs/
 	browser, with RQ1017 for an `await` that would wait.
 - 2026-12-18: §7: a `finally` with an `await` runs after its block, as C#'s does, so a `when`
 	further out tests the error after it ran (.NET interop slice 5c2).
+- 2026-12-18: §7 *Whose setting*, settling §16's question: the trace setting follows the flow of
+	control, so an `async` call or a lambda on another thread starts with its starter's and keeps its
+	own (not built yet).

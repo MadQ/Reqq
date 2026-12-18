@@ -1140,10 +1140,17 @@ say ok n
 			or not (slice 5c). A system whose own limit on
 			threads is lower ends the call that cannot get one with RQ1016 too, with a message that says
 			so, rather than with a .NET exception.
+			A host may set the limit (decided 2026-12-18, not built yet): an engine property, as
+			`ScriptThreads` is, with 10,000 as its default, applied on both tiers alike. *Why:* a host that
+			sandboxes scripts wants a cap of its own, and one that runs many calls a higher one; sizing it
+			from the host's thread source instead would make a run's result depend on the machine.
 		- *A REPL session's entries share their calls*, as they share their cancellation: a call that a
 			lambda of an earlier entry starts is the calling entry's, which waits for it and reports its
 			error. *Why:* the entry that made the lambda has ended, so nothing else would. A call that a
-			host makes of such a lambda between entries joins them too, and is the next entry's (§4).
+			host makes of such a lambda between entries joins them too, and is the next entry's,
+			which waits for it and reports its error, placed at the lambda's line (settled 2026-12-18).
+			*Why:* in the REPL there is always a next entry, and the person sees the error there; an
+			event of the session's would be API with no user yet. Revisit when an embedder needs one.
 		- *A cancelled run's wait for its calls* is placed at the main body's last statement, on both
 			tiers and whichever thread sees the cancellation first: no statement is running then, and
 			the last one run, or a body's `await`, would differ between runs. A cancelled run still
@@ -1324,13 +1331,6 @@ say ok n
 - **A name that no candidate of a `dynamic` call has** (`Math.Clamp(valu: d, …)`, where `d` is
 	`dynamic`) is found only when the call runs (RQ1006), as in C#. The candidates are known when
 	the type of the receiver is static, so the binder could report it at once. Worth it?
-- **The limit on suspended calls** (10,000, RQ1016) is far above what many systems give a process
-	in threads, so there the system's limit is the one met. Lower it, size it from the host's
-	thread source, or let the host set it?
-- **A kept lambda's call between REPL entries** (a host calls a lambda an entry made, while no
-	entry runs) is the next entry's to wait for and report, though that entry never started it
-	(§3, slice 5b). Is the next entry the right owner, or should the session report it to its host
-	some other way?
 
 ## Change log
 
@@ -1737,3 +1737,7 @@ say ok n
 	emission's order); a step keeps every IL local it declares; a `finally` with an `await` runs after its
 	block on both tiers (`BoundTryFinally.Awaits`), so a `when` further out tests the error after it, as
 	in C#.
+- 2026-12-18: §4's async questions settled: a host may set the limit on unfinished calls
+	(RQ1016; an engine property, 10,000 by default, not built yet); a call a host makes of a kept
+	lambda between REPL entries stays the next entry's. The trace setting follows the flow of control
+	(language design §7, not built yet).
