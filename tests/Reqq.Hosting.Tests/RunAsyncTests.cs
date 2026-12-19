@@ -83,9 +83,9 @@ public class RunAsyncTests
 	/// <para>
 	/// <see cref="UiThread"/> is a thread with a <see cref="SynchronizationContext"/> that runs what is posted to it one at a
 	/// time, as a UI thread's message loop does. On it, the host starts <see cref="UiWorkAsync"/>, whose <c>await</c> captures
-	/// that context, so its second half can only run on that thread; then it awaits <c>RunAsync</c> of a script that awaits
-	/// the same task (handed over by <c>address ui</c>, as <c>dynamic</c>: <c>Task</c> is not granted, so a static type would
-	/// be <c>object</c>). With <see cref="ReqqEngine.Run"/> in its place the UI thread would be
+	/// that context, so its second half can only run on that thread; then it awaits <c>RunAsync</c> of a script that waits for
+	/// the same task (the one <c>address ui</c>'s handler returns, which the command waits for as <c>await</c> does, language
+	/// design §8). With <see cref="ReqqEngine.Run"/> in its place the UI thread would be
 	/// blocked in <c>Run</c>, the task's second half could never run, and the bound would fail the test. With
 	/// <c>RunAsync</c> the UI thread is free: the task finishes on it, the script says its result, and the host's code goes on
 	/// on the UI thread, as an <c>await</c> there expects.
@@ -109,7 +109,7 @@ public class RunAsyncTests
 			{
 				var needsUi = UiWorkAsync(() => taskThread = Environment.CurrentManagedThreadId);
 				engine.Address("ui", (FormattableString _) => needsUi);
-				var result = await engine.RunAsync("t as dynamic = address ui \"value\"\nsay await t + 1");
+				var result = await engine.RunAsync("say (address ui \"value\") + 1");
 				return (Environment.CurrentManagedThreadId, result);
 			}).WaitAsync(Bound);
 
@@ -200,7 +200,8 @@ public class RunAsyncTests
 	/// with <c>RunAsync</c> a host that forgets an <c>await</c> does it from one thread.
 	/// </para>
 	/// <para>
-	/// The second entry waits on a task the test completes only after trying the third, so the third surely comes while
+	/// The second entry waits on a task (its command's handler returns it, and the command waits for it, language design §8)
+	/// the test completes only after trying the third, so the third surely comes while
 	/// the second runs. <c>n</c> is 1 from the first entry; 41 + 1 from the second shows it read the session's variable
 	/// and the task's result; the last entry, after the refusal, shows the refusal changed nothing and released nothing
 	/// it should not have.
@@ -216,7 +217,7 @@ public class RunAsyncTests
 		var session = new ReqqSession(engine);
 
 		await session.RunAsync("n = 1").WaitAsync(Bound);
-		var second = session.RunAsync("t as dynamic = address gate \"v\"\nsay await t + n");
+		var second = session.RunAsync("say (address gate \"v\") + n");
 		InvalidOperationException? refused = null;
 		try
 		{

@@ -24,11 +24,25 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression BindAwait(SyntaxNode node)
 	{
-		awaits++;
 		var operandNode = node.Children[0];
 		var operand = BindExpression(operandNode);
 		if (operand is BoundError || operand.Type.Kind == TypeKind.Error)
+		{
+			awaits++;
 			return new BoundError(node);
+		}
+
+		return AwaitValue(node, operandNode, operand);
+	}
+
+	/// <summary>
+	/// The wait for <paramref name="operand"/>, bound already, at <paramref name="node"/>: what <c>await</c> does with its
+	/// value (<see cref="BindAwait"/>), and an <c>address</c> command with the task its handler returns (language design §8).
+	/// A value with no awaitable pattern is <see cref="DiagnosticCode.NotAwaitable"/>, reported at <paramref name="operandNode"/>.
+	/// </summary>
+	BoundExpression AwaitValue(SyntaxNode node, SyntaxNode operandNode, BoundExpression operand)
+	{
+		awaits++;
 		if (operand.Type.Kind == TypeKind.Dynamic)
 			return new BoundDynamicOperation(node, new AwaitSite(Text(operandNode)), operand, [Convert(new BoundScriptRun(node), TypeSymbol.Dynamic, node)]);
 

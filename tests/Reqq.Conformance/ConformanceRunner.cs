@@ -228,6 +228,12 @@ static partial class ConformanceRunner
 	/// <item><c>halt</c> cancels <paramref name="cancel"/>, the token the case's run was given, and returns: a case stops itself as
 	/// a host would stop it from another thread, at its next check (language design §7, <i>Cancellation</i>), and a cancellation
 	/// test needs neither a timer nor a second thread, whose timing would make it flaky.</item>
+	/// <item><c>later</c>, <c>laterlog</c> and <c>laterfail</c> are <c>echo</c>-, <c>log</c>- and <c>fail</c>-like handlers that answer
+	/// through a task, done a millisecond later, so the script really waits for it (language design §8): <c>later</c> gives
+	/// <c>"later: "</c> and the format, <c>laterlog</c> writes the command (a <c>Task</c>, no value), and <c>laterfail</c>'s task
+	/// fails with the format as its message;</item>
+	/// <item><c>token</c> takes the token that stops the run, and its task gives whether it is the token the case's run was
+	/// given, <paramref name="cancel"/>'s.</item>
 	/// </list>
 	/// </summary>
 	static void RegisterEnvironment(ReqqEngine engine, string name, TextWriter output, CancellationTokenSource cancel)
@@ -249,8 +255,36 @@ static partial class ConformanceRunner
 			case "halt":
 				engine.Address(name, (FormattableString _) => cancel.Cancel());
 				break;
+			case "later":
+				engine.Address(name, async command =>
+				{
+					await Task.Delay(1);
+					return "later: " + command.Format;
+				});
+				break;
+			case "laterlog":
+				engine.Address(name, async (FormattableString command) =>
+				{
+					await Task.Delay(1);
+					output.Write($"laterlog: {command.ToString(CultureInfo.InvariantCulture)}\n");
+				});
+				break;
+			case "laterfail":
+				engine.Address<Task<string>>(name, async command =>
+				{
+					await Task.Delay(1);
+					throw new InvalidOperationException(command.Format);
+				});
+				break;
+			case "token":
+				engine.Address(name, async (FormattableString _, CancellationToken token) =>
+				{
+					await Task.Delay(1, token);
+					return token == cancel.Token;
+				});
+				break;
 			default:
-				throw new ArgumentException($"'{name}' is not one of the conformance suite's environments (echo, count, log, fail, halt).", nameof(name));
+				throw new ArgumentException($"'{name}' is not one of the conformance suite's environments (echo, count, log, fail, halt, later, laterlog, laterfail, token).", nameof(name));
 		}
 
 		static string Describe(object? argument) =>

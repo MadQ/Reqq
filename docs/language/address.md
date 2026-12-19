@@ -26,7 +26,8 @@ handler returns an `int`.
 	[RQ0118](../diagnostics/RQ0118.md).
 - The host registers an environment with `ReqqEngine.Address`: `Address<TResult>(name,
 	Func<FormattableString, TResult> handler)`, or `Address(name, Action<FormattableString>
-	handler)` for one that gives nothing.
+	handler)` for one that gives nothing. Each has an overload whose handler also takes a
+	`CancellationToken` (see [Handlers that answer later](#handlers-that-answer-later)).
 
 ## Commands
 
@@ -86,3 +87,24 @@ end
 
 The handler runs on the script's thread, while the command waits for it. A lambda the host keeps
 past its run sends its commands to the handlers that run had.
+
+## Handlers that answer later
+
+A handler may return a task, or anything else `await` takes: a `Task<T>`, a `ValueTask<T>`, a
+`Task` or a `ValueTask`. The command then waits for it, as `await` would, and its value is the
+task's result. The script is written the same either way:
+
+- A command is done when its clause ends, as a clause, in an expression and in a `do address`
+	block, so the next clause never runs beside it.
+- A command whose task gives nothing (a `Task`, a `ValueTask`) has no value, and using one as a
+	value is [RQ0118](../diagnostics/RQ0118.md), as for a handler that returns nothing.
+- A task that fails fails the command, with the task's own exception, at the command's place.
+- The wait is an `await`'s: the host's cancellation ends it, and so does an `exit` asked on
+	another thread; a run without script threads cannot wait for a task that is not done yet
+	([RQ1017](../diagnostics/RQ1017.md)); and in an `async` procedure, a command is a place where
+	the procedure hands back to its caller.
+
+A handler that takes a `CancellationToken` gets the token that stops the run: the one the host
+gave the run, or, in a lambda the host keeps past its run, the one its scope gives the call. So a
+cancelled run stops the work a command started, not only the script's wait for it. An `exit` does
+not cancel it: the `exit` ends the script, not the command.

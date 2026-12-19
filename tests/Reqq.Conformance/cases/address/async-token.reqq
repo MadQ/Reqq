@@ -1,0 +1,4 @@
+-- A handler that takes a CancellationToken gets the one that stops the run (language design §8):
+-- the token the host gave the run, which the 'token' environment compares with the case's own.
+-- address: token
+say address token "is it the run's?"

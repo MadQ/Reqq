@@ -1,0 +1,16 @@
+-- A command whose handler returns a task waits for it, as 'await' does, and its value is the
+-- task's result (language design §8): in an expression, in brackets, as a clause, whose value is
+-- dropped once the task is done, and in a 'do address' block. A handler whose task gives nothing
+-- is waited for too: what it writes comes before the script goes on. Each task is done a
+-- millisecond after the handler returns it, so the script really waits.
+-- address: later laterlog
+n = 5
+say address later $"select {n}"
+x = (address later "one") || "!"
+say x
+address laterlog $"clause {n}"
+do address laterlog
+	"block one"
+	"block two"
+end
+say "done"

@@ -1,0 +1,5 @@
+-- invalid: RQ0118
+-- A command for an environment whose handler's task gives nothing (a Task, not a Task of a
+-- value) has no value to use, as one whose handler returns nothing has none (no-value).
+-- address: laterlog
+x = address laterlog "hello"

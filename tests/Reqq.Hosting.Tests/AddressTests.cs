@@ -1,9 +1,10 @@
 using System.Globalization;
+using Reqq.Runtime;
 
 namespace Reqq.Hosting.Tests;
 
 /// <summary>
-/// <see cref="ReqqEngine.Address{TResult}"/> and its <c>Action</c> overload (language design §8),
+/// <see cref="ReqqEngine.Address{TResult}(string, Func{FormattableString, TResult})"/> and its other overloads (language design §8),
 /// where the hosting API's contract goes beyond what a conformance case can show: the exact
 /// <see cref="FormattableString"/> a handler receives (a case sees it only through the suite's own
 /// handlers, as text), which names a host may register, that registering again changes what a
@@ -249,8 +250,215 @@ public class AddressTests
 	public async Task A_null_name_or_handler_is_refused()
 	{
 		await Assert.That(() => new ReqqEngine().Address(null!, _ => 1)).Throws<ArgumentNullException>();
-		await Assert.That(() => new ReqqEngine().Address<int>("db", null!)).Throws<ArgumentNullException>();
+		await Assert.That(() => new ReqqEngine().Address("db", (Func<FormattableString, int>)null!)).Throws<ArgumentNullException>();
 		await Assert.That(() => new ReqqEngine().Address("db", (Action<FormattableString>)null!)).Throws<ArgumentNullException>();
+	}
+
+	/// <summary>
+	/// A command whose handler returns a task that is not done is a place where an <c>async</c> procedure hands back to its
+	/// caller, as an <c>await</c> is (language design §8), on both tiers: the command is lowered to the same wait, so the
+	/// interpreter's script thread and the compiled tier's state machine each treat it as theirs.
+	/// </summary>
+	/// <remarks>
+	/// <c>gate</c>'s handler returns the task of a <see cref="TaskCompletionSource{TResult}"/> that only <c>open</c>'s handler
+	/// completes, and only the main body sends <c>open</c>, after the call. So the order is fixed: the body waits in its
+	/// command, the caller goes on, says "caller" and opens the gate, and its <c>await</c> of the call waits until the body
+	/// has gone on with 41 and returned 42. A command that did not hand back would hold the caller in the call for ever, and
+	/// the bound would fail the test. The source runs its continuations asynchronously so that <c>SetResult</c> does not
+	/// run the body's rest inside <c>open</c>'s handler, which a host's real task would not do either.
+	/// </remarks>
+	[Test]
+	public async Task A_command_in_an_async_procedure_hands_back_to_its_caller_on_both_tiers()
+	{
+		const string script = """
+			async procedure work()
+				v = address gate "select v"
+				say "work" v
+				return v + 1
+			end
+
+			t = work()
+			say "caller"
+			address open "go"
+			say await t
+			""";
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var gate = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+			var engine = Engine(tier, out var output);
+			engine.Address("gate", _ => gate.Task);
+			engine.Address("open", (FormattableString _) => gate.SetResult(41));
+			var result = await Task.Run(() => engine.Run(script)).WaitAsync(TimeSpan.FromSeconds(10));
+
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("caller\nwork 41\n42\n").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// A task whose result type the host keeps private is waited for too, and its result is seen as its nearest granted base
+	/// class, <see cref="object"/>, as a private result is when no task carries it; a <see cref="ValueTask{TResult}"/> of a
+	/// public type is waited for as a <see cref="Task{TResult}"/> is, and its <c>int</c> is one the script computes with.
+	/// </summary>
+	/// <remarks>
+	/// The IL tier cannot name <c>Task&lt;Hidden&gt;</c>, so the binder sees the handler as one that gives an
+	/// <see cref="object"/> and waits for its task as it waits for a <c>dynamic</c> value: this checks that path gives the
+	/// task's own result on both tiers, not the task, and that <c>say</c> gets the record's text. Both tasks are done a
+	/// millisecond after the handler returns, so the script really waits; the value task's 10 times 3 arguments is 30.
+	/// </remarks>
+	[Test]
+	public async Task A_task_of_a_private_type_and_a_value_task_are_waited_for_on_both_tiers()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = Engine(tier, out var output);
+			engine.Address("hidden", async command =>
+			{
+				await Task.Delay(1);
+				return new Hidden(command.ArgumentCount);
+			});
+			engine.Address("count", command => new ValueTask<int>(Task.Delay(1).ContinueWith(_ => command.ArgumentCount, TaskScheduler.Default)));
+			var result = await Task.Run(() => engine.Run("""
+				say address hidden $"{1} {2}"
+				say (address count $"{1} {2} {3}") * 10
+				""")).WaitAsync(TimeSpan.FromSeconds(10));
+
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("Hidden { Count = 2 }\n30\n").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// A task-like value type that is not public, a <see cref="ValueTask{TResult}"/> of a private struct, is refused when it
+	/// is registered, with either overload: compiled code cannot name it, so it would be boxed to <see cref="object"/>, and a
+	/// script that is given an <see cref="object"/> does not wait for it. A host learns of that at once, not from a script
+	/// whose command silently gives a box instead of a result.
+	/// </summary>
+	[Test]
+	public async Task A_task_like_value_type_the_script_cannot_name_is_refused()
+	{
+		await Assert.That(() => new ReqqEngine().Address("v", _ => new ValueTask<HiddenValue>(new HiddenValue(1)))).Throws<ArgumentException>();
+		await Assert.That(() => new ReqqEngine().Address("v", (FormattableString _, CancellationToken _) => new ValueTask<HiddenValue>(new HiddenValue(1)))).Throws<ArgumentException>();
+	}
+
+	/// <summary>
+	/// A handler that takes a <see cref="CancellationToken"/>, called from a lambda its host kept past its run, gets the token
+	/// of the host's scope for the call (<see cref="ReqqEngine.CancelKeptCalls"/>), on both tiers: that is what stops the
+	/// lambda once its run has ended, so it is what should stop the work its command starts (language design §8).
+	/// </summary>
+	/// <remarks>
+	/// The run's own token, which a case's run gets, is no longer watched once the run has ended; a handler given it would
+	/// never see the host cancel the call. The script hands the lambda out by <c>exit</c>; the host calls it inside a scope
+	/// and compares the token the handler got with the scope's.
+	/// </remarks>
+	[Test]
+	public async Task A_kept_lambdas_command_gets_the_token_of_its_hosts_scope_on_both_tiers()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			CancellationToken? seen = null;
+			var engine = Engine(tier, out _);
+			engine.Address("db", (FormattableString _, CancellationToken token) =>
+			{
+				seen = token;
+				return 1;
+			});
+			var result = engine.Run("exit lam () to address db \"select 1\"");
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+
+			using var scope = new CancellationTokenSource();
+			using (ReqqEngine.CancelKeptCalls(scope.Token))
+				((Delegate)result.ExitValue!).DynamicInvoke();
+
+			await Assert.That(seen).IsEqualTo(scope.Token).Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// A run cancelled while a command waits for its handler's task ends at the command, with the host's token, and the
+	/// handler's token is cancelled with it, so the work the command started can stop too, on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// The handler's task is a <see cref="TaskCompletionSource{TResult}"/>'s that nothing completes, so only a wait that
+	/// watches the run's token ends; the handler does not stop its task when its token is cancelled, so the command's wait
+	/// ends for the run's sake and not the task's. The token is cancelled 50 ms after the run starts, which is almost always
+	/// inside the wait; one cancelled before it gives the same outcome, at the same place, line 2.
+	/// </remarks>
+	[Test]
+	public async Task A_cancelled_run_ends_a_commands_wait_and_cancels_its_token_on_both_tiers()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			CancellationToken handed = default;
+			var engine = Engine(tier, out _);
+			engine.Address("db", (FormattableString _, CancellationToken token) =>
+			{
+				handed = token;
+				return new TaskCompletionSource<int>().Task;
+			});
+			using var cancel = new CancellationTokenSource();
+			cancel.CancelAfter(50);
+
+			ReqqCanceledException? stopped = null;
+			try
+			{
+				await Task.Run(() => engine.Run("say \"waiting\"\nx = address db \"select 1\"\nsay \"not reached\"", cancellationToken: cancel.Token)).WaitAsync(TimeSpan.FromSeconds(10));
+			}
+			catch (ReqqCanceledException e)
+			{
+				stopped = e;
+			}
+
+			await Assert.That(stopped).IsNotNull().Because(tier.ToString());
+			await Assert.That(stopped!.CancellationToken).IsEqualTo(cancel.Token).Because($"{tier}: the host's own token");
+			await Assert.That(stopped.Line).IsEqualTo(2).Because($"{tier}: placed at the command");
+			await Assert.That(handed.IsCancellationRequested).IsTrue().Because($"{tier}: the handler's token is the run's");
+		}
+	}
+
+	/// <summary>
+	/// An <c>exit</c> asked on another thread ends a main body waiting in a command, as it ends one waiting in an
+	/// <c>await</c> (language design §7), but does not cancel the handler's token: an <c>exit</c> ends the script, and is
+	/// no failure of the command, which a host may still want finished (language design §8). On both tiers.
+	/// </summary>
+	/// <remarks>
+	/// The handler's task never completes, so only the exit's ask ends the wait; the lambda that asks it waits 50 ms first,
+	/// so the main body is almost always in the command's wait by then. The run is given a token of the host's that nothing
+	/// cancels, so the handler gets that token, and the test can see the exit left it alone; with no token the handler
+	/// would get one that can never be cancelled, and the check would prove nothing. Granted: <see cref="Task"/>, for the
+	/// script to run the lambda on another thread and to wait in it. The run's value is the exit's, 4.
+	/// </remarks>
+	[Test]
+	public async Task An_exit_ends_a_commands_wait_without_cancelling_its_token_on_both_tiers()
+	{
+		const string script = """
+			leaves = lam () do
+				await Task.Delay(50)
+				exit 4
+			end
+			call Task.Run(leaves)
+			x = address db "select 1"
+			say "not reached"
+			""";
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			CancellationToken handed = default;
+			var engine = Engine(tier, out var output);
+			engine.Allow(typeof(Task));
+			engine.Address("db", (FormattableString _, CancellationToken token) =>
+			{
+				handed = token;
+				return new TaskCompletionSource<int>().Task;
+			});
+			using var host = new CancellationTokenSource();
+			var result = await Task.Run(() => engine.Run(script, cancellationToken: host.Token)).WaitAsync(TimeSpan.FromSeconds(10));
+
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(result.ExitValue).IsEqualTo((object)4).Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEmpty().Because(tier.ToString());
+			await Assert.That(handed).IsEqualTo(host.Token).Because($"{tier}: the handler got the run's token");
+			await Assert.That(handed.IsCancellationRequested).IsFalse().Because($"{tier}: an exit does not cancel the command");
+		}
 	}
 
 	static ReqqEngine Engine(ExecutionTier tier, out StringWriter output)

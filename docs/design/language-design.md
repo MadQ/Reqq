@@ -1446,7 +1446,7 @@ say total
 	base class, `object` at the last, as a `dynamic` value is ([.NET interop §2](dotnet-interop.md#members-of-dynamic-values)): the script can pass the
 	value on, not reach its members. *Why:* registering an environment is not a grant, and a
 	host's private result type is one the IL tier's assembly could not even name.
-- **A handler that returns a task is waited for** (decided 2026-12-18, not built yet): when
+- **A handler that returns a task is waited for** (decided 2026-12-18, built): when
 	`TResult` is awaitable, as `await` takes it (`Task<T>`, `ValueTask<T>`, `Task`, `ValueTask`, or
 	a type with `GetAwaiter`), the command waits for it as `await` does and gives `T`, or nothing
 	for `Task` and `ValueTask` (used as a value, RQ0118, as an `Action` handler's is). So a
@@ -1459,7 +1459,7 @@ say total
 	may make a handler asynchronous without changing a script. *Why not C#'s `await address db
 	…`:* it puts on every script what is the host's choice, and a forgotten `await` is a silent
 	fire-and-forget.
-- **A handler may take the token that stops the run** (decided 2026-12-18, not built yet):
+- **A handler may take the token that stops the run** (decided 2026-12-18, built):
 	`Address<TResult>(string name, Func<FormattableString, CancellationToken, TResult> handler)`
 	and `Address(string name, Action<FormattableString, CancellationToken> handler)` give it the
 	host's token for the run (in a lambda kept past its run, the token of its host's scope,
@@ -1471,7 +1471,13 @@ say total
 	`FormattableStringFactory.Create(format, arguments)`, the format made when the script is
 	compiled, so neither tier has code of its own for commands beyond loading the handler. A run
 	is given the handlers of the environments it uses when it starts, as it is given its output:
-	a lambda kept past its run sends its commands to that run's handlers.
+	a lambda kept past its run sends its commands to that run's handlers. A handler whose result
+	is awaitable has the call wrapped in the same lowering as `await`, so the tiers, and a
+	compiled `async` body's state machine, wait for a command as they wait for an `await`; a task
+	whose type the IL tier cannot name (a `Task` of the host's private type) is awaited as a
+	`dynamic` value is, its result seen as its nearest granted base class. A handler's token is
+	the run's `CommandToken`. `ReqqEngine` refuses a task-like value type that is not public, which
+	compiled code could only box, and so never wait for.
 
 ## 9. `interpret`
 
@@ -2787,3 +2793,8 @@ docs/
 - 2026-12-18: §8, settling §16's question of an asynchronous `address` handler: a command whose
 	handler returns a task waits for it as `await` does and gives its result; a handler may take
 	the token that stops the run (`Address` overloads with a `CancellationToken`). Not built yet.
+- 2026-12-18: §8, built: a command waits for its handler's task, on both tiers and in `async`
+	bodies, and the `Address` overloads with a `CancellationToken` give a handler the run's token.
+	Registering a task-like value type that is not public is refused. **Breaking:** a script that
+	took a handler's task as a value and awaited it (`t as dynamic = address db …` then `await t`)
+	now gets the task's result from the command itself.
