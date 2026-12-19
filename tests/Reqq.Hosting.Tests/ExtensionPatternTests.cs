@@ -5,7 +5,7 @@ namespace Reqq.Hosting.Tests;
 
 /// <summary>
 /// <c>do over</c> and <c>await</c> find an extension <c>GetEnumerator()</c> and <c>GetAwaiter()</c> when the type has none
-/// of its own, as C# does (.NET interop §4, decided 2026-12-19). The safe core has no such extension methods, so the
+/// of its own, as C# does (.NET interop §2, decided 2026-12-19). The safe core has no such extension methods, so the
 /// conformance suite cannot show it: these tests grant <see cref="Steps"/>, <see cref="Box3"/> and
 /// <see cref="StepsExtensions"/>, whose methods make them walkable and awaitable.
 /// </summary>
@@ -57,6 +57,47 @@ public class ExtensionPatternTests
 		var result = engine.Run("do n over Steps(3)\nend\n");
 		await Assert.That(result.Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0146"]);
 	}
+
+	/// <summary>
+	/// Two granted extension methods that take the value equally well are an ambiguity, as in C#, and the error says so
+	/// instead of saying the type has no method at all: <see cref="Twice"/> gets a <c>GetEnumerator()</c> and a
+	/// <c>GetAwaiter()</c> from both <see cref="TwiceExtensions"/> and <see cref="TwiceAgainExtensions"/>, with the
+	/// same parameter, so neither is better. <c>do over</c> is RQ0146 and <c>await</c> RQ0168, each message naming the
+	/// two methods.
+	/// </summary>
+	[Test]
+	public async Task Two_extension_methods_that_take_it_equally_well_are_ambiguous()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null };
+		engine.Allow([typeof(Twice), typeof(TwiceExtensions), typeof(TwiceAgainExtensions)]);
+		var result = engine.Run("t = Twice()\ndo n over t\nend\nsay await t\n");
+		await Assert.That(result.Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0146", "RQ0168"]);
+		foreach (var diagnostic in result.Diagnostics)
+			await Assert.That(diagnostic.Message).Contains("equally well");
+	}
+}
+
+/// <summary>A class that two extension classes, <see cref="TwiceExtensions"/> and <see cref="TwiceAgainExtensions"/>, make walkable and awaitable alike.</summary>
+public sealed class Twice;
+
+/// <summary>One of two equal ways to walk and await a <see cref="Twice"/>.</summary>
+public static class TwiceExtensions
+{
+	/// <summary>Nothing to walk.</summary>
+	public static IEnumerator<int> GetEnumerator(this Twice twice) => Enumerable.Empty<int>().GetEnumerator();
+
+	/// <summary>Done at once.</summary>
+	public static TaskAwaiter GetAwaiter(this Twice twice) => Task.CompletedTask.GetAwaiter();
+}
+
+/// <summary>The other of two equal ways to walk and await a <see cref="Twice"/>.</summary>
+public static class TwiceAgainExtensions
+{
+	/// <summary>Nothing to walk.</summary>
+	public static IEnumerator<int> GetEnumerator(this Twice twice) => Enumerable.Empty<int>().GetEnumerator();
+
+	/// <summary>Done at once.</summary>
+	public static TaskAwaiter GetAwaiter(this Twice twice) => Task.CompletedTask.GetAwaiter();
 }
 
 /// <summary>A class with no <c>GetEnumerator()</c> or <c>GetAwaiter()</c> of its own: <see cref="StepsExtensions"/> gives both.</summary>

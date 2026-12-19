@@ -109,7 +109,7 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>
-	/// C#'s <i>Color Color</i> rule (.NET interop §4, decided 2026-12-19): a variable named like its own type, the name
+	/// C#'s <i>Color Color</i> rule (.NET interop §2, decided 2026-12-19): a variable named like its own type, the name
 	/// <paramref name="left"/> of <paramref name="target"/>, reaches the type's static members too. When every member of
 	/// the type called <paramref name="member"/> is static (an enum's member, a static method), the name is the type;
 	/// otherwise it stays the variable, which wins as a C# local does.
@@ -697,15 +697,23 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// The extension method called <paramref name="name"/> that takes <paramref name="receiver"/> alone, as <c>await</c> looks
 	/// for a <c>GetAwaiter()</c> and <c>do over</c> for a <c>GetEnumerator()</c> when the type has none of its own (C#'s rule,
-	/// .NET interop §4): chosen by overload resolution among the granted ones, its type arguments inferred; null when none
-	/// applies or two do equally well.
+	/// .NET interop §2): chosen by overload resolution among the granted ones, its type arguments inferred; null when none
+	/// applies, or when two do equally well, which <paramref name="ambiguous"/> then says, as C# reports the ambiguity.
 	/// </summary>
-	MethodInfo? PatternExtension(string name, BoundExpression receiver)
+	MethodInfo? PatternExtension(string name, BoundExpression receiver, out string? ambiguous)
 	{
+		ambiguous = null;
 		var extensions = Array.FindAll(Receiving(program.Types.FindExtensions(name), receiver.Type.ClrType), m => m.GetParameters().Length == 1);
 		if (extensions.Length == 0)
 			return null;
-		return Resolve(extensions, [receiver], extension: true) is { Best.Method: MethodInfo { ContainsGenericParameters: false } method, Tie: null }
+		var resolution = Resolve(extensions, [receiver], extension: true);
+		if (resolution is { Best: { } best, Tie: { } tie })
+		{
+			ambiguous = $"two extension methods take it equally well, {Signature(best.Method)} and {Signature(tie.Method)}";
+			return null;
+		}
+
+		return resolution.Best?.Method is MethodInfo { ContainsGenericParameters: false } method
 			&& !method.GetParameters()[0].ParameterType.IsByRef ? method : null;
 	}
 
@@ -1119,7 +1127,7 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// A <see cref="Regex"/> constructor or static method that names no match timeout, swapped for its overload that takes one,
 	/// given the scope's <see cref="TypeScope.RegexTimeout"/> (and <see cref="RegexOptions.None"/> when the call names no
-	/// options), so a script's pattern cannot backtrack for ever (.NET interop §4, decided 2026-12-19). Anything else, and
+	/// options), so a script's pattern cannot backtrack for ever (.NET interop §1, decided 2026-12-19). Anything else, and
 	/// every call when the host turned the timeout off, is left as it is. Instance methods take the timeout of their
 	/// <see cref="Regex"/>, which was made with one.
 	/// </summary>

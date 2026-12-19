@@ -555,7 +555,7 @@ sealed partial class BodyBinder
 		var end = children.Length > 0 && children[^1].Kind == NodeKind.End ? children[^1] : (SyntaxNode?)null;
 
 		var body = new List<SyntaxNode>();
-		// The resources of a 'do using' after its first, each a header of its own (.NET interop §4).
+		// The resources of a 'do using' after its first, each a header of its own (.NET interop §2).
 		var resources = new List<SyntaxNode>();
 		var first = header is null ? 0 : 1;
 		if (header?.Kind == NodeKind.UsingResource)
@@ -790,12 +790,17 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// The enumerator of an extension <c>GetEnumerator()</c> that takes <paramref name="collection"/>, for a type C#'s
-	/// <c>foreach</c> cannot walk otherwise (C# 9; .NET interop §4); <paramref name="why"/> unchanged when there is none.
+	/// <c>foreach</c> cannot walk otherwise (C# 9; .NET interop §2); <paramref name="why"/> unchanged when there is none.
 	/// </summary>
 	EnumeratorInfo? ExtensionEnumerator(BoundExpression collection, ref string? why)
 	{
-		if (why != Enumerators.NoPattern || PatternExtension("GetEnumerator", collection) is not { } extension)
+		if (why != Enumerators.NoPattern)
 			return null;
+		if (PatternExtension("GetEnumerator", collection, out var ambiguous) is not { } extension)
+		{
+			why = ambiguous ?? why;
+			return null;
+		}
 		var found = Enumerators.Of(extension, out var refused);
 		why = found is null ? refused ?? $"its extension GetEnumerator(), {extension.DeclaringType!.Name}'s, gives no enumerator with MoveNext() and Current" : null;
 		return found;

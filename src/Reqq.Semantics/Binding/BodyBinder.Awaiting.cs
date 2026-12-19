@@ -49,10 +49,14 @@ sealed partial class BodyBinder
 		var isNull = operand.Type.Kind == TypeKind.Null;
 		var why = isNull ? "it has no type to find GetAwaiter() on" : "it has no GetAwaiter()";
 		var pattern = isNull || operand is BoundUnboundFunction ? null : Awaitable.Find(operand.Type.ClrType, out why);
-		// No GetAwaiter() of its own: an extension method's, as in C# (.NET interop §4).
-		if (pattern is null && why == Awaitable.NoGetAwaiter && !isNull && operand is not BoundUnboundFunction
-			&& PatternExtension("GetAwaiter", operand) is { } extension)
-			pattern = Awaitable.Of(extension, out why);
+		// No GetAwaiter() of its own: an extension method's, as in C# (.NET interop §2).
+		if (pattern is null && why == Awaitable.NoGetAwaiter && !isNull && operand is not BoundUnboundFunction)
+		{
+			if (PatternExtension("GetAwaiter", operand, out var ambiguous) is { } extension)
+				pattern = Awaitable.Of(extension, out why);
+			else
+				why = ambiguous ?? why;
+		}
 		if (pattern is null)
 		{
 			Report(DiagnosticCode.NotAwaitable, operandNode, isNull ? "null" : operand.Type.Name, why);

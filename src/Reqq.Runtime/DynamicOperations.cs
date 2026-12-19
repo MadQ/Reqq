@@ -119,7 +119,7 @@ public static class DynamicOperations
 	/// only null; two references compare by reference (C#'s <c>object</c> equality); two values of one
 	/// value type that defines <c>==</c> (an enum, or one whose operator the sandbox hides) by value;
 	/// <see langword="null"/> when C# has no <c>==</c> for the two types, as for a struct that defines
-	/// none (<c>KeyValuePair</c>), which C#'s run-time binder refuses too (.NET interop §4, decided
+	/// none (<c>KeyValuePair</c>), which C#'s run-time binder refuses too (.NET interop §2, decided
 	/// 2026-12-19; before, such structs were compared with <c>Equals</c>).
 	/// </summary>
 	static bool? AreEqual(ReqqValue left, ReqqValue right)
@@ -141,9 +141,23 @@ public static class DynamicOperations
 			return ReferenceEquals(a, b);
 		return null;
 
-		// An enum's == is C#'s own; another struct's is an op_Equality that takes two of it.
-		static bool HasEquality(Type type) =>
-			type.IsEnum || type.GetMethod("op_Equality", BindingFlags.Public | BindingFlags.Static, [type, type]) is not null;
+		// An enum's == is C#'s own; another struct's is an op_Equality that takes two of it, by value or 'in', or its
+		// nullable form, which C# lifts two values to.
+		static bool HasEquality(Type type)
+		{
+			if (type.IsEnum)
+				return true;
+			foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+				if (method.Name == "op_Equality" && method.GetParameters() is [var l, var r] && Takes(l) && Takes(r))
+					return true;
+			return false;
+
+			bool Takes(ParameterInfo parameter)
+			{
+				var held = parameter.ParameterType.IsByRef ? parameter.ParameterType.GetElementType()! : parameter.ParameterType;
+				return held == type || Nullable.GetUnderlyingType(held) == type;
+			}
+		}
 	}
 
 	/// <summary>A unary operator on a dynamic value: <c>not</c> is logical on a <c>bool</c>, the complement on an integer.</summary>
