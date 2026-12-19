@@ -311,7 +311,7 @@ public abstract class CompiledScript
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	protected void Check()
 	{
-		if (cancellation.Due)
+		if (cancellation.DueHere)
 			identity.Stopping();
 	}
 

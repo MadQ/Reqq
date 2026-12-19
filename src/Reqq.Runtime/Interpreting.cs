@@ -492,6 +492,24 @@ public sealed class RunCancellation
 	/// <summary>Whether a check must look why (<see cref="ScriptRun.Stopping"/>): the token it watches was cancelled, its run ended, or an <c>exit</c> asked it to end.</summary>
 	public bool Due => Volatile.Read(ref reasons) != 0;
 
+	/// <summary>
+	/// <see cref="Due"/>, for compiled code's checks, less a run that has ended while the token of the host's scope for the call
+	/// is not cancelled (<see cref="KeptCalls"/>), which <see cref="ScriptRun.Stopping"/> would only go on from. A running script's
+	/// check still reads one field; a kept lambda's reads the scope's token here, as the call out to the slow path made each pass
+	/// of its loop on the IL tier, a nanosecond or less, several times slower (KeptLambdaBenchmarks: 3 times a running lambda's,
+	/// from 4, and from 9 within a scope). The interpreter keeps <see cref="Due"/>: the larger check saved its kept lambdas about
+	/// 1%, and its every loop pass would carry it.
+	/// </summary>
+	public bool DueHere
+	{
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		get
+		{
+			var due = Volatile.Read(ref reasons);
+			return due != 0 && (due != EndedReason || KeptCalls.Token.IsCancellationRequested);
+		}
+	}
+
 	/// <summary>The reasons a check must look (<see cref="reasons"/>).</summary>
 	internal int Reasons => Volatile.Read(ref reasons);
 

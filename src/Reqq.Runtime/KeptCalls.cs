@@ -13,12 +13,22 @@ namespace Reqq.Runtime;
 /// </remarks>
 public static class KeptCalls
 {
-	static readonly AsyncLocal<CancellationToken> token = new();
+	/// <summary>
+	/// The scope's token for the flow of control. Its change handler runs on each thread whose execution context changes the
+	/// value, a set or a switch to another flow's context, so <see cref="current"/> always holds the value of the thread's
+	/// context: a check reads a thread-static field instead of looking the value up in the context, which a check of a kept
+	/// lambda's loop on the IL tier, a pass of a nanosecond or less, made several times slower.
+	/// </summary>
+	static readonly AsyncLocal<CancellationToken> token = new(static change => current = change.CurrentValue);
+
+	/// <summary>The value of <see cref="token"/> in this thread's execution context, kept by its change handler.</summary>
+	[ThreadStatic]
+	static CancellationToken current;
 
 	/// <summary>The token of the host's scope for the calls it makes now: <see cref="CancellationToken.None"/> outside one.</summary>
 	public static CancellationToken Token
 	{
-		get => token.Value;
+		get => current;
 		set => token.Value = value;
 	}
 }
