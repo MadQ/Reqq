@@ -1,0 +1,18 @@
+-- An 'exit' in a lambda that .NET ran on a thread of its own asked its run to end (exit-elsewhere), and also comes back
+-- into the run, wrapped, through the 'Wait' of its task: it ends the run there with its value. The run's top level takes
+-- the ask back as it catches the exit, before any 'finally' runs, so the 'finally' below runs its loop to its end: a
+-- check in it that still saw the ask would throw the exit again and cut the loop short. 'Parallel.For' brings an exit
+-- back the same way, on whichever of its threads the iteration ran.
+-- grant: System.Threading.Tasks.Task
+leaves = lam () do
+	exit 3
+end
+try
+	task = Task.Run(leaves)
+	call task.Wait()
+finally
+	do i = 1 to 3
+		say "finally" i
+	end
+end
+say "not reached"

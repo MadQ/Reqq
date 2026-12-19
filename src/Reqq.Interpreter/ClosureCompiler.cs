@@ -677,6 +677,8 @@ sealed partial class ClosureCompiler
 			// At the top level there is no call to unwind: exit is a top-level return, as on the IL tier.
 			m.ReturnValue = result;
 			m.Exited = true;
+			// The run ends with this exit, as with one its top level caught: the finally blocks it returns through run to their ends.
+			m.ThisRun.ExitCaught();
 			return Flow.Return;
 		};
 	}

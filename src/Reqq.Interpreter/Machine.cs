@@ -252,8 +252,12 @@ sealed class Machine
 	/// <summary>What a <c>catch</c> of this run sees of <paramref name="error"/> (<see cref="Raising.Caught"/>).</summary>
 	public Exception? Caught(Exception error) => Raising.Caught(error, identity);
 
-	/// <summary>The <c>exit</c> or error of this run that .NET code wrapped <paramref name="error"/> around (<see cref="ScriptErrors.Unwrap"/>); null for none.</summary>
-	public Exception? Unwrap(Exception error) => ScriptErrors.Unwrap(error, identity);
+	/// <summary>
+	/// The <c>exit</c> or error of this run that .NET code wrapped <paramref name="error"/> around (<see cref="ScriptErrors.Unwrap"/>); null for
+	/// none. The filter of the top level's catch of it: an <c>exit</c> that <c>Parallel.For</c> wrapped takes back its ask to end, as
+	/// <see cref="Ends"/> does, before the run's <c>finally</c> blocks run (<see cref="ScriptRun.ExitCaught"/>).
+	/// </summary>
+	public Exception? Unwrap(Exception error) => ScriptErrors.Unwrap(error, identity) is { } inner && (inner is not ScriptExit || identity.ExitCaught()) ? inner : null;
 
 	/// <summary>Marks the run as ended, once its top level has returned, however it ended (<see cref="Exiting"/>).</summary>
 	public void End() => identity.End();
@@ -304,8 +308,8 @@ sealed class Machine
 	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 	public void Check()
 	{
-		if (cancellation.Cancelled)
-			identity.ThrowCanceled();
+		if (cancellation.Due)
+			identity.Stopping();
 		if (--heat == 0)
 			GotHot();
 	}
@@ -331,20 +335,20 @@ sealed class Machine
 			heat = Math.Max(up.AskEvery, 1);
 	}
 
-	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, to throw; RQ1008 once the run has ended (<see cref="ScriptExit.Exiting"/>).</summary>
+	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, to throw; RQ1008 once the run has ended (<see cref="ScriptRun.Exiting"/>).</summary>
 	public Exception Exiting(ReqqValue value)
 	{
 		// exit checks too: an exit in a finally would otherwise end a cancelled run as if it had not been, its error dropped.
 		Check();
-		return ScriptExit.Exiting(value, identity, identity.Ended);
+		return identity.Exiting(value);
 	}
 
 	/// <summary>What the code of an <c>interpret</c> gets from this run, its calls counted from <paramref name="depth"/> (<see cref="InterpretContext"/>).</summary>
 	public InterpretContext Interpreting(int depth) =>
 		new(Output, Culture, Arguments, identity, depth);
 
-	/// <summary>Whether <paramref name="exit"/> is this run's, which ends it (<see cref="ScriptExit.Ends"/>).</summary>
-	public bool Ends(ScriptExit exit) => exit.Ends(identity);
+	/// <summary>Whether <paramref name="exit"/> is this run's, which ends it (<see cref="ScriptExit.Ends"/>): the filter of the top level's catch of it, which takes back an ask to end (<see cref="ScriptRun.ExitCaught"/>).</summary>
+	public bool Ends(ScriptExit exit) => exit.Ends(identity) && identity.ExitCaught();
 
 	/// <summary>
 	/// RQ1003 for a lambda's call, recorded as this run's but with no place: as compiled code counts

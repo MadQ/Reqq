@@ -1,0 +1,14 @@
+-- An 'exit' in a lambda that .NET runs on a thread of its own, which nobody waits for, cannot unwind into its run: it
+-- asks the run to end instead (language design §7, A lambda kept past its run), and the main body ends at its next
+-- check with that exit's value. The loop never ends on its own, so only the ask can end the run: before, the exit
+-- faulted a task nobody looked at, and the run looped for ever.
+-- grant: System.Threading.Tasks.Task
+leaves = lam () do
+	exit 5
+end
+call Task.Run(leaves)
+spins = 0
+do forever
+	spins += 1
+end
+say "not reached"

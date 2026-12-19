@@ -1,0 +1,19 @@
+-- The first 'exit' wins (language design §7, A lambda kept past its run): once the run's top level has caught the main
+-- body's 'exit 1', an 'exit' in a lambda .NET runs on a thread of its own asks nothing, and the run's 'finally' blocks
+-- run to their ends. The 'finally' below starts such a lambda and loops until its task has ended, so the lambda's
+-- 'exit 7' has asked whatever it could by the time the loop after it runs. Before, that ask still stood: the next check
+-- in the 'finally' threw 'exit 7', which cut the loop short and ended the run with 7.
+-- grant: System.Threading.Tasks.Task
+leaves = lam () do
+	exit 7
+end
+try
+	exit 1
+finally
+	task = Task.Run(leaves)
+	do while task.IsCompleted = false
+	end
+	do i = 1 to 3
+		say "finally" i
+	end
+end

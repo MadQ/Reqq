@@ -15,7 +15,7 @@ public sealed class ScriptExit : Exception
 {
 	readonly object run;
 
-	ScriptExit(ReqqValue value, object run) : base("exit")
+	internal ScriptExit(ReqqValue value, object run) : base("exit")
 	{
 		Value = value;
 		this.run = run;
@@ -26,13 +26,6 @@ public sealed class ScriptExit : Exception
 
 	/// <summary>Whether this is the <c>exit</c> of <paramref name="run"/>, which ends it.</summary>
 	public bool Ends(object run) => ReferenceEquals(this.run, run);
-
-	/// <summary>
-	/// The <c>exit</c> of <paramref name="run"/> with <paramref name="value"/>; RQ1008 when the run has
-	/// <paramref name="ended"/>, which leaves an <c>exit</c> in a lambda a host kept nothing to end.
-	/// </summary>
-	public static Exception Exiting(ReqqValue value, object run, bool ended) =>
-		ended ? ReqqErrors.ExitAfterItsRun() : new ScriptExit(value, run);
 }
 
 /// <summary>

@@ -119,7 +119,7 @@ public abstract class CompiledScript
 			}
 			return value;
 		}
-		catch (ScriptExit exit) when (exit.Ends(identity))
+		catch (ScriptExit exit) when (exit.Ends(identity) && identity.ExitCaught())
 		{
 			// Only from FinishCalls: the main body catches its own.
 			return exit.Value;
@@ -206,12 +206,12 @@ public abstract class CompiledScript
 		return typeof(T).IsValueType ? ReqqValue.Of(value) : ReqqValue.FromReference(value);
 	}
 
-	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, for compiled code to throw; RQ1008 once the run has ended (<see cref="ScriptExit.Exiting"/>).</summary>
+	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, for compiled code to throw; RQ1008 once the run has ended (<see cref="ScriptRun.Exiting"/>).</summary>
 	protected Exception Exiting(ReqqValue value)
 	{
 		// exit checks too: an exit in a finally would otherwise end a cancelled run as if it had not been, its error dropped.
 		Check();
-		return ScriptExit.Exiting(value, identity, identity.Ended);
+		return identity.Exiting(value);
 	}
 
 	/// <summary><c>parse pull</c>'s line, from the run's input (<see cref="ScriptRun.Pull"/>): one the run took over (<see cref="Adopt"/>) reads the interpreted run's.</summary>
@@ -255,13 +255,18 @@ public abstract class CompiledScript
 	/// The exception filter of the top level's <c>catch</c> of <c>exit</c>: this run's own only (<see cref="ScriptExit.Ends"/>).
 	/// One it catches is the main body's own ending (<see cref="Exits"/>).
 	/// </summary>
-	protected bool Ends(object error) => error is ScriptExit exit && exit.Ends(identity) && (exited = true);
+	protected bool Ends(object error) => error is ScriptExit exit && exit.Ends(identity) && identity.ExitCaught() && (exited = true);
 
 	/// <summary>Whether the main body ended with an <c>exit</c>, which wins over one in an async call nobody awaited (<see cref="ScriptRun.FinishCalls"/>).</summary>
 	bool exited;
 
 	/// <summary>A top-level <c>exit</c>, which ends the main body without a throw.</summary>
-	protected void Exits() => exited = true;
+	protected void Exits()
+	{
+		exited = true;
+		// The run ends with this exit, as with one its top level caught: the finally blocks it returns through run to their ends.
+		identity.ExitCaught();
+	}
 
 	/// <summary>
 	/// The exception filter of every compiled method: records that <paramref name="error"/> happened
@@ -278,8 +283,12 @@ public abstract class CompiledScript
 	/// <summary>What a <c>catch</c> of this run sees of <paramref name="error"/> (<see cref="Raising.Caught"/>).</summary>
 	protected Exception? Caught(object error) => Raising.Caught(error, identity);
 
-	/// <summary>The <c>exit</c> or error of this run that .NET code wrapped <paramref name="error"/> around (<see cref="ScriptErrors.Unwrap"/>); null for none.</summary>
-	public Exception? Unwrap(Exception error) => ScriptErrors.Unwrap(error, identity);
+	/// <summary>
+	/// The <c>exit</c> or error of this run that .NET code wrapped <paramref name="error"/> around (<see cref="ScriptErrors.Unwrap"/>); null for
+	/// none. The filter of the top level's catch of it: an <c>exit</c> that <c>Parallel.For</c> wrapped takes back its ask to end, as
+	/// <see cref="Ends"/> does, before the run's <c>finally</c> blocks run (<see cref="ScriptRun.ExitCaught"/>).
+	/// </summary>
+	public Exception? Unwrap(Exception error) => ScriptErrors.Unwrap(error, identity) is { } inner && (inner is not ScriptExit || identity.ExitCaught()) ? inner : null;
 
 	/// <summary>
 	/// The start of a procedure call: RQ1003 past <see cref="ReqqException.MaxCallDepth"/>, as the
@@ -307,8 +316,8 @@ public abstract class CompiledScript
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	protected void Check()
 	{
-		if (cancellation.Cancelled)
-			identity.ThrowCanceled();
+		if (cancellation.DueHere)
+			identity.Stopping();
 	}
 
 	/// <summary>
