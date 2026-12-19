@@ -1993,7 +1993,7 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	run-time errors go to standard error, in the form compilers use
 	(`path(line,column): error ID: message`), so editors and build logs can link to the place.
 - **Sandboxed as every host is** (above): a script gets the safe core, and `--allow Type`
-	(repeatable, a type's full name) grants more. Owning the machine is no reason for a script to
+	(repeatable, a type's full name, or a namespace's) grants more. Owning the machine is no reason for a script to
 	reach all of it unasked.
 	When a script needs more, by its `use` or by using a type, the command's last line is the
 	`--allow` options that grant it ([.NET interop §1](dotnet-interop.md#stating-what-a-script-needs-use)).
@@ -2108,7 +2108,7 @@ editor and the meta-commands `#allow`, `#load` and `#help`. Highlighting, comple
 - **Meta-commands** are lines that start with `#` and a meta-command's name. `Reqq.Repl`'s loop
 	runs them; they are not Reqq, so a session (`ReqqSession`) never sees one, and `#abutment` stays
 	the language's directive. Their errors are `RQ9001` and up, a range of the REPL's own.
-	- `#allow System.IO.File …` grants .NET types as the command's `--allow` does, by the same
+	- `#allow System.IO.File …` grants .NET types or namespaces as the command's `--allow` does, by the same
 		names. Whether a REPL may grant at all is its host's to say (`ReplLoop.Allow`): the `reqq`
 		command lets its user, who could start it with `--allow` anyway; a host that embeds a REPL
 		grants nothing unless it says so. When an entry needs a type, the command's hint names
@@ -2811,3 +2811,5 @@ docs/
 	while it lives (its stack trace keeps the collectible assembly), so a host that stores scripts'
 	exceptions keeps their code. Settles [#15](https://github.com/MadQ/Reqq/issues/15): both
 	holders it found were the test framework's, not Reqq's.
+- 2026-12-19: §12 and §13: the `reqq` command's `--allow` and the REPL's `#allow` take a namespace
+	too ([.NET interop §1](dotnet-interop.md#granting-a-namespace-reqqengineallownamespace)).

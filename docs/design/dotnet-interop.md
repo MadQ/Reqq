@@ -82,11 +82,21 @@ end
 	the type: `reqq: to grant what the script needs, run it with --allow System.IO.File`. A type
 	outside the core library gets its assembly's name, as `--allow` needs it, and a name with a
 	blank or a backtick is in single quotes, which PowerShell and the POSIX shells pass on literally.
+	*Decided 2026-12-18, built 2026-12-19:* `--allow` and the REPL's `#allow` take a namespace too,
+	when the name is not a type: `--allow System.IO`, or `--allow 'System.IO, System.IO.FileSystem.Watcher'`
+	for the namespace in that assembly. A script's `use` of a namespace gets the `--allow` of the
+	namespace, with the name of an assembly that has it when the core library has none of its types,
+	as a fresh `reqq` may not have loaded that assembly. *As built:* the namespace's types are
+	looked for once the engine is made, still before the run, so a misspelt one fails there.
 - `use` names types by their qualified names, several separated by commas; a simple name is
 	RQ0019. A nested type takes dots, as everywhere in Reqq, and one nested in a generic type is
 	named without type arguments (`Dictionary.KeyCollection`). A generic type is named by its
 	definition, `use System.Collections.Concurrent.ConcurrentDictionary of (K, V)`, where only the
-	number of type parameters counts. No namespaces until a host can grant a namespace (§4).
+	number of type parameters counts.
+- *Decided 2026-12-18, built 2026-12-19:* `use` names a namespace too, `use System.IO`, met only by a
+	namespace grant of that namespace (*Granting a namespace*, below); one whose types the host
+	granted one by one does not meet it, as the script asked for the whole namespace. Unmet, it is
+	RQ0177, which names the namespace to grant.
 - `use` clauses come first, before the script's first instruction (comments and directives may
 	come before them); a `use` anywhere else, in a block or a procedure too, is RQ0040. `use` is
 	the keyword only before a type's name, so `use = 1` is still a variable.
@@ -167,12 +177,65 @@ unseen. And finding a namespace's types meant reflecting all of CoreLib's 1,447 
 
 A host grants types with `engine.Allow(typeof(File), typeof(Path))`, on top of the safe core.
 
-- **By type, for now.** Granting a namespace or an assembly stays an open question (§4).
+- **By type, or by namespace** (below).
 - A generic type is granted by its definition, `typeof(List<>)`, and an array by its element
 	type. A constructed generic, an array, a pointer or a by-ref type is an `ArgumentException`.
 - The types nested in a granted type come with it.
-- Grants only add. A script compiled before a grant is compiled again on its next run: the
-	program cache keys on the grants as well as the source.
+- A script compiled before a grant is compiled again on its next run: the program cache keys on
+	the grants, and the denials (below), as well as the source.
+
+### Granting a namespace: `ReqqEngine.AllowNamespace`
+
+*Decided 2026-12-18, built 2026-12-19.*
+
+```csharp
+engine.AllowNamespace("System.IO");                                    // core library and loaded assemblies
+engine.AllowNamespace("System.IO", typeof(FileSystemWatcher).Assembly); // one assembly
+```
+
+- **A snapshot, taken at the call.** The grant is the public types of that namespace in the core
+	library and every assembly loaded at the call, or in the one assembly named, as if each had
+	been passed to `Allow`: generic definitions as definitions, nested types with the types they
+	are in. *Why:* a namespace in .NET spans assemblies, and one not loaded yet has no types to
+	find. A rule checked when a script compiles would see whatever happens to be loaded then, so
+	the same script with the same grants could bind differently from one run to the next; a
+	snapshot binds the same every time, and the scope stays a set of types. A host whose types
+	live in an assembly that may not be loaded yet names it.
+- **Exactly that namespace,** as C#'s `using`: `System.IO` grants none of `System.IO.Compression`.
+	*Why:* a grant of a namespace and all below it would make `AllowNamespace("System")` grant
+	reflection, processes, and everything else under it.
+- A namespace with no public types where the grant looks is an `ArgumentException`, which catches
+	a misspelt name.
+- The grant is remembered as a namespace grant too, for a script's `use` of the namespace (*Stating
+	what a script needs*, above). The namespaces a `use` asked for and the host did not grant are
+	`RunResult.MissingNamespaces` (and `ReqqException.MissingNamespaces` for RQ1009), beside
+	`MissingGrants`: each list is what its method takes, and a namespace is no `Type`.
+- *As built:* the search without an assembly passes over dynamic and collectible assemblies (a
+	compiled script is both); a plug-in in a collectible load context is granted by naming its
+	assembly.
+
+### Taking a type away: `ReqqEngine.Deny`
+
+*Decided 2026-12-18, built 2026-12-19.*
+
+```csharp
+engine.AllowNamespace("System.IO");
+engine.Deny(typeof(File), typeof(Directory));    // the rest of System.IO, but not these
+```
+
+- **A denied type is never granted,** whatever grants it (a type, a namespace, the safe core) and
+	in whichever order the calls come. It is then a type that is not granted, as without the grant:
+	a value of it is held and passed on, its members are not used, and a `dynamic` value of it is
+	seen as its nearest granted base. Nested types go with it, as they come with a grant.
+- **Types only, not members.** *Why:* a member can be reached many ways (another overload, an
+	inherited or interface member, a method group, a `dynamic` call, a sibling type such as
+	`FileInfo.Delete`), and every one would have to honour the denial, on both tiers, for it to
+	mean anything. A host that wants a type without one of its members grants a wrapper of its own.
+- The safe core can be denied from too (a host that wants no `Regex`, §4).
+- *As built:* a denied type is reported where a script uses it (RQ0133) or asks for it (RQ0177),
+	but it is not in `RunResult.MissingGrants`: that list is what to grant, and the host has said it
+	will not.
+- A keyword type (`int`, `string`, `object`) is an `ArgumentException`: a script cannot do without it.
 
 ## 2. How it works
 
@@ -1316,10 +1379,10 @@ say ok n
 
 - **A variable and its type sharing a name** (`Color Color`). The variable wins (§2); is
 	`Color.Red` then the type's member, as in C#?
-- **The hosting API for grants:** by type is implemented (`Allow(typeof(File))`). Still open:
-	- by namespace (`Allow("System.IO")`) or assembly;
-	- whether a grant can take members away again (`File.Delete`);
-	- whether `Expose("app", obj)` grants the object's type.
+- **The hosting API for grants:** by type is implemented (`Allow(typeof(File))`); by namespace and
+	taking types away are decided (`AllowNamespace`, `Deny`, §1), members not. Still open:
+	- granting a whole assembly (`Allow(assembly)`), every namespace in it;
+	- whether `Expose("app", obj)` grants the object's type, once there is an `Expose`.
 - **Regex in the safe core.** A pattern can backtrack for a very long time. Should scripts get a
 	default match timeout, or should the host decide?
 - **An extension method called `GetAwaiter`** makes a type awaitable in C#; Reqq's `await` looks
@@ -1750,3 +1813,12 @@ say ok n
 	(`ScriptThreadSource.CallLimit`); without script threads the default applies, as a bound on how
 	deep calls go. The trace setting
 	follows the flow of control, built (language design §7).
+- 2026-12-18: §1 grants by namespace, settling most of §4's question on the hosting API for
+	grants: `AllowNamespace(ns[, assembly])` grants the namespace's public types as a snapshot taken
+	at the call, exactly that namespace and none below it; `Deny(types)` takes types away, whatever
+	granted them and in any order, and members are not denied (a host wraps instead); `use` and the
+	`reqq` command's `--allow` and `#allow` name namespaces too. Not built yet. Still open: a whole
+	assembly, and `Expose`.
+- 2026-12-19: §1 grants by namespace and denials built, with `RunResult.MissingNamespaces` beside
+	`MissingGrants` (a namespace is no `Type`). A denied type is not a missing grant. The `reqq`
+	command's hint names a namespace's assembly when the core library has none of its types.

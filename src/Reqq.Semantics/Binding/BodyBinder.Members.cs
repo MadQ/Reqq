@@ -161,7 +161,7 @@ sealed partial class BodyBinder
 		{
 			// A type a 'use' asked for, which RQ0177 has reported there.
 		}
-		else if (TypeScope.FindNotGranted(name, arity) is { } notGranted)
+		else if (NotGranted(name, arity) is { } notGranted)
 			ReportNotGranted(at, notGranted);
 		else
 			Report(DiagnosticCode.UnknownType, at, name);

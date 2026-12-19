@@ -1,0 +1,4 @@
+-- invalid: RQ0133
+-- grant: System.IO
+-- A namespace grant is that namespace alone: System.IO.Enumeration, below it, is not granted.
+say System.IO.Enumeration.FileSystemName.MatchesSimpleExpression("*.txt", "a.txt")

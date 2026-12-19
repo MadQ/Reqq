@@ -1,0 +1,6 @@
+-- invalid: RQ0133
+-- grant: System.IO
+-- deny: System.IO.File
+-- A denied type is not granted, though its namespace is: the namespace's other types still are.
+say Path.GetExtension("a/b.txt")
+say File.Exists("a")

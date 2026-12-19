@@ -15,7 +15,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `[arguments]` | The script's arguments, which it reads with [`parse arg`](parsing.md#script-arguments). |
 | `--tier <tier>` | `tiered` (the default: interpreted, and compiled to IL once a run gets hot: its calls, and the runs after it, then run compiled), `interpreter` or `compiled`, the IL tier. All give the same results. |
 | `--trace <setting>` | Starts the script with a [trace](syntax.md#trace) setting, `off`, `labels`, `all` or `results`, as if its first clause were `trace` with it. The trace lines go to standard error, so `reqq s.reqq > out` keeps only what the script says. With no script, the REPL's entries start with it. |
-| `--allow <type>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`. A type outside the core library needs its assembly-qualified name. Repeat it for more types. |
+| `--allow <name>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`, or the public types of a namespace, when the name is no type, such as `System.IO`. A type outside the core library needs its assembly-qualified name, and a namespace outside it its assembly's name after a comma (`'Acme.Tools, Acme'`). A namespace is that namespace alone, none below it. Repeat it for more. |
 | `--version` | Shows the version. |
 | `-h`, `--help` | Shows the usage. |
 
@@ -63,7 +63,7 @@ Lines count from 1, and columns count characters (UTF-16, as editors do) from 1.
 from standard input is called `<stdin>`. Reqq's own errors show their ID; a .NET exception shows
 its type's name, at the statement that threw it or called the .NET code that did.
 
-When a script needs types the command did not grant, whether its `use` asks for them
+When a script needs types or namespaces the command did not grant, whether its `use` asks for them
 ([RQ0177](../diagnostics/RQ0177.md)) or it uses them ([RQ0133](../diagnostics/RQ0133.md)), the
 last line says which options grant them, ready to paste:
 
@@ -71,5 +71,6 @@ last line says which options grant them, ready to paste:
 reqq: to grant what the script needs, run it with --allow System.IO.Directory --allow System.IO.File
 ```
 
-A type outside the core library comes with its assembly's name, and a name with a blank or a
+A type outside the core library comes with its assembly's name, and so does a namespace the core library
+has no types in, and a name with a blank or a
 backtick (a generic type's `` `1 ``) is in single quotes, which PowerShell and the POSIX shells pass on as it is.

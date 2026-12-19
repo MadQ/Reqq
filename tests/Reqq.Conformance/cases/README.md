@@ -24,7 +24,11 @@ what it should do next to it:
 - **Grants** are lines of the form `-- grant: System.Threading.Tasks.Task System.Threading.Tasks.ValueTask`1`,
 	anywhere in the `.reqq` file: the types the host grants the case on top of the safe core, by
 	the full names `Type.GetType` takes (a generic type by its definition, with its backtick and
-	arity). A case without one runs with the safe core alone.
+	arity). A name that is no type is a namespace, granted as `ReqqEngine.AllowNamespace` grants
+	it. A case without one runs with the safe core alone.
+
+- **Denials** are lines of the form `-- deny: System.IO.File`, anywhere in the `.reqq` file: the
+	types the host takes away (`ReqqEngine.Deny`), whatever granted them, by full name.
 
 - **Arguments** are lines of the form `-- argument: two words`, anywhere in the `.reqq` file: one
 	argument each, in order, which the host passes to the run for `parse arg`. The argument is the

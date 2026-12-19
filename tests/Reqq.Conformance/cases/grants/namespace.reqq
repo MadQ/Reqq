@@ -1,0 +1,3 @@
+-- grant: System.IO
+-- A namespace grant is the public types of that namespace: Path and File here.
+say Path.GetExtension("a/b.txt") File.Exists("no such file")

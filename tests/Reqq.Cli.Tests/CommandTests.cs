@@ -200,6 +200,50 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// <c>--allow</c> takes a namespace when the name is no type, and a script's <c>use</c> of a namespace ends its errors
+	/// with the option that grants it, as for a type: the line is a fix to paste.
+	/// </summary>
+	/// <remarks>
+	/// <c>System.IO</c> has types in the core library, which reqq always loads, so the option names it alone, with no
+	/// assembly. <c>Path.GetExtension</c> and <c>File.Exists</c> of a name that does not exist (<c>False</c>) show that
+	/// both types of the namespace were used. A name that is neither a type nor a namespace anywhere loaded fails before
+	/// the script runs, with exit code 1 and nothing on standard output.
+	/// </remarks>
+	[Test]
+	public async Task Allow_grants_a_namespace_and_a_use_of_one_ends_with_the_option()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("namespace.reqq", "use System.IO\nsay Path.GetExtension(\"a/b.txt\") File.Exists(\"no such file\")");
+
+		var refused = Reqq(script);
+		await Assert.That(refused.Code).IsEqualTo(1);
+		await Assert.That(refused.Error).IsEqualTo(
+			$"{script}(1,5): error RQ0177: The script needs 'System.IO', which its host did not grant; the host decides which .NET types a script may use.\n"
+			+ "reqq: to grant what the script needs, run it with --allow System.IO\n");
+
+		await Assert.That(Reqq("--allow", "System.IO", script)).IsEqualTo(new Run(0, ".txt False\n", ""));
+
+		var unknown = Reqq("--allow", "No.Such.Namespace", script);
+		await Assert.That(unknown.Code).IsEqualTo(1);
+		await Assert.That(unknown.Output).IsEmpty();
+		await Assert.That(unknown.Error).StartsWith("reqq: no type or namespace 'No.Such.Namespace'");
+	}
+
+	/// <summary>
+	/// A namespace outside the core library is granted with its assembly's name after a comma, as a type outside it is:
+	/// <c>System.Collections.Concurrent</c> is in its own assembly, which a fresh reqq has not loaded, so the option names
+	/// it, and the script makes and uses a <c>ConcurrentBag of int</c>.
+	/// </summary>
+	[Test]
+	public async Task Allow_grants_a_namespace_from_the_assembly_named()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("bag.reqq", "b = ConcurrentBag of int()\nb.Add(1)\nsay b.Count");
+
+		await Assert.That(Reqq("--allow", "System.Collections.Concurrent, System.Collections.Concurrent", script)).IsEqualTo(new Run(0, "1\n", ""));
+	}
+
+	/// <summary>
 	/// A script's <c>parse pull</c> reads the command's standard input, a line at a time, as UTF-8 when it is piped in,
 	/// as a script's source is; and the end of it gives null. A script read from standard input with <c>-</c> has used it
 	/// up, so its <c>parse pull</c> reads the end at once rather than waiting or failing.
@@ -318,7 +362,8 @@ public class CommandTests
 	/// why, and the script does not run.
 	/// </summary>
 	/// <remarks>
-	/// The cases: an unknown option, an unknown tier, a type <c>--allow</c> cannot find, a
+	/// The cases: an unknown option, an unknown tier, a name <c>--allow</c> finds as neither a type
+	/// nor a namespace (the namespace is looked for once the engine is made, still before the run), a
 	/// name whose assembly part cannot be read (a version that is not one: <see cref="Type.GetType(string, bool)"/>
 	/// throws for it even when told not to), an array and a constructed generic type (which the engine
 	/// only grants by element type and definition, and would refuse with an exception), an
@@ -330,8 +375,8 @@ public class CommandTests
 	[Test]
 	[Arguments("reqq: no option '--frob'", new[] { "--frob", "{script}" })]
 	[Arguments("reqq: no tier 'fast'", new[] { "--tier", "fast", "{script}" })]
-	[Arguments("reqq: no type 'No.Such.Type'", new[] { "--allow", "No.Such.Type", "{script}" })]
-	[Arguments("reqq: no type 'System.String, Foo, Version=x': ", new[] { "--allow", "System.String, Foo, Version=x", "{script}" })]
+	[Arguments("reqq: no type or namespace 'No.Such.Type'", new[] { "--allow", "No.Such.Type", "{script}" })]
+	[Arguments("reqq: no type or namespace 'System.String, Foo, Version=x': ", new[] { "--allow", "System.String, Foo, Version=x", "{script}" })]
 	[Arguments("reqq: 'System.Int32[]' cannot be granted", new[] { "--allow", "System.Int32[]", "{script}" })]
 	[Arguments("reqq: 'System.Collections.Generic.List`1[System.Int32]' cannot be granted", new[] { "--allow", "System.Collections.Generic.List`1[System.Int32]", "{script}" })]
 	[Arguments("reqq: '--tier' needs a value", new[] { "--tier" })]

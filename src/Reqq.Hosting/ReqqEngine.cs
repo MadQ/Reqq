@@ -296,6 +296,56 @@ public sealed class ReqqEngine
 	}
 
 	/// <summary>
+	/// Grants scripts the public types of namespace <paramref name="ns"/> as they are now (.NET interop §1, <i>Granting a
+	/// namespace</i>): as if each had been passed to <see cref="Allow"/>, found in <paramref name="assembly"/>, or in every
+	/// loaded assembly when it is <see langword="null"/>. A script's <c>use</c> of the namespace needs this grant.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// Exactly that namespace: <c>System.IO</c> grants none of <c>System.IO.Compression</c>. A snapshot, so a script binds the same
+	/// whenever it compiles: a type in an assembly loaded after the call is not granted. Name the assembly of types that may
+	/// not be loaded yet, or that are in a collectible load context, which the search without one passes over.
+	/// </para>
+	/// <para>
+	/// Without an assembly, it reads the public types of every loaded assembly, a few milliseconds. A type taken away with
+	/// <see cref="Deny"/>, before or after, stays denied.
+	/// </para>
+	/// </remarks>
+	/// <param name="ns">The namespace, as <c>System.IO</c>.</param>
+	/// <param name="assembly">The assembly to look in; <see langword="null"/> for every loaded one.</param>
+	/// <exception cref="ArgumentException">
+	/// <paramref name="ns"/> is empty, or no public type is in it where the grant looks: a misspelt name, or an assembly not
+	/// loaded yet.
+	/// </exception>
+	public void AllowNamespace(string ns, System.Reflection.Assembly? assembly = null)
+	{
+		lock (grants)
+			types = types.WithNamespace(ns, assembly);
+	}
+
+	/// <summary>
+	/// Takes <paramref name="types"/> away from scripts (.NET interop §1, <i>Taking a type away</i>): a denied type is never
+	/// granted, whatever grants it (<see cref="Allow"/>, <see cref="AllowNamespace"/> or the safe core), before or after.
+	/// </summary>
+	/// <remarks>
+	/// A denied type is then a type that is not granted: a value of it can be held and passed on, but its members cannot be
+	/// used, and a <c>dynamic</c> value of it is seen as its nearest granted base class. The types nested in it go with it.
+	/// It is not listed in <see cref="RunResult.MissingGrants"/>. Types only: to keep a type without one of its members,
+	/// grant a wrapper of your own. A script compiled before a denial is compiled again on its next run.
+	/// </remarks>
+	/// <param name="types">The types to take away, a generic type as its definition.</param>
+	/// <exception cref="ArgumentException">
+	/// A type is null, one of C#'s keyword types (<c>int</c>, <c>string</c>, <c>object</c>, …), which every script has, or a
+	/// constructed generic type, an array, a pointer or a by-ref type.
+	/// </exception>
+	public void Deny(params ReadOnlySpan<Type> types)
+	{
+		var denied = types.ToArray();
+		lock (grants)
+			this.types = this.types.WithDenied(denied);
+	}
+
+	/// <summary>
 	/// Registers the <c>address</c> environment <paramref name="name"/> (language design §8), in place
 	/// of one of that name: a script's <c>address name "…"</c> calls <paramref name="handler"/> with
 	/// the command, and its value is what the handler returns, a <typeparamref name="TResult"/>.
@@ -595,7 +645,7 @@ public sealed class ReqqEngine
 		var cached = programs.Get(source, path, scope, trace: ScriptTraces.Binding(trace.Setting, trace.Pauses), mayMove: tiered, modules: modules);
 		var program = cached.Program;
 		if (program.HasErrors)
-			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null);
+			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null) { MissingNamespaces = program.MissingNamespaces };
 
 		// The code of its interprets is compiled with the scope the script was, so it has the script's grants and environments.
 		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program, modules, path).Run : (InterpretCode?)null;
@@ -611,7 +661,7 @@ public sealed class ReqqEngine
 			ExecutionTier.Compiled => cached.RunCompiled(output, input, culture, arguments, interpret, cancellationToken, tracer, threads),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
-		return new RunResult(cached.Diagnostics, program.MissingGrants, ran: true, exit.ToObject());
+		return new RunResult(cached.Diagnostics, program.MissingGrants, ran: true, exit.ToObject()) { MissingNamespaces = program.MissingNamespaces };
 	}
 }
 
@@ -639,6 +689,13 @@ public sealed class RunResult
 	/// <c>File</c> is granted) is listed by the next run. Empty when the compile found nothing missing.
 	/// </summary>
 	public IReadOnlyList<Type> MissingGrants { get; }
+
+	/// <summary>
+	/// The namespaces a <c>use</c> asks for (RQ0177) that the engine did not grant as namespaces
+	/// (<see cref="ReqqEngine.AllowNamespace"/>), in source order, each once: what that method takes. A namespace whose types
+	/// were granted one by one is listed too, as the script asked for the whole namespace. Empty when nothing is missing.
+	/// </summary>
+	public IReadOnlyList<string> MissingNamespaces { get; internal init; } = [];
 
 	/// <summary>Whether the script ran: <see langword="false"/> when it had compile-time errors.</summary>
 	public bool Ran { get; }

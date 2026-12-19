@@ -214,6 +214,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// <summary>The types a <c>use</c> asked for that the host did not grant: RQ0177 reported them, so their uses report nothing more.</summary>
 	public readonly HashSet<Type> Requested = [];
 
+	/// <summary>The namespaces a <c>use</c> asked for that the host did not grant as namespaces: RQ0177 reported them, so the uses of their types report nothing more.</summary>
+	public readonly HashSet<string> RequestedNamespaces = [];
+
 	/// <summary>Whether the program has an <c>interpret</c> (<see cref="BoundProgram.Interprets"/>).</summary>
 	public bool Interprets;
 
@@ -231,6 +234,16 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	{
 		if (!missingGrants.TryGetValue(type, out var first) || position < first)
 			missingGrants[type] = position;
+	}
+
+	/// <summary>The namespaces a <c>use</c> asked for that the host did not grant, each with its place (<see cref="BoundProgram.MissingNamespaces"/>).</summary>
+	readonly Dictionary<string, int> missingNamespaces = [];
+
+	/// <summary>Records that the script needs namespace <paramref name="ns"/>, not granted as one, at <paramref name="position"/>.</summary>
+	public void NeedNamespace(string ns, int position)
+	{
+		if (!missingNamespaces.TryGetValue(ns, out var first) || position < first)
+			missingNamespaces[ns] = position;
 	}
 
 	/// <summary>Statements the top level runs before its own: the assignments of <see cref="ProcedureDelegates"/>.</summary>
@@ -310,6 +323,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)], [.. Environments],
 			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)])
 		{
+			MissingNamespaces = [.. missingNamespaces.OrderBy(m => m.Value).Select(m => m.Key)],
 			Interprets = Interprets,
 			MayMove = MayMove,
 			Loops = MayMove ? MovableLoops.Find(main, [.. order]) : [],

@@ -35,9 +35,10 @@ static class Command
 		                           with a ? in front (?results), it pauses after each clause it
 		                           shows and reads lines from standard input: Enter runs on, a
 		                           line of Reqq runs there
-		  --allow <type>           lets the script use a .NET type beyond the safe core, by its
-		                           full name (assembly-qualified outside the core library);
-		                           repeat it for more
+		  --allow <name>           lets the script use a .NET type beyond the safe core, by its
+		                           full name (assembly-qualified outside the core library), or
+		                           the types of a namespace ('System.IO', or 'Acme.Tools, Acme'
+		                           for those in one assembly); repeat it for more
 		  --version                shows the version
 		  -h, --help               shows this
 		""";
@@ -48,7 +49,7 @@ static class Command
 		var tier = ExecutionTier.Tiered;
 		var trace = ScriptTrace.Off;
 		var pauses = false;
-		List<Type> allowed = [];
+		List<(string Name, Action<ReqqEngine> Grant)> allowed = [];
 		string[] arguments = [];
 
 		for (var i = 0; i < args.Length; i++)
@@ -95,10 +96,10 @@ static class Command
 					pauses &= trace != ScriptTrace.Off;
 					break;
 				case "--allow":
-					var (type, refusal) = Grantable(args[++i]);
-					if (type is null)
+					var (grant, refusal) = Grantable(args[++i]);
+					if (grant is null)
 						return Fail(refusal!);
-					allowed.Add(type);
+					allowed.Add((args[i], grant));
 					break;
 				case "-":
 					script = arg;
@@ -146,7 +147,8 @@ static class Command
 			Output = Console.Out, Input = script == "-" ? TextReader.Null : new StandardInputReader(), Tier = tier, Trace = trace,
 			TracePauses = pauses, TraceOutput = Console.Error, Modules = ModuleResolvers.Files(),
 		};
-		engine.Allow([.. allowed]);
+		if (Apply(engine, allowed) is { } refused)
+			return Fail(refused);
 
 		// The first Ctrl+C stops the run at its next check (RQ1010, where it stopped); a second one, for a run
 		// that waits in a .NET call and so never gets there, ends reqq as Ctrl+C always does.
@@ -176,8 +178,8 @@ static class Command
 			};
 			Console.Error.WriteLine($"{ScriptPlace.Of(e)?.ToString() ?? path}: error {id}: {message}");
 			// Code an interpret gave is compiled as it runs: what it needs is found then (RQ1009).
-			if (e is ReqqException { MissingGrants.Count: > 0 } failed)
-				WriteAllowHint(failed.MissingGrants);
+			if (e is ReqqException failed && failed.MissingGrants.Count + failed.MissingNamespaces.Count > 0)
+				WriteAllowHint(failed.MissingGrants, failed.MissingNamespaces);
 			// 130, 128 plus SIGINT's 2, is what a shell reports for a command an interrupt stopped.
 			return e is ReqqCanceledException ? Interrupted : 1;
 		}
@@ -188,8 +190,8 @@ static class Command
 
 		foreach (var diagnostic in result.Diagnostics)
 			Console.Error.WriteLine(diagnostic);
-		if (result.MissingGrants.Count > 0)
-			WriteAllowHint(result.MissingGrants);
+		if (result.MissingGrants.Count + result.MissingNamespaces.Count > 0)
+			WriteAllowHint(result.MissingGrants, result.MissingNamespaces);
 		if (!result.Ran)
 			return 1;
 
@@ -241,26 +243,25 @@ static class Command
 	/// more <c>--allow</c> options. The entries start with the <c>--trace</c> setting, pausing at the console with a
 	/// <c>?</c>; trace lines go to standard error, dimmed at a console.
 	/// </summary>
-	static int Repl(List<Type> allowed, ScriptTrace trace, bool pauses)
+	static int Repl(List<(string Name, Action<ReqqEngine> Grant)> allowed, ScriptTrace trace, bool pauses)
 	{
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
 		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
 		var engine = new ReqqEngine { Output = Console.Out, Input = Console.In, Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
-		engine.Allow([.. allowed]);
+		if (Apply(engine, allowed) is { } refused)
+			return Fail(refused);
 		var session = new ReqqSession(engine);
 		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.
 		Console.Error.WriteLine($"reqq {Version()}, the Reqq REPL: '#help' lists its commands, 'exit' ends it.");
 
 		Func<string, string?> allow = name =>
 		{
-			var (type, refusal) = Grantable(name);
-			if (type is not null)
-				engine.Allow(type);
-			return refusal;
+			var (grant, refusal) = Grantable(name);
+			return grant is null ? refusal : Apply(engine, [(name, grant)]);
 		};
-		Action<IReadOnlyList<Type>> hint = types =>
-			Console.Error.WriteLine($"reqq: to grant what the entry needs, type #allow {string.Join(" ", types.Select(AllowName))}");
+		Action<IReadOnlyList<Type>, IReadOnlyList<string>> hint = (types, namespaces) =>
+			Console.Error.WriteLine($"reqq: to grant what the entry needs, type #allow {string.Join(" ", AllowNames(types, namespaces))}");
 
 		// The editor draws on standard output, so only at a console on both ends; otherwise plain lines.
 		// Ctrl+C while an entry runs stops the entry (RQ1010), and the REPL reads the next one. A second
@@ -323,9 +324,61 @@ static class Command
 		}
 	}
 
-	/// <summary>The line that tells the user which <c>--allow</c> options grant <paramref name="types"/>.</summary>
-	static void WriteAllowHint(IReadOnlyList<Type> types, string what = "what the script needs, run it with") =>
-		Console.Error.WriteLine($"reqq: to grant {what} {string.Join(" ", types.Select(t => $"--allow {AllowName(t)}"))}");
+	/// <summary>The line that tells the user which <c>--allow</c> options grant <paramref name="types"/> and <paramref name="namespaces"/>.</summary>
+	static void WriteAllowHint(IReadOnlyList<Type> types, IReadOnlyList<string> namespaces, string what = "what the script needs, run it with") =>
+		Console.Error.WriteLine($"reqq: to grant {what} {string.Join(" ", AllowNames(types, namespaces).Select(n => $"--allow {n}"))}");
+
+	/// <summary>How <c>--allow</c> and <c>#allow</c> name <paramref name="types"/>, then <paramref name="namespaces"/>.</summary>
+	static IEnumerable<string> AllowNames(IReadOnlyList<Type> types, IReadOnlyList<string> namespaces) =>
+		types.Select(AllowName).Concat(namespaces.Select(AllowNamespaceName));
+
+	/// <summary>
+	/// How <c>--allow</c> names namespace <paramref name="ns"/>: by itself when the core library has types in it, which a
+	/// grant then finds, as reqq always loads it; otherwise with the name of a loaded assembly that has, in single quotes,
+	/// since an assembly that may not be loaded when the next run grants the namespace must be named.
+	/// </summary>
+	static string AllowNamespaceName(string ns)
+	{
+		if (HasNamespace(typeof(object).Assembly, ns))
+			return ns;
+		foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+			if (!assembly.IsDynamic && !assembly.IsCollectible && HasNamespace(assembly, ns))
+				return $"'{ns}, {assembly.GetName().Name}'";
+		return ns;
+
+		static bool HasNamespace(Assembly assembly, string ns)
+		{
+			try
+			{
+				return assembly.GetExportedTypes().Any(t => t.Namespace == ns);
+			}
+			catch (Exception e) when (e is NotSupportedException or ReflectionTypeLoadException or FileNotFoundException)
+			{
+				return false;
+			}
+		}
+	}
+
+	/// <summary>
+	/// Applies the grants <c>--allow</c> named to <paramref name="engine"/>: null, or why one cannot be granted, which is
+	/// found only now for a namespace, as the engine looks for its types.
+	/// </summary>
+	static string? Apply(ReqqEngine engine, List<(string Name, Action<ReqqEngine> Grant)> allowed)
+	{
+		foreach (var (name, grant) in allowed)
+		{
+			try
+			{
+				grant(engine);
+			}
+			catch (ArgumentException)
+			{
+				return $"no type or namespace '{name}'; one outside the core library needs its assembly's name after a comma: 'Acme.Tools, Acme'";
+			}
+		}
+
+		return null;
+	}
 
 	/// <summary>
 	/// How <c>--allow</c> names <paramref name="type"/>, as <see cref="Grantable"/> reads it: its full
@@ -340,8 +393,12 @@ static class Command
 		return name.AsSpan().IndexOfAny(" `") >= 0 ? $"'{name}'" : name;
 	}
 
-	/// <summary>The type <c>--allow</c> names, or why it cannot be granted.</summary>
-	static (Type? Type, string? Refusal) Grantable(string name)
+	/// <summary>
+	/// The grant <c>--allow</c> names, or why it cannot be granted: a type, by its full name, assembly-qualified outside the
+	/// core library; or else a namespace, with the assembly to look in after a comma (<c>Acme.Tools, Acme</c>), whose types
+	/// are found when the grant is applied (<see cref="Apply"/>).
+	/// </summary>
+	static (Action<ReqqEngine>? Grant, string? Refusal) Grantable(string name)
 	{
 		Type? type;
 		try
@@ -352,17 +409,33 @@ static class Command
 		// malformed assembly name or version still throws (FileLoadException is an IOException).
 		catch (Exception e) when (e is IOException or BadImageFormatException or TypeLoadException or ArgumentException)
 		{
-			return (null, $"no type '{name}': {e.Message}");
+			return (null, $"no type or namespace '{name}': {e.Message}");
 		}
 
-		if (type is null)
-			return (null, $"no type '{name}'; a type outside the core library needs its assembly-qualified name");
+		if (type is not null)
+		{
+			// What ReqqEngine.Allow refuses with an ArgumentException, refused here in the command's words.
+			if (type.IsConstructedGenericType || type.IsGenericParameter || type.IsPointer || type.IsByRef || type.IsArray)
+				return (null, $"'{name}' cannot be granted: grant a generic type by its definition (System.Collections.Generic.List`1), an array by its element type");
+			return (engine => engine.Allow(type), null);
+		}
 
-		// What ReqqEngine.Allow refuses with an ArgumentException, refused here in the command's words.
-		if (type.IsConstructedGenericType || type.IsGenericParameter || type.IsPointer || type.IsByRef || type.IsArray)
-			return (null, $"'{name}' cannot be granted: grant a generic type by its definition (System.Collections.Generic.List`1), an array by its element type");
+		// Not a type: a namespace, in the loaded assemblies or in the one named.
+		var comma = name.IndexOf(',');
+		var ns = (comma < 0 ? name : name[..comma]).Trim();
+		if (comma < 0)
+			return (engine => engine.AllowNamespace(ns), null);
+		Assembly assembly;
+		try
+		{
+			assembly = Assembly.Load(name[(comma + 1)..].Trim());
+		}
+		catch (Exception e) when (e is IOException or BadImageFormatException or ArgumentException)
+		{
+			return (null, $"no type or namespace '{name}': {e.Message}");
+		}
 
-		return (type, null);
+		return (engine => engine.AllowNamespace(ns, assembly), null);
 	}
 
 	static bool TryTier(string name, out ExecutionTier tier)

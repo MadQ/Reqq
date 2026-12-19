@@ -27,7 +27,7 @@ namespace Reqq.Conformance;
 /// </remarks>
 public partial class ReplTranscriptTests
 {
-	/// <summary>A line <c>-- grant: System.IO.File …</c>: the types the host grants the session, by full name.</summary>
+	/// <summary>A line <c>-- grant: System.IO.File …</c>: the types the host grants the session, by full name, or the namespaces, a name that is no type.</summary>
 	[GeneratedRegex(@"^-- grant:(.+)$", RegexOptions.Multiline)]
 	private static partial Regex GrantLine();
 
@@ -76,8 +76,11 @@ public partial class ReplTranscriptTests
 		// An entry's requires count from the transcript's folder, as the reqq command's count from the folder it started in.
 		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Modules = ModuleResolvers.Files(Path.GetDirectoryName(file)) };
 		foreach (Match grant in GrantLine().Matches(input))
-			foreach (var type in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-				engine.Allow(Type.GetType(type, throwOnError: true)!);
+			foreach (var granted in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+				if (Type.GetType(granted, throwOnError: false) is { } type)
+					engine.Allow(type);
+				else
+					engine.AllowNamespace(granted);
 
 		// Errors go to the same writer as the output, so the two stay in the order they happened.
 		var session = new ReqqSession(engine);
@@ -91,10 +94,22 @@ public partial class ReplTranscriptTests
 		{
 			Allow = name =>
 			{
-				if (Type.GetType(name, throwOnError: false) is not { } type)
-					return $"no type '{name}'";
-				engine.Allow(type);
-				return null;
+				// A type, or else a namespace, as the reqq command's #allow takes it.
+				if (Type.GetType(name, throwOnError: false) is { } type)
+				{
+					engine.Allow(type);
+					return null;
+				}
+
+				try
+				{
+					engine.AllowNamespace(name);
+					return null;
+				}
+				catch (ArgumentException)
+				{
+					return $"no type or namespace '{name}'";
+				}
 			},
 		};
 		// The key press of the reqq command's Ctrl+C, which stops a running entry through the same call: a

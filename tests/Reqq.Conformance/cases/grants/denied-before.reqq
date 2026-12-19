@@ -1,0 +1,5 @@
+-- invalid: RQ0133
+-- deny: System.IO.File
+-- grant: System.IO.File
+-- A denial holds whatever grants the type after it, as before it.
+say File.Exists("a")
