@@ -62,7 +62,7 @@ static class Enumerators
 		return null;
 	}
 
-	/// <summary>What <see cref="Find"/> says of a type it cannot walk at all, where an extension <c>GetEnumerator()</c> may do (.NET interop §4).</summary>
+	/// <summary>What <see cref="Find"/> says of a type it cannot walk at all, where an extension <c>GetEnumerator()</c> may do (.NET interop §2).</summary>
 	public const string NoPattern = "it has no GetEnumerator() and is not IEnumerable";
 
 	/// <summary>

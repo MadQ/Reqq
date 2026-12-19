@@ -173,6 +173,23 @@ unseen. And finding a namespace's types meant reflecting all of CoreLib's 1,447 
 	granting everything with sandboxing as an opt-in (it reverses "sandboxed by default",
 	[language design §12](language-design.md#12-embedding)).
 
+### A regex has a match timeout
+
+Decided and built 2026-12-19. A `Regex` a script makes, and a static `Regex` method it calls, get
+`ReqqEngine.RegexTimeout` when the call names no timeout: one second unless the host sets it,
+`Timeout.InfiniteTimeSpan` for none. The binder picks the overload that takes a timeout, adding
+`RegexOptions.None` when the call names no options, and passes the engine's; a call that names
+one keeps it, and a `Regex`'s own methods use the timeout it was made with. A match that runs out
+throws `RegexMatchTimeoutException`, which a `catch` may handle. The value is kept with the grants,
+so a change compiles scripts again.
+
+- *Why:* a pattern can backtrack for a very long time, .NET's default is no limit, and the
+	process-wide setting would reach the host's own code.
+- *Rejected:* leaving it to the host (the default stays unsafe), and taking `Regex` out of the
+	safe core (too common a tool).
+- **Not covered:** a `Regex` the host passes in, which has the timeout the host made it with,
+	and a call bound when it runs (a `dynamic` argument) or turned into a delegate (a method group).
+
 ### Granting a type: `ReqqEngine.Allow`
 
 A host grants types with `engine.Allow(typeof(File), typeof(Path))`, on top of the safe core.
@@ -266,8 +283,12 @@ knows. Members of `dynamic` values are resolved at run time by the same rules (*
 	anywhere else.
 - **A call as a clause** (`list.Add(x)`) discards its result, as for procedures
 	([language design §7](language-design.md#procedures)).
-- **A variable wins over a type** of the same name, C#'s rule for a local. (`Color Color` stays
-	open, §4.)
+- **A variable wins over a type** of the same name, C#'s rule for a local.
+- **A variable named like its type** (`Color Color`, C#'s rule; decided and built 2026-12-19): a
+	member access through the name is the type's static member when every member of that name is
+	static, and the variable's otherwise. `DayOfWeek = DayOfWeek.Friday` then `DayOfWeek.Monday` is
+	the enum's value, `DayOfWeek.ToString()` the variable's. Only when the variable's type is the
+	type the name gives; a group that mixes static and instance overloads stays the variable's.
 - **What a method cannot be called with yet** says so (RQ0030) rather than binding to the wrong
 	overload: spans and pointers. (Generic methods were on this list until slice 4b, `ref` and
 	`out` parameters until slice 4c; a method group, a lambda and a call chosen at run time still
@@ -349,7 +370,10 @@ Slice 2a. `do x over items` takes what C#'s `foreach` takes, found the way C# fi
 1. a public `GetEnumerator()` whose result has `MoveNext()` and `Current` (the pattern: a
 	`List`'s struct enumerator);
 2. else `IEnumerable<T>`, for exactly one `T` (a variable typed `IEnumerable of int`);
-3. else `IEnumerable`, whose elements are `object`.
+3. else `IEnumerable`, whose elements are `object`;
+4. else an extension `GetEnumerator()` from a granted type that takes the collection, as C# 9
+	does (decided and built 2026-12-19), chosen as an extension call is (§2, *Extension methods*).
+	Both tiers call it with the collection, boxed when its `this` parameter is an interface.
 
 A multi-dimensional array is walked by Array's own enumerator, as in C#, and its elements still
 have the element type: each `object` the enumerator gives is unboxed to it.
@@ -506,6 +530,11 @@ say (finish - start).Days
 - **`=` and `<>` on a reference type** call its `operator ==` when it has one, as they do on
 	static types: two `Version`s made from one text are equal. A type without one compares
 	references.
+- **`=` and `<>` on a struct** with no `operator ==` (a `KeyValuePair`) are RQ1002, as C#'s run-time
+	binder refuses them and as the same code on static types is RQ0105 (decided and built
+	2026-12-19; until then they compared with `Equals`). Enums, and structs that have the operator
+	(`DateTime`, tuples), compare as before. *The cost, accepted:* a script that relied on the
+	comparison breaks.
 - **One place, one site.** The site first tries the predefined operators on numbers, `bool`,
 	strings and null, without a lookup; only other run-time types resolve, once per pair of
 	types, and it keeps what it found as the member sites do.
@@ -841,6 +870,12 @@ end
 	`do using value` with no name, whose value is held where the script cannot see it.
 	`do using = 1 to 3`, `do using over items` and `do using as int = …` stay loops over a variable
 	called `using`, as before.
+- **Several resources in one `do using`** (decided and built 2026-12-19), separated by commas:
+	`do using a = open(x), b = open(y)`, each in any of the three forms. They are opened in turn,
+	so a later value may use an earlier name, and disposed in the reverse order, as C# does for
+	several declarations in one `using`; when one fails to open, the ones before it are disposed and
+	the block does not run. The binder makes each a `do using` around the rest. *Why:* it saves a
+	level of nesting, and C# has it.
 - **It is not a loop.** The block runs once; `end while` and `end until` are refused, and `leave`
 	and `iterate` belong to the loop around it.
 - **The value must convert to `IDisposable`** (RQ0161 otherwise), as in C#. `object` is refused,
@@ -857,7 +892,10 @@ end
 	C# refuses a local that hides another. A procedure cannot `expose` it.
 - **The variable is read-only** in its block (RQ0162): no `=`, compound assignment, `out` or
 	`ref`, loop control, or assignment from a lambda. Assigning it would leave its first value
-	undisposed. Calls on it are allowed, including ones that change a struct it holds.
+	undisposed. Calls on it are allowed, including ones that change a struct it holds. A struct's
+	field assigned through it (`e.Field = 1`, or a field of a struct field) is RQ0162 too, as C#'s
+	CS1654 (decided and built 2026-12-19); one through a variable given with `using` is refused
+	the same way.
 - **What is disposed** is what C# disposes. A class or interface value is converted to
 	`IDisposable` when the block starts and kept; the variable cannot change, so that is still its
 	value at the end. A struct in a variable is boxed at the end instead, so `Dispose` sees what
@@ -893,8 +931,10 @@ await Task.Delay(100)                        -- with Task granted
 	`GetAwaiter()`, whose result implements `INotifyCompletion` and has a `bool IsCompleted` and
 	a `GetResult()`. So `Task`, `Task of T`, `ValueTask`, `ValueTask of T`, what `ConfigureAwait`
 	gives, and any hand-written awaitable. Anything else is RQ0168, which names the part that is
-	missing; `null` is RQ0168 too, having no type. Extension methods called `GetAwaiter` are not
-	looked for (§4).
+	missing; `null` is RQ0168 too, having no type. When the type has no `GetAwaiter()` of its own,
+	an extension `GetAwaiter()` from a granted type that takes the value is used, as in C# (decided
+	and built 2026-12-19). A `dynamic` value's is looked for on its run-time type only, as C#'s
+	run-time binder does.
 - **No grant is needed.** Awaiting is the language's, as `do over`'s enumerator and `do using`'s
 	`Dispose` are, so neither the task's type nor its awaiter's has to be granted. `Task` itself
 	stays out of the safe core, as it brings `Task.Run`, and with it threads, which the host
@@ -1047,8 +1087,11 @@ say ok n
 - **Where names go:** the arguments of a .NET method, a constructor, an indexer, a delegate (by its
 	`Invoke`'s names: a `Func`'s are `arg1`, `arg2`…), a Reqq procedure (by its parameters' names,
 	also after `call`), and a call chosen when it runs. There the names travel with the site and are
-	matched to the method chosen then, by the same rules (RQ1006 when none takes them); only a
-	name given twice is an error at once. Anywhere else, such as an array's index, a name is RQ0166;
+	matched to the method chosen then, by the same rules (RQ1006 when none takes them). Two errors
+	are reported at once: a name given twice, and a name that no candidate has a parameter of
+	(RQ0163, decided and built 2026-12-19: the candidates are known, so it is wrong whatever method
+	runs, where C# waits for the run). On a `dynamic` receiver the candidates are not known, and an
+	unknown name is RQ1006 when the line runs. Anywhere else, such as an array's index, a name is RQ0166;
 	an index of an array held by a `dynamic` value is RQ1006 when it runs.
 	Named arguments that leave out a procedure's parameter with no default are RQ0167.
 - **The name is any word,** keywords included, as a .NET parameter may be called `to` or `by`. A
@@ -1381,42 +1424,6 @@ say ok n
 	taking types away are built (`AllowNamespace`, `Deny`, §1), members not, and `Expose` is no
 	grant ([language design §12](language-design.md#12-embedding), decided 2026-12-19). Still
 	open: granting a whole assembly (`Allow(assembly)`), every namespace in it.
-
-### Decided 2026-12-19, not built yet
-
-Each moves into the section it belongs to once it is built.
-
-- **A variable and its type sharing a name** (`Color Color`): C#'s rule. A member access through
-	the name tries both: `Color.Red` is the type's static member when the variable's type has no
-	instance member of that name, and `Color.ToString()` is the variable's. *Why:* C# semantics
-	where .NET is involved, and a variable named after its type is a common C# habit.
-- **Regex has a default match timeout.** `ReqqEngine.RegexTimeout`, one second unless the host
-	changes it, `Timeout.InfiniteTimeSpan` to turn it off. When a script makes a `Regex` or calls
-	a static `Regex` method with no timeout, the binder picks the overload that takes one and
-	passes the engine's. A script that passes its own keeps it. A match that runs out throws
-	`RegexMatchTimeoutException`, which a `catch` may handle. *Why:* a pattern can backtrack for
-	a very long time, .NET's default is no limit, and the process-wide setting would reach the
-	host's own code. *Rejected:* leaving it to the host (the default stays unsafe), and taking
-	`Regex` out of the safe core (too common a tool).
-- **`await` and `do over` find extension methods**, as C# does: an extension `GetAwaiter()`, or
-	`GetEnumerator()` (C# 9), from a granted type, when the type has no method of its own of the
-	name. *Why:* C# semantics where .NET is involved.
-- **`=` on two `dynamic` structs with no `operator ==`** is RQ1002 when the line runs, as C#'s
-	run-time binder refuses it, instead of comparing them with `Equals`. The same code on static
-	types is RQ0105, so the two now agree. *The cost, accepted:* a script that relied on the
-	comparison breaks; pre-1.0, breaks are recorded, not avoided.
-- **Several resources in one `do using`:** `do using a = open(x), b = open(y)`. Each is
-	declared in turn, and they are disposed in the reverse order, as C# does for several
-	declarations in one `using`. When one fails to open, the ones before it are disposed.
-	*Why:* it saves a level of nesting, and C# has it.
-- **A struct's field assigned through a `do using` variable** (`e.Field = 1`) is a compile-time
-	error, as C#'s CS1654: the variable is read-only. A call that changes the struct stays
-	allowed, as in C#.
-- **A named argument no candidate has, in a call with a `dynamic` argument**
-	(`Math.Clamp(valu: d, …)`), is reported when the script compiles, when the receiver's type is
-	static and no method of the group has a parameter of that name. *Why:* errors early and
-	specific (language design §2); the candidates are known. *A difference from C#, accepted:*
-	C# waits for the run (RQ1006 today).
 
 ## Change log
 
@@ -1847,3 +1854,9 @@ Each moves into the section it belongs to once it is built.
 	on `dynamic` structs with no `operator ==`; several resources in one `do using`; a struct's
 	field not assigned through a `do using` variable; a named argument no candidate has reported at
 	compile time in a `dynamic` call.
+- 2026-12-19: The seven decided 2026-12-19 are built and moved into their sections: `Color Color`
+	(§2, *Binding is static*); the Regex timeout (§1, *A regex has a match timeout*, with its gaps);
+	extension `GetEnumerator` and `GetAwaiter` (§2, *`do over`*, *Awaiting*); RQ1002 for `=` on
+	`dynamic` structs (§2, *Operators and conversions on `dynamic` values*); several resources in
+	one `do using` and its struct fields (§2, *Disposing*); and RQ0163 at compile time for a named
+	argument no candidate has (§2, *Named arguments*).

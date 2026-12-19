@@ -1154,7 +1154,7 @@ public static class Parser
 				else if (At(Keyword.Using) && Peek(1).Kind != TokenKind.Equals && !Is(Peek(1), Keyword.Over) && !Is(Peek(1), Keyword.As))
 				{
 					ParseUsingResource();
-					// Several, as C#'s several declarations in one using (.NET interop §4): a node each, the comma the next one's token.
+					// Several, as C#'s several declarations in one using (.NET interop §2): a node each, the comma the next one's token.
 					while (Current.Kind == TokenKind.Comma)
 						ParseUsingResource();
 					header = NodeKind.UsingResource;

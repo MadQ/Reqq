@@ -100,7 +100,7 @@ sealed partial class BodyBinder
 			}
 
 			// A name no candidate has is wrong whatever method runs, and the candidates are known now: said here, not when
-			// the line runs (RQ1006), where C# waits for the run (.NET interop §4, decided 2026-12-19).
+			// the line runs (RQ1006), where C# waits for the run (.NET interop §2, decided 2026-12-19).
 			if (candidates is not null)
 			{
 				for (var i = 0; i < names.Length; i++)

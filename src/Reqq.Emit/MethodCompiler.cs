@@ -549,7 +549,7 @@ sealed partial class MethodCompiler
 
 			if (info.GetEnumerator.IsStatic)
 			{
-				// An extension GetEnumerator (.NET interop §4) is given the collection, boxed for a this parameter that is no struct.
+				// An extension GetEnumerator (.NET interop §2) is given the collection, boxed for a this parameter that is no struct.
 				il.Emit(OpCodes.Ldloc, collection);
 				if (clrType.IsValueType && !info.GetEnumerator.GetParameters()[0].ParameterType.IsValueType)
 					il.Emit(OpCodes.Box, clrType);

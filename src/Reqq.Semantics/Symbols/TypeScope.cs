@@ -109,7 +109,7 @@ public sealed class TypeScope
 		allow == AllowsInterpret ? this : new TypeScope(this, environments) { AllowsInterpret = allow };
 
 	/// <summary>
-	/// The match timeout a <see cref="Regex"/> made or called by a script gets when the call names none (.NET interop §4):
+	/// The match timeout a <see cref="Regex"/> made or called by a script gets when the call names none (.NET interop §1):
 	/// one second unless its host says otherwise; <see cref="Timeout.InfiniteTimeSpan"/> for none.
 	/// </summary>
 	public TimeSpan RegexTimeout { get; private init; } = DefaultRegexTimeout;

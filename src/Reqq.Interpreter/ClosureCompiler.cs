@@ -492,7 +492,7 @@ sealed partial class ClosureCompiler
 		{
 			// The enumerator is a box for a struct one: MoveNext changes that box, as C# changes its local.
 			var getEnumerator = MethodInvoker.Create(info.GetEnumerator);
-			// An extension GetEnumerator (.NET interop §4) is given the collection.
+			// An extension GetEnumerator (.NET interop §2) is given the collection.
 			var extension = info.GetEnumerator.IsStatic;
 			var moveNext = MethodInvoker.Create(info.MoveNext);
 			var current = MethodInvoker.Create(info.Current);

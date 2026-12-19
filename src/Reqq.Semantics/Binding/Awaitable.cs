@@ -38,7 +38,7 @@ sealed record Awaitable(MethodInfo GetAwaiter, PropertyInfo IsCompleted, MethodI
 		return Of(getAwaiter, out why);
 	}
 
-	/// <summary>What <see cref="Find"/> says of a type with no <c>GetAwaiter()</c> of its own, where an extension method may do (.NET interop §4).</summary>
+	/// <summary>What <see cref="Find"/> says of a type with no <c>GetAwaiter()</c> of its own, where an extension method may do (.NET interop §2).</summary>
 	public const string NoGetAwaiter = "it has no GetAwaiter()";
 
 	/// <summary>

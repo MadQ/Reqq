@@ -236,7 +236,7 @@ public sealed class ReqqEngine
 
 	/// <summary>
 	/// The match timeout of a <see cref="System.Text.RegularExpressions.Regex"/> a script makes, and of the static
-	/// <c>Regex</c> methods it calls, when the call names none: one second unless set (.NET interop §4).
+	/// <c>Regex</c> methods it calls, when the call names none: one second unless set (.NET interop §1).
 	/// </summary>
 	/// <remarks>
 	/// <para>

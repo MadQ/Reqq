@@ -6,7 +6,7 @@ namespace Reqq.Hosting.Tests;
 /// <summary>
 /// A <see cref="Regex"/> a script makes, and the static <c>Regex</c> methods it calls, get the engine's
 /// <see cref="ReqqEngine.RegexTimeout"/> when the call names no timeout, so a pattern that backtracks without end cannot
-/// hold a run for ever (.NET interop §4, decided 2026-12-19). The binder does it by choosing the overload that takes a
+/// hold a run for ever (.NET interop §1, decided 2026-12-19). The binder does it by choosing the overload that takes a
 /// timeout; these tests watch what a script sees of that, on both tiers.
 /// </summary>
 public class RegexTimeoutTests

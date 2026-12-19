@@ -1,6 +1,6 @@
 -- '=' on two dynamic structs of a type that defines no '==' (a KeyValuePair) is run-time error
 -- RQ1002, as C#'s run-time binder refuses it and as RQ0105 refuses it on static types (.NET
--- interop §4). A struct that defines one, DateTime, still compares; so do two tuples.
+-- interop §2). A struct that defines one, DateTime, still compares; so do two tuples.
 a as dynamic = DateTime(2026, 12, 19)
 b as dynamic = DateTime(2026, 12, 19)
 say a = b
