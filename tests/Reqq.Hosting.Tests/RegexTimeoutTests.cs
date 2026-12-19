@@ -16,7 +16,9 @@ public class RegexTimeoutTests
 	/// in the same script, which shows that a change compiles the script again rather than reusing the code bound with
 	/// the old value. With <see cref="Timeout.InfiniteTimeSpan"/> it has none, -1 ms, as a <c>Regex</c> made in C#
 	/// without one. A <c>Regex</c> made with its own timeout, 5 seconds, keeps it whatever the engine says, and so does
-	/// one made with options only, which shows the swap for the overload that adds the timeout to the options.
+	/// one made with options only, which shows the swap for the overload that adds the timeout to the options. A
+	/// <c>Regex</c> made from a <c>dynamic</c> pattern, whose constructor is chosen when the line runs, gets the engine's
+	/// timeout as well: the run-time binder makes the same swap.
 	/// </summary>
 	[Test]
 	public async Task A_regex_made_with_no_timeout_has_the_engines()
@@ -25,6 +27,8 @@ public class RegexTimeoutTests
 			say Regex("a").MatchTimeout.TotalMilliseconds
 			say Regex("a", RegexOptions.IgnoreCase).MatchTimeout.TotalMilliseconds
 			say Regex("a", RegexOptions.None, TimeSpan.FromSeconds(5)).MatchTimeout.TotalMilliseconds
+			d as dynamic = "a"
+			say Regex(d).MatchTimeout.TotalMilliseconds
 			""";
 		foreach (var tier in Enum.GetValues<ExecutionTier>())
 		{
@@ -36,7 +40,7 @@ public class RegexTimeoutTests
 			engine.Run(script);
 			engine.RegexTimeout = Timeout.InfiniteTimeSpan;
 			engine.Run(script);
-			await Assert.That(output.ToString()).IsEqualTo("1000\n1000\n5000\n20\n20\n5000\n-1\n-1\n5000\n").Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("1000\n1000\n5000\n1000\n20\n20\n5000\n20\n-1\n-1\n5000\n-1\n").Because(tier.ToString());
 		}
 	}
 
@@ -44,14 +48,16 @@ public class RegexTimeoutTests
 	/// A pattern that backtracks without end, <c>(a+)+$</c> on thirty a's and a '!', which takes some 2^30 steps to fail,
 	/// throws <see cref="RegexMatchTimeoutException"/> after the engine's 20 ms, on both tiers, from the static
 	/// <c>Regex.IsMatch</c> and <c>Regex.Replace</c> (whose two-argument and three-argument forms are swapped for their
-	/// options-and-timeout overloads) and from a made <c>Regex</c>'s <c>IsMatch</c>. Without the timeout each would run
+	/// options-and-timeout overloads), from a made <c>Regex</c>'s <c>IsMatch</c>, and from <c>Regex.IsMatch</c> with a
+	/// <c>dynamic</c> pattern, whose overload the run-time binder chooses and swaps. Without the timeout each would run
 	/// for minutes, so a regression shows as a hang the test run's own timeout ends.
 	/// </summary>
 	[Test]
 	[Timeout(60_000)]
 	public async Task A_pattern_that_backtracks_without_end_times_out(CancellationToken cancellation)
 	{
-		string[] calls = ["say Regex.IsMatch(text, pattern)", "say Regex.Replace(text, pattern, \"b\")", "say Regex(pattern).IsMatch(text)"];
+		string[] calls = ["say Regex.IsMatch(text, pattern)", "say Regex.Replace(text, pattern, \"b\")", "say Regex(pattern).IsMatch(text)",
+			"d as dynamic = pattern\nsay Regex.IsMatch(text, d)"];
 		foreach (var tier in Enum.GetValues<ExecutionTier>())
 		{
 			foreach (var call in calls)

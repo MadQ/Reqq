@@ -1134,20 +1134,32 @@ sealed partial class BodyBinder
 	(T Method, ImmutableArray<BoundExpression> Arguments) RegexTimed<T>(SyntaxNode at, T method, ImmutableArray<BoundExpression> arguments) where T : MethodBase
 	{
 		var timeout = program.Types.RegexTimeout;
-		if (method.DeclaringType != typeof(Regex) || !method.IsStatic && method is MethodInfo || timeout == Timeout.InfiniteTimeSpan)
-			return (method, arguments);
-		var parameters = method.GetParameters();
-		if (parameters.Length != arguments.Length || parameters.Any(p => p.ParameterType == typeof(TimeSpan)))
-			return (method, arguments);
-		var named = parameters.Length > 0 && parameters[^1].ParameterType == typeof(RegexOptions);
-		Type[] wanted = [.. parameters.Select(p => p.ParameterType), .. named ? Type.EmptyTypes : [typeof(RegexOptions)], typeof(TimeSpan)];
-		MethodBase? swapped = method is ConstructorInfo
-			? typeof(Regex).GetConstructor(wanted)
-			: typeof(Regex).GetMethod(method.Name, BindingFlags.Public | BindingFlags.Static, wanted);
-		if (swapped is not T timed)
+		// The Regex check first: it is cheap, and GetParameters copies an array for every call bound.
+		if (RegexTimedOverload(method, timeout, out var addsOptions) is not T timed || method.GetParameters().Length != arguments.Length)
 			return (method, arguments);
 		var ticks = new BoundMethodCall(at, null, TimeSpanFromTicks, [new BoundLiteral(at, timeout.Ticks, TypeSymbol.From(typeof(long)))]);
-		return (timed, named ? [.. arguments, ticks] : [.. arguments, new BoundDefault(at, TypeSymbol.From(typeof(RegexOptions))), ticks]);
+		return (timed, addsOptions ? [.. arguments, new BoundDefault(at, TypeSymbol.From(typeof(RegexOptions))), ticks] : [.. arguments, ticks]);
+	}
+
+	/// <summary>
+	/// The overload of a <see cref="Regex"/> constructor or static method <paramref name="method"/> that takes a match timeout
+	/// after its own parameters, and <paramref name="addsOptions"/> when <see cref="RegexOptions"/> come before the
+	/// timeout; null when <paramref name="method"/> is no such call, names a timeout already, has no such overload, or
+	/// <paramref name="timeout"/> is none. The binder's (<see cref="RegexTimed"/>) and the run-time binder's.
+	/// </summary>
+	internal static MethodBase? RegexTimedOverload(MethodBase method, TimeSpan timeout, out bool addsOptions)
+	{
+		addsOptions = false;
+		if (method.DeclaringType != typeof(Regex) || !method.IsStatic && method is MethodInfo || timeout == Timeout.InfiniteTimeSpan)
+			return null;
+		var parameters = method.GetParameters();
+		if (parameters.Any(p => p.ParameterType == typeof(TimeSpan)))
+			return null;
+		addsOptions = parameters.Length == 0 || parameters[^1].ParameterType != typeof(RegexOptions);
+		Type[] wanted = [.. parameters.Select(p => p.ParameterType), .. addsOptions ? [typeof(RegexOptions)] : Type.EmptyTypes, typeof(TimeSpan)];
+		return method is ConstructorInfo
+			? typeof(Regex).GetConstructor(wanted)
+			: typeof(Regex).GetMethod(method.Name, BindingFlags.Public | BindingFlags.Static, wanted);
 	}
 
 	// ── Indexers ────────────────────────────────────────────────────────────────────

@@ -187,8 +187,9 @@ so a change compiles scripts again.
 	process-wide setting would reach the host's own code.
 - *Rejected:* leaving it to the host (the default stays unsafe), and taking `Regex` out of the
 	safe core (too common a tool).
+- **A call chosen when it runs** (a `dynamic` pattern) gets the same swap from the run-time binder.
 - **Not covered:** a `Regex` the host passes in, which has the timeout the host made it with,
-	and a call bound when it runs (a `dynamic` argument) or turned into a delegate (a method group).
+	and a static method turned into a delegate (a method group), whose signature is fixed.
 
 ### Granting a type: `ReqqEngine.Allow`
 
@@ -1860,3 +1861,6 @@ say ok n
 	`dynamic` structs (§2, *Operators and conversions on `dynamic` values*); several resources in
 	one `do using` and its struct fields (§2, *Disposing*); and RQ0163 at compile time for a named
 	argument no candidate has (§2, *Named arguments*).
+- 2026-12-19: Review fixes: the run-time binder gives a `dynamic` Regex call the timeout too, so
+	only a host-passed `Regex` and a method group are left out (§1); an extension `GetEnumerator` on
+	an empty nullable struct runs no passes on the IL tier too (§2).

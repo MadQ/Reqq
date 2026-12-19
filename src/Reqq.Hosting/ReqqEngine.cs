@@ -247,8 +247,8 @@ public sealed class ReqqEngine
 	/// before a change is compiled again on its next run.
 	/// </para>
 	/// <para>
-	/// Not covered: a <c>Regex</c> the host passes in, which has the timeout the host made it with, and a call bound when
-	/// it runs, on a <c>dynamic</c> argument or as a method group.
+	/// A call chosen when it runs, on a <c>dynamic</c> argument, gets it too. Not covered: a <c>Regex</c> the host passes
+	/// in, which has the timeout the host made it with, and a static method turned into a delegate (a method group).
 	/// </para>
 	/// </remarks>
 	/// <exception cref="ArgumentOutOfRangeException">The value is not positive, or more than about 24 days, and not <see cref="Timeout.InfiniteTimeSpan"/>.</exception>

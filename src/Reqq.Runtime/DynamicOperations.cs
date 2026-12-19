@@ -115,6 +115,12 @@ public static class DynamicOperations
 		value is ITuple && value.GetType() is { IsGenericType: true } type && type.Namespace == "System" && type.Name.StartsWith("ValueTuple`", StringComparison.Ordinal);
 
 	/// <summary>
+	/// Whether each struct type <see cref="AreEqual"/> has met defines <c>==</c>; weak, so a host's types from a collectible
+	/// <see cref="System.Runtime.Loader.AssemblyLoadContext"/> can still be unloaded.
+	/// </summary>
+	static readonly ConditionalWeakTable<Type, StrongBox<bool>> Equatable = new();
+
+	/// <summary>
 	/// <c>=</c> on values of types without a numeric, <c>bool</c> or string comparison: null equals
 	/// only null; two references compare by reference (C#'s <c>object</c> equality); two values of one
 	/// value type that defines <c>==</c> (an enum, or one whose operator the sandbox hides) by value;
@@ -141,9 +147,12 @@ public static class DynamicOperations
 			return ReferenceEquals(a, b);
 		return null;
 
+		// Once per type: the reflection allocates, and this runs at every = of two such structs.
+		static bool HasEquality(Type type) => Equatable.GetValue(type, static t => new StrongBox<bool>(FindEquality(t))).Value;
+
 		// An enum's == is C#'s own; another struct's is an op_Equality that takes two of it, by value or 'in', or its
 		// nullable form, which C# lifts two values to.
-		static bool HasEquality(Type type)
+		static bool FindEquality(Type type)
 		{
 			if (type.IsEnum)
 				return true;

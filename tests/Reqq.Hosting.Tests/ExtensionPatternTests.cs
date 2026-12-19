@@ -59,6 +59,38 @@ public class ExtensionPatternTests
 	}
 
 	/// <summary>
+	/// A nullable struct walked by an extension <c>GetEnumerator()</c> whose <c>this</c> parameter is the nullable runs no
+	/// passes when it is null, on both tiers, as every null collection does in Reqq (language design §5), and is given to
+	/// the extension when it has a value. <see cref="LoneExtensions.GetEnumerator(Lone?)"/> yields one item even for a
+	/// null, so a tier that called it for the null would print -1: before the fix the IL tier did, and the interpreter did
+	/// not. The output is the one item of the <c>Lone</c> with a value, then <c>done</c>.
+	/// </summary>
+	[Test]
+	public async Task A_null_nullable_struct_walked_by_an_extension_runs_no_passes_on_both_tiers()
+	{
+		const string script = """
+			empty as Lone? = null
+			do n over empty
+				say n
+			end
+			full as Lone? = Lone()
+			do n over full
+				say n
+			end
+			say "done"
+			""";
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var output = new StringWriter { NewLine = "\n" };
+			var engine = new ReqqEngine { Output = output, Tier = tier };
+			engine.Allow([typeof(Lone), typeof(LoneExtensions)]);
+			var result = engine.Run(script);
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("1\ndone\n").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
 	/// Two granted extension methods that take the value equally well are an ambiguity, as in C#, and the error says so
 	/// instead of saying the type has no method at all: <see cref="Twice"/> gets a <c>GetEnumerator()</c> and a
 	/// <c>GetAwaiter()</c> from both <see cref="TwiceExtensions"/> and <see cref="TwiceAgainExtensions"/>, with the
@@ -74,6 +106,19 @@ public class ExtensionPatternTests
 		await Assert.That(result.Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0146", "RQ0168"]);
 		foreach (var diagnostic in result.Diagnostics)
 			await Assert.That(diagnostic.Message).Contains("equally well");
+	}
+}
+
+/// <summary>A struct with no <c>GetEnumerator()</c>, walked as a nullable by <see cref="LoneExtensions"/>.</summary>
+public struct Lone;
+
+/// <summary>Makes a <c>Lone?</c> walkable.</summary>
+public static class LoneExtensions
+{
+	/// <summary>One item: 1 for a <see cref="Lone"/>, -1 for a null, which a <c>do over</c> must never ask for.</summary>
+	public static IEnumerator<int> GetEnumerator(this Lone? lone)
+	{
+		yield return lone.HasValue ? 1 : -1;
 	}
 }
 

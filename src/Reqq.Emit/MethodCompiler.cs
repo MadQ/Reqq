@@ -550,6 +550,14 @@ sealed partial class MethodCompiler
 			if (info.GetEnumerator.IsStatic)
 			{
 				// An extension GetEnumerator (.NET interop §2) is given the collection, boxed for a this parameter that is no struct.
+				// An empty nullable struct is a null collection, which runs no passes, as the interpreter's null check says.
+				if (Nullable.GetUnderlyingType(clrType) is not null)
+				{
+					il.Emit(OpCodes.Ldloca, collection);
+					il.Emit(OpCodes.Call, clrType.GetProperty(nameof(Nullable<int>.HasValue))!.GetMethod!);
+					il.Emit(OpCodes.Brfalse, exit);
+				}
+
 				il.Emit(OpCodes.Ldloc, collection);
 				if (clrType.IsValueType && !info.GetEnumerator.GetParameters()[0].ParameterType.IsValueType)
 					il.Emit(OpCodes.Box, clrType);
