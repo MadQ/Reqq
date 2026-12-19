@@ -1888,6 +1888,15 @@ The hosting API is a product surface and is designed alongside the language.
 - Compiled scripts load into a **collectible `AssemblyLoadContext`**, kept while the engine
 	keeps the program and unloaded when the program leaves its cache (§11), so a host that runs
 	many scripts keeps the code of its recent 16 only.
+	- *An exception that came out of a compiled script keeps the script's code loaded for as long as
+		the exception lives*, its program long gone from the cache or not: .NET keeps every
+		collectible assembly a stack trace passed through, so the trace can still be read. A host
+		that stores a script's errors, or the exceptions it gets from
+		`TaskScheduler.UnobservedTaskException` (a `ScriptExit` from a lambda's `exit` in a task
+		nobody awaited, §7), keeps those scripts too; one that keeps the message, the ID and the
+		place (`ReqqException.Id`, `Line`) keeps nothing. Found chasing
+		[#15](https://github.com/MadQ/Reqq/issues/15), where a test framework kept them: no leak of
+		Reqq's own.
 - **`Run` runs the script on a script thread** with a 16 MB stack, and waits for it. Both
 	tiers then reach the 1,000-call limit (§7) whatever thread the host calls from, so a deep
 	recursion is RQ1003 on both rather than a stack error on one. The run takes the caller's
@@ -2798,3 +2807,7 @@ docs/
 	Registering a task-like value type that is not public is refused. **Breaking:** a script that
 	took a handler's task as a value and awaited it (`t as dynamic = address db …` then `await t`)
 	now gets the task's result from the command itself.
+- 2026-12-18: §12: an exception that came out of a compiled script keeps the script's code loaded
+	while it lives (its stack trace keeps the collectible assembly), so a host that stores scripts'
+	exceptions keeps their code. Settles [#15](https://github.com/MadQ/Reqq/issues/15): both
+	holders it found were the test framework's, not Reqq's.
