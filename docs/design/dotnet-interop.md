@@ -893,10 +893,10 @@ end
 	C# refuses a local that hides another. A procedure cannot `expose` it.
 - **The variable is read-only** in its block (RQ0162): no `=`, compound assignment, `out` or
 	`ref`, loop control, or assignment from a lambda. Assigning it would leave its first value
-	undisposed. Calls on it are allowed, including ones that change a struct it holds. A struct's
-	field assigned through it (`e.Field = 1`, or a field of a struct field) is RQ0162 too, as C#'s
-	CS1654 (decided and built 2026-12-19); one through a variable given with `using` is refused
-	the same way.
+	undisposed. Calls on it are allowed, including ones that change a struct it holds. Assigning
+	into a struct it holds, a field (`e.Field = 1`), a property or an indexer, also through a
+	field of the struct, is RQ0162 too, as C#'s CS1654 (decided and built 2026-12-19); one through
+	a variable given with `using` is refused the same way.
 - **What is disposed** is what C# disposes. A class or interface value is converted to
 	`IDisposable` when the block starts and kept; the variable cannot change, so that is still its
 	value at the end. A struct in a variable is boxed at the end instead, so `Dispose` sees what
@@ -1864,3 +1864,5 @@ say ok n
 - 2026-12-19: Review fixes: the run-time binder gives a `dynamic` Regex call the timeout too, so
 	only a host-passed `Regex` and a method group are left out (§1); an extension `GetEnumerator` on
 	an empty nullable struct runs no passes on the IL tier too (§2).
+- 2026-12-19: §2 *Disposing*: the read-only rule for a struct in a `do using` variable is stated
+	as built, covering property and indexer setters as well as fields.

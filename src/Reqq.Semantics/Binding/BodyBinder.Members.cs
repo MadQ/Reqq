@@ -1429,7 +1429,8 @@ sealed partial class BodyBinder
 		if (IsVariable(receiver))
 		{
 			// A struct in a read-only variable, a do using's or one given with 'using', is read-only through and
-			// through, as C#'s CS1654: its fields are not assigned. A call that changes it is allowed, as in C#.
+			// through, as C#'s CS1654: no field, property or indexer is assigned through it (each assignment comes here). A
+			// call that changes it is allowed, as in C#.
 			if (ReadOnlyStruct(receiver) is { } variable)
 				return Writable(variable, at);
 			return true;

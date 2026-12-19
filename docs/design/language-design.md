@@ -1119,8 +1119,8 @@ end
 	Several resources go in one header, `do using a = x, b = y`, disposed in the reverse order, as
 	C# does; when one fails to open, the ones before it are disposed (built 2026-12-19).
 - **The variable lives only in its block and is read-only there** (RQ0162), as in C#; the value
-	must be disposable (RQ0161). A struct's field is not assigned through it either, as C#'s
-	CS1654 (built 2026-12-19).
+	must be disposable (RQ0161). Nothing is assigned through it into a struct it holds either (a
+	field, property or indexer), as C#'s CS1654 (built 2026-12-19).
 - The rules in full are in [.NET interop §2](dotnet-interop.md#disposing-do-using).
 
 ### Run-time errors
