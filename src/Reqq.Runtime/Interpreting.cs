@@ -134,6 +134,13 @@ public sealed class ScriptRun
 	/// <summary>The host's token's registration that trips <see cref="wake"/>, which the run's end takes back.</summary>
 	CancellationTokenRegistration wakeRegistration;
 
+	/// <summary>
+	/// The token an <c>address</c> command's handler gets when it takes one (language design §8): what stops the run, the host's
+	/// token, or in a lambda a host kept past the run, the token of the host's scope for the call (<see cref="KeptCalls"/>). An
+	/// <c>exit</c>'s ask does not cancel it: it ends the script, and is no failure of the command.
+	/// </summary>
+	public CancellationToken CommandToken => cancellation.Watched;
+
 	/// <summary>Whether the run's top level has returned, however it ended: a lambda of the run that a host kept cannot <c>exit</c> any more (RQ1008).</summary>
 	public bool Ended => ended;
 

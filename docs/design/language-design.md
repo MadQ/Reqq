@@ -1446,11 +1446,38 @@ say total
 	base class, `object` at the last, as a `dynamic` value is ([.NET interop §2](dotnet-interop.md#members-of-dynamic-values)): the script can pass the
 	value on, not reach its members. *Why:* registering an environment is not a grant, and a
 	host's private result type is one the IL tier's assembly could not even name.
+- **A handler that returns a task is waited for** (decided 2026-12-18, built): when
+	`TResult` is awaitable, as `await` takes it (`Task<T>`, `ValueTask<T>`, `Task`, `ValueTask`, or
+	a type with `GetAwaiter`), the command waits for it as `await` does and gives `T`, or nothing
+	for `Task` and `ValueTask` (used as a value, RQ0118, as an `Action` handler's is). So a
+	command is done when its clause ends, in a `do address` block too, and its error is the
+	command's, at its place. The wait is an `await`'s in all else: a host's cancellation and an
+	`exit`'s ask end it (§7), a run without script threads cannot wait (RQ1017), and in an `async`
+	procedure a command is a place where the body hands back to its caller (.NET interop §3).
+	*Why:* Rexx's command is done before the next clause, and a clause or a `do address` block
+	that dropped the task would run on before the command ended and lose its error; and a host
+	may make a handler asynchronous without changing a script. *Why not C#'s `await address db
+	…`:* it puts on every script what is the host's choice, and a forgotten `await` is a silent
+	fire-and-forget.
+- **A handler may take the token that stops the run** (decided 2026-12-18, built):
+	`Address<TResult>(string name, Func<FormattableString, CancellationToken, TResult> handler)`
+	and `Address(string name, Action<FormattableString, CancellationToken> handler)` give it the
+	host's token for the run (in a lambda kept past its run, the token of its host's scope,
+	§7), so a host's cancellation stops the query or process a command started, not only the
+	script's wait for it. An `exit`'s ask ends the script's wait but does not cancel the command:
+	it ends the script, and is no failure of the command. *Why:* otherwise a cancelled run leaves
+	its command running with no way for the host to tell it.
 - **As built**, a command is lowered by the binder to a call of the handler's `Invoke` with
 	`FormattableStringFactory.Create(format, arguments)`, the format made when the script is
 	compiled, so neither tier has code of its own for commands beyond loading the handler. A run
 	is given the handlers of the environments it uses when it starts, as it is given its output:
-	a lambda kept past its run sends its commands to that run's handlers.
+	a lambda kept past its run sends its commands to that run's handlers. A handler whose result
+	is awaitable has the call wrapped in the same lowering as `await`, so the tiers, and a
+	compiled `async` body's state machine, wait for a command as they wait for an `await`; a task
+	whose type the IL tier cannot name (a `Task` of the host's private type) is awaited as a
+	`dynamic` value is, its result seen as its nearest granted base class. A handler's token is
+	the run's `CommandToken`. `ReqqEngine` refuses a task-like value type that is not public, which
+	compiled code could only box, and so never wait for.
 
 ## 9. `interpret`
 
@@ -2236,8 +2263,6 @@ docs/
 	`catch`). Keep it so, which is one more rule to learn, or let a `catch` at the start of a
 	clause inside a `try` always be the keyword, which makes `catch` the one word a `try` block
 	cannot declare as a variable?
-- `address` with an asynchronous handler (`Func<FormattableString, Task<T>>`): wait for it as
-	`await` does, giving `T`, or leave it to the async question in [.NET interop](dotnet-interop.md#4-open-questions)?
 - Does the `reqq` command offer environments of its own (a `shell` that runs processes), and
 	how is one granted on its command line (§12)?
 - .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
@@ -2765,3 +2790,11 @@ docs/
 - 2026-12-18: §7 *A lambda kept past its run*, from review: in a REPL session, a lambda an earlier
 	entry made that waits in the running entry's main body wakes for that entry's asks; a body
 	awaiting a task that never ends still holds the run at its end, until its host cancels it.
+- 2026-12-18: §8, settling §16's question of an asynchronous `address` handler: a command whose
+	handler returns a task waits for it as `await` does and gives its result; a handler may take
+	the token that stops the run (`Address` overloads with a `CancellationToken`). Not built yet.
+- 2026-12-18: §8, built: a command waits for its handler's task, on both tiers and in `async`
+	bodies, and the `Address` overloads with a `CancellationToken` give a handler the run's token.
+	Registering a task-like value type that is not public is refused. **Breaking:** a script that
+	took a handler's task as a value and awaited it (`t as dynamic = address db …` then `await t`)
+	now gets the task's result from the command itself.

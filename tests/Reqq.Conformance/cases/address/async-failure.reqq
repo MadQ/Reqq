@@ -1,0 +1,12 @@
+-- A command whose handler's task fails fails as one whose handler throws does (failure): the
+-- task's own exception reaches the script when the wait ends, not one that wraps it; a catch
+-- handles it, and an uncaught one ends the run with its type.
+-- address: laterfail
+try
+	x = address laterfail "no such table"
+	say "not reached"
+catch e as InvalidOperationException
+	say "caught:" e.Message
+end
+address laterfail "again"
+say "not reached either"

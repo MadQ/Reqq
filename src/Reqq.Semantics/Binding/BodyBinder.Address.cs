@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Reqq.Runtime;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
@@ -63,9 +64,10 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// A command for an environment, lowered to a call of the handler's <c>Invoke</c> with a
-	/// <see cref="FormattableString"/>, so the tiers need nothing new but the handler itself
-	/// (<see cref="BoundEnvironment"/>). Its type is what the handler returns, void for an
-	/// <c>Action</c>. The command is bound before the environment is looked up, so its own errors are
+	/// <see cref="FormattableString"/>, and the run's token after it for a handler that takes one, so the tiers need nothing
+	/// new but the handler itself (<see cref="BoundEnvironment"/>). Its type is what the handler returns, void for an
+	/// <c>Action</c>; for a handler that returns a task, the call is wrapped in <c>await</c>'s wait (<see cref="AwaitValue"/>),
+	/// and its type is the task's result's (language design §8). The command is bound before the environment is looked up, so its own errors are
 	/// reported either way; an unknown environment is RQ0175 unless <paramref name="reportUnknown"/>
 	/// is false, for a block's command, whose block reported it. A result the script may not use as
 	/// its own type is seen as its nearest granted base class.
@@ -94,26 +96,83 @@ sealed partial class BodyBinder
 			program.Environments.Add(name);
 		}
 
-		var result = type.GetMethod("Invoke")!.ReturnType;
-		var seen = result;
-		// Granted is not enough: a private type nested in a granted one counts as granted, and compiled code cannot name it.
-		while (seen != typeof(void) && !(seen.IsVisible && program.Types.IsGranted(seen)))
-			seen = seen.BaseType ?? typeof(object);
+		var invoke = type.GetMethod("Invoke")!;
+		var result = invoke.ReturnType;
+		// A handler that takes the token that stops the run gets it after the command (language design §8).
+		ImmutableArray<BoundExpression> arguments = invoke.GetParameters().Length == 2
+			? [text, new BoundPropertyAccess(syntax, new BoundScriptRun(syntax), CommandToken, [])]
+			: [text];
+
+		// A handler that returns a task: the command waits for it, as await does, and gives its result (language design §8).
+		if (result != typeof(void) && Awaitable.Find(result, out _) is { } pattern)
+		{
+			var awaitedType = pattern.GetResult.ReturnType;
+			if (!(result.IsVisible && pattern.Awaiter.IsVisible))
+			{
+				// A task of a type compiled code cannot name (a Task of the host's private type): the handler is one that gives
+				// an object, by Func's covariance, and its task is awaited as a dynamic value is, at run time. ReqqEngine refuses
+				// a value type the script cannot name, as it would be boxed and never awaited.
+				var hidden = Command(syntax, environment, index, WithResult(invoke, typeof(object)), arguments, name);
+				var value = AwaitValue(syntax, syntax, Convert(hidden, TypeSymbol.Dynamic, syntax));
+				if (value is BoundError)
+					return value;
+				// A task that gives nothing gives no value here either, though the dynamic wait gives a null: so a command used as a
+				// value is RQ0118, as for a task the script can name. GC.KeepAlive is a void call that does nothing with it.
+				return awaitedType == typeof(void)
+					? new BoundMethodCall(syntax, null, KeepAlive, [Convert(value, TypeSymbol.Object, syntax)])
+					: Convert(value, TypeSymbol.From(Seen(awaitedType)), syntax);
+			}
+
+			var waited = AwaitValue(syntax, syntax, Command(syntax, environment, index, type, arguments, name));
+			var shown = awaitedType == typeof(void) ? awaitedType : Seen(awaitedType);
+			return shown == awaitedType || waited is BoundError ? waited : Convert(waited, TypeSymbol.From(shown), syntax);
+		}
+
+		var seen = Seen(result);
 		if (seen != result && !result.IsValueType)
 		{
 			// A result the script may not use as its own type is seen as its nearest granted public base class, as a dynamic
 			// value is seen as its nearest granted one. Func's covariance makes the handler one of that type, so the compiled code never names a type it may not
 			// see, which the IL tier could not load when the host keeps it private.
-			type = typeof(Func<,>).MakeGenericType(typeof(FormattableString), seen);
+			type = WithResult(invoke, seen);
 		}
 
-		BoundExpression call = new BoundMethodCall(syntax, new BoundEnvironment(environment, index, TypeSymbol.From(type)), type.GetMethod("Invoke")!, [text])
-		{
-			Action = $"send a command to 'address {name}'",
-		};
+		var call = Command(syntax, environment, index, type, arguments, name);
 		// A public value type not granted: boxed to what the script sees (one the host keeps private, ReqqEngine boxes).
 		return seen == type.GetMethod("Invoke")!.ReturnType ? call : Convert(call, TypeSymbol.From(seen), syntax);
 	}
+
+	/// <summary>The call of the handler of type <paramref name="type"/>, the environment's <paramref name="index"/>th of the program, with the command.</summary>
+	static BoundExpression Command(SyntaxNode syntax, SyntaxNode environment, int index, Type type, ImmutableArray<BoundExpression> arguments, string name) =>
+		new BoundMethodCall(syntax, new BoundEnvironment(environment, index, TypeSymbol.From(type)), type.GetMethod("Invoke")!, arguments)
+		{
+			Action = $"send a command to 'address {name}'",
+		};
+
+	/// <summary>
+	/// What the script sees of a handler's result type <paramref name="result"/>: itself, or its nearest granted public base
+	/// class, <see cref="object"/> at the last. Granted is not enough: a private type nested in a granted one counts as
+	/// granted, and compiled code cannot name it.
+	/// </summary>
+	Type Seen(Type result)
+	{
+		var seen = result;
+		while (seen != typeof(void) && !(seen.IsVisible && program.Types.IsGranted(seen)))
+			seen = seen.BaseType ?? typeof(object);
+		return seen;
+	}
+
+	/// <summary>A delegate type like <paramref name="invoke"/>'s, the command (and the token, if it takes one) in, <paramref name="result"/> out.</summary>
+	static Type WithResult(MethodInfo invoke, Type result) =>
+		invoke.GetParameters() is [var command, var token]
+			? typeof(Func<,,>).MakeGenericType(command.ParameterType, token.ParameterType, result)
+			: typeof(Func<,>).MakeGenericType(typeof(FormattableString), result);
+
+	/// <summary>A void call that does nothing: what a hidden task that gives nothing leaves of the dynamic wait's null.</summary>
+	static readonly MethodInfo KeepAlive = typeof(GC).GetMethod(nameof(GC.KeepAlive))!;
+
+	/// <summary>The token a command's handler gets, if it takes one (<see cref="ScriptRun.CommandToken"/>).</summary>
+	static readonly PropertyInfo CommandToken = typeof(ScriptRun).GetProperty(nameof(ScriptRun.CommandToken))!;
 
 	/// <summary>
 	/// The command as the handler gets it, <c>FormattableStringFactory.Create(format, arguments)</c>: a

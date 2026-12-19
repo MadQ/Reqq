@@ -41,7 +41,7 @@ public enum ExecutionTier
 /// </summary>
 /// <remarks>
 /// A script's output, its culture, its tier, the .NET types it may use (<see cref="Allow"/>) and
-/// the <c>address</c> environments it may send commands to (<see cref="Address{TResult}"/>).
+/// the <c>address</c> environments it may send commands to (<see cref="Address{TResult}(string, Func{FormattableString, TResult})"/>).
 /// Exposing host objects comes with the language feature that needs it.
 /// </remarks>
 public sealed class ReqqEngine
@@ -320,33 +320,94 @@ public sealed class ReqqEngine
 	/// or not public) is seen as its nearest granted base class, <see cref="object"/> at the last, as a
 	/// <c>dynamic</c> value is: the script can pass the value on, not use its members.
 	/// </para>
+	/// <para>
+	/// A <typeparamref name="TResult"/> that a script's <c>await</c> takes (<see cref="Task{TResult}"/>,
+	/// <see cref="ValueTask{TResult}"/>, <see cref="Task"/>, <see cref="ValueTask"/>) is waited for: a command is done
+	/// when its clause ends, and its value is the task's result, nothing for a task that has none. The wait is an
+	/// <c>await</c>'s: cancelling the run ends it, and a run with <see cref="ScriptThreads"/> off cannot wait for a task
+	/// that is not done yet. The overload whose handler takes a <see cref="CancellationToken"/> lets a cancelled run
+	/// stop the work the command started too.
+	/// </para>
 	/// </remarks>
-	/// <typeparam name="TResult">The type of a command's value, as the script sees it.</typeparam>
+	/// <typeparam name="TResult">The type of a command's value, as the script sees it, or a task of it.</typeparam>
 	/// <param name="name">The environment's name, as a script writes it after <c>address</c>: a Reqq name.</param>
 	/// <param name="handler">What runs a command.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="handler"/> is null.</exception>
-	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write.</exception>
+	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write, or <typeparamref name="TResult"/>
+	/// is a value type with a <c>GetAwaiter</c> that is not public or whose awaiter is not (a <see cref="ValueTask{TResult}"/> of a
+	/// type that is not public), which a script could not wait for.</exception>
 	public void Address<TResult>(string name, Func<FormattableString, TResult> handler)
 	{
 		ArgumentNullException.ThrowIfNull(handler);
 		// A script sees a result of a type it may not use as its nearest granted base class, which Func's covariance gives
 		// a reference type for free; a value type the compiled code cannot even name is boxed here, once, instead.
-		if (typeof(TResult).IsValueType && !typeof(TResult).IsVisible)
+		if (Boxed<TResult>())
 			Register(name, new Func<FormattableString, object?>(command => handler(command)), typeof(Func<FormattableString, object?>));
 		else
 			Register(name, handler, typeof(Func<FormattableString, TResult>));
 	}
 
 	/// <summary>
+	/// Registers the <c>address</c> environment <paramref name="name"/>, whose handler also gets the token that stops the run
+	/// (language design §8): the host's token for the run, or, in a lambda kept past its run, the token of the scope
+	/// <see cref="CancelKeptCalls"/> made for the call. So a cancelled run stops the query or process a command started, not
+	/// only the script's wait for it. An <c>exit</c> on another thread that ends the script while it waits does not cancel it.
+	/// Otherwise as <see cref="Address{TResult}(string, Func{FormattableString, TResult})"/>.
+	/// </summary>
+	/// <typeparam name="TResult">The type of a command's value, as the script sees it, or a task of it.</typeparam>
+	/// <param name="name">The environment's name, as a script writes it after <c>address</c>: a Reqq name.</param>
+	/// <param name="handler">What runs a command, with the token that stops the run.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="handler"/> is null.</exception>
+	/// <exception cref="ArgumentException">As for <see cref="Address{TResult}(string, Func{FormattableString, TResult})"/>.</exception>
+	public void Address<TResult>(string name, Func<FormattableString, CancellationToken, TResult> handler)
+	{
+		ArgumentNullException.ThrowIfNull(handler);
+		if (Boxed<TResult>())
+			Register(name, new Func<FormattableString, CancellationToken, object?>((command, token) => handler(command, token)), typeof(Func<FormattableString, CancellationToken, object?>));
+		else
+			Register(name, handler, typeof(Func<FormattableString, CancellationToken, TResult>));
+	}
+
+	/// <summary>
+	/// Whether a handler's <typeparamref name="TResult"/> is a value type compiled code cannot name, so the handler is wrapped
+	/// to give it boxed. A task-like value type that compiled code cannot name, or whose awaiter it cannot name, is refused:
+	/// the script would wait for it as for a <c>dynamic</c> value, through a handler seen as one that gives an
+	/// <see cref="object"/>, which covariance does not make of a handler that gives a struct; and boxed here, it would be no
+	/// task to the script, never waited for.
+	/// </summary>
+	static bool Boxed<TResult>()
+	{
+		var type = typeof(TResult);
+		if (!type.IsValueType)
+			return false;
+		// A public instance GetAwaiter(), as the binder looks for one (Awaitable.Find). Any such one counts, even one whose
+		// awaiter lacks the rest of the pattern, which the binder would then not wait for: the binder's check is in Semantics,
+		// which Hosting may not reference, and a private struct with a GetAwaiter that is no awaiter is not worth a copy of it.
+		if (type.GetMethod("GetAwaiter", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance, Type.EmptyTypes) is { ReturnType: var awaiter } && !(type.IsVisible && awaiter.IsVisible))
+			throw new ArgumentException($"A handler's result, '{type}', is a task-like value type that is not public, or whose awaiter is not: a script could not wait for it. Return a Task instead.", "handler");
+		return !type.IsVisible;
+	}
+
+	/// <summary>
 	/// Registers the <c>address</c> environment <paramref name="name"/>, whose commands give no value
 	/// (language design §8): a script's <c>address name "…"</c> calls <paramref name="handler"/>, and
-	/// using it as a value does not compile. Otherwise as <see cref="Address{TResult}"/>.
+	/// using it as a value does not compile. Otherwise as <see cref="Address{TResult}(string, Func{FormattableString, TResult})"/>.
 	/// </summary>
 	/// <param name="name">The environment's name, as a script writes it after <c>address</c>: a Reqq name.</param>
 	/// <param name="handler">What runs a command.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="handler"/> is null.</exception>
 	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write.</exception>
 	public void Address(string name, Action<FormattableString> handler) => Register(name, handler, typeof(Action<FormattableString>));
+
+	/// <summary>
+	/// Registers the <c>address</c> environment <paramref name="name"/>, whose commands give no value and whose handler also
+	/// gets the token that stops the run, as <see cref="Address{TResult}(string, Func{FormattableString, CancellationToken, TResult})"/>'s does.
+	/// </summary>
+	/// <param name="name">The environment's name, as a script writes it after <c>address</c>: a Reqq name.</param>
+	/// <param name="handler">What runs a command, with the token that stops the run.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="handler"/> is null.</exception>
+	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write.</exception>
+	public void Address(string name, Action<FormattableString, CancellationToken> handler) => Register(name, handler, typeof(Action<FormattableString, CancellationToken>));
 
 	void Register(string name, Delegate handler, Type type)
 	{
