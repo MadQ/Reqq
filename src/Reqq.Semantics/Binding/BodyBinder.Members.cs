@@ -112,11 +112,13 @@ sealed partial class BodyBinder
 	/// C#'s <i>Color Color</i> rule (.NET interop §2, decided 2026-12-19): a variable named like its own type, the name
 	/// <paramref name="left"/> of <paramref name="target"/>, reaches the type's static members too. When every member of
 	/// the type called <paramref name="member"/> is static (an enum's member, a static method), the name is the type;
-	/// otherwise it stays the variable, which wins as a C# local does.
+	/// otherwise it stays the variable, which wins as a C# local does. A name the host exposes is such a variable too, as
+	/// C#'s rule covers a property; its type is the one the script sees it as.
 	/// </summary>
 	Target ColorColor(SyntaxNode left, Target target, string member)
 	{
-		if (left.Kind != NodeKind.Name || target.Value is not BoundVariable { Type: { Kind: TypeKind.Clr } type }
+		if (left.Kind != NodeKind.Name || target.Value is not { Type: { Kind: TypeKind.Clr } type } value
+			|| value is not BoundVariable && FindExposed(left.Text) is null
 			|| program.Types.Find(left.Text, 0) is not [var named] || named != type.ClrType)
 			return target;
 		var members = type.ClrType.GetMember(member, MemberFlags);

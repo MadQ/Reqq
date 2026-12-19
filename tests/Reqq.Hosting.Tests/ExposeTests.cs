@@ -48,6 +48,27 @@ public class ExposeTests
 	}
 
 	/// <summary>
+	/// A name the host exposes, named like its own granted type, reaches that type's static members too, by C#'s Color
+	/// Color rule (.NET interop §2, #16), as a variable of that name does: <c>Stamp.Value</c> is the exposed value's 7,
+	/// and <c>Stamp.Limit</c> and <c>Stamp.Zero</c>, which only the type has, its 99 and a stamp of 0. Before #16 the
+	/// two static ones were errors, an instance member looked for on the value. The binder decides, so each tier must
+	/// print the same.
+	/// </summary>
+	[Test]
+	public async Task An_exposed_name_like_its_type_reaches_the_types_static_members_on_every_tier()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = Engine(tier, out var output);
+			engine.Allow(typeof(Stamp));
+			engine.Expose("Stamp", new Stamp(7));
+			var result = engine.Run("say Stamp.Value\nsay Stamp.Limit\nsay Stamp.Zero.Value\n");
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("7\n99\n0\n").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
 	/// A delegate the host exposes is called by its name, as a delegate variable is: <c>log("ahoy")</c> calls the host's
 	/// <see cref="Action{T}"/>, which the host sees in its list, and <c>twice(21)</c> its <see cref="Func{T, TResult}"/>,
 	/// whose 42 the script prints. Before the call looked for exposed names, both were "no procedure": a call looked only
@@ -263,6 +284,22 @@ public class ExposeTests
 	}
 }
 
+/// <summary>
+/// A type <see cref="ExposeTests"/> exposes a value of under its own name, <c>Stamp</c>, for C#'s Color Color rule: its
+/// instance <see cref="Value"/> and its static <see cref="Limit"/> and <see cref="Zero"/> are each reached through the
+/// one name.
+/// </summary>
+public sealed class Stamp(int value)
+{
+	/// <summary>The value it was made with.</summary>
+	public int Value => value;
+
+	/// <summary>Always 99, a static member the instance does not have.</summary>
+	public static int Limit => 99;
+
+	/// <summary>A stamp of 0, a static member of the type's own type.</summary>
+	public static Stamp Zero { get; } = new(0);
+}
 /// <summary>A public type <see cref="ExposeTests"/> exposes without granting it at first: its <see cref="Count"/> is always 3.</summary>
 public sealed class Purse
 {

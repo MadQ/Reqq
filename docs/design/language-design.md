@@ -1451,8 +1451,9 @@ say total
 	host's private result type is one the IL tier's assembly could not even name.
 - **A handler that returns a task is waited for** (decided 2026-12-18, built): when
 	`TResult` is awaitable, as `await` takes it (`Task<T>`, `ValueTask<T>`, `Task`, `ValueTask`, or
-	a type with `GetAwaiter`), the command waits for it as `await` does and gives `T`, or nothing
-	for `Task` and `ValueTask` (used as a value, RQ0118, as an `Action` handler's is). So a
+	a type with `GetAwaiter`, its own or an extension method's, #16), the command waits for it as
+	`await` does and gives `T`, or nothing for `Task` and `ValueTask` (used as a value, RQ0118,
+	as an `Action` handler's is). So a
 	command is done when its clause ends, in a `do address` block too, and its error is the
 	command's, at its place. The wait is an `await`'s in all else: a host's cancellation and an
 	`exit`'s ask end it (§7), a run without script threads cannot wait (RQ1017), and in an `async`
@@ -2873,3 +2874,5 @@ docs/
 	assigning a struct's field through its variable (.NET interop §4 has the rest of the batch).
 - 2026-12-19: *Resources* built: several resources in one `do using`, and no assigning a struct's
 	field through its variable (.NET interop §2, *Disposing*).
+- 2026-12-19: §8: a command waits for a result whose `GetAwaiter()` is an extension method, as
+	`await` does (.NET interop §2, *Awaiting*; #16).

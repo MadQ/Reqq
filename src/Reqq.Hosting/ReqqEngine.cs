@@ -403,7 +403,8 @@ public sealed class ReqqEngine
 	/// </para>
 	/// <para>
 	/// A <typeparamref name="TResult"/> that a script's <c>await</c> takes (<see cref="Task{TResult}"/>,
-	/// <see cref="ValueTask{TResult}"/>, <see cref="Task"/>, <see cref="ValueTask"/>) is waited for: a command is done
+	/// <see cref="ValueTask{TResult}"/>, <see cref="Task"/>, <see cref="ValueTask"/>, or a type whose <c>GetAwaiter</c> is a
+	/// granted extension method) is waited for: a command is done
 	/// when its clause ends, and its value is the task's result, nothing for a task that has none. The wait is an
 	/// <c>await</c>'s: cancelling the run ends it, and a run with <see cref="ScriptThreads"/> off cannot wait for a task
 	/// that is not done yet. The overload whose handler takes a <see cref="CancellationToken"/> lets a cancelled run

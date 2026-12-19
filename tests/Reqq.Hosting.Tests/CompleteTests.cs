@@ -48,6 +48,34 @@ public class CompleteTests
 		await Assert.That(Names(Complete(session, "say greeting.Len|"))).Contains("Length");
 	}
 
+	/// <summary>
+	/// After the dot of a value named like its own granted type, completion offers the type's static members as well as
+	/// the value's, as the binder now reaches them by C#'s Color Color rule (#16): <c>Stamp</c>, exposed and of type
+	/// <see cref="Stamp"/>, offers its instance <c>Value</c> and the static <c>Limit</c> and <c>Zero</c>. Before #16 only
+	/// <c>Value</c> was offered, though <c>Stamp.Limit</c> compiles. A <c>dynamic</c> session variable of that name holding
+	/// a <see cref="Stamp"/> offers only <c>Value</c>: the binder applies the rule to a value of a static type only, and
+	/// on a <c>dynamic</c> one <c>Stamp.Limit</c> is a member the value lacks, so offering it would offer an error.
+	/// </summary>
+	[Test]
+	public async Task A_value_named_like_its_type_offers_the_types_static_members_too()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null };
+		engine.Allow(typeof(Stamp));
+		engine.Expose("Stamp", new Stamp(7));
+		var members = Names(Complete(new ReqqSession(engine), "say Stamp.|"));
+		await Assert.That(members).Contains("Value");
+		await Assert.That(members).Contains("Limit");
+		await Assert.That(members).Contains("Zero");
+
+		var plain = new ReqqEngine { Output = TextWriter.Null };
+		plain.Allow(typeof(Stamp));
+		var session = new ReqqSession(plain);
+		session.Run("Stamp = Stamp.Zero");
+		var dynamicMembers = Names(Complete(session, "say Stamp.|"));
+		await Assert.That(dynamicMembers).Contains("Value");
+		await Assert.That(dynamicMembers).DoesNotContain("Limit");
+	}
+
 	static ScriptCompletion Item(ScriptCompletions completions, string text) => completions.Items.Single(i => i.Text == text);
 
 	/// <summary>
