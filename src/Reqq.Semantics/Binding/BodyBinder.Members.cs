@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
@@ -1053,6 +1054,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression MethodCall(SyntaxNode call, BoundExpression? receiver, MethodInfo method, ImmutableArray<BoundExpression> arguments)
 	{
+		(method, arguments) = RegexTimed(call, method, arguments);
 		var made = new BoundMethodCall(call, receiver, method, arguments);
 		if (arguments is not [.., BoundByReference { Variable: { Kind: VariableKind.Temporary } hidden }])
 			return WithElementNames(made, method.ReturnType, method.ReturnParameter);
@@ -1108,7 +1110,36 @@ sealed partial class BodyBinder
 		var resolved = ResolveOverload(at, type.Name, constructors, arguments, argumentNodes);
 		if (resolved is not var (constructor, converted))
 			return new BoundError(call);
-		return new BoundObjectCreation(call, (ConstructorInfo)constructor, converted);
+		var (timed, withTimeout) = RegexTimed(call, (ConstructorInfo)constructor, converted);
+		return new BoundObjectCreation(call, timed, withTimeout);
+	}
+
+	static readonly MethodInfo TimeSpanFromTicks = typeof(TimeSpan).GetMethod(nameof(TimeSpan.FromTicks), [typeof(long)])!;
+
+	/// <summary>
+	/// A <see cref="Regex"/> constructor or static method that names no match timeout, swapped for its overload that takes one,
+	/// given the scope's <see cref="TypeScope.RegexTimeout"/> (and <see cref="RegexOptions.None"/> when the call names no
+	/// options), so a script's pattern cannot backtrack for ever (.NET interop §4, decided 2026-12-19). Anything else, and
+	/// every call when the host turned the timeout off, is left as it is. Instance methods take the timeout of their
+	/// <see cref="Regex"/>, which was made with one.
+	/// </summary>
+	(T Method, ImmutableArray<BoundExpression> Arguments) RegexTimed<T>(SyntaxNode at, T method, ImmutableArray<BoundExpression> arguments) where T : MethodBase
+	{
+		var timeout = program.Types.RegexTimeout;
+		if (method.DeclaringType != typeof(Regex) || !method.IsStatic && method is MethodInfo || timeout == Timeout.InfiniteTimeSpan)
+			return (method, arguments);
+		var parameters = method.GetParameters();
+		if (parameters.Length != arguments.Length || parameters.Any(p => p.ParameterType == typeof(TimeSpan)))
+			return (method, arguments);
+		var named = parameters.Length > 0 && parameters[^1].ParameterType == typeof(RegexOptions);
+		Type[] wanted = [.. parameters.Select(p => p.ParameterType), .. named ? Type.EmptyTypes : [typeof(RegexOptions)], typeof(TimeSpan)];
+		MethodBase? swapped = method is ConstructorInfo
+			? typeof(Regex).GetConstructor(wanted)
+			: typeof(Regex).GetMethod(method.Name, BindingFlags.Public | BindingFlags.Static, wanted);
+		if (swapped is not T timed)
+			return (method, arguments);
+		var ticks = new BoundMethodCall(at, null, TimeSpanFromTicks, [new BoundLiteral(at, timeout.Ticks, TypeSymbol.From(typeof(long)))]);
+		return (timed, named ? [.. arguments, ticks] : [.. arguments, new BoundDefault(at, TypeSymbol.From(typeof(RegexOptions))), ticks]);
 	}
 
 	// ── Indexers ────────────────────────────────────────────────────────────────────

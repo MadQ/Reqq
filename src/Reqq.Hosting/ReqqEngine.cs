@@ -235,6 +235,37 @@ public sealed class ReqqEngine
 	internal ProgramCache Interpreted => interpreted;
 
 	/// <summary>
+	/// The match timeout of a <see cref="System.Text.RegularExpressions.Regex"/> a script makes, and of the static
+	/// <c>Regex</c> methods it calls, when the call names none: one second unless set (.NET interop §4).
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// A pattern that backtracks without end would otherwise hold the run for ever: past the timeout, the call throws
+	/// <see cref="System.Text.RegularExpressions.RegexMatchTimeoutException"/>, which a script can catch. A call that
+	/// names a timeout keeps it, and a <c>Regex</c> keeps the timeout it was made with. Set
+	/// <see cref="Timeout.InfiniteTimeSpan"/> for none. The timeout is read when a script compiles: a script compiled
+	/// before a change is compiled again on its next run.
+	/// </para>
+	/// <para>
+	/// Not covered: a <c>Regex</c> the host passes in, which has the timeout the host made it with, and a call bound when
+	/// it runs, on a <c>dynamic</c> argument or as a method group.
+	/// </para>
+	/// </remarks>
+	/// <exception cref="ArgumentOutOfRangeException">The value is not positive, or more than about 24 days, and not <see cref="Timeout.InfiniteTimeSpan"/>.</exception>
+	public TimeSpan RegexTimeout
+	{
+		get => Volatile.Read(ref types).RegexTimeout;
+		set
+		{
+			// Regex's own bounds, checked here so a wrong value fails where it is set, not in a script's run.
+			if (value != Timeout.InfiniteTimeSpan && (value <= TimeSpan.Zero || value.TotalMilliseconds > int.MaxValue - 1))
+				throw new ArgumentOutOfRangeException(nameof(value), value, "A regex timeout is positive and at most about 24 days, or Timeout.InfiniteTimeSpan.");
+			lock (grants)
+				types = types.WithRegexTimeout(value);
+		}
+	}
+
+	/// <summary>
 	/// Whether scripts may run code given as text with <c>interpret</c> (language design §9).
 	/// <see langword="true"/> unless set: the code has the grants and the <c>address</c> environments of
 	/// the script that interprets it, so it can do nothing the script itself could not.
