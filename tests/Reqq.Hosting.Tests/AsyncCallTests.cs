@@ -304,6 +304,43 @@ public class AsyncCallTests
 	}
 
 	/// <summary>
+	/// In a REPL session, an <c>exit</c> that asks the running entry to end wakes its main body while it waits in an <c>await</c>
+	/// of a lambda an earlier entry made (language design §7, <i>A lambda kept past its run</i>), on both tiers: the entry ends
+	/// there with the <c>exit</c>'s value.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The first entry makes the lambda and the task source, and ends. The lambda runs in the first entry's run, which has
+	/// ended, so its <c>await</c> is that run's wait; but it waits on the second entry's main body's thread, and is that entry's
+	/// main body's wait. The second entry starts a .NET thread whose lambda exits with 4, then calls the waiting lambda. The
+	/// task never completes, so only the ask can end the wait: the entry must report the exit with 4 within the bound. The
+	/// exiting lambda first awaits a 50 ms delay, so the entry is almost always waiting by then: an exit before the call would
+	/// end the entry at the call's own check, and the test would pass without the wait it is about. A slow start can only do
+	/// that, a false pass now and then, never a failure.
+	/// </para>
+	/// <para>
+	/// Before the review of this change the wait looked only at whether the first entry's main body ran on the thread, found
+	/// it did not, and watched the session's token alone: the entry waited for ever (the bound fails the test then).
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task An_exit_wakes_an_await_of_an_earlier_entrys_lambda_in_a_session_on_both_tiers()
+	{
+		foreach (var tier in Tiers)
+		{
+			var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier };
+			engine.Allow(typeof(TaskCompletionSource<>), typeof(Task<>), typeof(Task));
+			var session = new ReqqSession(engine);
+
+			await Task.Run(() => session.Run("gate = TaskCompletionSource of int()\nwaiter = lam () do\n\tv = await gate.Task\nend")).WaitAsync(Bound);
+			var result = await Task.Run(() => session.Run("leaves = lam () do\n\tawait Task.Delay(50)\n\texit 4\nend\ncall Task.Run(leaves)\ncall waiter()\nsay \"not reached\"")).WaitAsync(Bound);
+
+			await Assert.That(result.Diagnostics).IsEmpty().Because($"{tier}: the entry binds");
+			await Assert.That(result.ExitValue).IsEqualTo((object)4).Because($"{tier}: the entry ended with the lambda's exit");
+		}
+	}
+
+	/// <summary>
 	/// In a REPL session, a call that a lambda of an earlier entry starts is the calling entry's: the entry waits for it before
 	/// it ends, and an error in it that nothing awaited ends the entry, on both tiers.
 	/// </summary>
