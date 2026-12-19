@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace Reqq.Runtime;
@@ -115,8 +116,11 @@ public static class DynamicOperations
 
 	/// <summary>
 	/// <c>=</c> on values of types without a numeric, <c>bool</c> or string comparison: null equals
-	/// only null; two values of one value type compare by value, two references by reference (C#'s
-	/// <c>object</c> equality); <see langword="null"/> when C# has no <c>==</c> for the two types.
+	/// only null; two references compare by reference (C#'s <c>object</c> equality); two values of one
+	/// value type that defines <c>==</c> (an enum, or one whose operator the sandbox hides) by value;
+	/// <see langword="null"/> when C# has no <c>==</c> for the two types, as for a struct that defines
+	/// none (<c>KeyValuePair</c>), which C#'s run-time binder refuses too (.NET interop §4, decided
+	/// 2026-12-19; before, such structs were compared with <c>Equals</c>).
 	/// </summary>
 	static bool? AreEqual(ReqqValue left, ReqqValue right)
 	{
@@ -132,10 +136,14 @@ public static class DynamicOperations
 		var ta = a.GetType();
 		var tb = b.GetType();
 		if (ta == tb)
-			return ta.IsValueType ? a.Equals(b) : ReferenceEquals(a, b);
+			return !ta.IsValueType ? ReferenceEquals(a, b) : HasEquality(ta) ? a.Equals(b) : null;
 		if (!ta.IsValueType && !tb.IsValueType && (ta.IsAssignableFrom(tb) || tb.IsAssignableFrom(ta)))
 			return ReferenceEquals(a, b);
 		return null;
+
+		// An enum's == is C#'s own; another struct's is an op_Equality that takes two of it.
+		static bool HasEquality(Type type) =>
+			type.IsEnum || type.GetMethod("op_Equality", BindingFlags.Public | BindingFlags.Static, [type, type]) is not null;
 	}
 
 	/// <summary>A unary operator on a dynamic value: <c>not</c> is logical on a <c>bool</c>, the complement on an integer.</summary>
