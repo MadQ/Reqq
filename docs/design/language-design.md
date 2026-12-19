@@ -1058,7 +1058,9 @@ end
 		host's own, a task nobody awaits), the `exit` cannot unwind into it. So an `exit` also tells
 		its run to end (decided 2026-12-18, built): at the next check on a thread where the run's
 		main body runs, with the `exit`'s value, as cancellation stops it; the first `exit` to ask
-		wins. It still unwinds as before, so where it does reach its run (`Parallel.For`, a task's
+		wins, and none asks once the run is ending with an `exit` of its own (its main body's, or
+		one its top level caught), so its `finally` blocks run to their ends
+		(`cases/lambdas/exit-after-exit`). It still unwinds as before, so where it does reach its run (`Parallel.For`, a task's
 		`Wait`, which rethrow into it) the run ends at once, and its top level takes the ask back as
 		it catches the `exit`, before any `finally` of the run runs, so a loop in a `finally` is not
 		cut short by its own `exit`. An `exit` on a thread where the run's main body or one of its
@@ -2748,3 +2750,5 @@ docs/
 	an `exit`'s ask back before its `finally` blocks run (`cases/lambdas/exit-elsewhere`,
 	`exit-waited-finally`).
 - 2026-12-18: §16: whether an `exit`'s ask to end wakes a main body waiting in an `await`.
+- 2026-12-18: §7 *A lambda kept past its run*, from review: no `exit` asks a run to end once the
+	run is ending with an `exit` of its own, so a late one does not cut its `finally` blocks short.

@@ -261,7 +261,12 @@ public abstract class CompiledScript
 	bool exited;
 
 	/// <summary>A top-level <c>exit</c>, which ends the main body without a throw.</summary>
-	protected void Exits() => exited = true;
+	protected void Exits()
+	{
+		exited = true;
+		// The run ends with this exit, as with one its top level caught: the finally blocks it returns through run to their ends.
+		identity.ExitCaught();
+	}
 
 	/// <summary>
 	/// The exception filter of every compiled method: records that <paramref name="error"/> happened

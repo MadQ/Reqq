@@ -15,12 +15,23 @@ public readonly struct KeptCallScope : IDisposable
 {
 	readonly CancellationToken outer;
 
+	/// <summary>Whether <see cref="ReqqEngine.CancelKeptCalls"/> made it: a <c>default</c> one is no scope, and its <see cref="Dispose"/> must not end the scope around it.</summary>
+	readonly bool made;
+
 	internal KeptCallScope(CancellationToken cancellationToken)
 	{
 		outer = KeptCalls.Token;
+		made = true;
 		KeptCalls.Token = cancellationToken;
 	}
 
-	/// <summary>Ends the scope: the token of the scope outside it, if any, stops the calls this flow of control makes from now on.</summary>
-	public void Dispose() => KeptCalls.Token = outer;
+	/// <summary>
+	/// Ends the scope: the token of the scope outside it, if any, stops the calls this flow of control makes from now on. The
+	/// <c>default</c> value is no scope, and its <c>Dispose</c> does nothing.
+	/// </summary>
+	public void Dispose()
+	{
+		if (made)
+			KeptCalls.Token = outer;
+	}
 }

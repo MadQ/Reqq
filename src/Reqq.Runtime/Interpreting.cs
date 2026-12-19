@@ -108,6 +108,10 @@ public sealed class ScriptRun
 			Arrive(main: true);
 		}
 
+		// A REPL entry: an earlier entry's lambda may have asked its own run to end as that run ended, leaving the session's
+		// flag set past the earlier entry's Stop. No ask of this entry can be there yet, as none of its code has run.
+		if (shared)
+			cancellation.Unflag(RunCancellation.ExitReason);
 		cancellation.Watch(cancellationToken);
 	}
 
@@ -149,7 +153,7 @@ public sealed class ScriptRun
 			return;
 		}
 
-		if ((reasons & RunCancellation.ExitReason) != 0 && Volatile.Read(ref exitAsked) != 0 && Here(main: true))
+		if ((reasons & RunCancellation.ExitReason) != 0 && Volatile.Read(ref exitAsked) == ExitAsked && Here(main: true))
 			throw new ScriptExit(exitValue, this);
 	}
 
@@ -158,17 +162,25 @@ public sealed class ScriptRun
 	/// <c>exit</c> in a lambda a host kept nothing to end (language design §7, <i>A lambda kept past its run</i>). Thrown on a
 	/// thread where neither the run's main body nor one of its <c>async</c> bodies runs (a lambda .NET runs on a thread of
 	/// its own, or a host calls), it may never unwind into the run: so it also asks the run to end at its next check, with
-	/// <paramref name="value"/>, unless an earlier one did. Where it does unwind into the run (<c>Parallel.For</c>, which
-	/// rethrows it there), the run's catch of it takes the ask back (<see cref="ExitCaught"/>).
+	/// <paramref name="value"/>, unless an earlier one did, or the run's top level has caught an <c>exit</c> already. Where it
+	/// does unwind into the run (<c>Parallel.For</c>, which rethrows it there), the run's catch of it takes the ask back
+	/// (<see cref="ExitCaught"/>).
 	/// </summary>
 	public Exception Exiting(ReqqValue value)
 	{
 		if (ended)
 			return ReqqErrors.ExitAfterItsRun();
-		if (!Here(main: false) && Interlocked.Exchange(ref exitAsked, 1) == 0)
+		if (!Here(main: false) && Interlocked.CompareExchange(ref exitAsked, ExitAsked, ExitNotAsked) == ExitNotAsked)
 		{
 			exitValue = value;
 			cancellation.Flag(RunCancellation.ExitReason);
+			// The run may have caught an exit, or ended, between the claim and the flag, past the point that takes an ask back:
+			// no ask stands then, and the flag would only send every later check of a lambda it kept down the slow path. Each
+			// of those writes comes before the other side's read, so one of the two sees it. Not a REPL entry's: the flag is
+			// the session's, which the next entry's own ask may have set meanwhile; that entry clears a stale one as it starts
+			// (Watch), and its checks look at their own run's ask, so a stale flag costs them time, never an exit.
+			if (!shared && (ended || Volatile.Read(ref exitAsked) == ExitCaughtState))
+				cancellation.Unflag(RunCancellation.ExitReason);
 		}
 
 		return new ScriptExit(value, this);
@@ -176,18 +188,25 @@ public sealed class ScriptRun
 
 	/// <summary>
 	/// Called by the filter that catches this run's own <c>exit</c> at its top level, before any <c>finally</c> of the run
-	/// runs (an exception's first pass): the run ends with that <c>exit</c>, so an ask to end (<see cref="Exiting"/>) is
-	/// taken back, and the run's <c>finally</c> blocks run to their ends. Returns true, to sit in the filter.
+	/// runs (an exception's first pass), and by an <c>exit</c> at the top level, which returns: the run ends with that <c>exit</c>, so an ask to end (<see cref="Exiting"/>) is
+	/// taken back, and none can be made from now on: the first <c>exit</c> wins, and the run's <c>finally</c> blocks run to
+	/// their ends, whatever a lambda on another thread does meanwhile. Returns true, to sit in the filter.
 	/// </summary>
 	public bool ExitCaught()
 	{
-		if (Volatile.Read(ref exitAsked) != 0)
+		if (Interlocked.Exchange(ref exitAsked, ExitCaughtState) == ExitAsked)
 			cancellation.Unflag(RunCancellation.ExitReason);
 		return true;
 	}
 
-	/// <summary>Whether an <c>exit</c> asked the run to end (<see cref="Exiting"/>): the first one's ask stands, with its value.</summary>
+	/// <summary>
+	/// Where the run's asks to end stand (<see cref="Exiting"/>): <see cref="ExitNotAsked"/>; <see cref="ExitAsked"/>, by the
+	/// first <c>exit</c>, whose ask stands with its value; or <see cref="ExitCaughtState"/>, once the top level has caught an
+	/// <c>exit</c>, which leaves no ask standing and takes no new one (<see cref="ExitCaught"/>).
+	/// </summary>
 	int exitAsked;
+
+	const int ExitNotAsked = 0, ExitAsked = 1, ExitCaughtState = 2;
 
 	/// <summary>The value of the <c>exit</c> that asked the run to end, written before the flag that says so.</summary>
 	ReqqValue exitValue;
