@@ -484,7 +484,8 @@ public sealed class ReqqEngine
 	/// <para>
 	/// A script that declares the name, as a variable, a parameter or a constant, does not compile (RQ0104), nor does one
 	/// that assigns it (RQ0202). A run uses what was exposed when it started; a script compiled before this call is compiled
-	/// again on its next run. A value of a struct is copied when the script reads it, as a read-only variable's is.
+	/// again on its next run, so a value that changes from run to run, as a request's, belongs in a getter
+	/// (<see cref="ExposeProperty{T}(string, Func{T}, Action{T}?)"/>), not in an <c>Expose</c> before each run. A value of a struct is copied when the script reads it, as a read-only variable's is.
 	/// </para>
 	/// </remarks>
 	/// <typeparam name="T">The type scripts see the value as.</typeparam>

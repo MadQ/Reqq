@@ -204,6 +204,12 @@ sealed partial class BodyBinder
 				continue;
 			}
 
+			if (FindExposed(name.Text) is not null)
+			{
+				Report(DiagnosticCode.ExposeUnknown, name, name.Text, "host");
+				continue;
+			}
+
 			if (!program.Globals.TryGetValue(name.Text, out var variable))
 			{
 				// Not assigned yet at the top level: it may be later, or by this procedure first.

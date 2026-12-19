@@ -3,6 +3,7 @@
 -- A property the host exposes with a setter is assigned as a variable is: '=', a compound
 -- assignment, a deconstruction and a 'parse' template each call its setter, and each read calls its
 -- getter, so the script reads back what it gave, in a procedure too. The host's values start it.
+-- A deconstruction converts to the property's type, as to a typed variable's: null is a string's.
 say total name
 total = 5
 total += 2
@@ -11,6 +12,8 @@ parse value "ada lovelace" with name .
 say total other name
 bump()
 say total
+(name, other) = (null, 2)
+say "[" || name || "]" other
 
 procedure bump()
 	total += 100

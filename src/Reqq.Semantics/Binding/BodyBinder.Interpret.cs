@@ -42,6 +42,15 @@ sealed partial class BodyBinder
 					continue;
 				}
 
+				// A name the host exposed: the code sees it as this body does, so 'using' has nothing to give it, and 'expose',
+				// which gives a variable to assign, has no variable to give (RQ0202).
+				if (FindExposed(name.Text) is { } exposed)
+				{
+					if (exposes)
+						Report(DiagnosticCode.ExposedNotAssignable, name, name.Text, "given with 'expose'");
+					continue;
+				}
+
 				var variable = Lookup(name.Text);
 				if (variable?.Type is null)
 				{

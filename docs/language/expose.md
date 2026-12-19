@@ -26,7 +26,10 @@ lines say: here a string `greeting` and an `int` `count`.
 	requires and the code it interprets. A REPL session's entries see it too, and its completion
 	offers it as a variable.
 - It has the type the host gave it, known when the script is compiled: `count + 1` above is
-	`int` arithmetic, with nothing converted.
+	`int` arithmetic, with nothing converted. A delegate the host exposes is called by its name,
+	as a delegate variable is.
+- A procedure does not list an exposed name in its `expose` ([RQ0117](../diagnostics/RQ0117.md)),
+	and an `interpret` need not list it in `using`, as the code it runs sees the name already.
 - A value is read as it was when the run started. A property calls the host's getter on every
 	read, so two reads may give two values.
 - An exception the host's getter throws reaches the script as any .NET exception does, at the
@@ -46,8 +49,9 @@ lines say: here a string `greeting` and an `int` `count`.
 	say total other
 	```
 
-- A property is not a variable, so it cannot be a loop's control variable or be passed with
-	`ref` or `out` (RQ0202). Assign a variable, then the property.
+- A property is not a variable, so it cannot be a loop's control variable, be passed with
+	`ref` or `out`, or be given to an `interpret` with `expose` (RQ0202). Assign a variable, then
+	the property; the interpreted code may assign the property itself.
 
 ## The name is the host's
 
@@ -66,4 +70,5 @@ lines say: here a string `greeting` and an `int` `count`.
 - `ReqqEngine.Expose<T>(name, value)` exposes a value; `ReqqEngine.ExposeProperty<T>(name, get,
 	set)` a property, with `set` null for one scripts only read. `T` is the type scripts see.
 - Exposing a name again replaces it, and a script compiled before is compiled again on its next
-	run.
+	run. So a value that changes from run to run, as a request's, belongs in a property's getter,
+	not in an `Expose` before each run.

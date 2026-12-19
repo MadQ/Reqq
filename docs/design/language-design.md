@@ -1897,9 +1897,9 @@ The hosting API is a product surface and is designed alongside the language.
 		*Rejected:* a name scripts may assign with no setter, which would be one slot shared by
 		every run of the engine, for concurrent runs to race on.
 	- **Exposing is not a grant.** The name has the static type the host gives it (`Expose<T>`),
-		and a script uses the members of `T` only when `T` is granted. A `T` that is not granted is
-		seen as its nearest granted base class, as an `address` handler's result is (§8), and is
-		listed in `MissingGrants`. So a host may grant an interface and expose an object that
+		and a script uses the members of `T` only when `T` is granted: until then a use of one is an
+		error that lists `T` in `MissingGrants`. (The decision first had a `T` not granted seen as
+		its base, as an `address` result is; the *As built* note below says why it was not.) So a host may grant an interface and expose an object that
 		implements it. *Why:* exposing one object should not let scripts make more of them, or reach
 		what `T`'s static members reach, as granting `T` would.
 	- **The name is the host's everywhere.** Every procedure sees it without `expose`, as it sees
@@ -1924,7 +1924,11 @@ The hosting API is a product surface and is designed alongside the language.
 		Only a `T` that is not public, which compiled code could not name, is seen as its nearest
 		public granted base class, the engine boxing a struct of one; a setter for such a `T` is
 		refused. An error a getter or setter throws has the place of its clause, as a command's has.
-		The REPL's completion offers an exposed name as a variable, with its type (§13).
+		The REPL's completion offers an exposed name as a variable, with its type (§13). An exposed
+		delegate is called by its name, as a delegate variable is. A procedure's `expose` of an
+		exposed name is RQ0117, as it sees the name anyway; an `interpret`'s `using` of one gives
+		nothing more and is allowed, and its `expose` is RQ0202, as it gives a variable to assign.
+		Exposing again recompiles every script, so a value that changes per run belongs in a getter.
 - Compiled scripts load into a **collectible `AssemblyLoadContext`**, kept while the engine
 	keeps the program and unloaded when the program leaves its cache (§11), so a host that runs
 	many scripts keeps the code of its recent 16 only.
@@ -2859,3 +2863,6 @@ docs/
 - 2026-12-19: §12 `Expose` built, with `ExposeProperty` for the property form and RQ0202. A public
 	type that is not granted stays itself (its members RQ0133, listed in `MissingGrants`); only one
 	that is not public is seen as its base.
+- 2026-12-19: §12 `Expose`, after review: an exposed delegate is called by name; `expose` and
+	`interpret` lists of an exposed name (RQ0117, RQ0202, `using` allowed); a deconstruction converts
+	to the name's type; the decision bullet no longer says a `T` not granted is seen as its base.

@@ -218,7 +218,10 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0116: <c>leave name</c> or <c>iterate name</c> with no enclosing loop of that name.</summary>
 	UnknownLoop = 116,
 
-	/// <summary>RQ0117: <c>expose</c> of a name the top level never declares or assigns.</summary>
+	/// <summary>
+	/// RQ0117: <c>expose</c> of a name the top level never declares or assigns; with <see cref="Diagnostic.Argument2"/> set,
+	/// of a name the host exposes (language design §12), which every procedure sees without it.
+	/// </summary>
 	ExposeUnknown = 117,
 
 	/// <summary>RQ0118: the result of a call that returns nothing, used as a value.</summary>
@@ -496,7 +499,8 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>
 	/// RQ0202: a name the host exposed (language design §12) assigned with no setter; with <see cref="Diagnostic.Argument2"/>
-	/// set, a property assigned where only a variable can be, as a loop's variable or by <c>ref</c> or <c>out</c>.
+	/// set, an exposed name used where only a variable can be: a property as a loop's variable or by <c>ref</c> or <c>out</c>,
+	/// or any exposed name given to an <c>interpret</c> with <c>expose</c>.
 	/// </summary>
 	ExposedNotAssignable = 202,
 }
@@ -603,7 +607,9 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ReturnTypeCycle => $"The return type of '{Argument}' is needed before a 'return' gives it one; write it after the parameters: 'as Type'.",
 		DiagnosticCode.NotInLoop => $"'{Argument}' must be inside a loop.",
 		DiagnosticCode.UnknownLoop => $"No loop around this is called '{Argument}'.",
-		DiagnosticCode.ExposeUnknown => $"'{Argument}' is exposed, but the top level never declares or assigns it.",
+		DiagnosticCode.ExposeUnknown => Argument2 is null
+			? $"'{Argument}' is exposed, but the top level never declares or assigns it."
+			: $"'{Argument}' is a name the host exposes, which every procedure sees without 'expose'.",
 		DiagnosticCode.NoValue => $"'{Argument}' returns nothing, so it has no value to use.",
 		// A second argument is the advice, for a place that 'as Type' cannot be written: a tuple element.
 		DiagnosticCode.CannotInferFromNull => Argument2 is null
@@ -682,7 +688,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.AsyncNotTask => $"{Argument} is async, so it gives a Task, which '{Argument2}' does not return: nothing could await it, and an error in it would surface only when the run ends.",
 		DiagnosticCode.ExposedNotAssignable => Argument2 is null
 			? $"'{Argument}' is exposed by the host to be read: it gave no setter, so a script cannot assign it."
-			: $"'{Argument}' is a property the host exposed, not a variable, so it cannot be {Argument2}: assign it with '=', a compound assignment, a deconstruction or a 'parse' template.",
+			: $"'{Argument}' is a name the host exposes, not a variable, so it cannot be {Argument2}; a property the host gave a setter is assigned with '=', a compound assignment, a deconstruction or a 'parse' template.",
 		_ => Code.ToString(),
 	};
 

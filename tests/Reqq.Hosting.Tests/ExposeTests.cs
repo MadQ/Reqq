@@ -48,6 +48,32 @@ public class ExposeTests
 	}
 
 	/// <summary>
+	/// A delegate the host exposes is called by its name, as a delegate variable is: <c>log("ahoy")</c> calls the host's
+	/// <see cref="Action{T}"/>, which the host sees in its list, and <c>twice(21)</c> its <see cref="Func{T, TResult}"/>,
+	/// whose 42 the script prints. Before the call looked for exposed names, both were "no procedure": a call looked only
+	/// for a variable of a delegate type, and an exposed name is none.
+	/// </summary>
+	[Test]
+	public async Task A_delegate_the_host_exposes_is_called_by_its_name()
+	{
+		const string script = """
+			log("ahoy")
+			say twice(21)
+			""";
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = Engine(tier, out var output);
+			var logged = new List<string>();
+			engine.Expose<Action<string>>("log", logged.Add);
+			engine.Expose<Func<int, int>>("twice", n => n * 2);
+			var result = engine.Run(script);
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("42\n").Because(tier.ToString());
+			await Assert.That(logged).IsEquivalentTo(["ahoy"]).Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
 	/// A property's getter runs on every read, so two reads in one clause see two values: the getter counts its calls, and
 	/// <c>say ticks ticks</c> prints <c>1 2</c>, not a value read once and kept. Its setter runs on every way of assigning a
 	/// name a property allows: <c>=</c>, a compound assignment (which reads, then writes), a deconstruction and a

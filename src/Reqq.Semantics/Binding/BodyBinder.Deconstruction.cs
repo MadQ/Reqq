@@ -162,6 +162,9 @@ sealed partial class BodyBinder
 			return Convert(value, Written(place).Type, value.Syntax);
 		if (target.Declared is { } declared)
 			return declared.Kind == TypeKind.Error ? Natural(value) : Convert(value, declared, value.Syntax);
+		// A name the host exposed takes its type, as a variable does (with no setter, Assign reports it).
+		if (FindExposed(target.Syntax.Text) is { } exposed)
+			return exposed.Settable ? Convert(value, TypeSymbol.From(exposed.Type), value.Syntax) : Natural(value);
 		if (Lookup(target.Syntax.Text) is { Type: { } type, IsReadOnly: false })
 			return Convert(value, type, value.Syntax);
 		value = Natural(value);

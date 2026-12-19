@@ -148,6 +148,11 @@ public sealed class TypeScope
 		ArgumentNullException.ThrowIfNull(get);
 		if (!Lexer.IsName(name))
 			throw new ArgumentException($"'{name}' is not a name a script can write: a letter or '_', then letters, digits and '_'.", nameof(name));
+		// The compiled code casts the handler to these delegate types: a mismatch would fail only when a script runs.
+		if (!typeof(Func<>).MakeGenericType(type).IsInstanceOfType(get))
+			throw new ArgumentException($"The getter is a {get.GetType()}, not a Func<{type}>.", nameof(get));
+		if (set is not null && !typeof(Action<>).MakeGenericType(type).IsInstanceOfType(set))
+			throw new ArgumentException($"The setter is a {set.GetType()}, not an Action<{type}>.", nameof(set));
 		var all = new Dictionary<string, (Delegate Handler, Type Type)>(environments, StringComparer.Ordinal)
 		{
 			[GetterKey(name)] = (get, typeof(Func<>).MakeGenericType(type)),
@@ -162,6 +167,19 @@ public sealed class TypeScope
 	/// <summary>The type of the value the host exposed as <paramref name="name"/>, and whether it gave a setter; <see langword="null"/> when it exposed none.</summary>
 	public (Type Type, bool Settable)? FindExposed(string name) =>
 		exposed.TryGetValue(name, out var found) ? found : null;
+
+	/// <summary>
+	/// What compiled code sees of <paramref name="type"/>: itself, or its nearest granted public base class,
+	/// <see cref="object"/> at the last. Granted is not enough: a private type nested in a granted one counts as granted, and
+	/// compiled code cannot name it.
+	/// </summary>
+	public Type Seen(Type type)
+	{
+		var seen = type;
+		while (seen != typeof(void) && !(seen.IsVisible && IsGranted(seen)))
+			seen = seen.BaseType ?? typeof(object);
+		return seen;
+	}
 
 	/// <summary>Every name the host exposed, with its type and whether it has a setter, for a REPL's completion list.</summary>
 	public IEnumerable<KeyValuePair<string, (Type Type, bool Settable)>> ExposedNames => exposed;
