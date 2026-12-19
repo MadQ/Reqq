@@ -1,8 +1,10 @@
-     9 *-* t = waits(40)
-    14 *-* async procedure waits(n as int) expose gate
-    15 *-* say "waits with" n
+    10 *-* t = waits(40)
+    15 *-* async procedure waits(n as int) expose gate
+    16 *-* say "waits with" n
 waits with 40
-    16 *-* k = await gate.Task
-    10 *-* trace off
+    17 *-* k = await gate.Task
+    11 *-* trace off
+    18 *-* say "goes on with" n k
 goes on with 40 2
+    19 *-* return n + k
 42

@@ -377,7 +377,7 @@ sealed class ScriptBuilder
 			il.Emit(OpCodes.Ldarg, argument);
 			il.Emit(OpCodes.Ldarg_0);
 			il.Emit(OpCodes.Ldfld, Members.Tracer);
-			il.Emit(OpCodes.Ldfld, Members.TraceSettingField);
+			il.Emit(OpCodes.Callvirt, Members.TraceSettingGet);
 			il.Emit(OpCodes.Ldc_I4_0);
 			il.Emit(OpCodes.Cgt_Un);
 			il.Emit(OpCodes.Stfld, machine.Traced);
@@ -429,7 +429,7 @@ sealed class ScriptBuilder
 		var untraced = il.DefineLabel();
 		il.Emit(OpCodes.Ldarg_0);
 		il.Emit(OpCodes.Ldfld, Members.Tracer);
-		il.Emit(OpCodes.Ldfld, Members.TraceSettingField);
+		il.Emit(OpCodes.Callvirt, Members.TraceSettingGet);
 		il.Emit(OpCodes.Brfalse, untraced);
 		for (var i = 0; i <= parameters.Length; i++)
 			il.Emit(OpCodes.Ldarg, (short)i);

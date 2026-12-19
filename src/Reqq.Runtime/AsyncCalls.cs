@@ -14,6 +14,14 @@ public abstract class ScriptThreadSource
 	/// one that escapes is a bug of the caller's.
 	/// </summary>
 	public abstract void Start(Action work);
+
+	/// <summary>
+	/// How many <c>async</c> calls of a run may be unfinished at once: past it, RQ1016 (.NET interop §3, slice 5b). The host's
+	/// (<c>ReqqEngine.AsyncCallLimit</c>), <see cref="AsyncCalls.Limit"/> by default; the same on both tiers, whether a call holds a
+	/// thread or not. A run without script threads has none: its bodies run to their end on their caller's thread, so its calls
+	/// are unfinished only while one calls another, as deep as its calls go, and the default stands.
+	/// </summary>
+	public int CallLimit { get; init; } = AsyncCalls.Limit;
 }
 
 /// <summary>
@@ -32,8 +40,9 @@ public abstract class ScriptThreadSource
 public static class AsyncCalls
 {
 	/// <summary>
-	/// How many calls of a run may be unfinished at once: past it, RQ1016. An interpreted call holds a thread while it waits;
-	/// a compiled one, suspended, holds none, and counts all the same, so the tiers agree.
+	/// How many calls of a run may be unfinished at once unless its host says otherwise (<see cref="ScriptThreadSource.CallLimit"/>):
+	/// past it, RQ1016. An interpreted call holds a thread while it waits; a compiled one, suspended, holds none, and counts all
+	/// the same, so the tiers agree.
 	/// </summary>
 	public const int Limit = 10_000;
 
@@ -101,7 +110,7 @@ public static class AsyncCalls
 					var unfinished = Run.Finished(this);
 					// A system's limit on threads, below Reqq's own (RQ1016): the same mistake, said as a Reqq error.
 					if (error is OutOfMemoryException or ThreadStartException)
-						throw ReqqErrors.NoThreadForCall(unfinished);
+						throw ReqqErrors.NoThreadForCall(unfinished, threads.CallLimit);
 					throw;
 				}
 
@@ -156,12 +165,17 @@ public static class AsyncCalls
 		private protected override void Body()
 		{
 			T result;
+			// The body's own trace flow, a copy of its starter's (language design §7, Whose setting): put back after, for a body run
+			// on its caller's thread, in its caller's execution context.
+			var tracer = Run.Tracer;
+			var flow = tracer?.Fork();
 			try
 			{
 				result = body();
 			}
 			catch (Exception error)
 			{
+				tracer?.Join(flow);
 				// Recorded with the run before the task fails, so the run's end sees it whatever it races with.
 				Failure = ExceptionDispatchInfo.Capture(error);
 				Run.Failed(this);
@@ -169,6 +183,7 @@ public static class AsyncCalls
 				return;
 			}
 
+			tracer?.Join(flow);
 			completion.SetResult(result);
 		}
 	}
@@ -363,7 +378,17 @@ public static class AsyncCalls
 				{
 					if (State == 0)
 					{
-						finished = Step();
+						// As AsyncCall<T>'s: a trace flow of its own, which the context a wait captures carries on to the later steps.
+						var tracer = Run.Tracer;
+						var flow = tracer?.Fork();
+						try
+						{
+							finished = Step();
+						}
+						finally
+						{
+							tracer?.Join(flow);
+						}
 					}
 					else
 					{

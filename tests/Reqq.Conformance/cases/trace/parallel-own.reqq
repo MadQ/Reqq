@@ -1,0 +1,11 @@
+-- A lambda .NET runs on several threads at once sets a setting of its own (language design §7, Whose setting):
+-- each call turns tracing on and gives its caller's back as it returns, and none of them touches another's or the
+-- main body's. When the setting was one for every thread, one call could keep the 'all' another had set and put it
+-- back over the main body's 'off', which then traced 'say "untraced"'. The calls write nothing themselves: a 'trace'
+-- is a clause that is shown only when tracing was on before it.
+-- grant: System.Threading.Tasks.Parallel,System.Threading.Tasks.Parallel
+on = lam (i as int) do
+	trace all
+end
+call Parallel.For(0, 2000, on)
+say "untraced"

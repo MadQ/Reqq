@@ -69,16 +69,71 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	const string ResultPrefix = "       >>>   ";
 
 	/// <summary>
-	/// The setting now: <c>trace</c> sets it, a procedure call gives its caller's back when it returns.
-	/// A field, as the check before every traced clause reads it.
+	/// The setting, whether the run pauses, and whether a <c>trace</c> ran, of one flow of control (language design §7, <i>Whose
+	/// setting</i>): the main body's, or that of a body which sets the setting (<see cref="Keep"/>) or of an <c>async</c> call
+	/// (<see cref="Fork"/>), each of which gets its own, a copy of its starter's. Only code of that flow writes it, so code
+	/// running at the same time on another thread never changes it.
 	/// </summary>
-	public TraceSetting Setting = setting;
+	sealed class Flow(TraceSetting setting, bool pauses, bool set, Flow? outer)
+	{
+		public TraceSetting Setting = setting;
+		public bool Pauses = pauses;
+		public bool Set = set;
+
+		/// <summary>The flow this one was made from, which <see cref="Set(int)"/> gives back: null for the main body's.</summary>
+		public readonly Flow? Outer = outer;
+	}
+
+	/// <summary>The main body's flow, which a thread whose execution context holds none of this tracer's uses, once one was made (<see cref="unforked"/>).</summary>
+	Flow main = null!;
 
 	/// <summary>
-	/// Whether the run pauses after each clause it shows (<c>trace ?results</c>): a field the trace points read, as
-	/// <see cref="Setting"/> is. Kept with the setting (<see cref="Kept"/>), so a procedure gives its caller's back.
+	/// The flow of the code running: an <see cref="AsyncLocal{T}"/>, as the execution context is what both tiers carry through an
+	/// async call's waits, and what a lambda .NET runs on another thread starts with. Null for the main body's (<see cref="main"/>).
+	/// Read only once a flow was made (<see cref="unforked"/>).
 	/// </summary>
-	public bool Pauses;
+	readonly AsyncLocal<Flow?> flows = new();
+
+	/// <summary>
+	/// The main body's flow until a flow other than it is first made (<see cref="Keep"/>, <see cref="Fork"/>), then null. Until then
+	/// every thread's flow is the main one, so the setting is read without the <see cref="AsyncLocal{T}"/>, whose read cost a traced
+	/// program's calls some 18% compiled (TraceBenchmarks, Calls). A thread whose flow is another's made one itself or started from
+	/// one that did, so it sees this cleared.
+	/// </summary>
+	Flow? unforked = new(setting, false, false, null);
+
+	Flow Current => unforked ?? flows.Value ?? main;
+
+	/// <summary>Called as a flow other than the main body's is made: from then on the main body's is <see cref="main"/>, read through the flow of the code running.</summary>
+	void Forked()
+	{
+		if (unforked is { } first)
+		{
+			main = first;
+			// After main: a thread that finds it cleared finds main set.
+			Volatile.Write(ref unforked, null);
+		}
+	}
+
+	/// <summary>
+	/// The setting now, of the code running (<see cref="Flow"/>): <c>trace</c> sets it, a procedure call gives its caller's back
+	/// when it returns. Read by the check before every traced clause.
+	/// </summary>
+	public TraceSetting Setting
+	{
+		get => Current.Setting;
+		set => Current.Setting = value;
+	}
+
+	/// <summary>
+	/// Whether the run pauses after each clause it shows (<c>trace ?results</c>): read by the trace points, as <see cref="Setting"/>
+	/// is, and of a flow, as it is, so a procedure gives its caller's back.
+	/// </summary>
+	public bool Pauses
+	{
+		get => Current.Pauses;
+		set => Current.Pauses = value;
+	}
 
 	/// <summary>
 	/// Whether a pause is due: a clause was shown while <see cref="Pauses"/>, and the run pauses before it shows the
@@ -93,18 +148,22 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	/// </summary>
 	public bool Introduced { get; set; }
 
-	/// <summary>The bit of <see cref="Kept"/> that says the run pauses.</summary>
+	/// <summary>The bit of <see cref="Keep"/>'s number that says the run pauses.</summary>
 	const int PausesBit = 0x100;
 
-	/// <summary>The bit of <see cref="Kept"/> that says a <c>trace</c> ran (<see cref="set"/>).</summary>
+	/// <summary>The bit of <see cref="Keep"/>'s number that says a <c>trace</c> ran (<see cref="set"/>).</summary>
 	const int SetBit = 0x200;
 
 	/// <summary>
 	/// Whether a <c>trace</c> ran since <see cref="Pause"/> cleared it, other than in a procedure or block lambda that has
 	/// returned, which gives back its caller's with <see cref="Set(int)"/>: whether a line typed at a pause set the setting
-	/// itself, which it then keeps, rather than the one the pause suspended.
+	/// itself, which it then keeps, rather than the one the pause suspended. Of a flow, as <see cref="Setting"/> is.
 	/// </summary>
-	bool set;
+	bool set
+	{
+		get => Current.Set;
+		set => Current.Set = value;
+	}
 
 	/// <summary>The setting a pause suspended while a line typed at it runs (<see cref="Pause"/>), which a bare <c>trace ?</c> in the line toggles.</summary>
 	(TraceSetting Setting, bool Pauses)? suspended;
@@ -116,11 +175,36 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	public TextWriter Output { get; } = output;
 
 	/// <summary>
-	/// The setting and whether the run pauses, as one number: what a procedure or block lambda that may change them keeps,
-	/// and gives back with <see cref="Set(int)"/> when it returns. It keeps whether a <c>trace</c> ran too, so one in a procedure
-	/// a line typed at a pause calls is not taken for the line's own.
+	/// Called as a procedure or block lambda that may change the setting starts: gives it a flow of its own, a copy of its
+	/// caller's, which it gives back with <see cref="Set(int)"/> when it returns, so its <c>trace</c>s never touch its caller's,
+	/// whichever thread it runs on (a lambda .NET runs on several at once). Returns the setting, whether the run pauses and
+	/// whether a <c>trace</c> ran, as one number, for <see cref="Set(int)"/>.
 	/// </summary>
-	public int Kept => (int)Setting | (Pauses ? PausesBit : 0) | (set ? SetBit : 0);
+	public int Keep()
+	{
+		Forked();
+		var outer = flows.Value;
+		var current = outer ?? main;
+		flows.Value = new Flow(current.Setting, current.Pauses, current.Set, outer);
+		return (int)current.Setting | (current.Pauses ? PausesBit : 0) | (current.Set ? SetBit : 0);
+	}
+
+	/// <summary>
+	/// Called as the body of an <c>async</c> call starts: gives it a flow of its own, a copy of its starter's, so the call starts
+	/// with its starter's setting and keeps what it sets (language design §7, <i>Whose setting</i>). Returns what <see cref="Join"/>
+	/// puts back, for a body run on its caller's thread, whose execution context is its caller's.
+	/// </summary>
+	public object? Fork()
+	{
+		Forked();
+		var outer = flows.Value;
+		var current = outer ?? main;
+		flows.Value = new Flow(current.Setting, current.Pauses, current.Set, outer);
+		return outer;
+	}
+
+	/// <summary>Puts back the flow <see cref="Fork"/> returned, as the body of an <c>async</c> call has finished or first waits.</summary>
+	public void Join(object? outer) => flows.Value = (Flow?)outer;
 
 	/// <summary>
 	/// Writes a clause's text, as the binder made it: its line number, <c>*-*</c> and the clause. While the run pauses,
@@ -158,13 +242,19 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 		set = true;
 	}
 
-	/// <summary>Gives back a setting kept as a number (<see cref="Kept"/>): a procedure's caller's, when the procedure returns.</summary>
+	/// <summary>
+	/// Gives back the caller's flow when a procedure that kept it (<see cref="Keep"/>) returns. The caller's is as the body found it,
+	/// as only the caller's own code writes it, and that waits for the body: so <paramref name="kept"/>, what <see cref="Keep"/>
+	/// returned, is what it holds again.
+	/// </summary>
 	public void Set(int kept)
 	{
-		Setting = (TraceSetting)(kept & 0xFF);
-		Pauses = (kept & PausesBit) != 0;
-		set = (kept & SetBit) != 0;
-		PauseDue &= Pauses;
+		if (flows.Value is { } top)
+			flows.Value = top.Outer;
+		var current = Current;
+		System.Diagnostics.Debug.Assert(kept == ((int)current.Setting | (current.Pauses ? PausesBit : 0) | (current.Set ? SetBit : 0)),
+			"A caller's trace flow changed while a body it called had one of its own.");
+		PauseDue &= current.Pauses;
 	}
 
 	/// <summary>

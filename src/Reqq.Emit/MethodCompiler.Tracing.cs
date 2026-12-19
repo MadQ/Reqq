@@ -28,7 +28,7 @@ sealed partial class MethodCompiler
 	void EmitSkipBelow(TraceSetting level, Label skip)
 	{
 		EmitTracer();
-		il.Emit(OpCodes.Ldfld, Members.TraceSettingField);
+		il.Emit(OpCodes.Callvirt, Members.TraceSettingGet);
 		il.Emit(OpCodes.Ldc_I4, (int)level);
 		il.Emit(OpCodes.Blt, skip);
 	}
@@ -37,7 +37,7 @@ sealed partial class MethodCompiler
 	void EmitSkipUnlessResults(Label skip)
 	{
 		EmitTracer();
-		il.Emit(OpCodes.Ldfld, Members.TraceSettingField);
+		il.Emit(OpCodes.Callvirt, Members.TraceSettingGet);
 		il.Emit(OpCodes.Ldc_I4, (int)TraceSetting.Results);
 		il.Emit(OpCodes.Bne_Un, skip);
 	}
@@ -96,7 +96,7 @@ sealed partial class MethodCompiler
 
 			EmitTracer();
 			il.Emit(OpCodes.Ldc_I4, (int)trace.Setting);
-			il.Emit(OpCodes.Stfld, Members.TraceSettingField);
+			il.Emit(OpCodes.Callvirt, Members.TraceSettingSet);
 			return;
 		}
 

@@ -181,8 +181,8 @@ public sealed class ScriptRun
 	/// <summary>The run's <c>async</c> calls (<see cref="AsyncCalls"/>): null until its first; a REPL session's, which its entries share, from the start.</summary>
 	PendingCalls? calls;
 
-	/// <summary>Counts <paramref name="call"/> as unfinished: RQ1016 past <see cref="AsyncCalls.Limit"/>.</summary>
-	internal void Register(AsyncCalls.AsyncCall call) => LazyInitializer.EnsureInitialized(ref calls).Add(call);
+	/// <summary>Counts <paramref name="call"/> as unfinished: RQ1016 past the host's limit (<see cref="ScriptThreadSource.CallLimit"/>).</summary>
+	internal void Register(AsyncCalls.AsyncCall call) => LazyInitializer.EnsureInitialized(ref calls).Add(call, Threads?.CallLimit ?? AsyncCalls.Limit);
 
 	/// <summary>Counts <paramref name="call"/> as finished, however it ended; gives how many are still unfinished.</summary>
 	internal int Finished(AsyncCalls.AsyncCall call) => calls!.Finished(call);
@@ -268,12 +268,12 @@ public sealed class ScriptRun
 		readonly List<AsyncCalls.AsyncCall> failures = [];
 		int unfinished;
 
-		public void Add(AsyncCalls.AsyncCall call)
+		public void Add(AsyncCalls.AsyncCall call, int limit)
 		{
 			lock (gate)
 			{
-				if (unfinished >= AsyncCalls.Limit)
-					throw ReqqErrors.TooManySuspendedCalls();
+				if (unfinished >= limit)
+					throw ReqqErrors.TooManySuspendedCalls(limit);
 				if (unfinished++ == 0)
 					idle.Reset();
 			}

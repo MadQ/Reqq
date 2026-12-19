@@ -1140,8 +1140,12 @@ say ok n
 			or not (slice 5c). A system whose own limit on
 			threads is lower ends the call that cannot get one with RQ1016 too, with a message that says
 			so, rather than with a .NET exception.
-			A host may set the limit (decided 2026-12-18, not built yet): an engine property, as
-			`ScriptThreads` is, with 10,000 as its default, applied on both tiers alike. *Why:* a host that
+			A host may set the limit, `ReqqEngine.AsyncCallLimit`, read when a run or a session's
+			entry starts, as `ScriptThreads` is, with 10,000 as its default, applied on both tiers alike
+			(`cases/async/call-limit.reqq`, through the runner's `-- call-limit:` line). The limit travels
+			with the script threads the run gets (`ScriptThreadSource.CallLimit`): a run without them runs
+			each body to its end on its caller's thread, so its calls are unfinished only while one calls
+			another, and the limit does not apply there. *Why:* a host that
 			sandboxes scripts wants a cap of its own, and one that runs many calls a higher one; sizing it
 			from the host's thread source instead would make a run's result depend on the machine.
 		- *A REPL session's entries share their calls*, as they share their cancellation: a call that a
@@ -1741,3 +1745,6 @@ say ok n
 	(RQ1016; an engine property, 10,000 by default, not built yet); a call a host makes of a kept
 	lambda between REPL entries stays the next entry's. The trace setting follows the flow of control
 	(language design §7, not built yet).
+- 2026-12-18: §3 slice 5b, built: `ReqqEngine.AsyncCallLimit`, carried by the run's script threads
+	(`ScriptThreadSource.CallLimit`); without script threads it does not apply. The trace setting
+	follows the flow of control, built (language design §7).

@@ -193,6 +193,65 @@ public class AsyncCallTests
 	}
 
 	/// <summary>
+	/// <see cref="ReqqEngine.AsyncCallLimit"/> is the host's limit on a run's unfinished async calls (.NET interop §3, slice 5b),
+	/// and a <see cref="ReqqSession"/>'s entries take it from their engine as each starts, as they take
+	/// <see cref="ReqqEngine.ScriptThreads"/>. The conformance suite shows a run past the limit on every tier
+	/// (<c>cases/async/call-limit</c>, through the runner's <c>-- call-limit:</c> line); what only a host can see is the
+	/// session's entry using it, and the property refusing a limit no call could stay under.
+	/// </summary>
+	/// <remarks>
+	/// The script starts three calls that each wait for one gate, which a <c>finally</c> opens however the calls end, so the
+	/// calls finish and the run never waits for ever. They are kept in variables, not a list: a session's variables are
+	/// <c>dynamic</c>, which would type the calls' tasks as <c>Task of object</c>, beside the point here. With the limit at 2, the third call is RQ1016 on both tiers, with
+	/// the limit in its message; raised to 3, the same entry runs to its end and says the three results, which shows that the
+	/// entry reads the engine's limit when it starts rather than once for the session. 0 and a negative number throw
+	/// <see cref="ArgumentOutOfRangeException"/> and leave the limit as it was.
+	/// </remarks>
+	[Test]
+	public async Task A_hosts_limit_on_unfinished_calls_holds_for_a_sessions_entries_on_both_tiers()
+	{
+		const string script = """
+			gate = TaskCompletionSource of int()
+
+			async procedure waits(i as int) expose gate
+				return i + await gate.Task
+			end
+
+			try
+				a = waits(1)
+				b = waits(2)
+				c = waits(3)
+			finally
+				gate.SetResult(10)
+			end
+			say await a
+			say await b
+			say await c
+			""";
+		foreach (var tier in Tiers)
+		{
+			var output = new StringWriter { NewLine = "\n" };
+			var engine = new ReqqEngine { Output = output, Tier = tier, AsyncCallLimit = 2 };
+			engine.Allow(typeof(TaskCompletionSource<>));
+			var session = new ReqqSession(engine);
+
+			var error = await Assert.ThrowsAsync<ReqqException>(() => Task.Run(() => session.RunScript(script, "limit.reqq")).WaitAsync(Bound));
+			await Assert.That(error!.Id).IsEqualTo("RQ1016").Because($"{tier}: the third call, past the engine's 2: {error.Message}");
+			await Assert.That(error.Message).Contains("More than 2 async calls").Because($"{tier}: the message says the host's limit");
+
+			engine.AsyncCallLimit = 3;
+			output.GetStringBuilder().Clear();
+			await Task.Run(() => session.RunScript(script, "limit.reqq")).WaitAsync(Bound);
+			await Assert.That(output.ToString()).IsEqualTo("11\n12\n13\n").Because($"{tier}: the next entry reads the engine's new limit");
+		}
+
+		var refusing = new ReqqEngine { AsyncCallLimit = 5 };
+		await Assert.That(() => refusing.AsyncCallLimit = 0).Throws<ArgumentOutOfRangeException>();
+		await Assert.That(() => refusing.AsyncCallLimit = -1).Throws<ArgumentOutOfRangeException>();
+		await Assert.That(refusing.AsyncCallLimit).IsEqualTo(5).Because("a refused limit leaves the one before it");
+	}
+
+	/// <summary>
 	/// With <see cref="ReqqEngine.ScriptThreads"/> false, a run and its async bodies stay on the thread that called
 	/// <see cref="ReqqEngine.Run"/>, as in a browser, and so does a session's entry, on both tiers.
 	/// </summary>

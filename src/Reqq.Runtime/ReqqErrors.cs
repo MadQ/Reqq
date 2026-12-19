@@ -72,16 +72,16 @@ public static class ReqqErrors
 	public static ReqqException NoInput() =>
 		new(1014, "'parse pull' has no input to read: the host gives the script none.");
 
-	/// <summary>RQ1016: an <c>async</c> call started while <see cref="AsyncCalls.Limit"/> calls of the run are unfinished, each holding a thread.</summary>
-	public static ReqqException TooManySuspendedCalls() =>
-		new(1016, $"More than {AsyncCalls.Limit:N0} async calls unfinished at once: is a loop starting calls that nothing awaits?");
+	/// <summary>RQ1016: an <c>async</c> call started while <paramref name="limit"/> calls of the run are unfinished (<see cref="ScriptThreadSource.CallLimit"/>).</summary>
+	public static ReqqException TooManySuspendedCalls(int limit) =>
+		new(1016, $"More than {limit:N0} async calls unfinished at once: is a loop starting calls that nothing awaits?");
 
 	/// <summary>
-	/// RQ1016 too: no thread could be started for an <c>async</c> call, short of <see cref="AsyncCalls.Limit"/>, as a system's
-	/// own limit on threads is lower; <paramref name="unfinished"/> calls of the run were unfinished then.
+	/// RQ1016 too: no thread could be started for an <c>async</c> call, short of <paramref name="limit"/>, as a system's own
+	/// limit on threads is lower; <paramref name="unfinished"/> calls of the run were unfinished then.
 	/// </summary>
-	public static ReqqException NoThreadForCall(int unfinished) =>
-		new(1016, $"No thread could be started for an async call, with {unfinished:N0} unfinished: the system limits threads below Reqq's {AsyncCalls.Limit:N0}. Is a loop starting calls that nothing awaits?");
+	public static ReqqException NoThreadForCall(int unfinished, int limit) =>
+		new(1016, $"No thread could be started for an async call, with {unfinished:N0} unfinished: the system limits threads below the run's limit of {limit:N0}. Is a loop starting calls that nothing awaits?");
 
 	/// <summary>
 	/// RQ1017: an <c>await</c> of a task that is not done, in a run without script threads (a browser, WASI): nothing else runs
