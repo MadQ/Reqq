@@ -1,0 +1,10 @@
+-- A variable named like its own type (C#'s 'Color Color', .NET interop §2) reaches the type's
+-- static members through the name, and its own instance members: an enum's member and a static
+-- method are the type's, ToString() and TotalSeconds the variable's.
+DayOfWeek = DayOfWeek.Friday
+say DayOfWeek
+say DayOfWeek.Monday
+say DayOfWeek.ToString()
+TimeSpan = TimeSpan.FromSeconds(90)
+say TimeSpan.FromMinutes(1).TotalSeconds
+say TimeSpan.TotalSeconds

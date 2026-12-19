@@ -18,12 +18,12 @@ static class Enumerators
 
 		// The pattern. On an interface C#'s lookup also searches the base interfaces, where
 		// IList<T> has two GetEnumerators, so it falls through to IEnumerable<T>: the same result.
-		if (!type.IsInterface && Method(type, "GetEnumerator") is { } get && !get.ReturnType.IsByRef)
+		// A pattern whose enumerator is a ref struct is refused, as before, not passed over for the interfaces.
+		if (!type.IsInterface && Method(type, "GetEnumerator") is { } get)
 		{
-			var e = get.ReturnType;
-			if (Method(e, "MoveNext") is { } moveNext && moveNext.ReturnType == typeof(bool)
-				&& Property(e, "Current")?.GetMethod is { IsPublic: true } current)
-				return Checked(new EnumeratorInfo(get, moveNext, current, DisposalOf(e)), out why);
+			var pattern = Of(get, out why);
+			if (pattern is not null || why is not null)
+				return pattern;
 		}
 
 		Type? element = null;
@@ -58,8 +58,25 @@ static class Enumerators
 				typeof(IEnumerator).GetProperty(nameof(IEnumerator.Current))!.GetMethod!,
 				EnumeratorDisposal.WhenDisposable);
 
-		why = "it has no GetEnumerator() and is not IEnumerable";
+		why = NoPattern;
 		return null;
+	}
+
+	/// <summary>What <see cref="Find"/> says of a type it cannot walk at all, where an extension <c>GetEnumerator()</c> may do (.NET interop §2).</summary>
+	public const string NoPattern = "it has no GetEnumerator() and is not IEnumerable";
+
+	/// <summary>
+	/// The pattern with <paramref name="get"/> as its <c>GetEnumerator()</c>: the type's own, or an extension method that takes
+	/// the collection alone; <see langword="null"/> when its enumerator has no <c>bool MoveNext()</c> and <c>Current</c>.
+	/// </summary>
+	public static EnumeratorInfo? Of(MethodInfo get, out string? why)
+	{
+		why = null;
+		var e = get.ReturnType;
+		if (e.IsByRef || Method(e, "MoveNext") is not { } moveNext || moveNext.ReturnType != typeof(bool)
+			|| Property(e, "Current")?.GetMethod is not { IsPublic: true } current)
+			return null;
+		return Checked(new EnumeratorInfo(get, moveNext, current, DisposalOf(e)), out why);
 	}
 
 	/// <summary><paramref name="info"/>, unless its enumerator or element is a type Reqq cannot hold (a ref struct, such as a span's enumerator).</summary>

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace Reqq.Runtime;
@@ -114,9 +115,18 @@ public static class DynamicOperations
 		value is ITuple && value.GetType() is { IsGenericType: true } type && type.Namespace == "System" && type.Name.StartsWith("ValueTuple`", StringComparison.Ordinal);
 
 	/// <summary>
+	/// Whether each struct type <see cref="AreEqual"/> has met defines <c>==</c>; weak, so a host's types from a collectible
+	/// <see cref="System.Runtime.Loader.AssemblyLoadContext"/> can still be unloaded.
+	/// </summary>
+	static readonly ConditionalWeakTable<Type, StrongBox<bool>> Equatable = new();
+
+	/// <summary>
 	/// <c>=</c> on values of types without a numeric, <c>bool</c> or string comparison: null equals
-	/// only null; two values of one value type compare by value, two references by reference (C#'s
-	/// <c>object</c> equality); <see langword="null"/> when C# has no <c>==</c> for the two types.
+	/// only null; two references compare by reference (C#'s <c>object</c> equality); two values of one
+	/// value type that defines <c>==</c> (an enum, or one whose operator the sandbox hides) by value;
+	/// <see langword="null"/> when C# has no <c>==</c> for the two types, as for a struct that defines
+	/// none (<c>KeyValuePair</c>), which C#'s run-time binder refuses too (.NET interop §2, decided
+	/// 2026-12-19; before, such structs were compared with <c>Equals</c>).
 	/// </summary>
 	static bool? AreEqual(ReqqValue left, ReqqValue right)
 	{
@@ -132,10 +142,31 @@ public static class DynamicOperations
 		var ta = a.GetType();
 		var tb = b.GetType();
 		if (ta == tb)
-			return ta.IsValueType ? a.Equals(b) : ReferenceEquals(a, b);
+			return !ta.IsValueType ? ReferenceEquals(a, b) : HasEquality(ta) ? a.Equals(b) : null;
 		if (!ta.IsValueType && !tb.IsValueType && (ta.IsAssignableFrom(tb) || tb.IsAssignableFrom(ta)))
 			return ReferenceEquals(a, b);
 		return null;
+
+		// Once per type: the reflection allocates, and this runs at every = of two such structs.
+		static bool HasEquality(Type type) => Equatable.GetValue(type, static t => new StrongBox<bool>(FindEquality(t))).Value;
+
+		// An enum's == is C#'s own; another struct's is an op_Equality that takes two of it, by value or 'in', or its
+		// nullable form, which C# lifts two values to.
+		static bool FindEquality(Type type)
+		{
+			if (type.IsEnum)
+				return true;
+			foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+				if (method.Name == "op_Equality" && method.GetParameters() is [var l, var r] && Takes(l) && Takes(r))
+					return true;
+			return false;
+
+			bool Takes(ParameterInfo parameter)
+			{
+				var held = parameter.ParameterType.IsByRef ? parameter.ParameterType.GetElementType()! : parameter.ParameterType;
+				return held == type || Nullable.GetUnderlyingType(held) == type;
+			}
+		}
 	}
 
 	/// <summary>A unary operator on a dynamic value: <c>not</c> is logical on a <c>bool</c>, the complement on an integer.</summary>

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
@@ -83,6 +84,7 @@ sealed partial class BodyBinder
 		if (nameNode.IsMissing || nameNode.Kind != NodeKind.Name)
 			return Target.Of(new BoundError(node));
 		var name = nameNode.Text;
+		target = ColorColor(children[0], target, name);
 
 		if (target.Namespace is { } ns)
 		{
@@ -104,6 +106,31 @@ sealed partial class BodyBinder
 		if (target.Type is { } owner)
 			return BindStaticMember(node, owner, nameNode);
 		return Target.Of(BindInstanceMember(node, target.Value!, nameNode));
+	}
+
+	/// <summary>
+	/// C#'s <i>Color Color</i> rule (.NET interop §2, decided 2026-12-19): a variable named like its own type, the name
+	/// <paramref name="left"/> of <paramref name="target"/>, reaches the type's static members too. When every member of
+	/// the type called <paramref name="member"/> is static (an enum's member, a static method), the name is the type;
+	/// otherwise it stays the variable, which wins as a C# local does.
+	/// </summary>
+	Target ColorColor(SyntaxNode left, Target target, string member)
+	{
+		if (left.Kind != NodeKind.Name || target.Value is not BoundVariable { Type: { Kind: TypeKind.Clr } type }
+			|| program.Types.Find(left.Text, 0) is not [var named] || named != type.ClrType)
+			return target;
+		var members = type.ClrType.GetMember(member, MemberFlags);
+		return members.Length > 0 && members.All(IsStatic) ? Target.Of(type) : target;
+
+		static bool IsStatic(MemberInfo member) => member switch
+		{
+			FieldInfo field => field.IsStatic,
+			MethodBase method => method.IsStatic,
+			PropertyInfo property => (property.GetMethod ?? property.SetMethod)?.IsStatic == true,
+			EventInfo @event => @event.AddMethod?.IsStatic == true,
+			Type => true,
+			_ => false,
+		};
 	}
 
 	/// <summary>A value where only a type or a namespace was found: <see cref="DiagnosticCode.NotAValue"/>, or for a namespace nothing granted is in, what it is not.</summary>
@@ -591,6 +618,7 @@ sealed partial class BodyBinder
 		if (nameNode.IsMissing || nameNode.Kind != NodeKind.Name)
 			return BindArgumentsOnly(call, argumentNodes);
 		var name = nameNode.Text;
+		target = ColorColor(children[0], target, name);
 
 		if (target.Namespace is not null)
 		{
@@ -665,6 +693,38 @@ sealed partial class BodyBinder
 		return BindInstanceOrExtensionCall(call, callee, receiver, name, found, instance, extensions, argumentNodes,
 			CountedTypeArguments(typeArguments, instance.Concat<MethodBase>(extensions)));
 	}
+
+	/// <summary>
+	/// The extension method called <paramref name="name"/> that takes <paramref name="receiver"/> alone, as <c>await</c> looks
+	/// for a <c>GetAwaiter()</c> and <c>do over</c> for a <c>GetEnumerator()</c> when the type has none of its own (C#'s rule,
+	/// .NET interop §2): chosen by overload resolution among the granted ones, its type arguments inferred; null when none
+	/// applies, or when two do equally well, which <paramref name="ambiguous"/> then says, as C# reports the ambiguity.
+	/// </summary>
+	MethodInfo? PatternExtension(string name, BoundExpression receiver, out string? ambiguous)
+	{
+		ambiguous = null;
+		var extensions = Array.FindAll(Receiving(program.Types.FindExtensions(name), receiver.Type.ClrType), m => m.GetParameters().Length == 1);
+		if (extensions.Length == 0)
+			return null;
+		var resolution = Resolve(extensions, [receiver], extension: true);
+		if (resolution is { Best: { } best, Tie: { } tie })
+		{
+			ambiguous = $"two extension methods take it equally well, {Signature(best.Method)} and {Signature(tie.Method)}";
+			return null;
+		}
+
+		return resolution.Best?.Method is MethodInfo { ContainsGenericParameters: false } method
+			&& !method.GetParameters()[0].ParameterType.IsByRef ? method : null;
+	}
+
+	/// <summary>
+	/// A call of <paramref name="method"/> on <paramref name="receiver"/>: an instance method on it, or an extension method
+	/// (<see cref="PatternExtension"/>) given it, converted to the <c>this</c> parameter's type.
+	/// </summary>
+	BoundMethodCall PatternCall(SyntaxNode node, BoundExpression receiver, MethodInfo method, string action) =>
+		method.IsStatic
+			? new BoundMethodCall(node, null, method, [Convert(receiver, TypeSymbol.From(method.GetParameters()[0].ParameterType), node)]) { Action = action }
+			: new BoundMethodCall(node, receiver, method, []) { Action = action };
 
 	/// <summary>
 	/// The extension methods whose <c>this</c> parameter a value of <paramref name="receiver"/> can
@@ -1002,6 +1062,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression MethodCall(SyntaxNode call, BoundExpression? receiver, MethodInfo method, ImmutableArray<BoundExpression> arguments)
 	{
+		(method, arguments) = RegexTimed(call, method, arguments);
 		var made = new BoundMethodCall(call, receiver, method, arguments);
 		if (arguments is not [.., BoundByReference { Variable: { Kind: VariableKind.Temporary } hidden }])
 			return WithElementNames(made, method.ReturnType, method.ReturnParameter);
@@ -1057,7 +1118,48 @@ sealed partial class BodyBinder
 		var resolved = ResolveOverload(at, type.Name, constructors, arguments, argumentNodes);
 		if (resolved is not var (constructor, converted))
 			return new BoundError(call);
-		return new BoundObjectCreation(call, (ConstructorInfo)constructor, converted);
+		var (timed, withTimeout) = RegexTimed(call, (ConstructorInfo)constructor, converted);
+		return new BoundObjectCreation(call, timed, withTimeout);
+	}
+
+	static readonly MethodInfo TimeSpanFromTicks = typeof(TimeSpan).GetMethod(nameof(TimeSpan.FromTicks), [typeof(long)])!;
+
+	/// <summary>
+	/// A <see cref="Regex"/> constructor or static method that names no match timeout, swapped for its overload that takes one,
+	/// given the scope's <see cref="TypeScope.RegexTimeout"/> (and <see cref="RegexOptions.None"/> when the call names no
+	/// options), so a script's pattern cannot backtrack for ever (.NET interop §1, decided 2026-12-19). Anything else, and
+	/// every call when the host turned the timeout off, is left as it is. Instance methods take the timeout of their
+	/// <see cref="Regex"/>, which was made with one.
+	/// </summary>
+	(T Method, ImmutableArray<BoundExpression> Arguments) RegexTimed<T>(SyntaxNode at, T method, ImmutableArray<BoundExpression> arguments) where T : MethodBase
+	{
+		var timeout = program.Types.RegexTimeout;
+		// The Regex check first: it is cheap, and GetParameters copies an array for every call bound.
+		if (RegexTimedOverload(method, timeout, out var addsOptions) is not T timed || method.GetParameters().Length != arguments.Length)
+			return (method, arguments);
+		var ticks = new BoundMethodCall(at, null, TimeSpanFromTicks, [new BoundLiteral(at, timeout.Ticks, TypeSymbol.From(typeof(long)))]);
+		return (timed, addsOptions ? [.. arguments, new BoundDefault(at, TypeSymbol.From(typeof(RegexOptions))), ticks] : [.. arguments, ticks]);
+	}
+
+	/// <summary>
+	/// The overload of a <see cref="Regex"/> constructor or static method <paramref name="method"/> that takes a match timeout
+	/// after its own parameters, and <paramref name="addsOptions"/> when <see cref="RegexOptions"/> come before the
+	/// timeout; null when <paramref name="method"/> is no such call, names a timeout already, has no such overload, or
+	/// <paramref name="timeout"/> is none. The binder's (<see cref="RegexTimed"/>) and the run-time binder's.
+	/// </summary>
+	internal static MethodBase? RegexTimedOverload(MethodBase method, TimeSpan timeout, out bool addsOptions)
+	{
+		addsOptions = false;
+		if (method.DeclaringType != typeof(Regex) || !method.IsStatic && method is MethodInfo || timeout == Timeout.InfiniteTimeSpan)
+			return null;
+		var parameters = method.GetParameters();
+		if (parameters.Any(p => p.ParameterType == typeof(TimeSpan)))
+			return null;
+		addsOptions = parameters.Length == 0 || parameters[^1].ParameterType != typeof(RegexOptions);
+		Type[] wanted = [.. parameters.Select(p => p.ParameterType), .. addsOptions ? [typeof(RegexOptions)] : Type.EmptyTypes, typeof(TimeSpan)];
+		return method is ConstructorInfo
+			? typeof(Regex).GetConstructor(wanted)
+			: typeof(Regex).GetMethod(method.Name, BindingFlags.Public | BindingFlags.Static, wanted);
 	}
 
 	// ── Indexers ────────────────────────────────────────────────────────────────────
@@ -1325,13 +1427,28 @@ sealed partial class BodyBinder
 	bool IsWritableReceiver(BoundExpression? receiver, SyntaxNode at, string member)
 	{
 		if (IsVariable(receiver))
+		{
+			// A struct in a read-only variable, a do using's or one given with 'using', is read-only through and
+			// through, as C#'s CS1654: no field, property or indexer is assigned through it (each assignment comes here). A
+			// call that changes it is allowed, as in C#.
+			if (ReadOnlyStruct(receiver) is { } variable)
+				return Writable(variable, at);
 			return true;
+		}
+
 		Report(DiagnosticCode.CopyNotAssignable, at, member, receiver!.Type.Name);
 		return false;
 
 		static bool IsVariable(BoundExpression? receiver) =>
 			receiver is null or BoundVariable || !receiver.Type.ClrType.IsValueType || receiver.Type.Kind != TypeKind.Clr
 			|| Unretyped(receiver) is BoundFieldAccess { Field.IsInitOnly: false } field && IsVariable(field.Receiver);
+
+		// The read-only variable a struct receiver is in, through fields of structs; null for any other receiver.
+		static VariableSymbol? ReadOnlyStruct(BoundExpression? receiver) =>
+			receiver is null || receiver.Type.Kind != TypeKind.Clr || !receiver.Type.ClrType.IsValueType ? null
+			: receiver is BoundVariable { Variable: { IsReadOnly: true } variable } ? variable
+			: Unretyped(receiver) is BoundFieldAccess field ? ReadOnlyStruct(field.Receiver)
+			: null;
 	}
 
 	/// <summary>A field read under the conversions that only retype it (its tuple element names); anything else as it is.</summary>

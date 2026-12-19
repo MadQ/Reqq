@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using System.Text.RegularExpressions;
 using Reqq.Runtime;
 using Reqq.Semantics.Symbols;
 
@@ -216,10 +217,10 @@ sealed class DynamicBinder : DynamicSite
 				if (candidates is null && IsDelegateMember(receiverType!))
 					return DelegateMemberCall(receiverType!, view);
 				var methods = candidates ?? Methods(receiverType!);
-				return CallPlan(Choose(methods, view), view, extension);
+				return CallPlan(Choose(methods, view), view, extension, scope.RegexTimeout);
 			}
 			case DynamicKind.Create:
-				return CallPlan(Choose(candidates!, view), view);
+				return CallPlan(Choose(candidates!, view), view, regexTimeout: scope.RegexTimeout);
 			case DynamicKind.GetIndex or DynamicKind.SetIndex:
 			{
 				var isSet = kind == DynamicKind.SetIndex;
@@ -670,7 +671,7 @@ sealed class DynamicBinder : DynamicSite
 	/// converted to its parameter, a <c>params</c> array made in the expanded form, and the
 	/// parameters left out given their defaults, as the binder's <c>Arguments</c> does.
 	/// </summary>
-	static Plan CallPlan(BodyBinder.Candidate chosen, List<BoundExpression> view, bool extension = false)
+	static Plan CallPlan(BodyBinder.Candidate chosen, List<BoundExpression> view, bool extension = false, TimeSpan? regexTimeout = null)
 	{
 		var parameters = chosen.Parameters;
 		var fixedCount = chosen.Expanded ? parameters.Length - 1 : parameters.Length;
@@ -721,7 +722,16 @@ sealed class DynamicBinder : DynamicSite
 			};
 		}
 
-		switch (chosen.Method)
+		// A Regex made or called with no timeout gets the scope's, as the binder gives it (BodyBinder.RegexTimed).
+		var called = chosen.Method;
+		object?[]? added = null;
+		if (regexTimeout is { } timeout && BodyBinder.RegexTimedOverload(called, timeout, out var addsOptions) is { } timed)
+		{
+			called = timed;
+			added = addsOptions ? [RegexOptions.None, timeout] : [timeout];
+		}
+
+		switch (called)
 		{
 			case ConstructorInfo constructor:
 			{
@@ -729,6 +739,8 @@ sealed class DynamicBinder : DynamicSite
 				return (_, values) =>
 				{
 					var args = Evaluate(steps, values);
+					if (added is not null)
+						args = [.. args, .. added];
 					try
 					{
 						return ReqqValue.FromObject(invoker.Invoke(args.AsSpan()));
@@ -747,7 +759,9 @@ sealed class DynamicBinder : DynamicSite
 				var isStatic = method.IsStatic;
 				return (target, values) =>
 				{
-					var result = Call(invoker, isStatic ? null : target, steps, values);
+					var result = added is null
+						? Call(invoker, isStatic ? null : target, steps, values)
+						: Call(invoker, null, [.. Evaluate(steps, values), .. added]);
 					return returnsNothing ? ReqqValue.Null : ReqqValue.FromObject(result);
 				};
 			}

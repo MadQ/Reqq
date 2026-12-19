@@ -1116,8 +1116,11 @@ end
 - **`do using name [as Type] = value`, or `do using value`,** disposes the value when the block
 	ends, however it ends: normally, by `leave`, `iterate`, `jump`, `return`, `exit`, or an error.
 	It is C#'s `using` statement as a block header, and not a loop.
+	Several resources go in one header, `do using a = x, b = y`, disposed in the reverse order, as
+	C# does; when one fails to open, the ones before it are disposed (built 2026-12-19).
 - **The variable lives only in its block and is read-only there** (RQ0162), as in C#; the value
-	must be disposable (RQ0161).
+	must be disposable (RQ0161). Nothing is assigned through it into a struct it holds either (a
+	field, property or indexer), as C#'s CS1654 (built 2026-12-19).
 - The rules in full are in [.NET interop §2](dotnet-interop.md#disposing-do-using).
 
 ### Run-time errors
@@ -2866,3 +2869,7 @@ docs/
 - 2026-12-19: §12 `Expose`, after review: an exposed delegate is called by name; `expose` and
 	`interpret` lists of an exposed name (RQ0117, RQ0202, `using` allowed); a deconstruction converts
 	to the name's type; the decision bullet no longer says a `T` not granted is seen as its base.
+- 2026-12-19: *Resources* decided, not built yet: several resources in one `do using`, and no
+	assigning a struct's field through its variable (.NET interop §4 has the rest of the batch).
+- 2026-12-19: *Resources* built: several resources in one `do using`, and no assigning a struct's
+	field through its variable (.NET interop §2, *Disposing*).

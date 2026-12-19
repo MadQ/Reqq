@@ -98,6 +98,21 @@ sealed partial class BodyBinder
 					return new BoundError(node);
 				}
 			}
+
+			// A name no candidate has is wrong whatever method runs, and the candidates are known now: said here, not when
+			// the line runs (RQ1006), where C# waits for the run (.NET interop §2, decided 2026-12-19).
+			if (candidates is not null)
+			{
+				for (var i = 0; i < names.Length; i++)
+				{
+					if (names[i] is { } named && !candidates.Any(c => Names(c, named)))
+					{
+						var group = candidates.Length > 0 && candidates[0] is ConstructorInfo constructor ? TypeSymbol.From(constructor.DeclaringType!).Name : name;
+						Report(DiagnosticCode.NoParameterNamed, argumentNodes![i], $"'{group}'", named);
+						return new BoundError(node);
+					}
+				}
+			}
 		}
 
 		// C#'s CS1977 and CS1976: a run-time choice of overload cannot give a lambda or a method group its delegate type.
@@ -115,6 +130,21 @@ sealed partial class BodyBinder
 
 		if (arguments.Any(a => a.Type.Kind == TypeKind.Error))
 			return new BoundError(node);
+
+		// The parameters an argument may name: not an extension method's 'this', which takes the receiver, nor an indexer
+		// setter's 'value', which takes what is assigned; Positions refuses those names too.
+		bool Names(MethodBase method, string named)
+		{
+			ReadOnlySpan<ParameterInfo> parameters = method.GetParameters();
+			if (extension && parameters.Length > 0)
+				parameters = parameters[1..];
+			if (method is { IsSpecialName: true, Name: ['s', 'e', 't', '_', ..] } && parameters.Length > 0)
+				parameters = parameters[..^1];
+			foreach (var parameter in parameters)
+				if (parameter.Name == named)
+					return true;
+			return false;
+		}
 
 		var site = new DynamicBinder(program.Types, kind, name, candidates, [.. arguments.Select(a => a.Type.Kind == TypeKind.Dynamic ? null : a)],
 			receiver is null ? null : Text(receiver.Syntax), action, emptyOf, extension, names);

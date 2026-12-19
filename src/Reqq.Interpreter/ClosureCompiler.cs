@@ -492,6 +492,8 @@ sealed partial class ClosureCompiler
 		{
 			// The enumerator is a box for a struct one: MoveNext changes that box, as C# changes its local.
 			var getEnumerator = MethodInvoker.Create(info.GetEnumerator);
+			// An extension GetEnumerator (.NET interop §2) is given the collection.
+			var extension = info.GetEnumerator.IsStatic;
 			var moveNext = MethodInvoker.Create(info.MoveNext);
 			var current = MethodInvoker.Create(info.Current);
 			var wrap = Wrap(loop.Element.Type!);
@@ -500,7 +502,7 @@ sealed partial class ClosureCompiler
 				m.Current = loop;
 				if (collection(m).ToObject() is not { } items)
 					return Flow.Normal;
-				var enumerator = Invoke(getEnumerator, items) ?? throw new NullReferenceException();
+				var enumerator = (extension ? Invoke(getEnumerator, null, [items]) : Invoke(getEnumerator, items)) ?? throw new NullReferenceException();
 				try
 				{
 					while ((bool)Invoke(moveNext, enumerator)!)

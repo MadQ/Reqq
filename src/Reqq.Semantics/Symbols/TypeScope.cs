@@ -88,6 +88,7 @@ public sealed class TypeScope
 		this.environments = environments;
 		exposed = Exposed(environments);
 		AllowsInterpret = from.AllowsInterpret;
+		RegexTimeout = from.RegexTimeout;
 	}
 
 	/// <summary>The exposed names among <paramref name="environments"/>: those with a getter, and whether each has a setter.</summary>
@@ -106,6 +107,20 @@ public sealed class TypeScope
 	/// <summary>This scope with <c>interpret</c> allowed or not.</summary>
 	public TypeScope WithInterpret(bool allow) =>
 		allow == AllowsInterpret ? this : new TypeScope(this, environments) { AllowsInterpret = allow };
+
+	/// <summary>
+	/// The match timeout a <see cref="Regex"/> made or called by a script gets when the call names none (.NET interop §1):
+	/// one second unless its host says otherwise; <see cref="Timeout.InfiniteTimeSpan"/> for none.
+	/// </summary>
+	public TimeSpan RegexTimeout { get; private init; } = DefaultRegexTimeout;
+
+	/// <summary>The <see cref="RegexTimeout"/> of a scope its host did not change.</summary>
+	/// <remarks>A property, not a static field: <see cref="SafeCore"/> is made in the static initialization, which would read a field declared after it as zero.</remarks>
+	public static TimeSpan DefaultRegexTimeout => TimeSpan.FromSeconds(1);
+
+	/// <summary>This scope with <paramref name="timeout"/> as its <see cref="RegexTimeout"/>.</summary>
+	public TypeScope WithRegexTimeout(TimeSpan timeout) =>
+		timeout == RegexTimeout ? this : new TypeScope(this, environments) { AllowsInterpret = AllowsInterpret, RegexTimeout = timeout };
 
 	/// <summary>
 	/// This scope with the <c>address</c> environment <paramref name="name"/> handled by
@@ -201,7 +216,7 @@ public sealed class TypeScope
 		foreach (var type in types)
 			more.Add(Grantable(type, nameof(types), "Grant"));
 
-		return more.Count == all.Count ? this : new TypeScope(more, environments, denied, grantedNamespaces) { AllowsInterpret = AllowsInterpret };
+		return more.Count == all.Count ? this : new TypeScope(more, environments, denied, grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout };
 	}
 
 	/// <summary>
@@ -243,7 +258,7 @@ public sealed class TypeScope
 
 		if (!found)
 			throw new ArgumentException($"No public type is in namespace '{ns}' {(assembly is null ? "in the loaded assemblies" : $"in assembly '{assembly.GetName().Name}'")}: a namespace is granted from where its types are, so name an assembly not loaded yet.", nameof(ns));
-		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret };
+		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout };
 	}
 
 	/// <summary>
@@ -261,7 +276,7 @@ public sealed class TypeScope
 			more.Add(type);
 		}
 
-		return more.Count == denied.Count ? this : new TypeScope(all, environments, more.ToFrozenSet(), grantedNamespaces) { AllowsInterpret = AllowsInterpret };
+		return more.Count == denied.Count ? this : new TypeScope(all, environments, more.ToFrozenSet(), grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout };
 	}
 
 	/// <summary><paramref name="type"/>, when a host can grant or deny it: not a constructed generic, a generic parameter, a pointer, a by-ref or an array.</summary>
