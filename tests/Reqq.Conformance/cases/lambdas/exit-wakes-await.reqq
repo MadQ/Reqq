@@ -1,0 +1,13 @@
+-- An 'exit' in a lambda that .NET runs on a thread of its own asks its run to end (exit-elsewhere), and a main body
+-- waiting in an 'await' wakes for the ask, as it wakes for a cancellation (language design §7, A lambda kept past its
+-- run): the run ends there, with the exit's value. The awaited task never completes, so only the ask can end the wait:
+-- before, the ask waited for a check that never came, and the run waited for ever.
+-- grant: System.Threading.Tasks.Task
+-- grant: System.Threading.Tasks.TaskCompletionSource`1
+gate = TaskCompletionSource of int()
+leaves = lam () do
+	exit 4
+end
+call Task.Run(leaves)
+value = await gate.Task
+say "not reached"

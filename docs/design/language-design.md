@@ -1068,9 +1068,12 @@ end
 		threads go on: only its main body ends. A host that called the lambda gets the `exit` as an
 		exception (`ScriptExit`), documented as the script's run ending (`cases/lambdas/exit-elsewhere`,
 		`exit-waited-finally`).
-		*A main body waiting in an `await` wakes for it* (decided 2026-12-18, not built yet): the
-		wait ends, as cancellation ends it, and the run ends there with the `exit`'s value. An
-		`async` body's wait does not: the ask ends only the main body, so the body goes on waiting.
+		*A main body waiting in an `await` wakes for it* (decided 2026-12-18, built): the wait ends,
+		as cancellation ends it, and the run ends there with the `exit`'s value
+		(`cases/lambdas/exit-wakes-await`); so do its wait for an `async` call to hand back and its
+		wait for its calls at its end, unless the main body ended with an error of its own, which
+		wins. An `async` body's wait does not: the ask ends only the main body, so the body goes on
+		waiting.
 		A blocking .NET call is not interrupted, by this or by cancellation. *Why:* "at the next
 		check" would otherwise mean never for a run awaiting a task that never ends, and its author
 		said to end it.
@@ -2754,5 +2757,5 @@ docs/
 - 2026-12-18: §7 *A lambda kept past its run*, from review: no `exit` asks a run to end once the
 	run is ending with an `exit` of its own, so a late one does not cut its `finally` blocks short.
 - 2026-12-18: §7 *A lambda kept past its run*, settling §16's question: an `exit`'s ask to end wakes
-	a main body waiting in an `await`, as cancellation does; an `async` body's wait goes on (not
-	built yet).
+	a main body waiting in an `await`, as cancellation does; an `async` body's wait goes on (built
+	the same day).

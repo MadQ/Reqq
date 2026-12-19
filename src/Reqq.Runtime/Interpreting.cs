@@ -45,9 +45,80 @@ public sealed class ScriptRun
 
 	/// <summary>
 	/// Waits until <paramref name="done"/> is set, the wait of an <c>await</c> (.NET interop §2, <i>Awaiting</i>):
-	/// a run its host cancels meanwhile, or had cancelled already, stops here (<see cref="RunCancellation.Wait"/>).
+	/// a run its host cancels meanwhile, or had cancelled already, stops here (<see cref="RunCancellation.Wait"/>). On a
+	/// thread where the run's main body runs, an <c>exit</c> that asks the run to end stops it here too, with that
+	/// <c>exit</c> (language design §7, <i>A lambda kept past its run</i>): its <c>await</c>s, its wait for an <c>async</c>
+	/// call to hand back, and its wait for its calls at its end. An <c>async</c> body's wait goes on, as the ask ends only
+	/// the main body.
 	/// </summary>
-	public void Wait(ManualResetEventSlim done) => cancellation.Wait(done);
+	public void Wait(ManualResetEventSlim done)
+	{
+		if (Here(main: true))
+			WaitHere(done);
+		else
+			cancellation.Wait(done);
+	}
+
+	/// <summary>
+	/// The main body's wait (<see cref="Wait"/>): it watches <see cref="wake"/>, which the host's token trips, and so does an
+	/// <c>exit</c>'s ask (<see cref="Exiting"/>), and then ends as either would end a check.
+	/// </summary>
+	void WaitHere(ManualResetEventSlim done)
+	{
+		var wake = this.wake ?? Waking();
+		if (!wake.IsCancellationRequested)
+		{
+			try
+			{
+				done.Wait(wake.Token);
+				return;
+			}
+			catch (OperationCanceledException) when (wake.IsCancellationRequested)
+			{
+			}
+		}
+
+		// The host's token, which may trip the wake before its own callback flags the run (it registered later, so it runs
+		// first), ends the wait as the run's own wait does.
+		var token = cancellation.Watched;
+		if (token.IsCancellationRequested)
+			throw cancellation.WaitCanceled(token);
+		// An exit's ask: the run ends here with it.
+		Stopping();
+		// The ask was taken back, as the run's top level caught an exit of its own; none can come now (ExitCaught), so only
+		// the host's token ends the wait.
+		cancellation.Wait(done);
+	}
+
+	/// <summary>
+	/// <see cref="wake"/>, made at the main body's first wait that blocks, so a run that never blocks makes none. The host's
+	/// token trips it through a registration that the run's end takes back (<see cref="End"/>).
+	/// </summary>
+	CancellationTokenSource Waking()
+	{
+		var source = new CancellationTokenSource();
+		var token = cancellation.Watched;
+		if (token.CanBeCanceled)
+			wakeRegistration = token.UnsafeRegister(static state => ((CancellationTokenSource)state!).Cancel(), source);
+		// An exit raises the flag before it reads the wake, and this writes the wake before it reads the flag, each with a
+		// full fence between: so either the exit trips this wake, or this sees the flag and trips it here. The flag, not the
+		// claim alone, which comes before the exit's value and its flag: a wake then would find no ask to end with. And the
+		// run's own claim too, as a REPL session's flag may be one an earlier entry left (Watch), which would wake it for nothing.
+		Interlocked.Exchange(ref wake, source);
+		if ((cancellation.Reasons & RunCancellation.ExitReason) != 0 && Volatile.Read(ref exitAsked) == ExitAsked)
+			source.Cancel();
+		return source;
+	}
+
+	/// <summary>
+	/// What wakes the main body when it waits (<see cref="WaitHere"/>): the host's token, or an <c>exit</c> that asks the run to
+	/// end. Never disposed: a source with no timer and no wait handle holds nothing to free, and an <c>exit</c> on another
+	/// thread may trip it as the run ends.
+	/// </summary>
+	CancellationTokenSource? wake;
+
+	/// <summary>The host's token's registration that trips <see cref="wake"/>, which the run's end takes back.</summary>
+	CancellationTokenRegistration wakeRegistration;
 
 	/// <summary>Whether the run's top level has returned, however it ended: a lambda of the run that a host kept cannot <c>exit</c> any more (RQ1008).</summary>
 	public bool Ended => ended;
@@ -181,6 +252,8 @@ public sealed class ScriptRun
 			// (Watch), and its checks look at their own run's ask, so a stale flag costs them time, never an exit.
 			if (!shared && (ended || Volatile.Read(ref exitAsked) == ExitCaughtState))
 				cancellation.Unflag(RunCancellation.ExitReason);
+			// A main body that waits wakes for the ask (WaitHere), after the flag its check reads.
+			Volatile.Read(ref wake)?.Cancel();
 		}
 
 		return new ScriptExit(value, this);
@@ -190,7 +263,8 @@ public sealed class ScriptRun
 	/// Called by the filter that catches this run's own <c>exit</c> at its top level, before any <c>finally</c> of the run
 	/// runs (an exception's first pass), and by an <c>exit</c> at the top level, which returns: the run ends with that <c>exit</c>, so an ask to end (<see cref="Exiting"/>) is
 	/// taken back, and none can be made from now on: the first <c>exit</c> wins, and the run's <c>finally</c> blocks run to
-	/// their ends, whatever a lambda on another thread does meanwhile. Returns true, to sit in the filter.
+	/// their ends, whatever a lambda on another thread does meanwhile. Also by the wait for the run's calls after its main
+	/// body ended with an error, which wins too (<see cref="WaitForCalls"/>). Returns true, to sit in the filter.
 	/// </summary>
 	public bool ExitCaught()
 	{
@@ -235,6 +309,8 @@ public sealed class ScriptRun
 			Depart();
 		}
 
+		// A host's token that outlives the run (a REPL session's, an app's) would otherwise keep each run's wake.
+		wakeRegistration.Dispose();
 		cancellation.Stop(ended: !shared);
 	}
 
@@ -361,6 +437,8 @@ public sealed class ScriptRun
 	{
 		if (calls is not { } set)
 			return;
+		// The main body's own ending wins: an exit elsewhere can no longer ask the run to end, so it does not wake this wait.
+		ExitCaught();
 		try
 		{
 			set.WaitIdle(this);
