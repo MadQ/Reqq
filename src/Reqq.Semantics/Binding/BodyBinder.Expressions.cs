@@ -21,7 +21,9 @@ sealed partial class BodyBinder
 		Report(DiagnosticCode.NoValue, node, expression switch
 		{
 			BoundCall call => call.Procedure.Name,
-			BoundMethodCall { Receiver: BoundEnvironment environment } => $"address {environment.Syntax.Text}",
+			// By its syntax, not its lowering: a command whose handler's task gives nothing is a wait around the call (§8). In
+			// brackets too, which bind to what they hold.
+			_ when Unparenthesized(node) is { Kind: NodeKind.Address, Children: [var environment, ..] } => $"address {environment.Text}",
 			BoundMethodCall call => call.Method.Name,
 			_ => node.Text,
 		});

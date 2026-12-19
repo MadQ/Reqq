@@ -380,7 +380,10 @@ public sealed class ReqqEngine
 		var type = typeof(TResult);
 		if (!type.IsValueType)
 			return false;
-		if (type.GetMethod("GetAwaiter", Type.EmptyTypes) is { ReturnType: var awaiter } && !(type.IsVisible && awaiter.IsVisible))
+		// A public instance GetAwaiter(), as the binder looks for one (Awaitable.Find). Any such one counts, even one whose
+		// awaiter lacks the rest of the pattern, which the binder would then not wait for: the binder's check is in Semantics,
+		// which Hosting may not reference, and a private struct with a GetAwaiter that is no awaiter is not worth a copy of it.
+		if (type.GetMethod("GetAwaiter", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance, Type.EmptyTypes) is { ReturnType: var awaiter } && !(type.IsVisible && awaiter.IsVisible))
 			throw new ArgumentException($"A handler's result, '{type}', is a task-like value type that is not public, or whose awaiter is not: a script could not wait for it. Return a Task instead.", "handler");
 		return !type.IsVisible;
 	}

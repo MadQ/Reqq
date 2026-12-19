@@ -114,7 +114,13 @@ sealed partial class BodyBinder
 				// a value type the script cannot name, as it would be boxed and never awaited.
 				var hidden = Command(syntax, environment, index, WithResult(invoke, typeof(object)), arguments, name);
 				var value = AwaitValue(syntax, syntax, Convert(hidden, TypeSymbol.Dynamic, syntax));
-				return awaitedType == typeof(void) || value is BoundError ? value : Convert(value, TypeSymbol.From(Seen(awaitedType)), syntax);
+				if (value is BoundError)
+					return value;
+				// A task that gives nothing gives no value here either, though the dynamic wait gives a null: so a command used as a
+				// value is RQ0118, as for a task the script can name. GC.KeepAlive is a void call that does nothing with it.
+				return awaitedType == typeof(void)
+					? new BoundMethodCall(syntax, null, KeepAlive, [Convert(value, TypeSymbol.Object, syntax)])
+					: Convert(value, TypeSymbol.From(Seen(awaitedType)), syntax);
 			}
 
 			var waited = AwaitValue(syntax, syntax, Command(syntax, environment, index, type, arguments, name));
@@ -161,6 +167,9 @@ sealed partial class BodyBinder
 		invoke.GetParameters() is [var command, var token]
 			? typeof(Func<,,>).MakeGenericType(command.ParameterType, token.ParameterType, result)
 			: typeof(Func<,>).MakeGenericType(typeof(FormattableString), result);
+
+	/// <summary>A void call that does nothing: what a hidden task that gives nothing leaves of the dynamic wait's null.</summary>
+	static readonly MethodInfo KeepAlive = typeof(GC).GetMethod(nameof(GC.KeepAlive))!;
 
 	/// <summary>The token a command's handler gets, if it takes one (<see cref="ScriptRun.CommandToken"/>).</summary>
 	static readonly PropertyInfo CommandToken = typeof(ScriptRun).GetProperty(nameof(ScriptRun.CommandToken))!;

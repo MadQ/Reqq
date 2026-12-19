@@ -461,6 +461,48 @@ public class AddressTests
 		}
 	}
 
+	/// <summary>
+	/// A command whose handler's task gives nothing has no value (language design §8): used as one it is RQ0118, which names
+	/// the command as <c>address env</c>, as it does for a handler that returns nothing, both for a <see cref="Task"/> and for
+	/// a task of a type the host keeps private; and as a clause, the private one is waited for and the script goes on.
+	/// </summary>
+	/// <remarks>
+	/// The two take different paths: a <see cref="Task"/> is waited for as the script can name it, and <c>HiddenTask</c>, a
+	/// private subclass compiled code cannot name, as a <c>dynamic</c> value, whose wait gives a null that must not become
+	/// a value. Both lower the command to more than the handler's call, so the RQ0118 message must find the command by its
+	/// syntax: it once quoted the whole command text for a waited one. In brackets the node is the brackets', and an
+	/// <c>Action</c> handler's command there was once named <c>Invoke</c>; <c>z</c> and <c>w</c> try that. <c>HiddenTask</c> runs its empty body when it is made,
+	/// so it is done; the clause run shows that path still runs, on both tiers.
+	/// </remarks>
+	[Test]
+	public async Task A_command_whose_task_gives_nothing_has_no_value_named_as_its_command_on_both_tiers()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = Engine(tier, out var output);
+			engine.Address("plain", _ => Task.Delay(1));
+			engine.Address("hidden", _ => new HiddenTask());
+
+			engine.Address("none", (FormattableString _) => { });
+			var misused = engine.Run("x = address plain \"a\"\ny = address hidden \"b\"\nz = (address plain \"c\")\nw = (address none \"d\")");
+			await Assert.That(misused.Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0118", "RQ0118", "RQ0118", "RQ0118"]).Because(tier.ToString());
+			await Assert.That(misused.Diagnostics[0].Message).Contains("'address plain'").Because(tier.ToString());
+			await Assert.That(misused.Diagnostics[1].Message).Contains("'address hidden'").Because(tier.ToString());
+			await Assert.That(misused.Diagnostics[2].Message).Contains("'address plain'").Because($"{tier}: in brackets");
+			await Assert.That(misused.Diagnostics[3].Message).Contains("'address none'").Because($"{tier}: an Action handler's, in brackets");
+
+			var clause = engine.Run("address hidden \"c\"\nsay \"went on\"");
+			await Assert.That(clause.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("went on\n").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>A task of a type the host keeps private, done when it is made, whose result is nothing.</summary>
+	sealed class HiddenTask : Task
+	{
+		public HiddenTask() : base(static () => { }) => RunSynchronously();
+	}
+
 	static ReqqEngine Engine(ExecutionTier tier, out StringWriter output)
 	{
 		output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
