@@ -143,6 +143,9 @@ public sealed partial class ReqqSession
 			items.Add(variable.Name, ScriptCompletionKind.Variable, $"{variable.Name} as {variable.Type.Name}");
 		foreach (var constant in constants.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
 			items.Add(constant.Name, ScriptCompletionKind.Constant, FirstLine(constant.Text));
+		// What the host exposes reads as a variable (language design §12).
+		foreach (var (name, (type, _)) in engine.Scope.ExposedNames.OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
+			items.Add(name, ScriptCompletionKind.Variable, $"{name} as {TypeSymbol.From(type.IsVisible ? type : engine.Scope.Seen(type)).Name}, exposed by the host");
 		foreach (var procedure in procedures.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
 			items.Add(procedure.Name, ScriptCompletionKind.Procedure, FirstLine(procedure.Text));
 		foreach (var (name, procedure, text) in moduleDeclarations.OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))

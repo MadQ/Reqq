@@ -467,6 +467,71 @@ public sealed class ReqqEngine
 			types = types.WithEnvironment(name, handler, type);
 	}
 
+	/// <summary>
+	/// Exposes <paramref name="value"/> to scripts as <paramref name="name"/> (language design §12), in place of what was
+	/// exposed by that name: a script reads it as it reads a variable, in its top level, its procedures (without
+	/// <c>expose</c>), its lambdas, its modules and the code it interprets, and cannot assign it.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// Exposing is not a grant. The name has the type <typeparamref name="T"/>, and a script uses its members only when
+	/// <typeparamref name="T"/> is granted (<see cref="Allow"/>): so a host may grant an interface and expose an object that
+	/// implements it, and scripts cannot make more objects of the type or reach its static members. Until then a script can
+	/// hold the value and pass it on, and a use of a member is an error that lists the type in
+	/// <see cref="RunResult.MissingGrants"/>. A <typeparamref name="T"/> that is not public is seen as its nearest public
+	/// granted base class, <see cref="object"/> at the last.
+	/// </para>
+	/// <para>
+	/// A script that declares the name, as a variable, a parameter or a constant, does not compile (RQ0104), nor does one
+	/// that assigns it (RQ0202). A run uses what was exposed when it started; a script compiled before this call is compiled
+	/// again on its next run, so a value that changes from run to run, as a request's, belongs in a getter
+	/// (<see cref="ExposeProperty{T}(string, Func{T}, Action{T}?)"/>), not in an <c>Expose</c> before each run. A value of a struct is copied when the script reads it, as a read-only variable's is.
+	/// </para>
+	/// </remarks>
+	/// <typeparam name="T">The type scripts see the value as.</typeparam>
+	/// <param name="name">The name scripts read it by: a Reqq name.</param>
+	/// <param name="value">The value, null too.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write.</exception>
+	public void Expose<T>(string name, T value) => ExposeProperty(name, () => value);
+
+	/// <summary>
+	/// Exposes a property to scripts as <paramref name="name"/> (language design §12), in place of what was exposed by that
+	/// name: a script's read of it calls <paramref name="get"/>, and its assignment calls <paramref name="set"/>, or does not
+	/// compile without one (RQ0202). Otherwise as <see cref="Expose{T}(string, T)"/>.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// Each read calls the getter again, so a property may change between two reads, or give each thread or request a value
+	/// of its own, which the getter finds. A script assigns it with <c>=</c>, a compound assignment (which calls the getter,
+	/// then the setter), a deconstruction or a <c>parse</c> template; not as a loop's variable, nor by <c>ref</c> or
+	/// <c>out</c>, as a property is not a variable. Both run on the script's thread, and an exception either throws reaches
+	/// the script as any .NET exception does, at the place of the clause that read or assigned. A getter that returns a task gives
+	/// the task: it is not waited for, as an <c>address</c> handler's is.
+	/// </para>
+	/// </remarks>
+	/// <typeparam name="T">The type scripts see the property as.</typeparam>
+	/// <param name="name">The name scripts use it by: a Reqq name.</param>
+	/// <param name="get">What a read calls.</param>
+	/// <param name="set">What an assignment calls; null for a property scripts only read.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="get"/> is null.</exception>
+	/// <exception cref="ArgumentException">
+	/// <paramref name="name"/> is not a name a script can write, or <paramref name="set"/> is given for a
+	/// <typeparamref name="T"/> that is not public, which no script could name a value of.
+	/// </exception>
+	public void ExposeProperty<T>(string name, Func<T> get, Action<T>? set = null)
+	{
+		ArgumentNullException.ThrowIfNull(name);
+		ArgumentNullException.ThrowIfNull(get);
+		var type = typeof(T);
+		if (!type.IsVisible && set is not null)
+			throw new ArgumentException($"'{type}' is not public, so no script could name a value of it to assign: expose a public type, or give no setter.", nameof(set));
+		// A struct the compiled code cannot name is boxed here, once, as an address handler's result is; a class is seen as its base by Func's covariance.
+		Delegate getter = type.IsValueType && !type.IsVisible ? new Func<object?>(() => get()) : get;
+		lock (grants)
+			types = types.WithExposed(name, getter is Func<T> ? type : typeof(object), getter, set);
+	}
+
 
 	/// <summary>
 	/// Compiles and runs <paramref name="source"/>. A script with compile-time errors does not run:

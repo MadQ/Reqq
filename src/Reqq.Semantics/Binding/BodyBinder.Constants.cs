@@ -188,6 +188,8 @@ sealed partial class BodyBinder
 	/// </summary>
 	bool ConstantNameTaken(string name, SyntaxNode at)
 	{
+		if (DeclaresExposed(name, at))
+			return true;
 		if (FindConstant(name) is null && (parent is null || !parent.Sees(name)))
 		{
 			if (!scope.TryGetValue(name, out var variable))
@@ -224,12 +226,19 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// Whether <paramref name="name"/>, which a clause is about to assign at <paramref name="at"/>, is a constant,
 	/// reported as RQ0192: <c>=</c>, a compound assignment, a loop's variable, a <c>parse</c> target, a
-	/// deconstruction's or an <c>out</c> argument.
+	/// deconstruction's or an <c>out</c> argument. A name the host exposed is reported here too, as RQ0202, where only a
+	/// variable can be assigned: <paramref name="asWhat"/> says what the clause makes of it, "a loop's variable".
 	/// </summary>
-	bool AssignsConstant(string name, SyntaxNode at)
+	bool AssignsConstant(string name, SyntaxNode at, string? asWhat = null)
 	{
 		if (FindConstant(name) is null)
-			return false;
+		{
+			if (FindExposed(name) is not { } exposed)
+				return false;
+			Report(DiagnosticCode.ExposedNotAssignable, at, name, exposed.Settable ? asWhat ?? "assigned here" : null);
+			return true;
+		}
+
 		Report(DiagnosticCode.AssignConstant, at, name);
 		return true;
 	}
@@ -238,7 +247,7 @@ sealed partial class BodyBinder
 	bool DeclaresConstant(string name, SyntaxNode at)
 	{
 		if (FindConstant(name) is null)
-			return false;
+			return DeclaresExposed(name, at);
 		Report(DiagnosticCode.AlreadyDeclared, at, name);
 		return true;
 	}

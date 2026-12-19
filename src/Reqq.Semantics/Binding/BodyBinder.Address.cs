@@ -154,13 +154,7 @@ sealed partial class BodyBinder
 	/// class, <see cref="object"/> at the last. Granted is not enough: a private type nested in a granted one counts as
 	/// granted, and compiled code cannot name it.
 	/// </summary>
-	Type Seen(Type result)
-	{
-		var seen = result;
-		while (seen != typeof(void) && !(seen.IsVisible && program.Types.IsGranted(seen)))
-			seen = seen.BaseType ?? typeof(object);
-		return seen;
-	}
+	Type Seen(Type result) => program.Types.Seen(result);
 
 	/// <summary>A delegate type like <paramref name="invoke"/>'s, the command (and the token, if it takes one) in, <paramref name="result"/> out.</summary>
 	static Type WithResult(MethodInfo invoke, Type result) =>

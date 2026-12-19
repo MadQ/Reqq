@@ -42,6 +42,10 @@ public partial class DocumentationSampleTests
 	[GeneratedRegex(@"^-- address: (.*)$", RegexOptions.Multiline)]
 	private static partial Regex AddressMarker();
 
+	/// <summary>A line <c>-- expose: name = 3</c> or <c>-- property: name = "text"</c>, as the conformance suite reads it: only the type matters to binding.</summary>
+	[GeneratedRegex(@"^-- (expose|property): (\w+) = (.+)$", RegexOptions.Multiline)]
+	private static partial Regex ExposeMarker();
+
 	[GeneratedRegex(@"^-- interpret: off$", RegexOptions.Multiline)]
 	private static partial Regex InterpretOffMarker();
 
@@ -92,6 +96,14 @@ public partial class DocumentationSampleTests
 			foreach (Match address in AddressMarker().Matches(code))
 				foreach (var name in address.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 					types = types.WithEnvironment(name, new Func<FormattableString, int>(command => command.ArgumentCount));
+			foreach (Match exposed in ExposeMarker().Matches(code))
+			{
+				var setter = exposed.Groups[1].Value == "property";
+				types = exposed.Groups[3].Value.TrimStart().StartsWith('"')
+					? types.WithExposed(exposed.Groups[2].Value, typeof(string), new Func<string>(() => ""), setter ? new Action<string>(_ => { }) : null)
+					: types.WithExposed(exposed.Groups[2].Value, typeof(int), new Func<int>(() => 0), setter ? new Action<int>(_ => { }) : null);
+			}
+
 			if (InterpretOffMarker().IsMatch(code))
 				types = types.WithInterpret(false);
 			var tree = Modules.Parse(SourceText.From(code), abutment: true, isChecked: true, ModulesOffMarker().IsMatch(code) ? null : lookup, out _);

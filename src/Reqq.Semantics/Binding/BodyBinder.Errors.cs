@@ -123,7 +123,7 @@ sealed partial class BodyBinder
 		if (nameNode is { } named)
 		{
 			// A name the body has already, or a lambda's outer body: C# refuses a local that hides another.
-			if (Peek(named.Text) is { Type: not null } || FindConstant(named.Text) is not null)
+			if (!DeclaresExposed(named.Text, named) && (Peek(named.Text) is { Type: not null } || FindConstant(named.Text) is not null))
 				Report(DiagnosticCode.AlreadyDeclared, named, named.Text);
 			variable = new VariableSymbol(named.Text, held, owner is null ? VariableKind.TopLevel : VariableKind.Local, owner, slots.Count);
 			slots.Add(variable);

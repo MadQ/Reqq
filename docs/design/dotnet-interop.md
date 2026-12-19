@@ -1380,9 +1380,9 @@ say ok n
 - **A variable and its type sharing a name** (`Color Color`). The variable wins (§2); is
 	`Color.Red` then the type's member, as in C#?
 - **The hosting API for grants:** by type is implemented (`Allow(typeof(File))`); by namespace and
-	taking types away are decided (`AllowNamespace`, `Deny`, §1), members not. Still open:
-	- granting a whole assembly (`Allow(assembly)`), every namespace in it;
-	- whether `Expose("app", obj)` grants the object's type, once there is an `Expose`.
+	taking types away are built (`AllowNamespace`, `Deny`, §1), members not, and `Expose` is no
+	grant ([language design §12](language-design.md#12-embedding), decided 2026-12-19). Still
+	open: granting a whole assembly (`Allow(assembly)`), every namespace in it.
 - **Regex in the safe core.** A pattern can backtrack for a very long time. Should scripts get a
 	default match timeout, or should the host decide?
 - **An extension method called `GetAwaiter`** makes a type awaitable in C#; Reqq's `await` looks
@@ -1822,3 +1822,5 @@ say ok n
 - 2026-12-19: §1 grants by namespace and denials built, with `RunResult.MissingNamespaces` beside
 	`MissingGrants` (a namespace is no `Type`). A denied type is not a missing grant. The `reqq`
 	command's hint names a namespace's assembly when the core library has none of its types.
+- 2026-12-19: §4: exposing an object is not a grant of its type ([language design
+	§12](language-design.md#12-embedding)), settling that part of the question on grants.

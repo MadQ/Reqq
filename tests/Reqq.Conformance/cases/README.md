@@ -59,6 +59,13 @@ what it should do next to it:
 	writes it formatted to the output as `log: …` and returns nothing; `fail` throws an
 	`InvalidOperationException`. A case without one has no environments.
 
+- **Exposed names** are lines of the form `-- expose: greeting = "ahoy"` or `-- property: total =
+	0`, anywhere in the `.reqq` file: a value the host exposes (`ReqqEngine.Expose`), or a property
+	with a getter and a setter over a value of the run's own (`ReqqEngine.ExposeProperty`), so a
+	case that assigns it reads back what it gave. The value is a string in double quotes or an
+	`int`. The binder's tests and the IL tier's take the same lines, as the type is all binding
+	needs.
+
 - **REPL transcripts** are `.repl` files in `cases/repl/`: each line is typed into the REPL's
 	loop (language design §13), comments included, and the `.out` file holds what the entries
 	write, with each error as `!! (1,5) RQ0100` (its place in the entry and its ID) or `!! RQ0100`

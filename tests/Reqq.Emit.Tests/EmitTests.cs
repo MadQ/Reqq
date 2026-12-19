@@ -206,8 +206,22 @@ public partial class EmitTests
 					"log" => new Action<FormattableString>(_ => { }),
 					_ => new Func<FormattableString, string>(command => command.Format),
 				});
+		// As the conformance runner exposes them: a string in quotes or an int, a property with a setter too.
+		foreach (System.Text.RegularExpressions.Match exposed in ExposeLine().Matches(source))
+		{
+			var text = exposed.Groups[3].Value.Trim();
+			var setter = exposed.Groups[1].Value == "property";
+			types = text.StartsWith('"')
+				? types.WithExposed(exposed.Groups[2].Value, typeof(string), new Func<string>(() => text), setter ? new Action<string>(_ => { }) : null)
+				: types.WithExposed(exposed.Groups[2].Value, typeof(int), new Func<int>(() => 0), setter ? new Action<int>(_ => { }) : null);
+		}
+
 		return types;
 	}
+
+	/// <summary>A line <c>-- expose: name = 3</c> or <c>-- property: name = "text"</c>, as in <c>ConformanceTests</c>.</summary>
+	[System.Text.RegularExpressions.GeneratedRegex(@"^-- (expose|property): (\w+) = (.+)$", System.Text.RegularExpressions.RegexOptions.Multiline)]
+	private static partial System.Text.RegularExpressions.Regex ExposeLine();
 
 	[System.Text.RegularExpressions.GeneratedRegex(@"^-- address:(.+)$", System.Text.RegularExpressions.RegexOptions.Multiline)]
 	private static partial System.Text.RegularExpressions.Regex AddressLine();

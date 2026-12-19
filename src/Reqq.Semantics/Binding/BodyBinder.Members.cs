@@ -44,6 +44,8 @@ sealed partial class BodyBinder
 				var name = node.Text;
 				if (FindConstant(name) is { } constant)
 					return Target.Of(UseConstant(node, constant));
+				if (FindExposed(name) is { } exposed)
+					return Target.Of(ReadExposed(node, name, exposed.Type));
 				if (Lookup(name) is { Type: not null } variable)
 					return Target.Of(new BoundVariable(node, variable));
 				if (TypeSymbol.FromKeyword(name) is { Kind: TypeKind.Clr } keyword)

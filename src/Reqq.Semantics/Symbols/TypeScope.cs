@@ -47,10 +47,13 @@ public sealed class TypeScope
 	readonly FrozenDictionary<string, Type> byFullName;
 	readonly FrozenSet<string> namespaces;
 	readonly FrozenDictionary<string, (Delegate Handler, Type Type)> environments;
+	// The names exposed among the environments (WithExposed), by name, so that the binder's look-up of every name it meets builds no key.
+	readonly FrozenDictionary<string, (Type Type, bool Settable)> exposed;
 
 	TypeScope(IEnumerable<Type> types, FrozenDictionary<string, (Delegate Handler, Type Type)>? environments = null, FrozenSet<Type>? denied = null, FrozenSet<string>? grantedNamespaces = null)
 	{
 		this.environments = environments ?? FrozenDictionary<string, (Delegate Handler, Type Type)>.Empty;
+		exposed = Exposed(this.environments);
 		this.denied = denied ?? FrozenSet<Type>.Empty;
 		this.grantedNamespaces = grantedNamespaces ?? FrozenSet<string>.Empty;
 		all = types.ToFrozenSet();
@@ -83,7 +86,18 @@ public sealed class TypeScope
 		namespaces = from.namespaces;
 		extensions = Volatile.Read(ref from.extensions);
 		this.environments = environments;
+		exposed = Exposed(environments);
 		AllowsInterpret = from.AllowsInterpret;
+	}
+
+	/// <summary>The exposed names among <paramref name="environments"/>: those with a getter, and whether each has a setter.</summary>
+	static FrozenDictionary<string, (Type Type, bool Settable)> Exposed(FrozenDictionary<string, (Delegate Handler, Type Type)> environments)
+	{
+		var exposed = new Dictionary<string, (Type Type, bool Settable)>(StringComparer.Ordinal);
+		foreach (var (key, (_, type)) in environments)
+			if (key.StartsWith("get ", StringComparison.Ordinal))
+				exposed[key[4..]] = (type.GetGenericArguments()[0], environments.ContainsKey(SetterKey(key[4..])));
+		return exposed.ToFrozenDictionary(StringComparer.Ordinal);
 	}
 
 	/// <summary>Whether a script may <c>interpret</c> code (language design §9): it may unless its host says otherwise.</summary>
@@ -115,6 +129,66 @@ public sealed class TypeScope
 	/// <summary>The handler of the <c>address</c> environment <paramref name="name"/> and its delegate type; <see langword="null"/> when the host registered none.</summary>
 	public (Delegate Handler, Type Type)? FindEnvironment(string name) =>
 		environments.TryGetValue(name, out var environment) ? environment : null;
+
+	/// <summary>
+	/// This scope with <paramref name="name"/> exposed (language design §12): read by calling <paramref name="get"/>, a
+	/// <c>Func&lt;T&gt;</c> of <paramref name="type"/>, and assigned by calling <paramref name="set"/>, an <c>Action&lt;T&gt;</c>,
+	/// when there is one; in place of what the host exposed by that name before.
+	/// </summary>
+	/// <remarks>
+	/// The two are kept with the <c>address</c> handlers, under keys no script can write after <c>address</c>
+	/// (<see cref="GetterKey"/>, <see cref="SetterKey"/>), so a run is given them as it is given its handlers, and neither
+	/// tier knows an exposed name from a command.
+	/// </remarks>
+	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write (<see cref="Lexer.IsName"/>).</exception>
+	public TypeScope WithExposed(string name, Type type, Delegate get, Delegate? set)
+	{
+		ArgumentNullException.ThrowIfNull(name);
+		ArgumentNullException.ThrowIfNull(type);
+		ArgumentNullException.ThrowIfNull(get);
+		if (!Lexer.IsName(name))
+			throw new ArgumentException($"'{name}' is not a name a script can write: a letter or '_', then letters, digits and '_'.", nameof(name));
+		// The compiled code casts the handler to these delegate types: a mismatch would fail only when a script runs.
+		if (!typeof(Func<>).MakeGenericType(type).IsInstanceOfType(get))
+			throw new ArgumentException($"The getter is a {get.GetType()}, not a Func<{type}>.", nameof(get));
+		if (set is not null && !typeof(Action<>).MakeGenericType(type).IsInstanceOfType(set))
+			throw new ArgumentException($"The setter is a {set.GetType()}, not an Action<{type}>.", nameof(set));
+		var all = new Dictionary<string, (Delegate Handler, Type Type)>(environments, StringComparer.Ordinal)
+		{
+			[GetterKey(name)] = (get, typeof(Func<>).MakeGenericType(type)),
+		};
+		if (set is null)
+			all.Remove(SetterKey(name));
+		else
+			all[SetterKey(name)] = (set, typeof(Action<>).MakeGenericType(type));
+		return new TypeScope(this, all.ToFrozenDictionary(StringComparer.Ordinal));
+	}
+
+	/// <summary>The type of the value the host exposed as <paramref name="name"/>, and whether it gave a setter; <see langword="null"/> when it exposed none.</summary>
+	public (Type Type, bool Settable)? FindExposed(string name) =>
+		exposed.TryGetValue(name, out var found) ? found : null;
+
+	/// <summary>
+	/// What compiled code sees of <paramref name="type"/>: itself, or its nearest granted public base class,
+	/// <see cref="object"/> at the last. Granted is not enough: a private type nested in a granted one counts as granted, and
+	/// compiled code cannot name it.
+	/// </summary>
+	public Type Seen(Type type)
+	{
+		var seen = type;
+		while (seen != typeof(void) && !(seen.IsVisible && IsGranted(seen)))
+			seen = seen.BaseType ?? typeof(object);
+		return seen;
+	}
+
+	/// <summary>Every name the host exposed, with its type and whether it has a setter, for a REPL's completion list.</summary>
+	public IEnumerable<KeyValuePair<string, (Type Type, bool Settable)>> ExposedNames => exposed;
+
+	/// <summary>The key of an exposed name's getter among the handlers: a blank is in no name, so no environment has it.</summary>
+	public static string GetterKey(string name) => "get " + name;
+
+	/// <summary>The key of an exposed name's setter among the handlers.</summary>
+	public static string SetterKey(string name) => "set " + name;
 
 	/// <summary>The types granted by name, less the denied ones: the non-generic types and generic type definitions, nested ones not listed.</summary>
 	public IReadOnlyCollection<Type> Granted => granted;

@@ -261,7 +261,10 @@ parse var line x as double y as double .
 
 ## 7. The clipboard as a property: `clip`
 
-**Status:** raw (2026-12-16), from the owner.
+**Status:** raw (2026-12-16), from the owner. The general hook below is adopted (2026-12-19) as
+the property form of `Expose` ([language design §12](language-design.md#12-embedding)); `clip`
+itself stays raw. Its last question is settled with it: a script that declares an exposed name
+is an error, not a variable that hides it.
 
 Read and write the clipboard's text as if it were a variable:
 

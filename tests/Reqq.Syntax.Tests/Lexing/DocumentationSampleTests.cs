@@ -39,6 +39,7 @@ public partial class DocumentationSampleTests
 		yield return "docs/language/syntax.md";
 		yield return "docs/language/parsing.md";
 		yield return "docs/language/address.md";
+		yield return "docs/language/expose.md";
 		foreach (var page in Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "docs", "diagnostics"), "RQ*.md"))
 			yield return Path.GetRelativePath(RepositoryRoot(), page).Replace('\\', '/');
 	}

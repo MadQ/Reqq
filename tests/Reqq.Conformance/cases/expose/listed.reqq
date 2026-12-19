@@ -1,0 +1,14 @@
+-- invalid: RQ0202 RQ0202 RQ0154 RQ0117
+-- expose: greeting = "ahoy"
+-- property: total = 0
+-- A name the host exposes is not a variable to list: a procedure sees it without 'expose' (RQ0117),
+-- and an 'interpret' cannot give it with 'expose', which gives a variable for the code to assign
+-- (RQ0202), whether or not the host gave a setter. A name that is no delegate is not called (RQ0154).
+interpret "say greeting" expose greeting
+interpret "say total" expose total
+show()
+say greeting(2)
+
+procedure show() expose greeting
+	say greeting
+end show

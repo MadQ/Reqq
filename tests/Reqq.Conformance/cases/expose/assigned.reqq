@@ -1,0 +1,13 @@
+-- invalid: RQ0202 RQ0202 RQ0202 RQ0202 RQ0202 RQ0202
+-- expose: greeting = "ahoy"
+-- property: total = 0
+-- A name the host exposes with no setter is not assigned (RQ0202): not by '=', a compound
+-- assignment, a deconstruction or a 'parse' template. One with a setter is a property, not a
+-- variable, so it cannot be a loop's variable or be passed with 'out' (RQ0202).
+greeting = "x"
+greeting ||= "!"
+(greeting, y) = ("a", 1)
+parse value "a" with greeting
+do total = 1 to 2
+end
+ok = int.TryParse("1", out total)

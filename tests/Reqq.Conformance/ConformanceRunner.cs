@@ -74,6 +74,13 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"^-- address:(.+)$", RegexOptions.Multiline)]
 	private static partial Regex AddressLine();
 
+	/// <summary>
+	/// A line <c>-- expose: name = 3</c> or <c>-- property: name = "text"</c>: a value the host exposes to the case, or a
+	/// property, which a case may assign too (<see cref="Expose"/>).
+	/// </summary>
+	[GeneratedRegex(@"^-- (expose|property): (\w+) = (.+)$", RegexOptions.Multiline)]
+	private static partial Regex ExposeLine();
+
 	static string CasesRoot => Path.Combine(AppContext.BaseDirectory, "cases");
 
 	/// <summary>Every case, as its path under <c>cases/</c>; a module in a <c>lib/</c> folder, which cases require, is none.</summary>
@@ -207,6 +214,8 @@ static partial class ConformanceRunner
 		foreach (Match address in AddressLine().Matches(source))
 			foreach (var name in address.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 				RegisterEnvironment(engine, name, output, cancel);
+		foreach (Match exposed in ExposeLine().Matches(source))
+			Expose(engine, exposed.Groups[1].Value == "property", exposed.Groups[2].Value, exposed.Groups[3].Value.Trim());
 		string? place = null;
 		var failed = false;
 		string diagnostics;
@@ -226,6 +235,30 @@ static partial class ConformanceRunner
 		}
 
 		return new(output.ToString(), diagnostics, failed, place);
+	}
+
+	/// <summary>
+	/// Exposes <paramref name="name"/> to the case as <paramref name="literal"/> says (language design §12): a string in
+	/// double quotes, its quotes taken off, or an <c>int</c>. A <paramref name="property"/> keeps its value in a variable
+	/// of this run that its getter reads and its setter assigns, so a case that assigns it reads back what it gave.
+	/// </summary>
+	static void Expose(ReqqEngine engine, bool property, string name, string literal)
+	{
+		if (literal is ['"', .., '"'])
+		{
+			var text = literal[1..^1];
+			if (property)
+				engine.ExposeProperty(name, () => text, value => text = value);
+			else
+				engine.Expose(name, text);
+			return;
+		}
+
+		var number = int.Parse(literal, CultureInfo.InvariantCulture);
+		if (property)
+			engine.ExposeProperty(name, () => number, value => number = value);
+		else
+			engine.Expose(name, number);
 	}
 
 	/// <summary>

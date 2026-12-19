@@ -30,6 +30,24 @@ public class CompleteTests
 
 	static string[] Names(ScriptCompletions completions) => [.. completions.Items.Select(i => i.Text)];
 
+	/// <summary>
+	/// A name the host exposes is offered as a variable is, with its type and where it comes from, as a REPL entry can
+	/// use it like one: after <c>gr</c>, <c>greeting</c>, a string the engine exposes, which no entry assigned. After its
+	/// dot, the members of its type, <c>string</c>'s <c>Length</c> among them, as for a variable's.
+	/// </summary>
+	[Test]
+	public async Task A_name_the_host_exposes_is_offered_with_its_members()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null };
+		engine.Expose("greeting", "ahoy");
+		var session = new ReqqSession(engine);
+
+		var word = Complete(session, "say gr|");
+		await Assert.That(Item(word, "greeting").Kind).IsEqualTo(ScriptCompletionKind.Variable);
+		await Assert.That(Item(word, "greeting").Detail).IsEqualTo("greeting as string, exposed by the host");
+		await Assert.That(Names(Complete(session, "say greeting.Len|"))).Contains("Length");
+	}
+
 	static ScriptCompletion Item(ScriptCompletions completions, string text) => completions.Items.Single(i => i.Text == text);
 
 	/// <summary>

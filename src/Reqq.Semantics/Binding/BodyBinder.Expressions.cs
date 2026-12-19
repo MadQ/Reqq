@@ -166,6 +166,9 @@ sealed partial class BodyBinder
 			if (NotConstantName(node, name))
 				return new BoundError(node);
 		}
+		// A name the host exposed is its everywhere: no script declares it (RQ0104).
+		if (FindExposed(name) is { } exposed)
+			return ReadExposed(node, name, exposed.Type);
 		var variable = Lookup(name);
 		if (variable?.Type is not null)
 			return new BoundVariable(node, variable);
@@ -483,6 +486,9 @@ sealed partial class BodyBinder
 		// A variable of a delegate type (or dynamic) first, as a C# local wins over a method; then a procedure, a keyword
 		// type (the functional cast), and a granted .NET type.
 		var name = callee.Text;
+		// A name the host exposed, of a delegate type: the getter's value is called, as a delegate variable's is.
+		if (FindExposed(name) is { } exposed && TypeSymbol.From(exposed.Type.IsVisible ? exposed.Type : Seen(exposed.Type)).IsDelegate)
+			return BindDelegateCall(call, callee, ReadExposed(callee, name, exposed.Type), arguments);
 		// Peek, not Lookup: a lambda that calls a procedure named like a variable around it does not capture that variable.
 		if (Peek(name) is { Type: { } variableType } && (variableType.IsDelegate || variableType.Kind == TypeKind.Dynamic))
 			return BindDelegateCall(call, callee, new BoundVariable(callee, Lookup(name)!), arguments);
@@ -514,7 +520,10 @@ sealed partial class BodyBinder
 			return BindArgumentsOnly(call, arguments);
 		}
 
-		// No procedure of the name, but a variable of a type that is not a delegate: say that, rather than "no procedure".
+		// No procedure of the name, but a variable of a type that is not a delegate, or a name the host exposed: say that,
+		// rather than "no procedure".
+		if (FindExposed(name) is { } notDelegate)
+			return BindDelegateCall(call, callee, ReadExposed(callee, name, notDelegate.Type), arguments);
 		if (Lookup(name) is { Type: { Kind: not TypeKind.Error } } value)
 			return BindDelegateCall(call, callee, new BoundVariable(callee, value), arguments);
 		return BindProcedureCall(call, callee, arguments);
