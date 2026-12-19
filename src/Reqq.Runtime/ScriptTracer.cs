@@ -84,35 +84,38 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 		public readonly Flow? Outer = outer;
 	}
 
-	/// <summary>The main body's flow, which a thread whose execution context holds none of this tracer's uses, once one was made (<see cref="unforked"/>).</summary>
-	Flow main = null!;
+	/// <summary>The main body's flow, which a thread whose execution context holds none of this tracer's uses.</summary>
+	readonly Flow main = new(setting, false, false, null);
 
 	/// <summary>
 	/// The flow of the code running: an <see cref="AsyncLocal{T}"/>, as the execution context is what both tiers carry through an
 	/// async call's waits, and what a lambda .NET runs on another thread starts with. Null for the main body's (<see cref="main"/>).
-	/// Read only once a flow was made (<see cref="unforked"/>).
+	/// Read only once a flow was made (<see cref="forked"/>).
 	/// </summary>
 	readonly AsyncLocal<Flow?> flows = new();
 
 	/// <summary>
-	/// The main body's flow until a flow other than it is first made (<see cref="Keep"/>, <see cref="Fork"/>), then null. Until then
-	/// every thread's flow is the main one, so the setting is read without the <see cref="AsyncLocal{T}"/>, whose read cost a traced
-	/// program's calls some 18% compiled (TraceBenchmarks, Calls). A thread whose flow is another's made one itself or started from
-	/// one that did, so it sees this cleared.
+	/// Whether a flow other than the main body's was ever made (<see cref="Keep"/>, <see cref="Fork"/>). Until then every thread's
+	/// flow is the main one, so the setting is read without the <see cref="AsyncLocal{T}"/>, whose read cost a traced program's calls
+	/// some 18% compiled (TraceBenchmarks, Calls). A thread whose flow is another's made one itself or started from one that did,
+	/// through an execution context captured after, so it sees this set. A thread that sees it late reads <see cref="main"/>, which
+	/// is its flow then: <see cref="main"/> is there from the start, so no order of these writes leaves a thread without a flow.
 	/// </summary>
-	Flow? unforked = new(setting, false, false, null);
+	bool forked;
 
-	Flow Current => unforked ?? flows.Value ?? main;
+	Flow Current => forked ? flows.Value ?? main : main;
 
-	/// <summary>Called as a flow other than the main body's is made: from then on the main body's is <see cref="main"/>, read through the flow of the code running.</summary>
-	void Forked()
+	/// <summary>
+	/// Gives the code running a flow of its own, a copy of its own one (<paramref name="current"/>), and returns that one as
+	/// the <see cref="AsyncLocal{T}"/> held it: null for the main body's.
+	/// </summary>
+	Flow? Push(out Flow current)
 	{
-		if (unforked is { } first)
-		{
-			main = first;
-			// After main: a thread that finds it cleared finds main set.
-			Volatile.Write(ref unforked, null);
-		}
+		forked = true;
+		var outer = flows.Value;
+		current = outer ?? main;
+		flows.Value = new Flow(current.Setting, current.Pauses, current.Set, outer);
+		return outer;
 	}
 
 	/// <summary>
@@ -182,10 +185,7 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	/// </summary>
 	public int Keep()
 	{
-		Forked();
-		var outer = flows.Value;
-		var current = outer ?? main;
-		flows.Value = new Flow(current.Setting, current.Pauses, current.Set, outer);
+		Push(out var current);
 		return (int)current.Setting | (current.Pauses ? PausesBit : 0) | (current.Set ? SetBit : 0);
 	}
 
@@ -194,14 +194,7 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	/// with its starter's setting and keeps what it sets (language design §7, <i>Whose setting</i>). Returns what <see cref="Join"/>
 	/// puts back, for a body run on its caller's thread, whose execution context is its caller's.
 	/// </summary>
-	public object? Fork()
-	{
-		Forked();
-		var outer = flows.Value;
-		var current = outer ?? main;
-		flows.Value = new Flow(current.Setting, current.Pauses, current.Set, outer);
-		return outer;
-	}
+	public object? Fork() => Push(out _);
 
 	/// <summary>Puts back the flow <see cref="Fork"/> returned, as the body of an <c>async</c> call has finished or first waits.</summary>
 	public void Join(object? outer) => flows.Value = (Flow?)outer;
@@ -243,18 +236,16 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 	}
 
 	/// <summary>
-	/// Gives back the caller's flow when a procedure that kept it (<see cref="Keep"/>) returns. The caller's is as the body found it,
-	/// as only the caller's own code writes it, and that waits for the body: so <paramref name="kept"/>, what <see cref="Keep"/>
-	/// returned, is what it holds again.
+	/// Gives back the caller's flow when a procedure or block lambda that kept it (<see cref="Keep"/>) returns: the flow itself,
+	/// whatever its code set meanwhile, as a lambda .NET runs without waiting for it (<c>Task.Run</c>) runs beside its caller.
+	/// <paramref name="kept"/>, what <see cref="Keep"/> returned, is no longer needed: the caller's flow was never written by
+	/// the body. It stays, as both tiers pass it.
 	/// </summary>
 	public void Set(int kept)
 	{
 		if (flows.Value is { } top)
 			flows.Value = top.Outer;
-		var current = Current;
-		System.Diagnostics.Debug.Assert(kept == ((int)current.Setting | (current.Pauses ? PausesBit : 0) | (current.Set ? SetBit : 0)),
-			"A caller's trace flow changed while a body it called had one of its own.");
-		PauseDue &= current.Pauses;
+		PauseDue &= Current.Pauses;
 	}
 
 	/// <summary>

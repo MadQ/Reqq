@@ -18,8 +18,9 @@ public abstract class ScriptThreadSource
 	/// <summary>
 	/// How many <c>async</c> calls of a run may be unfinished at once: past it, RQ1016 (.NET interop §3, slice 5b). The host's
 	/// (<c>ReqqEngine.AsyncCallLimit</c>), <see cref="AsyncCalls.Limit"/> by default; the same on both tiers, whether a call holds a
-	/// thread or not. A run without script threads has none: its bodies run to their end on their caller's thread, so its calls
-	/// are unfinished only while one calls another, as deep as its calls go, and the default stands.
+	/// thread or not. A run without script threads has none to carry its host's limit, so <see cref="AsyncCalls.Limit"/> applies:
+	/// its bodies run to their end on their caller's thread, so its calls are unfinished only while one calls another, and the
+	/// default bounds how deep those calls go.
 	/// </summary>
 	public int CallLimit { get; init; } = AsyncCalls.Limit;
 }
@@ -52,7 +53,7 @@ public static class AsyncCalls
 
 	/// <summary>
 	/// Starts <paramref name="body"/>, the body of an async call of <paramref name="run"/>, and returns its task once the body
-	/// has finished or first waits. RQ1016 past <see cref="Limit"/> unfinished calls. A cancellation of the run while the
+	/// has finished or first waits. RQ1016 past the run's limit of unfinished calls (<see cref="ScriptThreadSource.CallLimit"/>). A cancellation of the run while the
 	/// caller waits stops the caller (RQ1010); the body stops at its own next check.
 	/// </summary>
 	public static Task<T> Start<T>(ScriptRun run, Func<T> body)
@@ -256,7 +257,7 @@ public static class AsyncCalls
 
 		/// <summary>
 		/// Starts the body, as <see cref="AsyncCalls.Start{T}"/> starts a 5b one, and returns its task once the body has finished or
-		/// first waits. RQ1016 past <see cref="Limit"/> unfinished calls.
+		/// first waits. RQ1016 past the run's limit of unfinished calls (<see cref="ScriptThreadSource.CallLimit"/>).
 		/// </summary>
 		public Task<T> Start()
 		{

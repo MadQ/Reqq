@@ -100,7 +100,8 @@ public sealed class ReqqEngine
 	/// A host that runs scripts it does not trust may lower it, as a cap on what a run can start; one that runs many calls at once
 	/// may raise it. A system whose own limit on threads is lower ends an interpreted call that cannot get one with RQ1016 too.
 	/// Without script threads (<see cref="ScriptThreads"/> false, a browser, WASI) a body runs to its end on its caller's thread,
-	/// so a run's calls are unfinished only while one calls another, and the limit does not apply.
+	/// so a run's calls are unfinished only while one calls another; this limit does not apply there, and the default of 10,000
+	/// bounds how deep such calls go. A host that lowers it as a cap gets that cap only with script threads.
 	/// </remarks>
 	/// <exception cref="ArgumentOutOfRangeException">Set to less than 1.</exception>
 	public int AsyncCallLimit

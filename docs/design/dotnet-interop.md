@@ -1145,7 +1145,8 @@ say ok n
 			(`cases/async/call-limit.reqq`, through the runner's `-- call-limit:` line). The limit travels
 			with the script threads the run gets (`ScriptThreadSource.CallLimit`): a run without them runs
 			each body to its end on its caller's thread, so its calls are unfinished only while one calls
-			another, and the limit does not apply there. *Why:* a host that
+			another; the host's limit does not apply there, and the default of 10,000 bounds how deep such
+			calls go. *Why:* a host that
 			sandboxes scripts wants a cap of its own, and one that runs many calls a higher one; sizing it
 			from the host's thread source instead would make a run's result depend on the machine.
 		- *A REPL session's entries share their calls*, as they share their cancellation: a call that a
@@ -1746,5 +1747,6 @@ say ok n
 	lambda between REPL entries stays the next entry's. The trace setting follows the flow of control
 	(language design §7, not built yet).
 - 2026-12-18: §3 slice 5b, built: `ReqqEngine.AsyncCallLimit`, carried by the run's script threads
-	(`ScriptThreadSource.CallLimit`); without script threads it does not apply. The trace setting
+	(`ScriptThreadSource.CallLimit`); without script threads the default applies, as a bound on how
+	deep calls go. The trace setting
 	follows the flow of control, built (language design §7).

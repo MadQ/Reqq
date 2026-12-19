@@ -1,0 +1,29 @@
+-- Two lambdas .NET runs at once, each with a setting of its own (language design §7, Whose setting), in an order
+-- the gates fix: 'first' turns tracing on and waits; 'second', started meanwhile, waits for that and calls 'inner',
+-- which turns tracing on too, lets 'first' return, and returns after it. Each starts with its starter's setting, the
+-- main body's 'off', so 'inner' does not show its own 'trace all'. When the setting was one for every thread, 'inner'
+-- started with the 'all' that 'first' had set and showed it. Each traced clause is shown before it signals, so the
+-- output has one order. parallel-own shows the same with calls that overlap as Parallel.For runs them, which on a
+-- machine with few cores they may not.
+-- grant: System.Threading.Tasks.Task System.Threading.ManualResetEvent System.Threading.WaitHandle
+firstOn = ManualResetEvent(false)
+secondOn = ManualResetEvent(false)
+firstBack = ManualResetEvent(false)
+first = lam () do
+	trace all
+	call WaitHandle.SignalAndWait(firstOn, secondOn)
+end
+inner = lam () do
+	trace all
+	call WaitHandle.SignalAndWait(secondOn, firstBack)
+end
+second = lam () do
+	call firstOn.WaitOne()
+	call inner()
+end
+a = Task.Run(first)
+b = Task.Run(second)
+call a.Wait()
+call firstBack.Set()
+call b.Wait()
+say "untraced"
