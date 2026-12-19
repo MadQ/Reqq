@@ -1377,28 +1377,46 @@ say ok n
 
 ## 4. Open questions
 
-- **A variable and its type sharing a name** (`Color Color`). The variable wins (§2); is
-	`Color.Red` then the type's member, as in C#?
 - **The hosting API for grants:** by type is implemented (`Allow(typeof(File))`); by namespace and
 	taking types away are built (`AllowNamespace`, `Deny`, §1), members not, and `Expose` is no
 	grant ([language design §12](language-design.md#12-embedding), decided 2026-12-19). Still
 	open: granting a whole assembly (`Allow(assembly)`), every namespace in it.
-- **Regex in the safe core.** A pattern can backtrack for a very long time. Should scripts get a
-	default match timeout, or should the host decide?
-- **An extension method called `GetAwaiter`** makes a type awaitable in C#; Reqq's `await` looks
-	only for the type's own (§2, *Awaiting*), as `do over` looks only for a type's own
-	`GetEnumerator()`. Look for extension methods in both?
-- **`=` on two `dynamic` structs without `operator ==`** (a `KeyValuePair`; tuples compare element
-	by element since 2026-12-16) compares them by `Equals`, where the same code on static types is RQ0105. Make it RQ1002, as C# does,
-	or keep the comparison (it predates slice 3b)?
-- **Several resources in one `do using`** (`do using a = …, b = …`), disposed in the reverse
-	order, as C# does for several declarations. Today it takes nested blocks.
-- **A struct's members assigned through a `do using` variable** (`e.Field = 1` on a struct): C#
-	refuses it (CS1654), as the variable is read-only; Reqq allows it, as it allows calls that
-	change the struct. Refuse it too?
-- **A name that no candidate of a `dynamic` call has** (`Math.Clamp(valu: d, …)`, where `d` is
-	`dynamic`) is found only when the call runs (RQ1006), as in C#. The candidates are known when
-	the type of the receiver is static, so the binder could report it at once. Worth it?
+
+### Decided 2026-12-19, not built yet
+
+Each moves into the section it belongs to once it is built.
+
+- **A variable and its type sharing a name** (`Color Color`): C#'s rule. A member access through
+	the name tries both: `Color.Red` is the type's static member when the variable's type has no
+	instance member of that name, and `Color.ToString()` is the variable's. *Why:* C# semantics
+	where .NET is involved, and a variable named after its type is a common C# habit.
+- **Regex has a default match timeout.** `ReqqEngine.RegexTimeout`, one second unless the host
+	changes it, `Timeout.InfiniteTimeSpan` to turn it off. When a script makes a `Regex` or calls
+	a static `Regex` method with no timeout, the binder picks the overload that takes one and
+	passes the engine's. A script that passes its own keeps it. A match that runs out throws
+	`RegexMatchTimeoutException`, which a `catch` may handle. *Why:* a pattern can backtrack for
+	a very long time, .NET's default is no limit, and the process-wide setting would reach the
+	host's own code. *Rejected:* leaving it to the host (the default stays unsafe), and taking
+	`Regex` out of the safe core (too common a tool).
+- **`await` and `do over` find extension methods**, as C# does: an extension `GetAwaiter()`, or
+	`GetEnumerator()` (C# 9), from a granted type, when the type has no method of its own of the
+	name. *Why:* C# semantics where .NET is involved.
+- **`=` on two `dynamic` structs with no `operator ==`** is RQ1002 when the line runs, as C#'s
+	run-time binder refuses it, instead of comparing them with `Equals`. The same code on static
+	types is RQ0105, so the two now agree. *The cost, accepted:* a script that relied on the
+	comparison breaks; pre-1.0, breaks are recorded, not avoided.
+- **Several resources in one `do using`:** `do using a = open(x), b = open(y)`. Each is
+	declared in turn, and they are disposed in the reverse order, as C# does for several
+	declarations in one `using`. When one fails to open, the ones before it are disposed.
+	*Why:* it saves a level of nesting, and C# has it.
+- **A struct's field assigned through a `do using` variable** (`e.Field = 1`) is a compile-time
+	error, as C#'s CS1654: the variable is read-only. A call that changes the struct stays
+	allowed, as in C#.
+- **A named argument no candidate has, in a call with a `dynamic` argument**
+	(`Math.Clamp(valu: d, …)`), is reported when the script compiles, when the receiver's type is
+	static and no method of the group has a parameter of that name. *Why:* errors early and
+	specific (language design §2); the candidates are known. *A difference from C#, accepted:*
+	C# waits for the run (RQ1006 today).
 
 ## Change log
 
@@ -1824,3 +1842,8 @@ say ok n
 	command's hint names a namespace's assembly when the core library has none of its types.
 - 2026-12-19: §4: exposing an object is not a grant of its type ([language design
 	§12](language-design.md#12-embedding)), settling that part of the question on grants.
+- 2026-12-19: §4 open questions decided (not built yet): C#'s `Color Color` rule; an engine-wide
+	default Regex timeout of one second; extension `GetAwaiter` and `GetEnumerator`; RQ1002 for `=`
+	on `dynamic` structs with no `operator ==`; several resources in one `do using`; a struct's
+	field not assigned through a `do using` variable; a named argument no candidate has reported at
+	compile time in a `dynamic` call.
