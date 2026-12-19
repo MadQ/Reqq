@@ -982,8 +982,8 @@ public sealed class BoundTrace(SyntaxNode syntax, TraceSetting setting, BoundExp
 }
 
 /// <summary>
-/// The run's trace setting now, and whether it pauses, as an <c>int</c> (<see cref="ScriptTracer.Kept"/>): what a procedure
-/// keeps, to give back when it returns.
+/// The trace setting now, and whether it pauses, as an <c>int</c> (<see cref="ScriptTracer.Keep"/>): what a procedure
+/// keeps, to give back when it returns. Evaluating it gives the body a trace flow of its own, a copy of its caller's.
 /// </summary>
 public sealed class BoundTraceSetting(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.Int);
 

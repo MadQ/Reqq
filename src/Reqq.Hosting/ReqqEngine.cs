@@ -91,8 +91,31 @@ public sealed class ReqqEngine
 	/// <summary>A browser or WASI: no script threads, whatever <see cref="ScriptThreads"/> says.</summary>
 	internal static bool NoThreadsHere => OperatingSystem.IsBrowser() || OperatingSystem.IsWasi();
 
-	/// <summary>The threads a run's <c>async</c> calls start on: the script threads, or none (<see cref="ScriptThreads"/>).</summary>
-	internal static Runtime.ScriptThreadSource? AsyncCallThreads(bool here) => here ? null : Hosting.ScriptThreads.ForAsyncCalls;
+	/// <summary>
+	/// How many <c>async</c> calls of a run may be unfinished at once (.NET interop §3, slice 5b): a call started past it ends with
+	/// RQ1016, on every tier, whether the call holds a thread while it waits or not. 10,000 unless set. Read when a run starts, as
+	/// the other properties are; <see cref="ReqqSession"/> entries use it too.
+	/// </summary>
+	/// <remarks>
+	/// A host that runs scripts it does not trust may lower it, as a cap on what a run can start; one that runs many calls at once
+	/// may raise it. A system whose own limit on threads is lower ends an interpreted call that cannot get one with RQ1016 too.
+	/// Without script threads (<see cref="ScriptThreads"/> false, a browser, WASI) a body runs to its end on its caller's thread,
+	/// so a run's calls are unfinished only while one calls another; this limit does not apply there, and the default of 10,000
+	/// bounds how deep such calls go. A host that lowers it as a cap gets that cap only with script threads.
+	/// </remarks>
+	/// <exception cref="ArgumentOutOfRangeException">Set to less than 1.</exception>
+	public int AsyncCallLimit
+	{
+		get;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+			field = value;
+		}
+	} = Runtime.AsyncCalls.Limit;
+
+	/// <summary>The threads a run's <c>async</c> calls start on, with the run's limit on unfinished calls: the script threads, or none (<see cref="ScriptThreads"/>).</summary>
+	internal static Runtime.ScriptThreadSource? AsyncCallThreads(bool here, int limit) => here ? null : Hosting.ScriptThreads.ForAsyncCallsWith(limit);
 
 	/// <summary>
 	/// How many loop passes, jumps, calls and <c>interpret</c>s make a tiered run hot (language design §11,
@@ -464,6 +487,7 @@ public sealed class ReqqEngine
 		var scope = Volatile.Read(ref types);
 		var trace = (Trace.ToSetting(), TracePauses, TraceOutput ?? output);
 		var modules = Modules;
+		var limit = AsyncCallLimit;
 
 		here = !ScriptThreads || NoThreadsHere;
 		if (here)
@@ -473,7 +497,7 @@ public sealed class ReqqEngine
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			return RunHere(source, path, copied, output, input, culture, tier, heat, scope, modules, trace, AsyncCallThreads(here: false), cancellationToken);
+			return RunHere(source, path, copied, output, input, culture, tier, heat, scope, modules, trace, AsyncCallThreads(here: false, limit), cancellationToken);
 		};
 	}
 

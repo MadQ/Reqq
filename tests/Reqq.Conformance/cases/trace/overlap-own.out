@@ -1,0 +1,3 @@
+    14 *-* call WaitHandle.SignalAndWait(firstOn, secondOn)
+    18 *-* call WaitHandle.SignalAndWait(secondOn, firstBack)
+untraced

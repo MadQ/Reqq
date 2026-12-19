@@ -1,0 +1,20 @@
+-- An async call's setting is its own (language design §7, Whose setting): it starts with a copy of its starter's,
+-- and what it sets stays with it. The call turns on 'trace results' and waits; the main body turns on 'trace all',
+-- which is the main body's own, and opens the gate inside a traced 'say' that then waits for the call, so nothing
+-- else is written meanwhile. The call goes on at 'results', its own; the main body's lines show no results, and
+-- after the call returns the main body still traces: the call gives back nothing of the main body's. When the
+-- setting was one for every thread, the call went on at 'all' and its return put 'off' back over the main body's.
+-- grant: System.Threading.Tasks.TaskCompletionSource`1
+gate = TaskCompletionSource of int()
+t = works()
+trace all
+say "main"
+say gate.TrySetResult(1) (await t)
+say "after"
+
+async procedure works() expose gate
+	trace results
+	k = await gate.Task
+	say "body" k
+	return k
+end

@@ -1,0 +1,13 @@
+    17 *-* k = await gate.Task
+    11 *-* say "main"
+main
+    12 *-* say gate.TrySetResult(1) (await t)
+       >>>   1
+    18 *-* say "body" k
+       >>>   body 1
+body 1
+    19 *-* return k
+       >>>   1
+True 1
+    13 *-* say "after"
+after

@@ -973,7 +973,7 @@ sealed partial class MethodCompiler
 				break;
 			case BoundTraceSetting:
 				EmitTracer();
-				il.Emit(OpCodes.Callvirt, Members.TraceKept);
+				il.Emit(OpCodes.Callvirt, Members.TraceKeep);
 				break;
 			default:
 				throw new InvalidOperationException($"Not an expression the IL tier knows: {expression.GetType().Name}.");

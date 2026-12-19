@@ -53,12 +53,13 @@ static class Members
 	// ── Tracing (language design §7) ──
 
 	public static readonly FieldInfo Tracer = typeof(CompiledScript).GetField("Tracer", AnyInstance)!;
-	public static readonly FieldInfo TraceSettingField = typeof(ScriptTracer).GetField(nameof(ScriptTracer.Setting))!;
+	public static readonly MethodInfo TraceSettingGet = typeof(ScriptTracer).GetProperty(nameof(ScriptTracer.Setting))!.GetMethod!;
+	public static readonly MethodInfo TraceSettingSet = typeof(ScriptTracer).GetProperty(nameof(ScriptTracer.Setting))!.SetMethod!;
 	public static readonly MethodInfo TraceClause = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Clause), [typeof(string)])!;
 	public static readonly MethodInfo TraceResult = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Result), [typeof(ReqqValue)])!;
 	public static readonly MethodInfo TraceSet = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Set), [typeof(string)])!;
 	public static readonly MethodInfo TraceRestore = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Set), [typeof(int)])!;
-	public static readonly MethodInfo TraceKept = typeof(ScriptTracer).GetProperty(nameof(ScriptTracer.Kept))!.GetMethod!;
+	public static readonly MethodInfo TraceKeep = typeof(ScriptTracer).GetMethod(nameof(ScriptTracer.Keep))!;
 	public static readonly FieldInfo TracePauseDue = typeof(ScriptTracer).GetField(nameof(ScriptTracer.PauseDue))!;
 	public static readonly MethodInfo SetTrace = typeof(CompiledScript).GetMethod("SetTrace", AnyInstance, [typeof(int), typeof(int)])!;
 	public static readonly MethodInfo Pause = typeof(CompiledScript).GetMethod("Pause", AnyInstance, [typeof(bool), typeof(bool), typeof(int), typeof(VariableCell[])])!;

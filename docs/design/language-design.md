@@ -1286,6 +1286,20 @@ say total
 	depend on the runtime's), the `reqq` command with `--trace results`; in the REPL a setting carries
 	on to the entries after it. A session starts with the engine's setting as it is when the
 	session is made; a script it runs with `#load` keeps its setting to itself, as its directives.
+	Code running at the same time has a setting of its own: an `async` call, or a lambda .NET runs on
+	another thread, starts with the setting of the code that started it, and what it sets stays with it
+	and the calls it starts, as a procedure's comes back to its caller, from the moment it first waits.
+	*Why:* one setting for all of a run's threads let an async body change what the main body traced
+	while both ran, and its return put back the setting it had saved, undoing a `trace` the main body
+	ran meanwhile; the output depended on timing. *As built:* the setting is held per flow of control
+	in an `AsyncLocal`, which both tiers already carry across every wait; a body that sets the
+	setting gets a copy of its caller's as it starts and gives the caller's back as it returns, and an
+	async call's body gets a copy of its starter's. Only a program that can trace reads it, and
+	until a flow is first made it reads the main body's without the `AsyncLocal`: a compiled,
+	call-heavy program that can trace, with tracing off, runs some 7% slower (TraceBenchmarks, Calls:
+	1.71 → 1.83 ms; 2.03 ms reading the `AsyncLocal` at every call). Each call of a body that sets the
+	setting now makes a flow, an object and a change of the execution context, which only such bodies
+	pay (`cases/trace/async-own.reqq`, `parallel-own.reqq`; `async-steps.reqq` now goes on traced).
 - **Indentation:** the clauses in a block are indented two blanks under it, as Rexx indents them;
 	so are a `select`'s `when` and `otherwise`. The clause after `then` or `else` is not: it is on
 	the same level as its `if`, as in Rexx.
@@ -2221,10 +2235,6 @@ docs/
 	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
 	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
 	([#3](https://github.com/MadQ/Reqq/issues/3))
-- The trace setting is the run's, one for all its threads: a `trace` in an `async` procedure's body,
-	or a procedure giving its caller's setting back, changes it for code running at the same time on
-	another thread. Known since slice 5b ([.NET interop §3](dotnet-interop.md#3-slices)) and left as it
-	is for now: a setting per thread, or per async call, taken from the caller when it starts?
 
 ## Change log
 
@@ -2700,3 +2710,8 @@ docs/
 	browser, with RQ1017 for an `await` that would wait.
 - 2026-12-18: §7: a `finally` with an `await` runs after its block, as C#'s does, so a `when`
 	further out tests the error after it ran (.NET interop slice 5c2).
+- 2026-12-18: §7 *Whose setting*, settling §16's question: the trace setting follows the flow of
+	control, so an `async` call or a lambda on another thread starts with its starter's and keeps its
+	own (not built yet).
+- 2026-12-18: §7 *Whose setting*, built: a flow of control's setting in an `AsyncLocal`, a copy for
+	each body that sets it and each async call (`cases/trace/async-own`, `parallel-own`).

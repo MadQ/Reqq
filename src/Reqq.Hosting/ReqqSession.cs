@@ -372,7 +372,7 @@ public sealed partial class ReqqSession
 		var callerUICulture = CultureInfo.CurrentUICulture;
 		here = !engine.ScriptThreads || ReqqEngine.NoThreadsHere;
 		var onScriptThread = !here;
-		var threads = ReqqEngine.AsyncCallThreads(here);
+		var threads = ReqqEngine.AsyncCallThreads(here, engine.AsyncCallLimit);
 		return () =>
 		{
 			if (onScriptThread)

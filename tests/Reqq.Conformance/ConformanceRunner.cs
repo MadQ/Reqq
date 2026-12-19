@@ -41,6 +41,13 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"^-- threads: off$", RegexOptions.Multiline)]
 	private static partial Regex ThreadsOffLine();
 
+	/// <summary>
+	/// A line <c>-- call-limit: 3</c>: the host's limit on unfinished async calls (<see cref="ReqqEngine.AsyncCallLimit"/>), so a case
+	/// or a page can show RQ1016 with a few calls rather than 10,000.
+	/// </summary>
+	[GeneratedRegex(@"^-- call-limit: (\d+)$", RegexOptions.Multiline)]
+	private static partial Regex CallLimitLine();
+
 	/// <summary>The modules of the page being checked (<see cref="CheckPage"/>), by name, which <see cref="Run"/> loads in place of files.</summary>
 	static readonly AsyncLocal<Dictionary<string, string>?> pageModules = new();
 
@@ -174,6 +181,7 @@ static partial class ConformanceRunner
 		var engine = new ReqqEngine
 		{
 			Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier, ScriptThreads = !ThreadsOffLine().IsMatch(source),
+			AsyncCallLimit = CallLimitLine().Match(source) is { Success: true } limit ? int.Parse(limit.Groups[1].Value, CultureInfo.InvariantCulture) : Runtime.AsyncCalls.Limit,
 			Input = input.Count == 0 ? null : new StringReader(string.Concat(input.Select(line => line.Groups[1].Value + "\n"))),
 			Modules = ModulesOffLine().IsMatch(source) ? null
 				: modules is null ? ModuleResolvers.Files(CasesRoot)

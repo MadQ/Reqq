@@ -13,6 +13,8 @@ Reqq.Hosting.ReqqEngine.Input.get -> System.IO.TextReader?
 Reqq.Hosting.ReqqEngine.Input.set -> void
 Reqq.Hosting.ReqqEngine.ScriptThreads.get -> bool
 Reqq.Hosting.ReqqEngine.ScriptThreads.set -> void
+Reqq.Hosting.ReqqEngine.AsyncCallLimit.get -> int
+Reqq.Hosting.ReqqEngine.AsyncCallLimit.set -> void
 Reqq.Hosting.ReqqEngine.TracePauses.get -> bool
 Reqq.Hosting.ReqqEngine.TracePauses.set -> void
 Reqq.Hosting.ReqqEngine.ReqqEngine() -> void

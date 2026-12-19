@@ -1,0 +1,19 @@
+-- The host sets the limit on unfinished async calls (ReqqEngine.AsyncCallLimit, .NET interop §3, slice 5b), here 3,
+-- the same on every tier: three calls wait for the gate, and the fourth is RQ1016, at its call, before its body
+-- starts. The 'finally' opens the gate as the error leaves the loop, so the three finish and the run ends with it.
+-- call-limit: 3
+-- grant: System.Threading.Tasks.TaskCompletionSource`1
+gate = TaskCompletionSource of int()
+
+async procedure waits(i as int) expose gate
+	say "waits" i
+	return await gate.Task
+end
+
+try
+	do i = 1 to 4
+		call waits i
+	end
+finally
+	gate.SetResult(1)
+end

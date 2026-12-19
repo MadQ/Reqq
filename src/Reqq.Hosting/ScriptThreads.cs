@@ -71,6 +71,10 @@ static class ScriptThreads
 	/// </summary>
 	public static Runtime.ScriptThreadSource? ForAsyncCalls { get; } = OperatingSystem.IsBrowser() || OperatingSystem.IsWasi() ? null : new AsyncCallThreads();
 
+	/// <summary><see cref="ForAsyncCalls"/> with a host's limit on unfinished calls (<see cref="ReqqEngine.AsyncCallLimit"/>), made for a run whose host set one.</summary>
+	public static Runtime.ScriptThreadSource? ForAsyncCallsWith(int limit) =>
+		limit == Runtime.AsyncCalls.Limit || ForAsyncCalls is null ? ForAsyncCalls : new AsyncCallThreads { CallLimit = limit };
+
 	/// <summary>The script threads, as the run gives them to its async calls.</summary>
 	sealed class AsyncCallThreads : Runtime.ScriptThreadSource
 	{
