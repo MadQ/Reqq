@@ -1068,6 +1068,12 @@ end
 		threads go on: only its main body ends. A host that called the lambda gets the `exit` as an
 		exception (`ScriptExit`), documented as the script's run ending (`cases/lambdas/exit-elsewhere`,
 		`exit-waited-finally`).
+		*A main body waiting in an `await` wakes for it* (decided 2026-12-18, not built yet): the
+		wait ends, as cancellation ends it, and the run ends there with the `exit`'s value. An
+		`async` body's wait does not: the ask ends only the main body, so the body goes on waiting.
+		A blocking .NET call is not interrupted, by this or by cancellation. *Why:* "at the next
+		check" would otherwise mean never for a run awaiting a task that never ends, and its author
+		said to end it.
 		*Why:* the run ends as its author meant, wherever the `exit` was; and a thread that will
 		rethrow into the run cannot be told from one that will not, so making the `exit` RQ1008
 		everywhere but the run's own thread would break `exit` in a `Parallel.For` lambda.
@@ -2255,11 +2261,6 @@ docs/
 	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
 	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
 	([#3](https://github.com/MadQ/Reqq/issues/3))
-- Should an `exit` that asks its run to end (§7, *A lambda kept past its run*) wake a main body
-	that waits in an `await`, as cancellation does? An `await` is not a check, so the ask takes
-	effect when the wait ends, and a run awaiting a task that never ends goes on waiting, as it did
-	before the ask existed. Waking it needs a signal per run that the wait watches beside the host's
-	token. Wake it, or leave the ask to the next check, as a blocking .NET call is left today?
 
 ## Change log
 
@@ -2752,3 +2753,6 @@ docs/
 - 2026-12-18: §16: whether an `exit`'s ask to end wakes a main body waiting in an `await`.
 - 2026-12-18: §7 *A lambda kept past its run*, from review: no `exit` asks a run to end once the
 	run is ending with an `exit` of its own, so a late one does not cut its `finally` blocks short.
+- 2026-12-18: §7 *A lambda kept past its run*, settling §16's question: an `exit`'s ask to end wakes
+	a main body waiting in an `await`, as cancellation does; an `async` body's wait goes on (not
+	built yet).
