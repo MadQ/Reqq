@@ -694,6 +694,30 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>
+	/// The extension method called <paramref name="name"/> that takes <paramref name="receiver"/> alone, as <c>await</c> looks
+	/// for a <c>GetAwaiter()</c> and <c>do over</c> for a <c>GetEnumerator()</c> when the type has none of its own (C#'s rule,
+	/// .NET interop §4): chosen by overload resolution among the granted ones, its type arguments inferred; null when none
+	/// applies or two do equally well.
+	/// </summary>
+	MethodInfo? PatternExtension(string name, BoundExpression receiver)
+	{
+		var extensions = Array.FindAll(Receiving(program.Types.FindExtensions(name), receiver.Type.ClrType), m => m.GetParameters().Length == 1);
+		if (extensions.Length == 0)
+			return null;
+		return Resolve(extensions, [receiver], extension: true) is { Best.Method: MethodInfo { ContainsGenericParameters: false } method, Tie: null }
+			&& !method.GetParameters()[0].ParameterType.IsByRef ? method : null;
+	}
+
+	/// <summary>
+	/// A call of <paramref name="method"/> on <paramref name="receiver"/>: an instance method on it, or an extension method
+	/// (<see cref="PatternExtension"/>) given it, converted to the <c>this</c> parameter's type.
+	/// </summary>
+	BoundMethodCall PatternCall(SyntaxNode node, BoundExpression receiver, MethodInfo method, string action) =>
+		method.IsStatic
+			? new BoundMethodCall(node, null, method, [Convert(receiver, TypeSymbol.From(method.GetParameters()[0].ParameterType), node)]) { Action = action }
+			: new BoundMethodCall(node, receiver, method, []) { Action = action };
+
+	/// <summary>
 	/// The extension methods whose <c>this</c> parameter a value of <paramref name="receiver"/> can
 	/// be given, before any type argument is known: the others are not candidates at all, so that
 	/// <c>n.Count()</c> on an int says there is no <c>Count</c> rather than that its type arguments

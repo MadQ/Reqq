@@ -744,7 +744,7 @@ sealed partial class BodyBinder
 			elementType = TypeSymbol.From(typeof(char));
 		else if (type.IsDynamicOrError)
 			elementType = type;
-		else if (type.Kind == TypeKind.Clr && Enumerators.Find(type.ClrType, out why) is { } found)
+		else if (type.Kind == TypeKind.Clr && (Enumerators.Find(type.ClrType, out why) ?? ExtensionEnumerator(collection, ref why)) is { } found)
 		{
 			enumerator = found;
 			// A multi-dimensional array's enumerator gives objects; C#'s foreach converts each to the element type.
@@ -780,6 +780,19 @@ sealed partial class BodyBinder
 			value = ConvertExplicitly(value, elementType, children[0]);
 		conversion.Add(new BoundAssignment(children[0], variable, Convert(value, variable.Type!, children[0])));
 		return (variable.Name, element, collection, enumerator);
+	}
+
+	/// <summary>
+	/// The enumerator of an extension <c>GetEnumerator()</c> that takes <paramref name="collection"/>, for a type C#'s
+	/// <c>foreach</c> cannot walk otherwise (C# 9; .NET interop §4); <paramref name="why"/> unchanged when there is none.
+	/// </summary>
+	EnumeratorInfo? ExtensionEnumerator(BoundExpression collection, ref string? why)
+	{
+		if (why != Enumerators.NoPattern || PatternExtension("GetEnumerator", collection) is not { } extension)
+			return null;
+		var found = Enumerators.Of(extension, out var refused);
+		why = found is null ? refused ?? $"its extension GetEnumerator(), {extension.DeclaringType!.Name}'s, gives no enumerator with MoveNext() and Current" : null;
+		return found;
 	}
 
 	/// <summary>A loop's control variable: declared (<c>i as long</c>), existing, or new with <paramref name="inferred"/> as its type.</summary>

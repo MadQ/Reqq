@@ -20,7 +20,8 @@ sealed record Awaitable(MethodInfo GetAwaiter, PropertyInfo IsCompleted, MethodI
 	public Type Awaiter => GetAwaiter.ReturnType;
 
 	/// <summary>
-	/// The pattern on <paramref name="type"/>, found the way C# finds it, without extension methods;
+	/// The pattern on <paramref name="type"/>, found the way C# finds it, without extension methods (the binder looks for one
+	/// when this finds none, <see cref="NoGetAwaiter"/>);
 	/// <see langword="null"/> when a part is missing, which <paramref name="why"/> then names. No grant
 	/// is needed: awaiting is the language's, as <c>do over</c>'s enumerator is.
 	/// </summary>
@@ -30,10 +31,23 @@ sealed record Awaitable(MethodInfo GetAwaiter, PropertyInfo IsCompleted, MethodI
 		// With the parameter types given, a GetAwaiter that hides another (Task of T's hides Task's) is the one found.
 		if (type.GetMethod("GetAwaiter", PublicInstance, Type.EmptyTypes) is not { ContainsGenericParameters: false } getAwaiter)
 		{
-			why = "it has no GetAwaiter()";
+			why = NoGetAwaiter;
 			return null;
 		}
 
+		return Of(getAwaiter, out why);
+	}
+
+	/// <summary>What <see cref="Find"/> says of a type with no <c>GetAwaiter()</c> of its own, where an extension method may do (.NET interop §4).</summary>
+	public const string NoGetAwaiter = "it has no GetAwaiter()";
+
+	/// <summary>
+	/// The pattern with <paramref name="getAwaiter"/> as its <c>GetAwaiter()</c>: the type's own, or an extension method that
+	/// takes the awaited value alone; <see langword="null"/> when its awaiter lacks a part, which <paramref name="why"/> names.
+	/// </summary>
+	public static Awaitable? Of(MethodInfo getAwaiter, out string why)
+	{
+		why = "";
 		var awaiter = getAwaiter.ReturnType;
 		if (awaiter == typeof(void) || awaiter.IsByRef || awaiter.IsPointer || awaiter.IsByRefLike)
 		{

@@ -547,7 +547,19 @@ sealed partial class MethodCompiler
 				il.Emit(OpCodes.Brfalse, exit);
 			}
 
-			CallOn(collection, info.GetEnumerator);
+			if (info.GetEnumerator.IsStatic)
+			{
+				// An extension GetEnumerator (.NET interop §4) is given the collection, boxed for a this parameter that is no struct.
+				il.Emit(OpCodes.Ldloc, collection);
+				if (clrType.IsValueType && !info.GetEnumerator.GetParameters()[0].ParameterType.IsValueType)
+					il.Emit(OpCodes.Box, clrType);
+				il.Emit(OpCodes.Call, info.GetEnumerator);
+			}
+			else
+			{
+				CallOn(collection, info.GetEnumerator);
+			}
+
 			var enumerator = Hidden(info.Type);
 			il.Emit(OpCodes.Stloc, enumerator);
 			EmitEnumeration(loop, number, top, exit, next, enumerator, info.MoveNext, info.Current, info.Disposal);
