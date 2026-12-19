@@ -70,7 +70,7 @@ public partial class EmitTests
 	{
 		var source = File.ReadAllText(Path.Combine(CasesRoot, name)).Replace("\r\n", "\n");
 		var tree = Modules.Parse(SourceText.From(source, name), abutment: true, isChecked: true, CaseModule, out _);
-		var program = Binder.Bind(tree, Environments(source, TypeScope.SafeCore.With(Grants(source))));
+		var program = Binder.Bind(tree, Environments(source, Grants(source)));
 		await Assert.That(program.HasErrors).IsFalse().Because("only a program without errors is compiled");
 
 		var image = ScriptCompiler.Compile(program);
@@ -174,12 +174,21 @@ public partial class EmitTests
 		await Assert.That(IsFilterInsideFinally(reader, metadata, results[0])).IsTrue();
 	}
 
-	/// <summary>The types a case's <c>-- grant:</c> lines name, as the conformance suite grants them (<c>cases/README.md</c>).</summary>
-	/// <remarks>The same pattern and split as the conformance runner's, so the two cannot read a case differently.</remarks>
-	static IEnumerable<Type> Grants(string source) =>
-		GrantLine().Matches(source)
-			.SelectMany(grant => grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-			.Select(name => Type.GetType(name, throwOnError: true)!);
+	/// <summary>
+	/// The safe core with what a case's <c>-- grant:</c> lines name (a type, or a namespace when the name is no type) granted
+	/// and its <c>-- deny:</c> lines' types taken away, as the conformance suite does (<c>cases/README.md</c>).
+	/// </summary>
+	/// <remarks>The same patterns and split as the conformance runner's, so the two cannot read a case differently.</remarks>
+	static TypeScope Grants(string source)
+	{
+		var scope = TypeScope.SafeCore;
+		foreach (var name in Names(GrantLine(), source))
+			scope = Type.GetType(name, throwOnError: false) is { } type ? scope.With([type]) : scope.WithNamespace(name);
+		return scope.WithDenied(Names(DenyLine(), source).Select(name => Type.GetType(name, throwOnError: true)!));
+
+		static IEnumerable<string> Names(System.Text.RegularExpressions.Regex line, string source) =>
+			line.Matches(source).SelectMany(grant => grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+	}
 
 	/// <summary>
 	/// <paramref name="types"/> with the environments of the case's <c>-- address:</c> lines, of the
@@ -206,6 +215,10 @@ public partial class EmitTests
 	/// <summary>A line <c>-- grant: System.Threading.Tasks.Task …</c>, as in <c>ConformanceTests</c>.</summary>
 	[System.Text.RegularExpressions.GeneratedRegex(@"^-- grant:(.+)$", System.Text.RegularExpressions.RegexOptions.Multiline)]
 	private static partial System.Text.RegularExpressions.Regex GrantLine();
+
+	/// <summary>A line <c>-- deny: System.IO.File …</c>, as in <c>ConformanceTests</c>.</summary>
+	[System.Text.RegularExpressions.GeneratedRegex(@"^-- deny:(.+)$", System.Text.RegularExpressions.RegexOptions.Multiline)]
+	private static partial System.Text.RegularExpressions.Regex DenyLine();
 
 	static string MethodName(MetadataReader metadata, MethodDefinitionHandle handle) =>
 		handle.IsNil ? "(type)" : metadata.GetString(metadata.GetMethodDefinition(handle).Name);

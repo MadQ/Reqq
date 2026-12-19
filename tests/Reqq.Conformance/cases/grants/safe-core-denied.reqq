@@ -1,0 +1,4 @@
+-- invalid: RQ0133
+-- deny: System.Text.StringBuilder
+-- The safe core's types can be denied too.
+sb = StringBuilder()

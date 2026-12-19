@@ -89,10 +89,10 @@ entry ([`requires`](../language/syntax.md#requires)).
 A line that starts with `#` and one of these names is the REPL's, not Reqq: the REPL runs it
 itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 
-- **`#allow System.IO.File …`** grants .NET types to the entries that follow, as `--allow` does,
-	by the same names: the full name, with the assembly's after a comma for a type outside the
-	core library, in quotes because of the blank (`#allow 'Acme.Tools, Acme'`). An entry that needs
-	a type no one granted says which `#allow` grants it.
+- **`#allow System.IO.File …`** grants .NET types or namespaces to the entries that follow, as
+	`--allow` does, by the same names: the full name, with the assembly's after a comma for a type
+	or namespace outside the core library, in quotes because of the blank (`#allow 'Acme.Tools, Acme'`).
+	An entry that needs a type or namespace no one granted says which `#allow` grants it.
 - **`#load tools.reqq`** runs a script in the session, from the folder `reqq` was started in
 	unless the path says otherwise: its variables and procedures are the session's afterwards, so
 	one it assigns without a declaration is `dynamic`, as an entry's is. Otherwise it runs as a

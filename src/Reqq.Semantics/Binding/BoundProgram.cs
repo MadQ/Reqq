@@ -52,6 +52,13 @@ public sealed class BoundProgram
 	/// </summary>
 	public ImmutableArray<Type> MissingGrants { get; }
 
+	/// <summary>
+	/// The namespaces a <c>use</c> asked for (RQ0177) that the host did not grant as namespaces, in source order, each
+	/// once: what to pass to <c>AllowNamespace</c>. A namespace whose types were granted one by one is among them, as the
+	/// script asked for the whole namespace.
+	/// </summary>
+	public ImmutableArray<string> MissingNamespaces { get; internal init; } = [];
+
 	/// <summary>Whether the program has an <c>interpret</c>, so a run of it needs something to interpret code with.</summary>
 	public bool Interprets { get; internal init; }
 

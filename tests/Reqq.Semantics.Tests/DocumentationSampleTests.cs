@@ -17,7 +17,7 @@ namespace Reqq.Semantics.Tests;
 /// page on two granted types of one name (RQ0132) does, says so in a line
 /// <c>-- grants: System.Timers.Timer, System.ComponentModel.TypeConverter; System.Threading.Timer</c>:
 /// the types the host is to grant, as <see cref="Type.GetType(string)"/> finds them, separated by
-/// semicolons. The line doubles as the page's note on what the host granted. A sample that sends
+/// semicolons; a name that is no type is a namespace, granted as one (<c>-- grants: System.IO</c>). The line doubles as the page's note on what the host granted. A sample that sends
 	/// commands says so in a line <c>-- address: db</c>: each name is registered as an <c>address</c>
 	/// environment whose commands give an <c>int</c>, which is all binding needs to know of it. One
 /// whose host does not allow <c>interpret</c> (RQ0178) says so in a line <c>-- interpret: off</c>.
@@ -87,7 +87,8 @@ public partial class DocumentationSampleTests
 			var expected = marker.Success ? marker.Groups[1].Value : "";
 			var types = TypeScope.SafeCore;
 			foreach (Match grants in GrantsMarker().Matches(code))
-				types = types.With(grants.Groups[1].Value.Split(';', StringSplitOptions.TrimEntries).Select(name => Type.GetType(name, throwOnError: true)!));
+				foreach (var name in grants.Groups[1].Value.Split(';', StringSplitOptions.TrimEntries))
+					types = Type.GetType(name, throwOnError: false) is { } type ? types.With([type]) : types.WithNamespace(name);
 			foreach (Match address in AddressMarker().Matches(code))
 				foreach (var name in address.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 					types = types.WithEnvironment(name, new Func<FormattableString, int>(command => command.ArgumentCount));

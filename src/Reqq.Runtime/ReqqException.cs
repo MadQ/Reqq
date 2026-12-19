@@ -39,6 +39,12 @@ public sealed class ReqqException : Exception
 	/// </summary>
 	public IReadOnlyList<Type> MissingGrants { get; internal init; } = [];
 
+	/// <summary>
+	/// The namespaces the failed code's <c>use</c> asks for that its host did not grant as namespaces, in source order, each
+	/// once: for RQ1009, as <see cref="MissingGrants"/>. Empty for every other error.
+	/// </summary>
+	public IReadOnlyList<string> MissingNamespaces { get; internal init; } = [];
+
 	/// <summary>What went wrong, without the ID and the place that <see cref="Message"/> adds: for a host that shows them its own way.</summary>
 	public string Description => base.Message;
 

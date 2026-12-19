@@ -122,3 +122,6 @@ Reqq.Hosting.KeptCallScope
 Reqq.Hosting.KeptCallScope.Dispose() -> void
 Reqq.Hosting.KeptCallScope.KeptCallScope() -> void
 static Reqq.Hosting.ReqqEngine.CancelKeptCalls(System.Threading.CancellationToken cancellationToken) -> Reqq.Hosting.KeptCallScope
+Reqq.Hosting.ReqqEngine.AllowNamespace(string! ns, System.Reflection.Assembly? assembly = null) -> void
+Reqq.Hosting.ReqqEngine.Deny(params System.ReadOnlySpan<System.Type!> types) -> void
+Reqq.Hosting.RunResult.MissingNamespaces.get -> System.Collections.Generic.IReadOnlyList<string!>!

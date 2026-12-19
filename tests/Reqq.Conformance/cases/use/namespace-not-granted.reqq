@@ -1,0 +1,9 @@
+-- invalid: RQ0177
+-- grant: System.IO.Path
+-- A use of a namespace needs the namespace granted as one: its types granted one by one do not
+-- meet it, as the script asked for the whole namespace. RQ0177 at the use, and the uses of its
+-- types then report nothing more, granted (Path) or not (File).
+use System.IO
+
+say Path.GetExtension("a/b.txt")
+say File.Exists("a")

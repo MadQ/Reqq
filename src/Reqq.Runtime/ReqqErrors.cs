@@ -50,8 +50,8 @@ public static class ReqqErrors
 	/// errors, each with its place in the code, and <paramref name="missingGrants"/> the types it needs
 	/// that the host did not grant (<see cref="ReqqException.MissingGrants"/>).
 	/// </summary>
-	public static ReqqException InterpretedCodeErrors(string errors, IReadOnlyList<Type> missingGrants, bool typed = false) =>
-		new(1009, $"{(typed ? "The line typed at the pause" : "The code given to 'interpret'")} does not compile: {errors}") { MissingGrants = missingGrants };
+	public static ReqqException InterpretedCodeErrors(string errors, IReadOnlyList<Type> missingGrants, IReadOnlyList<string> missingNamespaces, bool typed = false) =>
+		new(1009, $"{(typed ? "The line typed at the pause" : "The code given to 'interpret'")} does not compile: {errors}") { MissingGrants = missingGrants, MissingNamespaces = missingNamespaces };
 
 	/// <summary>RQ1011: a <c>dynamic</c> value that cannot be deconstructed into as many targets as it is given: <paramref name="why"/> says why.</summary>
 	public static ReqqException NotDeconstructable(string why) => new(1011, why);

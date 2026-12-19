@@ -136,7 +136,7 @@ own, for its meta-commands, which are not Reqq, and for what its session keeps b
 | [RQ0174](RQ0174.md) | Parse target that is not a string | error |
 | [RQ0175](RQ0175.md) | Environment not registered | error |
 | [RQ0176](RQ0176.md) | Command that is not a literal or interpolated string | error |
-| [RQ0177](RQ0177.md) | A `use` names a type the host did not grant | error |
+| [RQ0177](RQ0177.md) | A `use` names a type or namespace the host did not grant | error |
 | [RQ0178](RQ0178.md) | `interpret` that the host does not allow | error |
 | [RQ0179](RQ0179.md) | Assigning a variable `interpret` gives with `using` | error |
 | [RQ0180](RQ0180.md) | A variable an `interpret` lists twice | error |

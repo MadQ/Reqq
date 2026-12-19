@@ -356,7 +356,7 @@ public sealed partial class ReqqSession
 		var diagnostics = replaced.Length == 0 ? ScriptDiagnostic.From(program) : [.. ScriptDiagnostic.From(program), .. replaced];
 		if (program.HasErrors)
 		{
-			var refused = new RunResult(diagnostics, program.MissingGrants, ran: false, exitValue: null);
+			var refused = new RunResult(diagnostics, program.MissingGrants, ran: false, exitValue: null) { MissingNamespaces = program.MissingNamespaces };
 			return () => refused;
 		}
 
@@ -403,7 +403,7 @@ public sealed partial class ReqqSession
 
 			// A script's exit ends the script.
 			Ended = exited && !script;
-			return new RunResult(diagnostics, program.MissingGrants, ran: true, exited ? exitValue.ToObject() : null);
+			return new RunResult(diagnostics, program.MissingGrants, ran: true, exited ? exitValue.ToObject() : null) { MissingNamespaces = program.MissingNamespaces };
 		};
 	}
 

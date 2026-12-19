@@ -51,9 +51,13 @@ static partial class ConformanceRunner
 	/// <summary>The modules of the page being checked (<see cref="CheckPage"/>), by name, which <see cref="Run"/> loads in place of files.</summary>
 	static readonly AsyncLocal<Dictionary<string, string>?> pageModules = new();
 
-	/// <summary>A line <c>-- grant: System.Threading.Tasks.Task …</c>: the types the host grants the case, by full name.</summary>
+	/// <summary>A line <c>-- grant: System.Threading.Tasks.Task …</c>: the types the host grants the case, by full name, or the namespaces, a name that is no type.</summary>
 	[GeneratedRegex(@"^-- grant:(.+)$", RegexOptions.Multiline)]
 	private static partial Regex GrantLine();
+
+	/// <summary>A line <c>-- deny: System.IO.File …</c>: the types the host takes away from the case, by full name.</summary>
+	[GeneratedRegex(@"^-- deny:(.+)$", RegexOptions.Multiline)]
+	private static partial Regex DenyLine();
 
 	/// <summary>A line <c>-- argument: text</c>: one argument the host passes the case, the rest of the line after the one blank.</summary>
 	[GeneratedRegex(@"^-- argument:(?: ?)(.*)$", RegexOptions.Multiline)]
@@ -160,7 +164,8 @@ static partial class ConformanceRunner
 	}
 
 	/// <summary>
-	/// Runs <paramref name="source"/> on <paramref name="tier"/>, with the types its <c>-- grant:</c> lines name granted and
+	/// Runs <paramref name="source"/> on <paramref name="tier"/>, with the types and namespaces its <c>-- grant:</c> lines name
+	/// granted, those its <c>-- deny:</c> lines name taken away, and
 	/// the arguments its <c>-- argument:</c> lines give, in order, and the input its <c>-- input:</c> lines give, one line each
 	/// (none without them), on an engine <paramref name="configure"/> may set up
 	/// further. Its output is what the script wrote, followed by a <c>=> </c> line for the value it ended with, when it is not
@@ -192,7 +197,13 @@ static partial class ConformanceRunner
 		var cancel = new CancellationTokenSource();
 		foreach (Match grant in GrantLine().Matches(source))
 			foreach (var name in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-				engine.Allow(Type.GetType(name, throwOnError: true)!);
+				if (Type.GetType(name, throwOnError: false) is { } type)
+					engine.Allow(type);
+				else
+					engine.AllowNamespace(name);
+		foreach (Match deny in DenyLine().Matches(source))
+			foreach (var name in deny.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+				engine.Deny(Type.GetType(name, throwOnError: true)!);
 		foreach (Match address in AddressLine().Matches(source))
 			foreach (var name in address.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 				RegisterEnvironment(engine, name, output, cancel);

@@ -1,0 +1,7 @@
+-- grant: System.IO
+-- A use of a namespace the host granted as one changes nothing; its types are in scope by their
+-- simple names, and by their qualified ones.
+use System.IO
+
+say Path.GetExtension("a/b.txt")
+say System.IO.Path.GetFileName("a/b.txt")

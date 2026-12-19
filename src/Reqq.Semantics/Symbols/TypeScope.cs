@@ -22,6 +22,10 @@ namespace Reqq.Semantics.Symbols;
 /// it is declared in, an array with its element type. C#'s keyword types are always granted.
 /// </para>
 /// <para>
+/// A denied type (<see cref="WithDenied"/>) is never granted, whatever granted it and in whichever
+/// order: it is left out of every lookup, as a type nobody granted, and so are the types nested in it.
+/// </para>
+/// <para>
 /// Immutable: <see cref="With"/> makes a new scope, so a program bound with one scope keeps it.
 /// </para>
 /// </remarks>
@@ -33,16 +37,24 @@ public sealed class TypeScope
 	/// </summary>
 	public static TypeScope SafeCore { get; } = new(SafeCoreTypes());
 
+	// Everything granted, denied or not, so that a later grant or denial starts from what the host said.
+	readonly FrozenSet<Type> all;
+	readonly FrozenSet<Type> denied;
+	readonly FrozenSet<string> grantedNamespaces;
+	// What a script may use: 'all' less what is denied.
 	readonly FrozenSet<Type> granted;
 	readonly FrozenDictionary<string, Type[]> byName;
 	readonly FrozenDictionary<string, Type> byFullName;
 	readonly FrozenSet<string> namespaces;
 	readonly FrozenDictionary<string, (Delegate Handler, Type Type)> environments;
 
-	TypeScope(IEnumerable<Type> types, FrozenDictionary<string, (Delegate Handler, Type Type)>? environments = null)
+	TypeScope(IEnumerable<Type> types, FrozenDictionary<string, (Delegate Handler, Type Type)>? environments = null, FrozenSet<Type>? denied = null, FrozenSet<string>? grantedNamespaces = null)
 	{
 		this.environments = environments ?? FrozenDictionary<string, (Delegate Handler, Type Type)>.Empty;
-		granted = types.ToFrozenSet();
+		this.denied = denied ?? FrozenSet<Type>.Empty;
+		this.grantedNamespaces = grantedNamespaces ?? FrozenSet<string>.Empty;
+		all = types.ToFrozenSet();
+		granted = this.denied.Count == 0 ? all : all.Where(t => !IsDenied(t)).ToFrozenSet();
 		byName = granted.Where(t => !t.IsNested)
 			.GroupBy(t => t.Name, StringComparer.Ordinal)
 			.ToFrozenDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
@@ -62,6 +74,9 @@ public sealed class TypeScope
 	/// <summary>A copy of <paramref name="from"/> with other environments: its types are the same, so nothing about them is worked out again.</summary>
 	TypeScope(TypeScope from, FrozenDictionary<string, (Delegate Handler, Type Type)> environments)
 	{
+		all = from.all;
+		denied = from.denied;
+		grantedNamespaces = from.grantedNamespaces;
 		granted = from.granted;
 		byName = from.byName;
 		byFullName = from.byFullName;
@@ -101,29 +116,108 @@ public sealed class TypeScope
 	public (Delegate Handler, Type Type)? FindEnvironment(string name) =>
 		environments.TryGetValue(name, out var environment) ? environment : null;
 
-	/// <summary>The types granted by name: the non-generic types and generic type definitions, nested ones not listed.</summary>
+	/// <summary>The types granted by name, less the denied ones: the non-generic types and generic type definitions, nested ones not listed.</summary>
 	public IReadOnlyCollection<Type> Granted => granted;
 
 	/// <summary>This scope with <paramref name="types"/> granted as well.</summary>
 	/// <exception cref="ArgumentException">A type is a constructed generic type, an open generic parameter, a pointer, a by-ref or an array: grant its definition or element type.</exception>
 	public TypeScope With(IEnumerable<Type> types)
 	{
-		var all = new HashSet<Type>(granted);
+		var more = new HashSet<Type>(all);
 		foreach (var type in types)
+			more.Add(Grantable(type, nameof(types), "Grant"));
+
+		return more.Count == all.Count ? this : new TypeScope(more, environments, denied, grantedNamespaces) { AllowsInterpret = AllowsInterpret };
+	}
+
+	/// <summary>
+	/// This scope with namespace <paramref name="ns"/> granted (.NET interop §1, <i>Granting a namespace</i>): its public
+	/// types as they are now, in <paramref name="assembly"/>, or in every loaded assembly that is neither dynamic nor
+	/// collectible (a compiled script is both, a plug-in's load context may be the latter: name its assembly). Exactly that
+	/// namespace, none below it. The namespace is remembered, for a script's <c>use</c> of it (<see cref="IsNamespaceGranted"/>).
+	/// </summary>
+	/// <remarks>Reads the exported types of every loaded assembly when none is named: a few milliseconds, once per call.</remarks>
+	/// <exception cref="ArgumentException">No public type is in <paramref name="ns"/> where the grant looks: a misspelt name, or an assembly not loaded yet.</exception>
+	public TypeScope WithNamespace(string ns, Assembly? assembly = null)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(ns);
+		var more = new HashSet<Type>(all);
+		var found = false;
+		foreach (var from in assembly is not null ? [assembly] : AppDomain.CurrentDomain.GetAssemblies())
 		{
-			ArgumentNullException.ThrowIfNull(type, nameof(types));
-			if (type.IsConstructedGenericType || type.IsGenericParameter || type.IsPointer || type.IsByRef || type.IsArray)
-				throw new ArgumentException($"Grant '{type}' by its definition or element type: a generic type as typeof(List<>), an array by its element type.", nameof(types));
-			all.Add(type);
+			if (assembly is null && (from.IsDynamic || from.IsCollectible))
+				continue;
+			Type[] types;
+			try
+			{
+				// A named assembly may be a facade (System.Runtime), whose types are forwarded to where they live, not exported.
+				types = assembly is null ? from.GetExportedTypes() : [.. from.GetExportedTypes(), .. from.GetForwardedTypes().Where(t => t.IsPublic)];
+			}
+			catch (Exception e) when (assembly is null && e is NotSupportedException or ReflectionTypeLoadException or FileNotFoundException)
+			{
+				continue;
+			}
+
+			// The nested types come with the types they are in, as with a grant by type.
+			foreach (var type in types)
+				if (!type.IsNested && type.Namespace == ns)
+				{
+					more.Add(type);
+					found = true;
+				}
 		}
 
-		return all.Count == granted.Count ? this : new TypeScope(all, environments) { AllowsInterpret = AllowsInterpret };
+		if (!found)
+			throw new ArgumentException($"No public type is in namespace '{ns}' {(assembly is null ? "in the loaded assemblies" : $"in assembly '{assembly.GetName().Name}'")}: a namespace is granted from where its types are, so name an assembly not loaded yet.", nameof(ns));
+		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret };
 	}
+
+	/// <summary>
+	/// This scope with <paramref name="types"/> denied (.NET interop §1, <i>Taking a type away</i>): never granted, whatever
+	/// grants them, before or after, the safe core included, and neither are the types nested in them.
+	/// </summary>
+	/// <exception cref="ArgumentException">A type is one of C#'s keyword types, which a script cannot do without, or is not one a host grants (<see cref="With"/>).</exception>
+	public TypeScope WithDenied(IEnumerable<Type> types)
+	{
+		var more = new HashSet<Type>(denied);
+		foreach (var type in types)
+		{
+			if (IsKeyword(Grantable(type, nameof(types), "Deny")))
+				throw new ArgumentException($"'{type}' is one of C#'s keyword types, which every script has: it cannot be denied.", nameof(types));
+			more.Add(type);
+		}
+
+		return more.Count == denied.Count ? this : new TypeScope(all, environments, more.ToFrozenSet(), grantedNamespaces) { AllowsInterpret = AllowsInterpret };
+	}
+
+	/// <summary><paramref name="type"/>, when a host can grant or deny it: not a constructed generic, a generic parameter, a pointer, a by-ref or an array.</summary>
+	static Type Grantable(Type type, string parameter, string verb)
+	{
+		ArgumentNullException.ThrowIfNull(type, parameter);
+		if (type.IsConstructedGenericType || type.IsGenericParameter || type.IsPointer || type.IsByRef || type.IsArray)
+			throw new ArgumentException($"{verb} '{type}' by its definition or element type: a generic type as typeof(List<>), an array by its element type.", parameter);
+		return type;
+	}
+
+	/// <summary>Whether <paramref name="type"/> is one of C#'s keyword types, which every script has.</summary>
+	static bool IsKeyword(Type type) => type.IsPrimitive || type == typeof(string) || type == typeof(object) || type == typeof(decimal);
+
+	/// <summary>Whether the host denied <paramref name="type"/>, or a type it is nested in.</summary>
+	bool IsDenied(Type type)
+	{
+		for (var t = type; t is not null; t = t.DeclaringType is { } outer && outer.IsGenericType ? outer.GetGenericTypeDefinition() : t.DeclaringType)
+			if (denied.Contains(t))
+				return true;
+		return false;
+	}
+
+	/// <summary>Whether the host granted namespace <paramref name="ns"/> as a namespace (<see cref="WithNamespace"/>), which a script's <c>use</c> of it needs.</summary>
+	public bool IsNamespaceGranted(string ns) => grantedNamespaces.Contains(ns);
 
 	/// <summary>Whether a script may use the members of <paramref name="type"/>.</summary>
 	public bool IsGranted(Type type)
 	{
-		if (type.IsPrimitive || type == typeof(string) || type == typeof(object) || type == typeof(decimal))
+		if (IsKeyword(type))
 			return true;
 		if (type.IsArray)
 			return IsGranted(type.GetElementType()!);
@@ -141,7 +235,7 @@ public sealed class TypeScope
 
 		if (granted.Contains(type))
 			return true;
-		return type.DeclaringType is { } outer && IsGranted(outer.IsGenericType ? outer.GetGenericTypeDefinition() : outer);
+		return type.DeclaringType is { } outer && !denied.Contains(type) && IsGranted(outer.IsGenericType ? outer.GetGenericTypeDefinition() : outer);
 	}
 
 	/// <summary>
@@ -156,11 +250,12 @@ public sealed class TypeScope
 	/// <summary>
 	/// What to grant for a script to use <paramref name="type"/>: the first part of it that is not
 	/// granted (the type, a generic's definition or one of its type arguments, an array's element type);
-	/// <see langword="null"/> when it is granted, or is nothing a host grants (a generic parameter).
+	/// <see langword="null"/> when it is granted, is nothing a host grants (a generic parameter), or the
+	/// host denied it, and so knows.
 	/// </summary>
 	public Type? MissingGrant(Type type)
 	{
-		if (IsGranted(type) || type.IsGenericParameter)
+		if (IsGranted(type) || type.IsGenericParameter || IsDenied(type))
 			return null;
 		if (type.HasElementType)
 			return MissingGrant(type.GetElementType()!);
@@ -236,6 +331,27 @@ public sealed class TypeScope
 		}
 
 		return null;
+	}
+
+	/// <summary>Whether a loaded assembly has a public type in namespace <paramref name="ns"/>, exactly. Only for errors, as <see cref="FindNotGranted"/>.</summary>
+	public static bool IsLoadedNamespace(string ns)
+	{
+		foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+		{
+			if (assembly.IsDynamic)
+				continue;
+			try
+			{
+				foreach (var type in assembly.GetExportedTypes())
+					if (type.Namespace == ns)
+						return true;
+			}
+			catch (Exception e) when (e is NotSupportedException or ReflectionTypeLoadException or FileNotFoundException)
+			{
+			}
+		}
+
+		return false;
 	}
 
 	/// <summary>The loaded public type <paramref name="fullName"/> (with <paramref name="arity"/> type parameters), granted or not. Only for errors, as <see cref="FindNotGranted"/>.</summary>

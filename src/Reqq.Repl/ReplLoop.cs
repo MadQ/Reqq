@@ -72,14 +72,15 @@ public sealed class ReplLoop
 	public string ContinuationPrompt { get; init; } = "  ... ";
 
 	/// <summary>
-	/// Called with the .NET types an entry needs that the engine does not grant, after its errors are
-	/// written: a host says there how to grant them (the <c>reqq</c> command names <c>#allow</c>).
-	/// Null for nothing.
+	/// Called with the .NET types an entry needs that the engine does not grant, and the namespaces its
+	/// <c>use</c> asks for that the engine did not grant as namespaces (<see cref="RunResult.MissingNamespaces"/>),
+	/// after its errors are written: a host says there how to grant them (the <c>reqq</c> command names
+	/// <c>#allow</c>). Null for nothing.
 	/// </summary>
-	public Action<IReadOnlyList<Type>>? MissingGrants { get; init; }
+	public Action<IReadOnlyList<Type>, IReadOnlyList<string>>? MissingGrants { get; init; }
 
 	/// <summary>
-	/// Grants the .NET type a <c>#allow</c> names, by the name as typed: returns null when it is granted,
+	/// Grants the .NET type or namespace a <c>#allow</c> names, by the name as typed: returns null when it is granted,
 	/// or why it cannot be. Null, the default, when the REPL may grant nothing: what its entries may use
 	/// is then its host's alone to say, and <c>#allow</c> is an error (RQ9002).
 	/// </summary>
@@ -183,8 +184,8 @@ public sealed class ReplLoop
 				_ => (e.GetType().Name, e.Message),
 			};
 			errors.WriteLine(ScriptPlace.Of(e) is { } place ? $"{place}: error {id}: {message}" : $"error {id}: {message}");
-			if (e is ReqqException { MissingGrants.Count: > 0 } failed)
-				MissingGrants?.Invoke(failed.MissingGrants);
+			if (e is ReqqException failed && failed.MissingGrants.Count + failed.MissingNamespaces.Count > 0)
+				MissingGrants?.Invoke(failed.MissingGrants, failed.MissingNamespaces);
 			return null;
 		}
 		finally
@@ -194,8 +195,8 @@ public sealed class ReplLoop
 
 		foreach (var diagnostic in result.Diagnostics)
 			errors.WriteLine(diagnostic);
-		if (result.MissingGrants.Count > 0)
-			MissingGrants?.Invoke(result.MissingGrants);
+		if (result.MissingGrants.Count + result.MissingNamespaces.Count > 0)
+			MissingGrants?.Invoke(result.MissingGrants, result.MissingNamespaces);
 		return result;
 	}
 
@@ -251,7 +252,7 @@ public sealed class ReplLoop
 	{
 		if (TypeNames(argument) is not { Count: > 0 } names)
 		{
-			MetaError("RQ9001", "'#allow' takes the full names of the .NET types to grant, separated by blanks, a name with a blank in quotes: '#allow System.IO.File'.");
+			MetaError("RQ9001", "'#allow' takes the full names of the .NET types or namespaces to grant, separated by blanks, a name with a blank in quotes: '#allow System.IO.File'.");
 			return;
 		}
 
@@ -327,7 +328,7 @@ public sealed class ReplLoop
 	/// <summary>What <c>#help</c> says.</summary>
 	const string Help = """
 		Type Reqq: an entry runs when it is whole, and an expression says its value.
-		  #allow <type> …   grant .NET types by their full names, as --allow does
+		  #allow <type> …   grant .NET types or namespaces by their full names, as --allow does
 		  #load <path>      run a script in the session; its variables and procedures stay
 		  #help             this list
 		  exit              end the REPL

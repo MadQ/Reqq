@@ -153,7 +153,7 @@ Rexx's `arg` and `pull` alone are not Reqq ([RQ0036](../diagnostics/RQ0036.md));
 
 ### `use`
 
-`use` states the .NET types a script needs ([.NET interop §1](../design/dotnet-interop.md#stating-what-a-script-needs-use)).
+`use` states the .NET types and namespaces a script needs ([.NET interop §1](../design/dotnet-interop.md#stating-what-a-script-needs-use)).
 It imports nothing: a type the host granted is in scope by its simple name with or without one,
 and a type the host did not grant is an error at the `use`
 ([RQ0177](../diagnostics/RQ0177.md)), before anything runs.
@@ -175,14 +175,17 @@ say Path.GetExtension("notes.txt")
 - `use` clauses come first, before the script's first instruction; comments and directives may
 	come before them. A `use` anywhere else, in a block or a procedure too, is
 	[RQ0040](../diagnostics/RQ0040.md).
-- `use` is the keyword only before a type's name. Assigned, declared or called, it is a name:
+- `use` is the keyword only before a type's or a namespace's name. Assigned, declared or called, it is a name:
 	`use = 1` is a variable. `USE A.B` is the instruction in the wrong case,
 	[RQ0021](../diagnostics/RQ0021.md).
 - A type that does not exist is [RQ0101](../diagnostics/RQ0101.md). Once a `use` has reported a
 	type the host did not grant, the script's uses of that type report nothing more; a type of the
 	same simple name in another namespace is reported as before.
-- A host learns what to grant from `RunResult.MissingGrants`, and the `reqq` command prints the
-	`--allow` options that grant it.
+- `use` names a namespace too: `use System.IO` asks for all of it, and is met only when the host
+	granted the namespace as one; its types granted one by one do not meet it. Unmet, it is
+	[RQ0177](../diagnostics/RQ0177.md), and the uses of the namespace's types report nothing more.
+- A host learns what to grant from `RunResult.MissingGrants` and `RunResult.MissingNamespaces`,
+	and the `reqq` command prints the `--allow` options that grant it.
 
 ### `requires`
 

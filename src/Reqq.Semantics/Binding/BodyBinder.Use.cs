@@ -54,6 +54,17 @@ sealed partial class BodyBinder
 		// Both messages name the type as the script wrote it: dots for a nested type, 'of (K, V)' for a generic one.
 		if (FindNamed(program.Types, qualified, arity) is not { } type)
 		{
+			// Not a type: a namespace, met only by a grant of the namespace, not by grants of its types one by one.
+			if (arity == 0 && program.Types.IsNamespaceGranted(qualified))
+				return;
+			if (arity == 0 && TypeScope.IsLoadedNamespace(qualified))
+			{
+				if (program.RequestedNamespaces.Add(qualified))
+					Report(DiagnosticCode.UseNotGranted, node, qualified);
+				program.NeedNamespace(qualified, node.Span.Start);
+				return;
+			}
+
 			Report(DiagnosticCode.UnknownType, node, Text(node));
 			return;
 		}
@@ -66,7 +77,25 @@ sealed partial class BodyBinder
 			program.Requested.Add(type);
 		}
 
-		program.NeedGrant(type, node.Span.Start);
+		// Nothing to grant for a type the host denied: it knows.
+		if (program.Types.MissingGrant(type) is { } needed)
+			program.NeedGrant(needed, node.Span.Start);
+	}
+
+	/// <summary>
+	/// A public type called <paramref name="name"/> that is loaded but not granted, for a diagnostic that says so: one in a
+	/// namespace a <c>use</c> asked for first, as that is the one the script means, then the binder's guess among .NET's
+	/// own (<see cref="TypeScope.FindNotGranted"/>). Only for errors: it searches the loaded assemblies.
+	/// </summary>
+	Type? NotGranted(string name, int arity) => InRequestedNamespace(name, arity) ?? TypeScope.FindNotGranted(name, arity);
+
+	/// <summary>The loaded type <paramref name="name"/> in a namespace a <c>use</c> asked for and the host did not grant.</summary>
+	Type? InRequestedNamespace(string name, int arity)
+	{
+		foreach (var ns in program.RequestedNamespaces)
+			if (TypeScope.FindLoaded($"{ns}.{name}", arity) is { } type)
+				return type;
+		return null;
 	}
 
 	/// <summary><c>System.IO.File</c> as one string; <see langword="null"/> when a part of it is missing.</summary>
@@ -130,7 +159,7 @@ sealed partial class BodyBinder
 	{
 		// Null for a type no host grants (a generic parameter): reported, but nothing to tell a host to grant.
 		var needed = program.Types.MissingGrant(type);
-		if (needed is not null && program.Requested.Contains(needed))
+		if (needed is not null && (program.Requested.Contains(needed) || needed.Namespace is { } ns && program.RequestedNamespaces.Contains(ns)))
 			return;
 		Report(DiagnosticCode.TypeNotGranted, at, type.FullName ?? name ?? type.Name);
 		if (needed is not null)
@@ -146,6 +175,8 @@ sealed partial class BodyBinder
 	/// </summary>
 	bool RequestedByName(string name, int arity)
 	{
+		if (InRequestedNamespace(name, arity) is not null)
+			return true;
 		var metadataName = arity == 0 ? name : $"{name}`{arity}";
 		foreach (var type in program.Requested)
 			if (type.Name == metadataName)

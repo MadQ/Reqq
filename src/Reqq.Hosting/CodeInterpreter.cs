@@ -32,7 +32,7 @@ sealed class CodeInterpreter(ProgramCache cache, TypeScope types, BoundProgram p
 		var trace = site.IsPause || program.IsTypedLine ? TraceBinding.Untraced : program.CanPause ? TraceBinding.Pauses : TraceBinding.Traces;
 		var cached = cache.Get(code, "", types, abutment, site.Given, isChecked, trace: trace, modules: modules, from: site.From.Length > 0 ? site.From : from);
 		if (cached.Program.HasErrors)
-			throw ReqqErrors.InterpretedCodeErrors(string.Join(" ", cached.Diagnostics.Where(d => d.Severity == ScriptSeverity.Error).Select(d => $"({d.Line},{d.Column}) {d.Id}: {d.Message}")), cached.Program.MissingGrants, typed: site.IsPause);
+			throw ReqqErrors.InterpretedCodeErrors(string.Join(" ", cached.Diagnostics.Where(d => d.Severity == ScriptSeverity.Error).Select(d => $"({d.Line},{d.Column}) {d.Id}: {d.Message}")), cached.Program.MissingGrants, cached.Program.MissingNamespaces, typed: site.IsPause);
 		// The code's own interprets give their code variables by its lists, not by this program's.
 		ScriptInterpreter.RunInterpreted(cached.Program, cached.Environments, context, variables, cached.Hook(cache));
 	}
