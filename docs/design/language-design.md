@@ -1885,6 +1885,31 @@ The hosting API is a product surface and is designed alongside the language.
 		script assigns the variable at once. A host whose type's constructor does real work (opens
 		a connection, takes a lock) should give it none that is public, or a static `Empty`, which
 		a declaration uses only when there is no constructor.
+- **`Expose` gives scripts a value of the host's, by name** (decided 2026-12-19, not built yet).
+	The host's `engine.Expose("app", app)` makes `app` a name its scripts can use.
+	- **A value or a property.** The host gives a value, which scripts read and cannot assign, or a
+		property: a getter called on each read and, if the host gives one, a setter called on each
+		assignment. Without a setter, assigning the name is an error. *Why:* a value covers an app
+		object or a configuration; a property covers what changes on its own or does something when
+		set (the clipboard of [dumb ideas §7](dumb-ideas.md#7-the-clipboard-as-a-property-clip)),
+		and a value of its own for each thread or request, which the host's getter finds.
+		*Rejected:* a name scripts may assign with no setter, which would be one slot shared by
+		every run of the engine, for concurrent runs to race on.
+	- **Exposing is not a grant.** The name has the static type the host gives it (`Expose<T>`),
+		and a script uses the members of `T` only when `T` is granted. A `T` that is not granted is
+		seen as its nearest granted base class, as an `address` handler's result is (§8), and is
+		listed in `MissingGrants`. So a host may grant an interface and expose an object that
+		implements it. *Why:* exposing one object should not let scripts make more of them, or reach
+		what `T`'s static members reach, as granting `T` would.
+	- **The name is the host's everywhere.** Every procedure sees it without `expose`, as it sees
+		a constant (§4), and a script that declares the name (as a variable, a parameter or a
+		constant) is an error, as declaring a constant's name again is (RQ0104). *Why:* the error
+		comes early, and a name means one thing in every body. *The cost, accepted:* a host that
+		exposes a new name breaks the scripts that already use it for something of their own.
+	- **The word is `Expose`**, though a script's `expose` (§7, *Scope*) shares a top-level
+		variable with a procedure: in both, code gets to see what it otherwise would not. The rules
+		differ, and the reference says so: a script's `expose` shares storage that is read and
+		written, the host's gives a value that is read, or a property.
 - Compiled scripts load into a **collectible `AssemblyLoadContext`**, kept while the engine
 	keeps the program and unloaded when the program leaves its cache (§11), so a host that runs
 	many scripts keeps the code of its recent 16 only.
@@ -2813,3 +2838,6 @@ docs/
 	holders it found were the test framework's, not Reqq's.
 - 2026-12-19: §12 and §13: the `reqq` command's `--allow` and the REPL's `#allow` take a namespace
 	too ([.NET interop §1](dotnet-interop.md#granting-a-namespace-reqqengineallownamespace)).
+- 2026-12-19: §12 `Expose` decided: a host gives scripts a value, read-only, or a property with a
+	getter and an optional setter; exposing is not a grant; a script that declares an exposed name
+	is an error (RQ0104); the word stays `Expose`. Not built yet.
