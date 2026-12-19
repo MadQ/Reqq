@@ -1325,13 +1325,27 @@ sealed partial class BodyBinder
 	bool IsWritableReceiver(BoundExpression? receiver, SyntaxNode at, string member)
 	{
 		if (IsVariable(receiver))
+		{
+			// A struct in a read-only variable, a do using's or one given with 'using', is read-only through and
+			// through, as C#'s CS1654: its fields are not assigned. A call that changes it is allowed, as in C#.
+			if (ReadOnlyStruct(receiver) is { } variable)
+				return Writable(variable, at);
 			return true;
+		}
+
 		Report(DiagnosticCode.CopyNotAssignable, at, member, receiver!.Type.Name);
 		return false;
 
 		static bool IsVariable(BoundExpression? receiver) =>
 			receiver is null or BoundVariable || !receiver.Type.ClrType.IsValueType || receiver.Type.Kind != TypeKind.Clr
 			|| Unretyped(receiver) is BoundFieldAccess { Field.IsInitOnly: false } field && IsVariable(field.Receiver);
+
+		// The read-only variable a struct receiver is in, through fields of structs; null for any other receiver.
+		static VariableSymbol? ReadOnlyStruct(BoundExpression? receiver) =>
+			receiver is null || receiver.Type.Kind != TypeKind.Clr || !receiver.Type.ClrType.IsValueType ? null
+			: receiver is BoundVariable { Variable: { IsReadOnly: true } variable } ? variable
+			: Unretyped(receiver) is BoundFieldAccess field ? ReadOnlyStruct(field.Receiver)
+			: null;
 	}
 
 	/// <summary>A field read under the conversions that only retype it (its tuple element names); anything else as it is.</summary>

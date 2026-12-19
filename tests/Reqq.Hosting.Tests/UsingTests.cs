@@ -245,6 +245,27 @@ public class UsingTests
 		}
 	}
 
+	/// <summary>
+	/// A struct held by a <c>do using</c> variable is read-only through and through, as C#'s CS1654: assigning its field,
+	/// <c>c.Step = 1</c>, is RQ0162, as assigning the variable is, while <c>c.Add()</c>, a call that changes the struct,
+	/// compiles, as in C#. Only the assignment is reported, so the call is seen not to be refused with it. Before
+	/// 2026-12-19 the assignment compiled and changed the struct the block disposes.
+	/// </summary>
+	[Test]
+	public async Task A_struct_in_a_do_using_variable_has_no_field_assigned()
+	{
+		var result = Engine(ExecutionTier.Interpreter).Run("""
+			log = Ledger.Named("never")
+			do using c = log.Count()
+				c.Add()
+				c.Step = 1
+			end
+			""");
+
+		await Assert.That(result.Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0162"]);
+		await Assert.That(result.Diagnostics[0].Line).IsEqualTo(4);
+	}
+
 	static readonly ExecutionTier[] Tiers = [ExecutionTier.Interpreter, ExecutionTier.Compiled];
 
 	/// <summary>An engine on <paramref name="tier"/> with the ledger's types granted, and <see cref="IDisposable"/> so a script can name it.</summary>
@@ -311,6 +332,9 @@ public sealed class Resource(Ledger ledger, string name) : IDisposable
 public struct Counter(Ledger ledger) : IDisposable
 {
 	int count;
+
+	/// <summary>A field a script may try to assign, which a <c>do using</c> variable's struct refuses (RQ0162).</summary>
+	public int Step;
 
 	/// <summary>Counts one more.</summary>
 	public void Add() => count++;
