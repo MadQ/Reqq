@@ -192,6 +192,60 @@ public class KeptLambdaTests
 			""".ReplaceLineEndings("\n"));
 	}
 
+	/// <summary>
+	/// A lambda of a run that is still going, which a host calls on a thread of its own, throws its <c>exit</c> out to that
+	/// host, which may never let it unwind into the run: so the <c>exit</c> also asks the run to end, and the run's main
+	/// body ends at its next check, with the value given to <c>exit</c> (language design §7, <i>A lambda kept past its run</i>).
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The script keeps its lambda with <see cref="KeptLambdas.Keep"/>, then loops for ever: nothing in the script ends the
+	/// loop, so only the ask can end the run. The test runs the script on a task, waits until the lambda is kept, and calls
+	/// it with 7 on its own thread, which is not the run's: the call throws <see cref="ScriptExit"/>, as the host gets the
+	/// <c>exit</c> it would see from any lambda's, and the run, which before looped for ever, ends with 7. The 10-second
+	/// waits only bound a failure.
+	/// </para>
+	/// <para>
+	/// The value 7 can come only from the host's call: the script's own <c>exit</c> is never reached.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task An_exit_a_host_thread_gets_from_a_running_scripts_lambda_ends_that_script_on_both_tiers()
+	{
+		const string script = """
+			KeptLambdas.Keep(lam (n as int) do
+				if n > 0 then exit n
+				return 0
+			end)
+			spins = 0
+			do forever
+				spins += 1
+			end
+			""";
+		foreach (var tier in Tiers)
+		{
+			KeptLambdas.Reset();
+			var run = Task.Run(() => Engine(tier, TextWriter.Null).Run(script, "kept.reqq"));
+			var waited = System.Diagnostics.Stopwatch.StartNew();
+			while (Volatile.Read(ref KeptLambdas.Kept) is null && waited.Elapsed < TimeSpan.FromSeconds(10))
+				await Task.Delay(1);
+
+			Exception? thrown = null;
+			try
+			{
+				KeptLambdas.CallKept(7);
+			}
+			catch (Exception e)
+			{
+				thrown = e;
+			}
+
+			var result = await run.WaitAsync(TimeSpan.FromSeconds(10));
+			await Assert.That(thrown).IsTypeOf<ScriptExit>().Because($"{tier}: the host gets the lambda's exit");
+			await Assert.That(Convert.ToInt32(result.ExitValue, CultureInfo.InvariantCulture)).IsEqualTo(7).Because($"{tier}: the exit asked its run to end");
+		}
+	}
+
 	/// <summary>An engine on <paramref name="tier"/> that writes to <paramref name="output"/>, with <see cref="KeptLambdas"/> granted.</summary>
 	internal static ReqqEngine Engine(ExecutionTier tier, TextWriter output)
 	{

@@ -114,6 +114,32 @@ public sealed class ReqqEngine
 		}
 	} = Runtime.AsyncCalls.Limit;
 
+	/// <summary>
+	/// Lets <paramref name="cancellationToken"/> stop the calls this flow of control makes, until the scope is disposed, of
+	/// lambdas whose scripts' runs have ended (language design §7, <i>Cancellation</i>): a lambda a script handed its host,
+	/// which the host keeps and calls later. Such a lambda stops at its next check once the token is cancelled, a loop pass,
+	/// call or <c>jump</c>, or at an <c>await</c>, with <see cref="ReqqCanceledException"/> carrying the token, which no
+	/// <c>catch</c> of the lambda catches.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The token is held for the flow of control (an <see cref="AsyncLocal{T}"/>): the calls made on this thread, or after an
+	/// <c>await</c> of the method that made the scope, and the <c>async</c> calls those start, until <see cref="KeptCallScope.Dispose"/>,
+	/// which puts back the token of the scope outside it, if any. A host holds a script's lambda as a plain delegate, which has
+	/// no place for a token per call.
+	/// </para>
+	/// <para>
+	/// A lambda whose run is still going is stopped by that run's token, not this one, and a <see cref="ReqqSession"/>'s
+	/// lambdas by the session's entries. A run that is going never reads the scope, so it costs nothing until its lambdas
+	/// outlive it.
+	/// </para>
+	/// <code>
+	/// using (ReqqEngine.CancelKeptCalls(frame.Token))
+	///     handler(frame);
+	/// </code>
+	/// </remarks>
+	public static KeptCallScope CancelKeptCalls(CancellationToken cancellationToken) => new(cancellationToken);
+
 	/// <summary>The threads a run's <c>async</c> calls start on, with the run's limit on unfinished calls: the script threads, or none (<see cref="ScriptThreads"/>).</summary>
 	internal static Runtime.ScriptThreadSource? AsyncCallThreads(bool here, int limit) => here ? null : Hosting.ScriptThreads.ForAsyncCallsWith(limit);
 

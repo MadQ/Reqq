@@ -24,6 +24,13 @@ public sealed class ReqqCanceledException : OperationCanceledException
 	internal ReqqCanceledException(RunCancellation cancellation)
 		: base("The run was cancelled by its host.", cancellation.Token) => Cancellation = cancellation;
 
+	/// <summary>
+	/// A lambda kept past its run, stopped by <paramref name="token"/>, the token of its host's scope for the call
+	/// (<see cref="KeptCalls"/>): <paramref name="cancellation"/> is its run's, so no <c>catch</c> of the lambda catches it.
+	/// </summary>
+	internal ReqqCanceledException(RunCancellation cancellation, CancellationToken token)
+		: base("The call was cancelled by its host.", token) => Cancellation = cancellation;
+
 	/// <summary>Its number: 1010.</summary>
 	public int Code => 1010;
 

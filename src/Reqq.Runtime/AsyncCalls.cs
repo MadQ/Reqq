@@ -170,12 +170,15 @@ public static class AsyncCalls
 			// on its caller's thread, in its caller's execution context.
 			var tracer = Run.Tracer;
 			var flow = tracer?.Fork();
+			// The run's code runs here, so an exit in the body unwinds into the run, through the call (ScriptRun.Exiting).
+			Run.Arrive(main: false);
 			try
 			{
 				result = body();
 			}
 			catch (Exception error)
 			{
+				Run.Depart();
 				tracer?.Join(flow);
 				// Recorded with the run before the task fails, so the run's end sees it whatever it races with.
 				Failure = ExceptionDispatchInfo.Capture(error);
@@ -184,6 +187,7 @@ public static class AsyncCalls
 				return;
 			}
 
+			Run.Depart();
 			tracer?.Join(flow);
 			completion.SetResult(result);
 		}
@@ -372,6 +376,21 @@ public static class AsyncCalls
 		/// <see cref="AsyncCall{T}"/>'s body does. A wake that came before the step returned goes on here.
 		/// </summary>
 		private protected override void Body()
+		{
+			// As AsyncCall<T>'s: the run's code runs here, for each wake's steps.
+			Run.Arrive(main: false);
+			try
+			{
+				Steps();
+			}
+			finally
+			{
+				Run.Depart();
+			}
+		}
+
+		/// <summary>The steps of <see cref="Body"/>, until the body ends or waits for a wake that has not come.</summary>
+		void Steps()
 		{
 			while (true)
 			{

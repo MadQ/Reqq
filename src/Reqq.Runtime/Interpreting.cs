@@ -18,14 +18,17 @@ public sealed class ScriptRun
 	volatile bool ended;
 
 	/// <summary>
-	/// What the run's checks read (<see cref="Check"/>): <see cref="RunCancellation.None"/> until a token
-	/// that can be cancelled is watched, so a run without one allocates nothing for it, then its own; or
-	/// the one a REPL session's entries share.
+	/// What the run's checks read (<see cref="Check"/>): its own, or the one a REPL session's entries share. Its own from the
+	/// start, even when no token can cancel it, so that its end, and an <c>exit</c> that cannot unwind into it, can flag it
+	/// too (language design §7, <i>Cancellation</i> and <i>A lambda kept past its run</i>): one small object a run.
 	/// </summary>
-	RunCancellation cancellation;
+	readonly RunCancellation cancellation;
+
+	/// <summary>Whether <see cref="cancellation"/> is shared with other runs (a REPL session's entries), which its end leaves for the next.</summary>
+	readonly bool shared;
 
 	/// <summary>A run that only its own token stops, once it watches one (<see cref="Watch"/>).</summary>
-	public ScriptRun() => cancellation = RunCancellation.None;
+	public ScriptRun() => cancellation = new RunCancellation();
 
 	/// <summary>
 	/// A run whose checks read <paramref name="cancellation"/>, which other runs may share. A REPL
@@ -35,9 +38,9 @@ public sealed class ScriptRun
 	public ScriptRun(RunCancellation cancellation)
 	{
 		this.cancellation = cancellation;
+		shared = true;
 		// The entries' async calls too: one an earlier entry's lambda starts is the calling entry's to wait for and report.
-		if (cancellation != RunCancellation.None)
-			calls = cancellation.Calls ??= new();
+		calls = cancellation.Calls ??= new();
 	}
 
 	/// <summary>
@@ -92,8 +95,8 @@ public sealed class ScriptRun
 	/// <summary>
 	/// Lets <paramref name="cancellationToken"/> cancel the run (language design §7, <i>Cancellation</i>):
 	/// from its next check on, the run throws <see cref="ReqqCanceledException"/>. Called once, before the
-	/// run starts; a token already cancelled cancels it at once. A token that cannot be cancelled costs
-	/// nothing.
+	/// run starts; a token already cancelled cancels it at once. A token that cannot be cancelled is not
+	/// watched.
 	/// </summary>
 	public void Watch(CancellationToken cancellationToken)
 	{
@@ -102,13 +105,7 @@ public sealed class ScriptRun
 		{
 			counted = true;
 			mainBodies++;
-		}
-
-		if (cancellation == RunCancellation.None)
-		{
-			if (!cancellationToken.CanBeCanceled)
-				return;
-			cancellation = new RunCancellation();
+			Arrive(main: true);
 		}
 
 		cancellation.Watch(cancellationToken);
@@ -122,19 +119,78 @@ public sealed class ScriptRun
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public void Check()
 	{
-		if (cancellation.Cancelled)
-			ThrowCanceled();
+		if (cancellation.Due)
+			Stopping();
 	}
 
 	/// <summary>
-	/// Throws <see cref="ReqqCanceledException"/> for this run, once a check found it cancelled: out of the
-	/// check's way, so the check stays small enough to inline. It carries the run's
-	/// <see cref="RunCancellation"/>, which tells it from another run's (<see cref="StoppedBy"/>), and no
-	/// place yet: a lambda's call checks before its own filter, so the statement that called out places it.
+	/// What a check does once its flag says there is something to look at (<see cref="RunCancellation.Due"/>), out of the
+	/// check's way, so the check stays small enough to inline:
+	/// <list type="bullet">
+	/// <item>Cancelled by its host: throws <see cref="ReqqCanceledException"/>. It carries the run's <see cref="RunCancellation"/>,
+	/// which tells it from another run's (<see cref="StoppedBy"/>), and no place yet: a lambda's call checks before its own
+	/// filter, so the statement that called out places it.</item>
+	/// <item>Ended, in a lambda a host kept: throws it when the host's scope for the call has a token that is cancelled
+	/// (<see cref="KeptCalls"/>), and otherwise goes on.</item>
+	/// <item>Asked to end by an <c>exit</c> that could not unwind into the run (<see cref="Exiting"/>): throws that
+	/// <c>exit</c> on a thread its main body runs on, and otherwise goes on.</item>
+	/// </list>
 	/// </summary>
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	[System.Diagnostics.CodeAnalysis.DoesNotReturn]
-	public void ThrowCanceled() => throw new ReqqCanceledException(cancellation);
+	public void Stopping()
+	{
+		var reasons = cancellation.Reasons;
+		if ((reasons & RunCancellation.CancelledReason) != 0)
+			throw new ReqqCanceledException(cancellation);
+		if ((reasons & RunCancellation.EndedReason) != 0)
+		{
+			if (KeptCalls.Token is { IsCancellationRequested: true } token)
+				throw new ReqqCanceledException(cancellation, token);
+			return;
+		}
+
+		if ((reasons & RunCancellation.ExitReason) != 0 && Volatile.Read(ref exitAsked) != 0 && Here(main: true))
+			throw new ScriptExit(exitValue, this);
+	}
+
+	/// <summary>
+	/// The <c>exit</c> of this run with <paramref name="value"/>, to throw; RQ1008 once the run has ended, which leaves an
+	/// <c>exit</c> in a lambda a host kept nothing to end (language design §7, <i>A lambda kept past its run</i>). Thrown on a
+	/// thread where neither the run's main body nor one of its <c>async</c> bodies runs (a lambda .NET runs on a thread of
+	/// its own, or a host calls), it may never unwind into the run: so it also asks the run to end at its next check, with
+	/// <paramref name="value"/>, unless an earlier one did. Where it does unwind into the run (<c>Parallel.For</c>, which
+	/// rethrows it there), the run's catch of it takes the ask back (<see cref="ExitCaught"/>).
+	/// </summary>
+	public Exception Exiting(ReqqValue value)
+	{
+		if (ended)
+			return ReqqErrors.ExitAfterItsRun();
+		if (!Here(main: false) && Interlocked.Exchange(ref exitAsked, 1) == 0)
+		{
+			exitValue = value;
+			cancellation.Flag(RunCancellation.ExitReason);
+		}
+
+		return new ScriptExit(value, this);
+	}
+
+	/// <summary>
+	/// Called by the filter that catches this run's own <c>exit</c> at its top level, before any <c>finally</c> of the run
+	/// runs (an exception's first pass): the run ends with that <c>exit</c>, so an ask to end (<see cref="Exiting"/>) is
+	/// taken back, and the run's <c>finally</c> blocks run to their ends. Returns true, to sit in the filter.
+	/// </summary>
+	public bool ExitCaught()
+	{
+		if (Volatile.Read(ref exitAsked) != 0)
+			cancellation.Unflag(RunCancellation.ExitReason);
+		return true;
+	}
+
+	/// <summary>Whether an <c>exit</c> asked the run to end (<see cref="Exiting"/>): the first one's ask stands, with its value.</summary>
+	int exitAsked;
+
+	/// <summary>The value of the <c>exit</c> that asked the run to end, written before the flag that says so.</summary>
+	ReqqValue exitValue;
 
 	/// <summary>
 	/// Whether <paramref name="error"/> is what stops this run: a cancellation of the run itself, or of a run
@@ -145,8 +201,10 @@ public sealed class ScriptRun
 	public bool StoppedBy(ReqqCanceledException error) => ReferenceEquals(error.Cancellation, cancellation);
 
 	/// <summary>
-	/// Marks the run as ended, once its top level has returned, and stops watching its token: a lambda
-	/// of the run that a host kept and calls later is no longer cancelled by it.
+	/// Marks the run as ended, once its top level has returned, and stops watching its token: a lambda of the run that a
+	/// host kept and calls later is no longer cancelled by it, but by the token of the host's scope for the call, which its
+	/// checks then read (<see cref="KeptCalls"/>). A REPL session's entries share what stops them, which the next entry
+	/// watches again, so an entry's end leaves it as the session's.
 	/// </summary>
 	public void End()
 	{
@@ -155,10 +213,47 @@ public sealed class ScriptRun
 		{
 			counted = false;
 			mainBodies--;
+			Depart();
 		}
 
-		if (cancellation != RunCancellation.None)
-			cancellation.Stop();
+		cancellation.Stop(ended: !shared);
+	}
+
+	/// <summary>
+	/// The runs whose code runs on this thread now, innermost last: a run's main body (<see cref="Watch"/> to <see cref="End"/>)
+	/// and the bodies of its <c>async</c> calls (<see cref="Arrive"/>), each with whether it is a main body. A host method a
+	/// run calls may run another run on the same thread. A list, made once a thread, so a body's arrival allocates nothing.
+	/// </summary>
+	[ThreadStatic]
+	static List<(ScriptRun Run, bool Main)>? here;
+
+	/// <summary>Records that code of this run runs on this thread from now on, its main body or an <c>async</c> body (<see cref="Depart"/>).</summary>
+	internal void Arrive(bool main) => (here ??= []).Add((this, main));
+
+	/// <summary>Takes back this run's latest <see cref="Arrive"/> on this thread.</summary>
+	internal void Depart()
+	{
+		if (here is not { } runs)
+			return;
+		for (var i = runs.Count - 1; i >= 0; i--)
+			if (ReferenceEquals(runs[i].Run, this))
+			{
+				runs.RemoveAt(i);
+				return;
+			}
+	}
+
+	/// <summary>
+	/// Whether code of this run runs on this thread, further out on its stack: its main body, or with <paramref name="main"/>
+	/// false one of its <c>async</c> bodies too. An <c>exit</c> thrown here unwinds into the run.
+	/// </summary>
+	bool Here(bool main)
+	{
+		if (here is { } runs)
+			foreach (var (run, isMain) in runs)
+				if (ReferenceEquals(run, this) && (isMain || !main))
+					return true;
+		return false;
 	}
 
 	/// <summary>How many runs' main bodies run on this thread now (<see cref="Watch"/> to <see cref="End"/>): a host method may run another.</summary>
@@ -356,10 +451,7 @@ public sealed class ScriptRun
 /// </remarks>
 public sealed class RunCancellation
 {
-	/// <summary>
-	/// What every run that has not watched a token reads: never cancelled, never watched, so such a run
-	/// allocates nothing for its checks (<see cref="ScriptRun.Watch"/> gives a run its own first).
-	/// </summary>
+	/// <summary>What compiled code reads before its run has started: never cancelled, never watched, never flagged.</summary>
 	public static readonly RunCancellation None = new();
 
 	/// <summary>
@@ -369,13 +461,24 @@ public sealed class RunCancellation
 	internal ScriptRun.PendingCalls? Calls;
 
 	/// <summary>
-	/// Set by the token's callback, and read by every check: a field of its own, so a check is one read
-	/// and a branch, not a call into the token's source.
+	/// Why its runs' checks must look (<see cref="ScriptRun.Stopping"/>), as bits: <see cref="CancelledReason"/>, set by
+	/// the token's callback; <see cref="EndedReason"/>, by the run's end; <see cref="ExitReason"/>, by an <c>exit</c> that could
+	/// not unwind into its run. Read by every check: a field of its own, so a check is one read and a branch, not a call
+	/// into the token's source, and 0 for a run with none of them, the case that matters.
 	/// </summary>
-	volatile bool cancelled;
+	int reasons;
+
+	/// <summary>The token it watches has been cancelled.</summary>
+	internal const int CancelledReason = 1;
+
+	/// <summary>The run has ended: a lambda of it that a host kept reads the token of the host's scope (<see cref="KeptCalls"/>).</summary>
+	internal const int EndedReason = 2;
+
+	/// <summary>An <c>exit</c> that could not unwind into its run asked it to end (<see cref="ScriptRun.Exiting"/>).</summary>
+	internal const int ExitReason = 4;
 
 	/// <summary>
-	/// The token that set <see cref="cancelled"/>, written by its callback before the flag, so a check that
+	/// The token that set <see cref="CancelledReason"/>, written by its callback before the flag, so a check that
 	/// sees the flag sees it. Never cleared: an exception made as the run ends, by a lambda of the run on
 	/// another thread, still carries the host's token.
 	/// </summary>
@@ -386,8 +489,17 @@ public sealed class RunCancellation
 	/// <summary>The token it watches, until <see cref="Stop"/>: what ends the wait of an <c>await</c> (<see cref="Wait"/>).</summary>
 	CancellationToken watched;
 
-	/// <summary>Whether the token it watches has been cancelled.</summary>
-	public bool Cancelled => cancelled;
+	/// <summary>Whether a check must look why (<see cref="ScriptRun.Stopping"/>): the token it watches was cancelled, its run ended, or an <c>exit</c> asked it to end.</summary>
+	public bool Due => Volatile.Read(ref reasons) != 0;
+
+	/// <summary>The reasons a check must look (<see cref="reasons"/>).</summary>
+	internal int Reasons => Volatile.Read(ref reasons);
+
+	/// <summary>Adds <paramref name="reason"/>.</summary>
+	internal void Flag(int reason) => Interlocked.Or(ref reasons, reason);
+
+	/// <summary>Takes back <paramref name="reason"/>.</summary>
+	internal void Unflag(int reason) => Interlocked.And(ref reasons, ~reason);
 
 	/// <summary>The token that cancelled it: the one <see cref="ReqqCanceledException"/> carries.</summary>
 	public CancellationToken Token => canceledBy;
@@ -403,18 +515,21 @@ public sealed class RunCancellation
 		{
 			var self = (RunCancellation)state!;
 			self.canceledBy = token;
-			self.cancelled = true;
+			self.Flag(CancelledReason);
 		}, this);
 	}
 
-	/// <summary>Stops watching the token, and clears the flag: what runs next is not cancelled until another token is watched.</summary>
-	public void Stop()
+	/// <summary>
+	/// Stops watching the token, and clears the flag: what runs next is not cancelled until another token is watched. With
+	/// <paramref name="ended"/>, the run it is its own has ended, which its kept lambdas' checks then see (<see cref="EndedReason"/>).
+	/// </summary>
+	public void Stop(bool ended)
 	{
 		// Dispose waits for a callback that is running, so none sets the flag after it is cleared.
 		registration.Dispose();
 		registration = default;
 		watched = default;
-		cancelled = false;
+		Volatile.Write(ref reasons, ended ? EndedReason : 0);
 	}
 
 	/// <summary>
@@ -423,12 +538,13 @@ public sealed class RunCancellation
 	/// still be stopped. The task goes on; only the wait ends, as <see cref="Task.WaitAsync(CancellationToken)"/> ends it.
 	/// </summary>
 	/// <remarks>
-	/// The exception has no place yet, as <see cref="ScriptRun.ThrowCanceled"/>'s has none: the statement that awaits places
-	/// it. A wait that starts after the run has ended (a lambda a host kept) watches nothing, as the run's checks do then.
+	/// The exception has no place yet, as a check's has none (<see cref="ScriptRun.Stopping"/>): the statement that awaits places
+	/// it. A wait that starts after the run has ended (a lambda a host kept) watches the token of the host's scope for the call
+	/// (<see cref="KeptCalls"/>), as the run's checks do then.
 	/// </remarks>
 	public void Wait(ManualResetEventSlim done)
 	{
-		var token = watched;
+		var token = Watched;
 		if (!token.CanBeCanceled)
 		{
 			done.Wait();
@@ -445,8 +561,11 @@ public sealed class RunCancellation
 		}
 	}
 
-	/// <summary>The token a wait watches now (<see cref="Wait"/>): a compiled async body's waits watch it too (<see cref="AsyncCalls.Machine{T}"/>).</summary>
-	internal CancellationToken Watched => watched;
+	/// <summary>
+	/// The token a wait watches now (<see cref="Wait"/>): a compiled async body's waits watch it too (<see cref="AsyncCalls.Machine{T}"/>).
+	/// Once its run has ended, the token of the host's scope for a call of a lambda it kept (<see cref="KeptCalls"/>).
+	/// </summary>
+	internal CancellationToken Watched => (Reasons & EndedReason) != 0 ? KeptCalls.Token : watched;
 
 	/// <summary>The exception that ends a wait <paramref name="token"/> cancelled, which the <c>await</c> places.</summary>
 	internal ReqqCanceledException WaitCanceled(CancellationToken token)
@@ -454,6 +573,9 @@ public sealed class RunCancellation
 		// The token's own callback may still be running on the thread that cancelled it, so what the exception carries
 		// is set here too: the same token, so the two writes agree. The flag is the callback's to set, which it does
 		// only while the run watches the token.
+		// A lambda kept past its run: its host's scope's token, which calls on other threads may not share.
+		if ((Reasons & EndedReason) != 0)
+			return new ReqqCanceledException(this, token);
 		canceledBy = token;
 		return new ReqqCanceledException(this);
 	}

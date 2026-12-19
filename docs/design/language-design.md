@@ -1056,10 +1056,16 @@ end
 		its own and ended.
 	- *Where its run is going but not waiting on the call* (another script's run on a thread of the
 		host's own, a task nobody awaits), the `exit` cannot unwind into it. So an `exit` also tells
-		its run to end (decided 2026-12-18, not built yet): at the run's next check, with the
-		`exit`'s value, as cancellation stops it, and it still unwinds as before, so where it does
-		reach its run (`Parallel.For`, which rethrows into it) the run ends at once. A host that
-		called the lambda gets the `exit` as an exception, documented as the script's run ending.
+		its run to end (decided 2026-12-18, built): at the next check on a thread where the run's
+		main body runs, with the `exit`'s value, as cancellation stops it; the first `exit` to ask
+		wins. It still unwinds as before, so where it does reach its run (`Parallel.For`, a task's
+		`Wait`, which rethrow into it) the run ends at once, and its top level takes the ask back as
+		it catches the `exit`, before any `finally` of the run runs, so a loop in a `finally` is not
+		cut short by its own `exit`. An `exit` on a thread where the run's main body or one of its
+		`async` bodies runs unwinds into the run and asks nothing. Lambdas of the run called on other
+		threads go on: only its main body ends. A host that called the lambda gets the `exit` as an
+		exception (`ScriptExit`), documented as the script's run ending (`cases/lambdas/exit-elsewhere`,
+		`exit-waited-finally`).
 		*Why:* the run ends as its author meant, wherever the `exit` was; and a thread that will
 		rethrow into the run cannot be told from one that will not, so making the `exit` RQ1008
 		everywhere but the run's own thread would break `exit` in a `Parallel.For` lambda.
@@ -1183,11 +1189,14 @@ which a host raises and a script does not handle.
 	- *Except in a REPL session:* its entries share what stops them, so a lambda an earlier entry
 		made is stopped with the entry that calls it, placed at its own lines. Otherwise `spin()` on a
 		lambda made one entry before could not be stopped by Ctrl+C at all.
-	- *A host stops one with a scope of its own* (decided 2026-12-18, not built yet): it wraps its
-		calls in a scope that carries its token, held in an `AsyncLocal` (in the spirit of
-		`using (ReqqEngine.CancelCalls(token)) handler(x);`, the name to be settled when it is built),
-		and a lambda kept past its run, called within it, stops at its next check once the token is
-		cancelled, with RQ1010, as a run does. *Why a scope:* a host holds a plain delegate (`Func`,
+	- *A host stops one with a scope of its own* (decided 2026-12-18, built): it wraps its calls in
+		a scope that carries its token, held in an `AsyncLocal`,
+		`using (ReqqEngine.CancelKeptCalls(token)) handler(x);`, and a lambda kept past its run, called
+		within it, stops at its next check once the token is cancelled, with RQ1010 carrying that
+		token, which no `catch` of the lambda catches, as a run does; an `await` in it waits on the
+		token too. The scope reaches the calls of its flow of control, and the `async` calls they
+		start, until it is disposed, which puts back the scope outside it. It does not touch a lambda
+		whose run is going (that run's token stops it) or a REPL session's (the session's entries do). *Why a scope:* a host holds a plain delegate (`Func`,
 		`Action`), which has no place for a token per call; and a game's per-frame handler that loops
 		for ever must not hang its host. *Why not one token on the engine:* it would stop every kept
 		lambda at once, which a host serving several callers cannot use. *Cost:* none for a run that
@@ -2244,6 +2253,11 @@ docs/
 	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
 	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
 	([#3](https://github.com/MadQ/Reqq/issues/3))
+- Should an `exit` that asks its run to end (§7, *A lambda kept past its run*) wake a main body
+	that waits in an `await`, as cancellation does? An `await` is not a check, so the ask takes
+	effect when the wait ends, and a run awaiting a task that never ends goes on waiting, as it did
+	before the ask existed. Waking it needs a signal per run that the wait watches beside the host's
+	token. Wake it, or leave the ask to the next check, as a blocking .NET call is left today?
 
 ## Change log
 
@@ -2728,3 +2742,9 @@ docs/
 	kept lambdas (not built yet): a host stops a lambda kept past its run with a token in a scope of
 	its own (`AsyncLocal`); a lambda checks its own run's cancellation, not its caller's; an `exit`
 	that cannot unwind into its run tells the run to end at its next check.
+- 2026-12-18: §7 *Cancellation* and *A lambda kept past its run*, built: every run has a cancellation
+	of its own whose flag holds reasons (cancelled, ended, asked to end by an `exit`), so a check is
+	still one read; `ReqqEngine.CancelKeptCalls` returns a `KeptCallScope`; the run's top level takes
+	an `exit`'s ask back before its `finally` blocks run (`cases/lambdas/exit-elsewhere`,
+	`exit-waited-finally`).
+- 2026-12-18: §16: whether an `exit`'s ask to end wakes a main body waiting in an `await`.
