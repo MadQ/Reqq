@@ -246,6 +246,55 @@ public class UsingTests
 	}
 
 	/// <summary>
+	/// Several resources in one <c>do using</c>, <c>do using a = x, b = y</c>, are disposed in the reverse order when the
+	/// block ends, on both tiers, as C# disposes several declarations in one <c>using</c>: the ledger shows the block's
+	/// note, then <c>-b</c>, then <c>-a</c>. A later resource's value may use an earlier one's name: <c>k</c> is made from
+	/// <c>h.Name</c>, so it is <c>h2</c>, and is disposed first. Before 2026-12-19 the comma was a syntax error and the
+	/// two took nested blocks.
+	/// </summary>
+	[Test]
+	public async Task Several_resources_are_disposed_in_the_reverse_order()
+	{
+		foreach (var tier in Tiers)
+		{
+			var name = $"several-{tier}-{Guid.NewGuid():N}";
+			Run(tier, $$"""
+				log = Ledger.Named("{{name}}")
+				do using a = log.Open("a"), b = log.Open("b")
+					log.Note("in")
+				end
+				do using h = log.Hold("h"), k = log.Hold(h.Name || "2")
+				end
+				""");
+			await Assert.That(Ledger.Named(name).Text).IsEqualTo("in -b -a -h2 -h").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// When a later resource of a <c>do using</c> fails to open, the ones before it are disposed, and the block does not
+	/// run, on both tiers, as in C#: the second value is a <c>dynamic</c> ledger, which is not disposable, so its
+	/// conversion throws <see cref="InvalidCastException"/> as the second resource opens; the first, <c>c</c>, is then
+	/// disposed, and the block's note is never made.
+	/// </summary>
+	[Test]
+	public async Task A_resource_that_fails_to_open_leaves_the_earlier_ones_disposed()
+	{
+		foreach (var tier in Tiers)
+		{
+			var name = $"fails-{tier}-{Guid.NewGuid():N}";
+			var engine = Engine(tier);
+			Assert.Throws<InvalidCastException>(() => engine.Run($$"""
+				log = Ledger.Named("{{name}}")
+				d as dynamic = log
+				do using c = log.Open("c"), x = d
+					log.Note("never")
+				end
+				"""));
+			await Assert.That(Ledger.Named(name).Text).IsEqualTo("-c").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
 	/// A struct held by a <c>do using</c> variable is read-only through and through, as C#'s CS1654: assigning its field,
 	/// <c>c.Step = 1</c>, is RQ0162, as assigning the variable is, while <c>c.Add()</c>, a call that changes the struct,
 	/// compiles, as in C#. Only the assignment is reported, so the call is seen not to be refused with it. Before

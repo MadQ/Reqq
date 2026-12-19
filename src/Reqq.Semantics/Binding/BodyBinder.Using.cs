@@ -24,7 +24,13 @@ sealed partial class BodyBinder
 	/// <c>dynamic</c> value that is not disposable an <see cref="InvalidCastException"/> before the
 	/// block runs, as in C#.
 	/// </summary>
-	BoundStatement BindUsing(SyntaxNode header, List<SyntaxNode> body, SyntaxNode clause)
+	/// <remarks>
+	/// With several resources, <c>do using a = x, b = y</c>, the ones after the first are <paramref name="more"/>, from
+	/// <paramref name="next"/> on: each is a <c>do using</c> around the rest, as C# makes several declarations in one
+	/// <c>using</c>, so they are disposed in the reverse order, and one that fails to open leaves the ones before it
+	/// disposed (.NET interop §4). A later one's value may use an earlier one's name.
+	/// </remarks>
+	BoundStatement BindUsing(SyntaxNode header, List<SyntaxNode> body, SyntaxNode clause, List<SyntaxNode> more, int next)
 	{
 		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
 		SyntaxNode? nameNode = null;
@@ -91,7 +97,7 @@ sealed partial class BodyBinder
 
 		if (variable is not null)
 			blockVariables.Add((variable.Name, variable));
-		var block = BindStatements(body, clause);
+		var block = next < more.Count ? new BoundBlock(clause, [BindUsing(more[next], body, clause, more, next + 1)]) : BindStatements(body, clause);
 		if (variable is not null)
 			blockVariables.RemoveAt(blockVariables.Count - 1);
 

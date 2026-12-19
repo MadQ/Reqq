@@ -555,7 +555,13 @@ sealed partial class BodyBinder
 		var end = children.Length > 0 && children[^1].Kind == NodeKind.End ? children[^1] : (SyntaxNode?)null;
 
 		var body = new List<SyntaxNode>();
-		for (var i = header is null ? 0 : 1; i < children.Length - (end is null ? 0 : 1); i++)
+		// The resources of a 'do using' after its first, each a header of its own (.NET interop §4).
+		var resources = new List<SyntaxNode>();
+		var first = header is null ? 0 : 1;
+		if (header?.Kind == NodeKind.UsingResource)
+			while (first < children.Length && children[first].Kind == NodeKind.UsingResource)
+				resources.Add(children[first++]);
+		for (var i = first; i < children.Length - (end is null ? 0 : 1); i++)
 		{
 			// A catch or finally on a 'do' is RQ0028, which the parser reported; only 'try' takes them.
 			var child = children[i];
@@ -568,7 +574,7 @@ sealed partial class BodyBinder
 			return BindStatements(body, clause);
 
 		if (header?.Kind == NodeKind.UsingResource)
-			return BindUsing(header.Value, body, clause);
+			return BindUsing(header.Value, body, clause, resources, 0);
 
 		if (header?.Kind == NodeKind.Address)
 			return BindAddressBlock(header.Value, body, clause);

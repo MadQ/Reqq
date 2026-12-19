@@ -130,10 +130,22 @@ sealed partial class BodyBinder
 	{
 		NodeKind.If when clause.Children is [var condition, ..] => condition.Span.End,
 		NodeKind.Do when clause.Children is [var header, ..] && header.Kind is NodeKind.Forever or NodeKind.While or NodeKind.Until
-			or NodeKind.Iteration or NodeKind.Over or NodeKind.Address or NodeKind.UsingResource => header.Span.End,
+			or NodeKind.Iteration or NodeKind.Over or NodeKind.Address or NodeKind.UsingResource => LastResource(clause, header).Span.End,
 		NodeKind.Do or NodeKind.Select or NodeKind.Try or NodeKind.Otherwise => clause.Token.End,
 		_ => clause.Span.End,
 	};
+
+	/// <summary>The last of a <c>do using</c>'s resources, which follow its first as headers of their own; <paramref name="header"/> for any other block.</summary>
+	static SyntaxNode LastResource(SyntaxNode clause, SyntaxNode header)
+	{
+		if (header.Kind != NodeKind.UsingResource)
+			return header;
+		var children = clause.Children;
+		var last = 0;
+		while (last + 1 < children.Length && children[last + 1].Kind == NodeKind.UsingResource)
+			last++;
+		return children[last];
+	}
 
 	/// <summary>A trace point for <paramref name="clause"/>, its text up to <paramref name="end"/>.</summary>
 	BoundTracePoint Point(TraceSetting level, SyntaxNode clause, int end, BoundExpression? result = null) =>
