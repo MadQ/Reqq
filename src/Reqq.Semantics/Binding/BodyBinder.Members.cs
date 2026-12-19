@@ -83,6 +83,7 @@ sealed partial class BodyBinder
 		if (nameNode.IsMissing || nameNode.Kind != NodeKind.Name)
 			return Target.Of(new BoundError(node));
 		var name = nameNode.Text;
+		target = ColorColor(children[0], target, name);
 
 		if (target.Namespace is { } ns)
 		{
@@ -104,6 +105,31 @@ sealed partial class BodyBinder
 		if (target.Type is { } owner)
 			return BindStaticMember(node, owner, nameNode);
 		return Target.Of(BindInstanceMember(node, target.Value!, nameNode));
+	}
+
+	/// <summary>
+	/// C#'s <i>Color Color</i> rule (.NET interop §4, decided 2026-12-19): a variable named like its own type, the name
+	/// <paramref name="left"/> of <paramref name="target"/>, reaches the type's static members too. When every member of
+	/// the type called <paramref name="member"/> is static (an enum's member, a static method), the name is the type;
+	/// otherwise it stays the variable, which wins as a C# local does.
+	/// </summary>
+	Target ColorColor(SyntaxNode left, Target target, string member)
+	{
+		if (left.Kind != NodeKind.Name || target.Value is not BoundVariable { Type: { Kind: TypeKind.Clr } type }
+			|| program.Types.Find(left.Text, 0) is not [var named] || named != type.ClrType)
+			return target;
+		var members = type.ClrType.GetMember(member, MemberFlags);
+		return members.Length > 0 && members.All(IsStatic) ? Target.Of(type) : target;
+
+		static bool IsStatic(MemberInfo member) => member switch
+		{
+			FieldInfo field => field.IsStatic,
+			MethodBase method => method.IsStatic,
+			PropertyInfo property => (property.GetMethod ?? property.SetMethod)?.IsStatic == true,
+			EventInfo @event => @event.AddMethod?.IsStatic == true,
+			Type => true,
+			_ => false,
+		};
 	}
 
 	/// <summary>A value where only a type or a namespace was found: <see cref="DiagnosticCode.NotAValue"/>, or for a namespace nothing granted is in, what it is not.</summary>
@@ -591,6 +617,7 @@ sealed partial class BodyBinder
 		if (nameNode.IsMissing || nameNode.Kind != NodeKind.Name)
 			return BindArgumentsOnly(call, argumentNodes);
 		var name = nameNode.Text;
+		target = ColorColor(children[0], target, name);
 
 		if (target.Namespace is not null)
 		{
