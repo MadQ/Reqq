@@ -55,8 +55,22 @@ public sealed class ScriptRun
 	{
 		if (Here(main: true))
 			WaitHere(done);
+		// A lambda an earlier REPL entry made, whose run has ended, called in the main body of the entry running here: the
+		// wait is that entry's main body's, so the entry's exit asks wake it as they wake the entry's own waits.
+		else if (shared && EntryHere() is { } entry)
+			entry.WaitHere(done);
 		else
 			cancellation.Wait(done);
+	}
+
+	/// <summary>The REPL entry whose main body runs on this thread, innermost first, when it shares this run's <see cref="cancellation"/>.</summary>
+	ScriptRun? EntryHere()
+	{
+		if (here is { } runs)
+			for (var i = runs.Count - 1; i >= 0; i--)
+				if (runs[i].Main && ReferenceEquals(runs[i].Run.cancellation, cancellation))
+					return runs[i].Run;
+		return null;
 	}
 
 	/// <summary>

@@ -1068,18 +1068,21 @@ end
 		threads go on: only its main body ends. A host that called the lambda gets the `exit` as an
 		exception (`ScriptExit`), documented as the script's run ending (`cases/lambdas/exit-elsewhere`,
 		`exit-waited-finally`).
+		*Why:* the run ends as its author meant, wherever the `exit` was; and a thread that will
+		rethrow into the run cannot be told from one that will not, so making the `exit` RQ1008
+		everywhere but the run's own thread would break `exit` in a `Parallel.For` lambda.
 		*A main body waiting in an `await` wakes for it* (decided 2026-12-18, built): the wait ends,
 		as cancellation ends it, and the run ends there with the `exit`'s value
 		(`cases/lambdas/exit-wakes-await`); so do its wait for an `async` call to hand back and its
 		wait for its calls at its end, unless the main body ended with an error of its own, which
-		wins. An `async` body's wait does not: the ask ends only the main body, so the body goes on
-		waiting.
-		A blocking .NET call is not interrupted, by this or by cancellation. *Why:* "at the next
-		check" would otherwise mean never for a run awaiting a task that never ends, and its author
-		said to end it.
-		*Why:* the run ends as its author meant, wherever the `exit` was; and a thread that will
-		rethrow into the run cannot be told from one that will not, so making the `exit` RQ1008
-		everywhere but the run's own thread would break `exit` in a `Parallel.For` lambda.
+		wins. In a REPL session, a lambda an earlier entry made that waits in the running entry's
+		main body wakes for that entry's asks too. An `async` body's wait does not: the ask ends
+		only the main body, so the body goes on waiting, and the run, at its end, waits for it as it
+		waits for every call; a body awaiting a task that never ends still holds the run, until its
+		host cancels it. A
+		blocking .NET call is not interrupted, by this or by cancellation. *Why:* "at the next
+		check" would otherwise mean never for a main body awaiting a task that never ends, and its
+		author said to end it.
 	- *After its run, `exit` is RQ1008*, placed at the `exit`: there is no run left to end. The
 		lambda still runs and returns; only `exit` has nothing to do. *Why not end quietly with the
 		value:* the host called a function and would get a value back as if it had returned, from a
@@ -2759,3 +2762,6 @@ docs/
 - 2026-12-18: §7 *A lambda kept past its run*, settling §16's question: an `exit`'s ask to end wakes
 	a main body waiting in an `await`, as cancellation does; an `async` body's wait goes on (built
 	the same day).
+- 2026-12-18: §7 *A lambda kept past its run*, from review: in a REPL session, a lambda an earlier
+	entry made that waits in the running entry's main body wakes for that entry's asks; a body
+	awaiting a task that never ends still holds the run at its end, until its host cancels it.
