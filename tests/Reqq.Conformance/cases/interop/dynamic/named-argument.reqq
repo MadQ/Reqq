@@ -1,0 +1,7 @@
+-- invalid: RQ0163 RQ0163
+-- A named argument no candidate has, in a call whose overload a dynamic argument leaves to the
+-- run, is reported when the script compiles (RQ0163), as in a static call: the receiver's type,
+-- Math, and the constructor's, are static, so every candidate is known (.NET interop §4).
+d as dynamic = 5
+say Math.Clamp(valu: d, min: 0, max: 10)
+b = StringBuilder(capacityy: d)

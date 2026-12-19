@@ -98,6 +98,21 @@ sealed partial class BodyBinder
 					return new BoundError(node);
 				}
 			}
+
+			// A name no candidate has is wrong whatever method runs, and the candidates are known now: said here, not when
+			// the line runs (RQ1006), where C# waits for the run (.NET interop §4, decided 2026-12-19).
+			if (candidates is not null)
+			{
+				for (var i = 0; i < names.Length; i++)
+				{
+					if (names[i] is { } named && !candidates.Any(c => c.GetParameters().Any(p => p.Name == named)))
+					{
+						var group = candidates.Length > 0 && candidates[0] is ConstructorInfo constructor ? constructor.DeclaringType!.Name : name;
+						Report(DiagnosticCode.NoParameterNamed, argumentNodes![i], $"'{group}'", named);
+						return new BoundError(node);
+					}
+				}
+			}
 		}
 
 		// C#'s CS1977 and CS1976: a run-time choice of overload cannot give a lambda or a method group its delegate type.
