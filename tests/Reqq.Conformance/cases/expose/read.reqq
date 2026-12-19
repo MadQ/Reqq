@@ -1,0 +1,13 @@
+-- expose: greeting = "ahoy"
+-- expose: count = 3
+-- A name the host exposes (language design §12) reads as a variable does, in every body: the top
+-- level, a lambda, and a procedure, which lists nothing in an 'expose' to see it. It has the host's
+-- type, a string and an int here, so arithmetic on the int needs no conversion.
+say greeting count + 1
+f = lam (n as int) to n * count
+say f(2)
+say shout()
+
+procedure shout() as string
+	return greeting || "!"
+end shout

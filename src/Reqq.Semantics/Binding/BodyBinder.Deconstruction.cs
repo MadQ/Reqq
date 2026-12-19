@@ -213,6 +213,14 @@ sealed partial class BodyBinder
 			return;
 		}
 
+		// A name the host exposed: its setter is called with the value.
+		if (FindExposed(name) is { } exposed)
+		{
+			if (Settable(name, exposed, at) && value.Type.Kind != TypeKind.Error)
+				statements.Add(SetExposed(at, name, exposed.Type, Convert(value, TypeSymbol.From(exposed.Type), at)));
+			return;
+		}
+
 		// A name: assigned as 'name = value' assigns it, declared with the value's type the first time.
 		var variable = Lookup(name);
 		if (AssignsConstant(name, at) || variable is not null && !Writable(variable, at))

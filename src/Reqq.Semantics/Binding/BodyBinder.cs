@@ -460,6 +460,8 @@ sealed partial class BodyBinder
 		}
 
 		var name = target.Text;
+		if (FindExposed(name) is { } exposed)
+			return BindExposedAssignment(clause, target, valueNode, name, exposed);
 		var variable = Lookup(name);
 		if (AssignsConstant(name, target) || variable is not null && !Writable(variable, target))
 		{
@@ -781,7 +783,7 @@ sealed partial class BodyBinder
 			return null;
 		if (node.Kind == NodeKind.Declaration)
 			return Declare(node.Text, node.After(Keyword.As) is { } t ? BindType(t) : TypeSymbol.Error, node);
-		if (AssignsConstant(node.Text, node))
+		if (AssignsConstant(node.Text, node, "a loop's variable"))
 			return null;
 
 		var variable = Lookup(node.Text);

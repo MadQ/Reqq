@@ -1,0 +1,17 @@
+-- property: total = 1
+-- property: name = "nobody"
+-- A property the host exposes with a setter is assigned as a variable is: '=', a compound
+-- assignment, a deconstruction and a 'parse' template each call its setter, and each read calls its
+-- getter, so the script reads back what it gave, in a procedure too. The host's values start it.
+say total name
+total = 5
+total += 2
+(total, other) = (total * 2, 1)
+parse value "ada lovelace" with name .
+say total other name
+bump()
+say total
+
+procedure bump()
+	total += 100
+end bump

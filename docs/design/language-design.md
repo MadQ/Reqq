@@ -1885,7 +1885,8 @@ The hosting API is a product surface and is designed alongside the language.
 		script assigns the variable at once. A host whose type's constructor does real work (opens
 		a connection, takes a lock) should give it none that is public, or a static `Empty`, which
 		a declaration uses only when there is no constructor.
-- **`Expose` gives scripts a value of the host's, by name** (decided 2026-12-19, not built yet).
+- **`Expose` gives scripts a value of the host's, by name** (decided and built 2026-12-19;
+	[reference](../language/expose.md)).
 	The host's `engine.Expose("app", app)` makes `app` a name its scripts can use.
 	- **A value or a property.** The host gives a value, which scripts read and cannot assign, or a
 		property: a getter called on each read and, if the host gives one, a setter called on each
@@ -1910,6 +1911,20 @@ The hosting API is a product surface and is designed alongside the language.
 		variable with a procedure: in both, code gets to see what it otherwise would not. The rules
 		differ, and the reference says so: a script's `expose` shares storage that is read and
 		written, the host's gives a value that is read, or a property.
+	- *As built:* `ReqqEngine.Expose<T>(name, value)` and `ExposeProperty<T>(name, get, set)`, a
+		method of its own so that a value of a delegate type is never taken for a getter. The getter
+		and setter are kept with the `address` handlers, under keys no script can write after
+		`address` (`get app`, `set app`), and a read or an assignment is lowered to a call of one, as
+		a command is (§8): neither tier has code of its own for them, and a run is given them when it
+		starts, as it is given its handlers. A property with a setter is assigned by `=`, a compound
+		assignment, a deconstruction and a `parse` template; a loop's variable and `ref` and `out`
+		want a variable, as in C# (RQ0202, which is also the error for a name with no setter). A
+		public `T` that is not granted stays `T`, unlike an `address` result: the script may hold
+		the value, and a use of a member is RQ0133, which lists `T` in `MissingGrants`, as decided.
+		Only a `T` that is not public, which compiled code could not name, is seen as its nearest
+		public granted base class, the engine boxing a struct of one; a setter for such a `T` is
+		refused. An error a getter or setter throws has the place of its clause, as a command's has.
+		The REPL's completion offers an exposed name as a variable, with its type (§13).
 - Compiled scripts load into a **collectible `AssemblyLoadContext`**, kept while the engine
 	keeps the program and unloaded when the program leaves its cache (§11), so a host that runs
 	many scripts keeps the code of its recent 16 only.
@@ -2841,3 +2856,6 @@ docs/
 - 2026-12-19: §12 `Expose` decided: a host gives scripts a value, read-only, or a property with a
 	getter and an optional setter; exposing is not a grant; a script that declares an exposed name
 	is an error (RQ0104); the word stays `Expose`. Not built yet.
+- 2026-12-19: §12 `Expose` built, with `ExposeProperty` for the property form and RQ0202. A public
+	type that is not granted stays itself (its members RQ0133, listed in `MissingGrants`); only one
+	that is not public is seen as its base.

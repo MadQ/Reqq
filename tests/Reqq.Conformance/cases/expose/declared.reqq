@@ -1,0 +1,14 @@
+-- invalid: RQ0104 RQ0104 RQ0104 RQ0104 RQ0104
+-- expose: greeting = "ahoy"
+-- A script cannot declare a name its host exposes (RQ0104): not as a variable, a constant, a
+-- procedure's parameter, a lambda's or a catch's variable. The name is the host's everywhere.
+greeting as string = "x"
+constant greeting = "y"
+f = lam (greeting as int) to greeting
+try
+	say 1
+catch greeting as Exception
+end
+
+procedure p(greeting as int)
+end p

@@ -161,6 +161,7 @@ own, for its meta-commands, which are not Reqq, and for what its session keeps b
 | [RQ0199](RQ0199.md) | `expose` on a module's procedure | error |
 | [RQ0200](RQ0200.md) | `trace ?` in the code of an `interpret` whose run cannot pause | error |
 | [RQ0201](RQ0201.md) | An async lambda or procedure as a delegate that returns no `Task` | error |
+| [RQ0202](RQ0202.md) | A name the host exposed assigned without a setter, or as a variable | error |
 
 | ID | Title | Severity |
 |---|---|---|

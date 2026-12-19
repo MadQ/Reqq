@@ -166,6 +166,9 @@ sealed partial class BodyBinder
 			if (NotConstantName(node, name))
 				return new BoundError(node);
 		}
+		// A name the host exposed is its everywhere: no script declares it (RQ0104).
+		if (FindExposed(name) is { } exposed)
+			return ReadExposed(node, name, exposed.Type);
 		var variable = Lookup(name);
 		if (variable?.Type is not null)
 			return new BoundVariable(node, variable);

@@ -493,6 +493,12 @@ public enum DiagnosticCode : ushort
 	/// <c>async void</c> among them); the arguments are what is async, as the message names it, and the delegate type.
 	/// </summary>
 	AsyncNotTask = 201,
+
+	/// <summary>
+	/// RQ0202: a name the host exposed (language design §12) assigned with no setter; with <see cref="Diagnostic.Argument2"/>
+	/// set, a property assigned where only a variable can be, as a loop's variable or by <c>ref</c> or <c>out</c>.
+	/// </summary>
+	ExposedNotAssignable = 202,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -582,7 +588,9 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.UnknownType => $"Unknown type '{Argument}'.",
 		DiagnosticCode.CannotConvert => $"Cannot convert {Argument} to {Argument2}.",
 		DiagnosticCode.ParameterNeedsType => $"Parameter '{Argument}' needs a type or a default value: '{Argument} as Type', or '{Argument} as dynamic' to take any value.",
-		DiagnosticCode.AlreadyDeclared => $"'{Argument}' is already declared here; a procedure is one scope.",
+		DiagnosticCode.AlreadyDeclared => Argument2 is null
+			? $"'{Argument}' is already declared here; a procedure is one scope."
+			: $"'{Argument}' is {Argument2}, so a script cannot declare it: give yours another name.",
 		DiagnosticCode.OperatorNotDefined => $"Operator '{Argument}' is not defined for {Argument2}.",
 		DiagnosticCode.PlusDoesNotConcatenate => "'+' does not concatenate; use '||' or a blank.",
 		DiagnosticCode.EqualsNull => "'=' may call an overloaded operator; test for null with 'is null' or 'is not null'.",
@@ -672,6 +680,9 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
 		DiagnosticCode.AsyncNotTask => $"{Argument} is async, so it gives a Task, which '{Argument2}' does not return: nothing could await it, and an error in it would surface only when the run ends.",
+		DiagnosticCode.ExposedNotAssignable => Argument2 is null
+			? $"'{Argument}' is exposed by the host to be read: it gave no setter, so a script cannot assign it."
+			: $"'{Argument}' is a property the host exposed, not a variable, so it cannot be {Argument2}: assign it with '=', a compound assignment, a deconstruction or a 'parse' template.",
 		_ => Code.ToString(),
 	};
 

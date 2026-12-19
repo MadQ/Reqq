@@ -208,6 +208,27 @@ sealed partial class BodyBinder
 				continue;
 			}
 
+			// A name the host exposed: its setter takes the text, as a variable would (RQ0174 for a type text does not convert to).
+			if (target is { Kind: NodeKind.Name, IsMissing: false } && FindExposed(target.Text) is { } exposed)
+			{
+				var type = TypeSymbol.From(exposed.Type);
+				if (Settable(target.Text, exposed, target))
+				{
+					if (Conversions.ClassifyImplicit(TypeSymbol.String, type, null) != ConversionKind.None)
+					{
+						var text = new BoundMethodCall(target, new BoundVariable(target, cursor), last ? CursorRest : CursorWord, []);
+						statements.Add(SetExposed(target, target.Text, exposed.Type, Convert(text, type, target)));
+						continue;
+					}
+
+					Report(DiagnosticCode.ParseTargetNotString, target, target.Text, type.Name);
+				}
+
+				if (!last)
+					statements.Add(CursorCall(target, cursor, CursorSkipWord));
+				continue;
+			}
+
 			var variable = target.Kind == NodeKind.Name && !target.IsMissing ? ParseTarget(target) : null;
 			if (variable is null)
 			{
