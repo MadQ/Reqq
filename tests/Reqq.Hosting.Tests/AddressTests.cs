@@ -381,8 +381,10 @@ public class AddressTests
 	/// <remarks>
 	/// The handler's task is a <see cref="TaskCompletionSource{TResult}"/>'s that nothing completes, so only a wait that
 	/// watches the run's token ends; the handler does not stop its task when its token is cancelled, so the command's wait
-	/// ends for the run's sake and not the task's. The token is cancelled 50 ms after the run starts, which is almost always
-	/// inside the wait; one cancelled before it gives the same outcome, at the same place, line 2.
+	/// ends for the run's sake and not the task's. The handler starts the 50 ms that cancel the token, so the run is surely in
+	/// the command, and almost always in its wait by then; cancelled earlier, the wait ends at once, at the same place, line 2.
+	/// A timer started with the run instead could fire before a slow compile (the suite's load) let the run reach the command,
+	/// which stops the run with no place and never calls the handler.
 	/// </remarks>
 	[Test]
 	public async Task A_cancelled_run_ends_a_commands_wait_and_cancels_its_token_on_both_tiers()
@@ -390,14 +392,14 @@ public class AddressTests
 		foreach (var tier in Enum.GetValues<ExecutionTier>())
 		{
 			CancellationToken handed = default;
+			using var cancel = new CancellationTokenSource();
 			var engine = Engine(tier, out _);
 			engine.Address("db", (FormattableString _, CancellationToken token) =>
 			{
 				handed = token;
+				cancel.CancelAfter(50);
 				return new TaskCompletionSource<int>().Task;
 			});
-			using var cancel = new CancellationTokenSource();
-			cancel.CancelAfter(50);
 
 			ReqqCanceledException? stopped = null;
 			try
@@ -422,18 +424,23 @@ public class AddressTests
 	/// no failure of the command, which a host may still want finished (language design §8). On both tiers.
 	/// </summary>
 	/// <remarks>
-	/// The handler's task never completes, so only the exit's ask ends the wait; the lambda that asks it waits 50 ms first,
-	/// so the main body is almost always in the command's wait by then. The run is given a token of the host's that nothing
-	/// cancels, so the handler gets that token, and the test can see the exit left it alone; with no token the handler
-	/// would get one that can never be cancelled, and the check would prove nothing. Granted: <see cref="Task"/>, for the
-	/// script to run the lambda on another thread and to wait in it. The run's value is the exit's, 4.
+	/// The handler's task never completes, so only the exit's ask ends the wait. The lambda that asks it first waits for
+	/// <c>entered</c>, which only the handler completes, so the main body is surely in the command when the ask comes:
+	/// before its wait, which then ends at once, or in it, which the ask wakes. A lambda that only waited a while could ask
+	/// before a slow compile (the suite's load) let the main body reach the command, which would never call the handler.
+	/// <c>gate</c>'s handler hands the script the <see cref="TaskCompletionSource{TResult}"/> as a value (it is no task, so
+	/// the command does not wait for it). The run is given a token of the host's that nothing cancels, so the handler gets
+	/// that token, and the test can see the exit left it alone; with no token the handler would get one that can never be
+	/// cancelled, and the check would prove nothing. Granted: <see cref="Task"/>, to run the lambda on another thread, and
+	/// the source and its task, to wait in it. The run's value is the exit's, 4.
 	/// </remarks>
 	[Test]
 	public async Task An_exit_ends_a_commands_wait_without_cancelling_its_token_on_both_tiers()
 	{
 		const string script = """
+			entered = address gate "entered"
 			leaves = lam () do
-				await Task.Delay(50)
+				await entered.Task
 				exit 4
 			end
 			call Task.Run(leaves)
@@ -444,10 +451,13 @@ public class AddressTests
 		{
 			CancellationToken handed = default;
 			var engine = Engine(tier, out var output);
-			engine.Allow(typeof(Task));
+			var entered = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+			engine.Allow(typeof(Task), typeof(Task<>), typeof(TaskCompletionSource<>));
+			engine.Address("gate", _ => entered);
 			engine.Address("db", (FormattableString _, CancellationToken token) =>
 			{
 				handed = token;
+				entered.SetResult(1);
 				return new TaskCompletionSource<int>().Task;
 			});
 			using var host = new CancellationTokenSource();
