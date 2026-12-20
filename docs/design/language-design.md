@@ -983,11 +983,12 @@ say what               -- disk full
 		*Decided and built 2026-12-16.*
 	- *A number*, and any other type .NET parses, reads its word as an enum does: the value must
 		start the word, after its blanks, and white space after it is ignored; anything else is
-		RQ1012. *Decided 2026-12-20, not built yet* ([#19](https://github.com/MadQ/Reqq/issues/19)):
+		RQ1012. *Decided and built 2026-12-20* ([#19](https://github.com/MadQ/Reqq/issues/19)):
 		a word ends at blanks only, so `parse value "x \n3" with a b as int` gives `b` the word
-		`"\n3"`, which .NET's parsers read as 3 where the enum refuses it. *Why not end a word at a
-		line break too:* that changes Rexx's word rule for every template, to fix only the typed
-		ones.
+		`"\n3"`, which .NET's parsers read as 3 where the enum refuses it. Reqq trims the white
+		space after the value itself, so it is ignored for every type, a `char` too, whose parser
+		would refuse `"x\r"`. *Why not end a word at a line break too:* that changes Rexx's word
+		rule for every template, to fix only the typed ones.
 	- *The culture* is the run's, which formatting uses and `#culture` sets: a script that
 		prints a number reads it back the same way, and one that must read the same input on every
 		machine says `#culture invariant`.
@@ -2977,3 +2978,6 @@ None of the note's own at present: the last were settled on 2026-12-20, each in 
 	([#18](https://github.com/MadQ/Reqq/issues/18)): `catch` starting a clause of a `try`'s own is
 	always the keyword; in a block nested in the `try` it stays a name. **Breaking:** `catch as int`
 	or `catch = 1` there declared or assigned a variable named `catch` before.
+- 2026-12-20: §7, a typed `parse` target's value must start its word, as an enum's does, built
+	([#19](https://github.com/MadQ/Reqq/issues/19)); white space after it is trimmed by Reqq, for a
+	`char` too. **Breaking:** a word such as `"\n3"` read as 3 before and is RQ1012 now.

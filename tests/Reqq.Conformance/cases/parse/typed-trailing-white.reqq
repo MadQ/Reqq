@@ -1,0 +1,8 @@
+-- White space after a typed target's value is ignored (language design §7), as a CRLF line's "\r"
+-- is, for every type: a number's parser allows it, a char's would not, and an enum trims it too.
+line = "42 x\r"
+parse value line with n as int c as char
+say n + 1
+say c
+parse value "Friday\r 7.5\r" with d as DayOfWeek f as double
+say d f * 2
