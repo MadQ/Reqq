@@ -15,9 +15,10 @@ namespace Reqq.Semantics.Tests;
 /// <para>
 /// A sample binds with the safe core of .NET types every script has. One that needs more, as the
 /// page on two granted types of one name (RQ0132) does, says so in a line
-/// <c>-- grants: System.Timers.Timer, System.ComponentModel.TypeConverter; System.Threading.Timer</c>:
-/// the types the host is to grant, as <see cref="Type.GetType(string)"/> finds them, separated by
-/// semicolons; a name that is no type is a namespace, granted as one (<c>-- grants: System.IO</c>). The line doubles as the page's note on what the host granted. A sample that sends
+/// <c>-- grant: System.Timers.Timer,System.ComponentModel.TypeConverter System.Threading.Timer</c>,
+/// as the conformance suite reads it: the types the host is to grant, as <see cref="Type.GetType(string)"/>
+/// finds them, separated by white space (so an assembly-qualified name is written with no space after
+/// its comma); a name that is no type is a namespace, granted as one (<c>-- grant: System.IO</c>). The line doubles as the page's note on what the host granted. A sample that sends
 	/// commands says so in a line <c>-- address: db</c>: each name is registered as an <c>address</c>
 	/// environment whose commands give an <c>int</c>, which is all binding needs to know of it. One
 /// whose host does not allow <c>interpret</c> (RQ0178) says so in a line <c>-- interpret: off</c>.
@@ -35,8 +36,9 @@ public partial class DocumentationSampleTests
 	[GeneratedRegex(@"^-- invalid: (RQ\d{4})")]
 	private static partial Regex InvalidMarker();
 
-	[GeneratedRegex(@"^-- grants: (.*)$", RegexOptions.Multiline)]
-	private static partial Regex GrantsMarker();
+	/// <summary>A line <c>-- grant: System.IO.Path System.IO</c>, the conformance suite's own marker (tests/Reqq.Conformance/cases/README.md).</summary>
+	[GeneratedRegex(@"^-- grant:(.+)$", RegexOptions.Multiline)]
+	private static partial Regex GrantMarker();
 
 	[GeneratedRegex(@"^-- address: (.*)$", RegexOptions.Multiline)]
 	private static partial Regex AddressMarker();
@@ -89,8 +91,8 @@ public partial class DocumentationSampleTests
 			var marker = InvalidMarker().Match(code);
 			var expected = marker.Success ? marker.Groups[1].Value : "";
 			var types = TypeScope.SafeCore;
-			foreach (Match grants in GrantsMarker().Matches(code))
-				foreach (var name in grants.Groups[1].Value.Split(';', StringSplitOptions.TrimEntries))
+			foreach (Match grant in GrantMarker().Matches(code))
+				foreach (var name in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 					types = Type.GetType(name, throwOnError: false) is { } type ? types.With([type]) : types.WithNamespace(name);
 			foreach (Match address in AddressMarker().Matches(code))
 				foreach (var name in address.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))

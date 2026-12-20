@@ -41,8 +41,11 @@ what it should do next to it:
 - **Grants** are lines of the form `-- grant: System.Threading.Tasks.Task System.Threading.Tasks.ValueTask`1`,
 	anywhere in the `.reqq` file: the types the host grants the case on top of the safe core, by
 	the full names `Type.GetType` takes (a generic type by its definition, with its backtick and
-	arity). A name that is no type is a namespace, granted as `ReqqEngine.AllowNamespace` grants
-	it. A case without one runs with the safe core alone.
+	arity). Names are separated by white space, so a type that needs its assembly named is written
+	`System.Timers.Timer,System.ComponentModel.TypeConverter`, with no space after the comma. A name
+	that is no type is a namespace, granted as `ReqqEngine.AllowNamespace` grants it. A case without
+	one runs with the safe core alone. The binder's diagnostic pages use the same line, which the
+	Semantics tests read when they bind those pages' samples.
 
 - **Denials** are lines of the form `-- deny: System.IO.File`, anywhere in the `.reqq` file: the
 	types the host takes away (`ReqqEngine.Deny`), whatever granted them, by full name.
