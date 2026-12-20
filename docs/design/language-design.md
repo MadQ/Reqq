@@ -372,7 +372,8 @@ end i
 	`int`; use separate clauses.
 - **Declaring a name that already exists in the same scope is an error.** A procedure is one
 	scope ([§7](#scope)), so there is no shadowing inside it.
-- **Constants** are `constant Name = value`, below.
+- **Constants** are `constant Name = value`, and variables set once are `readonly Name = value`,
+	below.
 - `as` is provisional. It is words over symbols, but VB shows where a keyword per declaration
 	part can lead (`ByRef name As String`), so the spelling may be revisited once there is real
 	code to read.
@@ -465,6 +466,43 @@ end retry
 	constant of the script.
 - `interpret` gives its code a constant with `using` (§9), and the REPL keeps an entry's
 	constants for the entries after it (§13).
+
+### Read-only variables
+
+*Decided 2026-12-19, not built yet.* A read-only variable holds a value the script gets when it
+runs, set where it is declared and never again:
+
+```rexx
+readonly Started = DateTime.Now
+readonly Name as string = "report"
+
+say Name Started.Year > 2000
+```
+
+- **The spelling is `readonly Name [as Type] = value`**, a whole word at the start of a clause,
+	as `constant` is, and a keyword only before a name and its `=` or `as`: `readonly = 1` assigns
+	a variable named `readonly`. Without a value it is RQ0042, as a constant is: nothing could set
+	it later. *Why a word of its own:* a constant is folded when the script compiles, holds above
+	its line and is seen by every procedure; a value known only when the script runs can do none
+	of that, so one word for both would change what the word means with its value. *Rejected:*
+	`constant` for both, for that reason; `let`, which is JavaScript's mutable one; `final`,
+	Java's, foreign to .NET. `readonly` is C#'s word for the same thing on a field.
+- **It is a variable in every other way:** any value, of any type; it exists from its line, as
+	a variable does, so a use above it is RQ0100; declaring its name again is RQ0104. The value is
+	stored, so neither tier needs anything new: the binder alone keeps it read-only.
+- **Nothing assigns it but its own declaration** (RQ0203): not `=`, a compound assignment, a
+	loop's variable, a `parse` target, a deconstruction, or an `out` or `ref` argument. A
+	declaration that runs again, in a loop, sets it again: that is its declaration, not an
+	assignment.
+- **Shallow, as C#'s `readonly`:** `readonly Items = List of int()` then `Items.Add(1)` is fine,
+	as the list is not the variable. A struct's field, property or indexer is not assigned
+	through it (RQ0162), as through a `do using` variable, since that would change the variable.
+- **A procedure sees it only through `expose`,** as any top-level variable, and it stays
+	read-only there: assigning it in the procedure is RQ0203. *Why:* a constant exists before
+	the script runs, but a read-only variable only once its line has run, so a procedure called
+	before that line would read its default; `expose` has the same rule for every variable and
+	needs no new one. In a procedure, a read-only variable is that procedure's.
+- A lambda sees it as it sees a variable, read-only.
 
 ### Stems are replaced by indexed collections
 
@@ -2303,9 +2341,6 @@ docs/
 ## 16. Open questions
 
 - Revisit the `as` in declarations once there is real code to read (§4).
-- A read-only variable that holds any value (`Started = DateTime.Now`, set once): constants
-	(§4) take only values known when the script compiles. A word of its own, or `constant` with a
-	value that does not fold?
 - File extension: `.reqq`, `.rqq`, …?
 - `jump` to a label that names a block: allow or forbid?
 - Typed `parse` targets and white space that is not a blank ([Parsing text](#parsing-text-parse)):
@@ -2879,3 +2914,8 @@ docs/
 	`await` does (.NET interop §2, *Awaiting*; #16).
 - 2026-12-19: §8: a command whose result's own `GetAwaiter()` gives no awaiter is RQ0168, as
 	`await` of it is, no longer the result unawaited (.NET interop §2; #16).
+- 2026-12-19: §4 *Read-only variables*, settling §16's question (not built yet): `readonly Name
+	[as Type] = value` holds a value the script gets when it runs, set only by its declaration
+	(RQ0203 otherwise) and shallow as C#'s; a word of its own, as a constant is folded, holds above
+	its line and is seen by every procedure, which such a value cannot be; procedures see it only
+	through `expose`, and read-only there.
