@@ -513,7 +513,7 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>
 	/// RQ0204: <c>is same as</c> (numeric model §5, <i>Same object</i>) given a value type or a string, which has no identity
-	/// to compare: a value type's is a box's, and a string's depends on interning, which the tiers do differently. The argument
+	/// to compare: a value type's is a box's, and a string's on interning (a literal is interned, a computed string not). The argument
 	/// is the type.
 	/// </summary>
 	NoIdentity = 204,

@@ -345,7 +345,7 @@ public static class DynamicOperations
 	/// <summary>
 	/// <c>a is same as b</c> where a side's type is known only as it runs (numeric model §5, <i>Same object</i>): C#'s
 	/// <see cref="object.ReferenceEquals"/>, but a value type or a string is RQ1018, as neither has an identity to compare: the
-	/// answer would depend on boxing, or on interning, which the tiers do differently.
+	/// answer would depend on boxing, or on interning (a literal is interned, a computed string not).
 	/// </summary>
 	public static bool SameObject(object? left, object? right)
 	{
