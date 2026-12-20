@@ -2344,8 +2344,10 @@ docs/
 - **Design notes say why; the reference says what.** A decision lands in `design/` first and
 	is reflected in `language/` once implemented.
 - **Every diagnostic has a page**, like the C# compiler's error docs.
-- **Code samples in the docs are tested**: the conformance runner extracts and runs them, so
-	examples cannot rot.
+- **Code samples in the docs are tested**, so examples cannot rot: the conformance runner runs
+	those of `language/`, the README and the run-time diagnostics on every tier, and the Syntax and
+	Semantics tests parse and bind the other diagnostic pages'. The design notes' are not, as they
+	are often proposals, not built yet.
 - API reference is generated from XML doc comments; a site generator (e.g. DocFX) can be
 	added later without moving files.
 
@@ -2938,3 +2940,5 @@ docs/
 - 2026-12-20: [numeric model §5](numeric-model.md#same-object-is-same-as), *Same object*: `a is
 	[not] same as b` asks whether two values are one object (not built yet).
 - 2026-12-20: `is same as` built ([syntax](../language/syntax.md#same-object)): RQ0204 and RQ1018.
+- 2026-12-20: §15: the samples of `language/` and the README run on every tier, as those of the
+	run-time diagnostics did; the note says which samples each test checks.

@@ -23,5 +23,7 @@
 ## Conventions
 
 - A decision lands in `design/` first, and moves into `language/` once it is implemented.
-- Every code sample in the documentation is extracted and run by the conformance tests.
+- Every code sample in the documentation is tested, except the design notes', which are often
+	proposals: the reference's (`language/`) and the README's are run on every tier, and the
+	diagnostic pages' are parsed and bound, those of run-time errors run too.
 - Every diagnostic the compiler can report has a page in `diagnostics/`.

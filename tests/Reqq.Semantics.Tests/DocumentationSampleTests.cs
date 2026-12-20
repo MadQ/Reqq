@@ -23,9 +23,8 @@ namespace Reqq.Semantics.Tests;
 /// whose host does not allow <c>interpret</c> (RQ0178) says so in a line <c>-- interpret: off</c>.
 /// </para>
 /// <para>
-/// The language reference is not bound here yet: its samples use .NET members and names they do not
-/// declare, which this slice of the binder does not handle. The conformance suite will take over
-/// once samples run.
+/// The language reference is not bound here: the conformance suite runs its samples
+/// (<c>Reference_samples_run_as_documented</c>), which binds them first.
 /// </para>
 /// </remarks>
 public partial class DocumentationSampleTests

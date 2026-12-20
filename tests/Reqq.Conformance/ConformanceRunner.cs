@@ -23,8 +23,16 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"\A-- invalid:((?: RQ\d{4})+)")]
 	private static partial Regex InvalidMarker();
 
-	[GeneratedRegex(@"```rexx\n(.*?)```", RegexOptions.Singleline)]
+	/// <summary>
+	/// A <c>rexx</c> fence (group 2), with the setup a reader need not see (group 1): <c>-- </c> lines in an HTML comment right
+	/// above it, which a rendered page hides, as the README's sample has its grants.
+	/// </summary>
+	[GeneratedRegex(@"(?:<!--\n((?:-- [^\n]*\n)+)-->\n)?```rexx\n(.*?)```", RegexOptions.Singleline)]
 	private static partial Regex RexxFence();
+
+	/// <summary>The tab a sample indented in a Markdown list item has at the start of each line.</summary>
+	[GeneratedRegex(@"^\t", RegexOptions.Multiline)]
+	private static partial Regex ListTab();
 
 	/// <summary>A sample's first line <c>-- module: lib/text.reqq</c>: the sample is that module, which the page's other samples may require.</summary>
 	[GeneratedRegex(@"\A-- module: (\S+)\n")]
@@ -143,20 +151,13 @@ static partial class ConformanceRunner
 	/// </summary>
 	public static async Task CheckPage(string page, Func<string, string, List<(string Way, Outcome Outcome)>> ways)
 	{
-		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n");
-		var samples = RexxFence().Matches(markdown);
-		Dictionary<string, string>? modules = null;
-		foreach (Match sample in samples)
-			if (ModuleMarker().Match(sample.Groups[1].Value) is { Success: true } module)
-				(modules ??= new(StringComparer.Ordinal))[module.Groups[1].Value] = sample.Groups[1].Value;
-		pageModules.Value = modules;
+		var samples = ReadSamples(page);
 		// A page whose fences stopped matching would otherwise pass with nothing run.
-		var invalidSamples = samples.Count(sample => InvalidMarker().IsMatch(sample.Groups[1].Value));
+		var invalidSamples = samples.Count(sample => InvalidMarker().IsMatch(sample));
 		await Assert.That(invalidSamples).IsGreaterThanOrEqualTo(1).Because("every run-time diagnostic's page shows the error");
 
-		foreach (Match sample in samples)
+		foreach (var code in samples)
 		{
-			var code = sample.Groups[1].Value;
 			if (ModuleMarker().IsMatch(code))
 				continue;
 			var marker = InvalidMarker().Match(code);
@@ -168,6 +169,74 @@ static partial class ConformanceRunner
 				await Assert.That(error).IsEqualTo(marker.Success ? "!! " + marker.Groups[1].Value.Trim() : null).Because($"{way}\n{code}");
 			}
 		}
+	}
+
+	/// <summary>The pages of the language reference (<c>docs/language/</c>) and the README, whose samples are run.</summary>
+	public static IEnumerable<string> ReferencePages() =>
+		Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "docs", "language"), "*.md")
+			.Select(page => Path.GetRelativePath(RepositoryRoot(), page).Replace('\\', '/'))
+			.Append("README.md")
+			.Order(StringComparer.Ordinal);
+
+	/// <summary>
+	/// Checks that every sample of the reference page <paramref name="page"/> does what the page shows, every way
+	/// <paramref name="ways"/> runs it, and that every way writes the same: a sample with no marker compiles and runs without an
+	/// error; one marked <c>-- invalid:</c> reports exactly the diagnostics it lists and does not run, or, when it lists one
+	/// run-time error (RQ1000 and up), compiles and ends with that error. A sample marked <c>-- module:</c> is a module the
+	/// others may require. The samples take the lines a case takes (cases/README.md), so one that needs a grant, an argument
+	/// or input says so.
+	/// </summary>
+	/// <remarks>
+	/// What a sample writes is not checked against the page, which shows it as prose, only that every way writes the same.
+	/// The design notes are not run: their samples are proposals, some not built yet.
+	/// </remarks>
+	public static async Task CheckReferencePage(string page, Func<string, string, List<(string Way, Outcome Outcome)>> ways)
+	{
+		// Every broken sample of the page is reported, not just the first: a change to the language often breaks several.
+		var broken = new List<string>();
+		foreach (var code in ReadSamples(page))
+		{
+			if (ModuleMarker().IsMatch(code))
+				continue;
+			var marker = InvalidMarker().Match(code);
+			var listed = marker.Success ? marker.Groups[1].Value.Trim() : "";
+			var runTime = listed is ['R', 'Q', '1', _, _, _];
+			string? first = null;
+			foreach (var (way, (actual, diagnostics, failed, _)) in ways(code, page))
+			{
+				var error = failed ? actual.TrimEnd('\n').Split('\n')[^1] : null;
+				string? wrong =
+					diagnostics != (runTime ? "" : listed) ? $"diagnostics [{diagnostics}], the sample shows [{(runTime ? "" : listed)}]"
+					: error != (runTime ? "!! " + listed : null) ? $"ended with {error ?? "no error"}, the sample shows {(runTime ? listed : "none")}"
+					: first is not null && actual != first ? "wrote other output than the first way"
+					: null;
+				first ??= actual;
+				if (wrong is not null)
+				{
+					broken.Add($"{way}: {wrong}\n{code}{(actual.Length > 0 ? "-- wrote:\n" + actual : "")}");
+					break;
+				}
+			}
+		}
+
+		await Assert.That(broken).IsEmpty();
+	}
+
+	/// <summary>
+	/// The <c>rexx</c> samples of <paramref name="page"/>, each after the hidden setup above it (<see cref="RexxFence"/>), with
+	/// the page's modules (its samples marked <c>-- module:</c>) made the ones <see cref="Run"/> loads. A sample indented in a
+	/// list item has the list's tab taken off each line.
+	/// </summary>
+	static string[] ReadSamples(string page)
+	{
+		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n");
+		var samples = RexxFence().Matches(markdown).Select(sample => sample.Groups[1].Value + ListTab().Replace(sample.Groups[2].Value, "")).ToArray();
+		Dictionary<string, string>? modules = null;
+		foreach (var sample in samples)
+			if (ModuleMarker().Match(sample) is { Success: true } module)
+				(modules ??= new(StringComparer.Ordinal))[module.Groups[1].Value] = sample;
+		pageModules.Value = modules;
+		return samples;
 	}
 
 	/// <summary>
@@ -266,7 +335,8 @@ static partial class ConformanceRunner
 	/// handler is given, so a case's output says exactly what crossed from the script to the host:
 	/// <list type="bullet">
 	/// <item><c>echo</c> returns the command's format and each argument's type and text, as a string;</item>
-	/// <item><c>count</c> returns how many arguments the command has, as an <c>int</c>, so a script can compute with a command's value;</item>
+	/// <item><c>count</c> returns how many arguments the command has, as an <c>int</c>, so a script can compute with a command's value;
+	/// <c>db</c> is the same handler under the name the language reference's samples give the database they talk to;</item>
 	/// <item><c>log</c> writes the command formatted (alignment and format applied, invariant culture) to the case's output and returns nothing (an <c>Action</c>);</item>
 	/// <item><c>fail</c> throws an <see cref="InvalidOperationException"/> with the format as its message, a failed command;</item>
 	/// <item><c>halt</c> cancels <paramref name="cancel"/>, the token the case's run was given, and returns: a case stops itself as
@@ -287,7 +357,7 @@ static partial class ConformanceRunner
 			case "echo":
 				engine.Address(name, command => command.Format + " <- [" + string.Join(", ", command.GetArguments().Select(Describe)) + "]");
 				break;
-			case "count":
+			case "count" or "db":
 				engine.Address(name, command => command.ArgumentCount);
 				break;
 			case "log":
@@ -328,7 +398,7 @@ static partial class ConformanceRunner
 				});
 				break;
 			default:
-				throw new ArgumentException($"'{name}' is not one of the conformance suite's environments (echo, count, log, fail, halt, later, laterlog, laterfail, token).", nameof(name));
+				throw new ArgumentException($"'{name}' is not one of the conformance suite's environments (echo, count, db, log, fail, halt, later, laterlog, laterfail, token).", nameof(name));
 		}
 
 		static string Describe(object? argument) =>
