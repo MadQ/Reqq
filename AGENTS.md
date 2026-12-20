@@ -237,27 +237,27 @@ When you deviate from convention because you've *thought it through*, that's not
 
 ### Per-Task Loop
 
-**Starting the loop.** Any prompt that says to start work on a task starts this loop — there is no fixed phrase. "Let's build the lexer", "start on that" (the task last mentioned, by either side) all count. Work out the task from context; ask only when it is ambiguous which task is meant. Starting the loop is the go-ahead for the commits on that task's branch. (Tasks are tracked as [GitHub issues](https://github.com/MadQ/Reqq/issues); "start on #12" names one.)
+**Starting the loop.** Any prompt that says to start work on a task starts this loop — there is no fixed phrase. "Let's build the lexer", "start on that" (the task last mentioned, by either side) all count. Work out the task from context; ask only when it is ambiguous which task is meant. Starting the loop is the go-ahead for the commits on that task's branch, and for merging it into `dev` and pushing. (Tasks are tracked as [GitHub issues](https://github.com/MadQ/Reqq/issues); "start on #12" names one.)
 
 **The usual shape.** Steps in parentheses are the user's:
 
-> plan → (approval) → branch off `dev` → implement → verify → commit → report → (local review loop) → (merge)
+> plan → (approval) → branch off `dev` → implement → verify → commit → merge → push → report → (local review loop)
 
 **It is a default, not a contract.** Scale it to the change and use judgement, in the spirit of the Agile values: working software over ceremony, talking to the user over following the process, responding to what the work turns up over sticking to the plan. A change to the runtime value representation needs every step. A one-line fix in a `.md` file needs none of them — see the trivial-change exception below.
 
-**Trivial changes go straight to `dev`.** A trivial change — a typo, a one-line doc or comment fix, nothing that alters behaviour and nothing the user would want to review — may be committed on `dev` directly. This applies **only to the repo owner** and to an agent working in the owner's session; every other contributor, and their agents, uses a branch for everything. Name the commit in the next report, so it is never silent. When in doubt whether a change is trivial, it is not: use a branch, or ask. When a shortcut would hide something the user would want to see, ask first; when a deviation was taken, say so in the report.
+**Trivial changes go straight to `dev`.** A trivial change — a typo, a one-line doc or comment fix, nothing that alters behaviour and nothing the user would want to review — may be committed on `dev` directly and pushed. This applies **only to the repo owner** and to an agent working in the owner's session; every other contributor, and their agents, uses a branch for everything. Name the commit in the next report, so it is never silent. When in doubt whether a change is trivial, it is not: use a branch, or ask. When a shortcut would hide something the user would want to see, ask first; when a deviation was taken, say so in the report.
 
 The steps in full:
 
 1. **Create a plan** — outline the approach before writing code. For anything non-trivial (more than a small, local change; anything touching the language's semantics, the runtime value representation, the hosting API, the sandbox, concurrency or persistence), **stop and wait for approval** before implementing
-2. `git checkout dev && git checkout -b feat/short-description`
+2. `git checkout dev && git pull --ff-only && git checkout -b feat/short-description`
 3. Implement. A change to the language's behaviour updates the design notes in the same branch
 4. `roslyn_get_diagnostics(severity: "errors")` — must be zero before continuing; run the tests (see *Testing*)
 5. **First critic pass** — apply "Right Code" filter (see below); fix real bugs inline, discard noise; re-check diagnostics if anything was changed
 6. **Second critic pass** — same filter; anything remaining goes to **todos** (not implemented inline), unless it's a real correctness bug — those always get fixed regardless of pass number
 7. Commit with descriptive message + `Co-authored-by` trailer
-8. Report: what changed, the verify results (and benchmark numbers for performance work), any deviation from this loop. This is where the user may start a local review loop (see *Review loops*)
-9. The user merges into `dev` — do not merge yourself
+8. Merge into `dev` and push: `git checkout dev && git pull --ff-only && git merge --no-ff feat/short-description`, with a message `Merge feat/short-description: <what it does>`; then `git push origin dev` and delete the branch. The merge commit keeps each task one unit in `dev`'s history. **Exception:** when a change is risky or large enough that you recommend a review loop, leave it on its branch and say so in the report; it is merged when the loop is done, or when the user says to skip it
+9. Report: what changed, the verify results (and benchmark numbers for performance work), the merge commit, any deviation from this loop. The user may still start a local review loop on a merged change (see *Review loops*)
 
 ### Critic Integration
 
@@ -281,7 +281,7 @@ The steps in full:
 
 ### Review loops
 
-A **local** review loop may follow the commit, before the merge. It is the user's to start — a review skill or a plain request. Do not start one unprompted; for a change that is risky or large, recommend one in the report instead. Once started, a loop may commit its fixes to that branch without asking again. It never merges.
+A **local** review loop may follow a task. It is the user's to start — a review skill or a plain request. Do not start one unprompted; for a change that is risky or large, recommend one in the report and leave the branch unmerged (step 8). Once started, a loop may commit its fixes without asking again: to the task's branch while it is unmerged, then merged and pushed as step 8 says once the loop is done; on a branch of its own off `dev` (`fix/review-…`), merged the same way, when the task was already merged.
 
 ### Task Scope Management
 
@@ -301,7 +301,7 @@ Nothing yet: Reqq is pre-1.0 and in design, and breaking changes are expected. W
 
 ## Git Rules
 
-The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private), with `origin` as its remote. Merges still happen locally, by the user; there are no pull requests yet. The owner may also edit on GitHub directly, so `git pull --ff-only` on `dev` before branching off it.
+The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private), with `origin` as its remote. While it is private, work goes straight into `dev`: an agent in the owner's session merges its own task branches locally and pushes `dev`, with no pull requests. The owner may also edit on GitHub directly, so `git pull --ff-only` on `dev` before branching off it and again before merging into it.
 
 | Operation | Rule |
 |-----------|------|
@@ -309,9 +309,11 @@ The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private),
 | Stage files | ✅ Free |
 | Commit | ✅ Free once the user starts work on a task (see *Starting the loop*) — no per-commit approval needed |
 | Commit outside task work | ❌ Ask first — except a trivial change on `dev`, owner's sessions only (see *Trivial changes go straight to `dev`*), reported afterwards |
-| Merge, rebase, amend, reset, force anything | ❌ Never — the user merges, and history is not rewritten |
+| Merge the task's branch into `dev` (`--no-ff`), delete the merged branch | ✅ Free once the user starts work on a task, owner's sessions only (see step 8) |
+| Rebase, amend, reset, force anything | ❌ Never — history is not rewritten |
 | Fetch, `pull --ff-only` | ✅ Free |
-| Push, add a remote | ❌ Only when the user asks |
+| Push `dev` | ✅ Free after a merge or a trivial commit on `dev`, owner's sessions only |
+| Push another branch, add a remote | ❌ Only when the user asks |
 | File an issue for a follow-up, comment on the task's issue | ✅ Free |
 | Close, relabel or edit someone else's issue | ❌ Ask first |
 
