@@ -1,0 +1,11 @@
+-- A '[' after a blank starts an array literal, as a '(' after a blank starts a parenthesized
+-- term (language design §6): only a '[' glued to the term before it indexes. A string before
+-- the literal, or a number, draws no warning (RQ0205): neither is indexed by a script.
+xs as array of int = [10, 20, 30]
+say "count:" [1, 2, 3].Length
+say xs[1] xs[0]
+say "abc"[1] "abc"[2]
+n = 4
+say n [5, 6].Length
+names as List of string = ["ann", "bo"]
+say names.Select(lam name to name[0]).Count() names[1]

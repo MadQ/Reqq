@@ -164,6 +164,7 @@ own, for its meta-commands, which are not Reqq, and for what its session keeps b
 | [RQ0202](RQ0202.md) | A name the host exposed assigned without a setter, or as a variable | error |
 | [RQ0203](RQ0203.md) | Read-only variable assigned | error |
 | [RQ0204](RQ0204.md) | A value type or a string given to `is same as` | error |
+| [RQ0205](RQ0205.md) | A blank before `[` after a value that can be indexed | warning |
 
 | ID | Title | Severity |
 |---|---|---|

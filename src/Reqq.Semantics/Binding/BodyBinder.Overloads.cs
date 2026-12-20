@@ -203,8 +203,9 @@ sealed partial class BodyBinder
 				var reported = program.Diagnostics.Count;
 				for (var i = 0; i < arguments.Count; i++)
 					ReportMismatch(arguments[i], parameters[map[i]], argumentNodes[i]);
-				if (program.Diagnostics.Count > reported)
-					return null;
+				for (var d = reported; d < program.Diagnostics.Count; d++)
+					if (program.Diagnostics[d].Severity == DiagnosticSeverity.Error)
+						return null;
 			}
 
 			Report(DiagnosticCode.NoMatchingOverload, at, name, string.Join(", ", arguments.Select(ArgumentText)));

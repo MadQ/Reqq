@@ -64,7 +64,10 @@ sealed partial class BodyBinder
 			case NodeKind.BlankConcatenation or NodeKind.AbuttalConcatenation:
 			{
 				var children = node.Children;
-				return Concatenate(node, BindExpression(children[0]), BindExpression(children[1]), node.Kind == NodeKind.BlankConcatenation ? " " : "");
+				var left = BindExpression(children[0]);
+				if (node.Kind == NodeKind.BlankConcatenation && children[1].Kind == NodeKind.Collection && Indexable(LastTerm(left).Type))
+					Report(DiagnosticCode.BlankBeforeIndex, children[1]);
+				return Concatenate(node, left, BindExpression(children[1]), node.Kind == NodeKind.BlankConcatenation ? " " : "");
 			}
 			case NodeKind.Is:
 				return BindIs(node);
@@ -395,6 +398,23 @@ sealed partial class BodyBinder
 		var site = operandType.Kind == TypeKind.Dynamic ? DynamicOperatorBinder.ForBinary(program.Types, op, left, right, IsChecked) : null;
 		return new BoundBinary(node, op, l, r, operandType, resultType, IsChecked, site);
 	}
+
+	/// <summary>The term of <paramref name="left"/> a blank and an array literal follow: its last, as <c>say "item:" xs [1]</c> concatenates the literal with <c>"item:" xs</c>.</summary>
+	static BoundExpression LastTerm(BoundExpression left)
+	{
+		while (left is BoundConcatenation concatenation)
+			left = concatenation.Right;
+		return left;
+	}
+
+	/// <summary>
+	/// Whether a value of <paramref name="type"/> is one a script would index, so that an array literal after it and a blank
+	/// (RQ0205) reads as an index written the old way: an array, a type with an indexer, or <c>dynamic</c> (the REPL's untyped
+	/// variables). Not a string: <c>say "Items:" [1, 2]</c> is what the literal after a blank is for.
+	/// </summary>
+	static bool Indexable(TypeSymbol type) =>
+		type.Kind == TypeKind.Dynamic
+		|| type.Kind == TypeKind.Clr && type.ClrType != typeof(string) && (type.ClrType.IsArray || Indexers(type.ClrType).Count > 0);
 
 	/// <summary>Concatenation: any two values become text. Constant strings and characters fold; numbers do not, as their text depends on the culture at run time.</summary>
 	static BoundExpression Concatenate(SyntaxNode node, BoundExpression left, BoundExpression right, string separator)

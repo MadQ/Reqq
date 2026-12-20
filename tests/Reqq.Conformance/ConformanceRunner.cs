@@ -23,6 +23,10 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"\A-- invalid:((?: RQ\d{4})+)")]
 	private static partial Regex InvalidMarker();
 
+	/// <summary>A first line <c>-- warning: RQ0205</c>: the warnings the case must report, in source order; unlike an invalid case's, its program runs.</summary>
+	[GeneratedRegex(@"\A-- warning:((?: RQ\d{4})+)")]
+	private static partial Regex WarningMarker();
+
 	/// <summary>
 	/// A <c>rexx</c> fence (group 3), with the setup a reader need not see (group 1): <c>-- </c> lines in an HTML comment right
 	/// above it, which a rendered page hides, as the README's sample has its grants; and the fence's own indentation (group 2),
@@ -115,6 +119,7 @@ static partial class ConformanceRunner
 		var expected = File.Exists(outFile) ? File.ReadAllText(outFile).Replace("\r\n", "\n") : "";
 
 		var marker = InvalidMarker().Match(source);
+		var warnings = WarningMarker().Match(source) is { Success: true } warning ? warning.Groups[1].Value.Trim() : "";
 		var results = ways(source, name);
 		string? firstPlace = null;
 		foreach (var (way, (actual, diagnostics, failed, place)) in results)
@@ -134,7 +139,7 @@ static partial class ConformanceRunner
 			}
 			else
 			{
-				await Assert.That(diagnostics).IsEqualTo("").Because($"{way}: a case without a marker must compile");
+				await Assert.That(diagnostics).IsEqualTo(warnings).Because($"{way}: a case without an invalid marker must compile, with the warnings its warning marker lists");
 				await Assert.That(actual).IsEqualTo(expected).Because($"{way}: the output in {Path.GetFileName(outFile)}");
 			}
 		}
