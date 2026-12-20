@@ -54,7 +54,9 @@ public class CompleteTests
 	/// <see cref="Stamp"/>, offers its instance <c>Value</c> and the static <c>Limit</c> and <c>Zero</c>. Before #16 only
 	/// <c>Value</c> was offered, though <c>Stamp.Limit</c> compiles. A <c>dynamic</c> session variable of that name holding
 	/// a <see cref="Stamp"/> offers only <c>Value</c>: the binder applies the rule to a value of a static type only, and
-	/// on a <c>dynamic</c> one <c>Stamp.Limit</c> is a member the value lacks, so offering it would offer an error.
+	/// on a <c>dynamic</c> one <c>Stamp.Limit</c> is a member the value lacks, so offering it would offer an error. A
+	/// variable called <c>string</c> offers <c>Length</c> but not the static <c>Join</c>: keywords are not reserved, and
+	/// the binder looks the name up among granted types, never as the keyword type, so it refuses <c>string.Join</c>.
 	/// </summary>
 	[Test]
 	public async Task A_value_named_like_its_type_offers_the_types_static_members_too()
@@ -74,6 +76,13 @@ public class CompleteTests
 		var dynamicMembers = Names(Complete(session, "say Stamp.|"));
 		await Assert.That(dynamicMembers).Contains("Value");
 		await Assert.That(dynamicMembers).DoesNotContain("Limit");
+
+		// Keywords are not reserved, so a variable may be called string; the binder never takes that name for the keyword
+		// type, so string.Join is refused through it, and completion must not offer it either.
+		var named = NewSession("string as string = \"x\"");
+		var stringMembers = Names(Complete(named, "say string.|"));
+		await Assert.That(stringMembers).Contains("Length");
+		await Assert.That(stringMembers).DoesNotContain("Join");
 	}
 
 	static ScriptCompletion Item(ScriptCompletions completions, string text) => completions.Items.Single(i => i.Text == text);

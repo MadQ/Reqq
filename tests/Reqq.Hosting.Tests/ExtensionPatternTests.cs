@@ -45,7 +45,6 @@ public class ExtensionPatternTests
 	}
 
 	/// <summary>
-	/// <summary>
 	/// An <c>address</c> command waits for a result <c>await</c> would wait for, including one whose <c>GetAwaiter()</c> is an
 	/// extension method (.NET interop §2, built 2026-12-19, #16): the handler gives <c>Steps(2)</c>, one more than its one
 	/// argument, which the granted <see cref="StepsExtensions.GetAwaiter(Steps)"/> awaits as 20, and the script adds 1.
@@ -82,6 +81,21 @@ public class ExtensionPatternTests
 		var result = engine.Run("say address twice \"go\"\n");
 		await Assert.That(result.Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0168"]);
 		await Assert.That(result.Diagnostics[0].Message).Contains("equally well");
+	}
+
+	/// <summary>
+	/// A command whose result has a <c>GetAwaiter()</c> of its own that gives no awaiter is RQ0168, as <c>await</c> of it
+	/// is, rather than the result given unawaited: <see cref="NoAwaiter"/>'s gives an <c>int</c>. Before the review of #16
+	/// the command gave the value, so <c>address</c> and <c>await</c> disagreed on what can be waited for.
+	/// </summary>
+	[Test]
+	public async Task An_address_command_whose_own_GetAwaiter_is_no_awaiter_is_RQ0168()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null };
+		engine.Allow(typeof(NoAwaiter));
+		engine.Address("none", _ => new NoAwaiter());
+		var result = engine.Run("say address none \"go\"\n");
+		await Assert.That(result.Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0168"]);
 	}
 
 	/// <summary>
@@ -147,6 +161,13 @@ public class ExtensionPatternTests
 		foreach (var diagnostic in result.Diagnostics)
 			await Assert.That(diagnostic.Message).Contains("equally well");
 	}
+}
+
+/// <summary>A class whose own <c>GetAwaiter()</c> gives an <c>int</c>, no awaiter: <c>await</c> refuses it, and so does a command.</summary>
+public sealed class NoAwaiter
+{
+	/// <summary>Not an awaiter.</summary>
+	public int GetAwaiter() => 0;
 }
 
 /// <summary>A struct with no <c>GetEnumerator()</c>, walked as a nullable by <see cref="LoneExtensions"/>.</summary>

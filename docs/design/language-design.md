@@ -1453,7 +1453,8 @@ say total
 	`TResult` is awaitable, as `await` takes it (`Task<T>`, `ValueTask<T>`, `Task`, `ValueTask`, or
 	a type with `GetAwaiter`, its own or an extension method's, #16), the command waits for it as
 	`await` does and gives `T`, or nothing for `Task` and `ValueTask` (used as a value, RQ0118,
-	as an `Action` handler's is). So a
+	as an `Action` handler's is); a result whose `GetAwaiter()` `await` would refuse is RQ0168
+	here too, as it is there. So a
 	command is done when its clause ends, in a `do address` block too, and its error is the
 	command's, at its place. The wait is an `await`'s in all else: a host's cancellation and an
 	`exit`'s ask end it (§7), a run without script threads cannot wait (RQ1017), and in an `async`
@@ -2876,3 +2877,5 @@ docs/
 	field through its variable (.NET interop §2, *Disposing*).
 - 2026-12-19: §8: a command waits for a result whose `GetAwaiter()` is an extension method, as
 	`await` does (.NET interop §2, *Awaiting*; #16).
+- 2026-12-19: §8: a command whose result's own `GetAwaiter()` gives no awaiter is RQ0168, as
+	`await` of it is, no longer the result unawaited (.NET interop §2; #16).

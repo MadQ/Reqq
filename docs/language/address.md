@@ -91,8 +91,11 @@ past its run sends its commands to the handlers that run had.
 ## Handlers that answer later
 
 A handler may return a task, or anything else `await` takes: a `Task<T>`, a `ValueTask<T>`, a
-`Task` or a `ValueTask`. The command then waits for it, as `await` would, and its value is the
-task's result. The script is written the same either way:
+`Task`, a `ValueTask`, or any type with a `GetAwaiter()`, its own or a granted extension
+method's. The command then waits for it, as `await` would, and its value is the task's result. A
+result that `await` would refuse for its `GetAwaiter()` (two extension methods that take it
+equally well, say) is [RQ0168](../diagnostics/RQ0168.md) here too. The script is written the
+same either way:
 
 - A command is done when its clause ends, as a clause, in an expression and in a `do address`
 	block, so the next clause never runs beside it.
@@ -103,6 +106,9 @@ task's result. The script is written the same either way:
 	another thread; a run without script threads cannot wait for a task that is not done yet
 	([RQ1017](../diagnostics/RQ1017.md)); and in an `async` procedure, a command is a place where
 	the procedure hands back to its caller.
+
+Granting an extension `GetAwaiter()` therefore changes what a command gives when its result is of
+a type the extension takes: the command waits, and gives what the awaiter gives.
 
 A handler that takes a `CancellationToken` gets the token that stops the run: the one the host
 gave the run, or, in a lambda the host keeps past its run, the one its scope gives the call. So a

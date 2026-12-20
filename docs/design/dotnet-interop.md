@@ -289,9 +289,10 @@ knows. Members of `dynamic` values are resolved at run time by the same rules (*
 	member access through the name is the type's static member when every member of that name is
 	static, and the variable's otherwise. `DayOfWeek = DayOfWeek.Friday` then `DayOfWeek.Monday` is
 	the enum's value, `DayOfWeek.ToString()` the variable's. Only when the variable's type is the
-	type the name gives; a group that mixes static and instance overloads stays the variable's. A
-	name the host exposes counts as such a variable, as C#'s rule covers a property (built
-	2026-12-19, #16), and completion after the dot offers the type's static members as well.
+	type the name gives; a group that mixes static and instance overloads stays the variable's. Any
+	simple name whose value has that type counts, as in C#: a constant too, and a name the host
+	exposes, as C#'s rule covers a property (built 2026-12-19, #16); completion after the dot offers
+	the type's static members as well.
 - **What a method cannot be called with yet** says so (RQ0030) rather than binding to the wrong
 	overload: spans and pointers. (Generic methods were on this list until slice 4b, `ref` and
 	`out` parameters until slice 4c; a method group, a lambda and a call chosen at run time still
@@ -938,11 +939,15 @@ await Task.Delay(100)                        -- with Task granted
 	an extension `GetAwaiter()` from a granted type that takes the value is used, as in C# (decided
 	and built 2026-12-19). A `dynamic` value's is looked for on its run-time type only, as C#'s
 	run-time binder does. An `address` command waits for whatever `await` waits for, an extension
-	`GetAwaiter()` included, looked for on the type the script sees the result as (#16). One case
+	`GetAwaiter()` included, and refuses what it refuses for its `GetAwaiter()` (RQ0168), one of its
+	own that gives no awaiter included, looked for on the type the script sees the result as (#16). One case
 	is left out on purpose: a handler's result of a value type that is not public is boxed and
 	seen as `object` when the host registers it, and an extension `GetAwaiter()` on an interface it
 	implements is not used for it. Which extension methods apply depends on the grants when a
 	script is bound, which may change after the handler is registered, so `Address` cannot know.
+	The same holds the other way: granting an extension `GetAwaiter()` (an "await a `TimeSpan`"
+	helper, say) makes every command whose result it takes wait, as `await` would, and give what
+	its awaiter gives, so a host grants one knowing that.
 - **No grant is needed.** Awaiting is the language's, as `do over`'s enumerator and `do using`'s
 	`Dispose` are, so neither the task's type nor its awaiter's has to be granted. `Task` itself
 	stays out of the safe core, as it brings `Task.Run`, and with it threads, which the host
@@ -1876,3 +1881,8 @@ say ok n
 - 2026-12-19: #16, built: an `address` command waits through an extension `GetAwaiter()` as
 	`await` does (*Awaiting*), except for a non-public value type, recorded there; `Color Color`
 	covers a name the host exposes, and completion after its dot (*Binding is static*).
+- 2026-12-19: #16 review fixes: `Color Color` covers a constant named like its type as well, so
+	completion and the binder agree; *Awaiting* says what granting an extension `GetAwaiter()` does
+	to `address` commands.
+- 2026-12-19: #16 review fixes: an `address` command whose result's own `GetAwaiter()` gives no
+	awaiter is RQ0168, as `await` of it is, where it gave the result unawaited before.

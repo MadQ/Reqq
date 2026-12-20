@@ -209,8 +209,9 @@ public sealed partial class ReqqSession
 			{
 				AddMembers(valueType, instance: true, items);
 				// A value named like its own type reaches the type's static members too, by C#'s Color Color rule, as the binder
-				// does (BodyBinder.ColorColor), which a dynamic one does not.
-				if (!isDynamic && target.Kind == NodeKind.Name && ResolveType(target.Text) == valueType)
+				// does (BodyBinder.ColorColor), which a dynamic one does not. The name is looked up as the binder looks it up,
+				// among the granted types only: a variable called string is not the keyword type there.
+				if (!isDynamic && target.Kind == NodeKind.Name && scope.Find(target.Text, 0) is [var named] && named == valueType)
 					AddMembers(valueType, instance: false, items);
 			}
 			return;
