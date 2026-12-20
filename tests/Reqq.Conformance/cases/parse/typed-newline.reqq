@@ -1,0 +1,5 @@
+-- A typed target's value must start its word, after its blanks, as an enum's name must (language
+-- design §7): words split at blanks alone, so the second word is "\n3", and .NET's number parser
+-- would skip the newline and read 3.
+parse value "x \n3" with a b as int
+say b

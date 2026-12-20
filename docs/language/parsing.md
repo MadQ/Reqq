@@ -140,7 +140,9 @@ parser, in the run's culture (`#culture`). The word is trimmed of blanks first. 
 numeric types, `bool`, `char`, `DateTime`, `DateOnly`, `TimeSpan`, `Guid` and others, or an enum,
 which reads a member's name (not a number), its case matched unless the parse is `caseless`;
 `upper` and `lower` change a name's case too, so with an enum target they want `caseless`.
-Anything else is [RQ0195](../diagnostics/RQ0195.md). No word left, or a word the type cannot read, is
+The value must start the word: a word splits at blanks only, so in `"x \n3"` the second word is
+`"\n3"`, which no typed target reads. White space after the value, as a CRLF line's `\r`, is
+ignored. Anything else is [RQ0195](../diagnostics/RQ0195.md). No word left, or a word the type cannot read, is
 [RQ1012](../diagnostics/RQ1012.md) when the script runs, except that a nullable type takes null
 when no word is left.
 

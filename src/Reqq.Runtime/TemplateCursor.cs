@@ -239,14 +239,19 @@ public struct TemplateCursor
 	/// <summary>
 	/// <paramref name="word"/>, trimmed of blanks, read by the type's own parser straight from the span, with no
 	/// string made of it. <c>TryParse</c>, not <c>Parse</c>, so a word the type cannot read costs no .NET
-	/// exception before Reqq's own.
+	/// exception before Reqq's own. The value must start the word, as an enum's name must (<see cref="ReadEnum{T}"/>):
+	/// a word splits at blanks only, and .NET's parsers skip other white space before a value, so <c>"\n3"</c> would
+	/// otherwise read as 3. White space after the value, as a CRLF line's <c>\r</c>, is trimmed here and ignored for
+	/// every type, not only for those whose parser allows it (a <c>char</c>'s does not).
 	/// </summary>
 	static T Read<T>(ReadOnlySpan<char> word, CultureInfo culture, string name, string type) where T : ISpanParsable<T>
 	{
 		word = word.Trim(Blanks);
 		if (word.IsEmpty)
 			throw ReqqErrors.NoWordFor(name, type);
-		return T.TryParse(word, culture, out var value) ? value : throw ReqqErrors.WordNotRead(word.ToString(), name, type);
+		return !char.IsWhiteSpace(word[0]) && T.TryParse(word.TrimEnd(), culture, out var value)
+			? value
+			: throw ReqqErrors.WordNotRead(word.ToString(), name, type);
 	}
 
 	/// <summary>Skips the next word of the segment, for a <c>.</c> that is not its last target.</summary>
