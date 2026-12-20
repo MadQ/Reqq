@@ -358,4 +358,10 @@ public enum NodeKind : byte
 	/// Token(=), value; no value after RQ0042.
 	/// </summary>
 	ReadOnly,
+
+	/// <summary>
+	/// <c>a is [not] same as b</c> (numeric model §5, <i>Same object</i>): whether two values are one object. Owns
+	/// <c>is</c>. Children: the left operand, [Token(not)], Token(same), Token(as), the right operand.
+	/// </summary>
+	SameAs,
 }

@@ -2937,3 +2937,4 @@ docs/
 	code an `interpret` or a trace pause gives it to reports RQ0203 too.
 - 2026-12-20: [numeric model §5](numeric-model.md#same-object-is-same-as), *Same object*: `a is
 	[not] same as b` asks whether two values are one object (not built yet).
+- 2026-12-20: `is same as` built ([syntax](../language/syntax.md#same-object)): RQ0204 and RQ1018.

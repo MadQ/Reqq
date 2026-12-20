@@ -1822,6 +1822,17 @@ public static class Parser
 				{
 					if (At(Keyword.Not))
 						Leaf(NodeKind.Token);
+					// 'same as' after 'is': whether two values are one object (numeric model §5). No type test reads so, as
+					// 'as' never follows a type there: 'x is same' alone still tests for a type named 'same'.
+					if (At(Keyword.Same) && Is(Peek(1), Keyword.As))
+					{
+						KeywordLeaf();
+						KeywordLeaf();
+						ParseBinary(precedence + 1);
+						Close(NodeKind.SameAs, start, op);
+						continue;
+					}
+
 					if (At(Keyword.Null))
 						Leaf(NodeKind.Literal);
 					else

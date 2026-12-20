@@ -176,7 +176,7 @@ if customer = null then …        -- error: did you mean 'customer is null'?
 
 ### Same object: `is same as`
 
-*Decided 2026-12-20, not built yet.* Whether two values are one object, never calling
+*Decided and built 2026-12-20* ([syntax](../language/syntax.md#same-object)). Whether two values are one object, never calling
 `operator ==`, as `is null` never does:
 
 ```rexx
@@ -202,6 +202,12 @@ if List of int() is not same as first then say "another list"
 - **When the type is known only as the line runs** (`dynamic`, `object`, an interface, `Enum`,
 	`ValueType`), a value type or a string held there is a run-time error (RQ1018), by the same rule:
 	the answer never depends on boxing or interning.
+- *As built:* `same` is a keyword only between `is` and `as`, so `x is same` still tests for a
+	type named `same` and `same = 3` is a variable. The right operand binds as tightly as
+	comparison's (`a is same as b and c` is `(a is same as b) and c`). A side whose type settles it
+	lowers to `object.ReferenceEquals`; one checked as it runs, to `DynamicOperations.SameObject`.
+	Both are plain calls, so the tiers share them. RQ0204 is reported once for the clause, even when
+	both sides lack an identity.
 
 ### Logical and bitwise: words, overloaded like C#'s `&` and `|`
 
@@ -421,3 +427,5 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 	is `object.ReferenceEquals`; a value type or a string is RQ0204 (RQ1018 when it shows only as
 	the line runs), as identity of a box or a string depends on boxing and interning, which the
 	tiers do differently. New open question: interning the interpreter's string literals.
+- 2026-12-20: *Same object* built: `same` is a keyword only between `is` and `as`; RQ0204 once
+	per clause; conformance cases in `same/`.

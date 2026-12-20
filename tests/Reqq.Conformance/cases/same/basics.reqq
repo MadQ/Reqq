@@ -1,0 +1,20 @@
+-- grant: System.Version
+-- 'a is [not] same as b' asks whether two values are one object, as C#'s object.ReferenceEquals
+-- does. It never calls an 'operator ==': two equal Versions are '=' and not the same object. Two
+-- nulls are the same; null and an object are not. A side whose type could hold a value type or a
+-- string (object, dynamic) is checked as it runs, and an object there compares as usual. 'and' binds
+-- looser than it, and 'same' alone is still a name.
+first = List of int()
+second = first
+say (second is same as first) (List of int() is not same as first)
+none as List of int = null
+say (none is same as null) (none is same as first) (null is not same as first)
+a = Version("1.0")
+b = Version("1.0")
+say (a = b) (a is same as b) (a is not same as b)
+o as object = first
+d as dynamic = first
+say (o is same as first) (d is same as second) (o is same as d)
+if second is same as first and 1 < 2 then say "and binds looser"
+same = 3
+say same

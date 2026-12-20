@@ -579,7 +579,7 @@ Operators from tightest to loosest:
 | 5 | `+ -` |
 | 6 | `shl shr ushr` |
 | 7 | concatenation: a blank, abuttal, `\|\|` |
-| 8 | `< > <= >= = <>`, `is` |
+| 8 | `< > <= >= = <>`, `is`, `is same as` |
 | 9 | `and` |
 | 10 | `xor` |
 | 11 | `or` |
@@ -611,6 +611,25 @@ A word that separates the parts of a clause (`then`, `else`, `to`, `by`, `over`,
 `until`, `when`, `expose`, `using`, `as`, `catch`, `finally`, `end`) or that is an operator never
 starts a concatenated term, so it ends the expression before it. Where it starts an expression,
 it is an ordinary name.
+
+### Same object
+
+`a is same as b` asks whether two values are one object, and `a is not same as b` the opposite
+([numeric model §5](../design/numeric-model.md#same-object-is-same-as)). It is C#'s
+`object.ReferenceEquals`: it never calls an `operator ==`, as `=` does when a type defines one. Two
+nulls are the same object, and null is not the same as any object.
+
+```rexx
+first = List of int()
+second = first
+say (second is same as first) (List of int() is same as first)    -- True False
+```
+
+A value type or a string has no identity to compare, so either is
+[RQ0204](../diagnostics/RQ0204.md): use `=`. Where a side's type could hold one (`dynamic`,
+`object`, an interface, `Enum`, `ValueType`), it is checked as the line runs, and a value type or a
+string there is [RQ1018](../diagnostics/RQ1018.md). `same` is a keyword only after `is` and before
+`as`; elsewhere it is an ordinary name.
 
 ### Types in expressions
 

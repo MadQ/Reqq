@@ -342,6 +342,20 @@ public static class DynamicOperations
 			yield return ReqqValue.FromObject(item);
 	}
 
+	/// <summary>
+	/// <c>a is same as b</c> where a side's type is known only as it runs (numeric model §5, <i>Same object</i>): C#'s
+	/// <see cref="object.ReferenceEquals"/>, but a value type or a string is RQ1018, as neither has an identity to compare: the
+	/// answer would depend on boxing, or on interning, which the tiers do differently.
+	/// </summary>
+	public static bool SameObject(object? left, object? right)
+	{
+		if (left is ValueType or string)
+			throw ReqqErrors.NoIdentity(left.GetType());
+		if (right is ValueType or string)
+			throw ReqqErrors.NoIdentity(right.GetType());
+		return ReferenceEquals(left, right);
+	}
+
 	/// <summary>The error for <c>do x over</c> a dynamic value that is not a collection.</summary>
 	public static InvalidCastException NotACollection(object value) =>
 		new($"Cannot loop 'over' a {ReqqText.TypeName(value.GetType())}: it is not a collection.");

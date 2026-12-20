@@ -90,6 +90,14 @@ public static class ReqqErrors
 	public static ReqqException CannotWaitWithoutThreads() =>
 		new(1017, "'await' cannot wait for a task that is not done here: a run without script threads (a browser, WASI, or a host that turns them off) has no other thread to complete it.");
 
+	/// <summary>
+	/// RQ1018: <c>is same as</c> given a value type or a string as it runs, through a type that can hold either (<c>dynamic</c>,
+	/// <c>object</c>, an interface): neither has an identity to compare (numeric model §5, <i>Same object</i>), as RQ0204 says
+	/// where the type is known when the script compiles.
+	/// </summary>
+	public static ReqqException NoIdentity(Type type) =>
+		new(1018, $"'is same as' was given a value of type '{ReqqText.TypeName(type)}', which has no identity: only objects do, and a value type or a string is not one. Use '=' to compare values.");
+
 	/// <summary>RQ1015: interactive tracing turned on in a run whose host gives no input (<see cref="ScriptRun.Input"/>), which its pauses would read.</summary>
 	public static ReqqException NoPauseInput() =>
 		new(1015, "'trace ?' pauses to read lines, and the host gives the script no input to read them from.");

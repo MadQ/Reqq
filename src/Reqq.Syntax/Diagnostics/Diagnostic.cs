@@ -510,6 +510,13 @@ public enum DiagnosticCode : ushort
 	/// through it; the argument is its name.
 	/// </summary>
 	ReadOnlyAssigned = 203,
+
+	/// <summary>
+	/// RQ0204: <c>is same as</c> (numeric model §5, <i>Same object</i>) given a value type or a string, which has no identity
+	/// to compare: a value type's is a box's, and a string's depends on interning, which the tiers do differently. The argument
+	/// is the type.
+	/// </summary>
+	NoIdentity = 204,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -697,6 +704,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 			? $"'{Argument}' is exposed by the host to be read: it gave no setter, so a script cannot assign it."
 			: $"'{Argument}' is a name the host exposes, not a variable, so it cannot be {Argument2}; a property the host gave a setter is assigned with '=', a compound assignment, a deconstruction or a 'parse' template.",
 		DiagnosticCode.ReadOnlyAssigned => $"'{Argument}' is read-only: only its 'readonly' declaration sets it. Use another variable.",
+		DiagnosticCode.NoIdentity => $"'is same as' cannot compare a value of type '{Argument}', which has no identity: only objects do, and a value type or a string is not one. Use '=' to compare values.",
 		_ => Code.ToString(),
 	};
 

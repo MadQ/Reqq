@@ -1,0 +1,6 @@
+-- A dynamic side is checked as the line runs: holding an int, it has no identity to compare, so
+-- 'is same as' is run-time error RQ1018, never a False that depends on boxing.
+first = List of int()
+d as dynamic = 5
+say "before"
+say d is same as first

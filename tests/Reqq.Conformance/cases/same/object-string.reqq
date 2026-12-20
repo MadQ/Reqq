@@ -1,0 +1,5 @@
+-- An object side holding a string is RQ1018 as it runs: a string's identity depends on interning,
+-- which the two tiers do differently, so neither answer would hold on both.
+o as object = "ab"
+p as object = "ab"
+say o is same as p
