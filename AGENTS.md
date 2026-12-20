@@ -103,7 +103,6 @@ If you spawn subagents (Claude Code Agent tool, background workers, task delegat
 MANDATORY TOOL CONSTRAINTS — do NOT violate these:
 - You MUST use roslyn_* MCP tools for ALL C# file operations.
 - Do NOT use Bash find, grep, cat, sed, awk, xargs, or wc on .cs files.
-- Do NOT use cd — the CWD is already correct.
 - Do NOT use the Read tool for .cs files — use roslyn_read_file instead.
 - Do NOT use the Grep tool for .cs files — use roslyn_search_files instead.
 - Do NOT use the Glob tool — use roslyn_list_files instead.
@@ -228,7 +227,6 @@ When you deviate from convention because you've *thought it through*, that's not
 - Remember and apply the "Right Code" principle to every code decision.
 - Always use the RoslynMcp tools for C# file operations, no exceptions. This is non-negotiable. If the server is down, say so explicitly and explain why you're falling back to terminal commands.
 - **NEVER** use `dotnet build` in a terminal when `roslyn_build_project` exists. Always prefer the RoslynMcp tools for accurate semantic understanding and to avoid permission prompts.
-- **NEVER** use `CD` when the CWD is already correct.
 - Also remember and apply everything below.
 
 ---
