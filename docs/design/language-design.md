@@ -2120,8 +2120,8 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	*Decided 2026-12-20, not built yet* ([#22](https://github.com/MadQ/Reqq/issues/22)): output
 	that is redirected (a file, a pipe) is UTF-8 without a BOM, the encoding scripts are read in; a
 	console is left to the platform, as changing its code page would outlast the command in the
-	shell. Today both take the console's encoding, so `say "😀"` writes `?` in a Windows console
-	that is not UTF-8, and in a file redirected from one.
+	shell. Today output goes through the platform's console encoding, so `say "😀"` writes `?` in
+	a Windows console that is not UTF-8.
 - **The command's own errors** (`reqq: no option '--frob'`, `reqq: cannot read …`) get IDs of
 	their own, RQ9xxx, with a page each, as compilers number theirs (csc's CS2001). *Decided
 	2026-12-20, not built yet* ([#21](https://github.com/MadQ/Reqq/issues/21)).
