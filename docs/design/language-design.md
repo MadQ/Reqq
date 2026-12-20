@@ -2935,3 +2935,5 @@ docs/
 - 2026-12-19: §4 *Read-only variables*, review fixes: a struct's method called through one changes
 	it, as through a `do using` variable (no defensive copy); one without a value is still declared;
 	code an `interpret` or a trace pause gives it to reports RQ0203 too.
+- 2026-12-20: [numeric model §5](numeric-model.md#same-object-is-same-as), *Same object*: `a is
+	[not] same as b` asks whether two values are one object (not built yet).

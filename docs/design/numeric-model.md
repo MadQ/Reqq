@@ -173,8 +173,35 @@ if customer = null then …        -- error: did you mean 'customer is null'?
 	`operator ==`.
 - `is null` sees the real value: a null string is `is null` even though it *reads* as `""`
 	([language design §5](language-design.md#5-null-and-absence)).
-- Spelling of general reference equality (`a` and `b` are the same object) is still *open*;
-	`object.ReferenceEquals(a, b)` works meanwhile.
+
+### Same object: `is same as`
+
+*Decided 2026-12-20, not built yet.* Whether two values are one object, never calling
+`operator ==`, as `is null` never does:
+
+```rexx
+first = List of int()
+second = first
+if second is same as first then say "one list"
+if List of int() is not same as first then say "another list"
+```
+
+- **The spelling is `a is [not] same as b`**, `is` as in `is null`. *Why:* `=` is C#'s `==`, which
+	a type may overload to compare values, so identity needs a form of its own, and a word fits
+	"words over symbols". `same as` after `is` cannot be a type test (`x is Customer`), as `as`
+	never follows a type there. *Rejected:* `a is b`, which is the type test; `is identical to`,
+	which reads as "equal in every field"; `a same as b`, which needs `not ( … )` to negate.
+- **It is C#'s `object.ReferenceEquals(a, b)`:** two nulls are the same, a null and an object
+	are not. `a is same as null` is `a is null`.
+- **A value type or a string is an error** (RQ0204, when the script compiles): `1 is same as 1`,
+	two `DateTime`s, two strings. Use `=`. *Why:* a value type has no identity, so C#'s answer
+	(each side boxed apart, always false) is never what was meant; and a string's identity
+	depends on interning, which the two tiers do differently: the IL tier's literals are interned
+	and the interpreter's are not, so `object.ReferenceEquals("ab", "ab")` is `False` on one and
+	`True` on the other (checked 2026-12-20). The tiers must never disagree.
+- **When the type is known only as the line runs** (`dynamic`, `object`, an interface, `Enum`,
+	`ValueType`), a value type or a string held there is a run-time error (RQ1018), by the same rule:
+	the answer never depends on boxing or interning.
 
 ### Logical and bitwise: words, overloaded like C#'s `&` and `|`
 
@@ -337,7 +364,10 @@ Alternatives considered:
 1. The functional cast on .NET types that are not keyword types or enums (`TimeSpan(x)`,
 	conversions defined by the host's types): constructors first and the cast as a fallback, a
 	word of its own, or not at all.
-2. Spelling of general reference equality (beyond `is null`).
+2. ~~Spelling of general reference equality~~: `is same as` (§5, *Same object*, decided
+	2026-12-20). Left from it: `object.ReferenceEquals` on two equal strings is `True` on the IL
+	tier and `False` on the interpreter, whose literals are not interned. Intern them too, so a
+	.NET call cannot make the tiers disagree?
 3. A block-level opt-out for checked arithmetic, besides `#checked off`.
 
 Decided (2026-12-08): untyped locals are inferred; checked by default with `#checked off`;
@@ -387,3 +417,7 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 	C#'s explicit conversion (it was the implicit one, so `byte(d)` failed for an int that fits),
 	checked as `#checked` says; an enum constant that does not fit is RQ0108 under `#checked off`
 	too.
+- 2026-12-20: §5 *Same object*, settling §8's question 2 (not built yet): `a is [not] same as b`
+	is `object.ReferenceEquals`; a value type or a string is RQ0204 (RQ1018 when it shows only as
+	the line runs), as identity of a box or a string depends on boxing and interning, which the
+	tiers do differently. New open question: interning the interpreter's string literals.
