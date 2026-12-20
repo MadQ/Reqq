@@ -318,7 +318,10 @@ public static class Parser
 
 		readonly bool IsTerminator(ulong keywords) => IsTerminatorAt(pos, keywords);
 
-		/// <summary>Whether the token at <paramref name="index"/> is one of <paramref name="keywords"/> used as a keyword, not as a name being defined.</summary>
+		/// <summary>
+		/// Whether the token at <paramref name="index"/> is one of <paramref name="keywords"/> used as a keyword, not as a
+		/// name being defined; <c>catch</c> in a <c>try</c>'s own clauses is always the keyword (see <see cref="tryBlock"/>).
+		/// </summary>
 		readonly bool IsTerminatorAt(int index, ulong keywords) =>
 			tokens[index].Kind == TokenKind.Identifier && tokens[index].Keyword != Keyword.None
 			&& In(keywords, tokens[index].Keyword)
