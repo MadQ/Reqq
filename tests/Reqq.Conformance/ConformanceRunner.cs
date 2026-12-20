@@ -24,15 +24,12 @@ static partial class ConformanceRunner
 	private static partial Regex InvalidMarker();
 
 	/// <summary>
-	/// A <c>rexx</c> fence (group 2), with the setup a reader need not see (group 1): <c>-- </c> lines in an HTML comment right
-	/// above it, which a rendered page hides, as the README's sample has its grants.
+	/// A <c>rexx</c> fence (group 3), with the setup a reader need not see (group 1): <c>-- </c> lines in an HTML comment right
+	/// above it, which a rendered page hides, as the README's sample has its grants; and the fence's own indentation (group 2),
+	/// which a fence in a Markdown list item has on every line.
 	/// </summary>
-	[GeneratedRegex(@"(?:<!--\n((?:-- [^\n]*\n)+)-->\n)?```rexx\n(.*?)```", RegexOptions.Singleline)]
+	[GeneratedRegex(@"(?:<!--\n((?:-- [^\n]*\n)+)-->\n)?(?<![^\n])([ \t]*)```rexx\n(.*?)```", RegexOptions.Singleline)]
 	private static partial Regex RexxFence();
-
-	/// <summary>The tab a sample indented in a Markdown list item has at the start of each line.</summary>
-	[GeneratedRegex(@"^\t", RegexOptions.Multiline)]
-	private static partial Regex ListTab();
 
 	/// <summary>A sample's first line <c>-- module: lib/text.reqq</c>: the sample is that module, which the page's other samples may require.</summary>
 	[GeneratedRegex(@"\A-- module: (\S+)\n")]
@@ -225,20 +222,24 @@ static partial class ConformanceRunner
 	/// <summary>
 	/// The <c>rexx</c> samples of <paramref name="page"/>, each followed by the hidden setup above it (<see cref="RexxFence"/>), with
 	/// the page's modules (its samples marked <c>-- module:</c>) made the ones <see cref="Run"/> loads. A sample indented in a
-	/// list item has the list's tab taken off each line.
+	/// list item has the fence's indentation taken off each line.
 	/// </summary>
 	static string[] ReadSamples(string page)
 	{
 		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n");
 		// The hidden setup goes after the sample, not before: '-- invalid:' and '-- module:' must stay its first line, and its
 		// errors keep the lines the page shows. Every other marker may be on any line.
-		var samples = RexxFence().Matches(markdown).Select(sample => ListTab().Replace(sample.Groups[2].Value, "") + sample.Groups[1].Value).ToArray();
+		var samples = RexxFence().Matches(markdown).Select(sample => Unindent(sample.Groups[3].Value, sample.Groups[2].Value) + sample.Groups[1].Value).ToArray();
 		Dictionary<string, string>? modules = null;
 		foreach (var sample in samples)
 			if (ModuleMarker().Match(sample) is { Success: true } module)
 				(modules ??= new(StringComparer.Ordinal))[module.Groups[1].Value] = sample;
 		pageModules.Value = modules;
 		return samples;
+
+		// Only a fence's own indentation is taken off, so a sample at the margin keeps every character of a string that spans lines.
+		static string Unindent(string code, string indent) =>
+			indent.Length == 0 ? code : Regex.Replace(code, "^" + Regex.Escape(indent), "", RegexOptions.Multiline);
 	}
 
 	/// <summary>
