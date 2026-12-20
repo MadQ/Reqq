@@ -85,6 +85,23 @@ public class ExpressionTests
 	}
 
 	/// <summary>
+	/// A bracket follows the parenthesis's rule (#17, language design § 6): with abutment on, only a
+	/// glued <c>[</c> indexes, and one after a blank starts an array literal, concatenated with the term
+	/// before it, so <c>say "Items:" [1, 2]</c> says a list. Checked on a name, where the old reading
+	/// indexed it, and on a literal string, which a glued bracket still indexes (<c>"abc"[1]</c>).
+	/// <c>#abutment off</c> keeps a blank as whitespace, so there <c>xs [1]</c> still indexes.
+	/// </summary>
+	[Test]
+	public async Task Abutment_decides_what_a_blank_before_a_bracket_means()
+	{
+		await Assert.That(Tree("say xs[1]")).IsEqualTo("(Say (Index Name:xs Literal:1))");
+		await Assert.That(Tree("say xs [1]")).IsEqualTo("(Say (BlankConcatenation Name:xs (Collection Literal:1)))");
+		await Assert.That(Tree("say \"Items:\" [1, 2]")).IsEqualTo("(Say (BlankConcatenation Literal:\"Items:\" (Collection Literal:1 Literal:2)))");
+		await Assert.That(Tree("say \"abc\"[1]")).IsEqualTo("(Say (Index Literal:\"abc\" Literal:1))");
+		await Assert.That(Tree("#abutment off\nsay xs [1]")).IsEqualTo("Directive:#abutment off | (Say (Index Name:xs Literal:1))");
+	}
+
+	/// <summary>
 	/// Postfix forms chain left to right: members, calls with several arguments, and indexers with
 	/// several indexes, as in <c>table.Rows[r, c].Value(1, 2)</c>.
 	/// </summary>

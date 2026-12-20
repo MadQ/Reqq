@@ -647,10 +647,13 @@ By default (`#abutment on`), Rexx rules apply:
 	[suffix rule](#string-literals) applies. `||` concatenates explicitly.
 - A call needs an abutted parenthesis: `f(x)` is a call, `f (x)` is `f` concatenated with
 	`(x)`.
-- An index needs an abutted bracket too (*decided 2026-12-20, not built yet,*
+- An index needs an abutted bracket too (*decided and built 2026-12-20,*
 	[#17](https://github.com/MadQ/Reqq/issues/17)): `total[5]` indexes, and `say "Items:" [1, 2]`
-	concatenates an array literal. One rule for both brackets. Today a `[` indexes with or
-	without a blank before it; the change breaks scripts that write `total [5]`.
+	concatenates an array literal. One rule for both brackets. It broke scripts that wrote
+	`total [5]`, which a `[` indexed with or without a blank before it; so where the term before
+	the blank is a value a script indexes (an array, a type with an indexer, `dynamic`), the
+	binder warns, RQ0205, the language's first warning. A string or a number before the literal
+	draws none: that is what the literal after a blank is for.
 - Whitespace around `.` is an error, so `a .b` is never ambiguous.
 - Words that separate the parts of a clause (`then`, `else`, `to`, `by`, `over`, `while`,
 	`until`, `when`, `expose`, `using`, `as`, `catch`, `finally`, `end`) and word operators never
@@ -2958,3 +2961,8 @@ None of the note's own at present: the last were settled on 2026-12-20, each in 
 	([#23](https://github.com/MadQ/Reqq/issues/23)) (§12). What is left of tuples and arrays moved
 	to [#26](https://github.com/MadQ/Reqq/issues/26) and [#27](https://github.com/MadQ/Reqq/issues/27)
 	(§4). The encoding question's link to #3 pointed at an unrelated issue.
+- 2026-12-20: §6, a `[` after a blank starts an array literal, as a `(` after one starts a
+	parenthesized term; only a glued `[` indexes ([#17](https://github.com/MadQ/Reqq/issues/17),
+	built). **Breaking:** `xs [1]` indexed before and concatenates now; the binder warns where `xs`
+	is a value a script indexes (RQ0205, Reqq's first compile-time warning). `#abutment off` keeps
+	the old reading.

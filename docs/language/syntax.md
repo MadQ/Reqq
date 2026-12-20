@@ -605,13 +605,17 @@ goes on.
 
 With `#abutment on` (the default), two terms with a blank between them and no operator
 concatenate with a blank, and two glued terms concatenate without one. A call needs a glued
-`(`: `f (x)` is `f` concatenated with `(x)`. With `#abutment off`, blanks are only whitespace and
-`f (x)` is a call. `#abutment` must come before the first clause ([RQ0031](../diagnostics/RQ0031.md)).
+`(`: `f (x)` is `f` concatenated with `(x)`. An index needs a glued `[` the same way: `xs[1]`
+indexes `xs`, and `xs [1]` is `xs` concatenated with the array literal `[1]`, which the binder
+warns about where `xs` is a value a script would index ([RQ0205](../diagnostics/RQ0205.md)). With
+`#abutment off`, blanks are only whitespace: `f (x)` is a call and `xs [1]` an index. `#abutment`
+must come before the first clause ([RQ0031](../diagnostics/RQ0031.md)).
 
 ```rexx
 name = "Ada"
 say "Hello," name || "!"
 say name"!"
+say "count:" [2, 3, 5].Length
 ```
 
 A word that separates the parts of a clause (`then`, `else`, `to`, `by`, `over`, `while`,
@@ -664,8 +668,8 @@ known = lookup is not null and empty is List of int
 	`parts as array of string = []`. Other collection types take one too, as C# makes a
 	collection expression of them: `names as List of string = ["a", "b"]`,
 	`seen as HashSet of int = [1, 2]`, `IList of T`, `IEnumerable of T`, `ImmutableArray of T`.
-	A `[` after a term indexes it, so a literal after another term goes in parentheses. RQ0188
-	and RQ0189 say when a literal has no type.
+	A `[` glued to a term indexes it; after a blank it starts a literal
+	([concatenation](#concatenation)). RQ0188 and RQ0189 say when a literal has no type.
 - Messages name types as they are written here: `array of byte`, `(int, string)`.
 
 ```rexx

@@ -1,0 +1,5 @@
+#abutment off
+-- With '#abutment off' a blank is only whitespace, so a '[' after one still indexes, as a '('
+-- after one still calls.
+xs as array of int = [10, 20]
+say xs [1]

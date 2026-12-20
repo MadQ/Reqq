@@ -368,8 +368,9 @@ sealed partial class BodyBinder
 	bool HasErrorsIn(SyntaxNode syntax, int start)
 	{
 		var diagnostics = program.Diagnostics;
+		// Errors only: a warning (RQ0205) leaves the lambda as good as it was.
 		for (var i = start; i < diagnostics.Count; i++)
-			if (Within(diagnostics[i], syntax))
+			if (diagnostics[i].Severity == DiagnosticSeverity.Error && Within(diagnostics[i], syntax))
 				return true;
 		return false;
 	}

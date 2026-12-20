@@ -127,7 +127,7 @@ public static class Parser
 	static bool StartsConcatenationTerm(in Token token) => token.Kind switch
 	{
 		TokenKind.Number or TokenKind.String or TokenKind.Utf8String or TokenKind.HexString or TokenKind.BinaryString
-			or TokenKind.Char or TokenKind.InterpolatedStringStart or TokenKind.OpenParen => true,
+			or TokenKind.Char or TokenKind.InterpolatedStringStart or TokenKind.OpenParen or TokenKind.OpenBracket => true,
 		TokenKind.Identifier => (token.Flags & TokenFlags.KeywordCaseMismatch) != 0 || !EndsExpression(token.Keyword),
 		_ => false,
 	};
@@ -1902,8 +1902,9 @@ public static class Parser
 					ParseArgumentList(TokenKind.CloseParen, "')'");
 					CloseImplicit(NodeKind.Call, start, startToken);
 				}
-				else if (token.Kind == TokenKind.OpenBracket)
+				else if (token.Kind == TokenKind.OpenBracket && (!abutment || (token.Flags & TokenFlags.PrecededByBlank) == 0))
 				{
+					// As with '(': with abutment on, 'xs [1]' is xs concatenated with the array literal [1]; only 'xs[1]' indexes (#17).
 					ParseArgumentList(TokenKind.CloseBracket, "']'");
 					CloseImplicit(NodeKind.Index, start, startToken);
 				}

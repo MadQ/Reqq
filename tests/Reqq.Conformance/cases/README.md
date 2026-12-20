@@ -37,6 +37,9 @@ what it should do next to it:
 	`-- invalid: RQ0102 RQ0100`: the IDs of every diagnostic the program must report, in source
 	order. Such a case does not run, so it has no `.out` file. It is the marker the pages in
 	`docs/diagnostics/` use.
+- **Warnings** are a first line `-- warning: RQ0205`: the IDs of every diagnostic the program
+	must report, in source order, all of them warnings. Unlike an invalid case, it runs, and its
+	output is checked against the `.out` file. A warning's page marks its samples the same way.
 
 - **Grants** are lines of the form `-- grant: System.Threading.Tasks.Task System.Threading.Tasks.ValueTask`1`,
 	anywhere in the `.reqq` file: the types the host grants the case on top of the safe core, by

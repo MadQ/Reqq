@@ -517,6 +517,13 @@ public enum DiagnosticCode : ushort
 	/// is the type.
 	/// </summary>
 	NoIdentity = 204,
+
+	/// <summary>
+	/// RQ0205, a warning: an array literal after a blank, right after a value that can be indexed (<c>xs [1]</c>). The blank
+	/// makes it a literal, concatenated with the value, where <c>xs[1]</c> indexes (language design §6): an index written with
+	/// a blank before it, which indexed before #17, now says so instead of changing meaning without a word.
+	/// </summary>
+	BlankBeforeIndex = 205,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -529,8 +536,12 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 	/// <summary>The diagnostic's ID, such as <c>RQ0002</c>.</summary>
 	public string Id => $"RQ{(int)Code:D4}";
 
-	/// <summary>How serious it is. Every diagnostic Reqq reports so far is an error.</summary>
-	public DiagnosticSeverity Severity => DiagnosticSeverity.Error;
+	/// <summary>How serious it is: an error, but for the warnings, which leave the code to run.</summary>
+	public DiagnosticSeverity Severity => Code switch
+	{
+		DiagnosticCode.BlankBeforeIndex => DiagnosticSeverity.Warning,
+		_ => DiagnosticSeverity.Error,
+	};
 
 	/// <summary>The message shown to the user.</summary>
 	public string Message => Code switch
@@ -705,6 +716,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 			: $"'{Argument}' is a name the host exposes, not a variable, so it cannot be {Argument2}; a property the host gave a setter is assigned with '=', a compound assignment, a deconstruction or a 'parse' template.",
 		DiagnosticCode.ReadOnlyAssigned => $"'{Argument}' is read-only: only its 'readonly' declaration sets it. Use another variable.",
 		DiagnosticCode.NoIdentity => $"'is same as' cannot compare a value of type '{Argument}', which has no identity: only objects do, and a value type or a string is not one. Use '=' to compare values.",
+		DiagnosticCode.BlankBeforeIndex => "The blank before '[' makes an array literal of it, concatenated with the value before it. To index that value, write the '[' right after it, with no blank.",
 		_ => Code.ToString(),
 	};
 

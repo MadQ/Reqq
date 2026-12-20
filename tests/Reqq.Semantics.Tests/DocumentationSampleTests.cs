@@ -33,7 +33,8 @@ public partial class DocumentationSampleTests
 	[GeneratedRegex(@"```rexx\n(.*?)```", RegexOptions.Singleline)]
 	private static partial Regex RexxFence();
 
-	[GeneratedRegex(@"^-- invalid: (RQ\d{4})")]
+	/// <summary>A first line <c>-- invalid: RQ0100</c>, or <c>-- warning: RQ0205</c> for a sample that binds with a warning: the diagnostic it reports, either way.</summary>
+	[GeneratedRegex(@"^-- (?:invalid|warning): (RQ\d{4})")]
 	private static partial Regex InvalidMarker();
 
 	/// <summary>A line <c>-- grant: System.IO.Path System.IO</c>, the conformance suite's own marker (tests/Reqq.Conformance/cases/README.md).</summary>
