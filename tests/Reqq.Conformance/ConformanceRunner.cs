@@ -223,14 +223,16 @@ static partial class ConformanceRunner
 	}
 
 	/// <summary>
-	/// The <c>rexx</c> samples of <paramref name="page"/>, each after the hidden setup above it (<see cref="RexxFence"/>), with
+	/// The <c>rexx</c> samples of <paramref name="page"/>, each followed by the hidden setup above it (<see cref="RexxFence"/>), with
 	/// the page's modules (its samples marked <c>-- module:</c>) made the ones <see cref="Run"/> loads. A sample indented in a
 	/// list item has the list's tab taken off each line.
 	/// </summary>
 	static string[] ReadSamples(string page)
 	{
 		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n");
-		var samples = RexxFence().Matches(markdown).Select(sample => sample.Groups[1].Value + ListTab().Replace(sample.Groups[2].Value, "")).ToArray();
+		// The hidden setup goes after the sample, not before: '-- invalid:' and '-- module:' must stay its first line, and its
+		// errors keep the lines the page shows. Every other marker may be on any line.
+		var samples = RexxFence().Matches(markdown).Select(sample => ListTab().Replace(sample.Groups[2].Value, "") + sample.Groups[1].Value).ToArray();
 		Dictionary<string, string>? modules = null;
 		foreach (var sample in samples)
 			if (ModuleMarker().Match(sample) is { Success: true } module)
