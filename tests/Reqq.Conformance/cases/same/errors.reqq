@@ -1,6 +1,6 @@
 -- invalid: RQ0204 RQ0204 RQ0204 RQ0204 RQ0204
 -- 'is same as' refuses a value type or a string (RQ0204): a value type has no identity (each side
--- would be boxed apart), and a string's depends on interning, which the two tiers do differently.
+-- would be boxed apart), and a string's depends on interning: a literal is, a computed string is not.
 -- '1 is same as 1' is one mistake, reported once.
 say 1 is same as 1
 text = "ab"

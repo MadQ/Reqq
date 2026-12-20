@@ -1,0 +1,12 @@
+-- A string literal is one object wherever it appears, on both tiers, as C#'s literals are: a .NET
+-- call that compares references sees the same answer on the interpreter as on the IL tier, whose
+-- ldstr interns. A folded concatenation and a constant are literals; a string made as the script
+-- runs is not interned on either tier until string.Intern is asked.
+a = "ab"
+b = "ab"
+c = "a" || "b"
+constant Greeting = "ab"
+say Object.ReferenceEquals(a, b) Object.ReferenceEquals(a, c) Object.ReferenceEquals(a, Greeting)
+d = "a"
+e = d || "b"
+say (e = a) Object.ReferenceEquals(a, e) Object.ReferenceEquals(a, string.Intern(e))

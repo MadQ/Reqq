@@ -1,5 +1,5 @@
--- An object side holding a string is RQ1018 as it runs: a string's identity depends on interning,
--- which the two tiers do differently, so neither answer would hold on both.
+-- An object side holding a string is RQ1018 as it runs: a string's identity depends on interning
+-- (a literal is interned, a string made as the script runs is not), never what was meant.
 o as object = "ab"
 p as object = "ab"
 say o is same as p

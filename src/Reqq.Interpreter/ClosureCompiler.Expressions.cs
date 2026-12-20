@@ -71,8 +71,13 @@ sealed partial class ClosureCompiler
 		return m => value;
 	}
 
-	static ReqqValue LiteralValue(BoundLiteral literal) =>
-		IsReference(literal.Type) ? ReqqValue.FromReference(literal.Value) : ReqqValue.FromObject(literal.Value);
+	// A string literal is interned, as the IL tier's ldstr interns it (numeric model §3, String literals are interned): a .NET
+	// call that compares references must see one object on both tiers.
+	static ReqqValue LiteralValue(BoundLiteral literal)
+	{
+		var value = literal.Value is string text ? string.Intern(text) : literal.Value;
+		return IsReference(literal.Type) ? ReqqValue.FromReference(value) : ReqqValue.FromObject(value);
+	}
 
 	static Eval<ReqqValue> Bytes(BoundBytes bytes)
 	{
