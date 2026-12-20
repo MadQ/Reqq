@@ -348,7 +348,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			EntryVariables = kept is null ? [] : [.. kept],
 			Constants = [.. TopLevelConstants],
 			InterpretSites = [.. InterpretSites.Select(site => new InterpretSite(site.Variables.IsEmpty ? null
-				: new GivenVariables([.. site.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, site.Writable[i]))]), site.From, site.IsPause))],
+				: new GivenVariables([.. site.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, site.Writable[i], v.IsDeclaredReadOnly))]), site.From, site.IsPause))],
 		};
 	}
 

@@ -1,0 +1,9 @@
+-- input: Limit = 4
+-- input: say Limit
+-- input:
+-- A read-only variable stays read-only in a line typed at a pause (language design §4, §7 Tracing):
+-- assigning it is RQ0203, the line does not compile, and the run pauses again.
+readonly Limit = 3
+trace ?all
+say Limit
+say "done"

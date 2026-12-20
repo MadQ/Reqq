@@ -476,7 +476,7 @@ runs, set where it is declared and never again:
 readonly Started = DateTime.Now
 readonly Name as string = "report"
 
-say Name Started.Year > 2000
+say Name (Started.Year > 2000)
 ```
 
 - **The spelling is `readonly Name [as Type] = value`**, a whole word at the start of a clause,
@@ -497,16 +497,22 @@ say Name Started.Year > 2000
 - **Shallow, as C#'s `readonly`:** `readonly Items = List of int()` then `Items.Add(1)` is fine,
 	as the list is not the variable. A struct's field, property or indexer is not assigned
 	through it (RQ0203), as through a `do using` variable, since that would change the variable.
+	A method of the struct is called on the variable itself, as through a `do using` variable and
+	as on a C# local: `readonly E = list.GetEnumerator()` then `E.MoveNext()` advances `E`. Only
+	assignments are refused. *Why not C#'s defensive copy*, which a `readonly` field gets: the call
+	would then change a copy and be lost without a word, which is worse than a change the script
+	asked for.
 - **A procedure sees it only through `expose`,** as any top-level variable, and it stays
 	read-only there: assigning it in the procedure is RQ0203. *Why:* a constant exists before
 	the script runs, but a read-only variable only once its line has run, so a procedure called
 	before that line would read its default; `expose` has the same rule for every variable and
 	needs no new one. In a procedure, a read-only variable is that procedure's.
 - A lambda sees it as it sees a variable, read-only.
-- *As built:* the binder finds the top level's `readonly` names before it binds any body, so a
+- *As built:* a `readonly` without a value (RQ0042) still declares the variable, so its uses report
+	nothing more. The binder finds the top level's `readonly` names before it binds any body, so a
 	procedure bound before the top level reaches the line (one called above it) still shares the
-	variable read-only. An `interpret` gives it to its code with `using`; `expose` is RQ0181, as for
-	a `do using` variable. A REPL entry's stays read-only in later entries until one declares the
+	variable read-only. An `interpret` gives it to its code with `using`, where assigning it is RQ0203, as is a line
+	typed at a trace pause that assigns it; `expose` is RQ0181, as for a `do using` variable. A REPL entry's stays read-only in later entries until one declares the
 	name again, as a kept constant does (§13).
 
 ### Stems are replaced by indexed collections
@@ -2926,3 +2932,6 @@ docs/
 	through `expose`, and read-only there.
 - 2026-12-19: §4 *Read-only variables* built; a struct's member assigned through one is RQ0203,
 	not RQ0162 as first written, whose message is about `do using`.
+- 2026-12-19: §4 *Read-only variables*, review fixes: a struct's method called through one changes
+	it, as through a `do using` variable (no defensive copy); one without a value is still declared;
+	code an `interpret` or a trace pause gives it to reports RQ0203 too.

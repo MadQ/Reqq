@@ -456,22 +456,23 @@ sealed partial class BodyBinder
 	/// <c>readonly Name [as Type] = value</c> (language design §4, <i>Read-only variables</i>): a variable declared as
 	/// <c>Name as Type = value</c> is, its type inferred from the value without <c>as</c>, which nothing but this clause
 	/// sets (RQ0203, <see cref="Writable"/>). Run again, in a loop, it sets the variable again: it is the declaration.
+	/// Without a value (RQ0042, the parser's) it is still declared, so its uses report nothing more, as a constant's do.
 	/// </summary>
 	BoundStatement? BindReadOnly(SyntaxNode clause)
 	{
-		if (clause.After(TokenKind.Equals) is not { } valueNode)
-			return null; // RQ0042, the parser's
 		var name = clause.Text;
-		BoundExpression value;
+		var valueNode = clause.After(TokenKind.Equals);
+		BoundExpression? value = null;
 		TypeSymbol type;
 		if (clause.After(Keyword.As) is { } typeNode)
 		{
 			type = BindType(typeNode);
-			value = Convert(BindValue(valueNode), type, valueNode);
+			if (valueNode is { } node)
+				value = Convert(BindValue(node), type, node);
 		}
-		else
+		else if (valueNode is { } node)
 		{
-			value = Natural(BindValue(valueNode));
+			value = Natural(BindValue(node));
 			type = value.Type;
 			if (type.Kind == TypeKind.Null)
 			{
@@ -479,6 +480,8 @@ sealed partial class BodyBinder
 				type = TypeSymbol.Error;
 			}
 		}
+		else
+			type = TypeSymbol.Error;
 
 		// Marked only when this clause made it: a name declared before stays what it was, and RQ0104 says so.
 		var before = Lookup(name);
@@ -486,7 +489,7 @@ sealed partial class BodyBinder
 		var variable = Declare(name, type, clause);
 		if (fresh)
 			variable.IsReadOnly = variable.IsDeclaredReadOnly = true;
-		return new BoundAssignment(clause, variable, value);
+		return value is null ? null : new BoundAssignment(clause, variable, value);
 	}
 
 	/// <summary><c>x = value</c> (declaring <c>x</c> with the value's type the first time) or a compound assignment.</summary>

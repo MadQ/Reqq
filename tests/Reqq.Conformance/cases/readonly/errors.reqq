@@ -3,7 +3,8 @@
 -- assignment, a loop, 'parse', a deconstruction, an 'out' or 'ref' argument, a struct's field
 -- through it, a lambda, or a procedure that exposes it, even one bound before the top level reaches
 -- its line. It exists from its line (RQ0100 above it), its name is declared once (RQ0104), it needs
--- a value (RQ0042), and an interpret's 'expose' cannot give it to code that could assign it (RQ0181).
+-- a value (RQ0042), though it is still declared, so its uses report nothing more; an interpret's
+-- 'expose' cannot give it to code that could assign it (RQ0181).
 say Count
 readonly Count = 3
 Count = 4
@@ -20,6 +21,7 @@ Pair.Item1 = 5
 Count as int = 9
 readonly Count = 10
 readonly Missing as int
+say Missing
 g as Action = lam () do
 	Count = 2
 end

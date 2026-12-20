@@ -85,7 +85,8 @@ public static class Parser
 	/// The set of the one keyword <paramref name="keyword"/>. A set is a ulong, and there are more than 64 keywords: one
 	/// that could not be in a set is a mistake in the parser, which a shift (counted modulo 64) would turn into another
 	/// keyword's bit without a word, so it throws. Sets hold block ends and select's words, which are all below 64
-	/// (RecoveryAndInvariantTests).
+	/// (RecoveryAndInvariantTests). The highest, <see cref="Keyword.When"/>, is 63 since <c>readonly</c> came: a keyword
+	/// added before it in <see cref="Keyword"/> needs wider sets, or its member placed after <c>Xor</c>.
 	/// </summary>
 	static ulong Bit(Keyword keyword) =>
 		(int)keyword < 64 ? 1UL << (int)keyword : throw new InvalidOperationException($"The keyword '{keyword}' is past the 64 a keyword set holds.");
