@@ -1066,13 +1066,14 @@ end
 	into view. `try` is a block, not a loop, and nothing else takes `catch` or `finally`: not a
 	plain `do`, not a loop (whether one pass or the whole loop is protected would be unclear), and
 	not `do using`. A `try` needs at least one `catch` or a `finally`.
-- **`catch [name [as Type]] [when condition]`** uses the declaration form of
+- **`catch [name] [as Type] [when condition]`** uses the declaration form of
 	[§4](#declarations-and-initialization). `catch as FormatException`, a type with no name as C#'s
 	`catch (FormatException)`, would read as the declaration of a variable named `catch`, as
-	keywords are not reserved; so `catch` at the start of a clause inside a `try` is always the
-	keyword, the one place `catch` cannot be declared (*decided 2026-12-20, not built yet,*
-	[#18](https://github.com/MadQ/Reqq/issues/18); today the nameless form is RQ0035, the `try`
-	having no `catch`). `when` is C#'s exception filter: it runs before any
+	keywords are not reserved; so `catch` at the start of a clause of a `try`'s own (its block, its
+	`catch` bodies and its `finally`) is always the keyword, the one place `catch` cannot be
+	declared (*decided 2026-12-20, built,* [#18](https://github.com/MadQ/Reqq/issues/18)). Only
+	there: in a block nested in the `try`, a `do` or a `select`, no `catch` clause can start, and
+	`catch` is an ordinary name, as it is outside any `try`. `when` is C#'s exception filter: it runs before any
 	`finally` further in, and an error in it counts as false, as in C#. A `catch` without a type
 	catches any `Exception`, and its variable is an `Exception`.
 - **The type must be an exception type**, and a `catch` that an earlier one of the same block
@@ -2972,3 +2973,7 @@ None of the note's own at present: the last were settled on 2026-12-20, each in 
 	the old reading.
 - 2026-12-20: §12, the `reqq` command's own errors share RQ9000 and up with the REPL's, the
 	other tool around a script ([#21](https://github.com/MadQ/Reqq/issues/21)).
+- 2026-12-20: §7, `catch as Type`, a `catch` with a type and no name, built
+	([#18](https://github.com/MadQ/Reqq/issues/18)): `catch` starting a clause of a `try`'s own is
+	always the keyword; in a block nested in the `try` it stays a name. **Breaking:** `catch as int`
+	or `catch = 1` there declared or assigned a variable named `catch` before.

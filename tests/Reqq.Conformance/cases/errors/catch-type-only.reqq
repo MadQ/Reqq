@@ -1,0 +1,40 @@
+-- A 'catch' with a type and no name, as C#'s 'catch (FormatException)': at the start of a clause
+-- of a 'try' (its block, its 'catch' bodies, its 'finally'), 'catch' is always the keyword, so
+-- 'catch as FormatException' is not a variable named 'catch'. The first 'catch' that matches
+-- takes the exception, one with a 'when' only when its condition holds, and 'raise' alone
+-- throws again what a nameless 'catch' caught.
+procedure attempt(what as int)
+	try
+		select
+			when what = 1 then say int.Parse("nope")
+			when what = 2 then raise InvalidOperationException("bad state")
+			otherwise raise NotSupportedException("not this")
+		end
+	catch as FormatException
+		say "not a number"
+	catch as InvalidOperationException when what = 2
+		say "invalid, as expected"
+	catch as NotSupportedException
+		try
+			raise
+		catch e as NotSupportedException
+			say "raised again:" e.Message
+		end
+	end
+end
+
+attempt(1)
+attempt(2)
+attempt(3)
+
+-- Where no 'catch' clause can start, 'catch' is still a name: outside any 'try', and in a block
+-- nested in one.
+catch as int = 1
+try
+	do
+		catch = catch + 1
+	end
+	say catch
+finally
+	say "done"
+end
