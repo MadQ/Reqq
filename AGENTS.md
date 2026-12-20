@@ -241,7 +241,7 @@ When you deviate from convention because you've *thought it through*, that's not
 
 **The usual shape.** Steps in parentheses are the user's:
 
-> plan → (approval) → branch off `dev` → implement → verify → commit → merge → push → report → (local review loop)
+> plan → (approval) → branch off `dev` → implement → verify → commit → review loop → merge → push → report
 
 **It is a default, not a contract.** Scale it to the change and use judgement, in the spirit of the Agile values: working software over ceremony, talking to the user over following the process, responding to what the work turns up over sticking to the plan. A change to the runtime value representation needs every step. A one-line fix in a `.md` file needs none of them — see the trivial-change exception below.
 
@@ -256,8 +256,9 @@ The steps in full:
 5. **First critic pass** — apply "Right Code" filter (see below); fix real bugs inline, discard noise; re-check diagnostics if anything was changed
 6. **Second critic pass** — same filter; anything remaining goes to **todos** (not implemented inline), unless it's a real correctness bug — those always get fixed regardless of pass number
 7. Commit with descriptive message + `Co-authored-by` trailer
-8. Merge into `dev` and push: `git checkout dev && git pull --ff-only && git merge --no-ff feat/short-description`, with a message `Merge feat/short-description: <what it does>`; then `git push origin dev` and delete the branch. The merge commit keeps each task one unit in `dev`'s history. **Exception:** when a change is risky or large enough that you recommend a review loop, leave it on its branch and say so in the report; it is merged when the loop is done, or when the user says to skip it
-9. Report: what changed, the verify results (and benchmark numbers for performance work), the merge commit, any deviation from this loop. The user may still start a local review loop on a merged change (see *Review loops*)
+8. **Review loop** on the branch, every time (see *Review loops*). Its fixes are committed to the branch
+9. Merge into `dev` and push, once the loop is done: `git checkout dev && git pull --ff-only && git merge --no-ff feat/short-description`, with a message `Merge feat/short-description: <what it does>`; then `git push origin dev` and delete the branch. The merge commit keeps each task one unit in `dev`'s history
+10. Report: what changed, the verify results (and benchmark numbers for performance work), what the review loop found and how each finding ended, the merge commit, any deviation from this loop
 
 ### Critic Integration
 
@@ -281,7 +282,12 @@ The steps in full:
 
 ### Review loops
 
-A **local** review loop may follow a task. It is the user's to start — a review skill or a plain request. Do not start one unprompted; for a change that is risky or large, recommend one in the report and leave the branch unmerged (step 8). Once started, a loop may commit its fixes without asking again: to the task's branch while it is unmerged, then merged and pushed as step 8 says once the loop is done; on a branch of its own off `dev` (`fix/review-…`), merged the same way, when the task was already merged.
+**Every task gets a local review loop before it is merged** (step 8). Start it yourself, without asking: the `cr-loop` skill's local phase (Phase A), from a full review of the branch against `dev`. It may commit its fixes to the branch without asking again; its menus still ask the user how to settle each finding.
+
+- **No pull requests, no Copilot.** The loop ends where the skill would offer to create a PR: don't offer one, and don't request a Copilot review. Then go on to step 9.
+- **Merging is step 9, not the loop's.** The skill never merges; the merge comes after it, as the next step of the per-task loop.
+- **Trivial changes on `dev`** (above) need no review loop.
+- **Fixes to a change already merged** go on a branch of their own off `dev` (`fix/…`) and get their own review loop.
 
 ### Task Scope Management
 
@@ -309,7 +315,7 @@ The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private),
 | Stage files | ✅ Free |
 | Commit | ✅ Free once the user starts work on a task (see *Starting the loop*) — no per-commit approval needed |
 | Commit outside task work | ❌ Ask first — except a trivial change on `dev`, owner's sessions only (see *Trivial changes go straight to `dev`*), reported afterwards |
-| Merge the task's branch into `dev` (`--no-ff`), delete the merged branch | ✅ Free once the user starts work on a task, owner's sessions only (see step 8) |
+| Merge the task's branch into `dev` (`--no-ff`), delete the merged branch | ✅ Free once the user starts work on a task and its review loop is done, owner's sessions only (see step 9) |
 | Rebase, amend, reset, force anything | ❌ Never — history is not rewritten |
 | Fetch, `pull --ff-only` | ✅ Free |
 | Push `dev` | ✅ Free after a merge or a trivial commit on `dev`, owner's sessions only |
