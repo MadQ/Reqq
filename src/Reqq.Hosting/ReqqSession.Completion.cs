@@ -203,10 +203,17 @@ public sealed partial class ReqqSession
 			return;
 
 		var scope = engine.Scope;
-		if (ValueType(tree.Source.ToString(target.Span), target) is { } valueType)
+		if (ValueType(tree.Source.ToString(target.Span), target, out var isDynamic) is { } valueType)
 		{
 			if (scope.IsGranted(valueType))
+			{
 				AddMembers(valueType, instance: true, items);
+				// A value named like its own type reaches the type's static members too, by C#'s Color Color rule, as the binder
+				// does (BodyBinder.ColorColor), which a dynamic one does not. The name is looked up as the binder looks it up,
+				// among the granted types only: a variable called string is not the keyword type there.
+				if (!isDynamic && target.Kind == NodeKind.Name && scope.Find(target.Text, 0) is [var named] && named == valueType)
+					AddMembers(valueType, instance: false, items);
+			}
 			return;
 		}
 
@@ -221,10 +228,11 @@ public sealed partial class ReqqSession
 	/// <summary>
 	/// The type of the expression <paramref name="text"/>, bound as an entry of its own with the session's variables;
 	/// for a <c>dynamic</c> variable of the session, the type of the value it holds. <see langword="null"/> when it is
-	/// not a value, or has an error: a type or a namespace, say.
+	/// not a value, or has an error: a type or a namespace, say. <paramref name="isDynamic"/> says it is the run-time type.
 	/// </summary>
-	Type? ValueType(string text, SyntaxNode syntax)
+	Type? ValueType(string text, SyntaxNode syntax, out bool isDynamic)
 	{
+		isDynamic = false;
 		var own = Parser.ParseEntry(SourceText.From(text), abutment, isChecked: isChecked);
 		if (own.IsIncomplete || own.Diagnostics.Count > 0)
 			return null;
@@ -236,7 +244,10 @@ public sealed partial class ReqqSession
 		if (type.Kind == TypeKind.Clr)
 			return type.ClrType;
 		if (type.Kind == TypeKind.Dynamic && syntax.Kind == NodeKind.Name && variables.FindIndex(v => v.Name == syntax.Text) is var at and >= 0)
+		{
+			isDynamic = true;
 			return cells[at].Load().ToObject()?.GetType();
+		}
 		return null;
 	}
 

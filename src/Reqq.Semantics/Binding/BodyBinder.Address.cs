@@ -139,7 +139,15 @@ sealed partial class BodyBinder
 
 		var call = Command(syntax, environment, index, type, arguments, name);
 		// A public value type not granted: boxed to what the script sees (one the host keeps private, ReqqEngine boxes).
-		return seen == type.GetMethod("Invoke")!.ReturnType ? call : Convert(call, TypeSymbol.From(seen), syntax);
+		var given = seen == type.GetMethod("Invoke")!.ReturnType ? call : Convert(call, TypeSymbol.From(seen), syntax);
+
+		// What await would take or refuse for its GetAwaiter(), the command takes or refuses too (.NET interop §2): a
+		// GetAwaiter() of its own that is no awaiter is RQ0168 here as there, and with none of its own, an extension method's
+		// is waited through, ambiguity included. Looked for on what the script sees, as anywhere else.
+		if (result != typeof(void) && given.Type.Kind == TypeKind.Clr && Awaitable.Find(given.Type.ClrType, out var why) is null
+			&& (why != Awaitable.NoGetAwaiter || PatternExtension("GetAwaiter", given, out var ambiguous) is not null || ambiguous is not null))
+			return AwaitValue(syntax, syntax, given);
+		return given;
 	}
 
 	/// <summary>The call of the handler of type <paramref name="type"/>, the environment's <paramref name="index"/>th of the program, with the command.</summary>

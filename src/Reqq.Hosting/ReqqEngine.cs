@@ -403,11 +403,17 @@ public sealed class ReqqEngine
 	/// </para>
 	/// <para>
 	/// A <typeparamref name="TResult"/> that a script's <c>await</c> takes (<see cref="Task{TResult}"/>,
-	/// <see cref="ValueTask{TResult}"/>, <see cref="Task"/>, <see cref="ValueTask"/>) is waited for: a command is done
+	/// <see cref="ValueTask{TResult}"/>, <see cref="Task"/>, <see cref="ValueTask"/>, or any type with a <c>GetAwaiter</c>,
+	/// its own or a granted extension method's) is waited for: a command is done
 	/// when its clause ends, and its value is the task's result, nothing for a task that has none. The wait is an
 	/// <c>await</c>'s: cancelling the run ends it, and a run with <see cref="ScriptThreads"/> off cannot wait for a task
 	/// that is not done yet. The overload whose handler takes a <see cref="CancellationToken"/> lets a cancelled run
 	/// stop the work the command started too.
+	/// </para>
+	/// <para>
+	/// So granting an extension <c>GetAwaiter</c> (an "await a <see cref="TimeSpan"/>" helper, say) makes every command
+	/// whose result it takes wait, as <c>await</c> would, and give what the awaiter gives. What the grants are when a
+	/// script is bound decides it, not this registration.
 	/// </para>
 	/// </remarks>
 	/// <typeparam name="TResult">The type of a command's value, as the script sees it, or a task of it.</typeparam>
