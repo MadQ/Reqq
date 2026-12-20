@@ -36,7 +36,7 @@ static class TextClassifier
 			kinds[node.Token] = node.Kind switch
 			{
 				NodeKind.Name => Plus(inType[n] ? ScriptTextKind.Type : ScriptTextKind.Name),
-				NodeKind.Declaration or NodeKind.Constant or NodeKind.Parameter or NodeKind.NamedArgument or NodeKind.Skipped => Plus(ScriptTextKind.Name),
+				NodeKind.Declaration or NodeKind.Constant or NodeKind.ReadOnly or NodeKind.Parameter or NodeKind.NamedArgument or NodeKind.Skipped => Plus(ScriptTextKind.Name),
 				_ => Plus(ScriptTextKind.Keyword),
 			};
 		}

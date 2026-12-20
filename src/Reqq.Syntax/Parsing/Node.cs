@@ -351,4 +351,11 @@ public enum NodeKind : byte
 	/// Children: Token([), (expression, (Token(,), expression)*, Token(,)?)?, Token(]).
 	/// </summary>
 	Collection,
+
+	/// <summary>
+	/// <c>readonly Name [as Type] = value</c> (language design §4, <i>Read-only variables</i>): a variable only its
+	/// declaration sets. Owns the name. Children as a <see cref="Constant"/>'s: Token(readonly), [Token(as), type],
+	/// Token(=), value; no value after RQ0042.
+	/// </summary>
+	ReadOnly,
 }

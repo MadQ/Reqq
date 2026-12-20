@@ -64,7 +64,7 @@ sealed partial class BodyBinder
 					continue;
 				}
 
-				// A do using variable, or one this code is itself given with using: the code could assign it.
+				// A readonly or do using variable, or one this code is itself given with using: the code could assign it.
 				if (exposes && variable.IsReadOnly)
 				{
 					Report(DiagnosticCode.ExposedReadOnly, name, name.Text);

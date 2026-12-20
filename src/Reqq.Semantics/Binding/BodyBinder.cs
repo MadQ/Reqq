@@ -216,6 +216,9 @@ sealed partial class BodyBinder
 				variable = new VariableSymbol(name.Text, null, VariableKind.TopLevel, null, program.GlobalSlots.Count);
 				program.Globals.Add(variable.Name, variable);
 				program.GlobalSlots.Add(variable);
+				// Declared readonly by a line the top level has not reached yet: read-only here already.
+				if (program.ReadOnlyGlobals.Contains(variable.Name))
+					variable.IsReadOnly = variable.IsDeclaredReadOnly = true;
 			}
 
 			variable.IsHoisted = true;
@@ -365,6 +368,8 @@ sealed partial class BodyBinder
 				return BindDeclaration(clause);
 			case NodeKind.Constant:
 				return null; // bound before the body (BindConstants): nothing runs
+			case NodeKind.ReadOnly:
+				return BindReadOnly(clause);
 			case NodeKind.Assignment:
 				return BindAssignment(clause);
 			case NodeKind.CallClause:
@@ -445,6 +450,46 @@ sealed partial class BodyBinder
 			value = Convert(BindValue(valueNode), type, valueNode);
 		var variable = Declare(clause.Text, type, clause);
 		return new BoundAssignment(clause, variable, value);
+	}
+
+	/// <summary>
+	/// <c>readonly Name [as Type] = value</c> (language design §4, <i>Read-only variables</i>): a variable declared as
+	/// <c>Name as Type = value</c> is, its type inferred from the value without <c>as</c>, which nothing but this clause
+	/// sets (RQ0203, <see cref="Writable"/>). Run again, in a loop, it sets the variable again: it is the declaration.
+	/// Without a value (RQ0042, the parser's) it is still declared, so its uses report nothing more, as a constant's do.
+	/// </summary>
+	BoundStatement? BindReadOnly(SyntaxNode clause)
+	{
+		var name = clause.Text;
+		var valueNode = clause.After(TokenKind.Equals);
+		BoundExpression? value = null;
+		TypeSymbol type;
+		if (clause.After(Keyword.As) is { } typeNode)
+		{
+			type = BindType(typeNode);
+			if (valueNode is { } node)
+				value = Convert(BindValue(node), type, node);
+		}
+		else if (valueNode is { } node)
+		{
+			value = Natural(BindValue(node));
+			type = value.Type;
+			if (type.Kind == TypeKind.Null)
+			{
+				Report(DiagnosticCode.CannotInferFromNull, clause, name);
+				type = TypeSymbol.Error;
+			}
+		}
+		else
+			type = TypeSymbol.Error;
+
+		// Marked only when this clause made it: a name declared before stays what it was, and RQ0104 says so.
+		var before = Lookup(name);
+		var fresh = before is null || before.Type is null || program.IsEntry && before.IsGiven && owner is null;
+		var variable = Declare(name, type, clause);
+		if (fresh)
+			variable.IsReadOnly = variable.IsDeclaredReadOnly = true;
+		return value is null ? null : new BoundAssignment(clause, variable, value);
 	}
 
 	/// <summary><c>x = value</c> (declaring <c>x</c> with the value's type the first time) or a compound assignment.</summary>
@@ -1079,15 +1124,15 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>
-	/// Whether <paramref name="variable"/> may be assigned at <paramref name="at"/>: not the variable of
-	/// a <c>do using</c> header (RQ0162), which holds what its block disposes, nor one an <c>interpret</c>
-	/// gives its code with <c>using</c> (RQ0179).
+	/// Whether <paramref name="variable"/> may be assigned at <paramref name="at"/>: not one declared <c>readonly</c>
+	/// (RQ0203), nor the variable of a <c>do using</c> header (RQ0162), which holds what its block disposes, nor one an
+	/// <c>interpret</c> gives its code with <c>using</c> (RQ0179).
 	/// </summary>
 	bool Writable(VariableSymbol variable, SyntaxNode at)
 	{
 		if (!variable.IsReadOnly)
 			return true;
-		Report(variable.IsGiven ? DiagnosticCode.GivenReadOnly : DiagnosticCode.UsingReadOnly, at, variable.Name);
+		Report(variable.IsDeclaredReadOnly ? DiagnosticCode.ReadOnlyAssigned : variable.IsGiven ? DiagnosticCode.GivenReadOnly : DiagnosticCode.UsingReadOnly, at, variable.Name);
 		return false;
 	}
 

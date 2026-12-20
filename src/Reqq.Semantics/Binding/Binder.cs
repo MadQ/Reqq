@@ -180,6 +180,12 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	public readonly List<Diagnostic> Diagnostics = [];
 	public readonly Dictionary<string, ProcedureSymbol> Procedures = new(StringComparer.Ordinal);
 	public readonly Dictionary<string, VariableSymbol> Globals = new(StringComparer.Ordinal);
+
+	/// <summary>
+	/// The names the top level declares <c>readonly</c> (language design §4), outside procedures and lambdas, found before
+	/// any body is bound: a procedure's <c>expose</c> of one shares it read-only even when the procedure is bound first.
+	/// </summary>
+	public readonly HashSet<string> ReadOnlyGlobals = new(StringComparer.Ordinal);
 	public readonly List<VariableSymbol> GlobalSlots = [];
 
 	/// <summary>The script's top-level constants, which every body sees (language design §4, <i>Constants</i>).</summary>
@@ -255,10 +261,10 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	{
 		// What an interpret gives its code: top-level variables of the code, before any of its own.
 		if (given is not null)
-			foreach (var (name, type, writable) in given.Variables)
+			foreach (var (name, type, writable, declaredReadOnly) in given.Variables)
 			{
 				var variable = new VariableSymbol(name, type, VariableKind.TopLevel, null, GlobalSlots.Count)
-					{ IsGiven = true, IsCaptured = true, IsHoisted = true, IsReadOnly = !writable };
+					{ IsGiven = true, IsCaptured = true, IsHoisted = true, IsReadOnly = !writable || declaredReadOnly, IsDeclaredReadOnly = declaredReadOnly };
 				Globals.Add(name, variable);
 				GlobalSlots.Add(variable);
 				DefinedAtTopLevel.Add(variable);
@@ -266,6 +272,13 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 
 		var root = SyntaxNode.RootOf(Tree);
 		var clauses = TopLevelClauses(root.Children);
+		// Before any body: a procedure bound before the top level reaches a readonly line still shares it read-only (BindExpose).
+		var nodes = Tree.Nodes;
+		for (var i = nodes.Length - 1; i >= 0; i--)
+			if (nodes[i].Kind is NodeKind.Procedure or NodeKind.Lambda)
+				i -= nodes[i].SubtreeSize - 1;
+			else if (nodes[i].Kind == NodeKind.ReadOnly)
+				ReadOnlyGlobals.Add(new SyntaxNode(Tree, i).Text);
 		new BodyBinder(this, null).BindUses(clauses);
 		foreach (var clause in clauses)
 			if (clause.Kind == NodeKind.Procedure)
@@ -335,7 +348,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			EntryVariables = kept is null ? [] : [.. kept],
 			Constants = [.. TopLevelConstants],
 			InterpretSites = [.. InterpretSites.Select(site => new InterpretSite(site.Variables.IsEmpty ? null
-				: new GivenVariables([.. site.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, site.Writable[i]))]), site.From, site.IsPause))],
+				: new GivenVariables([.. site.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, site.Writable[i], v.IsDeclaredReadOnly))]), site.From, site.IsPause))],
 		};
 	}
 

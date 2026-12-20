@@ -5,9 +5,10 @@ namespace Reqq.Semantics.Binding;
 
 /// <summary>
 /// A variable an <c>interpret</c> gives its code (language design §9): its name, its type, and whether
-/// the code may assign it (<c>expose</c>) or only read it (<c>using</c>).
+/// the code may assign it (<c>expose</c>) or only read it (<c>using</c>). A REPL session gives an entry the
+/// variables earlier entries kept the same way (§13), one declared <c>readonly</c> with <paramref name="IsDeclaredReadOnly"/>.
 /// </summary>
-public readonly record struct GivenVariable(string Name, TypeSymbol Type, bool Writable);
+public readonly record struct GivenVariable(string Name, TypeSymbol Type, bool Writable, bool IsDeclaredReadOnly = false);
 
 /// <summary>
 /// The variables an <c>interpret</c>'s <c>expose</c> and <c>using</c> lists give its code, in the order

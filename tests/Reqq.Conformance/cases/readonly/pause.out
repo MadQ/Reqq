@@ -1,0 +1,7 @@
+     8 *-* say Limit
+3
+       +++ Interactive trace: Enter runs on; a line of Reqq runs here; 'trace off' ends the trace. +++
+       +++ RQ1009: The line typed at the pause does not compile: (1,1) RQ0203: 'Limit' is read-only: only its 'readonly' declaration sets it. Use another variable.
+3
+     9 *-* say "done"
+done

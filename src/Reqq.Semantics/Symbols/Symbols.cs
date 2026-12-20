@@ -82,10 +82,17 @@ public class VariableSymbol : Symbol
 
 	/// <summary>
 	/// Whether the script may not assign it: the variable of a <c>do using</c> header, which holds
-	/// what the block disposes (.NET interop §2, <i>Disposing: do using</i>), or one an
-	/// <c>interpret</c> gives its code with <c>using</c> (<see cref="IsGiven"/>).
+	/// what the block disposes (.NET interop §2, <i>Disposing: do using</i>), one an
+	/// <c>interpret</c> gives its code with <c>using</c> (<see cref="IsGiven"/>), or one declared
+	/// <c>readonly</c> (<see cref="IsDeclaredReadOnly"/>).
 	/// </summary>
 	public bool IsReadOnly { get; internal set; }
+
+	/// <summary>
+	/// Whether it is declared <c>readonly Name = value</c> (language design §4, <i>Read-only variables</i>): only
+	/// that declaration sets it, wherever the variable is seen, through <c>expose</c> or in a later REPL entry.
+	/// </summary>
+	public bool IsDeclaredReadOnly { get; internal set; }
 
 	/// <summary>
 	/// Whether it is a variable of an <c>interpret</c>'s code that the <c>interpret</c> gives it

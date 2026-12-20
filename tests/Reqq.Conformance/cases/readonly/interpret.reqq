@@ -1,0 +1,10 @@
+-- An interpret gives a read-only variable to its code with 'using', where assigning it is RQ0203,
+-- as in the script (language design §4, Read-only variables): the code does not compile, the
+-- interpret is RQ1009, and the variable keeps its value.
+readonly Count = 3
+try
+	interpret "Count = 1" using Count
+catch e as ReqqException
+	say e.Description
+end
+say Count

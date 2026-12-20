@@ -1,0 +1,34 @@
+-- invalid: RQ0100 RQ0203 RQ0203 RQ0203 RQ0203 RQ0203 RQ0203 RQ0203 RQ0203 RQ0104 RQ0104 RQ0042 RQ0203 RQ0181 RQ0203
+-- Nothing assigns a read-only variable but its own declaration (RQ0203): not '=', a compound
+-- assignment, a loop, 'parse', a deconstruction, an 'out' or 'ref' argument, a struct's field
+-- through it, a lambda, or a procedure that exposes it, even one bound before the top level reaches
+-- its line. It exists from its line (RQ0100 above it), its name is declared once (RQ0104), it needs
+-- a value (RQ0042), though it is still declared, so its uses report nothing more; an interpret's
+-- 'expose' cannot give it to code that could assign it (RQ0181).
+say Count
+readonly Count = 3
+Count = 4
+Count += 1
+do Count = 1 to 2
+end
+parse value "5" with Count
+(Count, y) = (1, 2)
+ok = int.TryParse("1", out Count)
+readonly Numbers = [1, 2]
+Array.Resize(ref Numbers, 3)
+readonly Pair = (1, 2)
+Pair.Item1 = 5
+Count as int = 9
+readonly Count = 10
+readonly Missing as int
+say Missing
+g as Action = lam () do
+	Count = 2
+end
+interpret "Count = 1" expose Count
+say early()
+readonly Early = 1
+procedure early as int expose Early
+	Early = 2
+	return Early
+end early

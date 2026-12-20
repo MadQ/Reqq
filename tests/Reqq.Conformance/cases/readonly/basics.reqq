@@ -1,0 +1,22 @@
+-- A read-only variable holds a value the script gets when it runs (language design §4, Read-only
+-- variables): of any type, declared or inferred. What it holds can change (shallow, as C#'s
+-- readonly), a procedure reads it through expose, a lambda reads it, and its declaration run again
+-- in a loop sets it again. 'readonly' is a keyword only before a name and its '=' or 'as'.
+readonly Started = DateTime.Now
+readonly Name as string = "report"
+readonly Items = List of int()
+Items.Add(4)
+Items.Add(5)
+say Name (Started.Year > 2000) Items.Count
+say describe()
+twice as Func of int = lam () to Items.Count * 2
+say twice()
+do i = 1 to 3
+	readonly Square = i * i
+	say Square
+end
+readonly = 7
+say readonly + 1
+procedure describe as string expose Name, Items
+	return Name Items[0]
+end describe

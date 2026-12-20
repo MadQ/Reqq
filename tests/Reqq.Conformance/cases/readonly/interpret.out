@@ -1,0 +1,2 @@
+The code given to 'interpret' does not compile: (1,1) RQ0203: 'Count' is read-only: only its 'readonly' declaration sets it. Use another variable.
+3

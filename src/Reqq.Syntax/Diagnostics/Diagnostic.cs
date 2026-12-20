@@ -144,7 +144,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0041: a directive Reqq does not have: its directives are <c>#abutment</c>, <c>#checked</c> and <c>#culture</c>.</summary>
 	UnknownDirective = 41,
 
-	/// <summary>RQ0042: <c>constant Name as Type</c> with no value; the argument is the name.</summary>
+	/// <summary>RQ0042: <c>constant Name as Type</c> or <c>readonly Name as Type</c> with no value; the argument is the keyword and the name.</summary>
 	ConstantWithoutValue = 42,
 
 	/// <summary>RQ0043: <c>end while</c> or <c>end until</c> after <c>do using</c> or <c>do address</c>, which are no loops; the argument is the keyword after <c>do</c>.</summary>
@@ -503,6 +503,13 @@ public enum DiagnosticCode : ushort
 	/// or any exposed name given to an <c>interpret</c> with <c>expose</c>.
 	/// </summary>
 	ExposedNotAssignable = 202,
+
+	/// <summary>
+	/// RQ0203: a read-only variable (language design §4) assigned anywhere but by its own declaration: <c>=</c>, a compound
+	/// assignment, a loop's variable, a <c>parse</c> target, a deconstruction, <c>out</c> or <c>ref</c>, or a struct's member
+	/// through it; the argument is its name.
+	/// </summary>
+	ReadOnlyAssigned = 203,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -560,7 +567,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.DirectiveTooLate => $"'#{Argument}' must come before the first clause: it applies to the whole file.",
 		DiagnosticCode.InvalidSwitchDirective => $"'#{Argument}' takes 'on' or 'off', and nothing after it but a comment.",
 		DiagnosticCode.UnknownDirective => $"'#{Argument}' is not a directive: Reqq's are '#abutment', '#checked' and '#culture'.",
-		DiagnosticCode.ConstantWithoutValue => $"'constant {Argument}' needs a value: constant {Argument} = value.",
+		DiagnosticCode.ConstantWithoutValue => $"'{Argument}' needs a value: {Argument} = value.",
 		DiagnosticCode.UnknownCulture => Argument is ""
 			? "'#culture' takes a culture's name, as in '#culture nl-BE', or 'invariant'."
 			: Argument2 is not null
@@ -689,6 +696,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ExposedNotAssignable => Argument2 is null
 			? $"'{Argument}' is exposed by the host to be read: it gave no setter, so a script cannot assign it."
 			: $"'{Argument}' is a name the host exposes, not a variable, so it cannot be {Argument2}; a property the host gave a setter is assigned with '=', a compound assignment, a deconstruction or a 'parse' template.",
+		DiagnosticCode.ReadOnlyAssigned => $"'{Argument}' is read-only: only its 'readonly' declaration sets it. Use another variable.",
 		_ => Code.ToString(),
 	};
 

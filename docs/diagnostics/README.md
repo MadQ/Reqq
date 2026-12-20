@@ -45,7 +45,7 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0039](RQ0039.md) | `address` without a command | error |
 | [RQ0040](RQ0040.md) | `use` after the first instruction | error |
 | [RQ0041](RQ0041.md) | Not a directive | error |
-| [RQ0042](RQ0042.md) | Constant without a value | error |
+| [RQ0042](RQ0042.md) | Constant or read-only variable without a value | error |
 | [RQ0043](RQ0043.md) | `end while` or `end until` on a block that is not a loop | error |
 | [RQ0044](RQ0044.md) | `end while` or `end until` without a condition | error |
 | [RQ0045](RQ0045.md) | `requires` after the first instruction | error |
@@ -162,6 +162,7 @@ own, for its meta-commands, which are not Reqq, and for what its session keeps b
 | [RQ0200](RQ0200.md) | `trace ?` in the code of an `interpret` whose run cannot pause | error |
 | [RQ0201](RQ0201.md) | An async lambda or procedure as a delegate that returns no `Task` | error |
 | [RQ0202](RQ0202.md) | A name the host exposed assigned without a setter, or as a variable | error |
+| [RQ0203](RQ0203.md) | Read-only variable assigned | error |
 
 | ID | Title | Severity |
 |---|---|---|

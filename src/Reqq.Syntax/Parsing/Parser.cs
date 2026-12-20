@@ -85,7 +85,8 @@ public static class Parser
 	/// The set of the one keyword <paramref name="keyword"/>. A set is a ulong, and there are more than 64 keywords: one
 	/// that could not be in a set is a mistake in the parser, which a shift (counted modulo 64) would turn into another
 	/// keyword's bit without a word, so it throws. Sets hold block ends and select's words, which are all below 64
-	/// (RecoveryAndInvariantTests).
+	/// (RecoveryAndInvariantTests). The highest, <see cref="Keyword.When"/>, is 63 since <c>readonly</c> came: a keyword
+	/// added before it in <see cref="Keyword"/> needs wider sets, or its member placed after <c>Xor</c>.
 	/// </summary>
 	static ulong Bit(Keyword keyword) =>
 		(int)keyword < 64 ? 1UL << (int)keyword : throw new InvalidOperationException($"The keyword '{keyword}' is past the 64 a keyword set holds.");
@@ -636,7 +637,10 @@ public static class Parser
 					ParseNameAssignment();
 				// 'constant' is a keyword only before a name and its '=' or 'as': 'constant = 1' and 'say constant x' are a variable's.
 				else if (IsLoose(first, Keyword.Constant) && next.Kind == TokenKind.Identifier && (Peek(2).Kind == TokenKind.Equals || Is(Peek(2), Keyword.As)))
-					ParseConstant();
+					ParseConstant(NodeKind.Constant);
+				// 'readonly' too: 'readonly = 1' and 'say readonly x' are a variable's.
+				else if (IsLoose(first, Keyword.Readonly) && next.Kind == TokenKind.Identifier && (Peek(2).Kind == TokenKind.Equals || Is(Peek(2), Keyword.As)))
+					ParseConstant(NodeKind.ReadOnly);
 				// 'async' is a keyword only before 'procedure': 'async = 1' and 'say async' are a variable's.
 				else if (IsLoose(first, Keyword.Async) && IsLoose(next, Keyword.Procedure))
 					ParseProcedure(async: true);
@@ -899,9 +903,12 @@ public static class Parser
 		/// <summary>
 		/// <c>constant Name [as Type] = value</c> (language design §4, <i>Constants</i>): a name for a value the
 		/// binder folds. The value is required (RQ0042); whether it is constant is the binder's to say (RQ0191).
+		/// <c>readonly Name [as Type] = value</c> (<i>Read-only variables</i>), <paramref name="kind"/> <see cref="NodeKind.ReadOnly"/>,
+		/// has the same shape: a variable only its declaration sets, whose value is required for the same reason.
 		/// </summary>
-		void ParseConstant()
+		void ParseConstant(NodeKind kind)
 		{
+			var word = kind == NodeKind.Constant ? "constant " : "readonly ";
 			var start = count;
 			KeywordLeaf();
 			var name = pos++;
@@ -919,10 +926,10 @@ public static class Parser
 			else
 			{
 				var span = tokens[name].Span;
-				Report(DiagnosticCode.ConstantWithoutValue, Here, Encoding.UTF8.GetString(text.Slice(span.Start, span.Length)));
+				Report(DiagnosticCode.ConstantWithoutValue, Here, word + Encoding.UTF8.GetString(text.Slice(span.Start, span.Length)));
 			}
 
-			Close(NodeKind.Constant, start, name);
+			Close(kind, start, name);
 		}
 
 		void ParseNameAssignment()

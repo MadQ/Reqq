@@ -1,0 +1,10 @@
+-- A read-only variable an entry declares stays read-only in the entries after it (language design
+-- §4, §13): assigning it fails, and declaring its name again replaces it, read-only or not.
+readonly Limit = 3
+Limit * 2
+Limit = 4
+readonly Limit = 5
+Limit
+Limit as int = 6
+Limit = 7
+Limit

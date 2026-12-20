@@ -94,6 +94,39 @@ end retry
 - `constant` is a keyword only before a name and its `=` or `as`: `constant = 1` assigns a variable
 	named `constant`.
 
+### Read-only variables
+
+```rexx
+readonly Started = DateTime.Now
+readonly Name as string = "report"
+readonly Items = List of int()
+Items.Add(4)
+
+say Name Items.Count (Started.Year > 2000)    -- report 1 True
+say first()                                    -- 4
+
+procedure first as int expose Items
+	return Items[0]
+end first
+```
+
+- `readonly Name [as Type] = value` declares a variable that only this clause sets: any value,
+	known only when the script runs, of the type given or the value's own. The value is required
+	([RQ0042](../diagnostics/RQ0042.md)).
+- Nothing else assigns it ([RQ0203](../diagnostics/RQ0203.md)): not `=`, a compound assignment, a
+	loop's variable, a `parse` target, a deconstruction, an `out` or `ref` argument, or a struct's
+	field or property through it. The clause run again, in a loop, sets it again.
+- It is shallow, as C#'s `readonly`: the list in `Items` can change, the variable cannot.
+- Otherwise it is a variable: it exists from its line ([RQ0100](../diagnostics/RQ0100.md) above
+	it), its name is declared once ([RQ0104](../diagnostics/RQ0104.md)), a procedure sees it through
+	`expose` and a lambda as it sees any variable, both read-only. An `interpret` gives it to its code
+	with `using`, not `expose` ([RQ0181](../diagnostics/RQ0181.md)). A REPL entry's stays read-only in
+	later entries, until one declares the name again.
+- A value known when the script compiles is better a [constant](#constants), which every procedure
+	sees without `expose`.
+- `readonly` is a keyword only before a name and its `=` or `as`: `readonly = 1` assigns a variable
+	named `readonly`.
+
 ### Calls and commands
 
 A call is a clause on its own, and its result is discarded. Any other expression is
