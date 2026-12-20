@@ -70,7 +70,7 @@ Generic math works as in C#: arithmetic on a type parameter binds to the operato
 
 ### String literals are interned
 
-*Decided and built 2026-12-21.* A string literal is the same object wherever it appears and on
+*Decided and built 2026-12-20.* A string literal is the same object wherever it appears and on
 either tier, as C#'s are: the IL tier's `ldstr` interns it, and the interpreter interns it with
 `string.Intern` when it builds the literal, once. A folded constant (`"a" || "b"`, a `constant`) is
 a literal. A string made as the script runs is not interned, on either tier.
@@ -81,9 +81,20 @@ and two on the interpreter (`object.ReferenceEquals("ab", "ab")` was `True` on o
 on the other), and the tiers must never disagree. The interpreter takes the IL tier's answer,
 which is C#'s, rather than the other way round: `ldstr` cannot be told not to intern.
 
-*Cost:* an interned string lives as long as the process, as an `ldstr` string already does.
-Literals are bounded by the source, except where a script builds code for `interpret` with a
-different literal each time; those were already kept once the IL tier compiled that code.
+*Cost, accepted:* a string the interpreter interns lives as long as the process. An `ldstr` string
+does not: the IL tier's scripts load into a collectible load context, whose literals the runtime
+frees when it unloads. So every distinct literal of code that runs on the interpreter is kept:
+- code built for `interpret`, which never moves to the IL tier, without bound where a script
+	builds it with a different literal each time (`interpret "x = \"" || i || "\""`);
+- every script run on the default tier, hot or not, as a run starts on the interpreter there
+	(only `ExecutionTier.Compiled` avoids it), bounded by the scripts' source, not by how often
+	they run.
+
+Each costs the literal's own size (a string object, about 20 bytes and 2 per character) and an
+entry in the intern table, which the tiers agreeing is worth. *Rejected:* not
+interning `interpret` code, which runs only on the interpreter, so the tiers would still agree
+there; it would bound only the first case and make "the same object wherever it appears" false
+between a script and the code it interprets.
 
 ## 4. Conversions
 
@@ -446,7 +457,10 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 	tiers do differently. New open question: interning the interpreter's string literals.
 - 2026-12-20: *Same object* built: `same` is a keyword only between `is` and `as`; RQ0204 once
 	per clause; conformance cases in `same/`.
-- 2026-12-21: §3 *String literals are interned*: the interpreter interns them as the IL tier's
+- 2026-12-20: §3 *String literals are interned*: the interpreter interns them as the IL tier's
 	`ldstr` does, so a .NET call that compares references agrees on both tiers; closes the question
 	left by *Same object*, whose rule for strings now rests on literals and computed strings
 	differing.
+- 2026-12-20: Review of *String literals are interned*: its cost is stated as it is (an interned
+	literal is never freed, where an unloaded script's `ldstr` literals are) and accepted; not
+	interning `interpret` code was rejected.

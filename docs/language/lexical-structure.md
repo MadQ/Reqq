@@ -126,6 +126,10 @@ As in C#:
 | Interpolated verbatim | `$@"C:\{dir}\"` or `@$"…"` | |
 | Interpolated raw | `$$"""{"total": {{total}}}"""` | |
 
+A string literal is interned, as C#'s are: two equal literals are one object, on either tier, and
+so is a folded concatenation of literals (`"a" || "b"`) or a `constant`. A string the script makes as
+it runs is not ([numeric model §3](../design/numeric-model.md#string-literals-are-interned)).
+
 ### Escapes
 
 In regular strings, regular interpolated strings and char literals:
