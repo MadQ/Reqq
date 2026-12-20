@@ -232,6 +232,38 @@ engine.AllowNamespace("System.IO", typeof(FileSystemWatcher).Assembly); // one a
 	compiled script is both); a plug-in in a collectible load context is granted by naming its
 	assembly.
 
+### Granting an assembly: `ReqqEngine.AllowAssembly`
+
+*Decided 2026-12-19, not built yet.*
+
+```csharp
+engine.AllowAssembly(typeof(Acme.Widgets.Widget).Assembly);   // every public type of the host's library
+```
+
+- **Its public types, as if each had been passed to `Allow`:** generic definitions as
+	definitions, nested types with the types they are in. An assembly's types do not change once it
+	is loaded, so the grant is the same whenever a script compiles, as a namespace's snapshot is.
+	*Why:* a host with a library of its own for scripts would otherwise grant it type by type, or
+	namespace by namespace, and miss the ones it adds later.
+- **Each namespace its public types are in counts as granted** for a script's `use`, as
+	`AllowNamespace` with that assembly would (*Stating what a script needs*, above): what the
+	assembly has of it, not the namespace's types in other assemblies.
+- **An assembly that ships with .NET is an `ArgumentException`:** one signed with the runtime's
+	strong-name keys, public key token `7cec85d7bea7798e` (the core library) or `b03f5f7f11d50a3a`
+	(the rest of the runtime, and the `System.*` packages built with it). *Why:* the core library
+	alone holds `File`, `Environment`, `Thread` and reflection; a grant of it would pass over the
+	safe core's point in one call, and a framework assembly is never the host's own library. Its
+	types are granted by type or by namespace, where what a script gets is visible in the call.
+	The check guards against an accident, not an attack: the host is trusted, and .NET does not
+	verify strong names. *Why the key, not a marker:* the runtime's assemblies carry no metadata
+	that says so (checked 2026-12-19); their keys are few and fixed.
+- **The name is `AllowAssembly`,** beside `AllowNamespace`. *Why:* `Allow(typeof(Widget).Assembly)`
+	would read as a grant of the type `Assembly`.
+- As the other grants: a denied type stays denied (`Deny`, below); an assembly with no public
+	types is an `ArgumentException`, which catches the wrong assembly; a dynamic assembly (one made
+	with `AssemblyBuilder`, as a compiled script is) is an `ArgumentException`, having no fixed set
+	of types; a script compiled before the grant is compiled again on its next run.
+
 ### Taking a type away: `ReqqEngine.Deny`
 
 *Decided 2026-12-18, built 2026-12-19.*
@@ -1433,10 +1465,10 @@ say ok n
 
 ## 4. Open questions
 
-- **The hosting API for grants:** by type is implemented (`Allow(typeof(File))`); by namespace and
-	taking types away are built (`AllowNamespace`, `Deny`, §1), members not, and `Expose` is no
-	grant ([language design §12](language-design.md#12-embedding), decided 2026-12-19). Still
-	open: granting a whole assembly (`Allow(assembly)`), every namespace in it.
+None at present. The last, the hosting API for grants, is settled: by type, by namespace and
+taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole assembly is decided
+(`AllowAssembly`, §1, not built yet), members are not granted, and `Expose` is no grant
+([language design §12](language-design.md#12-embedding)).
 
 ## Change log
 
@@ -1886,3 +1918,7 @@ say ok n
 	to `address` commands.
 - 2026-12-19: #16 review fixes: an `address` command whose result's own `GetAwaiter()` gives no
 	awaiter is RQ0168, as `await` of it is, where it gave the result unawaited before.
+- 2026-12-19: §4's last question decided (not built yet), §1 *Granting an assembly*:
+	`AllowAssembly(assembly)` grants its public types as `Allow` would and counts each namespace
+	they are in as granted for `use`; an assembly that ships with .NET (signed with the runtime's
+	keys), a dynamic one, or one with no public types is an `ArgumentException`. §4 has no open questions left.
