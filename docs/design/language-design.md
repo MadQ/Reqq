@@ -469,7 +469,7 @@ end retry
 
 ### Read-only variables
 
-*Decided 2026-12-19, not built yet.* A read-only variable holds a value the script gets when it
+*Decided and built 2026-12-19 ([reference](../language/syntax.md#read-only-variables)).* A read-only variable holds a value the script gets when it
 runs, set where it is declared and never again:
 
 ```rexx
@@ -496,13 +496,18 @@ say Name Started.Year > 2000
 	assignment.
 - **Shallow, as C#'s `readonly`:** `readonly Items = List of int()` then `Items.Add(1)` is fine,
 	as the list is not the variable. A struct's field, property or indexer is not assigned
-	through it (RQ0162), as through a `do using` variable, since that would change the variable.
+	through it (RQ0203), as through a `do using` variable, since that would change the variable.
 - **A procedure sees it only through `expose`,** as any top-level variable, and it stays
 	read-only there: assigning it in the procedure is RQ0203. *Why:* a constant exists before
 	the script runs, but a read-only variable only once its line has run, so a procedure called
 	before that line would read its default; `expose` has the same rule for every variable and
 	needs no new one. In a procedure, a read-only variable is that procedure's.
 - A lambda sees it as it sees a variable, read-only.
+- *As built:* the binder finds the top level's `readonly` names before it binds any body, so a
+	procedure bound before the top level reaches the line (one called above it) still shares the
+	variable read-only. An `interpret` gives it to its code with `using`; `expose` is RQ0181, as for
+	a `do using` variable. A REPL entry's stays read-only in later entries until one declares the
+	name again, as a kept constant does (§13).
 
 ### Stems are replaced by indexed collections
 
@@ -2919,3 +2924,5 @@ docs/
 	(RQ0203 otherwise) and shallow as C#'s; a word of its own, as a constant is folded, holds above
 	its line and is seen by every procedure, which such a value cannot be; procedures see it only
 	through `expose`, and read-only there.
+- 2026-12-19: §4 *Read-only variables* built; a struct's member assigned through one is RQ0203,
+	not RQ0162 as first written, whose message is about `do using`.

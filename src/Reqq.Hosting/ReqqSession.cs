@@ -571,7 +571,8 @@ public sealed partial class ReqqSession
 		foreach (var variable in program.EntryVariables)
 			if (made[variable.Slot] is { } cell)
 			{
-				var kept = new GivenVariable(variable.Name, variable.Type!, Writable: true);
+				// A readonly one stays read-only in later entries (§4), which may declare its name again to replace it.
+				var kept = new GivenVariable(variable.Name, variable.Type!, Writable: !variable.IsDeclaredReadOnly, variable.IsDeclaredReadOnly);
 				var at = variables.FindIndex(v => v.Name == variable.Name);
 				if (at < 0)
 				{
@@ -637,7 +638,7 @@ public sealed partial class ReqqSession
 			var kind = nodes[i].Kind;
 			if (kind is NodeKind.Procedure or NodeKind.Lambda)
 				i -= nodes[i].SubtreeSize - 1;
-			else if (kind is NodeKind.Constant || kind is NodeKind.Declaration && (nodes[i].Flags & NodeFlags.TupleElement) == 0)
+			else if (kind is NodeKind.Constant or NodeKind.ReadOnly || kind is NodeKind.Declaration && (nodes[i].Flags & NodeFlags.TupleElement) == 0)
 				(names ??= new(StringComparer.Ordinal)).Add(new SyntaxNode(tree, i).Text);
 		}
 
