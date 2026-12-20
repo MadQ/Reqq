@@ -163,6 +163,7 @@ own, for its meta-commands, which are not Reqq, and for what its session keeps b
 | [RQ0201](RQ0201.md) | An async lambda or procedure as a delegate that returns no `Task` | error |
 | [RQ0202](RQ0202.md) | A name the host exposed assigned without a setter, or as a variable | error |
 | [RQ0203](RQ0203.md) | Read-only variable assigned | error |
+| [RQ0204](RQ0204.md) | A value type or a string given to `is same as` | error |
 
 | ID | Title | Severity |
 |---|---|---|
@@ -184,6 +185,7 @@ own, for its meta-commands, which are not Reqq, and for what its session keeps b
 | [RQ1015](RQ1015.md) | `trace ?` with no input | error |
 | [RQ1016](RQ1016.md) | Too many unfinished async calls | error |
 | [RQ1017](RQ1017.md) | An `await` that cannot wait without script threads | error |
+| [RQ1018](RQ1018.md) | A value type or a string given to `is same as` at run time | error |
 
 ## The REPL
 

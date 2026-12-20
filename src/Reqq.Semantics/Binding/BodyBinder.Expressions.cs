@@ -68,6 +68,8 @@ sealed partial class BodyBinder
 			}
 			case NodeKind.Is:
 				return BindIs(node);
+			case NodeKind.SameAs:
+				return BindSameAs(node);
 			case NodeKind.Call:
 				return BindCall(node);
 			case NodeKind.InterpolatedString:
@@ -424,6 +426,49 @@ sealed partial class BodyBinder
 		if (type.IsNullableValue && Conversions.ClassifyImplicit(right.Type, underlying, right as BoundLiteral) != ConversionKind.None)
 			return new BoundCoalesce(node, left, Convert(right, underlying, right.Syntax), underlying);
 		return new BoundCoalesce(node, left, Convert(right, type, right.Syntax), type);
+	}
+
+	static readonly System.Reflection.MethodInfo ReferenceEqualsMethod = typeof(object).GetMethod(nameof(ReferenceEquals))!;
+	static readonly System.Reflection.MethodInfo SameObjectMethod = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.SameObject))!;
+
+	/// <summary>
+	/// <c>a is [not] same as b</c> (numeric model §5, <i>Same object</i>): C#'s <see cref="object.ReferenceEquals"/>, never an
+	/// <c>operator ==</c>. A value type or a string is RQ0204, as it has no identity to compare; a side whose type could hold one
+	/// (<c>dynamic</c>, <c>object</c>, an interface, <see cref="Enum"/>, <see cref="ValueType"/>) is checked as it runs (RQ1018).
+	/// </summary>
+	BoundExpression BindSameAs(SyntaxNode node)
+	{
+		var children = node.Children;
+		var left = BindExpression(children[0]);
+		var right = BindExpression(children[^1]);
+		var reported = false; // once for the clause: '1 is same as 1' is one mistake
+		var checkedAtRun = NeedsIdentity(left, children[0]) | NeedsIdentity(right, children[^1]);
+		BoundExpression same = new BoundMethodCall(node, null, checkedAtRun ? SameObjectMethod : ReferenceEqualsMethod,
+			[Convert(left, TypeSymbol.Object, children[0]), Convert(right, TypeSymbol.Object, children[^1])]);
+		return children.Any(c => c.Is(Keyword.Not)) ? Not(same) : same;
+
+		// Reports a side that cannot have an identity; answers whether one it holds must be checked as it runs.
+		bool NeedsIdentity(BoundExpression side, SyntaxNode at)
+		{
+			switch (side.Type.Kind)
+			{
+				case TypeKind.Dynamic:
+					return true;
+				case not TypeKind.Clr:
+					return false; // null is no object, and is the same as null; an error was reported
+			}
+
+			var type = side.Type.ClrType;
+			if (type.IsValueType || type == typeof(string))
+			{
+				if (!reported)
+					Report(DiagnosticCode.NoIdentity, at, side.Type.Name);
+				reported = true;
+				return false;
+			}
+
+			return type == typeof(object) || type.IsInterface || type == typeof(ValueType) || type == typeof(Enum);
+		}
 	}
 
 	/// <summary><c>x is [not] null</c> and <c>x is [not] T</c>.</summary>
