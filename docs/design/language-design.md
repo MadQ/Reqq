@@ -2126,8 +2126,12 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	shell. Today output goes through the platform's console encoding, so `say "😀"` writes `?` in
 	a Windows console that is not UTF-8.
 - **The command's own errors** (`reqq: no option '--frob'`, `reqq: cannot read …`) get IDs of
-	their own, RQ9xxx, with a page each, as compilers number theirs (csc's CS2001). *Decided
-	2026-12-20, not built yet* ([#21](https://github.com/MadQ/Reqq/issues/21)).
+	their own, with a page each, as compilers number theirs (csc's CS2001). *Decided
+	2026-12-20, not built yet* ([#21](https://github.com/MadQ/Reqq/issues/21)). They share
+	RQ9000 and up with the REPL's (RQ9001–RQ9004): both are the tools around a script, reporting
+	on what is not Reqq (a command line, a meta-command). *Why not a range of their own:*
+	RQ1000–RQ8999 is the run-time errors', and splitting RQ9xxx would say the two tools differ
+	where they do not.
 - **A `shell` environment** for `address`, which runs operating-system commands as Rexx's
 	`address system` does: off by default, granted with `--address shell`, as running processes
 	is the user's choice like every other grant. *Decided 2026-12-20, designed and built later*
@@ -2966,3 +2970,5 @@ None of the note's own at present: the last were settled on 2026-12-20, each in 
 	built). **Breaking:** `xs [1]` indexed before and concatenates now; the binder warns where `xs`
 	is a value a script indexes (RQ0205, Reqq's first compile-time warning). `#abutment off` keeps
 	the old reading.
+- 2026-12-20: §12, the `reqq` command's own errors share RQ9000 and up with the REPL's, the
+	other tool around a script ([#21](https://github.com/MadQ/Reqq/issues/21)).

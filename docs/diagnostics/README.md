@@ -54,8 +54,9 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0048](RQ0048.md) | `#culture` in a module | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
-are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the REPL's
-own, for its meta-commands, which are not Reqq, and for what its session keeps between entries.
+are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the tools'
+own, for what is not Reqq: the REPL's meta-commands and what its session keeps between entries,
+and the `reqq` command's command line ([#21](https://github.com/MadQ/Reqq/issues/21), not built yet).
 
 | ID | Title | Severity |
 |---|---|---|
