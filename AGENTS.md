@@ -83,7 +83,7 @@ Much of the work is design, done in conversation with the owner; a decision is t
 - **The guiding principles** ([language design § 2](docs/design/language-design.md#2-guiding-principles)) are the tie-breakers: words over symbols, C# semantics where .NET is involved, no silent coercion, absence reads as empty, errors early and specific, design for the IL tier from day one, humor allowed.
 - **Reqq samples** use lowercase keywords and never all-caps identifiers. Fence them as ` ```rexx ` until a Reqq grammar exists for highlighting.
 - **Every diagnostic** gets an ID (`RQnnnn`) and, once implemented, a page in `docs/diagnostics/`.
-- **Every code sample in the docs will be run** by the conformance tests. Write samples that are meant to work, or mark them clearly as invalid code showing an error.
+- **Every code sample in the docs is tested**, the design notes' aside: the language reference's and the README's are run on every tier, the diagnostic pages' are parsed and bound, and the run-time ones' run too ([cases/README.md](tests/Reqq.Conformance/cases/README.md)). Write complete programs that are meant to work, not fragments with undeclared names, or mark them clearly as invalid code showing an error (`-- invalid: RQnnnn`).
 
 ---
 
@@ -385,7 +385,7 @@ dotnet test --solution Reqq.slnx --no-build --treenode-filter "/*/*/LexerTests/*
 ```
 Exit code 0 is a pass. Exit code **8** means no tests ran: expected from a project that is still empty, a failure from any other.
 
-- **Conformance suite** (`tests/Reqq.Conformance/`) — the primary test. Reqq programs with their expected output (or expected diagnostics), run on all three tiers as a host would (`Interpreter`, `Compiled` and `Tiered`); a result that differs between the tiers is a failure in itself. A language feature is not done until it has conformance tests. The code samples in the documentation are extracted and run by the same suite.
+- **Conformance suite** (`tests/Reqq.Conformance/`) — the primary test. Reqq programs with their expected output (or expected diagnostics), run on all three tiers as a host would (`Interpreter`, `Compiled` and `Tiered`); a result that differs between the tiers is a failure in itself. A language feature is not done until it has conformance tests. The samples of the language reference, the README and the run-time diagnostics' pages are extracted and run by the same suite.
 - **Unit tests** (`tests/Reqq.<Project>.Tests/`) — for internals that the conformance suite cannot reach well (the lexer's edge cases, the `ReqqValue` layout, the sandbox policy). The *Unit Tests* rules above apply in full.
 - **Benchmarks** (`bench/Reqq.Benchmarks/`, BenchmarkDotNet) — for every performance claim. Run them in Release, never under a debugger, and report the before and after numbers: `dotnet run -c Release --project bench\Reqq.Benchmarks -- --filter *Lexer* --inProcess`. (`--inProcess` because BenchmarkDotNet 0.15.8 does not recognize `net11.0` for its out-of-process toolchain; drop it once a release does.)
 - **Build** with `roslyn_build_project`, one call for the solution.

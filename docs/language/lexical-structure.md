@@ -43,7 +43,7 @@ Blank lines and repeated `;` make no empty clauses.
 
 ```rexx
 say "one"; say "two"
-say max(1,
+say Math.Max(1,
 	2)
 ```
 

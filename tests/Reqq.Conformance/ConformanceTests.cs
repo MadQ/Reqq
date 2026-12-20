@@ -40,6 +40,19 @@ public class ConformanceTests
 	[MethodDataSource(nameof(RunTimeDiagnosticPages))]
 	public Task Run_time_diagnostic_samples_fail_as_documented(string page) => ConformanceRunner.CheckPage(page, Tiers);
 
+	/// <summary>The pages of the language reference and the README, whose samples are run here.</summary>
+	public static IEnumerable<string> ReferencePages() => ConformanceRunner.ReferencePages();
+
+	/// <summary>
+	/// Every sample of the language reference (<c>docs/language/</c>) and of the README compiles and runs as the page shows,
+	/// on every tier, and every tier writes the same: one with no marker without an error, one marked <c>-- invalid:</c> with
+	/// exactly what it lists. The Syntax tests only parse these samples; a sample that parses but no longer binds or runs, as
+	/// the language moves on under it, fails here.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(ReferencePages))]
+	public Task Reference_samples_run_as_documented(string page) => ConformanceRunner.CheckReferencePage(page, Tiers);
+
 	/// <summary>Runs <paramref name="source"/> on each tier, as a host that picks one would. A tiered run of a case that gets hot may move.</summary>
 	static List<(string Way, Outcome Outcome)> Tiers(string source, string path) =>
 		[.. Enum.GetValues<ExecutionTier>().Select(tier => (tier.ToString(), ConformanceRunner.Run(source, path, tier)))];

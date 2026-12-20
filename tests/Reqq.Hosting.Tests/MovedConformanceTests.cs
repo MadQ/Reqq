@@ -45,6 +45,18 @@ public class MovedConformanceTests
 	[MethodDataSource(nameof(RunTimeDiagnosticPages))]
 	public Task Run_time_diagnostic_samples_fail_as_documented_moved_mid_run(string page) => ConformanceRunner.CheckPage(page, Moved);
 
+	/// <summary>The pages of the language reference and the README, whose samples are run.</summary>
+	public static IEnumerable<string> ReferencePages() => ConformanceRunner.ReferencePages();
+
+	/// <summary>
+	/// Every sample of the language reference and the README runs as the page shows however its run moves between the
+	/// tiers, and writes what the interpreter writes: these samples are what a reader copies first, so a move must not change
+	/// them.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(ReferencePages))]
+	public Task Reference_samples_run_as_documented_moved_mid_run(string page) => ConformanceRunner.CheckReferencePage(page, Moved);
+
 	static List<(string Way, Outcome Outcome)> Moved(string source, string path)
 	{
 		List<(string, Outcome)> ways = [("Interpreter", ConformanceRunner.Run(source, path, ExecutionTier.Interpreter))];

@@ -2,7 +2,24 @@
 
 Reqq programs with their expected results. The conformance suite runs every case on
 every execution tier, and a case passes only when each tier gives the expected result.
-Until the IL tier exists, that is the interpreter alone.
+
+It also runs the samples of the documentation: those of the run-time diagnostics' pages
+(`docs/diagnostics/RQ1*.md`), which must fail as the page says, and those of the language
+reference (`docs/language/`) and of the top-level `README.md`, which must compile and run without
+an error, or fail exactly as an `-- invalid:` marker says, and write the same on every tier. What
+they write is not checked against the page. A sample takes the lines a case takes (below). One whose
+setup would distract a reader may hide it in an HTML comment directly above its fence, which a
+rendered page does not show, as the README's sample hides its grants and its argument:
+
+````
+<!--
+-- grant: System.IO.Directory System.IO.File
+-- argument: .
+-->
+```rexx
+…
+```
+````
 
 ## Format
 
@@ -53,9 +70,10 @@ what it should do next to it:
 	RQ1017.
 
 - **Environments** are lines of the form `-- address: echo log`, anywhere in the `.reqq` file:
-	the `address` environments the host registers, from the suite's four, each showing another
+	the `address` environments the host registers, from the suite's own (`RegisterEnvironment` in `ConformanceRunner.cs` lists them all), each showing another
 	part of what a handler gets. `echo` returns the command's format and each argument's type and
-	text (`select {0} <- [Int32 5]`); `count` returns its number of arguments, an `int`; `log`
+	text (`select {0} <- [Int32 5]`); `count` returns its number of arguments, an `int` (`db` is the same handler, under the name the
+language reference's samples give the database they talk to); `log`
 	writes it formatted to the output as `log: …` and returns nothing; `fail` throws an
 	`InvalidOperationException`. A case without one has no environments.
 

@@ -10,6 +10,10 @@ and an execution engine that compiles hot code to IL.
 No, we absolutely do not. Good-bye.
 
 ---
+<!--
+-- grant: System.IO.Directory System.IO.File
+-- argument: .
+-->
 ```rexx
 use System.IO.Directory, System.IO.File
 

@@ -192,7 +192,7 @@ and a type the host did not grant is an error at the `use`
 ([RQ0177](../diagnostics/RQ0177.md)), before anything runs.
 
 ```rexx
--- grants: System.IO.Path
+-- grant: System.IO.Path
 use System.IO.Path, System.Text.StringBuilder
 
 say Path.GetExtension("notes.txt")
@@ -430,6 +430,7 @@ clause after them may too. `else` may follow the `then` clause on the same line.
 with the nearest `if`.
 
 ```rexx
+a = 5
 if a > 0 then say "positive"
 else say "not positive"
 
@@ -453,6 +454,8 @@ do c as char over "abc"
 	say c
 end
 
+queue as Queue of int
+queue.Enqueue(1)
 do while queue.Count > 0
 	queue.Dequeue()
 end
@@ -508,6 +511,7 @@ one with `when` runs only when the condition is true. The type needs the name be
 ### `select`
 
 ```rexx
+n = 3
 select
 	when n < 0 then say "negative"
 	when n = 0
@@ -520,6 +524,9 @@ end
 ### `procedure`
 
 ```rexx
+total = 0
+say greet("Ada")
+
 procedure greet(name as string, punctuation = "!") as string expose total
 	total += 1
 	return "Hello," name || punctuation
@@ -667,8 +674,8 @@ cells = array of (int, int)(3)
 names as array of string = "a b".Split(' ')
 primes = [2, 3, 5, 7]
 wide as array of long = [1, 2]
-names as List of string = ["a", "b"]
-say primes.Length wide[1] ([5, 6][0]) names.Count
+letters as List of string = ["a", "b"]
+say primes.Length wide[1] ([5, 6][0]) letters.Count
 ```
 
 - **A tuple value** is its elements in parentheses: `(1, "a")` is an `(int, string)`, whose
@@ -716,8 +723,9 @@ end
 ### Lambdas
 
 ```rexx
+xs as List of int = [1, 2, 3]
 squares = xs.Select(lam x to x * x)
-sums = pairs.Select(lam (a, b) to a + b)
+shifted = xs.Select(lam (x, index) to x + index)
 logIt = lam (message as string) do
 	say message
 end
