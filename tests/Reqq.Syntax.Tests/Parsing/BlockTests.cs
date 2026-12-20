@@ -144,6 +144,34 @@ public class BlockTests
 	}
 
 	/// <summary>
+	/// <c>catch</c> at the start of a clause of a <c>try</c>'s own is always the keyword (language
+	/// design § 7, Errors; issue #18), so <c>catch as FormatException</c> is a <c>catch</c> with a type
+	/// and no name, as C#'s <c>catch (FormatException)</c>, not a variable named <c>catch</c>. Before,
+	/// <c>name as Type</c> won and the <c>try</c> was left with no <c>catch</c> (RQ0035). The rule
+	/// reaches only where a <c>catch</c> clause can start: in a <c>do</c> or a <c>select</c> nested in
+	/// the <c>try</c>, and outside any <c>try</c>, <c>catch as int = 1</c> still declares a variable,
+	/// which the trees show as a Declaration. Inside the <c>try</c>, <c>catch = 1</c> is a <c>catch</c>
+	/// followed by text that cannot follow it, not an assignment.
+	/// </summary>
+	[Test]
+	public async Task Catch_with_a_type_and_no_name()
+	{
+		const string source = "try\n\tsay 1\ncatch as FormatException\n\tsay 2\ncatch as Exception when x\n\tsay 3\nend";
+		await Assert.That(DiagnosticIds(source)).IsEqualTo("");
+		await Assert.That(Tree(source)).IsEqualTo(
+			"(Try (Say Literal:1) (Catch Name:FormatException (Say Literal:2)) (Catch Name:Exception Name:x (Say Literal:3)) End:end)");
+
+		const string nested = "try\n\tdo\n\t\tcatch as int = 1\n\tend\n\tselect\n\twhen x then catch as int = 2\n\tend\ncatch\n\tnop\nend";
+		await Assert.That(DiagnosticIds(nested)).IsEqualTo("");
+		await Assert.That(Tree(nested)).IsEqualTo(
+			"(Try (Do (Declaration:catch Name:int Literal:1) End:end) (Select (When Name:x (Declaration:catch Name:int Literal:2)) End:end)"
+			+ " (Catch Nop:nop) End:end)");
+
+		await Assert.That(DiagnosticIds("catch as int = 1")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("try\n\tcatch = 1\nend")).IsEqualTo("RQ0020");
+	}
+
+	/// <summary>
 	/// Only a <c>try</c> catches: a loop cannot (it would be unclear whether one iteration or the
 	/// whole loop is protected), nor can a plain <c>do</c>, which <c>try</c> replaced as the block that
 	/// catches, so the old spelling is pointed at the new one. A <c>catch</c> outside any block has

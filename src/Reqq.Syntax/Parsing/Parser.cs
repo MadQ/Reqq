@@ -237,6 +237,15 @@ public static class Parser
 		/// <summary>How many lists of clauses the parser is in: 1 at the top level.</summary>
 		int nesting;
 
+		/// <summary>
+		/// Whether the clauses being parsed are a <c>try</c>'s own: its block, its <c>catch</c> bodies or its
+		/// <c>finally</c>, where a <c>catch</c> clause may start. There a clause that starts with <c>catch</c>
+		/// is always the keyword, so <c>catch as FormatException</c> is a <c>catch</c> with a type and no
+		/// name, not a variable named <c>catch</c> (language design §7, Errors). A block nested in one
+		/// turns it off: <c>catch</c> is a name again where no <c>catch</c> clause can start.
+		/// </summary>
+		bool tryBlock;
+
 		/// <summary>How many procedure and block lambda bodies the parser is in: an entry echoes only outside them.</summary>
 		int bodies;
 
@@ -309,10 +318,14 @@ public static class Parser
 
 		readonly bool IsTerminator(ulong keywords) => IsTerminatorAt(pos, keywords);
 
-		/// <summary>Whether the token at <paramref name="index"/> is one of <paramref name="keywords"/> used as a keyword, not as a name being defined.</summary>
+		/// <summary>
+		/// Whether the token at <paramref name="index"/> is one of <paramref name="keywords"/> used as a keyword, not as a
+		/// name being defined; <c>catch</c> in a <c>try</c>'s own clauses is always the keyword (see <see cref="tryBlock"/>).
+		/// </summary>
 		readonly bool IsTerminatorAt(int index, ulong keywords) =>
 			tokens[index].Kind == TokenKind.Identifier && tokens[index].Keyword != Keyword.None
-			&& In(keywords, tokens[index].Keyword) && !StartsDefinition(tokens[Math.Min(index + 1, tokens.Length - 1)]);
+			&& In(keywords, tokens[index].Keyword)
+			&& (!StartsDefinition(tokens[Math.Min(index + 1, tokens.Length - 1)]) || tryBlock && tokens[index].Keyword == Keyword.Catch);
 
 		public ParseResult Finish()
 		{
@@ -529,9 +542,14 @@ public static class Parser
 			Close(NodeKind.CompilationUnit, 0, pos);
 		}
 
-		/// <summary>Parses clauses until the end of the text or a keyword in <paramref name="terminators"/>, which is left for the caller.</summary>
-		void ParseStatements(ulong terminators)
+		/// <summary>
+		/// Parses clauses until the end of the text or a keyword in <paramref name="terminators"/>, which is
+		/// left for the caller. <paramref name="tryBlock"/>: the clauses are a <c>try</c>'s own (see <see cref="tryBlock"/>).
+		/// </summary>
+		void ParseStatements(ulong terminators, bool tryBlock = false)
 		{
+			var outerTry = this.tryBlock;
+			this.tryBlock = tryBlock;
 			nesting++;
 			while (true)
 			{
@@ -561,6 +579,7 @@ public static class Parser
 					Leaf(NodeKind.Skipped);
 			}
 			nesting--;
+			this.tryBlock = outerTry;
 		}
 
 		/// <summary>Starts the next module: the modes the script started in, until its own directives, and its own top.</summary>
@@ -1258,7 +1277,7 @@ public static class Parser
 			var start = count;
 			var keyword = pos++;
 			ExpectEndOfClause();
-			ParseStatements(blockEnds);
+			ParseStatements(blockEnds, tryBlock: true);
 
 			var handlers = 0;
 			var sawFinally = false;
@@ -1345,7 +1364,7 @@ public static class Parser
 			}
 
 			ExpectEndOfClause();
-			ParseStatements(blockEnds);
+			ParseStatements(blockEnds, tryBlock: true);
 			Close(NodeKind.Catch, start, keyword);
 		}
 
@@ -1354,7 +1373,7 @@ public static class Parser
 			var start = count;
 			var keyword = TakeKeyword();
 			ExpectEndOfClause();
-			ParseStatements(blockEnds);
+			ParseStatements(blockEnds, tryBlock: true);
 			Close(NodeKind.Finally, start, keyword);
 		}
 
@@ -1418,6 +1437,9 @@ public static class Parser
 			var start = count;
 			var keyword = pos++;
 			ExpectEndOfClause();
+			// Its 'when' clauses are no try's own, though the select may be in one.
+			var outerTry = tryBlock;
+			tryBlock = false;
 			while (true)
 			{
 				SkipClauseEnds();
@@ -1440,6 +1462,7 @@ public static class Parser
 					Leaf(NodeKind.Skipped);
 			}
 
+			tryBlock = outerTry;
 			ParseEnd(keyword, label, -1, allowCondition: false);
 			Close(NodeKind.Select, start, keyword);
 		}
