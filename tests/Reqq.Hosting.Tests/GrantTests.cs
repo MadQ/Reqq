@@ -5,8 +5,9 @@ using Reqq.Semantics.Symbols;
 namespace Reqq.Hosting.Tests;
 
 /// <summary>
-/// Grants by namespace and denials (.NET interop §1, <i>Granting a namespace</i> and <i>Taking a type
-/// away</i>): <see cref="ReqqEngine.AllowNamespace"/>, <see cref="ReqqEngine.Deny"/> and
+/// Grants by namespace and by assembly, and denials (.NET interop §1, <i>Granting a namespace</i>, <i>Granting an
+/// assembly</i> and <i>Taking a type away</i>): <see cref="ReqqEngine.AllowNamespace"/>,
+/// <see cref="ReqqEngine.AllowAssembly"/>, <see cref="ReqqEngine.Deny"/> and
 /// <see cref="RunResult.MissingNamespaces"/>, where the hosting API's contract goes beyond what the
 /// conformance cases under <c>cases/grants</c> and <c>cases/use</c> show: the exceptions the methods
 /// throw, the lists a host is handed, a namespace looked for in a named assembly, and a denied type
@@ -91,6 +92,81 @@ public class GrantTests
 
 		await Assert.That(result.Diagnostics).IsEmpty();
 		await Assert.That(output.ToString()).IsEqualTo(".txt\n");
+	}
+
+	/// <summary>
+	/// <see cref="ReqqEngine.AllowAssembly"/> grants every public type of an assembly and each namespace they are in
+	/// (.NET interop §1, <i>Granting an assembly</i>). This test assembly stands for a host's own library: without the
+	/// grant, <c>use Reqq.Hosting.Tests</c> is RQ0177 and that namespace is what <see cref="RunResult.MissingNamespaces"/>
+	/// lists; with it, the <c>use</c> is met and <see cref="Stamp"/>, one of its types, is used for its static
+	/// <c>Limit</c> (99) and a new one's <c>Value</c> (3), on both tiers. A grant of the types alone would leave the
+	/// <c>use</c> refused, so the run shows both halves of the grant.
+	/// </summary>
+	[Test]
+	public async Task An_assembly_grants_its_public_types_and_namespaces_on_both_tiers()
+	{
+		const string script = "use Reqq.Hosting.Tests\nsay Stamp.Limit Stamp(3).Value\n";
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = Engine(tier, out var output);
+			var refused = engine.Run(script);
+			await Assert.That(refused.Diagnostics.Select(d => d.Id).First()).IsEqualTo("RQ0177").Because(tier.ToString());
+			await Assert.That(refused.MissingNamespaces).IsEquivalentTo(new[] { "Reqq.Hosting.Tests" }).Because(tier.ToString());
+
+			engine.AllowAssembly(typeof(Stamp).Assembly);
+			var result = engine.Run(script);
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("99 3\n").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// A type taken away with <see cref="ReqqEngine.Deny"/> stays denied when its assembly is granted, whether the denial
+	/// comes before the grant or after it, while the assembly's other types stay granted: <see cref="Purse"/>'s
+	/// <c>Count</c> is 3, and <see cref="Stamp"/> is not a name the script can use. It is RQ0100, an undeclared name, not
+	/// RQ0133: the binder names a type the script may not use only when it is in a <c>System</c> namespace
+	/// (<c>TypeScope.FindNotGranted</c>), and a host's own type denied reads as one never granted. A grant of a whole
+	/// assembly that undid a denial would make <c>Deny</c> worthless beside it.
+	/// </summary>
+	[Test]
+	public async Task A_denied_type_stays_denied_when_its_assembly_is_granted()
+	{
+		var before = Engine(ExecutionTier.Interpreter, out var output);
+		before.Deny(typeof(Stamp));
+		before.AllowAssembly(typeof(Stamp).Assembly);
+		await Assert.That(before.Run("say Stamp.Limit").Diagnostics.Select(d => d.Id)).IsEquivalentTo(new[] { "RQ0100" });
+		await Assert.That(before.Run("say Purse().Count").Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("3\n");
+
+		var after = Engine(ExecutionTier.Interpreter, out _);
+		after.AllowAssembly(typeof(Stamp).Assembly);
+		after.Deny(typeof(Stamp));
+		await Assert.That(after.Run("say Stamp.Limit").Diagnostics.Select(d => d.Id)).IsEquivalentTo(new[] { "RQ0100" });
+	}
+
+	/// <summary>
+	/// <see cref="ReqqEngine.AllowAssembly"/> refuses what it cannot or must not grant whole: the core library, which holds
+	/// <c>File</c>, <c>Environment</c> and reflection, and <c>System.Console</c>, signed with the runtime's other key, both
+	/// <see cref="ArgumentException"/>s that send the host to <c>Allow</c> or <c>AllowNamespace</c>; a dynamic assembly
+	/// (made here with <see cref="System.Reflection.Emit.AssemblyBuilder"/>), which has no fixed types; and null. A refused
+	/// call grants nothing: <c>Path</c>, in the core library, is still RQ0133 after it.
+	/// </summary>
+	/// <remarks>
+	/// An assembly with no public types is refused too, but is not tested: every such assembly at hand ships with .NET (a
+	/// facade such as <c>System.Runtime</c>), which is refused first.
+	/// </remarks>
+	[Test]
+	public async Task An_assembly_that_ships_with_dotnet_or_is_dynamic_is_refused()
+	{
+		var engine = Engine(ExecutionTier.Interpreter, out _);
+		var dynamicAssembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(
+			new System.Reflection.AssemblyName("Scratch"), System.Reflection.Emit.AssemblyBuilderAccess.Run);
+
+		await Assert.That(() => engine.AllowAssembly(typeof(object).Assembly)).Throws<ArgumentException>();
+		await Assert.That(() => engine.AllowAssembly(typeof(Console).Assembly)).Throws<ArgumentException>();
+		await Assert.That(() => engine.AllowAssembly(dynamicAssembly)).Throws<ArgumentException>();
+		await Assert.That(() => engine.AllowAssembly(null!)).Throws<ArgumentNullException>();
+		await Assert.That(engine.Run("say Path.GetExtension(\"a.txt\")").Diagnostics.Select(d => d.Id)).IsEquivalentTo(new[] { "RQ0133" });
 	}
 
 	/// <summary>
