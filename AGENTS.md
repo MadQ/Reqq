@@ -39,7 +39,7 @@ When in doubt: **ask, don't assume.** A thirty-second question beats reverting s
 | | |
 |---|---|
 | **Type** | Interpreted, embeddable .NET scripting language with a REPL and an IL-compiling tier |
-| **Status** | **Design phase** — the solution is scaffolded, but holds no Reqq code yet. Pre-1.0; breaking changes are expected and welcome |
+| **Status** | **Design and build, side by side.** The core language runs on both tiers, with the REPL and the `reqq` command; much of the language is still to come. Pre-1.0; breaking changes are expected and welcome |
 | **Runtime** | `net11.0`, with the SDK pinned in `global.json` (11.0.100). Moves to the next .NET preview once one is installed |
 | **Language** | The latest C# preview (`<LangVersion>preview</LangVersion>`) |
 | **Solution** | `Reqq.slnx`; build output goes to `artifacts/`; packages come from nuget.org only (`nuget.config`), versions in `Directory.Packages.props` |
@@ -74,7 +74,7 @@ Build with `roslyn_build_project` — not `dotnet build` in a terminal.
 
 ## Language Design Work
 
-Most of the work right now is design, done in conversation with the owner.
+Much of the work is design, done in conversation with the owner; a decision is then built on a branch of its own.
 
 - **Decisions go into the docs in the same turn they are made.** A settled point is written into the right note under [docs/design/](docs/design/), with a line in that note's change log. A decision that lives only in a chat transcript is lost.
 - **Design notes say why; the reference says what.** A decision lands in `docs/design/` first and moves into `docs/language/` once it is implemented.
@@ -93,7 +93,6 @@ This is very important! The `roslyn_*` tools (MadQ.RoslynMcp) answer from the co
 
 - How to use them: [.claude/skills/roslynmcp/SKILL.md](.claude/skills/roslynmcp/SKILL.md). Load it before the first read, search or edit of a `.cs`, `.csproj`, `.props` or `.slnx` file.
 - Friction with a tool (a bug, a gap, a fallback to another tool, an idea) is logged as the owner's global instructions describe.
-- Until the solution exists there is no workspace to load: Markdown and other non-C# files are edited with the ordinary tools.
 - **Renames:** always `roslyn_preview_rename` first. Apply small, obvious ones yourself; show the diff and wait for approval when a rename touches more than a few files or its impact is uncertain.
 
 ### Subagents Don't Inherit Instructions
@@ -365,7 +364,7 @@ PowerShell session with known issues. Rules:
 
 ## Testing
 
-The projects exist; the tests don't yet (see [language design § 11 and § 14](docs/design/language-design.md#11-execution-architecture)). Tests use **TUnit** on Microsoft.Testing.Platform (`global.json` selects it for `dotnet test`); each test project is an executable.
+Every `src` project has a test project (see [language design § 11 and § 14](docs/design/language-design.md#11-execution-architecture)); `Reqq.Interpreter.Tests` and `Reqq.Repl.Tests` are still empty. Tests use **TUnit** on Microsoft.Testing.Platform (`global.json` selects it for `dotnet test`); each test project is an executable.
 
 Build first with `roslyn_build_project`, then run every test project:
 ```powershell
@@ -376,9 +375,9 @@ One project, or a filter:
 dotnet test --project tests\Reqq.Syntax.Tests --no-build
 dotnet test --solution Reqq.slnx --no-build --treenode-filter "/*/*/LexerTests/*"
 ```
-Exit code 0 is a pass. Exit code **8** means no tests ran: expected while the projects are empty, a failure once they are not.
+Exit code 0 is a pass. Exit code **8** means no tests ran: expected from a project that is still empty, a failure from any other.
 
-- **Conformance suite** (`tests/Reqq.Conformance/`) — the primary test. Reqq programs with their expected output (or expected diagnostics), run on **both** execution tiers; a result that differs between the tiers is a failure in itself. A language feature is not done until it has conformance tests. The code samples in the documentation are extracted and run by the same suite.
+- **Conformance suite** (`tests/Reqq.Conformance/`) — the primary test. Reqq programs with their expected output (or expected diagnostics), run on all three tiers as a host would (`Interpreter`, `Compiled` and `Tiered`); a result that differs between the tiers is a failure in itself. A language feature is not done until it has conformance tests. The code samples in the documentation are extracted and run by the same suite.
 - **Unit tests** (`tests/Reqq.<Project>.Tests/`) — for internals that the conformance suite cannot reach well (the lexer's edge cases, the `ReqqValue` layout, the sandbox policy). The *Unit Tests* rules above apply in full.
 - **Benchmarks** (`bench/Reqq.Benchmarks/`, BenchmarkDotNet) — for every performance claim. Run them in Release, never under a debugger, and report the before and after numbers: `dotnet run -c Release --project bench\Reqq.Benchmarks -- --filter *Lexer* --inProcess`. (`--inProcess` because BenchmarkDotNet 0.15.8 does not recognize `net11.0` for its out-of-process toolchain; drop it once a release does.)
 - **Build** with `roslyn_build_project`, one call for the solution.
