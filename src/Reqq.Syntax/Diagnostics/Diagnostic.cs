@@ -233,7 +233,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0120: <c>jump</c> to a label that is not in the block or a block around it.</summary>
 	UnknownLabel = 120,
 
-	/// <summary>RQ0121: <c>jump</c> to a label that names a block (an open question).</summary>
+	/// <summary>RQ0121: <c>jump</c> to a label that names a block: a restart is a loop's to say.</summary>
 	JumpToBlockLabel = 121,
 
 	/// <summary>RQ0122: two labels with one name in a procedure.</summary>
@@ -630,7 +630,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 			? $"Cannot infer a type for '{Argument}' from null; give it one with 'as Type'."
 			: $"Cannot infer a type for {Argument} from null; {Argument2}.",
 		DiagnosticCode.UnknownLabel => $"There is no label '{Argument}' in this block or a block around it; 'jump' can leave blocks, never enter one.",
-		DiagnosticCode.JumpToBlockLabel => $"'{Argument}' names a block; whether 'jump' may go to one is not decided yet.",
+		DiagnosticCode.JumpToBlockLabel => $"'{Argument}' names a block, and 'jump' cannot go to one; to start a loop's next pass, use 'iterate'.",
 		DiagnosticCode.LabelAlreadyDeclared => $"A label '{Argument}' is already declared here.",
 		DiagnosticCode.NeverNull => $"A value of type {Argument} is never null.",
 		DiagnosticCode.NotAllPathsReturn => $"'{Argument}' returns a value, but can reach its 'end' without 'return'.",

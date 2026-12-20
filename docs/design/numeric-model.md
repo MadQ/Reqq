@@ -136,8 +136,13 @@ parses strings.
 	`int(x)` of a `long?` or a `DayOfWeek?`, `DayOfWeek(e)` of an `int?`. A null has no value to
 	take: `InvalidOperationException`.
 - One value only: `int(1, 2)` is RQ0111.
-- Other .NET types are left out for now: a type with both a constructor and an explicit
-	conversion from the argument's type would make `Foo(x)` ambiguous ([open question 1](#8-open-questions)).
+- **Other .NET types** (*decided 2026-12-20, not built yet,*
+	[#24](https://github.com/MadQ/Reqq/issues/24)): a call on a type that is neither a keyword
+	type nor an enum, `TimeSpan(x)`, runs the type's constructors first, and the type's explicit
+	conversion from the argument's type when no constructor fits. Where both would fit, the
+	constructor wins, so `Foo(x)` is never ambiguous and makes an object, as calling a type always
+	has ([interop §1](dotnet-interop.md#making-an-object-call-the-type)); the conversion is the
+	fallback that lets every type be called one way. Today such a call makes an object only.
 
 ### Strings
 
@@ -292,7 +297,8 @@ the same class of silent surprise this model is trying to remove. So:
 
 - Reqq defaults to **checked** arithmetic (`OverflowException`).
 - `#checked off` opts a file out, for code that wants wrapping (hashing, bit tricks).
-	Whether a block-level form is also needed is *open*.
+	There is no block-level form (*decided 2026-12-20*): code that wants wrapping goes in a
+	module of its own with `#checked off`, which keeps one switch per file to read.
 - *Decided 2026-12-16:* `#checked on` and `#checked off`, `on` the default; `on` lets code run
 	by `interpret` turn checking back on. Like `#abutment`, it comes before the first clause
 	(RQ0031), takes `on` or `off` (RQ0032), and holds for the whole file, its procedures and
@@ -329,8 +335,8 @@ concatenates as `1,5` on a German machine.
 	before the first clause, holds for the whole file, is taken by code run by `interpret`
 	unless that code has its own, and in the REPL holds for the entries after the one that
 	sets it. What it covers today is `say`, concatenation and interpolation: `parse` changes
-	case with the invariant culture's rules, an open question of its own ([language design
-	§16](language-design.md#16-open-questions)), and Reqq has no format functions yet. It does
+	case with the invariant culture's rules, whatever the run's culture ([language design
+	§7](language-design.md#parsing-text-parse), decided 2026-12-16), and Reqq has no format functions yet. It does
 	not change the thread's culture, so `x.ToString()` and `double.Parse(s)`
 	still format and parse in the host's: Reqq does not patch the BCL. *Not yet:* a
 	`#culture current` that turns a pinned culture back into the host's.
@@ -396,13 +402,15 @@ Alternatives considered:
 
 ## 8. Open questions
 
-1. The functional cast on .NET types that are not keyword types or enums (`TimeSpan(x)`,
-	conversions defined by the host's types): constructors first and the cast as a fallback, a
-	word of its own, or not at all.
+None at present. The last three are decided:
+
+1. ~~The functional cast on other .NET types~~: constructors first, the explicit conversion as
+	the fallback (§4, decided 2026-12-20, [#24](https://github.com/MadQ/Reqq/issues/24)).
 2. ~~Spelling of general reference equality~~: `is same as` (§5, *Same object*, decided
 	2026-12-20). Its follow-up, interning the interpreter's string literals, is decided too (§3,
 	*String literals are interned*).
-3. A block-level opt-out for checked arithmetic, besides `#checked off`.
+3. ~~A block-level opt-out for checked arithmetic~~: none; a module with `#checked off` (§6,
+	decided 2026-12-20).
 
 Decided (2026-12-08): untyped locals are inferred; checked by default with `#checked off`;
 `**` is power (subject to change); compound assignment is a must-have; `= null` is an error
@@ -464,3 +472,7 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 - 2026-12-20: Review of *String literals are interned*: its cost is stated as it is (an interned
 	literal is never freed, where an unloaded script's `ldstr` literals are) and accepted; not
 	interning `interpret` code was rejected.
+- 2026-12-20: §8's last questions closed. §4: a call on another .NET type runs its constructors
+	first and its explicit conversion as the fallback (not built yet,
+	[#24](https://github.com/MadQ/Reqq/issues/24)). §6: no block-level `#checked`; code that wants
+	wrapping goes in a module with `#checked off`.

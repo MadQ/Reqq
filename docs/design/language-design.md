@@ -74,7 +74,8 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 - UTF-8, with or without BOM. The lexer works on UTF-8 bytes directly.
 - A **shebang line** is allowed as the very first line and ignored:
 	`#!/usr/bin/env reqq`. Classic Rexx's "first line must be a comment" rule is dropped.
-- File extension: *open* (see [§16](#16-open-questions)).
+- File extension: `.reqq` (*decided 2026-12-20*, as the conformance cases, modules and samples
+	already had it).
 
 ### Case
 
@@ -103,8 +104,9 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 	works. As in Rexx, a newline inside a block comment does not end the clause.
 - Doc comments: a line comment with exactly three markers, `///` or `---`. Four or more
 	(`------`) are an ordinary comment, since rules like that are common. The lexer records doc
-	comments and flags the next token; what they contain (XML, Markdown) is *open*. The
-	spelling itself may still change.
+	comments and flags the next token. *Decided 2026-12-20:* both spellings stay, as Reqq has both
+	`//` and `--` comments, and a doc comment holds **Markdown**, not C#'s XML: it reads well in
+	the source (words over symbols), as Reqq's own documentation does. Nothing reads them yet.
 - Consequence: `--` is never an operator, so a double negation needs a blank: `- -x`.
 
 ### Clauses and lines
@@ -223,7 +225,7 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			`ToString`, `Equals`, `GetHashCode`, `CompareTo`, `Deconstruct`), or on one type in
 			parentheses, `(x as int)`, or one value, `(x: 1)`, which only groups it. A name taken from a variable or a
 			member that would break one of these rules is dropped without a word, as C# drops it.
-		- *Not yet* (§16): names and `dynamic` on a type argument, `List of (x as int, y as int)`,
+		- *Not yet* ([#26](https://github.com/MadQ/Reqq/issues/26)): names and `dynamic` on a type argument, `List of (x as int, y as int)`,
 			which is RQ0030. A type argument's symbol is the one of its .NET type, with no room for
 			them. A nullable tuple type loses its names, `(x as int, y as int)?`.
 		- In the REPL, a top-level variable without a declared type is `dynamic` (§13), and a
@@ -235,7 +237,7 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 		`wide as (long, long) = pair`. Overload resolution ranks two tuple targets as it ranks any
 		two types, by which converts to the other, so a pair of ints prefers `(long, long)` to
 		`(double, double)`. From a nullable tuple type to another, which would carry the null
-		through, is not there (§16).
+		through, is not there ([#26](https://github.com/MadQ/Reqq/issues/26)).
 	- **`=` and `<>` on two tuples** of as many elements compare them element by element, each with
 		Reqq's own `=` (so a null string still reads as `""`), and stop at the first element that
 		settles it, as C#'s tuple equality does. Both tuples are evaluated first. Tuples of other
@@ -339,15 +341,17 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			runs anything new for them. `ICollection of T` and `IList of T` get a `List of T`, made
 			like any class below. A class given its elements by `Add` is a node of its own, which
 			both tiers run.
-		- *Not yet* (§16): spreading one collection into another (C#'s `[..xs, 4]`), and an array
-			of `dynamic`.
-	- Multi-dimensional arrays are open (§16).
+		- *Not yet* ([#27](https://github.com/MadQ/Reqq/issues/27)): spreading one collection into
+			another (C#'s `[..xs, 4]`), an array of `dynamic`, a builder whose method takes only a
+			span, and whether a dictionary gets a literal of its own.
+	- Multi-dimensional arrays are not there yet ([#27](https://github.com/MadQ/Reqq/issues/27)).
 	- *Why not `byte[]`:* principle 1 keeps `[ ]` for indexing, and generics are already words
 		(`of`). `byte[]` is shorter, and C#'s.
 
 ### Declarations and initialization
 
-A declaration is **`name as Type`**, with an optional initial value:
+A declaration is **`name as Type`**, with an optional initial value. *Decided 2026-12-20:* the
+`as` stays, having been looked at again in real code (the reference, the conformance cases):
 
 ```rexx
 count as int                    -- 0
@@ -643,6 +647,10 @@ By default (`#abutment on`), Rexx rules apply:
 	[suffix rule](#string-literals) applies. `||` concatenates explicitly.
 - A call needs an abutted parenthesis: `f(x)` is a call, `f (x)` is `f` concatenated with
 	`(x)`.
+- An index needs an abutted bracket too (*decided 2026-12-20, not built yet,*
+	[#17](https://github.com/MadQ/Reqq/issues/17)): `total[5]` indexes, and `say "Items:" [1, 2]`
+	concatenates an array literal. One rule for both brackets. Today a `[` indexes with or
+	without a blank before it; the change breaks scripts that write `total [5]`.
 - Whitespace around `.` is an error, so `a .b` is never ambiguous.
 - Words that separate the parts of a clause (`then`, `else`, `to`, `by`, `over`, `while`,
 	`until`, `when`, `expose`, `using`, `as`, `catch`, `finally`, `end`) and word operators never
@@ -738,7 +746,9 @@ end rows
 - **`jump label`** is `goto`:
 	- may leave blocks, never enter one; `finally`/`using` cleanup runs (IL `leave`);
 	- targets are static (Rexx's computed `signal value` is dropped);
-	- jumping to a label that names a block is *open*: allow (restart) or forbid;
+	- never to a label that names a block (RQ0121, *decided 2026-12-20*): going back to a block's
+		start is a loop, which `do forever` and `iterate` say more plainly, and the tiers keep one
+		fewer kind of jump;
 	- an opt-in warning, `RQ0666: jump considered harmful (Dijkstra, 1968)`, suppressible per
 		statement with `jump anyway label`.
 
@@ -804,6 +814,10 @@ end log
 	A name picks the parameter, so one can skip the defaults before it; arguments still run in the
 	order they are written. The rules are .NET's, shared with .NET calls
 	([.NET interop §2](dotnet-interop.md#named-arguments)).
+- **Nested procedures**, a procedure declared inside another: Reqq will have them (*decided
+	2026-12-20*), with their design still to come ([#25](https://github.com/MadQ/Reqq/issues/25)):
+	what one sees of the procedure around it, where it can be called from, and how `expose` and
+	the IL tier take it. Procedures in other files are modules (below).
 
 ### Scope
 
@@ -872,7 +886,9 @@ end shout
 	other. A file's directives (`#abutment`, `#checked`) are its own; `#culture` sets the run's
 	culture, which is the script's to set, so in a module it is RQ0048. A diagnostic and a
 	run-time error name the file and line they are in; a `trace` line gives its line in its own
-	file but, as Rexx's trace does, names no file (§16).
+	file, and (*decided 2026-12-20, not built yet,* [#20](https://github.com/MadQ/Reqq/issues/20))
+	names the file when it is not the main script's, `lib/text.reqq:12 *-* …`: the line number
+	alone reads as the script's. The main script's lines keep Rexx's bare number.
 - **What it costs.** Each file is lexed on its own and the tokens joined, so a file that ends
 	inside a block, a string or a comment does not take the next file into it. Measured
 	2026-12-17 (Debug build, cold process, median of 15): a script that requires two modules
@@ -962,6 +978,13 @@ say what               -- disk full
 		name must start the word, after its blanks; white space after it (a CRLF line's `\r`) is
 		ignored, as a number's is.
 		*Decided and built 2026-12-16.*
+	- *A number*, and any other type .NET parses, reads its word as an enum does: the value must
+		start the word, after its blanks, and white space after it is ignored; anything else is
+		RQ1012. *Decided 2026-12-20, not built yet* ([#19](https://github.com/MadQ/Reqq/issues/19)):
+		a word ends at blanks only, so `parse value "x \n3" with a b as int` gives `b` the word
+		`"\n3"`, which .NET's parsers read as 3 where the enum refuses it. *Why not end a word at a
+		line break too:* that changes Rexx's word rule for every template, to fix only the typed
+		ones.
 	- *The culture* is the run's, which formatting uses and `#culture` sets: a script that
 		prints a number reads it back the same way, and one that must read the same input on every
 		machine says `#culture invariant`.
@@ -1041,8 +1064,12 @@ end
 	plain `do`, not a loop (whether one pass or the whole loop is protected would be unclear), and
 	not `do using`. A `try` needs at least one `catch` or a `finally`.
 - **`catch [name [as Type]] [when condition]`** uses the declaration form of
-	[§4](#declarations-and-initialization), so a type needs a name before it (an open question,
-	§16). `when` is C#'s exception filter: it runs before any
+	[§4](#declarations-and-initialization). `catch as FormatException`, a type with no name as C#'s
+	`catch (FormatException)`, would read as the declaration of a variable named `catch`, as
+	keywords are not reserved; so `catch` at the start of a clause inside a `try` is always the
+	keyword, the one place `catch` cannot be declared (*decided 2026-12-20, not built yet,*
+	[#18](https://github.com/MadQ/Reqq/issues/18); today the nameless form is RQ0035, the `try`
+	having no `catch`). `when` is C#'s exception filter: it runs before any
 	`finally` further in, and an error in it counts as false, as in C#. A `catch` without a type
 	catches any `Exception`, and its variable is an `Exception`.
 - **The type must be an exception type**, and a `catch` that an earlier one of the same block
@@ -2090,6 +2117,18 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 - **Output:** what the script says goes to standard output; diagnostics, warnings included, and
 	run-time errors go to standard error, in the form compilers use
 	(`path(line,column): error ID: message`), so editors and build logs can link to the place.
+	*Decided 2026-12-20, not built yet* ([#22](https://github.com/MadQ/Reqq/issues/22)): output
+	that is redirected (a file, a pipe) is UTF-8 without a BOM, the encoding scripts are read in; a
+	console is left to the platform, as changing its code page would outlast the command in the
+	shell. Today both take the console's encoding, so `say "😀"` writes `?` in a Windows console
+	that is not UTF-8, and in a file redirected from one.
+- **The command's own errors** (`reqq: no option '--frob'`, `reqq: cannot read …`) get IDs of
+	their own, RQ9xxx, with a page each, as compilers number theirs (csc's CS2001). *Decided
+	2026-12-20, not built yet* ([#21](https://github.com/MadQ/Reqq/issues/21)).
+- **A `shell` environment** for `address`, which runs operating-system commands as Rexx's
+	`address system` does: off by default, granted with `--address shell`, as running processes
+	is the user's choice like every other grant. *Decided 2026-12-20, designed and built later*
+	([#23](https://github.com/MadQ/Reqq/issues/23)).
 - **Sandboxed as every host is** (above): a script gets the safe core, and `--allow Type`
 	(repeatable, a type's full name, or a namespace's) grants more. Owning the machine is no reason for a script to
 	reach all of it unasked.
@@ -2353,51 +2392,13 @@ docs/
 
 ## 16. Open questions
 
-- Revisit the `as` in declarations once there is real code to read (§4).
-- File extension: `.reqq`, `.rqq`, …?
-- `jump` to a label that names a block: allow or forbid?
-- Typed `parse` targets and white space that is not a blank ([Parsing text](#parsing-text-parse)):
-	a word splits at spaces and tabs only, so a number's word can start with a newline, and .NET's
-	parsers skip it: `parse value "x \n3" with a b as int` reads 3, where an enum target refuses
-	`"\n3"` (RQ1012). Should a number refuse it too, or should a word also end at a line break?
-- Doc comments: is `///`/`---` the spelling, and what goes in them (XML like C#, or Markdown)?
-- Numeric open questions: see the [numeric model](numeric-model.md#8-open-questions).
+None of the note's own at present: the last were settled on 2026-12-20, each in its section
+(the change log lists them). Open questions elsewhere:
+
+- Numeric: see the [numeric model](numeric-model.md#8-open-questions).
+- .NET interop: see [.NET interop](dotnet-interop.md#4-open-questions).
 - Ideas not yet promoted to decisions: see [dumb ideas](dumb-ideas.md).
-- `catch as FormatException`, a type without a name, as C#'s `catch (FormatException)`: it reads
-	as the declaration `name as Type` of a variable named `catch`, as keywords are not reserved,
-	so today a type needs a name before it, and the nameless form is RQ0035 (the `try` has no
-	`catch`). Keep it so, which is one more rule to learn, or let a `catch` at the start of a
-	clause inside a `try` always be the keyword, which makes `catch` the one word a `try` block
-	cannot declare as a variable?
-- Does the `reqq` command offer environments of its own (a `shell` that runs processes), and
-	how is one granted on its command line (§12)?
-- .NET interop's own open questions: see [.NET interop](dotnet-interop.md#4-open-questions).
-- Tuples, what is left (§4): a
-	conversion from one nullable tuple type to another (`(int, int)?` to `(long, long)?`), which C#
-	lifts; element names and `dynamic` elements on a type argument (`List of (x as int, y as int)`)
-	and on a nullable tuple type, which need a type symbol for a constructed type that is more than
-	its .NET type; and a .NET member's `dynamic` element (`DynamicAttribute`), which reads as
-	`object` now.
-- Nested procedures. (Procedures in other files: modules, §7.)
-- Should a `trace` line in a module say which file it is in (§7, *Modules*)? Its line number is
-	counted in the module, which reads as the script's line unless the clause is recognized.
-- Arrays beyond `array of T` (§4): multi-dimensional arrays (`array 2 of int`?). Array literals:
-	a spread (C#'s `[..xs, 4]`, which wants a word), an array of `dynamic`, and a builder whose
-	method takes only a span. Should a dictionary have a literal of its own?
-- Should a `[` after a blank start an array literal instead of indexing, as `f (x)` is no call
-	(§6)? Today `say total [5, 6]` indexes `total`; the change would break scripts that index
-	with a blank before the `[`.
-- Whether the `reqq` command's own errors get IDs (§12, the `reqq` command). AGENTS.md gives every
-	diagnostic an `RQnnnn`, and compilers number their command-line errors too (csc's CS2001,
-	"source file could not be found"). Today `reqq: no option '--frob'` and `reqq: cannot read …`
-	have none: a range of IDs for the command (RQ9xxx?), or are they outside the rule because no
-	script is involved?
-- What encoding `reqq` writes a script's output in. It reads scripts as UTF-8 (from a file or
-	standard input) but writes through the platform's console, which on Windows is the console's
-	code page: `say "😀"` in a console that is not UTF-8 writes `?`. Setting the console to UTF-8
-	changes it for the shell after `reqq` ends too; writing UTF-8 bytes to a console that expects
-	another code page garbles it. Leave it to the platform, or switch when the output is redirected?
-	([#3](https://github.com/MadQ/Reqq/issues/3))
+- Work decided but not built: the [GitHub issues](https://github.com/MadQ/Reqq/issues).
 
 ## Change log
 
@@ -2942,3 +2943,18 @@ docs/
 - 2026-12-20: `is same as` built ([syntax](../language/syntax.md#same-object)): RQ0204 and RQ1018.
 - 2026-12-20: §15: the samples of `language/` and the README run on every tier, as those of the
 	run-time diagnostics did; the note says which samples each test checks.
+- 2026-12-20: §16's questions closed, each in its section (not built yet where an issue is named):
+	the `as` in declarations stays (§4); the extension is `.reqq` (§3); doc comments keep `///`
+	and `---` and hold Markdown (§3); a `[` after a blank starts an array literal, as a `(` does
+	([#17](https://github.com/MadQ/Reqq/issues/17), §6, breaking); `jump` to a block's label is
+	forbidden, RQ0121 (§7); Reqq will have nested procedures, design to come
+	([#25](https://github.com/MadQ/Reqq/issues/25), §7); a module's `trace` lines name their file
+	([#20](https://github.com/MadQ/Reqq/issues/20), §7); a typed `parse` target's value must start
+	its word, as an enum's does ([#19](https://github.com/MadQ/Reqq/issues/19), §7); `catch` at
+	the start of a clause inside a `try` is always the keyword, so `catch as T` works
+	([#18](https://github.com/MadQ/Reqq/issues/18), §7); the `reqq` command writes redirected
+	output as UTF-8 ([#22](https://github.com/MadQ/Reqq/issues/22)), numbers its own errors RQ9xxx
+	([#21](https://github.com/MadQ/Reqq/issues/21)) and gets an opt-in `shell` environment
+	([#23](https://github.com/MadQ/Reqq/issues/23)) (§12). What is left of tuples and arrays moved
+	to [#26](https://github.com/MadQ/Reqq/issues/26) and [#27](https://github.com/MadQ/Reqq/issues/27)
+	(§4). The encoding question's link to #3 pointed at an unrelated issue.
