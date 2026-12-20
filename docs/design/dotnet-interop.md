@@ -234,7 +234,7 @@ engine.AllowNamespace("System.IO", typeof(FileSystemWatcher).Assembly); // one a
 
 ### Granting an assembly: `ReqqEngine.AllowAssembly`
 
-*Decided 2026-12-19, not built yet.*
+*Decided and built 2026-12-19.*
 
 ```csharp
 engine.AllowAssembly(typeof(Acme.Widgets.Widget).Assembly);   // every public type of the host's library
@@ -263,6 +263,10 @@ engine.AllowAssembly(typeof(Acme.Widgets.Widget).Assembly);   // every public ty
 	types is an `ArgumentException`, which catches the wrong assembly; a dynamic assembly (one made
 	with `AssemblyBuilder`, as a compiled script is) is an `ArgumentException`, having no fixed set
 	of types; a script compiled before the grant is compiled again on its next run.
+- *As built:* a host's own type that is denied reads to a script as a name never declared (RQ0100),
+	not as a type it may not use (RQ0133): the binder looks for a type it could name in that error
+	only in `System` namespaces, so a denial does not tell a script which of the host's types exist.
+	The `reqq` command has no assembly grant: loading an assembly from a path is a choice of its own.
 
 ### Taking a type away: `ReqqEngine.Deny`
 
@@ -1467,7 +1471,7 @@ say ok n
 
 None at present. The last, the hosting API for grants, is settled: by type, by namespace and
 taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole assembly is decided
-(`AllowAssembly`, §1, not built yet), members are not granted, and `Expose` is no grant
+(`AllowAssembly`, §1, built), members are not granted, and `Expose` is no grant
 ([language design §12](language-design.md#12-embedding)).
 
 ## Change log
@@ -1922,3 +1926,4 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 	`AllowAssembly(assembly)` grants its public types as `Allow` would and counts each namespace
 	they are in as granted for `use`; an assembly that ships with .NET (signed with the runtime's
 	keys), a dynamic one, or one with no public types is an `ArgumentException`. §4 has no open questions left.
+- 2026-12-19: §1 *Granting an assembly* built: `ReqqEngine.AllowAssembly`, `TypeScope.WithAssembly`.

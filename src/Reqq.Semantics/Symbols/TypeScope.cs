@@ -262,6 +262,47 @@ public sealed class TypeScope
 	}
 
 	/// <summary>
+	/// This scope with every public type of <paramref name="assembly"/> granted, as if each had been passed to
+	/// <see cref="With"/>, and each namespace they are in granted for a script's <c>use</c> (.NET interop §1, <i>Granting an
+	/// assembly</i>). An assembly's types are fixed once it is loaded, so this binds the same whenever a script compiles.
+	/// </summary>
+	/// <exception cref="ArgumentException">
+	/// <paramref name="assembly"/> ships with .NET (signed with the runtime's keys), is dynamic, or has no public type.
+	/// </exception>
+	public TypeScope WithAssembly(Assembly assembly)
+	{
+		ArgumentNullException.ThrowIfNull(assembly);
+		var name = assembly.GetName();
+		if (assembly.IsDynamic)
+			throw new ArgumentException($"Assembly '{name.Name}' is dynamic, so it has no fixed set of types to grant: grant its types with Allow.", nameof(assembly));
+		// An accident guard, not a security boundary: the core library alone holds File, Environment, Thread and reflection.
+		if (IsRuntimeKey(name.GetPublicKeyToken()))
+			throw new ArgumentException($"Assembly '{name.Name}' ships with .NET: grant its types by type (Allow) or by namespace (AllowNamespace), where what a script gets is visible.", nameof(assembly));
+
+		var more = new HashSet<Type>(all);
+		var namespaces = new HashSet<string>(grantedNamespaces);
+		var found = false;
+		// The nested types come with the types they are in, as with a grant by type.
+		foreach (var type in assembly.GetExportedTypes())
+			if (!type.IsNested)
+			{
+				more.Add(type);
+				if (type.Namespace is { } ns)
+					namespaces.Add(ns);
+				found = true;
+			}
+
+		if (!found)
+			throw new ArgumentException($"Assembly '{name.Name}' has no public type to grant.", nameof(assembly));
+		return new TypeScope(more, environments, denied, namespaces.ToFrozenSet()) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout };
+
+		// 7cec85d7bea7798e signs the core library, b03f5f7f11d50a3a the rest of the runtime and the System.* packages built
+		// with it; the runtime's assemblies carry no metadata that says they ship with it (checked 2026-12-19).
+		static bool IsRuntimeKey(byte[]? token) =>
+			token is { Length: 8 } && Convert.ToHexStringLower(token) is "7cec85d7bea7798e" or "b03f5f7f11d50a3a";
+	}
+
+	/// <summary>
 	/// This scope with <paramref name="types"/> denied (.NET interop §1, <i>Taking a type away</i>): never granted, whatever
 	/// grants them, before or after, the safe core included, and neither are the types nested in them.
 	/// </summary>

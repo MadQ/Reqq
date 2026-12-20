@@ -355,6 +355,38 @@ public sealed class ReqqEngine
 	}
 
 	/// <summary>
+	/// Grants scripts every public type of <paramref name="assembly"/> (.NET interop §1, <i>Granting an assembly</i>), as if
+	/// each had been passed to <see cref="Allow"/>: for a library of the host's own, written for scripts. Each namespace
+	/// those types are in counts as granted for a script's <c>use</c>, as <see cref="AllowNamespace"/> with the assembly
+	/// would.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The types nested in a granted type come with it, and a generic type is granted by its definition. An assembly's types
+	/// are fixed once it is loaded, so a script binds the same whenever it compiles. A type taken away with
+	/// <see cref="Deny"/>, before or after, stays denied. A script compiled before the grant is compiled again on its next
+	/// run.
+	/// </para>
+	/// <para>
+	/// An assembly that ships with .NET is refused: the core library alone holds <see cref="System.IO.File"/>,
+	/// <see cref="Environment"/>, threads and reflection, which the safe core keeps out. Grant such types by type or by
+	/// namespace instead, where what a script gets is visible in the call. The check is the assembly's strong-name key
+	/// (the runtime's two), a guard against an accident, not an attack.
+	/// </para>
+	/// </remarks>
+	/// <param name="assembly">The assembly whose public types to grant.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="assembly"/> is null.</exception>
+	/// <exception cref="ArgumentException">
+	/// <paramref name="assembly"/> ships with .NET, is dynamic (made with <see cref="System.Reflection.Emit.AssemblyBuilder"/>),
+	/// or has no public type.
+	/// </exception>
+	public void AllowAssembly(System.Reflection.Assembly assembly)
+	{
+		lock (grants)
+			types = types.WithAssembly(assembly);
+	}
+
+	/// <summary>
 	/// Takes <paramref name="types"/> away from scripts (.NET interop §1, <i>Taking a type away</i>): a denied type is never
 	/// granted, whatever grants it (<see cref="Allow"/>, <see cref="AllowNamespace"/> or the safe core), before or after.
 	/// </summary>
