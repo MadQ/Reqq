@@ -87,9 +87,9 @@ Much of the work is design, done in conversation with the owner; a decision is t
 
 ---
 
-# ALWAYS use a RoslynMcp tool when possible!
+# Use the RoslynMcp tools for C#
 
-This is very important! The `roslyn_*` tools (MadQ.RoslynMcp) answer from the compiler, check every edit's syntax before it is written, and spare the user permission prompts. They are also the owner's own project, so every use dogfoods it. Avoid workarounds like grepping files or spawning builds unless absolutely necessary. Get this through your thick pirate skull: DOGFOOD the living daylights out of them!
+The `roslyn_*` tools (MadQ.RoslynMcp) answer from the compiler, check every edit's syntax before it is written, and spare the user permission prompts. They are also the owner's own project, so every use dogfoods it. Work on C# and project files through them. Fall back to other tools only when the server is down or has no tool for the job, and say so when you do. 🏴‍☠️
 
 - How to use them: [.claude/skills/roslynmcp/SKILL.md](.claude/skills/roslynmcp/SKILL.md). Load it before the first read, search or edit of a `.cs`, `.csproj`, `.props` or `.slnx` file.
 - Friction with a tool (a bug, a gap, a fallback to another tool, an idea) is logged as the owner's global instructions describe.
@@ -97,17 +97,14 @@ This is very important! The `roslyn_*` tools (MadQ.RoslynMcp) answer from the co
 
 ### Subagents Don't Inherit Instructions
 
-If you spawn subagents (Claude Code Agent tool, background workers, task delegation), they **do not see this file**. They will default to Bash `find`/`grep`/`sed` chains that trigger permission prompts and waste resources. Every subagent prompt that touches C# or project files **MUST** include this block verbatim:
+If you spawn subagents (Claude Code Agent tool, background workers, task delegation), they **do not see this file**. They will default to Bash `find`/`grep`/`sed` chains that trigger permission prompts and waste resources. Include this block verbatim in every subagent prompt that touches C# or project files:
 
 ```
-MANDATORY TOOL CONSTRAINTS — do NOT violate these:
-- You MUST use roslyn_* MCP tools for ALL C# file operations.
-- Do NOT use Bash find, grep, cat, sed, awk, xargs, or wc on .cs files.
-- Do NOT use the Read tool for .cs files — use roslyn_read_file instead.
-- Do NOT use the Grep tool for .cs files — use roslyn_search_files instead.
-- Do NOT use the Glob tool — use roslyn_list_files instead.
+Use the roslyn_* MCP tools for all work on C# files, not Read, Grep, Glob, Edit
+or shell commands (find, grep, cat, sed, awk, xargs, wc). They answer from the
+compiler, and the other tools raise permission prompts that block the user.
 
-Specific alternatives for common tasks:
+Which tool for what:
 - Read .cs file:  roslyn_read_file (not Read, not cat)
 - Search code:    roslyn_search_files or roslyn_semantic_search (not Grep, not grep)
 - File structure: roslyn_get_file_outline (not Read on the whole file)
@@ -119,10 +116,8 @@ Specific alternatives for common tasks:
 - Insert lines:   roslyn_insert_lines (not Edit)
 - Refactor:       roslyn_list_refactorings → roslyn_preview_refactoring → roslyn_apply_refactoring (not retyping code: move type to file, extract method, …)
 - Fix diagnostic: roslyn_preview_code_fix → roslyn_apply_code_fix (not hand edits)
-- Build:          roslyn_build_project (NEVER dotnet build in terminal)
+- Build:          roslyn_build_project (not dotnet build in a terminal)
 - Diagnostics:    roslyn_get_diagnostics
-
-Violation triggers permission prompts that block the user.
 ```
 
 ---
@@ -154,10 +149,9 @@ Violation triggers permission prompts that block the user.
 	- Use [`Span<char>.StartsWith()` instead of string concatenation for comparisons](#the-right-code-principle)
 	- [Cache frequently used strings](#the-right-code-principle) (e.g., normalized paths, common error messages)
 - [**LINQ is fine**](#the-right-code-principle) — but [be aware of multiple enumeration](#the-right-code-principle).
-	- [Never](#the-right-code-principle) terminate LINQ queries with `.ToList()`, `.ToArray()`, or `.ToAnything()`. [Ever](#the-right-code-principle).
-	- [Except](#the-right-code-principle):
-		- Materialize with `.ToList()` **ONLY** if the intent is to return a `List<T>` to caller. And even then it's only valid if a `List<T>` is even the [Right](#the-right-code-principle) choice for the API.
-		- [_Maybe_](#the-right-code-principle) materialize with `.ToArray()` if you need to enumerate multiple times and the source is an `IEnumerable<T>` that would otherwise re-enumerate (e.g., multiple passes for count + paged slice). But prefer [`AsSpan()` slicing](#the-right-code-principle) of a materialized array when performance matters.
+	- Leave LINQ queries lazy. End one with `.ToList()` or `.ToArray()` only when:
+		- the method returns a `List<T>`, and a `List<T>` is the [Right](#the-right-code-principle) choice for the API; or
+		- the result is enumerated several times and the source would re-enumerate (e.g., a count plus a paged slice): use `.ToArray()`, and prefer `AsSpan()` slices of it when performance matters.
 	- Consider if the [Right way](#the-right-code-principle) is to avoid in tight loops (maybe use `foreach` + manual logic instead)
 - [**Don't prematurely optimize:**](#the-right-code-principle)
 	- Write [clear code](#the-right-code-principle) first
@@ -222,12 +216,7 @@ When you deviate from convention because you've *thought it through*, that's not
 >
 > **Bottom line:** Code should *look* ~~consistent~~ [habitual routine](https://share.google/aimode/88Q5P4mDuICTTmPEo) (formatting). Code should *think* rebelliously (design). When you deviate from ~~convention~~ [wonted](https://www.merriam-webster.com/dictionary/wonted#:~:text=usual%20or%20ordinary%20especially%20by%20reason%20of%20established%20habit) because you've *thought it through*, that's not being contrarian—that's being intentional. Document your reasoning (a comment is fine), and move on. That comment might even be the Treasure (Arrrr!). 💎
 
-~~# AI: When doing style audits, remember to use ALL of the above, from [Code Style](#code-style) down.~~ Never mind. *AI* is just not *I* enough to handle this level of nuance in style decisions. For now, style audits are a human-only thing. But...
-### AI: **ALWAYS** respect and adhere to everything in this file. **And:**
-- Remember and apply the "Right Code" principle to every code decision.
-- Always use the RoslynMcp tools for C# file operations, no exceptions. This is non-negotiable. If the server is down, say so explicitly and explain why you're falling back to terminal commands.
-- **NEVER** use `dotnet build` in a terminal when `roslyn_build_project` exists. Always prefer the RoslynMcp tools for accurate semantic understanding and to avoid permission prompts.
-- Also remember and apply everything below.
+~~# AI: When doing style audits, remember to use ALL of the above, from [Code Style](#code-style) down.~~ Never mind. *AI* is just not *I* enough to handle this level of nuance in style decisions. For now, style audits are a human-only thing.
 
 ---
 
@@ -251,23 +240,18 @@ The steps in full:
 2. `git checkout dev && git pull --ff-only && git checkout -b feat/short-description`
 3. Implement. A change to the language's behaviour updates the design notes in the same branch
 4. `roslyn_get_diagnostics(severity: "errors")` — must be zero before continuing; run the tests (see *Testing*)
-5. **First critic pass** — apply "Right Code" filter (see below); fix real bugs inline, discard noise; re-check diagnostics if anything was changed
-6. **Second critic pass** — same filter; anything remaining goes to **todos** (not implemented inline), unless it's a real correctness bug — those always get fixed regardless of pass number
-7. Commit with descriptive message + `Co-authored-by` trailer
-8. **Review loop** on the branch, every time (see *Review loops*). Its fixes are committed to the branch
-9. Merge into `dev` and push, once the loop is done: `git checkout dev && git pull --ff-only && git merge --no-ff feat/short-description`, with a message `Merge feat/short-description: <what it does>`; then `git push origin dev` and delete the branch. The merge commit keeps each task one unit in `dev`'s history
-10. Report: what changed, the verify results (and benchmark numbers for performance work), what the review loop found and how each finding ended, the merge commit, any deviation from this loop
+5. Commit with descriptive message + `Co-authored-by` trailer
+6. **Review loop** on the branch, every time (see *Review loops*). Its fixes are committed to the branch
+7. Merge into `dev` and push, once the loop is done: `git checkout dev && git pull --ff-only && git merge --no-ff feat/short-description`, with a message `Merge feat/short-description: <what it does>`; then `git push origin dev` and delete the branch. The merge commit keeps each task one unit in `dev`'s history
+8. Report: what changed, the verify results (and benchmark numbers for performance work), what the review loop found and how each finding ended, the merge commit, any deviation from this loop
 
-### Critic Integration
+### Settling Findings
 
-- **Always exactly 2 critic passes per task** — no more, no fewer. This is what prevents the fix → critic → fix → critic rabbit hole.
-- After pass 1: fix what's clearly worth it, discard style opinions and theoretical concerns.
-- After pass 2: new findings in code the branch touches are fixed on the branch (see *Task Scope Management*); only what needs a design of its own becomes a follow-up. Then move on — no third pass.
-- **Exception:** real correctness bugs (race conditions, use-after-dispose, data corruption, API misuse) are always fixed inline — regardless of which pass or how many passes have run. In Reqq that includes the two execution tiers disagreeing.
+Real correctness bugs (race conditions, use-after-dispose, data corruption, API misuse) are always fixed inline. In Reqq that includes the two execution tiers disagreeing.
 
 **"Right Code" filter (applied before every fix decision):**
-- Is this *actually broken*, or just *imperfect*? Imperfect → todo.
-- What's the real-world risk if left unfixed? Negligible risk → todo or discard.
+- Is this *actually broken*, or just *imperfect*? Imperfect → fix it if the branch touches that code, otherwise a follow-up.
+- What's the real-world risk if left unfixed? Negligible risk → discard.
 - Does fixing this meaningfully complicate the implementation? If yes, is the benefit proportionate?
 
 **Finding classification:**
@@ -275,15 +259,15 @@ The steps in full:
 | Category | Action |
 |----------|--------|
 | Race conditions, use-after-dispose, null refs, wrong results, tiers disagreeing, API contract violations | Fix inline always |
-| Design improvements, performance, low-risk edge cases | Fix on the branch when in code it touches; otherwise todo + follow-up |
+| Design improvements, performance, low-risk edge cases | Fix on the branch when in code it touches; otherwise a follow-up |
 | Style opinions, formatting, purely theoretical concerns | Discard |
 
 ### Review loops
 
-**Every task gets a local review loop before it is merged** (step 8). Start it yourself, without asking: the `cr-loop` skill's local phase (Phase A), from a full review of the branch against `dev`. It may commit its fixes to the branch without asking again; its menus still ask the user how to settle each finding.
+**Every task gets a local review loop before it is merged** (step 6). Start it yourself, without asking: the `cr-loop` skill's local phase (Phase A), from a full review of the branch against `dev`. It may commit its fixes to the branch without asking again; real correctness bugs (see *Settling Findings*) are fixed straight away, without a menu, and named in the report. For every other finding, its menus still ask the user how to settle it.
 
-- **No pull requests, no Copilot.** The loop ends where the skill would offer to create a PR: don't offer one, and don't request a Copilot review. Then go on to step 9.
-- **Merging is step 9, not the loop's.** The skill never merges; the merge comes after it, as the next step of the per-task loop.
+- **No pull requests, no Copilot.** The loop ends where the skill would offer to create a PR: don't offer one, and don't request a Copilot review. Then go on to step 7.
+- **Merging is step 7, not the loop's.** The skill never merges; the merge comes after it, as the next step of the per-task loop.
 - **Trivial changes on `dev`** (above) need no review loop.
 - **Fixes to a change already merged** go on a branch of their own off `dev` (`fix/…`) and get their own review loop.
 
@@ -303,7 +287,7 @@ Every round's own read of the diff goes through the `cr-loop` skill's checklist,
 
 - **A task is done when its defined scope is done** — not when everything is theoretically perfect.
 - **Fold work into the branch; spawn follow-ups sparingly.** The moment a problem is found is the cheapest moment to fix it. So the default is to fix on the branch:
-	- **Findings in code the branch changes** — from critic passes or reviews — are fixed on the branch.
+	- **Findings in code the branch changes** — from reviews — are fixed on the branch.
 	- **Tangential fixes** found along the way ride along when they can be verified (by a test or the conformance suite) and do not raise the branch's risk.
 	- A folded-in fix outside the task's own scope gets its own commit. Say what was bundled in the report.
 - **A follow-up is still right** for work that needs a design decision of its own, a new feature surface, a higher risk tier than the branch, or enough size to bury the branch's own change. When in doubt, ask. When each fix exposes the next case of the same thing, the answer is a better rule on this branch, not another follow-up.
@@ -325,7 +309,7 @@ The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private),
 | Stage files | ✅ Free |
 | Commit | ✅ Free once the user starts work on a task (see *Starting the loop*) — no per-commit approval needed |
 | Commit outside task work | ❌ Ask first — except a trivial change on `dev`, owner's sessions only (see *Trivial changes go straight to `dev`*), reported afterwards |
-| Merge the task's branch into `dev` (`--no-ff`), delete the merged branch | ✅ Free once the user starts work on a task and its review loop is done, owner's sessions only (see step 9) |
+| Merge the task's branch into `dev` (`--no-ff`), delete the merged branch | ✅ Free once the user starts work on a task and its review loop is done, owner's sessions only (see step 7) |
 | Rebase, amend, reset, force anything | ❌ Never — history is not rewritten |
 | Fetch, `pull --ff-only` | ✅ Free |
 | Push `dev` | ✅ Free after a merge or a trivial commit on `dev`, owner's sessions only |
