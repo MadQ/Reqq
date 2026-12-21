@@ -1,11 +1,13 @@
 -- invalid: RQ0030
--- An async nested procedure is not built yet (language design §7, Nested procedures).
+-- grant: System.Threading.Tasks.Task System.Threading.Tasks.Task`1
+-- An async nested procedure is not built yet (language design §7, Nested procedures). Its body
+-- is still bound as an async procedure's, so an 'await' in it adds no error of its own.
 say outer()
 
 procedure outer as int
 	return 1
 
 	async procedure later as int
-		return 2
+		return await Task.FromResult(2)
 	end later
 end outer

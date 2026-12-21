@@ -1,0 +1,26 @@
+-- invalid: RQ0191 RQ0117 RQ0104
+-- A constant's value cannot call a nested procedure, as it cannot call any (RQ0191): it is
+-- declared before the constants are, so the error says so, not that there is no such procedure.
+-- A name a nested procedure exposes must be one the procedure around it assigns, even when the
+-- nested procedure assigns it first (RQ0117), as a procedure's 'expose' of the top level must.
+-- Exposing its own parameter's name is RQ0104, and only that: nothing is made in the procedure
+-- around it, so no RQ0117 follows.
+outer()
+
+procedure outer
+	constant Limit = helper()
+	bump()
+	add(1)
+
+	procedure helper as int
+		return 1
+	end helper
+
+	procedure bump expose count
+		count = 1
+	end bump
+
+	procedure add(k as int) expose k
+		say k
+	end add
+end outer

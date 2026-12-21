@@ -179,8 +179,9 @@ sealed partial class BodyBinder
 				body.Add(child);
 		}
 
-		BindConstants(body);
 		DeclareNested(nested);
+		BindConstants(body);
+		BindNestedSignatures();
 		procedure.Body = BindStatements(body, procedure.Declaration);
 		procedure.ReturnType ??= TypeSymbol.Void;
 		if (procedure.ReturnType.Kind is not (TypeKind.Void or TypeKind.Error))
@@ -547,6 +548,10 @@ sealed partial class BodyBinder
 			else if (owner is null)
 			{
 				program.DefinedAtTopLevel.Add(variable);
+			}
+			else
+			{
+				NoteAssigned(variable);
 			}
 
 			return new BoundAssignment(clause, variable, Convert(value, variable.Type!, valueNode));
@@ -1160,6 +1165,8 @@ sealed partial class BodyBinder
 			existing.Type = type;
 			if (owner is null)
 				program.DefinedAtTopLevel.Add(existing);
+			else
+				NoteAssigned(existing);
 			return existing;
 		}
 

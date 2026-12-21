@@ -860,8 +860,10 @@ end log
 		of that delegate, bound against its own parameters; what it exposes it captures as a lambda
 		captures. Neither tier has code of its own for it, so they cannot differ. *The cost:* a
 		closure and a delegate per nested procedure each time the procedure around it is called,
-		and a delegate call per call of it, where C#'s local functions pay neither. A direct call
-		can come later if a benchmark shows it matters.
+		and a delegate call per call of it, where C#'s local functions pay neither. And under
+		`Tiered`, a hot loop in one cannot move to the IL tier in the middle of a call, as one in a
+		lambda cannot: only the script's own procedures and its top level have loops that move.
+		A direct call can come later if a benchmark shows it matters.
 	- *Not yet:* an `async` nested procedure (RQ0030).
 
 	Procedures in other files are modules (below).

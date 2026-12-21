@@ -42,8 +42,23 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>
-	/// Declares the procedures of this body and binds their signatures, before any statement of the body is bound, so a
-	/// call anywhere in it sees them. Each gets the hidden variable that will hold its delegate.
+	/// The variables of this body that its own code assigns, as <see cref="ProgramBinder.DefinedAtTopLevel"/> holds the
+	/// top level's: a variable a nested procedure exposes must be one of them, whoever assigns it first (RQ0117).
+	/// </summary>
+	HashSet<VariableSymbol>? assignedHere;
+
+	/// <summary>Notes that this body's own code assigns <paramref name="variable"/>, when it is one of this procedure's.</summary>
+	void NoteAssigned(VariableSymbol variable)
+	{
+		if (owner is not null && variable.Owner == owner)
+			(assignedHere ??= []).Add(variable);
+	}
+
+	/// <summary>
+	/// Declares the procedures of this body, before its constants, so a constant that calls one is told a call gives no
+	/// constant (RQ0191), and before any statement, so a call anywhere in it sees them. Each gets the hidden variable that
+	/// will hold its delegate. Their signatures are bound after the constants (<see cref="BindNestedSignatures"/>), so a
+	/// default may be one.
 	/// </summary>
 	void DeclareNested(List<SyntaxNode> declarations)
 	{
@@ -64,11 +79,16 @@ sealed partial class BodyBinder
 
 			var holder = new VariableSymbol($"<{name.Text}>", null, VariableKind.Local, owner, slots.Count);
 			slots.Add(holder);
-			var procedure = new LambdaSymbol(declaration, owner, name.Text) { Holder = holder };
+			// Async as written, so its body binds as an async one's would and RQ0030 is its only error.
+			var procedure = new LambdaSymbol(declaration, owner, name.Text) { Holder = holder, IsAsync = declaration.Has(Keyword.Async) };
 			(nestedProcedures ??= new(StringComparer.Ordinal)).Add(name.Text, procedure);
 			program.DeclareNested(procedure, this);
 		}
+	}
 
+	/// <summary>The signatures of this body's nested procedures, after its constants and before its statements.</summary>
+	void BindNestedSignatures()
+	{
 		if (nestedProcedures is null)
 			return;
 		foreach (var procedure in nestedProcedures.Values)
@@ -96,11 +116,12 @@ sealed partial class BodyBinder
 				holder.Type ??= TypeSymbol.Error;
 		}
 
+		// Not assigned here: the nested procedure's own assignment does not count, as a procedure's does not for the top level.
 		foreach (var (variable, name) in exposedEarly ?? [])
-			if (variable.Type is null)
+			if (assignedHere is null || !assignedHere.Contains(variable))
 			{
 				Report(DiagnosticCode.ExposeUnknown, name, variable.Name, $"'{owner!.Name}'");
-				variable.Type = TypeSymbol.Error;
+				variable.Type ??= TypeSymbol.Error;
 			}
 
 		return made.Count == 0 ? body : new BoundBlock(body.Syntax, [.. made, .. body.Statements]);
@@ -130,6 +151,13 @@ sealed partial class BodyBinder
 				continue;
 			}
 
+			// Its own name first (a parameter, or the list naming it twice), so a mistake here makes nothing in the procedure around.
+			if (scope.ContainsKey(name.Text))
+			{
+				Report(DiagnosticCode.AlreadyDeclared, name, name.Text);
+				continue;
+			}
+
 			// The scope alone, not Lookup: the procedure around may be in a block with a variable of its own (do using), which
 			// is not one of its variables.
 			if (!around.scope.TryGetValue(name.Text, out var variable))
@@ -140,12 +168,7 @@ sealed partial class BodyBinder
 				(around.exposedEarly ??= []).Add((variable, name));
 			}
 
-			if (!scope.TryAdd(name.Text, variable))
-			{
-				Report(DiagnosticCode.AlreadyDeclared, name, name.Text);
-				continue;
-			}
-
+			scope.Add(name.Text, variable);
 			Capture(variable);
 		}
 	}
