@@ -328,7 +328,6 @@ public class CommandTests
 	}
 
 	/// <summary>
-	/// <summary>
 	/// Everything after the script is the script's, for <c>parse arg</c> (language design §7 and
 	/// §12): words that look like the command's own options and <c>--</c> are passed on as they are,
 	/// not read as options, and each word stays one argument.
@@ -358,18 +357,89 @@ public class CommandTests
 		await Assert.That(ReqqWithInput(text, "-", "--tier", "fast", "x y", "--")).IsEqualTo(new Run(0, expected, ""));
 	}
 
+	/// <summary>
+	/// With <c>--address shell</c>, <c>address shell</c> runs a program directly and gives its exit code (language design
+	/// §12, issue #23): each word of the command is one argument, a hole's value is part of one word whatever it holds,
+	/// and the program's output comes out in order with the script's own.
+	/// </summary>
+	/// <remarks>
+	/// The program is the built <c>reqq</c> itself, so the test runs the same on every system: first on a child script
+	/// that prints its first three arguments bracketed and ends with <c>exit 3</c>, then with <c>--frob</c>, which it
+	/// refuses with exit code 1 and a line on standard error. The arguments show the splitting:
+	/// <list type="bullet">
+	/// <item>the hole <c>{v}</c>, <c>x y; --frob</c>, is one argument, blanks, <c>;</c> and option-like word and all,
+	/// where a platform shell would have made three words of it and run a second command;</item>
+	/// <item>the hole <c>{empty}</c>, an empty string, is an argument of its own, an empty one, so the third bracket is
+	/// not the one after it;</item>
+	/// <item><c>"two words"</c>, quoted in the command's text, is one argument without its quotes.</item>
+	/// </list>
+	/// <c>before</c> and the exit codes printed after each command show the order. The script's arguments are the path
+	/// of <c>reqq</c> and of the child script, which may hold blanks: holes, so they stay whole too.
+	/// </remarks>
+	[Test]
+	public async Task Shell_runs_a_program_directly_and_gives_its_exit_code()
+	{
+		using var folder = new ScriptFolder();
+		var child = folder.Write("child.reqq", """
+			parse arg a, b, c
+			say "[" || a || "][" || b || "][" || c || "]"
+			exit 3
+			""");
+		var script = folder.Write("shell.reqq", """
+			parse arg exe, child
+			say "before"
+			v = "x y; --frob"
+			empty = ""
+			code = address shell $"{exe} {child} {v} {empty} \"two words\""
+			say "code" code
+			code = address shell $"{exe} --frob"
+			say "code" code
+			""");
+
+		await Assert.That(Reqq("--address", "shell", script, Executable, child)).IsEqualTo(new Run(0,
+			"before\n[x y; --frob][][two words]\ncode 3\ncode 1\n", "reqq: error RQ9005: no option '--frob'; 'reqq --help' lists them\n"));
+	}
+
+	/// <summary>
+	/// <c>shell</c> is there only when asked for: without <c>--address shell</c>, a script that uses it does not
+	/// compile (RQ0175), and the last line says the option that grants it, as for a type <c>--allow</c> would grant.
+	/// A program that cannot be started fails the command with .NET's exception, at the command's place, exit code 1.
+	/// </summary>
+	/// <remarks>
+	/// The program's name, <c>reqq-no-such-program</c>, is one no system has. Its exception is a
+	/// <c>Win32Exception</c> on every system, as <see cref="Process.Start(ProcessStartInfo)"/> throws it; the
+	/// message is the system's, so only the start of the line is checked.
+	/// </remarks>
+	[Test]
+	public async Task Shell_is_granted_only_with_the_option_and_a_missing_program_fails()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("shell.reqq", "address shell \"reqq-no-such-program\"");
+
+		var ungranted = Reqq(script);
+		await Assert.That((ungranted.Code, ungranted.Output)).IsEqualTo((1, ""));
+		await Assert.That(ungranted.Error).StartsWith($"{script}(1,9): error RQ0175: ");
+		await Assert.That(ungranted.Error).EndsWith("\nreqq: to let the script run programs, run it with --address shell\n");
+
+		var missing = Reqq("--address", "shell", script);
+		await Assert.That((missing.Code, missing.Output)).IsEqualTo((1, ""));
+		await Assert.That(missing.Error).StartsWith($"{script}(1,1): error Win32Exception: ");
+	}
+
+	/// <summary>
 	/// A command line the command cannot use is exit code 1 with one line on standard error saying
 	/// why, and the script does not run.
 	/// </summary>
 	/// <remarks>
 	/// Each line has its ID, as a compiler's command-line errors do: RQ9005 for an option written wrong, and the
 	/// REPL's RQ9002 and RQ9003 for what <c>#allow</c> and <c>#load</c> refuse for the same reasons (issue #21).
-	/// The cases: an unknown option, an unknown tier, an unknown trace setting, a name <c>--allow</c> finds as neither a type
+	/// The cases: an unknown option, an unknown tier, an unknown trace setting, an address environment the command has not, a name <c>--allow</c> finds as neither a type
 	/// nor a namespace (the namespace is looked for once the engine is made, still before the run), a
 	/// name whose assembly part cannot be read (a version that is not one: <see cref="Type.GetType(string, bool)"/>
 	/// throws for it even when told not to), an array and a constructed generic type (which the engine
 	/// only grants by element type and definition, and would refuse with an exception), an
-	/// option missing its value (alone: after the script it would be a script argument), and a file
+	/// option missing its value (alone: after the script it would be a script argument; <c>--tier</c> and
+	/// <c>--address</c>), and a file
 	/// that does not exist. The others name a real script that would say "ran", so standard output
 	/// shows if any of them ran it anyway. The messages are the
 	/// command's own, so each is checked by its start.
@@ -383,6 +453,8 @@ public class CommandTests
 	[Arguments("reqq: error RQ9002: 'System.Int32[]' cannot be granted", new[] { "--allow", "System.Int32[]", "{script}" })]
 	[Arguments("reqq: error RQ9002: 'System.Collections.Generic.List`1[System.Int32]' cannot be granted", new[] { "--allow", "System.Collections.Generic.List`1[System.Int32]", "{script}" })]
 	[Arguments("reqq: error RQ9005: '--tier' needs a value", new[] { "--tier" })]
+	[Arguments("reqq: error RQ9005: no address environment 'frob'", new[] { "--address", "frob", "{script}" })]
+	[Arguments("reqq: error RQ9005: '--address' needs a value", new[] { "--address" })]
 	[Arguments("reqq: error RQ9003: cannot read '", new[] { "{missing}" })]
 	public async Task A_command_line_it_cannot_use_is_exit_code_1_and_runs_nothing(string error, string[] args)
 	{

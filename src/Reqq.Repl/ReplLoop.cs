@@ -8,7 +8,7 @@ namespace Reqq.Repl;
 /// or a line at a time until it is whole (<see cref="ReqqSession.IsComplete"/>), runs it in a
 /// <see cref="ReqqSession"/> and reports its errors, until the input ends or an entry runs <c>exit</c>.
 /// A line that starts with <c>#</c> and a meta-command's name (<c>#allow</c>, <c>#load</c>,
-/// <c>#help</c>) is run by the loop, not the session.
+/// <c>#help</c>, and <c>#address</c> when the host offers it) is run by the loop, not the session.
 /// </summary>
 /// <remarks>
 /// What the entries say goes to the session's engine's <see cref="ReqqEngine.Output"/>. Errors go to the
@@ -85,6 +85,13 @@ public sealed class ReplLoop
 	/// is then its host's alone to say, and <c>#allow</c> is an error (RQ9002).
 	/// </summary>
 	public Func<string, string?>? Allow { get; init; }
+
+	/// <summary>
+	/// Adds the address environment a <c>#address</c> names, as the host offers it (the <c>reqq</c> command's
+	/// <c>shell</c>): returns null when it is added, or why it cannot be, an error RQ9001. Null, the default, when
+	/// the host offers none: <c>#address</c> is then no meta-command, and <c>#help</c> does not list it.
+	/// </summary>
+	public Func<string, string?>? Address { get; init; }
 
 	/// <summary>
 	/// Stops the entry or <c>#load</c> that is running, from any thread, as a token given to
@@ -206,16 +213,17 @@ public sealed class ReplLoop
 
 	/// <summary>
 	/// The meta-command <paramref name="text"/> starts with, and the rest of its first line; null when it
-	/// starts with none. <c>#abutment</c> and any other <c>#</c> word is the language's, for the session.
+	/// starts with none. <c>#abutment</c> and any other <c>#</c> word is the language's, for the session, and so is
+	/// <c>#address</c> when the host offers no environments (<see cref="Address"/>).
 	/// </summary>
-	static (string Name, string Argument)? MetaCommand(string text)
+	(string Name, string Argument)? MetaCommand(string text)
 	{
 		var line = text.AsSpan().TrimStart();
 		if (line.Length < 2 || line[0] != '#')
 			return null;
 		var end = line.IndexOfAny([' ', '\t', '\n', '\r']);
 		var name = (end < 0 ? line[1..] : line[1..end]).ToString();
-		if (Array.IndexOf(metaCommands, name) < 0)
+		if (Array.IndexOf(metaCommands, name) < 0 && !(name == "address" && Address is not null))
 			return null;
 		var rest = end < 0 ? ReadOnlySpan<char>.Empty : line[end..];
 		var newline = rest.IndexOfAny('\n', '\r');
@@ -240,8 +248,11 @@ public sealed class ReplLoop
 			case "load":
 				Load(argument);
 				break;
+			case "address":
+				AddEnvironment(argument);
+				break;
 			default:
-				errors.WriteLine(editor is null ? Help : Help + EditorKeys);
+				errors.WriteLine((Address is null ? Help : Help.Replace("  #load", AddressHelp + "  #load")) + (editor is null ? "" : EditorKeys));
 				break;
 		}
 	}
@@ -301,6 +312,18 @@ public sealed class ReplLoop
 		return names;
 	}
 
+	void AddEnvironment(string argument)
+	{
+		if (argument.Length == 0 || argument.AsSpan().IndexOfAny(' ', '\t') >= 0)
+		{
+			MetaError("RQ9001", "'#address' takes the name of one address environment to add: '#address shell'.");
+			return;
+		}
+
+		if (Address!(argument) is { } refusal)
+			MetaError("RQ9001", refusal);
+	}
+
 	void Load(string argument)
 	{
 		var path = argument is ['"', .. var quoted, '"'] ? quoted : argument;
@@ -333,6 +356,9 @@ public sealed class ReplLoop
 		  #help             this list
 		  exit              end the REPL
 		""";
+
+	/// <summary>The line <c>#help</c> adds for <c>#address</c>, when the host offers environments.</summary>
+	const string AddressHelp = "  #address <name>  add an address environment, as --address does\n";
 
 	/// <summary>
 	/// The editor's keys, which <c>#help</c> adds when there is an editor. What Ctrl+C does while an entry
