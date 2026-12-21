@@ -151,8 +151,8 @@ sealed partial class MethodCompiler
 				foreach (var argument in node.Arguments)
 					list.Add(new(argument));
 				break;
-			case BoundTryCall node:
-				list.Add(new(node.Call));
+			case BoundOrNull node:
+				list.Add(new(node.Condition));
 				break;
 			case BoundSequence node:
 				foreach (var assignment in node.Assignments)

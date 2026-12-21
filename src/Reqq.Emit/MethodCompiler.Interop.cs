@@ -164,7 +164,17 @@ sealed partial class MethodCompiler
 			if (reference is { IsOut: true })
 				EmitDefault(type);
 			else if (reference is not null)
+			{
 				EmitLoad(reference.Variable!);
+				// A 'dynamic' variable is an object to the method.
+				if (reference.Variable!.Type!.Kind == TypeKind.Dynamic)
+				{
+					var value = Spill(typeof(ReqqValue));
+					il.Emit(OpCodes.Ldloca, value);
+					il.Emit(OpCodes.Call, Members.ToObject);
+					Free(value);
+				}
+			}
 			else
 				Emit(argument);
 			var temporary = Spill(type);
@@ -183,17 +193,24 @@ sealed partial class MethodCompiler
 		foreach (var (temporary, variable) in references)
 		{
 			if (variable is not null)
-				EmitStore(variable, () => il.Emit(OpCodes.Ldloc, temporary));
+			{
+				EmitStore(variable, () =>
+				{
+					il.Emit(OpCodes.Ldloc, temporary);
+					if (variable.Type!.Kind == TypeKind.Dynamic)
+						il.Emit(OpCodes.Call, Members.FromObject);
+				});
+			}
 			Free(temporary);
 		}
 	}
 
-	/// <summary>A try-call: the call, then the hidden variable's value as a <c>T?</c> when it returned <see langword="true"/>, else null.</summary>
-	void EmitTryCall(BoundTryCall node)
+	/// <summary>The condition, then the value when it is true, else null: a try-call, a nullable tuple converted to another.</summary>
+	void EmitOrNull(BoundOrNull node)
 	{
 		var failed = il.DefineLabel();
 		var done = il.DefineLabel();
-		Emit(node.Call);
+		Emit(node.Condition);
 		il.Emit(OpCodes.Brfalse, failed);
 		Emit(node.Value);
 		il.Emit(OpCodes.Br, done);

@@ -76,8 +76,18 @@ sealed partial class BodyBinder
 		return new BoundByReference(node, true, null, TypeSymbol.Error) { Declares = name, Existing = variable };
 	}
 
-	/// <summary>Whether one of <paramref name="arguments"/> is <c>dynamic</c>, which makes the call's overload a run-time choice.</summary>
-	static bool HasDynamic(List<BoundExpression> arguments) => arguments.Any(a => a.Type.Kind == TypeKind.Dynamic);
+	/// <summary>
+	/// Whether one of <paramref name="arguments"/> is <c>dynamic</c>, which makes the call's overload a run-time choice.
+	/// Not a <c>dynamic</c> variable passed by reference where one of <paramref name="candidates"/> refers to an
+	/// <c>object</c>, which is what the variable is to .NET: <c>out v</c>, again, for a <c>Dictionary of (string, dynamic)</c>.
+	/// </summary>
+	static bool HasDynamic(List<BoundExpression> arguments, IEnumerable<MethodBase> candidates)
+	{
+		return arguments.Any(a => a.Type.Kind == TypeKind.Dynamic && !(a is BoundByReference && candidates.Any(RefersToObject)));
+
+		static bool RefersToObject(MethodBase method) => method.GetParameters().Any(p => p.ParameterType is { IsByRef: true } type
+			&& type.GetElementType() is { } to && (to == typeof(object) || to.IsGenericMethodParameter));
+	}
 
 	/// <summary>
 	/// A site that does <paramref name="kind"/> when it runs: on <paramref name="receiver"/>'s

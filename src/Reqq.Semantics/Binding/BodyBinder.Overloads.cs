@@ -16,9 +16,10 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// A candidate that takes the arguments: in which form, the parameter type each argument goes to,
 	/// and the parameter it goes to (<see cref="Map"/>, by name or position; null for argument i to
-	/// parameter i, the params array taking the rest in the expanded form).
+	/// parameter i, the params array taking the rest in the expanded form). A generic method's
+	/// <see cref="TypeArguments"/> have the element names and <c>dynamic</c> its .NET ones do not.
 	/// </summary>
-	internal sealed record Candidate(MethodBase Method, ParameterInfo[] Parameters, bool Expanded, bool UsesDefaults, TypeSymbol[] Targets, int[]? Map = null)
+	internal sealed record Candidate(MethodBase Method, ParameterInfo[] Parameters, bool Expanded, bool UsesDefaults, TypeSymbol[] Targets, int[]? Map = null, TypeSymbol[]? TypeArguments = null)
 	{
 		/// <summary>The index of the parameter argument <paramref name="argument"/> goes to.</summary>
 		public int ParameterOf(int argument) =>
@@ -126,9 +127,10 @@ sealed partial class BodyBinder
 	/// The method of <paramref name="candidates"/> that best takes the arguments, with the arguments
 	/// converted to its parameters; <see langword="null"/> when none does, or several do equally
 	/// well (a diagnostic says which). No argument is <c>dynamic</c>: a call with one is resolved
-	/// when it runs (<see cref="BindDynamic"/>).
+	/// when it runs (<see cref="BindDynamic"/>). <paramref name="receiver"/> is the type the method is
+	/// called on, whose element names a lambda among the arguments sees.
 	/// </summary>
-	(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? ResolveOverload(SyntaxNode at, string name, MethodBase[] candidates, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes, Type[]? typeArguments = null, bool extension = false)
+	(MethodBase Method, ImmutableArray<BoundExpression> Arguments, TypeSymbol[]? TypeArguments)? ResolveOverload(SyntaxNode at, string name, MethodBase[] candidates, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes, TypeSymbol[]? typeArguments = null, bool extension = false, TypeSymbol? receiver = null)
 	{
 		var names = ArgumentNames(argumentNodes);
 		// A lambda's type is of the error kind until a candidate gives it one, and so is the type of an 'out' argument that declares its variable.
@@ -141,7 +143,7 @@ sealed partial class BodyBinder
 			return null;
 		}
 
-		var resolution = Resolve(candidates, arguments, typeArguments, extension, byReference: References.All, names: names);
+		var resolution = Resolve(candidates, arguments, typeArguments, extension, byReference: References.All, names: names, receiver: receiver);
 		if (resolution.Best is not { } best)
 		{
 			if (!names.IsDefault && ReportNaming(name, candidates, arguments.Count, names, argumentNodes, typeArguments, extension))
@@ -154,13 +156,13 @@ sealed partial class BodyBinder
 			}
 
 			// A try-call (.NET interop §2, Try-calls): no method takes the arguments as written, so the last 'out' argument of one
-			// that returns bool may have been left out. It is passed a hidden variable, which the call site turns into a BoundTryCall.
+			// that returns bool may have been left out. It is passed a hidden variable, which the call site turns into a BoundOrNull.
 			var shaped = candidates.Where(c => c is MethodInfo { ReturnType: var returns } && returns == typeof(bool)
 				&& c.GetParameters() is var all && all.Length == arguments.Count + 1 && all[^1].IsOut).ToArray();
 			if (shaped.Length > 0)
 			{
 				List<BoundExpression> withOut = [.. arguments, new BoundByReference(at, true, null, TypeSymbol.Error)];
-				var tried = Resolve(shaped, withOut, typeArguments, extension, byReference: References.All, names: names.IsDefault ? default : names.Add(LastParameter));
+				var tried = Resolve(shaped, withOut, typeArguments, extension, byReference: References.All, names: names.IsDefault ? default : names.Add(LastParameter), receiver: receiver);
 				if (tried.Best is { } found)
 				{
 					if (tried.Tie is { } tie)
@@ -169,12 +171,12 @@ sealed partial class BodyBinder
 						return null;
 					}
 
-					return (found.Method, Arguments(at, found, withOut, [.. argumentNodes, at]));
+					return (found.Method, Arguments(at, found, withOut, [.. argumentNodes, at]), found.TypeArguments);
 				}
 			}
 
 			// A lambda with errors of its own: those are the call's, as in C#, and not that no candidate takes it.
-			if (ReportLambdaErrors(candidates, arguments, typeArguments, extension, names))
+			if (ReportLambdaErrors(candidates, arguments, typeArguments, extension, names, receiver))
 				return null;
 
 			// One candidate that takes this many arguments: say which argument does not fit, as C# does; for a generic one,
@@ -183,11 +185,12 @@ sealed partial class BodyBinder
 				&& only.GetParameters() is var parameters && !(parameters.Length > 0 && IsParams(parameters[^1]))
 				&& Positions(parameters, arguments.Count, names, false, extension, out _, out _) is { } map)
 			{
+				var known = typeArguments;
 				if (only is MethodInfo { IsGenericMethodDefinition: true } definition)
 				{
 					var made = typeArguments is not null
 						? MakeGeneric(definition, typeArguments, out var failure, out var broken)
-						: InferTypeArguments(definition, ParameterTypes(definition, arguments.Count, expanded: false, map)!, arguments, out failure, out broken);
+						: InferTypeArguments(definition, ParameterTypes(definition, arguments.Count, expanded: false, map)!, arguments, out failure, out broken, out known, TargetsOf(definition, false, map, receiver));
 					if (made is null)
 					{
 						if (failure == InferenceFailure.CannotInfer)
@@ -202,7 +205,7 @@ sealed partial class BodyBinder
 
 				var reported = program.Diagnostics.Count;
 				for (var i = 0; i < arguments.Count; i++)
-					ReportMismatch(arguments[i], parameters[map[i]], argumentNodes[i]);
+					ReportMismatch(arguments[i], parameters[map[i]], argumentNodes[i], receiver, known);
 				for (var d = reported; d < program.Diagnostics.Count; d++)
 					if (program.Diagnostics[d].Severity == DiagnosticSeverity.Error)
 						return null;
@@ -218,7 +221,7 @@ sealed partial class BodyBinder
 			return null;
 		}
 
-		return (best.Method, Arguments(at, best, arguments, argumentNodes));
+		return (best.Method, Arguments(at, best, arguments, argumentNodes), best.TypeArguments);
 	}
 
 	/// <summary>
@@ -242,7 +245,7 @@ sealed partial class BodyBinder
 	/// only could blame a lambda that is right for the one meant, so RQ0130 says no more than it knows.
 	/// </para>
 	/// </remarks>
-	bool ReportLambdaErrors(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments, bool extension, ImmutableArray<string?> names)
+	bool ReportLambdaErrors(MethodBase[] candidates, List<BoundExpression> arguments, TypeSymbol[]? typeArguments, bool extension, ImmutableArray<string?> names, TypeSymbol? receiver)
 	{
 		var count = arguments.Count;
 		var lambdas = new List<int>();
@@ -253,7 +256,9 @@ sealed partial class BodyBinder
 			return false;
 
 		// What the candidates that count give each lambda: its delegate type, with the type parameters inference did not fix left in.
+		// The types resolution compares are .NET's; named has the first one with its element names, which the body may read.
 		var given = new List<Type>?[count];
+		var named = new TypeSymbol?[count];
 		foreach (var candidate in candidates)
 		{
 			if (Unusable(candidate, byReference: References.All) is not null || typeArguments is not null && GenericArity(candidate) != typeArguments.Length)
@@ -266,15 +271,17 @@ sealed partial class BodyBinder
 					|| ParameterTypes(candidate, count, expanded, map) is not { } types)
 					continue;
 
+				var targets = TargetsOf(candidate, expanded, map, receiver);
+				TypeSymbol?[] known = typeArguments ?? [];
 				if (candidate is MethodInfo { IsGenericMethodDefinition: true } definition)
 				{
 					if (typeArguments is not null && MakeGeneric(definition, typeArguments, out _, out _) is null)
 						continue;
-					var known = typeArguments ?? InferWhatItCan(definition, types, arguments);
+					known = typeArguments ?? InferWhatItCan(definition, types, arguments, targets);
 					try
 					{
 						for (var i = 0; i < count; i++)
-							types[i] = Substitute(types[i], position => known[position]);
+							types[i] = Substitute(types[i], position => known[position]?.ClrType);
 					}
 					catch (ArgumentException)
 					{
@@ -284,9 +291,22 @@ sealed partial class BodyBinder
 
 				if (!FitsAllBut(arguments, types, parameters, expanded, map))
 					continue;
+				// The result's type parameters that are not known as object, as inference asks a lambda for its result: the body infers its own.
+				var filled = Array.ConvertAll(known, t => t ?? TypeSymbol.Object);
 				foreach (var i in lambdas)
-					if (!(given[i] ??= []).Contains(types[i]))
-						given[i]!.Add(types[i]);
+				{
+					if ((given[i] ??= []).Contains(types[i]))
+						continue;
+					given[i]!.Add(types[i]);
+					try
+					{
+						named[i] ??= targets(i, filled);
+					}
+					catch (ArgumentException)
+					{
+						// object breaks a constraint of the delegate type: this one says nothing.
+					}
+				}
 			}
 		}
 
@@ -295,27 +315,16 @@ sealed partial class BodyBinder
 		{
 			if (given[i] is not [var first, ..] delegates)
 				continue;
-			TypeSymbol target;
 			var inferReturn = delegates.Count > 1 || first.ContainsGenericParameters;
-			if (!inferReturn)
-			{
-				target = TypeSymbol.From(first);
-			}
-			else
+			if (inferReturn)
 			{
 				var parameterTypes = ParameterTypesOf(first);
 				if (parameterTypes.Any(t => t.ContainsGenericParameters) || !delegates.TrueForAll(d => ParameterTypesOf(d).SequenceEqual(parameterTypes)))
 					continue;
-				try
-				{
-					// The result's type parameters as object, as inference asks a lambda for its result: the body infers its own.
-					target = TypeSymbol.From(Substitute(first, _ => typeof(object)));
-				}
-				catch (ArgumentException)
-				{
-					continue;
-				}
 			}
+
+			if (named[i] is not { } target)
+				continue;
 
 			var lambda = (BoundUnboundLambda)arguments[i];
 			var start = program.Diagnostics.Count;
@@ -443,7 +452,7 @@ sealed partial class BodyBinder
 	/// the arguments to its parameters in either form, and all fail the same way at the same argument.
 	/// Otherwise the types are why, or it cannot be told, and nothing is reported.
 	/// </summary>
-	bool ReportNaming(string name, MethodBase[] candidates, int count, ImmutableArray<string?> names, List<SyntaxNode> argumentNodes, Type[]? typeArguments, bool extension)
+	bool ReportNaming(string name, MethodBase[] candidates, int count, ImmutableArray<string?> names, List<SyntaxNode> argumentNodes, TypeSymbol[]? typeArguments, bool extension)
 	{
 		var failures = new List<(MapFailure Failure, int At)>();
 		MethodBase? first = null;
@@ -515,7 +524,7 @@ sealed partial class BodyBinder
 	/// candidate a call can mean: a reference where a value goes or the reverse (RQ0159), a variable
 	/// of another type (RQ0158), or a value that does not convert.
 	/// </summary>
-	void ReportMismatch(BoundExpression argument, ParameterInfo parameter, SyntaxNode node)
+	void ReportMismatch(BoundExpression argument, ParameterInfo parameter, SyntaxNode node, TypeSymbol? receiver, TypeSymbol[]? typeArguments)
 	{
 		var type = parameter.ParameterType;
 		var word = parameter.IsOut ? "out" : "ref";
@@ -537,7 +546,7 @@ sealed partial class BodyBinder
 			return;
 		}
 
-		Convert(argument, TypeSymbol.From(type.IsByRef ? type.GetElementType()! : type), node);
+		Convert(argument, DeclaredTypes.OfParameter(parameter, receiver, typeArguments).Held, node);
 	}
 
 	/// <summary>RQ0141: no method of the name takes as many type arguments as were written; the message lists the counts that would do.</summary>
@@ -568,8 +577,9 @@ sealed partial class BodyBinder
 	/// arguments as they are. A method with by-reference parameters is a candidate as
 	/// <paramref name="byReference"/> allows (<see cref="References"/>). With <paramref name="names"/>,
 	/// each candidate takes the arguments by name and position (<see cref="Positions(ParameterInfo[], int, ImmutableArray{string?}, bool, bool, out MapFailure, out int)"/>).
+	/// <paramref name="receiver"/> is the type the methods are called on, for the element names it gives a lambda's parameters.
 	/// </summary>
-	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, Type[]? typeArguments = null, bool extension = false, bool normalFormOnly = false, References byReference = References.None, ImmutableArray<string?> names = default)
+	internal static Resolution Resolve(MethodBase[] candidates, List<BoundExpression> arguments, TypeSymbol[]? typeArguments = null, bool extension = false, bool normalFormOnly = false, References byReference = References.None, ImmutableArray<string?> names = default, TypeSymbol? receiver = null)
 	{
 		var usable = new List<MethodBase>(candidates.Length);
 		string? unusable = null;
@@ -590,11 +600,11 @@ sealed partial class BodyBinder
 		var applicable = new List<Candidate>();
 		foreach (var method in usable)
 		{
-			var candidate = ApplicableForm(method, arguments, typeArguments, false, extension, names);
+			var candidate = ApplicableForm(method, arguments, typeArguments, false, extension, names, receiver);
 			if (normalFormOnly)
 				candidate = candidate is { UsesDefaults: true } ? null : candidate;
 			else
-				candidate ??= ApplicableForm(method, arguments, typeArguments, true, extension, names);
+				candidate ??= ApplicableForm(method, arguments, typeArguments, true, extension, names, receiver);
 			if (candidate is not null)
 				applicable.Add(candidate);
 		}
@@ -692,9 +702,9 @@ sealed partial class BodyBinder
 	/// <paramref name="method"/> as a candidate in one form: a generic method made first, with the
 	/// type arguments written with <c>of</c>, or else those inferred from the arguments in that form.
 	/// </summary>
-	static Candidate? ApplicableForm(MethodBase method, List<BoundExpression> arguments, Type[]? typeArguments, bool expanded, bool extension, ImmutableArray<string?> names)
+	static Candidate? ApplicableForm(MethodBase method, List<BoundExpression> arguments, TypeSymbol[]? typeArguments, bool expanded, bool extension, ImmutableArray<string?> names, TypeSymbol? receiver)
 	{
-		var candidate = MadeApplicable(method, arguments, typeArguments, expanded, extension, names);
+		var candidate = MadeApplicable(method, arguments, typeArguments, expanded, extension, names, receiver);
 		// C#: an extension method's receiver converts to its 'this' parameter by identity, a reference conversion or boxing only.
 		if (extension && candidate is not null && Conversions.ClassifyImplicit(arguments[0].Type, candidate.Targets[0], null)
 			is not (ConversionKind.Identity or ConversionKind.ImplicitReference or ConversionKind.Boxing or ConversionKind.ToObject))
@@ -702,7 +712,7 @@ sealed partial class BodyBinder
 		return candidate;
 	}
 
-	static Candidate? MadeApplicable(MethodBase method, List<BoundExpression> arguments, Type[]? typeArguments, bool expanded, bool extension, ImmutableArray<string?> names)
+	static Candidate? MadeApplicable(MethodBase method, List<BoundExpression> arguments, TypeSymbol[]? typeArguments, bool expanded, bool extension, ImmutableArray<string?> names, TypeSymbol? receiver)
 	{
 		if (method is MethodInfo { IsGenericMethodDefinition: true } definition)
 		{
@@ -711,15 +721,36 @@ sealed partial class BodyBinder
 				made = MakeGeneric(definition, typeArguments, out _, out _);
 			else if ((names.IsDefault ? null : Positions(definition.GetParameters(), arguments.Count, names, expanded, extension, out _, out _)) is var map
 				&& (map is not null || names.IsDefault) && ParameterTypes(definition, arguments.Count, expanded, map) is { } types)
-				made = InferTypeArguments(definition, types, arguments, out _, out _);
+				made = InferTypeArguments(definition, types, arguments, out _, out _, out typeArguments, TargetsOf(definition, expanded, map, receiver));
 			else
 				return null;
 			if (made is null || Unusable(made, byReference: References.All) is not null)
 				return null;
 			method = made;
 		}
+		else
+		{
+			typeArguments = null;
+		}
 
-		return Applicable(method, arguments, expanded, extension, names);
+		return Applicable(method, arguments, expanded, extension, names, receiver, typeArguments);
+	}
+
+	/// <summary>
+	/// The types the arguments of a call of <paramref name="method"/> go to in one form, asked for with
+	/// the method's type arguments: with the element names and <c>dynamic</c> those and
+	/// <paramref name="receiver"/> give them. <paramref name="map"/> as for <see cref="ParameterTypes"/>.
+	/// </summary>
+	static TargetOf TargetsOf(MethodBase method, bool expanded, int[]? map, TypeSymbol? receiver)
+	{
+		var parameters = method.GetParameters();
+		var last = parameters.Length - 1;
+		return (argument, typeArguments) =>
+		{
+			var p = map is not null ? map[argument] : expanded && argument >= last ? last : argument;
+			var type = DeclaredTypes.OfParameter(parameters[p], receiver, typeArguments);
+			return (expanded && p == last ? type.ElementType! : type).Held;
+		};
 	}
 
 	/// <summary>
@@ -756,7 +787,7 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary><paramref name="method"/> as a candidate for <paramref name="arguments"/> in one form, or <see langword="null"/> when it does not take them in that form.</summary>
-	static Candidate? Applicable(MethodBase method, List<BoundExpression> arguments, bool expanded, bool extension = false, ImmutableArray<string?> names = default)
+	static Candidate? Applicable(MethodBase method, List<BoundExpression> arguments, bool expanded, bool extension = false, ImmutableArray<string?> names = default, TypeSymbol? receiver = null, TypeSymbol[]? typeArguments = null)
 	{
 		var parameters = method.GetParameters();
 		var last = parameters.Length - 1;
@@ -780,10 +811,12 @@ sealed partial class BodyBinder
 			given[p] = true;
 			if (expanded && p == last)
 			{
-				if (arguments[i] is BoundByReference || !Converts(arguments[i], targets[i] = TypeSymbol.From(parameters[^1].ParameterType.GetElementType()!)))
+				targets[i] = HoldsFunction(arguments[i]) ? DeclaredTypes.OfParameter(parameters[^1], receiver, typeArguments).ElementType!.Held
+					: TypeSymbol.From(parameters[^1].ParameterType.GetElementType()!);
+				if (arguments[i] is BoundByReference || !Converts(arguments[i], targets[i]))
 					return null;
 			}
-			else if (!Fits(arguments[i], parameters[p], out targets[i]))
+			else if (!Fits(arguments[i], parameters[p], receiver, typeArguments, out targets[i]))
 				return null;
 		}
 
@@ -798,7 +831,7 @@ sealed partial class BodyBinder
 			usesDefaults = true;
 		}
 
-		return new Candidate(method, parameters, expanded, usesDefaults, targets, map);
+		return new Candidate(method, parameters, expanded, usesDefaults, targets, map, typeArguments);
 	}
 
 	static bool Converts(BoundExpression argument, TypeSymbol type) => argument switch
@@ -813,23 +846,33 @@ sealed partial class BodyBinder
 		_ => Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None,
 	};
 
+	/// <summary>Whether <paramref name="argument"/> is a lambda or a group, or a literal with one in it, which is bound again with the names its target gives.</summary>
+	static bool HoldsFunction(BoundExpression argument) => argument switch
+	{
+		BoundUnboundFunction => true,
+		BoundObjectCreation { TupleElements: { IsDefault: false } elements } => elements.Any(HoldsFunction),
+		BoundArrayCreation { CollectionElements: { IsDefault: false } elements } => elements.Any(HoldsFunction),
+		_ => false,
+	};
 	/// <summary>
 	/// Whether <paramref name="argument"/> can go to <paramref name="parameter"/>, and the type it goes
 	/// to: a reference parameter's type is the type referred to. An <c>out</c> argument takes only an
 	/// <c>out</c> parameter and a <c>ref</c> one only another reference parameter, of its variable's
 	/// type exactly, as in C#; an <c>out</c> argument that declares its variable takes any type. An
-	/// <c>in</c> or <c>ref readonly</c> parameter takes an ordinary value too.
+	/// <c>in</c> or <c>ref readonly</c> parameter takes an ordinary value too. The type has the element
+	/// names and <c>dynamic</c> that <paramref name="receiver"/> and <paramref name="typeArguments"/> give
+	/// it where the argument takes them from it: a lambda's parameters, the variable an <c>out</c> declares.
 	/// </summary>
-	static bool Fits(BoundExpression argument, ParameterInfo parameter, out TypeSymbol target)
+	static bool Fits(BoundExpression argument, ParameterInfo parameter, TypeSymbol? receiver, TypeSymbol[]? typeArguments, out TypeSymbol target)
 	{
 		var type = parameter.ParameterType;
 		if (!type.IsByRef)
 		{
-			target = TypeSymbol.From(type);
+			target = HoldsFunction(argument) ? DeclaredTypes.OfParameter(parameter, receiver, typeArguments).Held : TypeSymbol.From(type);
 			return argument is not BoundByReference && Converts(argument, target);
 		}
 
-		target = TypeSymbol.From(type.GetElementType()!);
+		target = argument is BoundByReference { Variable: null } ? DeclaredTypes.OfParameter(parameter, receiver, typeArguments) : TypeSymbol.From(type.GetElementType()!);
 		if (argument is BoundByReference reference)
 			return reference.IsOut == parameter.IsOut && (reference.Variable is null || reference.Type.ClrType == target.ClrType);
 		return IsReadOnlyReference(parameter) && Converts(argument, target);
@@ -861,7 +904,7 @@ sealed partial class BodyBinder
 		for (var i = 0; i < arguments.Count; i++)
 		{
 			var (ta, tb) = (a.Targets[i], b.Targets[i]);
-			same &= ReferenceEquals(ta, tb);
+			same &= ta == tb;
 			switch (BetterConversion(arguments[i], ta, tb))
 			{
 				case > 0: aBetter = true; break;

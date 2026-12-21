@@ -381,9 +381,11 @@ Slice 2a. A .NET type's own operators and conversions work as they do in C#.
 	conversion to `bool` applies.
 - **`=` on tuples** compares them element by element ([language design §4](language-design.md#type-syntax)),
 	`dynamic` ones too.
-- **Tuple element names** a .NET member declares (`TupleElementNamesAttribute`) are kept on a
-	method's result, a property and a field: `Math.DivRem(7, 2).Quotient`. Not on a type argument
-	(`IEnumerable<(int Index, T Item)>`), nor a `dynamic` element (`DynamicAttribute`), yet.
+- **Tuple element names and `dynamic`** a .NET member declares (`TupleElementNamesAttribute`,
+	`DynamicAttribute`) are kept, at any depth, on a method's result, a property, a field and a
+	parameter: `Math.DivRem(7, 2).Quotient`, an `IEnumerable<(int Index, T Item)>`'s elements. A
+	member of a constructed type gives the type arguments the names they were written with. Not read:
+	the names a .NET class gives in its own base type (`class Points : List<(int X, int Y)>`).
 - **Not yet:** `op_True`/`op_False`, which make a type usable as a condition without a conversion
 	to `bool`.
 
@@ -1932,3 +1934,6 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-20: §1 and §2: calling a type with one value that no constructor takes is its cast
 	(numeric model §4, [#24](https://github.com/MadQ/Reqq/issues/24)), so a type's explicit
 	operators are reached for every type, not only keyword types and enums.
+- 2026-12-21: §2, tuple element names and `dynamic` a .NET member declares are read at any depth,
+	parameters included ([#26](https://github.com/MadQ/Reqq/issues/26)). **Breaking:** a member C#
+	declares `dynamic` reads as `dynamic`, where it read as `object`.

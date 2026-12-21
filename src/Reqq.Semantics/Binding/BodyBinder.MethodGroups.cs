@@ -56,12 +56,12 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>The method overload resolution chooses for arguments of the parameter types of <paramref name="invoke"/>, ties and all refused.</summary>
-	static Candidate? Chosen(MethodInfo[] methods, MethodInfo invoke)
+	static Candidate? Chosen(MethodInfo[] methods, MethodInfo invoke, TypeSymbol? delegateType = null)
 	{
 		var parameters = invoke.GetParameters();
 		var arguments = new List<BoundExpression>(parameters.Length);
 		foreach (var parameter in parameters)
-			arguments.Add(new BoundRunTimeValue(TypeSymbol.From(parameter.ParameterType)));
+			arguments.Add(new BoundRunTimeValue(DeclaredTypes.OfParameter(parameter, delegateType).Held));
 		var resolution = Resolve([.. methods], arguments, normalFormOnly: true);
 		return resolution.Tie is null ? resolution.Best : null;
 	}
@@ -77,17 +77,27 @@ sealed partial class BodyBinder
 	/// <summary>The <c>Invoke</c> of a delegate type, or <see langword="null"/> for any other type.</summary>
 	internal static MethodInfo? InvokeOfDelegate(TypeSymbol type) => type.IsDelegate ? type.ClrType.GetMethod("Invoke") : null;
 
-	/// <summary>The method of <paramref name="methods"/> overload resolution chooses for a delegate whose <c>Invoke</c> is <paramref name="invoke"/>, whether or not it matches: what type inference reads a group's result from.</summary>
-	internal static MethodInfo? ChosenMethod(MethodInfo[] methods, MethodInfo invoke) => Chosen(methods, invoke)?.Method as MethodInfo;
+	/// <summary>What the method of <paramref name="group"/> that overload resolution chooses for <paramref name="delegateType"/> returns, whether or not it matches: what type inference reads a group's result from.</summary>
+	internal static TypeSymbol? ChosenReturnType(BoundMethodGroup group, TypeSymbol delegateType) =>
+		InvokeOfDelegate(delegateType) is { } invoke && Chosen(group.Methods, invoke, delegateType) is { Method: MethodInfo method, TypeArguments: var typeArguments }
+			? DeclaredTypes.OfReturn(method, group.Receiver?.Type, typeArguments)
+			: null;
 
-	/// <summary><c>Func</c> or <c>Action</c> of <paramref name="parameters"/> and <paramref name="returns"/> (<see cref="void"/> for <c>Action</c>); <see langword="null"/> past 16 parameters.</summary>
-	static TypeSymbol? FuncOrAction(Type[] parameters, Type returns)
+	/// <summary>
+	/// <c>Func</c> or <c>Action</c> of <paramref name="parameters"/> and <paramref name="returns"/> (<see cref="TypeSymbol.Void"/>
+	/// for <c>Action</c>), <c>dynamic</c> as <c>object</c> to .NET; <see langword="null"/> past 16 parameters.
+	/// </summary>
+	static TypeSymbol? FuncOrAction(TypeSymbol[] parameters, TypeSymbol returns)
 	{
-		if (parameters.Length > 16)
+		var count = parameters.Length;
+		if (count > 16)
 			return null;
-		if (returns == typeof(void))
-			return TypeSymbol.From(parameters.Length == 0 ? typeof(Action) : TypeScope.GenericAction(parameters.Length).MakeGenericType(parameters));
-		return TypeSymbol.From(TypeScope.GenericFunc(parameters.Length).MakeGenericType([.. parameters, returns]));
+		var isAction = returns.Kind == TypeKind.Void;
+		if (isAction && count == 0)
+			return TypeSymbol.From(typeof(Action));
+		TypeSymbol[] arguments = isAction ? parameters : [.. parameters, returns];
+		var definition = isAction ? TypeScope.GenericAction(count) : TypeScope.GenericFunc(count);
+		return TypeSymbol.Constructed(definition.MakeGenericType([.. arguments.Select(a => a.ClrType)]), arguments);
 	}
 
 	/// <summary>A method group converted to <paramref name="type"/>: a delegate of the method that matches it, or its natural type converted, as C# converts one to <c>object</c>.</summary>
@@ -132,7 +142,7 @@ sealed partial class BodyBinder
 		if (group.Signature() is not var (parameters, returns))
 			return new BoundError(group.Syntax);
 		// C#'s async void: nothing could await it (.NET interop §3, 5b).
-		if (group.Procedure.IsAsync && TaskResult(invoke.ReturnType) is null)
+		if (group.Procedure.IsAsync && TaskResult(DeclaredTypes.OfReturn(invoke, type)) is null)
 		{
 			Report(DiagnosticCode.AsyncNotTask, group.Syntax, $"'{group.Name}'", type.Name);
 			return new BoundError(group.Syntax);
@@ -148,7 +158,7 @@ sealed partial class BodyBinder
 		if (procedure is LambdaSymbol { Holder: not null } nested)
 			return ConvertNestedGroup(group, nested, type, invoke);
 		if (program.ProcedureDelegates.TryGetValue((procedure, type.ClrType), out var made))
-			return new BoundVariable(group.Syntax, made);
+			return Retyped(new BoundVariable(group.Syntax, made), type);
 
 		// Written at the top level, in the program's prologue: it uses no variable, only its parameters.
 		// Made once for every conversion of the procedure, it is placed at the procedure, not at the
@@ -207,15 +217,15 @@ sealed partial class BodyBinder
 	/// parameters; otherwise <see langword="null"/>. One answer for the conversion and for the
 	/// question overload resolution asks before it.
 	/// </summary>
-	internal static TypeSymbol? NaturalTypeOf(MethodInfo[] methods) =>
-		methods is [{ IsGenericMethodDefinition: false } only] && Unusable(only) is null
-			? FuncOrAction([.. only.GetParameters().Select(p => p.ParameterType)], only.ReturnType)
+	internal static TypeSymbol? NaturalTypeOf(BoundMethodGroup group) =>
+		group.Methods is [{ IsGenericMethodDefinition: false } only] && Unusable(only) is null
+			? FuncOrAction([.. only.GetParameters().Select(p => DeclaredTypes.OfParameter(p, group.Receiver?.Type))], DeclaredTypes.OfReturn(only, group.Receiver?.Type))
 			: null;
 
 	/// <summary>A method group with no delegate type to go to: the delegate of its natural type, when it has one method, or RQ0134.</summary>
 	internal BoundExpression NaturalGroup(BoundMethodGroup group)
 	{
-		if (NaturalTypeOf(group.Methods) is { } natural)
+		if (NaturalTypeOf(group) is { } natural)
 			return ConvertGroup(group, natural, group.Syntax);
 		Report(DiagnosticCode.MethodNotCalled, group.Syntax, group.Name);
 		return new BoundError(group.Syntax);
@@ -226,7 +236,7 @@ sealed partial class BodyBinder
 	{
 		if (group.Signature() is not var (parameters, returns))
 			return new BoundError(group.Syntax);
-		if (FuncOrAction([.. parameters.Select(p => p.ClrType)], returns.Kind == TypeKind.Void ? typeof(void) : returns.ClrType) is not { } natural)
+		if (FuncOrAction(parameters, returns) is not { } natural)
 			return Unsupported(group.Syntax, "a procedure with more than 16 parameters as a delegate");
 		return ConvertProcedureGroup(group, natural, group.Syntax);
 	}
@@ -273,14 +283,11 @@ sealed class BoundMethodGroup(SyntaxNode syntax, BodyBinder binder, BoundExpress
 		if (BodyBinder.InvokeOfDelegate(type) is { } invoke)
 			return BodyBinder.Matching(Methods, invoke) is not null;
 		// To object, Delegate and the like: through the natural type, when there is one, as Natural converts it.
-		return type.Kind == TypeKind.Clr && BodyBinder.NaturalTypeOf(Methods) is { } natural && type.ClrType.IsAssignableFrom(natural.ClrType);
+		return type.Kind == TypeKind.Clr && BodyBinder.NaturalTypeOf(this) is { } natural && type.ClrType.IsAssignableFrom(natural.ClrType);
 	}
 
 	/// <inheritdoc/>
-	public override TypeSymbol? InferredReturnType(TypeSymbol delegateType) =>
-		BodyBinder.InvokeOfDelegate(delegateType) is { } invoke && BodyBinder.ChosenMethod(Methods, invoke) is { } method
-			? method.ReturnType == typeof(void) ? TypeSymbol.Void : TypeSymbol.From(method.ReturnType)
-			: null;
+	public override TypeSymbol? InferredReturnType(TypeSymbol delegateType) => BodyBinder.ChosenReturnType(this, delegateType);
 
 	/// <inheritdoc/>
 	public override BoundExpression ConvertTo(TypeSymbol type, SyntaxNode where) => binder.ConvertGroup(this, type, where);

@@ -157,7 +157,8 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// An expression of a tuple type converted to another tuple type element by element, as C# does
 	/// (language design §4): the target tuple made of the source's elements, each converted, with the
-	/// source evaluated once, into a temporary unless it is a variable. A nullable target wraps it.
+	/// source evaluated once, into a temporary unless it is a variable. A nullable target wraps it, and
+	/// takes a nullable source's null as null (C#'s lifted conversion).
 	/// </summary>
 	BoundExpression ConvertTupleExpression(BoundExpression expression, TypeSymbol type, SyntaxNode where)
 	{
@@ -174,20 +175,30 @@ sealed partial class BodyBinder
 			source = new BoundVariable(syntax, temporary);
 		}
 
+		if (expression.Type.IsNullableValue)
+		{
+			var value = Convert(new BoundConversion(syntax, source, expression.Type.WithoutNullable, ConversionKind.ExplicitNullable, false), type, where);
+			if (value.Type.Kind == TypeKind.Error)
+				return value;
+			var orNull = new BoundOrNull(syntax, new BoundIsNull(syntax, source, negated: true), value);
+			return assignments.IsEmpty ? orNull : new BoundSequence(syntax, assignments, orNull);
+		}
+
 		var count = expression.Type.TupleElements.Length;
 		var elements = new List<BoundExpression>(count);
 		for (var i = 0; i < count; i++)
 			elements.Add(TupleElement(syntax, source, i));
 		var made = MakeTuple(syntax, elements, TupleTargets(target, count)!);
 		BoundExpression converted = assignments.IsEmpty ? made : new BoundSequence(syntax, assignments, made);
-		return ReferenceEquals(target, type) ? converted : Convert(converted, type, where);
+		return type.IsNullableValue ? Convert(converted, type, where) : converted;
 	}
 
 	/// <summary>
 	/// <c>=</c> or <c>&lt;&gt;</c> on two tuples of as many elements (language design §4): element by
 	/// element, each with Reqq's own <c>=</c> (so a null string still reads as <c>""</c>), joined with
 	/// <c>and</c> for <c>=</c> and <c>or</c> for <c>&lt;&gt;</c>, which stop at the first that settles it,
-	/// as C#'s tuple equality does. Both tuples are evaluated first, the left one first.
+	/// as C#'s tuple equality does. Both tuples are evaluated first, the left one first. Either may be a
+	/// nullable tuple: two nulls are equal, and a null equals no tuple.
 	/// <see langword="null"/> when the operands are not two such tuples.
 	/// </summary>
 	BoundExpression? BindTupleEquality(SyntaxNode node, BinaryOperator op, BoundExpression left, BoundExpression right)
@@ -200,12 +211,24 @@ sealed partial class BodyBinder
 		BoundExpression? result = null;
 		for (var i = 0; i < count; i++)
 		{
-			var compared = BindBinary(node, op, TupleElement(node, l, i), TupleElement(node, r, i));
+			var compared = BindBinary(node, op, TupleElement(node, ValueOf(l), i), TupleElement(node, ValueOf(r), i));
 			if (compared.Type.Kind == TypeKind.Error)
 				return new BoundError(node);
 			compared = compared.Type.Kind == TypeKind.Dynamic ? FromDynamic(compared, TypeSymbol.Bool) : Convert(compared, TypeSymbol.Bool, node);
-			result = result is null ? compared
-				: new BoundBinary(node, op == BinaryOperator.Equal ? BinaryOperator.LogicalAnd : BinaryOperator.LogicalOr, result, compared, TypeSymbol.Bool, TypeSymbol.Bool, IsChecked, null);
+			result = result is null ? compared : op == BinaryOperator.Equal ? And(result, compared) : Or(result, compared);
+		}
+
+		var (leftNullable, rightNullable) = (l.Type.IsNullableValue, r.Type.IsNullableValue);
+		if (leftNullable && rightNullable)
+		{
+			result = op == BinaryOperator.Equal
+				? Or(And(IsNull(l), IsNull(r)), And(And(HasValue(l), HasValue(r)), result!))
+				: Or(And(IsNull(l), HasValue(r)), And(HasValue(l), Or(IsNull(r), result!)));
+		}
+		else if (leftNullable || rightNullable)
+		{
+			var nullable = leftNullable ? l : r;
+			result = op == BinaryOperator.Equal ? And(HasValue(nullable), result!) : Or(IsNull(nullable), result!);
 		}
 
 		return assignments.Count == 0 ? result : new BoundSequence(node, assignments.ToImmutable(), result!);
@@ -219,7 +242,15 @@ sealed partial class BodyBinder
 			return new BoundVariable(operand.Syntax, temporary);
 		}
 
-		static int? TupleCount(TypeSymbol type) => type.IsTuple ? type.TupleElements.Length : null;
+		BoundExpression And(BoundExpression a, BoundExpression b) => new BoundBinary(node, BinaryOperator.LogicalAnd, a, b, TypeSymbol.Bool, TypeSymbol.Bool, IsChecked, null);
+		BoundExpression Or(BoundExpression a, BoundExpression b) => new BoundBinary(node, BinaryOperator.LogicalOr, a, b, TypeSymbol.Bool, TypeSymbol.Bool, IsChecked, null);
+		BoundExpression IsNull(BoundExpression a) => new BoundIsNull(node, a, negated: false);
+		BoundExpression HasValue(BoundExpression a) => new BoundIsNull(node, a, negated: true);
+
+		static BoundExpression ValueOf(BoundExpression tuple) =>
+			tuple.Type.IsNullableValue ? new BoundConversion(tuple.Syntax, tuple, tuple.Type.WithoutNullable, ConversionKind.ExplicitNullable, false) : tuple;
+
+		static int? TupleCount(TypeSymbol type) => type.WithoutNullable is { IsTuple: true } tuple ? tuple.TupleElements.Length : null;
 	}
 
 	/// <summary>The element types of <paramref name="type"/> when it is a tuple type of <paramref name="count"/> elements; otherwise <see langword="null"/>.</summary>

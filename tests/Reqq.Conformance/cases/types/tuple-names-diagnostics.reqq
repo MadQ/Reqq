@@ -1,11 +1,20 @@
--- invalid: RQ0186 RQ0186 RQ0186 RQ0186 RQ0186 RQ0186 RQ0030
+-- invalid: RQ0186 RQ0186 RQ0186 RQ0186 RQ0186 RQ0186 RQ0186 RQ0186 RQ0186 RQ0186 RQ0186 RQ0129 RQ0129
 -- A name written for a tuple element must name only that element (RQ0186): not twice, not
 -- 'ItemN' for another position, not a member every tuple has, and not one type or value in
--- parentheses, which only groups it. Names on a type argument are not there yet (§16).
+-- parentheses, which only groups it. In a type argument list, a name is an element's only when
+-- the list is one tuple type, as it is for List and not for Dictionary. The variables that share a
+-- .NET type with other names have only their own names (RQ0129), as in C#.
 a = (x: 1, x: 2)
 b = (Item2: 1, 2)
 c as (Rest as int, y as int) = (1, 2)
 d as (x as int) = 1
 g = (x: 1)
 e = (ToString: 1, 2)
-f as List of (x as int, y as int)
+f as List of (x as int, x as int)
+h as Dictionary of (k as int, v as int)
+i as List of (x as int)
+j = Enumerable.Empty of (x as int)()
+l as List of (x as int, y as int) = [(1, 2)]
+m as List of (a as int, b as int) = l
+say m[0].x
+say [(x: 1, y: 2), (z: 3, y: 4)][0].x

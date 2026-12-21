@@ -915,7 +915,7 @@ sealed class DynamicBinder : DynamicSite
 			{
 				// Element by element, as the binder's ConvertTupleExpression does; a nullable target takes the boxed tuple as it is.
 				var target = to.IsNullableValue ? to.WithoutNullable : to;
-				var sources = from.TupleElements;
+				var sources = from.WithoutNullable.TupleElements;
 				var targets = target.TupleElements;
 				var converters = new Func<object?, object?>[sources.Length];
 				for (var i = 0; i < converters.Length; i++)
@@ -923,7 +923,10 @@ sealed class DynamicBinder : DynamicSite
 				var make = Tuples.Factory(target.ClrType);
 				return value =>
 				{
-					var tuple = (ITuple)value!;
+					// The null of a nullable source, which a lifted conversion gives as null.
+					if (value is null)
+						return null;
+					var tuple = (ITuple)value;
 					var converted = new object?[converters.Length];
 					for (var i = 0; i < converted.Length; i++)
 						converted[i] = converters[i](tuple[i]);

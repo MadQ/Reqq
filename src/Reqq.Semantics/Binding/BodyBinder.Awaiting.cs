@@ -49,11 +49,15 @@ sealed partial class BodyBinder
 		var isNull = operand.Type.Kind == TypeKind.Null;
 		var why = isNull ? "it has no type to find GetAwaiter() on" : "it has no GetAwaiter()";
 		var pattern = isNull || operand is BoundUnboundFunction ? null : Awaitable.Find(operand.Type.ClrType, out why);
+		TypeSymbol[]? typeArguments = null;
 		// No GetAwaiter() of its own: an extension method's, as in C# (.NET interop §2).
 		if (pattern is null && why == Awaitable.NoGetAwaiter && !isNull && operand is not BoundUnboundFunction)
 		{
-			if (PatternExtension("GetAwaiter", operand, out var ambiguous) is { } extension)
+			if (PatternExtension("GetAwaiter", operand, out var ambiguous) is { Method: MethodInfo extension } found)
+			{
 				pattern = Awaitable.Of(extension, out why);
+				typeArguments = found.TypeArguments;
+			}
 			else
 				why = ambiguous ?? why;
 		}
@@ -75,15 +79,15 @@ sealed partial class BodyBinder
 			awaited = Convert(operand, TypeSymbol.Object, node);
 		}
 
-		var awaiter = Temporary(TypeSymbol.From(pattern.Awaiter));
+		var awaiter = Temporary(DeclaredTypes.OfReturn(pattern.GetAwaiter, operand.Type, typeArguments));
 		var getAwaiter = PatternCall(node, operand, pattern.GetAwaiter, "await it");
 		var read = new BoundVariable(node, awaiter);
 		before.Add(new BoundAssignment(node, awaiter, getAwaiter));
 		var wait = new BoundMethodCall(node, null, WaitMethod.MakeGenericMethod(pattern.Awaiter),
 			[read, new BoundPropertyAccess(node, read, pattern.IsCompleted, []), new BoundScriptRun(node), awaited]);
-		return new BoundSequence(node, before.DrainToImmutable(), new BoundMethodCall(node, wait, pattern.GetResult, []))
+		return Retyped(new BoundSequence(node, before.DrainToImmutable(), new BoundMethodCall(node, wait, pattern.GetResult, []))
 		{
 			Await = new(awaiter, wait.Arguments[1], awaited, new BoundMethodCall(node, read, pattern.GetResult, [])),
-		};
+		}, DeclaredTypes.OfReturn(pattern.GetResult, awaiter.Type));
 	}
 }

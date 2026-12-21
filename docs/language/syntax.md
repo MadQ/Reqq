@@ -723,13 +723,30 @@ say primes.Length wide[1] ([5, 6][0]) letters.Count
 
 - **A tuple value** is its elements in parentheses: `(1, "a")` is an `(int, string)`, whose
 	elements are `Item1`, `Item2`, …. It converts to another tuple type element by element, so
-	`wide as (long, string) = (1, "a")` takes it, and so does a variable of a tuple type. `=` and
-	`<>` compare two tuples of as many elements element by element. Parentheses around one expression only group it.
+	`wide as (long, string) = (1, "a")` takes it, and so does a variable of a tuple type. A nullable
+	tuple, `(int, int)?`, converts to another nullable one, a null staying null. `=` and
+	`<>` compare two tuples of as many elements element by element; of nullable ones, two nulls are
+	equal, and a null equals no tuple. Parentheses around one expression only group it.
 	Elements can have names: `(x as int, y as int)` in a type, `(x: 1, y: 2)` in a value, and a
 	variable or member names the element it gives after itself. A name reads like a member, `p.x`.
 	An element of `null` is RQ0119: pass a variable that has a type, `none as int? = null`. A
 	`dynamic` element reads as `dynamic`: `(d, 1)` is a `(dynamic, int)`, whose first element's
 	members are looked up when the line runs.
+- **Names and `dynamic` after `of`** come back with the elements: those of a
+	`List of (x as int, y as int)` have an `x` and a `y`, in a loop, in a lambda and in what a
+	generic method makes of them, and those of a `List of dynamic` are `dynamic`. The type itself is
+	.NET's `List of (int, int)` or `List of object`, and either is assigned to the other.
+
+```rexx
+points as List of (x as int, y as int) = [(1, 2), (5, 6)]
+do p over points
+	say p.x + p.y
+end
+say points.Where(lam q to q.x > 1).First().y
+mixed as List of dynamic = ["ahoy", 41]
+say mixed[0].Length mixed[1] + 1
+```
+
 - **`grid[x, y]` on a tuple key** is `grid[(x, y)]`: where no indexer takes the arguments as
 	written and some take a single tuple of that many elements, the arguments are made into one,
 	and overload resolution chooses among those indexers as it would for `grid[(x, y)]`.

@@ -967,8 +967,8 @@ sealed partial class MethodCompiler
 				WriteBack(references);
 				break;
 			}
-			case BoundTryCall tryCall:
-				EmitTryCall(tryCall);
+			case BoundOrNull orNull:
+				EmitOrNull(orNull);
 				break;
 			case BoundSequence sequence:
 				// Named arguments evaluated in the order written: stores to temporaries, which leave the stack as it was.

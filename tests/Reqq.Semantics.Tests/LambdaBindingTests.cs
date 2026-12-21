@@ -27,7 +27,7 @@ public class LambdaBindingTests
 	[Arguments("f = lam () to \"ahoy\"", "Func of string")]
 	[Arguments("f = lam (s as string) do\nsay s\nend", "Action of string")]
 	[Arguments("f = lam (b as bool) do\nif b then return 5000000000\nreturn 1\nend", "Func of (bool, long)")]
-	[Arguments("f = lam (d as dynamic) to d", "Func of (object, object)")]
+	[Arguments("f = lam (d as dynamic) to d", "Func of (dynamic, dynamic)")]
 	public async Task A_lambda_with_typed_parameters_has_a_natural_type(string source, string type) =>
 		await Assert.That(TypeOf(source)).IsEqualTo(type);
 

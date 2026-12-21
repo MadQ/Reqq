@@ -213,13 +213,18 @@ sealed partial class BodyBinder
 		elements.Any(e => e.Kind == TypeKind.Error) ? TypeSymbol.Error : TypeSymbol.Tuple(elements, names);
 
 	/// <summary>
-	/// A .NET member's value, <paramref name="value"/>, of the tuple type that names its elements as
-	/// C# declared them (<see cref="TypeSymbol.OfMember"/>); the value as it is when there are none.
+	/// <paramref name="value"/>, which .NET holds as the .NET type of <paramref name="type"/>, read as that
+	/// type, with the tuple element names and <c>dynamic</c> it has (language design §4): the value of a
+	/// member or an element, whose node knows its .NET type only. The value as it is when that says it all.
 	/// </summary>
-	static BoundExpression WithElementNames(BoundExpression value, Type type, ICustomAttributeProvider member) =>
-		TypeSymbol.OfMember(type, member) is var named && !ReferenceEquals(named, value.Type)
-			? new BoundConversion(value.Syntax, value, named, ConversionKind.Identity, false)
+	static BoundExpression Retyped(BoundExpression value, TypeSymbol type)
+	{
+		if (value.Type.IsDynamicOrError || type.Kind == TypeKind.Dynamic)
+			return value.Type.IsDynamicOrError ? value : new BoundConversion(value.Syntax, value, type, ConversionKind.ToDynamic, false);
+		return value.Type == type && !TypeSymbol.Exactly.Equals(value.Type, type)
+			? new BoundConversion(value.Syntax, value, type, ConversionKind.Identity, false)
 			: value;
+	}
 
 	/// <summary>
 	/// The index of the element of the tuple type <paramref name="type"/> that <paramref name="name"/>
@@ -287,43 +292,18 @@ sealed partial class BodyBinder
 		var nullable = nameNode.Kind == NodeKind.Nullable;
 		if (nullable)
 			nameNode = nameNode.Children[0];
-		var argumentNode = children[^1];
-		var arguments = new List<TypeSymbol>();
-		var named = false;
-		if (argumentNode.Kind == NodeKind.Tuple)
-		{
-			foreach (var child in argumentNode.Children)
-			{
-				if (child.Kind == NodeKind.Token)
-					continue;
-				named |= child.Kind == NodeKind.Declaration;
-				arguments.Add(BindType(child.Kind == NodeKind.Declaration ? child.Children[^1] : child));
-			}
-
-			// The list counts against the type's parameters (language design §4): a type that takes one
-			// gets the list as one tuple type, 'List of (int, int)', unless one takes them all. Simple
-			// names only: a qualified one says '((int, int))', as anyone may.
-			if (OneTupleArgument(nameNode, arguments.Count))
-				arguments = [TupleType(arguments)];
-		}
-		else
-		{
-			arguments.Add(BindType(argumentNode));
-		}
-
-		// A type argument's symbol is the one of its .NET type, so names on it would be lost without a word (§16).
-		if (named || arguments.Exists(a => !a.ElementNames.IsDefault))
-		{
-			NotSupported(argumentNode, "element names on a type argument");
-			return TypeSymbol.Error;
-		}
+		// The list counts against the type's parameters (language design §4): a type that takes one
+		// gets the list as one tuple type, 'List of (int, int)', unless one takes them all. Simple
+		// names only: a qualified one says '((int, int))', as anyone may.
+		var (written, names) = BindTypeList(TypeArgumentNodes(node));
+		var arguments = Counted(written, names, OneTupleArgument(nameNode, written.Count), Text(nameNode));
 
 		// 'array of T' (§4): the keyword before 'of', which no .NET type spells in lowercase.
 		if (nameNode is { Kind: NodeKind.Name, Text: "array" })
 		{
 			if (arguments.Any(a => a.Kind == TypeKind.Error))
 				return TypeSymbol.Error;
-			var array = TypeSymbol.From(arguments[0].ClrType.MakeArrayType());
+			var array = TypeSymbol.ArrayOf(arguments[0]);
 			return nullable ? TypeSymbol.NullableOf(array) : array;
 		}
 
@@ -338,8 +318,8 @@ sealed partial class BodyBinder
 
 		try
 		{
-			// dynamic as a type argument is object, as in C#.
-			var type = TypeSymbol.From(definition.MakeGenericType([.. arguments.Select(a => a.ClrType)]));
+			// dynamic as a type argument is object to .NET, and the symbol remembers it, as in C#.
+			var type = TypeSymbol.Constructed(definition.MakeGenericType([.. arguments.Select(a => a.ClrType)]), arguments);
 			return nullable ? TypeSymbol.NullableOf(type) : type;
 		}
 		catch (ArgumentException)
@@ -593,12 +573,12 @@ sealed partial class BodyBinder
 				// A const: its value, so int.MaxValue folds like a literal.
 				return new BoundLiteral(node, constant.GetValue(null), TypeSymbol.From(constant.FieldType));
 			case FieldInfo field:
-				return WithElementNames(new BoundFieldAccess(node, receiver, field), field.FieldType, field);
+				return Retyped(new BoundFieldAccess(node, receiver, field), DeclaredTypes.OfValue(field, type));
 			case PropertyInfo property:
-				return WithElementNames(new BoundPropertyAccess(node, receiver, property, [])
+				return Retyped(new BoundPropertyAccess(node, receiver, property, [])
 				{
 					NullReadsAsEmpty = receiver is not null && CountsElements(property) && ReadsAsSequence(receiver.Type),
-				}, property.PropertyType, property);
+				}, DeclaredTypes.OfValue(property, type));
 			default:
 				Report(DiagnosticCode.UnknownMember, node, type.Name, name);
 				return new BoundError(node);
@@ -633,13 +613,14 @@ sealed partial class BodyBinder
 			return BindArgumentsOnly(call, argumentNodes);
 		}
 
-		Type[]? typeArguments = null;
+		(List<TypeSymbol> Types, List<(string? Name, SyntaxNode? Explicit)> Names)? typeArguments = null;
 		if (generic is not null)
 		{
 			// A nested generic type of a type is made, as Outer.Inner of int() always was; a method is given the type arguments.
 			if (target.Type is { Kind: TypeKind.Clr } outer && NestedType(outer.ClrType, name, TypeArgumentNodes(generic.Value).Count) is not null)
 				return BindObjectCreation(call, generic.Value, BindType(generic.Value), argumentNodes);
-			if (BindTypeArguments(generic.Value) is not { } bound)
+			var bound = BindTypeList(TypeArgumentNodes(generic.Value));
+			if (bound.Types.Exists(t => t.Kind is not (TypeKind.Clr or TypeKind.Dynamic)))
 				return BindArgumentsOnly(call, argumentNodes);
 			typeArguments = bound;
 		}
@@ -657,7 +638,7 @@ sealed partial class BodyBinder
 				return BindDelegateCall(call, callee, ReadMember(callee, null, type, name, OfStaticness(members, isStatic: true)), argumentNodes);
 			if (methods.Count == 0)
 				return NoMethod(call, callee, type, name, members, argumentNodes, isStatic: true);
-			return BindMethodCall(call, callee, null, name, methods, argumentNodes, CountedTypeArguments(typeArguments, methods));
+			return BindMethodCall(call, callee, null, name, methods, argumentNodes, CountedTypeArguments(typeArguments, name, methods), type);
 		}
 
 		var receiver = target.Value!;
@@ -691,9 +672,9 @@ sealed partial class BodyBinder
 		if (receiverType == TypeSymbol.String)
 			receiver = ReadAsText(receiver);
 		if (extensions.Length == 0)
-			return BindMethodCall(call, callee, receiver, name, instance, argumentNodes, CountedTypeArguments(typeArguments, instance));
+			return BindMethodCall(call, callee, receiver, name, instance, argumentNodes, CountedTypeArguments(typeArguments, name, instance));
 		return BindInstanceOrExtensionCall(call, callee, receiver, name, found, instance, extensions, argumentNodes,
-			CountedTypeArguments(typeArguments, instance.Concat<MethodBase>(extensions)));
+			CountedTypeArguments(typeArguments, name, instance.Concat<MethodBase>(extensions)));
 	}
 
 	/// <summary>
@@ -702,7 +683,7 @@ sealed partial class BodyBinder
 	/// .NET interop §2): chosen by overload resolution among the granted ones, its type arguments inferred; null when none
 	/// applies, or when two do equally well, which <paramref name="ambiguous"/> then says, as C# reports the ambiguity.
 	/// </summary>
-	MethodInfo? PatternExtension(string name, BoundExpression receiver, out string? ambiguous)
+	Candidate? PatternExtension(string name, BoundExpression receiver, out string? ambiguous)
 	{
 		ambiguous = null;
 		var extensions = Array.FindAll(Receiving(program.Types.FindExtensions(name), receiver.Type.ClrType), m => m.GetParameters().Length == 1);
@@ -716,7 +697,7 @@ sealed partial class BodyBinder
 		}
 
 		return resolution.Best?.Method is MethodInfo { ContainsGenericParameters: false } method
-			&& !method.GetParameters()[0].ParameterType.IsByRef ? method : null;
+			&& !method.GetParameters()[0].ParameterType.IsByRef ? resolution.Best : null;
 	}
 
 	/// <summary>
@@ -769,7 +750,7 @@ sealed partial class BodyBinder
 	/// <i>Extension methods</i>): the instance methods first, as in C#, and the extension methods
 	/// when none of those takes the arguments, the receiver passed as the first argument.
 	/// </summary>
-	BoundExpression BindInstanceOrExtensionCall(SyntaxNode call, SyntaxNode callee, BoundExpression receiver, string name, List<MemberInfo> found, List<MethodInfo> instance, MethodInfo[] extensions, List<SyntaxNode> argumentNodes, Type[]? typeArguments)
+	BoundExpression BindInstanceOrExtensionCall(SyntaxNode call, SyntaxNode callee, BoundExpression receiver, string name, List<MemberInfo> found, List<MethodInfo> instance, MethodInfo[] extensions, List<SyntaxNode> argumentNodes, TypeSymbol[]? typeArguments)
 	{
 		var arguments = BindArguments(argumentNodes);
 		List<BoundExpression> withReceiver = [receiver, .. arguments];
@@ -794,7 +775,7 @@ sealed partial class BodyBinder
 			instance = instance.FindAll(m => GenericArity(m) == arity);
 		}
 
-		if (HasDynamic(arguments))
+		if (HasDynamic(arguments, instance.Concat(extensions)))
 		{
 			// As C#'s run-time binder: the instance methods when there are any, else the extension methods, chosen at run time too.
 			if (MadeWith(callee, name, instance.Count > 0 ? instance : [.. extensions], typeArguments) is not { } made)
@@ -805,12 +786,12 @@ sealed partial class BodyBinder
 		}
 
 		// The instance methods' own errors when neither they nor an extension method take the arguments.
-		if (instance.Count > 0 && (Resolve([.. instance], arguments, typeArguments, byReference: References.All, names: names).Best is not null
+		if (instance.Count > 0 && (Resolve([.. instance], arguments, typeArguments, byReference: References.All, names: names, receiver: receiver.Type).Best is not null
 			|| Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: References.All, names: receiverNames).Best is null))
 		{
-			if (ResolveOverload(callee, name, [.. instance], arguments, argumentNodes, typeArguments) is not var (method, converted))
+			if (ResolveOverload(callee, name, [.. instance], arguments, argumentNodes, typeArguments, receiver: receiver.Type) is not var (method, converted, made))
 				return new BoundError(call);
-			return MethodCall(call, receiver, (MethodInfo)method, converted);
+			return MethodCall(call, receiver, (MethodInfo)method, converted, made, receiver.Type);
 		}
 
 		// A member of the name that is not an instance method says more than an extension method that does not apply: 'separator.Join(…)' is string's static Join.
@@ -821,9 +802,9 @@ sealed partial class BodyBinder
 		}
 
 		var resolved = ResolveOverload(callee, name, extensions, withReceiver, [callee.Children[0], .. argumentNodes], typeArguments, extension: true);
-		if (resolved is not var (extension, withThis))
+		if (resolved is not var (extension, withThis, inferred))
 			return new BoundError(call);
-		return MethodCall(call, null, (MethodInfo)extension, ReceiverReadsAsEmpty((MethodInfo)extension, receiver, withThis));
+		return MethodCall(call, null, (MethodInfo)extension, ReceiverReadsAsEmpty((MethodInfo)extension, receiver, withThis), inferred);
 	}
 
 	/// <summary>
@@ -833,7 +814,7 @@ sealed partial class BodyBinder
 	/// now (RQ0141 for the count, RQ0142 for a constraint), not left to the run time, and the
 	/// answer is <see langword="null"/>.
 	/// </summary>
-	List<MethodInfo>? MadeWith(SyntaxNode at, string name, List<MethodInfo> methods, Type[]? typeArguments)
+	List<MethodInfo>? MadeWith(SyntaxNode at, string name, List<MethodInfo> methods, TypeSymbol[]? typeArguments)
 	{
 		if (typeArguments is null)
 			return methods;
@@ -902,12 +883,44 @@ sealed partial class BodyBinder
 	/// one tuple type, so <c>Enumerable.Empty of (int, int)()</c> is an empty sequence of pairs as
 	/// <c>List of (int, int)</c> is a list of them. Any other list is as written.
 	/// </summary>
-	static Type[]? CountedTypeArguments(Type[]? typeArguments, IEnumerable<MethodBase> candidates)
+	TypeSymbol[]? CountedTypeArguments((List<TypeSymbol> Types, List<(string? Name, SyntaxNode? Explicit)> Names)? typeArguments, string name, IEnumerable<MethodBase> candidates)
 	{
-		if (typeArguments is not { Length: > 1 })
-			return typeArguments;
+		if (typeArguments is not var (types, names))
+			return null;
 		var arities = candidates.Where(m => m.IsGenericMethodDefinition).Select(m => m.GetGenericArguments().Length);
-		return !arities.Contains(typeArguments.Length) && arities.Contains(1) ? [Tuples.Make(typeArguments)] : typeArguments;
+		return [.. Counted(types, names, types.Count > 1 && !arities.Contains(types.Count) && arities.Contains(1), name)];
+	}
+
+	/// <summary>
+	/// The type arguments <paramref name="types"/> give after <paramref name="owner"/>'s <c>of</c>: one tuple type
+	/// of them all, with its element names, when the list is that (<paramref name="oneTuple"/>), else each as it is
+	/// written, where a name has no element to name (RQ0186).
+	/// </summary>
+	List<TypeSymbol> Counted(List<TypeSymbol> types, List<(string? Name, SyntaxNode? Explicit)> names, bool oneTuple, string owner)
+	{
+		if (oneTuple)
+			return [TupleType(types, ElementNames(names))];
+		foreach (var (name, at) in names)
+			if (at is { } named)
+				Report(DiagnosticCode.TupleElementName, named, name, types.Count == 1
+					? "a tuple has two or more elements, and one type in parentheses only groups it"
+					: $"the types in this list are type arguments of '{owner}', not the elements of one tuple");
+		return types;
+	}
+
+	/// <summary>The types <paramref name="nodes"/> write, each with the name <c>x as int</c> gives it, if any.</summary>
+	(List<TypeSymbol> Types, List<(string? Name, SyntaxNode? Explicit)> Names) BindTypeList(List<SyntaxNode> nodes)
+	{
+		var types = new List<TypeSymbol>(nodes.Count);
+		var names = new List<(string? Name, SyntaxNode? Explicit)>(nodes.Count);
+		foreach (var node in nodes)
+		{
+			var named = node.Kind == NodeKind.Declaration;
+			types.Add(BindType(named ? node.Children[^1] : node));
+			names.Add(named ? (node.Text, node) : (null, null));
+		}
+
+		return (types, names);
 	}
 
 	/// <summary>The type nodes after <c>of</c> in a generic name: one, or those of a list in parentheses.</summary>
@@ -921,22 +934,6 @@ sealed partial class BodyBinder
 			if (child.Kind != NodeKind.Token)
 				nodes.Add(child);
 		return nodes;
-	}
-
-	/// <summary>The type arguments a generic method is given with <c>of</c>, <c>dynamic</c> as <see cref="object"/>; null when one is not known (a diagnostic says why).</summary>
-	Type[]? BindTypeArguments(SyntaxNode generic)
-	{
-		var nodes = TypeArgumentNodes(generic);
-		var types = new Type[nodes.Count];
-		var ok = true;
-		for (var i = 0; i < types.Length; i++)
-		{
-			var type = BindType(nodes[i]);
-			ok &= type.Kind is TypeKind.Clr or TypeKind.Dynamic;
-			types[i] = type.ClrType;
-		}
-
-		return ok ? types : null;
 	}
 
 	/// <summary>Whether <paramref name="members"/> is a field or a property of a delegate type, which <c>x.Handler(a)</c> calls, as in C#.</summary>
@@ -1039,10 +1036,10 @@ sealed partial class BodyBinder
 		return new BoundError(call);
 	}
 
-	BoundExpression BindMethodCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<SyntaxNode> argumentNodes, Type[]? typeArguments = null)
+	BoundExpression BindMethodCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<SyntaxNode> argumentNodes, TypeSymbol[]? typeArguments = null, TypeSymbol? type = null)
 	{
 		var arguments = BindArguments(argumentNodes);
-		if (HasDynamic(arguments))
+		if (HasDynamic(arguments, methods))
 		{
 			// The site chooses among methods already given their type arguments, so it infers nothing.
 			if (MadeWith(at, name, methods, typeArguments) is not { } made)
@@ -1050,25 +1047,27 @@ sealed partial class BodyBinder
 			return BindDynamicArgumentCall(call, at, receiver, name, made, arguments, argumentNodes);
 		}
 
-		var resolved = ResolveOverload(at, name, [.. methods], arguments, argumentNodes, typeArguments);
-		if (resolved is not var (method, converted))
+		type ??= receiver?.Type;
+		var resolved = ResolveOverload(at, name, [.. methods], arguments, argumentNodes, typeArguments, receiver: type);
+		if (resolved is not var (method, converted, inferred))
 			return new BoundError(call);
-		return MethodCall(call, receiver, (MethodInfo)method, converted);
+		return MethodCall(call, receiver, (MethodInfo)method, converted, inferred, type);
 	}
 
 	/// <summary>
 	/// The call of the method overload resolution chose; a try-call (.NET interop §2, <i>Try-calls</i>)
 	/// when its last argument is the hidden variable <see cref="ResolveOverload"/> passes for the
 	/// <c>out</c> argument left out: the variable's value as a <c>T?</c> when the method returns
-	/// <see langword="true"/>, null otherwise.
+	/// <see langword="true"/>, null otherwise. What it gives has the element names and <c>dynamic</c> that
+	/// <paramref name="typeArguments"/> and <paramref name="type"/>, the type it is called on, say (<see cref="DeclaredTypes"/>).
 	/// </summary>
-	BoundExpression MethodCall(SyntaxNode call, BoundExpression? receiver, MethodInfo method, ImmutableArray<BoundExpression> arguments)
+	BoundExpression MethodCall(SyntaxNode call, BoundExpression? receiver, MethodInfo method, ImmutableArray<BoundExpression> arguments, TypeSymbol[]? typeArguments, TypeSymbol? type = null)
 	{
 		(method, arguments) = RegexTimed(call, method, arguments);
 		var made = new BoundMethodCall(call, receiver, method, arguments);
 		if (arguments is not [.., BoundByReference { Variable: { Kind: VariableKind.Temporary } hidden }])
-			return WithElementNames(made, method.ReturnType, method.ReturnParameter);
-		return new BoundTryCall(call, made, Convert(new BoundVariable(call, hidden), TypeSymbol.NullableOf(hidden.Type!), call));
+			return Retyped(made, DeclaredTypes.OfReturn(method, type, typeArguments));
+		return new BoundOrNull(call, made, Convert(new BoundVariable(call, hidden), TypeSymbol.NullableOf(hidden.Type!), call));
 	}
 
 	/// <summary>
@@ -1115,19 +1114,19 @@ sealed partial class BodyBinder
 		}
 
 		var arguments = BindArguments(argumentNodes);
-		if (HasDynamic(arguments))
+		if (HasDynamic(arguments, constructors))
 			return BindDynamicCreation(call, type, constructors, arguments, argumentNodes);
 		// One value that no constructor takes: the type's cast, as int(x) is (numeric model §4), so every type is called one way.
 		// A constructor that takes it wins, so a call that can make an object always does. With no cast either, the
 		// constructors' error says why, but text a type parses is RQ0145, which points to Parse, as for int("10"). A null
 		// literal is not cast: calling a type never gives null for one, which is a mistake, not a conversion.
-		(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? resolved = null;
+		(MethodBase Method, ImmutableArray<BoundExpression> Arguments, TypeSymbol[]? TypeArguments)? resolved = null;
 		if (arguments is [{ Type.Kind: not (TypeKind.Error or TypeKind.Null) } only] && only is not BoundByReference && ArgumentNames(argumentNodes).IsDefault)
 		{
-			var resolution = Resolve(constructors, arguments, byReference: References.All);
+			var resolution = Resolve(constructors, arguments, byReference: References.All, receiver: type);
 			// The constructor found here is the one ResolveOverload would find: taken as it is, not resolved twice.
 			if (resolution is { Best: { } best, Tie: null })
-				resolved = (best.Method, Arguments(at, best, arguments, argumentNodes));
+				resolved = (best.Method, Arguments(at, best, arguments, argumentNodes), null);
 			else if (resolution is { Best: null, Unusable: null })
 			{
 				if (TryConvertExplicitly(only, type, call) is { } cast)
@@ -1140,11 +1139,11 @@ sealed partial class BodyBinder
 			}
 		}
 
-		resolved ??= ResolveOverload(at, type.Name, constructors, arguments, argumentNodes);
-		if (resolved is not var (constructor, converted))
+		resolved ??= ResolveOverload(at, type.Name, constructors, arguments, argumentNodes, receiver: type);
+		if (resolved is not var (constructor, converted, _))
 			return new BoundError(call);
 		var (timed, withTimeout) = RegexTimed(call, (ConstructorInfo)constructor, converted);
-		return new BoundObjectCreation(call, timed, withTimeout);
+		return new BoundObjectCreation(call, timed, withTimeout, type);
 	}
 
 	static readonly MethodInfo TimeSpanFromTicks = typeof(TimeSpan).GetMethod(nameof(TimeSpan.FromTicks), [typeof(long)])!;
@@ -1220,7 +1219,7 @@ sealed partial class BodyBinder
 			var indices = ImmutableArray.CreateBuilder<BoundExpression>(rank);
 			foreach (var argument in argumentNodes)
 				indices.Add(Convert(BindExpression(argument), TypeSymbol.Int, argument));
-			return new BoundArrayElement(node, target, indices.MoveToImmutable()) { NullReadsAsEmpty = true };
+			return Retyped(new BoundArrayElement(node, target, indices.MoveToImmutable()) { NullReadsAsEmpty = true }, type.ElementType!);
 		}
 
 		if (type.Kind != TypeKind.Clr || type.IsNullableValue || Indexers(type.ClrType) is not { Count: > 0 } indexers)
@@ -1250,15 +1249,16 @@ sealed partial class BodyBinder
 			candidates = key.Indexers;
 		}
 
-		if (HasDynamic(bound))
+		if (HasDynamic(bound, []))
 			return BindDynamicIndexer(node, target, indexers, bound, argumentNodes);
-		var resolved = ResolveOverload(node, "this[]", [.. candidates.Select(p => p.GetMethod!)], bound, argumentNodes);
-		if (resolved is not var (getter, arguments))
+		var resolved = ResolveOverload(node, "this[]", [.. candidates.Select(p => p.GetMethod!)], bound, argumentNodes, receiver: type);
+		if (resolved is not var (getter, arguments, _))
 			return new BoundError(node);
-		return new BoundPropertyAccess(node, target, indexers.First(p => p.GetMethod == getter), arguments)
+		var indexer = indexers.First(p => p.GetMethod == getter);
+		return Retyped(new BoundPropertyAccess(node, target, indexer, arguments)
 		{
 			NullReadsAsEmpty = ReadsAsSequence(type),
-		};
+		}, DeclaredTypes.OfValue(indexer, type));
 	}
 
 	/// <summary>The indexers of <paramref name="type"/> with a public getter: its default members, an interface's inherited ones included.</summary>
@@ -1353,7 +1353,7 @@ sealed partial class BodyBinder
 		else
 		{
 			value = operand is null ? Convert(value, target.Type, valueNode) : ConvertCompound(value, target.Type, operand, clause);
-			// A 'dynamic' element is read as 'dynamic' and written as the field it is.
+			// A 'dynamic' element is read as 'dynamic' and written as the object it is.
 			var place = Written(target);
 			assignment = MemberAssignment(clause, place, ReferenceEquals(place, target) ? value : Convert(value, place.Type, valueNode));
 		}
@@ -1370,24 +1370,21 @@ sealed partial class BodyBinder
 	/// reads and writes the same place.
 	/// </summary>
 	/// <remarks>
-	/// A tuple's <c>dynamic</c> element comes back as the field read as <c>dynamic</c>, so that a
-	/// compound assignment reads it as one (language design §4); <see cref="Written"/> gives the field.
+	/// A place of a type that says more than its .NET type, a <c>dynamic</c> element say, comes back read as
+	/// that type (<see cref="Retyped"/>), so that a compound assignment reads it as one and a lambda takes its
+	/// names (language design §4); <see cref="Written"/> gives the place itself.
 	/// </remarks>
 	BoundExpression? BindAssignmentTarget(SyntaxNode node, ImmutableArray<BoundStatement>.Builder? once)
 	{
 		var bound = node.Kind == NodeKind.Index ? BindIndex(node) : BindMemberAccess(node);
-		// A member read with its tuple element names, or a tuple's 'dynamic' element: the field or property is what is written.
-		if (bound is not BoundConversion { Kind: ConversionKind.Identity or ConversionKind.ToDynamic, Operand: BoundFieldAccess or BoundPropertyAccess } retyped)
-			return CheckedPlace(node, bound, once);
-		var place = CheckedPlace(node, retyped.Operand, once);
-		return retyped.Kind == ConversionKind.ToDynamic && place is not null
-			? new BoundConversion(place.Syntax, place, TypeSymbol.Dynamic, ConversionKind.ToDynamic, false)
-			: place;
+		var written = Written(bound);
+		var place = CheckedPlace(node, written, once);
+		return place is null || ReferenceEquals(written, bound) ? place : Retyped(place, bound.Type);
 	}
 
-	/// <summary>The place a target given by <see cref="BindAssignmentTarget"/> writes: the field under a <c>dynamic</c> element's conversion.</summary>
+	/// <summary>The place a target given by <see cref="BindAssignmentTarget"/> writes: the member or element under the conversion that only retypes it.</summary>
 	static BoundExpression Written(BoundExpression target) =>
-		target is BoundConversion { Kind: ConversionKind.ToDynamic, Operand: var written and (BoundFieldAccess or BoundPropertyAccess) } ? written : target;
+		target is BoundConversion { Kind: ConversionKind.Identity or ConversionKind.ToDynamic, Operand: var written and (BoundFieldAccess or BoundPropertyAccess or BoundArrayElement) } ? written : target;
 
 	/// <summary>The member or element <paramref name="bound"/> for <see cref="BindAssignmentTarget"/>, checked for being writable.</summary>
 	BoundExpression? CheckedPlace(SyntaxNode node, BoundExpression bound, ImmutableArray<BoundStatement>.Builder? once)
