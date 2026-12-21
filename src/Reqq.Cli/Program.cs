@@ -165,7 +165,7 @@ static class Command
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 		if (shell)
-			engine.Address<int>(ShellEnvironment.Name, ShellEnvironment.Run);
+			engine.Address<Task<int>>(ShellEnvironment.Name, ShellEnvironment.Run);
 
 		// The first Ctrl+C stops the run at its next check (RQ1010, where it stopped); a second one, for a run
 		// that waits in a .NET call and so never gets there, ends reqq as Ctrl+C always does.
@@ -272,7 +272,7 @@ static class Command
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 		if (shell)
-			engine.Address<int>(ShellEnvironment.Name, ShellEnvironment.Run);
+			engine.Address<Task<int>>(ShellEnvironment.Name, ShellEnvironment.Run);
 		var session = new ReqqSession(engine);
 		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.
 		Console.Error.WriteLine($"reqq {Version()}, the Reqq REPL: '#help' lists its commands, 'exit' ends it.");
@@ -287,7 +287,7 @@ static class Command
 		{
 			if (name != ShellEnvironment.Name)
 				return $"No address environment '{name}': the reqq command offers '{ShellEnvironment.Name}'.";
-			engine.Address<int>(ShellEnvironment.Name, ShellEnvironment.Run);
+			engine.Address<Task<int>>(ShellEnvironment.Name, ShellEnvironment.Run);
 			return null;
 		};
 		Action<IReadOnlyList<Type>, IReadOnlyList<string>> hint = (types, namespaces) =>

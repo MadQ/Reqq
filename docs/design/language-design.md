@@ -2156,6 +2156,14 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 		injection §8 rules out by design. The cost is no pipes, redirects or globs, and on Windows
 		no cmd built-ins (`dir`) or `.cmd` files (`npm`): a script that wants them writes
 		`cmd /c …` or `sh -c …` itself, and with it the quoting.
+	- **A bare program name is found on `PATH` alone**, as a POSIX shell finds it (on Windows an
+		`.exe` or `.com`), and **a batch file is refused** on Windows. *Why:* `Process.Start` looks
+		in the command's own folder and the current one first, so a cloned repository's own `git`
+		would run in place of the system's; and cmd.exe runs a `.bat` or `.cmd`, reading its
+		arguments as its own text, which would give a hole's value back the injection the first
+		point rules out. A value can still be read as an option by the program it reaches
+		(`--upload-pack=…`): that is the program's reading, which `--` before the value ends, and the
+		reference says so.
 	- **Its value is the program's exit code**, an `int`, and a nonzero one is no failure by
 		itself (§8: a handler that treats it as data returns it). The program's output and errors
 		go to the command's own standard output and error, in order with the script's `say`, as

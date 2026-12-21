@@ -427,6 +427,56 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// A program named without a folder is looked for in the folders of <c>PATH</c> alone (language design §12, #23):
+	/// not in the command's own folder or the current one, where a cloned repository's own <c>git</c> could be found
+	/// before the system's. On Windows a batch file is refused, since cmd.exe would read its arguments as commands.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The program is <c>reqq</c> itself, by its bare name, with <c>PATH</c> set to a folder that holds no program: the
+	/// running <c>reqq</c>'s own folder holds it, where <c>Process.Start</c>'s own search would have found it (Windows'
+	/// <c>CreateProcess</c> looks in the program's folder first, .NET on Unix too). Found on <c>PATH</c> alone, it is
+	/// not there, so the command fails with the <c>Win32Exception</c> that names <c>PATH</c>, and the script's next
+	/// line does not run. Then the same name with <c>PATH</c> holding its folder runs it, so the first run failed for
+	/// the lookup, not for the name.
+	/// </para>
+	/// <para>
+	/// The batch file part runs on Windows only, where cmd.exe runs one: elsewhere a <c>.bat</c> is a file like
+	/// another. It is given by its path, which is looked for nowhere, so only the refusal can stop it.
+	/// </para>
+	/// </remarks>
+	[Test]
+	public async Task Shell_finds_a_bare_name_on_PATH_alone_and_refuses_a_batch_file()
+	{
+		using var folder = new ScriptFolder();
+		var name = Path.GetFileNameWithoutExtension(Executable);
+		var script = folder.Write("shell.reqq", $"""
+			code = address shell "{name} --version"
+			say "code" code
+			""");
+		var home = Path.GetDirectoryName(Executable)!;
+
+		var nowhere = ReqqWithPath(folder.Path, "--address", "shell", script);
+		await Assert.That((nowhere.Code, nowhere.Output)).IsEqualTo((1, ""));
+		await Assert.That(nowhere.Error).Contains($"error Win32Exception: There is no program '{name}' in the folders of PATH.");
+
+		var found = ReqqWithPath(home, "--address", "shell", script);
+		await Assert.That((found.Code, found.Error)).IsEqualTo((0, ""));
+		await Assert.That(found.Output).EndsWith("code 0\n");
+
+		if (!OperatingSystem.IsWindows())
+			return;
+		var batch = folder.Write("run.bat", "@echo ran");
+		var batchScript = folder.Write("batch.reqq", """
+			parse arg batch
+			address shell $"{batch}"
+			""");
+		var refused = Reqq("--address", "shell", batchScript, batch);
+		await Assert.That((refused.Code, refused.Output)).IsEqualTo((1, ""));
+		await Assert.That(refused.Error).Contains("error ArgumentException: ");
+	}
+
+	/// <summary>
 	/// A command line the command cannot use is exit code 1 with one line on standard error saying
 	/// why, and the script does not run.
 	/// </summary>
@@ -520,7 +570,16 @@ public class CommandTests
 	static Run Reqq(params string[] args) => ReqqWithInput("", args);
 
 	/// <summary>Runs the built <c>reqq</c> with <paramref name="args"/>, <paramref name="input"/> on its standard input.</summary>
-	static Run ReqqWithInput(string input, params string[] args)
+	static Run ReqqWithInput(string input, params string[] args) => Launch(input, pathVariable: null, args);
+
+	/// <summary>Runs the built <c>reqq</c> with <paramref name="args"/> and <paramref name="pathVariable"/> as its <c>PATH</c>.</summary>
+	static Run ReqqWithPath(string pathVariable, params string[] args) => Launch("", pathVariable, args);
+
+	/// <summary>
+	/// Runs the built <c>reqq</c> with <paramref name="args"/>, <paramref name="input"/> on its standard input, and
+	/// <paramref name="pathVariable"/> as its <c>PATH</c> when it is not null, the test's own otherwise.
+	/// </summary>
+	static Run Launch(string input, string? pathVariable, string[] args)
 	{
 		var start = new ProcessStartInfo(Executable)
 		{
@@ -535,6 +594,8 @@ public class CommandTests
 		};
 		foreach (var arg in args)
 			start.ArgumentList.Add(arg);
+		if (pathVariable is not null)
+			start.Environment["PATH"] = pathVariable;
 
 		using var process = Process.Start(start)!;
 		// Bytes, not the process's text readers: those decode in the console's code page, and skip a BOM.
