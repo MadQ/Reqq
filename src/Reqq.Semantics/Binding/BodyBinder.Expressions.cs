@@ -817,8 +817,7 @@ sealed partial class BodyBinder
 		}
 
 		var operand = BindExpression(arguments[0]);
-		if (operand.Type == TypeSymbol.String && type != TypeSymbol.String && type.Kind == TypeKind.Clr
-			&& type.WithoutNullable.ClrType.GetMethod("Parse", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, [typeof(string)]) is not null)
+		if (operand.Type == TypeSymbol.String && type != TypeSymbol.String && Parses(type))
 		{
 			Report(DiagnosticCode.CastIsNotParse, call, type.WithoutNullable.Name);
 			return new BoundError(call);
@@ -827,12 +826,30 @@ sealed partial class BodyBinder
 		return ConvertExplicitly(operand, type, call);
 	}
 
+	/// <summary>Whether <paramref name="type"/> (or the type a nullable one wraps) reads a value from text: a static <c>Parse(string)</c>.</summary>
+	static bool Parses(TypeSymbol type) =>
+		type.Kind == TypeKind.Clr
+		&& type.WithoutNullable.ClrType.GetMethod("Parse", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, [typeof(string)]) is not null;
+
 	/// <summary>
 	/// <paramref name="expression"/> converted to <paramref name="type"/> as C#'s cast
 	/// <c>(type)expression</c> does: an implicit conversion, else a standard explicit one, else a
 	/// user-defined one (C# spec §10.3). A constant folds where it fits.
 	/// </summary>
 	BoundExpression ConvertExplicitly(BoundExpression expression, TypeSymbol type, SyntaxNode where)
+	{
+		if (TryConvertExplicitly(expression, type, where) is { } converted)
+			return converted;
+
+		Report(DiagnosticCode.CannotConvert, where, expression.Type.Name, type.Name);
+		return new BoundError(expression.Syntax);
+	}
+
+	/// <summary>
+	/// <see cref="ConvertExplicitly"/>, or <see langword="null"/> with nothing reported when C# has
+	/// no cast from the expression's type to <paramref name="type"/>.
+	/// </summary>
+	BoundExpression? TryConvertExplicitly(BoundExpression expression, TypeSymbol type, SyntaxNode where)
 	{
 		if (expression.Type == type || expression.Type.Kind == TypeKind.Error || type.Kind == TypeKind.Error)
 			return expression;
@@ -878,7 +895,6 @@ sealed partial class BodyBinder
 		if (Conversions.FindUserDefined(expression.Type, type, literal, isExplicit: true, IsChecked) is { } user)
 			return UserConversion(expression, type, user, where, isExplicit: true);
 
-		Report(DiagnosticCode.CannotConvert, where, expression.Type.Name, type.Name);
-		return new BoundError(expression.Syntax);
+		return null;
 	}
 }

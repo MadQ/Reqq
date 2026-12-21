@@ -1,0 +1,16 @@
+-- grant: Reqq.Conformance.Gauge
+-- The cast that calling a type falls back to is checked when the line runs, as C#'s is: an object
+-- holding something else is InvalidCastException, and the long operator's own checked conversion
+-- overflows.
+o as object = "not a span"
+try
+	say TimeSpan(o)
+catch as InvalidCastException
+	say "not a TimeSpan"
+end
+big as long = 5000000000
+try
+	say Gauge(big)
+catch as OverflowException
+	say "too big"
+end

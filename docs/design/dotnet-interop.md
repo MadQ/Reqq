@@ -31,6 +31,9 @@ raise ArgumentException("bad")
 - On a keyword type (`int`, `string`, `decimal`, …) the call is the functional cast, a
 	conversion, as before. `decimal(5)` converts; the result is the same as C#'s `new decimal(5)`.
 - A value type called with no arguments is its default value, as in C#.
+- One value that no constructor takes is the type's cast, C#'s `(T)x`: its `explicit` operators,
+	unboxing and the reference downcast ([numeric model §4](numeric-model.md#cast-syntax-the-functional-cast)).
+	A constructor that takes the value wins, so the call makes an object whenever it can.
 - *Rejected:* a `new` keyword (`new StringBuilder()`). It would say "construct" up front, but
 	it is one more word for what the type name already says, and Rexx never had it.
 
@@ -369,9 +372,8 @@ Slice 2a. A .NET type's own operators and conversions work as they do in C#.
 	and target type, a standard conversion on each side, lifted between nullable types), so
 	`b as BigInteger = 2` works.
 - **Explicit conversions a type defines** are reached through the functional cast
-	([numeric model §4](numeric-model.md#cast-syntax-the-functional-cast)), and so for now only to
-	a keyword type or an enum: `long(big)`. To any other type they wait for the numeric model's
-	open question 1.
+	([numeric model §4](numeric-model.md#cast-syntax-the-functional-cast)): `long(big)` to a keyword
+	type, and to any other type by calling it, when none of its constructors takes the value.
 - **On `dynamic` operands** they are chosen when the line runs, by the same rules (slice 3b,
 	*Operators and conversions on `dynamic` values* below).
 - **A condition on a `dynamic` value** (`if d`, and the test of a `do` loop whose control
@@ -1927,3 +1929,6 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 	they are in as granted for `use`; an assembly that ships with .NET (signed with the runtime's
 	keys), a dynamic one, or one with no public types is an `ArgumentException`. §4 has no open questions left.
 - 2026-12-19: §1 *Granting an assembly* built: `ReqqEngine.AllowAssembly`, `TypeScope.WithAssembly`.
+- 2026-12-20: §1 and §2: calling a type with one value that no constructor takes is its cast
+	(numeric model §4, [#24](https://github.com/MadQ/Reqq/issues/24)), so a type's explicit
+	operators are reached for every type, not only keyword types and enums.
