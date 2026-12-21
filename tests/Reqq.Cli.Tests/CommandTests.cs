@@ -226,7 +226,7 @@ public class CommandTests
 		var unknown = Reqq("--allow", "No.Such.Namespace", script);
 		await Assert.That(unknown.Code).IsEqualTo(1);
 		await Assert.That(unknown.Output).IsEmpty();
-		await Assert.That(unknown.Error).StartsWith("reqq: no type or namespace 'No.Such.Namespace'");
+		await Assert.That(unknown.Error).StartsWith("reqq: error RQ9002: no type or namespace 'No.Such.Namespace'");
 	}
 
 	/// <summary>
@@ -362,7 +362,9 @@ public class CommandTests
 	/// why, and the script does not run.
 	/// </summary>
 	/// <remarks>
-	/// The cases: an unknown option, an unknown tier, a name <c>--allow</c> finds as neither a type
+	/// Each line has its ID, as a compiler's command-line errors do: RQ9005 for an option written wrong, and the
+	/// REPL's RQ9002 and RQ9003 for what <c>#allow</c> and <c>#load</c> refuse for the same reasons (issue #21).
+	/// The cases: an unknown option, an unknown tier, an unknown trace setting, a name <c>--allow</c> finds as neither a type
 	/// nor a namespace (the namespace is looked for once the engine is made, still before the run), a
 	/// name whose assembly part cannot be read (a version that is not one: <see cref="Type.GetType(string, bool)"/>
 	/// throws for it even when told not to), an array and a constructed generic type (which the engine
@@ -373,14 +375,15 @@ public class CommandTests
 	/// command's own, so each is checked by its start.
 	/// </remarks>
 	[Test]
-	[Arguments("reqq: no option '--frob'", new[] { "--frob", "{script}" })]
-	[Arguments("reqq: no tier 'fast'", new[] { "--tier", "fast", "{script}" })]
-	[Arguments("reqq: no type or namespace 'No.Such.Type'", new[] { "--allow", "No.Such.Type", "{script}" })]
-	[Arguments("reqq: no type or namespace 'System.String, Foo, Version=x': ", new[] { "--allow", "System.String, Foo, Version=x", "{script}" })]
-	[Arguments("reqq: 'System.Int32[]' cannot be granted", new[] { "--allow", "System.Int32[]", "{script}" })]
-	[Arguments("reqq: 'System.Collections.Generic.List`1[System.Int32]' cannot be granted", new[] { "--allow", "System.Collections.Generic.List`1[System.Int32]", "{script}" })]
-	[Arguments("reqq: '--tier' needs a value", new[] { "--tier" })]
-	[Arguments("reqq: cannot read '", new[] { "{missing}" })]
+	[Arguments("reqq: error RQ9005: no option '--frob'", new[] { "--frob", "{script}" })]
+	[Arguments("reqq: error RQ9005: no tier 'fast'", new[] { "--tier", "fast", "{script}" })]
+	[Arguments("reqq: error RQ9005: no trace setting 'loud'", new[] { "--trace", "loud", "{script}" })]
+	[Arguments("reqq: error RQ9002: no type or namespace 'No.Such.Type'", new[] { "--allow", "No.Such.Type", "{script}" })]
+	[Arguments("reqq: error RQ9002: no type or namespace 'System.String, Foo, Version=x': ", new[] { "--allow", "System.String, Foo, Version=x", "{script}" })]
+	[Arguments("reqq: error RQ9002: 'System.Int32[]' cannot be granted", new[] { "--allow", "System.Int32[]", "{script}" })]
+	[Arguments("reqq: error RQ9002: 'System.Collections.Generic.List`1[System.Int32]' cannot be granted", new[] { "--allow", "System.Collections.Generic.List`1[System.Int32]", "{script}" })]
+	[Arguments("reqq: error RQ9005: '--tier' needs a value", new[] { "--tier" })]
+	[Arguments("reqq: error RQ9003: cannot read '", new[] { "{missing}" })]
 	public async Task A_command_line_it_cannot_use_is_exit_code_1_and_runs_nothing(string error, string[] args)
 	{
 		using var folder = new ScriptFolder();

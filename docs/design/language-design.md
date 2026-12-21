@@ -2133,9 +2133,11 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	console is left to the platform, as changing its code page would outlast the command in the
 	shell. Today output goes through the platform's console encoding, so `say "😀"` writes `?` in
 	a Windows console that is not UTF-8.
-- **The command's own errors** (`reqq: no option '--frob'`, `reqq: cannot read …`) get IDs of
-	their own, with a page each, as compilers number theirs (csc's CS2001). *Decided
-	2026-12-20, not built yet* ([#21](https://github.com/MadQ/Reqq/issues/21)). They share
+- **The command's own errors** (`reqq: error RQ9005: no option '--frob'`) have IDs, with a page
+	each, as compilers number theirs (csc's CS2001). *Decided and built 2026-12-20*
+	([#21](https://github.com/MadQ/Reqq/issues/21)): RQ9005 for an option written wrong; an
+	error the REPL reports for the same reason has its ID, so `--allow` refusing a type is
+	`#allow`'s RQ9002, and a script that cannot be read is `#load`'s RQ9003. They share
 	RQ9000 and up with the REPL's (RQ9001–RQ9004): both are the tools around a script, reporting
 	on what is not Reqq (a command line, a meta-command). *Why not a range of their own:*
 	RQ1000–RQ8999 is the run-time errors', and splitting RQ9xxx would say the two tools differ
@@ -2991,3 +2993,7 @@ None of the note's own at present: the last were settled on 2026-12-20, each in 
 	built ([#20](https://github.com/MadQ/Reqq/issues/20)): its path from the script's folder, made
 	of the `requires` that loaded it, with `/`; its `*,*` lines line up under its `*-*`. The
 	script's own lines are unchanged.
+- 2026-12-20: §12, the `reqq` command's own errors have IDs, built
+	([#21](https://github.com/MadQ/Reqq/issues/21)): `reqq: error RQ9005: …` for an option written
+	wrong, and the REPL's RQ9002 and RQ9003 for a type `--allow` cannot grant and a script that
+	cannot be read. **Breaking** for a tool that matched the old lines, `reqq: no option …`.

@@ -71,10 +71,10 @@ static class Command
 					Console.Out.WriteLine($"reqq {Version()}");
 					return 0;
 				case "--tier" or "--allow" or "--trace" when i + 1 == args.Length:
-					return Fail($"'{arg}' needs a value");
+					return Fail(BadOption, $"'{arg}' needs a value");
 				case "--tier":
 					if (!TryTier(args[++i], out tier))
-						return Fail($"no tier '{args[i]}': it is 'tiered', 'interpreter' or 'compiled'");
+						return Fail(BadOption, $"no tier '{args[i]}': it is 'tiered', 'interpreter' or 'compiled'");
 					break;
 				case "--trace":
 					// The words a script's 'trace' takes, and no empty one: 'off' says it. A '?' in front pauses, as 'trace ?' does;
@@ -90,7 +90,7 @@ static class Command
 						_ => null,
 					};
 					if (setting is null)
-						return Fail($"no trace setting '{args[i]}': it is off, labels, all or results, with a ? in front to pause");
+						return Fail(BadOption, $"no trace setting '{args[i]}': it is off, labels, all or results, with a ? in front to pause");
 					trace = setting.Value;
 					// '?off' is 'off', as 'trace ?off' is 'trace off'.
 					pauses &= trace != ScriptTrace.Off;
@@ -98,7 +98,7 @@ static class Command
 				case "--allow":
 					var (grant, refusal) = Grantable(args[++i]);
 					if (grant is null)
-						return Fail(refusal!);
+						return Fail(CannotGrant, refusal!);
 					allowed.Add((args[i], grant));
 					break;
 				case "-":
@@ -110,7 +110,7 @@ static class Command
 					break;
 				default:
 					if (arg.StartsWith('-'))
-						return Fail($"no option '{arg}'; 'reqq --help' lists them");
+						return Fail(BadOption, $"no option '{arg}'; 'reqq --help' lists them");
 					script = arg;
 					break;
 			}
@@ -135,7 +135,7 @@ static class Command
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 		{
-			return Fail($"cannot read '{script}': {e.Message}");
+			return Fail(CannotRead, $"cannot read '{script}': {e.Message}");
 		}
 
 		// Trace lines to standard error, beside the diagnostics: 'reqq s.reqq > out' keeps only what the script says.
@@ -148,7 +148,7 @@ static class Command
 			TracePauses = pauses, TraceOutput = Console.Error, Modules = ModuleResolvers.Files(),
 		};
 		if (Apply(engine, allowed) is { } refused)
-			return Fail(refused);
+			return Fail(CannotGrant, refused);
 
 		// The first Ctrl+C stops the run at its next check (RQ1010, where it stopped); a second one, for a run
 		// that waits in a .NET call and so never gets there, ends reqq as Ctrl+C always does.
@@ -250,7 +250,7 @@ static class Command
 		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
 		var engine = new ReqqEngine { Output = Console.Out, Input = Console.In, Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
 		if (Apply(engine, allowed) is { } refused)
-			return Fail(refused);
+			return Fail(CannotGrant, refused);
 		var session = new ReqqSession(engine);
 		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.
 		Console.Error.WriteLine($"reqq {Version()}, the Reqq REPL: '#help' lists its commands, 'exit' ends it.");
@@ -458,12 +458,25 @@ static class Command
 	static string Version() =>
 		typeof(Command).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "(unknown)";
 
-	/// <summary>Reports a command line or a file the command cannot use: exit code 1.</summary>
-	static int Fail(string message)
+	/// <summary>
+	/// Reports a command line or a file the command cannot use, with its ID, as a compiler reports its command line's
+	/// (<c>reqq: error RQ9005: …</c>): exit code 1. The IDs are RQ9000 and up, which the command shares with the REPL
+	/// (language design §12): RQ9002 and RQ9003 are the errors <c>#allow</c> and <c>#load</c> report for the same reasons.
+	/// </summary>
+	static int Fail(string id, string message)
 	{
-		Console.Error.WriteLine($"reqq: {message}");
+		Console.Error.WriteLine($"reqq: error {id}: {message}");
 		return 1;
 	}
+
+	/// <summary>An option written wrong: one there is not, a missing value, a value the option does not take.</summary>
+	const string BadOption = "RQ9005";
+
+	/// <summary>A type or namespace <c>--allow</c> cannot grant, as <c>#allow</c> cannot.</summary>
+	const string CannotGrant = "RQ9002";
+
+	/// <summary>A script that cannot be read, as <c>#load</c>'s.</summary>
+	const string CannotRead = "RQ9003";
 }
 
 /// <summary>
