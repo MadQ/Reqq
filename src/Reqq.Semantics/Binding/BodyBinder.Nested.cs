@@ -212,12 +212,26 @@ sealed partial class BodyBinder
 		return new BoundVariable(at, procedure.Holder!);
 	}
 
+	/// <summary>
+	/// The <c>Invoke</c> of <paramref name="holder"/>, a nested procedure's delegate of type <paramref name="type"/>, with
+	/// <paramref name="arguments"/> of the procedure's parameter types. The delegate's are their .NET types: a dynamic one is
+	/// object there, which the IL tier holds differently, so the argument is converted.
+	/// </summary>
+	BoundMethodCall InvokeNested(SyntaxNode at, BoundVariable holder, TypeSymbol type, ImmutableArray<BoundExpression> arguments)
+	{
+		var invoke = type.ClrType.GetMethod("Invoke")!;
+		var parameters = invoke.GetParameters();
+		var given = ImmutableArray.CreateBuilder<BoundExpression>(arguments.Length);
+		for (var i = 0; i < arguments.Length; i++)
+			given.Add(Convert(arguments[i], TypeSymbol.From(parameters[i].ParameterType), arguments[i].Syntax));
+		return new BoundMethodCall(at, holder, invoke, given.MoveToImmutable());
+	}
 	/// <summary>A call of <paramref name="procedure"/>, a nested procedure: its delegate's <c>Invoke</c>, with the arguments in the order of its parameters.</summary>
 	BoundExpression CallNested(SyntaxNode syntax, LambdaSymbol procedure, ImmutableArray<BoundExpression> arguments, TypeSymbol returns, SyntaxNode callee)
 	{
 		if (returns.Kind == TypeKind.Error || DelegateOf(procedure, callee) is not { } type)
 			return new BoundError(syntax);
-		var call = new BoundMethodCall(syntax, HolderOf(procedure, callee), type.ClrType.GetMethod("Invoke")!, arguments);
+		var call = InvokeNested(syntax, HolderOf(procedure, callee), type, arguments);
 		// The delegate's result is its .NET type: a dynamic one is object, which the call gives back as the procedure's.
 		return call.Type == returns ? call : Convert(call, returns, syntax);
 	}
@@ -252,7 +266,7 @@ sealed partial class BodyBinder
 		lambda.Parameters = lambdaParameters.MoveToImmutable();
 		lambda.DelegateType = type;
 		lambda.HasDeclaredReturnType = true;
-		var call = new BoundMethodCall(at, new BoundVariable(at, procedure.Holder!), natural.ClrType.GetMethod("Invoke")!, arguments.MoveToImmutable());
+		var call = InvokeNested(at, new BoundVariable(at, procedure.Holder!), natural, arguments.MoveToImmutable());
 		if (invoke.ReturnType == typeof(void))
 		{
 			lambda.ReturnType = TypeSymbol.Void;
