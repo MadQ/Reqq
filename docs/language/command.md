@@ -63,6 +63,16 @@ Lines count from 1, and columns count characters (UTF-16, as editors do) from 1.
 from standard input is called `<stdin>`. Reqq's own errors show their ID; a .NET exception shows
 its type's name, at the statement that threw it or called the .NET code that did.
 
+The command's own errors, about its command line or the script's file, have IDs too, from RQ9000
+up, which it shares with the REPL: an option written wrong ([RQ9005](../diagnostics/RQ9005.md)), a
+type or namespace `--allow` cannot grant ([RQ9002](../diagnostics/RQ9002.md), as `#allow`'s), and a
+script that cannot be read ([RQ9003](../diagnostics/RQ9003.md), as `#load`'s). Nothing runs, and the
+exit code is 1:
+
+```text
+reqq: error RQ9005: no option '--frob'; 'reqq --help' lists them
+```
+
 When a script needs types or namespaces the command did not grant, whether its `use` asks for them
 ([RQ0177](../diagnostics/RQ0177.md)) or it uses them ([RQ0133](../diagnostics/RQ0133.md)), the
 last line says which options grant them, ready to paste:

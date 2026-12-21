@@ -56,7 +56,8 @@ Every diagnostic Reqq reports has an ID and a page here.
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
 are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the tools'
 own, for what is not Reqq: the REPL's meta-commands and what its session keeps between entries,
-and the `reqq` command's command line ([#21](https://github.com/MadQ/Reqq/issues/21), not built yet).
+and the `reqq` command's command line. An error both tools report for the same reason, a type that
+cannot be granted or a script that cannot be read, has one ID.
 
 | ID | Title | Severity |
 |---|---|---|
@@ -189,11 +190,12 @@ and the `reqq` command's command line ([#21](https://github.com/MadQ/Reqq/issues
 | [RQ1017](RQ1017.md) | An `await` that cannot wait without script threads | error |
 | [RQ1018](RQ1018.md) | A value type or a string given to `is same as` at run time | error |
 
-## The REPL
+## The REPL and the `reqq` command
 
 | ID | Title | Severity |
 |---|---|---|
 | [RQ9001](RQ9001.md) | A REPL meta-command written wrong | error |
-| [RQ9002](RQ9002.md) | `#allow` cannot grant the type | error |
-| [RQ9003](RQ9003.md) | `#load` cannot read the script | error |
+| [RQ9002](RQ9002.md) | `#allow` or `--allow` cannot grant the type | error |
+| [RQ9003](RQ9003.md) | The script cannot be read | error |
 | [RQ9004](RQ9004.md) | A module found again replaces an entry's definition | warning |
+| [RQ9005](RQ9005.md) | A `reqq` command-line option written wrong | error |
