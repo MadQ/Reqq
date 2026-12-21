@@ -1,0 +1,12 @@
+-- #address adds an address environment the host offers, as the reqq command's adds 'shell'; this
+-- transcript's host offers 'echo', whose command gives its own text. Before it is added, a command
+-- for it does not compile (RQ0175). With no name or two, it is written wrong (RQ9001), and a name
+-- the host does not offer is refused (RQ9001). Once added, the entries after it may use it.
+say address echo "ahoy"
+#address
+#address echo shell
+#address frob
+#address echo
+say address echo "ahoy"
+n = 3
+say address echo $"n is {n}"

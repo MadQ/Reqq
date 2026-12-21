@@ -2145,8 +2145,32 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	where they do not.
 - **A `shell` environment** for `address`, which runs operating-system commands as Rexx's
 	`address system` does: off by default, granted with `--address shell`, as running processes
-	is the user's choice like every other grant. *Decided 2026-12-20, designed and built later*
-	([#23](https://github.com/MadQ/Reqq/issues/23)).
+	is the user's choice like every other grant. *Decided and built 2026-12-20*
+	([#23](https://github.com/MadQ/Reqq/issues/23); reference: [running programs](../language/command.md#running-programs)):
+	- **A command runs its program directly**, not through the platform's shell: its text is split
+		into words at blanks, a word in double quotes keeping its blanks, the first word is the
+		program and the others its arguments, passed one by one. A hole of `$"…"` is part of one
+		word, never split or read for quotes, so its value is never a second argument, a pipe or a
+		`;`. *Why not `cmd /c` or `/bin/sh -c`:* each hole would have to be quoted for that shell,
+		and cmd.exe cannot be quoted safely (`%VAR%`, `^`, `!`), which would give back the
+		injection §8 rules out by design. The cost is no pipes, redirects or globs, and on Windows
+		no cmd built-ins (`dir`) or `.cmd` files (`npm`): a script that wants them writes
+		`cmd /c …` or `sh -c …` itself, and with it the quoting.
+	- **A bare program name is found on `PATH` alone**, as a POSIX shell finds it (on Windows an
+		`.exe` or `.com`), and **a batch file is refused** on Windows. *Why:* `Process.Start` looks
+		in the command's own folder and the current one first, so a cloned repository's own `git`
+		would run in place of the system's; and cmd.exe runs a `.bat` or `.cmd`, reading its
+		arguments as its own text, which would give a hole's value back the injection the first
+		point rules out. A value can still be read as an option by the program it reaches
+		(`--upload-pack=…`): that is the program's reading, which `--` before the value ends, and the
+		reference says so.
+	- **Its value is the program's exit code**, an `int`, and a nonzero one is no failure by
+		itself (§8: a handler that treats it as data returns it). The program's output and errors
+		go to the command's own standard output and error, in order with the script's `say`, as
+		Rexx's `address system` does. *Capturing the output as text* waits for a value that can
+		carry both the text and the code ([#26](https://github.com/MadQ/Reqq/issues/26), tuples).
+	- **The REPL grants it with `#address shell`**, as `#allow` grants a type, or is started with
+		`--address shell`. Another name is RQ9001 there, and RQ9005 for the option.
 - **Sandboxed as every host is** (above): a script gets the safe core, and `--allow Type`
 	(repeatable, a type's full name, or a namespace's) grants more. Owning the machine is no reason for a script to
 	reach all of it unasked.
@@ -2172,7 +2196,7 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 
 *Decided 2026-12-15. Slice 1 is built: entries that keep their variables and procedures, echo,
 continuation lines, and `reqq` with no script ([REPL](../repl/README.md)). Slice 2 is the line
-editor and the meta-commands `#allow`, `#load` and `#help`. Highlighting, completion and `trace`
+editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highlighting, completion and `trace`
 (§7, *Tracing*) are built too, interactive tracing included.*
 
 - **A session runs entries**, each a piece of Reqq, one after another
@@ -2274,6 +2298,13 @@ editor and the meta-commands `#allow`, `#load` and `#help`. Highlighting, comple
 		run-time error here. Otherwise it is a script: an expression alone is RQ0022, its places name
 		its path, its directives are its own (`#abutment` and `#checked` on unless it says
 		otherwise) and do not change the session's, and its `exit` ends the script, not the session.
+	- `#address name` adds an address environment the host offers (`ReplLoop.Address`), as the
+		`reqq` command's `#address shell` adds `shell` (§12, *decided and built 2026-12-20*,
+		[#23](https://github.com/MadQ/Reqq/issues/23)). A host that offers none has no
+		`#address`: the line goes to the session as Reqq, and `#help` does not list it. A missing
+		name, two names, or one the host does not offer is RQ9001. *Why not a grant ID of its own,
+		as `#allow`'s RQ9002:* the `reqq` command has one name to offer, so a refused one is a
+		meta-command written wrong, as `--address frob` is an option written wrong (RQ9005).
 	- `#help` lists the meta-commands, and the editor's keys when there is an editor.
 - **`use` does not last past its entry**, and need not: it states what code needs, and grants
 	nothing (.NET interop §1). A granted type is in scope in every entry with or without one.
@@ -3002,3 +3033,9 @@ None of the note's own at present: the last were settled on 2026-12-20, each in 
 	output and standard error alike, built ([#22](https://github.com/MadQ/Reqq/issues/22)); a
 	console keeps its own encoding. **Breaking** on Windows for a tool that read the command's
 	redirected output in the console's code page.
+- 2026-12-20: §12 and §13, the `reqq` command's `shell` address environment, built
+	([#23](https://github.com/MadQ/Reqq/issues/23)): granted with `--address shell`, or the
+	REPL's `#address shell` (`ReplLoop.Address` for other hosts), it runs a program directly, each
+	word of the command one argument and a hole's value part of one word, and gives its exit code;
+	the program shares the command's standard streams. A script that uses it ungranted gets RQ0175
+	and a last line naming the option.

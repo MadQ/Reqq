@@ -39,6 +39,8 @@ static class Command
 		                           full name (assembly-qualified outside the core library), or
 		                           the types of a namespace ('System.IO', or 'Acme.Tools, Acme'
 		                           for those in one assembly); repeat it for more
+		  --address shell          lets the script run programs: 'address shell "git status"'
+		                           runs one, directly, and gives its exit code
 		  --version                shows the version
 		  -h, --help               shows this
 		""";
@@ -56,6 +58,7 @@ static class Command
 		var tier = ExecutionTier.Tiered;
 		var trace = ScriptTrace.Off;
 		var pauses = false;
+		var shell = false;
 		List<(string Name, Action<ReqqEngine> Grant)> allowed = [];
 		string[] arguments = [];
 
@@ -77,7 +80,7 @@ static class Command
 				case "--version":
 					Console.Out.WriteLine($"reqq {Version()}");
 					return 0;
-				case "--tier" or "--allow" or "--trace" when i + 1 == args.Length:
+				case "--tier" or "--allow" or "--trace" or "--address" when i + 1 == args.Length:
 					return Fail(BadOption, $"'{arg}' needs a value");
 				case "--tier":
 					if (!TryTier(args[++i], out tier))
@@ -108,6 +111,11 @@ static class Command
 						return Fail(CannotGrant, refusal!);
 					allowed.Add((args[i], grant));
 					break;
+				case "--address":
+					if (args[++i] != ShellEnvironment.Name)
+						return Fail(BadOption, $"no address environment '{args[i]}': the command offers '{ShellEnvironment.Name}'");
+					shell = true;
+					break;
 				case "-":
 					script = arg;
 					break;
@@ -127,7 +135,7 @@ static class Command
 		{
 			// Typed at a console: the REPL. Piped in: a script, as with '-'.
 			if (!Console.IsInputRedirected)
-				return Repl(allowed, trace, pauses);
+				return Repl(allowed, trace, pauses, shell);
 			script = "-";
 		}
 
@@ -156,6 +164,8 @@ static class Command
 		};
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
+		if (shell)
+			engine.Address<Task<int>>(ShellEnvironment.Name, ShellEnvironment.Run);
 
 		// The first Ctrl+C stops the run at its next check (RQ1010, where it stopped); a second one, for a run
 		// that waits in a .NET call and so never gets there, ends reqq as Ctrl+C always does.
@@ -199,6 +209,9 @@ static class Command
 			Console.Error.WriteLine(diagnostic);
 		if (result.MissingGrants.Count + result.MissingNamespaces.Count > 0)
 			WriteAllowHint(result.MissingGrants, result.MissingNamespaces);
+		// RQ0175 for 'shell', which the command has and was not asked for.
+		if (!shell && result.Diagnostics.Any(d => d.Id == "RQ0175" && d.Message.Contains($"'{ShellEnvironment.Name}'")))
+			Console.Error.WriteLine($"reqq: to let the script run programs, run it with --address {ShellEnvironment.Name}");
 		if (!result.Ran)
 			return 1;
 
@@ -250,7 +263,7 @@ static class Command
 	/// more <c>--allow</c> options. The entries start with the <c>--trace</c> setting, pausing at the console with a
 	/// <c>?</c>; trace lines go to standard error, dimmed at a console.
 	/// </summary>
-	static int Repl(List<(string Name, Action<ReqqEngine> Grant)> allowed, ScriptTrace trace, bool pauses)
+	static int Repl(List<(string Name, Action<ReqqEngine> Grant)> allowed, ScriptTrace trace, bool pauses, bool shell)
 	{
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
@@ -258,6 +271,8 @@ static class Command
 		var engine = new ReqqEngine { Output = Console.Out, Input = Console.In, Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
+		if (shell)
+			engine.Address<Task<int>>(ShellEnvironment.Name, ShellEnvironment.Run);
 		var session = new ReqqSession(engine);
 		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.
 		Console.Error.WriteLine($"reqq {Version()}, the Reqq REPL: '#help' lists its commands, 'exit' ends it.");
@@ -266,6 +281,14 @@ static class Command
 		{
 			var (grant, refusal) = Grantable(name);
 			return grant is null ? refusal : Apply(engine, [(name, grant)]);
+		};
+		// '#address shell' adds what '--address shell' would have; the command offers no other environment.
+		Func<string, string?> address = name =>
+		{
+			if (name != ShellEnvironment.Name)
+				return $"No address environment '{name}': the reqq command offers '{ShellEnvironment.Name}'.";
+			engine.Address<Task<int>>(ShellEnvironment.Name, ShellEnvironment.Run);
+			return null;
 		};
 		Action<IReadOnlyList<Type>, IReadOnlyList<string>> hint = (types, namespaces) =>
 			Console.Error.WriteLine($"reqq: to grant what the entry needs, type #allow {string.Join(" ", AllowNames(types, namespaces))}");
@@ -276,14 +299,14 @@ static class Command
 		object? value;
 		if (Console.IsOutputRedirected)
 		{
-			var loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, MissingGrants = hint };
+			var loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, MissingGrants = hint };
 			Console.CancelKeyPress += (_, e) => e.Cancel = loop.CancelEntry();
 			value = loop.Run();
 		}
 		else
 		{
 			using var editor = new ReplEditor(session, HistoryPath());
-			var loop = new ReplLoop(session, editor, Console.Error) { Allow = allow, MissingGrants = hint };
+			var loop = new ReplLoop(session, editor, Console.Error) { Allow = allow, Address = address, MissingGrants = hint };
 
 			// Added after the editor's handler (see ReplEditor), so this one decides. Ending reqq gives the
 			// console back as it was first. At the prompt Ctrl+C is a key press, so this never sees it there.

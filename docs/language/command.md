@@ -16,6 +16,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--tier <tier>` | `tiered` (the default: interpreted, and compiled to IL once a run gets hot: its calls, and the runs after it, then run compiled), `interpreter` or `compiled`, the IL tier. All give the same results. |
 | `--trace <setting>` | Starts the script with a [trace](syntax.md#trace) setting, `off`, `labels`, `all` or `results`, as if its first clause were `trace` with it. The trace lines go to standard error, so `reqq s.reqq > out` keeps only what the script says. With no script, the REPL's entries start with it. |
 | `--allow <name>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`, or the public types of a namespace, when the name is no type, such as `System.IO`. A type outside the core library needs its assembly-qualified name, and a namespace outside it its assembly's name after a comma (`'Acme.Tools, Acme'`). A namespace is that namespace alone, none below it. Repeat it for more. |
+| `--address shell` | Lets the script [run programs](#running-programs) with `address shell`. With no script, the REPL's entries may. |
 | `--version` | Shows the version. |
 | `-h`, `--help` | Shows the usage. |
 
@@ -23,6 +24,61 @@ Options come before the script. Everything after the script's path is the script
 word, even a word that looks like an option: in `reqq find.reqq --tier x`, the script gets
 `--tier` and `x`, and the command runs on the default tier. Each word of the command line is one
 argument, so a quoted `"two words"` stays whole for `parse arg a, b`.
+
+## Running programs
+
+With `--address shell`, a script may run programs with [`address`](address.md): `address shell`
+and a command runs the program the command names, waits for it to end, and gives its exit code,
+an `int`. Running programs is the user's choice, as every grant is, so a script that uses `shell`
+without the option does not compile ([RQ0175](../diagnostics/RQ0175.md)), and the last line says
+the option.
+
+```text
+> type build.reqq
+parse arg target
+code = address shell $"dotnet build {target} --nologo -v q"
+say "dotnet build gave" code
+> reqq --address shell build.reqq "My App.csproj"
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+dotnet build gave 0
+```
+
+- **The program runs directly**, not through the platform's shell. The command is split into
+	words at blanks, a word in double quotes (`\"two words\"` in a Reqq string) keeping its blanks;
+	the first word is the program, and the others are its arguments.
+- **A program named without a folder is found on the `PATH` alone**, in the order of its
+	folders, as a POSIX shell finds it: never in the current folder or `reqq`'s own, so `git` in a
+	cloned repository is the system's `git`, not one the repository holds. On Windows it is an
+	`.exe` or a `.com`, which the name may leave out. A name with a folder in it, `./tool` or
+	`C:\Tools\tool.exe`, is that file.
+- **A value is one argument, whatever it holds.** The value of a hole, `{target}` above, is part of
+	one word and is never split or read for quotes, so `My App.csproj` stays one argument, and a
+	value such as `x; rm -rf ~` reaches the program as text, never as a second command. A word that
+	is only a hole is an argument even when its value is empty. A value is written in the invariant
+	culture, so `1.5` is `1.5` everywhere.
+- **A value can still look like an option.** `--upload-pack=…` as a value is one argument, which
+	`git` then reads as its option. Before a value the script did not write itself, put `--` when
+	the program takes it, which ends its options: `$"git clone -- {url}"`.
+- **No shell, so no pipes, redirects, globs or shell built-ins**: on Windows, `dir` and `echo` are
+	cmd's, and `npm` is a `.cmd` file. A script that wants them runs the shell itself, `cmd /c dir`
+	or `sh -c "ls | wc -l"`, and then quoting for that shell is its own job. On Windows a `.bat` or
+	`.cmd` file named as the program is refused (an `ArgumentException`), since cmd.exe would run it,
+	reading its arguments, values included, as cmd's own text.
+- **The exit code is the command's value**, and a nonzero one is no error: the script decides what
+	it means. A program that cannot be started, as one not found, is an error the script may
+	`catch`: a .NET `Win32Exception`, at the command's place.
+- **The program shares the command's standard input, output and error**, so its output comes out
+	in order with the script's `say`, and goes where the command's goes: `reqq s.reqq > log`
+	catches both. A program that reads standard input gets what `reqq` has not read yet: after the
+	script's `parse pull`, `reqq` may have read ahead, and a script read from standard input (`-`) has
+	used it up, so the program reads the end.
+- **Ctrl+C** stops the script at the command, as RQ1010 with exit code 130, and ends the program
+	and every process it started.
+
+Capturing a program's output as text is not here yet: it waits for a value that can carry both
+the text and the exit code.
 
 ## Exit code
 

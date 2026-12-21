@@ -61,7 +61,8 @@ public partial class ReplTranscriptTests
 	/// reads <c>loaded/tools.rq(2,1)</c> on every machine. An entry's <c>requires</c> count from the transcript's folder too
 	/// (language design §7, <i>Modules</i>). An entry's <c>parse pull</c> reads the line typed after it, from the same input. The <c>halt</c> environment stops the entry or
 	/// <c>#load</c> that sends it a command, with <see cref="ReplLoop.CancelEntry"/>, as the command's
-	/// Ctrl+C does: the run stops at its next check.
+	/// Ctrl+C does: the run stops at its next check. <c>#address echo</c> adds an environment <c>echo</c>, whose
+	/// command gives its own text, as the command's <c>#address shell</c> adds <c>shell</c>; any other name is refused.
 	/// </remarks>
 	[Test]
 	[MethodDataSource(nameof(Transcripts))]
@@ -110,6 +111,15 @@ public partial class ReplTranscriptTests
 				{
 					return $"no type or namespace '{name}'";
 				}
+			},
+			// '#address echo' adds an environment that gives its command's text, as the reqq command's '#address shell'
+			// adds 'shell': a transcript shows what '#address' leads to without running programs.
+			Address = name =>
+			{
+				if (name != "echo")
+					return $"No address environment '{name}'.";
+				engine.Address("echo", (FormattableString command) => command.ToString(CultureInfo.InvariantCulture));
+				return null;
 			},
 		};
 		// The key press of the reqq command's Ctrl+C, which stops a running entry through the same call: a

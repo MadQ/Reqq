@@ -98,6 +98,10 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 	one it assigns without a declaration is `dynamic`, as an entry's is. Otherwise it runs as a
 	script: an expression alone is an error rather than a value said, its errors name its
 	path, its `#abutment` is its own, and its `exit` ends the script, not the REPL.
+- **`#address shell`** lets the entries that follow run programs with `address shell`, as
+	starting `reqq` with `--address shell` does ([running programs](../language/command.md#running-programs)).
+	It takes one name, and `shell` is the only one the `reqq` command has. A REPL another host
+	embeds has `#address` only when that host offers environments (`ReplLoop.Address`).
 - **`#help`** lists these, and the keys when the REPL has its editor.
 
 `#abutment` is not a meta-command but Reqq's own directive, so it goes to the session as an entry.
