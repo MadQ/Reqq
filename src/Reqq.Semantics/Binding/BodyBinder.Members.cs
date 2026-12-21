@@ -1117,7 +1117,30 @@ sealed partial class BodyBinder
 		var arguments = BindArguments(argumentNodes);
 		if (HasDynamic(arguments))
 			return BindDynamicCreation(call, type, constructors, arguments, argumentNodes);
-		var resolved = ResolveOverload(at, type.Name, constructors, arguments, argumentNodes);
+		// One value that no constructor takes: the type's cast, as int(x) is (numeric model §4), so every type is called one way.
+		// A constructor that takes it wins, so a call that can make an object always does. With no cast either, the
+		// constructors' error says why, but text a type parses is RQ0145, which points to Parse, as for int("10"). A null
+		// literal is not cast: calling a type never gives null for one, which is a mistake, not a conversion.
+		(MethodBase Method, ImmutableArray<BoundExpression> Arguments)? resolved = null;
+		if (arguments is [{ Type.Kind: not (TypeKind.Error or TypeKind.Null) } only] && only is not BoundByReference && ArgumentNames(argumentNodes).IsDefault)
+		{
+			var resolution = Resolve(constructors, arguments, byReference: References.All);
+			// The constructor found here is the one ResolveOverload would find: taken as it is, not resolved twice.
+			if (resolution is { Best: { } best, Tie: null })
+				resolved = (best.Method, Arguments(at, best, arguments, argumentNodes));
+			else if (resolution is { Best: null, Unusable: null })
+			{
+				if (TryConvertExplicitly(only, type, call) is { } cast)
+					return cast;
+				if (only.Type == TypeSymbol.String && Parses(type))
+				{
+					Report(DiagnosticCode.CastIsNotParse, call, type.Name);
+					return new BoundError(call);
+				}
+			}
+		}
+
+		resolved ??= ResolveOverload(at, type.Name, constructors, arguments, argumentNodes);
 		if (resolved is not var (constructor, converted))
 			return new BoundError(call);
 		var (timed, withTimeout) = RegexTimed(call, (ConstructorInfo)constructor, converted);

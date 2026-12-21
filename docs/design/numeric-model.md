@@ -136,13 +136,26 @@ parses strings.
 	`int(x)` of a `long?` or a `DayOfWeek?`, `DayOfWeek(e)` of an `int?`. A null has no value to
 	take: `InvalidOperationException`.
 - One value only: `int(1, 2)` is RQ0111.
-- **Other .NET types** (*decided 2026-12-20, not built yet,*
+- **Other .NET types** (*decided and built 2026-12-20,*
 	[#24](https://github.com/MadQ/Reqq/issues/24)): a call on a type that is neither a keyword
-	type nor an enum, `TimeSpan(x)`, runs the type's constructors first, and the type's explicit
-	conversion from the argument's type when no constructor fits. Where both would fit, the
-	constructor wins, so `Foo(x)` is never ambiguous and makes an object, as calling a type always
-	has ([interop §1](dotnet-interop.md#making-an-object-call-the-type)); the conversion is the
-	fallback that lets every type be called one way. Today such a call makes an object only.
+	type nor an enum, `TimeSpan(x)`, runs the type's constructors first, and the type's cast
+	when no constructor takes the one value. Where both would fit, the constructor wins, so
+	`Foo(x)` is never ambiguous and makes an object, as calling a type always has
+	([interop §1](dotnet-interop.md#making-an-object-call-the-type)); the cast is the fallback
+	that lets every type be called one way.
+	- The fallback is C#'s whole cast `(T)x`, as `int(x)` is: the type's user-defined `explicit`
+		operators, and also unboxing (`TimeSpan(o)` of an `object` holding one) and the reference
+		downcast (`Version(o)`), each checked as it runs. A value that is already of the type is
+		itself, not a copy, as with `(T)x`.
+	- Only for one value given by position: two values, a named argument or a `ref`/`out` one
+		make a constructor call, as before.
+	- A null literal is never cast: `Foo(null)` that no constructor takes is the constructors'
+		error, not a null.
+	- Text that no constructor takes, on a type with a `Parse`, is RQ0145, as `int("10")` is:
+		`TimeSpan("1:30")` points to `TimeSpan.Parse`. With no cast at all, the error is the
+		constructors' (RQ0102 or RQ0130).
+	- *Not yet:* a `dynamic` value is matched against the constructors alone when the line runs;
+		the fallback to the cast is not made there.
 
 ### Strings
 
@@ -404,8 +417,8 @@ Alternatives considered:
 
 None at present. The last three are decided:
 
-1. ~~The functional cast on other .NET types~~: constructors first, the explicit conversion as
-	the fallback (§4, decided 2026-12-20, [#24](https://github.com/MadQ/Reqq/issues/24)).
+1. ~~The functional cast on other .NET types~~: constructors first, the cast as the fallback
+	(§4, decided and built 2026-12-20, [#24](https://github.com/MadQ/Reqq/issues/24)).
 2. ~~Spelling of general reference equality~~: `is same as` (§5, *Same object*, decided
 	2026-12-20). Its follow-up, interning the interpreter's string literals, is decided too (§3,
 	*String literals are interned*).
@@ -476,3 +489,7 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 	first and its explicit conversion as the fallback (not built yet,
 	[#24](https://github.com/MadQ/Reqq/issues/24)). §6: no block-level `#checked`; code that wants
 	wrapping goes in a module with `#checked off`.
+- 2026-12-20: §4 *Other .NET types* built ([#24](https://github.com/MadQ/Reqq/issues/24)).
+	Decided along the way: the fallback is C#'s whole cast, unboxing and the reference downcast
+	included, as `int(x)`'s is; one value by position only; a null literal is never cast; text a
+	type parses is RQ0145. A `dynamic` value still meets the constructors alone.

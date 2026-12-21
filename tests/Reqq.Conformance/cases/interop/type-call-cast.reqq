@@ -1,0 +1,23 @@
+-- grant: Reqq.Conformance.Gauge System.Version
+-- Calling a .NET type runs its constructors first, and the type's cast when no constructor takes
+-- the one value, as C#'s (T)x converts it (numeric model §4): every type is called one way.
+-- Gauge has a constructor from an int and explicit operators from a double and a long, and says
+-- which made it. An int fits the constructor, which wins; a short converts to an int, so it does
+-- too. A double and a long fit no constructor, so their operators run: the double's rounds.
+say Gauge(3)
+s as short = 4
+say Gauge(s)
+say Gauge(2.5)
+big as long = 7
+say Gauge(big)
+-- A value that is already a Gauge is cast as C# casts it: the same object, not a new one.
+g = Gauge(1)
+say Gauge(g) is same as g
+-- The cast is C#'s whole cast: an object holding a TimeSpan is unboxed, and an object holding a
+-- Version is the reference downcast. No constructor of either takes an object.
+o as object = TimeSpan.FromMinutes(90)
+say TimeSpan(o)
+v as object = Version(1, 2)
+say Version(v).Minor
+-- Two values, or one a constructor takes, make an object as before.
+say Version("3.4").Major TimeSpan(1, 2, 3)

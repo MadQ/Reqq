@@ -10,7 +10,7 @@
 	<ItemGroup>
 		<Compile Include="..\Reqq.Conformance\ConformanceRunner.cs" Link="Conformance\ConformanceRunner.cs" />
 		<!-- The .NET types the cases' grant lines name, which a case finds by name in the assembly that runs it. -->
-		<Compile Include="..\Reqq.Conformance\Collections.cs;..\Reqq.Conformance\Later.cs;..\Reqq.Conformance\TupleIndexers.cs" LinkBase="Conformance" />
+		<Compile Include="..\Reqq.Conformance\Collections.cs;..\Reqq.Conformance\Gauge.cs;..\Reqq.Conformance\Later.cs;..\Reqq.Conformance\TupleIndexers.cs" LinkBase="Conformance" />
 		<None Include="..\Reqq.Conformance\cases\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="cases" />
 	</ItemGroup>
 </Project>
