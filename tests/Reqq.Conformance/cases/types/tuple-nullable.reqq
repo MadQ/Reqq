@@ -1,0 +1,49 @@
+-- Nullable tuples (language design §4). One converts to another as its tuple does, carrying a null
+-- through, as C# lifts the conversion; '=' and '<>' compare two of them, or one and a tuple: two
+-- nulls are equal, and a null equals no tuple. The source is evaluated once.
+p as (x as int, y as int)? = (1, 2)
+none as (int, int)? = null
+q as (long, long)? = p
+say q.Value.Item1 q.Value.Item2
+q = none
+say q is null
+deep as ((int, int), string)? = ((1, 2), "s")
+wide as ((long, double)?, object)? = deep
+say wide.Value.Item1.Value.Item2 wide.Value.Item2
+reads = 0
+w as (double, double)? = read()
+say w.Value.Item1 reads
+say p.Value.x
+take(p)
+take(none)
+
+say (p = p) (p = none) (none = none) (none = p)
+say (p <> p) (p <> none) (none <> none) (none <> p)
+say (p = (1, 2)) (p = (1, 3)) (none = (1, 2)) ((1, 2) = p)
+say (p <> (1, 2)) (p <> (1, 3)) (none <> (1, 2))
+say (q = p) (q = none)
+say (await later() = p) (none = await later())
+say (read() = (5, 6)) reads
+
+-- When the line runs, too.
+v as dynamic = p
+say (v = (1, 2))
+q = v
+say q.Value.Item2
+v = null
+q = v
+say q is null
+
+procedure read() as (int, int)? expose reads
+	reads += 1
+	return (5, 6)
+end
+
+procedure take(t as (long, long)?)
+	if t is null then say "null"
+	else say t.Value.Item1
+end
+
+async procedure later() as (int, int)?
+	return (1, 2)
+end

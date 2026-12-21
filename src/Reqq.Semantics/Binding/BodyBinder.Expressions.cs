@@ -851,8 +851,11 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression? TryConvertExplicitly(BoundExpression expression, TypeSymbol type, SyntaxNode where)
 	{
-		if (expression.Type == type || expression.Type.Kind == TypeKind.Error || type.Kind == TypeKind.Error)
+		if (expression.Type.Kind == TypeKind.Error || type.Kind == TypeKind.Error)
 			return expression;
+		// A cast to the type it has, but for element names: the names the cast says.
+		if (expression.Type == type)
+			return Retyped(expression, type);
 
 		// A dynamic value to a number or an enum: C#'s explicit conversion of its run-time type, checked as the file says,
 		// where the implicit one would refuse byte(d) for an int that fits.

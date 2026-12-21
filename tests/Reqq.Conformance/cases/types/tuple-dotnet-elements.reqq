@@ -1,0 +1,29 @@
+-- grant: Reqq.Conformance.Declared
+-- What C# says about a member's type beyond .NET (language design §4): 'dynamic' and element names
+-- at any depth, on returns, properties, fields, parameters and through a generic method.
+row = Declared.Row()
+say row.Id row.Data.Length row.Plain
+row.Data = 5
+say row.Data + 1
+say Declared.Anything.Length
+say Declared.Things[0].Length Declared.Things[1] + 1
+say Declared.Deep["a"][0].X Declared.Deep["a"][0].Range.High
+long9 = Declared.Long()
+say long9.G long9.H.Length long9.I
+say Declared.Maybe(true).Value.X (Declared.Maybe(false) is null)
+if Declared.TryFind("key", out found) then say found.Row found.Text
+say Declared.TryFind("abc").Value.Text
+if Declared.TryAny(out any) then say any
+-- A dynamic variable is an object to a ref or an out parameter, so it can be passed again.
+if Declared.TryAny(out any) then Declared.Twice(ref any)
+say any.Length
+say Declared.Apply(lam r to r.Wide * r.High)
+answer = await Declared.Fetch()
+say answer.Code answer.Body.Length
+do n over Declared.Numbered(["a", "b"])
+	say n.Index n.Item
+end
+points as List of (x as int, y as int) = [(1, 2), (3, 4)]
+do m over points.Numbered()
+	say m.Index m.Item.y
+end

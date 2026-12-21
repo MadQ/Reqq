@@ -159,7 +159,7 @@ sealed partial class BodyBinder
 		}
 
 		if (target.Place is { } place)
-			return Convert(value, Written(place).Type, value.Syntax);
+			return Convert(value, place.Type.Held, value.Syntax);
 		if (target.Declared is { } declared)
 			return declared.Kind == TypeKind.Error ? Natural(value) : Convert(value, declared, value.Syntax);
 		// A name the host exposed takes its type, as a variable does (with no setter, Assign reports it).
@@ -293,10 +293,7 @@ sealed partial class BodyBinder
 			field -= Tuples.MaxDirect;
 		}
 
-		var element = new BoundFieldAccess(syntax, tuple, tuple.Type.ClrType.GetField($"Item{field + 1}")!);
-		if (type.Kind == TypeKind.Dynamic)
-			return new BoundConversion(syntax, element, type, ConversionKind.ToDynamic, false);
-		return ReferenceEquals(type, element.Type) ? element : new BoundConversion(syntax, element, type, ConversionKind.Identity, false);
+		return Retyped(new BoundFieldAccess(syntax, tuple, tuple.Type.ClrType.GetField($"Item{field + 1}")!), type);
 	}
 
 	/// <summary>
@@ -344,7 +341,7 @@ sealed partial class BodyBinder
 		var parts = new List<BoundExpression>(count);
 		foreach (var parameter in parameters)
 		{
-			var part = Temporary(TypeSymbol.From(parameter.ParameterType.GetElementType()!));
+			var part = Temporary(DeclaredTypes.OfParameter(parameter, type));
 			arguments.Add(new BoundByReference(at, true, part, part.Type!));
 			parts.Add(new BoundVariable(at, part));
 		}

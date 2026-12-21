@@ -233,7 +233,7 @@ sealed partial class BodyBinder
 			return new BoundError(syntax);
 		var call = InvokeNested(syntax, HolderOf(procedure, callee), type, arguments);
 		// The delegate's result is its .NET type: a dynamic one is object, which the call gives back as the procedure's.
-		return call.Type == returns ? call : Convert(call, returns, syntax);
+		return call.Type == returns ? Retyped(call, returns) : Convert(call, returns, syntax);
 	}
 
 	/// <summary>
@@ -247,7 +247,7 @@ sealed partial class BodyBinder
 			return new BoundError(at);
 		var holder = HolderOf(procedure, at);
 		if (natural == type)
-			return holder;
+			return Retyped(holder, type);
 
 		var lambda = new LambdaSymbol(at, owner);
 		procedure.Holder!.IsCaptured = true;

@@ -223,11 +223,21 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 		- A written name is RQ0186 when another element has it, when it is `ItemN` for another
 			position (`Item2` for the first), when every tuple has a member of that name (`Rest`,
 			`ToString`, `Equals`, `GetHashCode`, `CompareTo`, `Deconstruct`), or on one type in
-			parentheses, `(x as int)`, or one value, `(x: 1)`, which only groups it. A name taken from a variable or a
+			parentheses, `(x as int)`, or one value, `(x: 1)`, which only groups it, or in a list
+			after `of` that is not one tuple, `Dictionary of (k as int, v as int)`. A name taken from a variable or a
 			member that would break one of these rules is dropped without a word, as C# drops it.
-		- *Not yet* ([#26](https://github.com/MadQ/Reqq/issues/26)): names and `dynamic` on a type argument, `List of (x as int, y as int)`,
-			which is RQ0030. A type argument's symbol is the one of its .NET type, with no room for
-			them. A nullable tuple type loses its names, `(x as int, y as int)?`.
+		- **On a type argument, an array's element and a nullable tuple** (*decided and built
+			2026-12-21*), `List of (x as int, y as int)`, `array of dynamic`, `(x as int, y as int)?`:
+			the type is .NET's, `List of (int, int)` or `array of object`, and what it gives has the
+			names and is `dynamic`, as in C#: an indexer, a loop, a property, a method's result, an
+			`out` variable, a lambda's parameter, and what a generic method infers from it, so
+			`points.Where(lam p to p.x > 1).First().y` works. Overload resolution and inference still
+			choose by the .NET types alone, and the names follow. Where two arguments of a generic
+			method name an element differently, the result does not name it, and `dynamic` wins over
+			`object`. A list written after `of` names elements only when it is one tuple type, as
+			for `List`; for `Dictionary` it is RQ0186.
+		- *Why the symbol keeps them and the .NET type does not:* identity goes by the .NET type, so
+			names cannot change a conversion or an overload, and neither tier sees them.
 		- In the REPL, a top-level variable without a declared type is `dynamic` (§13), and a
 			`dynamic` value's tuple has no names when the line runs: `p = (x: 1, y: 2)` then `p.x`
 			is RQ1005 there. `p as (x as int, y as int) = (1, 2)` keeps them, as in a script.
@@ -236,13 +246,15 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 		of as many elements when each element does, and to a nullable one, as in C#:
 		`wide as (long, long) = pair`. Overload resolution ranks two tuple targets as it ranks any
 		two types, by which converts to the other, so a pair of ints prefers `(long, long)` to
-		`(double, double)`. From a nullable tuple type to another, which would carry the null
-		through, is not there ([#26](https://github.com/MadQ/Reqq/issues/26)).
+		`(double, double)`. A nullable tuple converts to another nullable one the same way, a null
+		staying null (C#'s lifted conversion; *decided and built 2026-12-21*), and never
+		implicitly to one that is not nullable.
 	- **`=` and `<>` on two tuples** of as many elements compare them element by element, each with
 		Reqq's own `=` (so a null string still reads as `""`), and stop at the first element that
 		settles it, as C#'s tuple equality does. Both tuples are evaluated first. Tuples of other
 		sizes, or elements with no `=` between them, are RQ0105. Two `dynamic` tuples compare the
-		same way when the line runs. *Decided and built 2026-12-16.*
+		same way when the line runs. *Decided and built 2026-12-16.* Either side may be a nullable
+		tuple (*decided and built 2026-12-21*): two nulls are equal, and a null equals no tuple.
 	- **Deconstruction** gives each element to a target of its own, as C#'s does: `(n, s) = pair`.
 		*Decided and built 2026-12-16.*
 		- A target is a name, a member or an element (`items[0]`), `.` to throw the element away, or
@@ -3093,3 +3105,11 @@ None of the note's own at present: the last were settled on 2026-12-20, each in 
 	in the binder to a lambda held in a hidden variable of the procedure around it; tracing and
 	`interpret` inside one work as in any procedure. RQ0117 names the procedure around for a name a
 	nested procedure exposes and nobody assigns. Not yet: an `async` nested procedure (RQ0030).
+- 2026-12-21: §4 *Tuples*, what was left ([#26](https://github.com/MadQ/Reqq/issues/26)), built:
+	element names and `dynamic` on a type argument, an array's element and a nullable tuple, carried
+	through members, loops, lambdas and generic methods; a nullable tuple's conversion to another, and
+	`=` and `<>` on nullable tuples. A .NET member's `dynamic` and names are read at any depth.
+	**Breaking:** the elements of a `List of dynamic` or an `array of dynamic`, and every other
+	`dynamic` type argument, are `dynamic`, where they were `object`: `l[0].Foo` is looked up when
+	the line runs (RQ1005) instead of being RQ0129, `x = l[0]` declares a `dynamic` variable, and
+	such a type is named with `dynamic` in messages.

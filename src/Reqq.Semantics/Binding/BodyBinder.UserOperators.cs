@@ -92,7 +92,7 @@ sealed partial class BodyBinder
 		var candidates = new List<(Candidate Candidate, bool Lifted)>();
 		var names = OperatorNames(op, isChecked);
 		AddOperators(candidates, left, names, operands, op, PowerMethods(op, left));
-		if (!ReferenceEquals(left.WithoutNullable, right.WithoutNullable))
+		if (left.WithoutNullable != right.WithoutNullable)
 			AddOperators(candidates, right, names, operands, op, []);
 		return candidates.Count == 0 ? null : ChooseOperator(candidates, operands);
 	}

@@ -798,18 +798,19 @@ sealed partial class BodyBinder
 		var type = collection.Type;
 		TypeSymbol elementType;
 		EnumeratorInfo? enumerator = null;
+		TypeSymbol? enumeratorType = null;
 		string? why = null;
 		if (type.Kind == TypeKind.Clr && type.ClrType.IsSZArray)
-			elementType = TypeSymbol.From(type.ClrType.GetElementType()!);
+			elementType = type.ElementType!;
 		else if (type == TypeSymbol.String)
 			elementType = TypeSymbol.From(typeof(char));
 		else if (type.IsDynamicOrError)
 			elementType = type;
-		else if (type.Kind == TypeKind.Clr && (Enumerators.Find(type.ClrType, out why) ?? ExtensionEnumerator(collection, ref why)) is { } found)
+		else if (type.Kind == TypeKind.Clr && (Enumerators.Find(type.ClrType, out why) ?? ExtensionEnumerator(collection, ref why, out enumeratorType)) is { } found)
 		{
 			enumerator = found;
 			// A multi-dimensional array's enumerator gives objects; C#'s foreach converts each to the element type.
-			elementType = TypeSymbol.From(type.ClrType.IsArray ? type.ClrType.GetElementType()! : found.Current.ReturnType);
+			elementType = type.ElementType ?? DeclaredTypes.OfReturn(found.Current, enumeratorType ?? DeclaredTypes.OfReturn(found.GetEnumerator, type));
 		}
 		else
 		{
@@ -817,13 +818,16 @@ sealed partial class BodyBinder
 			elementType = TypeSymbol.Error;
 		}
 
-		var yielded = enumerator is null ? elementType : TypeSymbol.From(enumerator.Current.ReturnType);
+		// What the loop gives each pass: the element as .NET holds it, a 'dynamic' one as an object, which is then converted.
+		var yielded = type.IsDynamicOrError ? type
+			: enumerator is null || elementType.ClrType == enumerator.Current.ReturnType ? elementType.Held
+			: TypeSymbol.From(enumerator.Current.ReturnType);
 		if (children[0].Kind is NodeKind.Tuple or NodeKind.Parenthesized)
 		{
 			// 'do (key, value) over items': each item deconstructed at the top of the pass (language design §4).
 			var item = Temporary(yielded);
 			BoundExpression read = new BoundVariable(children[0], item);
-			if (!ReferenceEquals(yielded, elementType))
+			if (yielded != elementType)
 				read = ConvertExplicitly(read, elementType, children[0]);
 			DeconstructItem(children[0], read is BoundVariable ? read : Once(read, conversion), conversion);
 			return (null, item, collection, enumerator);
@@ -832,12 +836,12 @@ sealed partial class BodyBinder
 		var variable = BindControlVariable(children[0], elementType);
 		if (variable is null)
 			return (null, null, collection, enumerator);
-		if (ReferenceEquals(variable.Type, yielded))
+		if (variable.Type == yielded)
 			return (variable.Name, variable, collection, enumerator);
 
 		var element = Temporary(yielded);
 		BoundExpression value = new BoundVariable(children[0], element);
-		if (!ReferenceEquals(yielded, elementType))
+		if (yielded != elementType)
 			value = ConvertExplicitly(value, elementType, children[0]);
 		conversion.Add(new BoundAssignment(children[0], variable, Convert(value, variable.Type!, children[0])));
 		return (variable.Name, element, collection, enumerator);
@@ -845,17 +849,20 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// The enumerator of an extension <c>GetEnumerator()</c> that takes <paramref name="collection"/>, for a type C#'s
-	/// <c>foreach</c> cannot walk otherwise (C# 9; .NET interop §2); <paramref name="why"/> unchanged when there is none.
+	/// <c>foreach</c> cannot walk otherwise (C# 9; .NET interop §2), and what that method returns, <paramref name="type"/>;
+	/// <paramref name="why"/> unchanged when there is none.
 	/// </summary>
-	EnumeratorInfo? ExtensionEnumerator(BoundExpression collection, ref string? why)
+	EnumeratorInfo? ExtensionEnumerator(BoundExpression collection, ref string? why, out TypeSymbol? type)
 	{
+		type = null;
 		if (why != Enumerators.NoPattern)
 			return null;
-		if (PatternExtension("GetEnumerator", collection, out var ambiguous) is not { } extension)
+		if (PatternExtension("GetEnumerator", collection, out var ambiguous) is not { Method: System.Reflection.MethodInfo extension, TypeArguments: var typeArguments })
 		{
 			why = ambiguous ?? why;
 			return null;
 		}
+		type = DeclaredTypes.OfReturn(extension, null, typeArguments);
 		var found = Enumerators.Of(extension, out var refused);
 		why = found is null ? refused ?? $"its extension GetEnumerator(), {extension.DeclaringType!.Name}'s, gives no enumerator with MoveNext() and Current" : null;
 		return found;

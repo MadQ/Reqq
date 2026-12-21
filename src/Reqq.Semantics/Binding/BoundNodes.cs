@@ -485,17 +485,17 @@ public sealed class BoundByReference(SyntaxNode syntax, bool isOut, VariableSymb
 }
 
 /// <summary>
-/// A try-call (.NET interop §2, <i>Try-calls</i>): <c>int.TryParse(s)</c>, a call to a method that
-/// returns <c>bool</c> with its last <c>out</c> argument left out. <see cref="Call"/> passes that
-/// argument as a hidden variable; when the method returns <see langword="true"/> the value is
-/// <see cref="Value"/>, the variable read as the try-call's type, otherwise null.
+/// <see cref="Value"/> when <see cref="Condition"/> is true, otherwise null. A try-call (.NET interop §2,
+/// <i>Try-calls</i>) is one: <c>int.TryParse(s)</c>, a call to a method that returns <c>bool</c> with its last
+/// <c>out</c> argument left out, passes a hidden variable for it, which is the value when it returns
+/// <see langword="true"/>. So is the conversion of a nullable tuple to another (language design §4).
 /// </summary>
-public sealed class BoundTryCall(SyntaxNode syntax, BoundMethodCall call, BoundExpression value) : BoundExpression(syntax, value.Type)
+public sealed class BoundOrNull(SyntaxNode syntax, BoundExpression condition, BoundExpression value) : BoundExpression(syntax, value.Type)
 {
-	/// <summary>The call, whose last argument is a <see cref="BoundByReference"/> to a temporary.</summary>
-	public BoundMethodCall Call { get; } = call;
+	/// <summary>Whether there is a value, a <c>bool</c>: a try-call's call, whose last argument is a <see cref="BoundByReference"/> to a temporary.</summary>
+	public BoundExpression Condition { get; } = condition;
 
-	/// <summary>The temporary converted to the try-call's type, a <c>T?</c>: read only when the call returned <see langword="true"/>.</summary>
+	/// <summary>The value, of a type that has null: evaluated only when the condition is <see langword="true"/>, and made of variables only, so it never awaits.</summary>
 	public BoundExpression Value { get; } = value;
 }
 

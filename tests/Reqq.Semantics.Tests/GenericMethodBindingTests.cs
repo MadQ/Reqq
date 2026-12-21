@@ -57,7 +57,7 @@ public class GenericMethodBindingTests
 		var definition = type.GetMethods(BindingFlags.Public | BindingFlags.Static)
 			.Single(m => m.Name == name && m.IsGenericMethodDefinition && m.GetParameters().Length == argumentTypes.Length);
 		List<BoundExpression> arguments = [.. argumentTypes.Select(t => new BoundRunTimeValue(TypeSymbol.From(t)))];
-		var made = BodyBinder.InferTypeArguments(definition, [.. definition.GetParameters().Select(p => p.ParameterType)], arguments, out var failure, out _);
+		var made = BodyBinder.InferTypeArguments(definition, [.. definition.GetParameters().Select(p => p.ParameterType)], arguments, out var failure, out _, out _);
 		var inferred = made is null ? failure.ToString() : string.Join(",", made.GetGenericArguments().Select(t => t.Name));
 		await Assert.That(inferred).IsEqualTo(expected);
 	}

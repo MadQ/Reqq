@@ -60,8 +60,11 @@ sealed partial class BodyBinder
 				continue;
 			if (element.Type.Kind == TypeKind.Dynamic)
 				return (null, UntypedReason.Dynamic);
-			if (!candidates.Exists(c => c == element.Type))
+			var at = candidates.FindIndex(c => c == element.Type);
+			if (at < 0)
 				candidates.Add(element.Type);
+			else
+				candidates[at] = TypeSymbol.Merge(candidates[at], element.Type);
 		}
 
 		if (candidates.Count == 0)
@@ -80,9 +83,12 @@ sealed partial class BodyBinder
 		return chosen is not null && elements.All(e => Converts(e, chosen)) ? (chosen, UntypedReason.None) : (null, UntypedReason.NoCommonType);
 	}
 
-	/// <summary>The array of <paramref name="elements"/>, each converted to <paramref name="element"/>, keeping them as bound for a declared type.</summary>
-	BoundArrayCreation MakeArray(SyntaxNode syntax, ImmutableArray<BoundExpression> elements, TypeSymbol element) =>
-		new(syntax, TypeSymbol.From(element.ClrType.MakeArrayType()), [.. elements.Select(e => Convert(e, element, e.Syntax))])
+	/// <summary>
+	/// The array of <paramref name="elements"/>, each converted to <paramref name="element"/>, keeping them as bound for a
+	/// declared type: of <paramref name="type"/>, where it is one that says more than its elements (<c>array of dynamic</c>).
+	/// </summary>
+	BoundArrayCreation MakeArray(SyntaxNode syntax, ImmutableArray<BoundExpression> elements, TypeSymbol element, TypeSymbol? type = null) =>
+		new(syntax, type ?? TypeSymbol.ArrayOf(element), [.. elements.Select(e => Convert(e, element, e.Syntax))])
 		{
 			CollectionElements = elements,
 		};
@@ -101,7 +107,7 @@ sealed partial class BodyBinder
 
 	/// <summary>The element type of a one-dimensional array type; <see langword="null"/> for any other type.</summary>
 	static TypeSymbol? ArrayElementType(TypeSymbol type) =>
-		type.Kind == TypeKind.Clr && type.ClrType.IsSZArray ? TypeSymbol.From(type.ClrType.GetElementType()!) : null;
+		type.Kind == TypeKind.Clr && type.ClrType.IsSZArray ? type.ElementType : null;
 
 	static readonly ConcurrentDictionary<Type, CollectionTarget?> collectionTargets = new();
 
@@ -120,7 +126,7 @@ sealed partial class BodyBinder
 	{
 		if (type.Kind != TypeKind.Clr)
 			return null;
-		return collectionTargets.GetOrAdd(type.ClrType, static clr =>
+		var found = collectionTargets.GetOrAdd(type.ClrType, static clr =>
 		{
 			if (clr.IsSZArray)
 				return new(CollectionKind.Array, TypeSymbol.From(clr.GetElementType()!));
@@ -142,6 +148,11 @@ sealed partial class BodyBinder
 
 			return Builder(clr) ?? AddTarget(clr);
 		});
+
+		// The names on the element type, which a lambda in the literal sees; made once per .NET type, the target has none.
+		return found is not null && type.HasDetails && type.WithoutNullable.Arguments is [var written] && written.ClrType == found.Element.ClrType
+			? found with { Element = written.Held }
+			: found;
 
 		// The overload of the builder's method that takes an array, where C#'s takes a span, which no Reqq value can hold.
 		static CollectionTarget? Builder(Type clr)
@@ -213,19 +224,19 @@ sealed partial class BodyBinder
 		switch (target.Kind)
 		{
 			case CollectionKind.Array:
-				return MakeArray(syntax, elements, target.Element);
+				return MakeArray(syntax, elements, target.Element, type);
 			case CollectionKind.ReadOnlyInterface:
 				return new BoundConversion(syntax, MakeArray(syntax, elements, target.Element), type, ConversionKind.ImplicitReference, false);
 			case CollectionKind.Builder:
 			{
 				var array = new BoundArrayCreation(syntax, TypeSymbol.From(target.Element.ClrType.MakeArrayType()), Converted(target.Element));
 				var call = new BoundMethodCall(syntax, null, target.Method!, [array]);
-				return target.Lifted ? Convert(call, type, syntax) : call;
+				return target.Lifted ? Convert(call, type, syntax) : Retyped(call, type);
 			}
 			default:
 			{
 				var add = target.Method!;
-				BoundExpression made = new BoundCollectionCreation(syntax, TypeSymbol.From(target.Constructor!.DeclaringType!), target.Constructor, add, Converted(target.Element));
+				BoundExpression made = new BoundCollectionCreation(syntax, target.Kind == CollectionKind.Add ? type : TypeSymbol.From(target.Constructor!.DeclaringType!), target.Constructor!, add, Converted(target.Element));
 				return target.Kind == CollectionKind.MutableInterface ? new BoundConversion(syntax, made, type, ConversionKind.ImplicitReference, false) : made;
 			}
 		}

@@ -1,0 +1,24 @@
+-- Writing through types that name their elements or have 'dynamic' ones (language design §4): an
+-- element of such a list or array is assigned as any other, a lambda assigned to one reads the
+-- names, and a compound assignment and a deconstruction reach it too.
+l as List of (x as int, y as int) = [(1, 2)]
+l[0] = (3, 4)
+say l[0].x
+a as array of (x as int, y as int) = [(1, 2)]
+a[0] = (5, 6)
+(a[0], z) = ((7, 8), 1)
+say a[0].y
+fs as List of Func of ((x as int, y as int), int) = [lam p to p.x, lam p to p.y]
+say fs[1]((4, 5))
+fs[0] = lam p to p.x * 10
+say fs[0]((4, 5))
+h as array of dynamic = [1, 2]
+(h[0], h[1]) = (h[1], "x")
+say h[0] + 1 h[1].Length
+e as Dictionary of (string, dynamic) = Dictionary of (string, dynamic)()
+if not e.TryGetValue("none", out nothing) then say nothing is null
+e["k"] = [1, 2, 3]
+say e["k"].Length e.TryGetValue("k").Length
+g as List of dynamic = List of dynamic()
+g.Add(null); g.Add(1)
+say g[0] is null g[5 - 4] + 1

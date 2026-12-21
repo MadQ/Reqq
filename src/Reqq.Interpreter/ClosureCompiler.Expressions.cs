@@ -54,7 +54,7 @@ sealed partial class ClosureCompiler
 		BoundLambda lambda => Lambda(lambda),
 		BoundDelegateCreation creation => DelegateCreation(creation),
 		BoundByReference reference => ByReference(reference),
-		BoundTryCall node => TryCall(node),
+		BoundOrNull node => OrNull(node),
 		BoundSequence sequence => Sequence(sequence),
 		BoundTraced traced => Traced(traced),
 		BoundTraceSetting => static m => ReqqValue.From(m.Tracer!.Keep()),

@@ -1,0 +1,35 @@
+-- Element names through what returns or makes a type (language design §4): an async procedure's task
+-- and its await, an async lambda, a generic method given its type argument, Zip's own named tuples
+-- (First and Second), ToDictionary, a deconstruction and a procedure used as a delegate. Where two
+-- arguments name an element differently, the result does not name it.
+r = await two()
+say r.a
+t = two()
+say (await t).b
+c = lam async () to (x: 1, y: 2)
+u = await c()
+say u.x
+e = Enumerable.Repeat of (x as int, y as int)((1, 2), 3)
+say e.Last().y
+w = [(x: 1, y: 2)].Zip(["a"], lam (p, s) to (p.y, s: s))
+say w.First().s w.First().y
+z = [(x: 1, y: 2)].Zip(["a"]).First()
+say z.First.x z.Second
+b = [(x: 1, y: 2), (x: 3, y: 4)].ToDictionary(lam k to k.x, lam k to k)
+say b.Values.First().y b[3].x
+m = e.ToList()
+(h, i) = m[1]
+say i
+f = pick
+say f((x: 5, y: 6)).x
+n as List of (p as int, q as int) = m
+j = m.Concat(n)
+say j.First().Item1
+
+async procedure two() as (a as int, b as int)
+	return (1, 2)
+end
+
+procedure pick(p as (x as int, y as int)) as (x as int, y as int)
+	return p
+end

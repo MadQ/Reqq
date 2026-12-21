@@ -22,13 +22,13 @@ sealed partial class BodyBinder
 	{
 		TypeKind.Error => returns,
 		TypeKind.Void => TypeSymbol.From(typeof(Task)),
-		_ => TypeSymbol.From(typeof(Task<>).MakeGenericType(returns.ClrType)),
+		_ => TypeSymbol.Constructed(typeof(Task<>).MakeGenericType(returns.ClrType), [returns]),
 	};
 
 	/// <summary>What an async body gives when it comes as a <paramref name="type"/>: nothing for <c>Task</c>, T for <c>Task of T</c>, null for any other type.</summary>
-	static TypeSymbol? TaskResult(Type type) =>
-		type == typeof(Task) ? TypeSymbol.Void
-		: type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Task<>) ? TypeSymbol.From(type.GetGenericArguments()[0])
+	static TypeSymbol? TaskResult(TypeSymbol type) =>
+		type.ClrType == typeof(Task) ? TypeSymbol.Void
+		: type.ClrType.IsGenericType && type.ClrType.GetGenericTypeDefinition() == typeof(Task<>) ? type.Arguments[0]
 		: null;
 
 	/// <summary>
@@ -114,10 +114,10 @@ sealed partial class BodyBinder
 		var gives = returns.Kind != TypeKind.Void;
 		body.DelegateType = TypeSymbol.From(gives ? typeof(Func<>).MakeGenericType(returns.ClrType) : typeof(Action));
 		var start = gives ? StartGiving.MakeGenericMethod(returns.ClrType) : StartNothing;
-		return new BoundMethodCall(syntax, null, start, [new BoundScriptRun(syntax), new BoundLambda(syntax, body)])
+		return Retyped(new BoundMethodCall(syntax, null, start, [new BoundScriptRun(syntax), new BoundLambda(syntax, body)])
 		{
 			Starts = new(body, procedure, arguments.IsDefault ? [] : arguments),
-		};
+		}, TaskOf(returns));
 	}
 
 	/// <summary>
@@ -132,7 +132,7 @@ sealed partial class BodyBinder
 		var inner = new LambdaSymbol(syntax, outer) { Parameters = [] };
 		if (outer.HasDeclaredReturnType)
 		{
-			if (TaskResult(outer.ReturnType!.Kind == TypeKind.Void ? typeof(void) : outer.ReturnType.ClrType) is not { } gives)
+			if (TaskResult(outer.ReturnType!) is not { } gives)
 			{
 				Report(DiagnosticCode.AsyncNotTask, syntax, "The lambda", outer.DelegateType.Name);
 				outer.ReturnType = TypeSymbol.Error;

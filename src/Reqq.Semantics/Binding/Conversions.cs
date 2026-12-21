@@ -27,13 +27,12 @@ public static class Conversions
 
 	/// <summary>
 	/// C#'s implicit tuple conversion (language design §4): a tuple type to another of as many elements,
-	/// each converting implicitly, or to a nullable one. Not from a nullable tuple type, which would need
-	/// its null carried through.
+	/// each converting implicitly, or to a nullable one, from a nullable one too, whose null it carries.
 	/// </summary>
 	static bool IsTupleConversion(TypeSymbol from, TypeSymbol to)
 	{
-		if (to.IsNullableValue && !from.IsNullableValue)
-			to = to.WithoutNullable;
+		if (to.IsNullableValue)
+			(from, to) = (from.WithoutNullable, to.WithoutNullable);
 		if (!from.IsTuple || !to.IsTuple)
 			return false;
 		var sources = from.TupleElements;
@@ -234,12 +233,12 @@ public static class Conversions
 		if (operators.Count == 0)
 			return null;
 
-		var sx = operators.Any(o => ReferenceEquals(o.Source, from))
+		var sx = operators.Any(o => o.Source == from)
 			? from
 			: isExplicit && operators.Where(o => Encompasses(o.Source, from, constant)).Select(o => o.Source).ToArray() is { Length: > 0 } reached
 				? MostEncompassed(reached)
 				: isExplicit ? MostEncompassing(operators.Select(o => o.Source).ToArray()) : MostEncompassed(operators.Select(o => o.Source).ToArray());
-		var tx = operators.Any(o => ReferenceEquals(o.Target, to))
+		var tx = operators.Any(o => o.Target == to)
 			? to
 			: isExplicit && operators.Where(o => Encompasses(to, o.Target, null)).Select(o => o.Target).ToArray() is { Length: > 0 } reaching
 				? MostEncompassing(reaching)
@@ -250,7 +249,7 @@ public static class Conversions
 		UserConversion? found = null;
 		foreach (var (method, source, target) in operators)
 		{
-			if (!ReferenceEquals(source, sx) || !ReferenceEquals(target, tx))
+			if (source != sx || target != tx)
 				continue;
 			if (found is not null)
 				return null;

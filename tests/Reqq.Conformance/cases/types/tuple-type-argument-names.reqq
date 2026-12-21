@@ -1,0 +1,64 @@
+-- Element names on a type argument (language design §4). 'List of (x as int, y as int)' is the list
+-- 'List of (int, int)' is, and the names come back wherever its elements do: from an indexer, a
+-- loop, a property, a method's result, an 'out' variable, a try-call, a lambda's parameter and what
+-- LINQ makes of it. Names never change the type, so the lists assign to each other.
+points as List of (x as int, y as int) = List of (int, int)()
+points.Add((1, 2))
+points.Add((5, 6))
+points.Add((3, 9))
+say points[0].x points[1].y points[2].Item1
+do p over points
+	say p.x p.y
+end
+do (a, b) over points
+	say a + b
+end
+
+-- Overload resolution and inference go by the .NET types, and the names follow.
+say points.Where(lam q to q.x > 1).Count() points.Sum(lam q to q.x * q.y)
+say points.First().y points.OrderBy(lam q to q.y).Last().x points.Max(lam q to q.x)
+sums = points.Select(lam q to (sum: q.x + q.y, first: q.x)).ToList()
+say sums[1].sum sums[1].first
+say points.Find(lam q to q.x > 3).y points.RemoveAll(lam q to q.x = 1) points.Count
+say points.ConvertAll(lam q to q.y)[0]
+groups = points.GroupBy(lam q to q.x > 3)
+do g over groups
+	say g.Key g.First().x
+end
+say points.Aggregate((x: 0, y: 0), lam (sum, q) to (sum.x + q.x, sum.y + q.y)).y
+
+-- Dictionaries, on the key and the value.
+d = Dictionary of ((row as int, col as int), (name as string, size as int))()
+d[(1, 2)] = ("one", 1)
+d[(3, 4)] = ("two", 2)
+do pair over d
+	say pair.Key.row pair.Key.col pair.Value.name pair.Value.size
+end
+say d[(1, 2)].name d.Values.First().size d.Keys.Last().col
+if d.TryGetValue((3, 4), out found) then say found.name
+say d.TryGetValue((1, 2)).Value.name d.TryGetValue((9, 9)) is null
+
+-- Arrays, nullable tuples and nested type arguments.
+array1 as array of (x as int, y as int) = [(1, 2), (3, 4)]
+say array1[1].y array1.Last().x array1.Length
+literal = [(x: 7, y: 8), (x: 9, y: 10)]
+say literal[1].x
+nested as List of List of (x as int, y as int) = [[(1, 2)], [(3, 4)]]
+say nested[1][0].y nested.SelectMany(lam l to l).Last().x
+maybe as List? of (x as int, y as int) = null
+say maybe.Count maybe[0].x
+
+-- A lambda's own type has its names, and a procedure's parameters take them.
+f = lam (r as (x as int, y as int)) to (sum: r.x + r.y, r.x)
+say f((2, 3)).sum f.Invoke((4, 5)).sum
+say widest(points).x
+
+-- Two names for one element: neither, as in C#; the types still agree.
+plain as List of (int, int) = points
+say plain[0].Item1
+other as List of (a as int, b as int) = points
+say other[0].a
+
+procedure widest(from as List of (x as int, y as int)) as (x as int, y as int)
+	return from.MaxBy(lam q to q.x)
+end

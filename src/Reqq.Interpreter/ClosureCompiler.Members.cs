@@ -446,12 +446,12 @@ sealed partial class ClosureCompiler
 		};
 	}
 
-	/// <summary>A try-call: the hidden variable's value as a <c>T?</c> when the method returned <see langword="true"/>, else null.</summary>
-	Eval<ReqqValue> TryCall(BoundTryCall node)
+	/// <summary>The value when the condition is true, else null: a try-call, a nullable tuple converted to another.</summary>
+	Eval<ReqqValue> OrNull(BoundOrNull node)
 	{
-		var succeeded = Condition(node.Call);
+		var condition = Condition(node.Condition);
 		var value = Expression(node.Value);
-		return m => succeeded(m) ? value(m) : ReqqValue.Null;
+		return m => condition(m) ? value(m) : ReqqValue.Null;
 	}
 
 	/// <summary>The lifted form of a user-defined operator: a null operand gives <see cref="BoundLiftedOperator.WhenNull"/>, and the method sees only values.</summary>

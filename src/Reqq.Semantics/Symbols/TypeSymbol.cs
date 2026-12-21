@@ -28,9 +28,11 @@ public enum TypeKind : byte
 /// <summary>
 /// A type, as the binder sees it. A .NET type is a <see cref="TypeSymbol"/> of kind
 /// <see cref="TypeKind.Clr"/>, one instance per <see cref="Type"/>, so types compare by reference;
-/// the one exception is a tuple type that names its elements or has a <c>dynamic</c> one, made by
-/// <see cref="Tuple"/> each time. It is the same type as the tuple type of its .NET type, and
-/// <c>==</c> says so (language design §4: names never change what a type is).
+/// the one exception is a type that says more than its .NET type does, made each time: a tuple type
+/// that names its elements or has a <c>dynamic</c> one (<see cref="Tuple"/>), and a type made of such
+/// a type or of <c>dynamic</c>, <c>List of (x as int, y as int)</c> (<see cref="Constructed"/>). It is
+/// the same type as the one of its .NET type, and <c>==</c> says so (language design §4: names never
+/// change what a type is); <see cref="Exactly"/> tells them apart.
 /// </summary>
 public sealed class TypeSymbol
 {
@@ -101,10 +103,41 @@ public sealed class TypeSymbol
 	{
 		this.elements = elements;
 		ElementNames = names;
+		details = $"({string.Join(',', elements.Select((e, i) => $"{(names.IsDefault ? null : names[i])}:{e.Details}"))})";
+	}
+
+	TypeSymbol(Type constructed, ImmutableArray<TypeSymbol> arguments, string name)
+		: this(TypeKind.Clr, constructed, name)
+	{
+		this.arguments = arguments;
+		details = $"<{string.Join(',', arguments.Select(a => a.Details))}>";
 	}
 
 	/// <summary>The elements of a tuple type made by <see cref="Tuple"/>; default for any other type.</summary>
 	readonly ImmutableArray<TypeSymbol> elements;
+
+	/// <summary>The type arguments of a type made by <see cref="Constructed"/>, one of which has details; default for any other type.</summary>
+	readonly ImmutableArray<TypeSymbol> arguments;
+
+	/// <summary>
+	/// What the type says that its .NET type does not, spelled so that two symbols of one .NET type say
+	/// the same exactly when these are equal; <see langword="null"/> when it says nothing more.
+	/// </summary>
+	readonly string? details;
+
+	string? Details => Kind == TypeKind.Dynamic ? "dynamic" : details;
+
+	/// <summary>
+	/// Whether it says something its .NET type does not (language design §4): it is <c>dynamic</c>, a
+	/// tuple type that names an element, or a type made of such a type, <c>List of (x as int, y as int)</c>.
+	/// </summary>
+	public bool HasDetails => Details is not null;
+
+	/// <summary>
+	/// The type as a .NET field, parameter or element holds it: itself, or <see cref="Object"/> for
+	/// <c>dynamic</c>, whose own storage is a <see cref="ReqqValue"/>.
+	/// </summary>
+	public TypeSymbol Held => Kind == TypeKind.Dynamic ? Object : this;
 
 	/// <summary>
 	/// For a tuple type that names its elements, <c>(x as int, y as int)</c>, each element's name, or
@@ -135,58 +168,112 @@ public sealed class TypeSymbol
 	{
 		var clr = Tuples.Make([.. elements.Select(e => e.ClrType)]);
 		var named = names is not null && names.Any(n => n is not null);
-		if (!named && elements.All(e => e.Kind == TypeKind.Clr && e.elements.IsDefault))
+		if (!named && !elements.Any(e => e.HasDetails))
 			return From(clr);
 		var name = $"({string.Join(", ", elements.Select((e, i) => named && names![i] is { } n ? $"{n} as {e.Name}" : e.Name))})";
 		return new(clr, [.. elements], named ? [.. names!] : default, name);
 	}
 
 	/// <summary>
-	/// The type of a .NET member's value, <paramref name="type"/>, with the tuple element names C#
-	/// keeps for it in <see cref="TupleElementNamesAttribute"/> on <paramref name="member"/> (a
-	/// method's return parameter, a property or a field): <c>Math.DivRem</c> returns
-	/// <c>(Quotient as int, Remainder as int)</c>. Names on a type argument are not kept (§16).
+	/// <paramref name="type"/>, a constructed generic type, an array type or a <c>T?</c>, made of
+	/// <paramref name="arguments"/>: its type arguments, its element type or its <c>T</c>. The one
+	/// symbol of its .NET type when none of them has details, else a symbol that keeps them (language
+	/// design §4), so what comes out of the type (an element, a member's value) has them too.
 	/// </summary>
-	public static TypeSymbol OfMember(Type type, ICustomAttributeProvider member)
+	public static TypeSymbol Constructed(Type type, IReadOnlyList<TypeSymbol> arguments)
 	{
-		if (!Tuples.IsTuple(type) || member.GetCustomAttributes(typeof(TupleElementNamesAttribute), false) is not [TupleElementNamesAttribute { TransformNames: var names }])
+		if (Tuples.IsTuple(type) || !arguments.Any(a => a.HasDetails))
 			return From(type);
-		var index = 0;
-		return Decode(type, names, ref index);
+		return new(type, [.. arguments], NameOf(type, [.. arguments.Select(a => a.Name)]));
+	}
 
-		// C# lists the names of every tuple type in the type, its elements' first, depth first.
-		static TypeSymbol Decode(Type type, IList<string?> names, ref int index)
+	/// <summary>The one-dimensional array type of <paramref name="element"/>.</summary>
+	public static TypeSymbol ArrayOf(TypeSymbol element) => Constructed(element.ClrType.MakeArrayType(), [element]);
+
+	/// <summary>
+	/// What the type is made of: a generic type's type arguments (a long tuple type's rest as one, as
+	/// .NET has it), an array type's element type, the <c>T</c> of <c>T?</c>; empty for any other type.
+	/// </summary>
+	public ImmutableArray<TypeSymbol> Arguments
+	{
+		get
 		{
-			if (!Tuples.IsTuple(type))
-			{
-				Skip(type, names, ref index);
-				return From(type);
-			}
+			if (!arguments.IsDefault)
+				return arguments;
+			if (Kind != TypeKind.Clr)
+				return [];
+			if (!elements.IsDefault)
+				return elements.Length <= Tuples.MaxDirect ? elements : [.. elements[..Tuples.MaxDirect], RestOf(elements[Tuples.MaxDirect..])];
+			return ClrType.IsArray ? [From(ClrType.GetElementType()!)] : [.. ClrType.GenericTypeArguments.Select(From)];
 
-			var types = Tuples.ElementTypes(type);
-			var own = new string?[types.Count];
-			for (var i = 0; i < own.Length; i++)
-				own[i] = index < names.Count ? names[index++] : null;
-			var elements = new TypeSymbol[types.Count];
-			for (var i = 0; i < elements.Length; i++)
-				elements[i] = Decode(types[i], names, ref index);
-			return Tuple(elements, own);
-		}
-
-		// Past the names of the tuple types in a type that keeps none: an array's element, a type argument.
-		static void Skip(Type type, IList<string?> names, ref int index)
-		{
-			if (type.HasElementType)
-				Skip(type.GetElementType()!, names, ref index);
-			else if (type.IsConstructedGenericType)
-				foreach (var argument in type.GenericTypeArguments)
-					Decode(argument, names, ref index);
+			// The rest of eight elements is a ValueTuple of one, which is no tuple type Reqq writes.
+			TypeSymbol RestOf(ImmutableArray<TypeSymbol> rest) =>
+				rest.Length > 1 ? Tuple(rest) : Constructed(ClrType.GenericTypeArguments[Tuples.MaxDirect], rest);
 		}
 	}
 
 	/// <summary>
+	/// The base type or interface <paramref name="type"/> of this type, with what this type's own type
+	/// arguments say of its: <c>IEnumerable of (x as int, y as int)</c> for a list of those.
+	/// </summary>
+	public TypeSymbol As(Type type)
+	{
+		if (type == ClrType)
+			return this;
+		if (!HasDetails || Kind != TypeKind.Clr || !type.IsConstructedGenericType)
+			return From(type);
+		var own = Arguments;
+		if (ClrType.IsArray)
+			return type.GenericTypeArguments is [var element] && element == own[0].ClrType ? Constructed(type, own) : From(type);
+
+		var definition = type.GetGenericTypeDefinition();
+		var open = ClrType.GetGenericTypeDefinition();
+		for (var b = open.BaseType; b is not null; b = b.BaseType)
+			if (Match(b) is { } found)
+				return found;
+		if (type.IsInterface)
+			foreach (var face in open.GetInterfaces())
+				if (Match(face) is { } found)
+					return found;
+		return From(type);
+
+		TypeSymbol? Match(Type candidate) =>
+			candidate.IsGenericType && candidate.GetGenericTypeDefinition() == definition
+				&& DeclaredTypes.Substitute(candidate, p => own[p.GenericParameterPosition]) is var made && made.ClrType == type
+				? made : null;
+	}
+
+	/// <summary>
+	/// Two symbols of one .NET type as one, where C# merges the types two places give for one thing: an
+	/// element name both have stays and any other goes, and <c>dynamic</c> wins over <c>object</c>.
+	/// </summary>
+	public static TypeSymbol Merge(TypeSymbol a, TypeSymbol b)
+	{
+		if (a.Details == b.Details || a.Kind == TypeKind.Dynamic)
+			return a;
+		if (b.Kind == TypeKind.Dynamic)
+			return b;
+		if (a.IsTuple)
+		{
+			var (x, y) = (a.TupleElements, b.TupleElements);
+			return Tuple([.. x.Select((e, i) => Merge(e, y[i]))], [.. x.Select((_, i) => a.ElementName(i) == b.ElementName(i) ? a.ElementName(i) : null)]);
+		}
+
+		var others = b.Arguments;
+		return Constructed(a.ClrType, [.. a.Arguments.Select((e, i) => Merge(e, others[i]))]);
+	}
+
+	/// <summary>
+	/// Compares types with their details, where <see cref="op_Equality"/> says two types that differ only
+	/// in those are the same type: for what is remembered by type and depends on the names in it.
+	/// </summary>
+	public static IEqualityComparer<TypeSymbol> Exactly { get; } = EqualityComparer<TypeSymbol>.Create(
+		static (x, y) => ReferenceEquals(x, y) || x is not null && x == y && x.details == y!.details,
+		static x => x.GetHashCode());
+
+	/// <summary>
 	/// Whether two types are the same type: the same symbol, or two .NET types that are one, which
-	/// only tuple types with element names or a <c>dynamic</c> element can be (language design §4).
+	/// only types with details (<see cref="HasDetails"/>) can be (language design §4).
 	/// </summary>
 	public static bool operator ==(TypeSymbol? left, TypeSymbol? right) =>
 		ReferenceEquals(left, right)
@@ -236,7 +323,10 @@ public sealed class TypeSymbol
 	public bool IsNullableValue => Kind == TypeKind.Clr && Nullable.GetUnderlyingType(ClrType) is not null;
 
 	/// <summary>For <c>T?</c>, <c>T</c>; otherwise the type itself.</summary>
-	public TypeSymbol WithoutNullable => Nullable.GetUnderlyingType(ClrType) is { } underlying && Kind == TypeKind.Clr ? From(underlying) : this;
+	public TypeSymbol WithoutNullable => IsNullableValue ? Arguments[0] : this;
+
+	/// <summary>An array type's element type; <see langword="null"/> for any other type.</summary>
+	public TypeSymbol? ElementType => Kind == TypeKind.Clr && ClrType.IsArray ? Arguments[0] : null;
 
 	/// <summary>Whether it is a delegate type, which a lambda converts to and a call invokes: not <see cref="Delegate"/> or <see cref="MulticastDelegate"/> themselves.</summary>
 	public bool IsDelegate => Kind == TypeKind.Clr && ClrType.IsSubclassOf(typeof(MulticastDelegate));
@@ -258,7 +348,7 @@ public sealed class TypeSymbol
 	/// <summary><c>T?</c> for a value type; a reference type is already nullable and comes back as it is.</summary>
 	public static TypeSymbol NullableOf(TypeSymbol type) =>
 		type.Kind == TypeKind.Clr && type.ClrType.IsValueType && !type.IsNullableValue
-			? From(typeof(Nullable<>).MakeGenericType(type.ClrType))
+			? Constructed(typeof(Nullable<>).MakeGenericType(type.ClrType), [type])
 			: type;
 
 	/// <summary>
@@ -296,17 +386,18 @@ public sealed class TypeSymbol
 	/// <inheritdoc/>
 	public override string ToString() => Name;
 
-	static string NameOf(Type type)
+	/// <summary>The name of <paramref name="type"/>, made of types with the names <paramref name="parts"/>, or those .NET's have.</summary>
+	static string NameOf(Type type, string[]? parts = null)
 	{
 		if (Nullable.GetUnderlyingType(type) is { } underlying)
-			return NameOf(underlying) + "?";
+			return (parts?[0] ?? NameOf(underlying)) + "?";
 		// As Reqq writes them (language design §4): array of byte, (int, string).
 		if (type.IsSZArray)
-			return "array of " + NameOf(type.GetElementType()!);
+			return "array of " + (parts?[0] ?? NameOf(type.GetElementType()!));
 		if (type.IsArray)
-			return NameOf(type.GetElementType()!) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
+			return (parts?[0] ?? NameOf(type.GetElementType()!)) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
 		if (Tuples.IsTuple(type))
-			return $"({string.Join(", ", Tuples.ElementTypes(type).Select(NameOf))})";
+			return $"({string.Join(", ", Tuples.ElementTypes(type).Select(t => NameOf(t)))})";
 		if (type == typeof(nint))
 			return "nint";
 		if (type == typeof(nuint))
@@ -321,10 +412,8 @@ public sealed class TypeSymbol
 			if (tick < 0)
 				return type.Name;
 			var name = type.Name[..tick];
-			var arguments = type.GenericTypeArguments;
-			return arguments.Length == 1
-				? $"{name} of {NameOf(arguments[0])}"
-				: $"{name} of ({string.Join(", ", arguments.Select(NameOf))})";
+			parts ??= [.. type.GenericTypeArguments.Select(t => NameOf(t))];
+			return parts.Length == 1 ? $"{name} of {parts[0]}" : $"{name} of ({string.Join(", ", parts)})";
 		}
 
 		return Type.GetTypeCode(type) switch

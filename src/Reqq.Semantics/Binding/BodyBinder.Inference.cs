@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Reqq.Semantics.Symbols;
 
@@ -27,19 +28,26 @@ sealed partial class BodyBinder
 	/// <paramref name="definition"/> made with the type arguments inferred from
 	/// <paramref name="arguments"/>, which go to the parameters of <paramref name="parameterTypes"/>
 	/// (an element type for each argument in a <c>params</c> array); null when the arguments do not
-	/// say what each one is, or what they say breaks a constraint.
+	/// say what each one is, or what they say breaks a constraint. <paramref name="inferred"/> is the type
+	/// arguments with the element names and <c>dynamic</c> the arguments give them, and
+	/// <paramref name="target"/> the type argument i goes to, with those that are known so far: a lambda's
+	/// delegate type, whose parameters it reads (<c>points.Where(lam p to p.x > 1)</c>).
 	/// </summary>
-	internal static MethodInfo? InferTypeArguments(MethodInfo definition, Type[] parameterTypes, List<BoundExpression> arguments, out InferenceFailure failure, out string? why)
+	internal static MethodInfo? InferTypeArguments(MethodInfo definition, Type[] parameterTypes, List<BoundExpression> arguments, out InferenceFailure failure, out string? why, out TypeSymbol[]? inferred, TargetOf? target = null)
 	{
 		why = null;
-		if (new TypeInference(definition.GetGenericArguments(), parameterTypes, arguments).Run() is not { } types)
+		inferred = new TypeInference(definition.GetGenericArguments(), parameterTypes, arguments, target).Run();
+		if (inferred is null)
 		{
 			failure = InferenceFailure.CannotInfer;
 			return null;
 		}
 
-		return MakeGeneric(definition, types, out failure, out why);
+		return MakeGeneric(definition, inferred, out failure, out why);
 	}
+
+	/// <summary>The type argument <paramref name="argument"/> of a call goes to, when the method's type arguments are <paramref name="typeArguments"/>.</summary>
+	internal delegate TypeSymbol TargetOf(int argument, TypeSymbol[] typeArguments);
 
 	/// <summary>
 	/// The type arguments of <paramref name="definition"/> that <paramref name="arguments"/> say, each
@@ -47,16 +55,17 @@ sealed partial class BodyBinder
 	/// with these, to give its lambdas their parameter types (#8): a lambda whose body has errors says
 	/// nothing of its result, but what the other arguments fix is known.
 	/// </summary>
-	internal static Type?[] InferWhatItCan(MethodInfo definition, Type[] parameterTypes, List<BoundExpression> arguments)
+	internal static TypeSymbol?[] InferWhatItCan(MethodInfo definition, Type[] parameterTypes, List<BoundExpression> arguments, TargetOf? target = null)
 	{
-		var inference = new TypeInference(definition.GetGenericArguments(), parameterTypes, arguments);
+		var inference = new TypeInference(definition.GetGenericArguments(), parameterTypes, arguments, target);
 		inference.Run();
 		return inference.Fixed;
 	}
 
 	/// <summary><paramref name="definition"/> made with <paramref name="types"/>, or null with the constraint they break.</summary>
-	internal static MethodInfo? MakeGeneric(MethodInfo definition, Type[] types, out InferenceFailure failure, out string? why)
+	internal static MethodInfo? MakeGeneric(MethodInfo definition, TypeSymbol[] typeArguments, out InferenceFailure failure, out string? why)
 	{
+		var types = Array.ConvertAll(typeArguments, t => t.ClrType);
 		var parameters = definition.GetGenericArguments();
 		why = ConstraintBroken(parameters, types);
 		if (why is null)
@@ -154,48 +163,46 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// One run of C#'s type inference: the type parameters of one generic method, the parameter
 	/// type each argument goes to, and the bounds the arguments give each type parameter, until all
-	/// are fixed. Types are compared as .NET types: <c>dynamic</c> is <see cref="object"/>, as C#
-	/// infers it.
+	/// are fixed. Types are compared as .NET types: <c>dynamic</c> is <see cref="object"/> and element
+	/// names are not looked at, and two bounds of one .NET type are one, with what both say
+	/// (<see cref="TypeSymbol.Merge"/>), as C# infers them.
 	/// </summary>
-	sealed class TypeInference(Type[] typeParameters, Type[] parameterTypes, List<BoundExpression> arguments)
+	sealed class TypeInference(Type[] typeParameters, Type[] parameterTypes, List<BoundExpression> arguments, TargetOf? target)
 	{
-		readonly List<Type>?[] exact = new List<Type>?[typeParameters.Length];
-		readonly List<Type>?[] lower = new List<Type>?[typeParameters.Length];
-		readonly List<Type>?[] upper = new List<Type>?[typeParameters.Length];
-		readonly Type?[] fixedTypes = new Type?[typeParameters.Length];
+		readonly List<TypeSymbol>?[] exact = new List<TypeSymbol>?[typeParameters.Length];
+		readonly List<TypeSymbol>?[] lower = new List<TypeSymbol>?[typeParameters.Length];
+		readonly List<TypeSymbol>?[] upper = new List<TypeSymbol>?[typeParameters.Length];
+		readonly TypeSymbol?[] fixedTypes = new TypeSymbol?[typeParameters.Length];
 
 		/// <summary>The type arguments fixed so far: after <see cref="Run"/>, all of them when it succeeded, else those it got to.</summary>
-		public Type?[] Fixed => fixedTypes;
+		public TypeSymbol?[] Fixed => fixedTypes;
 
 		/// <summary>The type arguments, or null when the arguments do not say what one of them is.</summary>
-		public Type[]? Run()
+		public TypeSymbol[]? Run()
 		{
 			// Phase 1: what each argument says by itself.
 			for (var i = 0; i < arguments.Count; i++)
 			{
-				var target = parameterTypes[i];
+				var parameterType = parameterTypes[i];
 				switch (arguments[i])
 				{
 					case BoundUnboundFunction function:
-						if (function.ExplicitParameterTypes is { } declared && InvokeOf(target) is { } invoke
+						if (function.ExplicitParameterTypes is { } declared && InvokeOf(parameterType) is { } invoke
 							&& invoke.GetParameters() is var parameters && parameters.Length == declared.Length)
 						{
 							for (var j = 0; j < declared.Length; j++)
-								Exact(declared[j].ClrType, parameters[j].ParameterType);
+								Exact(declared[j], parameters[j].ParameterType);
 						}
 
 						break;
 					// C#: a variable passed by reference gives an exact bound; an 'out' that declares its variable says nothing.
 					case BoundByReference reference:
-						if (reference.Variable is not null && target.IsByRef)
-							Exact(reference.Type.ClrType, target.GetElementType()!);
+						if (reference.Variable is not null && parameterType.IsByRef)
+							Exact(reference.Type, parameterType.GetElementType()!);
 						break;
-					case { Type.Kind: TypeKind.Clr } argument:
+					case { Type.Kind: TypeKind.Clr or TypeKind.Dynamic } argument:
 						// A value given to an 'in' parameter is a value of the type referred to.
-						Lower(argument.Type.ClrType, target.IsByRef ? target.GetElementType()! : target);
-						break;
-					case { Type.Kind: TypeKind.Dynamic }:
-						Lower(typeof(object), target);
+						Lower(argument.Type, parameterType.IsByRef ? parameterType.GetElementType()! : parameterType);
 						break;
 				}
 			}
@@ -239,18 +246,19 @@ sealed partial class BodyBinder
 					continue;
 
 				// The delegate with its fixed type arguments, and object for the ones only its return type has: the body infers its own.
-				Type delegateType;
+				TypeSymbol delegateType;
 				try
 				{
-					delegateType = Substitute(parameterTypes[i], position => fixedTypes[position] ?? typeof(object));
+					var known = Array.ConvertAll(fixedTypes, t => t ?? TypeSymbol.Object);
+					delegateType = target?.Invoke(i, known) ?? DeclaredTypes.Substitute(parameterTypes[i], p => known[p.GenericParameterPosition]);
 				}
 				catch (ArgumentException)
 				{
 					continue;
 				}
 
-				if (function.InferredReturnType(TypeSymbol.From(delegateType)) is { Kind: TypeKind.Clr or TypeKind.Dynamic } returns)
-					Lower(returns.ClrType, invoke.ReturnType);
+				if (function.InferredReturnType(delegateType) is { Kind: TypeKind.Clr or TypeKind.Dynamic } returns)
+					Lower(returns, invoke.ReturnType);
 			}
 		}
 
@@ -288,16 +296,15 @@ sealed partial class BodyBinder
 		/// </summary>
 		bool Fix(int i)
 		{
-			var candidates = new List<Type>();
-			foreach (var bounds in (ReadOnlySpan<List<Type>?>)[exact[i], lower[i], upper[i]])
+			var candidates = new List<TypeSymbol>();
+			foreach (var bounds in (ReadOnlySpan<List<TypeSymbol>?>)[exact[i], lower[i], upper[i]])
 				if (bounds is not null)
 					foreach (var type in bounds)
-						if (!candidates.Contains(type))
-							candidates.Add(type);
+						Add(candidates, type);
 
 			if (exact[i] is { } exactBounds)
 				foreach (var bound in exactBounds)
-					candidates.RemoveAll(c => c != bound);
+					candidates.RemoveAll(c => c.ClrType != bound.ClrType);
 			if (lower[i] is { } lowerBounds)
 				foreach (var bound in lowerBounds)
 					candidates.RemoveAll(c => !Converts(bound, c));
@@ -305,10 +312,10 @@ sealed partial class BodyBinder
 				foreach (var bound in upperBounds)
 					candidates.RemoveAll(c => !Converts(c, bound));
 
-			Type? chosen = null;
+			TypeSymbol? chosen = null;
 			foreach (var candidate in candidates)
 			{
-				if (!candidates.TrueForAll(other => other == candidate || Converts(other, candidate)))
+				if (!candidates.TrueForAll(other => Converts(other, candidate)))
 					continue;
 				if (chosen is not null)
 					return false;
@@ -318,41 +325,41 @@ sealed partial class BodyBinder
 			fixedTypes[i] = chosen;
 			return chosen is not null;
 
-			static bool Converts(Type from, Type to) =>
-				from == to || Conversions.ClassifyImplicit(TypeSymbol.From(from), TypeSymbol.From(to), null) != ConversionKind.None;
+			static bool Converts(TypeSymbol from, TypeSymbol to) =>
+				from.ClrType == to.ClrType || Conversions.ClassifyImplicit(from.Held, to.Held, null) != ConversionKind.None;
 		}
 
 		// ── Inferences (C# spec §12.6.3.10–12) ─────────────────────────────────────
 
 		/// <summary>C#'s exact inference: <paramref name="v"/> is <paramref name="u"/>.</summary>
-		void Exact(Type u, Type v)
+		void Exact(TypeSymbol u, Type v)
 		{
 			if (Unfixed(v) is { } i)
 			{
-				Add(exact, i, u);
+				Add(exact[i] ??= [], u);
 				return;
 			}
 
 			if (!v.ContainsGenericParameters)
 				return;
-			if (v.IsArray && u.IsArray && u.GetArrayRank() == v.GetArrayRank() && u.IsSZArray == v.IsSZArray)
+			if (SameRank(u, v))
 			{
-				Exact(u.GetElementType()!, v.GetElementType()!);
+				Exact(u.ElementType!, v.GetElementType()!);
 			}
-			else if (v.IsGenericType && u.IsGenericType && v.GetGenericTypeDefinition() == u.GetGenericTypeDefinition())
+			else if (v.IsGenericType && u.ClrType.IsGenericType && v.GetGenericTypeDefinition() == u.ClrType.GetGenericTypeDefinition())
 			{
-				var (us, vs) = (u.GetGenericArguments(), v.GetGenericArguments());
+				var (us, vs) = (u.Arguments, v.GetGenericArguments());
 				for (var j = 0; j < vs.Length; j++)
 					Exact(us[j], vs[j]);
 			}
 		}
 
 		/// <summary>C#'s lower-bound inference: <paramref name="u"/> converts to <paramref name="v"/>.</summary>
-		void Lower(Type u, Type v)
+		void Lower(TypeSymbol u, Type v)
 		{
 			if (Unfixed(v) is { } i)
 			{
-				Add(lower, i, u);
+				Add(lower[i] ??= [], u);
 				return;
 			}
 
@@ -360,31 +367,31 @@ sealed partial class BodyBinder
 				return;
 			if (v.IsArray)
 			{
-				if (u.IsArray && u.GetArrayRank() == v.GetArrayRank() && u.IsSZArray == v.IsSZArray)
-					Element(u.GetElementType()!, v.GetElementType()!, covariant: true);
+				if (SameRank(u, v))
+					Element(u.ElementType!, v.GetElementType()!, covariant: true);
 				return;
 			}
 
 			if (Nullable.GetUnderlyingType(v) is { } v1)
 			{
-				if (Nullable.GetUnderlyingType(u) is { } u1)
-					Exact(u1, v1);
+				if (u.IsNullableValue)
+					Exact(u.WithoutNullable, v1);
 				return;
 			}
 
 			if (!v.IsGenericType)
 				return;
 			var definition = v.GetGenericTypeDefinition();
-			if (Unique(u, definition) is { } match)
-				Arguments(match.GetGenericArguments(), v.GetGenericArguments(), definition, toward: true);
+			if (Unique(u.ClrType, definition) is { } match)
+				Arguments(u.As(match).Arguments, v.GetGenericArguments(), definition, toward: true);
 		}
 
 		/// <summary>C#'s upper-bound inference: <paramref name="v"/> converts to <paramref name="u"/>.</summary>
-		void Upper(Type u, Type v)
+		void Upper(TypeSymbol u, Type v)
 		{
 			if (Unfixed(v) is { } i)
 			{
-				Add(upper, i, u);
+				Add(upper[i] ??= [], u);
 				return;
 			}
 
@@ -392,29 +399,29 @@ sealed partial class BodyBinder
 				return;
 			if (v.IsArray)
 			{
-				if (u.IsArray && u.GetArrayRank() == v.GetArrayRank() && u.IsSZArray == v.IsSZArray)
-					Element(u.GetElementType()!, v.GetElementType()!, covariant: false);
+				if (SameRank(u, v))
+					Element(u.ElementType!, v.GetElementType()!, covariant: false);
 				return;
 			}
 
 			if (Nullable.GetUnderlyingType(v) is { } v1)
 			{
-				if (Nullable.GetUnderlyingType(u) is { } u1)
-					Exact(u1, v1);
+				if (u.IsNullableValue)
+					Exact(u.WithoutNullable, v1);
 				return;
 			}
 
-			if (!u.IsGenericType)
+			if (!u.ClrType.IsGenericType)
 				return;
-			var definition = u.GetGenericTypeDefinition();
+			var definition = u.ClrType.GetGenericTypeDefinition();
 			if (Unique(v, definition) is { } match)
-				Arguments(u.GetGenericArguments(), match.GetGenericArguments(), definition, toward: false);
+				Arguments(u.Arguments, match.GetGenericArguments(), definition, toward: false);
 		}
 
 		/// <summary>An array's element: a reference type by the same direction as the array, a value type exactly.</summary>
-		void Element(Type u, Type v, bool covariant)
+		void Element(TypeSymbol u, Type v, bool covariant)
 		{
-			if (u.IsValueType)
+			if (u.ClrType.IsValueType)
 				Exact(u, v);
 			else if (covariant)
 				Lower(u, v);
@@ -427,14 +434,14 @@ sealed partial class BodyBinder
 		/// the known one: each exactly, unless it is a reference type in a variant position of an
 		/// interface or a delegate, which goes the way its variance says.
 		/// </summary>
-		void Arguments(Type[] us, Type[] vs, Type definition, bool toward)
+		void Arguments(ImmutableArray<TypeSymbol> us, Type[] vs, Type definition, bool toward)
 		{
 			var variance = definition.GetGenericArguments();
 			var variant = definition.IsInterface || definition.IsSubclassOf(typeof(MulticastDelegate));
 			for (var j = 0; j < vs.Length; j++)
 			{
 				var mask = variance[j].GenericParameterAttributes & GenericParameterAttributes.VarianceMask;
-				if (us[j].IsValueType || !variant || mask == GenericParameterAttributes.None)
+				if (us[j].ClrType.IsValueType || !variant || mask == GenericParameterAttributes.None)
 					Exact(us[j], vs[j]);
 				else if ((mask == GenericParameterAttributes.Covariant) == toward)
 					Lower(us[j], vs[j]);
@@ -506,12 +513,19 @@ sealed partial class BodyBinder
 			return type.IsGenericType && type.GetGenericArguments().Any(t => Mentions(t, i));
 		}
 
-		static void Add(List<Type>?[] bounds, int i, Type type)
+		/// <summary>Adds <paramref name="type"/> to <paramref name="bounds"/>, where one of the same .NET type takes what both say.</summary>
+		static void Add(List<TypeSymbol> bounds, TypeSymbol type)
 		{
-			var list = bounds[i] ??= [];
-			if (!list.Contains(type))
-				list.Add(type);
+			var at = bounds.FindIndex(b => b.ClrType == type.ClrType);
+			if (at < 0)
+				bounds.Add(type);
+			else
+				bounds[at] = TypeSymbol.Merge(bounds[at], type);
 		}
+
+		/// <summary>Whether both are array types, of as many dimensions.</summary>
+		static bool SameRank(TypeSymbol u, Type v) =>
+			u.ClrType.IsArray && v.IsArray && u.ClrType.GetArrayRank() == v.GetArrayRank() && u.ClrType.IsSZArray == v.IsSZArray;
 
 		/// <summary>The <c>Invoke</c> of <paramref name="type"/> when it is a delegate type, its type parameters left as they are.</summary>
 		static MethodInfo? InvokeOf(Type type) =>

@@ -146,13 +146,14 @@ sealed partial class BodyBinder
 			TypeSymbol type;
 			if (given is not null)
 			{
-				type = TypeSymbol.From(given[i].ParameterType);
-				// dynamic is object to .NET, as in C#: a dynamic parameter takes the object the delegate passes.
-				if (declared is { Kind: TypeKind.Dynamic } && type == TypeSymbol.Object)
+				type = DeclaredTypes.OfParameter(given[i], target);
+				// dynamic is object to .NET, as in C#: a dynamic parameter takes the object the delegate passes, and a
+				// parameter declared with element names of its own has those.
+				if (declared is { Kind: TypeKind.Clr or TypeKind.Dynamic } && declared.ClrType == type.ClrType)
 				{
 					type = declared;
 				}
-				else if (declared is not null && declared.Kind != TypeKind.Error && !ReferenceEquals(declared, type))
+				else if (declared is not null && declared.Kind != TypeKind.Error)
 				{
 					Report(DiagnosticCode.LambdaParameterType, node, name, type.Name);
 					ok = false;
@@ -182,7 +183,7 @@ sealed partial class BodyBinder
 		if (invoke is not null && !inferReturn)
 		{
 			lambda.DelegateType = target!;
-			lambda.ReturnType = invoke.ReturnType == typeof(void) ? TypeSymbol.Void : TypeSymbol.From(invoke.ReturnType);
+			lambda.ReturnType = DeclaredTypes.OfReturn(invoke, target);
 			lambda.HasDeclaredReturnType = true;
 		}
 
@@ -263,19 +264,7 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary><c>Func</c> or <c>Action</c> of the lambda's parameter types and return type, <c>dynamic</c> as <c>object</c>; null past 16 parameters.</summary>
-	static TypeSymbol? NaturalType(LambdaSymbol lambda)
-	{
-		var types = new List<Type>(lambda.Parameters.Length + 1);
-		foreach (var parameter in lambda.Parameters)
-			types.Add(parameter.Type!.ClrType);
-		var count = types.Count;
-		if (count > 16)
-			return null;
-		if (lambda.ReturnType!.Kind == TypeKind.Void)
-			return TypeSymbol.From(count == 0 ? typeof(Action) : TypeScope.GenericAction(count).MakeGenericType([.. types]));
-		types.Add(lambda.ReturnType.ClrType);
-		return TypeSymbol.From(TypeScope.GenericFunc(count).MakeGenericType([.. types]));
-	}
+	static TypeSymbol? NaturalType(LambdaSymbol lambda) => FuncOrAction([.. lambda.Parameters.Select(p => p.Type!)], lambda.ReturnType!);
 
 	/// <summary>
 	/// Whether the lambda at <paramref name="syntax"/> converts to <paramref name="type"/>, and, for a
@@ -455,7 +444,8 @@ abstract class BoundUnboundFunction(SyntaxNode syntax, TypeSymbol type) : BoundE
 /// <summary>A lambda before something gives it a delegate type: an argument, or a value on its way to a conversion.</summary>
 sealed class BoundUnboundLambda(SyntaxNode syntax, BodyBinder binder) : BoundUnboundFunction(syntax, TypeSymbol.Lambda)
 {
-	readonly Dictionary<TypeSymbol, (bool Converts, TypeSymbol? Returns)> probes = [];
+	// By the type and its element names, which the body may read ('lam p to p.x').
+	readonly Dictionary<TypeSymbol, (bool Converts, TypeSymbol? Returns)> probes = new(TypeSymbol.Exactly);
 	TypeSymbol[]? explicitTypes;
 	bool explicitTypesKnown;
 
@@ -508,8 +498,8 @@ sealed class LambdaProbe(SyntaxNode syntax, TypeSymbol type, TypeSymbol[] contex
 	readonly TypeSymbol[] context = context;
 
 	public bool Equals(LambdaProbe? other) =>
-		other is not null && syntax.Equals(other.syntax) && ReferenceEquals(type, other.type)
-		&& context.AsSpan().SequenceEqual(other.context, ReferenceEqualityComparer.Instance);
+		other is not null && syntax.Equals(other.syntax) && TypeSymbol.Exactly.Equals(type, other.type)
+		&& context.AsSpan().SequenceEqual(other.context, TypeSymbol.Exactly);
 
 	public override bool Equals(object? obj) => Equals(obj as LambdaProbe);
 
@@ -517,9 +507,9 @@ sealed class LambdaProbe(SyntaxNode syntax, TypeSymbol type, TypeSymbol[] contex
 	{
 		var hash = new HashCode();
 		hash.Add(syntax);
-		hash.Add(RuntimeHelpers.GetHashCode(type));
+		hash.Add(type);
 		foreach (var t in context)
-			hash.Add(RuntimeHelpers.GetHashCode(t));
+			hash.Add(t);
 		return hash.ToHashCode();
 	}
 }

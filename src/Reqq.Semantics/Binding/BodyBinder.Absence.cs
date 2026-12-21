@@ -112,10 +112,10 @@ sealed partial class BodyBinder
 	/// <summary>A new <paramref name="type"/>, a default dictionary, whose default is <paramref name="node"/>'s value converted to its value type.</summary>
 	BoundExpression NewDefaultDictionary(SyntaxNode node, TypeSymbol type)
 	{
-		var valueType = type.ClrType.GetGenericArguments()[1];
+		var valueType = type.Arguments[1];
 		var valueNode = node.Children[^1];
-		var value = Convert(BindValue(valueNode), TypeSymbol.From(valueType), valueNode);
-		return new BoundObjectCreation(node, type.ClrType.GetConstructor([valueType])!, [value]);
+		var value = Convert(BindValue(valueNode), valueType.Held, valueNode);
+		return new BoundObjectCreation(node, type.ClrType.GetConstructor([valueType.ClrType])!, [value], type);
 	}
 
 	/// <summary>
@@ -137,7 +137,7 @@ sealed partial class BodyBinder
 			return null;
 		}
 
-		return TypeSymbol.From(typeof(Runtime.DefaultDictionary<,>).MakeGenericType(clr.GetGenericArguments()));
+		return TypeSymbol.Constructed(typeof(Runtime.DefaultDictionary<,>).MakeGenericType(clr.GetGenericArguments()), type.Arguments);
 	}
 
 	/// <summary>
