@@ -38,7 +38,7 @@ sealed class ProgramCache(int capacity)
 	/// <remarks>
 	/// A script's <c>requires</c> are resolved by <paramref name="modules"/> (language design §7, <i>Modules</i>). The code of an
 	/// <c>interpret</c> is the program when <paramref name="from"/> is given: the file its <c>requires</c> count from, the one the
-	/// <c>interpret</c> is in (§9). A cached program that loaded modules is used again only when <paramref name="modules"/>,
+	/// <c>interpret</c> is in (§9), whose name as a trace shows a module's is <paramref name="fromName"/>. A cached program that loaded modules is used again only when <paramref name="modules"/>,
 	/// asked again, gives the same answers, so an edited module is compiled again; that asking is done outside the lock.
 	/// </remarks>
 	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true, TraceBinding trace = TraceBinding.Default, bool mayMove = false, ModuleResolver? modules = null,

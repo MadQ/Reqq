@@ -48,4 +48,8 @@ public sealed class GivenVariables(ImmutableArray<GivenVariable> variables) : IE
 /// Whether it is a <see cref="BoundPause"/>, whose code is a line typed at a pause: bound with no trace of its own
 /// (<see cref="TraceBinding.Untraced"/>), as Rexx does not trace what is typed at a pause.
 /// </param>
+/// <param name="FromName">
+/// <paramref name="From"/>'s name as a trace shows a module's (<see cref="Reqq.Syntax.Parsing.ParseResult.ModuleName"/>), empty for
+/// the program's own file: the code's modules are named from it, so from the script's folder too.
+/// </param>
 public sealed record InterpretSite(GivenVariables? Given, string From, bool IsPause = false, string FromName = "");
