@@ -5,7 +5,7 @@ row = Declared.Row()
 say row.Id row.Data.Length row.Plain
 row.Data = 5
 say row.Data + 1
-say Declared.Anything.Length
+say Declared.Anything.Length Declared.Shared[0].Length
 say Declared.Things[0].Length Declared.Things[1] + 1
 say Declared.Deep["a"][0].X Declared.Deep["a"][0].Range.High
 long9 = Declared.Long()

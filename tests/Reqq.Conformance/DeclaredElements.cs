@@ -21,6 +21,8 @@ public static class Declared
 	/// <summary>A field of a list of <c>dynamic</c>.</summary>
 	public static readonly List<dynamic> Things = ["one", 22];
 
+	/// <summary>A <c>volatile</c> field: the modifier has a flag of its own before the type's in <c>DynamicAttribute</c>.</summary>
+	public static volatile List<dynamic> Shared = ["shared"];
 	/// <summary>Names two levels down, behind another type argument and an array.</summary>
 	public static Dictionary<string, (int X, (int Low, int High) Range)[]> Deep { get; } = new() { ["a"] = [(1, (2, 3))] };
 

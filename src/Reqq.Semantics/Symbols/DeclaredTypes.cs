@@ -81,21 +81,29 @@ static class DeclaredTypes
 			member = declaring.GetGenericTypeDefinition().GetMemberWithSameMetadataDefinitionAs(member);
 		}
 
-		var read = new Reader(names, dynamics, p => p.IsGenericMethodParameter ? typeArguments![p.GenericParameterPosition] : own[p.GenericParameterPosition]).Read(declared(member));
+		var read = new Reader(names, dynamics, p => p.IsGenericMethodParameter ? typeArguments![p.GenericParameterPosition] : own[p.GenericParameterPosition], Modifiers(attributes)).Read(declared(member));
 		// A definition is read with the arguments given; anything else must come out as the type it has.
 		return isDefinition || read.ClrType == closed ? read : TypeSymbol.From(closed);
 	}
 
+	/// <summary>How many custom modifiers the type has, <c>volatile</c>'s say: <see cref="DynamicAttribute"/> starts with a flag for each.</summary>
+	static int Modifiers(ICustomAttributeProvider member) => member switch
+	{
+		FieldInfo field => field.GetRequiredCustomModifiers().Length + field.GetOptionalCustomModifiers().Length,
+		PropertyInfo property => property.GetRequiredCustomModifiers().Length + property.GetOptionalCustomModifiers().Length,
+		ParameterInfo parameter => parameter.GetRequiredCustomModifiers().Length + parameter.GetOptionalCustomModifiers().Length,
+		_ => 0,
+	};
 	/// <summary>
 	/// Reads one type as C# decodes it: <see cref="DynamicAttribute"/> has a flag for each type in it,
 	/// from the outside in, and <see cref="TupleElementNamesAttribute"/> the names of each tuple type,
 	/// before those of the tuple types in its elements. A type parameter counts as one type, whatever its
 	/// argument is.
 	/// </summary>
-	sealed class Reader(IList<string?>? names, IList<bool>? dynamics, Func<Type, TypeSymbol> map)
+	sealed class Reader(IList<string?>? names, IList<bool>? dynamics, Func<Type, TypeSymbol> map, int modifiers = 0)
 	{
 		int nextName;
-		int nextFlag;
+		int nextFlag = modifiers;
 
 		public TypeSymbol Read(Type type)
 		{

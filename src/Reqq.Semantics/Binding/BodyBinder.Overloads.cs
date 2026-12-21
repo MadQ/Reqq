@@ -811,7 +811,7 @@ sealed partial class BodyBinder
 			given[p] = true;
 			if (expanded && p == last)
 			{
-				targets[i] = arguments[i] is BoundUnboundFunction ? DeclaredTypes.OfParameter(parameters[^1], receiver, typeArguments).ElementType!.Held
+				targets[i] = HoldsFunction(arguments[i]) ? DeclaredTypes.OfParameter(parameters[^1], receiver, typeArguments).ElementType!.Held
 					: TypeSymbol.From(parameters[^1].ParameterType.GetElementType()!);
 				if (arguments[i] is BoundByReference || !Converts(arguments[i], targets[i]))
 					return null;
@@ -846,6 +846,14 @@ sealed partial class BodyBinder
 		_ => Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None,
 	};
 
+	/// <summary>Whether <paramref name="argument"/> is a lambda or a group, or a literal with one in it, which is bound again with the names its target gives.</summary>
+	static bool HoldsFunction(BoundExpression argument) => argument switch
+	{
+		BoundUnboundFunction => true,
+		BoundObjectCreation { TupleElements: { IsDefault: false } elements } => elements.Any(HoldsFunction),
+		BoundArrayCreation { CollectionElements: { IsDefault: false } elements } => elements.Any(HoldsFunction),
+		_ => false,
+	};
 	/// <summary>
 	/// Whether <paramref name="argument"/> can go to <paramref name="parameter"/>, and the type it goes
 	/// to: a reference parameter's type is the type referred to. An <c>out</c> argument takes only an
@@ -860,7 +868,7 @@ sealed partial class BodyBinder
 		var type = parameter.ParameterType;
 		if (!type.IsByRef)
 		{
-			target = argument is BoundUnboundFunction ? DeclaredTypes.OfParameter(parameter, receiver, typeArguments).Held : TypeSymbol.From(type);
+			target = HoldsFunction(argument) ? DeclaredTypes.OfParameter(parameter, receiver, typeArguments).Held : TypeSymbol.From(type);
 			return argument is not BoundByReference && Converts(argument, target);
 		}
 

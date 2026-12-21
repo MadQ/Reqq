@@ -182,8 +182,12 @@ public sealed class TypeSymbol
 	/// </summary>
 	public static TypeSymbol Constructed(Type type, IReadOnlyList<TypeSymbol> arguments)
 	{
-		if (Tuples.IsTuple(type) || !arguments.Any(a => a.HasDetails))
+		if (!arguments.Any(a => a.HasDetails))
 			return From(type);
+		// 'ValueTuple of (dynamic, int)' is the tuple type '(dynamic, int)'; an eighth argument is a tuple of the elements left.
+		if (Tuples.IsTuple(type))
+			return Tuple(arguments.Count <= Tuples.MaxDirect ? arguments
+				: [.. arguments.Take(Tuples.MaxDirect), .. arguments[Tuples.MaxDirect] is { IsTuple: true } rest ? rest.TupleElements : arguments[Tuples.MaxDirect].Arguments]);
 		return new(type, [.. arguments], NameOf(type, [.. arguments.Select(a => a.Name)]));
 	}
 
