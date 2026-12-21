@@ -287,6 +287,18 @@ The steps in full:
 - **Trivial changes on `dev`** (above) need no review loop.
 - **Fixes to a change already merged** go on a branch of their own off `dev` (`fix/…`) and get their own review loop.
 
+#### What a review checks here
+
+Every round's own read of the diff goes through the `cr-loop` skill's checklist, and through these, which are Reqq's:
+
+- **The tiers agree.** A change to how a program runs is seen on the interpreter, the IL tier and `Tiered` alike: a conformance case, which runs on all three, or a reason why one tier can't differ (both call the same runtime method, say).
+- **New behaviour has a conformance case**, and a fix has one that fails without it. A language feature isn't done without one.
+- **The docs moved with the code.** A behaviour change updates the design note and its change log; once built, the reference in `docs/language/`. A break is marked **Breaking** in the change log.
+- **Doc samples still hold.** A changed sample is still a complete program; a sample with an output comment still prints what the comment says.
+- **Diagnostics.** A new one has its ID, its row in `docs/diagnostics/README.md` and its page; a changed message still matches its page.
+- **Layering.** No reference "upward" (see *Solution layout*); `Reqq.Hosting`'s public members keep their XML docs.
+- **Hot paths.** In the lexer, parser, binder, runtime and both tiers, the performance rules apply at full strength, and a change made for speed shows benchmark numbers.
+
 ### Task Scope Management
 
 - **A task is done when its defined scope is done** — not when everything is theoretically perfect.
@@ -324,23 +336,6 @@ The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private),
 **Branch naming:** `feat/short-description` for features; `fix/`, `chore/`, `docs/` prefixes for other change types. Work on an issue: `feat/issue-NNN-short-description`.
 
 **Line endings** are LF for everything except `.cmd`/`.bat` (`.gitattributes`). Reqq scripts can start with a shebang line, which breaks with CRLF.
-
-**⚠️ Zero-byte check — required before every commit that touches C#.** A known working-tree rollback issue can silently empty `.cs` files on disk while the Roslyn in-memory workspace still shows the correct content. Run this before `git commit`:
-```powershell
-Get-ChildItem src, tests, bench -Recurse -Filter *.cs -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 50 } | Select-Object FullName, Length
-```
-Any file under 50 bytes is suspicious. Before reaching for git, check the RoslynMcp backup store — `roslyn_write_file` and the other edit tools snapshot files before every write, and a recent backup may be faster to restore from. **Do not use `roslyn_*` tools for this; use PowerShell directly** (the Roslyn workspace is equally stale when a file is 0 bytes on disk):
-
-```powershell
-$f = "MyFile.cs"
-$dir = "$env:LOCALAPPDATA\RoslynMcp\backups"   # or ROSLYNMCP_BACKUP_PATH when it is set
-Get-ChildItem $dir -Recurse |
-	Where-Object { $_.Name -like "${f}_*.bak" -and $_.Length -gt 0 } |
-	Sort-Object LastWriteTime -Descending |
-	Select-Object Name, LastWriteTime, Length
-```
-
-Backup naming: `{originalFileName}_{unixMs}_{nonce}.pre.bak` (pre-write) or `{originalFileName}_{unixMs}_{nonce}.post.bak` (post-write) — some backups may themselves be 0 bytes (taken after truncation); always filter `Length -gt 0` and sort descending. **Read and validate the backup content before copying** — confirm it contains the expected type names and reflects the correct version (not a stale draft). Cross-reference `LastWriteTime` against `git log` to pick the right snapshot. Only after validation: `Copy-Item $best.FullName "path\to\MyFile.cs"`. **After copying, read the restored file with `roslyn_get_file_outline` or `roslyn_get_member_body` and reason explicitly about whether it reflects the correct state for the work in progress** — the backup predates the write that caused the zeroing, so in-session edits may be missing and need to be re-applied before committing. If no usable backup exists, fall back to `git checkout <sha> -- path/to/file.cs`. Run the same check after merges — merges are a common trigger.
 
 ### GitHub
 
