@@ -45,6 +45,13 @@ static class Command
 
 	public static int Run(string[] args)
 	{
+		// Redirected output is UTF-8 without a BOM, the encoding scripts are read in (language design §12, #22); a
+		// console is left to the platform, as Console.OutputEncoding would change its code page for the shell too.
+		if (Console.IsOutputRedirected)
+			Console.SetOut(Utf8(Console.OpenStandardOutput()));
+		if (Console.IsErrorRedirected)
+			Console.SetError(Utf8(Console.OpenStandardError()));
+
 		string? script = null;
 		var tier = ExecutionTier.Tiered;
 		var trace = ScriptTrace.Off;
@@ -454,6 +461,13 @@ static class Command
 
 		return true;
 	}
+
+	/// <summary>
+	/// A writer of UTF-8 without a BOM to <paramref name="stream"/>, flushed at every write and synchronized, as .NET's own
+	/// redirected console writer is: what the script said is out when it ends or fails, and in order with standard error.
+	/// </summary>
+	static TextWriter Utf8(Stream stream) =>
+		TextWriter.Synchronized(new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)) { AutoFlush = true });
 
 	static string Version() =>
 		typeof(Command).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "(unknown)";

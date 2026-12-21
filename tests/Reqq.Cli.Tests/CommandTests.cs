@@ -417,7 +417,32 @@ public class CommandTests
 		await Assert.That(help.Output).StartsWith("Usage: reqq [options] [<script> [arguments]]\n");
 	}
 
-	/// <summary>How a run of the command ended: its exit code, and its standard output and error with LF line ends.</summary>
+	/// <summary>
+	/// Output that is redirected is UTF-8 without a BOM, on standard output and standard error alike (language design
+	/// §12, issue #22): a character outside the console's code page arrives whole, not as <c>?</c>.
+	/// </summary>
+	/// <remarks>
+	/// Both streams are redirected, as a pipe or a file is, and their bytes are read as strict UTF-8 (see
+	/// <see cref="ReqqWithInput"/>), so a BOM would show as U+FEFF and fail the comparison. The text, <c>é€😀</c>, is a
+	/// Latin-1 letter, a character Windows-1252 has and Latin-1 does not, and one outside the Basic Multilingual Plane
+	/// (a surrogate pair in .NET): no Windows code page but UTF-8 has all three, so in a console's code page at least one
+	/// becomes <c>?</c>, and what the code page keeps is not UTF-8 either (<c>é</c> is one byte in 437 and 1252), which the
+	/// strict read refuses. <c>--trace all</c> puts the same text on standard error, in the
+	/// clause's trace line, so one run checks both streams.
+	/// </remarks>
+	[Test]
+	public async Task Redirected_output_is_UTF_8_without_a_BOM()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("utf8.reqq", "say \"é€😀\"");
+
+		await Assert.That(Reqq("--trace", "all", script)).IsEqualTo(new Run(0, "é€😀\n", "     1 *-* say \"é€😀\"\n"));
+	}
+
+	/// <summary>
+	/// How a run of the command ended: its exit code, and its standard output and error with LF line ends, read as strict
+	/// UTF-8, so a BOM shows as U+FEFF at the start and a byte that is not UTF-8 fails the test.
+	/// </summary>
 	sealed record Run(int Code, string Output, string Error);
 
 	static Run Reqq(params string[] args) => ReqqWithInput("", args);
@@ -432,13 +457,17 @@ public class CommandTests
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
 			UseShellExecute = false,
+			// A console of its own on Windows, in the system's code page: the test host's has been made UTF-8 (65001),
+			// which the command would inherit, and output in the console's code page would then pass for UTF-8.
+			CreateNoWindow = true,
 		};
 		foreach (var arg in args)
 			start.ArgumentList.Add(arg);
 
 		using var process = Process.Start(start)!;
-		var output = process.StandardOutput.ReadToEndAsync();
-		var error = process.StandardError.ReadToEndAsync();
+		// Bytes, not the process's text readers: those decode in the console's code page, and skip a BOM.
+		var output = Bytes(process.StandardOutput.BaseStream);
+		var error = Bytes(process.StandardError.BaseStream);
 		process.StandardInput.Write(input);
 		process.StandardInput.Close();
 		if (!process.WaitForExit(TimeSpan.FromMinutes(1)))
@@ -447,7 +476,18 @@ public class CommandTests
 			throw new TimeoutException($"reqq {string.Join(' ', args)} did not end within a minute.");
 		}
 
-		return new(process.ExitCode, output.Result.ReplaceLineEndings("\n"), error.Result.ReplaceLineEndings("\n"));
+		return new(process.ExitCode, Text(output.Result), Text(error.Result));
+
+		static async Task<byte[]> Bytes(Stream stream)
+		{
+			using var bytes = new MemoryStream();
+			await stream.CopyToAsync(bytes);
+			return bytes.ToArray();
+		}
+
+		// GetString keeps a BOM, as U+FEFF; a byte that is not UTF-8, as from a code page, throws instead of reading as U+FFFD.
+		static string Text(byte[] bytes) =>
+			new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes).ReplaceLineEndings("\n");
 	}
 
 	/// <summary>The built command: this project's output folder with Reqq.Cli in place of Reqq.Cli.Tests.</summary>

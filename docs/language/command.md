@@ -50,6 +50,11 @@ A script's `parse pull` reads standard input, a line at a time ([parsing](parsin
 piped in, it is read as UTF-8, as a script's source is; at a console, what its user types. A script
 read from standard input with `-` has used it up, so its `parse pull` reads the end at once.
 
+Output that is redirected, to a file or a pipe, is UTF-8 without a BOM, on standard output and
+standard error alike, so `reqq s.reqq > out.txt` keeps every character the script says. At a
+console, output is in the console's own encoding, which `reqq` leaves as it is: on Windows, a
+console that is not UTF-8 shows a character it lacks as `?`.
+
 What the script says goes to standard output. Diagnostics and run-time errors go to standard
 error, one per line, in the form compilers use, which editors and build logs link to the place:
 
