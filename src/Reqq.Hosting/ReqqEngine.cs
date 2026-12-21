@@ -782,7 +782,7 @@ public sealed class ReqqEngine
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null) { MissingNamespaces = program.MissingNamespaces };
 
 		// The code of its interprets is compiled with the scope the script was, so it has the script's grants and environments.
-		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program, modules, path).Run : (InterpretCode?)null;
+		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program, modules, path, "").Run : (InterpretCode?)null;
 		// The run's tracer, which the code of its interprets shares, so their trace goes to the host's writer too;
 		// none for a program that can neither trace nor interpret.
 		var tracer = ScriptTraces.Tracer(program, trace.Output, culture, trace.Setting, trace.Pauses, input);

@@ -14,9 +14,11 @@ namespace Reqq.Hosting;
 /// variables its <c>interpret</c>s give the code are. The code's <c>requires</c> are resolved by
 /// <paramref name="modules"/>, the script's resolver, from the file each <c>interpret</c> is in, or
 /// from <paramref name="from"/> where that has no path: the code of an <c>interpret</c> has none, so
-/// code it interprets in turn counts from where its own counted.
+/// code it interprets in turn counts from where its own counted. <paramref name="fromName"/> is that
+/// file's name as a trace shows a module's (<see cref="InterpretSite.FromName"/>), so the code's modules
+/// are named from the script's folder too.
 /// </summary>
-sealed class CodeInterpreter(ProgramCache cache, TypeScope types, BoundProgram program, ModuleResolver? modules, string from)
+sealed class CodeInterpreter(ProgramCache cache, TypeScope types, BoundProgram program, ModuleResolver? modules, string from, string fromName)
 {
 	/// <summary>
 	/// An <see cref="InterpretCode"/>: RQ1009 when the code does not compile, listing its errors with
@@ -30,7 +32,8 @@ sealed class CodeInterpreter(ProgramCache cache, TypeScope types, BoundProgram p
 		// pausing on only in a run that can pause. A line typed at a pause, and the code of an interpret in one, which is the line's
 		// own code, run with tracing suspended and are bound untraced.
 		var trace = site.IsPause || program.IsTypedLine ? TraceBinding.Untraced : program.CanPause ? TraceBinding.Pauses : TraceBinding.Traces;
-		var cached = cache.Get(code, "", types, abutment, site.Given, isChecked, trace: trace, modules: modules, from: site.From.Length > 0 ? site.From : from);
+		var cached = cache.Get(code, "", types, abutment, site.Given, isChecked, trace: trace, modules: modules,
+			from: site.From.Length > 0 ? site.From : from, fromName: site.From.Length > 0 ? site.FromName : fromName);
 		if (cached.Program.HasErrors)
 			throw ReqqErrors.InterpretedCodeErrors(string.Join(" ", cached.Diagnostics.Where(d => d.Severity == ScriptSeverity.Error).Select(d => $"({d.Line},{d.Column}) {d.Id}: {d.Message}")), cached.Program.MissingGrants, cached.Program.MissingNamespaces, typed: site.IsPause);
 		// The code's own interprets give their code variables by its lists, not by this program's.

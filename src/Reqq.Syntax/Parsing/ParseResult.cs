@@ -52,6 +52,22 @@ public sealed class ParseResult
 	/// <summary>Whether <paramref name="position"/> is in a module the script requires, rather than in the script itself.</summary>
 	public bool InModule(int position) => moduleStarts is { Length: > 0 } && position >= moduleStarts[0];
 
+	/// <summary>Each module's name, in the order of <see cref="moduleStarts"/> (see <see cref="ModuleName"/>); set by <see cref="Modules"/> once the text is parsed.</summary>
+	internal string[]? moduleNames;
+
+	/// <summary>
+	/// The name of the module <paramref name="position"/> is in, as a trace shows it (language design §7, Modules): its
+	/// path from the script's folder, made of the <c>requires</c> that loaded it, with <c>/</c> between folders,
+	/// <c>lib/text.reqq</c>; null in the script itself.
+	/// </summary>
+	public string? ModuleName(int position)
+	{
+		if (!InModule(position) || moduleNames is null)
+			return null;
+		var at = Array.BinarySearch(moduleStarts!, position);
+		return moduleNames[at >= 0 ? at : ~at - 1];
+	}
+
 	/// <summary>The tokens the tree was parsed from.</summary>
 	public LexResult Lex { get; }
 

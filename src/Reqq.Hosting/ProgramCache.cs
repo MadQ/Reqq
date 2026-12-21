@@ -38,11 +38,11 @@ sealed class ProgramCache(int capacity)
 	/// <remarks>
 	/// A script's <c>requires</c> are resolved by <paramref name="modules"/> (language design §7, <i>Modules</i>). The code of an
 	/// <c>interpret</c> is the program when <paramref name="from"/> is given: the file its <c>requires</c> count from, the one the
-	/// <c>interpret</c> is in (§9). A cached program that loaded modules is used again only when <paramref name="modules"/>,
+	/// <c>interpret</c> is in (§9), whose name as a trace shows a module's is <paramref name="fromName"/>. A cached program that loaded modules is used again only when <paramref name="modules"/>,
 	/// asked again, gives the same answers, so an edited module is compiled again; that asking is done outside the lock.
 	/// </remarks>
 	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true, TraceBinding trace = TraceBinding.Default, bool mayMove = false, ModuleResolver? modules = null,
-		string? from = null)
+		string? from = null, string fromName = "")
 	{
 		// An interpret's code stays on the interpreter, so it never moves; the key must say what the program was bound as.
 		mayMove &= given is null;
@@ -53,7 +53,7 @@ sealed class ProgramCache(int capacity)
 			{
 				var entry = entries[i];
 				// A program bound before a grant changed its scope is bound again.
-				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && entry.Trace == trace && entry.Program.MayMove == mayMove && Equals(entry.Given, given) && entry.Modules == modules && entry.Path == path && entry.From == from && entry.Source == source)
+				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && entry.Trace == trace && entry.Program.MayMove == mayMove && Equals(entry.Given, given) && entry.Modules == modules && entry.Path == path && entry.From == from && entry.FromName == fromName && entry.Source == source)
 				{
 					found = entry;
 					if (entry.Loads.Length == 0)
@@ -81,9 +81,9 @@ sealed class ProgramCache(int capacity)
 		ModuleLoad[] loads = [];
 		var text = SourceText.From(source, path);
 		ModuleLookup? lookup = modules is null ? null : (name, requiredBy) => modules(name, requiredBy) is { } module ? new ModuleText(module.Path, module.Source) : null;
-		var tree = from is not null ? Modules.ParseCode(text, abutment, isChecked, from, lookup, out loads) : Modules.Parse(text, abutment, isChecked, lookup, out loads);
+		var tree = from is not null ? Modules.ParseCode(text, abutment, isChecked, from, lookup, out loads, fromName) : Modules.Parse(text, abutment, isChecked, lookup, out loads);
 		var added = new CachedProgram(source, path, types, abutment, isChecked, trace, given,
-			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace, code: from is not null), modules, loads, from);
+			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace, code: from is not null), modules, loads, from, fromName);
 		lock (gate)
 		{
 			// A scope is replaced, never restored (a grant or a switch makes a new one), so programs bound with another can
@@ -122,10 +122,13 @@ sealed class ProgramCache(int capacity)
 /// took the program just before it left the cache is not left holding unloaded code.
 /// </remarks>
 sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, bool isChecked, TraceBinding trace, GivenVariables? given, BoundProgram program,
-	ModuleResolver? modules = null, ModuleLoad[]? loads = null, string? from = null) : TierUp
+	ModuleResolver? modules = null, ModuleLoad[]? loads = null, string? from = null, string fromName = "") : TierUp
 {
 	/// <summary>For the code of an <c>interpret</c>, the file its <c>requires</c> count from; null for a script (<see cref="ProgramCache.Get"/>).</summary>
 	public readonly string? From = from;
+
+	/// <summary>That file's name as a trace shows a module's, empty for the script's own (<see cref="InterpretSite.FromName"/>).</summary>
+	public readonly string FromName = fromName;
 
 	/// <summary>The resolver the program's <c>requires</c> were resolved by, and what it was asked and answered (<see cref="ProgramCache.Get"/>).</summary>
 	public readonly ModuleResolver? Modules = modules;
@@ -157,7 +160,7 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 	/// the cache, the scope and the program, which are this entry's. Two first runs may both make one; either does.
 	/// Null for a program with no <c>interpret</c>.
 	/// </summary>
-	public InterpretCode? Hook(ProgramCache cache) => !Program.Interprets ? null : hook ??= new CodeInterpreter(cache, Types, Program, Modules, From ?? Path).Run;
+	public InterpretCode? Hook(ProgramCache cache) => !Program.Interprets ? null : hook ??= new CodeInterpreter(cache, Types, Program, Modules, From ?? Path, FromName).Run;
 
 	/// <summary>Whether the program has been compiled and loaded for the IL tier, so a run of it can start there.</summary>
 	public bool Loaded => Volatile.Read(ref script) is not null;

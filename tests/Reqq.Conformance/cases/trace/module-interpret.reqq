@@ -1,0 +1,7 @@
+-- The code of an interpret in a module counts its requires from the module's folder (language
+-- design §9), and a trace names the modules it loads from the script's folder, as any module's:
+-- "more/twice.reqq" in lib/runner.reqq's code is lib/more/twice.reqq.
+requires "lib/runner.reqq"
+
+trace all
+call run("requires \"more/twice.reqq\"; say twice(4)")

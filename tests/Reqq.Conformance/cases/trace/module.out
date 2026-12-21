@@ -1,0 +1,10 @@
+     9 *-* say total(2)
+lib/sums.reqq:5 *-* procedure total(n as int) as int
+lib/sums.reqq:6 *-* return (n +
+                *,* twice(n))
+lib/more/twice.reqq:2 *-* procedure twice(n as int) as int
+lib/more/twice.reqq:3 *-* return n * 2
+       >>>   4
+       >>>   6
+       >>>   6
+6

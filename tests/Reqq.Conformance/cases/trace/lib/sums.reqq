@@ -1,0 +1,8 @@
+-- A module for module.reqq: its trace lines name this file. It requires another by a path from
+-- its own folder, which the trace names from the script's.
+requires "more/twice.reqq"
+
+procedure total(n as int) as int
+	return (n +
+		twice(n))
+end total

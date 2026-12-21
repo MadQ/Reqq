@@ -1,0 +1,7 @@
+     7 *-* call run("requires \"more/twice.reqq\"; say twice(4)")
+lib/runner.reqq:2 *-* procedure run(code as string)
+lib/runner.reqq:3 *-* interpret code
+     1 *-* say twice(4)
+lib/more/twice.reqq:2 *-* procedure twice(n as int) as int
+lib/more/twice.reqq:3 *-* return n * 2
+8
