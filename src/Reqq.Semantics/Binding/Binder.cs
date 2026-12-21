@@ -230,7 +230,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// The variables each <c>interpret</c> gives its code, which the code may assign, and the file it is in:
 	/// <see cref="BoundProgram.InterpretSites"/> once every type is known.
 	/// </summary>
-	public readonly List<(ImmutableArray<VariableSymbol> Variables, ImmutableArray<bool> Writable, string From, bool IsPause)> InterpretSites = [];
+	public readonly List<(ImmutableArray<VariableSymbol> Variables, ImmutableArray<bool> Writable, string From, bool IsPause, string FromName)> InterpretSites = [];
 
 	/// <summary>The types the script needs and the host did not grant, each with the place it was first needed at (<see cref="BoundProgram.MissingGrants"/>).</summary>
 	readonly Dictionary<Type, int> missingGrants = [];
@@ -348,7 +348,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			EntryVariables = kept is null ? [] : [.. kept],
 			Constants = [.. TopLevelConstants],
 			InterpretSites = [.. InterpretSites.Select(site => new InterpretSite(site.Variables.IsEmpty ? null
-				: new GivenVariables([.. site.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, site.Writable[i], v.IsDeclaredReadOnly))]), site.From, site.IsPause))],
+				: new GivenVariables([.. site.Variables.Select((v, i) => new GivenVariable(v.Name, v.Type!, site.Writable[i], v.IsDeclaredReadOnly))]), site.From, site.IsPause, site.FromName))],
 		};
 	}
 

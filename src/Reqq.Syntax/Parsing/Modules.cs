@@ -61,12 +61,20 @@ public static class Modules
 	/// in the modes the code was given.
 	/// </summary>
 	/// <param name="loads">Every question asked of <paramref name="lookup"/>, in order, and its answer.</param>
-	public static ParseResult ParseCode(SourceText code, bool abutment, bool isChecked, string from, ModuleLookup? lookup, out ModuleLoad[] loads) =>
-		Load(code, new(abutment, isChecked, ModuleStart: (true, true)), lookup, from, [], out loads);
+	/// <param name="fromName">
+	/// <paramref name="from"/>'s name as a trace shows a module's (<see cref="ParseResult.ModuleName"/>), empty for the script:
+	/// the code's modules are named from it, so from the script's folder too.
+	/// </param>
+	public static ParseResult ParseCode(SourceText code, bool abutment, bool isChecked, string from, ModuleLookup? lookup, out ModuleLoad[] loads, string fromName = "") =>
+		Load(code, new(abutment, isChecked, ModuleStart: (true, true), FromName: fromName), lookup, from, [], out loads);
 
-	/// <summary>How the first file of a program is parsed, and the modes its modules start in; null for the first file's.</summary>
+	/// <summary>
+	/// How the first file of a program is parsed, the modes its modules start in (null for the first file's), and the first
+	/// file's name as a trace shows a module's, which its modules' names start from: empty but for an <c>interpret</c>'s code
+	/// in a module.
+	/// </summary>
 	readonly record struct Options(bool Abutment, bool IsChecked, bool Echo = false, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? Modes = null,
-		(bool Abutment, bool Checked)? ModuleStart = null);
+		(bool Abutment, bool Checked)? ModuleStart = null, string FromName = "");
 
 	/// <summary>Loads and parses as <see cref="Parse"/>, <see cref="ParseEntry"/> and <see cref="ParseCode"/> say; the first file's <c>requires</c> count from <paramref name="from"/>.</summary>
 	static ParseResult Load(SourceText script, Options options, ModuleLookup? lookup, string from, IReadOnlyList<(string Name, string RequiredBy)> kept, out ModuleLoad[] loads)
@@ -79,9 +87,10 @@ public static class Modules
 			return Parser.Parse(lex, options.Abutment, options.Echo, options.Modes, options.IsChecked);
 
 		List<(string Path, LexResult Lex)> files = [(script.Path, lex)];
-		// Each file's name as a trace shows it (ModuleName), by its index in files and by its path; the first file's is empty.
-		List<string> names = [""];
-		Dictionary<string, string> named = new(StringComparer.Ordinal) { [from] = "" };
+		// Each file's name as a trace shows it (ModuleName), by its index in files and by its path; the first file's is empty,
+		// but for an interpret's code in a module, whose requires count from the module's folder (Options.FromName).
+		List<string> names = [options.FromName];
+		Dictionary<string, string> named = new(StringComparer.Ordinal) { [from] = options.FromName };
 		HashSet<string> paths = new(StringComparer.Ordinal) { script.Path };
 		// The script by the path the lookup gives it, asked as the script required by itself: a module that requires the
 		// script back, by another text for the same file, is then the script, and loads nothing more. Only the path is used.

@@ -896,7 +896,8 @@ end shout
 	every machine. *Why made of the `requires`, not of the path the host's resolver gives:* a
 	`requires` counts from the folder of the file it is in, so joining them gives that path
 	without knowing the resolver's root, which need not be the current folder, nor the script's
-	(a host, the REPL); `"text.reqq"` in `lib/numbers.reqq` is `lib/text.reqq`.
+	(a host, the REPL); `"text.reqq"` in `lib/numbers.reqq` is `lib/text.reqq`, in the code of
+	an `interpret` there too.
 - **What it costs.** Each file is lexed on its own and the tokens joined, so a file that ends
 	inside a block, a string or a comment does not take the next file into it. Measured
 	2026-12-17 (Debug build, cold process, median of 15): a script that requires two modules

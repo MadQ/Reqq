@@ -48,4 +48,4 @@ public sealed class GivenVariables(ImmutableArray<GivenVariable> variables) : IE
 /// Whether it is a <see cref="BoundPause"/>, whose code is a line typed at a pause: bound with no trace of its own
 /// (<see cref="TraceBinding.Untraced"/>), as Rexx does not trace what is typed at a pause.
 /// </param>
-public sealed record InterpretSite(GivenVariables? Given, string From, bool IsPause = false);
+public sealed record InterpretSite(GivenVariables? Given, string From, bool IsPause = false, string FromName = "");

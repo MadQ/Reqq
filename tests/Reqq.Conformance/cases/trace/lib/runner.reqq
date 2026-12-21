@@ -1,0 +1,4 @@
+-- A module for module-interpret.reqq: the code it interprets counts its requires from this folder.
+procedure run(code as string)
+	interpret code
+end run
