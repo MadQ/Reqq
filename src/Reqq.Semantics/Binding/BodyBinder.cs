@@ -545,10 +545,6 @@ sealed partial class BodyBinder
 
 				variable = Define(name, type, variable);
 			}
-			else if (owner is null)
-			{
-				program.DefinedAtTopLevel.Add(variable);
-			}
 			else
 			{
 				NoteAssigned(variable);
@@ -881,8 +877,7 @@ sealed partial class BodyBinder
 			// Treated as a missing control variable: its type would only give a second error.
 			if (!Writable(variable, node))
 				return null;
-			if (owner is null)
-				program.DefinedAtTopLevel.Add(variable);
+			NoteAssigned(variable);
 			return variable;
 		}
 
@@ -1163,10 +1158,7 @@ sealed partial class BodyBinder
 		if (existing is not null)
 		{
 			existing.Type = type;
-			if (owner is null)
-				program.DefinedAtTopLevel.Add(existing);
-			else
-				NoteAssigned(existing);
+			NoteAssigned(existing);
 			return existing;
 		}
 

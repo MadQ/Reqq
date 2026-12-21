@@ -47,10 +47,16 @@ sealed partial class BodyBinder
 	/// </summary>
 	HashSet<VariableSymbol>? assignedHere;
 
-	/// <summary>Notes that this body's own code assigns <paramref name="variable"/>, when it is one of this procedure's.</summary>
+	/// <summary>
+	/// Notes that this body's own code assigns <paramref name="variable"/>, the one place every assignment says so: at the
+	/// top level in <see cref="ProgramBinder.DefinedAtTopLevel"/> (a procedure's <c>expose</c> needs it), in a procedure
+	/// in <see cref="assignedHere"/> when it is one of that procedure's (a nested procedure's <c>expose</c> needs it).
+	/// </summary>
 	void NoteAssigned(VariableSymbol variable)
 	{
-		if (owner is not null && variable.Owner == owner)
+		if (owner is null)
+			program.DefinedAtTopLevel.Add(variable);
+		else if (variable.Owner == owner)
 			(assignedHere ??= []).Add(variable);
 	}
 

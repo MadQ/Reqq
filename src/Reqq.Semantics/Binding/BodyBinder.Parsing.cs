@@ -264,8 +264,7 @@ sealed partial class BodyBinder
 			return null;
 		}
 
-		if (owner is null)
-			program.DefinedAtTopLevel.Add(variable);
+		NoteAssigned(variable);
 		return variable;
 	}
 
