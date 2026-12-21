@@ -317,7 +317,7 @@ public sealed class ReplLoop
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 		{
-			MetaError("RQ9003", $"Cannot read '{path}': {e.Message}");
+			MetaError("RQ9003", $"cannot read '{path}': {e.Message}");
 			return;
 		}
 
