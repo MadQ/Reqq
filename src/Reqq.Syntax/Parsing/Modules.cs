@@ -79,6 +79,9 @@ public static class Modules
 			return Parser.Parse(lex, options.Abutment, options.Echo, options.Modes, options.IsChecked);
 
 		List<(string Path, LexResult Lex)> files = [(script.Path, lex)];
+		// Each file's name as a trace shows it (ModuleName), by its index in files and by its path; the first file's is empty.
+		List<string> names = [""];
+		Dictionary<string, string> named = new(StringComparer.Ordinal) { [from] = "" };
 		HashSet<string> paths = new(StringComparer.Ordinal) { script.Path };
 		// The script by the path the lookup gives it, asked as the script required by itself: a module that requires the
 		// script back, by another text for the same file, is then the script, and loads nothing more. Only the path is used.
@@ -93,7 +96,10 @@ public static class Modules
 				var found = lookup(name, requiredBy);
 				asked.Add(new(name, requiredBy, found));
 				if (found is { } module && paths.Add(module.Path))
+				{
 					files.Add((module.Path, Lexer.Lex(SourceText.From(module.Text, module.Path))));
+					names.Add(named[module.Path] = ModuleName(named.GetValueOrDefault(requiredBy, ""), name));
+				}
 			}
 
 		for (var f = 0; f < files.Count; f++)
@@ -116,7 +122,10 @@ public static class Modules
 				if (found is not { } module)
 					problems.Add((f, new(DiagnosticCode.ModuleNotFound, nameToken.Span, name)));
 				else if (paths.Add(module.Path))
+				{
 					files.Add((module.Path, Lexer.Lex(SourceText.From(module.Text, module.Path))));
+					names.Add(named[module.Path] = ModuleName(names[f], name));
+				}
 			}
 		}
 
@@ -145,9 +154,40 @@ public static class Modules
 		}
 
 		var source = SourceText.FromParts(script.Path, bytes, parts);
-		return Parser.ParseModules(Combine(source, files, starts), options.Abutment, options.IsChecked, starts[1..],
+		var result = Parser.ParseModules(Combine(source, files, starts), options.Abutment, options.IsChecked, starts[1..],
 			problems.Select(p => p.Diagnostic with { Span = new(p.Diagnostic.Span.Start + starts[p.File], p.Diagnostic.Span.Length) }),
 			options.Echo, options.Modes, options.ModuleStart);
+		result.moduleNames = [.. names.Skip(1)];
+		return result;
+	}
+
+	/// <summary>
+	/// The name a trace gives the module that <paramref name="name"/>, in a <c>requires</c> of the file named
+	/// <paramref name="requiredBy"/>, loads (language design §7, Modules): its path from the script's folder, made of the
+	/// <c>requires</c> themselves, so it needs neither the lookup's root nor the current folder. A <c>requires</c> counts from
+	/// the folder of the file it is in, as <c>ModuleResolvers.Files</c> finds modules: the script's <c>"lib/numbers.reqq"</c>
+	/// is <c>lib/numbers.reqq</c>, and its <c>"text.reqq"</c> is <c>lib/text.reqq</c>. <c>/</c> separates folders on every
+	/// system, and <c>.</c> and <c>..</c> are folded where they can be; a rooted name is kept as it is written.
+	/// </summary>
+	static string ModuleName(string requiredBy, string name)
+	{
+		name = name.Replace('\\', '/');
+		if (Path.IsPathRooted(name))
+			return name;
+
+		var path = requiredBy[..(requiredBy.LastIndexOf('/') + 1)] + name;
+		List<string> folded = [];
+		foreach (var segment in path.Split('/'))
+		{
+			if (segment is "." || segment.Length == 0 && folded.Count > 0)
+				continue;
+			if (segment == ".." && folded.Count > 0 && folded[^1] is not ".." and not "")
+				folded.RemoveAt(folded.Count - 1);
+			else
+				folded.Add(segment);
+		}
+
+		return string.Join('/', folded);
 	}
 
 	/// <summary>The tokens of every file, moved to where it starts in <paramref name="source"/>; each keeps its end of file.</summary>

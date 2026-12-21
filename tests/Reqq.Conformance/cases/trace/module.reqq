@@ -1,0 +1,9 @@
+-- A trace line for a module's clause names the module's file before its line number, as a path
+-- from the script's folder made of the requires that loaded it, with '/' on every system
+-- (language design §7, Modules): the number alone would read as the script's. A module that
+-- another requires by a path from its own folder is named from the script's. A clause on several
+-- lines keeps its *,* lines under its *-*. The script's own lines keep the bare number.
+requires "lib/sums.reqq"
+
+trace results
+say total(2)

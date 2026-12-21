@@ -889,9 +889,14 @@ end shout
 	other. A file's directives (`#abutment`, `#checked`) are its own; `#culture` sets the run's
 	culture, which is the script's to set, so in a module it is RQ0048. A diagnostic and a
 	run-time error name the file and line they are in; a `trace` line gives its line in its own
-	file, and (*decided 2026-12-20, not built yet,* [#20](https://github.com/MadQ/Reqq/issues/20))
+	file, and (*decided and built 2026-12-20,* [#20](https://github.com/MadQ/Reqq/issues/20))
 	names the file when it is not the main script's, `lib/text.reqq:12 *-* …`: the line number
-	alone reads as the script's. The main script's lines keep Rexx's bare number.
+	alone reads as the script's. The main script's lines keep Rexx's bare number. The name is the
+	module's path from the script's folder, with `/` on every system, so a trace reads the same on
+	every machine. *Why made of the `requires`, not of the path the host's resolver gives:* a
+	`requires` counts from the folder of the file it is in, so joining them gives that path
+	without knowing the resolver's root, which need not be the current folder, nor the script's
+	(a host, the REPL); `"text.reqq"` in `lib/numbers.reqq` is `lib/text.reqq`.
 - **What it costs.** Each file is lexed on its own and the tokens joined, so a file that ends
 	inside a block, a string or a comment does not take the next file into it. Measured
 	2026-12-17 (Debug build, cold process, median of 15): a script that requires two modules
@@ -2981,3 +2986,7 @@ None of the note's own at present: the last were settled on 2026-12-20, each in 
 - 2026-12-20: §7, a typed `parse` target's value must start its word, as an enum's does, built
 	([#19](https://github.com/MadQ/Reqq/issues/19)); white space after it is trimmed by Reqq, for a
 	`char` too. **Breaking:** a word such as `"\n3"` read as 3 before and is RQ1012 now.
+- 2026-12-20: §7, Modules: a module's `trace` lines name its file, `lib/text.reqq:12 *-* …`,
+	built ([#20](https://github.com/MadQ/Reqq/issues/20)): its path from the script's folder, made
+	of the `requires` that loaded it, with `/`; its `*,*` lines line up under its `*-*`. The
+	script's own lines are unchanged.

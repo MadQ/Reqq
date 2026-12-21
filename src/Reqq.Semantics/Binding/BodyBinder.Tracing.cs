@@ -260,21 +260,25 @@ sealed partial class BodyBinder
 	/// The lines a trace shows for the text from <paramref name="start"/> to <paramref name="end"/>, as Rexx shows a
 	/// clause: the first as its line number in six columns, <c>*-*</c> and the text, the rest as <c>*,*</c>, each
 	/// indented by how deep the clause is in blocks. Lines are separated by <c>\n</c>; <see cref="ScriptTracer.Clause"/>
-	/// writes each with the writer's own line break. A REPL procedure's lines count from its own first line.
+	/// writes each with the writer's own line break. A REPL procedure's lines count from its own first line. A module's
+	/// clause names its file before the number, <c>lib/text.reqq:12 *-* …</c> (language design §7, Modules): the number
+	/// alone would read as the main script's. Its <c>*,*</c> lines stay under its <c>*-*</c>.
 	/// </summary>
 	string TraceText(int start, int end)
 	{
-		var source = program.Tree.Source;
+		var tree = program.Tree;
+		var source = tree.Source;
 		var line = source.GetPlace(start).Position.Line + 1;
+		var place = tree.ModuleName(start) is { } module ? $"{module}:{line}" : $"{line,6}";
 		var indent = new string(' ', 2 * Math.Max(traceDepth, 0));
 		var text = new StringBuilder();
 		var first = true;
 		foreach (var part in source.ToString(TextSpan.FromBounds(start, end)).AsSpan().EnumerateLines())
 		{
 			if (first)
-				text.Append($"{line,6} *-* ").Append(indent).Append(part.TrimEnd());
+				text.Append(place).Append(" *-* ").Append(indent).Append(part.TrimEnd());
 			else
-				text.Append("\n       *,* ").Append(indent).Append(part.Trim());
+				text.Append('\n').Append(' ', place.Length + 1).Append("*,* ").Append(indent).Append(part.Trim());
 			first = false;
 		}
 

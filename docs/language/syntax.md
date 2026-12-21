@@ -260,8 +260,10 @@ end shout
 	[RQ0048](../diagnostics/RQ0048.md). Its `#abutment` and `#checked` are its own.
 - A module's names join the script's: a procedure or constant of one name in two files is
 	[RQ0198](../diagnostics/RQ0198.md).
-- A diagnostic and a run-time error in a module name the module's file and line; a trace line
-	gives the line in the module, and no file.
+- A diagnostic and a run-time error in a module name the module's file and line. A trace line
+	for a module's clause names the module before its line, `lib/text.reqq:12 *-* …`: its path
+	from the script's folder, made of the `requires` that loaded it, with `/` on every system.
+	The script's own lines keep the bare number.
 
 ### `interpret`
 

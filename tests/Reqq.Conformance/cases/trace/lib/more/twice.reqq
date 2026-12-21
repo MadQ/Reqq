@@ -1,0 +1,4 @@
+-- A module that sums.reqq requires, as "more/twice.reqq": the trace names it lib/more/twice.reqq.
+procedure twice(n as int) as int
+	return n * 2
+end twice
