@@ -206,11 +206,18 @@ public class ProcedureSymbol : Symbol
 /// </summary>
 public sealed class LambdaSymbol : ProcedureSymbol
 {
-	internal LambdaSymbol(SyntaxNode declaration, ProcedureSymbol? enclosing)
-		: base("lambda", declaration) => Enclosing = enclosing;
+	internal LambdaSymbol(SyntaxNode declaration, ProcedureSymbol? enclosing, string name = "lambda")
+		: base(name, declaration) => Enclosing = enclosing;
 
 	/// <summary>The procedure or lambda it is written in; <see langword="null"/> for the top level.</summary>
 	public ProcedureSymbol? Enclosing { get; }
+
+	/// <summary>
+	/// For a nested procedure, which is lowered to a lambda (language design §7, <i>Nested procedures</i>): the hidden
+	/// variable of the procedure around it that holds its delegate, made when that procedure starts. A call of it is a
+	/// call of that delegate. <see langword="null"/> for a lambda.
+	/// </summary>
+	public VariableSymbol? Holder { get; internal init; }
 
 	/// <summary>The delegate type it makes.</summary>
 	public TypeSymbol DelegateType { get; internal set; } = TypeSymbol.Error;

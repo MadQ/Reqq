@@ -1,0 +1,11 @@
+-- invalid: RQ0030
+-- An async nested procedure is not built yet (language design §7, Nested procedures).
+say outer()
+
+procedure outer as int
+	return 1
+
+	async procedure later as int
+		return 2
+	end later
+end outer

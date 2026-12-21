@@ -1,0 +1,31 @@
+-- A nested procedure named as a value is a delegate, as any procedure's is: Func of its
+-- parameters and result, or a delegate type it fits, here Converter. It keeps the variable it
+-- exposes alive after 'counter' returns, as a lambda keeps what it captures: each counter
+-- counts on its own. A variable a nested procedure exposes before the procedure around it
+-- assigns it is the same variable, typed by whichever assigns it first.
+next = counter()
+say next() next() next()
+other = counter()
+say other() next()
+doubled = List of int()
+doubled.Add(2)
+doubled.Add(5)
+say string.Join(",", doubled.ConvertAll(twiceAll()))
+
+procedure counter as Func of int
+	count = 0
+	return step
+
+	procedure step as int expose count
+		count += 1
+		return count
+	end step
+end counter
+
+procedure twiceAll as Converter of (int, int)
+	return twice
+
+	procedure twice(n as int) as int
+		return n * 2
+	end twice
+end twiceAll

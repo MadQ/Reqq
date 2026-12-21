@@ -19,7 +19,7 @@ sealed partial class BodyBinder
 	SyntaxNode? addressBlock;
 
 	/// <summary>The environment of the <c>do address</c> block a command is in: this body's, or for a lambda the body it is written in.</summary>
-	SyntaxNode? AddressBlock => addressBlock ?? parent?.AddressBlock;
+	SyntaxNode? AddressBlock => addressBlock ?? (IsNestedBody ? null : parent?.AddressBlock);
 
 	/// <summary><c>address env command</c>, as a clause or an expression: its children are the environment's name and the command.</summary>
 	BoundExpression BindAddress(SyntaxNode node) =>

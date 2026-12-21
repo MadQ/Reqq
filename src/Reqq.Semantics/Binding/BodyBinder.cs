@@ -156,15 +156,21 @@ sealed partial class BodyBinder
 		var procedure = owner!;
 		var children = procedure.Declaration.Children;
 		var body = new List<SyntaxNode>();
+		var nested = new List<SyntaxNode>();
 		for (var i = 1; i < children.Length; i++)
 		{
 			var child = children[i];
 			if (child.Is(Keyword.As))
 				i++; // and the return type after it
+			else if (child.Kind == NodeKind.Procedure)
+				nested.Add(child); // declared before the body's statements, so they are hoisted (§7, Nested procedures)
 			else if (child.Kind == NodeKind.Expose)
 			{
+				// A nested procedure exposes the procedure around it, which it knows, in a module too.
+				if (IsNestedBody)
+					BindNestedExpose(child);
 				// A module's procedure does not know which script loads it, so it has no top level to expose.
-				if (program.Tree.InModule(child.Span.Start))
+				else if (program.Tree.InModule(child.Span.Start))
 					Report(DiagnosticCode.ModuleExpose, child, procedure.Name);
 				else
 					BindExpose(child);
@@ -174,6 +180,7 @@ sealed partial class BodyBinder
 		}
 
 		BindConstants(body);
+		DeclareNested(nested);
 		procedure.Body = BindStatements(body, procedure.Declaration);
 		procedure.ReturnType ??= TypeSymbol.Void;
 		if (procedure.ReturnType.Kind is not (TypeKind.Void or TypeKind.Error))
@@ -184,6 +191,8 @@ sealed partial class BodyBinder
 				Report(DiagnosticCode.NotAllPathsReturn, children[0], procedure.Name);
 		}
 
+		// The nested procedures' delegates, made before the body as written, after its checks, which they do not change.
+		procedure.Body = FinishNested(procedure.Body);
 		// After the checks of the body as written, which the try that gives the caller's setting back would hide.
 		if (Traces)
 			procedure.Body = TraceProcedure(procedure, procedure.Body);
@@ -1101,7 +1110,8 @@ sealed partial class BodyBinder
 			return block;
 		if (scope.TryGetValue(name, out var variable))
 			return variable;
-		if (parent?.Lookup(name) is not { Type: not null } outer)
+		// A nested procedure sees only what it exposes, which is in its scope (§7).
+		if (IsNestedBody || parent?.Lookup(name) is not { Type: not null } outer)
 			return null;
 		Capture(outer);
 		return outer;
@@ -1111,7 +1121,7 @@ sealed partial class BodyBinder
 	VariableSymbol? Peek(string name) =>
 		BlockVariable(name) is { } block ? block
 		: scope.TryGetValue(name, out var variable) ? variable
-		: parent?.Peek(name) is { Type: not null } outer ? outer
+		: !IsNestedBody && parent?.Peek(name) is { Type: not null } outer ? outer
 		: null;
 
 	/// <summary>The variable of a <c>do using</c> block around the code being bound, called <paramref name="name"/>.</summary>

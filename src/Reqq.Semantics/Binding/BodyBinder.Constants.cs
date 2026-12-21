@@ -190,7 +190,7 @@ sealed partial class BodyBinder
 	{
 		if (DeclaresExposed(name, at))
 			return true;
-		if (FindConstant(name) is null && (parent is null || !parent.Sees(name)))
+		if (FindConstant(name) is null && (parent is null || IsNestedBody || !parent.Sees(name)))
 		{
 			if (!scope.TryGetValue(name, out var variable))
 				return false;

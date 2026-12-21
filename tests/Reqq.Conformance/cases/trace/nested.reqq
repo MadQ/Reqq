@@ -1,0 +1,15 @@
+-- A nested procedure is traced as a script's procedure is: its declaration line when it is
+-- entered, then its clauses. A 'trace' in it sets the run's setting, as one in any procedure
+-- does, and the procedure around it gets its own setting back when the call returns.
+say outer()
+
+procedure outer as int
+	trace all
+	n = inner(2)
+	return n + 1
+
+	procedure inner(k as int) as int
+		trace off
+		return k * 10
+	end inner
+end outer

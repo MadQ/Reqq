@@ -1,0 +1,24 @@
+-- A procedure declared inside another (language design §7, Nested procedures). 'add' exposes
+-- 'total', a variable of 'tally', and adds to it in place: shared storage, as a procedure's
+-- 'expose' of the top level is. It is called before its declaration: it is hoisted in 'tally'.
+-- 'twice' exposes nothing and sees nothing of 'tally'; its defaults and named arguments are a
+-- procedure's. Each call of 'tally' starts with its own 'total'.
+say tally(3)
+say tally(4)
+
+procedure tally(n as int) as int
+	total = 0
+	do i = 1 to n
+		add(i)
+	end
+	call add twice(k: 5)
+	return total
+
+	procedure add(k as int) expose total
+		total += k
+	end add
+
+	procedure twice(k as int, by = 2) as int
+		return k * by
+	end twice
+end tally

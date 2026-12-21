@@ -1,0 +1,13 @@
+-- A module's procedure may hold nested procedures, which expose its variables: the procedure
+-- around them is one the module knows, unlike a script's top level (language design §7).
+procedure sumTo(n as int) as int
+	sum = 0
+	do i = 1 to n
+		add(i)
+	end
+	return sum
+
+	procedure add(k as int) expose sum
+		sum += k
+	end add
+end sumTo

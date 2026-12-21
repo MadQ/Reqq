@@ -542,6 +542,39 @@ end greet
 `procedure name[(parameters)] [as Type] [expose names]`, then its clauses and `end`. A parameter
 is `name [as Type] [= default]`.
 
+#### Nested procedures
+
+```rexx
+say tally(3)
+
+procedure tally(n as int) as int
+	total = 0
+	do i = 1 to n
+		add(i)
+	end
+	return total
+
+	procedure add(k as int) expose total
+		total += k
+	end add
+end tally
+```
+
+A procedure declared in another's body, directly and not inside a block, is that procedure's own
+([language design §7](../design/language-design.md#procedures)):
+
+- It sees no variable of the procedure around it but the ones its `expose` lists, which it shares:
+	it reads and writes them in place. It can expose what that procedure exposes in turn. Constants
+	are seen without `expose`. Exposing a name the procedure around it never assigns is
+	[RQ0117](../diagnostics/RQ0117.md).
+- It is called only inside the procedure around it, in itself, and in the procedures nested beside
+	it, and it can be called before its declaration. Its name cannot be one of a procedure it sees
+	([RQ0112](../diagnostics/RQ0112.md)).
+- Named as a value it is a delegate, which keeps the variables it exposes alive after the call
+	around it has returned.
+- Otherwise it is a procedure: parameters, defaults, named arguments, its return type, its own
+	nested procedures. An `async` one is not supported yet ([RQ0030](../diagnostics/RQ0030.md)).
+
 #### `async procedure`
 
 ```rexx

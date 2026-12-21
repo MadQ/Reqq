@@ -1,0 +1,34 @@
+-- invalid: RQ0110 RQ0030 RQ0100 RQ0112 RQ0112 RQ0117
+-- A nested procedure is called only inside the procedure around it: RQ0110 at the top level. One
+-- inside a block, here an 'if', is still a procedure inside a block (RQ0030). It sees no variable
+-- it does not expose, so 'secret' is unknown in 'helper' (RQ0100). Its name cannot be one a
+-- procedure it sees has (RQ0112): the procedure around it, or another of the script. Exposing a
+-- name the procedure around it never assigns is RQ0117, as exposing one the top level never does.
+helper()
+
+procedure outer
+	secret = 1
+	if secret = 1 then do
+		procedure deep
+		end deep
+	end
+	helper()
+	ghost()
+
+	procedure helper
+		say secret
+	end helper
+
+	procedure outer
+	end outer
+
+	procedure other
+	end other
+
+	procedure ghost expose phantom
+		say "boo"
+	end ghost
+end outer
+
+procedure other
+end other

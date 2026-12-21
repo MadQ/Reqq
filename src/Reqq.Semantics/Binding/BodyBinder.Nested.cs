@@ -1,0 +1,240 @@
+using System.Collections.Immutable;
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Lexing;
+using Reqq.Syntax.Parsing;
+
+namespace Reqq.Semantics.Binding;
+
+// Nested procedures (language design §7, Nested procedures), lowered here to lambdas, so that neither tier has code of
+// its own for them. The procedure around one holds its delegate in a hidden variable, made when that procedure starts,
+// which hoists it there; a call of it is a call of that delegate, bound against its own parameters, so defaults, named
+// arguments and the messages are a procedure's. It sees only the variables it exposes, which it captures as a lambda
+// captures what it uses: shared storage, kept alive as long as the delegate is.
+//
+// Why a delegate, not a direct call: both tiers already make and call lambdas with captured cells, so lowering costs no
+// tier code, and the tiers cannot differ on it. The price is a closure and a delegate per nested procedure each time the
+// procedure around it is called, and a delegate call per call of it.
+sealed partial class BodyBinder
+{
+	/// <summary>The procedures declared in this body, by name; <see langword="null"/> while there are none.</summary>
+	Dictionary<string, LambdaSymbol>? nestedProcedures;
+
+	/// <summary>
+	/// Variables of this body that a nested procedure exposed before anything here assigned them, as a procedure may expose
+	/// a top-level variable the top level assigns later: RQ0117 when nothing ever does.
+	/// </summary>
+	List<(VariableSymbol Variable, SyntaxNode Name)>? exposedEarly;
+
+	/// <summary>Whether this binder binds a nested procedure, which sees none of the variables around it but the ones it exposes.</summary>
+	bool IsNestedBody => owner is LambdaSymbol { Holder: not null };
+
+	/// <summary>
+	/// The procedure a call of <paramref name="name"/> calls here: one declared in this body or a body around it, nearest
+	/// first, else one of the script.
+	/// </summary>
+	ProcedureSymbol? FindProcedure(string name)
+	{
+		for (var binder = this; binder is not null; binder = binder.parent)
+			if (binder.nestedProcedures is { } nested && nested.TryGetValue(name, out var procedure))
+				return procedure;
+		return program.Procedures.GetValueOrDefault(name);
+	}
+
+	/// <summary>
+	/// Declares the procedures of this body and binds their signatures, before any statement of the body is bound, so a
+	/// call anywhere in it sees them. Each gets the hidden variable that will hold its delegate.
+	/// </summary>
+	void DeclareNested(List<SyntaxNode> declarations)
+	{
+		foreach (var declaration in declarations)
+		{
+			var name = declaration.Children[0];
+			if (name.IsMissing)
+				continue;
+			// Still declared, so its calls bind: the error is the declaration's alone.
+			if (declaration.Has(Keyword.Async))
+				NotSupported(name, "an async nested procedure");
+			// Nothing shadows (§7): not a procedure it can see, nor one beside it.
+			if (FindProcedure(name.Text) is { } seen)
+			{
+				program.Diagnostics.Add(program.Redeclared(name.Text, name, seen.Declaration.Children[0], DiagnosticCode.ProcedureAlreadyDeclared));
+				continue;
+			}
+
+			var holder = new VariableSymbol($"<{name.Text}>", null, VariableKind.Local, owner, slots.Count);
+			slots.Add(holder);
+			var procedure = new LambdaSymbol(declaration, owner, name.Text) { Holder = holder };
+			(nestedProcedures ??= new(StringComparer.Ordinal)).Add(name.Text, procedure);
+			program.DeclareNested(procedure, this);
+		}
+
+		if (nestedProcedures is null)
+			return;
+		foreach (var procedure in nestedProcedures.Values)
+			new BodyBinder(program, procedure, this).BindSignature();
+	}
+
+	/// <summary>
+	/// After this body's statements: every nested procedure bound, its delegate made at the start of
+	/// <paramref name="body"/>, and the variables a nested procedure exposed that nothing assigned reported.
+	/// </summary>
+	BoundBlock FinishNested(BoundBlock body)
+	{
+		if (nestedProcedures is null)
+			return body;
+
+		var made = new List<BoundStatement>(nestedProcedures.Count);
+		foreach (var procedure in nestedProcedures.Values)
+		{
+			program.EnsureBound(procedure);
+			var holder = procedure.Holder!;
+			if (procedure.ReturnType is { Kind: not TypeKind.Error } && !procedure.Parameters.Any(p => p.Type!.Kind == TypeKind.Error)
+				&& DelegateOf(procedure, procedure.Declaration.Children[0]) is not null)
+				made.Add(new BoundAssignment(procedure.Declaration, holder, new BoundLambda(procedure.Declaration, procedure)));
+			else
+				holder.Type ??= TypeSymbol.Error;
+		}
+
+		foreach (var (variable, name) in exposedEarly ?? [])
+			if (variable.Type is null)
+			{
+				Report(DiagnosticCode.ExposeUnknown, name, variable.Name, $"'{owner!.Name}'");
+				variable.Type = TypeSymbol.Error;
+			}
+
+		return made.Count == 0 ? body : new BoundBlock(body.Syntax, [.. made, .. body.Statements]);
+	}
+
+	/// <summary>
+	/// <c>expose a, b</c> in a nested procedure: variables of the procedure around it, its own or the ones it exposes in turn,
+	/// captured. One that procedure has not assigned yet is made now, with its type to come, as a procedure's <c>expose</c>
+	/// of the top level makes one (<see cref="BindExpose"/>).
+	/// </summary>
+	void BindNestedExpose(SyntaxNode expose)
+	{
+		var around = parent!;
+		foreach (var name in expose.Children)
+		{
+			if (name.Kind != NodeKind.Name || name.IsMissing)
+				continue;
+			if (FindConstant(name.Text) is not null)
+			{
+				Report(DiagnosticCode.ConstantExposed, name, name.Text);
+				continue;
+			}
+
+			if (FindExposed(name.Text) is not null)
+			{
+				Report(DiagnosticCode.ExposeUnknown, name, name.Text, "host");
+				continue;
+			}
+
+			// The scope alone, not Lookup: the procedure around may be in a block with a variable of its own (do using), which
+			// is not one of its variables.
+			if (!around.scope.TryGetValue(name.Text, out var variable))
+			{
+				variable = new VariableSymbol(name.Text, null, VariableKind.Local, around.owner, around.slots.Count);
+				around.slots.Add(variable);
+				around.scope.Add(name.Text, variable);
+				(around.exposedEarly ??= []).Add((variable, name));
+			}
+
+			if (!scope.TryAdd(name.Text, variable))
+			{
+				Report(DiagnosticCode.AlreadyDeclared, name, name.Text);
+				continue;
+			}
+
+			Capture(variable);
+		}
+	}
+
+	/// <summary>
+	/// The delegate type of <paramref name="procedure"/>, a nested procedure, once its result is known: Func or Action of its
+	/// parameters and result, which its hidden variable then has. <see langword="null"/> past 16 parameters.
+	/// </summary>
+	TypeSymbol? DelegateOf(LambdaSymbol procedure, SyntaxNode at)
+	{
+		var holder = procedure.Holder!;
+		if (holder.Type is { } known)
+			return known.Kind == TypeKind.Error ? null : known;
+		if (NaturalType(procedure) is not { } natural)
+		{
+			Report(DiagnosticCode.NotSupportedYet, at, "a nested procedure with more than 16 parameters");
+			holder.Type = TypeSymbol.Error;
+			return null;
+		}
+
+		procedure.DelegateType = natural;
+		holder.Type = natural;
+		return natural;
+	}
+
+	/// <summary>
+	/// The hidden variable that holds <paramref name="procedure"/>'s delegate, read here: captured by every lambda and nested
+	/// procedure between here and the body that declares it, as <see cref="Lookup"/> captures a variable it finds around.
+	/// </summary>
+	BoundVariable HolderOf(LambdaSymbol procedure, SyntaxNode at)
+	{
+		var declaring = program.DeclaringBinder(procedure);
+		for (var binder = this; binder != declaring; binder = binder.parent!)
+			binder.Capture(procedure.Holder!);
+		return new BoundVariable(at, procedure.Holder!);
+	}
+
+	/// <summary>A call of <paramref name="procedure"/>, a nested procedure: its delegate's <c>Invoke</c>, with the arguments in the order of its parameters.</summary>
+	BoundExpression CallNested(SyntaxNode syntax, LambdaSymbol procedure, ImmutableArray<BoundExpression> arguments, TypeSymbol returns, SyntaxNode callee)
+	{
+		if (returns.Kind == TypeKind.Error || DelegateOf(procedure, callee) is not { } type)
+			return new BoundError(syntax);
+		var call = new BoundMethodCall(syntax, HolderOf(procedure, callee), type.ClrType.GetMethod("Invoke")!, arguments);
+		// The delegate's result is its .NET type: a dynamic one is object, which the call gives back as the procedure's.
+		return call.Type == returns ? call : Convert(call, returns, syntax);
+	}
+
+	/// <summary>
+	/// A nested procedure named as a value, converted to <paramref name="type"/>, a delegate type it fits: its own delegate,
+	/// or, for another delegate type, a lambda here that calls it.
+	/// </summary>
+	BoundExpression ConvertNestedGroup(BoundProcedureGroup group, LambdaSymbol procedure, TypeSymbol type, System.Reflection.MethodInfo invoke)
+	{
+		var at = group.Syntax;
+		if (DelegateOf(procedure, at) is not { } natural)
+			return new BoundError(at);
+		var holder = HolderOf(procedure, at);
+		if (natural == type)
+			return holder;
+
+		var lambda = new LambdaSymbol(at, owner);
+		procedure.Holder!.IsCaptured = true;
+		lambda.Captures.Add(procedure.Holder!);
+		var given = invoke.GetParameters();
+		var lambdaParameters = ImmutableArray.CreateBuilder<ParameterSymbol>(given.Length);
+		var arguments = ImmutableArray.CreateBuilder<BoundExpression>(given.Length);
+		for (var i = 0; i < given.Length; i++)
+		{
+			var parameter = new ParameterSymbol(procedure.Parameters[i].Name, TypeSymbol.From(given[i].ParameterType), lambda, i, null);
+			lambda.Variables.Add(parameter);
+			lambdaParameters.Add(parameter);
+			arguments.Add(Convert(new BoundVariable(at, parameter), procedure.Parameters[i].Type!, at));
+		}
+
+		lambda.Parameters = lambdaParameters.MoveToImmutable();
+		lambda.DelegateType = type;
+		lambda.HasDeclaredReturnType = true;
+		var call = new BoundMethodCall(at, new BoundVariable(at, procedure.Holder!), natural.ClrType.GetMethod("Invoke")!, arguments.MoveToImmutable());
+		if (invoke.ReturnType == typeof(void))
+		{
+			lambda.ReturnType = TypeSymbol.Void;
+			lambda.Body = new BoundBlock(at, [new BoundExpressionStatement(at, call)]);
+		}
+		else
+		{
+			lambda.ReturnType = TypeSymbol.From(invoke.ReturnType);
+			lambda.Body = new BoundBlock(at, [new BoundReturn(at, Convert(call, lambda.ReturnType, at))]);
+		}
+
+		return new BoundLambda(at, lambda);
+	}
+}
