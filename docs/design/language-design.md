@@ -2128,11 +2128,12 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 - **Output:** what the script says goes to standard output; diagnostics, warnings included, and
 	run-time errors go to standard error, in the form compilers use
 	(`path(line,column): error ID: message`), so editors and build logs can link to the place.
-	*Decided 2026-12-20, not built yet* ([#22](https://github.com/MadQ/Reqq/issues/22)): output
-	that is redirected (a file, a pipe) is UTF-8 without a BOM, the encoding scripts are read in; a
-	console is left to the platform, as changing its code page would outlast the command in the
-	shell. Today output goes through the platform's console encoding, so `say "😀"` writes `?` in
-	a Windows console that is not UTF-8.
+	*Decided and built 2026-12-20* ([#22](https://github.com/MadQ/Reqq/issues/22)): output that
+	is redirected (a file, a pipe) is UTF-8 without a BOM, standard output and standard error
+	alike, the encoding scripts are read in; a console is left to the platform, as changing its
+	code page would outlast the command in the shell. *Why not the console's code page:* a script's
+	`say "😀"` then wrote `?` to a file on Windows, where the console is rarely UTF-8, and what
+	the code page did keep was not the UTF-8 that the next script reading the file expects.
 - **The command's own errors** (`reqq: error RQ9005: no option '--frob'`) have IDs, with a page
 	each, as compilers number theirs (csc's CS2001). *Decided and built 2026-12-20*
 	([#21](https://github.com/MadQ/Reqq/issues/21)): RQ9005 for an option written wrong; an
@@ -2997,3 +2998,7 @@ None of the note's own at present: the last were settled on 2026-12-20, each in 
 	([#21](https://github.com/MadQ/Reqq/issues/21)): `reqq: error RQ9005: …` for an option written
 	wrong, and the REPL's RQ9002 and RQ9003 for a type `--allow` cannot grant and a script that
 	cannot be read. **Breaking** for a tool that matched the old lines, `reqq: no option …`.
+- 2026-12-20: §12, the `reqq` command writes redirected output as UTF-8 without a BOM, standard
+	output and standard error alike, built ([#22](https://github.com/MadQ/Reqq/issues/22)); a
+	console keeps its own encoding. **Breaking** on Windows for a tool that read the command's
+	redirected output in the console's code page.
