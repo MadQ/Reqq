@@ -29,7 +29,7 @@ end
 say "Total:" total
 ```
 
-Status: **design phase**. The core language runs, on both tiers, but much of it is still to
+Status: **design and build, side by side**. The core language runs, on both tiers, but much of it is still to
 come, and the language will change a lot.
 
 ## Running a script
