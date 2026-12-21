@@ -177,7 +177,7 @@ sealed partial class BodyBinder
 		var variable = Lookup(name);
 		if (variable?.Type is not null)
 			return new BoundVariable(node, variable);
-		if (variable is null && IsGroupSite(node) && program.Procedures.TryGetValue(name, out var procedure))
+		if (variable is null && IsGroupSite(node) && FindProcedure(name) is { } procedure)
 			return new BoundProcedureGroup(node, this, procedure);
 
 		// Not a variable: say what it is, if it is anything.
@@ -557,7 +557,7 @@ sealed partial class BodyBinder
 		// Peek, not Lookup: a lambda that calls a procedure named like a variable around it does not capture that variable.
 		if (Peek(name) is { Type: { } variableType } && (variableType.IsDelegate || variableType.Kind == TypeKind.Dynamic))
 			return BindDelegateCall(call, callee, new BoundVariable(callee, Lookup(name)!), arguments);
-		if (program.Procedures.ContainsKey(name))
+		if (FindProcedure(name) is not null)
 			return BindProcedureCall(call, callee, arguments);
 		if (TypeSymbol.FromKeyword(name) is { } keywordType)
 		{
@@ -599,7 +599,7 @@ sealed partial class BodyBinder
 	{
 		// In a constant's value, before the signatures are bound: no call gives a constant, and binding one could
 		// bind the procedure's body against signatures that are not there yet.
-		if (constantBeingBound is { } constantName && program.Procedures.ContainsKey(callee.Text))
+		if (constantBeingBound is { } constantName && FindProcedure(callee.Text) is not null)
 		{
 			Report(DiagnosticCode.NotConstant, syntax, constantName, callee.Text);
 			return new BoundError(syntax);
@@ -609,7 +609,7 @@ sealed partial class BodyBinder
 		foreach (var node in argumentNodes)
 			arguments.Add(BindValue(ArgumentValue(node)));
 
-		if (!program.Procedures.TryGetValue(callee.Text, out var procedure))
+		if (FindProcedure(callee.Text) is not { } procedure)
 		{
 			Report(DiagnosticCode.UnknownProcedure, callee, callee.Text);
 			return new BoundError(syntax);

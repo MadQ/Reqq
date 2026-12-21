@@ -257,6 +257,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	readonly List<ProcedureSymbol> order = [];
 	readonly Dictionary<ProcedureSymbol, BindState> states = [];
 
+	/// <summary>For each nested procedure, the binder of the body it is declared in, which binds it with the variables it exposes.</summary>
+	readonly Dictionary<ProcedureSymbol, BodyBinder> nestedIn = [];
+
 	public BoundProgram Bind()
 	{
 		// What an interpret gives its code: top-level variables of the code, before any of its own.
@@ -412,13 +415,22 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		states[procedure] = BindState.NotStarted;
 	}
 
+	/// <summary>A procedure declared in the body <paramref name="around"/> binds (language design §7, <i>Nested procedures</i>): bound on demand, as the script's are.</summary>
+	public void DeclareNested(LambdaSymbol procedure, BodyBinder around)
+	{
+		nestedIn.Add(procedure, around);
+		states[procedure] = BindState.NotStarted;
+	}
+
+	/// <summary>The binder of the body <paramref name="procedure"/>, a nested procedure, is declared in.</summary>
+	public BodyBinder DeclaringBinder(LambdaSymbol procedure) => nestedIn[procedure];
 	/// <summary>Binds a procedure's body if that has not happened yet.</summary>
 	public void EnsureBound(ProcedureSymbol procedure)
 	{
 		if (states[procedure] != BindState.NotStarted)
 			return;
 		states[procedure] = BindState.InProgress;
-		new BodyBinder(this, procedure).BindProcedure();
+		new BodyBinder(this, procedure, nestedIn.GetValueOrDefault(procedure)).BindProcedure();
 		states[procedure] = BindState.Done;
 	}
 

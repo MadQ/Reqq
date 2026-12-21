@@ -1,0 +1,5 @@
+     8 *-* n = inner(2)
+    11 *-* procedure inner(k as int) as int
+    12 *-* trace off
+     9 *-* return n + 1
+21

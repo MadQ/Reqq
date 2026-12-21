@@ -1,0 +1,36 @@
+-- A nested procedure can hold one of its own, and expose what the procedure around it exposes,
+-- so a top-level variable reaches two levels down, one 'expose' at a time. 'fact' calls itself,
+-- and 'even' and 'odd' call each other: a nested procedure is seen in itself and beside itself.
+-- The innermost one exposes 'calls', which 'outer' exposes from the top level.
+calls = 0
+outer()
+say calls
+
+procedure outer expose calls
+	say fact(5) even(10) odd(7)
+	middle()
+
+	procedure fact(n as int) as int
+		if n <= 1 then return 1
+		return n * fact(n - 1)
+	end fact
+
+	procedure even(n as int) as bool
+		if n = 0 then return true
+		return odd(n - 1)
+	end even
+
+	procedure odd(n as int) as bool
+		if n = 0 then return false
+		return even(n - 1)
+	end odd
+
+	procedure middle expose calls
+		inner()
+		inner()
+
+		procedure inner expose calls
+			calls += 1
+		end inner
+	end middle
+end outer

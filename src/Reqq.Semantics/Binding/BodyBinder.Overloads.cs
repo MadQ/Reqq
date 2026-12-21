@@ -1137,9 +1137,9 @@ sealed partial class BodyBinder
 		{
 			variable = Temporary(type);
 		}
-		else if (owner is null)
+		else
 		{
-			program.DefinedAtTopLevel.Add(variable);
+			NoteAssigned(variable);
 		}
 
 		return new BoundByReference(reference.Syntax, reference.IsOut, variable, variable.Type!);

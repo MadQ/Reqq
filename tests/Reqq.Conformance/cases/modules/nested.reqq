@@ -1,0 +1,5 @@
+-- A module's procedure with a nested procedure that exposes one of its variables: RQ0199 is
+-- about exposing the top level, which a module cannot know, not the procedure around.
+requires "lib/nesting.reqq"
+
+say sumTo(10)

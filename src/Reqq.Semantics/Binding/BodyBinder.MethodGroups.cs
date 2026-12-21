@@ -145,6 +145,8 @@ sealed partial class BodyBinder
 		}
 
 		var procedure = group.Procedure;
+		if (procedure is LambdaSymbol { Holder: not null } nested)
+			return ConvertNestedGroup(group, nested, type, invoke);
 		if (program.ProcedureDelegates.TryGetValue((procedure, type.ClrType), out var made))
 			return new BoundVariable(group.Syntax, made);
 

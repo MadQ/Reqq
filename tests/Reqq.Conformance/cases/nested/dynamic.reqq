@@ -1,0 +1,25 @@
+-- A nested procedure's dynamic parameter: its delegate takes an object, so each argument is
+-- converted to one, in a call and in a delegate of another type alike.
+
+outer()
+
+procedure outer
+	show(5)
+	show("ahoy")
+	show(null)
+	text as dynamic = "from a dynamic"
+	show(text)
+	shout as Action of string = show
+	shout("arr")
+	given as Func of (string, object) = same
+	say given("matey")
+	say same(20) + 1
+
+	procedure show(x as dynamic)
+		say x
+	end show
+
+	procedure same(x as dynamic) as dynamic
+		return x
+	end same
+end outer

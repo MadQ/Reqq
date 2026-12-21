@@ -78,7 +78,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0114](RQ0114.md) | Return type needed before it is known | error |
 | [RQ0115](RQ0115.md) | Not inside a loop | error |
 | [RQ0116](RQ0116.md) | No loop of that name | error |
-| [RQ0117](RQ0117.md) | Exposed variable not at the top level | error |
+| [RQ0117](RQ0117.md) | Exposed variable never assigned | error |
 | [RQ0118](RQ0118.md) | No value | error |
 | [RQ0119](RQ0119.md) | Cannot infer a type from null | error |
 | [RQ0120](RQ0120.md) | No such label in reach | error |

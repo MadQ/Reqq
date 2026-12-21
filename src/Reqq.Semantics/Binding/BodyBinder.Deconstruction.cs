@@ -230,8 +230,8 @@ sealed partial class BodyBinder
 			return;
 		if (variable?.Type is null)
 			variable = Define(name, value.Type, variable);
-		else if (owner is null)
-			program.DefinedAtTopLevel.Add(variable);
+		else
+			NoteAssigned(variable);
 		if (value.Type.Kind != TypeKind.Error)
 			statements.Add(new BoundAssignment(at, variable, Convert(value, variable.Type!, at)));
 	}

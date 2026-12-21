@@ -632,9 +632,13 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ReturnTypeCycle => $"The return type of '{Argument}' is needed before a 'return' gives it one; write it after the parameters: 'as Type'.",
 		DiagnosticCode.NotInLoop => $"'{Argument}' must be inside a loop.",
 		DiagnosticCode.UnknownLoop => $"No loop around this is called '{Argument}'.",
-		DiagnosticCode.ExposeUnknown => Argument2 is null
-			? $"'{Argument}' is exposed, but the top level never declares or assigns it."
-			: $"'{Argument}' is a name the host exposes, which every procedure sees without 'expose'.",
+		DiagnosticCode.ExposeUnknown => Argument2 switch
+		{
+			null => $"'{Argument}' is exposed, but the top level never declares or assigns it.",
+			"host" => $"'{Argument}' is a name the host exposes, which every procedure sees without 'expose'.",
+			// A nested procedure's: the second argument is the procedure around it, quoted, so never "host".
+			_ => $"'{Argument}' is exposed, but {Argument2}, the procedure around it, never declares or assigns it.",
+		},
 		DiagnosticCode.NoValue => $"'{Argument}' returns nothing, so it has no value to use.",
 		// A second argument is the advice, for a place that 'as Type' cannot be written: a tuple element.
 		DiagnosticCode.CannotInferFromNull => Argument2 is null

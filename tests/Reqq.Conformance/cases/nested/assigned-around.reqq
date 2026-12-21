@@ -1,0 +1,20 @@
+-- A variable a nested procedure exposes and assigns first is still the procedure around it's to
+-- assign, in any way an assignment can be written: as a loop's control variable, with 'parse',
+-- by deconstruction. 'first' is bound at its call, before those lines, so it types each variable.
+outer()
+
+procedure outer
+	first()
+	do n = 1 to 2
+	end
+	parse value "ahoy" with word
+	(a, b) = (3, 4)
+	say n word a b
+
+	procedure first expose n, word, a, b
+		n = 0
+		word = ""
+		a = 0
+		b = 0
+	end first
+end outer

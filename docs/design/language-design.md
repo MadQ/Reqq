@@ -817,10 +817,56 @@ end log
 	A name picks the parameter, so one can skip the defaults before it; arguments still run in the
 	order they are written. The rules are .NET's, shared with .NET calls
 	([.NET interop §2](dotnet-interop.md#named-arguments)).
-- **Nested procedures**, a procedure declared inside another: Reqq will have them (*decided
-	2026-12-20*), with their design still to come ([#25](https://github.com/MadQ/Reqq/issues/25)):
-	what one sees of the procedure around it, where it can be called from, and how `expose` and
-	the IL tier take it. Procedures in other files are modules (below).
+- **Nested procedures**, a procedure declared inside another (*decided, designed and built
+	2026-12-20,* [#25](https://github.com/MadQ/Reqq/issues/25);
+	[reference](../language/syntax.md#nested-procedures)):
+
+	```rexx
+	say tally(3)
+
+	procedure tally(n as int) as int
+		total = 0
+		do i = 1 to n
+			add(i)
+		end
+		return total
+
+		procedure add(k as int) expose total
+			total += k
+		end add
+	end tally
+	```
+
+	- **It sees only what it exposes.** `expose` in a nested procedure names variables of the
+		procedure around it, the same word and rule a procedure has for the top level: shared
+		storage, read and written in place. What the procedure around it exposes in turn can be
+		exposed again, so a top-level variable reaches any depth one level at a time. Constants are
+		seen without `expose`, as everywhere. *Why not a lambda's rule (everything, captured
+		silently):* a procedure's header then says all it touches, at every level alike.
+	- **It is called only inside the procedure around it**: in that body, in itself, and in the
+		procedures nested beside it. It is hoisted there, as a script's procedures are in the script.
+		Its name cannot be one a procedure it can see already has (RQ0112): nothing shadows.
+	- **Directly in the procedure's body**, not inside a `do`, an `if` or a lambda, as a
+		script's procedures are at its top level.
+	- **As a value** it is a delegate like any procedure's (.NET interop §2, *Method groups*),
+		and keeps its exposed variables alive after the call around it returns, as a lambda keeps
+		what it captures.
+	- **Otherwise it is a procedure:** parameters, defaults, named arguments, the return type and
+		its inference, `async`, the call limit (RQ1003, each call counts), and labels of its own.
+		In a module's procedure it may expose that procedure's variables: RQ0199 is about the
+		top level, which a module cannot know.
+	- **Built as a lambda, in the binder.** The procedure around it holds its delegate in a hidden
+		variable, made when that procedure starts (which is what hoists it), and a call is a call
+		of that delegate, bound against its own parameters; what it exposes it captures as a lambda
+		captures. Neither tier has code of its own for it, so they cannot differ. *The cost:* a
+		closure and a delegate per nested procedure each time the procedure around it is called,
+		and a delegate call per call of it, where C#'s local functions pay neither. And under
+		`Tiered`, a hot loop in one cannot move to the IL tier in the middle of a call, as one in a
+		lambda cannot: only the script's own procedures and its top level have loops that move.
+		A direct call can come later if a benchmark shows it matters.
+	- *Not yet:* an `async` nested procedure (RQ0030).
+
+	Procedures in other files are modules (below).
 
 ### Scope
 
@@ -3039,3 +3085,11 @@ None of the note's own at present: the last were settled on 2026-12-20, each in 
 	word of the command one argument and a hole's value part of one word, and gives its exit code;
 	the program shares the command's standard streams. A script that uses it ungranted gets RQ0175
 	and a last line naming the option.
+- 2026-12-20: §7 *Nested procedures* designed ([#25](https://github.com/MadQ/Reqq/issues/25), not
+	built yet): one sees only what it exposes of the procedure around it, shared storage, as a
+	procedure exposes the top level; it is called only inside that procedure, hoisted there, and
+	declared directly in its body; as a value it is a delegate that keeps its exposed variables alive.
+- 2026-12-20: §7 *Nested procedures* built ([#25](https://github.com/MadQ/Reqq/issues/25)), lowered
+	in the binder to a lambda held in a hidden variable of the procedure around it; tracing and
+	`interpret` inside one work as in any procedure. RQ0117 names the procedure around for a name a
+	nested procedure exposes and nobody assigns. Not yet: an `async` nested procedure (RQ0030).

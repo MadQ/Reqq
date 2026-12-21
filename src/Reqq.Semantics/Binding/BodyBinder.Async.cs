@@ -39,6 +39,8 @@ sealed partial class BodyBinder
 	BoundExpression CallProcedure(SyntaxNode syntax, ProcedureSymbol procedure, ImmutableArray<BoundExpression> arguments, SyntaxNode callee)
 	{
 		var returns = program.ReturnTypeOf(procedure, callee);
+		if (procedure is LambdaSymbol { Holder: not null } nested)
+			return CallNested(syntax, nested, arguments, returns, callee);
 		if (!procedure.IsAsync || returns.Kind == TypeKind.Error)
 			return new BoundCall(syntax, procedure, arguments, returns);
 
