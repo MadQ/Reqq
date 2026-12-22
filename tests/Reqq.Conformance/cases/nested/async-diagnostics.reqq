@@ -1,0 +1,25 @@
+-- invalid: RQ0201 RQ0100 RQ0124 RQ0114 RQ0117
+-- An async nested procedure's mistakes are what either half of it reports: no delegate that returns nothing
+-- (RQ0201), a variable of the procedure around it that it does not expose (RQ0100), a path that does not
+-- return (RQ0124), a result that only its own call gives (RQ0114) and exposing what nobody assigns (RQ0117).
+-- grant: System.Threading.Tasks.Task
+procedure outer
+	hidden = 1
+	act as Action = quiet
+
+	async procedure quiet
+		say hidden
+	end quiet
+
+	async procedure falls(n as int) as int
+		if n = 1 then return 2
+	end falls
+
+	async procedure cycle
+		return await cycle()
+	end cycle
+
+	async procedure unknown expose nobody
+		nobody = 1
+	end unknown
+end outer

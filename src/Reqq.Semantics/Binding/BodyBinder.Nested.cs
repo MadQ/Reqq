@@ -73,9 +73,6 @@ sealed partial class BodyBinder
 			var name = declaration.Children[0];
 			if (name.IsMissing)
 				continue;
-			// Still declared, so its calls bind: the error is the declaration's alone.
-			if (declaration.Has(Keyword.Async))
-				NotSupported(name, "an async nested procedure");
 			// Nothing shadows (§7): not a procedure it can see, nor one beside it.
 			if (FindProcedure(name.Text) is { } seen)
 			{
@@ -85,8 +82,14 @@ sealed partial class BodyBinder
 
 			var holder = new VariableSymbol($"<{name.Text}>", null, VariableKind.Local, owner, slots.Count);
 			slots.Add(holder);
-			// Async as written, so its body binds as an async one's would and RQ0030 is its only error.
-			var procedure = new LambdaSymbol(declaration, owner, name.Text) { Holder = holder, IsAsync = declaration.Has(Keyword.Async) };
+			var isAsync = declaration.Has(Keyword.Async);
+			var procedure = new LambdaSymbol(declaration, owner, name.Text)
+			{
+				Holder = holder,
+				IsAsync = isAsync,
+				// With the holder too: its binder is a nested procedure's (IsNestedBody), which sees only what it exposes.
+				AsyncBody = isAsync ? new LambdaSymbol(declaration, owner, name.Text) { Holder = holder } : null,
+			};
 			(nestedProcedures ??= new(StringComparer.Ordinal)).Add(name.Text, procedure);
 			program.DeclareNested(procedure, this);
 		}
@@ -115,7 +118,7 @@ sealed partial class BodyBinder
 		{
 			program.EnsureBound(procedure);
 			var holder = procedure.Holder!;
-			if (procedure.ReturnType is { Kind: not TypeKind.Error } && !procedure.Parameters.Any(p => p.Type!.Kind == TypeKind.Error)
+			if ((procedure.AsyncBody ?? procedure).ReturnType is { Kind: not TypeKind.Error } && !procedure.Parameters.Any(p => p.Type!.Kind == TypeKind.Error)
 				&& DelegateOf(procedure, procedure.Declaration.Children[0]) is not null)
 				made.Add(new BoundAssignment(procedure.Declaration, holder, new BoundLambda(procedure.Declaration, procedure)));
 			else
@@ -188,6 +191,9 @@ sealed partial class BodyBinder
 		var holder = procedure.Holder!;
 		if (holder.Type is { } known)
 			return known.Kind == TypeKind.Error ? null : known;
+		// What a call of an async one gives: its body's result as a Task.
+		if (procedure.AsyncBody is { } body)
+			procedure.ReturnType = TaskOf(body.ReturnType!);
 		if (NaturalType(procedure) is not { } natural)
 		{
 			Report(DiagnosticCode.NotSupportedYet, at, "a nested procedure with more than 16 parameters");
@@ -226,12 +232,40 @@ sealed partial class BodyBinder
 			given.Add(Convert(arguments[i], TypeSymbol.From(parameters[i].ParameterType), arguments[i].Syntax));
 		return new BoundMethodCall(at, holder, invoke, given.MoveToImmutable());
 	}
-	/// <summary>A call of <paramref name="procedure"/>, a nested procedure: its delegate's <c>Invoke</c>, with the arguments in the order of its parameters.</summary>
+
+	/// <summary>
+	/// The body of an async nested procedure, whose signature and <c>expose</c> this binder has bound: its clauses become
+	/// <paramref name="body"/>, a lambda of no parameters that captures the parameters and what is exposed, and the procedure
+	/// returns that body started, as a <c>lam async</c> does (<see cref="BindAsyncLambdaBody"/>). So the IL tier makes it a state
+	/// machine, which a call the caller wraps, as one of a script's async procedure, could not be: a delegate's body is not known there.
+	/// </summary>
+	BoundBlock StartNestedBody(LambdaSymbol body, List<SyntaxNode> nested, List<SyntaxNode> clauses)
+	{
+		var binder = new BodyBinder(program, body, this);
+		// In its own scope, as in any nested procedure's: a procedure nested in it exposes them from there.
+		foreach (var (name, variable) in scope)
+		{
+			binder.scope.Add(name, variable);
+			binder.Capture(variable);
+		}
+
+		binder.BindProcedureBody(nested, clauses);
+		var syntax = body.Declaration;
+		return body.ReturnType!.Kind == TypeKind.Error ? BoundBlock.Empty : new BoundBlock(syntax, [new BoundReturn(syntax, StartLambda(syntax, body))]);
+	}
+
+	/// <summary>
+	/// A call of <paramref name="procedure"/>, a nested procedure whose <c>return</c> gives <paramref name="returns"/>: its
+	/// delegate's <c>Invoke</c>, with the arguments in the order of its parameters. An async one's gives the task.
+	/// </summary>
 	BoundExpression CallNested(SyntaxNode syntax, LambdaSymbol procedure, ImmutableArray<BoundExpression> arguments, TypeSymbol returns, SyntaxNode callee)
 	{
 		if (returns.Kind == TypeKind.Error || DelegateOf(procedure, callee) is not { } type)
 			return new BoundError(syntax);
 		var call = InvokeNested(syntax, HolderOf(procedure, callee), type, arguments);
+		// The same Task to .NET, whatever its result's element names, or dynamic, are to Reqq.
+		if (procedure.IsAsync)
+			return Retyped(call, TaskOf(returns));
 		// The delegate's result is its .NET type: a dynamic one is object, which the call gives back as the procedure's.
 		return call.Type == returns ? Retyped(call, returns) : Convert(call, returns, syntax);
 	}

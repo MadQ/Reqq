@@ -1,13 +1,78 @@
--- invalid: RQ0030
--- grant: System.Threading.Tasks.Task System.Threading.Tasks.Task`1
--- An async nested procedure is not built yet (language design §7, Nested procedures). Its body
--- is still bound as an async procedure's, so an 'await' in it adds no error of its own.
-say outer()
+-- An async nested procedure (language design §7, Nested procedures) is both: a call starts its body, which
+-- runs to its end or its first real wait before the caller goes on, and gives a Task of what its 'return'
+-- gives, a Task alone when it gives nothing. 'next' shows the caller evaluates the arguments first. The body
+-- sees what it exposes, in place, two levels down ('calls', a top-level variable, reaches 'inner'), and its
+-- own parameters, which it may assign, and which the procedure nested in it exposes. It is called before its
+-- declaration, from a lambda, by a procedure beside it, by itself with its result inferred ('fact'), with a
+-- default and a named argument, and from an async procedure as from any other. No grant is needed.
+calls = 0
+outer()
+say calls "calls"
+say await around(3)
 
-procedure outer as int
-	return 1
+procedure outer expose calls
+	sum = 0
+	t = add(next())
+	say "called" sum
+	say await t
+	await add(k: 1)
+	await nothing()
+	say sum
+	say await fact(5)
+	f = lam (n as int) to add(n)
+	say await f(10)
+	say await beside()
+	say await spoken()
 
-	async procedure later as int
-		return await Task.FromResult(2)
-	end later
+	procedure next as int
+		say "argument"
+		return 20
+	end next
+
+	async procedure add(k as int, times as int = 2) expose sum, calls
+		say "add" k
+		k = k * times
+		inner()
+		sum += k
+		return "sum is" sum
+
+		procedure inner expose calls, k
+			calls += 1
+			k += 1
+		end inner
+	end add
+
+	async procedure nothing expose calls
+		calls += 100
+	end nothing
+
+	async procedure fact(n as int)
+		if n <= 1 then return 1
+		return n * await fact(n - 1)
+	end fact
+
+	async procedure beside
+		return await add(0, times: 0)
+	end beside
+
+	async procedure spoken(s as string = "a default") as string
+		return s
+	end spoken
 end outer
+
+async procedure around(n as int) as int
+	total = 0
+	do i = 1 to n
+		await add(i)
+	end
+	return total
+
+	async procedure add(k as int) expose total
+		total += k
+		await deeper()
+
+		async procedure deeper expose total, k
+			total += k * 10
+		end deeper
+	end add
+end around

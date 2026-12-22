@@ -145,8 +145,9 @@ sealed partial class BodyBinder
 		procedure.Parameters = parameters.ToImmutable();
 		if (procedure.Declaration.After(Keyword.As) is { } returnType)
 		{
-			procedure.ReturnType = BindType(returnType);
-			procedure.HasDeclaredReturnType = true;
+			var returning = procedure is LambdaSymbol { AsyncBody: { } asyncBody } ? asyncBody : procedure;
+			returning.ReturnType = BindType(returnType);
+			returning.HasDeclaredReturnType = true;
 		}
 	}
 
@@ -179,6 +180,16 @@ sealed partial class BodyBinder
 				body.Add(child);
 		}
 
+		if (procedure is LambdaSymbol { AsyncBody: { } asyncBody })
+			procedure.Body = StartNestedBody(asyncBody, nested, body);
+		else
+			BindProcedureBody(nested, body);
+	}
+
+	/// <summary>The rest of <see cref="BindProcedure"/>: the body, of the procedures declared in it and its clauses, with its parameters and what it exposes in scope.</summary>
+	void BindProcedureBody(List<SyntaxNode> nested, List<SyntaxNode> body)
+	{
+		var procedure = owner!;
 		DeclareNested(nested);
 		BindConstants(body);
 		BindNestedSignatures();
@@ -189,7 +200,7 @@ sealed partial class BodyBinder
 			foreach (var bare in bareReturns)
 				Report(DiagnosticCode.ReturnNeedsValue, bare, procedure.Name, procedure.ReturnType.Name);
 			if (!EndsFlow(procedure.Body))
-				Report(DiagnosticCode.NotAllPathsReturn, children[0], procedure.Name);
+				Report(DiagnosticCode.NotAllPathsReturn, procedure.Declaration.Children[0], procedure.Name);
 		}
 
 		// The nested procedures' delegates, made before the body as written, after its checks, which they do not change.
