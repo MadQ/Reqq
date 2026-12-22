@@ -381,14 +381,15 @@ When ending a significant development session (especially with AI assistance), u
 	- Example: `2026-03-26 16:07 EDT (Eastern Daylight Time)`
 - **Content:** What was done, current state, next steps, open questions, technical decisions
 - **Purpose:** Allow next session (human or AI) to pick up where you left off
-- **Never committed:** `docs/sessions/` is gitignored, so the handoff stays in the local checkout. Do not `git add -f` it
+- **Committed and pushed:** the handoff is shared between machines and accounts through the repository. An update is a trivial change: commit it on `dev` and push it. `git pull --ff-only` before writing it, since another machine may have a newer one
+- **No secrets or personal data** in it, as in any committed file. What exists on one machine only (an uncommitted change, a local file) is named as such
 - **Design decisions do not live here.** They go into `docs/design/` (see *Language Design Work*); the handoff only points to them.
 
 **When to write:**
 - End of multi-hour development sessions
 - Before switching major focus areas
 - After significant refactoring or architecture changes
-- When handing off to another session in this checkout (or future you)
+- When handing off to another session, on this machine or another (or future you)
 
 **Include:**
 - Executive summary of what was accomplished

@@ -27,9 +27,8 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 
-# Private notes and session handoffs (see AGENTS.md)
+# Private notes (see AGENTS.md)
 docs/ScratchPad.md
-docs/sessions/
 
 # Local, machine-specific Claude Code settings
 .claude/settings.local.json
