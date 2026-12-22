@@ -1,0 +1,34 @@
+-- An async nested procedure's calls count against the limit of 1,000 (RQ1003) the same on every tier: its body
+-- counts one on its own thread, as a 'lam async' body does, so 'depth' reaches 998 from there, and 997 from a
+-- script's async procedure, which counts two (async/call-depth.reqq). Each finds the deepest call that runs.
+say await start()
+say await plain()
+
+procedure start
+	return nested()
+
+	async procedure nested
+		return probe()
+	end nested
+end start
+
+async procedure plain
+	return probe()
+end plain
+
+procedure probe as int
+	n = 980
+	do forever
+		try
+			call depth(n)
+		catch e
+			return n - 1
+		end
+		n += 1
+	end
+end probe
+
+procedure depth(n as int) as int
+	if n = 1 then return 1
+	return 1 + depth(n - 1)
+end depth

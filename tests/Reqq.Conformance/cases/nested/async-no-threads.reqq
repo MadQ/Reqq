@@ -1,0 +1,23 @@
+-- Without script threads, an async nested procedure's body runs to its end on its caller's thread, and an
+-- await in it of a task that is not done is RQ1017, as in any async body. The error is the body's, so it
+-- comes from the await of the call.
+-- threads: off
+-- grant: System.Threading.Tasks.TaskCompletionSource`1
+say outer(1)
+
+procedure outer(n as int) as int
+	gate = TaskCompletionSource of int()
+	say await adds(2)
+	t = waits()
+	say "called"
+	return await t
+
+	async procedure adds(k as int) as int expose n
+		n += k
+		return n
+	end adds
+
+	async procedure waits as int expose gate
+		return await gate.Task
+	end waits
+end outer

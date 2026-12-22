@@ -1,0 +1,7 @@
+finally 0
+caught after 0
+finally 5
+caught after 5
+argument: its own
+main done
+=> 7

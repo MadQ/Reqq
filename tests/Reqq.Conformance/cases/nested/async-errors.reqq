@@ -1,0 +1,44 @@
+-- An error in an async nested procedure's body, before or after a wait, goes to the await of its call, with
+-- the finally blocks it left run; one in an argument is the caller's, as the caller evaluates it. An exit in
+-- a call nobody awaited ends the run with its value once the main body has ended.
+-- grant: System.InvalidOperationException System.Threading.Tasks.Task
+outer()
+say "main done"
+
+procedure outer
+	try
+		await fails(0)
+	catch e as InvalidOperationException
+		say "caught" e.Message
+	end
+	try
+		await fails(5)
+	catch e as InvalidOperationException
+		say "caught" e.Message
+	end
+	try
+		t = fails(raises())
+		say "not reached"
+	catch e as InvalidOperationException
+		say "argument:" e.Message
+	end
+	call leaves
+
+	async procedure fails(ms as int)
+		try
+			if ms > 0 then await Task.Delay(ms)
+			raise InvalidOperationException("after" ms)
+		finally
+			say "finally" ms
+		end
+	end fails
+
+	procedure raises as int
+		raise InvalidOperationException("its own")
+	end raises
+
+	async procedure leaves
+		await Task.Delay(20)
+		exit 7
+	end leaves
+end outer

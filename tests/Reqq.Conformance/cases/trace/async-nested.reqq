@@ -1,0 +1,25 @@
+-- An async nested procedure is traced as a script's procedure is: its declaration line when it is entered,
+-- then its clauses. The setting is each call's own (language design §7, Whose setting): 'trace off' in the
+-- first call leaves the caller's on, and the second, which sets nothing, goes on tracing after its wait.
+-- grant: System.Threading.Tasks.TaskCompletionSource`1
+gate = TaskCompletionSource of int()
+say outer()
+
+procedure outer as int expose gate
+	trace all
+	n = await quiet(2)
+	t = waits()
+	trace off
+	gate.SetResult(n)
+	return await t
+
+	async procedure quiet(k as int) as int
+		trace off
+		return k * 10
+	end quiet
+
+	async procedure waits as int expose gate
+		m = await gate.Task
+		return m + 1
+	end waits
+end outer

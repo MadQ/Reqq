@@ -441,10 +441,12 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// </summary>
 	public TypeSymbol ReturnTypeOf(ProcedureSymbol procedure, SyntaxNode call)
 	{
-		if (procedure.ReturnType is { } known)
+		// An async nested procedure's 'return's are its body's (LambdaSymbol.AsyncBody).
+		var returning = procedure is LambdaSymbol { AsyncBody: { } body } ? body : procedure;
+		if (returning.ReturnType is { } known)
 			return known;
 		EnsureBound(procedure);
-		if (procedure.ReturnType is { } inferred)
+		if (returning.ReturnType is { } inferred)
 			return inferred;
 
 		Diagnostics.Add(new(DiagnosticCode.ReturnTypeCycle, call.Span, procedure.Name));

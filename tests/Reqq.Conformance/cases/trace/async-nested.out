@@ -1,0 +1,9 @@
+    10 *-* n = await quiet(2)
+    16 *-* async procedure quiet(k as int) as int
+    17 *-* trace off
+    11 *-* t = waits()
+    21 *-* async procedure waits as int expose gate
+    22 *-* m = await gate.Task
+    12 *-* trace off
+    23 *-* return m + 1
+21

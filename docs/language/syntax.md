@@ -573,7 +573,7 @@ A procedure declared in another's body, directly and not inside a block, is that
 - Named as a value it is a delegate, which keeps the variables it exposes alive after the call
 	around it has returned.
 - Otherwise it is a procedure: parameters, defaults, named arguments, its return type, its own
-	nested procedures. An `async` one is not supported yet ([RQ0030](../diagnostics/RQ0030.md)).
+	nested procedures, and `async` (below).
 
 #### `async procedure`
 
@@ -611,6 +611,26 @@ the caller, before the body starts.
 	[RQ1017](../diagnostics/RQ1017.md), as nothing else runs to complete it.
 - An async procedure's name converts to a delegate that returns a `Task`, not to one that returns
 	nothing: [RQ0201](../diagnostics/RQ0201.md).
+- A [nested procedure](#nested-procedures) can be `async` too. A call of it that waits goes on after
+	the procedure around it has returned, and keeps the variables it exposes alive. They are shared
+	while both run, and so are the top-level variables any async procedure exposes: nothing locks
+	them, so `await` a call before relying on what it changes.
+
+```rexx
+say await total(3)
+
+async procedure total(n as int) as int
+	sum = 0
+	do i = 1 to n
+		await add(i)
+	end
+	return sum
+
+	async procedure add(k as int) expose sum
+		sum += k
+	end add
+end total
+```
 
 ## Expressions
 

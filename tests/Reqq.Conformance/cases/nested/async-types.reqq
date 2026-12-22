@@ -1,0 +1,22 @@
+-- What an async nested procedure's 'return' gives keeps its Reqq type through the Task: a dynamic result is
+-- dynamic after the await, and a tuple's elements keep their names, though .NET has neither. The delegate it
+-- becomes as a value keeps them too.
+outer()
+
+procedure outer
+	d = await loose("abc")
+	say d.Length
+	n = await loose(4)
+	say n + 1
+	say (await pair(1)).second
+	f = pair
+	say (await f(2)).first
+
+	async procedure loose(value as dynamic) as dynamic
+		return value
+	end loose
+
+	async procedure pair(k as int) as (first as int, second as string)
+		return (k, "second of" k)
+	end pair
+end outer

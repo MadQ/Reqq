@@ -911,7 +911,14 @@ end log
 		`Tiered`, a hot loop in one cannot move to the IL tier in the middle of a call, as one in a
 		lambda cannot: only the script's own procedures and its top level have loops that move.
 		A direct call can come later if a benchmark shows it matters.
-	- *Not yet:* an `async` nested procedure (RQ0030).
+	- **An `async` one** (*built 2026-12-21,* [#29](https://github.com/MadQ/Reqq/issues/29)) is both: a
+		call starts its body and gives a `Task` (.NET interop §3, slice 5b). The delegate is then a
+		lambda that takes the parameters and returns the body started, as a `lam async` does. *Why not
+		wrap each call, as a call of a script's async procedure is:* the body would be behind a
+		delegate, where the IL tier cannot make it a state machine, so each waiting call would hold a
+		thread. Its body counts one call against RQ1003 on its own thread, as a `lam async`'s does.
+		What it exposes is shared while both bodies run, with nothing to lock it, as what an async
+		procedure exposes of the top level is.
 
 	Procedures in other files are modules (below).
 
@@ -3179,3 +3186,5 @@ Open questions elsewhere:
 	exit code and its output as text, granted with `shell`. §8: the tuple element names and the
 	`dynamic` of what a handler returns reach the script. **Breaking:** the command of a handler that
 	returns `dynamic` is `dynamic`, where it was `object`.
+- 2026-12-21: §7, `async` nested procedures ([#29](https://github.com/MadQ/Reqq/issues/29)), built:
+	lowered as `lam async` is, so a waiting call holds no thread on the IL tier.

@@ -1,0 +1,46 @@
+-- A call of an async nested procedure that waits hands back to its caller, and goes on after the procedure
+-- around it has returned: the variables it exposes and its parameters live as long as it does, and each call
+-- of 'start' has its own 'count', which its two calls share: 1, then 1 + 10. Only one gate is open at a time,
+-- and its call is awaited before the next is opened, so the order is fixed. The delegate 'start' gives back in
+-- the tuple is a nested procedure as a value: Func of int and Task of int, which starts a call too.
+-- grant: System.Threading.Tasks.Task System.Threading.Tasks.Task`1 System.Threading.Tasks.TaskCompletionSource`1
+g1 = TaskCompletionSource of int()
+g2 = TaskCompletionSource of int()
+g3 = TaskCompletionSource of int()
+(a, b, again) = start("x", g1.Task, g2.Task)
+(c, d, other) = start("y", g3.Task, Task.FromResult(4))
+say "started"
+g1.SetResult(1)
+say await a
+g2.SetResult(10)
+say await b
+say await again(5) await again(5)
+say await other(0)
+g3.SetResult(3)
+await c
+await d -- done since it started
+say await other(0)
+
+procedure start(name as string, first as Task of int, second as Task of int) as (Task of int, Task of int, Func of (int, Task of int))
+	count = 0
+	give as Func of (int, Task of int) = plus
+	one = waits(first, 100)
+	two = waits(second, 200)
+	return (one, two, give)
+
+	async procedure waits(gate as Task of int, base as int) as int expose count, name
+		if name = "x" then say name "waits" base
+		try
+			got = await gate
+			count += got
+		finally
+			if name = "x" then say name "goes on" base
+		end
+		return base + count
+	end waits
+
+	async procedure plus(n as int) as int expose count
+		count += n
+		return count
+	end plus
+end start

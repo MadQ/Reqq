@@ -165,7 +165,7 @@ public class ProcedureSymbol : Symbol
 
 	/// <summary>
 	/// Whether it is an <c>async procedure</c> (.NET interop §3, slice 5b): a call starts its body and gives a <c>Task</c> of
-	/// <see cref="ReturnType"/>, which stays what its <c>return</c> gives.
+	/// <see cref="ReturnType"/>, which stays what its <c>return</c> gives; for a nested one see <see cref="LambdaSymbol.AsyncBody"/>.
 	/// </summary>
 	public bool IsAsync { get; internal set; }
 
@@ -218,6 +218,13 @@ public sealed class LambdaSymbol : ProcedureSymbol
 	/// call of that delegate. <see langword="null"/> for a lambda.
 	/// </summary>
 	public VariableSymbol? Holder { get; internal init; }
+
+	/// <summary>
+	/// For an async nested procedure, the lambda of no parameters that is its body, which this one, the lambda its
+	/// <see cref="Holder"/> holds, starts and returns as a task. The body's <see cref="ProcedureSymbol.ReturnType"/> is what the
+	/// procedure's <c>return</c> gives; this one's is the <c>Task</c> of it. <see langword="null"/> for any other.
+	/// </summary>
+	internal LambdaSymbol? AsyncBody { get; init; }
 
 	/// <summary>The delegate type it makes.</summary>
 	public TypeSymbol DelegateType { get; internal set; } = TypeSymbol.Error;

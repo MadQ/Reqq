@@ -84,6 +84,65 @@ public class AsyncMachineTests
 	}
 
 	/// <summary>
+	/// Waiting calls of an <c>async</c> nested procedure (language design §7, <i>Nested procedures</i>) hold no thread on the
+	/// compiled tier either, though the procedure around it has returned, and go on with what they expose once the task completes.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// A nested procedure is called through a delegate, whose body the IL tier does not know at the call. Had the binder wrapped
+	/// each call, as it does a call of a script's async procedure, the state machine would be the wrapper, blocked in a delegate
+	/// call for the whole wait: every result would be right, and each call would hold a thread. So only this count shows that the
+	/// procedure's own body became the machine.
+	/// </para>
+	/// <para>
+	/// The set-up is <see cref="Waiting_compiled_calls_hold_no_thread_and_all_go_on_once_the_task_completes"/>'s, twenty calls
+	/// counted by a <see cref="CountingThreads"/>, with the calls made by <c>outer</c>, which returns before the gate opens. Each
+	/// call uses its parameter and the exposed <c>offset</c> after its wait, so that a machine that lost them would fail there;
+	/// that their values are right is <c>cases/nested/async-outlives</c>'s to show. <see cref="Gate.Finished"/> at 20 says every
+	/// one went on.
+	/// </para>
+	/// </remarks>
+	[Test, NotInParallel(nameof(Gate))]
+	public async Task Waiting_compiled_calls_of_a_nested_procedure_hold_no_thread()
+	{
+		const string source = """
+			outer()
+			say Gate.Settle()
+			Gate.Open()
+
+			procedure outer
+				offset = 100
+				do i = 1 to 20
+					call waits(i)
+				end
+
+				async procedure waits(n as int) expose offset
+					await Gate.Task()
+					Gate.Finish(offset + n)
+				end
+			end
+			""";
+		var program = Bind(source);
+		foreach (var tier in (ExecutionTier[])[ExecutionTier.Compiled, ExecutionTier.Interpreter])
+		{
+			var threads = new CountingThreads();
+			Gate.Reset(threads);
+			var output = new StringWriter { NewLine = "\n" };
+			await Task.Run(() =>
+			{
+				if (tier == ExecutionTier.Compiled)
+					ScriptCompiler.Run(program, output, CultureInfo.InvariantCulture, threads: threads);
+				else
+					ScriptInterpreter.Run(program, output, CultureInfo.InvariantCulture, threads: threads);
+			}).WaitAsync(Bound);
+
+			var holding = tier == ExecutionTier.Compiled ? "0" : "20";
+			await Assert.That(output.ToString()).IsEqualTo(holding + "\n").Because($"{tier}: the threads the waiting calls hold");
+			await Assert.That(Gate.Finished).IsEqualTo(20).Because($"{tier}: every call went on and finished");
+		}
+	}
+
+	/// <summary>
 	/// Compiled calls that wait deep in an expression, in a <c>try</c>, in a <c>finally</c>, and in a <c>do over</c> in a
 	/// <c>try</c> hold no thread while they wait either (slice 5c2), where interpreted ones hold one each; once the task
 	/// completes, every one goes on and finishes, on both tiers.
