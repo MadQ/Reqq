@@ -17,11 +17,20 @@ say System.Linq.Enumerable.ToList([Monday]).Count
 say Again()
 constant Sunday = 0
 say DayOfWeek(Sunday)
+-- A cast says which one is meant, so its value goes where the enum is expected.
+constant Tuesday = 3
+day as DayOfWeek = DayOfWeek(Monday)
+say day
+if day = DayOfWeek(Monday) then say "cast"
+day = DayOfWeek(Tuesday)
+say day
+constant Late as DayOfWeek = DayOfWeek(Tuesday)
+say Late
 Monday += 1
 say Monday
 
 procedure Again()
-	Monday = DayOfWeek.Tuesday
+	Monday = DayOfWeek.Thursday
 	if Monday.ToString() = "x" then return Monday
 	return Monday
 end

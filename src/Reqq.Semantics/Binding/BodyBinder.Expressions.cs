@@ -870,7 +870,13 @@ sealed partial class BodyBinder
 			return new BoundError(call);
 		}
 
-		return ConvertExplicitly(operand, type, call);
+		var converted = ConvertExplicitly(operand, type, call);
+		// 'DayOfWeek(Monday)' says which Monday is meant, so what expects the enum takes the cast's value, not the name (ClashIn).
+		if (EnumOf(converted.Type) is null)
+			return converted;
+		return converted is BoundLiteral { Value: var value }
+			? new BoundLiteral(call, value, converted.Type)
+			: new BoundConversion(call, converted, converted.Type, ConversionKind.Identity, false);
 	}
 
 	/// <summary>Whether <paramref name="type"/> (or the type a nullable one wraps) reads a value from text: a static <c>Parse(string)</c>.</summary>
