@@ -22,6 +22,9 @@ sealed partial class BodyBinder
 	/// <summary>The last comparison with an enum that was bound, and the enum: what 'style = Bold or Italic' got wrong (<see cref="HintedAtParentheses"/>).</summary>
 	(SyntaxNode Node, TypeSymbol Enum)? compared;
 
+	/// <summary>The enum operands of each <c>and</c>, <c>or</c>, <c>xor</c> and <c>not</c> that has some, for <see cref="ClashIn"/>.</summary>
+	Dictionary<SyntaxNode, List<BoundExpression>>? enumOperands;
+
 	/// <summary>Whether a name at <paramref name="node"/> may be left for an enum to give it a meaning.</summary>
 	bool IsEnumSite(SyntaxNode node) => IsGroupSite(node) || enumSite is { } site && site.Equals(node);
 
@@ -49,6 +52,7 @@ sealed partial class BodyBinder
 			case NodeKind.Unary when !inner.IsMissing && inner.TokenKind is not (TokenKind.Minus or TokenKind.Plus):
 			{
 				var operand = BindMember(inner.Children[0]);
+				NoteEnumOperands(inner, operand);
 				return operand is BoundUnboundEnum ? new BoundEnumOperation(inner, this, default, operand, null) : MakeUnary(inner, UnaryOperator.LogicalNot, operand);
 			}
 			case NodeKind.Binary when !inner.IsMissing && inner.Keyword is Keyword.And or Keyword.Or or Keyword.Xor:
@@ -56,6 +60,7 @@ sealed partial class BodyBinder
 				var op = inner.Keyword switch { Keyword.And => BinaryOperator.BitwiseAnd, Keyword.Or => BinaryOperator.BitwiseOr, _ => BinaryOperator.Xor };
 				var left = BindMember(inner.Children[0]);
 				var right = BindMember(inner.Children[1]);
+				NoteEnumOperands(inner, left, right);
 				// With an operand whose type settles it, an enum or a bool, it is an operator like any other.
 				return left is BoundUnboundEnum && Waits(right) || right is BoundUnboundEnum && Waits(left)
 					? new BoundEnumOperation(inner, this, op, left, right)
@@ -77,9 +82,9 @@ sealed partial class BodyBinder
 	/// Whether <paramref name="value"/> is a value of the script read by a name that is also a member of
 	/// <paramref name="type"/>, the enum its place expects. Not a constant that is that very member, where both readings agree.
 	/// </summary>
-	static bool Clashes(BoundExpression value, TypeSymbol? type)
+	static bool Clashes(BoundExpression value, TypeSymbol type)
 	{
-		if (type is null || value.Syntax is not { Kind: NodeKind.Name } name || EnumMember(type, name.Text) is not { } member)
+		if (value.Syntax is not { Kind: NodeKind.Name } name || EnumMember(type, name.Text) is not { } member)
 			return false;
 		return value switch
 		{
@@ -92,14 +97,52 @@ sealed partial class BodyBinder
 		};
 	}
 
-	/// <summary>Whether <paramref name="value"/>, or an element of the array or dictionary literal it is, <see cref="Clashes"/> with what <paramref name="type"/> expects of it.</summary>
-	static bool HoldsClash(BoundExpression value, TypeSymbol type)
+	/// <summary>
+	/// The name in <paramref name="value"/> that <see cref="Clashes"/> with a member of <paramref name="type"/>: itself, or an
+	/// operand under the <c>and</c>, <c>or</c>, <c>xor</c> or <c>not</c> it is, which pass the enum down.
+	/// </summary>
+	SyntaxNode? ClashIn(BoundExpression value, TypeSymbol? type)
+	{
+		// An error's clash, if that is what it is, was reported.
+		if (type is null || value.Type.Kind == TypeKind.Error)
+			return null;
+		if (enumOperands is not null && enumOperands.TryGetValue(value.Syntax, out var operands))
+		{
+			foreach (var operand in operands)
+				if (ClashIn(operand, type) is { } name)
+					return name;
+			return null;
+		}
+
+		return Clashes(value, type) ? value.Syntax : null;
+	}
+
+	/// <summary>
+	/// Keeps the enum operands of the operator at <paramref name="node"/> as they were bound: once it is one, nothing in it
+	/// says which of its operands was a variable's name.
+	/// </summary>
+	void NoteEnumOperands(SyntaxNode node, params ReadOnlySpan<BoundExpression> operands)
+	{
+		enumOperands?.Remove(node); // from a trial of the lambda it is in
+		foreach (var operand in operands)
+		{
+			if (EnumOf(operand.Type) is null)
+				continue;
+			enumOperands ??= [];
+			if (!enumOperands.TryGetValue(node, out var noted))
+				enumOperands.Add(node, noted = []);
+			noted.Add(operand);
+		}
+	}
+
+	/// <summary>Whether <paramref name="value"/>, or an element of the array or dictionary literal it is, clashes (<see cref="ClashIn"/>) with what <paramref name="type"/> expects of it.</summary>
+	bool HoldsClash(BoundExpression value, TypeSymbol type)
 	{
 		if (value is BoundEntry entry)
 			return PairOf(type) is var (keyType, valueType) && (HoldsClash(entry.Key, keyType) || HoldsClash(entry.Value, valueType));
 		if (CollectionElements(value) is { IsDefault: false } elements)
 			return CollectionElementType(type) is { } element && elements.Any(e => HoldsClash(e, element));
-		return Clashes(value, EnumOf(type));
+		return ClashIn(value, EnumOf(type)) is not null;
 	}
 
 	/// <summary>RQ0208: <paramref name="name"/> is <paramref name="type"/>'s member and a value of the script.</summary>
@@ -164,7 +207,7 @@ sealed partial class BodyBinder
 		BoundExpression Taken(BoundExpression operand, TypeSymbol? type) =>
 			type is null ? operand
 			: operand is BoundUnboundEnum name ? name.ConvertTo(type, operand.Syntax)
-			: Clashes(operand, type) ? ReportClash(operand.Syntax, type)
+			: ClashIn(operand, type) is { } clash ? ReportClash(clash, type)
 			: operand;
 	}
 

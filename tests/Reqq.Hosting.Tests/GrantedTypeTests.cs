@@ -173,6 +173,30 @@ public class GrantedTypeTests
 	}
 
 	/// <summary>
+	/// A variable named like a member of an enum is RQ0208 only where that enum is expected (.NET
+	/// interop §2, <i>Enums</i>). Where a <see cref="Weekday"/> is, whose implicit operator takes a
+	/// <see cref="DayOfWeek"/>, the enum is only a step of the conversion: a bare member would not do
+	/// there, so the variable is not in its way.
+	/// </summary>
+	/// <remarks>
+	/// <c>Monday</c> holds Friday, so the output tells the variable from the member. The conversion's
+	/// first step was once checked as any place that expects the enum is, which refused this script.
+	/// </remarks>
+	[Test]
+	public async Task A_variable_named_like_a_member_goes_through_a_user_conversion()
+	{
+		const string script = """
+			Monday = DayOfWeek.Friday
+			w as Weekday = Monday
+			say w.Day
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Weekday))).IsEqualTo(Twice("""
+			Friday
+			"""));
+	}
+
+	/// <summary>
 	/// A null array reads as empty (language design §5): its <c>Length</c> is 0 and an element read
 	/// gives the element default, for a one-dimensional array of strings (null, which a concatenation
 	/// writes as nothing, so <c>[]</c>) and a two-dimensional one of <c>int</c>s (0). The index is not

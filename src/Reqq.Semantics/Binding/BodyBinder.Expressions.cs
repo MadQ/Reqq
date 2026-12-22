@@ -796,8 +796,8 @@ sealed partial class BodyBinder
 	{
 		if (ownTypes)
 			return ConvertPlain(expression, type, where);
-		if (EnumOf(type) is { } e && Clashes(expression, e))
-			return ReportClash(expression.Syntax, e);
+		if (EnumOf(type) is { } e && ClashIn(expression, e) is { } clash)
+			return ReportClash(clash, e);
 		// An array literal that has the type already: made again, its elements are converted, and so checked.
 		if (expression.Type == type && HoldsClash(expression, type) && ConvertCollection(expression, type) is { } collection)
 			return collection;
