@@ -122,7 +122,7 @@ sealed partial class BodyBinder
 			var parameters = constructor.GetParameters();
 			var arguments = ImmutableArray.CreateBuilder<BoundExpression>(parameters.Length);
 			for (var i = 0; i < direct; i++)
-				arguments.Add(Convert(elements[start + i], TypeSymbol.From(parameters[i].ParameterType), elements[start + i].Syntax));
+				arguments.Add(ConvertPlain(elements[start + i], TypeSymbol.From(parameters[i].ParameterType), elements[start + i].Syntax));
 			if (count > Tuples.MaxDirect)
 				arguments.Add(Make(start + Tuples.MaxDirect));
 			// The whole tuple is of its own tuple type, which keeps its names and 'dynamic' elements.

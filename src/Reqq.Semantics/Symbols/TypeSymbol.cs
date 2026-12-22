@@ -70,6 +70,9 @@ public sealed class TypeSymbol
 	/// <summary>A dictionary literal's entry, <c>key: value</c>, before the literal's type says what it becomes.</summary>
 	public static readonly TypeSymbol UntypedEntry = new(TypeKind.Error, typeof(object), "a dictionary entry");
 
+	/// <summary>An enum member named without its enum (.NET interop §2, <i>Enums</i>), before its place says which enum. Of the error kind, as <see cref="Lambda"/> is.</summary>
+	public static readonly TypeSymbol UntypedMember = new(TypeKind.Error, typeof(object), "an enum member's name");
+
 	/// <summary><c>bool</c>.</summary>
 	public static readonly TypeSymbol Bool = From(typeof(bool));
 

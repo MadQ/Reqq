@@ -403,6 +403,30 @@ Enums work as in C#, on both tiers.
 - **Text:** an enum prints as its name, a `[Flags]` combination as its names joined by `, `
 	(`RemoveEmptyEntries, TrimEntries`), and a number no member names as the number. `HasFlag`
 	is `Enum`'s own method.
+- **Members without the enum's name** (decided and built 2026-12-21,
+	[#30](https://github.com/MadQ/Reqq/issues/30)): `day as DayOfWeek = Monday`,
+	`s.Split(",", RemoveEmptyEntries or TrimEntries)`, `if day = Friday`. A name that is nothing in
+	the script waits for the enum its place expects, as a lambda waits for its delegate type.
+	- *Places:* any conversion to a known type (a declaration, an assignment, an argument, a typed
+		`return`, a default, a constant with `as`, an element of a typed literal), the other operand of
+		a comparison, `and`, `or`, `xor` or `-` with an enum, and the right side of `otherwise`.
+		`and`, `or`, `xor`, `not` and parentheses pass the enum down. A tuple value has no
+		target type (language design §4), so its elements take the full name, but a
+		deconstruction's targets do give theirs.
+	- *Overloads:* the name fits a parameter whose enum has the member. Two that fit equally well are
+		ambiguous (RQ0131), as for any argument. A type parameter that only this argument would fix is
+		no enum.
+	- *A value of the script with that name* is RQ0208, whatever its type, so that a new variable
+		never silently changes what an old line means at a place that expects the enum. In a call,
+		that place is the chosen overload's parameter. A constant that is the very member is fine. A
+		type's name is no value, so `code as TypeCode = String` works; a constant's value can use no
+		variable, so there a member is meant. A cast's operand expects nothing: `int(Monday)` reads
+		the variable.
+	- *Nothing expects one:* RQ0100, which names the enum when it has no such member, and shows the
+		parentheses `style = Bold or Italic` needs.
+	- *Grants* are the long form's: RQ0133. Enums only, not static members of other types (`Zero` of
+		`TimeSpan`): that can be added later without a break.
+	- The binder makes it the literal the long form is, so the tiers have no code for it.
 - **How each tier holds one:** on the IL tier an enum is its underlying number, as in C#. The
 	interpreter holds it as a box of the enum type, so that it prints by name; its operators go
 	through the underlying number and back.
@@ -1937,3 +1961,6 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-21: §2, tuple element names and `dynamic` a .NET member declares are read at any depth,
 	parameters included ([#26](https://github.com/MadQ/Reqq/issues/26)). **Breaking:** a member C#
 	declares `dynamic` reads as `dynamic`, where it read as `object`.
+- 2026-12-21: §2, *Enums*: a member can be written without the enum's name where its place expects
+	the enum ([#30](https://github.com/MadQ/Reqq/issues/30)). **Breaking:** a variable, constant or
+	procedure with the name of a member of that enum is an error there (RQ0208), where it was read.

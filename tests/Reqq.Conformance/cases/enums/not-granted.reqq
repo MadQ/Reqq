@@ -1,0 +1,5 @@
+-- invalid: RQ0133
+-- grant: System.IO.File
+-- deny: System.IO.FileMode
+-- #30: the short form needs the enum's grant as the long one does.
+s = File.Open("x", Open)

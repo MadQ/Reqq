@@ -52,7 +52,28 @@ sealed partial class BodyBinder
 		var (type, why) = CommonType(bound);
 		return type is null ? new BoundUnboundCollection(node, this, bound, why)
 			// A dynamic element is an object to .NET, and the array's type remembers it, as for 'array of dynamic'.
-			: MakeArray(node, bound, type.Held, TypeSymbol.ArrayOf(type));
+			: OfOwnType(bound, () => MakeArray(node, bound, type.Held, TypeSymbol.ArrayOf(type)));
+	}
+
+	/// <summary>
+	/// What <paramref name="make"/> makes of a literal's <paramref name="elements"/> in their own common type: no enum is
+	/// expected of a variable among them (RQ0208), unless a member's bare name is among them too.
+	/// </summary>
+	BoundExpression OfOwnType(ImmutableArray<BoundExpression> elements, Func<BoundExpression> make)
+	{
+		var names = new List<BoundUnboundEnum>();
+		foreach (var element in elements)
+			CollectNames(element, names);
+		var saved = ownTypes;
+		ownTypes = names.Count == 0;
+		try
+		{
+			return make();
+		}
+		finally
+		{
+			ownTypes = saved;
+		}
 	}
 
 	/// <summary>Whether an error was reported for <paramref name="value"/>, which has no type to go on with.</summary>
@@ -126,7 +147,7 @@ sealed partial class BodyBinder
 			return new BoundUnboundCollection(node, this, elements, whyValue, "values", values.ToImmutable());
 		var dictionary = TypeSymbol.Constructed(typeof(Dictionary<,>).MakeGenericType(keyType.ClrType, valueType.ClrType), [keyType, valueType]);
 		return CollectionTargetOf(dictionary) is { } target && elements.All(e => Converts(e, target.Element))
-			? new BoundConversion(node, MakeCollection(node, elements, target, dictionary), dictionary, ConversionKind.Identity, false) { CollectionElements = elements }
+			? new BoundConversion(node, OfOwnType(elements, () => MakeCollection(node, elements, target, dictionary)), dictionary, ConversionKind.Identity, false) { CollectionElements = elements }
 			// A KeyValuePair of other types than the entries': no value to take its parts from twice.
 			: new BoundUnboundCollection(node, this, elements, UntypedReason.NoCommonType, "entries", elements);
 	}
@@ -625,14 +646,28 @@ sealed partial class BodyBinder
 			return collection.Binder.MakeCollection(collection.Syntax, collection.Elements, target, type);
 		if (type.Kind == TypeKind.Dynamic || type == TypeSymbol.Object)
 			return CollectionNatural(collection);
+		if (ReportNames(collection))
+			return new BoundError(collection.Syntax);
 		collection.Binder.Report(DiagnosticCode.CannotConvert, where, collection.Type.Name, type.Name);
 		return new BoundError(collection.Syntax);
+	}
+
+	/// <summary>Reports the names in <paramref name="collection"/> that are nothing in the script, where no enum is expected of them.</summary>
+	static bool ReportNames(BoundUnboundCollection collection)
+	{
+		var names = new List<BoundUnboundEnum>();
+		CollectNames(collection, names);
+		foreach (var name in names)
+			name.Natural();
+		return names.Count > 0;
 	}
 
 	/// <summary>An array literal that has no type of its own, where one is needed: why it has none.</summary>
 	internal static BoundExpression CollectionNatural(BoundUnboundCollection collection)
 	{
 		var binder = collection.Binder;
+		if (ReportNames(collection))
+			return new BoundError(collection.Syntax);
 		switch (collection.Why)
 		{
 			case UntypedReason.DynamicEntry:

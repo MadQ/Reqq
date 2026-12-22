@@ -1,0 +1,18 @@
+-- invalid: RQ0100 RQ0100 RQ0100 RQ0100 RQ0100 RQ0100 RQ0100 RQ0100 RQ0100 RQ0100 RQ0100 RQ0100 RQ0100 RQ0100 RQ0100 RQ0100
+-- #30: where nothing expects an enum, or it has no such member, a bare name is nothing.
+x = Monday
+say Monday
+o as object = Monday
+d as dynamic = Monday
+day as DayOfWeek = Munday
+if day = Munday then say 1
+if day = monday then say 2
+if day = Monday or Friday then say 3
+say "a".Equals("b", Ordinl)
+say String.Concat(Monday, "a")
+d.Foo(Monday)
+xs = [Monday]
+n as int = Monday or 1
+say Monday + 1
+raise Monday
+t = (Monday, 1)

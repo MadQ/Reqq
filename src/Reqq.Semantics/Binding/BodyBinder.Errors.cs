@@ -162,7 +162,7 @@ sealed partial class BodyBinder
 			return new BoundRaise(clause, null, rethrowable);
 		}
 
-		var value = BindValue(valueNode);
+		var value = Natural(BindValue(valueNode));
 		if (value is BoundError || value.Type.Kind == TypeKind.Error)
 			return null;
 		if (value.Type.Kind is not (TypeKind.Dynamic or TypeKind.Null)

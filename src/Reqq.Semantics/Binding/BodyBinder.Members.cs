@@ -1016,7 +1016,7 @@ sealed partial class BodyBinder
 				return new BoundError(call);
 			}
 
-			var fallback = Convert(BindExpression(value), underlying, value);
+			var fallback = Convert(BindMember(value), underlying, value);
 			// Nothing to run: a constant, or a variable, whose value is the same read now or when the receiver is null.
 			if (fallback is BoundLiteral or BoundDefault or BoundVariable or BoundError)
 				return new BoundCoalesce(call, receiver, fallback, underlying);
@@ -1145,7 +1145,7 @@ sealed partial class BodyBinder
 			var resolution = Resolve(constructors, arguments, byReference: References.All, receiver: type);
 			// The constructor found here is the one ResolveOverload would find: taken as it is, not resolved twice.
 			if (resolution is { Best: { } best, Tie: null })
-				resolved = (best.Method, Arguments(at, best, arguments, argumentNodes), null);
+				resolved = (best.Method, Arguments(at, best, arguments, argumentNodes, extension: false, inferred: false), null);
 			else if (resolution is { Best: null, Unusable: null })
 			{
 				if (TryConvertExplicitly(only, type, call) is { } cast)

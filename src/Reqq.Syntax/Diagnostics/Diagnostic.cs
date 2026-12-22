@@ -533,6 +533,12 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0207: a number between <c>array</c> and <c>of</c> that is no rank (<c>array 2 of int</c>, <c>array 0d of int</c>); the argument is the number.</summary>
 	NotARank = 207,
+
+	/// <summary>
+	/// RQ0208: a variable, constant, procedure or host's name where an enum is expected that has a member of the same name
+	/// (.NET interop §2, Enums); the arguments are the name and the enum.
+	/// </summary>
+	NameIsAlsoMember = 208,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -622,7 +628,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ModuleExpose => $"'{Argument}' is in a module, so it cannot expose variables: it does not know which script will load it.",
 		DiagnosticCode.EndConditionNotLoop => $"'do {Argument}' is not a loop, so its 'end' takes no 'while' or 'until'.",
 		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: start the loop with a plain 'do' and end it with 'end until …'.",
-		DiagnosticCode.UndefinedName => $"'{Argument}' has not been declared or assigned before this.",
+		DiagnosticCode.UndefinedName => $"'{Argument}' has not been declared or assigned before this.{(Argument2 is null ? "" : " " + Argument2)}",
 		DiagnosticCode.UnknownType => $"Unknown type '{Argument}'.",
 		DiagnosticCode.CannotConvert => $"Cannot convert {Argument} to {Argument2}.",
 		DiagnosticCode.ParameterNeedsType => $"Parameter '{Argument}' needs a type or a default value: '{Argument} as Type', or '{Argument} as dynamic' to take any value.",
@@ -734,6 +740,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.BlankBeforeIndex => "The blank before '[' makes an array literal of it, concatenated with the value before it. To index that value, write the '[' right after it, with no blank.",
 		DiagnosticCode.NotAnEntry => $"A dictionary literal is made of 'key: value' entries and of '..' before a dictionary to take in: {Argument}.",
 		DiagnosticCode.NotARank => $"'{Argument}' is not a number of dimensions: write 'array 2d of int' for two, up to 32d. A length goes in the call that makes the array: 'array of int(5)'.",
+		DiagnosticCode.NameIsAlsoMember => $"'{Argument}' is both a name of this script and a member of {Argument2}, which is expected here. Write '{Argument2}.{Argument}' for the member, or give the script's own another name.",
 		_ => Code.ToString(),
 	};
 

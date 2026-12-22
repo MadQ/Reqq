@@ -104,7 +104,7 @@ sealed partial class BodyBinder
 			BoundLiteral? defaultValue = null;
 			if (defaultNode is { } d)
 			{
-				var value = BindExpression(d);
+				var value = type is null ? BindExpression(d) : BindMember(d);
 				if (type is not null)
 					value = Convert(value, type, d);
 				if (value is BoundLiteral literal)
@@ -546,6 +546,7 @@ sealed partial class BodyBinder
 			var value = BindValue(valueNode);
 			if (variable?.Type is null)
 			{
+				// The variable takes the value's type, so nothing expects an enum of it: no RQ0208 (ConvertPlain).
 				value = Natural(value);
 				var type = value.Type;
 				if (type.Kind == TypeKind.Null)
@@ -555,12 +556,10 @@ sealed partial class BodyBinder
 				}
 
 				variable = Define(name, type, variable);
-			}
-			else
-			{
-				NoteAssigned(variable);
+				return new BoundAssignment(clause, variable, ConvertPlain(value, variable.Type!, valueNode));
 			}
 
+			NoteAssigned(variable);
 			return new BoundAssignment(clause, variable, Convert(value, variable.Type!, valueNode));
 		}
 
@@ -1048,6 +1047,8 @@ sealed partial class BodyBinder
 		// A procedure's declared return type is never void, as there is no 'as void'; a lambda's is when its delegate returns nothing.
 		if (declared && owner.ReturnType!.Kind == TypeKind.Void)
 		{
+			if (value is BoundUnboundEnum)
+				value = Natural(value);
 			if (value.Type.Kind != TypeKind.Error || value is BoundUnboundFunction)
 				Report(DiagnosticCode.LambdaReturnsValue, valueNode.Value, ((LambdaSymbol)owner).DelegateType.Name);
 			return new BoundReturn(clause, null);
@@ -1071,7 +1072,7 @@ sealed partial class BodyBinder
 			return new BoundReturn(clause, value);
 		}
 
-		return new BoundReturn(clause, Convert(value, owner.ReturnType, valueNode.Value));
+		return new BoundReturn(clause, ConvertPlain(value, owner.ReturnType, valueNode.Value));
 
 		void BareReturn(SyntaxNode at)
 		{

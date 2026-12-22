@@ -1,0 +1,26 @@
+-- invalid: RQ0208 RQ0208 RQ0208 RQ0208 RQ0208 RQ0208 RQ0208 RQ0208 RQ0208 RQ0208 RQ0208
+-- #30: a value of the script named like a member of the enum expected is an error, whichever type it has.
+Monday = DayOfWeek.Friday
+Tuesday = 3
+constant Wednesday = DayOfWeek.Sunday
+day as DayOfWeek = Monday
+day = Tuesday
+day = Wednesday
+day = Friday
+if day = Monday then say 1
+if Tuesday = day then say 2
+days as array of DayOfWeek = [Monday]
+say days.Contains(Monday)
+OrdinalIgnoreCase = StringComparison.Ordinal
+say "a".Equals("b", OrdinalIgnoreCase)
+say Show(Tuesday)
+RemoveEmptyEntries = 1
+say "a".Split(",", RemoveEmptyEntries or TrimEntries)
+
+procedure Show(d as DayOfWeek)
+	return d
+end
+
+procedure Friday()
+	return 1
+end

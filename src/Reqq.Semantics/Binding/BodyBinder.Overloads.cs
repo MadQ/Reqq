@@ -171,12 +171,15 @@ sealed partial class BodyBinder
 						return null;
 					}
 
-					return (found.Method, Arguments(at, found, withOut, [.. argumentNodes, at]), found.TypeArguments);
+					return (found.Method, Arguments(at, found, withOut, [.. argumentNodes, at], extension, typeArguments is null), found.TypeArguments);
 				}
 			}
 
 			// A lambda with errors of its own: those are the call's, as in C#, and not that no candidate takes it.
 			if (ReportLambdaErrors(candidates, arguments, typeArguments, extension, names, receiver))
+				return null;
+
+			if (ReportUnknownNames(candidates, arguments))
 				return null;
 
 			// One candidate that takes this many arguments: say which argument does not fit, as C# does; for a generic one,
@@ -221,7 +224,7 @@ sealed partial class BodyBinder
 			return null;
 		}
 
-		return (best.Method, Arguments(at, best, arguments, argumentNodes), best.TypeArguments);
+		return (best.Method, Arguments(at, best, arguments, argumentNodes, extension, typeArguments is null), best.TypeArguments);
 	}
 
 	/// <summary>
@@ -516,6 +519,7 @@ sealed partial class BodyBinder
 	{
 		BoundByReference { Variable: null } => "out",
 		BoundByReference reference => $"{(reference.IsOut ? "out" : "ref")} {reference.Type.Name}",
+		BoundUnboundEnum => $"'{argument.Syntax.Tree.Source.ToString(argument.Syntax.Span)}'",
 		_ => argument.Type.Name,
 	};
 
@@ -834,7 +838,7 @@ sealed partial class BodyBinder
 		return new Candidate(method, parameters, expanded, usesDefaults, targets, map, typeArguments);
 	}
 
-	static bool Converts(BoundExpression argument, TypeSymbol type) => argument switch
+	internal static bool Converts(BoundExpression argument, TypeSymbol type) => argument switch
 	{
 		BoundUnboundFunction function => function.ConvertsTo(type),
 		// A tuple value converts element by element (language design §4), as in C#, to a nullable tuple type too.
@@ -1024,8 +1028,9 @@ sealed partial class BodyBinder
 			if (BetterCollectionConversion(items, t1, t2) is not 0 and var better)
 				return better;
 		}
-		else if (argument is BoundUnboundFunction function)
-			return BetterLambdaConversion(function, t1, t2);
+		// An enum's member goes to the enum better than to its nullable type, as a value of the enum does.
+		else if (argument is BoundUnboundFunction and not BoundUnboundEnum)
+			return BetterLambdaConversion((BoundUnboundFunction)argument, t1, t2);
 		else if (argument.Type == t1)
 			return 1;
 		else if (argument.Type == t2)
@@ -1077,8 +1082,10 @@ sealed partial class BodyBinder
 	/// The arguments of the chosen candidate, one per parameter: converted, a <c>params</c> array made in
 	/// the expanded form, the defaults of the parameters left out. Each goes to the parameter its name
 	/// or position maps it to, and they still run in the order they are written (<see cref="InSourceOrder"/>).
+	/// <paramref name="extension"/>: the first is what an extension method is called on; <paramref name="inferred"/>: no
+	/// type arguments were written (both for <see cref="ExpectsEnum"/>).
 	/// </summary>
-	ImmutableArray<BoundExpression> Arguments(SyntaxNode at, Candidate chosen, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes)
+	ImmutableArray<BoundExpression> Arguments(SyntaxNode at, Candidate chosen, List<BoundExpression> arguments, List<SyntaxNode> argumentNodes, bool extension, bool inferred)
 	{
 		var parameters = chosen.Parameters;
 		var converted = new BoundExpression[arguments.Count];
@@ -1087,8 +1094,11 @@ sealed partial class BodyBinder
 		{
 			map[i] = chosen.ParameterOf(i);
 			converted[i] = arguments[i] is BoundByReference reference ? Referenced(reference, chosen.Targets[i])
+				: HoldsClash(arguments[i], chosen.Targets[i]) && !ExpectsEnum(chosen, arguments, i, extension, inferred) ? OwnArgument(i)
 				: Convert(arguments[i], chosen.Targets[i], argumentNodes[i]);
 		}
+
+		BoundExpression OwnArgument(int i) => OfOwnType([arguments[i]], () => ConvertPlain(arguments[i], chosen.Targets[i], argumentNodes[i]));
 
 		var spilled = InSourceOrder(converted, map, out var from);
 		var result = ImmutableArray.CreateBuilder<BoundExpression>(parameters.Length);

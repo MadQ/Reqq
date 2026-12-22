@@ -1,0 +1,27 @@
+-- #30: a variable named like a member is only a clash (RQ0208) where its place expects the enum. None of these do.
+-- grant: System.Threading.Tasks.Task System.Threading.Tasks.Task`1
+Monday = DayOfWeek.Friday
+x = Monday
+say x Monday
+xs = [Monday, Monday]
+say xs[1]
+pair = (Monday, 1)
+say pair.Item1
+counts = [Monday: 1]
+say counts.Count
+if Monday = 5 - 5 then say "zero"
+say Monday + 1
+say int(Monday) DayOfWeek(Monday)
+say Task.FromResult(Monday).Result
+say System.Linq.Enumerable.ToList([Monday]).Count
+say Again()
+constant Sunday = 0
+say DayOfWeek(Sunday)
+Monday += 1
+say Monday
+
+procedure Again()
+	Monday = DayOfWeek.Tuesday
+	if Monday.ToString() = "x" then return Monday
+	return Monday
+end
