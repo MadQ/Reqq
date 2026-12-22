@@ -56,7 +56,7 @@ public static class ReqqText
 		if (type.IsSZArray)
 			return "array of " + TypeName(type.GetElementType());
 		if (type.IsArray)
-			return TypeName(type.GetElementType()) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
+			return $"array {type.GetArrayRank()}d of {TypeName(type.GetElementType())}";
 		if (type.IsConstructedGenericType && TupleElements(type) is { } elements)
 			return $"({string.Join(", ", elements.Select(TypeName))})";
 		if (type == typeof(nint))

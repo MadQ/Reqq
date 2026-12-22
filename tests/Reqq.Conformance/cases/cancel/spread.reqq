@@ -1,0 +1,7 @@
+-- address: halt
+-- A literal's spread walks its collection as 'do over' does, checking at each pass, so a host can stop
+-- one whose sequence never ends. List's own AddRange would walk it to the end, and say "not reached".
+say "walking"
+address halt "now"
+all = [..Enumerable.Range(1, 20000000)]
+say "not reached"

@@ -1,13 +1,10 @@
--- invalid: RQ0189 RQ0189 RQ0188 RQ0188 RQ0030 RQ0102 RQ0102
+-- invalid: RQ0189 RQ0189 RQ0188 RQ0188 RQ0102 RQ0102
 -- An array literal needs a type: its elements' common one, or a declared one. '[]' and '[null]'
 -- have no element with a type (RQ0189); '[1, "a"]' and '[1, null]' have no type every element
--- converts to (RQ0188); a 'dynamic' element would make an array of dynamic, which is not there
--- yet (RQ0030). A declared type that is not an array is RQ0102, as for any value.
+-- converts to (RQ0188). A declared type that is not an array is RQ0102, as for any value.
 a = []
 b = [null]
 c = [1, "a"]
 d = [1, null]
-e as dynamic = 1
-f = [e, 1]
 g as string = [1]
 h as int = []

@@ -1,0 +1,71 @@
+-- grant: System.Collections.Immutable.ImmutableArray`1,System.Collections.Immutable
+-- '..xs' in an array literal stands for the items of xs (language design §4), in the order written,
+-- anywhere among the elements. xs is anything 'do over' takes; a null one gives nothing.
+xs = [1, 2, 3]
+more = [..xs, 4, ..xs]
+say String.Join(",", more) (more is array of int)
+say String.Join(",", [0, 1, ..xs])
+say String.Join(",", [..xs])
+
+-- An item converts to the common type as an element does, one by one.
+wide = [..xs, 2.5]
+say String.Join(",", wide) (wide is array of double)
+longs as List of long = [..xs, 10]
+say String.Join(",", longs) longs.Count
+
+-- A list, a string, a lazy sequence, a collection of pairs, one that is null.
+names = List of string()
+names.Add("ann")
+names.Add("bob")
+chars = [.."hi", '!']
+say String.Join("|", [..names, "cy"]) String.Join("", chars)
+say String.Join(",", [..xs.Where(lam x to x > 1), 9])
+none as array? of int = null
+say [..none].Length [..none, 1].Length
+points = [(x: 1, y: 2)]
+say [..points, (x: 3, y: 4)][1].y
+
+-- Other targets: an immutable array, a set, whose Add the literal calls, an interface, a parameter.
+set as HashSet of int = [..xs, 3, 4]
+fixed as ImmutableArray of int = [..xs, 4]
+seq as IEnumerable of long = [..xs]
+list as IList of int = [..xs]
+list.Add(8)
+say set.Count fixed.Length String.Join(",", seq) list.Count
+say String.Join(",", [..xs, 7])
+say total([..xs, 4])
+
+-- An inner literal, and one in a lambda that captures.
+grid = [[..xs], [..xs, 4]]
+say grid[1].Length
+with4 = lam (n as int) to [..xs, n]
+say String.Join(",", with4(5))
+
+-- The items are copied: the array made is another.
+copy = [..xs]
+copy[0] = 100
+say xs[0]
+
+-- A blank after '..', a line break between elements.
+say String.Join(",", [
+	.. xs,
+	4,
+])
+
+-- The order: each element and each walk before what is written after it.
+log = List of string()
+seen = [note("a"), ..walked(), note("b")]
+say String.Join(" ", log)
+
+procedure total(values as IEnumerable of int) as int
+	return values.Sum()
+end
+
+procedure note(s as string) as string expose log
+	log.Add(s)
+	return s
+end
+
+procedure walked() as IEnumerable of string expose log
+	return ["w1", "w2"].Select(lam s to note(s))
+end

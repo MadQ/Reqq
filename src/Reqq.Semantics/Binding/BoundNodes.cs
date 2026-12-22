@@ -284,6 +284,12 @@ public sealed class BoundConversion(SyntaxNode syntax, BoundExpression operand, 
 
 	/// <summary>Whether a numeric conversion that does not fit throws (<c>#checked on</c>, the default) rather than wraps.</summary>
 	public bool IsChecked { get; } = isChecked;
+
+	/// <summary>
+	/// For an array literal with a spread and for a dictionary literal, which are lowered to calls, the elements as bound,
+	/// as <see cref="BoundArrayCreation.CollectionElements"/> has them; default for any other conversion. The tiers never read them.
+	/// </summary>
+	internal ImmutableArray<BoundExpression> CollectionElements { get; init; }
 }
 
 /// <summary>A call to a procedure. Left-out arguments are filled in with the parameters' defaults.</summary>

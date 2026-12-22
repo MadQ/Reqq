@@ -1,0 +1,11 @@
+-- invalid: RQ0207 RQ0207 RQ0207 RQ0130 RQ0111 RQ0102 RQ0102
+-- A number between 'array' and 'of' is a rank, 1d to 32d (RQ0207): '2' alone reads like a length. A
+-- length is given for each dimension, never lower bounds; one index for each; and no literal is one.
+a = array 2 of int(3, 4)
+b = array 0d of int(1)
+c = array 33d of int(1)
+d = array 2d of int(3)
+e = array 2d of int(3, 4)
+say e[1]
+f as array 2d of int = [[1, 2], [3, 4]]
+g as array of int = e

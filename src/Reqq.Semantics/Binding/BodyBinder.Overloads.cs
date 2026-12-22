@@ -841,17 +841,19 @@ sealed partial class BodyBinder
 		BoundObjectCreation { TupleElements.IsDefault: false } tuple when TupleTargets(type.IsNullableValue ? type.WithoutNullable : type, tuple.TupleElements.Length) is { } targets
 			=> tuple.TupleElements.Zip(targets).All(p => Converts(p.First, p.Second)),
 		// An array literal goes to an array type element by element (language design §4), as a tuple value does.
-		BoundArrayCreation { CollectionElements.IsDefault: false } literal when CollectionElementType(type) is { } element
-			=> literal.CollectionElements.All(e => Converts(e, element)),
+		BoundArrayCreation or BoundConversion when CollectionElements(argument) is { IsDefault: false } elements && CollectionElementType(type) is { } element
+			=> elements.All(e => Converts(e, element)),
 		_ => Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None,
 	};
 
 	/// <summary>Whether <paramref name="argument"/> is a lambda or a group, or a literal with one in it, which is bound again with the names its target gives.</summary>
 	static bool HoldsFunction(BoundExpression argument) => argument switch
 	{
-		BoundUnboundFunction => true,
 		BoundObjectCreation { TupleElements: { IsDefault: false } elements } => elements.Any(HoldsFunction),
-		BoundArrayCreation { CollectionElements: { IsDefault: false } elements } => elements.Any(HoldsFunction),
+		BoundEntry entry => HoldsFunction(entry.Key) || HoldsFunction(entry.Value),
+		BoundSpread => false,
+		BoundUnboundFunction => true,
+		_ when CollectionElements(argument) is { IsDefault: false } elements => elements.Any(HoldsFunction),
 		_ => false,
 	};
 	/// <summary>
