@@ -32,6 +32,14 @@ static class DeclaredTypes
 			: Read(method.ReturnType, method.ReturnParameter, method, receiver, typeArguments, static m => ((MethodInfo)m).ReturnType);
 
 	/// <summary>
+	/// What an <c>address</c> handler of the host's gives (language design §8), whose delegate returns
+	/// <paramref name="result"/>: a delegate type says neither names nor <c>dynamic</c>, but the method behind the handler
+	/// does, a lambda's too. A method that returns another type, as a delegate's covariance allows, says nothing about it.
+	/// </summary>
+	public static TypeSymbol OfHandler(Delegate handler, Type result) =>
+		handler.Method.ReturnType == result ? OfReturn(handler.Method, null) : TypeSymbol.From(result);
+
+	/// <summary>
 	/// The type of <paramref name="parameter"/>, of a method called on <paramref name="receiver"/> with
 	/// <paramref name="typeArguments"/>: the type referred to, for a by-reference one. The method may be
 	/// a generic method's definition, given its type arguments here alone, for type inference to ask.

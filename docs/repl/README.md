@@ -98,7 +98,7 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 	one it assigns without a declaration is `dynamic`, as an entry's is. Otherwise it runs as a
 	script: an expression alone is an error rather than a value said, its errors name its
 	path, its `#abutment` is its own, and its `exit` ends the script, not the REPL.
-- **`#address shell`** lets the entries that follow run programs with `address shell`, as
+- **`#address shell`** lets the entries that follow run programs with `address shell` and `address capture`, as
 	starting `reqq` with `--address shell` does ([running programs](../language/command.md#running-programs)).
 	It takes one name, and `shell` is the only one the `reqq` command has. A REPL another host
 	embeds has `#address` only when that host offers environments (`ReplLoop.Address`).

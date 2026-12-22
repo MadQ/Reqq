@@ -2,23 +2,35 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
+using Reqq.Hosting;
 
 /// <summary>
-/// The <c>reqq</c> command's address environment <c>shell</c> (language design §12, #23), granted with
-/// <c>--address shell</c> or the REPL's <c>#address shell</c>: a command runs a program, directly, and its value is
-/// the program's exit code.
+/// The <c>reqq</c> command's address environments <c>shell</c> and <c>capture</c> (language design §12, #23, #28),
+/// granted together with <c>--address shell</c> or the REPL's <c>#address shell</c>: a command runs a program, directly,
+/// and its value is the program's exit code, with the program's output as text for <c>capture</c>.
 /// </summary>
 /// <remarks>
 /// The command's text is split into words at blanks, a word in double quotes keeping its blanks; the first word is
 /// the program and the others its arguments, passed one by one. A hole of <c>$"…"</c> is part of one word and is never
 /// split or read for quotes, so its value cannot become a second argument, a pipe or a <c>;</c>: no platform shell
 /// reads the command, which is what keeps §8's rule that a value cannot change what a command says. The program
-/// shares the command's standard input, output and error.
+/// shares the command's standard input, output and error, but for the output <c>capture</c> reads.
 /// </remarks>
 static class ShellEnvironment
 {
 	/// <summary>The environment's name, as <c>address shell</c> and <c>--address shell</c> write it.</summary>
 	public const string Name = "shell";
+
+	/// <summary>The name of the environment that gives a program's output too. It runs what <c>shell</c> runs, so the one grant is for both.</summary>
+	public const string CaptureName = "capture";
+
+	/// <summary>Registers both environments with <paramref name="engine"/>.</summary>
+	public static void AddTo(ReqqEngine engine)
+	{
+		engine.Address<Task<int>>(Name, Run);
+		engine.Address<Task<(int code, string output)>>(CaptureName, Capture);
+	}
 
 	/// <summary>
 	/// Runs <paramref name="command"/>'s program and gives its exit code when it ends. A program that cannot be started
@@ -30,13 +42,40 @@ static class ShellEnvironment
 	/// the program and everything it started. A synchronous handler could only kill it from a callback on the token,
 	/// where a failure to kill would throw into whoever cancelled it.
 	/// </remarks>
-	public static async Task<int> Run(FormattableString command, CancellationToken cancellationToken)
+	static Task<int> Run(FormattableString command, CancellationToken cancellationToken) => Run(command, output: null, cancellationToken);
+
+	/// <summary>
+	/// Runs <paramref name="command"/>'s program as <c>shell</c> does, and gives its exit code and what it wrote to its
+	/// standard output, without the line break at the end. The script sees the elements by these names.
+	/// </summary>
+	static async Task<(int code, string output)> Capture(FormattableString command, CancellationToken cancellationToken)
+	{
+		using var output = new MemoryStream();
+		var code = await Run(command, output, cancellationToken).ConfigureAwait(false);
+		return (code, Text(output.GetBuffer().AsSpan(0, (int)output.Length)));
+	}
+
+	/// <summary>
+	/// A program's output as text: UTF-8, without a BOM, or what the console's code page makes of it when it is not valid
+	/// UTF-8, as many Windows programs write in that. One line break at the end is the last line's end, not part of the text.
+	/// </summary>
+	static string Text(ReadOnlySpan<byte> output)
+	{
+		if (output.StartsWith(Encoding.UTF8.Preamble))
+			output = output[Encoding.UTF8.Preamble.Length..];
+		if (output.EndsWith("\n"u8))
+			output = output[..^(output.EndsWith("\r\n"u8) ? 2 : 1)];
+		return (Utf8.IsValid(output) ? Encoding.UTF8 : Console.OutputEncoding).GetString(output);
+	}
+
+	/// <summary>Runs <paramref name="command"/>'s program, its standard output copied to <paramref name="output"/> when that is not null.</summary>
+	static async Task<int> Run(FormattableString command, Stream? output, CancellationToken cancellationToken)
 	{
 		var words = Words(command);
 		if (words.Count == 0)
 			throw new ArgumentException("A shell command names the program to run, and its arguments after it: address shell \"git status\".");
 
-		var start = new ProcessStartInfo(ProgramPath(words[0])) { UseShellExecute = false };
+		var start = new ProcessStartInfo(ProgramPath(words[0])) { UseShellExecute = false, RedirectStandardOutput = output is not null };
 		for (var i = 1; i < words.Count; i++)
 			start.ArgumentList.Add(words[i]);
 
@@ -47,10 +86,18 @@ static class ShellEnvironment
 		using var process = Process.Start(start)!;
 		try
 		{
-			await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+			// Read while the program runs: one that fills the pipe would otherwise wait for a reader, and never end.
+			var copied = output is null ? Task.CompletedTask : process.StandardOutput.BaseStream.CopyToAsync(output, cancellationToken);
+			var exited = process.WaitForExitAsync(cancellationToken);
+			// A copy that fails, as on output too long to hold, leaves nobody reading, so the program would never end: it is looked at first.
+			if (await Task.WhenAny(copied, exited).ConfigureAwait(false) == copied)
+				await copied.ConfigureAwait(false);
+			await exited.ConfigureAwait(false);
+			await copied.WaitAsync(cancellationToken).ConfigureAwait(false);
 		}
-		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+		catch
 		{
+			// Cancelled, or the output could not be read: nobody waits for the program any more.
 			Kill(process);
 			throw;
 		}

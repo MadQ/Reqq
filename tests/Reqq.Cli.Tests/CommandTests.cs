@@ -401,6 +401,192 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// <c>address capture</c> runs a program as <c>shell</c> does and gives its exit code and its output as text
+	/// (language design §12, issue #28), under the names <c>code</c> and <c>output</c>, on both tiers.
+	/// </summary>
+	/// <remarks>
+	/// The program is <c>reqq</c> itself, on a child script that writes 20,000 lines and then fails:
+	/// <list type="bullet">
+	/// <item>Some 200 KB is more than a pipe holds on any system (64 KB on Linux, less on Windows), so a command that
+	/// waited for the program to end before it read would never end; the test's own time limit would stop it.</item>
+	/// <item>The first line has <c>é€😀</c>, which only UTF-8 holds, as in <see cref="Redirected_output_is_UTF_8_without_a_BOM"/>.</item>
+	/// <item>The last line is followed by an empty one: the output ends in two line breaks and loses one, so the text
+	/// ends with one, whichever the system writes, where a shell's <c>$(…)</c> would have removed both.</item>
+	/// <item>The error, a division by zero, is the child's exit code 1 and a line on standard error, which reaches this
+	/// test's standard error and is not in <c>output</c>.</item>
+	/// </list>
+	/// Without <c>--address shell</c>, the script does not compile, and the last line names the option, as for <c>shell</c>.
+	/// </remarks>
+	[Test]
+	public async Task Capture_gives_the_exit_code_and_the_output_as_text()
+	{
+		using var folder = new ScriptFolder();
+		var child = folder.Write("child.reqq", """
+			parse arg v
+			say "é€😀"
+			do i = 1 to 20000
+				say "line" i
+			end
+			say v
+			say ""
+			n = 0
+			say 1 / n
+			""");
+		var script = folder.Write("capture.reqq", """
+			parse arg exe, child
+			v = "last; one"
+			(code, output) = address capture $"{exe} {child} {v}"
+			lines = output.Split('\n')
+			say code lines.Length lines[0].Trim() lines[20000].Trim() lines[20001].Trim() "[" || lines[20002] || "]"
+			say (address capture $"{exe} {child} {v}").output.Length = output.Length
+			""");
+
+		foreach (var tier in Tiers)
+		{
+			var run = Reqq("--tier", tier, "--address", "shell", script, Executable, child);
+			await Assert.That((run.Code, run.Output)).IsEqualTo((0, "1 20003 é€😀 line 20000 last; one []\nTrue\n")).Because(tier + run.Error);
+			await Assert.That(run.Error).Contains("child.reqq(9,1): error DivideByZeroException: ").Because(tier);
+		}
+
+		var ungranted = Reqq(script, Executable, child);
+		await Assert.That((ungranted.Code, ungranted.Output)).IsEqualTo((1, ""));
+		await Assert.That(ungranted.Error).EndsWith("\nreqq: to let the script run programs, run it with --address shell\n");
+	}
+
+	/// <summary>
+	/// Output that is not valid UTF-8 is read in the console's code page (language design §12, issue #28), as many
+	/// Windows programs write in it; the bytes are never lost to an exception.
+	/// </summary>
+	/// <remarks>
+	/// The child writes the bytes 0x82 and a line break. 0x82 alone is not UTF-8, where it may only follow a lead byte,
+	/// and is a character in every Windows console code page but 65001 (<c>é</c> in 437 and 850), so on Windows it must
+	/// not be U+FFFD, 65533, the mark of a byte that could not be read. Which character it is depends on the machine, so
+	/// the test does not say. Elsewhere, and on a Windows whose code page is UTF-8, the console's encoding is UTF-8 too,
+	/// and U+FFFD is right. Either way it is one character, with the line break gone.
+	/// </remarks>
+	[Test]
+	public async Task Capture_reads_output_that_is_not_UTF_8_in_the_consoles_code_page()
+	{
+		using var folder = new ScriptFolder();
+		var child = folder.Write("bytes.reqq", """
+			stream = Console.OpenStandardOutput()
+			stream.WriteByte(0x82)
+			stream.WriteByte(10)
+			""");
+		var script = folder.Write("capture.reqq", """
+			parse arg exe, child
+			(code, output) = address capture $"{exe} --allow System.IO.Stream --allow \"System.Console, System.Console\" {child}"
+			say code output.Length (int(output[0]) = 65533)
+			""");
+		var unread = !OperatingSystem.IsWindows() || System.Globalization.CultureInfo.InstalledUICulture.TextInfo.OEMCodePage == 65001;
+
+		await Assert.That(Reqq("--address", "shell", script, Executable, child)).IsEqualTo(new Run(0, $"0 1 {unread}\n", ""));
+	}
+
+	/// <summary>
+	/// Cancelling a run that waits in <c>address capture</c> ends the wait and the program it started (language design
+	/// §8 and §12): Ctrl+C must not leave the program running, though its output is still being read.
+	/// </summary>
+	/// <remarks>
+	/// Ctrl+C cannot be sent to one process alone on Windows, so this test is the exception to the rule of this class: it
+	/// loads the built command and calls the handler behind <c>address capture</c>, found by reflection as the class is
+	/// internal, with a token of its own, which is what the command's Ctrl+C cancels. The child writes its process ID to
+	/// a file, under another name first so that the test never reads half of it, and loops for ever; the test waits for the file, so the program surely runs when the token is cancelled,
+	/// then for the handler's <see cref="OperationCanceledException"/>, then for the process to be gone. The time limits
+	/// only stop a test that would hang: nothing depends on how long a step takes.
+	/// </remarks>
+	[Test]
+	public async Task Cancelling_a_capture_ends_the_program()
+	{
+		using var folder = new ScriptFolder();
+		var started = Path.Combine(folder.Path, "started");
+		var child = folder.Write("loop.reqq", """
+			parse arg file
+			File.WriteAllText(file || ".new", $"{Environment.ProcessId}")
+			File.Move(file || ".new", file)
+			do forever
+				nop
+			end
+			""");
+		var capture = System.Reflection.Assembly.LoadFrom(Path.ChangeExtension(Executable, ".dll")).GetType("ShellEnvironment")!
+			.GetMethod("Capture", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+		using var cancel = new CancellationTokenSource();
+		FormattableString command = $"{Executable} --allow System.IO.File --allow System.Environment {child} {started}";
+		var task = (Task)capture.Invoke(null, [command, cancel.Token])!;
+
+		using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+		try
+		{
+			string? id = null;
+			while (id is null && !task.IsCompleted)
+			{
+				await Task.Delay(20, limit.Token);
+				try
+				{
+					id = File.ReadAllText(started);
+				}
+				catch (IOException)
+				{
+					// Not there yet, or there but still being renamed, when Windows lets nobody else open it.
+				}
+			}
+
+			await Assert.That(task.IsCompleted).IsFalse();
+			using var process = Process.GetProcessById(int.Parse(id!));
+
+			cancel.Cancel();
+			await Assert.That(async () => await task.WaitAsync(limit.Token)).Throws<OperationCanceledException>();
+			await Assert.That(task.IsCanceled).IsTrue();
+			await process.WaitForExitAsync(limit.Token);
+		}
+		finally
+		{
+			// A test that failed before it cancelled must not leave its child looping, nor its folder in use: deleting
+			// that would throw over the failure and hide it.
+			cancel.Cancel();
+			await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10)));
+		}
+	}
+
+	/// <summary>
+	/// When a program's output cannot be kept, <c>address capture</c> fails and ends the program, instead of waiting for
+	/// ever for one that itself waits for somebody to read its output (language design §12, issue #28).
+	/// </summary>
+	/// <remarks>
+	/// For a script this happens when the output outgrows memory, some 2 GB, too much for a test. So the test calls the
+	/// method behind the handler, as <see cref="Cancelling_a_capture_ends_the_program"/> does, with a stream of its own that
+	/// holds 100,000 bytes and throws <see cref="NotSupportedException"/> for more, as a <see cref="MemoryStream"/> over an
+	/// array does. The child writes lines without end, so it never ends by itself: were it left running with nobody
+	/// reading, the wait would be stopped by the time limit, a <see cref="TimeoutException"/>, and not by the stream's
+	/// exception. That the child is ended shows in its folder, which Windows would not delete while it ran.
+	/// </remarks>
+	[Test]
+	public async Task A_capture_whose_output_cannot_be_kept_fails_and_ends_the_program()
+	{
+		using var folder = new ScriptFolder();
+		var child = folder.Write("endless.reqq", """
+			do forever
+				say "a line, and another, and another"
+			end
+			""");
+		var run = System.Reflection.Assembly.LoadFrom(Path.ChangeExtension(Executable, ".dll")).GetType("ShellEnvironment")!
+			.GetMethod("Run", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static, [typeof(FormattableString), typeof(Stream), typeof(CancellationToken)])!;
+		using var cancel = new CancellationTokenSource();
+		using var small = new MemoryStream(new byte[100_000]);
+		FormattableString command = $"{Executable} {child}";
+		var task = (Task)run.Invoke(null, [command, small, cancel.Token])!;
+		try
+		{
+			await Assert.That(async () => await task.WaitAsync(TimeSpan.FromSeconds(30))).Throws<NotSupportedException>();
+		}
+		finally
+		{
+			cancel.Cancel();
+			await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10)));
+		}
+	}
+
+	/// <summary>
 	/// <c>shell</c> is there only when asked for: without <c>--address shell</c>, a script that uses it does not
 	/// compile (RQ0175), and the last line says the option that grants it, as for a type <c>--allow</c> would grant.
 	/// A program that cannot be started fails the command with .NET's exception, at the command's place, exit code 1.

@@ -20,12 +20,13 @@ handler returns an `int`.
 
 - Only the environments the host registered exist, each by name. A script that names another
 	does not compile ([RQ0175](../diagnostics/RQ0175.md)).
-- The `reqq` command offers one of its own, `shell`, which runs programs, when it is started with
-	`--address shell` ([running programs](command.md#running-programs)).
+- The `reqq` command offers two of its own, `shell` and `capture`, which run programs, when it is
+	started with `--address shell` ([running programs](command.md#running-programs)).
 - An environment's handler decides a command's type: a handler that returns an `int` makes every
 	command for it an `int`, known when the script is compiled. A handler that returns nothing
 	makes a command that has no value, so using one as a value is
-	[RQ0118](../diagnostics/RQ0118.md).
+	[RQ0118](../diagnostics/RQ0118.md). A handler's tuple keeps its element names: one that returns a
+	C# `(int code, string output)` gives a value with `.code` and `.output`.
 - The host registers an environment with `ReqqEngine.Address`: `Address<TResult>(name,
 	Func<FormattableString, TResult> handler)`, or `Address(name, Action<FormattableString>
 	handler)` for one that gives nothing. Each has an overload whose handler also takes a

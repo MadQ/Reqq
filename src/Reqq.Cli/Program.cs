@@ -40,7 +40,8 @@ static class Command
 		                           the types of a namespace ('System.IO', or 'Acme.Tools, Acme'
 		                           for those in one assembly); repeat it for more
 		  --address shell          lets the script run programs: 'address shell "git status"'
-		                           runs one, directly, and gives its exit code
+		                           runs one, directly, and gives its exit code, and 'address
+		                           capture "git status"' gives its exit code and its output
 		  --version                shows the version
 		  -h, --help               shows this
 		""";
@@ -113,7 +114,7 @@ static class Command
 					break;
 				case "--address":
 					if (args[++i] != ShellEnvironment.Name)
-						return Fail(BadOption, $"no address environment '{args[i]}': the command offers '{ShellEnvironment.Name}'");
+						return Fail(BadOption, $"no address environment '{args[i]}': the command offers '{ShellEnvironment.Name}', which adds '{ShellEnvironment.CaptureName}' too");
 					shell = true;
 					break;
 				case "-":
@@ -165,7 +166,7 @@ static class Command
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 		if (shell)
-			engine.Address<Task<int>>(ShellEnvironment.Name, ShellEnvironment.Run);
+			ShellEnvironment.AddTo(engine);
 
 		// The first Ctrl+C stops the run at its next check (RQ1010, where it stopped); a second one, for a run
 		// that waits in a .NET call and so never gets there, ends reqq as Ctrl+C always does.
@@ -209,8 +210,9 @@ static class Command
 			Console.Error.WriteLine(diagnostic);
 		if (result.MissingGrants.Count + result.MissingNamespaces.Count > 0)
 			WriteAllowHint(result.MissingGrants, result.MissingNamespaces);
-		// RQ0175 for 'shell', which the command has and was not asked for.
-		if (!shell && result.Diagnostics.Any(d => d.Id == "RQ0175" && d.Message.Contains($"'{ShellEnvironment.Name}'")))
+		// RQ0175 for 'shell' or 'capture', which the command has and was not asked for.
+		if (!shell && result.Diagnostics.Any(d => d.Id == "RQ0175"
+			&& (d.Message.Contains($"'{ShellEnvironment.Name}'") || d.Message.Contains($"'{ShellEnvironment.CaptureName}'"))))
 			Console.Error.WriteLine($"reqq: to let the script run programs, run it with --address {ShellEnvironment.Name}");
 		if (!result.Ran)
 			return 1;
@@ -272,7 +274,7 @@ static class Command
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 		if (shell)
-			engine.Address<Task<int>>(ShellEnvironment.Name, ShellEnvironment.Run);
+			ShellEnvironment.AddTo(engine);
 		var session = new ReqqSession(engine);
 		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.
 		Console.Error.WriteLine($"reqq {Version()}, the Reqq REPL: '#help' lists its commands, 'exit' ends it.");
@@ -282,12 +284,12 @@ static class Command
 			var (grant, refusal) = Grantable(name);
 			return grant is null ? refusal : Apply(engine, [(name, grant)]);
 		};
-		// '#address shell' adds what '--address shell' would have; the command offers no other environment.
+		// '#address shell' adds what '--address shell' would have, 'capture' included; the command offers no other environment.
 		Func<string, string?> address = name =>
 		{
 			if (name != ShellEnvironment.Name)
-				return $"No address environment '{name}': the reqq command offers '{ShellEnvironment.Name}'.";
-			engine.Address<Task<int>>(ShellEnvironment.Name, ShellEnvironment.Run);
+				return $"No address environment '{name}': the reqq command offers '{ShellEnvironment.Name}', which adds '{ShellEnvironment.CaptureName}' too.";
+			ShellEnvironment.AddTo(engine);
 			return null;
 		};
 		Action<IReadOnlyList<Type>, IReadOnlyList<string>> hint = (types, namespaces) =>
