@@ -88,11 +88,16 @@ static class ShellEnvironment
 		{
 			// Read while the program runs: one that fills the pipe would otherwise wait for a reader, and never end.
 			var copied = output is null ? Task.CompletedTask : process.StandardOutput.BaseStream.CopyToAsync(output, cancellationToken);
-			await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+			var exited = process.WaitForExitAsync(cancellationToken);
+			// A copy that fails, as on output too long to hold, leaves nobody reading, so the program would never end: it is looked at first.
+			if (await Task.WhenAny(copied, exited).ConfigureAwait(false) == copied)
+				await copied.ConfigureAwait(false);
+			await exited.ConfigureAwait(false);
 			await copied.WaitAsync(cancellationToken).ConfigureAwait(false);
 		}
-		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+		catch
 		{
+			// Cancelled, or the output could not be read: nobody waits for the program any more.
 			Kill(process);
 			throw;
 		}

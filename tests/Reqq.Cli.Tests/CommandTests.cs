@@ -549,6 +549,44 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// When a program's output cannot be kept, <c>address capture</c> fails and ends the program, instead of waiting for
+	/// ever for one that itself waits for somebody to read its output (language design §12, issue #28).
+	/// </summary>
+	/// <remarks>
+	/// For a script this happens when the output outgrows memory, some 2 GB, too much for a test. So the test calls the
+	/// method behind the handler, as <see cref="Cancelling_a_capture_ends_the_program"/> does, with a stream of its own that
+	/// holds 100,000 bytes and throws <see cref="NotSupportedException"/> for more, as a <see cref="MemoryStream"/> over an
+	/// array does. The child writes lines without end, so it never ends by itself: were it left running with nobody
+	/// reading, the wait would be stopped by the time limit, a <see cref="TimeoutException"/>, and not by the stream's
+	/// exception. That the child is ended shows in its folder, which Windows would not delete while it ran.
+	/// </remarks>
+	[Test]
+	public async Task A_capture_whose_output_cannot_be_kept_fails_and_ends_the_program()
+	{
+		using var folder = new ScriptFolder();
+		var child = folder.Write("endless.reqq", """
+			do forever
+				say "a line, and another, and another"
+			end
+			""");
+		var run = System.Reflection.Assembly.LoadFrom(Path.ChangeExtension(Executable, ".dll")).GetType("ShellEnvironment")!
+			.GetMethod("Run", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static, [typeof(FormattableString), typeof(Stream), typeof(CancellationToken)])!;
+		using var cancel = new CancellationTokenSource();
+		using var small = new MemoryStream(new byte[100_000]);
+		FormattableString command = $"{Executable} {child}";
+		var task = (Task)run.Invoke(null, [command, small, cancel.Token])!;
+		try
+		{
+			await Assert.That(async () => await task.WaitAsync(TimeSpan.FromSeconds(30))).Throws<NotSupportedException>();
+		}
+		finally
+		{
+			cancel.Cancel();
+			await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10)));
+		}
+	}
+
+	/// <summary>
 	/// <c>shell</c> is there only when asked for: without <c>--address shell</c>, a script that uses it does not
 	/// compile (RQ0175), and the last line says the option that grants it, as for a type <c>--allow</c> would grant.
 	/// A program that cannot be started fails the command with .NET's exception, at the command's place, exit code 1.
