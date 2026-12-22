@@ -75,7 +75,8 @@ dotnet build gave 0
 	script's `parse pull`, `reqq` may have read ahead, and a script read from standard input (`-`) has
 	used it up, so the program reads the end.
 - **Ctrl+C** stops the script at the command, as RQ1010 with exit code 130, and ends the program
-	and every process it started.
+	and every process it started. On Linux and macOS, a process that the program left running when it
+	ended itself is no longer known as its own, and goes on.
 
 ### Capturing the output
 
