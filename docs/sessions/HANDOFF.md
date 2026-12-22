@@ -1,12 +1,12 @@
 # Session handoff
 
-**2026-12-22 15:08 EST (Eastern Standard Time)**
+**2026-12-22 15:27 EST (Eastern Standard Time)**
 
 ## Summary
 
 **No GitHub issue is open.** #26 (tuples), #27 (arrays and array literals), #28 (`address capture`), #29 (`async` nested procedures) and #30 (enum members without the enum's name) are built, merged into
-`dev`, pushed and closed, after #18 to #25 earlier. The last code change on `dev` is `8121d75`; only this
-file and the rules about it changed since. No local task branch is left. All 2,320 tests passed on the code that was merged (`d88aa56`).
+`dev`, pushed and closed, after #18 to #25 earlier. The last code change on `dev` is `8121d75`; only
+AGENTS.md, `.gitignore` and this file changed since. No local task branch is left. All 2,320 tests passed on the code that was merged (`d88aa56`).
 
 This file is in the repository since 2026-12-22, so that work can go on from another machine: see
 *Starting on another machine*.
@@ -112,14 +112,16 @@ Since then: #26's review (`medium`) found three real bugs, all fixed; #27's (`lo
 wrong sentence in the docs; #29's (`medium`) found nothing; #30's found three real bugs, all fixed: two in the first pass (`medium`), one in the last (`low`). If
 bugs of the kind the critics caught turn up later in merged work, bring a pass back.
 
-Flagged by the prompt audit of AGENTS.md, not changed:
+A second prompt audit (2026-12-22) corrected AGENTS.md: which subagents load it, the *Terminal*
+section, the array exception to the LINQ rule, what "the owner's session" is, and that follow-up
+issues need no asking. It also changed `cr-loop`'s `SKILL.md` on this machine, so copy the skill
+from here. Still open:
 
-- *Terminal* says "PowerShell session with known issues" without naming them. Multi-line commands
-  worked in the Bash tool.
-- Two claims nobody has rechecked: that subagents don't see AGENTS.md, and that RoslynMcp can't
-  change its root during a session.
-- The LINQ rule has no exception for a call that needs an array, which some current code relies on.
-- `cr-loop`'s description of what `code-review low` checks may be out of date.
+- Nobody has tested whether RoslynMcp's default workspace follows a session that switches into a
+  worktree (AGENTS.md says it doesn't).
+- `cr-loop` says `code-review low` gives at most 4 findings and skips docs and tests; not confirmed.
+- The local `context7-mcp` skill repeats the global `context7.md` rule and a skill the Context7
+  server now supplies itself.
 - The Bright Data plugin's `bright-data-mcp` skill says it must replace all web tools; its server
   isn't connected here.
 

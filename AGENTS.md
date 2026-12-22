@@ -95,9 +95,9 @@ The `roslyn_*` tools (MadQ.RoslynMcp) answer from the compiler, check every edit
 - Friction with a tool (a bug, a gap, a fallback to another tool, an idea) is logged as the owner's global instructions describe.
 - **Renames:** always `roslyn_preview_rename` first. Apply small, obvious ones yourself; show the diff and wait for approval when a rename touches more than a few files or its impact is uncertain.
 
-### Subagents Don't Inherit Instructions
+### Subagents that don't see this file
 
-If you spawn subagents (Claude Code Agent tool, background workers, task delegation), they **do not see this file**. They will default to Bash `find`/`grep`/`sed` chains that trigger permission prompts and waste resources. Include this block verbatim in every subagent prompt that touches C# or project files:
+Claude Code's general-purpose and custom subagents load this file; its built-in Explore and Plan agents don't, and neither does a subagent whose definition sets `omitClaudeMd`. Include this block verbatim in the prompt of one that doesn't, or of another tool's worker you're unsure about, when the task touches C# or project files:
 
 ```
 Use the roslyn_* MCP tools for all work on C# files, not Read, Grep, Glob, Edit
@@ -150,7 +150,8 @@ Which tool for what:
 	- [Cache frequently used strings](#the-right-code-principle) (e.g., normalized paths, common error messages)
 - [**LINQ is fine**](#the-right-code-principle) — but [be aware of multiple enumeration](#the-right-code-principle).
 	- Leave LINQ queries lazy. End one with `.ToList()` or `.ToArray()` only when:
-		- the method returns a `List<T>`, and a `List<T>` is the [Right](#the-right-code-principle) choice for the API; or
+		- the method returns a `List<T>`, and a `List<T>` is the [Right](#the-right-code-principle) choice for the API;
+		- an API it is passed to needs an array or a list; or
 		- the result is enumerated several times and the source would re-enumerate (e.g., a count plus a paged slice): use `.ToArray()`, and prefer `AsSpan()` slices of it when performance matters.
 	- Consider if the [Right way](#the-right-code-principle) is to avoid in tight loops (maybe use `foreach` + manual logic instead)
 - [**Don't prematurely optimize:**](#the-right-code-principle)
@@ -232,7 +233,7 @@ When you deviate from convention because you've *thought it through*, that's not
 
 **It is a default, not a contract.** Scale it to the change and use judgement, in the spirit of the Agile values: working software over ceremony, talking to the user over following the process, responding to what the work turns up over sticking to the plan. A change to the runtime value representation needs every step. A one-line fix in a `.md` file needs none of them — see the trivial-change exception below.
 
-**Trivial changes go straight to `dev`.** A trivial change — a typo, a one-line doc or comment fix, nothing that alters behaviour and nothing the user would want to review — may be committed on `dev` directly and pushed. This applies **only to the repo owner** and to an agent working in the owner's session; every other contributor, and their agents, uses a branch for everything. Name the commit in the next report, so it is never silent. When in doubt whether a change is trivial, it is not: use a branch, or ask. When a shortcut would hide something the user would want to see, ask first; when a deviation was taken, say so in the report.
+**Trivial changes go straight to `dev`.** A trivial change — a typo, a one-line doc or comment fix, nothing that alters behaviour and nothing the user would want to review — may be committed on `dev` directly and pushed. This applies **only to the repo owner** and to an agent working in the owner's session; every other contributor, and their agents, uses a branch for everything. The owner's session is any session the owner runs, on any machine and under any account. Name the commit in the next report, so it is never silent. When in doubt whether a change is trivial, it is not: use a branch, or ask. When a shortcut would hide something the user would want to see, ask first; when a deviation was taken, say so in the report.
 
 The steps in full:
 
@@ -268,6 +269,7 @@ Real correctness bugs (race conditions, use-after-dispose, data corruption, API 
 
 - **No pull requests, no Copilot.** The loop ends where the skill would offer to create a PR: don't offer one, and don't request a Copilot review. Then go on to step 7.
 - **Merging is step 7, not the loop's.** The skill never merges; the merge comes after it, as the next step of the per-task loop.
+- **Follow-up issues** are filed without asking (see *Git Rules*), where the skill would ask first.
 - **Trivial changes on `dev`** (above) need no review loop.
 - **Fixes to a change already merged** go on a branch of their own off `dev` (`fix/…`) and get their own review loop.
 
@@ -336,13 +338,9 @@ RoslynMcp binds its workspace root **at session launch**, from the server's work
 
 ## Terminal
 
-PowerShell session with known issues. Rules:
-- **Single line only** — no here-strings, no multi-line expressions (an agent whose shell tool handles here-strings reliably may use them for commit messages)
-- **`rg.exe`** may be available — use **backslash paths**:
-	```powershell
-	rg -n "pattern" docs\design\language-design.md
-	```
-- Fallback: `Select-String -Path "*.md" -Pattern "pattern"`
+The owner's machine runs Windows; an agent may get PowerShell, Git Bash or both.
+- **Paths:** backslashes work in PowerShell only. Bash drops an unquoted one, so use forward slashes there.
+- **Multi-line commands** are fine where the shell tool handles them. If yours mangles them, keep to one line and pass long text in a file.
 - **`git --no-pager`** — always pass to avoid pagination hangs
 
 ---
@@ -375,7 +373,7 @@ When ending a significant development session (especially with AI assistance), u
 
 **Convention:**
 - **Single file:** Always overwrite `docs/sessions/HANDOFF.md` (not dated files like `HANDOFF-2025-01-*.md`)
-- **Date/Time:** Always include actual date and time at top with timezone (e.g., `2026-03-26 16:07 EDT`)
+- **Date/Time:** Always include actual date and time at top with timezone in the format below
 	- **Before writing:** Look up current date/time (don't guess or use placeholder)
 	- Use format: `YYYY-MM-DD HH:MM TZ (Timezone Name)`
 	- Example: `2026-03-26 16:07 EDT (Eastern Daylight Time)`
