@@ -79,7 +79,7 @@ sealed partial class BodyBinder
 			return new BoundError(syntax);
 
 		var name = environment.Text;
-		if (program.Types.FindEnvironment(name) is not { Type: var type })
+		if (program.Types.FindEnvironment(name) is not { Handler: var handler, Type: var type })
 		{
 			if (reportUnknown)
 				Report(DiagnosticCode.UnknownEnvironment, environment, name);
@@ -123,7 +123,7 @@ sealed partial class BodyBinder
 					: Convert(value, TypeSymbol.From(Seen(awaitedType)), syntax);
 			}
 
-			var waited = AwaitValue(syntax, syntax, Command(syntax, environment, index, type, arguments, name));
+			var waited = AwaitValue(syntax, syntax, Retyped(Command(syntax, environment, index, type, arguments, name), DeclaredTypes.OfHandler(handler, result)));
 			var shown = awaitedType == typeof(void) ? awaitedType : Seen(awaitedType);
 			return shown == awaitedType || waited is BoundError ? waited : Convert(waited, TypeSymbol.From(shown), syntax);
 		}
@@ -139,7 +139,9 @@ sealed partial class BodyBinder
 
 		var call = Command(syntax, environment, index, type, arguments, name);
 		// A public value type not granted: boxed to what the script sees (one the host keeps private, ReqqEngine boxes).
-		var given = seen == type.GetMethod("Invoke")!.ReturnType ? call : Convert(call, TypeSymbol.From(seen), syntax);
+		var given = seen != type.GetMethod("Invoke")!.ReturnType ? Convert(call, TypeSymbol.From(seen), syntax)
+			: seen == result && result != typeof(void) ? Retyped(call, DeclaredTypes.OfHandler(handler, result))
+			: call;
 
 		// What await would take or refuse for its GetAwaiter(), the command takes or refuses too (.NET interop §2): a
 		// GetAwaiter() of its own that is no awaiter is RQ0168 here as there, and with none of its own, an extension method's

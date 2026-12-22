@@ -16,7 +16,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--tier <tier>` | `tiered` (the default: interpreted, and compiled to IL once a run gets hot: its calls, and the runs after it, then run compiled), `interpreter` or `compiled`, the IL tier. All give the same results. |
 | `--trace <setting>` | Starts the script with a [trace](syntax.md#trace) setting, `off`, `labels`, `all` or `results`, as if its first clause were `trace` with it. The trace lines go to standard error, so `reqq s.reqq > out` keeps only what the script says. With no script, the REPL's entries start with it. |
 | `--allow <name>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`, or the public types of a namespace, when the name is no type, such as `System.IO`. A type outside the core library needs its assembly-qualified name, and a namespace outside it its assembly's name after a comma (`'Acme.Tools, Acme'`). A namespace is that namespace alone, none below it. Repeat it for more. |
-| `--address shell` | Lets the script [run programs](#running-programs) with `address shell`. With no script, the REPL's entries may. |
+| `--address shell` | Lets the script [run programs](#running-programs) with `address shell` and `address capture`. With no script, the REPL's entries may. |
 | `--version` | Shows the version. |
 | `-h`, `--help` | Shows the usage. |
 
@@ -30,7 +30,7 @@ argument, so a quoted `"two words"` stays whole for `parse arg a, b`.
 With `--address shell`, a script may run programs with [`address`](address.md): `address shell`
 and a command runs the program the command names, waits for it to end, and gives its exit code,
 an `int`. Running programs is the user's choice, as every grant is, so a script that uses `shell`
-without the option does not compile ([RQ0175](../diagnostics/RQ0175.md)), and the last line says
+or `capture` without the option does not compile ([RQ0175](../diagnostics/RQ0175.md)), and the last line says
 the option.
 
 ```text
@@ -77,8 +77,31 @@ dotnet build gave 0
 - **Ctrl+C** stops the script at the command, as RQ1010 with exit code 130, and ends the program
 	and every process it started.
 
-Capturing a program's output as text is not here yet: it waits for a value that can carry both
-the text and the exit code.
+### Capturing the output
+
+`address capture` runs a program the same way and gives its output as text too. Its value is a
+`(code as int, output as string)`, to take apart or to read by name:
+
+```text
+> type branch.reqq
+(code, output) = address capture "git status --short"
+if code = 0 and output = "" then say "nothing to commit"
+say "on" (address capture "git branch --show-current").output
+> reqq --address shell branch.reqq
+nothing to commit
+on dev
+```
+
+- **The output is there when the program has ended**, all of it, held in memory. For a program that
+	shows progress or asks questions, use `shell`.
+- **One line break at the end is removed**, so a program that writes one line gives that line.
+	Everything else is as the program wrote it, Windows' line ends (`\r\n`) included.
+- **What the program writes to standard error is not captured**: it goes to the command's own, so a
+	failure is seen even when the script does not look at `code`. `sh -c "… 2>&1"` captures both.
+- **The text is read as UTF-8**, or in the console's code page when it is not valid UTF-8, as the
+	output of many older Windows programs is not.
+- **A program that leaves another one running** with the same output keeps the command waiting until
+	that one ends too, as a shell's `$(…)` does.
 
 ## Exit code
 

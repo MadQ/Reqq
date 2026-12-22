@@ -507,6 +507,55 @@ public class AddressTests
 		}
 	}
 
+	/// <summary>
+	/// The element names of a handler's tuple, and the <c>dynamic</c> it returns, reach the script on both tiers (language
+	/// design §8, issue #28), though the delegate's type says neither: they are read from the method behind it.
+	/// </summary>
+	/// <remarks>
+	/// Each handler has its names in another place: <c>local</c> is a method with a declared return type, <c>later</c> a
+	/// lambda whose task's result type is written out, <c>literal</c> a lambda whose names only its tuple literal says, and
+	/// <c>loose</c> gives a <c>dynamic</c>, whose <c>Length</c> is looked up when the line runs. <c>made</c> is a compiled
+	/// expression, a method with no attributes to read, which must still give its tuple, by <c>Item1</c>. <c>wider</c> is a
+	/// method that returns a <c>string</c>, registered as a handler of <c>object</c>: the command is what was registered,
+	/// so <c>Length</c> on it does not compile (RQ0129).
+	/// </remarks>
+	[Test]
+	public async Task A_handlers_element_names_and_dynamic_reach_the_script_on_both_tiers()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = Engine(tier, out var output);
+			engine.Address<(int code, string text)>("local", Local);
+			engine.Address("later", async Task<(int code, (int x, int y) at)> (FormattableString _) =>
+			{
+				await Task.Delay(1);
+				return (4, (5, 6));
+			});
+			engine.Address("literal", (FormattableString command) => (count: command.ArgumentCount, 1));
+			engine.Address("loose", dynamic (FormattableString command) => command.Format);
+			System.Linq.Expressions.Expression<Func<FormattableString, ValueTuple<int, int>>> made = command => new ValueTuple<int, int>(7, 8);
+			engine.Address("made", made.Compile());
+			engine.Address<object>("wider", Text);
+
+			var result = engine.Run("""
+				r = address local "c"
+				say r.code r.text
+				say (address later "c").at.y
+				say (address literal "c").count
+				say (address loose "four").Length
+				say (address made "c").Item1
+				""");
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("3 c\n6\n0\n4\n7\n").Because(tier.ToString());
+
+			var wider = engine.Run("say (address wider \"c\").Length");
+			await Assert.That(wider.Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0129"]).Because(tier.ToString());
+		}
+
+		static (int code, string text) Local(FormattableString command) => (3, command.Format);
+		static string Text(FormattableString command) => command.Format;
+	}
+
 	/// <summary>A task of a type the host keeps private, done when it is made, whose result is nothing.</summary>
 	sealed class HiddenTask : Task
 	{

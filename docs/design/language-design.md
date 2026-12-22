@@ -1629,6 +1629,10 @@ say total
 	base class, `object` at the last, as a `dynamic` value is ([.NET interop §2](dotnet-interop.md#members-of-dynamic-values)): the script can pass the
 	value on, not reach its members. *Why:* registering an environment is not a grant, and a
 	host's private result type is one the IL tier's assembly could not even name.
+- **Tuple element names and `dynamic` reach the script** (*built 2026-12-21*,
+	[#28](https://github.com/MadQ/Reqq/issues/28)): a handler that returns a `(int code, string output)`,
+	or a task of one, gives a value with `.code` and `.output`. `TResult` does not say them, so they
+	are read from the method behind the handler, a lambda's included.
 - **A handler that returns a task is waited for** (decided 2026-12-18, built): when
 	`TResult` is awaitable, as `await` takes it (`Task<T>`, `ValueTask<T>`, `Task`, `ValueTask`, or
 	a type with `GetAwaiter`, its own or an extension method's, #16), the command waits for it as
@@ -2260,8 +2264,22 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	- **Its value is the program's exit code**, an `int`, and a nonzero one is no failure by
 		itself (§8: a handler that treats it as data returns it). The program's output and errors
 		go to the command's own standard output and error, in order with the script's `say`, as
-		Rexx's `address system` does. *Capturing the output as text* waits for a value that can
-		carry both the text and the code ([#26](https://github.com/MadQ/Reqq/issues/26), tuples).
+		Rexx's `address system` does. *Capturing the output as text* is `capture`'s, below.
+	- **`address capture` gives the output too** (*decided and built 2026-12-21*,
+		[#28](https://github.com/MadQ/Reqq/issues/28)): `(code, output) = address capture "git status"`.
+		It runs what `shell` runs, the same way, and its value is a `(code as int, output as string)`.
+		The one option grants both, as they give a script the same power.
+		- *Why an environment of its own:* a `shell` that captured would hold a long build's output
+			until its end, break interactive programs, and change what `code = address shell …` means.
+			A keyword on the command would be syntax for one host's environment.
+		- **The program's errors still go to the command's own standard error**, as in a POSIX
+			shell's `$(…)`: a failure shows even when the script ignores `code`. *Rejected:* a third
+			element, which hides them from a script that does not look.
+		- **One line break at the end is removed**, the last line's own; `$(…)` removes them all, and
+			so loses blank lines the program meant.
+		- **The text is UTF-8, or in the console's code page** when the bytes are not valid UTF-8: on
+			Windows `git` writes the one, and many older programs the other. It is decided for the
+			whole output, which is held in memory with no limit.
 	- **The REPL grants it with `#address shell`**, as `#allow` grants a type, or is started with
 		`--address shell`. Another name is RQ9001 there, and RQ9005 for the option.
 - **Sandboxed as every host is** (above): a script gets the safe core, and `--allow Type`
@@ -3157,3 +3175,7 @@ Open questions elsewhere:
 	makes an `array of dynamic`; and collection types whose builder takes only a span. The spread is
 	spelled as in C#, an exception to principle 1 that §16 keeps open. RQ0206 and RQ0207 are new, and
 	messages name `int[,]` as `array 2d of int`.
+- 2026-12-21: §12, `address capture` ([#28](https://github.com/MadQ/Reqq/issues/28)), built: a program's
+	exit code and its output as text, granted with `shell`. §8: the tuple element names and the
+	`dynamic` of what a handler returns reach the script. **Breaking:** the command of a handler that
+	returns `dynamic` is `dynamic`, where it was `object`.
