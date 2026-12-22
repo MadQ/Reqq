@@ -524,6 +524,15 @@ public enum DiagnosticCode : ushort
 	/// a blank before it, which indexed before #17, now says so instead of changing meaning without a word.
 	/// </summary>
 	BlankBeforeIndex = 205,
+
+	/// <summary>
+	/// RQ0206: an element of a dictionary literal (<c>["a": 1, 2]</c>, language design §4) that is no entry: neither
+	/// <c>key: value</c>, nor a <c>KeyValuePair</c>, nor a spread of those; the argument says what it is.
+	/// </summary>
+	NotAnEntry = 206,
+
+	/// <summary>RQ0207: a number between <c>array</c> and <c>of</c> that is no rank (<c>array 2 of int</c>, <c>array 0d of int</c>); the argument is the number.</summary>
+	NotARank = 207,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -708,7 +717,9 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.DeconstructionCount => $"Cannot deconstruct a {Argument} into {Argument2}: give one target for each element, '.' for one to throw away.",
 		DiagnosticCode.NotDeconstructable => $"Cannot deconstruct a {Argument} into {Argument2}: it is not a tuple, and has no single 'Deconstruct' method with that many 'out' parameters.",
 		DiagnosticCode.TupleElementName => $"'{Argument}' cannot name this tuple element: {Argument2}.",
+		DiagnosticCode.NoCommonElementType when Argument2 is not null => $"The {Argument2} of this dictionary literal have no type that all of them convert to: they are {Argument}. Declare the dictionary's type, as in 'items as Dictionary of (string, object) = [\"a\": 1, \"b\": \"c\"]'.",
 		DiagnosticCode.NoCommonElementType => $"The elements of this array literal have no type that all of them convert to: they are {Argument}. Declare one, as in 'items as array of object = [1, \"a\"]'.",
+		DiagnosticCode.UntypedCollection when Argument is not null => $"The {Argument} of this dictionary literal have no type of their own; declare the dictionary's type, as in 'names as Dictionary of (string, string) = [\"a\": null]'.",
 		DiagnosticCode.UntypedCollection => "This array literal has no element with a type of its own to give it one; declare its type, as in 'parts as array of string = []'.",
 		DiagnosticCode.DiscardOutsideDeconstruction => "'.' throws an element away only among the targets of a deconstruction, as in '(first, .) = pair'.",
 		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",
@@ -721,6 +732,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ReadOnlyAssigned => $"'{Argument}' is read-only: only its 'readonly' declaration sets it. Use another variable.",
 		DiagnosticCode.NoIdentity => $"'is same as' cannot compare a value of type '{Argument}', which has no identity: only objects do, and a value type or a string is not one. Use '=' to compare values.",
 		DiagnosticCode.BlankBeforeIndex => "The blank before '[' makes an array literal of it, concatenated with the value before it. To index that value, write the '[' right after it, with no blank.",
+		DiagnosticCode.NotAnEntry => $"A dictionary literal is made of 'key: value' entries and of '..' before a dictionary to take in: {Argument}.",
+		DiagnosticCode.NotARank => $"'{Argument}' is not a number of dimensions: write 'array 2d of int' for two, up to 32d. A length goes in the call that makes the array: 'array of int(5)'.",
 		_ => Code.ToString(),
 	};
 

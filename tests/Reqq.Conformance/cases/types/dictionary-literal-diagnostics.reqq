@@ -1,0 +1,17 @@
+-- invalid: RQ0206 RQ0206 RQ0206 RQ0188 RQ0188 RQ0189 RQ0102 RQ0102 RQ0146 RQ0102 RQ0206
+-- What a dictionary literal cannot hold: a plain element, a spread of no entries, an unknown entry
+-- (RQ0206); keys or values with no common type (RQ0188) or none at all (RQ0189); an entry where the
+-- declared type holds no pairs, or whose value does not convert (RQ0102). A spread takes what
+-- 'do over' takes (RQ0146), and its items convert or not (RQ0102).
+a = ["a": 1, 2]
+b = ["a": 1, ..[1, 2]]
+c = ["a": 1, lam (x as int) to x]
+e = ["a": 1, 2: 1]
+f = ["a": 1, "b": "c"]
+g = ["a": null]
+h as array of int = ["a": 1]
+i as Dictionary of (string, int) = ["a": "b"]
+j = [..(5)]
+k as array of int = [..["a"]]
+l as dynamic = 1
+m = ["a": 1, ..l]

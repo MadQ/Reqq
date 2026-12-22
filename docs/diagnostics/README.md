@@ -167,6 +167,8 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0203](RQ0203.md) | Read-only variable assigned | error |
 | [RQ0204](RQ0204.md) | A value type or a string given to `is same as` | error |
 | [RQ0205](RQ0205.md) | A blank before `[` after a value that can be indexed | warning |
+| [RQ0206](RQ0206.md) | An element of a dictionary literal that is no entry | error |
+| [RQ0207](RQ0207.md) | A number that is no rank in an array type | error |
 
 | ID | Title | Severity |
 |---|---|---|

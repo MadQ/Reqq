@@ -1,0 +1,56 @@
+-- 'array 2d of T' is C#'s T[,] (language design §4): made with a length for each dimension, indexed
+-- with as many, walked row by row.
+grid = array 2d of int(2, 3)
+grid[1, 2] = 7
+grid[0, 0] = grid[1, 2] + 1
+grid[0, 1] += 5
+say grid.Rank grid.Length grid.GetLength(0) grid.GetLength(1) grid[1, 2]
+do cell over grid
+	say cell
+end
+say String.Join(",", [..grid])
+
+-- Three dimensions, a declared one, which starts with no elements, a nullable one, a jagged one.
+cube = array 3D of string(1, 2, 2)
+cube[0, 1, 1] = "deep"
+say cube[0, 1, 1] cube[0, 0, 0].Length
+empty as array 2d of int
+say empty.Length empty.Rank
+maybe as array? 2d of int = null
+say maybe is null
+rows as array of array 2d of int = [grid, grid]
+say rows[1][0, 0]
+one as array 1d of int = [1, 2]
+say one.Length
+
+-- As a parameter, a result and a type test; its elements keep names and 'dynamic'.
+say diagonal(identity(3))
+o as object = grid
+say (o is array 2d of int) (o is array of int)
+spots = array 2d of (x as int, y as int)(1, 1)
+spots[0, 0] = (3, 4)
+say spots[0, 0].y
+loose = array 2d of dynamic(1, 1)
+loose[0, 0] = "abc"
+say loose[0, 0].Length
+
+-- 'array' and '2d' are ordinary words elsewhere, and a run-time index is checked.
+array = "list"
+say array 2d
+say grid[2, 0]
+
+procedure identity(n as int) as array 2d of int
+	m = array 2d of int(n, n)
+	do i = 0 to n - 1
+		m[i, i] = 1
+	end
+	return m
+end
+
+procedure diagonal(m as array 2d of int) as int
+	sum = 0
+	do i = 0 to m.GetLength(0) - 1
+		sum += m[i, i]
+	end
+	return sum
+end

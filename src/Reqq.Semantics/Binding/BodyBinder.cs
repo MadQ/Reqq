@@ -795,33 +795,7 @@ sealed partial class BodyBinder
 	{
 		var children = header.Children;
 		var collection = BindExpression(children[1]);
-		var type = collection.Type;
-		TypeSymbol elementType;
-		EnumeratorInfo? enumerator = null;
-		TypeSymbol? enumeratorType = null;
-		string? why = null;
-		if (type.Kind == TypeKind.Clr && type.ClrType.IsSZArray)
-			elementType = type.ElementType!;
-		else if (type == TypeSymbol.String)
-			elementType = TypeSymbol.From(typeof(char));
-		else if (type.IsDynamicOrError)
-			elementType = type;
-		else if (type.Kind == TypeKind.Clr && (Enumerators.Find(type.ClrType, out why) ?? ExtensionEnumerator(collection, ref why, out enumeratorType)) is { } found)
-		{
-			enumerator = found;
-			// A multi-dimensional array's enumerator gives objects; C#'s foreach converts each to the element type.
-			elementType = type.ElementType ?? DeclaredTypes.OfReturn(found.Current, enumeratorType ?? DeclaredTypes.OfReturn(found.GetEnumerator, type));
-		}
-		else
-		{
-			Report(DiagnosticCode.NotACollection, children[1], type.Name, why ?? "it is not a .NET type");
-			elementType = TypeSymbol.Error;
-		}
-
-		// What the loop gives each pass: the element as .NET holds it, a 'dynamic' one as an object, which is then converted.
-		var yielded = type.IsDynamicOrError ? type
-			: enumerator is null || elementType.ClrType == enumerator.Current.ReturnType ? elementType.Held
-			: TypeSymbol.From(enumerator.Current.ReturnType);
+		var (elementType, yielded, enumerator) = WalkOf(collection, children[1]);
 		if (children[0].Kind is NodeKind.Tuple or NodeKind.Parenthesized)
 		{
 			// 'do (key, value) over items': each item deconstructed at the top of the pass (language design §4).
@@ -845,6 +819,43 @@ sealed partial class BodyBinder
 			value = ConvertExplicitly(value, elementType, children[0]);
 		conversion.Add(new BoundAssignment(children[0], variable, Convert(value, variable.Type!, children[0])));
 		return (variable.Name, element, collection, enumerator);
+	}
+
+	/// <summary>
+	/// How <paramref name="collection"/> is walked, by a loop or by a literal's spread: the type of its elements, the type a
+	/// pass gives them as, and its enumerator, <see langword="null"/> for an array, a string and a <c>dynamic</c> value. RQ0146
+	/// at <paramref name="at"/> and the error type when it cannot be.
+	/// </summary>
+	(TypeSymbol Element, TypeSymbol Yielded, EnumeratorInfo? Enumerator) WalkOf(BoundExpression collection, SyntaxNode at)
+	{
+		var type = collection.Type;
+		TypeSymbol elementType;
+		EnumeratorInfo? enumerator = null;
+		TypeSymbol? enumeratorType = null;
+		string? why = null;
+		if (type.Kind == TypeKind.Clr && type.ClrType.IsSZArray)
+			elementType = type.ElementType!;
+		else if (type == TypeSymbol.String)
+			elementType = TypeSymbol.From(typeof(char));
+		else if (type.IsDynamicOrError)
+			elementType = type;
+		else if (type.Kind == TypeKind.Clr && (Enumerators.Find(type.ClrType, out why) ?? ExtensionEnumerator(collection, ref why, out enumeratorType)) is { } found)
+		{
+			enumerator = found;
+			// A multi-dimensional array's enumerator gives objects; C#'s foreach converts each to the element type.
+			elementType = type.ElementType ?? DeclaredTypes.OfReturn(found.Current, enumeratorType ?? DeclaredTypes.OfReturn(found.GetEnumerator, type));
+		}
+		else
+		{
+			Report(DiagnosticCode.NotACollection, at, type.Name, why ?? "it is not a .NET type");
+			elementType = TypeSymbol.Error;
+		}
+
+		// What the loop gives each pass: the element as .NET holds it, a 'dynamic' one as an object, which is then converted.
+		var yielded = type.IsDynamicOrError ? type
+			: enumerator is null || elementType.ClrType == enumerator.Current.ReturnType ? elementType.Held
+			: TypeSymbol.From(enumerator.Current.ReturnType);
+		return (elementType, yielded, enumerator);
 	}
 
 	/// <summary>

@@ -67,6 +67,9 @@ public sealed class TypeSymbol
 	/// </summary>
 	public static readonly TypeSymbol UntypedCollection = new(TypeKind.Error, typeof(object), "an array literal");
 
+	/// <summary>A dictionary literal's entry, <c>key: value</c>, before the literal's type says what it becomes.</summary>
+	public static readonly TypeSymbol UntypedEntry = new(TypeKind.Error, typeof(object), "a dictionary entry");
+
 	/// <summary><c>bool</c>.</summary>
 	public static readonly TypeSymbol Bool = From(typeof(bool));
 
@@ -191,8 +194,9 @@ public sealed class TypeSymbol
 		return new(type, [.. arguments], NameOf(type, [.. arguments.Select(a => a.Name)]));
 	}
 
-	/// <summary>The one-dimensional array type of <paramref name="element"/>.</summary>
-	public static TypeSymbol ArrayOf(TypeSymbol element) => Constructed(element.ClrType.MakeArrayType(), [element]);
+	/// <summary>The array type of <paramref name="element"/> with <paramref name="rank"/> dimensions, one unless it says more.</summary>
+	public static TypeSymbol ArrayOf(TypeSymbol element, int rank = 1) =>
+		Constructed(rank == 1 ? element.ClrType.MakeArrayType() : element.ClrType.MakeArrayType(rank), [element]);
 
 	/// <summary>
 	/// What the type is made of: a generic type's type arguments (a long tuple type's rest as one, as
@@ -399,7 +403,7 @@ public sealed class TypeSymbol
 		if (type.IsSZArray)
 			return "array of " + (parts?[0] ?? NameOf(type.GetElementType()!));
 		if (type.IsArray)
-			return (parts?[0] ?? NameOf(type.GetElementType()!)) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
+			return $"array {type.GetArrayRank()}d of " + (parts?[0] ?? NameOf(type.GetElementType()!));
 		if (Tuples.IsTuple(type))
 			return $"({string.Join(", ", Tuples.ElementTypes(type).Select(t => NameOf(t)))})";
 		if (type == typeof(nint))

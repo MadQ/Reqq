@@ -112,7 +112,10 @@ public enum NodeKind : byte
 	/// <summary>Implicit. <c>a[i, j]</c>. Children: target, Token([), argument, (Token(,), argument)*, Token(]).</summary>
 	Index,
 
-	/// <summary>A generic type: <c>List of int</c>. Owns <c>of</c>. Children: type, type argument (a <see cref="Tuple"/> for several).</summary>
+	/// <summary>
+	/// A generic type: <c>List of int</c>. Owns <c>of</c>. Children: type, type argument (a <see cref="Tuple"/> for several).
+	/// For an array type with a rank, <c>array 2d of int</c>, the rank is between them, a <see cref="Literal"/>.
+	/// </summary>
 	Generic,
 
 	/// <summary>A nullable type: <c>int?</c>. Owns <c>?</c>. Children: type.</summary>
@@ -348,7 +351,8 @@ public enum NodeKind : byte
 
 	/// <summary>
 	/// Implicit. An array literal, <c>[2, 3, 5]</c> (language design §4), where a term starts.
-	/// Children: Token([), (expression, (Token(,), expression)*, Token(,)?)?, Token(]).
+	/// Children: Token([), (element, (Token(,), element)*, Token(,)?)?, Token(]). An element is an expression, a
+	/// <see cref="Spread"/> or an <see cref="Entry"/>.
 	/// </summary>
 	Collection,
 
@@ -364,4 +368,16 @@ public enum NodeKind : byte
 	/// <c>is</c>. Children: the left operand, [Token(not)], Token(same), Token(as), the right operand.
 	/// </summary>
 	SameAs,
+
+	/// <summary>
+	/// <c>..xs</c>, an element of a <see cref="Collection"/> that stands for every item of <c>xs</c> (language design §4,
+	/// <i>Array literals</i>). Owns the first <c>.</c>. Children: Token(.), the expression.
+	/// </summary>
+	Spread,
+
+	/// <summary>
+	/// <c>key: value</c>, an element of a <see cref="Collection"/> that makes it a dictionary literal (language design §4).
+	/// Owns the <c>:</c>. Children: the key, the value, both expressions.
+	/// </summary>
+	Entry,
 }

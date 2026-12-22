@@ -1,0 +1,15 @@
+-- grant: System.Collections.Frozen.FrozenSet`1,System.Collections.Immutable System.Collections.Immutable.IImmutableList`1,System.Collections.Immutable System.Collections.ObjectModel.ReadOnlyCollection`1 System.Collections.ObjectModel.ReadOnlySet`1
+-- A type whose collection builder takes only a span (language design §4) is made from an array's: C#
+-- makes the same call. An immutable interface is one its builder's type implements.
+frozen as FrozenSet of int = [1, 2, 2, 3]
+say frozen.Count frozen.Contains(3)
+wide as FrozenSet of long = [1, ..[2, 3]]
+say wide.Count
+only as ReadOnlyCollection of string = ["a", null]
+say only.Count only[0]
+set as ReadOnlySet of int = [1, 1]
+say set.Count
+face as IImmutableList of int = [1, 2]
+say face.Add(3).Count
+none as FrozenSet of string = []
+say none.Count

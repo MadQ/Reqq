@@ -78,7 +78,17 @@ sealed partial class BodyBinder
 	static BoundExpression? EmptyOf(SyntaxNode syntax, Type type)
 	{
 		if (type.IsArray)
-			return type.GetArrayRank() == 1 ? new BoundArrayCreation(syntax, TypeSymbol.From(type), []) : null;
+		{
+			if (type.IsSZArray)
+				return new BoundArrayCreation(syntax, TypeSymbol.From(type), []);
+			// A multi-dimensional one of no elements: a length of 0 for each dimension.
+			var rank = type.GetArrayRank();
+			return type.GetConstructor([.. Enumerable.Repeat(typeof(int), rank)]) is { } lengths
+				? new BoundObjectCreation(syntax, lengths, [.. Enumerable.Repeat(new BoundLiteral(syntax, 0, TypeSymbol.Int), rank)])
+				: null;
+		}
+
+
 		var made = type.IsInterface ? ObviousClass(type) : type;
 		if (made is { IsAbstract: false } && made.GetConstructor(Type.EmptyTypes) is { } constructor)
 			return new BoundObjectCreation(syntax, constructor, []);

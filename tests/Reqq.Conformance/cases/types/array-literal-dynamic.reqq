@@ -1,0 +1,22 @@
+-- A 'dynamic' element makes an array literal an 'array of dynamic', as in C# (language design §4), and
+-- so does a spread of a dynamic value, whose items are known only when the line runs.
+d as dynamic = 5
+items = [d, "two", 3.5]
+say (items is array of object) items[0] + 1 items[1].Length
+do item over items
+	say item
+end
+
+xs as dynamic = [1, 2]
+both = [..xs, "x"]
+say both.Length both[0] + both[1] both[2]
+
+-- With a declared type the dynamic items convert to it when the line runs.
+ints as array of int = [d, ..xs, 6]
+say ints.Sum()
+nothing as dynamic = null
+say [..nothing, 1].Length
+
+-- One that does not is the conversion's error, on every tier.
+text as dynamic = ["a"]
+bad as array of int = [..text]

@@ -1931,13 +1931,16 @@ public static class Parser
 					ParseArgumentList(TokenKind.CloseBracket, "']'");
 					CloseImplicit(NodeKind.Index, start, startToken);
 				}
-				else if (token.Kind == TokenKind.Question && IsTypeName(last) && Is(Peek(1), Keyword.Of))
+				else if (token.Kind == TokenKind.Question && IsTypeName(last)
+					&& (Is(Peek(1), Keyword.Of) || last == NodeKind.Name && IsArrayWord(pos - 1) && IsRank(pos + 1)))
 				{
 					var question = pos++;
 					Close(NodeKind.Nullable, start, question);
 				}
-				else if (Is(token, Keyword.Of) && IsTypeName(last))
+				else if (Is(token, Keyword.Of) && IsTypeName(last) || AtRank(start))
 				{
+					if (token.Kind == TokenKind.Number)
+						Leaf(NodeKind.Literal);
 					var of = pos++;
 					ParseType();
 					Close(NodeKind.Generic, start, of);
@@ -2085,7 +2088,8 @@ public static class Parser
 
 		/// <summary>
 		/// An array literal, <c>[2, 3, 5]</c>: its elements, which may be none, with a comma after the last
-		/// allowed, so a literal written one element to a line can end each line with one.
+		/// allowed, so a literal written one element to a line can end each line with one. An element may be a
+		/// spread, <c>..xs</c>, or a dictionary's entry, <c>key: value</c> (language design §4).
 		/// </summary>
 		void ParseCollection()
 		{
@@ -2095,7 +2099,7 @@ public static class Parser
 			Leaf(NodeKind.Token);
 			while (Current.Kind != TokenKind.CloseBracket)
 			{
-				ParseExpression();
+				ParseCollectionElement();
 				if (Current.Kind != TokenKind.Comma)
 					break;
 				Leaf(NodeKind.Token);
@@ -2104,6 +2108,29 @@ public static class Parser
 			Expect(TokenKind.CloseBracket, "']'");
 			bracketDepth--;
 			CloseImplicit(NodeKind.Collection, start, startToken);
+		}
+
+		/// <summary>An element of an array literal: <c>..expression</c>, <c>key: value</c> or an expression.</summary>
+		void ParseCollectionElement()
+		{
+			var start = count;
+			// C#'s '..', which the lexer gives as two dots: nothing else in an expression starts with one.
+			if (Current.Kind == TokenKind.Dot && Peek(1).Kind == TokenKind.Dot && (Peek(1).Flags & TokenFlags.PrecededByBlank) == 0)
+			{
+				var dots = pos++;
+				Leaf(NodeKind.Token);
+				ParseExpression();
+				Close(NodeKind.Spread, start, dots);
+				return;
+			}
+
+			ParseExpression();
+			if (Current.Kind == TokenKind.Colon)
+			{
+				var colon = pos++;
+				ParseExpression();
+				Close(NodeKind.Entry, start, colon);
+			}
 		}
 
 		/// <summary>
@@ -2288,6 +2315,8 @@ public static class Parser
 				Close(NodeKind.Nullable, start, question);
 			}
 
+			if (AtRank(start))
+				Leaf(NodeKind.Literal);
 			if (At(Keyword.Of))
 			{
 				var of = pos++;
@@ -2295,5 +2324,22 @@ public static class Parser
 				Close(NodeKind.Generic, start, of);
 			}
 		}
+
+		/// <summary>
+		/// Whether the parser is at the rank of an array type, the <c>2d</c> of <c>array 2d of int</c>, after the
+		/// <c>array</c> or <c>array?</c> that started at node <paramref name="start"/>. Any number there is taken for one:
+		/// the binder says when it is none (RQ0207).
+		/// </summary>
+		readonly bool AtRank(int start) =>
+			Current.Kind == TokenKind.Number && IsRank(pos)
+			&& (nodes[count - 1].Kind == NodeKind.Name && count - 1 == start && IsArrayWord(pos - 1)
+				|| nodes[count - 1].Kind == NodeKind.Nullable && count - 2 == start && nodes[start].Kind == NodeKind.Name && IsArrayWord(pos - 2));
+
+		/// <summary>Whether the token at <paramref name="at"/> is a number with <c>of</c> after it.</summary>
+		readonly bool IsRank(int at) =>
+			at + 1 < tokens.Length && tokens[at].Kind == TokenKind.Number && Is(tokens[at + 1], Keyword.Of);
+
+		readonly bool IsArrayWord(int at) =>
+			at >= 0 && tokens[at].Kind == TokenKind.Identifier && text.Slice(tokens[at].Start, tokens[at].Length).SequenceEqual("array"u8);
 	}
 }

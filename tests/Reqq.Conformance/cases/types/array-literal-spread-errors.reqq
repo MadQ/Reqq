@@ -1,0 +1,26 @@
+-- grant: System.Threading.Tasks.Task System.Threading.Tasks.Task`1
+-- An error while a spread is walked or converted is the literal's, and 'await' works in one. A checked
+-- conversion throws as anywhere else.
+xs = [1, 2]
+say String.Join(",", [..await later(xs), 5, ..await later([6])])
+
+try
+	r = [..xs.Select(lam x to 10 % (x - 2))]
+catch e as DivideByZeroException
+	say "caught"
+end
+
+do i = 1 to 2
+	do x over [..xs, i]
+		if x = 2 then iterate i
+		say i x
+	end
+end
+
+number as dynamic = 7
+say [..number]
+
+async procedure later(items as array of int) as array of int
+	await Task.Delay(1)
+	return items
+end

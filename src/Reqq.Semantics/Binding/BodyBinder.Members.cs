@@ -303,7 +303,14 @@ sealed partial class BodyBinder
 		{
 			if (arguments.Any(a => a.Kind == TypeKind.Error))
 				return TypeSymbol.Error;
-			var array = TypeSymbol.ArrayOf(arguments[0]);
+			var rank = 1;
+			if (children[1].Kind == NodeKind.Literal && !IsRank(children[1], out rank))
+			{
+				Report(DiagnosticCode.NotARank, children[1], children[1].Text);
+				return TypeSymbol.Error;
+			}
+
+			var array = TypeSymbol.ArrayOf(arguments[0], rank);
 			return nullable ? TypeSymbol.NullableOf(array) : array;
 		}
 
@@ -327,6 +334,15 @@ sealed partial class BodyBinder
 			Report(DiagnosticCode.TypeArgumentConstraint, node, Text(nameNode), $"{string.Join(", ", arguments.Select(a => a.Name))} does not meet the constraints on its type parameters.");
 			return TypeSymbol.Error;
 		}
+	}
+
+	/// <summary>The dimensions the <c>2d</c> of <c>array 2d of int</c> says: 1 to 32, .NET's limit.</summary>
+	static bool IsRank(SyntaxNode node, out int rank)
+	{
+		var text = node.Text.AsSpan();
+		rank = 0;
+		return text is [.. var digits, 'd' or 'D'] && int.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out rank)
+			&& rank is >= 1 and <= 32;
 	}
 
 	void ReportAmbiguousType(SyntaxNode at, string name, ReadOnlySpan<Type> types)
@@ -1105,6 +1121,9 @@ sealed partial class BodyBinder
 		}
 
 		var constructors = clr.GetConstructors();
+		// 'array 2d of int(3, 4)' takes a length for each dimension, as C#'s 'new int[3, 4]'; .NET's other constructor, with lower bounds too, is no C#.
+		if (clr.IsVariableBoundArray)
+			constructors = [.. constructors.Where(c => c.GetParameters().Length == clr.GetArrayRank())];
 		if (clr.IsValueType && argumentNodes.Count == 0 && !constructors.Any(c => c.GetParameters().Length == 0))
 			return new BoundDefault(call, type);
 		if (constructors.Length == 0)

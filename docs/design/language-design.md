@@ -51,7 +51,7 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 
 1. **Words over symbols.** A symbol is allowed only where it carries structure that a word
 	would express worse. Today that is: `( )` calls, grouping and tuples; `[ ]` indexing and array
-	literals; `.`
+	literals, `..` a spread in one and `:` an entry's key; `.`
 	member access; quotes; arithmetic and comparison operators. Blocks, generics, lambdas,
 	types and conditions are spelled with keywords. No `{ }` for structure.
 2. **C# semantics where .NET is involved.** Types, conversions, overload resolution and
@@ -323,8 +323,8 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			literal is ambiguous (RQ0131), as in C#: its own array type counts for nothing, so `[1]`
 			is as ambiguous there as `[]`, which has none.
 		- With no declared type, `[]` and `[null]` are RQ0189 (no element has a type), `[1, "a"]`
-			and `[1, null]` RQ0188 (no type every element converts to), and a `dynamic` element
-			RQ0030, as an array of `dynamic` is not there yet.
+			and `[1, null]` RQ0188 (no type every element converts to). A `dynamic` element makes an
+			`array of dynamic`, as in C#: `[d, 1]` (*built 2026-12-21*).
 		- *Why `[ ]`, against principle 1:* the words read worse. `array(2, 3, 5)` collides with a
 			procedure or variable named `array`, and `array of int(2, 3, 5)` with
 			`array of int(5)`, five zeros. `[ ]` already means "elements" in Reqq, by indexing.
@@ -341,11 +341,13 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 				nullable;
 				granting the type grants that method, which is how the type is made. C# calls the
 				overload that takes a span, which no Reqq value can hold; Reqq calls the one that
-				takes an array, and a type whose builder has none is no target yet;
+				takes an array, and where there is none (`FrozenSet of T`, `ReadOnlyCollection of T`;
+				*built 2026-12-21*) gives C#'s an array's span;
 			- a class that can be walked over, with a public constructor that takes nothing and a
 				public `Add` that takes one element (`List of T`, `HashSet of T`), is made, then
 				given each element in turn: each is evaluated and added before the next. Its
-				element type is the one walking over it gives, as in C#.
+				element type is the one walking over it gives, as in C#;
+			- a dictionary, below.
 			A type that is none of these (`LinkedList of T`, which has `AddLast` but no `Add`), or
 			one with two `Add` methods that take an element equally well, is RQ0102, and so is a variable holding an array: only a literal becomes a list.
 		- *As built:* a literal for an array or a read-only interface is the array creation a
@@ -353,10 +355,43 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			runs anything new for them. `ICollection of T` and `IList of T` get a `List of T`, made
 			like any class below. A class given its elements by `Add` is a node of its own, which
 			both tiers run.
-		- *Not yet* ([#27](https://github.com/MadQ/Reqq/issues/27)): spreading one collection into
-			another (C#'s `[..xs, 4]`), an array of `dynamic`, a builder whose method takes only a
-			span, and whether a dictionary gets a literal of its own.
-	- Multi-dimensional arrays are not there yet ([#27](https://github.com/MadQ/Reqq/issues/27)).
+		- **A spread**, `[..xs, 4]`, puts every item of `xs` there (*decided and built 2026-12-21*).
+			`xs` is anything `do over` takes, walked the same way: a null one gives nothing, a
+			`dynamic` one is walked when the line runs, and a host's cancellation stops it. Its item
+			type counts as an element's for the common type, and each item converts to the literal's
+			element type. Any target takes one. Elements and walks run in the order written.
+			- *Why C#'s `..`, against principle 1:* the owner's exception, for now. `[over xs, 4]` was
+				proposed (`over` walks a collection already), `all` and `each` weighed. To be looked at
+				again (§16).
+			- *As built:* the binder lowers a literal with a spread to calls that gather its items; an
+				array or a list whose items need no conversion is copied whole, anything else is walked
+				by a lambda the binder makes, whose body is the `do over`. A literal without one is
+				made as before.
+	- **Dictionary literals** (*decided and built 2026-12-21*) are entries in brackets:
+		`ages = ["Ann": 41, "Bob": 7]`.
+		- Its type is `Dictionary of (K, V)`, of the keys' common type and the values', each found as
+			an array literal's is. A declared type gives its own: `Dictionary`, `IDictionary`,
+			`IReadOnlyDictionary`, any class that is an `IDictionary of (K, V)` with a constructor that
+			takes nothing (`SortedDictionary`), the immutable and the frozen ones by their collection
+			builder. `[]` goes to each of them.
+		- **Keys are expressions:** `[name: 1]` has the value of `name` as its key, where `(name: 1)`
+			names a tuple's element. The brackets tell the two apart, and a key is data.
+		- **The last entry of a key wins**, as setting them in turn does, so `[..defaults, "x": 1]`
+			overrides. *Rejected:* an error, as `Add` gives, which would make that a merge by hand.
+		- A spread takes in another dictionary's entries, converting key and value on their own. Any
+			other element must be a `KeyValuePair` (RQ0206). A literal of spreads alone is an array of
+			the pairs unless its declared type is a dictionary: `copy as Dictionary of (string, int) =
+			[..ages]`.
+		- An entry is a `KeyValuePair` where that is the element type: `List of KeyValuePair of
+			(string, int)` takes the same literal.
+		- A declaration with `default` still takes no value (RQ0183).
+		- *Why `:`:* it is what a name in a tuple and an argument has already, and C#'s own proposal.
+	- **Multi-dimensional arrays** are `array 2d of T`, C#'s `T[,]` (*decided and built 2026-12-21*):
+		`grid = array 2d of int(3, 4)`, then `grid[1, 2]`. A length is given for each dimension, 1 to
+		32 of them; `array? 2d of int` is the nullable one, and a declared one starts with no elements.
+		`array 1d of T` is `array of T`.
+		- *Why not `array 2 of int`:* it reads as an array of two ints. It is RQ0207, which says so.
+		- No literal makes one, as in C#: `[[1, 2], [3, 4]]` is an array of arrays.
 	- *Why not `byte[]`:* principle 1 keeps `[ ]` for indexing, and generics are already words
 		(`of`). `byte[]` is shorter, and C#'s.
 
@@ -2499,8 +2534,11 @@ docs/
 
 ## 16. Open questions
 
-None of the note's own at present: the last were settled on 2026-12-20, each in its section
-(the change log lists them). Open questions elsewhere:
+- **The spread's spelling** (§4, *Array literals*): `[..xs, 4]` is C#'s, a symbol where principle 1
+	asks for a word. Kept for now (2026-12-21), to be investigated further: is there a word that
+	reads as well (`over`, `all`, `each`), and would both be allowed?
+
+Open questions elsewhere:
 
 - Numeric: see the [numeric model](numeric-model.md#8-open-questions).
 - .NET interop: see [.NET interop](dotnet-interop.md#4-open-questions).
@@ -3113,3 +3151,9 @@ None of the note's own at present: the last were settled on 2026-12-20, each in 
 	`dynamic` type argument, are `dynamic`, where they were `object`: `l[0].Foo` is looked up when
 	the line runs (RQ1005) instead of being RQ0129, `x = l[0]` declares a `dynamic` variable, and
 	such a type is named with `dynamic` in messages.
+- 2026-12-21: §4, what was left of arrays and array literals
+	([#27](https://github.com/MadQ/Reqq/issues/27)), built: a spread, `[..xs, 4]`; dictionary
+	literals, `["a": 1]`; multi-dimensional arrays, `array 2d of int`; a `dynamic` element, which
+	makes an `array of dynamic`; and collection types whose builder takes only a span. The spread is
+	spelled as in C#, an exception to principle 1 that §16 keeps open. RQ0206 and RQ0207 are new, and
+	messages name `int[,]` as `array 2d of int`.

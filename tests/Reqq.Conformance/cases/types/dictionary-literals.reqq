@@ -1,0 +1,85 @@
+-- grant: System.Collections.Immutable.ImmutableDictionary`2,System.Collections.Immutable System.Collections.Frozen.FrozenDictionary`2,System.Collections.Immutable
+-- '[key: value]' is a dictionary literal (language design §4): a Dictionary of its keys' common type
+-- and its values', found as an array literal's element type is.
+ages = ["Ann": 41, "Bob": 7]
+say (ages is Dictionary of (string, int)) ages.Count ages["Bob"]
+mixed = [1: 1, 2: 2.5, 3: 3]
+say mixed[1] / 2
+
+-- Keys are expressions: a name is a variable, not a name for the entry, as in a tuple.
+name = "k"
+say [name: 1].ContainsKey("k") [name.Length + 1: "two"][2]
+
+-- The last entry of a key wins, as d[k] = v in turn; a spread takes in another dictionary.
+defaults = ["x": 1, "y": 2]
+both = [..defaults, "x": 10]
+say both["x"] both["y"] both.Count
+-- Without an entry it is an array of the pairs, as in C#, unless the declared type is a dictionary.
+back as Dictionary of (string, int) = [..both, ..defaults]
+say back["x"] [..both, ..defaults].Length
+say ["a": 1, "a": 2]["a"]
+
+-- A declared type gives its own key and value types, null and lambdas included.
+wide as Dictionary of (string, long) = ["a": 1, ..defaults]
+say wide.Values.Sum() (wide["a"] is long)
+texts as Dictionary of (string, string) = ["a": null]
+say texts.Count
+ops as Dictionary of (string, Func of (int, int)) = ["double": lam n to n * 2, "same": lam n to n]
+say ops["double"](21) ops["same"](1)
+nested as Dictionary of (string, List of int) = ["a": [1, 2], "b": []]
+say nested["a"].Count nested["b"].Count
+
+-- Every dictionary with an indexer to set, the interfaces, the immutable and the frozen ones.
+sorted as SortedDictionary of (string, int) = ["b": 2, "a": 1, "b": 3]
+say String.Join(",", sorted.Keys) sorted["b"]
+face as IReadOnlyDictionary of (string, int) = ["a": 1]
+open as IDictionary of (string, int) = ["a": 1]
+open["b"] = 2
+say face["a"] open.Count
+fixed as ImmutableDictionary of (string, int) = ["a": 1, "a": 2]
+frozen as FrozenDictionary of (string, int) = ["a": 1, ..defaults, "a": 3]
+say fixed["a"] (frozen.TryGetValue("a") otherwise 0) frozen.Count
+empty as Dictionary of (string, int) = []
+say empty.Count
+copy as Dictionary of (string, int) = [..defaults]
+copy["x"] = 5
+say defaults["x"]
+
+-- The entries themselves, and one written among them.
+pairs as List of KeyValuePair of (string, int) = ["a": 1, "b": 2]
+say pairs[1].Key pairs[1].Value
+say [pairs[0], "z": 26].Count
+do (key, value) over ["one": 1, "two": 2]
+	say key value
+end
+
+-- As an argument, by the types overload resolution finds; element names and dynamic stay.
+say count(["a": 1]) $"{["a": 1]["a"]}"
+spots = ["home": (x: 1, y: 2)]
+say spots["home"].y
+d as dynamic = 5
+loose = ["n": d, "s": "text"]
+say loose["n"] + 1 loose["s"].Length
+other as dynamic = defaults
+taken as Dictionary of (string, int) = [..other, "z": 3]
+say taken.Count
+
+-- A tuple key; a dictionary in a dictionary; a comparison as a key.
+spots2 = [(1, 2): "p", (3, 4): "q"]
+say spots2[3, 4]
+inner = ["a": ["x": 1], "b": ["y": 2]]
+say inner["b"]["y"] [ages.Count > 1: "big"][true]
+
+-- Each key and value runs in the order written.
+log = List of string()
+made = [note("k1"): note("v1"), note("k2"): note("v2")]
+say String.Join(" ", log)
+
+procedure count(d as IDictionary of (string, int)) as int
+	return d.Count
+end
+
+procedure note(s as string) as string expose log
+	log.Add(s)
+	return s
+end

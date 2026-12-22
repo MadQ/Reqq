@@ -11,17 +11,16 @@ public class TypeNameTests
 {
 	/// <summary>
 	/// A one-dimensional array is named <c>array of T</c>, as a script declares it, nesting for an
-	/// array of arrays. A multi-dimensional array, which Reqq cannot write yet (§16), keeps .NET's
-	/// <c>int[,]</c> with one comma per extra dimension: the rank is the information a message
-	/// needs, and <c>array of</c> would hide it.
+	/// array of arrays. A multi-dimensional one says its dimensions, <c>array 2d of int</c>, so
+	/// an array of those and one of two dimensions of arrays read apart, which .NET's <c>int[][,]</c> hides.
 	/// </summary>
 	[Test]
 	public async Task Arrays_are_named_as_Reqq_writes_them()
 	{
 		await Assert.That(ReqqText.TypeName(typeof(byte[]))).IsEqualTo("array of byte");
 		await Assert.That(ReqqText.TypeName(typeof(int[][]))).IsEqualTo("array of array of int");
-		await Assert.That(ReqqText.TypeName(typeof(int[,]))).IsEqualTo("int[,]");
-		await Assert.That(ReqqText.TypeName(typeof(int[][,]))).IsEqualTo("array of int[,]");
+		await Assert.That(ReqqText.TypeName(typeof(int[,]))).IsEqualTo("array 2d of int");
+		await Assert.That(ReqqText.TypeName(typeof(int[][,]))).IsEqualTo("array of array 2d of int");
 	}
 
 	/// <summary>
