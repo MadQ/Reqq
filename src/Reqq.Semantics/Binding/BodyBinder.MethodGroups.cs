@@ -131,6 +131,8 @@ sealed partial class BodyBinder
 	{
 		if (type.Kind == TypeKind.Error)
 			return new BoundError(group.Syntax);
+		if (EnumOf(type) is { } e && EnumMember(e, group.Name) is not null)
+			return ReportClash(group.Syntax, e);
 		if (InvokeOfDelegate(type) is not { } invoke)
 		{
 			var natural = group.Natural();

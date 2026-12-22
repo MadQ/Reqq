@@ -13,7 +13,7 @@ namespace Reqq.Semantics.Binding;
 sealed partial class BodyBinder
 {
 	/// <summary>The enum type of <paramref name="type"/>, or of the nullable it is; <see langword="null"/> for any other type.</summary>
-	static TypeSymbol? EnumOf(TypeSymbol type) => Conversions.IsEnum(type.WithoutNullable) ? type.WithoutNullable : null;
+	internal static TypeSymbol? EnumOf(TypeSymbol type) => Conversions.IsEnum(type.WithoutNullable) ? type.WithoutNullable : null;
 
 	/// <summary><c>x op y</c> on an enum, or <see langword="null"/> when neither operand is one, or no enum operator takes them.</summary>
 	BoundExpression? BindEnumBinary(SyntaxNode node, BinaryOperator op, BoundExpression left, BoundExpression right)
@@ -31,7 +31,7 @@ sealed partial class BodyBinder
 		// The operand converted to its parameter type, and from the enum to its number.
 		BoundExpression ToNumber(BoundExpression operand, TypeSymbol type)
 		{
-			var converted = Convert(operand, lifted ? TypeSymbol.NullableOf(type) : type, operand.Syntax);
+			var converted = ConvertPlain(operand, lifted ? TypeSymbol.NullableOf(type) : type, operand.Syntax);
 			return ReferenceEquals(type, e) ? EnumConversion(converted, lifted ? TypeSymbol.NullableOf(u) : u, isChecked: false) : converted;
 		}
 	}

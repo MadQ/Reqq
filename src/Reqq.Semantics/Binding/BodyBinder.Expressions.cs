@@ -168,6 +168,9 @@ sealed partial class BodyBinder
 				return FindConstant(name) is { } early ? UseConstant(node, early) : new BoundError(node);
 			}
 
+			// A constant below, or the one being bound, is out of reach (RQ0100); no variable can be meant here.
+			if (IsEnumSite(node) && constantNames?.Contains(name) != true)
+				return new BoundEnumName(node, this, FindProcedure(name) is not null);
 			if (NotConstantName(node, name))
 				return new BoundError(node);
 		}
@@ -179,8 +182,22 @@ sealed partial class BodyBinder
 			return new BoundVariable(node, variable);
 		if (variable is null && IsGroupSite(node) && FindProcedure(name) is { } procedure)
 			return new BoundProcedureGroup(node, this, procedure);
+		if (variable is null && constantBeingBound is null && IsEnumSite(node))
+			return new BoundEnumName(node, this, FindProcedure(name) is not null);
+		return UnknownName(node);
+	}
 
-		// Not a variable: say what it is, if it is anything.
+	/// <summary>
+	/// The name at <paramref name="node"/>, which is no value: says what it is, if it is anything. <paramref name="expected"/>
+	/// is the enum its place expects, which has no such member either.
+	/// </summary>
+	internal BoundExpression UnknownName(SyntaxNode node, TypeSymbol? expected = null)
+	{
+		var name = node.Text;
+		// In a constant's value, where only an enum's member would have done.
+		if (constantBeingBound is not null && NotConstantName(node, name))
+			return new BoundError(node);
+		var variable = Lookup(name);
 		if (TypeSymbol.FromKeyword(name) is not null || program.Types.Find(name, 0).Length > 0)
 			Report(DiagnosticCode.NotAValue, node, name, "a type");
 		else if (program.Types.IsNamespace(name))
@@ -192,7 +209,7 @@ sealed partial class BodyBinder
 		else if (variable is null && char.IsUpper(name[0]) && NotGranted(name, 0) is { } notGranted)
 			ReportNotGranted(node, notGranted);
 		else
-			Report(DiagnosticCode.UndefinedName, node, name);
+			Report(DiagnosticCode.UndefinedName, node, name, expected is null ? null : $"{expected.Name} has no member of that name either.");
 		return new BoundError(node);
 	}
 
@@ -269,8 +286,11 @@ sealed partial class BodyBinder
 		var children = node.Children;
 		// '+' and '-' may combine delegates, where a lambda or a method group takes the other operand's type.
 		var delegates = node.TokenKind is TokenKind.Plus or TokenKind.Minus;
-		var left = delegates ? BindValue(children[0]) : BindExpression(children[0]);
-		var right = delegates ? BindValue(children[1]) : BindExpression(children[1]);
+		// Beside an enum, a name may be its member's (TakeEnum).
+		var members = node.TokenKind is TokenKind.Equals or TokenKind.EqualsEquals or TokenKind.LessGreater or TokenKind.Less or TokenKind.LessEquals
+			or TokenKind.Greater or TokenKind.GreaterEquals || node.Keyword is Keyword.And or Keyword.Or or Keyword.Xor;
+		var left = delegates ? BindValue(children[0]) : members ? BindMember(children[0]) : BindExpression(children[0]);
+		var right = delegates ? BindValue(children[1]) : members || node.Keyword == Keyword.Otherwise ? BindMember(children[1]) : BindExpression(children[1]);
 		if (node.TokenKind == TokenKind.BarBar)
 			return Concatenate(node, left, right, "");
 		if (node.Keyword == Keyword.Otherwise)
@@ -319,6 +339,14 @@ sealed partial class BodyBinder
 		// Before the error check: an unbound lambda's type is of the error kind until a delegate gives it one.
 		if (BindDelegateBinary(node, op, left, right) is { } delegates)
 			return delegates;
+		(left, right) = TakeEnum(node, op, left, right);
+		if (HintedAtParentheses(node, op, left, right))
+			return new BoundError(node);
+		// No enum gave a name a meaning, so it is none.
+		if (left is BoundUnboundEnum)
+			left = Natural(left);
+		if (right is BoundUnboundEnum)
+			right = Natural(right);
 		// No delegate: a lambda or a group is bound as it would have been anywhere else, with the same diagnostics ("call it with parentheses").
 		if (left is BoundUnboundFunction)
 			left = BindExpression(left.Syntax);
@@ -429,6 +457,8 @@ sealed partial class BodyBinder
 	BoundExpression BindCoalesce(SyntaxNode node, BoundExpression left, BoundExpression right)
 	{
 		var type = left.Type;
+		if (right is BoundUnboundEnum)
+			right = EnumOf(type) is { } e ? Convert(right, e, right.Syntax) : Natural(right);
 		if (type.Kind == TypeKind.Error || right.Type.Kind == TypeKind.Error)
 			return new BoundCoalesce(node, left, right, type);
 		// On dynamic the right side becomes a dynamic value too: a box from an object becomes the primitive.
@@ -759,9 +789,26 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// <paramref name="expression"/> converted implicitly to <paramref name="type"/>, or
 	/// <see cref="DiagnosticCode.CannotConvert"/> at <paramref name="where"/>. Constant numeric
-	/// conversions are folded, so <c>b as byte = 1</c> stores a <c>byte</c> constant.
+	/// conversions are folded, so <c>b as byte = 1</c> stores a <c>byte</c> constant. The place expects
+	/// <paramref name="type"/>, so a variable with the name of a member of that enum is RQ0208.
 	/// </summary>
 	BoundExpression Convert(BoundExpression expression, TypeSymbol type, SyntaxNode where)
+	{
+		if (ownTypes)
+			return ConvertPlain(expression, type, where);
+		if (EnumOf(type) is { } e && ClashIn(expression, e) is { } clash)
+			return ReportClash(clash, e);
+		// An array literal that has the type already: made again, its elements are converted, and so checked.
+		if (expression.Type == type && HoldsClash(expression, type) && ConvertCollection(expression, type) is { } collection)
+			return collection;
+		return ConvertPlain(expression, type, where);
+	}
+
+	/// <summary>
+	/// <see cref="Convert"/> where <paramref name="type"/> comes from the value itself or from a cast around it, so that
+	/// nothing expects an enum of a name and no RQ0208 is due.
+	/// </summary>
+	BoundExpression ConvertPlain(BoundExpression expression, TypeSymbol type, SyntaxNode where)
 	{
 		if (expression is BoundUnboundFunction function)
 			return function.ConvertTo(type, where);
@@ -823,7 +870,13 @@ sealed partial class BodyBinder
 			return new BoundError(call);
 		}
 
-		return ConvertExplicitly(operand, type, call);
+		var converted = ConvertExplicitly(operand, type, call);
+		// 'DayOfWeek(Monday)' says which Monday is meant, so what expects the enum takes the cast's value, not the name (ClashIn).
+		if (EnumOf(converted.Type) is null)
+			return converted;
+		return converted is BoundLiteral { Value: var value }
+			? new BoundLiteral(call, value, converted.Type)
+			: new BoundConversion(call, converted, converted.Type, ConversionKind.Identity, false);
 	}
 
 	/// <summary>Whether <paramref name="type"/> (or the type a nullable one wraps) reads a value from text: a static <c>Parse(string)</c>.</summary>
@@ -864,7 +917,7 @@ sealed partial class BodyBinder
 
 		var literal = expression as BoundLiteral;
 		if (Conversions.ClassifyImplicit(expression.Type, type, literal) != ConversionKind.None)
-			return Convert(expression, type, where);
+			return ConvertPlain(expression, type, where);
 
 		var kind = Conversions.ClassifyExplicit(expression.Type, type);
 		if (kind != ConversionKind.None)

@@ -143,7 +143,10 @@ end bar
 
 ## 4. Enum members without the enum's name
 
-**Status:** raw
+**Status:** adopted (2026-12-21), see [.NET interop §2, *Enums*](dotnet-interop.md#enums). The
+questions below were answered there: overload resolution takes the bare name as it takes a lambda;
+`dynamic` and `object` targets stay RQ0100; enums only. A `select` takes no value, so a `when` is a
+comparison like any other (`when day = Monday`).
 
 Where the type a value must have is already an enum, its members could be named alone. Given
 a .NET enum

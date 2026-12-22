@@ -257,10 +257,11 @@ sealed partial class BodyBinder
 	/// A user-defined conversion as the calls it is: a standard conversion to the operator's
 	/// source type, the operator (or its lifted form), and a standard conversion to
 	/// <paramref name="type"/>. For an explicit conversion the standard ones may be explicit too.
+	/// The place expects <paramref name="type"/>, not an enum the operator takes, so no RQ0208 is due (<see cref="ConvertPlain"/>).
 	/// </summary>
 	BoundExpression UserConversion(BoundExpression expression, TypeSymbol type, Conversions.UserConversion conversion, SyntaxNode where, bool isExplicit = false)
 	{
-		var source = isExplicit ? ConvertExplicitly(expression, conversion.Source, where) : Convert(expression, conversion.Source, where);
+		var source = isExplicit ? ConvertExplicitly(expression, conversion.Source, where) : ConvertPlain(expression, conversion.Source, where);
 		if (source.Type.Kind == TypeKind.Error)
 			return source;
 
@@ -276,7 +277,7 @@ sealed partial class BodyBinder
 		var method = (MethodInfo)chosen.Method;
 		var arguments = ImmutableArray.CreateBuilder<BoundExpression>(operands.Count);
 		for (var i = 0; i < operands.Count; i++)
-			arguments.Add(Convert(operands[i], chosen.Targets[i], operands[i].Syntax));
+			arguments.Add(ConvertPlain(operands[i], chosen.Targets[i], operands[i].Syntax));
 		if (!lifted)
 			return new BoundMethodCall(node, null, method, arguments.MoveToImmutable());
 

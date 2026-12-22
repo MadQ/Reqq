@@ -125,6 +125,15 @@ sealed partial class BodyBinder
 			}
 		}
 
+		// The name of an enum's member: nothing says which enum before the call runs.
+		if (arguments.Exists(a => a is BoundUnboundEnum))
+		{
+			foreach (var argument in arguments)
+				if (argument is BoundUnboundEnum)
+					Natural(argument);
+			return new BoundError(node);
+		}
+
 		// C#'s CS1977 and CS1976: a run-time choice of overload cannot give a lambda or a method group its delegate type.
 		if (arguments.Find(a => a is BoundUnboundFunction) is { } function)
 		{

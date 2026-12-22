@@ -169,6 +169,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0205](RQ0205.md) | A blank before `[` after a value that can be indexed | warning |
 | [RQ0206](RQ0206.md) | An element of a dictionary literal that is no entry | error |
 | [RQ0207](RQ0207.md) | A number that is no rank in an array type | error |
+| [RQ0208](RQ0208.md) | A name of the script that is also an expected enum member | error |
 
 | ID | Title | Severity |
 |---|---|---|

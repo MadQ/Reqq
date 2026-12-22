@@ -1,0 +1,7 @@
+-- invalid: RQ0191 RQ0191 RQ0100
+-- #30: a constant's value takes a bare member where 'as' says the enum, and a name that is none is still no constant.
+constant A = Monday
+constant B as DayOfWeek = Munday
+constant C as DayOfWeek = Friday
+constant D as DayOfWeek = Sunday
+constant Sunday = DayOfWeek.Sunday

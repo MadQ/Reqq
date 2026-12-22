@@ -233,7 +233,7 @@ sealed partial class BodyBinder
 		else
 			NoteAssigned(variable);
 		if (value.Type.Kind != TypeKind.Error)
-			statements.Add(new BoundAssignment(at, variable, Convert(value, variable.Type!, at)));
+			statements.Add(new BoundAssignment(at, variable, ConvertPlain(value, variable.Type!, at)));
 	}
 
 	/// <summary>

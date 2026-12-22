@@ -1,0 +1,5 @@
+-- invalid: RQ0208
+-- expose: Monday = "ahoy"
+-- #30: a name the host exposes is a value of the script like any other.
+say Monday
+day as DayOfWeek = Monday

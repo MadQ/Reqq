@@ -1,0 +1,69 @@
+-- #30: an enum's member named without the enum, wherever its place expects the enum.
+-- grant: System.IO.FileAttributes System.TypeCode
+constant Start as DayOfWeek = Monday
+constant Trimmed as StringSplitOptions = RemoveEmptyEntries or TrimEntries
+
+-- A value with a known type.
+day as DayOfWeek = Tuesday
+say day Start Trimmed
+day = (Friday)
+say day
+maybe as DayOfWeek? = Sunday
+say maybe
+code as TypeCode = String -- a type's name is no value, so it is in nobody's way
+say code
+days as array of DayOfWeek = [Monday, Tuesday]
+say days.Length days[1]
+listed as List of DayOfWeek = [Monday, DayOfWeek.Friday]
+say listed.Count
+mixed = [DayOfWeek.Monday, Friday]
+say mixed.Length mixed[1]
+hours as Dictionary of (DayOfWeek, int) = [Monday: 8, Friday: 6]
+say hours[Friday]
+hours[Sunday] = 0
+say hours.Count
+(day, n as int) = (Saturday, 1)
+say day n
+
+-- Arguments.
+say "ABC".Equals("abc", OrdinalIgnoreCase)
+say "a,, b".Split(",", RemoveEmptyEntries or TrimEntries).Length
+say "a,, b".Split(",", options: RemoveEmptyEntries).Length
+say listed.Contains(Friday) String.Compare("a", "A", OrdinalIgnoreCase)
+say Next(Friday) Next()
+f as Func of (DayOfWeek, DayOfWeek) = lam d to Wednesday
+say f(Monday)
+say listed.Where(lam d to d = Friday).Count()
+
+-- Beside an enum.
+if day = Saturday then say "equal"
+if Sunday <> day then say "not equal"
+if day > Friday and day <= Saturday then say "ordered"
+say day - Monday
+say (maybe otherwise Monday)
+none as DayOfWeek? = null
+say (none otherwise Monday) none.GetValueOrDefault(Thursday)
+
+-- The enum goes down through 'and', 'or', 'xor', 'not' and parentheses.
+attributes as FileAttributes = (Hidden or System) and not System
+say attributes
+attributes = attributes or (ReadOnly xor Archive)
+say attributes
+if (attributes and Hidden) = Hidden then say "hidden"
+if attributes = (Hidden or ReadOnly or Archive) then say "all"
+if (attributes and not Hidden) <> attributes then say "without"
+attributes = Hidden or 0
+say attributes
+
+-- A constant that is the very member is no clash, and neither is a name nothing expects an enum of.
+constant Thursday = DayOfWeek.Thursday
+day = Thursday
+say day
+constant None = 0
+split as StringSplitOptions = None
+say split
+
+procedure Next(from as DayOfWeek = Sunday) as DayOfWeek
+	if from = Saturday then return Sunday
+	return from + 1
+end

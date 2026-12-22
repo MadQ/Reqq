@@ -140,7 +140,7 @@ sealed partial class BodyBinder
 				constantStart = node.Span.Start;
 				try
 				{
-					bound = Natural(BindExpression(valueNode));
+					bound = type is null ? Natural(BindExpression(valueNode)) : Convert(BindMember(valueNode), type, valueNode);
 				}
 				finally
 				{
@@ -148,8 +148,6 @@ sealed partial class BodyBinder
 				}
 			}
 
-			if (type is not null)
-				bound = Convert(bound, type, valueNode);
 			if (bound is BoundLiteral literal && literal.Type.Kind != TypeKind.Error)
 			{
 				value = literal.Value;
