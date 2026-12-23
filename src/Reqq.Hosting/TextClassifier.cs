@@ -86,7 +86,8 @@ static class TextClassifier
 					Mark(inType, nodes, n - 1);
 					break;
 				default:
-					if (node.SubtreeSize == 1)
+					// The 'as' of 'x is same as y' has a value after it.
+					if (node.SubtreeSize == 1 || node.Kind == NodeKind.SameAs)
 						break;
 					// Children come last first: 'next' is the child after the one at hand.
 					var next = -1;
