@@ -85,11 +85,12 @@ sealed partial class BodyBinder
 		var sourceKeyword = children[i++];
 		if (sourceKeyword.Keyword == Keyword.Arg)
 		{
+			// One that was not passed is null, and then every target is (TemplateCursor.Pulled).
 			var arguments = new BoundScriptArguments(sourceKeyword);
 			if (Array.FindIndex(children, i, child => child.Kind == NodeKind.Token) < 0)
 			{
 				// One template (or none): the arguments as Rexx's one argument string.
-				Start(clause, new BoundMethodCall(sourceKeyword, null, CursorJoined, [arguments]));
+				Start(clause, new BoundMethodCall(sourceKeyword, null, CursorJoined, [arguments]), CursorPulled);
 				if (i < children.Length)
 					BindTemplate(children[i], cursor, statements);
 				return new BoundBlock(clause, statements.ToImmutable());
@@ -106,7 +107,7 @@ sealed partial class BodyBinder
 				}
 
 				var template = children[i];
-				Start(template, new BoundMethodCall(template, null, CursorArgument, [arguments, new BoundLiteral(template, index, TypeSymbol.Int)]));
+				Start(template, new BoundMethodCall(template, null, CursorArgument, [arguments, new BoundLiteral(template, index, TypeSymbol.Int)]), CursorPulled);
 				BindTemplate(template, cursor, statements);
 			}
 

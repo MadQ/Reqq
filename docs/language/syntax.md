@@ -8,7 +8,7 @@ what the parser does. Why it does it is in the
 ## Clauses
 
 A program is a sequence of **clauses**. A clause ends at a newline or `;`, except inside brackets
-(see [lexical structure](lexical-structure.md)). What a clause is depends on its first one or
+and before a line that starts with `.` (see [lexical structure](lexical-structure.md)). What a clause is depends on its first one or
 two tokens, in this order:
 
 | Starts with | Clause |

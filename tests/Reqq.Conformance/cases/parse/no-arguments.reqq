@@ -1,6 +1,11 @@
 -- 'parse arg' in a run the host gave no arguments: there is nothing to parse, so every target
--- gets "" (absence reads as empty), in both forms.
+-- is null, which reads as empty, in both forms, and 'otherwise' gives one a value.
 parse arg first rest
 say "[" || first || "][" || rest || "]"
 parse arg one, two
 say "[" || one || "][" || two || "]"
+say (first is null) (rest is null) (one is null) (two is null) (one = "")
+parse arg folder
+say folder otherwise "."
+parse arg count as int?
+say count is null

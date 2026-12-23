@@ -31,6 +31,20 @@ public class CompleteTests
 	static string[] Names(ScriptCompletions completions) => [.. completions.Items.Select(i => i.Text)];
 
 	/// <summary>
+	/// A line that starts with a dot goes on with the one before it, so completion after that dot offers the members of the
+	/// last value there: a string's <c>Trim</c>, as after <c>"a".</c> on one line, and with a part of the name typed too.
+	/// </summary>
+	/// <remarks>The dot alone is the case that differs: nothing follows it yet, and it still must join the line before.</remarks>
+	[Test]
+	[Arguments("x = \"a\"\n\t.|")]
+	[Arguments("x = \"a\"\n\t.Tri|")]
+	public async Task A_line_that_starts_with_a_dot_offers_members(string entry)
+	{
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null });
+		await Assert.That(Names(Complete(session, entry))).Contains("Trim");
+	}
+
+	/// <summary>
 	/// A name the host exposes is offered as a variable is, with its type and where it comes from, as a REPL entry can
 	/// use it like one: after <c>gr</c>, <c>greeting</c>, a string the engine exposes, which no entry assigned. After its
 	/// dot, the members of its type, <c>string</c>'s <c>Length</c> among them, as for a variable's.

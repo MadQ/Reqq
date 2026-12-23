@@ -1,0 +1,15 @@
+-- invalid: RQ0019 RQ0019 RQ0029 RQ0019 RQ0020
+-- What a line that starts with '.' does not go on with: a clause a ';' ended, a directive, a block's 'end',
+-- and a template, where it would silently be a placeholder and another target. A blank after the '.' is
+-- still one (RQ0029).
+#abutment on
+.Trim()
+x = "a";
+.Trim()
+say x
+	. Length
+parse arg first
+	.second
+if x = "" then do
+end
+.Trim()

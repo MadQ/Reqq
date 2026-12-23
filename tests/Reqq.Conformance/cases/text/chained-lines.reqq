@@ -1,0 +1,38 @@
+-- A line that starts with '.' and a name goes on with the clause before it (language design §3, Clauses
+-- and lines), so a chain of calls has a line for each. Blank lines and comments between them change nothing.
+words = List of string()
+words.Add("pear"); words.Add("fig"); words.Add("apple")
+long = words
+	.Where(lam w to w.Length > 3)
+	-- by name
+	.OrderBy(lam w to w)
+
+	.ToList()
+say long.Count long[0] long[1]
+
+-- It is a member of the last value, as on one line: only "b " is trimmed.
+say "[" || " a " || " b "
+	.Trim() || "]"
+
+-- The header of a block goes on too, and so does the branch of an if.
+do word over words
+	.Where(lam w to w.StartsWith("f"))
+	say word
+end
+if words.Count = 3 then shown = "three"
+	.ToUpper()
+say shown
+
+-- Inside brackets, and in the body of a block lambda inside them, where a line break ends a clause as well.
+say ("in brackets"
+	.Length)
+words.ForEach(lam w do
+	upper = w
+		.ToUpper()
+	say upper
+end)
+
+-- A number may start with '.', and a call on it reads the number whole.
+half = .5
+	.ToString()
+say half

@@ -114,6 +114,11 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 - A clause ends at a newline or `;`.
 - A newline does **not** end a clause while a `(` or `[` is open (Python's rule), nor inside
 	an interpolation hole.
+- **A line that starts with `.` goes on with the one before** (*decided and built 2026-12-23*), so a chain of calls
+	may have a line for each, as C# code often has. No clause starts with a `.`, so nothing is ambiguous: it was
+	always an error. It goes on with the last value, as on one line. A `;` still ends the clause, and in a `parse`
+	template it is an error, as the `.` would be a placeholder and the name another target.
+	- *Its price:* in the REPL the first line is whole, so Enter runs it, and Shift+Enter goes on.
 - Blank lines make no empty clauses.
 - Rexx's trailing-comma line continuation is dropped; it fought with argument lists.
 
@@ -1109,8 +1114,8 @@ say what               -- disk full
 		with `TryParse`, without making a string of it; both tiers call them.
 	- `as` after a target name is the keyword, so a target named `as` is no longer written so:
 		`parse var x a as b` declares `a` of type `b`.
-- **Absence reads as empty** (§5): a null source parses as `""`, and a target that nothing is
-	left for gets `""`, never null, as in Rexx.
+- **Absence reads as empty** (§5): a null source of `parse var` or `parse value` parses as `""`, and a target that
+	nothing is left for gets `""`, never null, as in Rexx.
 - **Both tiers run one plan.** The binder turns a template into a fixed list of steps, and a
 	cursor in `Reqq.Runtime` carries them out over a span, so the IL tier emits plain calls to
 	it (principle 6) and nothing is allocated but the strings assigned.
@@ -1121,7 +1126,10 @@ say what               -- disk full
 		argument string.
 	- `parse arg dir, pattern` (commas) parses each argument with its own template, in order, as
 		Rexx's `parse arg` in a routine called with several arguments, so an argument that holds
-		blanks stays whole. A template past the last argument parses `""`.
+		blanks stays whole. Every target of a template past the last argument is null.
+	- **An argument that was not passed is null** (*decided and built 2026-12-23*), as a line past the end of the input
+		is: it reads as empty (§5), so a script that does not look sees `""`, and `is null` and `otherwise` tell a
+		forgotten one from an empty one. *Rejected:* a count, as Rexx's `arg()`, which says the same with more words.
 	- In a procedure or a lambda, `parse arg` still reads the script's arguments ([Procedures](#procedures)),
 		even a lambda the host calls after the run: they are part of the run, copied when it starts.
 	- The host passes the arguments to `ReqqEngine.Run`, and `reqq script.reqq a b c` passes the
@@ -2616,19 +2624,12 @@ docs/
 
 Found by writing the first [samples](../../samples/README.md) (2026-12-23):
 
-- **Text for a program's input** (§8, §12): `address shell` and `address capture` give a program the
+- **Text for a program's input** (agreed 2026-12-23: `address shell "clip" with input text`, to be built; §8, §12): `address shell` and `address capture` give a program the
 	command's own standard input, so a script cannot pipe a text it made into one, `clip` or `sort`,
 	say. What would say so: a third environment, or something in the command?
-- **Writing to standard error**: `say` writes to the output only, so a script whose output is piped on
+- **Writing to standard error** (agreed 2026-12-23: `warn "…"`, to be built): `say` writes to the output only, so a script whose output is piped on
 	needs the grant of `System.Console` and `Console.Error.WriteLine(…)` for a message. Rexx had
 	`lineout stderr`. A form of `say`, and a writer the host gives for it?
-- **A call chain over several lines**: a line that starts with `.Where(…)` is RQ0019, since the
-	clause before it has ended. C# code is often written so. Should a line that starts with `.` and a
-	name go on with the one before it?
-- **A missing script argument**: `parse arg` gives `""` for one that was not passed, as for one passed
-	empty, so a script cannot tell a forgotten argument from an empty one (`rename` refuses both).
-	Should it be null, as `parse pull` gives at the end of the input, or should there be a count, as
-	Rexx's `arg()` is?
 
 Open questions elsewhere:
 
@@ -3270,3 +3271,5 @@ Open questions elsewhere:
 - 2026-12-23: §12, `reqq --register` gives Explorer's preview pane a previewer for `.reqq` files.
 - 2026-12-23: §12, a check belongs where there is a boundary: what a program with the user's rights can do
 	already is not guarded against.
+- 2026-12-23: §3, a line that starts with `.` goes on with the one before it. §7, **Breaking:** an argument that was
+	not passed is null for `parse arg`, not `""`; both read as empty.

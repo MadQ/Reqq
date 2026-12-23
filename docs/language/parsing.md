@@ -35,8 +35,12 @@ parameters are its parameters.
 
 - **One template** parses the arguments joined with single blanks, as Rexx's one argument string.
 - **Templates separated by commas** take one argument each, in order, so an argument that holds
-	blanks stays whole. An empty template skips its argument, and a template past the last
-	argument parses `""`.
+	blanks stays whole. An empty template skips its argument, and every target of a
+	template past the last argument is null.
+- **An argument that was not passed is null**, which reads as empty, so `if dir = ""` finds it as it finds
+	an empty one. `dir is null` tells the two apart, and `dir otherwise "."` gives it a value. With one
+	template, that is when there are no arguments at all. A typed target takes null when its type is nullable
+	(`count as int?`), and is [RQ1012](../diagnostics/RQ1012.md) otherwise.
 - The options apply as to any source: `parse upper arg` is what Rexx's `arg` did. Rexx's short
 	forms `arg` and `pull` alone are [RQ0036](../diagnostics/RQ0036.md).
 
@@ -47,7 +51,7 @@ say dir pattern        -- src *.cs
 parse arg , , phrase
 say phrase             -- two words
 parse arg , , , missing
-say "[" || missing || "]"   -- []
+say missing otherwise "none"   -- none
 ```
 
 ## Input lines

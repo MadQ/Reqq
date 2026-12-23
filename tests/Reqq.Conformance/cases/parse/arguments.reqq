@@ -5,7 +5,8 @@
 -- 'parse arg' (language design §7, Parsing text) reads the arguments the host passed. With one
 -- template it parses them joined with single blanks, as Rexx's one argument string, so the empty
 -- fourth leaves a blank at the end. With commas each template takes its own argument, so one that
--- holds a blank stays whole, an empty template skips one, and a template past the last gets "".
+-- holds a blank stays whole, an empty template skips one, and every target of a template past the last
+-- is null, where an argument passed empty is "".
 -- The options apply as to any source, and a procedure reads the script's arguments too.
 parse arg all
 say "[" || all || "]"
@@ -13,6 +14,9 @@ parse arg dir pattern rest
 say dir pattern "[" || rest || "]"
 parse arg first, second, third, fourth, fifth
 say "[" || first || "][" || second || "][" || third || "][" || fourth || "][" || fifth || "]"
+say (fourth is null) (fifth is null)
+parse arg one word, , , , fifth sixth
+say "[" || word || "]" (word is null) (fifth is null) (sixth is null)
 parse arg , , one two
 say two one
 parse upper arg a ., b
