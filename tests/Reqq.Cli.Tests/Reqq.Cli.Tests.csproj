@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<!--
-		Runs the built `reqq` command as a process, as a user would. The reference is for build order
-		only: the tests start the command, they do not call into it.
+		Runs the built `reqq` command as a process, as a user would. Only the grant question and the answers it
+		remembers are called directly (GrantTests), as a test's process has no console to answer at.
 	-->
 	<ItemGroup>
-		<ProjectReference Include="..\..\src\Reqq.Cli\Reqq.Cli.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\..\src\Reqq.Cli\Reqq.Cli.csproj" />
 	</ItemGroup>
 </Project>

@@ -748,6 +748,47 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// Without a console, a script that needs a grant fails at once, its last line the option that grants it, with
+	/// <c>--no-ask</c> and without: the question is for a console only, and would wait here for an answer nobody gives.
+	/// </summary>
+	/// <remarks>
+	/// The input is an answer the question would take, so a command that asked would run the script and exit with 0. The
+	/// script's path is a new one, so nothing can be remembered for it.
+	/// </remarks>
+	[Test]
+	public async Task Without_a_console_it_does_not_ask_for_a_grant()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("needs.reqq", "use System.IO.File\nsay \"ran\"");
+		foreach (string[] options in new[] { [], new[] { "--no-ask" } })
+		{
+			var run = ReqqWithInput("once\n", [.. options, script]);
+			await Assert.That(run.Code).IsEqualTo(1);
+			await Assert.That(run.Output).IsEqualTo("");
+			await Assert.That(run.Error).EndsWith("reqq: to grant what the script needs, run it with --allow System.IO.File\n");
+			await Assert.That(run.Error).DoesNotContain("Allow it?");
+		}
+	}
+
+	/// <summary>
+	/// <c>--forget</c> takes a script that is not there, as one deleted since may still have its grants, says it had none,
+	/// and runs nothing; without a script it is an option written wrong (RQ9005). An elevated run refuses it, as it keeps no
+	/// answers and must not write among the user's.
+	/// </summary>
+	/// <remarks>Which of the two a test run sees depends on how it was started, and the command inherits it.</remarks>
+	[Test]
+	public async Task Forget_needs_a_path_but_no_file()
+	{
+		using var folder = new ScriptFolder();
+		var gone = System.IO.Path.Combine(folder.Path, "gone.reqq");
+
+		await Assert.That(Reqq("--forget", gone)).IsEqualTo(Environment.IsPrivilegedProcess
+			? new Run(1, "", "reqq: error RQ9005: '--forget' is for a run that is not elevated, as an elevated one remembers nothing\n")
+			: new Run(0, $"Nothing was always allowed to {gone}.\n", ""));
+		await Assert.That(Reqq("--forget")).IsEqualTo(new Run(1, "", "reqq: error RQ9005: '--forget' needs a value\n"));
+	}
+
+	/// <summary>
 	/// How a run of the command ended: its exit code, and its standard output and error with LF line ends, read as strict
 	/// UTF-8, so a BOM shows as U+FEFF at the start and a byte that is not UTF-8 fails the test.
 	/// </summary>

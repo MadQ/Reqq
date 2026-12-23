@@ -5,8 +5,8 @@ tier ([SampleTests.cs](../tests/Reqq.Conformance/SampleTests.cs)), so they work 
 come with.
 
 A script gets a [safe core](../docs/design/dotnet-interop.md) of .NET, and its user grants the
-rest, so each command below says what the script may reach. Without a grant, `reqq` says which
-option is missing. The commands are for PowerShell.
+rest, so each command below says what the script may reach. Without the options, `reqq`
+[asks](../docs/language/command.md#grants-a-script-asks-for) at a console. The commands are for PowerShell.
 
 | Script | What it does | What it shows |
 |---|---|---|
