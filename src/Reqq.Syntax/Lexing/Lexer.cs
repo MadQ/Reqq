@@ -210,7 +210,11 @@ public static class Lexer
 					if (IsDecimalDigit(Peek(1)))
 						ScanNumber(start);
 					else
+					{
+						if ((pending & TokenFlags.FirstOnLine) != 0 && bracketDepth == 0 && frameCount == 0 && Peek(1) != '.')
+							TakeBackLineEnd();
 						Emit(TokenKind.Dot, 1);
+					}
 					return;
 				case (byte)'(':
 					Open(TokenKind.OpenParen);
@@ -1250,6 +1254,17 @@ public static class Lexer
 			if (count == 0 || tokens[count - 1].Kind == TokenKind.EndOfClause)
 				return;
 			Append(new Token(start, end - start, TokenKind.EndOfClause));
+		}
+
+		/// <summary>
+		/// Takes back the clause end of the line break before a line that starts with <c>.</c>: it goes on with the clause
+		/// before it, as a chain of calls does (language design §3, <i>Clauses and lines</i>). A <c>;</c> stays a clause end, and
+		/// so does the end of a directive's line.
+		/// </summary>
+		void TakeBackLineEnd()
+		{
+			if (count > 1 && tokens[count - 1].Kind == TokenKind.EndOfClause && text[tokens[count - 1].Start] != ';' && tokens[count - 2].Kind != TokenKind.Directive)
+				count--;
 		}
 
 		void Append(in Token token)

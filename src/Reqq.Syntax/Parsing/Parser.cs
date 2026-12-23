@@ -309,8 +309,16 @@ public static class Parser
 		/// <summary>Whether the current token is the <c>await</c> operator (see <see cref="IsAwait"/>).</summary>
 		readonly bool AtAwait() => IsAwait(Current, Peek(1), bracketDepth == lineBreakDepth);
 
-		/// <summary>Whether a line break ends the clause here (see <see cref="lineBreakDepth"/>).</summary>
-		readonly bool AtLineBreak() => bracketDepth == lineBreakDepth && (Current.Flags & TokenFlags.FirstOnLine) != 0;
+		/// <summary>
+		/// Whether a line break ends the clause here (see <see cref="lineBreakDepth"/>). Not before a <c>.</c>, which goes on with
+		/// the line before, as the lexer has it outside brackets.
+		/// </summary>
+		readonly bool AtLineBreak() => bracketDepth == lineBreakDepth && (Current.Flags & TokenFlags.FirstOnLine) != 0 && !AtChainedLine();
+
+		/// <summary>Whether the current token is a <c>.</c> that starts a line, and so goes on with the one before; the <c>..</c> of a spread does not.</summary>
+		readonly bool AtChainedLine() =>
+			Current.Kind == TokenKind.Dot && (Current.Flags & TokenFlags.FirstOnLine) != 0
+			&& (Peek(1).Kind != TokenKind.Dot || (Peek(1).Flags & TokenFlags.PrecededByBlank) != 0);
 
 		/// <summary>Whether the current clause is over: a clause end, the end of the text, or an <c>else</c> that belongs to an <c>if</c>.</summary>
 		readonly bool AtClauseEnd() =>
@@ -1732,7 +1740,7 @@ public static class Parser
 					case TokenKind.Identifier:
 						ParseTemplateTarget();
 						break;
-					case TokenKind.Dot:
+					case TokenKind.Dot when !AtChainedLine():
 						Leaf(NodeKind.Token);
 						break;
 					case TokenKind.String or TokenKind.Number:
@@ -1913,7 +1921,8 @@ public static class Parser
 				var last = nodes[count - 1].Kind;
 				if (token.Kind == TokenKind.Dot)
 				{
-					if ((token.Flags & TokenFlags.PrecededByBlank) != 0 || (Peek(1).Flags & TokenFlags.PrecededByBlank) != 0)
+					// The line break before a '.' that starts a line is no blank that could concatenate.
+					if ((token.Flags & TokenFlags.PrecededByBlank) != 0 && !AtChainedLine() || (Peek(1).Flags & TokenFlags.PrecededByBlank) != 0)
 						Report(DiagnosticCode.BlankAroundDot, token.Span);
 					var dot = pos++;
 					ExpectName();

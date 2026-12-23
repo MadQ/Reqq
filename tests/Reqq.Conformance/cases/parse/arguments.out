@@ -1,6 +1,8 @@
 [src *.cs two words ]
 src *.cs [two words ]
 [src][*.cs][two words][][]
+False True
+[] False True True
 words two
 SRC *.CS
 *.cs src

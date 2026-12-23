@@ -6,8 +6,7 @@
 --
 --   rename C:\Photos '^IMG_(\d+)' 'holiday-$1'
 --
--- To take text away, keep the rest: '^IMG_(.*)' '$1'. An empty replacement is refused, as a script cannot tell it
--- from a forgotten one.
+-- An empty replacement takes the text away: '^IMG_' ''. A forgotten one is refused.
 --
 -- Nothing is renamed when any new name is taken, wanted twice or no file's name. The exit code is then 1.
 
@@ -17,7 +16,7 @@ parse arg first, second, third, fourth
 go = first = "-go"
 if go then (folder, pattern, replacement) = (second, third, fourth)
 else (folder, pattern, replacement) = (first, second, third)
-if folder = "" or pattern = "" or replacement = "" then do
+if folder = "" or pattern = "" or replacement is null then do
 	say "usage: rename [-go] folder pattern replacement"
 	exit 2
 end
@@ -29,8 +28,14 @@ catch e as RegexParseException
 	exit 2
 end
 
-files = Directory.GetFiles(folder).Select(lam f to Path.GetFileName(f)).Order(StringComparer.OrdinalIgnoreCase).ToList()
-renames = files.Select(lam f to (old: f, new: change.Replace(f, replacement))).Where(lam r to r.new <> r.old).ToList()
+files = Directory.GetFiles(folder)
+	.Select(lam f to Path.GetFileName(f))
+	.Order(StringComparer.OrdinalIgnoreCase)
+	.ToList()
+renames = files
+	.Select(lam f to (old: f, new: change.Replace(f, replacement)))
+	.Where(lam r to r.new <> r.old)
+	.ToList()
 if renames.Count = 0 then do
 	say "No file's name changes."
 	exit

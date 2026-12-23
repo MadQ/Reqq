@@ -35,7 +35,8 @@ A comment counts as a blank.
 
 A clause ends at:
 
-- a newline, except while a `(` or `[` is open or inside an interpolation hole;
+- a newline, except while a `(` or `[` is open, inside an interpolation hole, or before a line that
+	starts with `.` and a name;
 - a `;`;
 - the end of the text.
 
@@ -45,7 +46,14 @@ Blank lines and repeated `;` make no empty clauses.
 say "one"; say "two"
 say Math.Max(1,
 	2)
+say "  a chain has a line for each call  "
+	.Trim()
+	.ToUpper()
 ```
+
+A line that starts with `.` goes on with the last value of the line before, as if it stood right after it:
+in `say a || b` and `.Trim()`, only `b` is trimmed. Blank lines and comments may come between. In the
+[REPL](../repl/README.md), end a line that goes on with Shift+Enter, as Enter runs an entry that is whole.
 
 ## Directives
 

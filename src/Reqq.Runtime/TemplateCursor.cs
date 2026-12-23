@@ -39,7 +39,7 @@ public struct TemplateCursor
 	string text;
 	bool caseless;
 
-	/// <summary>Whether <c>parse pull</c> found its input ended (<see cref="Pulled"/>): every target is then null.</summary>
+	/// <summary>Whether <c>parse pull</c> found its input ended, or <c>parse arg</c> no such argument (<see cref="Pulled"/>): every target is then null.</summary>
 	bool ended;
 
 	/// <summary>Where the previous match started and ended; a positional pattern matches an empty span.</summary>
@@ -64,9 +64,9 @@ public struct TemplateCursor
 	}
 
 	/// <summary>
-	/// A cursor over the line <c>parse pull</c> read, as <see cref="Start"/>; a null <paramref name="line"/> is the end of the
-	/// input, not an empty line: every target is then null, a typed one as when no word is left for it (RQ1012 unless it is
-	/// nullable), so a loop can stop on it (language design §7, <i>Parsing text</i>).
+	/// A cursor over the line <c>parse pull</c> read, or an argument <c>parse arg</c> takes, as <see cref="Start"/>; a null
+	/// <paramref name="line"/> is the end of the input or an argument that was not passed, not an empty one: every
+	/// target is then null, a typed one as when no word is left for it (RQ1012 unless it is nullable), so a loop can stop on it (language design §7, <i>Parsing text</i>).
 	/// </summary>
 	public static TemplateCursor Pulled(string? line, bool upper, bool lower, bool caseless)
 	{
@@ -75,10 +75,10 @@ public struct TemplateCursor
 		return cursor;
 	}
 
-	/// <summary>The source of <c>parse arg</c> with one template: the arguments joined with single blanks, as Rexx's one argument string.</summary>
-	public static string Joined(string[] arguments) => string.Join(' ', arguments);
+	/// <summary>The source of <c>parse arg</c> with one template: the arguments joined with single blanks, as Rexx's one argument string; null when there are none.</summary>
+	public static string? Joined(string[] arguments) => arguments.Length == 0 ? null : string.Join(' ', arguments);
 
-	/// <summary>The source of the template at <paramref name="index"/> in <c>parse arg a, b</c>: that argument, or null (read as <c>""</c>) past the last.</summary>
+	/// <summary>The source of the template at <paramref name="index"/> in <c>parse arg a, b</c>: that argument, or null past the last.</summary>
 	public static string? Argument(string[] arguments, int index) => (uint)index < (uint)arguments.Length ? arguments[index] : null;
 
 	/// <summary>A literal or variable pattern: <c>","</c>, <c>(separator)</c>. A null one reads as <c>""</c>, which is never found.</summary>
