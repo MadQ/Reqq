@@ -60,9 +60,10 @@ The full layout and its reasons are in [language design § 14](docs/design/langu
 | `Reqq.Hosting` | Interpreter, Emit |
 | `Reqq.Repl` | Hosting |
 | `Reqq.Cli` | Repl |
+| `Reqq.Preview` | Syntax |
 
 - Nothing references "upward". A change that seems to need it is a design question: raise it before writing code.
-- `AllowUnsafeBlocks` is enabled per project, only where needed (expected: Syntax, Runtime).
+- `AllowUnsafeBlocks` is enabled per project, only where needed (expected: Syntax, Runtime, Preview).
 - `InternalsVisibleTo` only for a project's own test project.
 - `Reqq.Hosting` is the public embedding API: every public member has XML docs, and public API changes are deliberate.
 - Changing the layout or a reference rule updates § 14 of the design doc first, then the table in `Directory.Build.targets`.

@@ -120,7 +120,7 @@ It is for your user alone, so it needs no administrator:
 > reqq --register
 Windows now runs .reqq files with C:\Tools\reqq.exe.
 In a terminal you open from now on, a script runs by its name: 'tool x' runs tool.reqq.
-Explorer's preview pane shows them with PowerToys.
+Explorer's preview pane shows them with reqq's own previewer, in color.
 ```
 
 - **In cmd and PowerShell**, `tool x` runs `tool.reqq` from the current folder (`.\tool x` in PowerShell) or
@@ -129,16 +129,20 @@ Explorer's preview pane shows them with PowerToys.
 - **A double-click** runs it too, and the window stays open until you press a key.
 - **Explorer's menu** has `Run`, `Run as administrator` and `Edit with …`. When you register at a console and
 	there are several editors, `reqq` asks which.
-- **Explorer's preview pane** shows a script's text, with PowerToys' previewer of source code when it is
-	installed and turned on, and with Windows' own of plain text otherwise. Neither colours Reqq yet. Register again after
-	you install or remove PowerToys.
+- **Explorer's preview pane** shows a script's text in color, light or dark as Windows' apps are, with a previewer of
+	`reqq`'s own. It only reads the script: nothing in it runs. It is a library of its own, `reqq-preview.dll`, for x64
+	Windows, and a `reqq` you build yourself has it after `dotnet publish src/Reqq.Preview -r win-x64` and another build
+	(it needs Visual Studio's C++ tools). Without it, the text has no colors: PowerToys' previewer of source code shows it when that is
+	installed and turned on, and Windows' own of plain text otherwise. Register again when one of these comes or goes, and
+	after an update of the `dotnet` tool, which moves the library. Windows keeps the library open after a preview, for ten minutes
+	and more: to replace or delete it, end `prevhost.exe` in Task Manager first. Windows starts it again when it needs it.
 - **When you chose another program for `.reqq` files**, in `Open with`, Windows keeps to that, for a
 	double-click and a name alike, and lets no program change it. `--register` then says how you can.
 - **The `reqq` you register with is the one that runs scripts.** After moving it, or to use another, register
 	again.
 - **`reqq --unregister`** takes it all back, and gives `.reqq` files to the program and the previewer that had them before, if any did. A choice you made in `Open with` is yours, and stays.
 
-What it writes is under `HKCU\Software\Classes`, for `.reqq` and `Reqq.Script`, and `.REQQ` in your user's
+What it writes is under `HKCU\Software\Classes`, for `.reqq`, `Reqq.Script` and the previewer's class, and `.REQQ` in your user's
 `PATHEXT`. On Linux and macOS, a script runs by its name when it starts with `#!/usr/bin/env reqq` and is
 executable, so there `--register` is an error ([RQ9007](../diagnostics/RQ9007.md)).
 
