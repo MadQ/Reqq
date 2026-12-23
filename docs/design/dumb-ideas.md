@@ -324,8 +324,8 @@ notes = clip.md
 
 ## 9. Run a script by its name: register `.reqq` with Windows
 
-**Status:** promising (2026-12-23), from the owner. Its first step, asking for the grants a script needs,
-is built: [language design §12](language-design.md#12-embedding), the `reqq` command.
+**Status:** promising (2026-12-23), from the owner. Asking for the grants a script needs, and
+registering, are built: [language design §12](language-design.md#12-embedding), the `reqq` command. The preview pane is to come.
 
 `fp C:/x` in cmd or PowerShell runs `fp.reqq`, as it would run `fp.cmd`, and a double-click runs it too.
 
@@ -348,12 +348,11 @@ is built: [language design §12](language-design.md#12-embedding), the `reqq` co
 
 ### Questions
 
-- `PATHEXT`: a user's value replaces the machine's instead of adding to it, and a copy of the list goes
-	stale. Does `%PATHEXT%;.REQQ` expand as it should?
-- Do arguments, pipes and exit codes come through from both cmd and PowerShell, which start an associated
-	file each in its own way?
+- ~~`PATHEXT`: does `%PATHEXT%;.REQQ` expand as it should?~~ It does (tried 2026-12-23).
+- ~~Do arguments, pipes and exit codes come through from both cmd and PowerShell?~~ They do, from Windows
+	PowerShell too, and so does redirection.
 - How does PowerToys show an extension it does not know, and does an update of it keep the value?
-- Which `reqq` is registered when there are several (a build, a dotnet tool), and what if it moves?
+- ~~Which `reqq` is registered when there are several?~~ The one that ran `--register` last.
 - **Remembered grants in a run as administrator:** any program of the user can write the file they are
 	kept in, so an elevated run that believed it would hand that program the administrator's rights. So
 	an elevated run keeps its own ([language design §12](language-design.md#12-embedding)).

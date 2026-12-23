@@ -102,6 +102,9 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 	starting `reqq` with `--address shell` does ([running programs](../language/command.md#running-programs)).
 	It takes one name, and `shell` is the only one the `reqq` command has. A REPL another host
 	embeds has `#address` only when that host offers environments (`ReplLoop.Address`).
+- **`#register`** makes Windows run `.reqq` files by their name, and **`#unregister`** takes it back, as
+	`--register` and `--unregister` do ([running a script by its name](../language/command.md#running-a-script-by-its-name)).
+	An embedded REPL has them only when its host offers them (`ReplLoop.Register`).
 - **`#help`** lists these, and the keys when the REPL has its editor.
 
 `#abutment` is not a meta-command but Reqq's own directive, so it goes to the session as an entry.

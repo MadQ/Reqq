@@ -1,0 +1,5 @@
+-- #register and #unregister are the host's, as the reqq command's are: this transcript's host says
+-- which was typed, and touches nothing. With anything after them they are written wrong (RQ9001).
+#register
+#unregister
+#register now
