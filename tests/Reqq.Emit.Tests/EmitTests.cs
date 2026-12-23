@@ -204,6 +204,8 @@ public partial class EmitTests
 				{
 					"count" => new Func<FormattableString, int>(command => command.ArgumentCount),
 					"log" => new Action<FormattableString>(_ => { }),
+					"feed" or "sort" => new Func<FormattableString, string?, CancellationToken, string>((command, _, _) => command.Format),
+					"feedlog" => new Action<FormattableString, string?, CancellationToken>((_, _, _) => { }),
 					_ => new Func<FormattableString, string>(command => command.Format),
 				});
 		// As the conformance runner exposes them: a string in quotes or an int, a property with a setter too.

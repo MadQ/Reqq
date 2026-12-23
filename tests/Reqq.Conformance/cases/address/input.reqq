@@ -1,0 +1,55 @@
+-- address: feed feedlog
+-- 'with input' (language design §8) gives a command text beside what it says: a program's standard input, for one.
+-- 'feed' gives back the command's format and what input it got, its line breaks shown as '\n'.
+#culture nl-BE
+say address feed "no input"
+say address feed "a string" with input "one"
+say address feed "as it is" with input "one\n\ntwo"
+
+-- A sequence is a line for each value, the last one ended too, written as 'say' writes it.
+say address feed "an array" with input ["b", "a"]
+say address feed "a query" with input [3, 1, 2].Where(lam n to n > 1)
+say address feed "nulls" with input ["a", null, "b"]
+say address feed "numbers" with input [1.5, 2.25]
+
+-- Absence reads as empty, and is not the same as no input.
+nothing as string? = null
+list as List of string? = null
+say address feed "null" with input nothing
+say address feed "null" with input null
+say address feed "null" with input list
+say address feed "empty" with input [1].Where(lam n to n > 1)
+
+-- What a dynamic value is, is seen as the command runs.
+d as dynamic = "text"
+say address feed "dynamic" with input d
+d = [1, 2]
+say address feed "dynamic" with input d
+d = null
+say address feed "dynamic" with input d
+
+-- The input is any expression, and takes the rest of the clause, after the command's own holes.
+say address feed $"{next(1)}" with input "n" next(2)
+say (address feed "in brackets" with input "a") || "!"
+
+-- In a block, for a command that gives nothing, and in a lambda.
+do address feedlog
+	"in a block" with input "x" || "y"
+	"none"
+	$"hole {1}" with input ["p", "q"]
+end
+run = lam (s as string) to address feed "lambda" with input s
+say run("z")
+
+-- 'with' and 'input' stay names elsewhere, and the 'with' of 'parse value' is its own unless the command is in brackets.
+input = "a name"
+say address feed "name" with input input
+parse value address feed "p q" with first input
+say first "/" input
+parse value (address feed "p q" with input "r") with first rest
+say first "/" rest
+
+procedure next(n as int) as int
+	say "next" n
+	return n
+end

@@ -468,6 +468,46 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// <c>with input</c> is a program's standard input, for <c>shell</c> and <c>capture</c>, as UTF-8 and whole: far more than a
+	/// pipe holds, both ways at once, so a handler that wrote it all before it read any output would wait for ever.
+	/// </summary>
+	/// <remarks>
+	/// <list type="bullet">
+	/// <item>The child is <c>reqq</c> with a script that gives each input line back, so the round trip is this program's own on
+	/// every platform. 20,000 lines with an accent are about 250,000 bytes; the last is looked at, and how many came.</item>
+	/// <item>A child that ends without reading its input is no failure: its exit code, 7, is the command's value.</item>
+	/// <item>A command without an input still shares the command's own standard input, which the test pipes in: the child
+	/// reads its line.</item>
+	/// </list>
+	/// </remarks>
+	[Test]
+	public async Task An_input_is_the_programs_standard_input()
+	{
+		using var folder = new ScriptFolder();
+		var back = folder.Write("back.reqq", "do forever\n\tparse pull line\n\tif line is null then exit 0\n\tsay line\nend");
+		var deaf = folder.Write("deaf.reqq", "exit 7");
+		var script = folder.Write("feed.reqq", """
+			parse arg exe, back, deaf
+			lines = List of string()
+			do i = 1 to 20000
+				lines.Add($"café {i}")
+			end
+			(code, output) = address capture $"{exe} {back}" with input lines
+			got = output.Split('\n')
+			say code got.Length got[19999].Trim()
+			say address shell $"{exe} {back}" with input "to the output"
+			say address shell $"{exe} {deaf}" with input lines
+			say address shell $"{exe} {back}"
+			""");
+
+		foreach (var tier in Tiers)
+		{
+			var run = ReqqWithInput("the test's own\n", "--tier", tier, "--address", "shell", script, Executable, back, deaf);
+			await Assert.That((run.Code, run.Output, run.Error)).IsEqualTo((0, "0 20000 café 20000\nto the output\n0\n7\nthe test's own\n0\n", "")).Because(tier);
+		}
+	}
+
+	/// <summary>
 	/// Output that is not valid UTF-8 is read in the console's code page (language design §12, issue #28), as many
 	/// Windows programs write in it; the bytes are never lost to an exception.
 	/// </summary>
@@ -526,7 +566,8 @@ public class CommandTests
 			.GetMethod("Capture", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
 		using var cancel = new CancellationTokenSource();
 		FormattableString command = $"{Executable} --allow System.IO.File --allow System.Environment {child} {started}";
-		var task = (Task)capture.Invoke(null, [command, cancel.Token])!;
+		// More than a pipe holds, which the child never reads: the write still waiting for it must not keep the command from ending.
+		var task = (Task)capture.Invoke(null, [command, new string('x', 1_000_000), cancel.Token])!;
 
 		using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(1));
 		try
@@ -584,11 +625,11 @@ public class CommandTests
 			end
 			""");
 		var run = System.Reflection.Assembly.LoadFrom(Path.ChangeExtension(Executable, ".dll")).GetType("ShellEnvironment")!
-			.GetMethod("Run", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static, [typeof(FormattableString), typeof(Stream), typeof(CancellationToken)])!;
+			.GetMethod("Run", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static, [typeof(FormattableString), typeof(string), typeof(Stream), typeof(CancellationToken)])!;
 		using var cancel = new CancellationTokenSource();
 		using var small = new MemoryStream(new byte[100_000]);
 		FormattableString command = $"{Executable} {child}";
-		var task = (Task)run.Invoke(null, [command, small, cancel.Token])!;
+		var task = (Task)run.Invoke(null, [command, null, small, cancel.Token])!;
 		try
 		{
 			await Assert.That(async () => await task.WaitAsync(TimeSpan.FromSeconds(30))).Throws<NotSupportedException>();

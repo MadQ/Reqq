@@ -535,6 +535,41 @@ public sealed class ReqqEngine
 	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write.</exception>
 	public void Address(string name, Action<FormattableString, CancellationToken> handler) => Register(name, handler, typeof(Action<FormattableString, CancellationToken>));
 
+	/// <summary>
+	/// Registers the <c>address</c> environment <paramref name="name"/>, whose handler also gets the text a command gives it
+	/// with <c>with input</c> (language design §8), such as what a program reads from its standard input, and the token that
+	/// stops the run. Only an environment registered so takes an input: for any other, <c>with input</c> does not compile
+	/// (RQ0209). Otherwise as <see cref="Address{TResult}(string, Func{FormattableString, CancellationToken, TResult})"/>.
+	/// </summary>
+	/// <remarks>
+	/// The input is <see langword="null"/> for a command without one, and never for a command with one: a null string is
+	/// <c>""</c>. A string comes as the script has it; a sequence comes as a line for each value, each ended by <c>\n</c>, on
+	/// every platform, with the values written as <c>say</c> writes them.
+	/// </remarks>
+	/// <typeparam name="TResult">The type of a command's value, as the script sees it, or a task of it.</typeparam>
+	/// <param name="name">The environment's name, as a script writes it after <c>address</c>: a Reqq name.</param>
+	/// <param name="handler">What runs a command, with its input and the token that stops the run.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="handler"/> is null.</exception>
+	/// <exception cref="ArgumentException">As for <see cref="Address{TResult}(string, Func{FormattableString, TResult})"/>.</exception>
+	public void Address<TResult>(string name, Func<FormattableString, string?, CancellationToken, TResult> handler)
+	{
+		ArgumentNullException.ThrowIfNull(handler);
+		if (Boxed<TResult>())
+			Register(name, new Func<FormattableString, string?, CancellationToken, object?>((command, input, token) => handler(command, input, token)), typeof(Func<FormattableString, string?, CancellationToken, object?>));
+		else
+			Register(name, handler, typeof(Func<FormattableString, string?, CancellationToken, TResult>));
+	}
+
+	/// <summary>
+	/// Registers the <c>address</c> environment <paramref name="name"/>, whose commands give no value and may have an input, as
+	/// <see cref="Address{TResult}(string, Func{FormattableString, string, CancellationToken, TResult})"/>'s may.
+	/// </summary>
+	/// <param name="name">The environment's name, as a script writes it after <c>address</c>: a Reqq name.</param>
+	/// <param name="handler">What runs a command, with its input, null when it has none, and the token that stops the run.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="handler"/> is null.</exception>
+	/// <exception cref="ArgumentException"><paramref name="name"/> is not a name a script can write.</exception>
+	public void Address(string name, Action<FormattableString, string?, CancellationToken> handler) => Register(name, handler, typeof(Action<FormattableString, string?, CancellationToken>));
+
 	void Register(string name, Delegate handler, Type type)
 	{
 		ArgumentNullException.ThrowIfNull(name);

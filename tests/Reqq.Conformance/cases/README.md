@@ -84,7 +84,8 @@ what it should do next to it:
 	text (`select {0} <- [Int32 5]`); `count` returns its number of arguments, an `int` (`db` is the same handler, under the name the
 language reference's samples give the database they talk to); `log`
 	writes it formatted to the output as `log: …` and returns nothing; `fail` throws an
-	`InvalidOperationException`. A case without one has no environments.
+	`InvalidOperationException`; `feed` returns the format and the command's input (`x <- [a\n]`, or `x <- no input`),
+	and `sort` the input's lines, sorted. A case without one has no environments.
 
 - **Exposed names** are lines of the form `-- expose: greeting = "ahoy"` or `-- property: total =
 	0`, anywhere in the `.reqq` file: a value the host exposes (`ReqqEngine.Expose`), or a property

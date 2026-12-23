@@ -96,7 +96,7 @@ This says `-2147483648`. Without the directive, `big + 1` throws `OverflowExcept
 	decided by the parser. They are:
 
 	`address and anyway arg as await by call caseless catch constant default do dynamic else end exit
-	expose false finally forever if interpret is iterate jump lam leave lower nop not null of or
+	expose false finally forever if input interpret is iterate jump lam leave lower nop not null of or
 	otherwise out over parse procedure pull raise readonly ref requires return same say select shl shr then to trace true
 	try until upper use using ushr value var warn when while with xor`
 

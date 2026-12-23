@@ -60,6 +60,8 @@ static Reqq.Hosting.ScriptPlace.Of(System.Exception! error) -> Reqq.Hosting.Scri
 Reqq.Hosting.ReqqEngine.Address(string! name, System.Action<System.FormattableString!>! handler) -> void
 Reqq.Hosting.ReqqEngine.Address(string! name, System.Action<System.FormattableString!, System.Threading.CancellationToken>! handler) -> void
 Reqq.Hosting.ReqqEngine.Address<TResult>(string! name, System.Func<System.FormattableString!, TResult>! handler) -> void
+Reqq.Hosting.ReqqEngine.Address<TResult>(string! name, System.Func<System.FormattableString!, string?, System.Threading.CancellationToken, TResult>! handler) -> void
+Reqq.Hosting.ReqqEngine.Address(string! name, System.Action<System.FormattableString!, string?, System.Threading.CancellationToken>! handler) -> void
 Reqq.Hosting.ReqqEngine.Address<TResult>(string! name, System.Func<System.FormattableString!, System.Threading.CancellationToken, TResult>! handler) -> void
 Reqq.Hosting.ReqqSession
 Reqq.Hosting.ReqqSession.ReqqSession(Reqq.Hosting.ReqqEngine! engine) -> void

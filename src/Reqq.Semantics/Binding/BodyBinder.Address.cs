@@ -23,7 +23,7 @@ sealed partial class BodyBinder
 
 	/// <summary><c>address env command</c>, as a clause or an expression: its children are the environment's name and the command.</summary>
 	BoundExpression BindAddress(SyntaxNode node) =>
-		node.Children is [var environment, var command, ..] ? BindCommand(node, environment, command)
+		node.Children is [var environment, var command, ..] ? BindCommand(node, environment, command, InputOf(node))
 			// 'address env' alone, which the parser reported (RQ0039).
 			: new BoundError(node);
 
@@ -57,14 +57,44 @@ sealed partial class BodyBinder
 		{
 			// A block whose name the parser reported: the command is still bound, so the errors in it are not held back.
 			BindCommandText(command);
+			if (InputOf(clause) is { } input)
+				BindCommandInput(input);
 			return new BoundExpressionStatement(clause, new BoundError(clause));
 		}
-		return new BoundExpressionStatement(clause, BindCommand(clause, environment, command, reportUnknown: false));
+		return new BoundExpressionStatement(clause, BindCommand(clause, environment, command, InputOf(clause), reportUnknown: false));
 	}
+
+	/// <summary>The <c>with input …</c> of a command, a node of kind <see cref="NodeKind.CommandInput"/>, or null.</summary>
+	static SyntaxNode? InputOf(SyntaxNode command) => command.Children is [.., { Kind: NodeKind.CommandInput } input] ? input : null;
+
+	/// <summary>
+	/// The text a command <c>with input</c> gives its handler (language design §8): a string as it is, and a sequence as a line for
+	/// each value (<see cref="CommandInput"/>); a <c>dynamic</c> or <c>object</c> value is looked at when the command runs. Never
+	/// null, which is a command with no input. Anything else is RQ0210, and null.
+	/// </summary>
+	BoundExpression? BindCommandInput(SyntaxNode input)
+	{
+		var value = BindExpression(input.Children[^1]);
+		var type = value.Type;
+		if (type.Kind == TypeKind.Error)
+			return null;
+		if (type == TypeSymbol.String || type.Kind == TypeKind.Null)
+			return new BoundMethodCall(input, null, InputText, [Convert(value, TypeSymbol.String, value.Syntax)]);
+		if (type.Kind == TypeKind.Dynamic || type == TypeSymbol.Object)
+			return new BoundMethodCall(input, null, InputOfAny, [Convert(value, TypeSymbol.Object, value.Syntax), new BoundScriptCulture(input)]);
+		if (type.Kind == TypeKind.Clr && typeof(System.Collections.IEnumerable).IsAssignableFrom(type.ClrType) && !typeof(IEnumerable<byte>).IsAssignableFrom(type.ClrType))
+			return new BoundMethodCall(input, null, InputLines, [Convert(value, TypeSymbol.From(typeof(System.Collections.IEnumerable)), value.Syntax), new BoundScriptCulture(input)]);
+		Report(DiagnosticCode.CommandInputType, input.Children[^1], type.Name);
+		return null;
+	}
+
+	static readonly MethodInfo InputText = typeof(CommandInput).GetMethod(nameof(CommandInput.Text))!;
+	static readonly MethodInfo InputLines = typeof(CommandInput).GetMethod(nameof(CommandInput.Lines))!;
+	static readonly MethodInfo InputOfAny = typeof(CommandInput).GetMethod(nameof(CommandInput.Of))!;
 
 	/// <summary>
 	/// A command for an environment, lowered to a call of the handler's <c>Invoke</c> with a
-	/// <see cref="FormattableString"/>, and the run's token after it for a handler that takes one, so the tiers need nothing
+	/// <see cref="FormattableString"/>, and the input and the run's token after it for a handler that takes them, so the tiers need nothing
 	/// new but the handler itself (<see cref="BoundEnvironment"/>). Its type is what the handler returns, void for an
 	/// <c>Action</c>; for a handler that returns a task, the call is wrapped in <c>await</c>'s wait (<see cref="AwaitValue"/>),
 	/// and its type is the task's result's (language design §8). The command is bound before the environment is looked up, so its own errors are
@@ -72,9 +102,10 @@ sealed partial class BodyBinder
 	/// is false, for a block's command, whose block reported it. A result the script may not use as
 	/// its own type is seen as its nearest granted base class.
 	/// </summary>
-	BoundExpression BindCommand(SyntaxNode syntax, SyntaxNode environment, SyntaxNode command, bool reportUnknown = true)
+	BoundExpression BindCommand(SyntaxNode syntax, SyntaxNode environment, SyntaxNode command, SyntaxNode? input, bool reportUnknown = true)
 	{
 		var text = BindCommandText(command);
+		var given = input is null ? null : BindCommandInput(input.Value);
 		if (environment.IsMissing)
 			return new BoundError(syntax);
 
@@ -86,7 +117,15 @@ sealed partial class BodyBinder
 			return new BoundError(syntax);
 		}
 
-		if (text is null)
+		var invoke = type.GetMethod("Invoke")!;
+		var parameters = invoke.GetParameters().Length;
+		if (input is not null && parameters < 3)
+		{
+			Report(DiagnosticCode.EnvironmentTakesNoInput, input.Value, name);
+			return new BoundError(syntax);
+		}
+
+		if (text is null || input is not null && given is null)
 			return new BoundError(syntax);
 
 		var index = program.Environments.IndexOf(name);
@@ -96,12 +135,16 @@ sealed partial class BodyBinder
 			program.Environments.Add(name);
 		}
 
-		var invoke = type.GetMethod("Invoke")!;
 		var result = invoke.ReturnType;
-		// A handler that takes the token that stops the run gets it after the command (language design §8).
-		ImmutableArray<BoundExpression> arguments = invoke.GetParameters().Length == 2
-			? [text, new BoundPropertyAccess(syntax, new BoundScriptRun(syntax), CommandToken, [])]
-			: [text];
+		// A handler that takes the token that stops the run gets it last, after the input when it takes that too, null for a
+		// command without one (language design §8).
+		BoundExpression Token() => new BoundPropertyAccess(syntax, new BoundScriptRun(syntax), CommandToken, []);
+		ImmutableArray<BoundExpression> arguments = parameters switch
+		{
+			3 => [text, given ?? Convert(new BoundLiteral(syntax, null, TypeSymbol.Null), TypeSymbol.String, syntax), Token()],
+			2 => [text, Token()],
+			_ => [text],
+		};
 
 		// A handler that returns a task: the command waits for it, as await does, and gives its result (language design §8).
 		if (result != typeof(void) && Awaitable.Find(result, out _) is { } pattern)
@@ -139,17 +182,17 @@ sealed partial class BodyBinder
 
 		var call = Command(syntax, environment, index, type, arguments, name);
 		// A public value type not granted: boxed to what the script sees (one the host keeps private, ReqqEngine boxes).
-		var given = seen != type.GetMethod("Invoke")!.ReturnType ? Convert(call, TypeSymbol.From(seen), syntax)
+		var answer = seen != type.GetMethod("Invoke")!.ReturnType ? Convert(call, TypeSymbol.From(seen), syntax)
 			: seen == result && result != typeof(void) ? Retyped(call, DeclaredTypes.OfHandler(handler, result))
 			: call;
 
 		// What await would take or refuse for its GetAwaiter(), the command takes or refuses too (.NET interop §2): a
 		// GetAwaiter() of its own that is no awaiter is RQ0168 here as there, and with none of its own, an extension method's
 		// is waited through, ambiguity included. Looked for on what the script sees, as anywhere else.
-		if (result != typeof(void) && given.Type.Kind == TypeKind.Clr && Awaitable.Find(given.Type.ClrType, out var why) is null
-			&& (why != Awaitable.NoGetAwaiter || PatternExtension("GetAwaiter", given, out var ambiguous) is not null || ambiguous is not null))
-			return AwaitValue(syntax, syntax, given);
-		return given;
+		if (result != typeof(void) && answer.Type.Kind == TypeKind.Clr && Awaitable.Find(answer.Type.ClrType, out var why) is null
+			&& (why != Awaitable.NoGetAwaiter || PatternExtension("GetAwaiter", answer, out var ambiguous) is not null || ambiguous is not null))
+			return AwaitValue(syntax, syntax, answer);
+		return answer;
 	}
 
 	/// <summary>The call of the handler of type <paramref name="type"/>, the environment's <paramref name="index"/>th of the program, with the command.</summary>
@@ -166,11 +209,13 @@ sealed partial class BodyBinder
 	/// </summary>
 	Type Seen(Type result) => program.Types.Seen(result);
 
-	/// <summary>A delegate type like <paramref name="invoke"/>'s, the command (and the token, if it takes one) in, <paramref name="result"/> out.</summary>
-	static Type WithResult(MethodInfo invoke, Type result) =>
-		invoke.GetParameters() is [var command, var token]
-			? typeof(Func<,,>).MakeGenericType(command.ParameterType, token.ParameterType, result)
-			: typeof(Func<,>).MakeGenericType(typeof(FormattableString), result);
+	/// <summary>A delegate type like <paramref name="invoke"/>'s, the command (and the input and the token, if it takes them) in, <paramref name="result"/> out.</summary>
+	static Type WithResult(MethodInfo invoke, Type result) => invoke.GetParameters().Length switch
+	{
+		3 => typeof(Func<,,,>).MakeGenericType(typeof(FormattableString), typeof(string), typeof(CancellationToken), result),
+		2 => typeof(Func<,,>).MakeGenericType(typeof(FormattableString), typeof(CancellationToken), result),
+		_ => typeof(Func<,>).MakeGenericType(typeof(FormattableString), result),
+	};
 
 	/// <summary>A void call that does nothing: what a hidden task that gives nothing leaves of the dynamic wait's null.</summary>
 	static readonly MethodInfo KeepAlive = typeof(GC).GetMethod(nameof(GC.KeepAlive))!;

@@ -170,6 +170,8 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0206](RQ0206.md) | An element of a dictionary literal that is no entry | error |
 | [RQ0207](RQ0207.md) | A number that is no rank in an array type | error |
 | [RQ0208](RQ0208.md) | A name of the script that is also an expected enum member | error |
+| [RQ0209](RQ0209.md) | An environment that takes no input | error |
+| [RQ0210](RQ0210.md) | A command's input of the wrong type | error |
 
 | ID | Title | Severity |
 |---|---|---|
@@ -192,6 +194,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ1016](RQ1016.md) | Too many unfinished async calls | error |
 | [RQ1017](RQ1017.md) | An `await` that cannot wait without script threads | error |
 | [RQ1018](RQ1018.md) | A value type or a string given to `is same as` at run time | error |
+| [RQ1019](RQ1019.md) | A command's input of the wrong type at run time | error |
 
 ## The REPL and the `reqq` command
 

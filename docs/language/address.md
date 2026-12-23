@@ -51,6 +51,29 @@ handler returns an `int`.
 	total = (address db "select count(*) from session") + 1
 	```
 
+## Input
+
+`with input` gives a command a text beside what it says, such as what a program reads from its standard input:
+
+```rexx
+-- address: sort
+names = ["pear", "fig", "apple"]
+sorted = address sort "ascending" with input names
+say sorted
+```
+
+- **A string** is given as it is. **A sequence** (an array, a list, a query) is a line for each value, written as
+	`say` writes it, and each ended by a line feed, the last one too. Null is an empty text.
+- Any other type is [RQ0210](../diagnostics/RQ0210.md), bytes too; write `$"{n}"` for a number's text. A
+	`dynamic` value or an `object` is looked at when the command runs ([RQ1019](../diagnostics/RQ1019.md)).
+- The environment's host decides whether it takes an input. For one that does not, `with input` is
+	[RQ0209](../diagnostics/RQ0209.md). The host registers one that does with a handler that gets the input between the
+	command and the token, `Address(name, (command, input, token) => …)`; the input is null for a command without one.
+- It is evaluated after the command's own values, and takes the rest of the expression. It works for a command
+	in a `do address` block too.
+- After `parse value`, `with` is the template's, so a command with an input goes in brackets there:
+	`parse value (address sort "ascending" with input names) with first .`.
+
 ## `do address`
 
 Inside `do address environment` … `end`, a clause that starts with a string is a command for that

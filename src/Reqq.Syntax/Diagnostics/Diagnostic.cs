@@ -539,6 +539,12 @@ public enum DiagnosticCode : ushort
 	/// (.NET interop §2, Enums); the arguments are the name and the enum.
 	/// </summary>
 	NameIsAlsoMember = 208,
+
+	/// <summary>RQ0209: a command <c>with input</c> for an environment whose handler takes none (language design §8); the argument is the environment.</summary>
+	EnvironmentTakesNoInput = 209,
+
+	/// <summary>RQ0210: a command's input that is neither a string nor a sequence of values, or a sequence of bytes; the argument is its type.</summary>
+	CommandInputType = 210,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -729,6 +735,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.UntypedCollection => "This array literal has no element with a type of its own to give it one; declare its type, as in 'parts as array of string = []'.",
 		DiagnosticCode.DiscardOutsideDeconstruction => "'.' throws an element away only among the targets of a deconstruction, as in '(first, .) = pair'.",
 		DiagnosticCode.CommandNotLiteral => "A command is a string literal or an interpolated string, so the values in it reach the host as parameters: write $\"…{value}…\" rather than building the text.",
+		DiagnosticCode.EnvironmentTakesNoInput => $"The address environment '{Argument}' takes no input: its host decides which do.",
+		DiagnosticCode.CommandInputType => $"A command's input is a string, or a sequence of values, a line for each (not of bytes), and this is {Argument}. For a value's text, write $\"{{value}}\".",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
 		DiagnosticCode.CastIsNotParse => $"A cast does not read text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
 		DiagnosticCode.AsyncNotTask => $"{Argument} is async, so it gives a Task, which '{Argument2}' does not return: nothing could await it, and an error in it would surface only when the run ends.",

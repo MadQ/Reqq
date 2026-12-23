@@ -198,6 +198,7 @@ say "hello" name
 	in an expression, `address` is the keyword only when a name and a string follow it on the same
 	line, and otherwise it is a name. In an expression it takes the rest of the expression:
 	`(address db "…") + 1`.
+- `with input expression` may follow the command: the text it is given ([input](address.md#input)).
 - `address environment` with no command is [RQ0039](../diagnostics/RQ0039.md), except as the
 	header of a `do` block, below.
 

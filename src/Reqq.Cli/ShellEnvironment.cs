@@ -15,7 +15,8 @@ using Reqq.Hosting;
 /// the program and the others its arguments, passed one by one. A hole of <c>$"…"</c> is part of one word and is never
 /// split or read for quotes, so its value cannot become a second argument, a pipe or a <c>;</c>: no platform shell
 /// reads the command, which is what keeps §8's rule that a value cannot change what a command says. The program
-/// shares the command's standard input, output and error, but for the output <c>capture</c> reads.
+/// shares the command's standard input, output and error, but for the output <c>capture</c> reads and the input a command
+/// gives <c>with input</c>.
 /// </remarks>
 static class ShellEnvironment
 {
@@ -42,16 +43,16 @@ static class ShellEnvironment
 	/// the program and everything it started. A synchronous handler could only kill it from a callback on the token,
 	/// where a failure to kill would throw into whoever cancelled it.
 	/// </remarks>
-	static Task<int> Run(FormattableString command, CancellationToken cancellationToken) => Run(command, output: null, cancellationToken);
+	static Task<int> Run(FormattableString command, string? input, CancellationToken cancellationToken) => Run(command, input, output: null, cancellationToken);
 
 	/// <summary>
 	/// Runs <paramref name="command"/>'s program as <c>shell</c> does, and gives its exit code and what it wrote to its
 	/// standard output, without the line break at the end. The script sees the elements by these names.
 	/// </summary>
-	static async Task<(int code, string output)> Capture(FormattableString command, CancellationToken cancellationToken)
+	static async Task<(int code, string output)> Capture(FormattableString command, string? input, CancellationToken cancellationToken)
 	{
 		using var output = new MemoryStream();
-		var code = await Run(command, output, cancellationToken).ConfigureAwait(false);
+		var code = await Run(command, input, output, cancellationToken).ConfigureAwait(false);
 		return (code, Text(output.GetBuffer().AsSpan(0, (int)output.Length)));
 	}
 
@@ -68,14 +69,17 @@ static class ShellEnvironment
 		return (Utf8.IsValid(output) ? Encoding.UTF8 : Console.OutputEncoding).GetString(output);
 	}
 
-	/// <summary>Runs <paramref name="command"/>'s program, its standard output copied to <paramref name="output"/> when that is not null.</summary>
-	static async Task<int> Run(FormattableString command, Stream? output, CancellationToken cancellationToken)
+	/// <summary>
+	/// Runs <paramref name="command"/>'s program, with <paramref name="input"/> as its standard input when that is not null, and its
+	/// standard output copied to <paramref name="output"/> when that is not null.
+	/// </summary>
+	static async Task<int> Run(FormattableString command, string? input, Stream? output, CancellationToken cancellationToken)
 	{
 		var words = Words(command);
 		if (words.Count == 0)
 			throw new ArgumentException("A shell command names the program to run, and its arguments after it: address shell \"git status\".");
 
-		var start = new ProcessStartInfo(ProgramPath(words[0])) { UseShellExecute = false, RedirectStandardOutput = output is not null };
+		var start = new ProcessStartInfo(ProgramPath(words[0])) { UseShellExecute = false, RedirectStandardInput = input is not null, RedirectStandardOutput = output is not null };
 		for (var i = 1; i < words.Count; i++)
 			start.ArgumentList.Add(words[i]);
 
@@ -86,6 +90,10 @@ static class ShellEnvironment
 		using var process = Process.Start(start)!;
 		try
 		{
+			// Written while its output is read, as a program may write before it has read everything. Not waited for: a
+			// program may end without reading it all.
+			if (input is not null)
+				_ = Feed(process, input);
 			// Read while the program runs: one that fills the pipe would otherwise wait for a reader, and never end.
 			var copied = output is null ? Task.CompletedTask : process.StandardOutput.BaseStream.CopyToAsync(output, cancellationToken);
 			var exited = process.WaitForExitAsync(cancellationToken);
@@ -103,6 +111,21 @@ static class ShellEnvironment
 		}
 
 		return process.ExitCode;
+
+		// Never fails: a program that ended, or closed its input, before it read everything is no error, as in a shell's pipe.
+		static async Task Feed(Process process, string input)
+		{
+			try
+			{
+				// The stream, not the writer: UTF-8 without a BOM, whatever the console's code page is.
+				var stream = process.StandardInput.BaseStream;
+				await using (stream.ConfigureAwait(false))
+					await stream.WriteAsync(Encoding.UTF8.GetBytes(input)).ConfigureAwait(false);
+			}
+			catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException or UnauthorizedAccessException)
+			{
+			}
+		}
 
 		static void Kill(Process process)
 		{

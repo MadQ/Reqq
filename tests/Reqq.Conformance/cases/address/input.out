@@ -1,0 +1,25 @@
+no input <- no input
+a string <- [one]
+as it is <- [one\n\ntwo]
+an array <- [b\na\n]
+a query <- [3\n2\n]
+nulls <- [a\n\nb\n]
+numbers <- [1,5\n2,25\n]
+null <- []
+null <- []
+null <- []
+empty <- []
+dynamic <- [text]
+dynamic <- [1\n2\n]
+dynamic <- []
+next 1
+next 2
+{0} <- [n 2]
+in brackets <- [a]!
+feedlog: in a block <- [xy]
+feedlog: none <- no input
+feedlog: hole 1 <- [p\nq\n]
+lambda <- [z]
+name <- [a name]
+p / q <- no input
+p / q <- [r]

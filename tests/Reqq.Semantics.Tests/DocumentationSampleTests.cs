@@ -97,7 +97,9 @@ public partial class DocumentationSampleTests
 					types = Type.GetType(name, throwOnError: false) is { } type ? types.With([type]) : types.WithNamespace(name);
 			foreach (Match address in AddressMarker().Matches(code))
 				foreach (var name in address.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-					types = types.WithEnvironment(name, new Func<FormattableString, int>(command => command.ArgumentCount));
+					types = types.WithEnvironment(name, name == "sort"
+						? new Func<FormattableString, string?, CancellationToken, string>((_, input, _) => input ?? "")
+						: new Func<FormattableString, int>(command => command.ArgumentCount));
 			foreach (Match exposed in ExposeMarker().Matches(code))
 			{
 				var setter = exposed.Groups[1].Value == "property";
