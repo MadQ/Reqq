@@ -45,6 +45,23 @@ public class RtfTests
 	}
 
 	/// <summary>
+	/// A script reads the same in the pane as it does to <c>reqq</c>, whichever encoding an editor or a shell saved it in:
+	/// Windows PowerShell's <c>&gt;</c> writes UTF-16, which read as UTF-8 is a blank between every two letters. The mark at the
+	/// start is not a part of the text.
+	/// </summary>
+	[Test]
+	[Arguments("utf-8", false)]
+	[Arguments("utf-8", true)]
+	[Arguments("utf-16", true)]
+	[Arguments("utf-16BE", true)]
+	public async Task A_file_is_read_in_its_encoding(string encoding, bool mark)
+	{
+		var its = System.Text.Encoding.GetEncoding(encoding);
+
+		await Assert.That(Rtf.Decode([.. mark ? its.GetPreamble() : [], .. its.GetBytes("say \"é🏴\"")])).IsEqualTo("say \"é🏴\"");
+	}
+
+	/// <summary>
 	/// In a contrast theme there are no colors at all, so that Windows' own, which the user chose to be able to read, are used.
 	/// </summary>
 	[Test]

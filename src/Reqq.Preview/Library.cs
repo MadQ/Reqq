@@ -32,7 +32,7 @@ static unsafe partial class Library
 		}
 	}
 
-	/// <summary>Never: a library of native .NET code cannot be unloaded. The preview process ends by itself when it is not used.</summary>
+	/// <summary>Never: a library of native .NET code cannot be unloaded. The preview process keeps it, and its file, until that process ends.</summary>
 	[UnmanagedCallersOnly(EntryPoint = "DllCanUnloadNow")]
 	static int CanUnloadNow() => 1;
 

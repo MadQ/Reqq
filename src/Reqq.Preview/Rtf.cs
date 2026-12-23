@@ -22,6 +22,13 @@ static class Rtf
 
 	static ReadOnlySpan<int> Dark => [0xD4D4D4, 0x569CD6, 0xD4D4D4, 0x4EC9B0, 0xB5CEA8, 0xCE9178, 0x6A9955, 0xC586C0, 0xD4D4D4];
 
+	/// <summary>The text of a file, read as <c>reqq</c> reads a script: UTF-8, unless it starts with the mark of another encoding.</summary>
+	public static string Decode(byte[] file)
+	{
+		using var reader = new StreamReader(new MemoryStream(file), Encoding.UTF8);
+		return reader.ReadToEnd();
+	}
+
 	/// <summary>The rich text of <paramref name="text"/>, all of it ASCII; in <see cref="Scheme.System"/> it has no colors of its own.</summary>
 	public static string Of(string text, Scheme scheme)
 	{

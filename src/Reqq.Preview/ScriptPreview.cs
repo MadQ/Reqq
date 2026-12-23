@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
-using System.Text;
 
 namespace Reqq.Preview;
 
@@ -85,8 +84,7 @@ sealed partial class ScriptPreview : IInitializeWithStream, IPreviewHandler, IOl
 			bytes.Advance((int)read);
 		}
 
-		var text = bytes.WrittenSpan;
-		return Encoding.UTF8.GetString(text.StartsWith("\uFEFF"u8) ? text[3..] : text);
+		return Rtf.Decode(bytes.WrittenSpan.ToArray());
 	}
 
 	public void Unload()

@@ -4,6 +4,7 @@
 		which Windows' preview process loads without a .NET runtime. 'dotnet publish src/Reqq.Preview -r win-x64' makes
 		reqq-preview.dll, with Visual Studio's C++ tools; Reqq.Cli's next build puts it next to reqq.exe, where
 		registering looks for it. An ordinary build only checks the code.
+		After a preview Windows keeps the library open: end prevhost.exe before publishing it anew.
 	-->
 	<PropertyGroup>
 		<AssemblyName>reqq-preview</AssemblyName>
