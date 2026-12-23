@@ -1,12 +1,12 @@
 # Session handoff
 
-**2026-12-23 15:45 EST (Eastern Standard Time)**
+**2026-12-23 21:27 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, and what writing them asked for.** All of it is merged into `dev` and pushed. The last code
-change is `6cb37c4`; only documentation changed since. No GitHub issue is open and no task branch is left. All
-2,489 tests passed just before that merge, on Windows.
+change is `7d14218`; only documentation changed since. No GitHub issue is open and no task branch is left. All
+2,524 tests passed just before that merge, on Windows.
 
 | Merge | What |
 |---|---|
@@ -22,6 +22,8 @@ change is `6cb37c4`; only documentation changed since. No GitHub issue is open a
 | `fe2511b` | `--dangerously-grant-all`, `--footgun-mode on\|off` and `--sandbox`; `ReqqEngine.AllowEverything` for hosts |
 | `13cde05` | Patterns after `is`: `n is >= 2 and < 10 or 33`, `day is Saturday or Sunday` |
 | `6cb37c4` | Terse lambdas: `.Where(.age > 3)` for `.Where(lam p to p.age > 3)` |
+| `942b5b3` | Colors in editors: a grammar and an extension for Visual Studio Code ([editors](../../editors/README.md)) |
+| `7d14218` | Colors in Explorer's preview pane, with a previewer of our own, `Reqq.Preview` |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -62,6 +64,11 @@ The reasons are in the [language design](../design/language-design.md), in the s
   only, and an `or` inside one with an `and` outside needs brackets (RQ0211).
 - **§10, terse lambdas:** a name that starts with a dot is of the item of the innermost argument that can be a lambda with one
   parameter; one overload that takes such a lambda is enough. The item itself keeps `lam`.
+- **§13, the editors' grammar is an approximation,** compared with the parser over every sample and case; exact colors in an editor
+  need a language server, later, with completion and errors.
+- **§12 and §14, the previewer** is native code and references `Reqq.Syntax` alone. An ordinary build doesn't make it:
+  `dotnet publish src/Reqq.Preview -r win-x64` from PowerShell, then another build, puts it next to `reqq.exe`. In Git Bash
+  Git's own `link` is found in place of the linker, and the SDK remembers it in `artifacts/obj`: delete the project's folder there.
 - New diagnostics: RQ0209 to RQ0217, RQ1019, RQ9006 to RQ9008.
 - `Same`, `Warn` and `Input` are at the end of `Keyword`, out of order, on purpose: the parser's keyword sets are a
   `ulong`, and `When` is bit 63.
@@ -110,14 +117,19 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (�
   lines of one character for UTF-16 (in `docs/language/command.md`).
 - The REPL offers no members after a terse lambda's dot (`xs.Where(.`), and outside an argument (`f = .name`) there are
   no terse lambdas.
-- `--register` colours nothing: the preview pane shows `.reqq` files as plain text.
+- The preview pane's previewer was tried in Windows' preview process with a small program of the session's, in dark colors. Not
+  tried: Explorer itself, light colors, a contrast theme, the keyboard, and Windows on ARM, which has none.
+- The colors were not looked at in Visual Studio Code, and whether Visual Studio picks the grammar up was not tried.
 - Not checked by any test: that a sample's output matches what the prose around it says.
 
 ## Next
 
 No issue is waiting. Candidates, none started and in no order:
 
-- **Colours for Reqq** in the preview pane and editors, and **`.rqproj` files** (idea 9).
+- **`.rqproj` files** (idea 9).
+- **The groups of a pattern shown by their background** in the REPL (idea 12).
+- **A language server:** exact colors, completion and errors in editors.
+- **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (§16), when the owner wants to return to it.
 - **Older raw ideas:** terminal escapes (2), raising a text (5), `clip` (7).
 
@@ -126,7 +138,7 @@ No issue is waiting. Candidates, none started and in no order:
 The critic passes were removed from AGENTS.md in `5c949bf`; the review loop is meant to cover them. In this
 session it found real problems in most branches, all fixed: six in the question for grants, three in `--register`, two in the
 preview pane, seven in the samples, one in `warn`, two in
-`--dangerously-grant-all`, five in the patterns. It found nothing in the elevated answers, the chained lines, `with input` or the terse lambdas. If
+`--dangerously-grant-all`, five in the patterns. It found seven in the editors' colors and one in the previewer. It found nothing in the elevated answers, the chained lines, `with input` or the terse lambdas. If
 bugs of the kind the critics caught turn up later in merged work, bring a pass back.
 
 Still open from the prompt audits:
