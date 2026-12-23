@@ -81,12 +81,11 @@ hello.reqq(7,14): error RQ0100: 'nmae' has not been declared or assigned before 
 Nothing ran. `reqq` checks the whole script first. The message gives the file, the line and column, an ID and what is wrong. Each ID
 has a page, here [RQ0100](../../diagnostics/RQ0100.md). Put `name` back.
 
-## Ask for more
+## Read a file
 
-A script gets a safe core of .NET: text, numbers, dates, collections and the like. Files, processes and the network are not in it.
-You decide whether a script gets them, and each thing you give it is a *grant*.
+A script that reads a file needs your yes, once: `reqq` asks, you press `a`, and it never asks about that again.
 
-Save this as `lines.reqq`. Its `use` line says which type it needs:
+Save this as `lines.reqq`:
 
 <!--
 -- grant: System.IO.File
@@ -102,7 +101,7 @@ then say path "has" File.ReadAllLines(path).Length "lines."
 else say "There is no file" path
 ```
 
-Run `reqq lines.reqq hello.reqq` at a console. Before any of the script runs, `reqq` asks, naming the script by its full path:
+Run `reqq lines.reqq hello.reqq` at a console. Before any of the script runs, `reqq` asks:
 
 ```text
 reqq: C:\Scripts\lines.reqq asks for more than a script may use by default:
@@ -111,15 +110,35 @@ Say yes only to a script you trust: with access to files, it can do anything you
 Allow it? [o]nce, [a]lways for this script, [N]o:
 ```
 
-Type `o` to allow it for this run, or `a` to allow it from now on. Enter alone means no, and the script
-doesn't run. A yes to files is a yes to everything you can do yourself, so read a script you didn't write first. With `o`, the
-script runs:
+Type `a` to allow it from now on, or `o` for this run only. Enter alone means no, and the script doesn't run. After a yes, it
+does:
 
 ```text
 hello.reqq has 8 lines.
 ```
 
-To grant it on the command line instead, put `--allow` before the script:
+> [!TIP]
+> **Too strict for you? Turn it off.**
+>
+> The question is there for scripts you didn't write. For your own, you choose:
+>
+> | You want | Do this |
+> |---|---|
+> | No more questions about this script | answer `a` (it asks again only for something new) |
+> | No questions for one run | `reqq --dangerously-grant-all lines.reqq` |
+> | No questions, ever | `reqq --footgun-mode on` |
+>
+> The last two let a script do anything you can, as a bash or Python script always could. `reqq` says so in a line at each such
+> run, and `reqq --footgun-mode off` brings the questions back. More in [No sandbox](../../language/command.md#no-sandbox).
+
+What is this good for? You can run a script from a stranger and see what it wants before it touches a file. Text, numbers, dates,
+collections and the like are free for every script. Files, programs and the network are yours to give, and each thing you give is
+a *grant*. Be sure of a stranger's script before you say yes: with files, it can do anything you can.
+
+**The `use` line is optional.** It names what a script needs, so that `reqq` can ask for all of it in one question. The script
+works without it too.
+
+To grant something on the command line instead, put `--allow` before the script:
 
 ```powershell
 reqq --allow System.IO.File lines.reqq hello.reqq

@@ -35,6 +35,20 @@ argument, so a quoted `"two words"` stays whole for `parse arg a, b`.
 At a console, `reqq` asks when a script needs more than its options grant it, and runs it when you
 say yes. Nothing of the script has run by then.
 
+> [!TIP]
+> **Too strict for you? Turn it off.**
+>
+> The question is there for scripts you didn't write. For your own, you choose:
+>
+> | You want | Do this |
+> |---|---|
+> | No more questions about this script | answer `a` (it asks again only for something new) |
+> | No questions for one run | `reqq --dangerously-grant-all count.reqq` |
+> | No questions, ever | `reqq --footgun-mode on` |
+>
+> The last two let a script do anything you can, as a bash or Python script always could. `reqq` says so in a line at each such
+> run, and `reqq --footgun-mode off` brings the questions back. More in [No sandbox](#no-sandbox).
+
 ```text
 > reqq count.reqq
 reqq: C:\Scripts\count.reqq asks for more than a script may use by default:
