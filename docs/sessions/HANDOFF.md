@@ -1,12 +1,12 @@
 # Session handoff
 
-**2026-12-23 21:27 EST (Eastern Standard Time)**
+**2026-12-23 17:42 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, and what writing them asked for.** All of it is merged into `dev` and pushed. The last code
-change is `7d14218`; only documentation changed since. No GitHub issue is open and no task branch is left. All
-2,524 tests passed just before that merge, on Windows.
+change is `18ab11e`. No GitHub issue is open and no task branch is left. All
+2,538 tests passed just before that merge, on Windows.
 
 | Merge | What |
 |---|---|
@@ -24,6 +24,7 @@ change is `7d14218`; only documentation changed since. No GitHub issue is open a
 | `6cb37c4` | Terse lambdas: `.Where(.age > 3)` for `.Where(lam p to p.age > 3)` |
 | `942b5b3` | Colors in editors: a grammar and an extension for Visual Studio Code ([editors](../../editors/README.md)) |
 | `7d14218` | Colors in Explorer's preview pane, with a previewer of our own, `Reqq.Preview` |
+| `18ab11e` | The documentation pilot: a [site](../../site/README.md) made of `docs/`, four pages, the `docs-writer` agent, and tests of links and of the output a page shows |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -120,11 +121,16 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 - The preview pane's previewer was tried in Windows' preview process with a small program of the session's, in dark colors. Not
   tried: Explorer itself, light colors, a contrast theme, the keyboard, and Windows on ARM, which has none.
 - The colors were not looked at in Visual Studio Code, and whether Visual Studio picks the grammar up was not tried.
-- Not checked by any test: that a sample's output matches what the prose around it says.
+- A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
+- The site was looked at in Chrome only, at one window size. No CI builds it, and it isn't hosted anywhere.
 
 ## Next
 
-No issue is waiting. Candidates, none started and in no order:
+No issue is waiting. **The owner decides whether the documentation goes on past its pilot:** its results, with the cost in tokens by
+model, are in the [plan](../design/documentation-plan.md#phases). Three questions about the language came out of it (ยง16): a step of 0,
+a loop to its type's largest value, and the arguments as a list.
+
+Other candidates, none started and in no order:
 
 - **`.rqproj` files** (idea 9).
 - **The groups of a pattern shown by their background** in the REPL (idea 12).
