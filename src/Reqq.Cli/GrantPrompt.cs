@@ -24,6 +24,9 @@ static class GrantPrompt
 		// Said in full, as it is worth more than any type: a program can do whatever its user can.
 		if (shell)
 			output.WriteLine("  to run programs (--address shell), which can do anything you can");
+		// Said for every type and namespace: which of .NET's reach a file, straight or through another, is no list to keep right.
+		if (names.Count > 0)
+			output.WriteLine("Say yes only to a script you trust: with access to files, it can do anything you can.");
 		if (onlyOnce is not null)
 			output.WriteLine($"The answer is for this run only: {onlyOnce}.");
 

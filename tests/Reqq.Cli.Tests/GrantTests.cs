@@ -62,6 +62,7 @@ public class GrantTests
 			  System.IO.File
 			  System.Net
 			  to run programs (--address shell), which can do anything you can
+			Say yes only to a script you trust: with access to files, it can do anything you can.
 			The answer is for this run only: no reason.
 			Allow it? [o]nce, [N]o: Allow it? [o]nce, [N]o: 
 

@@ -37,6 +37,7 @@ say yes. Nothing of the script has run by then.
 reqq: C:\Scripts\count.reqq asks for more than a script may use by default:
   System.IO.Directory
   System.IO.File
+Say yes only to a script you trust: with access to files, it can do anything you can.
 Allow it? [o]nce, [a]lways for this script, [N]o:
 ```
 
@@ -47,6 +48,9 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 	say `once` to a script in a folder that others can write to. `reqq --forget count.reqq` takes the
 	answer back. The answers are lines of a text file, `%LOCALAPPDATA%\Reqq\grants` on Windows, and
 	`$XDG_STATE_HOME/reqq/grants` elsewhere (`~/.local/state` when that is not set).
+- **A script that may write files may do anything you can:** it could put a program where Windows starts it, or
+	write itself an answer into that file. So a yes to `System.IO` is as much as one to running programs, for
+	this run and for later ones.
 - **It may ask more than once:** what a script needs may show only when it has something else. A
 	script that names every type in its [`use`](syntax.md#use) asks for them all at once.
 - **Running as an administrator**, or as root, `reqq` neither remembers an answer nor uses one: any

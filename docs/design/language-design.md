@@ -2307,6 +2307,9 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 		teach its author to say yes without reading. The price is that another file put at the path has it too.
 	- **An elevated run neither reads nor writes the answers:** any program of the user's can write the file,
 		and would get an administrator's rights by it. It asks each time.
+	- **The answers are not protected from the scripts themselves:** one that was given file access, even
+		once, can write itself any grant. *Rejected:* signing the lines, as such a script can read the key too,
+		or put a program where the system starts it. So file access is full access, and the question says so.
 	- **`--no-ask`** is for a scheduled task or a build that has a console and nobody at it, and
 		**`--forget <script>`** takes the answers back. Only `o`, `once`, `a` and `always` are a yes; keys typed
 		before the question was there are dropped.
