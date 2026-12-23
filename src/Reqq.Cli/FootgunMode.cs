@@ -47,19 +47,18 @@ sealed class FootgunFile(string file) : FootgunMode
 		}
 
 		var folder = Path.GetDirectoryName(file)!;
-		var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+		var made = !Directory.Exists(folder);
+		Directory.CreateDirectory(folder);
+		File.WriteAllText(file, "While this file is here, reqq runs scripts with no sandbox. 'reqq --footgun-mode off' deletes it.\n");
 		if (OperatingSystem.IsWindows())
-			Directory.CreateDirectory(folder);
-		else
-		{
-			// For its owner to write and all to read, whatever the umask says.
-			const UnixFileMode read = UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
-			options.UnixCreateMode = read | UnixFileMode.UserWrite;
-			Directory.CreateDirectory(folder, read | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
-		}
+			return;
 
-		using var writer = new StreamWriter(file, options);
-		writer.WriteLine("While this file is here, reqq runs scripts with no sandbox. 'reqq --footgun-mode off' deletes it.");
+		// For its owner to write and all to read. Set, not asked for as the two are made: a umask takes from what is asked for, and
+		// with root's at 077 the machine's mode would be on for nobody but root. A folder that was there keeps its own.
+		const UnixFileMode read = UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+		if (made)
+			File.SetUnixFileMode(folder, read | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+		File.SetUnixFileMode(file, read | UnixFileMode.UserWrite);
 	}
 }
 

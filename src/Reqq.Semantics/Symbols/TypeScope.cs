@@ -357,6 +357,9 @@ public sealed class TypeScope
 	/// <summary>Whether <paramref name="ns"/> is a namespace a script may name in a <c>use</c> as everything is allowed. Its types are loaded then, for <see cref="WithNamespace"/>.</summary>
 	public bool AllowsNamespace(string ns) => AllowsEverything && LoadableTypes.LoadNamespace(ns);
 
+	/// <summary>Whether a script may write a full name that starts with <paramref name="root"/>, as everything is allowed and a namespace starts so: <c>Acme</c> for <c>Acme.Tools</c>.</summary>
+	public bool AllowsNamespacesUnder(string root) => AllowsEverything && LoadableTypes.HasNamespacesUnder(root);
+
 	/// <summary>Whether a script may use the members of <paramref name="type"/>.</summary>
 	public bool IsGranted(Type type)
 	{
@@ -490,12 +493,15 @@ public sealed class TypeScope
 		return null;
 	}
 
-	/// <summary>Whether a loaded assembly has a public type in namespace <paramref name="ns"/>, exactly. Only for errors, as <see cref="FindNotGranted"/>.</summary>
-	public static bool IsLoadedNamespace(string ns)
+	/// <summary>
+	/// Whether a loaded assembly has a public type in namespace <paramref name="ns"/>, exactly; with <paramref name="grantable"/>,
+	/// one <see cref="WithNamespace"/> finds without being told the assembly, which a collectible one is not.
+	/// </summary>
+	public static bool IsLoadedNamespace(string ns, bool grantable = false)
 	{
 		foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
 		{
-			if (assembly.IsDynamic)
+			if (assembly.IsDynamic || grantable && assembly.IsCollectible)
 				continue;
 			try
 			{

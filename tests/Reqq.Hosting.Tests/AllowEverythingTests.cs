@@ -1,3 +1,7 @@
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.Loader;
+
 namespace Reqq.Hosting.Tests;
 
 /// <summary>
@@ -130,6 +134,47 @@ public class AllowEverythingTests
 
 			await Assert.That(result.Diagnostics.Select(d => d.Id)).IsEquivalentTo([id]);
 			await Assert.That(result.MissingGrants).IsEmpty();
+		}
+	}
+
+	/// <summary>
+	/// A <c>use</c> of a namespace that only a plug-in in a collectible load context has is the missing grant RQ0177, as
+	/// without the call, and one of its types is found by its full name; once the host grants the namespace from its
+	/// assembly, the <c>use</c> is fine.
+	/// </summary>
+	/// <remarks>
+	/// A grant of a namespace looks past such assemblies unless it is given one, so a <c>use</c> cannot stand for it. When the two
+	/// disagreed on that, the engine threw an <see cref="ArgumentException"/> at the host. The plug-in is an assembly with one
+	/// empty public class, whose namespace starts with neither <c>System</c> nor <c>Microsoft</c>, which the binder knows as
+	/// namespaces without looking; so the full name also shows that any other start is looked for. It is made here and loaded from memory, as no real one is sure to be in such a context.
+	/// </remarks>
+	[Test]
+	public async Task A_namespace_of_a_collectible_plug_in_needs_a_grant()
+	{
+		var plugin = new PersistedAssemblyBuilder(new AssemblyName("Acme.Collectible"), typeof(object).Assembly);
+		plugin.DefineDynamicModule("Acme.Collectible").DefineType("Acme.Collectible.Tool", TypeAttributes.Public | TypeAttributes.Class).CreateType();
+		using var image = new MemoryStream();
+		plugin.Save(image);
+		image.Position = 0;
+		var context = new AssemblyLoadContext("plug-in", isCollectible: true);
+		var assembly = context.LoadFromStream(image);
+		try
+		{
+			var engine = Engine(ExecutionTier.Interpreter, out var output);
+			engine.AllowEverything();
+
+			await Assert.That(engine.Run("use Acme.Collectible").Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0177"]);
+			await Assert.That(string.Join("\n", engine.Run("say Acme.Collectible.Tool().GetType().Name").Diagnostics)).IsEqualTo("");
+			await Assert.That(output.ToString()).IsEqualTo("Tool\n");
+			await Assert.That(engine.Run("say Acme.Collectible.Nope()").Diagnostics.Single().Message).StartsWith("'Acme.Collectible.Nope' has not been declared");
+			await Assert.That(engine.Run("say Acm.Collectible.Tool()").Diagnostics.Single().Message).StartsWith("'Acm' has not been declared");
+
+			engine.AllowNamespace("Acme.Collectible", assembly);
+			await Assert.That(engine.Run("use Acme.Collectible").Ran).IsTrue();
+		}
+		finally
+		{
+			context.Unload();
 		}
 	}
 

@@ -63,7 +63,33 @@ static class LoadableTypes
 	{
 		foreach (var assembly in index.Value.Namespaces.GetValueOrDefault(ns) ?? [])
 			Load(assembly);
-		return TypeScope.IsLoadedNamespace(ns);
+		return TypeScope.IsLoadedNamespace(ns, grantable: true);
+	}
+
+	/// <summary>Whether a public type is in namespace <paramref name="root"/> or below it. Asked only of a name that is nothing else.</summary>
+	public static bool HasNamespacesUnder(string root)
+	{
+		if (index.Value.Namespaces.Keys.Any(IsUnder))
+			return true;
+		// One loaded since, from elsewhere: a plug-in's.
+		foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+		{
+			if (assembly.IsDynamic)
+				continue;
+			try
+			{
+				if (assembly.GetExportedTypes().Any(t => t.Namespace is { } ns && IsUnder(ns)))
+					return true;
+			}
+			catch (Exception e) when (e is NotSupportedException or ReflectionTypeLoadException or FileNotFoundException)
+			{
+				// Its types cannot be listed; WithNamespace passes such an assembly over too.
+			}
+		}
+
+		return false;
+
+		bool IsUnder(string ns) => ns.StartsWith(root, StringComparison.Ordinal) && (ns.Length == root.Length || ns[root.Length] == '.');
 	}
 
 	static Assembly? Load(string name)
