@@ -1,23 +1,24 @@
 # Session handoff
 
-**2026-12-22 15:27 EST (Eastern Standard Time)**
+**2026-12-23 13:22 EST (Eastern Standard Time)**
 
 ## Summary
 
-**No GitHub issue is open.** #26 (tuples), #27 (arrays and array literals), #28 (`address capture`), #29 (`async` nested procedures) and #30 (enum members without the enum's name) are built, merged into
-`dev`, pushed and closed, after #18 to #25 earlier. The last code change on `dev` is `8121d75`; only
-AGENTS.md, `.gitignore` and this file changed since. No local task branch is left. All 2,320 tests passed on the code that was merged (`d88aa56`).
-
-This file is in the repository since 2026-12-22, so that work can go on from another machine: see
-*Starting on another machine*.
+**The first samples, and what writing them asked for.** All of it is merged into `dev` and pushed. The last code
+change is `db7f406`; only documentation changed since. No GitHub issue is open and no task branch is left. All
+2,417 tests passed just before that merge, on Windows.
 
 | Merge | What |
 |---|---|
-| `a1a211c` | #26: element names and `dynamic` on type arguments, array elements and nullable tuples; nullable tuples convert and compare |
-| `0b1eaaa` | #27: `[..xs, 4]`, `["a": 1]`, `array 2d of int`, `[d, 1]` of `dynamic`, builders that take only a span |
-| `566b4d3` | #28: `(code, output) = address capture "git status"`; a handler's tuple names and `dynamic` reach the script |
-| `83b8fd6` | #29: `async procedure` inside a procedure; a waiting call holds no thread on the IL tier |
-| `8121d75` | #30: `day as DayOfWeek = Monday`, `Split(",", RemoveEmptyEntries or TrimEntries)`, `if day = Friday` |
+| `f8b9e0a` | The sample `fp` ([samples](../../samples/README.md)), run on every tier by the suite; a lambda's own error is reported |
+| `a618383` | The samples `logsummary`, `rename`, `guess`, and `samples/Host`, a C# program that embeds Reqq |
+| `d09a878` | `reqq` asks at a console for the grants a script needs; `--no-ask`, `--forget` |
+| `80e3e09` | *Always* works in an elevated run too, with answers only an administrator can write |
+| `9ab8418` | `reqq --register`: Windows runs `.reqq` files by their name; `--unregister`, `--pause`, `#register` |
+| `dc3c90d` | `.reqq` files show in Explorer's preview pane |
+| `d786088` | A line that starts with `.` goes on with the one before it; an argument that was not passed is null |
+| `7eaedd4` | `warn` writes a line to standard error |
+| `db7f406` | `with input` gives a command a text, such as a program's standard input |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -38,30 +39,29 @@ these, which the way of working relies on and which live in the user's own setup
 The review ledgers stay behind too, but no loop is in progress, so nothing depends on them.
 
 First: `git pull --ff-only` on `dev`, `roslyn_build_project`, then
-`dotnet test --solution Reqq.slnx --no-build` (about a minute).
+`dotnet test --solution Reqq.slnx --no-build` (20 seconds to a minute).
 
-## Decisions made (language design §4; #28: §8 and §12)
+## Decisions made (2026-12-23)
 
-- **#26, Breaking:** the elements of a `List of dynamic` or an `array of dynamic` are `dynamic`,
-  where they were `object`.
-- **#27, the spread is C#'s `..`:** the owner's exception to "words over symbols", **to be
-  investigated further later**. It is the open question in §16; `over`, `all` and `each` were the
-  words considered.
-- **#27, dictionary literals:** keys are expressions (`[name: 1]` uses the variable `name`), and the
-  last entry of a key wins. `[..a, ..b]` with no `key: value` is an array of pairs unless a
-  dictionary type is declared. A `dynamic` spread in one needs a declared type.
-- **#27, multi-dimensional arrays:** `array 2d of T`, up to `32d`, in messages too. No literal makes
-  one. `array 2 of int` is RQ0207, which says what to write.
-- **#28:** an environment of its own beside `shell`, granted with it; two values, and the program's
-  errors go to the console. **Breaking:** a handler that returns `dynamic` gives `dynamic`.
-- **#29:** lowered as `lam async` is (`LambdaSymbol.AsyncBody`, `BodyBinder.StartNestedBody`): the delegate takes the
-  parameters and starts a second lambda, the body. No break, no new diagnostics.
-- **#30:** a value of the script with the name of a member of the expected enum is RQ0208 (**Breaking**); enums only,
-  not static members of other types. Binder only: `BodyBinder.EnumNames.cs`. `Convert` is for a place that expects
-  its type and checks for RQ0208; `ConvertPlain` is for a type that comes from the value itself, a cast or an operator.
-- New diagnostics: RQ0208 (#30), RQ0206 (no entry in a dictionary literal), RQ0207 (no rank).
+The reasons are in the [language design](../design/language-design.md), in the sections named here.
 
-## How the literals are built (for the next change nearby)
+- **§12, a check belongs where there is a boundary:** the sandbox stands between a script and what its user can do, and
+  an elevated run's answers between the user's programs and an administrator's rights. What a
+  program with the user's rights can already do is not guarded against.
+- **§12, file writing is full access,** and the question for grants says so.
+- **§3, only `.name` continues a line.** Reqq has no `?.`, so there is nothing to do for it.
+- **§7, Breaking:** an argument that was not passed is null for `parse arg`, not `""`. Both read as empty.
+- **§7, Breaking:** in a script with a procedure `warn`, the clause `warn("x")` is now the instruction, as with
+  `say`; `call warn "x"` reaches the procedure.
+- **§8, `with input`** takes a string, or a sequence as a line for each value ended by `\n`; a number and bytes are
+  refused. The host decides who takes one, by a handler with three parameters, `(command, input, token)`.
+- New diagnostics: RQ0209, RQ0210, RQ1019, RQ9006, RQ9007.
+- `Same`, `Warn` and `Input` are at the end of `Keyword`, out of order, on purpose: the parser's keyword sets are a
+  `ulong`, and `When` is bit 63.
+
+From the session before (#26 to #30), still open: the spread's spelling, `..` (§16).
+
+## How the literals are built (from #27, for the next change nearby)
 
 - `src/Reqq.Semantics/Binding/BodyBinder.Collections.cs` lowers every literal to nodes that both tiers
   already run; neither tier has code of its own for it. `src/Reqq.Runtime/CollectionLiterals.cs` has
@@ -95,49 +95,53 @@ First: `git pull --ff-only` on `dev`, `roslyn_build_project`, then
 - Not built, each noted where it belongs in the design notes: an
   extension method as a delegate, `op_True`/`op_False` ([.NET interop](../design/dotnet-interop.md)),
   overload help in the REPL, an `interpret` that returns its variables.
-- Not measured: no benchmarks were run for #26 to #30.
+- Not measured: no benchmarks were run for #26 to #30, or for anything of 2026-12-23.
+- **Nothing of 2026-12-23 was run on Linux or macOS,** the elevated answers' folders (`/var/lib/reqq`, `/var/db/reqq`) included.
+- An older Windows program reads `with input`'s UTF-8 in the console's code page, and Windows' own `sort` takes
+  lines of one character for UTF-16 (in `docs/language/command.md`).
+- `--register` colours nothing: the preview pane shows `.reqq` files as plain text.
 - Not checked by any test: that a sample's output matches what the prose around it says.
 
 ## Next
 
-No issue is waiting. Candidates, none decided:
+No issue is waiting. Candidates, none started and in no order:
 
+- **`--dangerously-grant-all`** and its setting ([dumb idea 10](../design/dumb-ideas.md)). The two ways in are
+  agreed; the rest is proposed there and needs the owner's answers first, above all whether the setting needs an administrator for
+  runs that are not elevated.
+- **Terse lambdas,** `.Where(.changes.Count > 0)` (idea 11), and **`is A or B`** (idea 8): both raw, written out
+  with questions. Neither would break a script.
+- **Colours for Reqq** in the preview pane and editors, and **`.rqproj` files** (idea 9).
 - **The spread's spelling** (§16), when the owner wants to return to it.
-- **Raw ideas** in [dumb-ideas.md](../design/dumb-ideas.md): terminal escapes (2), raising a text (5), `clip` (7).
+- **Older raw ideas:** terminal escapes (2), raising a text (5), `clip` (7).
 
 ## The review loop, to keep an eye on
 
-The critic passes were removed from AGENTS.md in `5c949bf`; the review loop is meant to cover them.
-Since then: #26's review (`medium`) found three real bugs, all fixed; #27's (`low`) found nothing; #28's (`medium`) found a hang, fixed, and a
-wrong sentence in the docs; #29's (`medium`) found nothing; #30's found three real bugs, all fixed: two in the first pass (`medium`), one in the last (`low`). If
+The critic passes were removed from AGENTS.md in `5c949bf`; the review loop is meant to cover them. In this
+session it found real problems in most branches, all fixed: six in the question for grants, three in `--register`, two in the
+preview pane, seven in the samples, one in `warn`. It found nothing in the elevated answers, the chained lines or `with input`. If
 bugs of the kind the critics caught turn up later in merged work, bring a pass back.
 
-A second prompt audit (2026-12-22) corrected AGENTS.md: which subagents load it, the *Terminal*
-section, the array exception to the LINQ rule, what "the owner's session" is, and that follow-up
-issues need no asking. It also changed `cr-loop`'s `SKILL.md`, which is now the repository's copy.
-Still open:
+Still open from the prompt audits:
 
 - Nobody has tested whether RoslynMcp's default workspace follows a session that switches into a
   worktree (AGENTS.md says it doesn't).
-- `cr-loop` says `code-review low` gives at most 4 findings and skips docs and tests; not confirmed.
-- The local `context7-mcp` skill repeats the global `context7.md` rule and a skill the Context7
-  server now supplies itself.
-- The Bright Data plugin's `bright-data-mcp` skill says it must replace all web tools; its server
-  isn't connected here.
+- `cr-loop` says `code-review low` gives at most 4 findings and skips docs and tests. The skill's own text
+  says so too; what it does was not measured.
 
 ## Outside the repository
 
-Only on the machine this was written on (the checkout in `J:\Projects\Reqq`):
-
-- `J:\Projects\RoslynMcp`: a change to its `AGENTS.md` is uncommitted, left for the owner.
-- `~/.claude/rules/agent-feedback.md` is a reconstruction of an original on another machine: compare
-  the two, and append this machine's log (`~/.claude/agent-feedback.md`, four entries) to that one's.
-- `.madq_roslynmcp.json` in the checkout is untracked and not part of any task; leave it.
-- Review ledgers: `~/.claude/cr-loop/MadQ-Reqq/*.md`.
-
-On GitHub: five old branches, all fully merged into `dev`, are still there (`docs/grammar-decisions`,
-`feat/binder-core`, `feat/interop-slice-4b`, `feat/lexer`, `feat/parser`). Deleting them is the owner's call.
+- **On the machine this was written on** (the checkout in `E:\Dev\Projects\Reqq`): the review ledgers, in
+  `~/.claude/cr-loop/MadQ-Reqq/`, and RoslynMcp's log of friction, in `%LOCALAPPDATA%\RoslynMcp\agent-feedback.md`.
+- **On the other machine** (`J:\Projects\Reqq`), as of 2026-12-22 and not checked since: an uncommitted change to `AGENTS.md`
+  in `J:\Projects\RoslynMcp`, left for the owner; `~/.claude/rules/agent-feedback.md`, a reconstruction to compare with the
+  original, and its log (`~/.claude/agent-feedback.md`, four entries) to append to the original's; an untracked
+  `.madq_roslynmcp.json` in the checkout, to leave alone.
+  Also open there: the local `context7-mcp` skill repeats a global rule and a skill its server supplies, and the Bright Data
+  plugin's `bright-data-mcp` skill says it must replace all web tools.
 
 Anywhere:
 
 - `git merge` doesn't read its message from standard input (`-F -` fails): write it to a file.
+- The owner edits while an agent works: stage files by name, never with `git add -A`.
+- A new `.cs` file written by the shell is not seen by `roslyn_build_project` at once; `roslyn_write_file` avoids it.
