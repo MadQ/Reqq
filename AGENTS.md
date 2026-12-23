@@ -217,7 +217,7 @@ When you deviate from convention because you've *thought it through*, that's not
 >
 > **Bottom line:** Code should *look* ~~consistent~~ [habitual routine](https://share.google/aimode/88Q5P4mDuICTTmPEo) (formatting). Code should *think* rebelliously (design). When you deviate from ~~convention~~ [wonted](https://www.merriam-webster.com/dictionary/wonted#:~:text=usual%20or%20ordinary%20especially%20by%20reason%20of%20established%20habit) because you've *thought it through*, that's not being contrarian—that's being intentional. Document your reasoning (a comment is fine), and move on. That comment might even be the Treasure (Arrrr!). 💎
 
-~~# AI: When doing style audits, remember to use ALL of the above, from [Code Style](#code-style) down.~~ Never mind. *AI* is just not *I* enough to handle this level of nuance in style decisions. For now, style audits are a human-only thing.
+Style audits are a human-only thing: *AI* is just not *I* enough to handle this level of nuance in style decisions.
 
 ---
 
@@ -347,7 +347,7 @@ The owner's machine runs Windows; an agent may get PowerShell, Git Bash or both.
 
 ## Testing
 
-Every `src` project has a test project (see [language design § 11 and § 14](docs/design/language-design.md#11-execution-architecture)); `Reqq.Interpreter.Tests` and `Reqq.Repl.Tests` are still empty. Tests use **TUnit** on Microsoft.Testing.Platform (`global.json` selects it for `dotnet test`); each test project is an executable.
+Every `src` project except `Reqq.Generators` has a test project (see [language design § 11 and § 14](docs/design/language-design.md#11-execution-architecture)); `Reqq.Interpreter.Tests` and `Reqq.Repl.Tests` are still empty. Tests use **TUnit** on Microsoft.Testing.Platform (`global.json` selects it for `dotnet test`); each test project is an executable.
 
 Build first with `roslyn_build_project`, then run every test project:
 ```powershell
