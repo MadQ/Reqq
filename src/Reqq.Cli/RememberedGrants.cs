@@ -1,3 +1,5 @@
+using System.Text;
+
 /// <summary>
 /// The grants the user gave scripts with "always" (<see cref="GrantPrompt"/>), in the text file <paramref name="file"/>: a
 /// line for each, the script's full path, a tab, and the grant as <c>--allow</c> takes it, or <see cref="Shell"/>.
@@ -15,8 +17,17 @@ sealed class RememberedGrants(string file)
 	/// <summary>How paths compare: as the platform's file systems usually do. Where that is wrong, a script is asked about again, or a file of the same name in other case shares its grants.</summary>
 	static readonly StringComparison PathComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-	/// <summary>Whether <paramref name="script"/>'s path can be a line's: outside Windows, one may hold the characters that end its part.</summary>
-	public static bool CanHold(string script) => script.AsSpan().IndexOfAny("\t\r\n") < 0;
+	/// <summary>
+	/// Whether <paramref name="script"/>, a full path, can be a line's, and names the same script each time. Not one with the
+	/// characters that end its part, which a name may hold outside Windows; nor one that is no valid UTF-16, as a name may be
+	/// on Windows, which UTF-8 cannot write; nor a device or an open file by its number (<c>/dev/fd/63</c>, which is what
+	/// bash passes for <c>&lt;(curl …)</c>), as the next script by that name is another.
+	/// </summary>
+	public static bool CanHold(string script) =>
+		script.AsSpan().IndexOfAny("\t\r\n") < 0
+		&& !script.EnumerateRunes().Contains(Rune.ReplacementChar)
+		&& !script.StartsWith("/dev/", StringComparison.Ordinal) && !script.StartsWith("/proc/", StringComparison.Ordinal)
+		&& !script.StartsWith(@"\\.\", StringComparison.Ordinal);
 
 	/// <summary>The grants of the script at the full path <paramref name="script"/>; none when the file is not there or cannot be read, as asking again does no harm.</summary>
 	public IReadOnlyList<string> Of(string script)
@@ -37,7 +48,7 @@ sealed class RememberedGrants(string file)
 	public void Add(string script, IEnumerable<string> grants)
 	{
 		if (!CanHold(script))
-			throw new IOException("the script's path has a tab or a line break in it");
+			throw new IOException("no grant can be kept for this path");
 		var lines = Lines();
 		var known = lines.Where(line => IsOf(line, script)).Select(line => line[(script.Length + 1)..]);
 		Write([.. lines, .. grants.Except(known).Select(grant => $"{script}\t{grant}")]);
@@ -74,10 +85,13 @@ sealed class RememberedGrants(string file)
 	/// </summary>
 	void Write(string[] lines)
 	{
-		var written = $"{file}.{Environment.ProcessId}";
+		// A new file, by a name nobody can know before: one that is there already may be a link to another.
+		var written = $"{file}.{Path.GetRandomFileName()}";
 		try
 		{
-			File.WriteAllLines(written, lines);
+			using (var writer = new StreamWriter(new FileStream(written, FileMode.CreateNew, FileAccess.Write)))
+				foreach (var line in lines)
+					writer.WriteLine(line);
 			File.Move(written, file, overwrite: true);
 		}
 		finally

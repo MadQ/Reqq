@@ -55,7 +55,9 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 	script that names every type in its [`use`](syntax.md#use) asks for them all at once.
 - **Running as an administrator**, or as root, `reqq` neither remembers an answer nor uses one: any
 	program you run could have written it, and would get the administrator's rights with it. It
-	asks each time; `--allow` and `--address` work as ever.
+	asks each time, and refuses `--forget`; `--allow` and `--address` work as ever.
+- **A script with no path of its own**, from standard input, a pipe or bash's `<(curl …)`, can be allowed for
+	one run only.
 - **It does not ask** when its input or its error output is not a console, when the script has other
 	errors too, or with `--no-ask`. What was always allowed still counts then, so
 	`Get-Content app.log | reqq summary.reqq` runs once you have allowed it.

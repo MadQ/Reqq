@@ -2306,7 +2306,9 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	- **An edited script keeps its answer** until it needs something new. *Why:* asking after every edit would
 		teach its author to say yes without reading. The price is that another file put at the path has it too.
 	- **An elevated run neither reads nor writes the answers:** any program of the user's can write the file,
-		and would get an administrator's rights by it. It asks each time.
+		and would get an administrator's rights by it. It asks each time, and refuses `--forget`.
+	- **Only a path that names one script is remembered:** not standard input, a pipe, or bash's `<(…)`, which
+		is `/dev/fd/63` for the next script too.
 	- **The answers are not protected from the scripts themselves:** one that was given file access, even
 		once, can write itself any grant. *Rejected:* signing the lines, as such a script can read the key too,
 		or put a program where the system starts it. So file access is full access, and the question says so.

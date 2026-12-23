@@ -150,13 +150,21 @@ static class Command
 		}
 
 		string path, source;
+		// The full path a grant can be remembered for; null for a script that has none.
+		string? file = null;
 		try
 		{
 			// Reqq source is UTF-8, from a pipe as from a file: Console.In would decode it in the
 			// console's code page, which on Windows garbles every character outside ASCII.
-			(path, source) = script == "-"
-				? (StandardInput, new StreamReader(Console.OpenStandardInput(), Encoding.UTF8).ReadToEnd())
-				: (script, File.ReadAllText(script));
+			if (script == "-")
+				(path, source) = (StandardInput, new StreamReader(Console.OpenStandardInput(), Encoding.UTF8).ReadToEnd());
+			else
+			{
+				using var stream = File.OpenRead(script);
+				if (stream.CanSeek && RememberedGrants.CanHold(Path.GetFullPath(script)))
+					file = Path.GetFullPath(script);
+				(path, source) = (script, new StreamReader(stream, Encoding.UTF8).ReadToEnd());
+			}
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 		{
@@ -177,7 +185,6 @@ static class Command
 
 		// What the user always allows this script, as if the command line said it. One that is no longer there, a type of
 		// a newer .NET say, is passed over: the script's own error says what it misses.
-		var file = script == "-" ? null : Path.GetFullPath(script);
 		var remembered = file is not null && !Environment.IsPrivilegedProcess && StatePath("grants") is { } grants ? new RememberedGrants(grants) : null;
 		foreach (var name in remembered?.Of(file!) ?? [])
 		{
@@ -264,9 +271,9 @@ static class Command
 			if (asked.Count == before)
 				return false;
 
-			var onlyOnce = file is null ? "the script has no file to remember it for"
+			var onlyOnce = file is null ? "the script has no path to remember it for"
 				: Environment.IsPrivilegedProcess ? "an elevated run remembers nothing, as other programs could change what it remembers"
-				: remembered is null || !RememberedGrants.CanHold(file) ? "there is nowhere to remember it"
+				: remembered is null ? "there is nowhere to remember it"
 				: null;
 			// Keys typed before the question was there are no answer to it.
 			while (Console.KeyAvailable)
@@ -312,8 +319,14 @@ static class Command
 		&& (diagnostic.Message.Contains($"'{ShellEnvironment.Name}'") || diagnostic.Message.Contains($"'{ShellEnvironment.CaptureName}'"));
 
 	/// <summary><c>--forget</c>: the script at <paramref name="script"/>, which need not exist any more, is asked about again.</summary>
+	/// <remarks>
+	/// Refused in an elevated run, which has no answers of its own: with the user's (<c>sudo</c> may keep their folders), it
+	/// would write with an administrator's rights in a folder any program of the user's can lay links in.
+	/// </remarks>
 	static int Forget(string script)
 	{
+		if (Environment.IsPrivilegedProcess)
+			return Fail(BadOption, "'--forget' is for a run that is not elevated, as an elevated one remembers nothing");
 		try
 		{
 			var path = Path.GetFullPath(script);

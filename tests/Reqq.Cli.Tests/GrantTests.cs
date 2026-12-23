@@ -119,6 +119,25 @@ public class GrantTests
 	}
 
 	/// <summary>
+	/// "Always" is for a path that names one script: not for an open file by its number, which bash passes for
+	/// <c>&lt;(curl …)</c>, a device or a pipe, as the next script by that name is another; nor for a name with half a
+	/// surrogate pair, which Windows allows and the file, being UTF-8, cannot hold.
+	/// </summary>
+	/// <remarks>The last two rows are ordinary paths that a check for the others must let through: a folder called <c>dev</c> that is not the root's, and a whole surrogate pair.</remarks>
+	[Test]
+	[Arguments("/dev/fd/63", false)]
+	[Arguments("/dev/stdin", false)]
+	[Arguments("/proc/self/fd/3", false)]
+	[Arguments(@"\\.\pipe\script", false)]
+	[Arguments("C:\\x\uD83D.reqq", false)]
+	[Arguments("/home/me/dev/fd/63.reqq", true)]
+	[Arguments("C:\\x\U0001F600.reqq", true)]
+	public async Task Only_a_path_of_its_own_is_remembered(string path, bool remembered)
+	{
+		await Assert.That(RememberedGrants.CanHold(path)).IsEqualTo(remembered);
+	}
+
+	/// <summary>
 	/// A last line cut short, as by a full disk or a lost power, grants nothing, and does not become a line when another
 	/// grant is added after it. No file but the one is left behind.
 	/// </summary>
