@@ -1,0 +1,56 @@
+/// <summary>
+/// The question the <c>reqq</c> command asks at a console when a script needs more than it was granted (language design
+/// §12, the <c>reqq</c> command): this once, always, or no.
+/// </summary>
+static class GrantPrompt
+{
+	/// <summary>What the user answered. No is the default: Enter alone, the end of the input, anything but a clear yes.</summary>
+	public enum Answer { No, Once, Always }
+
+	/// <summary>
+	/// Asks on <paramref name="output"/> whether <paramref name="script"/> may use <paramref name="names"/>, .NET types and
+	/// namespaces as <c>--allow</c> takes them, and run programs when <paramref name="shell"/>, and reads the answer from
+	/// <paramref name="input"/>, asking again for one that is none of its words. <paramref name="onlyOnce"/> is why the
+	/// answer cannot be remembered, when it cannot: "always" is then not offered, nor taken.
+	/// </summary>
+	public static Answer Ask(TextReader input, TextWriter output, string script, IReadOnlyCollection<string> names, bool shell, string? onlyOnce)
+	{
+		output.WriteLine($"reqq: {Printable(script)} asks for more than a script may use by default:");
+		foreach (var name in names)
+			output.WriteLine($"  {name}");
+		// Said in full, as it is worth more than any type: a program can do whatever its user can.
+		if (shell)
+			output.WriteLine("  to run programs (--address shell), which can do anything you can");
+		if (onlyOnce is not null)
+			output.WriteLine($"The answer is for this run only: {onlyOnce}.");
+
+		while (true)
+		{
+			output.Write(onlyOnce is null ? "Allow it? [o]nce, [a]lways for this script, [N]o: " : "Allow it? [o]nce, [N]o: ");
+			output.Flush();
+			switch (input.ReadLine()?.Trim().ToLowerInvariant())
+			{
+				case null:
+					// The end of the input leaves the cursor on the question's line.
+					output.WriteLine();
+					return Answer.No;
+				case "" or "n" or "no":
+					return Answer.No;
+				case "o" or "once":
+					return Answer.Once;
+				case "a" or "always" when onlyOnce is null:
+					return Answer.Always;
+			}
+		}
+	}
+
+	/// <summary>
+	/// <paramref name="path"/> without its control characters: a file name may hold them outside Windows, and an escape
+	/// sequence in one could erase or rewrite the question it is part of.
+	/// </summary>
+	static string Printable(string path) => string.Create(path.Length, path, static (span, path) =>
+	{
+		for (var i = 0; i < span.Length; i++)
+			span[i] = char.IsControl(path[i]) ? '?' : path[i];
+	});
+}

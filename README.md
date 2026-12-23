@@ -47,7 +47,8 @@ files, so it needs `Directory` and `File`, as its `use` says:
 dotnet run --project src\Reqq.Cli -- --allow System.IO.Directory --allow System.IO.File count.reqq src "*.cs"
 ```
 
-Without them, `reqq` says what the script needs and which options grant it.
+Without them, `reqq` asks at a console whether the script may have what it needs, and elsewhere says
+which options grant it.
 The script's `exit` value is the exit code; `reqq --help` lists the options. See
 [the `reqq` command](docs/language/command.md).
 

@@ -42,6 +42,9 @@ static class Command
 		  --address shell          lets the script run programs: 'address shell "git status"'
 		                           runs one, directly, and gives its exit code, and 'address
 		                           capture "git status"' gives its exit code and its output
+		  --no-ask                 fails when the script needs a grant it does not have, where
+		                           reqq would ask for it at a console
+		  --forget <script>        forgets what was always allowed to the script, and ends
 		  --version                shows the version
 		  -h, --help               shows this
 		""";
@@ -60,6 +63,7 @@ static class Command
 		var trace = ScriptTrace.Off;
 		var pauses = false;
 		var shell = false;
+		var ask = true;
 		List<(string Name, Action<ReqqEngine> Grant)> allowed = [];
 		string[] arguments = [];
 
@@ -81,7 +85,7 @@ static class Command
 				case "--version":
 					Console.Out.WriteLine($"reqq {Version()}");
 					return 0;
-				case "--tier" or "--allow" or "--trace" or "--address" when i + 1 == args.Length:
+				case "--tier" or "--allow" or "--trace" or "--address" or "--forget" when i + 1 == args.Length:
 					return Fail(BadOption, $"'{arg}' needs a value");
 				case "--tier":
 					if (!TryTier(args[++i], out tier))
@@ -117,6 +121,11 @@ static class Command
 						return Fail(BadOption, $"no address environment '{args[i]}': the command offers '{ShellEnvironment.Name}', which adds '{ShellEnvironment.CaptureName}' too");
 					shell = true;
 					break;
+				case "--no-ask":
+					ask = false;
+					break;
+				case "--forget":
+					return Forget(args[++i]);
 				case "-":
 					script = arg;
 					break;
@@ -165,6 +174,19 @@ static class Command
 		};
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
+
+		// What the user always allows this script, as if the command line said it. One that is no longer there, a type of
+		// a newer .NET say, is passed over: the script's own error says what it misses.
+		var file = script == "-" ? null : Path.GetFullPath(script);
+		var remembered = file is not null && !Environment.IsPrivilegedProcess && StatePath("grants") is { } grants ? new RememberedGrants(grants) : null;
+		foreach (var name in remembered?.Of(file!) ?? [])
+		{
+			if (name == RememberedGrants.Shell)
+				shell = true;
+			else if (Grantable(name).Grant is { } grant)
+				Apply(engine, [(name, grant)]);
+		}
+
 		if (shell)
 			ShellEnvironment.AddTo(engine);
 
@@ -178,9 +200,13 @@ static class Command
 			e.Cancel = true;
 			cancel.Cancel();
 		};
-		Console.CancelKeyPress += stop;
 
 		RunResult result;
+		// Runs once, and again after each question for grants the user says yes to: a script that misses one does not
+		// compile, so nothing of it has run by then. What it needs may show only once other grants are given.
+		HashSet<string> asked = [];
+	run:
+		Console.CancelKeyPress += stop;
 		try
 		{
 			result = engine.Run(source, path, arguments, cancel.Token);
@@ -206,18 +232,99 @@ static class Command
 			Console.CancelKeyPress -= stop;
 		}
 
+		if (ask && !result.Ran && Granted())
+			goto run;
+
 		foreach (var diagnostic in result.Diagnostics)
 			Console.Error.WriteLine(diagnostic);
 		if (result.MissingGrants.Count + result.MissingNamespaces.Count > 0)
 			WriteAllowHint(result.MissingGrants, result.MissingNamespaces);
 		// RQ0175 for 'shell' or 'capture', which the command has and was not asked for.
-		if (!shell && result.Diagnostics.Any(d => d.Id == "RQ0175"
-			&& (d.Message.Contains($"'{ShellEnvironment.Name}'") || d.Message.Contains($"'{ShellEnvironment.CaptureName}'"))))
+		if (!shell && result.Diagnostics.Any(NeedsShell))
 			Console.Error.WriteLine($"reqq: to let the script run programs, run it with --address {ShellEnvironment.Name}");
 		if (!result.Ran)
 			return 1;
 
 		return ExitCode(result.ExitValue);
+
+		// Whether the user was asked for what the script misses, and gave it. Not asked when a grant would not make the
+		// script run, as it has other errors too; when there is no console to ask on and answer at; or when what it misses
+		// was given already, which would ask for ever.
+		bool Granted()
+		{
+			if (Console.IsInputRedirected || Console.IsErrorRedirected
+				|| result.Diagnostics.Any(d => d.Severity == ScriptSeverity.Error && d.Id is not ("RQ0133" or "RQ0177") && !NeedsShell(d)))
+				return false;
+			// As --allow takes them, without the quotes a shell needs.
+			string[] names = [.. AllowNames(result.MissingGrants, result.MissingNamespaces).Select(name => name.Trim('\''))];
+			var needsShell = !shell && result.Diagnostics.Any(NeedsShell);
+			string[] all = needsShell ? [.. names, RememberedGrants.Shell] : names;
+			var before = asked.Count;
+			asked.UnionWith(all);
+			if (asked.Count == before)
+				return false;
+
+			var onlyOnce = file is null ? "the script has no file to remember it for"
+				: Environment.IsPrivilegedProcess ? "an elevated run remembers nothing, as other programs could change what it remembers"
+				: remembered is null || !RememberedGrants.CanHold(file) ? "there is nowhere to remember it"
+				: null;
+			// Keys typed before the question was there are no answer to it.
+			while (Console.KeyAvailable)
+				Console.ReadKey(intercept: true);
+			var answer = GrantPrompt.Ask(Console.In, Console.Error, file ?? path, names, needsShell, onlyOnce);
+			if (answer == GrantPrompt.Answer.No)
+				return false;
+
+			foreach (var name in names)
+			{
+				var (grant, refusal) = Grantable(name);
+				if (grant is null || Apply(engine, [(name, grant)]) is not null)
+				{
+					Console.Error.WriteLine($"reqq: cannot grant '{name}'{(refusal is null ? "" : $": {refusal}")}");
+					return false;
+				}
+			}
+
+			if (needsShell)
+			{
+				shell = true;
+				ShellEnvironment.AddTo(engine);
+			}
+
+			if (answer == GrantPrompt.Answer.Always)
+			{
+				try
+				{
+					remembered!.Add(file!, all);
+				}
+				catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+				{
+					Console.Error.WriteLine($"reqq: the answer could not be remembered: {e.Message}");
+				}
+			}
+
+			return true;
+		}
+	}
+
+	/// <summary>Whether <paramref name="diagnostic"/> is RQ0175 for <c>shell</c> or <c>capture</c>, which the command has and was not asked for.</summary>
+	static bool NeedsShell(ScriptDiagnostic diagnostic) => diagnostic.Id == "RQ0175"
+		&& (diagnostic.Message.Contains($"'{ShellEnvironment.Name}'") || diagnostic.Message.Contains($"'{ShellEnvironment.CaptureName}'"));
+
+	/// <summary><c>--forget</c>: the script at <paramref name="script"/>, which need not exist any more, is asked about again.</summary>
+	static int Forget(string script)
+	{
+		try
+		{
+			var path = Path.GetFullPath(script);
+			var count = StatePath("grants") is { } grants ? new RememberedGrants(grants).Forget(path) : 0;
+			Console.Out.WriteLine(count == 0 ? $"Nothing was always allowed to {path}." : $"Forgot what was always allowed to {path}.");
+			return 0;
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+		{
+			return Fail(CannotRead, $"cannot forget '{script}': {e.Message}");
+		}
 	}
 
 	/// <summary>
@@ -307,7 +414,7 @@ static class Command
 		}
 		else
 		{
-			using var editor = new ReplEditor(session, HistoryPath());
+			using var editor = new ReplEditor(session, StatePath("history"));
 			var loop = new ReplLoop(session, editor, Console.Error) { Allow = allow, Address = address, MissingGrants = hint };
 
 			// Added after the editor's handler (see ReplEditor), so this one decides. Ending reqq gives the
@@ -330,12 +437,12 @@ static class Command
 	}
 
 	/// <summary>
-	/// The file the REPL's history is kept in: <c>%LOCALAPPDATA%\Reqq\history</c> on Windows,
-	/// <c>$XDG_STATE_HOME/reqq/history</c> elsewhere (<c>~/.local/state</c> when it is not set). Null,
-	/// for no history kept, when there is no such folder (an account with no profile) or it cannot be
+	/// The file <paramref name="name"/> the command keeps for its user, the REPL's <c>history</c> or the <c>grants</c> of
+	/// scripts: in <c>%LOCALAPPDATA%\Reqq</c> on Windows, <c>$XDG_STATE_HOME/reqq</c> elsewhere
+	/// (<c>~/.local/state</c> when it is not set). Null, for nothing kept, when there is no such folder (an account with no profile) or it cannot be
 	/// made: never a folder relative to where reqq was started.
 	/// </summary>
-	static string? HistoryPath()
+	static string? StatePath(string name)
 	{
 		var root = OperatingSystem.IsWindows() ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
 			// The XDG spec: a relative XDG_STATE_HOME is invalid and ignored, as an unset one is.
@@ -348,7 +455,7 @@ static class Command
 		try
 		{
 			Directory.CreateDirectory(folder);
-			return Path.Combine(folder, "history");
+			return Path.Combine(folder, name);
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 		{

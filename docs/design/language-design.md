@@ -2294,12 +2294,22 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	reach all of it unasked.
 	When a script needs more, by its `use` or by using a type, the command's last line is the
 	`--allow` options that grant it ([.NET interop §1](dotnet-interop.md#stating-what-a-script-needs-use)).
-- **At a console, `reqq` asks for the grants a script needs** (*decided 2026-12-23, not built*): this once,
+- **At a console, `reqq` asks for the grants a script needs** (*decided and built 2026-12-23*): this once,
 	always, or no. *Always* is remembered for the user, for that script's path and those grants, so a script
 	that starts to need more asks again. `address shell` is asked for in the same way. With no console to ask
 	on, it fails as above. *Why:* a script run by its name has no place for an `--allow`
 	([dumb idea 9](dumb-ideas.md#9-run-a-script-by-its-name-register-reqq-with-windows)). *Rejected:* running
 	such a script with everything granted, as a `.cmd` file is: one double-click would pass over the sandbox.
+	- **It asks after a compile that failed for missing grants alone,** and then runs the script again: nothing
+		of it has run by then. A script with other errors too is not asked about, as a yes would not run it.
+		What `interpret` misses is found midway through a run, which cannot start over, so it stays RQ1009.
+	- **An edited script keeps its answer** until it needs something new. *Why:* asking after every edit would
+		teach its author to say yes without reading. The price is that another file put at the path has it too.
+	- **An elevated run neither reads nor writes the answers:** any program of the user's can write the file,
+		and would get an administrator's rights by it. It asks each time.
+	- **`--no-ask`** is for a scheduled task or a build that has a console and nobody at it, and
+		**`--forget <script>`** takes the answers back. Only `o`, `once`, `a` and `always` are a yes; keys typed
+		before the question was there are dropped.
 - **Script arguments:** everything after the script's path goes to the script, word for word,
 	and it reads them with `parse arg` (§7, [Parsing text](#parsing-text-parse)). The command
 	stops reading options at the script, so `reqq s.reqq --tier x` passes `--tier` on: a script's
@@ -3216,4 +3226,5 @@ Open questions elsewhere:
 - 2026-12-23: more samples: `logsummary`, `rename`, `guess` and an example host, `samples/Host`, a
 	project of the solution, which the conformance suite runs too (§14). §16 has one more question: how
 	a script tells a missing argument from an empty one.
-- 2026-12-23: §12, the `reqq` command asks at a console for the grants a script needs (decided, not built).
+- 2026-12-23: §12, the `reqq` command asks at a console for the grants a script needs, `--no-ask` and
+	`--forget`.

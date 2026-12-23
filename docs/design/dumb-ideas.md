@@ -316,7 +316,7 @@ notes = clip.md
 
 ---
 
-## 8 Allow pattern-matching / short-forms for `where`
+## 8. Allow pattern-matching / short-forms for `where`
 
 - e.g. `catch e when e is IOException or UnauthorizedAccessException` instead of `catch e when e is IOException or e is UnauthorizedAccessException`
 
@@ -325,7 +325,7 @@ notes = clip.md
 ## 9. Run a script by its name: register `.reqq` with Windows
 
 **Status:** promising (2026-12-23), from the owner. Its first step, asking for the grants a script needs,
-is adopted: [language design §12](language-design.md#12-embedding), the `reqq` command.
+is built: [language design §12](language-design.md#12-embedding), the `reqq` command.
 
 `fp C:/x` in cmd or PowerShell runs `fp.reqq`, as it would run `fp.cmd`, and a double-click runs it too.
 
@@ -355,8 +355,8 @@ is adopted: [language design §12](language-design.md#12-embedding), the `reqq` 
 - How does PowerToys show an extension it does not know, and does an update of it keep the value?
 - Which `reqq` is registered when there are several (a build, a dotnet tool), and what if it moves?
 - **Remembered grants in a run as administrator:** any program of the user can write the file they are
-	kept in, so an elevated run that believed it would hand that program the administrator's rights. Should
-	an elevated run ignore them, and always ask?
+	kept in, so an elevated run that believed it would hand that program the administrator's rights. So
+	an elevated run ignores them, and always asks.
 
 ---
 

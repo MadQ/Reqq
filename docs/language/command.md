@@ -17,6 +17,8 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--trace <setting>` | Starts the script with a [trace](syntax.md#trace) setting, `off`, `labels`, `all` or `results`, as if its first clause were `trace` with it. The trace lines go to standard error, so `reqq s.reqq > out` keeps only what the script says. With no script, the REPL's entries start with it. |
 | `--allow <name>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`, or the public types of a namespace, when the name is no type, such as `System.IO`. A type outside the core library needs its assembly-qualified name, and a namespace outside it its assembly's name after a comma (`'Acme.Tools, Acme'`). A namespace is that namespace alone, none below it. Repeat it for more. |
 | `--address shell` | Lets the script [run programs](#running-programs) with `address shell` and `address capture`. With no script, the REPL's entries may. |
+| `--no-ask` | Fails when the script needs a grant it does not have, where `reqq` would [ask for it](#grants-a-script-asks-for) at a console: for a scheduled task or a build. |
+| `--forget <script>` | Forgets what was [always allowed](#grants-a-script-asks-for) to the script, and ends. |
 | `--version` | Shows the version. |
 | `-h`, `--help` | Shows the usage. |
 
@@ -25,12 +27,43 @@ word, even a word that looks like an option: in `reqq find.reqq --tier x`, the s
 `--tier` and `x`, and the command runs on the default tier. Each word of the command line is one
 argument, so a quoted `"two words"` stays whole for `parse arg a, b`.
 
+## Grants a script asks for
+
+At a console, `reqq` asks when a script needs more than its options grant it, and runs it when you
+say yes. Nothing of the script has run by then.
+
+```text
+> reqq count.reqq
+reqq: C:\Scripts\count.reqq asks for more than a script may use by default:
+  System.IO.Directory
+  System.IO.File
+Allow it? [o]nce, [a]lways for this script, [N]o:
+```
+
+- **`o`** allows it for this run, and **Enter** alone does not: the script's errors follow, with the
+	options that would grant what it needs.
+- **`a`** allows it from now on, to the script at that path. An edited script keeps what it was
+	allowed, and asks again only for something new. So does another script put in its place, so
+	say `once` to a script in a folder that others can write to. `reqq --forget count.reqq` takes the
+	answer back. The answers are lines of a text file, `%LOCALAPPDATA%\Reqq\grants` on Windows, and
+	`$XDG_STATE_HOME/reqq/grants` elsewhere (`~/.local/state` when that is not set).
+- **It may ask more than once:** what a script needs may show only when it has something else. A
+	script that names every type in its [`use`](syntax.md#use) asks for them all at once.
+- **Running as an administrator**, or as root, `reqq` neither remembers an answer nor uses one: any
+	program you run could have written it, and would get the administrator's rights with it. It
+	asks each time; `--allow` and `--address` work as ever.
+- **It does not ask** when its input or its error output is not a console, when the script has other
+	errors too, or with `--no-ask`. What was always allowed still counts then, so
+	`Get-Content app.log | reqq summary.reqq` runs once you have allowed it.
+- Code that an [`interpret`](syntax.md#interpret) runs is compiled while the script runs, so what it lacks is an
+	error there ([RQ1009](../diagnostics/RQ1009.md)), not a question.
+
 ## Running programs
 
 With `--address shell`, a script may run programs with [`address`](address.md): `address shell`
 and a command runs the program the command names, waits for it to end, and gives its exit code,
 an `int`. Running programs is the user's choice, as every grant is, so a script that uses `shell`
-or `capture` without the option does not compile ([RQ0175](../diagnostics/RQ0175.md)), and the last line says
+or `capture` without the option, or a [yes](#grants-a-script-asks-for), does not compile ([RQ0175](../diagnostics/RQ0175.md)), and the last line says
 the option.
 
 ```text
@@ -159,8 +192,8 @@ reqq: error RQ9005: no option '--frob'; 'reqq --help' lists them
 ```
 
 When a script needs types or namespaces the command did not grant, whether its `use` asks for them
-([RQ0177](../diagnostics/RQ0177.md)) or it uses them ([RQ0133](../diagnostics/RQ0133.md)), the
-last line says which options grant them, ready to paste:
+([RQ0177](../diagnostics/RQ0177.md)) or it uses them ([RQ0133](../diagnostics/RQ0133.md)), and it did not
+[ask for them](#grants-a-script-asks-for) or got a no, the last line says which options grant them, ready to paste:
 
 ```text
 reqq: to grant what the script needs, run it with --allow System.IO.Directory --allow System.IO.File
