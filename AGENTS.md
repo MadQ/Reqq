@@ -81,7 +81,7 @@ Much of the work is design, done in conversation with the owner; a decision is t
 - **Undecided ideas go to [dumb-ideas.md](docs/design/dumb-ideas.md)** with a status (raw, promising, adopted, rejected). A rejected idea stays there with its reason.
 - **Open questions are listed** at the end of each design note. Don't silently pick an answer for one; propose, and let the owner decide.
 - **The guiding principles** ([language design § 2](docs/design/language-design.md#2-guiding-principles)) are the tie-breakers: words over symbols, C# semantics where .NET is involved, no silent coercion, absence reads as empty, errors early and specific, design for the IL tier from day one, humor allowed.
-- **Reqq samples** use lowercase keywords and never all-caps identifiers. Fence them as ` ```rexx ` until a Reqq grammar exists for highlighting.
+- **Reqq samples** use lowercase keywords and never all-caps identifiers. Fence them as ` ```rexx ` until GitHub can highlight Reqq.
 - **Every diagnostic** gets an ID (`RQnnnn`) and, once implemented, a page in `docs/diagnostics/`.
 - **Every code sample in the docs is tested**, the design notes' aside: the language reference's and the README's are run on every tier, the diagnostic pages' are parsed and bound, and the run-time ones' run too ([cases/README.md](tests/Reqq.Conformance/cases/README.md)). Write complete programs that are meant to work, not fragments with undeclared names, or mark them clearly as invalid code showing an error (`-- invalid: RQnnnn`).
 

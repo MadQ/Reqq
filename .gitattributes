@@ -13,7 +13,8 @@
 *.targets   text
 *.slnx      text
 *.sln       text
-*.reqq      text
+# GitHub knows no Reqq: Rexx is the closest it can colour.
+*.reqq      text linguist-language=REXX
 *.md        text diff=markdown
 *.json      text
 *.xml       text

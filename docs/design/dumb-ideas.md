@@ -523,3 +523,31 @@ something (`lam f to Path.GetFileName(f)`).
 - **Two parameters,** or none: `lam`, as now.
 - **`do with`:** Visual Basic uses the same leading dot for `With thing … .Name = "x" … End With`. If Reqq ever wants
 	that, the two would share the dot; is that a conflict, or the same idea?
+
+---
+
+## 12. Show the groups of a pattern by their background
+
+**Status:** raw (2026-12-23), from the owner.
+
+In a condition such as `a is >= 2 and < 10 or > 22 and < 30`, give each group a background of its own, subtly:
+`[a is >= 2 and < 10] or [> 22 and < 30]`. Its hue is that of the normal background, with the saturation or the luminance
+adjusted, by how much contrast there is.
+
+### How it could work
+
+- **The parser knows the groups,** as `and` binds tighter than `or`; the `[ ]` above are nodes it already has. It would be more exact than
+	any color of a word.
+- **Where:** the preview pane, once it has a handler of our own, and the REPL can paint any background. A grammar can't: in
+	Visual Studio Code a theme's rules set a text's color, not what is behind it. An extension with code can (its *decorations*),
+	which would come with a language server.
+
+### Questions
+
+- **Only patterns, or every `and` in an `or`?** `x > 1 and y > 2 or z` is misread just as easily.
+- **Only where there is something to tell apart?** A lone `a and b` needs no background. Proposed: only with both words, unbracketed.
+- **Groups in groups** (`not (1 or 2 and 3)`): a step further for each, or the outermost alone?
+- **The terminal's background is not known** to the REPL, which uses the terminal's sixteen colors so that its theme decides. It can ask
+	(OSC 11), and not every terminal answers. The preview pane chooses its own.
+- **High contrast and color blindness:** a change of luminance is seen by more people than one of saturation; off in Windows' high
+	contrast themes.
