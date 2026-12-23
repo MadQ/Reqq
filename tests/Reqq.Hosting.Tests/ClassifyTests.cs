@@ -54,6 +54,16 @@ public class ClassifyTests
 	}
 
 	/// <summary>
+	/// What <c>is same as</c> compares with is a value, so <c>b</c> is a name, though <c>as</c> has a type after it everywhere
+	/// else: a rule that looked at the <c>as</c> alone colored it as a type.
+	/// </summary>
+	[Test]
+	public async Task What_is_same_as_compares_with_is_a_name()
+	{
+		await Assert.That(Pieces("say a is not same as b")).IsEqualTo("Keyword:say Name:a Keyword:is Keyword:not Keyword:same Keyword:as Name:b");
+	}
+
+	/// <summary>
 	/// A terse lambda's <c>.name</c> is colored as a member after any other dot is: the node for its item owns no token,
 	/// so it must neither take the dot nor shift the pieces after it. After <c>is</c>, a type is still one.
 	/// </summary>

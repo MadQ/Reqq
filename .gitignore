@@ -32,3 +32,6 @@ docs/ScratchPad.md
 
 # Local, machine-specific Claude Code settings
 .claude/settings.local.json
+
+# The packed editor extension
+*.vsix

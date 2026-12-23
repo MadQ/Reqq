@@ -1,0 +1,29 @@
+{
+	"name": "reqq",
+	"displayName": "Reqq",
+	"description": "Colours, brackets and comments for Reqq scripts (.reqq)",
+	"version": "0.1.0",
+	"publisher": "madq",
+	"private": true,
+	"repository": { "type": "git", "url": "https://github.com/MadQ/Reqq.git", "directory": "editors/vscode" },
+	"engines": { "vscode": "^1.75.0" },
+	"categories": ["Programming Languages"],
+	"contributes": {
+		"languages": [
+			{
+				"id": "reqq",
+				"aliases": ["Reqq", "reqq"],
+				"extensions": [".reqq"],
+				"firstLine": "^#!.*\\breqq\\b",
+				"configuration": "./language-configuration.json"
+			}
+		],
+		"grammars": [
+			{
+				"language": "reqq",
+				"scopeName": "source.reqq",
+				"path": "./syntaxes/reqq.tmLanguage.json"
+			}
+		]
+	}
+}

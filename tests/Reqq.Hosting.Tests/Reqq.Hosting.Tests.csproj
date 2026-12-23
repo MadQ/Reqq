@@ -3,6 +3,10 @@
 		<ProjectReference Include="..\..\src\Reqq.Hosting\Reqq.Hosting.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<PackageReference Include="TextMateSharp" />
+	</ItemGroup>
+
 	<!--
 		The conformance cases, run moved between the tiers mid-run (MovedConformanceTests), which takes the engine's
 		internals: the conformance suite's own runner, linked, and its cases, copied as that suite copies them.

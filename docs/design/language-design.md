@@ -2594,6 +2594,15 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		meta-command for it.
 	- *Rejected:* colors from the binder (procedures apart from variables), which would bind the
 		entry at every key; a later slice may add them.
+- **Editors** get their colors from a TextMate grammar, `editors/vscode/syntaxes/reqq.tmLanguage.json`, in a small extension for
+	Visual Studio Code ([how to install it](../../editors/README.md)). *Decided and built 2026-12-23.*
+	- *Patterns, not the parser.* Visual Studio reads the same format, and nothing has to run. The price is a wrong color now and
+		then, since a grammar can't know which words are keywords (§3). It takes a word for one only where the word can be one:
+		`say` at a clause's start, `value` after `parse`, and none before a `=` or after a `.`.
+	- *Compared with the parser by a test,* over every sample and conformance case. What still differs is listed, so it can't grow unseen.
+	- *Later:* a language server, for exact colors together with completion and errors.
+	- *Not from `reqq --register`,* until the extension has proved itself.
+	- *On GitHub,* `.reqq` files are colored as Rexx, the closest it knows.
 - **Completion** lists what can complete the word before the caret, through PrettyPrompt's
 	completion callbacks. *Decided and built 2026-12-16.*
 	- *What it lists.* At a word: the session's variables, constants and procedures, then the
@@ -2652,7 +2661,8 @@ Reqq/
 │  └─ Reqq.Conformance/       cases/: .reqq programs + expected output, run on BOTH tiers
 ├─ bench/
 │  └─ Reqq.Benchmarks/        BenchmarkDotNet
-└─ samples/                   example scripts and an example host
+├─ samples/                   example scripts and an example host
+└─ editors/                   the grammar, and the extension for Visual Studio Code
 ```
 
 Project references (each project may only reference those listed; `Directory.Build.targets`
@@ -3366,3 +3376,5 @@ Open questions elsewhere:
 	**Breaking:** `x is int or true`, where `x` is `dynamic` or an object, asks whether `x` is `true`.
 - 2026-12-23: §10, *Terse lambdas* built ([syntax](../language/syntax.md#terse-lambdas)): `.Where(.age > 3)` for `.Where(lam p to p.age > 3)`.
 	New diagnostics RQ0216 and RQ0217.
+- 2026-12-23: §13, *Editors*: a TextMate grammar and an extension for Visual Studio Code. In the REPL, what `is same as`
+	compares with is no longer colored as a type.

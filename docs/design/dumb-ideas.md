@@ -523,3 +523,33 @@ something (`lam f to Path.GetFileName(f)`).
 - **Two parameters,** or none: `lam`, as now.
 - **`do with`:** Visual Basic uses the same leading dot for `With thing … .Name = "x" … End With`. If Reqq ever wants
 	that, the two would share the dot; is that a conflict, or the same idea?
+
+---
+
+## 12. Show the groups of a pattern by their background
+
+**Status:** raw (2026-12-23), from the owner.
+
+In a condition such as `a is >= 2 and < 10 or > 22 and < 30`, give each group a background of its own, subtly:
+`[a is >= 2 and < 10] or [> 22 and < 30]`. Its hue is that of the normal background, with the saturation or the luminance
+adjusted, by how much contrast there is.
+
+### How it could work
+
+- **The parser knows the groups,** as `and` binds tighter than `or`; the `[ ]` above are nodes it already has. It would be more exact than
+	any color of a word.
+- **Where:** in the REPL, as an entry is typed (what the owner meant). It already colors from the parser, and a terminal can paint any
+	background. The preview pane could follow, once it has a handler of our own. An editor's grammar can't: a theme's rules
+	set a text's color, not what is behind it.
+- **The shade needs the terminal's background,** which the REPL doesn't know: it uses the terminal's sixteen colors so that the theme decides.
+	It can ask (the escape sequence OSC 11), once at the start. Where no answer comes, no groups are shown, rather than a guess that
+	may be hard to read.
+
+### Questions
+
+- **Only patterns, or every `and` in an `or`?** `x > 1 and y > 2 or z` is misread just as easily.
+- **Only where there is something to tell apart?** A lone `a and b` needs no background. Proposed: only with both words, unbracketed.
+- **Groups in groups** (`not (1 or 2 and 3)`): a step further for each, or the outermost alone?
+- **PrettyPrompt,** the REPL's line editor, takes a color for a piece of text: does it take a background as well, in 24-bit color?
+- **High contrast and color blindness:** a change of luminance is seen by more people than one of saturation. `NO_COLOR` turns it off
+	with the rest.

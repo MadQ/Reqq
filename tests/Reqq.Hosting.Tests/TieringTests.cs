@@ -190,6 +190,8 @@ public class TieringTests
 	/// The procedure is called once, so its call cannot move it (slice 2): only its loop can. Each pass counts itself through
 	/// the lambda, and leaves once it runs compiled. Had the compiled loop made a cell of its own, or copied the value out of
 	/// the cell, the count would stop at the pass it moved at, and disagree with the pass the loop left at.
+	/// A pass heats the run twice, itself and by its call of the lambda, so a heat of 10 is reached at the fifth, where the
+	/// loop leaves if the compile is done at once.
 	/// </remarks>
 	[Test]
 	public async Task A_hot_procedure_with_a_shared_variable_moves_at_a_loops_pass()
@@ -216,7 +218,7 @@ public class TieringTests
 		await Assert.That(string.Join("; ", result.Diagnostics)).IsEqualTo("").Because("the script compiles");
 		var parts = ((string)result.ExitValue!).Split(' ');
 		var pass = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
-		await Assert.That(pass).IsGreaterThan(10).Because("the run moves only once it is hot, and the compile is done");
+		await Assert.That(pass).IsGreaterThan(4).Because("the run moves only once it is hot, and the compile is done");
 		await Assert.That(pass).IsLessThan(1_000_000).Because("the loop left at a pass that ran compiled");
 		await Assert.That(parts[1]).IsEqualTo(parts[0]).Because("the lambda made before the move and the compiled loop share one variable");
 	}
