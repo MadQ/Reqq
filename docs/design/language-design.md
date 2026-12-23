@@ -809,6 +809,9 @@ say i
 	a loop variable or a label called `while` or `until` cannot be named at its `end`. A rule
 	by what follows (nothing after the word: a name) would read the same two words two ways.
 	The word with nothing after it is RQ0044, which says so, not a bare "expected an expression".
+- **A step of 0 is an error** (decided 2026-12-23): it would loop forever, and nobody writes it on purpose, as
+	`do forever` says that. A constant one is RQ0218; any other is looked at once, before the first pass, limit or not
+	(RQ1020). A `dynamic` variable's step, which may be no number, is looked at only where there is a limit, which needs its sign.
 - `do using` and `do address` run their block once and are no loops, so their `end` takes no
 	condition (RQ0043).
 
@@ -2733,8 +2736,6 @@ docs/
 - **The spread's spelling** (§4, *Array literals*): `[..xs, 4]` is C#'s, a symbol where principle 1
 	asks for a word. Kept for now (2026-12-21), to be investigated further: is there a word that
 	reads as well (`over`, `all`, `each`), and would both be allowed?
-- **A step of 0** (§7): `do i = 1 to 3 by 0` never ends, on every tier, and nothing says so. An error when the step is
-	a constant, and at run time when it is not, or as it is? (Found by the documentation pilot, 2026-12-23.)
 - **A loop to its type's largest value** (§7): `do i as byte = 1 to 255` runs its last pass and then ends with an
 	`OverflowException`, as the variable steps past the limit. Should the loop end without that step, or is the error right, since
 	the variable's value after the loop could not be told? (The same.)
@@ -3404,3 +3405,4 @@ Open questions elsewhere:
 	page shows, and four pages. `do` has a page of its own in the reference.
 - 2026-12-23: §15, wherever a page first shows a grant or `use`, it says beside it how to settle or turn that off, footgun mode
 	included: the sandbox is for scripts of others, and must not read as a wall to the author of one.
+- 2026-12-23: §7, **Breaking:** a loop's step of 0 is an error, RQ0218 or RQ1020.

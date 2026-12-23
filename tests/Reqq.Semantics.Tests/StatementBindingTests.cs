@@ -75,7 +75,7 @@ public class StatementBindingTests
 	/// <summary>
 	/// <c>do i = a to b by c</c> lowers to the general loop: the control variable is assigned, the
 	/// limit and a non-constant step go into temporaries once, a constant step decides the test's
-	/// direction, and the increment runs after each pass. A loop without <c>by</c> steps by an
+	/// direction, any other is checked not to be 0 (RQ1020), and the increment runs after each pass. A loop without <c>by</c> steps by an
 	/// <c>int</c> 1 and narrows back, so a <c>char</c> loop works as C#'s <c>c++</c> does.
 	/// </summary>
 	[Test]
@@ -88,7 +88,7 @@ public class StatementBindingTests
 		await Assert.That(TopLevel("n = 3\ndo i = n to 1 by -1\nend"))
 			.IsEqualTo("(= n int:3) | (loop i init:(block (= i n)) while:(>= int i int:1) (block) next:(= i (+ int i int:-1)) end-while:_)");
 		await Assert.That(TopLevel("n = 9\nd = 2\ndo i as long = 1 to n by d\nend"))
-			.IsEqualTo("(= n int:9) | (= d int:2) | (loop i init:(block (= i long:1) (= <t0> (conv long ImplicitNumeric n)) (= <t1> (conv long ImplicitNumeric d))) while:(or? bool (and? bool (>= long <t1> long:0) (<= long i <t0>)) (and? bool (< long <t1> long:0) (>= long i <t0>))) (block) next:(= i (+ long i <t1>)) end-while:_)");
+			.IsEqualTo("(= n int:9) | (= d int:2) | (loop i init:(block (= i long:1) (= <t0> (conv long ImplicitNumeric n)) (= <t1> (conv long ImplicitNumeric d)) (if (= long <t1> long:0) (raise))) while:(or? bool (and? bool (>= long <t1> long:0) (<= long i <t0>)) (and? bool (< long <t1> long:0) (>= long i <t0>))) (block) next:(= i (+ long i <t1>)) end-while:_)");
 	}
 
 	/// <summary>

@@ -99,6 +99,7 @@ static class BinderTestHelpers
 		BoundAssignment a => $"(= {a.Variable.Name} {Describe(a.Value)})",
 		BoundExpressionStatement e => Describe(e.Expression),
 		BoundSay s => s.Value is null ? "(say)" : $"(say {Describe(s.Value)})",
+		BoundRaise => "(raise)",
 		BoundIf i => $"(if {Describe(i.Condition)} {Describe(i.Then)}{(i.Else is null ? "" : " " + Describe(i.Else))})",
 		BoundLoop l => $"(loop {l.Loop.Name} init:{Describe(l.Initializer)} while:{Describe(l.Condition)} {Describe(l.Body)} next:{Describe(l.Increment)} end-while:{Describe(l.BottomCondition)})",
 		BoundForEach f => $"(over {f.Loop.Name} {f.Element.Name} {Describe(f.Collection)} {Describe(f.Body)}{(f.BottomCondition is null ? "" : " end-while:" + Describe(f.BottomCondition))})",

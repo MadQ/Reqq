@@ -111,7 +111,8 @@ no limit 5
 
 - A negative `step` counts down. A `step` can be a variable, negative or not.
 - `to` comes before `by`. Without `to` there is no limit, and the loop runs until something leaves it.
-- A `step` of 0 never reaches the limit, and nothing warns of it.
+- A `step` of 0 would never get anywhere, so it is an error: [RQ0218](../diagnostics/RQ0218.md) for a constant,
+	[RQ1020](../diagnostics/RQ1020.md) when the loop starts for any other.
 - After the loop ends by its limit, the variable is one step past it: `11` above, and `-1` after
 	the down loop. A `leave` keeps the value it left at. That last step must fit the variable's type:
 	a loop to the largest value of its type (`do i as byte = 1 to 255`) ends with an
@@ -305,6 +306,7 @@ Reqq has no `for`. Its counted loop is a `do` with `to`, and it ends with `end`,
 | [RQ0116](../diagnostics/RQ0116.md) | `leave` or `iterate` names a loop that is not around it. |
 | [RQ0121](../diagnostics/RQ0121.md) | `jump` to the label of a `do`; going back is a loop. |
 | [RQ0146](../diagnostics/RQ0146.md) | `do over` a value that is not a collection. |
+| [RQ0218](../diagnostics/RQ0218.md), [RQ1020](../diagnostics/RQ1020.md) | A `step` of 0. |
 
 ## See also
 

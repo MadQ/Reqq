@@ -101,6 +101,11 @@ public static class ReqqErrors
 	/// <summary>RQ1019: a command's input, <c>dynamic</c> or an <c>object</c>, that is neither a string nor a sequence of values as it runs (<see cref="CommandInput.Of"/>).</summary>
 	public static ReqqException NotCommandInput(Type type) =>
 		new(1019, $"A command's input is a string, or a sequence of values, a line for each (not of bytes), and this is a value of type '{ReqqText.TypeName(type)}'.");
+
+	/// <summary>RQ1020: a loop's step that is 0 as the loop starts; a constant one is RQ0218 when the script compiles.</summary>
+	public static ReqqException StepIsZero() =>
+		new(1020, "The loop's step ('by') is 0, so the loop would never move on.");
+
 	/// <summary>RQ1015: interactive tracing turned on in a run whose host gives no input (<see cref="ScriptRun.Input"/>), which its pauses would read.</summary>
 	public static ReqqException NoPauseInput() =>
 		new(1015, "'trace ?' pauses to read lines, and the host gives the script no input to read them from.");
