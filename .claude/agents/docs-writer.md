@@ -47,6 +47,11 @@ Where two of these disagree, or something seems broken, don't choose and don't w
 - Use a word for one thing only, the word the reference uses: *clause*, *instruction*, *grant*, *tier*.
 - Don't explain what another page explains: link to it. Links are relative paths to `.md` files, and only to pages that exist. Name a heading's anchor as GitHub makes it.
 - Don't mention what isn't built, or what changed since when.
+- **Never show a restriction without its way out.** Where a page first mentions a grant, a permission or `use`, say in the same place that one key
+	settles it (`a`) and that it can be turned off (`docs/language/command.md#no-sandbox`). `docs/guide/start/first-script.md` has the box to
+	copy; a tutorial needs a line with the link. The tone is "you are in charge": no apology, no lecture.
+- A call-out is GitHub's `> [!TIP]` (or `NOTE`, `IMPORTANT`, `WARNING`, `CAUTION`), its first line a bold title, then an empty `>` line. At most one
+	in a section, and no code fence inside.
 - One `# ` heading, the page's title. Below it `## ` for the parts a reader would look for, `### ` where a part is long.
 - Lines up to about 130 characters. Tabs for indentation in lists.
 

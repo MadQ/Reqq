@@ -77,7 +77,17 @@ function convert(text, page) {
 				if (inDocs && listed.has(path.posix.join(inDocs, 'README.md')))
 					return `](/${slug(path.posix.join(inDocs, 'README.md'))}/${anchor})`;
 				return `](${repository}${target}${anchor})`;
-			})).join('');
+			}).replace(/^> \[!(\w+)\]\n((?:>.*\n?)+)/gm, callOut)).join('');
+}
+
+/** GitHub's call-out, "> [!TIP]" with a bold line for its title, as Starlight's. */
+function callOut(all, kind, quoted) {
+	const type = { NOTE: 'note', TIP: 'tip', IMPORTANT: 'note', WARNING: 'caution', CAUTION: 'danger' }[kind];
+	if (!type)
+		throw new Error(`No such call-out: ${kind}`);
+	const text = quoted.replace(/^> ?/gm, '');
+	const [title, name] = text.match(/^\*\*(.+)\*\*\n/) ?? ['', ''];
+	return `:::${type}${name && `[${name}]`}\n${text.slice(title.length).trim()}\n:::\n`;
 }
 
 function indexPage() {

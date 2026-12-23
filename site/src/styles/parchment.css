@@ -117,6 +117,15 @@
 		text-underline-offset: 0.25em;
 	}
 
+	/* ---- Call-outs: a card lying on the page ---- */
+	.starlight-aside {
+		border: 1px solid var(--frame);
+		border-inline-start: 5px solid var(--sl-color-asides-border);
+		border-radius: 2px;
+		background-color: rgb(230 228 200);
+		box-shadow: 0 1px 3px rgb(60 50 20 / 0.2);
+	}
+
 	/* ---- Nothing hides ---- */
 	.expressive-code .copy button {
 		opacity: 1;

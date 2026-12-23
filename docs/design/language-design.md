@@ -3402,3 +3402,5 @@ Open questions elsewhere:
 - 2026-12-23: §15, a plan for a documentation site, guides and tutorials ([documentation plan](documentation-plan.md)), proposed.
 - 2026-12-23: §14, `site/`; §15, the documentation plan is agreed and its pilot built: the site, `docs/toc.json`, a check of the output a
 	page shows, and four pages. `do` has a page of its own in the reference.
+- 2026-12-23: §15, wherever a page first shows a grant or `use`, it says beside it how to settle or turn that off, footgun mode
+	included: the sandbox is for scripts of others, and must not read as a wall to the author of one.

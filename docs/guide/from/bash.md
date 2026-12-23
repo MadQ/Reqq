@@ -119,8 +119,24 @@ with `address capture`, work on it in Reqq, and give it to the next with `with i
 
 ### A script needs grants
 
-A script starts with a safe part of .NET, which leaves out files, the environment and more. You grant the rest when you
-run it:
+A script starts with a safe part of .NET, which leaves out files, the environment and more. At a console, `reqq`
+[asks you](../../language/command.md#grants-a-script-asks-for) for the rest: press `a` once, and the script has it from then on.
+
+> [!TIP]
+> **Too strict for you? Turn it off.**
+>
+> The question is there for scripts you didn't write. For your own, you choose:
+>
+> | You want | Do this |
+> |---|---|
+> | No more questions about this script | answer `a` (it asks again only for something new) |
+> | No questions for one run | `reqq --dangerously-grant-all exists.reqq` |
+> | No questions, ever | `reqq --footgun-mode on` |
+>
+> The last two let a script do anything you can, as a bash or Python script always could. `reqq` says so in a line at each such
+> run, and `reqq --footgun-mode off` brings the questions back. More in [No sandbox](../../language/command.md#no-sandbox).
+
+Where `reqq` cannot ask, as in a scheduled task, you name the grants when you run the script:
 
 ```text
 > type exists.reqq
@@ -131,9 +147,6 @@ reqq: to grant what the script needs, run it with --allow System.IO.File
 > reqq --allow System.IO.File exists.reqq
 False
 ```
-
-This is what you see where `reqq` cannot ask, as in a scheduled task. At a console it
-[asks you instead](../../language/command.md#grants-a-script-asks-for).
 
 ### A failed program does not stop the script
 

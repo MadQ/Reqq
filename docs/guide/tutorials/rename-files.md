@@ -247,7 +247,8 @@ folder first.
 
 A script reaches only a [safe core](../../language/command.md#grants-a-script-asks-for) of
 .NET; files are not in it. The script says what it needs at the top, with
-[`use`](../../language/syntax.md#use), and you grant it with `--allow`. If you leave the options out at a console, `reqq` asks.
+[`use`](../../language/syntax.md#use), and you grant it with `--allow`. If you leave the options out at a console, `reqq` asks, and `a` settles it for good.
+Too strict for you? [Turn it off](../../language/command.md#no-sandbox).
 
 <!-- from: samples/rename.reqq -->
 ```rexx
