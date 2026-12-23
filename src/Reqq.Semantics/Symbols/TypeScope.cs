@@ -89,6 +89,7 @@ public sealed class TypeScope
 		exposed = Exposed(environments);
 		AllowsInterpret = from.AllowsInterpret;
 		RegexTimeout = from.RegexTimeout;
+		AllowsEverything = from.AllowsEverything;
 	}
 
 	/// <summary>The exposed names among <paramref name="environments"/>: those with a getter, and whether each has a setter.</summary>
@@ -109,6 +110,15 @@ public sealed class TypeScope
 		allow == AllowsInterpret ? this : new TypeScope(this, environments) { AllowsInterpret = allow };
 
 	/// <summary>
+	/// Whether a script may use every public .NET type (.NET interop §1, <i>Granting everything</i>), less the denied ones. It
+	/// changes only what would be a missing grant: a name a grant or the safe core gives means what it means without.
+	/// </summary>
+	public bool AllowsEverything { get; private init; }
+
+	/// <summary>This scope with every public type allowed (<see cref="AllowsEverything"/>).</summary>
+	public TypeScope WithEverything() => AllowsEverything ? this : new TypeScope(this, environments) { AllowsEverything = true };
+
+	/// <summary>
 	/// The match timeout a <see cref="Regex"/> made or called by a script gets when the call names none (.NET interop §1):
 	/// one second unless its host says otherwise; <see cref="Timeout.InfiniteTimeSpan"/> for none.
 	/// </summary>
@@ -120,7 +130,7 @@ public sealed class TypeScope
 
 	/// <summary>This scope with <paramref name="timeout"/> as its <see cref="RegexTimeout"/>.</summary>
 	public TypeScope WithRegexTimeout(TimeSpan timeout) =>
-		timeout == RegexTimeout ? this : new TypeScope(this, environments) { AllowsInterpret = AllowsInterpret, RegexTimeout = timeout };
+		timeout == RegexTimeout ? this : new TypeScope(this, environments) { RegexTimeout = timeout };
 
 	/// <summary>
 	/// This scope with the <c>address</c> environment <paramref name="name"/> handled by
@@ -216,7 +226,7 @@ public sealed class TypeScope
 		foreach (var type in types)
 			more.Add(Grantable(type, nameof(types), "Grant"));
 
-		return more.Count == all.Count ? this : new TypeScope(more, environments, denied, grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout };
+		return more.Count == all.Count ? this : new TypeScope(more, environments, denied, grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything };
 	}
 
 	/// <summary>
@@ -258,7 +268,7 @@ public sealed class TypeScope
 
 		if (!found)
 			throw new ArgumentException($"No public type is in namespace '{ns}' {(assembly is null ? "in the loaded assemblies" : $"in assembly '{assembly.GetName().Name}'")}: a namespace is granted from where its types are, so name an assembly not loaded yet.", nameof(ns));
-		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout };
+		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything };
 	}
 
 	/// <summary>
@@ -294,7 +304,7 @@ public sealed class TypeScope
 
 		if (!found)
 			throw new ArgumentException($"Assembly '{name.Name}' has no public type to grant.", nameof(assembly));
-		return new TypeScope(more, environments, denied, namespaces.ToFrozenSet()) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout };
+		return new TypeScope(more, environments, denied, namespaces.ToFrozenSet()) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything };
 
 		// 7cec85d7bea7798e signs the core library, b03f5f7f11d50a3a the rest of the runtime and the System.* packages built
 		// with it; the runtime's assemblies carry no metadata that says they ship with it (checked 2026-12-19).
@@ -317,7 +327,7 @@ public sealed class TypeScope
 			more.Add(type);
 		}
 
-		return more.Count == denied.Count ? this : new TypeScope(all, environments, more.ToFrozenSet(), grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout };
+		return more.Count == denied.Count ? this : new TypeScope(all, environments, more.ToFrozenSet(), grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything };
 	}
 
 	/// <summary><paramref name="type"/>, when a host can grant or deny it: not a constructed generic, a generic parameter, a pointer, a by-ref or an array.</summary>
@@ -344,6 +354,9 @@ public sealed class TypeScope
 	/// <summary>Whether the host granted namespace <paramref name="ns"/> as a namespace (<see cref="WithNamespace"/>), which a script's <c>use</c> of it needs.</summary>
 	public bool IsNamespaceGranted(string ns) => grantedNamespaces.Contains(ns);
 
+	/// <summary>Whether <paramref name="ns"/> is a namespace a script may name in a <c>use</c> as everything is allowed. Its types are loaded then, for <see cref="WithNamespace"/>.</summary>
+	public bool AllowsNamespace(string ns) => AllowsEverything && LoadableTypes.LoadNamespace(ns);
+
 	/// <summary>Whether a script may use the members of <paramref name="type"/>.</summary>
 	public bool IsGranted(Type type)
 	{
@@ -363,7 +376,8 @@ public sealed class TypeScope
 			return true;
 		}
 
-		if (granted.Contains(type))
+		// Visible: a script cannot name another type, nor can compiled code.
+		if (granted.Contains(type) || AllowsEverything && type.IsVisible && !IsDenied(type))
 			return true;
 		return type.DeclaringType is { } outer && !denied.Contains(type) && IsGranted(outer.IsGenericType ? outer.GetGenericTypeDefinition() : outer);
 	}
@@ -399,13 +413,26 @@ public sealed class TypeScope
 		return null;
 	}
 
-	/// <summary>The granted types called <paramref name="name"/> with <paramref name="arity"/> type parameters: none, one, or several (an ambiguity).</summary>
-	public ReadOnlySpan<Type> Find(string name, int arity) =>
-		byName.TryGetValue(arity == 0 ? name : $"{name}`{arity}", out var types) ? types : [];
+	/// <summary>
+	/// The granted types called <paramref name="name"/> with <paramref name="arity"/> type parameters: none, one, or several (an
+	/// ambiguity). When everything is allowed and no grant gives one, .NET's own of that name.
+	/// </summary>
+	public ReadOnlySpan<Type> Find(string name, int arity)
+	{
+		var metadataName = arity == 0 ? name : $"{name}`{arity}";
+		if (byName.TryGetValue(metadataName, out var types))
+			return types;
+		return AllowsEverything ? Array.FindAll(LoadableTypes.FindByName(metadataName), t => !IsDenied(t)) : [];
+	}
 
 	/// <summary>The granted type <paramref name="name"/> in namespace <paramref name="ns"/>, with <paramref name="arity"/> type parameters.</summary>
-	public Type? FindQualified(string ns, string name, int arity) =>
-		byFullName.GetValueOrDefault(arity == 0 ? $"{ns}.{name}" : $"{ns}.{name}`{arity}");
+	public Type? FindQualified(string ns, string name, int arity)
+	{
+		var metadataName = arity == 0 ? name : $"{name}`{arity}";
+		if (byFullName.TryGetValue($"{ns}.{metadataName}", out var type))
+			return type;
+		return AllowsEverything && LoadableTypes.Find(ns, metadataName) is { } found && !IsDenied(found) ? found : null;
+	}
 
 	/// <summary>Whether <paramref name="name"/> is a namespace that holds a granted type, or one of its parents.</summary>
 	public bool IsNamespace(string name) => namespaces.Contains(name);

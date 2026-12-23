@@ -207,3 +207,4 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ9005](RQ9005.md) | A `reqq` command-line option written wrong | error |
 | [RQ9006](RQ9006.md) | A module an elevated run was not allowed | error |
 | [RQ9007](RQ9007.md) | `.reqq` files cannot be registered | error |
+| [RQ9008](RQ9008.md) | Footgun mode cannot be changed | error |

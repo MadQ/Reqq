@@ -107,6 +107,22 @@ public sealed partial class ReqqSession
 	/// </summary>
 	readonly Lock state = new();
 
+	/// <summary>
+	/// What the last entry with a <c>use</c> could use, when the engine allows everything (<see cref="ReqqEngine.AllowEverything"/>);
+	/// null before one. What a <c>use</c> settles is the session's, as the grant it stands for would be.
+	/// </summary>
+	TypeScope? used;
+
+	/// <summary>The engine's grants, environments and switches as they are now, with the types the entries so far named in a <c>use</c>.</summary>
+	TypeScope Scope
+	{
+		get
+		{
+			var scope = engine.Scope;
+			return Volatile.Read(ref used) is { } more && scope.AllowsEverything ? scope.With(more.Granted) : scope;
+		}
+	}
+
 	/// <summary>1 while an entry runs (<see cref="Enter"/>).</summary>
 	int running;
 
@@ -333,7 +349,7 @@ public sealed partial class ReqqSession
 			throw new InvalidOperationException("The session has ended: an entry ran 'exit'.");
 
 		// Read on the caller's thread: the properties as they are when the entry starts.
-		var scope = engine.Scope;
+		var scope = Scope;
 		var output = engine.Output;
 		var errors = engine.ErrorOutput;
 		var input = engine.Input;
@@ -362,7 +378,7 @@ public sealed partial class ReqqSession
 		}
 
 		Delegate[] environments = [.. program.Environments.Select(name => scope.FindEnvironment(name)!.Value.Handler)];
-		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, scope, program, engine.Modules, own.Source.Path, "").Run : (InterpretCode?)null;
+		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, program.Types, program, engine.Modules, own.Source.Path, "").Run : (InterpretCode?)null;
 		var given = cells.ToArray();
 		// One for an entry that interprets too, so the setting its code makes carries on, as the entry's own would.
 		var tracer = ScriptTraces.Tracer(program, traceOutput, culture, trace, pauses, input);
@@ -393,6 +409,8 @@ public sealed partial class ReqqSession
 				// Kept after a run-time error too: what the entry assigned and defined before it stays, as in Python's REPL.
 				lock (state)
 					Keep(program, made, length, mode, sessionMode, loads);
+				if (program.Types != scope)
+					used = program.Types;
 				if (!script && program.Culture is { } entryCulture)
 					this.culture = entryCulture;
 				// An entry's setting carries on to the entries after it; a script's is its own, as its directives are.

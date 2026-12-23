@@ -468,6 +468,38 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// <c>--dangerously-grant-all</c> runs a script that needs files and programs, with no option for either, and says on
+	/// standard error that there is no sandbox, before the script's own first line there. The run after it, without the
+	/// switch, does not compile: nothing was remembered.
+	/// </summary>
+	/// <remarks>
+	/// The script needs one of each kind of grant: a type, a program to run, and a type in an assembly of its own, by a
+	/// <c>use</c>. Who the warning says can do as much depends on whether the tests run elevated, so both are allowed for.
+	/// With <c>--sandbox</c>, which is there to overrule footgun mode, it is an error, as one of the two is a mistake.
+	/// </remarks>
+	[Test]
+	public async Task Granting_all_is_for_one_run_and_warns()
+	{
+		using var folder = new ScriptFolder();
+		var child = folder.Write("child.reqq", "exit 4");
+		var script = folder.Write("all.reqq", """
+			use System.Xml.Linq.XElement
+			parse arg exe, child
+			warn "the script's"
+			say File.Exists(child) XElement.Parse("<a/>") address shell $"{exe} --sandbox {child}"
+			""");
+		var who = Environment.IsPrivilegedProcess ? "an administrator" : "you";
+
+		foreach (var tier in Tiers)
+			await Assert.That(Reqq("--tier", tier, "--dangerously-grant-all", script, Executable, child)).IsEqualTo(
+				new Run(0, "True <a /> 4\n", $"reqq: warning: no sandbox: the script can do anything {who} can (--dangerously-grant-all)\nthe script's\n")).Because(tier);
+
+		await Assert.That(Reqq(script, Executable, child).Code).IsEqualTo(1);
+		await Assert.That(Reqq("--dangerously-grant-all", "--sandbox", script)).IsEqualTo(
+			new Run(1, "", "reqq: error RQ9005: '--dangerously-grant-all' and '--sandbox' ask for opposite things\n"));
+	}
+
+	/// <summary>
 	/// <c>with input</c> is a program's standard input, for <c>shell</c> and <c>capture</c>, as UTF-8 and whole: far more than a
 	/// pipe holds, both ways at once, so a handler that wrote it all before it read any output would wait for ever.
 	/// </summary>
@@ -744,6 +776,8 @@ public class CommandTests
 	[Arguments("reqq: error RQ9002: 'System.Int32[]' cannot be granted", new[] { "--allow", "System.Int32[]", "{script}" })]
 	[Arguments("reqq: error RQ9002: 'System.Collections.Generic.List`1[System.Int32]' cannot be granted", new[] { "--allow", "System.Collections.Generic.List`1[System.Int32]", "{script}" })]
 	[Arguments("reqq: error RQ9005: '--tier' needs a value", new[] { "--tier" })]
+	[Arguments("reqq: error RQ9005: no footgun mode 'maybe'", new[] { "--footgun-mode", "maybe" })]
+	[Arguments("reqq: error RQ9005: '--footgun-mode' needs a value", new[] { "--footgun-mode" })]
 	[Arguments("reqq: error RQ9005: no address environment 'frob'", new[] { "--address", "frob", "{script}" })]
 	[Arguments("reqq: error RQ9005: '--address' needs a value", new[] { "--address" })]
 	[Arguments("reqq: error RQ9003: cannot read '", new[] { "{missing}" })]
@@ -887,6 +921,9 @@ public class CommandTests
 			// which the command would inherit, and output in the console's code page would then pass for UTF-8.
 			CreateNoWindow = true,
 		};
+		// The machine these run on may have footgun mode on, which they must not depend on.
+		if (!args.Contains("--dangerously-grant-all"))
+			start.ArgumentList.Add("--sandbox");
 		foreach (var arg in args)
 			start.ArgumentList.Add(arg);
 		if (pathVariable is not null)

@@ -409,7 +409,8 @@ and `.rqproj` files are to come.
 
 ## 10. `--dangerously-grant-all`
 
-**Status:** promising (2026-12-23), from the owner. The two ways in are agreed, below; what is proposed after them is not.
+**Status:** adopted (2026-12-23), from the owner, and built: [language design §12](language-design.md#12-embedding), the `reqq`
+command. Whether an administrator can forbid it is still open.
 
 A switch that lets the script use every .NET type, and run programs, with no question asked.
 
@@ -442,14 +443,14 @@ A switch that lets the script use every .NET type, and run programs, with no que
 	remembered answers to the question for grants are not used there, since another program could have written them.
 - **The editor in idea 9's context menu:** one `Edit` item, for the editor chosen when registering, not one
 	for each editor found.
-- Still open: whether the engine gets a mode for it, and whether the REPL offers it.
+- ~~Still open: whether the engine gets a mode for it, and whether the REPL offers it.~~ Both, see below.
 
 - **Two settings** (agreed 2026-12-23). One is the user's own, with no UAC prompt, and elevated runs ignore it; the other is the machine's,
 	which takes an administrator to switch on and holds for elevated runs too. This replaces the one setting with a UAC prompt above.
 	*Why:* a check belongs where there is a boundary ([language design §12](language-design.md#12-embedding)). A program that can
 	write the user's setting can already do all a script could with it; an elevated run is where that would give it more.
 
-### Proposed (not agreed yet)
+### Proposed, and agreed (2026-12-23)
 
 - **What it turns off:** the list of .NET types, and the question for them, and `--address shell` is on. What it
 	leaves: the language's own errors, and the types a script cannot use for another reason than the sandbox.
@@ -469,7 +470,7 @@ A switch that lets the script use every .NET type, and run programs, with no que
 
 ### Questions
 
-- **Which name for the setting:** `--footgun-mode on` is the joke, and the switch's name says it plainly.
+- ~~Which name for the setting?~~ `--footgun-mode on`.
 - **Can an administrator forbid it,** for a machine many people use? The same place could hold a "never".
 
 ---

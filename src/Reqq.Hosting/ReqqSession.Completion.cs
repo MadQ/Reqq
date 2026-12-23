@@ -144,8 +144,8 @@ public sealed partial class ReqqSession
 		foreach (var constant in constants.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
 			items.Add(constant.Name, ScriptCompletionKind.Constant, FirstLine(constant.Text));
 		// What the host exposes reads as a variable (language design §12).
-		foreach (var (name, (type, _)) in engine.Scope.ExposedNames.OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
-			items.Add(name, ScriptCompletionKind.Variable, $"{name} as {TypeSymbol.From(type.IsVisible ? type : engine.Scope.Seen(type)).Name}, exposed by the host");
+		foreach (var (name, (type, _)) in Scope.ExposedNames.OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
+			items.Add(name, ScriptCompletionKind.Variable, $"{name} as {TypeSymbol.From(type.IsVisible ? type : Scope.Seen(type)).Name}, exposed by the host");
 		foreach (var procedure in procedures.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
 			items.Add(procedure.Name, ScriptCompletionKind.Procedure, FirstLine(procedure.Text));
 		foreach (var (name, procedure, text) in moduleDeclarations.OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
@@ -158,7 +158,7 @@ public sealed partial class ReqqSession
 				items.Add(name, ScriptCompletionKind.Type, name == "dynamic" ? "dynamic: any value" : TypeTitle(TypeSymbol.FromKeyword(name)!.ClrType));
 
 		// Every granted type is in scope by its simple name (.NET interop §1), and every namespace by its first part.
-		var scope = engine.Scope;
+		var scope = Scope;
 		var types = new List<Type>();
 		var namespaces = new SortedSet<string>(StringComparer.Ordinal);
 		foreach (var type in scope.Granted)
@@ -202,7 +202,7 @@ public sealed partial class ReqqSession
 		if (left is not { IsMissing: false } target)
 			return;
 
-		var scope = engine.Scope;
+		var scope = Scope;
 		if (ValueType(tree.Source.ToString(target.Span), target, out var isDynamic) is { } valueType)
 		{
 			if (scope.IsGranted(valueType))
@@ -236,7 +236,7 @@ public sealed partial class ReqqSession
 		var own = Parser.ParseEntry(SourceText.From(text), abutment, isChecked: isChecked);
 		if (own.IsIncomplete || own.Diagnostics.Count > 0)
 			return null;
-		var program = Bind(own, engine.Scope, echo: true, trace: TraceBinding.Default, engine.Modules, out _, out _);
+		var program = Bind(own, Scope, echo: true, trace: TraceBinding.Default, engine.Modules, out _, out _);
 		if (program.HasErrors || program.Main.Statements is not [BoundSay { IsEcho: true, Value: { } value }, ..])
 			return null;
 
@@ -262,7 +262,7 @@ public sealed partial class ReqqSession
 	/// <summary>The type <paramref name="name"/> names, as a script would write it: a keyword type, a granted type by its simple or qualified name, or a type nested in one.</summary>
 	Type? ResolveType(string name)
 	{
-		var scope = engine.Scope;
+		var scope = Scope;
 		var dot = name.LastIndexOf('.');
 		if (dot < 0)
 		{
@@ -282,7 +282,7 @@ public sealed partial class ReqqSession
 	{
 		var namespaces = new SortedSet<string>(StringComparer.Ordinal);
 		var types = new List<Type>();
-		foreach (var type in engine.Scope.Granted)
+		foreach (var type in Scope.Granted)
 		{
 			if (type.IsNested || type.Namespace is not { } typeNs)
 				continue;

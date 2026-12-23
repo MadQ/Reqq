@@ -81,6 +81,36 @@ again, and keeps the answers where only an administrator can write, in the regis
 - **Only the script and its modules are watched**, not a program it runs or a file it reads. Keep
 	those where only an administrator can write.
 
+## No sandbox
+
+`--dangerously-grant-all` runs a script with no sandbox, for one run: it may use all of .NET and run programs, so it can
+do anything you can. No question is asked, as typing the option is the answer, but every such run says so on
+standard error:
+
+```text
+> reqq --dangerously-grant-all tidy.reqq
+reqq: warning: no sandbox: the script can do anything you can (--dangerously-grant-all)
+```
+
+- **Nothing is remembered.** The next run without it has the sandbox again.
+- **A script means what it means with the exact grants.** It finds .NET's own types by their simple names, the core
+	library's first. A name that two libraries have, or a type outside `System`, needs a [`use`](syntax.md#use) or its
+	full name, and a static class's extension methods need a `use` of the class.
+- **In the REPL** it is an option to start it with, `reqq --dangerously-grant-all`, and not a command.
+
+### Footgun mode
+
+`reqq --footgun-mode on` runs every script that way from then on, a double-clicked one too, and
+`reqq --footgun-mode off` ends that. The warning stays, in every run, and says how to turn it off. There are two of these settings:
+
+- **Yours**, which needs no administrator. Runs as an administrator, or as root, ignore it, as any program you run
+	could have turned it on. It is the file `%LOCALAPPDATA%\Reqq\footgun-mode` on Windows and `$XDG_STATE_HOME/reqq/footgun-mode`
+	elsewhere (`~/.local/state` when that is not set).
+- **The machine's**, which is the one an administrator's `reqq --footgun-mode on` changes. It is for everyone's runs, elevated
+	ones too. It is in the registry's `HKLM\Software\Reqq` on Windows, and the file `/etc/reqq/footgun-mode` elsewhere.
+
+`--sandbox` keeps the sandbox for one run while the mode is on: to see what a script asks for, say.
+
 ## Running a script by its name
 
 On Windows, `reqq --register`, or `#register` in the REPL, makes `.reqq` files run as `.cmd` files do.

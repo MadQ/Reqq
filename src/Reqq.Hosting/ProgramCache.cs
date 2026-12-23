@@ -160,7 +160,7 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 	/// the cache, the scope and the program, which are this entry's. Two first runs may both make one; either does.
 	/// Null for a program with no <c>interpret</c>.
 	/// </summary>
-	public InterpretCode? Hook(ProgramCache cache) => !Program.Interprets ? null : hook ??= new CodeInterpreter(cache, Types, Program, Modules, From ?? Path, FromName).Run;
+	public InterpretCode? Hook(ProgramCache cache) => !Program.Interprets ? null : hook ??= new CodeInterpreter(cache, Program.Types, Program, Modules, From ?? Path, FromName).Run;
 
 	/// <summary>Whether the program has been compiled and loaded for the IL tier, so a run of it can start there.</summary>
 	public bool Loaded => Volatile.Read(ref script) is not null;

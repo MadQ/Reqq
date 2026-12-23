@@ -1,0 +1,123 @@
+using System.Collections.Frozen;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+
+namespace Reqq.Semantics.Symbols;
+
+/// <summary>
+/// Every public type .NET can load without being told where it is: those of the loaded assemblies, and those of the
+/// assemblies the process was started with that nothing has loaded yet. For a scope that allows everything
+/// (<see cref="TypeScope.WithEverything"/>), whose scripts find a type wherever it is.
+/// </summary>
+/// <remarks>
+/// The names in assemblies not loaded are read from their metadata, once per process: about 55 ms (measured 2026-12-23, 182
+/// files), paid only by a script that names a type neither loaded nor in the core library. A host published as one file has
+/// no such files, so there it is the loaded assemblies alone.
+/// </remarks>
+static class LoadableTypes
+{
+	/// <summary>The files with a public type of each metadata name (<c>List`1</c>), with the type's namespace; and each namespace's files.</summary>
+	sealed record Index(FrozenDictionary<string, (string Namespace, string Assembly)[]> Types, FrozenDictionary<string, string[]> Namespaces);
+
+	static readonly Lazy<Index> index = new(Read);
+
+	/// <summary>The core library's public types in <c>System</c> and below, by their metadata names. Most of what a script names is here, so most need no <see cref="index"/>.</summary>
+	static readonly Lazy<FrozenDictionary<string, Type[]>> core = new(static () => typeof(object).Assembly.GetExportedTypes()
+		.Where(t => !t.IsNested && IsSystem(t.Namespace))
+		.GroupBy(t => t.Name, StringComparer.Ordinal)
+		.ToFrozenDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal));
+
+	/// <summary>The public type <paramref name="name"/>, a metadata name, in namespace <paramref name="ns"/>.</summary>
+	public static Type? Find(string ns, string name)
+	{
+		if (TypeScope.FindLoaded($"{ns}.{name}", 0) is { } loaded)
+			return loaded;
+		foreach (var (at, assembly) in index.Value.Types.GetValueOrDefault(name) ?? [])
+			if (at == ns && Load(assembly)?.GetType($"{ns}.{name}") is { IsPublic: true } type)
+				return type;
+		return null;
+	}
+
+	/// <summary>
+	/// .NET's own public types called <paramref name="name"/>, a metadata name, in <c>System</c> and the namespaces below it:
+	/// the core library's when it has one, else those of every other assembly. The type a missing grant's diagnostic would
+	/// have named (<see cref="TypeScope.FindNotGranted"/>), but for a name several namespaces have, which gives them all
+	/// rather than whichever was loaded first.
+	/// </summary>
+	public static Type[] FindByName(string name)
+	{
+		if (core.Value.TryGetValue(name, out var types))
+			return types;
+		return [.. (index.Value.Types.GetValueOrDefault(name) ?? [])
+			.Where(t => IsSystem(t.Namespace))
+			.Select(t => Load(t.Assembly)?.GetType($"{t.Namespace}.{name}"))
+			.OfType<Type>()
+			.Distinct()];
+	}
+
+	static bool IsSystem(string? ns) => ns is not null && (ns == "System" || ns.StartsWith("System.", StringComparison.Ordinal));
+
+	/// <summary>Whether a public type is in namespace <paramref name="ns"/>, exactly. Loads the assemblies that have one, for a grant of the namespace to find them.</summary>
+	public static bool LoadNamespace(string ns)
+	{
+		foreach (var assembly in index.Value.Namespaces.GetValueOrDefault(ns) ?? [])
+			Load(assembly);
+		return TypeScope.IsLoadedNamespace(ns);
+	}
+
+	static Assembly? Load(string name)
+	{
+		try
+		{
+			return Assembly.Load(new AssemblyName(name));
+		}
+		catch (Exception e) when (e is IOException or BadImageFormatException)
+		{
+			return null;
+		}
+	}
+
+	static Index Read()
+	{
+		var types = new Dictionary<string, List<(string Namespace, string Assembly)>>(StringComparer.Ordinal);
+		var namespaces = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+		var files = (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string)?.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries) ?? [];
+		foreach (var file in files)
+		{
+			try
+			{
+				using var image = new PEReader(File.OpenRead(file));
+				if (!image.HasMetadata)
+					continue;
+				var metadata = image.GetMetadataReader();
+				if (!metadata.IsAssembly)
+					continue;
+				var assembly = metadata.GetString(metadata.GetAssemblyDefinition().Name);
+				foreach (var handle in metadata.TypeDefinitions)
+				{
+					var type = metadata.GetTypeDefinition(handle);
+					if ((type.Attributes & TypeAttributes.VisibilityMask) != TypeAttributes.Public)
+						continue;
+					var ns = metadata.GetString(type.Namespace);
+					Add(types, metadata.GetString(type.Name), (ns, assembly));
+					if (!namespaces.TryGetValue(ns, out var known) || known[^1] != assembly)
+						Add(namespaces, ns, assembly);
+				}
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException)
+			{
+				// A file that cannot be read has no types to offer: a name only it has is unknown.
+			}
+		}
+
+		return new(types.ToFrozenDictionary(t => t.Key, t => t.Value.ToArray(), StringComparer.Ordinal), namespaces.ToFrozenDictionary(n => n.Key, n => n.Value.ToArray(), StringComparer.Ordinal));
+
+		static void Add<T>(Dictionary<string, List<T>> to, string key, T value)
+		{
+			if (!to.TryGetValue(key, out var values))
+				to[key] = values = [];
+			values.Add(value);
+		}
+	}
+}

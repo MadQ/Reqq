@@ -271,6 +271,29 @@ engine.AllowAssembly(typeof(Acme.Widgets.Widget).Assembly);   // every public ty
 	only in `System` namespaces, so a denial does not tell a script which of the host's types exist.
 	The `reqq` command has no assembly grant: loading an assembly from a path is a choice of its own.
 
+### Granting everything: `ReqqEngine.AllowEverything`
+
+*Agreed and built 2026-12-23.*
+
+```csharp
+engine.AllowEverything();   // no sandbox: for scripts trusted as the host's own code is
+```
+
+- **It fills in missing grants, and adds no names.** Where a script would get RQ0133 or RQ0177, it gets the type.
+	*Why not every type in scope,* as if each had been passed to `Allow`: a name such as `Timer` would then be ambiguous
+	(`System.Threading`, `System.Timers`), and hundreds of extension methods would compete with each other's and with LINQ's, so
+	a script could stop compiling, or change its meaning, by getting more. This way it means what it means with the exact grants.
+- **A simple name is one of .NET's own,** in `System` and below: the core library's, or else any other
+	assembly's, and RQ0132 when several have it. That is the type RQ0133 would have named. Any other type is found by its full name.
+- **A `use` does what the grant it asks for would:** it settles which of two types a name is, and brings a static class's extension
+	methods. Here alone it is more than a statement, as there is no list of grants to make that choice. In a session it holds for the entries after it.
+- **Types in assemblies not loaded are found too,** from the metadata of the files the process was started with: about 55 ms once
+	per process, only for a script that names a type neither loaded nor in the core library. So what a name means does not
+	depend on what happens to be loaded.
+- `Deny` still holds, against an accident: with reflection granted, it stops nobody. `AllowInterpret`, `RegexTimeout` and the
+	`address` environments are not types, and stay as the host sets them.
+- It cannot be taken back; a host that wants both kinds of script makes two engines.
+
 ### Taking a type away: `ReqqEngine.Deny`
 
 *Decided 2026-12-18, built 2026-12-19.*
@@ -1967,3 +1990,4 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-23: §2, *Extension methods*: a mistake inside a lambda given to an extension method that shares
 	its name with a property, as LINQ's `Count` does with a list's, is reported as what it is, where it
 	was RQ0144 for the property.
+- 2026-12-23: §1 *Granting everything* built: `ReqqEngine.AllowEverything`, `TypeScope.WithEverything`, `LoadableTypes`.
