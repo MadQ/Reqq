@@ -339,6 +339,8 @@ is adopted: [language design §12](language-design.md#12-embedding), the `reqq` 
 	a key at the end, or the window would close on the output.
 - **Explorer's context menu:** `Run`, `Run as administrator` (Windows' own `runas` verb), and perhaps
 	`Edit`.
+  - Also check if popular editors are installed, and offer to register for those too, for example
+	`Edit in VS Code`.
 - **The preview pane:** PowerToys hooks its source code previewer to an extension with one registry value
 	per user, which registering could set for `.reqq`. Without PowerToys, Windows' own text previewer would do.
 	Colours need Reqq support in PowerToys, or a preview handler of our own: a later job.
@@ -374,3 +376,23 @@ A switch that lets the script use every .NET type, and run programs, with no que
 - The engine has no such grant: `AllowAssembly` refuses .NET's own assemblies on purpose
 	([.NET interop §1](dotnet-interop.md#1-decided)). A mode of the engine, which any host could
 	then switch on, or something only the command can do?
+
+- Musings: The UAC prompt's purpose is to enter "footgun mode", so i don't think it's backwards.
+	We need to add these "convenience" options. If Reqq ever goes public, we don't want to prevent
+	people from adopting it because it's "Too strict to be usable". We're not here to prevent users
+	from shooting themselves in the foot. We default to a sandboxing and safety stance on purpose, but
+	if footguns is what the user wants, we'll warn them loudly and then let them have their way.
+	Also, Windows now has a `sudo` command; we'll need to figure out how we handle `sudo reqq xyz`.
+
+### Agreed (2026-12-23)
+
+- **Two ways in.** For one run, the switch: typing its name is the consent, so it has no UAC prompt, only a
+	loud warning on standard error. For good, a setting (`--footgun-mode on`, say), which takes one UAC prompt,
+	or `sudo`, to switch on and is kept where only an administrator can write; runs are then not elevated.
+	*Why not UAC for each run:* it does not only ask, it also gives the script an administrator's rights, and a
+	scheduled task has nobody to answer it.
+- **An elevated run is not refused it**, and `sudo reqq` takes the same options as any other run. Only the
+	remembered answers to the question for grants are not used there, since another program could have written them.
+- **The editor in idea 9's context menu:** one `Edit` item, for the editor chosen when registering, not one
+	for each editor found.
+- Still open: whether the engine gets a mode for it, and whether the REPL offers it.
