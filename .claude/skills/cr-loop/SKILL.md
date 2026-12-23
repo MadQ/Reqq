@@ -25,7 +25,8 @@ Reference files, read when the step needs them:
 
 - **Commits and pushes to the PR branch:** authorized by invoking this skill, for this loop.
 - **Creating the PR:** always ask first.
-- **Creating issues:** always ask first, with the proposed titles and groupings.
+- **Creating issues:** ask first, with the proposed titles and groupings, unless the project's
+  instructions let you file without asking.
 - **Merging, force-pushing, touching other branches:** never.
 
 ## Setup — every invocation
@@ -252,8 +253,9 @@ ends.
 
 Batched at the end of the loop, so groupings are sensible and a finding fixed later leaves no
 orphan. Propose issues — combine findings that belong together — with title and a one-line
-scope each, and ask once. Create with a body file, link back to the PR, then reply to and
-resolve the deferred threads with the links. Not approved: leave those threads open and say so.
+scope each, and ask once, unless the project's instructions let you file without asking. Create
+with a body file, link back to the PR, then reply to and resolve the deferred threads with the
+links. Not approved: leave those threads open and say so.
 
 ## Report
 

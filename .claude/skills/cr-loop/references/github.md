@@ -94,7 +94,7 @@ bash:
 end=$((SECONDS+900)); state=timeout; while [ $SECONDS -lt $end ]; do last=$(gh api 'repos/OWNER/REPO/issues/NNN/timeline' --paginate --jq '.[] | select(.event == "reviewed" or .event == "review_requested") | .event' | tail -n 1); [ "$last" = reviewed ] && { state='review in'; break; }; sleep 30; done; echo "$state"
 ```
 
-## Issues for deferred findings (after the user confirms)
+## Issues for deferred findings (after the user confirms, unless the project lets you file without asking)
 
 ```powershell
 gh issue create --title '...' --body-file path\to\body.md
