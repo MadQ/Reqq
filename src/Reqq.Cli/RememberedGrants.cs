@@ -1,5 +1,3 @@
-using System.Text;
-
 /// <summary>
 /// The grants the user gave scripts with "always" (<see cref="GrantPrompt"/>), in the text file <paramref name="file"/>: a
 /// line for each, the script's full path, a tab, and the grant as <c>--allow</c> takes it, or <see cref="Shell"/>.
@@ -23,12 +21,9 @@ sealed class RememberedGrants(string file)
 	/// <summary>The grants of the script at the full path <paramref name="script"/>; none when the file is not there or cannot be read, as asking again does no harm.</summary>
 	public IReadOnlyList<string> Of(string script)
 	{
-		// Most users have no such file, and every start of the command looks: no exception for that.
-		if (!File.Exists(file))
-			return [];
 		try
 		{
-			return [.. File.ReadAllLines(file).Where(line => IsOf(line, script)).Select(line => line[(script.Length + 1)..])];
+			return [.. Lines().Where(line => IsOf(line, script)).Select(line => line[(script.Length + 1)..])];
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 		{
@@ -37,14 +32,15 @@ sealed class RememberedGrants(string file)
 	}
 
 	/// <summary>Adds <paramref name="grants"/> to those of the script at the full path <paramref name="script"/>.</summary>
-	/// <exception cref="IOException">The file cannot be written.</exception>
-	/// <exception cref="UnauthorizedAccessException">The file may not be written.</exception>
+	/// <exception cref="IOException">The file cannot be read or written.</exception>
+	/// <exception cref="UnauthorizedAccessException">The file may not be read or written.</exception>
 	public void Add(string script, IEnumerable<string> grants)
 	{
 		if (!CanHold(script))
 			throw new IOException("the script's path has a tab or a line break in it");
-		var known = Of(script);
-		File.AppendAllLines(file, grants.Except(known).Select(grant => $"{script}\t{grant}"));
+		var lines = Lines();
+		var known = lines.Where(line => IsOf(line, script)).Select(line => line[(script.Length + 1)..]);
+		Write([.. lines, .. grants.Except(known).Select(grant => $"{script}\t{grant}")]);
 	}
 
 	/// <summary>Removes every grant of the script at the full path <paramref name="script"/>, and says how many there were.</summary>
@@ -52,28 +48,43 @@ sealed class RememberedGrants(string file)
 	/// <exception cref="UnauthorizedAccessException">The file may not be read or written.</exception>
 	public int Forget(string script)
 	{
-		if (!File.Exists(file))
-			return 0;
-		// One open file for reading and writing, which nobody else may open: a grant added in between would be lost.
-		using var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-		List<string> kept = [];
-		var forgotten = 0;
-		using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
-		while (reader.ReadLine() is { } line)
-		{
-			if (IsOf(line, script))
-				forgotten++;
-			else
-				kept.Add(line);
-		}
+		var lines = Lines();
+		string[] kept = [.. lines.Where(line => !IsOf(line, script))];
+		if (kept.Length < lines.Length)
+			Write(kept);
+		return lines.Length - kept.Length;
+	}
 
-		if (forgotten == 0)
-			return 0;
-		stream.SetLength(0);
-		using var writer = new StreamWriter(stream, leaveOpen: true);
-		foreach (var line in kept)
-			writer.WriteLine(line);
-		return forgotten;
+	/// <summary>
+	/// The file's lines, without a last one that has no line break: one cut short could grant more than it did whole, as
+	/// <c>System.IO</c> does than <c>System.IO.File</c>.
+	/// </summary>
+	string[] Lines()
+	{
+		// Most users have no such file, and every start of the command looks: no exception for that.
+		if (!File.Exists(file))
+			return [];
+		var text = File.ReadAllText(file);
+		return text[..(text.LastIndexOf('\n') + 1)].Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r')).ToArray();
+	}
+
+	/// <summary>
+	/// Writes the file anew, whole or not at all: to another file, then moved over it. Two commands that write at once leave
+	/// the lines of one, and what the other added is asked again.
+	/// </summary>
+	void Write(string[] lines)
+	{
+		var written = $"{file}.{Environment.ProcessId}";
+		try
+		{
+			File.WriteAllLines(written, lines);
+			File.Move(written, file, overwrite: true);
+		}
+		finally
+		{
+			// Still there only when the move failed.
+			File.Delete(written);
+		}
 	}
 
 	static bool IsOf(string line, string script) =>

@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 /// <summary>
 /// The question the <c>reqq</c> command asks at a console when a script needs more than it was granted (language design
 /// §12, the <c>reqq</c> command): this once, always, or no.
@@ -45,12 +48,21 @@ static class GrantPrompt
 	}
 
 	/// <summary>
-	/// <paramref name="path"/> without its control characters: a file name may hold them outside Windows, and an escape
-	/// sequence in one could erase or rewrite the question it is part of.
+	/// <paramref name="path"/> with a <c>?</c> for each character that shows as none: an escape sequence in a file's name,
+	/// which it may hold outside Windows, could rewrite the question it is part of, and a mark that turns the direction of
+	/// text, which it may hold anywhere, could make it read as another script's.
 	/// </summary>
-	static string Printable(string path) => string.Create(path.Length, path, static (span, path) =>
+	static string Printable(string path)
 	{
-		for (var i = 0; i < span.Length; i++)
-			span[i] = char.IsControl(path[i]) ? '?' : path[i];
-	});
+		var text = new StringBuilder(path.Length);
+		foreach (var rune in path.EnumerateRunes())
+		{
+			if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+				text.Append('?');
+			else
+				text.Append(rune);
+		}
+
+		return text.ToString();
+	}
 }

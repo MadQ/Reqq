@@ -46,18 +46,19 @@ public class GrantTests
 	/// </summary>
 	/// <remarks>
 	/// The path has an escape sequence in it that would clear the screen, which a file name may hold outside Windows: it
-	/// must reach the console as text, or a script could rewrite the question about itself.
+	/// must reach the console as text, or a script could rewrite the question about itself. So must U+202E, which any file
+	/// system takes and which shows what follows it from right to left, as another name.
 	/// </remarks>
 	[Test]
 	public async Task The_question_says_what_it_grants()
 	{
 		var output = new StringWriter { NewLine = "\n" };
 
-		var answer = GrantPrompt.Ask(new StringReader("always\n"), output, "/tmp/\e[2Jx.reqq", ["System.IO.File", "System.Net"], shell: true, onlyOnce: "no reason");
+		var answer = GrantPrompt.Ask(new StringReader("always\n"), output, "/tmp/\e[2Jx\u202E.reqq", ["System.IO.File", "System.Net"], shell: true, onlyOnce: "no reason");
 
 		await Assert.That(answer).IsEqualTo(GrantPrompt.Answer.No);
 		await Assert.That(output.ToString()).IsEqualTo("""
-			reqq: /tmp/?[2Jx.reqq asks for more than a script may use by default:
+			reqq: /tmp/?[2Jx?.reqq asks for more than a script may use by default:
 			  System.IO.File
 			  System.Net
 			  to run programs (--address shell), which can do anything you can
@@ -114,6 +115,28 @@ public class GrantTests
 
 		await Assert.That(grants.Of("/home/me/other.reqq")).IsEmpty();
 		await Assert.That(grants.Of("/x")).IsEmpty();
+	}
+
+	/// <summary>
+	/// A last line cut short, as by a full disk or a lost power, grants nothing, and does not become a line when another
+	/// grant is added after it. No file but the one is left behind.
+	/// </summary>
+	/// <remarks>
+	/// The cut turns <c>System.IO.File</c> into <c>System.IO</c>, a grant of the whole namespace, which the user never
+	/// gave: the case where reading what is there is worse than reading nothing.
+	/// </remarks>
+	[Test]
+	public async Task A_line_cut_short_grants_nothing()
+	{
+		using var folder = new TemporaryFolder();
+		var file = Path.Combine(folder.Path, "grants");
+		File.WriteAllText(file, "/x.reqq\tSystem.Uri\n/x.reqq\tSystem.IO");
+
+		await Assert.That(new RememberedGrants(file).Of("/x.reqq")).IsEquivalentTo(["System.Uri"]);
+		new RememberedGrants(file).Add("/x.reqq", ["System.Random"]);
+
+		await Assert.That(new RememberedGrants(file).Of("/x.reqq")).IsEquivalentTo(["System.Uri", "System.Random"]);
+		await Assert.That(Directory.GetFiles(folder.Path)).IsEquivalentTo([file]);
 	}
 
 	/// <summary>A folder for a test's file, deleted with everything in it.</summary>
