@@ -356,6 +356,22 @@ public static class DynamicOperations
 		return ReferenceEquals(left, right);
 	}
 
+	/// <summary>
+	/// Whether <paramref name="value"/>, whose type is known only as it runs, is of a kind that can be compared with
+	/// <paramref name="constant"/>, which an <c>is</c> pattern names (language design §6): the same type, or two numbers that have a
+	/// type in common, as for <c>=</c>. A value of another kind is not that constant, where <c>=</c> has no answer (RQ1002).
+	/// Null counts beside a string, as it reads as <c>""</c>.
+	/// </summary>
+	public static bool IsComparable(object? value, object constant)
+	{
+		if (value is null)
+			return constant is string;
+		if (value.GetType() == constant.GetType())
+			return true;
+		var (a, b) = (ReqqValue.FromObject(value).Numeric, ReqqValue.FromObject(constant).Numeric);
+		return a != NumericKind.None && b != NumericKind.None && NumericKinds.Promote(a, b, NumericKinds.Arithmetic) != NumericKind.None;
+	}
+
 	/// <summary>The error for <c>do x over</c> a dynamic value that is not a collection.</summary>
 	public static InvalidCastException NotACollection(object value) =>
 		new($"Cannot loop 'over' a {ReqqText.TypeName(value.GetType())}: it is not a collection.");

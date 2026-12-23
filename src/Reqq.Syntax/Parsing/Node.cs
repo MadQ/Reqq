@@ -100,8 +100,16 @@ public enum NodeKind : byte
 	/// <summary>Implicit. Two terms with nothing between them: <c>name"!"</c>. Children: left, right.</summary>
 	AbuttalConcatenation,
 
-	/// <summary><c>x is null</c>, <c>x is not null</c>, <c>x is T</c>. Owns <c>is</c>. Children: left, [Token(not)], <c>null</c> literal or type.</summary>
+	/// <summary>
+	/// <c>x is null</c>, <c>x is not null</c>, <c>x is T</c>, <c>x is 33</c>, <c>x is &gt;= 2</c>, <c>x is (A or B)</c>. Owns
+	/// <c>is</c>. Children: left, [Token(not)], then a type, or the value, <see cref="Comparison"/> or <see cref="Parenthesized"/>
+	/// of a pattern (language design §6). Only the first part of a pattern without brackets: <c>x is A or B</c> is a
+	/// <see cref="Binary"/> of this and <c>B</c>, which the binder gives its left side.
+	/// </summary>
 	Is,
+
+	/// <summary>A comparison with its left side left out, a part of a pattern: the <c>&gt;= 2</c> of <c>x is &gt;= 2</c>. Owns the operator. Children: right.</summary>
+	Comparison,
 
 	/// <summary><c>a.b</c>. Owns the dot. Children: left, Name.</summary>
 	MemberAccess,

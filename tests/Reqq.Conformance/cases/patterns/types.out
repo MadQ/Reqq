@@ -1,0 +1,11 @@
+1 : True True False False False
+5 : False False False True False
+x : True False False False False
+yes : True False True False True
+2.5 : False False False True False
+c : False False False True False
+null : False False True True False
+caught one
+caught two
+other three
+True True False

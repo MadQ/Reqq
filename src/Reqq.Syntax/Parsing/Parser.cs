@@ -1897,6 +1897,12 @@ public static class Parser
 
 					if (At(Keyword.Null))
 						Leaf(NodeKind.Literal);
+					else if (Current.Kind == TokenKind.OpenParen && !AtTupleType())
+						ParsePrimary();
+					else if (IsComparison(Current.Kind))
+						ParseComparison();
+					else if (AtPatternValue())
+						ParseBinary(concatenationPrecedence); // as the right side of '='
 					else
 						ParseType();
 					Close(NodeKind.Is, start, op);
@@ -1912,11 +1918,75 @@ public static class Parser
 			}
 		}
 
+		static bool IsComparison(TokenKind kind) =>
+			kind is TokenKind.Less or TokenKind.LessEquals or TokenKind.Greater or TokenKind.GreaterEquals or TokenKind.Equals or TokenKind.LessGreater;
+
+		/// <summary>A comparison with its left side left out (<see cref="NodeKind.Comparison"/>).</summary>
+		void ParseComparison()
+		{
+			var start = count;
+			var op = pos++;
+			ParseBinary(concatenationPrecedence);
+			Close(NodeKind.Comparison, start, op);
+		}
+
+		/// <summary>
+		/// Whether an operand here may leave out a comparison's left side: after <c>and</c>, <c>or</c>, <c>not</c> or <c>is</c>,
+		/// brackets between them or not. Whether there is an <c>is</c> to take it from, the binder sees (RQ0212).
+		/// </summary>
+		readonly bool MayOmitLeft()
+		{
+			return AfterPatternWord(pos);
+		}
+
+		/// <summary>Whether <c>and</c>, <c>or</c>, <c>not</c> or <c>is</c> is before the token at <paramref name="at"/>, brackets between them or not.</summary>
+		readonly bool AfterPatternWord(int at)
+		{
+			var before = at - 1;
+			while (before >= 0 && tokens[before].Kind == TokenKind.OpenParen)
+				before--;
+			return before >= 0 && (Is(tokens[before], Keyword.And) || Is(tokens[before], Keyword.Or) || Is(tokens[before], Keyword.Not) || Is(tokens[before], Keyword.Is));
+		}
+
+		/// <summary>Whether a value that no type starts like is next, after <c>is</c>: a number, a text, a sign, <c>true</c> or <c>false</c>.</summary>
+		readonly bool AtPatternValue() =>
+			Current.Kind is TokenKind.Number or TokenKind.String or TokenKind.Utf8String or TokenKind.HexString or TokenKind.BinaryString or TokenKind.Char
+				or TokenKind.InterpolatedStringStart or TokenKind.Minus or TokenKind.Plus
+			|| At(Keyword.True) || At(Keyword.False);
+
+		/// <summary>Whether the <c>(</c> here starts a tuple type, which has a comma of its own, rather than a pattern in brackets.</summary>
+		readonly bool AtTupleType()
+		{
+			var depth = 0;
+			for (var i = pos; i < tokens.Length; i++)
+				switch (tokens[i].Kind)
+				{
+					case TokenKind.OpenParen or TokenKind.OpenBracket:
+						depth++;
+						break;
+					case TokenKind.CloseParen or TokenKind.CloseBracket:
+						if (--depth == 0)
+							return i == pos + 1; // '()' is neither: the type's error, as before
+						break;
+					case TokenKind.Comma when depth == 1:
+						return true;
+					case TokenKind.EndOfFile:
+						return false;
+				}
+			return false;
+		}
+
 		void ParseUnary()
 		{
 			if (TooDeep())
 			{
 				MissingLeaf(NodeKind.Name);
+				return;
+			}
+
+			if (IsComparison(Current.Kind) && MayOmitLeft())
+			{
+				ParseComparison();
 				return;
 			}
 
@@ -1972,7 +2042,7 @@ public static class Parser
 					CloseImplicit(NodeKind.Index, start, startToken);
 				}
 				else if (token.Kind == TokenKind.Question && IsTypeName(last)
-					&& (Is(Peek(1), Keyword.Of) || last == NodeKind.Name && IsArrayWord(pos - 1) && IsRank(pos + 1)))
+					&& (Is(Peek(1), Keyword.Of) || last != NodeKind.Nullable && AfterPatternWord(startToken) || last == NodeKind.Name && IsArrayWord(pos - 1) && IsRank(pos + 1)))
 				{
 					var question = pos++;
 					Close(NodeKind.Nullable, start, question);

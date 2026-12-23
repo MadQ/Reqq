@@ -545,6 +545,21 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0210: a command's input that is neither a string nor a sequence of values, or a sequence of bytes; the argument is its type.</summary>
 	CommandInputType = 210,
+
+	/// <summary>RQ0211: a part of an <c>is</c> pattern that <c>and</c> or <c>or</c> could as well join to a condition beside it (language design §6); the argument is the part.</summary>
+	PatternNeedsBrackets = 211,
+
+	/// <summary>RQ0212: a comparison with its left side left out (<c>&lt; 10</c>) and no <c>is</c> before it to take it from; the argument is the comparison.</summary>
+	ComparisonWithoutLeft = 212,
+
+	/// <summary>RQ0213: a value in an <c>is</c> pattern that is no constant; the argument is the value's text.</summary>
+	PatternNotConstant = 213,
+
+	/// <summary>RQ0214: a part of an <c>is</c> pattern without which it says the same of every value; the arguments are the part, and what was perhaps meant, if known.</summary>
+	PatternPartUseless = 214,
+
+	/// <summary>RQ0215: an <c>is</c> pattern that gives every value the same answer; the argument is <c>true</c> or <c>false</c>.</summary>
+	PatternAlwaysSame = 215,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -561,6 +576,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 	public DiagnosticSeverity Severity => Code switch
 	{
 		DiagnosticCode.BlankBeforeIndex => DiagnosticSeverity.Warning,
+		DiagnosticCode.PatternPartUseless or DiagnosticCode.PatternAlwaysSame => DiagnosticSeverity.Warning,
 		_ => DiagnosticSeverity.Error,
 	};
 
@@ -744,6 +760,11 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 			? $"'{Argument}' is exposed by the host to be read: it gave no setter, so a script cannot assign it."
 			: $"'{Argument}' is a name the host exposes, not a variable, so it cannot be {Argument2}; a property the host gave a setter is assigned with '=', a compound assignment, a deconstruction or a 'parse' template.",
 		DiagnosticCode.ReadOnlyAssigned => $"'{Argument}' is read-only: only its 'readonly' declaration sets it. Use another variable.",
+		DiagnosticCode.PatternNeedsBrackets => $"It is not clear whether '{Argument}' goes with the 'is' before it or with the condition beside it. Put what belongs together in brackets: 'x is (1 or 2) and y = 3'.",
+		DiagnosticCode.ComparisonWithoutLeft => $"'{Argument}' has nothing on its left to compare. Write the comparison out, 'x > 1 and x < 9', or start it with 'is': 'x is > 1 and < 9'.",
+		DiagnosticCode.PatternNotConstant => $"'{Argument}' is not a constant, which a value after 'is' has to be. Compare with it on its own: 'x is int and x > y'.",
+		DiagnosticCode.PatternPartUseless => $"'{Argument}' changes nothing here: the test gives the same answers without it.{(Argument2 is null ? "" : $" Did you mean '{Argument2}'?")}",
+		DiagnosticCode.PatternAlwaysSame => $"This test is {Argument} for every value.",
 		DiagnosticCode.NoIdentity => $"'is same as' cannot compare a value of type '{Argument}', which has no identity: only objects do, and a value type or a string is not one. Use '=' to compare values.",
 		DiagnosticCode.BlankBeforeIndex => "The blank before '[' makes an array literal of it, concatenated with the value before it. To index that value, write the '[' right after it, with no blank.",
 		DiagnosticCode.NotAnEntry => $"A dictionary literal is made of 'key: value' entries and of '..' before a dictionary to take in: {Argument}.",

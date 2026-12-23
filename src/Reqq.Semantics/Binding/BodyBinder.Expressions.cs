@@ -71,6 +71,9 @@ sealed partial class BodyBinder
 			}
 			case NodeKind.Is:
 				return BindIs(node);
+			case NodeKind.Comparison:
+				Report(DiagnosticCode.ComparisonWithoutLeft, node, Text(node));
+				return new BoundError(node);
 			case NodeKind.SameAs:
 				return BindSameAs(node);
 			case NodeKind.Call:
@@ -91,7 +94,7 @@ sealed partial class BodyBinder
 				return BindMemberAccess(node);
 			case NodeKind.Index:
 				return BindIndex(node);
-			case NodeKind.Generic:
+			case NodeKind.Generic or NodeKind.Nullable:
 				return ValueOf(Target.Of(BindType(node)), node);
 			case NodeKind.Lambda:
 				// Where nothing gives it a delegate type: its natural type (BindValue leaves it for a conversion).
@@ -283,6 +286,8 @@ sealed partial class BodyBinder
 
 	BoundExpression BindBinaryNode(SyntaxNode node)
 	{
+		if (node.Keyword is Keyword.And or Keyword.Or && BindPatternChain(node) is { } pattern)
+			return pattern;
 		var children = node.Children;
 		// '+' and '-' may combine delegates, where a lambda or a method group takes the other operand's type.
 		var delegates = node.TokenKind is TokenKind.Plus or TokenKind.Minus;
@@ -519,23 +524,6 @@ sealed partial class BodyBinder
 
 			return type == typeof(object) || type.IsInterface || type == typeof(ValueType) || type == typeof(Enum);
 		}
-	}
-
-	/// <summary><c>x is [not] null</c> and <c>x is [not] T</c>.</summary>
-	BoundExpression BindIs(SyntaxNode node)
-	{
-		var children = node.Children;
-		var operand = BindExpression(children[0]);
-		var negated = children.Any(c => c.Is(Keyword.Not));
-		var target = children[^1];
-		if (target.Kind == NodeKind.Literal && target.Token.Keyword == Keyword.Null)
-		{
-			if (!operand.Type.CanBeNull)
-				Report(DiagnosticCode.NeverNull, children[0], operand.Type.Name);
-			return new BoundIsNull(node, operand, negated);
-		}
-
-		return new BoundIsType(node, operand, BindType(target), negated);
 	}
 
 	// ── Calls ───────────────────────────────────────────────────────────────────────

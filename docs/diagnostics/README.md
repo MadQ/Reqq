@@ -172,6 +172,11 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0208](RQ0208.md) | A name of the script that is also an expected enum member | error |
 | [RQ0209](RQ0209.md) | An environment that takes no input | error |
 | [RQ0210](RQ0210.md) | A command's input of the wrong type | error |
+| [RQ0211](RQ0211.md) | A pattern that needs brackets | error |
+| [RQ0212](RQ0212.md) | A comparison with nothing on its left | error |
+| [RQ0213](RQ0213.md) | A value in a pattern that is no constant | error |
+| [RQ0214](RQ0214.md) | A part of a pattern that changes nothing | warning |
+| [RQ0215](RQ0215.md) | A pattern that is always true, or never | warning |
 
 | ID | Title | Severity |
 |---|---|---|

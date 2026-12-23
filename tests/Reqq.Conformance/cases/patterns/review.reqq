@@ -1,0 +1,24 @@
+-- Found in review. An enum's member after a part that says the value is of that enum, whatever its own type is.
+o as object = DayOfWeek.Friday
+say (o is DayOfWeek and > Monday) (o is DayOfWeek and Friday) (o is (DayOfWeek and Friday)) (o is string or DayOfWeek and Friday or int)
+say (o is string or (DayOfWeek and (Monday or Friday)))
+-- It is still evaluated once.
+count = 0
+procedure next() as object expose count
+	count = count + 1
+	return DayOfWeek.Friday
+end
+say (next() is DayOfWeek and Friday) count
+-- After 'x is int', 'true' says nothing of x, and is a condition.
+n as object = 4
+say (n is int and true) (n is int or true)
+-- A nullable type anywhere in a pattern.
+say (n is string or int?) (n is (int?)) (n is (long? or int?) and > 3) (n is not (long? or double))
+-- No warning for any of these: each part changes an answer.
+s as string? = null
+say (s is not null and <> "a") (s is <> "a" and <> "b")
+one as object = 1
+say (one is DayOfWeek.Monday or 1) (one is DayOfWeek.Monday or DateTimeKind.Utc) (one is 1m or 1.0)
+xs as array of object = ["a"]
+texts as object = ["a"]
+say (xs is array of string or array of int) (texts is array of object and IEnumerable of string)

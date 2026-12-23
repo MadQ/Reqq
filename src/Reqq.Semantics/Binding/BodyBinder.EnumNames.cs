@@ -57,6 +57,8 @@ sealed partial class BodyBinder
 			}
 			case NodeKind.Binary when !inner.IsMissing && inner.Keyword is Keyword.And or Keyword.Or or Keyword.Xor:
 			{
+				if (inner.Keyword != Keyword.Xor && BindPatternChain(inner) is { } pattern)
+					return pattern;
 				var op = inner.Keyword switch { Keyword.And => BinaryOperator.BitwiseAnd, Keyword.Or => BinaryOperator.BitwiseOr, _ => BinaryOperator.Xor };
 				var left = BindMember(inner.Children[0]);
 				var right = BindMember(inner.Children[1]);
@@ -225,7 +227,7 @@ sealed partial class BodyBinder
 		if (name is null || !name.ConvertsTo(e))
 			return false;
 		var word = op switch { BinaryOperator.BitwiseAnd => "and", BinaryOperator.BitwiseOr => "or", _ => "xor" };
-		Report(DiagnosticCode.UndefinedName, name.Syntax, Text(name.Syntax), $"A comparison binds tighter than '{word}': to compare with several members of {e.Name}, put them in parentheses, as in 'x = (A {word} B)'.");
+		Report(DiagnosticCode.UndefinedName, name.Syntax, Text(name.Syntax), $"A comparison binds tighter than '{word}': to compare with several members of {e.Name}, put them in parentheses, as in 'x = (A {word} B)'.{(op == BinaryOperator.BitwiseOr ? " To ask for any one of them, use 'is': 'x is A or B'." : "")}");
 		compared = (node, e); // 'style = A or B or C' has the same mistake twice
 		return true;
 	}

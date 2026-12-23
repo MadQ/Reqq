@@ -933,8 +933,16 @@ public class CommandTests
 		// Bytes, not the process's text readers: those decode in the console's code page, and skip a BOM.
 		var output = Bytes(process.StandardOutput.BaseStream);
 		var error = Bytes(process.StandardError.BaseStream);
-		process.StandardInput.Write(input);
-		process.StandardInput.Close();
+		try
+		{
+			process.StandardInput.Write(input);
+			process.StandardInput.Close();
+		}
+		catch (IOException)
+		{
+			// The command ended without reading its input, as one that fails at once may: what it wrote says whether that was right.
+		}
+
 		if (!process.WaitForExit(TimeSpan.FromMinutes(1)))
 		{
 			process.Kill();

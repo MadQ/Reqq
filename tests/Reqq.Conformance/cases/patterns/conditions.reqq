@@ -1,0 +1,15 @@
+-- What is no part of a pattern ends it: a condition of its own, as before there were patterns.
+x as object = 4
+y = 5
+ready = true
+constant loud = true
+say (x is int and y > 3) (x is int and ready) (x is int and loud) (x is string or ready and y = 5)
+say (y is 5 and ready) (y is (1 or 5) and y = 5) (y = 1 or y is 4 or 5) (y = 5 and y is > 3 and < 9)
+-- The last 'is' is the one that goes on.
+say (x is string or y is 4 or 5)
+z = 3
+say (z is int and true)
+-- In a lambda, and in the code of an 'interpret'.
+xs = [1, 12, 25, 40]
+say String.Join(",", xs.Where(lam n to n is < 10 or > 30))
+interpret "say 7 is > 5 and < 9 or 3"

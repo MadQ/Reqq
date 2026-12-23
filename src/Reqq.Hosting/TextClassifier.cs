@@ -81,7 +81,7 @@ static class TextClassifier
 				case NodeKind.Generic or NodeKind.Nullable or NodeKind.Use:
 					Mark(inType, nodes, n);
 					break;
-				case NodeKind.Is when node.SubtreeSize > 1 && nodes[n - 1].Kind != NodeKind.Literal:
+				case NodeKind.Is when node.SubtreeSize > 1 && nodes[n - 1].Kind is NodeKind.Name or NodeKind.MemberAccess or NodeKind.Tuple:
 					// The last child of 'x is T' is the node just before it.
 					Mark(inType, nodes, n - 1);
 					break;

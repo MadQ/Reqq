@@ -1,0 +1,13 @@
+-- warning: RQ0215 RQ0214 RQ0214 RQ0215 RQ0214 RQ0214
+b = 3
+o as object = 4
+say (b is not 1 or not 2)
+say (o is not string or int)
+say (b is 3 or 33 and not 27)
+say (b is > 5 and < 3)
+say (b is 1 or 1)
+say (o is object or string)
+-- None of these: each part changes an answer, though it takes a value the script never has.
+say (b is >= 2 and < 10 or > 22 and < 30 and not 27 or 33)
+say (o is int and > 3) (o is Exception and not ArgumentException) (o is Exception and IComparable)
+say (b is > 5 and < 6)
