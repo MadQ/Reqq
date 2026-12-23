@@ -90,6 +90,7 @@ It is for your user alone, so it needs no administrator:
 > reqq --register
 Windows now runs .reqq files with C:\Tools\reqq.exe.
 In a terminal you open from now on, a script runs by its name: 'tool x' runs tool.reqq.
+Explorer's preview pane shows them with PowerToys.
 ```
 
 - **In cmd and PowerShell**, `tool x` runs `tool.reqq` from the current folder (`.\tool x` in PowerShell) or
@@ -98,11 +99,14 @@ In a terminal you open from now on, a script runs by its name: 'tool x' runs too
 - **A double-click** runs it too, and the window stays open until you press a key.
 - **Explorer's menu** has `Run`, `Run as administrator` and `Edit with …`. When you register at a console and
 	there are several editors, `reqq` asks which.
+- **Explorer's preview pane** shows a script's text, with PowerToys' previewer of source code when it is
+	installed and turned on, and with Windows' own of plain text otherwise. Neither colours Reqq yet. Register again after
+	you install or remove PowerToys.
 - **When you chose another program for `.reqq` files**, in `Open with`, Windows keeps to that, for a
 	double-click and a name alike, and lets no program change it. `--register` then says how you can.
 - **The `reqq` you register with is the one that runs scripts.** After moving it, or to use another, register
 	again.
-- **`reqq --unregister`** takes it all back, and gives `.reqq` files to the program that had them before, if one did. A choice you made in `Open with` is yours, and stays.
+- **`reqq --unregister`** takes it all back, and gives `.reqq` files to the program and the previewer that had them before, if any did. A choice you made in `Open with` is yours, and stays.
 
 What it writes is under `HKCU\Software\Classes`, for `.reqq` and `Reqq.Script`, and `.REQQ` in your user's
 `PATHEXT`. On Linux and macOS, a script runs by its name when it starts with `#!/usr/bin/env reqq` and is

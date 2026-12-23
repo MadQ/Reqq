@@ -324,8 +324,9 @@ notes = clip.md
 
 ## 9. Run a script by its name: register `.reqq` with Windows
 
-**Status:** promising (2026-12-23), from the owner. Asking for the grants a script needs, and
-registering, are built: [language design §12](language-design.md#12-embedding), the `reqq` command. The preview pane is to come.
+**Status:** adopted (2026-12-23), from the owner. Asking for the grants a script needs,
+registering, and the preview pane are built: [language design §12](language-design.md#12-embedding), the `reqq` command. Colours in the preview
+and `.rqproj` files are to come.
 
 `fp C:/x` in cmd or PowerShell runs `fp.reqq`, as it would run `fp.cmd`, and a double-click runs it too.
 
@@ -351,7 +352,8 @@ registering, are built: [language design §12](language-design.md#12-embedding),
 - ~~`PATHEXT`: does `%PATHEXT%;.REQQ` expand as it should?~~ It does (tried 2026-12-23).
 - ~~Do arguments, pipes and exit codes come through from both cmd and PowerShell?~~ They do, from Windows
 	PowerShell too, and so does redirection.
-- How does PowerToys show an extension it does not know, and does an update of it keep the value?
+- ~~How does PowerToys show an extension it does not know, and does an update of it keep the value?~~ As plain
+	text, and it does, unless its own list has `.reqq` one day.
 - ~~Which `reqq` is registered when there are several?~~ The one that ran `--register` last.
 - **Remembered grants in a run as administrator:** any program of the user can write the file they are
 	kept in, so an elevated run that believed it would hand that program the administrator's rights. So

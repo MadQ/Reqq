@@ -11,6 +11,12 @@ public class RegistrationTests
 {
 	const string Command = @"C:\Program Files\Reqq\reqq.exe";
 
+	/// <summary>A previewer; its class is made up, as nothing loads it.</summary>
+	[SupportedOSPlatform("windows")]
+	static readonly Registration.Previewer Text = new("Text", "{11111111-0000-0000-0000-000000000000}");
+
+	const string Preview = @"Software\Classes\.reqq\shellex\{8895b1c6-b41f-4c1c-a562-0d564250836f}";
+
 	/// <summary>
 	/// The user's <c>PATHEXT</c> with <c>.REQQ</c>, and without it again. A user's value takes the place of the machine's, so
 	/// getting this wrong would stop <c>.exe</c> or <c>.cmd</c> from being found by name in every new terminal.
@@ -54,14 +60,15 @@ public class RegistrationTests
 		user.Key.CreateSubKey("Environment").Dispose();
 		var before = Tree(user.Key);
 
-		new Registration(user.Key, @"C:\old\reqq.exe").Register(new("Notepad", @"C:\notepad.exe"));
+		new Registration(user.Key, @"C:\old\reqq.exe").Register(new("Notepad", @"C:\notepad.exe"), Text);
 		var registration = new Registration(user.Key, Command);
-		registration.Register(new("Code & Co", @"C:\My Editor\code.exe"));
+		registration.Register(new("Code & Co", @"C:\My Editor\code.exe"), Text);
 
 		await Assert.That(Value(@"Software\Classes\.reqq", "")).IsEqualTo("Reqq.Script");
 		await Assert.That(Value(@"Software\Classes\Reqq.Script\shell\open\command", "")).IsEqualTo($"\"{Command}\" --pause \"%1\" %*");
 		await Assert.That(Value(@"Software\Classes\Reqq.Script\shell\runas\command", "")).IsEqualTo($"\"{Command}\" --pause \"%1\" %*");
 		await Assert.That(Value(@"Software\Classes\Reqq.Script\shell\edit\command", "")).IsEqualTo("\"C:\\My Editor\\code.exe\" \"%1\"");
+		await Assert.That(Value(Preview, "")).IsEqualTo(Text.Class);
 		await Assert.That(Value("Environment", "PATHEXT")).IsEqualTo("%PATHEXT%;.REQQ");
 		using (var environment = user.Key.OpenSubKey("Environment")!)
 			await Assert.That(environment.GetValueKind("PATHEXT")).IsEqualTo(RegistryValueKind.ExpandString);
@@ -93,7 +100,7 @@ public class RegistrationTests
 		using var environment = user.Key.CreateSubKey("Environment");
 		environment.SetValue("PATHEXT", ".EXE;.RB", RegistryValueKind.String);
 		var registration = new Registration(user.Key, Command);
-		registration.Register(new("Notepad", @"C:\notepad.exe"));
+		registration.Register(new("Notepad", @"C:\notepad.exe"), Text);
 		using var extension = user.Key.CreateSubKey(@"Software\Classes\.reqq");
 		extension.SetValue("", "Other.Editor");
 		using var with = extension.CreateSubKey("OpenWithProgids");
@@ -120,7 +127,7 @@ public class RegistrationTests
 		using var environment = user.Key.CreateSubKey("Environment");
 		environment.SetValue("PATHEXT", " ", RegistryValueKind.String);
 
-		new Registration(user.Key, Command).Register(new("Notepad", @"C:\notepad.exe"));
+		new Registration(user.Key, Command).Register(new("Notepad", @"C:\notepad.exe"), Text);
 
 		await Assert.That(environment.GetValueKind("PATHEXT")).IsEqualTo(RegistryValueKind.ExpandString);
 		await Assert.That(environment.GetValue("PATHEXT", null, RegistryValueOptions.DoNotExpandEnvironmentNames)).IsEqualTo("%PATHEXT%;.REQQ");
@@ -140,12 +147,66 @@ public class RegistrationTests
 		extension.SetValue("", "Other.Editor");
 		var registration = new Registration(user.Key, Command);
 
-		registration.Register(new("Notepad", @"C:\notepad.exe"));
-		registration.Register(new("Notepad", @"C:\notepad.exe"));
+		registration.Register(new("Notepad", @"C:\notepad.exe"), Text);
+		registration.Register(new("Notepad", @"C:\notepad.exe"), Text);
 		await Assert.That(extension.GetValue("")).IsEqualTo("Reqq.Script");
 		registration.Unregister();
 
 		await Assert.That(extension.GetValue("")).IsEqualTo("Other.Editor");
+	}
+
+	/// <summary>
+	/// The previewer that was there before comes back after unregistering, though <c>reqq</c> was registered twice, with
+	/// another previewer the second time, as after PowerToys is installed. One that somebody set after us stays.
+	/// </summary>
+	/// <remarks>The second registration must take the first one's previewer for its own, not for one to give back.</remarks>
+	[Test]
+	[Arguments(null, "{before}")]
+	[Arguments("{after}", "{after}")]
+	public async Task Unregistering_gives_the_previewer_back(string? setAfterwards, string expected)
+	{
+		if (!OperatingSystem.IsWindows())
+			return;
+		using var user = new TemporaryKey();
+		using var preview = user.Key.CreateSubKey(Preview);
+		preview.SetValue("", "{before}");
+		var registration = new Registration(user.Key, Command);
+
+		registration.Register(new("Notepad", @"C:\notepad.exe"), Text);
+		registration.Register(new("Notepad", @"C:\notepad.exe"), new("PowerToys", "{22222222-0000-0000-0000-000000000000}"));
+		await Assert.That(preview.GetValue("")).IsEqualTo("{22222222-0000-0000-0000-000000000000}");
+		if (setAfterwards is not null)
+			preview.SetValue("", setAfterwards);
+		registration.Unregister();
+
+		await Assert.That(preview.GetValue("")).IsEqualTo(expected);
+	}
+
+	/// <summary>
+	/// A program and a previewer that were there at the first registration, and are gone at the second, do not come back
+	/// after unregistering: somebody removed them, as an uninstaller does.
+	/// </summary>
+	[Test]
+	public async Task Unregistering_does_not_bring_back_what_was_removed()
+	{
+		if (!OperatingSystem.IsWindows())
+			return;
+		using var user = new TemporaryKey();
+		user.Key.CreateSubKey(@"Software\Classes").Dispose();
+		user.Key.CreateSubKey("Environment").Dispose();
+		var before = Tree(user.Key);
+		var registration = new Registration(user.Key, Command);
+		using (var extension = user.Key.CreateSubKey(@"Software\Classes\.reqq"))
+			extension.SetValue("", "Other.Editor");
+		using (var preview = user.Key.CreateSubKey(Preview))
+			preview.SetValue("", "{before}");
+		registration.Register(new("Notepad", @"C:\notepad.exe"), Text);
+
+		user.Key.DeleteSubKeyTree(@"Software\Classes\.reqq");
+		registration.Register(new("Notepad", @"C:\notepad.exe"), Text);
+		registration.Unregister();
+
+		await Assert.That(Tree(user.Key)).IsEquivalentTo(before);
 	}
 
 	/// <summary>The path of every key and value under <paramref name="key"/>.</summary>

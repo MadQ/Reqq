@@ -16,13 +16,22 @@ sealed class Registration(RegistryKey user, string command)
 {
 	const string Extension = ".reqq", ProgId = "Reqq.Script", Classes = @"Software\Classes\", PathExt = "PATHEXT", Replaced = "Replaced";
 
+	/// <summary>Where Windows looks for an extension's previewer, by the interface it has to have, <c>IPreviewHandler</c>.</summary>
+	const string Preview = $@"{Extension}\shellex\{{8895b1c6-b41f-4c1c-a562-0d564250836f}}";
+
+	/// <summary>What <see cref="Register"/> set as the previewer, and the one that was there before: values of <see cref="ProgId"/>'s key.</summary>
+	const string OurPreviewer = "Previewer", ReplacedPreviewer = "ReplacedPreviewer";
+
 	/// <summary>An editor on this machine: what a menu calls it, and its program.</summary>
 	public sealed record Editor(string Name, string Path);
+
+	/// <summary>What shows a file's text in Explorer's preview pane: what to call it, and its COM class.</summary>
+	public sealed record Previewer(string Name, string Class);
 
 	/// <summary>Registers, or registers anew: the last <c>reqq</c> to do so is the one that runs scripts.</summary>
 	/// <exception cref="IOException">The registry cannot be written.</exception>
 	/// <exception cref="UnauthorizedAccessException">It may not be written.</exception>
-	public void Register(Editor editor)
+	public void Register(Editor editor, Previewer previewer)
 	{
 		Set(ProgId, null, "Reqq script");
 		Set($@"{ProgId}\DefaultIcon", null, $"\"{command}\",0");
@@ -38,17 +47,39 @@ sealed class Registration(RegistryKey user, string command)
 		Set($@"{ProgId}\shell\edit", "MUIVerb", $"Edit with {editor.Name}");
 		Set($@"{ProgId}\shell\edit\command", null, $"\"{editor.Path}\" \"%1\"");
 		// Another program's files until now: Unregister gives them back.
-		using (var extension = user.OpenSubKey(Classes + Extension))
-			if (extension?.GetValue(null) is string { Length: > 0 } other and not ProgId)
-				Set(ProgId, Replaced, other);
+		Remember(Extension, ProgId, Replaced);
 		Set(Extension, null, ProgId);
 		// What 'Open with' offers, for a user who chose another program and changes their mind.
 		Set($@"{Extension}\OpenWithProgids", ProgId, "");
+
+		// On the extension, not on our type, so that it holds when the user chose another program to open the files.
+		string? ours;
+		using (var type = user.OpenSubKey(Classes + ProgId))
+			ours = type?.GetValue(OurPreviewer) as string;
+		Remember(Preview, ours, ReplacedPreviewer);
+		Set(ProgId, OurPreviewer, previewer.Class);
+		Set(Preview, null, previewer.Class);
 
 		using var environment = user.CreateSubKey("Environment");
 		var (value, kind) = PathExtOf(environment);
 		if (Extended(value) is { } extended)
 			environment.SetValue(PathExt, extended, kind);
+
+		// Keeps what key says now under a name of our type's, for Unregister to give back. When it says ours, we are registered
+		// already, and what was kept then stands; when it says nothing, what was kept is gone since, and is not to come back.
+		void Remember(string key, string? ours, string name)
+		{
+			string? now;
+			using (var opened = user.OpenSubKey(Classes + key))
+				now = opened?.GetValue(null) as string;
+			if (string.IsNullOrEmpty(now))
+			{
+				using var type = user.OpenSubKey(Classes + ProgId, writable: true);
+				type?.DeleteValue(name, throwOnMissingValue: false);
+			}
+			else if (now != ours)
+				Set(ProgId, name, now);
+		}
 
 		void Set(string key, string? name, string text)
 		{
@@ -63,14 +94,14 @@ sealed class Registration(RegistryKey user, string command)
 	public bool Unregister()
 	{
 		bool found;
-		string? replaced;
+		string? replaced, previewer, replacedPreviewer;
 		using (var type = user.OpenSubKey(Classes + ProgId))
 		{
 			found = type is not null;
 			replaced = type?.GetValue(Replaced) as string;
+			previewer = type?.GetValue(OurPreviewer) as string;
+			replacedPreviewer = type?.GetValue(ReplacedPreviewer) as string;
 		}
-
-		user.DeleteSubKeyTree(Classes + ProgId, throwOnMissingSubKey: false);
 
 		using (var extension = user.OpenSubKey(Classes + Extension, writable: true))
 		{
@@ -89,8 +120,24 @@ sealed class Registration(RegistryKey user, string command)
 			DeleteEmpty(extension, "OpenWithProgids");
 		}
 
+		using (var preview = user.OpenSubKey(Classes + Preview, writable: true))
+			if (previewer is not null && preview?.GetValue(null) as string == previewer)
+			{
+				if (replacedPreviewer is null)
+					preview!.DeleteValue("");
+				else
+					preview!.SetValue("", replacedPreviewer);
+			}
+
+		using (var shellex = user.OpenSubKey($@"{Classes}{Extension}\shellex", writable: true))
+			DeleteEmpty(shellex, Preview[(Preview.LastIndexOf('\\') + 1)..]);
+		using (var extension = user.OpenSubKey(Classes + Extension, writable: true))
+			DeleteEmpty(extension, "shellex");
+
 		using (var classes = user.OpenSubKey(Classes.TrimEnd('\\'), writable: true))
 			DeleteEmpty(classes, Extension);
+		// After all that it says to give back, so that an error on the way leaves it for another try.
+		user.DeleteSubKeyTree(Classes + ProgId, throwOnMissingSubKey: false);
 
 		using var environment = user.OpenSubKey("Environment", writable: true);
 		if (environment is not null && PathExtOf(environment) is var (value, kind) && value is not null && Reduced(value) is var reduced && reduced != value)
@@ -175,6 +222,23 @@ sealed class Registration(RegistryKey user, string command)
 
 			return null;
 		}
+	}
+
+	/// <summary>
+	/// PowerToys' previewer of source code, when it is installed and turned on, which is when it registers itself; Windows'
+	/// own of plain text otherwise. PowerToys shows an extension it does not know as plain text too, in its own font and colours.
+	/// </summary>
+	public static Previewer FindPreviewer()
+	{
+		const string PowerToys = "{D8034CFA-F34B-41FE-AD45-62FCBB52A6DA}";
+		foreach (var hive in (RegistryKey[])[Registry.CurrentUser, Registry.LocalMachine])
+		{
+			using var server = hive.OpenSubKey($@"{Classes}CLSID\{PowerToys}\InprocServer32");
+			if (server?.GetValue(null) is string library && File.Exists(library.Trim('"')))
+				return new("PowerToys", PowerToys);
+		}
+
+		return new("Windows' text previewer", "{1531d583-8375-4d3f-b5fb-d23bbd169f22}");
 	}
 
 	/// <summary>
