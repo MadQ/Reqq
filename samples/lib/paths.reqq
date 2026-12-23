@@ -43,6 +43,9 @@ procedure withoutScheme(text as string) as string
 
 	body = Uri.UnescapeDataString(rest.TrimStart('/'))
 	slashes = rest.Length - rest.TrimStart('/').Length
+	-- This computer, written out: file://localhost/C:/x is file:///C:/x.
+	parse caseless var body host "localhost/" local
+	if slashes = 2 and host = "" and local <> "" then (body, slashes) = (local, 3)
 	select
 		when startsWithDrive(body) then return body.Substring(0, 1) || ":" || body.Substring(2)
 		when slashes = 2 or slashes > 3 then return "//" || body
