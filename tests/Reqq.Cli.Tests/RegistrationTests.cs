@@ -182,6 +182,33 @@ public class RegistrationTests
 		await Assert.That(preview.GetValue("")).IsEqualTo(expected);
 	}
 
+	/// <summary>
+	/// A program and a previewer that were there at the first registration, and are gone at the second, do not come back
+	/// after unregistering: somebody removed them, as an uninstaller does.
+	/// </summary>
+	[Test]
+	public async Task Unregistering_does_not_bring_back_what_was_removed()
+	{
+		if (!OperatingSystem.IsWindows())
+			return;
+		using var user = new TemporaryKey();
+		user.Key.CreateSubKey(@"Software\Classes").Dispose();
+		user.Key.CreateSubKey("Environment").Dispose();
+		var before = Tree(user.Key);
+		var registration = new Registration(user.Key, Command);
+		using (var extension = user.Key.CreateSubKey(@"Software\Classes\.reqq"))
+			extension.SetValue("", "Other.Editor");
+		using (var preview = user.Key.CreateSubKey(Preview))
+			preview.SetValue("", "{before}");
+		registration.Register(new("Notepad", @"C:\notepad.exe"), Text);
+
+		user.Key.DeleteSubKeyTree(@"Software\Classes\.reqq");
+		registration.Register(new("Notepad", @"C:\notepad.exe"), Text);
+		registration.Unregister();
+
+		await Assert.That(Tree(user.Key)).IsEquivalentTo(before);
+	}
+
 	/// <summary>The path of every key and value under <paramref name="key"/>.</summary>
 	[SupportedOSPlatform("windows")]
 	static List<string> Tree(RegistryKey key, string path = "")

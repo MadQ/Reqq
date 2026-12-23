@@ -47,18 +47,16 @@ sealed class Registration(RegistryKey user, string command)
 		Set($@"{ProgId}\shell\edit", "MUIVerb", $"Edit with {editor.Name}");
 		Set($@"{ProgId}\shell\edit\command", null, $"\"{editor.Path}\" \"%1\"");
 		// Another program's files until now: Unregister gives them back.
-		using (var extension = user.OpenSubKey(Classes + Extension))
-			if (extension?.GetValue(null) is string { Length: > 0 } other and not ProgId)
-				Set(ProgId, Replaced, other);
+		Remember(Extension, ProgId, Replaced);
 		Set(Extension, null, ProgId);
 		// What 'Open with' offers, for a user who chose another program and changes their mind.
 		Set($@"{Extension}\OpenWithProgids", ProgId, "");
 
 		// On the extension, not on our type, so that it holds when the user chose another program to open the files.
+		string? ours;
 		using (var type = user.OpenSubKey(Classes + ProgId))
-		using (var preview = user.OpenSubKey(Classes + Preview))
-			if (preview?.GetValue(null) is string { Length: > 0 } other && other != type?.GetValue(OurPreviewer) as string)
-				Set(ProgId, ReplacedPreviewer, other);
+			ours = type?.GetValue(OurPreviewer) as string;
+		Remember(Preview, ours, ReplacedPreviewer);
 		Set(ProgId, OurPreviewer, previewer.Class);
 		Set(Preview, null, previewer.Class);
 
@@ -66,6 +64,22 @@ sealed class Registration(RegistryKey user, string command)
 		var (value, kind) = PathExtOf(environment);
 		if (Extended(value) is { } extended)
 			environment.SetValue(PathExt, extended, kind);
+
+		// Keeps what key says now under a name of our type's, for Unregister to give back. When it says ours, we are registered
+		// already, and what was kept then stands; when it says nothing, what was kept is gone since, and is not to come back.
+		void Remember(string key, string? ours, string name)
+		{
+			string? now;
+			using (var opened = user.OpenSubKey(Classes + key))
+				now = opened?.GetValue(null) as string;
+			if (string.IsNullOrEmpty(now))
+			{
+				using var type = user.OpenSubKey(Classes + ProgId, writable: true);
+				type?.DeleteValue(name, throwOnMissingValue: false);
+			}
+			else if (now != ours)
+				Set(ProgId, name, now);
+		}
 
 		void Set(string key, string? name, string text)
 		{
@@ -88,8 +102,6 @@ sealed class Registration(RegistryKey user, string command)
 			previewer = type?.GetValue(OurPreviewer) as string;
 			replacedPreviewer = type?.GetValue(ReplacedPreviewer) as string;
 		}
-
-		user.DeleteSubKeyTree(Classes + ProgId, throwOnMissingSubKey: false);
 
 		using (var extension = user.OpenSubKey(Classes + Extension, writable: true))
 		{
@@ -124,6 +136,8 @@ sealed class Registration(RegistryKey user, string command)
 
 		using (var classes = user.OpenSubKey(Classes.TrimEnd('\\'), writable: true))
 			DeleteEmpty(classes, Extension);
+		// After all that it says to give back, so that an error on the way leaves it for another try.
+		user.DeleteSubKeyTree(Classes + ProgId, throwOnMissingSubKey: false);
 
 		using var environment = user.OpenSubKey("Environment", writable: true);
 		if (environment is not null && PathExtOf(environment) is var (value, kind) && value is not null && Reduced(value) is var reduced && reduced != value)
