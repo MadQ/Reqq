@@ -21,6 +21,9 @@ rendered page does not show, as the README's sample hides its grants and its arg
 ```
 ````
 
+The scripts of `samples/` are not cases: `SampleTests.cs` runs them, on every tier too, with files and
+programs' answers of the test's own.
+
 ## Format
 
 A case is a `.reqq` file, in a folder per area (`cases/loops/`, `cases/numbers/`, …), with

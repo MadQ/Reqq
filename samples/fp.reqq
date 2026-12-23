@@ -1,0 +1,53 @@
+-- fp: the full Windows path of a name, whatever notation it is in.
+--
+--   fp [-a] [-q] [name]
+--
+-- With no name, it reads names from standard input, one a line.
+--   -a  every place a bare name is found in, the current folder and PATH, not only the first
+--   -q  says nothing about a path that was not found
+--
+-- The exit code is 1 when a path is only a best guess, and 2 for an unknown option.
+
+requires "lib/paths.reqq"
+use System.Console, System.IO.TextWriter
+
+everywhere = false
+quiet = false
+guesses = 0
+
+parse arg name
+do while name.StartsWith('-')
+	parse var name option name
+	select
+		when option = "-a" then everywhere = true
+		when option = "-q" then quiet = true
+		otherwise
+			Console.Error.WriteLine("usage: fp [-a] [-q] [name]")
+			exit 2
+	end
+end
+
+if name <> "" then show(name)
+else do forever
+	parse pull line
+	if line is null then leave
+	if line.Trim() <> "" then show(line)
+end
+
+if guesses > 0 then exit 1
+
+procedure show(name as string) expose everywhere, quiet, guesses
+	if everywhere then do
+		found = findAll(name)
+		do path over found
+			say path
+		end
+		if found.Count > 0 then return
+	end
+
+	(path, problem) = resolve(name)
+	say path
+	if problem = "" then return
+	guesses += 1
+	if not quiet then Console.Error.WriteLine($"{problem} (for \"{name}\"; best guess: {path})")
+end show

@@ -56,3 +56,4 @@ The script's `exit` value is the exit code; `reqq --help` lists the options. See
 - [Documentation map](docs/README.md)
 - [Language design](docs/design/language-design.md)
 - [Numeric model](docs/design/numeric-model.md)
+- [Samples](samples/README.md)
