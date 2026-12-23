@@ -53,9 +53,7 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 	this run and for later ones.
 - **It may ask more than once:** what a script needs may show only when it has something else. A
 	script that names every type in its [`use`](syntax.md#use) asks for them all at once.
-- **Running as an administrator**, or as root, `reqq` neither remembers an answer nor uses one: any
-	program you run could have written it, and would get the administrator's rights with it. It
-	asks each time, and refuses `--forget`; `--allow` and `--address` work as ever.
+- **Running as an administrator**, or as root, `reqq` keeps [answers of its own](#elevated-runs).
 - **A script with no path of its own**, from standard input, a pipe or bash's `<(curl …)`, can be allowed for
 	one run only.
 - **It does not ask** when its input or its error output is not a console, when the script has other
@@ -63,6 +61,22 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 	`Get-Content app.log | reqq summary.reqq` runs once you have allowed it.
 - Code that an [`interpret`](syntax.md#interpret) runs is compiled while the script runs, so what it lacks is an
 	error there ([RQ1009](../diagnostics/RQ1009.md)), not a question.
+
+### Elevated runs
+
+Run as an administrator, or as root, `reqq` does not use the answers you gave in other runs: any
+program you run could have written them, and would get the administrator's rights with them. It asks
+again, and keeps the answers where only an administrator can write, in the registry's
+`HKLM\Software\Reqq` on Windows, in `/var/lib/reqq` on Linux and in `/var/db/reqq` on macOS.
+
+- **`a` holds until the script or one of its modules changes.** Other programs may be able to edit your
+	scripts too, so after any edit `reqq` asks again, and says what changed. Where it does not ask, the
+	script fails as one that was never allowed does.
+- **A module it had not seen** when you said `a`, as code an `interpret` runs may load one, is
+	[RQ9006](../diagnostics/RQ9006.md).
+- **`--forget`** in an elevated run is for these answers.
+- **Only the script and its modules are watched**, not a program it runs or a file it reads. Keep
+	those where only an administrator can write.
 
 ## Running programs
 

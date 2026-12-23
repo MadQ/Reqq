@@ -14,9 +14,12 @@ static class GrantPrompt
 	/// Asks on <paramref name="output"/> whether <paramref name="script"/> may use <paramref name="names"/>, .NET types and
 	/// namespaces as <c>--allow</c> takes them, and run programs when <paramref name="shell"/>, and reads the answer from
 	/// <paramref name="input"/>, asking again for one that is none of its words. <paramref name="onlyOnce"/> is why the
-	/// answer cannot be remembered, when it cannot: "always" is then not offered, nor taken.
+	/// answer cannot be remembered, when it cannot: "always" is then not offered, nor taken. <paramref name="untilChanged"/> is
+	/// whether "always" lasts only until one of the script's files changes, and <paramref name="changed"/> those that did
+	/// since it was last given.
 	/// </summary>
-	public static Answer Ask(TextReader input, TextWriter output, string script, IReadOnlyCollection<string> names, bool shell, string? onlyOnce)
+	public static Answer Ask(TextReader input, TextWriter output, string script, IReadOnlyCollection<string> names, bool shell, string? onlyOnce,
+		bool untilChanged = false, IReadOnlyCollection<string>? changed = null)
 	{
 		output.WriteLine($"reqq: {Printable(script)} asks for more than a script may use by default:");
 		foreach (var name in names)
@@ -27,12 +30,16 @@ static class GrantPrompt
 		// Said for every type and namespace: which of .NET's reach a file, straight or through another, is no list to keep right.
 		if (names.Count > 0)
 			output.WriteLine("Say yes only to a script you trust: with access to files, it can do anything you can.");
+		foreach (var path in changed ?? [])
+			output.WriteLine($"Changed since it was always allowed: {Printable(path)}");
 		if (onlyOnce is not null)
 			output.WriteLine($"The answer is for this run only: {onlyOnce}.");
 
 		while (true)
 		{
-			output.Write(onlyOnce is null ? "Allow it? [o]nce, [a]lways for this script, [N]o: " : "Allow it? [o]nce, [N]o: ");
+			output.Write(onlyOnce is not null ? "Allow it? [o]nce, [N]o: "
+				: untilChanged ? "Allow it? [o]nce, [a]lways until it or its modules change, [N]o: "
+				: "Allow it? [o]nce, [a]lways for this script, [N]o: ");
 			output.Flush();
 			switch (input.ReadLine()?.Trim().ToLowerInvariant())
 			{

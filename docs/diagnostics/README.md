@@ -202,3 +202,4 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ9003](RQ9003.md) | The script cannot be read | error |
 | [RQ9004](RQ9004.md) | A module found again replaces an entry's definition | warning |
 | [RQ9005](RQ9005.md) | A `reqq` command-line option written wrong | error |
+| [RQ9006](RQ9006.md) | A module an elevated run was not allowed | error |

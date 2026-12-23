@@ -70,35 +70,53 @@ public class GrantTests
 	}
 
 	/// <summary>
-	/// A script gets what was remembered for it and nothing of another's, though one path starts as the other does, and
-	/// keeps what it had when more is added. Forgetting one leaves the others as they were.
+	/// A script gets what was remembered for it and nothing of another's, though one path starts as the other does. A new
+	/// answer replaces the old one, and forgetting one leaves the others as they were. The same holds in the text file a
+	/// user's answers are in and, on Windows, in the registry, where the administrators' are.
 	/// </summary>
 	/// <remarks>
 	/// The three paths are chosen to be confused by a comparison that forgets where a path ends: <c>a.reqq</c> is the start
-	/// of <c>a.reqq.bak</c>, and <c>b/a.reqq</c> ends as it does. Adding a grant twice must not make two lines, or the file
-	/// would grow with each answer. A new object reads the file each time, as each run of the command does.
+	/// of <c>a.reqq.bak</c>, and <c>b/a.reqq</c> ends as it does. That an answer replaces is what takes a grant back from a
+	/// script that changed and no longer asks for it. The registry's key is one of the test's own under the current user,
+	/// never the real one, which only an administrator could write.
 	/// </remarks>
 	[Test]
 	public async Task Grants_are_remembered_by_script()
 	{
 		using var folder = new TemporaryFolder();
-		var file = Path.Combine(folder.Path, "grants");
-		string script = Path.Combine(folder.Path, "a.reqq"), longer = script + ".bak", other = Path.Combine(folder.Path, "b", "a.reqq");
+		await Check(() => new GrantFile(Path.Combine(folder.Path, "grants")));
 
-		await Assert.That(new RememberedGrants(file).Of(script)).IsEmpty();
-		await Assert.That(new RememberedGrants(file).Forget(script)).IsEqualTo(0);
+		if (!OperatingSystem.IsWindows())
+			return;
+		var key = $@"Software\Reqq.Tests.{Guid.NewGuid():N}";
+		try
+		{
+			await Check(() => new GrantRegistry(Microsoft.Win32.RegistryHive.CurrentUser, key));
+		}
+		finally
+		{
+			Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
+		}
 
-		new RememberedGrants(file).Add(script, ["System.IO.File", RememberedGrants.Shell]);
-		new RememberedGrants(file).Add(longer, ["System.Uri, System.Private.Uri"]);
-		new RememberedGrants(file).Add(script, ["System.IO.File", "System.IO.Path"]);
+		// A new object each time, as each run of the command has.
+		async Task Check(Func<RememberedGrants> grants)
+		{
+			string script = Path.Combine(folder.Path, "a.reqq"), longer = script + ".bak", other = Path.Combine(folder.Path, "b", "a.reqq");
+			await Assert.That(grants().Of(script)).IsEmpty();
+			await Assert.That(grants().Forget(script)).IsFalse();
 
-		await Assert.That(new RememberedGrants(file).Of(script)).IsEquivalentTo(["System.IO.File", RememberedGrants.Shell, "System.IO.Path"]);
-		await Assert.That(new RememberedGrants(file).Of(longer)).IsEquivalentTo(["System.Uri, System.Private.Uri"]);
-		await Assert.That(new RememberedGrants(file).Of(other)).IsEmpty();
+			grants().Set(script, ["System.IO.File", RememberedGrants.Shell]);
+			grants().Set(longer, ["System.Uri, System.Private.Uri"]);
+			await Assert.That(grants().Of(script)).IsEquivalentTo(["System.IO.File", RememberedGrants.Shell]);
+			await Assert.That(grants().Of(other)).IsEmpty();
 
-		await Assert.That(new RememberedGrants(file).Forget(script)).IsEqualTo(3);
-		await Assert.That(new RememberedGrants(file).Of(script)).IsEmpty();
-		await Assert.That(new RememberedGrants(file).Of(longer)).IsEquivalentTo(["System.Uri, System.Private.Uri"]);
+			grants().Set(script, ["System.IO.Path"]);
+			await Assert.That(grants().Of(script)).IsEquivalentTo(["System.IO.Path"]);
+
+			await Assert.That(grants().Forget(script)).IsTrue();
+			await Assert.That(grants().Of(script)).IsEmpty();
+			await Assert.That(grants().Of(longer)).IsEquivalentTo(["System.Uri, System.Private.Uri"]);
+		}
 	}
 
 	/// <summary>
@@ -109,10 +127,10 @@ public class GrantTests
 	public async Task A_path_cannot_write_a_line_of_its_own()
 	{
 		using var folder = new TemporaryFolder();
-		var grants = new RememberedGrants(Path.Combine(folder.Path, "grants"));
+		var grants = new GrantFile(Path.Combine(folder.Path, "grants"));
 
-		await Assert.That(() => grants.Add("/x\n/home/me/other.reqq\tSystem.IO.File", ["System.Uri"])).Throws<IOException>();
-		await Assert.That(() => grants.Add("/x\taddress shell", ["System.Uri"])).Throws<IOException>();
+		await Assert.That(() => grants.Set("/x\n/home/me/other.reqq\tSystem.IO.File", ["System.Uri"])).Throws<IOException>();
+		await Assert.That(() => grants.Set("/x\taddress shell", ["System.Uri"])).Throws<IOException>();
 
 		await Assert.That(grants.Of("/home/me/other.reqq")).IsEmpty();
 		await Assert.That(grants.Of("/x")).IsEmpty();
@@ -139,7 +157,7 @@ public class GrantTests
 
 	/// <summary>
 	/// A last line cut short, as by a full disk or a lost power, grants nothing, and does not become a line when another
-	/// grant is added after it. No file but the one is left behind.
+	/// script's grant is written after it. No file but the one is left behind.
 	/// </summary>
 	/// <remarks>
 	/// The cut turns <c>System.IO.File</c> into <c>System.IO</c>, a grant of the whole namespace, which the user never
@@ -152,11 +170,80 @@ public class GrantTests
 		var file = Path.Combine(folder.Path, "grants");
 		File.WriteAllText(file, "/x.reqq\tSystem.Uri\n/x.reqq\tSystem.IO");
 
-		await Assert.That(new RememberedGrants(file).Of("/x.reqq")).IsEquivalentTo(["System.Uri"]);
-		new RememberedGrants(file).Add("/x.reqq", ["System.Random"]);
+		await Assert.That(new GrantFile(file).Of("/x.reqq")).IsEquivalentTo(["System.Uri"]);
+		new GrantFile(file).Set("/y.reqq", ["System.Random"]);
 
-		await Assert.That(new RememberedGrants(file).Of("/x.reqq")).IsEquivalentTo(["System.Uri", "System.Random"]);
+		await Assert.That(new GrantFile(file).Of("/x.reqq")).IsEquivalentTo(["System.Uri"]);
 		await Assert.That(Directory.GetFiles(folder.Path)).IsEquivalentTo([file]);
+	}
+
+	/// <summary>
+	/// An elevated run's "always" holds while the script and its modules are what they were. A change to either, a module
+	/// that is gone, and lines that do not name the script give the files to ask about again, and leave the run to load what
+	/// it likes, as it then has no grants.
+	/// </summary>
+	/// <remarks>
+	/// This is what stands between an administrator's yes and a program that edits the script afterwards. The module is a
+	/// file on disk, as the check before the run reads it there; the script's text is the one read for the run.
+	/// </remarks>
+	[Test]
+	public async Task An_elevated_answer_ends_with_a_change()
+	{
+		using var folder = new TemporaryFolder();
+		string script = Path.Combine(folder.Path, "s.reqq"), module = Path.Combine(folder.Path, "m.reqq");
+		File.WriteAllText(module, "say 1");
+		var first = Loaded("requires \"m.reqq\"");
+		first.Resolve("m.reqq", script);
+		string[] lines = ["System.IO.File", .. first.Lines];
+
+		await Assert.That(Loaded("requires \"m.reqq\"").Approve(lines, script)).IsEmpty();
+		await Assert.That(Loaded("something else").Approve(lines, script)).IsEquivalentTo([script]);
+		await Assert.That(Loaded("requires \"m.reqq\"").Approve(["System.IO.File"], script)).IsEquivalentTo([script]);
+
+		File.WriteAllText(module, "say 2");
+		var changed = Loaded("requires \"m.reqq\"");
+		await Assert.That(changed.Approve(lines, script)).IsEquivalentTo([module]);
+		await Assert.That(changed.Resolve("m.reqq", script)!.Source).IsEqualTo("say 2");
+
+		File.Delete(module);
+		await Assert.That(Loaded("requires \"m.reqq\"").Approve(lines, script)).IsEquivalentTo([module]);
+
+		ApprovedFiles Loaded(string text)
+		{
+			var files = new ApprovedFiles(Reqq.Hosting.ModuleResolvers.Files(folder.Path));
+			files.Add(script, text);
+			return files;
+		}
+	}
+
+	/// <summary>
+	/// After the answer, a module the engine is given is the one that was there when it was asked: one that changed since is
+	/// refused, after "once" and "always" alike. One nobody has seen, as an <c>interpret</c> may require halfway through the
+	/// run, is refused after "always", and may load after "once", which is for whatever this run does.
+	/// </summary>
+	/// <remarks>
+	/// The resolver is the test's own, so the text can change between the two loads without a clock's or a file's help: the
+	/// moment between the question and the run, in which a file could be put in another's place.
+	/// </remarks>
+	[Test]
+	[Arguments(true)]
+	[Arguments(false)]
+	public async Task A_module_cannot_change_after_the_answer(bool always)
+	{
+		var text = "say 1";
+		var files = new ApprovedFiles((name, _) => new Reqq.Hosting.ScriptModule("/" + name, text));
+		files.Add("/s.reqq", "requires \"m\"");
+		files.Resolve("m", "/s.reqq");
+		files.Approve(strict: always);
+
+		await Assert.That(files.Resolve("m", "/s.reqq")!.Source).IsEqualTo("say 1");
+		if (always)
+			await Assert.That(() => files.Resolve("new", "/s.reqq")).Throws<UnapprovedModuleException>();
+		else
+			await Assert.That(files.Resolve("new", "/s.reqq")!.Source).IsEqualTo("say 1");
+
+		text = "say 2";
+		await Assert.That(() => files.Resolve("m", "/s.reqq")).Throws<UnapprovedModuleException>();
 	}
 
 	/// <summary>A folder for a test's file, deleted with everything in it.</summary>

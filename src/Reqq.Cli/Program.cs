@@ -175,18 +175,27 @@ static class Command
 		// Modules from disk, relative to the file that requires them (language design §7, Modules): the command runs its
 		// user's own scripts, which could read those files anyway.
 		// 'parse pull' reads standard input, which a script read from it has used up: it reads the end at once.
+		var modules = ModuleResolvers.Files();
+		// An elevated run's answers are for the files as they are, so it keeps count of them.
+		var files = Environment.IsPrivilegedProcess ? new ApprovedFiles(modules) : null;
+		if (file is not null)
+			files?.Add(file, source);
 		var engine = new ReqqEngine
 		{
 			Output = Console.Out, Input = script == "-" ? TextReader.Null : new StandardInputReader(), Tier = tier, Trace = trace,
-			TracePauses = pauses, TraceOutput = Console.Error, Modules = ModuleResolvers.Files(),
+			TracePauses = pauses, TraceOutput = Console.Error, Modules = files is null ? modules : files.Resolve,
 		};
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 
 		// What the user always allows this script, as if the command line said it. One that is no longer there, a type of
 		// a newer .NET say, is passed over: the script's own error says what it misses.
-		var remembered = file is not null && !Environment.IsPrivilegedProcess && StatePath("grants") is { } grants ? new RememberedGrants(grants) : null;
-		foreach (var name in remembered?.Of(file!) ?? [])
+		var remembered = file is null ? null : Remembered();
+		var always = remembered?.Of(file!) ?? [];
+		// In an elevated run, only while the script and its modules are what they were.
+		var changed = files is not null && always.Count > 0 ? files.Approve(always, file!) : [];
+		always = changed.Count > 0 ? [] : [.. always.Where(line => !ApprovedFiles.IsFile(line))];
+		foreach (var name in always)
 		{
 			if (name == RememberedGrants.Shell)
 				shell = true;
@@ -225,6 +234,7 @@ static class Command
 			{
 				ReqqException reqq => (reqq.Id, reqq.Description),
 				ReqqCanceledException canceled => (canceled.Id, canceled.Description),
+				UnapprovedModuleException unapproved => (NotApproved, unapproved.Message),
 				_ => (e.GetType().Name, e.Message),
 			};
 			Console.Error.WriteLine($"{ScriptPlace.Of(e)?.ToString() ?? path}: error {id}: {message}");
@@ -244,6 +254,9 @@ static class Command
 
 		foreach (var diagnostic in result.Diagnostics)
 			Console.Error.WriteLine(diagnostic);
+		// Said in the question, when there was one.
+		if (!result.Ran && asked.Count == 0 && changed.Count > 0)
+			Console.Error.WriteLine($"reqq: what was always allowed to the script does not count, as this changed since: {string.Join(", ", changed)}");
 		if (result.MissingGrants.Count + result.MissingNamespaces.Count > 0)
 			WriteAllowHint(result.MissingGrants, result.MissingNamespaces);
 		// RQ0175 for 'shell' or 'capture', which the command has and was not asked for.
@@ -272,13 +285,13 @@ static class Command
 				return false;
 
 			var onlyOnce = file is null ? "the script has no path to remember it for"
-				: Environment.IsPrivilegedProcess ? "an elevated run remembers nothing, as other programs could change what it remembers"
 				: remembered is null ? "there is nowhere to remember it"
+				: files?.Paths.Any(path => !RememberedGrants.CanHold(path)) == true ? "a module has no path to remember it for"
 				: null;
 			// Keys typed before the question was there are no answer to it.
 			while (Console.KeyAvailable)
 				Console.ReadKey(intercept: true);
-			var answer = GrantPrompt.Ask(Console.In, Console.Error, file ?? path, names, needsShell, onlyOnce);
+			var answer = GrantPrompt.Ask(Console.In, Console.Error, file ?? path, names, needsShell, onlyOnce, untilChanged: files is not null, changed);
 			if (answer == GrantPrompt.Answer.No)
 				return false;
 
@@ -298,11 +311,15 @@ static class Command
 				ShellEnvironment.AddTo(engine);
 			}
 
+			// What was read before the question is what the answer is for: the script compiles again from now on.
+			files?.Approve(strict: answer == GrantPrompt.Answer.Always || always.Count > 0);
+			changed = [];
 			if (answer == GrantPrompt.Answer.Always)
 			{
+				always = [.. always.Union(all)];
 				try
 				{
-					remembered!.Add(file!, all);
+					remembered!.Set(file!, [.. always, .. files?.Lines ?? []]);
 				}
 				catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 				{
@@ -319,19 +336,14 @@ static class Command
 		&& (diagnostic.Message.Contains($"'{ShellEnvironment.Name}'") || diagnostic.Message.Contains($"'{ShellEnvironment.CaptureName}'"));
 
 	/// <summary><c>--forget</c>: the script at <paramref name="script"/>, which need not exist any more, is asked about again.</summary>
-	/// <remarks>
-	/// Refused in an elevated run, which has no answers of its own: with the user's (<c>sudo</c> may keep their folders), it
-	/// would write with an administrator's rights in a folder any program of the user's can lay links in.
-	/// </remarks>
+	/// <remarks>In the answers of runs like this one, elevated or not; the line says which when it is.</remarks>
 	static int Forget(string script)
 	{
-		if (Environment.IsPrivilegedProcess)
-			return Fail(BadOption, "'--forget' is for a run that is not elevated, as an elevated one remembers nothing");
 		try
 		{
 			var path = Path.GetFullPath(script);
-			var count = StatePath("grants") is { } grants ? new RememberedGrants(grants).Forget(path) : 0;
-			Console.Out.WriteLine(count == 0 ? $"Nothing was always allowed to {path}." : $"Forgot what was always allowed to {path}.");
+			var where = Environment.IsPrivilegedProcess ? " in elevated runs" : "";
+			Console.Out.WriteLine(Remembered()?.Forget(path) == true ? $"Forgot what was always allowed to {path}{where}." : $"Nothing was always allowed to {path}{where}.");
 			return 0;
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -339,6 +351,16 @@ static class Command
 			return Fail(CannotRead, $"cannot forget '{script}': {e.Message}");
 		}
 	}
+
+	/// <summary>
+	/// The answers this run believes and adds to: the administrators' when it is elevated, the user's otherwise; null when
+	/// there is nowhere to keep them. Never the user's in an elevated run, not even to write (<c>sudo</c> may keep their
+	/// folders): any program of theirs could have written an answer there, or laid a link to be written through.
+	/// </summary>
+	static RememberedGrants? Remembered() =>
+		Environment.IsPrivilegedProcess ? RememberedGrants.Elevated()
+		: StatePath("grants") is { } grants ? new GrantFile(grants)
+		: null;
 
 	/// <summary>
 	/// The process's exit code for a script's <c>exit</c> value: the value, when it is an integer that
@@ -636,6 +658,9 @@ static class Command
 
 	/// <summary>A script that cannot be read, as <c>#load</c>'s.</summary>
 	const string CannotRead = "RQ9003";
+
+	/// <summary>A module an elevated run may not load, as it is not one of those the script was always allowed something with.</summary>
+	const string NotApproved = "RQ9006";
 }
 
 /// <summary>
