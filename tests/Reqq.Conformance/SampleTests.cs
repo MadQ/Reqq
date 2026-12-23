@@ -155,7 +155,7 @@ public class SampleTests
 
 	/// <summary>
 	/// <c>rename.reqq</c> renames nothing without <c>-go</c>, and nothing at all when one new name is taken, by a file or a folder, or wanted twice, or
-	/// would leave the folder, or ends in a dot, which Windows drops. A forgotten replacement is not an empty one. A file lost or overwritten is what a rename script must never do. The folder's names are
+	/// would leave the folder, or ends in a dot, which Windows drops, or is Windows' name for a device: a file moved to <c>NUL</c> is gone, without an error. A forgotten replacement is not an empty one. A file lost or overwritten is what a rename script must never do. The folder's names are
 	/// checked after each run, not only what the script says.
 	/// </summary>
 	[Test]
@@ -173,6 +173,15 @@ public class SampleTests
 			var (refused, refusedExit) = RunSample("rename.reqq", tier, ["-go", folder.Path, pattern, replacement], null, Allow);
 			await Assert.That(refused).Contains(says);
 			await Assert.That(refusedExit).IsEqualTo(1);
+			await Assert.That(Names()).IsEquivalentTo(before);
+		}
+
+		// Elsewhere NUL is a name like another.
+		if (OperatingSystem.IsWindows())
+		{
+			var (device, deviceExit) = RunSample("rename.reqq", tier, ["-go", folder.Path, "^IMG_1.jpg$", "nul"], null, Allow);
+			await Assert.That(device).Contains("(not a file's name)");
+			await Assert.That(deviceExit).IsEqualTo(1);
 			await Assert.That(Names()).IsEquivalentTo(before);
 		}
 

@@ -2670,6 +2670,7 @@ Reqq/
 │  └─ Reqq.Conformance/       cases/: .reqq programs + expected output, run on BOTH tiers
 ├─ bench/
 │  └─ Reqq.Benchmarks/        BenchmarkDotNet
+├─ site/                      the documentation site, made of docs/ (Node.js, not in the solution)
 ├─ samples/                   example scripts and an example host
 └─ editors/                   the grammar, and the extension for Visual Studio Code
 ```
@@ -2732,6 +2733,13 @@ docs/
 - **The spread's spelling** (§4, *Array literals*): `[..xs, 4]` is C#'s, a symbol where principle 1
 	asks for a word. Kept for now (2026-12-21), to be investigated further: is there a word that
 	reads as well (`over`, `all`, `each`), and would both be allowed?
+- **A step of 0** (§7): `do i = 1 to 3 by 0` never ends, on every tier, and nothing says so. An error when the step is
+	a constant, and at run time when it is not, or as it is? (Found by the documentation pilot, 2026-12-23.)
+- **A loop to its type's largest value** (§7): `do i as byte = 1 to 255` runs its last pass and then ends with an
+	`OverflowException`, as the variable steps past the limit. Should the loop end without that step, or is the error right, since
+	the variable's value after the loop could not be told? (The same.)
+- **The arguments as a list:** `parse arg` names them one by one or joins them, and a script can't take any number of them
+	without splitting those that hold blanks. bash has `"$@"`. (The same.)
 
 Open questions elsewhere:
 
@@ -3392,3 +3400,5 @@ Open questions elsewhere:
 - 2026-12-23: §12, the preview pane has a previewer of our own, in color; §14, a new project, `Reqq.Preview`. What gives a
 	script its colors is in `Reqq.Syntax`; `ReqqSession.Classify` is as it was.
 - 2026-12-23: §15, a plan for a documentation site, guides and tutorials ([documentation plan](documentation-plan.md)), proposed.
+- 2026-12-23: §14, `site/`; §15, the documentation plan is agreed and its pilot built: the site, `docs/toc.json`, a check of the output a
+	page shows, and four pages. `do` has a page of its own in the reference.

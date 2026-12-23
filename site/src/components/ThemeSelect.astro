@@ -1,0 +1,50 @@
+---
+// Starlight's own select, with a third theme: its script knows two.
+import Select from '@astrojs/starlight/components/Select.astro';
+import { Icon } from '@astrojs/starlight/components';
+---
+
+<reqq-theme-select>
+	<Select
+		label={Astro.locals.t('themeSelect.accessibleLabel')}
+		options={[
+			{ label: 'Light', selected: false, value: 'light' },
+			{ label: 'Dark', selected: false, value: 'dark' },
+			{ label: 'Parchment', selected: false, value: 'parchment' },
+			{ label: 'Auto', selected: true, value: 'auto' },
+		]}
+		width="9em"
+	>
+		<Icon slot="icon" name="setting" />
+	</Select>
+</reqq-theme-select>
+
+<script>
+	const key = 'starlight-theme';
+	const themes = ['light', 'dark', 'parchment'];
+	const light = matchMedia('(prefers-color-scheme: light)');
+
+	const load = () => {
+		const stored = localStorage.getItem(key) ?? '';
+		return themes.includes(stored) ? stored : 'auto';
+	};
+
+	const apply = (theme: string) => {
+		document.documentElement.dataset.theme = theme === 'auto' ? (light.matches ? 'light' : 'dark') : theme;
+		// The header has one, and so has the menu of a narrow window.
+		document.querySelectorAll<HTMLSelectElement>('reqq-theme-select select').forEach(select => (select.value = theme));
+	};
+
+	light.addEventListener('change', () => apply(load()));
+
+	customElements.define('reqq-theme-select', class extends HTMLElement {
+		connectedCallback() {
+			apply(load());
+			this.querySelector('select')?.addEventListener('change', event => {
+				const theme = (event.currentTarget as HTMLSelectElement).value;
+				localStorage.setItem(key, theme === 'auto' ? '' : theme);
+				apply(theme);
+			});
+		}
+	});
+</script>

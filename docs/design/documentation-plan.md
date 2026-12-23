@@ -1,6 +1,6 @@
 # Documentation plan
 
-**Status:** agreed (2026-12-23), the outline and the pilot's four pages included. The pilot is being built.
+**Status:** agreed (2026-12-23), the outline and the pilot's four pages included. The pilot is built (2026-12-23); going on past it is the owner's decision.
 
 Extensive documentation for Reqq's users, with tutorials for scripts that are useful in real life, written and kept current mostly
 by an agent on a cheaper model, and a site to read it on: a tree of pages, sections within a page, an index and a search.
@@ -159,6 +159,21 @@ Each is a branch of its own, with its review, and ends with a look by the owner.
 1. **Pilot.** The output check, `docs/toc.json`, the site with every page there is, the agent, and four pages: *Install it, and run a first
 	script*, *Coming from bash*, *Rename many files safely*, and `do` split out of the reference. The report has each page's cost in
 	tokens, how often it failed its checks, and what the review found wrong, by model. **Go on only if the pages are good and the cost is acceptable.**
+
+	**Its result (2026-12-23).** Each page passed the suite's checks at its first run. The checks don't see prose, and there a review by
+	Opus, trying each statement, found this:
+
+	| Page | Model | Tokens | Wrong | Misleading or missing |
+	|---|---|---|---|---|
+	| First script | Sonnet | 121,000 | 0 | 4 |
+	| Coming from bash | Sonnet | 153,000 | 3 | 9 |
+	| Rename many files | Sonnet | 151,000 | 4 | 8 |
+	| `do` | Haiku | 130,000 | 4 | 10 |
+	| Tooltips (68) and index words (231) | Haiku | 198,000 | 1 | – |
+
+	The two reviews took 122,000 and 150,000 tokens, about as much as the pages, and can't be left out: one found that
+	`samples/rename.reqq` itself could lose a file (a new name `NUL`), which its own test had missed. The last row was read by the
+	main session, not by a reviewer.
 2. **Learn it.** The rest of *Start here* and *Coming from…*, and the first five tutorials.
 3. **Reference.** The splits, built-in functions, the index and hovers. Old addresses are updated in the diagnostics and design notes.
 4. **The rest.** Tutorials, how-to, concepts, embedding.
@@ -166,6 +181,7 @@ Each is a branch of its own, with its review, and ends with a look by the owner.
 
 ## Open questions
 
-- Does the search put a guide's page above the diagnostics, for a word like `foreach`? The pilot answers it.
+- Does the search put a guide's page above the diagnostics, for a word like `foreach`? **Yes, answered by the pilot**, with the
+	index words on each page, less weight for a diagnostic's text and title, and no penalty for a long page.
 - The API reference: DocFX's output linked from the site, or pages made from the XML file by our own script?
 - Running a sample in the page needs Reqq in the browser: an idea for much later.

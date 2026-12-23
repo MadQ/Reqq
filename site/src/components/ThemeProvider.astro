@@ -1,0 +1,8 @@
+{/* Starlight's own, with a third theme. Inline, so that the page does not show in another one first. */}
+<script is:inline>
+	(() => {
+		const stored = typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		document.documentElement.dataset.theme =
+			['light', 'dark', 'parchment'].includes(stored) ? stored : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+	})();
+</script>

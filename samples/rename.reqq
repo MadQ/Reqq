@@ -74,9 +74,11 @@ select
 end
 
 -- Why a file cannot get its new name, as the end of its line; empty when it can.
-procedure whatIsWrong(old as string, new as string) as string expose taken, wanted
+procedure whatIsWrong(old as string, new as string) as string expose taken, wanted, folder
 	-- Windows drops the dots and blanks a name ends in, so 'a.txt.' would be 'a.txt'.
 	if new = "" or new <> new.TrimEnd(' ', '.') or new <> Path.GetFileName(new) or new.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 then return "   (not a file's name)"
+	-- Windows keeps some names for devices: a file moved to 'NUL' would be gone.
+	if Path.GetFullPath(Path.Combine(folder, new)).StartsWith(@"\\.\", Ordinal) then return "   (not a file's name)"
 	if not wanted.Add(new) then return "   (wanted twice)"
 	-- A name that only changes its case is taken by the file itself.
 	if taken.Contains(new) and not new.Equals(old, OrdinalIgnoreCase) then return "   (taken)"

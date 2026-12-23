@@ -44,7 +44,7 @@ When in doubt: **ask, don't assume.** A thirty-second question beats reverting s
 | **Language** | The latest C# preview (`<LangVersion>preview</LangVersion>`) |
 | **Solution** | `Reqq.slnx`; build output goes to `artifacts/`; packages come from nuget.org only (`nuget.config`), versions in `Directory.Packages.props` |
 | **Repository** | [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private), remote `origin`. Default branch: `dev` |
-| **Documentation** | [docs/](docs/README.md) — design notes in [docs/design/](docs/design/) |
+| **Documentation** | [docs/](docs/README.md) — design notes in [docs/design/](docs/design/), made into a site by [site/](site/README.md) |
 
 ### Solution layout
 
@@ -83,8 +83,9 @@ Much of the work is design, done in conversation with the owner; a decision is t
 - **Open questions are listed** at the end of each design note. Don't silently pick an answer for one; propose, and let the owner decide.
 - **The guiding principles** ([language design § 2](docs/design/language-design.md#2-guiding-principles)) are the tie-breakers: words over symbols, C# semantics where .NET is involved, no silent coercion, absence reads as empty, errors early and specific, design for the IL tier from day one, humor allowed.
 - **Reqq samples** use lowercase keywords and never all-caps identifiers. Fence them as ` ```rexx ` until GitHub can highlight Reqq.
+- **The guides and the reference move with the language.** A change to what a page of `docs/language/` or `docs/guide/` says updates it on the same branch: by hand when small, else by the `docs-writer` agent ([.claude/agents/docs-writer.md](.claude/agents/docs-writer.md)), whose pages are reviewed against the code before they are committed. A new page goes into `docs/toc.json`. American spelling.
 - **Every diagnostic** gets an ID (`RQnnnn`) and, once implemented, a page in `docs/diagnostics/`.
-- **Every code sample in the docs is tested**, the design notes' aside: the language reference's and the README's are run on every tier, the diagnostic pages' are parsed and bound, and the run-time ones' run too ([cases/README.md](tests/Reqq.Conformance/cases/README.md)). Write complete programs that are meant to work, not fragments with undeclared names, or mark them clearly as invalid code showing an error (`-- invalid: RQnnnn`).
+- **Every code sample in the docs is tested**, the design notes' aside: the language reference's, the guides' and the README's are run on every tier, and must write what an `output` fence below them shows, the diagnostic pages' are parsed and bound, and the run-time ones' run too ([cases/README.md](tests/Reqq.Conformance/cases/README.md)). Write complete programs that are meant to work, not fragments with undeclared names, or mark them clearly as invalid code showing an error (`-- invalid: RQnnnn`).
 
 ---
 
@@ -280,7 +281,7 @@ Every round's own read of the diff goes through the `cr-loop` skill's checklist,
 
 - **The tiers agree.** A change to how a program runs is seen on the interpreter, the IL tier and `Tiered` alike: a conformance case, which runs on all three, or a reason why one tier can't differ (both call the same runtime method, say).
 - **New behaviour has a conformance case**, and a fix has one that fails without it. A language feature isn't done without one.
-- **The docs moved with the code.** A behaviour change updates the design note and its change log; once built, the reference in `docs/language/`. A break is marked **Breaking** in the change log.
+- **The docs moved with the code.** A behaviour change updates the design note and its change log; once built, the reference in `docs/language/` and any guide that shows it. A break is marked **Breaking** in the change log.
 - **Doc samples still hold.** A changed sample is still a complete program; a sample with an output comment still prints what the comment says.
 - **Diagnostics.** A new one has its ID, its row in `docs/diagnostics/README.md` and its page; a changed message still matches its page.
 - **Layering.** No reference "upward" (see *Solution layout*); `Reqq.Hosting`'s public members keep their XML docs.

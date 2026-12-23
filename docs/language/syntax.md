@@ -466,39 +466,12 @@ else say "not positive"
 ### `do`
 
 ```rexx
-do i = 1 to 10 by 2
+do i = 1 to 3
 	say i
 end i
-
-do c as char over "abc"
-	say c
-end
-
-queue as Queue of int
-queue.Enqueue(1)
-do while queue.Count > 0
-	queue.Dequeue()
-end
-
-do forever
-	leave
-end
-
-do
-	more = false
-end until not more
 ```
 
-- The header is one of: nothing, `forever`, `while condition`, `name = start [to limit] [by
-	step]`, `name over collection`, or `address environment`. The loop variable may be declared
-	with a type: `do i as long = 1 to n`.
-- `end while condition` and `end until condition` test at the bottom of any loop, a plain `do`
-	or one with a header: after every pass (after an `iterate` too), before the loop variable
-	steps, so `do i = 1 to 5 … end until i = 2` runs two passes and leaves `i` at 2. After `end`,
-	`while` and `until` always start a condition ([RQ0044](../diagnostics/RQ0044.md) when none
-	follows). `do until` at the top is
-	[RQ0033](../diagnostics/RQ0033.md); `do using` and `do address` are no loops
-	([RQ0043](../diagnostics/RQ0043.md)).
+`do … end` is a block, and with a header or a condition at its end a loop. All its forms and rules are on [its own page](do.md).
 
 ### `try`, `catch` and `finally`
 

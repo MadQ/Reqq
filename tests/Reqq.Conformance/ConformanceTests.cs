@@ -40,13 +40,13 @@ public class ConformanceTests
 	[MethodDataSource(nameof(RunTimeDiagnosticPages))]
 	public Task Run_time_diagnostic_samples_fail_as_documented(string page) => ConformanceRunner.CheckPage(page, Tiers);
 
-	/// <summary>The pages of the language reference and the README, whose samples are run here.</summary>
+	/// <summary>The pages of the language reference, the guides and the README, whose samples are run here.</summary>
 	public static IEnumerable<string> ReferencePages() => ConformanceRunner.ReferencePages();
 
 	/// <summary>
-	/// Every sample of the language reference (<c>docs/language/</c>) and of the README compiles and runs as the page shows,
+	/// Every sample of the language reference (<c>docs/language/</c>), the guides and the README compiles and runs as the page shows,
 	/// on every tier, and every tier writes the same: one with no marker without an error, one marked <c>-- invalid:</c> with
-	/// exactly what it lists. The Syntax tests only parse these samples; a sample that parses but no longer binds or runs, as
+	/// exactly what it lists, and one with an <c>output</c> fence below it writes just that. The Syntax tests only parse these samples; a sample that parses but no longer binds or runs, as
 	/// the language moves on under it, fails here.
 	/// </summary>
 	[Test]
