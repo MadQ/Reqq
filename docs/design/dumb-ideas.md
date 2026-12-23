@@ -303,9 +303,74 @@ notes = clip.md
 
 - Is the name a property (`clip`) or a call (`clip()`)? A property that changes on its own, and
 	whose assignment has a side effect, reads like a variable but is not one.
+  - musings: i'm thinking of introducing something like "special" Reqq "things"/extensions/addins, of which `clip` can be the first.
+    - such "things" could be opt-in, used similarly to `requires`, so they can be lazy-loaded.
+    - possibly a library of "things".
+    
 - What may be assigned: only text (principle 3, no silent coercion), or any value as `say`
 	writes it?
 - Formats: which ones, and is a conversion (HTML to Markdown) part of `clip`, or a separate
 	function that takes `clip.html`? A converter is a dependency the core may not want.
 - Beyond text: an image, a list of files?
 - Is a variable called `clip` silently hiding the property right, or should that be a warning?
+
+---
+
+## 8 Allow pattern-matching / short-forms for `where`
+
+- e.g. `catch e when e is IOException or UnauthorizedAccessException` instead of `catch e when e is IOException or e is UnauthorizedAccessException`
+
+---
+
+## 9. Run a script by its name: register `.reqq` with Windows
+
+**Status:** promising (2026-12-23), from the owner. Its first step, asking for the grants a script needs,
+is adopted: [language design §12](language-design.md#12-embedding), the `reqq` command.
+
+`fp C:/x` in cmd or PowerShell runs `fp.reqq`, as it would run `fp.cmd`, and a double-click runs it too.
+
+### How it could work
+
+- **`reqq --register` and `reqq --unregister`**, options because a bare `register` could be a script's
+	name, and `#register` in the REPL. The command supplies that one, so an embedded REPL has none.
+- **For the current user only**, so it needs no administrator.
+- **A double-click runs the script** (agreed 2026-12-23). `.ps1` files open in an editor instead, for safety;
+	here the sandbox and the question for grants do that work. When `reqq` owns its console, it waits for
+	a key at the end, or the window would close on the output.
+- **Explorer's context menu:** `Run`, `Run as administrator` (Windows' own `runas` verb), and perhaps
+	`Edit`.
+- **The preview pane:** PowerToys hooks its source code previewer to an extension with one registry value
+	per user, which registering could set for `.reqq`. Without PowerToys, Windows' own text previewer would do.
+	Colours need Reqq support in PowerToys, or a preview handler of our own: a later job.
+- `.rqproj` files, once there is such a format.
+
+### Questions
+
+- `PATHEXT`: a user's value replaces the machine's instead of adding to it, and a copy of the list goes
+	stale. Does `%PATHEXT%;.REQQ` expand as it should?
+- Do arguments, pipes and exit codes come through from both cmd and PowerShell, which start an associated
+	file each in its own way?
+- How does PowerToys show an extension it does not know, and does an update of it keep the value?
+- Which `reqq` is registered when there are several (a build, a dotnet tool), and what if it moves?
+- **Remembered grants in a run as administrator:** any program of the user can write the file they are
+	kept in, so an elevated run that believed it would hand that program the administrator's rights. Should
+	an elevated run ignore them, and always ask?
+
+---
+
+## 10. `--dangerously-grant-all`
+
+**Status:** raw (2026-12-23), from the owner.
+
+A switch that lets the script use every .NET type, and run programs, with no question asked.
+
+### Questions
+
+- What restricts it: administrators only, a UAC prompt? Asking for elevation may work backwards: it would
+	make the one run with no sandbox also the one with the most rights. The opposite, refusing it in an
+	elevated run, may be the safer rule.
+- It should hold for one run only: never remembered, never part of what `--register` registers, and
+	perhaps not offered in the REPL.
+- The engine has no such grant: `AllowAssembly` refuses .NET's own assemblies on purpose
+	([.NET interop §1](dotnet-interop.md#1-decided)). A mode of the engine, which any host could
+	then switch on, or something only the command can do?
