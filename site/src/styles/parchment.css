@@ -1,0 +1,163 @@
+/*
+ * Parchment, for long reading: low glare, and clues that never hide.
+ *
+ * The page is a tan well below white's brightness, with dark brown text and a navy accent. So little contrast between a control and the page
+ * would lose its edges, so controls are beveled: raised means press it, sunken means type in it, pressed in means you are here. Nothing shows
+ * up only under the pointer, and scrollbars are always drawn, as the thumb's place is how a reader keeps "where am I" without looking.
+ *
+ * Starlight's grays go from the text's color (white) to the page's (black), whatever the theme.
+ */
+
+:root[data-theme='parchment'],
+[data-theme='parchment'] ::backdrop {
+	color-scheme: light;
+
+	--sl-color-white: rgb(30 25 10);
+	--sl-color-gray-1: rgb(38 32 14);
+	--sl-color-gray-2: rgb(46 40 18);
+	--sl-color-gray-3: rgb(72 66 36);
+	--sl-color-gray-4: rgb(98 92 56);
+	--sl-color-gray-5: rgb(160 155 110);
+	--sl-color-gray-6: rgb(204 201 159);
+	--sl-color-gray-7: rgb(222 219 184);
+	--sl-color-black: rgb(214 211 171);
+
+	--sl-color-accent-low: rgb(198 200 190);
+	--sl-color-accent: rgb(30 55 140);
+	--sl-color-accent-high: rgb(25 45 120);
+	--sl-color-text-accent: rgb(30 55 140);
+	--sl-color-text-invert: rgb(240 238 215);
+	--sl-color-bg-accent: rgb(30 55 140);
+
+	--sl-color-bg-nav: rgb(222 219 184);
+	--sl-color-bg-sidebar: rgb(214 211 171);
+	--sl-color-bg-inline-code: rgb(230 228 200);
+	--sl-color-hairline-light: rgb(160 155 110);
+	--sl-color-hairline: rgb(186 182 138);
+	--sl-color-hairline-shade: rgb(160 155 110);
+	--sl-color-backdrop-overlay: rgb(60 50 20 / 0.5);
+
+	--sl-color-orange-low: rgb(228 206 142);
+	--sl-color-orange: rgb(150 92 0);
+	--sl-color-orange-high: rgb(100 58 0);
+	--sl-color-green-low: rgb(196 212 162);
+	--sl-color-green: rgb(20 100 40);
+	--sl-color-green-high: rgb(14 76 28);
+	--sl-color-red-low: rgb(228 192 164);
+	--sl-color-red: rgb(160 0 0);
+	--sl-color-red-high: rgb(125 0 0);
+	--sl-color-blue-low: rgb(198 200 190);
+	--sl-color-blue: rgb(30 55 140);
+	--sl-color-blue-high: rgb(25 45 120);
+	--sl-color-purple-low: rgb(214 192 200);
+	--sl-color-purple: rgb(118 0 145);
+	--sl-color-purple-high: rgb(88 0 110);
+
+	--sl-shadow-sm: 0 1px 2px rgb(60 50 20 / 0.12);
+	--sl-shadow-md: 0 4px 12px rgb(60 50 20 / 0.16), 0 1px 2px rgb(60 50 20 / 0.08);
+	--sl-shadow-lg: 0 20px 48px rgb(60 50 20 / 0.24), 0 4px 8px rgb(60 50 20 / 0.12);
+
+	--frame: rgb(0 0 0 / 0.42);
+	--face: rgb(222 219 184);
+	--face-hover: rgb(240 239 223);
+	--face-pressed: rgb(200 197 166);
+	--raise: inset 1px 1px 0 rgb(255 255 255 / 0.7), inset -1px -1px 0 rgb(0 0 0 / 0.22);
+	--press: inset 1px 1px 0 rgb(0 0 0 / 0.22), inset -1px -1px 0 rgb(255 255 255 / 0.55), inset 0 2px 4px rgb(0 0 0 / 0.1);
+	--sink: inset 1px 1px 0 rgb(0 0 0 / 0.2), inset -1px -1px 0 rgb(255 255 255 / 0.5);
+}
+
+[data-theme='parchment'] {
+	/* ---- Raised: press it ---- */
+	reqq-theme-select select,
+	.pagination-links a,
+	.expressive-code .copy button {
+		border: 1px solid var(--frame);
+		border-radius: 2px;
+		background-color: var(--face);
+		color: var(--sl-color-white);
+		box-shadow: var(--raise);
+	}
+
+	reqq-theme-select select:hover,
+	.pagination-links a:hover,
+	.expressive-code .copy button:hover {
+		background-color: var(--face-hover);
+	}
+
+	.pagination-links a:active,
+	.expressive-code .copy button:active {
+		background-color: var(--face-pressed);
+		box-shadow: var(--press);
+	}
+
+	/* ---- Sunken: type in it ---- */
+	site-search button[data-open-modal],
+	#starlight__search input {
+		border: 1px solid var(--frame);
+		border-radius: 2px;
+		background-color: rgb(230 228 200);
+		color: var(--sl-color-gray-3);
+		box-shadow: var(--sink);
+	}
+
+	/* ---- Pressed in: you are here ---- */
+	.sidebar-content a[aria-current='page'] {
+		border-radius: 2px;
+		outline: 1px solid var(--frame);
+		outline-offset: -1px;
+		background-color: var(--face-pressed);
+		color: var(--sl-color-accent-high);
+		font-weight: 600;
+		box-shadow: var(--press);
+	}
+
+	.right-sidebar a[aria-current='true'] {
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 0.25em;
+	}
+
+	/* ---- Nothing hides ---- */
+	.expressive-code .copy button {
+		opacity: 1;
+	}
+
+	.expressive-code .frame pre {
+		border: 1px solid var(--frame);
+		box-shadow: var(--sink);
+	}
+
+	.sl-markdown-content :is(th, td) {
+		border-bottom-color: var(--sl-color-gray-5);
+	}
+}
+
+/* Scrollbars: a sunken track and a raised thumb, always there. The standard properties would make Chromium ignore these, so other
+   browsers, which don't know these, keep their own. */
+[data-theme='parchment']::-webkit-scrollbar,
+[data-theme='parchment'] ::-webkit-scrollbar {
+	width: 15px;
+	height: 15px;
+}
+[data-theme='parchment']::-webkit-scrollbar-track,
+[data-theme='parchment'] ::-webkit-scrollbar-track {
+	background: rgb(204 201 159);
+	box-shadow: inset 1px 1px 0 rgb(0 0 0 / 0.2), inset -1px -1px 0 rgb(255 255 255 / 0.5);
+}
+[data-theme='parchment']::-webkit-scrollbar-thumb,
+[data-theme='parchment'] ::-webkit-scrollbar-thumb {
+	min-width: 28px;
+	min-height: 28px;
+	border: 1px solid rgb(0 0 0 / 0.42);
+	border-radius: 2px;
+	background: rgb(222 219 184);
+	box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.7), inset -1px -1px 0 rgb(0 0 0 / 0.22);
+}
+[data-theme='parchment']::-webkit-scrollbar-thumb:hover,
+[data-theme='parchment'] ::-webkit-scrollbar-thumb:hover {
+	background: rgb(240 239 223);
+}
+[data-theme='parchment']::-webkit-scrollbar-corner,
+[data-theme='parchment'] ::-webkit-scrollbar-corner {
+	background: rgb(204 201 159);
+}

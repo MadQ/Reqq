@@ -1,0 +1,14 @@
+{
+	"name": "reqq-docs",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "node scripts/pages.mjs && astro dev",
+		"build": "node scripts/pages.mjs && astro build --force && node scripts/check.mjs",
+		"preview": "astro preview"
+	},
+	"dependencies": {
+		"@astrojs/starlight": "0.43.4",
+		"astro": "7.5.3"
+	}
+}

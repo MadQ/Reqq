@@ -1,0 +1,17 @@
+---
+// The title, and out of sight the words the search finds the page by: another language's name for the same thing, mostly.
+const { title, words, minor } = Astro.locals.starlightRoute.entry.data;
+---
+
+<h1 id="_top" data-pagefind-weight={minor ? 1 : undefined}>{title}</h1>
+{words && words.length > 0 && <p hidden data-pagefind-weight="10">{words.join(', ')}</p>}
+
+<style>
+	h1 {
+		margin-top: 1rem;
+		font-size: var(--sl-text-h1);
+		line-height: var(--sl-line-height-headings);
+		font-weight: 600;
+		color: var(--sl-color-white);
+	}
+</style>

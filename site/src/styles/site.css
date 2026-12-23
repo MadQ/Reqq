@@ -1,0 +1,14 @@
+/* A keyword in a sample that links to its page: marked always, not only under the pointer. */
+.expressive-code a.keyword {
+	color: inherit;
+	text-decoration: underline dotted 1px;
+	text-underline-offset: 0.25em;
+}
+.expressive-code a.keyword:hover {
+	text-decoration-style: solid;
+}
+
+/* A sample's output belongs to it: closer together than two paragraphs. */
+.sl-markdown-content .expressive-code + .expressive-code {
+	margin-top: 0.5rem;
+}
