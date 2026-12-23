@@ -1,4 +1,4 @@
--- invalid: RQ0211 RQ0211 RQ0211 RQ0211 RQ0212 RQ0212 RQ0213 RQ0213 RQ0213 RQ0208 RQ0101 RQ0105 RQ0107
+-- invalid: RQ0211 RQ0211 RQ0211 RQ0211 RQ0212 RQ0212 RQ0213 RQ0213 RQ0213 RQ0208 RQ0101 RQ0105 RQ0107 RQ0140
 b = 3
 y = 9
 day = DayOfWeek.Sunday
@@ -16,3 +16,4 @@ say (day is Sunday or Monday)
 say (b is y)
 say (b is "x")
 say (b is = null)
+say (b > 1 and int?)

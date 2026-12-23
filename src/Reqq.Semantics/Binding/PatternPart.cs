@@ -45,8 +45,9 @@ abstract class PatternPart(SyntaxNode node)
 
 		public override bool Holds(in Sample sample)
 		{
+			// A null text reads as "", which no constant here is (FindUseless), so null is unequal to each of them too.
 			if (Number is not { } number)
-				return sample.Kind == SampleKind.Other && Equals(sample.Value, Constant) == (Operator == BinaryOperator.Equal);
+				return (sample.Kind == SampleKind.Other && Equals(sample.Value, Constant)) == (Operator == BinaryOperator.Equal);
 			// NaN, null and what is no number are unequal to every number, and neither above nor below.
 			if (sample.Kind != SampleKind.Number)
 				return Operator == BinaryOperator.NotEqual;
@@ -158,6 +159,11 @@ abstract class PatternPart(SyntaxNode node)
 			|| constants.Any(c => c.Number is null && (c.Operator is not (BinaryOperator.Equal or BinaryOperator.NotEqual) || c.Constant is not (string or bool) || c.Constant is "")))
 			return false;
 
+		// Nor are two constants that no value can equal both of, equal as they may look: 1 and DayOfWeek.Monday, 5m and 5.0.
+		var kinds = numbers.DistinctBy(n => n.Constant.GetType()).ToArray();
+		if (kinds.Any(a => kinds.Any(b => !DynamicOperations.IsComparable(a.Constant, b.Constant))))
+			return false;
+
 		var samples = Samples(subject, distinct, constants, [.. numbers.Select(n => n.Number!.Value).Distinct().Order()]);
 		var answers = new bool[samples.Count];
 		for (var i = 0; i < answers.Length; i++)
@@ -215,7 +221,7 @@ abstract class PatternPart(SyntaxNode node)
 		var samples = new List<Sample>();
 		if (subject.CanBeNull)
 			samples.Add(new(SampleKind.Null, 0));
-		var exact = subject.Kind == TypeKind.Clr && subject.WithoutNullable.ClrType is { IsValueType: true } or { IsSealed: true } ? subject.WithoutNullable.ClrType : null;
+		var exact = subject.Kind == TypeKind.Clr && IsFinal(subject.WithoutNullable.ClrType) ? subject.WithoutNullable.ClrType : null;
 		var mixes = new List<int>();
 		for (var mix = 0; mix < 1 << types.Length; mix++)
 			if (exact is null ? CanBe(mix, types) : mix == TypesOf(exact))
@@ -257,16 +263,20 @@ abstract class PatternPart(SyntaxNode node)
 					continue;
 				var (a, b) = (types[i], types[j]);
 				var has = (mix & 1 << j) != 0;
-				if (b.IsAssignableFrom(a) ? !has : has && !a.IsAssignableFrom(b) && (IsFinal(a) || IsFinal(b) || !a.IsInterface && !b.IsInterface))
+				if (b.IsAssignableFrom(a) ? !has : has && !a.IsAssignableFrom(b) && (IsFinal(a) || IsFinal(b) || !a.IsInterface && !b.IsInterface && !(IsVariant(a) && IsVariant(b))))
 					return false;
 			}
 		}
 
 		// Whatever is not null is an object.
 		return !types.Where((t, i) => t == typeof(object) && (mix & 1 << i) == 0).Any();
-
-		static bool IsFinal(System.Type type) => type.IsSealed || type.IsValueType;
 	}
+
+	/// <summary>Whether a value of <paramref name="type"/> has that very type, so that its other types are known.</summary>
+	static bool IsFinal(System.Type type) => type.IsValueType || type.IsSealed && !IsVariant(type);
+
+	/// <summary>Whether <paramref name="type"/> is an array or a delegate: sealed, but an array of object may be one of string, and an Action of object is an Action of string.</summary>
+	static bool IsVariant(System.Type type) => type.IsArray || type.IsAssignableTo(typeof(Delegate));
 
 	/// <summary>Each of <paramref name="numbers"/>, one between each two, and one past each end.</summary>
 	static IEnumerable<decimal> Points(decimal[] numbers)

@@ -1936,7 +1936,13 @@ public static class Parser
 		/// </summary>
 		readonly bool MayOmitLeft()
 		{
-			var before = pos - 1;
+			return AfterPatternWord(pos);
+		}
+
+		/// <summary>Whether <c>and</c>, <c>or</c>, <c>not</c> or <c>is</c> is before the token at <paramref name="at"/>, brackets between them or not.</summary>
+		readonly bool AfterPatternWord(int at)
+		{
+			var before = at - 1;
 			while (before >= 0 && tokens[before].Kind == TokenKind.OpenParen)
 				before--;
 			return before >= 0 && (Is(tokens[before], Keyword.And) || Is(tokens[before], Keyword.Or) || Is(tokens[before], Keyword.Not) || Is(tokens[before], Keyword.Is));
@@ -2036,7 +2042,7 @@ public static class Parser
 					CloseImplicit(NodeKind.Index, start, startToken);
 				}
 				else if (token.Kind == TokenKind.Question && IsTypeName(last)
-					&& (Is(Peek(1), Keyword.Of) || last == NodeKind.Name && IsArrayWord(pos - 1) && IsRank(pos + 1)))
+					&& (Is(Peek(1), Keyword.Of) || last != NodeKind.Nullable && AfterPatternWord(startToken) || last == NodeKind.Name && IsArrayWord(pos - 1) && IsRank(pos + 1)))
 				{
 					var question = pos++;
 					Close(NodeKind.Nullable, start, question);

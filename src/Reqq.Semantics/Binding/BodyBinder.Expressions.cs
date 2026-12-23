@@ -94,7 +94,7 @@ sealed partial class BodyBinder
 				return BindMemberAccess(node);
 			case NodeKind.Index:
 				return BindIndex(node);
-			case NodeKind.Generic:
+			case NodeKind.Generic or NodeKind.Nullable:
 				return ValueOf(Target.Of(BindType(node)), node);
 			case NodeKind.Lambda:
 				// Where nothing gives it a delegate type: its natural type (BindValue leaves it for a conversion).

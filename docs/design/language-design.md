@@ -751,8 +751,8 @@ where the long form names `n` seven times and has to be worked out.
 	sample values, with each part and without it: each constant, one between each two and one past the ends, and `null`, each of
 	every mix of types that can occur. That is exact for what patterns say, and needs no rule for each slip. Where a sample
 	may not stand for all (a comparison with a text, a number no `decimal` holds), there is no warning.
-- `true` and `false` after `and` or `or` are a part only where the value may be a `bool`. **Breaking,** for a `dynamic` value
-	or an object only: `x is int and true` asks now whether `x` is `true`.
+- `true` and `false` after `and` or `or` are a part only where the value may be a `bool`, so `x is int and true` is what it
+	was. **Breaking,** for a `dynamic` value or an object only: `x is int or true` asks now whether `x` is `true`.
 
 ## 7. Control flow
 
@@ -3343,4 +3343,4 @@ Open questions elsewhere:
 	([.NET interop §1](dotnet-interop.md#granting-everything-reqqenginealloweverything)). New diagnostic RQ9008.
 - 2026-12-23: §6, *Patterns after `is`* built ([syntax](../language/syntax.md#patterns-after-is)): comparisons, literals, constants and
 	enum members after `is`, joined by `not`, `and` and `or`. New diagnostics RQ0211 to RQ0215, the last two warnings.
-	**Breaking:** `x is int and true`, where `x` is `dynamic` or an object, asks whether `x` is `true`.
+	**Breaking:** `x is int or true`, where `x` is `dynamic` or an object, asks whether `x` is `true`.

@@ -23,6 +23,19 @@ sealed partial class BodyBinder
 		/// <summary>The type an earlier part joined by <c>and</c> found the value to have: <c>x is int and &gt; 3</c> compares an <c>int</c>.</summary>
 		public TypeSymbol? Narrowed;
 
+		/// <summary>What is known of the value's type here: the type found, unless its own says as much.</summary>
+		public TypeSymbol Known => Narrowed is { } found && !IsA(Operand.Type, found) ? found : Operand.Type;
+
+		/// <summary>Takes in that the value is of <paramref name="type"/>, which may say less than an earlier part did.</summary>
+		public void Narrow(TypeSymbol type)
+		{
+			if (Narrowed is null || !IsA(Narrowed, type))
+				Narrowed = type;
+		}
+
+		static bool IsA(TypeSymbol type, TypeSymbol other) =>
+			type.Kind == TypeKind.Clr && other.Kind == TypeKind.Clr && other.ClrType.IsAssignableFrom(type.WithoutNullable.ClrType);
+
 		/// <summary>The parts of the pattern, in groups joined by <c>or</c>, of parts joined by <c>and</c>: for its warnings.</summary>
 		public readonly List<List<PatternPart>> Groups = [];
 	}
@@ -79,7 +92,7 @@ sealed partial class BodyBinder
 					bound[condition.Index] = BindIs(condition, subject, isAlone);
 					goesOn = true;
 				}
-				else if (subject is not null && IsPart(condition, subject.Operand.Type))
+				else if (subject is not null && IsPart(condition, subject.Known))
 				{
 					// Its 'is' must be right before it, and an 'or' may only go on with a pattern when nothing but the pattern is on either side.
 					if (!goesOn || first && !wholeGroup)
@@ -178,11 +191,31 @@ sealed partial class BodyBinder
 		foreach (var group in groups)
 			foreach (var next in group)
 			{
+				// By either type: a copy of the value that turns out not to be needed does no harm.
 				if (found)
-					return IsPart(next, type);
+					return IsPart(next, type) || IsPart(next, TypeAfter(condition.Children[^1], type));
 				found = next.Index == condition.Index;
 			}
 		return false;
+	}
+
+	/// <summary>The type a value of <paramref name="type"/> has where the part <paramref name="node"/> is true, as far as its names say.</summary>
+	TypeSymbol TypeAfter(SyntaxNode node, TypeSymbol type)
+	{
+		var children = node.Children;
+		switch (node.Kind)
+		{
+			case NodeKind.Parenthesized when children is [_, var inner, ..]:
+				return TypeAfter(inner, type);
+			case NodeKind.Binary when node.Keyword == Keyword.And:
+				return TypeAfter(children[1], TypeAfter(children[0], type));
+			case NodeKind.Name when !node.IsMissing && TypeSymbol.FromKeyword(node.Text) is { } keyword:
+				return keyword;
+			case NodeKind.Name or NodeKind.MemberAccess when !node.IsMissing && QualifiedName(node) is { } name && FindTypeQuietly(name) is { } found:
+				return TypeSymbol.From(found);
+			default:
+				return type;
+		}
 	}
 
 	/// <summary>
@@ -206,9 +239,10 @@ sealed partial class BodyBinder
 			case NodeKind.Parenthesized:
 				return children is [_, { Kind: not NodeKind.NamedArgument } inner, ..] && IsPart(inner, type);
 			case NodeKind.Binary:
-				return node.Keyword is Keyword.And or Keyword.Or && IsPart(children[0], type) && IsPart(children[1], type);
+				return node.Keyword is Keyword.And or Keyword.Or && IsPart(children[0], type)
+					&& IsPart(children[1], node.Keyword == Keyword.And ? TypeAfter(children[0], type) : type);
 			case NodeKind.Tuple:
-				return children.All(c => c.Kind is NodeKind.Token || c.Kind is NodeKind.Name or NodeKind.MemberAccess or NodeKind.Generic && IsPart(c, type));
+				return children.All(c => c.Kind is NodeKind.Token || c.Kind is NodeKind.Name or NodeKind.MemberAccess or NodeKind.Generic or NodeKind.Nullable && IsPart(c, type));
 			case NodeKind.Name when !node.IsMissing:
 			{
 				var name = node.Text;
@@ -386,7 +420,7 @@ sealed partial class BodyBinder
 			part = new PatternPart.Type(target, type);
 			test = new BoundIsType(node, subject.Value, type, negated);
 			if (!negated)
-				subject.Narrowed = type.WithoutNullable;
+				subject.Narrow(type.WithoutNullable);
 		}
 
 		parts.Add(negated ? new PatternPart.Not(node, part) { Label = $"not {Text(target)}" } : part);
@@ -433,9 +467,9 @@ sealed partial class BodyBinder
 			}
 			case NodeKind.Comparison:
 				return CompareWith(node, subject, parts, children[0], OperatorOf(node.TokenKind));
-			case NodeKind.Name when !node.IsMissing && !IsMemberOf(subject.Operand.Type, node.Text)
+			case NodeKind.Name when !node.IsMissing && !IsMemberOf(subject.Known, node.Text)
 				&& (isFirst ? IsTypeName(node.Text) || FindConstant(node.Text) is null && Lookup(node.Text) is null : FindConstant(node.Text) is null && IsTypeName(node.Text)):
-			case NodeKind.MemberAccess when IsPlain(node, subject.Operand.Type):
+			case NodeKind.MemberAccess when IsPlain(node, subject.Known):
 			case NodeKind.Generic or NodeKind.Nullable or NodeKind.Tuple:
 			case NodeKind.Literal when node.Token.Keyword == Keyword.Null:
 				return BindPlain(node, subject, negated: false, parts);
@@ -460,7 +494,7 @@ sealed partial class BodyBinder
 		parts.Add(new PatternPart.Unknown(node));
 		var value = BindMember(valueNode);
 		// A bare name is the member of the value's enum, as beside '=' (TakeEnum); one that a variable has too is RQ0208.
-		if (EnumOf(subject.Operand.Type) is { } e)
+		if (EnumOf(subject.Known) is { } e)
 			value = value is BoundUnboundEnum name ? name.ConvertTo(e, valueNode) : ClashIn(value, e) is { } clash ? ReportClash(clash, e) : value;
 		else
 			value = Natural(value);
