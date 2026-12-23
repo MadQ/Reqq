@@ -1,0 +1,16 @@
+-- invalid: RQ0216 RQ0216 RQ0216 RQ0216 RQ0216 RQ0216 RQ0217 RQ0129 RQ0129 RQ0029 RQ0152 RQ0110 RQ0191
+xs = ["a", "bb"].ToList()
+d as dynamic = xs
+say .name
+f = .name
+say xs.Contains(.Length)
+say Math.Max(.x, 2)
+say d.Where(.Length > 1)
+say xs.Aggregate(.Length)
+say xs.Where(xs.Any(.Length > 3)).Count()
+say xs.Where(.Lengt > 3).Count()
+say xs.Wher(.Length > 3)
+say xs.Select(.Length $"{.Length}" .Length).Count()
+xs.ForEach(.Length)
+say nope(.x)
+constant c = ["a"].Count(.Length > 0)

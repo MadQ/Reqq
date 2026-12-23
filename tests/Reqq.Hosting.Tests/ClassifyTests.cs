@@ -54,6 +54,17 @@ public class ClassifyTests
 	}
 
 	/// <summary>
+	/// A terse lambda's <c>.name</c> is colored as a member after any other dot is: the node for its item owns no token,
+	/// so it must neither take the dot nor shift the pieces after it. After <c>is</c>, a type is still one.
+	/// </summary>
+	[Test]
+	public async Task A_name_that_starts_with_a_dot_is_a_name()
+	{
+		await Assert.That(Pieces("say xs.Count(.Length > 3)")).IsEqualTo("Keyword:say Name:xs Name:Count Name:Length Operator:> Number:3");
+		await Assert.That(Pieces("say xs.Count(.a is int)")).IsEqualTo("Keyword:say Name:xs Name:Count Name:a Keyword:is Type:int");
+	}
+
+	/// <summary>
 	/// A directive line is one piece, and so is a block comment over two lines, its line break included. A word
 	/// operator, <c>and</c>, is a keyword; <c>true</c> is a keyword too, as a literal written as a word.
 	/// </summary>

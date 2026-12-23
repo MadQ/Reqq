@@ -67,5 +67,5 @@ end isLevel
 
 -- The most frequent first, and of equally frequent ones the first by name.
 procedure byCount(counts as Dictionary of (string, int)) as IEnumerable of KeyValuePair of (string, int)
-	return counts.OrderByDescending(lam c to c.Value).ThenBy(lam c to c.Key, StringComparer.Ordinal)
+	return counts.OrderByDescending(.Value).ThenBy(.Key, StringComparer.Ordinal)
 end byCount

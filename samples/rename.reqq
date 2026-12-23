@@ -34,7 +34,7 @@ files = Directory.GetFiles(folder)
 	.ToList()
 renames = files
 	.Select(lam f to (old: f, new: change.Replace(f, replacement)))
-	.Where(lam r to r.new <> r.old)
+	.Where(.new <> .old)
 	.ToList()
 if renames.Count = 0 then do
 	say "No file's name changes."
@@ -45,7 +45,7 @@ end
 taken = HashSet of string(Directory.GetFileSystemEntries(folder).Select(lam f to Path.GetFileName(f)), StringComparer.OrdinalIgnoreCase)
 wanted = HashSet of string(StringComparer.OrdinalIgnoreCase)
 problems = 0
-width = renames.Max(lam r to r.old.Length)
+width = renames.Max(.old.Length)
 do (old, new) over renames
 	problem = whatIsWrong(old, new)
 	if problem <> "" then problems += 1

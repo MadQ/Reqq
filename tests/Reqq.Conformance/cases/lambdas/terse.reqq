@@ -1,0 +1,34 @@
+-- grant: System.IO.Path
+-- A name that starts with a dot makes the argument it is in a lambda, and is a member of its item (language design §10).
+rows = [(name: "beta", n: 3, tags: ["x", "yy"], path: "a/b.txt"), (name: "alpha", n: 12, tags: ["zzz"], path: "c.md"), (name: "gam", n: 7, tags: ["x"], path: "d/e/f")]
+procedure show(what as IEnumerable of string)
+	say String.Join(",", what)
+end
+show(rows.Where(.n > 5).Select(.name))
+-- Over several lines, brackets open: a dot after a complete value goes on with it, one where a value is expected is the item's.
+show(rows
+	.Where(
+		.n > 1
+			and .n < 10)
+	.OrderBy(.name)
+	.Select($"{.name}={.n:D3}"))
+-- The whole argument is one lambda, and all its dots are one item; brackets, 'not', patterns and literals are nothing special.
+say rows.Count(not (.n < 10)) rows.Count((.n is > 3 and < 9)) rows.Select([.n, .name.Length].Max()).Sum()
+-- Every kind of overloads, a second key, an argument by name.
+say rows.Max(.n) rows.Sum(.n) rows.MaxBy(.name).name rows.Min(selector: .n) rows.ToDictionary(.name, .n)["gam"]
+show(rows.OrderBy(.tags.Length).ThenByDescending(.name).Select(.name))
+show(rows.GroupBy(.tags.Length).OrderBy(.Key).Select($"{.Key}:{.Count()}/{.Sum(.n)}"))
+show(rows.SelectMany(.tags).Distinct())
+-- A call that takes no lambda takes the value, of the item of the lambda around it.
+show(rows.Select(Path.GetFileName(.path)))
+show(rows.Where(.tags.Contains("x")).Select(.name))
+abc = "abc"
+say rows.Select(abc.IndexOf(.name.Substring(0, 1))).Sum()
+-- An action runs a call.
+seen = List of string()
+rows.ToList().ForEach(seen.Add(.name.ToUpper()))
+show(seen)
+-- Not of a script's variable: 'name' is one, '.name' is not it.
+name = "outer"
+show(rows.Select(.name || name).Take(1))
+interpret "say [1, 22, 333].Select(.ToString().Length).Last()"

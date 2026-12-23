@@ -1,0 +1,27 @@
+-- grant: System.Threading.Tasks.Task
+-- The script's own procedures, a delegate's Invoke and a list of delegates take terse lambdas as .NET's methods do.
+procedure apply(f as Func of (string, int), s as string) as int
+	return f(s)
+end
+procedure twice(n as int) as int
+	return n * 2
+end
+say apply(.Length, "four") apply(s: "xy", f: .Length * 10)
+say ["a", "bb"].Select(twice(.Length)).Sum()
+runs as Func of (Func of (string, int), int) = lam f to f("abc")
+say runs(.Length + 1)
+made = List of Func of (string, int)()
+made.Add(.Length)
+made.Add(.IndexOf("c"))
+say made[0]("abc") made[1]("abc")
+-- After await, a dot with a blank before it is the item's; on a line of its own it goes on with a variable called await.
+jobs = [(n: 1, task: Task.FromResult(4)), (n: 2, task: Task.FromResult(5))]
+say jobs.Select(await .task).Sum()
+await = "abc"
+say await
+	.Length
+-- A dynamic value's members are found as it runs.
+things as List of dynamic = [1, 2.5]
+say things.Select(.ToString()).Count() things.Count(.Equals(1))
+-- A member that is not there when it runs.
+say things.Select(.Nope).Count()

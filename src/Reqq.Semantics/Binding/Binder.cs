@@ -207,6 +207,29 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// </summary>
 	public readonly Dictionary<LambdaProbe, (bool Converts, TypeSymbol? Returns)> LambdaProbes = [];
 
+	/// <summary>Where the text has a <see cref="NodeKind.Item"/>, in order: most texts nowhere, so that asking costs nothing.</summary>
+	int[]? items;
+
+	/// <summary>Whether <paramref name="node"/> has a <c>.name</c> in it that starts with its dot, the mark of a terse lambda.</summary>
+	public bool HasItem(SyntaxNode node)
+	{
+		if (items is null)
+		{
+			var found = new List<int>();
+			var nodes = Tree.Nodes;
+			for (var i = 0; i < nodes.Length; i++)
+				if (nodes[i].Kind == NodeKind.Item)
+					found.Add(i);
+			items = [.. found];
+		}
+
+		if (items.Length == 0)
+			return false;
+		var first = Array.BinarySearch(items, node.Index - Tree[node.Index].SubtreeSize + 1);
+		first = first < 0 ? ~first : first;
+		return first < items.Length && items[first] <= node.Index;
+	}
+
 	/// <summary>
 	/// The delegate each procedure was converted to, one per procedure and delegate type, held in a
 	/// hidden top-level variable that <see cref="Prologue"/> fills when the program starts. One

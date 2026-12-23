@@ -99,12 +99,12 @@ sealed partial class BodyBinder
 		return true;
 	}
 
-	/// <summary>Whether the subtree of <paramref name="node"/> holds a lambda.</summary>
+	/// <summary>Whether the subtree of <paramref name="node"/> holds a lambda, or the <c>.name</c> of a terse one.</summary>
 	static bool HasLambda(SyntaxNode node)
 	{
 		var nodes = node.Tree.Nodes;
 		for (var i = node.Index; i > node.Index - nodes[node.Index].SubtreeSize; i--)
-			if (nodes[i].Kind == NodeKind.Lambda)
+			if (nodes[i].Kind is NodeKind.Lambda or NodeKind.Item)
 				return true;
 		return false;
 	}

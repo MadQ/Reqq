@@ -1858,6 +1858,26 @@ end
 	starts. The lexer keeps a clause open while a bracket is, so it gives no clause ends there;
 	the parser, which knows it is in a lambda body, uses the line starts instead.
 
+### Terse lambdas
+
+*Agreed and built 2026-12-23* ([dumb idea 11](dumb-ideas.md#11-for-simple-lams-optionally-tersify-by-inference)). The reference is
+[Terse lambdas](../language/syntax.md#terse-lambdas).
+
+`.Where(.changes.Count > 0)` is `.Where(lam r to r.changes.Count > 0)`. *Why:* most lambdas in a script name an item only to
+say its name again. The dot says where the name comes from, so a new variable `changes` can't change what the line means.
+
+- **The argument is the lambda,** the whole of it, where a call may take a delegate with one parameter there. A value that started with
+	`.name` was an error, so nothing breaks.
+- **A dot is of the innermost lambda's item,** and only the binder knows which that is: it asks the methods a call may be of, those that take as many
+	arguments, before it binds them. **One that takes such a delegate is enough,** though another takes something else there
+	(`Max`, with a comparer or a lambda): what the dot means then doesn't hang on types that are not known yet, and a reader can tell from the method.
+- **A lambda left with no dot is an error,** RQ0217, as it ignores its item: `rows.Where(names.Any(.Length > 3))`.
+- **It is an ordinary lambda** from there on, bound on trial for each overload like any other; its parameter has a name no script can write. The tiers
+	see no difference.
+- **No word for the item itself** (`it`, or a dot alone): an item that needs a name is worth a good one, so `lam`.
+- **Arguments only, at first.** `byName as Func of (Row, string) = .name` could follow without breaking anything.
+- **`do with`,** should it ever come, can share the dot, "of the thing at hand": a lambda in its block takes its own dots first.
+
 ## 11. Execution architecture
 
 ```
@@ -3344,3 +3364,5 @@ Open questions elsewhere:
 - 2026-12-23: §6, *Patterns after `is`* built ([syntax](../language/syntax.md#patterns-after-is)): comparisons, literals, constants and
 	enum members after `is`, joined by `not`, `and` and `or`. New diagnostics RQ0211 to RQ0215, the last two warnings.
 	**Breaking:** `x is int or true`, where `x` is `dynamic` or an object, asks whether `x` is `true`.
+- 2026-12-23: §10, *Terse lambdas* built ([syntax](../language/syntax.md#terse-lambdas)): `.Where(.age > 3)` for `.Where(lam p to p.age > 3)`.
+	New diagnostics RQ0216 and RQ0217.

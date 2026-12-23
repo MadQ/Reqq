@@ -424,7 +424,7 @@ sealed partial class BodyBinder
 			var fits = arguments[i] switch
 			{
 				BoundUnboundLambda lambda => type.IsSubclassOf(typeof(MulticastDelegate))
-					&& type.GetMethod("Invoke")!.GetParameters().Length == ShapeOf(lambda.Syntax).Parameters.Count,
+					&& type.GetMethod("Invoke")!.GetParameters().Length == ShapeOf(lambda.Syntax).Count,
 				// An element of a params array, which is passed by value.
 				var argument when expanded && p == last => argument is not BoundByReference
 					&& (type.ContainsGenericParameters || Converts(argument, TypeSymbol.From(type))),

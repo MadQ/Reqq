@@ -1,5 +1,5 @@
 -- Of ten or more of one thing, every tenth is free.
-do line over order.Lines.Where(lam l to l.Quantity >= 10)
+do line over order.Lines.Where(.Quantity >= 10)
 	free = line.Quantity / 10
 	discount += free * line.Price
 	say free "free" line.Product

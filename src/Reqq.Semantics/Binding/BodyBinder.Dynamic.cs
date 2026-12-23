@@ -17,16 +17,15 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// The arguments of a call, bound in order; one passed by reference is a <see cref="BoundByReference"/>,
 	/// for overload resolution. A named argument is its value: its name is for <see cref="ArgumentNames"/>.
+	/// An argument with a <c>.name</c> in it is a terse lambda where one of <paramref name="methods"/> or
+	/// <paramref name="extensions"/>, the methods the call may be of, takes one (<see cref="BindArgument"/>).
 	/// </summary>
-	List<BoundExpression> BindArguments(List<SyntaxNode> nodes)
+	List<BoundExpression> BindArguments(List<SyntaxNode> nodes, IReadOnlyList<MethodBase>? methods = null, MethodInfo[]? extensions = null)
 	{
 		var arguments = new List<BoundExpression>(nodes.Count);
-		foreach (var node in nodes)
-		{
-			var value = ArgumentValue(node);
-			arguments.Add(value.Kind == NodeKind.ByReference ? BindByReference(value) : BindValue(value));
-		}
-
+		for (var i = 0; i < nodes.Count; i++)
+			arguments.Add(ArgumentValue(nodes[i]) is { Kind: NodeKind.ByReference } reference ? BindByReference(reference)
+				: BindArgument(nodes, i, at => TakesLambda(at, nodes, methods ?? [], extensions ?? [])));
 		return arguments;
 	}
 
