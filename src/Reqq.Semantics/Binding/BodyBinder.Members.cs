@@ -813,7 +813,9 @@ sealed partial class BodyBinder
 		// A member of the name that is not an instance method says more than an extension method that does not apply: 'separator.Join(…)' is string's static Join.
 		if (!hasInstance && found.Count > 0 && Resolve(extensions, withReceiver, typeArguments, extension: true, byReference: References.All, names: receiverNames).Best is null)
 		{
-			ReportNoMethod(callee, receiver.Type, name, found, isStatic: false);
+			// Unless a lambda's own error is why it does not apply: 'list.Count(lam x to x.Nope)' is LINQ's Count, and the property is not what is wrong.
+			if (!ReportLambdaErrors(extensions, withReceiver, typeArguments, true, receiverNames, null))
+				ReportNoMethod(callee, receiver.Type, name, found, isStatic: false);
 			return new BoundError(call);
 		}
 

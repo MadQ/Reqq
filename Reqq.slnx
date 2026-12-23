@@ -45,6 +45,8 @@
 		<File Path="docs/design/dumb-ideas.md" />
 	</Folder>
 	<Folder Name="/samples/">
+		<File Path="samples/fp.reqq" />
+		<File Path="samples/lib/paths.reqq" />
 		<File Path="samples/README.md" />
 	</Folder>
 </Solution>

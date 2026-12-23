@@ -1,0 +1,161 @@
+-- Paths in whatever notation they were copied from, as the Windows paths they mean.
+--
+-- 'windowsPath' only translates text. 'resolve' and 'findAll' look at the disk too.
+
+use System.Uri, System.Environment, System.IO.Path, System.IO.Directory
+use System.IO.IOException, System.UnauthorizedAccessException
+
+-- The Windows path that text means, whichever notation it is in:
+--
+--   E:/some\thing            slashes in any mix, doubled ones too
+--   file:///C:/a%20b         a file URI, and file://server/share
+--   \\?\C:\x                 a long or device prefix, and \\?\UNC\server\share
+--   /mnt/c/x  /cygdrive/c/x  a WSL or Cygwin mount
+--   ~/x                      home, the user's own folder
+--   x.cs:12:5                a compiler's line and column, which are dropped
+--
+-- Anything else rooted without a drive, such as /c/x, stays so: what it means depends on the disk.
+procedure windowsPath(text as string, home as string) as string
+	path = withoutScheme(text.Trim().Trim('"', '\'').Trim())
+	path = withoutPrefix(path.Replace('/', '\\'))
+
+	share = path.StartsWith(@"\\", Ordinal)
+	path = Regex.Replace(path, @"\\{2,}", @"\")
+	if share then path = @"\" || path
+
+	-- The first two characters may be a drive, whose colon stays; the next colon starts the line number.
+	parse var path start +2 body ":" .
+	path = start || body
+
+	if path = "~" or path.StartsWith(@"~\", Ordinal) then return home || path.Substring(1)
+
+	do mount over [@"\mnt\", @"\cygdrive\"]
+		parse caseless var path before (mount) drive @"\" rest
+		if before = "" and isDrive(drive) then return drive.ToUpperInvariant() || @":\" || rest
+	end
+	return path
+end windowsPath
+
+-- Text without the 'file:' of a URI. How many slashes follow it says whether a server's name comes next.
+procedure withoutScheme(text as string) as string
+	parse caseless var text before "file:" rest
+	if before <> "" or rest = "" then return text
+
+	body = Uri.UnescapeDataString(rest.TrimStart('/'))
+	slashes = rest.Length - rest.TrimStart('/').Length
+	-- This computer, written out: file://localhost/C:/x is file:///C:/x.
+	parse caseless var body host "localhost/" local
+	if slashes = 2 and host = "" and local <> "" then (body, slashes) = (local, 3)
+	select
+		when startsWithDrive(body) then return body.Substring(0, 1) || ":" || body.Substring(2)
+		when slashes = 2 or slashes > 3 then return "//" || body
+		otherwise return "/" || body
+	end
+end withoutScheme
+
+-- Path without the prefix that turns .NET's and Windows' own path rules off. A device, \\.\pipe\x, keeps it.
+procedure withoutPrefix(path as string) as string
+	do prefix over [@"\\?\", @"\\.\", @"\??\"]
+		if not path.StartsWith(prefix, Ordinal) then iterate
+		rest = path.Substring(prefix.Length)
+		parse caseless var rest before @"UNC\" share
+		if before = "" and share <> "" then return @"\\" || share
+		if startsWithDrive(rest) then return rest
+	end
+	return path
+end withoutPrefix
+
+procedure isDrive(name as string) as bool
+	return name.Length = 1 and char.IsAsciiLetter(name[0])
+end isDrive
+
+-- C: and, as old URIs write it, C|.
+procedure startsWithDrive(text as string) as bool
+	return text.Length > 1 and char.IsAsciiLetter(text[0]) and (text[1] = ':' or text[1] = '|')
+end startsWithDrive
+
+-- The full path text means, each part spelled as it is on disk. A name that is not in the current folder is
+-- looked for in the folders of PATH. When part of it cannot be found, 'path' is the best guess, and
+-- 'problem' says what is wrong with it.
+procedure resolve(text as string) as (path as string, problem as string)
+	path = onDrive(windowsPath(text, homeFolder()))
+	(full, problem) = spelledAsOnDisk(path)
+	if problem = "" then return (full, "")
+
+	found = findAll(text)
+	if found.Count > 0 then return (found[0], "")
+	return (full, problem)
+end resolve
+
+-- Every file or folder a bare name can mean, in the order a shell looks: the current folder, then those of
+-- PATH; in each, the name as given, then with each extension of PATHEXT. Empty for a path that says
+-- where it is, such as C:\x or .\x.
+procedure findAll(text as string) as List of string
+	found as List of string
+	name = onDrive(windowsPath(text, homeFolder()))
+	if name = "" or name = "." or name = ".." or Path.IsPathRooted(name) then return found
+	if name.StartsWith(@".\", Ordinal) or name.StartsWith(@"..\", Ordinal) then return found
+
+	seen = HashSet of string(StringComparer.OrdinalIgnoreCase)
+	folders = [Environment.CurrentDirectory, ..listed("PATH")]
+	endings = ["", ..listed("PATHEXT")]
+	do folder over folders
+		if not Path.IsPathRooted(folder) then iterate
+		do ending over endings
+			candidate = Path.Combine(folder, name || ending)
+			if not Path.Exists(candidate) then iterate
+			(full, .) = spelledAsOnDisk(candidate)
+			if seen.Add(full) then found.Add(full)
+		end
+	end
+	return found
+end findAll
+
+-- The items of an environment variable that holds a list; none when it is not set.
+procedure listed(variable as string) as array of string
+	value = Environment.GetEnvironmentVariable(variable) otherwise ""
+	return value.Replace("\"", "").Split(Path.PathSeparator, RemoveEmptyEntries or TrimEntries)
+end listed
+
+procedure homeFolder() as string
+	return Environment.GetFolderPath(UserProfile)
+end homeFolder
+
+-- Git Bash's /c/x as C:\x, when there is a drive C and no folder \c on this one.
+procedure onDrive(path as string) as string
+	parse var path before @"\" drive @"\" rest
+	if before <> "" or not isDrive(drive) or Path.Exists(path) then return path
+	root = drive.ToUpperInvariant() || @":\"
+	if Directory.Exists(root) then return root || rest
+	return path
+end onDrive
+
+procedure spelledAsOnDisk(path as string) as (path as string, problem as string)
+	if path = "" then return ("", "There is no path in an empty text.")
+	full = Path.GetFullPath(path)
+	spelled = Path.GetPathRoot(full) otherwise ""
+	if not spelled.StartsWith(@"\\", Ordinal) then spelled = spelled.ToUpperInvariant()
+
+	-- 'spelled' grows by a part a pass, and 'rest' is what is not looked up yet: together, always the whole path.
+	-- A share's root has no '\' at its end, so 'rest' would start with one.
+	rest = full.Substring(spelled.Length).TrimStart('\\')
+	try
+		do while rest <> ""
+			parse var rest part @"\" after
+			spelled = Path.Combine(spelled, nameOnDisk(spelled, part))
+			rest = after
+		end
+	catch e when e is IOException or e is UnauthorizedAccessException
+		return (Path.Combine(spelled, rest), e.Message)
+	end
+	if Path.Exists(spelled) then return (spelled, "")
+	return (spelled, $"Could not find '{spelled}'.")
+end spelledAsOnDisk
+
+procedure nameOnDisk(folder as string, name as string) as string
+	-- A wildcard would find some other file. Windows has three besides * and ?.
+	if name.IndexOfAny(['*', '?', '<', '>', '"']) >= 0 then return name
+	entry = Directory.EnumerateFileSystemEntries(folder, name).FirstOrDefault()
+	if entry is null then return name
+	return Path.GetFileName(entry)
+end nameOnDisk

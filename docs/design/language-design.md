@@ -2563,6 +2563,18 @@ docs/
 	asks for a word. Kept for now (2026-12-21), to be investigated further: is there a word that
 	reads as well (`over`, `all`, `each`), and would both be allowed?
 
+Found by writing the first [samples](../../samples/README.md) (2026-12-23):
+
+- **Text for a program's input** (§8, §12): `address shell` and `address capture` give a program the
+	command's own standard input, so a script cannot pipe a text it made into one, `clip` or `sort`,
+	say. What would say so: a third environment, or something in the command?
+- **Writing to standard error**: `say` writes to the output only, so a script whose output is piped on
+	needs the grant of `System.Console` and `Console.Error.WriteLine(…)` for a message. Rexx had
+	`lineout stderr`. A form of `say`, and a writer the host gives for it?
+- **A call chain over several lines**: a line that starts with `.Where(…)` is RQ0019, since the
+	clause before it has ended. C# code is often written so. Should a line that starts with `.` and a
+	name go on with the one before it?
+
 Open questions elsewhere:
 
 - Numeric: see the [numeric model](numeric-model.md#8-open-questions).
@@ -3188,3 +3200,6 @@ Open questions elsewhere:
 	returns `dynamic` is `dynamic`, where it was `object`.
 - 2026-12-21: §7, `async` nested procedures ([#29](https://github.com/MadQ/Reqq/issues/29)), built:
 	lowered as `lam async` is, so a waiting call holds no thread on the IL tier.
+- 2026-12-23: the first sample, `fp` ([samples](../../samples/README.md)), run on every
+	tier by the conformance suite (§14, §15). §16 has three questions the samples raised: text for a
+	program's input, writing to standard error, and a call chain over several lines.

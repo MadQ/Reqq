@@ -1964,3 +1964,6 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-21: §2, *Enums*: a member can be written without the enum's name where its place expects
 	the enum ([#30](https://github.com/MadQ/Reqq/issues/30)). **Breaking:** a variable, constant or
 	procedure with the name of a member of that enum is an error there (RQ0208), where it was read.
+- 2026-12-23: §2, *Extension methods*: a mistake inside a lambda given to an extension method that shares
+	its name with a property, as LINQ's `Count` does with a list's, is reported as what it is, where it
+	was RQ0144 for the property.
