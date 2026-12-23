@@ -14,7 +14,7 @@ using Microsoft.Win32;
 [SupportedOSPlatform("windows")]
 sealed class Registration(RegistryKey user, string command)
 {
-	const string Extension = ".reqq", ProgId = "Reqq.Script", Classes = @"Software\Classes\", PathExt = "PATHEXT";
+	const string Extension = ".reqq", ProgId = "Reqq.Script", Classes = @"Software\Classes\", PathExt = "PATHEXT", Replaced = "Replaced";
 
 	/// <summary>An editor on this machine: what a menu calls it, and its program.</summary>
 	public sealed record Editor(string Name, string Path);
@@ -37,6 +37,10 @@ sealed class Registration(RegistryKey user, string command)
 		Set($@"{ProgId}\shell\runas\command", null, $"\"{command}\" --pause \"%1\" %*");
 		Set($@"{ProgId}\shell\edit", "MUIVerb", $"Edit with {editor.Name}");
 		Set($@"{ProgId}\shell\edit\command", null, $"\"{editor.Path}\" \"%1\"");
+		// Another program's files until now: Unregister gives them back.
+		using (var extension = user.OpenSubKey(Classes + Extension))
+			if (extension?.GetValue(null) is string { Length: > 0 } other and not ProgId)
+				Set(ProgId, Replaced, other);
 		Set(Extension, null, ProgId);
 		// What 'Open with' offers, for a user who chose another program and changes their mind.
 		Set($@"{Extension}\OpenWithProgids", ProgId, "");
@@ -58,9 +62,14 @@ sealed class Registration(RegistryKey user, string command)
 	/// <exception cref="UnauthorizedAccessException">It may not be written.</exception>
 	public bool Unregister()
 	{
-		var found = false;
+		bool found;
+		string? replaced;
 		using (var type = user.OpenSubKey(Classes + ProgId))
+		{
 			found = type is not null;
+			replaced = type?.GetValue(Replaced) as string;
+		}
+
 		user.DeleteSubKeyTree(Classes + ProgId, throwOnMissingSubKey: false);
 
 		using (var extension = user.OpenSubKey(Classes + Extension, writable: true))
@@ -68,7 +77,10 @@ sealed class Registration(RegistryKey user, string command)
 			// Another program's, if one took the extension since.
 			if (extension?.GetValue(null) is ProgId)
 			{
-				extension.DeleteValue("");
+				if (replaced is null)
+					extension.DeleteValue("");
+				else
+					extension.SetValue("", replaced);
 				found = true;
 			}
 
@@ -125,9 +137,9 @@ sealed class Registration(RegistryKey user, string command)
 
 	static bool IsOurs(string extension) => extension.Trim().Equals(Extension, StringComparison.OrdinalIgnoreCase);
 
-	/// <summary>The user's <c>PATHEXT</c> as it is written, <c>%…%</c> and all, and its kind; one that expands when there is none.</summary>
+	/// <summary>The user's <c>PATHEXT</c> as it is written, <c>%…%</c> and all, and its kind; one that expands when it is empty or not there, as the new one names the machine's.</summary>
 	static (string? Value, RegistryValueKind Kind) PathExtOf(RegistryKey environment) =>
-		environment.GetValue(PathExt, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string value
+		environment.GetValue(PathExt, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string value && !string.IsNullOrWhiteSpace(value)
 			? (value, environment.GetValueKind(PathExt))
 			: (null, RegistryValueKind.ExpandString);
 
@@ -199,8 +211,34 @@ sealed class Registration(RegistryKey user, string command)
 	[DllImport("shell32.dll", ExactSpelling = true)]
 	static extern void SHChangeNotify(int change, uint flags, nint item1, nint item2);
 
-	/// <summary>Whether this process is the only one in its console: a double-click opened the window for it, and it closes when it ends.</summary>
-	public static bool OwnsConsole() => GetConsoleProcessList(new uint[2], 2) == 1;
+	/// <summary>
+	/// Whether this process has a window of its own that somebody can see: a double-click opened it, and it closes when the
+	/// process ends. Not when another process shares the console, as a terminal's shell does; nor in a session with no
+	/// desktop, as a scheduled task's may be, or when it was started hidden, where nobody could press a key.
+	/// </summary>
+	/// <remarks>Asked of how the process was started, not of the window: in Windows Terminal, the console's own is always hidden.</remarks>
+	public static bool OwnsWindow()
+	{
+		if (!Environment.UserInteractive || GetConsoleProcessList(new uint[2], 2) != 1)
+			return false;
+		GetStartupInfoW(out var start);
+		return (start.Flags & UseShowWindow) == 0 || start.ShowWindow != Hidden;
+	}
+
+	const int UseShowWindow = 1, Hidden = 0;
+
+	[StructLayout(LayoutKind.Sequential)]
+	struct StartupInfo
+	{
+		public int Size;
+		public nint Reserved, Desktop, Title;
+		public int X, Y, Width, Height, Columns, Rows, Fill, Flags;
+		public short ShowWindow, Reserved2Size;
+		public nint Reserved2, Input, Output, Error;
+	}
+
+	[DllImport("kernel32.dll", ExactSpelling = true)]
+	static extern void GetStartupInfoW(out StartupInfo info);
 
 	[DllImport("kernel32.dll", ExactSpelling = true)]
 	static extern uint GetConsoleProcessList([Out] uint[] processes, uint count);

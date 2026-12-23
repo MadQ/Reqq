@@ -107,6 +107,47 @@ public class RegistrationTests
 		await Assert.That(environment.GetValueKind("PATHEXT")).IsEqualTo(RegistryValueKind.String);
 	}
 
+	/// <summary>
+	/// A <c>PATHEXT</c> of the user's that is there and empty, of the kind that does not expand, becomes one that does:
+	/// <c>%PATHEXT%</c> would otherwise be taken as it is written, and no program found by its name in a new terminal.
+	/// </summary>
+	[Test]
+	public async Task An_empty_path_extension_value_expands_after_registering()
+	{
+		if (!OperatingSystem.IsWindows())
+			return;
+		using var user = new TemporaryKey();
+		using var environment = user.Key.CreateSubKey("Environment");
+		environment.SetValue("PATHEXT", " ", RegistryValueKind.String);
+
+		new Registration(user.Key, Command).Register(new("Notepad", @"C:\notepad.exe"));
+
+		await Assert.That(environment.GetValueKind("PATHEXT")).IsEqualTo(RegistryValueKind.ExpandString);
+		await Assert.That(environment.GetValue("PATHEXT", null, RegistryValueOptions.DoNotExpandEnvironmentNames)).IsEqualTo("%PATHEXT%;.REQQ");
+	}
+
+	/// <summary>
+	/// A program that had <c>.reqq</c> files before has them again after unregistering, also when <c>reqq</c> was registered
+	/// twice: the second time, the extension is ours already, and must not be taken for the program that was there first.
+	/// </summary>
+	[Test]
+	public async Task Unregistering_gives_the_extension_back()
+	{
+		if (!OperatingSystem.IsWindows())
+			return;
+		using var user = new TemporaryKey();
+		using var extension = user.Key.CreateSubKey(@"Software\Classes\.reqq");
+		extension.SetValue("", "Other.Editor");
+		var registration = new Registration(user.Key, Command);
+
+		registration.Register(new("Notepad", @"C:\notepad.exe"));
+		registration.Register(new("Notepad", @"C:\notepad.exe"));
+		await Assert.That(extension.GetValue("")).IsEqualTo("Reqq.Script");
+		registration.Unregister();
+
+		await Assert.That(extension.GetValue("")).IsEqualTo("Other.Editor");
+	}
+
 	/// <summary>The path of every key and value under <paramref name="key"/>.</summary>
 	[SupportedOSPlatform("windows")]
 	static List<string> Tree(RegistryKey key, string path = "")

@@ -60,7 +60,7 @@ static class Command
 	public static int Run(string[] args)
 	{
 		var code = RunCommand(args);
-		if (pause && OperatingSystem.IsWindows() && !Console.IsInputRedirected && !Console.IsErrorRedirected && Registration.OwnsConsole())
+		if (pause && OperatingSystem.IsWindows() && !Console.IsInputRedirected && !Console.IsErrorRedirected && Registration.OwnsWindow())
 		{
 			Console.Error.Write("Press any key to close this window.");
 			// Keys typed while the script ran do not close it.

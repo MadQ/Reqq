@@ -2329,7 +2329,8 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	- **`.REQQ` goes into the user's `PATHEXT` as `%PATHEXT%;.REQQ`,** which Windows expands to the machine's list.
 		*Why:* a user's value takes the place of the machine's, and a copy of the list would go stale.
 	- **One command line for a terminal and for Explorer,** as Windows has only one: so it is run with
-		**`--pause`**, which waits for a key only when no other process shares the console. *Rejected:* waiting
+		**`--pause`**, which waits for a key only when no other process shares the console, and never in a hidden window or a
+		session without a desktop. *Rejected:* waiting
 		whenever that is so, as a scheduled task's `reqq` has a console to itself and nobody to press a key.
 	- **The user's own choice in `Open with` stands,** as Windows signs it. `--register` says so, and how to change
 		it. *Rejected:* deleting it, which overrides what the user said.

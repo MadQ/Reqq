@@ -21,7 +21,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--forget <script>` | Forgets what was [always allowed](#grants-a-script-asks-for) to the script, and ends. |
 | `--register` | Makes Windows [run `.reqq` files by their name](#running-a-script-by-its-name), and ends. |
 | `--unregister` | Takes that back, and ends. |
-| `--pause` | Waits for a key at the end when the window is `reqq`'s own, as after a double-click, and would close. |
+| `--pause` | Waits for a key at the end when the window is `reqq`'s own, as after a double-click, and would close. Not in a hidden window or a session without a desktop. |
 | `--version` | Shows the version. |
 | `-h`, `--help` | Shows the usage. |
 
@@ -102,7 +102,7 @@ In a terminal you open from now on, a script runs by its name: 'tool x' runs too
 	double-click and a name alike, and lets no program change it. `--register` then says how you can.
 - **The `reqq` you register with is the one that runs scripts.** After moving it, or to use another, register
 	again.
-- **`reqq --unregister`** takes it all back. A choice you made in `Open with` is yours, and stays.
+- **`reqq --unregister`** takes it all back, and gives `.reqq` files to the program that had them before, if one did. A choice you made in `Open with` is yours, and stays.
 
 What it writes is under `HKCU\Software\Classes`, for `.reqq` and `Reqq.Script`, and `.REQQ` in your user's
 `PATHEXT`. On Linux and macOS, a script runs by its name when it starts with `#!/usr/bin/env reqq` and is
