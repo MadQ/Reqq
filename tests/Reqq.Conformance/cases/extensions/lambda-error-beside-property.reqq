@@ -1,0 +1,7 @@
+-- invalid: RQ0129 RQ0144
+-- 'Count' of a list is a property, and LINQ's method too, as in C#. A mistake inside the lambda is what is wrong with
+-- the first call, so it is what is reported (RQ0129), not that the property cannot be called. The second call has no
+-- lambda to blame: no 'Count' takes a number, so what it names is the property (RQ0144).
+items as List of int
+say items.Count(lam n to n.Nope > 2)
+say items.Count(2)
