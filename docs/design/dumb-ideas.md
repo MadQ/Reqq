@@ -316,9 +316,33 @@ notes = clip.md
 
 ---
 
-## 8. Allow pattern-matching / short-forms for `where`
+## 8. Allow pattern-matching / short-forms for `when`
+
+**Status:** raw (2026-12-23), from the owner.
 
 - e.g. `catch e when e is IOException or UnauthorizedAccessException` instead of `catch e when e is IOException or e is UnauthorizedAccessException`
+
+It would hold wherever `is` does, not after `when` alone: `if x is int or long then …`.
+
+### How it could work
+
+- **After `is`, a type on the other side of `or` belongs to the `is`.** `x is A or B` means `x is A or x is B`,
+	and `x is A or B or y > 3` ends the list at the first operand that is not a type. A type is no value, so
+	`B` there is an error today (RQ0140) and no script that works changes its meaning.
+- **Binder only,** as for enum members ([idea 4](#4-enum-members-without-the-enums-name)): it is rewritten to the
+	long form, with `x` evaluated once, and the tiers never see the short one.
+- **`and` the same way,** for interfaces: `x is IDisposable and IEnumerable`.
+
+### Questions
+
+- **`is not A or B`.** English reads "neither", the rule above gives "not A, or B", and C# has the same trap in its
+	patterns. Proposed: an error that says to write `not (x is A or B)`, or `x is not A and x is not B`.
+- **A name that is both** a type and a variable of the script: the variable, as today, or an error, as RQ0208 is for
+	enum members?
+- **Values too?** `if n = 1 or 2` is the same wish, but for `=` the short form is taken: `day = (Monday or Friday)`
+	compares with the two flags combined. A word of its own would be clearer: `if n in [1, 2]`. An idea of its own, then.
+- **More of C#'s patterns** (`x is > 5`, property patterns)? Proposed: no. They are symbols where a comparison
+	already reads well.
 
 ---
 
@@ -363,7 +387,7 @@ and `.rqproj` files are to come.
 
 ## 10. `--dangerously-grant-all`
 
-**Status:** raw (2026-12-23), from the owner.
+**Status:** promising (2026-12-23), from the owner. The two ways in are agreed, below; what is proposed after them is not.
 
 A switch that lets the script use every .NET type, and run programs, with no question asked.
 
@@ -397,3 +421,80 @@ A switch that lets the script use every .NET type, and run programs, with no que
 - **The editor in idea 9's context menu:** one `Edit` item, for the editor chosen when registering, not one
 	for each editor found.
 - Still open: whether the engine gets a mode for it, and whether the REPL offers it.
+
+### Proposed (not agreed yet)
+
+- **What it turns off:** the list of .NET types, and the question for them, and `--address shell` is on. What it
+	leaves: the language's own errors, and the types a script cannot use for another reason than the sandbox.
+- **What it says,** on standard error, before the script starts and in every run, so that it is in a scheduled task's log too:
+	that the script can do anything its user can, or anything an administrator can when the run is elevated. The
+	setting needs the warning more than the switch does, since whoever runs the script may not be who set it.
+- **It is remembered nowhere:** the switch does not become an *always*, and `--register` does not put it on the
+	command line it registers.
+- **The engine:** a mode of its own (`AllowEverything()`, say), which the command switches on. A host that wants no
+	sandbox has to list assemblies today, and `AllowAssembly` refuses .NET's own.
+	A script then finds a type by its full name in any assembly .NET can load, without the assembly named as
+	`--allow 'System.Uri, System.Private.Uri'` must now.
+- **The REPL:** as an option when it starts, `reqq --dangerously-grant-all`, and no `#` command. Otherwise a pasted line could turn it on.
+- **The setting is kept beside the elevated answers,** in `HKLM\Software\Reqq` on Windows, which only an administrator can
+	write already ([language design §12](language-design.md#12-embedding)), and `reqq` says how to switch it off each
+	time it warns.
+
+### Questions
+
+- **Does the setting need an administrator when the run is not elevated?** By "a check belongs where there is a
+	boundary" ([language design §12](language-design.md#12-embedding)), a program that can write a user's own setting can already do all that a
+	script could with it. The boundary is at elevated runs, which must not believe such a setting. So there could be one for the user, with
+	no UAC prompt, which elevated runs ignore, and one for the machine. For UAC in both: it is a pause
+	that nobody clicks past by accident, which is what "footgun mode" is meant to be.
+- **Which name for the setting:** `--footgun-mode on` is the joke, and the switch's name says it plainly.
+- **Can an administrator forbid it,** for a machine many people use? The same place could hold a "never".
+
+---
+
+## 11. for "simple" `lam`s: optionally tersify† by inference.
+
+**Status:** raw (2026-12-23), from the owner.
+
+e.g.:
+```reqq
+shown = rows
+	.Where(.changes.Count > 0)
+	.OrderBy(.name)
+```
+
+i'm not married to the leading `.`s, but i feel it reads better; no surprising "where the hell did `changes` and `name` come from?!"
+
+
+†I hereby coin this term.
+
+### How it could work
+
+- **An argument that starts a name with a dot is a lambda** when a delegate with one parameter is expected there:
+	`.Where(.changes.Count > 0)` is `.Where(lam r to r.changes.Count > 0)`. The dot means "of the item".
+- **The lambda is the whole argument,** not the part around the dot, so `.Where(.old <> .new)` is one lambda, and both dots are
+	the same item.
+- **The dots earn their place.** Without them, a new variable `name` would change what `.OrderBy(name)` means, or need an
+	error as enum members do (RQ0208). With them a reader sees where the name comes from, and so does the parser.
+- **Nothing breaks:** an expression that starts with `.name` is an error today (RQ0019), after an open bracket on a line of its own too.
+- **A line that starts with a dot still goes on with the one before it.** The two do not meet: that dot
+	comes after a complete value, this one where a value is expected.
+- **Lowered to an ordinary lambda** before overloads are resolved, so the tiers never see it.
+
+Of the 13 lambdas in the [samples](../../samples/README.md), 8 could be written so. The other 5 pass the item itself to
+something (`lam f to Path.GetFileName(f)`).
+
+### Questions
+
+- **The item itself** has no name after the dot. Keep `lam` for it, or a word, `it`? Proposed: keep `lam`: once an
+	item needs a name, giving it a good one is worth the two words.
+- **A call inside the argument:** in `.Where(.tags.Any(.name = "x"))`, whose `name`? Proposed: always the innermost lambda's, and
+	`lam` when the outer item is wanted. But `.Select(Path.GetFileName(.path))` must then be the outer call's, as `GetFileName`
+	expects a string. So "innermost" means the innermost argument where a delegate is expected, which only the binder knows,
+	and overloads that take either (a string or a delegate) make it harder.
+- **Two dots side by side:** `.first .last` should join two values with a blank, but a blank before a dot is an error today
+	(RQ0029), as it is most often a slip. Proposed: it stays one, and `$"{.first} {.last}"` is the way.
+- **Outside an argument?** `byName as Func of (Row, string) = .name` expects a delegate too. Proposed: arguments only, at first.
+- **Two parameters,** or none: `lam`, as now.
+- **`do with`:** Visual Basic uses the same leading dot for `With thing … .Name = "x" … End With`. If Reqq ever wants
+	that, the two would share the dot; is that a conflict, or the same idea?
