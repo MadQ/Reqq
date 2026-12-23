@@ -23,12 +23,12 @@ What comes next is the owner's choice: see *Next*.
 
 ## Starting on another machine
 
-The repository has the code, the design notes, AGENTS.md and the `roslynmcp` skill. It does not have
+The repository has the code, the design notes, AGENTS.md and the `roslynmcp` and `cr-loop` skills
+(`.claude/skills/`; `cr-loop` since 2026-12-23, so that it loads in this repository only: where a
+copy is still in `~/.claude/skills/cr-loop/`, delete that one, or it loads in every repository and
+answers "review loop" there too). It does not have
 these, which the way of working relies on and which live in the user's own setup:
 
-- **The `cr-loop` skill** (`~/.claude/skills/cr-loop/`: `SKILL.md` and `references/`). AGENTS.md
-  requires its review loop before every merge. Copy it over, or, where it is missing, run
-  `code-review` on the branch against `dev`, fix, and review the fixes.
 - **MadQ.RoslynMcp**, the server behind the `roslyn_*` tools, and its `madq-roslynmcp` command, which
   `.github/hooks/roslynmcp.json` runs.
 - **The owner's global rules** (`~/.claude/rules/`), among them where tool friction is logged.
@@ -114,8 +114,8 @@ bugs of the kind the critics caught turn up later in merged work, bring a pass b
 
 A second prompt audit (2026-12-22) corrected AGENTS.md: which subagents load it, the *Terminal*
 section, the array exception to the LINQ rule, what "the owner's session" is, and that follow-up
-issues need no asking. It also changed `cr-loop`'s `SKILL.md` on this machine, so copy the skill
-from here. Still open:
+issues need no asking. It also changed `cr-loop`'s `SKILL.md`, which is now the repository's copy.
+Still open:
 
 - Nobody has tested whether RoslynMcp's default workspace follows a session that switches into a
   worktree (AGENTS.md says it doesn't).
