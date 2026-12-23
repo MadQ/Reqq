@@ -242,12 +242,13 @@ sealed partial class MethodCompiler
 			case BoundSay say:
 				Mark(say);
 				il.Emit(OpCodes.Ldarg_0);
-				il.Emit(OpCodes.Ldfld, Members.Output);
+				if (!say.IsWarning)
+					il.Emit(OpCodes.Ldfld, Members.Output);
 				if (say.Value is { } value)
 					EmitFormat(value);
 				else
 					il.Emit(OpCodes.Ldstr, "");
-				il.Emit(OpCodes.Call, Members.Say);
+				il.Emit(OpCodes.Call, say.IsWarning ? Members.Warn : Members.Say);
 				break;
 			case BoundIf branch:
 			{

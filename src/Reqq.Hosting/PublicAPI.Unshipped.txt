@@ -127,6 +127,8 @@ static Reqq.Hosting.ReqqEngine.CancelKeptCalls(System.Threading.CancellationToke
 Reqq.Hosting.ReqqEngine.AllowAssembly(System.Reflection.Assembly! assembly) -> void
 Reqq.Hosting.ReqqEngine.AllowNamespace(string! ns, System.Reflection.Assembly? assembly = null) -> void
 Reqq.Hosting.ReqqEngine.Deny(params System.ReadOnlySpan<System.Type!> types) -> void
+Reqq.Hosting.ReqqEngine.ErrorOutput.get -> System.IO.TextWriter?
+Reqq.Hosting.ReqqEngine.ErrorOutput.set -> void
 Reqq.Hosting.RunResult.MissingNamespaces.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Reqq.Hosting.ReqqEngine.Expose<T>(string! name, T value) -> void
 Reqq.Hosting.ReqqEngine.ExposeProperty<T>(string! name, System.Func<T>! get, System.Action<T>? set = null) -> void

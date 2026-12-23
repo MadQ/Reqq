@@ -180,6 +180,9 @@ public enum NodeKind : byte
 	/// <summary><c>say [expression]</c>. Children: [expression].</summary>
 	Say,
 
+	/// <summary><c>warn [expression]</c>. Children: [expression].</summary>
+	Warn,
+
 	/// <summary><c>nop</c>. No children.</summary>
 	Nop,
 

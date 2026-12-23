@@ -103,7 +103,7 @@ public class SampleTests
 		await Assert.That(read).IsEqualTo($"{root}\\Some Folder\\ReadMe.TXT\n{root}\\Some Folder\\nope\\x.txt\n{root}\\Some Folder\\readm>.txt\n");
 		await Assert.That(readExit).IsEqualTo(1);
 
-		static void AllowFp(ReqqEngine engine) => engine.Allow([.. PathTypes, typeof(Console), typeof(TextWriter)]);
+		static void AllowFp(ReqqEngine engine) => engine.Allow(PathTypes);
 	}
 
 	/// <summary>

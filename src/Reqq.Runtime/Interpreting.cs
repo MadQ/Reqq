@@ -164,6 +164,15 @@ public sealed class ScriptRun
 	public TextReader? Input { get; set; }
 
 	/// <summary>
+	/// Where the run's <c>warn</c> writes (language design §7, <i>Warnings</i>): the host's, set before the run starts, which the
+	/// code of its <c>interpret</c>s writes to too. <see langword="null"/> when the host gives none: a warning then goes to the output.
+	/// </summary>
+	public TextWriter? ErrorOutput { get; set; }
+
+	/// <summary><c>warn</c>: writes <paramref name="text"/> as a line of <see cref="ErrorOutput"/>, or of <paramref name="output"/>, the run's, when there is none.</summary>
+	public void Warn(TextWriter output, string text) => ScriptOutput.Say(ErrorOutput ?? output, text);
+
+	/// <summary>
 	/// Where the bodies of the run's <c>async</c> calls run (.NET interop §3, 5b): the host's script threads, set before the run
 	/// starts. <see langword="null"/> runs each body to its end on its caller's thread, and an <c>await</c> of a task that is not done is RQ1017
 	/// (<see cref="Awaiting.Wait{TAwaiter}"/>, <see cref="AsyncCalls"/>), as nothing else runs to complete it.

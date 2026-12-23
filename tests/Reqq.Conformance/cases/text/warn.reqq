@@ -1,0 +1,32 @@
+-- 'warn' (language design §7, Warnings) writes a line as 'say' does, to the host's error output. The suite's host
+-- sets none, so its warnings come among what the script says, in the order they are written.
+#culture nl-BE
+say "one"
+warn "two" 1 + 2
+warn 1.5
+warn
+warn null
+nothing as string? = null
+warn "[" || nothing || "]"
+if true then warn "in an if"; else warn "never"
+
+-- The code of an interpret, a procedure and a lambda warn in the script's run.
+interpret "warn 1 + 1"
+inside()
+[1, 2].ToList().ForEach(lam n do
+	warn "lambda" n
+end)
+
+-- Not reserved: a name where it is defined, called or read, as every keyword.
+warn = "a name"
+say warn
+warn warn
+say warn.Length
+
+trace results
+warn "traced"
+trace off
+
+procedure inside()
+	warn "in a procedure"
+end

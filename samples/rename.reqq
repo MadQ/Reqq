@@ -17,7 +17,7 @@ go = first = "-go"
 if go then (folder, pattern, replacement) = (second, third, fourth)
 else (folder, pattern, replacement) = (first, second, third)
 if folder = "" or pattern = "" or replacement is null then do
-	say "usage: rename [-go] folder pattern replacement"
+	warn "usage: rename [-go] folder pattern replacement"
 	exit 2
 end
 

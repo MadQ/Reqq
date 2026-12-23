@@ -671,7 +671,7 @@ public sealed class BoundMemberAssignment(SyntaxNode syntax, BoundExpression tar
 	public BoundExpression Value { get; } = value;
 }
 
-/// <summary><c>say [value]</c>: writes the value as text (as concatenation formats it) and a line break.</summary>
+/// <summary><c>say [value]</c> or <c>warn [value]</c>: writes the value as text (as concatenation formats it) and a line break.</summary>
 public sealed class BoundSay(SyntaxNode syntax, BoundExpression? value) : BoundStatement(syntax)
 {
 	/// <summary>What to write; <see langword="null"/> for an empty line.</summary>
@@ -684,6 +684,9 @@ public sealed class BoundSay(SyntaxNode syntax, BoundExpression? value) : BoundS
 	/// Entries run on the interpreter alone, so only it reads this.
 	/// </summary>
 	public bool IsEcho { get; init; }
+
+	/// <summary>Whether it is a <c>warn</c>, which writes to the run's error output (<see cref="Runtime.ScriptRun.Warn"/>). Never an echo too.</summary>
+	public bool IsWarning { get; init; }
 }
 
 /// <summary><c>if condition then … [else …]</c>.</summary>
@@ -1052,7 +1055,7 @@ public sealed class BoundTraced(SyntaxNode syntax, BoundExpression value, string
 	{
 		BoundAssignment { Value: BoundTraced traced } a => new BoundAssignment(a.Syntax, a.Variable, traced.Value),
 		BoundMemberAssignment { Value: BoundTraced traced } m => new BoundMemberAssignment(m.Syntax, m.Target, traced.Value),
-		BoundSay { Value: BoundTraced traced } say => new BoundSay(say.Syntax, traced.Value) { IsEcho = say.IsEcho },
+		BoundSay { Value: BoundTraced traced } say => new BoundSay(say.Syntax, traced.Value) { IsEcho = say.IsEcho, IsWarning = say.IsWarning },
 		BoundReturn { Value: BoundTraced traced } ret => new BoundReturn(ret.Syntax, traced.Value),
 		BoundExit { Value: BoundTraced traced } exit => new BoundExit(exit.Syntax, traced.Value),
 		BoundIf { Condition: BoundTraced traced } branch => new BoundIf(branch.Syntax, traced.Value, branch.Then, branch.Else),

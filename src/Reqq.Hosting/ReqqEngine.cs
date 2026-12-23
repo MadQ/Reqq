@@ -50,6 +50,13 @@ public sealed class ReqqEngine
 	public TextWriter Output { get; set; } = Console.Out;
 
 	/// <summary>
+	/// Where <c>warn</c> writes (language design §7, <i>Warnings</i>): messages for whoever runs the script, apart from what
+	/// it says. <see langword="null"/>, the default, is <see cref="Output"/>, so no warning is lost in a host that does not
+	/// set it. A script's run-time error is not written here: it is thrown to the host.
+	/// </summary>
+	public TextWriter? ErrorOutput { get; set; }
+
+	/// <summary>
 	/// What <c>parse pull</c> reads a line from (language design §7, <i>Parsing text</i>), as <see cref="TextReader.ReadLine"/>
 	/// reads it: its line break dropped, and null at the end of the input, which sets every target to null.
 	/// <see langword="null"/>, the default, gives scripts no input: <c>parse pull</c> is then RQ1014 when it runs.
@@ -752,6 +759,7 @@ public sealed class ReqqEngine
 		var callerUICulture = CultureInfo.CurrentUICulture;
 		var culture = Culture ?? callerCulture;
 		var output = Output;
+		var errors = ErrorOutput;
 		var input = Input;
 		var tier = Tier;
 		var heat = (TieredHeat, TierUpProbe);
@@ -762,17 +770,17 @@ public sealed class ReqqEngine
 
 		here = !ScriptThreads || NoThreadsHere;
 		if (here)
-			return () => RunHere(source, path, copied, output, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, trace, null, cancellationToken);
+			return () => RunHere(source, path, copied, output, errors, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, trace, null, cancellationToken);
 
 		return () =>
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			return RunHere(source, path, copied, output, input, culture, tier, heat, scope, modules, trace, AsyncCallThreads(here: false, limit), cancellationToken);
+			return RunHere(source, path, copied, output, errors, input, culture, tier, heat, scope, modules, trace, AsyncCallThreads(here: false, limit), cancellationToken);
 		};
 	}
 
-	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, Runtime.ScriptThreadSource? threads, CancellationToken cancellationToken)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextWriter? errors, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, Runtime.ScriptThreadSource? threads, CancellationToken cancellationToken)
 	{
 		// A tiered run may move to the IL tier while it runs, where the process can run what a compile makes.
 		var tiered = tier == ExecutionTier.Tiered && RuntimeFeature.IsDynamicCodeSupported;
@@ -789,10 +797,10 @@ public sealed class ReqqEngine
 		var exit = tier switch
 		{
 			// Compiled once an earlier run got hot; until then interpreted, with heat, unless the process cannot run what a compile makes.
-			ExecutionTier.Tiered when cached.Loaded => cached.RunCompiled(output, input, culture, arguments, interpret, cancellationToken, tracer, threads),
-			ExecutionTier.Tiered when tiered => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, heat.Budget, heat.Probe is { } probe ? probe(cached) : cached, input, threads),
-			ExecutionTier.Tiered or ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, input: input, threads: threads),
-			ExecutionTier.Compiled => cached.RunCompiled(output, input, culture, arguments, interpret, cancellationToken, tracer, threads),
+			ExecutionTier.Tiered when cached.Loaded => cached.RunCompiled(output, errors, input, culture, arguments, interpret, cancellationToken, tracer, threads),
+			ExecutionTier.Tiered when tiered => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, heat.Budget, heat.Probe is { } probe ? probe(cached) : cached, input, threads, errors),
+			ExecutionTier.Tiered or ExecutionTier.Interpreter => ScriptInterpreter.Run(program, output, culture, arguments, cached.Environments, interpret, cancellationToken, tracer, input: input, threads: threads, errors: errors),
+			ExecutionTier.Compiled => cached.RunCompiled(output, errors, input, culture, arguments, interpret, cancellationToken, tracer, threads),
 			_ => throw new ArgumentOutOfRangeException(nameof(Tier), tier, "Not an execution tier."),
 		};
 		return new RunResult(cached.Diagnostics, program.MissingGrants, ran: true, exit.ToObject()) { MissingNamespaces = program.MissingNamespaces };

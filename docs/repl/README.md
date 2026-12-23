@@ -77,7 +77,7 @@ the `...` prompt for each line after the first of an entry.
 The command line's `--allow` options grant the REPL's entries as they grant a script; `--tier` does
 not apply, as entries run on the interpreter. `--trace results` starts the entries with that
 [trace](../language/syntax.md#trace) setting, and an entry's `trace` carries on to the entries
-after it. The trace lines, the banner and the prompts go to standard error, so `reqq > log` keeps
+after it. The trace lines, what `warn` says, the banner and the prompts go to standard error, so `reqq > log` keeps
 only what the entries say; at a console the trace lines are dimmed (unless `NO_COLOR` is set).
 
 An entry may `requires "lib/tools.reqq"` a module, relative to the folder `reqq` was started in:

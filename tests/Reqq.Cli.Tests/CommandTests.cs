@@ -85,6 +85,20 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// <c>warn</c> writes to the command's standard error and needs no grant for it, on every tier: the script's result
+	/// alone is on standard output, for the program it is piped to, and the exit code stays the script's.
+	/// </summary>
+	/// <remarks>The é shows that a redirected standard error is UTF-8 for a warning too, as standard output is.</remarks>
+	[Test]
+	public async Task A_warning_goes_to_standard_error_without_a_grant()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("warn.reqq", "warn \"café\"\nsay \"result\"\nexit 3");
+		foreach (var tier in Tiers)
+			await Assert.That(Reqq("--tier", tier, script)).IsEqualTo(new Run(3, "result\n", "café\n")).Because(tier);
+	}
+
+	/// <summary>
 	/// A run-time error ends the run with exit code 1 and its ID and place on standard error, on both
 	/// tiers: one of Reqq's own errors by its ID, a .NET exception by its type's name, each at the
 	/// statement that raised it.

@@ -401,8 +401,8 @@ sealed partial class BodyBinder
 				return new BoundExpressionStatement(clause, BindAwait(clause.Children[0]));
 			case NodeKind.CallInstruction:
 				return BindCallInstruction(clause);
-			case NodeKind.Say:
-				return new BoundSay(clause, clause.Children is [var value, ..] ? BindExpression(value) : null);
+			case NodeKind.Say or NodeKind.Warn:
+				return new BoundSay(clause, clause.Children is [var value, ..] ? BindExpression(value) : null) { IsWarning = clause.Kind == NodeKind.Warn };
 			case NodeKind.If:
 				return new BoundIf(clause, BindCondition(clause.Children[0]), BindClause(clause.After(Keyword.Then)),
 					clause.After(Keyword.Else) is { } otherwise ? BindClause(otherwise) : null);

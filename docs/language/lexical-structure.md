@@ -97,8 +97,8 @@ This says `-2147483648`. Without the directive, `big + 1` throws `OverflowExcept
 
 	`address and anyway arg as await by call caseless catch constant default do dynamic else end exit
 	expose false finally forever if interpret is iterate jump lam leave lower nop not null of or
-	otherwise out over parse procedure pull raise ref return say select shl shr then to trace true
-	try until upper use using ushr value var when while with xor`
+	otherwise out over parse procedure pull raise readonly ref requires return same say select shl shr then to trace true
+	try until upper use using ushr value var warn when while with xor`
 
 - An identifier that spells a keyword in another case (`SAY`, `Say`) is flagged, so the
 	parser can suggest the keyword.

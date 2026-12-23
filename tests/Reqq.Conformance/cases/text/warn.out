@@ -1,0 +1,18 @@
+one
+two 3
+1,5
+
+
+[]
+in an if
+2
+in a procedure
+lambda 1
+lambda 2
+a name
+a name
+6
+    27 *-* warn "traced"
+       >>>   traced
+traced
+    28 *-* trace off
