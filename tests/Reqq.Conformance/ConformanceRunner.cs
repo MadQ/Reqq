@@ -35,6 +35,17 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"(?:<!--\n((?:-- [^\n]*\n)+)-->\n)?(?<![^\n])([ \t]*)```rexx\n(.*?)```", RegexOptions.Singleline)]
 	private static partial Regex RexxFence();
 
+	/// <summary>An <c>output</c> fence right below a sample, a blank line between them or not: what the page says the sample writes (group 1).</summary>
+	[GeneratedRegex(@"\G\n\s*```output\n(.*?)```", RegexOptions.Singleline)]
+	private static partial Regex OutputFence();
+
+	/// <summary>
+	/// A <c>rexx</c> fence (group 2) under the comment <c>&lt;!-- from: samples/rename.reqq --&gt;</c>: a piece of that file (group 1), which
+	/// a tutorial shows. It is no program of its own, so it is not run; that the file has it is checked (<see cref="DocumentationTests"/>).
+	/// </summary>
+	[GeneratedRegex(@"<!-- from: (\S+) -->\n```rexx\n(.*?)```", RegexOptions.Singleline)]
+	public static partial Regex Excerpt();
+
 	/// <summary>A sample's first line <c>-- module: lib/text.reqq</c>: the sample is that module, which the page's other samples may require.</summary>
 	[GeneratedRegex(@"\A-- module: (\S+)\n")]
 	private static partial Regex ModuleMarker();
@@ -173,9 +184,10 @@ static partial class ConformanceRunner
 		}
 	}
 
-	/// <summary>The pages of the language reference (<c>docs/language/</c>) and the README, whose samples are run.</summary>
+	/// <summary>The pages of the language reference (<c>docs/language/</c>), the guides and the README, whose samples are run.</summary>
 	public static IEnumerable<string> ReferencePages() =>
-		Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "docs", "language"), "*.md")
+		new[] { "language", "guide", "hosting", "repl" }.Select(folder => Path.Combine(RepositoryRoot(), "docs", folder)).Where(Directory.Exists)
+			.SelectMany(folder => Directory.EnumerateFiles(folder, "*.md", SearchOption.AllDirectories))
 			.Select(page => Path.GetRelativePath(RepositoryRoot(), page).Replace('\\', '/'))
 			.Append("README.md")
 			.Order(StringComparer.Ordinal);
@@ -189,14 +201,15 @@ static partial class ConformanceRunner
 	/// or input says so.
 	/// </summary>
 	/// <remarks>
-	/// What a sample writes is not checked against the page, which shows it as prose, only that every way writes the same.
+	/// What a sample writes is checked against the <c>output</c> fence right below it, when it has one; without one, only that every way
+	/// writes the same.
 	/// The design notes are not run: their samples are proposals, some not built yet.
 	/// </remarks>
 	public static async Task CheckReferencePage(string page, Func<string, string, List<(string Way, Outcome Outcome)>> ways)
 	{
 		// Every broken sample of the page is reported, not just the first: a change to the language often breaks several.
 		var broken = new List<string>();
-		foreach (var code in ReadSamples(page))
+		foreach (var (code, shown) in ReadSamplesAndOutput(page))
 		{
 			if (ModuleMarker().IsMatch(code))
 				continue;
@@ -211,6 +224,7 @@ static partial class ConformanceRunner
 					diagnostics != (runTime ? "" : listed) ? $"diagnostics [{diagnostics}], the sample shows [{(runTime ? "" : listed)}]"
 					: error != (runTime ? "!! " + listed : null) ? $"ended with {error ?? "no error"}, the sample shows {(runTime ? listed : "none")}"
 					: first is not null && actual != first ? "wrote other output than the first way"
+					: shown is not null && !Shows(shown, actual) ? $"wrote other output than the page shows, which is\n{shown}"
 					: null;
 				first ??= actual;
 				if (wrong is not null)
@@ -222,21 +236,35 @@ static partial class ConformanceRunner
 		}
 
 		await Assert.That(broken).IsEmpty();
+
+		// The runner ends the output with a line of its own for an exit's value or an error, which a reader does not see.
+		static bool Shows(string shown, string actual)
+		{
+			shown = shown.TrimEnd('\n');
+			actual = actual.TrimEnd('\n');
+			var last = actual.LastIndexOf('\n') + 1;
+			return actual == shown || (actual.AsSpan(last).StartsWith("=> ") || actual.AsSpan(last).StartsWith("!! ")) && actual[..last].TrimEnd('\n') == shown;
+		}
 	}
+
+	static string[] ReadSamples(string page) => [.. ReadSamplesAndOutput(page).Select(sample => sample.Code)];
 
 	/// <summary>
 	/// The <c>rexx</c> samples of <paramref name="page"/>, each followed by the hidden setup above it (<see cref="RexxFence"/>), with
 	/// the page's modules (its samples marked <c>-- module:</c>) made the ones <see cref="Run"/> loads. A sample indented in a
-	/// list item has the fence's indentation taken off each line.
+	/// list item has the fence's indentation taken off each line. With each comes the text of the <c>output</c> fence below it, null
+	/// for none. A piece of a file (<see cref="Excerpt"/>) is no sample.
 	/// </summary>
-	static string[] ReadSamples(string page)
+	static (string Code, string? Output)[] ReadSamplesAndOutput(string page)
 	{
-		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n");
+		var markdown = Excerpt().Replace(File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n"), "");
 		// The hidden setup goes after the sample, not before: '-- invalid:' and '-- module:' must stay its first line, and its
 		// errors keep the lines the page shows. Every other marker may be on any line.
-		var samples = RexxFence().Matches(markdown).Select(sample => Unindent(sample.Groups[3].Value, sample.Groups[2].Value) + sample.Groups[1].Value).ToArray();
+		var samples = RexxFence().Matches(markdown).Select(sample => (
+			Code: Unindent(sample.Groups[3].Value, sample.Groups[2].Value) + sample.Groups[1].Value,
+			Output: OutputFence().Match(markdown, sample.Index + sample.Length) is { Success: true } output ? Unindent(output.Groups[1].Value, sample.Groups[2].Value) : null)).ToArray();
 		Dictionary<string, string>? modules = null;
-		foreach (var sample in samples)
+		foreach (var (sample, _) in samples)
 			if (ModuleMarker().Match(sample) is { Success: true } module)
 				(modules ??= new(StringComparer.Ordinal))[module.Groups[1].Value] = sample;
 		pageModules.Value = modules;
@@ -426,7 +454,7 @@ static partial class ConformanceRunner
 			argument is null ? "null" : $"{argument.GetType().Name} {Convert.ToString(argument, CultureInfo.InvariantCulture)}";
 	}
 
-	static string RepositoryRoot()
+	public static string RepositoryRoot()
 	{
 		for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
 			if (File.Exists(Path.Combine(dir.FullName, "Reqq.slnx")))

@@ -1,0 +1,142 @@
+# Install it, and run a first script
+
+At the end you will have the `reqq` command and a script of your own that takes an argument, and know how Reqq asks before a
+script reaches your files. The commands are for PowerShell on Windows, with notes for Linux and macOS.
+
+## Build `reqq`
+
+Reqq isn't on NuGet or in a store yet, so you build it from its source. You need [Git](https://git-scm.com) and the
+[.NET SDK](https://dotnet.microsoft.com/download) that the repository's `global.json` names: 11.0.100 or a later 11.0 one. The
+repository is private for now, so you need access to it.
+
+```powershell
+git clone https://github.com/MadQ/Reqq
+cd Reqq
+dotnet publish src/Reqq.Cli -c Release -r win-x64 --self-contained false -o $HOME\reqq
+```
+
+The publish ends with a line that names the folder it filled, with `reqq.exe` in it. Put that folder on the `PATH` of the window you
+have open, and ask for the version:
+
+```powershell
+$env:PATH = "$HOME\reqq;$env:PATH"
+reqq --version
+```
+
+It prints `reqq`, a version number and the commit it was built from. A new window doesn't have the folder on its `PATH`. Run the first
+line again there, or add the folder in Windows' settings for environment variables.
+
+On Linux and macOS, publish for your machine (`linux-x64`, `linux-arm64`, `osx-arm64` or `osx-x64`) with `-o ~/reqq`, then run
+`export PATH="$HOME/reqq:$PATH"`.
+
+## Write a script
+
+Make a folder for your scripts, outside the repository. In it, save this as `hello.reqq`:
+
+<!--
+-- argument: Ada
+-->
+```rexx
+-- Greets whoever is named on the command line.
+parse arg name
+if name = "" then do
+	say "usage: reqq hello.reqq <name>"
+	exit 1
+end
+say "Hello," name || "!"
+say "Your name has" name.Length "characters."
+```
+
+Run it from that folder with `reqq hello.reqq Ada`:
+
+```output
+Hello, Ada!
+Your name has 3 characters.
+```
+
+- `--` starts a comment.
+- `say` writes a line. Values with a blank between them are joined with a blank, and `||` joins them with none.
+- `parse arg name` puts the words after the script's path into `name`. With one name to fill, it gets all of them, so
+	`reqq hello.reqq Ada Lovelace` greets `Ada Lovelace`. To give each argument its own variable, see
+	[script arguments](../../language/parsing.md#script-arguments).
+- `name` is a .NET string, so it has .NET's members, such as `Length`.
+
+## Leave the argument out
+
+```powershell
+reqq hello.reqq
+```
+
+It prints `usage: reqq hello.reqq <name>`. An argument that wasn't passed reads as empty, so `name = ""` finds it. `exit 1` ends
+the script with that exit code, which PowerShell keeps in `$LASTEXITCODE`.
+
+## Make a mistake
+
+In the line that says hello, change `name` to `nmae` and run `reqq hello.reqq Ada` again:
+
+```text
+hello.reqq(7,14): error RQ0100: 'nmae' has not been declared or assigned before this.
+```
+
+Nothing ran. `reqq` checks the whole script first. The message gives the file, the line and column, an ID and what is wrong. Each ID
+has a page, here [RQ0100](../../diagnostics/RQ0100.md). Put `name` back.
+
+## Ask for more
+
+A script gets a safe core of .NET: text, numbers, dates, collections and the like. Files, processes and the network are not in it.
+You decide whether a script gets them, and each thing you give it is a *grant*.
+
+Save this as `lines.reqq`. Its `use` line says which type it needs:
+
+<!--
+-- grant: System.IO.File
+-- argument: no-such-file.txt
+-->
+```rexx
+-- Counts the lines of a file.
+use System.IO.File
+
+parse arg path
+if File.Exists(path)
+then say path "has" File.ReadAllLines(path).Length "lines."
+else say "There is no file" path
+```
+
+Run `reqq lines.reqq hello.reqq` at a console. Before any of the script runs, `reqq` asks, naming the script by its full path:
+
+```text
+reqq: C:\Scripts\lines.reqq asks for more than a script may use by default:
+  System.IO.File
+Say yes only to a script you trust: with access to files, it can do anything you can.
+Allow it? [o]nce, [a]lways for this script, [N]o:
+```
+
+Type `o` to allow it for this run, or `a` to allow it from now on. Enter alone means no, and the script
+doesn't run. A yes to files is a yes to everything you can do yourself, so read a script you didn't write first. With `o`, the
+script runs:
+
+```text
+hello.reqq has 8 lines.
+```
+
+To grant it on the command line instead, put `--allow` before the script:
+
+```powershell
+reqq --allow System.IO.File lines.reqq hello.reqq
+```
+
+Given the name of a file that isn't there, such as `no-such-file.txt`, the script prints:
+
+```output
+There is no file no-such-file.txt
+```
+
+Where there is no console to ask at, as in a scheduled task, a script that lacks a grant fails, and `reqq` prints the `--allow`
+options it needs. [Grants a script asks for](../../language/command.md#grants-a-script-asks-for) has the rest, including how to take
+an "always" back.
+
+## What next
+
+- To try one line at a time, run `reqq` with no script: that is [the REPL](../../repl/README.md).
+- To run a script by its name or with a double-click, see [running a script by its name](../../language/command.md#running-a-script-by-its-name).
+- [The `reqq` command](../../language/command.md) lists every option.
