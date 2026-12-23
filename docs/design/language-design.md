@@ -2340,6 +2340,11 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 		not know as plain text, and changes no extension outside its own list (read in its source, 2026-12-23).
 	- **The REPL has `#register` and `#unregister` from its host** (`ReplLoop.Register`), as an embedded one has no
 		program to register.
+- **A check belongs where there is a boundary** (*agreed 2026-12-23*). The sandbox stands between a script and
+	what its user can do, and an elevated run's own answers between the user's programs and an administrator's
+	rights. A program that can write the user's files already is on the other side of this airtight hatchway
+	(Raymond Chen's phrase, after Douglas Adams): that a script could then do the same is not the problem, and
+	Reqq does not try to solve it. A measure that only makes such a thing harder costs its users and stops nobody.
 - **Script arguments:** everything after the script's path goes to the script, word for word,
 	and it reads them with `parse arg` (§7, [Parsing text](#parsing-text-parse)). The command
 	stops reading options at the script, so `reqq s.reqq --tier x` passes `--tier` on: a script's
@@ -3263,3 +3268,5 @@ Open questions elsewhere:
 - 2026-12-23: §12, `reqq --register` makes Windows run `.reqq` files by their name (RQ9007), with `--unregister`, `--pause`
 	and the REPL's `#register` and `#unregister`.
 - 2026-12-23: §12, `reqq --register` gives Explorer's preview pane a previewer for `.reqq` files.
+- 2026-12-23: §12, a check belongs where there is a boundary: what a program with the user's rights can do
+	already is not guarded against.
