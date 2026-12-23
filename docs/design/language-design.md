@@ -851,13 +851,13 @@ end log
 
 	```rexx
 	procedure save(path as string)
-		if path = "" then return warn("no path")
+		if path = "" then return complain("no path")
 		File.WriteAllText(path, "data")
 	end save
 
-	procedure warn(message as string)
+	procedure complain(message as string)
 		say "warning:" message
-	end warn
+	end complain
 	```
 - **Calls as clauses.** A clause that is a call (it ends in an abutted argument list:
 	`greet("Ada")`, `list.Add(x)`) is an instruction, and its result, if any, is discarded.
@@ -1426,6 +1426,20 @@ which a host raises and a script does not handle.
 	with **130** (128 plus SIGINT's 2, as shells report an interrupted command). A second Ctrl+C,
 	for a run stuck in a .NET call, ends `reqq` at once. In the REPL, Ctrl+C stops the running entry
 	alone (§13).
+
+### Warnings: `warn`
+
+*Decided and built 2026-12-23.* `warn [expression]` writes a line as `say` does, to the host's error output:
+`ReqqEngine.ErrorOutput`, which is standard error for the `reqq` command and its REPL. A script whose output is piped
+on can so say what went wrong, or how it is used, without a grant.
+
+- **It is not an error.** The run goes on, and the exit code is the script's to give.
+- **A host that sets no `ErrorOutput` gets warnings in its `Output`**, as it gets trace lines, so none is lost.
+- *Why a keyword of its own:* it is the shortest thing to write, and a message on the wrong stream is a common
+	mistake that a word prevents. Keywords are not reserved, so a variable `warn` stays possible,
+	and so does a procedure, but a clause `warn("x")` is the instruction, as `say("x")` is: `call warn "x"` calls it. *Rejected:*
+	`say to error "…"`, longer for the same, and Rexx's `lineout stderr`, a function with a file's name.
+- *Why no grant:* a script may write to its output without one, and this is the same power.
 
 ### Tracing: `trace`
 
@@ -2627,9 +2641,6 @@ Found by writing the first [samples](../../samples/README.md) (2026-12-23):
 - **Text for a program's input** (agreed 2026-12-23: `address shell "clip" with input text`, to be built; §8, §12): `address shell` and `address capture` give a program the
 	command's own standard input, so a script cannot pipe a text it made into one, `clip` or `sort`,
 	say. What would say so: a third environment, or something in the command?
-- **Writing to standard error** (agreed 2026-12-23: `warn "…"`, to be built): `say` writes to the output only, so a script whose output is piped on
-	needs the grant of `System.Console` and `Console.Error.WriteLine(…)` for a message. Rexx had
-	`lineout stderr`. A form of `say`, and a writer the host gives for it?
 
 Open questions elsewhere:
 
@@ -3273,3 +3284,5 @@ Open questions elsewhere:
 	already is not guarded against.
 - 2026-12-23: §3, a line that starts with `.` goes on with the one before it. §7, **Breaking:** an argument that was
 	not passed is null for `parse arg`, not `""`; both read as empty.
+- 2026-12-23: §7 and §12, `warn` built: a line for the host's error output, `ReqqEngine.ErrorOutput`. **Breaking:** in a script with a
+	procedure `warn` of its own, a clause `warn("x")` is now the instruction; `call warn "x"` or another name calls the procedure.

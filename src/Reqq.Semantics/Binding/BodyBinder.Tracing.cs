@@ -111,7 +111,7 @@ sealed partial class BodyBinder
 		{
 			BoundAssignment a => new BoundAssignment(a.Syntax, a.Variable, Result(a.Value)),
 			BoundMemberAssignment m => new BoundMemberAssignment(m.Syntax, m.Target, Result(m.Value)),
-			BoundSay { Value: { } value } say => new BoundSay(say.Syntax, Result(value)) { IsEcho = say.IsEcho },
+			BoundSay { Value: { } value } say => new BoundSay(say.Syntax, Result(value)) { IsEcho = say.IsEcho, IsWarning = say.IsWarning },
 			BoundReturn { Value: { } value } ret => new BoundReturn(ret.Syntax, Result(value)),
 			BoundExit { Value: { } value } exit => new BoundExit(exit.Syntax, Result(value)),
 			BoundIf branch => new BoundIf(branch.Syntax, Result(branch.Condition), branch.Then, branch.Else),

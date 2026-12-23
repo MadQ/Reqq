@@ -1,0 +1,5 @@
+-- invalid: RQ0021 RQ0100
+-- 'warn' takes what 'say' takes and nothing more: in another case it is the keyword's spelling that is wrong,
+-- and its expression is checked as any is.
+Warn "x"
+warn nope

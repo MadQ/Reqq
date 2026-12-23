@@ -110,7 +110,7 @@ public static class Parser
 	static bool StartsDefinition(in Token next) =>
 		IsAssignment(next.Kind) || next.Kind == TokenKind.Colon || Is(next, Keyword.As);
 
-	static bool IsInstruction(Keyword keyword) => keyword is Keyword.Say or Keyword.Do or Keyword.Try or Keyword.If or Keyword.Select
+	static bool IsInstruction(Keyword keyword) => keyword is Keyword.Say or Keyword.Warn or Keyword.Do or Keyword.Try or Keyword.If or Keyword.Select
 		or Keyword.Leave or Keyword.Iterate or Keyword.Jump or Keyword.Return or Keyword.Exit or Keyword.Nop or Keyword.Call
 		or Keyword.Procedure or Keyword.Raise or Keyword.Address or Keyword.Interpret or Keyword.Trace
 		or Keyword.Parse or Keyword.Arg or Keyword.Pull
@@ -758,6 +758,9 @@ public static class Parser
 			{
 				case Keyword.Say:
 					ParseSimple(NodeKind.Say, withExpression: true);
+					break;
+				case Keyword.Warn:
+					ParseSimple(NodeKind.Warn, withExpression: true);
 					break;
 				case Keyword.Nop:
 					ParseSimple(NodeKind.Nop, withExpression: false);

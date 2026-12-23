@@ -96,16 +96,17 @@ public abstract class CompiledScript
 	/// <paramref name="tracer"/> is the run's tracer, which the run keeps for the code of its <c>interpret</c>s too;
 	/// a program that can trace needs one (the caller makes it when the host gave none). <paramref name="input"/> is what its
 	/// <c>parse pull</c> reads (<see cref="ScriptRun.Input"/>), and <paramref name="threads"/> where the bodies of its <c>async</c>
-	/// calls run (<see cref="ScriptRun.Threads"/>).
+	/// calls run (<see cref="ScriptRun.Threads"/>). Its <c>warn</c> writes to <paramref name="errors"/> (<see cref="ScriptRun.ErrorOutput"/>).
 	/// </remarks>
 	/// <exception cref="ReqqCanceledException">The run was cancelled.</exception>
-	public ReqqValue Execute(CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null, ScriptThreadSource? threads = null)
+	public ReqqValue Execute(CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null, ScriptThreadSource? threads = null, TextWriter? errors = null)
 	{
 		identity.Threads = threads;
 		identity.Watch(cancellationToken);
 		cancellation = identity.Cancellation;
 		identity.Tracer = Tracer = tracer;
 		identity.Input = input;
+		identity.ErrorOutput = errors;
 		try
 		{
 			Check();
@@ -216,6 +217,9 @@ public abstract class CompiledScript
 
 	/// <summary><c>parse pull</c>'s line, from the run's input (<see cref="ScriptRun.Pull"/>): one the run took over (<see cref="Adopt"/>) reads the interpreted run's.</summary>
 	protected string? Pull() => identity.Pull();
+
+	/// <summary><c>warn</c>, on the run's error output (<see cref="ScriptRun.Warn"/>): one the run took over (<see cref="Adopt"/>) writes to the interpreted run's.</summary>
+	protected void Warn(string text) => identity.Warn(Output, text);
 
 	/// <summary>The run, which an <c>await</c> waits in (<see cref="Awaiting.Wait"/>): one the run took over (<see cref="Adopt"/>) gives the interpreted run.</summary>
 	protected ScriptRun ThisRun() => identity;

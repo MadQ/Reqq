@@ -9,7 +9,6 @@
 -- The exit code is 1 when a path is only a best guess, and 2 for an unknown option.
 
 requires "lib/paths.reqq"
-use System.Console, System.IO.TextWriter
 
 everywhere = false
 quiet = false
@@ -22,7 +21,7 @@ do while name.StartsWith('-')
 		when option = "-a" then everywhere = true
 		when option = "-q" then quiet = true
 		otherwise
-			Console.Error.WriteLine("usage: fp [-a] [-q] [name]")
+			warn "usage: fp [-a] [-q] [name]"
 			exit 2
 	end
 end
@@ -49,5 +48,5 @@ procedure show(name as string) expose everywhere, quiet, guesses
 	say path
 	if problem = "" then return
 	guesses += 1
-	if not quiet then Console.Error.WriteLine($"{problem} (for \"{name}\"; best guess: {path})")
+	if not quiet then warn $"{problem} (for \"{name}\"; best guess: {path})"
 end show

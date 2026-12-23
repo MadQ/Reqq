@@ -39,6 +39,7 @@ static class Members
 	public static readonly FieldInfo Output = typeof(CompiledScript).GetField("Output", AnyInstance)!;
 	public static readonly FieldInfo Arguments = typeof(CompiledScript).GetField("Arguments", AnyInstance)!;
 	public static readonly MethodInfo Pull = typeof(CompiledScript).GetMethod("Pull", AnyInstance, Type.EmptyTypes)!;
+	public static readonly MethodInfo Warn = typeof(CompiledScript).GetMethod("Warn", AnyInstance, [typeof(string)])!;
 	public static readonly MethodInfo ThisRun = typeof(CompiledScript).GetMethod("ThisRun", AnyInstance, Type.EmptyTypes)!;
 	public static readonly FieldInfo Environments = typeof(CompiledScript).GetField("Environments", AnyInstance)!;
 	public static readonly FieldInfo Culture = typeof(CompiledScript).GetField("Culture", AnyInstance)!;

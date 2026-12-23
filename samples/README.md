@@ -21,7 +21,7 @@ rest, so each command below says what the script may reach. Without the options,
 
 ```powershell
 reqq --allow System.IO --allow System.Environment --allow System.UnauthorizedAccessException `
-	--allow 'System.Uri, System.Private.Uri' --allow 'System.Console, System.Console' `
+	--allow 'System.Uri, System.Private.Uri' `
 	fp.reqq /mnt/c/windows/system32
 ```
 

@@ -335,6 +335,7 @@ public sealed partial class ReqqSession
 		// Read on the caller's thread: the properties as they are when the entry starts.
 		var scope = engine.Scope;
 		var output = engine.Output;
+		var errors = engine.ErrorOutput;
 		var input = engine.Input;
 		var traceOutput = engine.TraceOutput ?? output;
 		// An entry's own #culture is applied by the run, over the session's.
@@ -385,7 +386,7 @@ public sealed partial class ReqqSession
 			var exitValue = ReqqValue.Null;
 			try
 			{
-				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, input, threads, out exitValue);
+				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, input, errors, threads, out exitValue);
 			}
 			finally
 			{

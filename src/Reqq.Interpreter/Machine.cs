@@ -204,6 +204,9 @@ sealed class Machine
 	/// <summary>Gives the run <paramref name="input"/> for its <c>parse pull</c>, which the code of its <c>interpret</c>s reads too (<see cref="ScriptRun.Input"/>).</summary>
 	public void Read(TextReader? input) => identity.Input = input;
 
+	/// <summary>Gives the run <paramref name="errors"/> for its <c>warn</c>, which the code of its <c>interpret</c>s writes to too (<see cref="ScriptRun.ErrorOutput"/>).</summary>
+	public void Warn(TextWriter? errors) => identity.ErrorOutput = errors;
+
 	/// <summary><c>parse pull</c>'s line, from the run's input (<see cref="ScriptRun.Pull"/>).</summary>
 	public string? Pull() => identity.Pull();
 

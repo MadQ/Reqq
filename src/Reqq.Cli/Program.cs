@@ -212,7 +212,7 @@ static class Command
 			files?.Add(file, source);
 		var engine = new ReqqEngine
 		{
-			Output = Console.Out, Input = script == "-" ? TextReader.Null : new StandardInputReader(), Tier = tier, Trace = trace,
+			Output = Console.Out, ErrorOutput = Console.Error, Input = script == "-" ? TextReader.Null : new StandardInputReader(), Tier = tier, Trace = trace,
 			TracePauses = pauses, TraceOutput = Console.Error, Modules = files is null ? modules : files.Resolve,
 		};
 		if (Apply(engine, allowed) is { } refused)
@@ -507,7 +507,7 @@ static class Command
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
 		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
-		var engine = new ReqqEngine { Output = Console.Out, Input = Console.In, Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
+		var engine = new ReqqEngine { Output = Console.Out, ErrorOutput = Console.Error, Input = Console.In, Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 		if (shell)

@@ -311,6 +311,17 @@ sealed partial class ClosureCompiler
 
 	Code Say(BoundSay say)
 	{
+		if (say.IsWarning)
+		{
+			var warning = say.Value is null ? static m => ReqqValue.FromObject("") : Expression(say.Value);
+			return m =>
+			{
+				m.Current = say;
+				m.ThisRun.Warn(m.Output, ReqqText.Format(warning(m), m.Culture));
+				return Flow.Normal;
+			};
+		}
+
 		if (say.Value is null)
 		{
 			return m =>
