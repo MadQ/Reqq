@@ -11,7 +11,7 @@
 	],
 	"surroundingPairs": [["(", ")"], ["[", "]"], ["{", "}"], ["\"", "\""], ["'", "'"]],
 	"indentationRules": {
-		"increaseIndentPattern": "^\\s*(?:(?:async\\s+)?procedure\\b(?!\\s*=)|select\\s*(?:--.*)?$|try\\s*(?:--.*)?$|catch\\b(?!\\s*=)|finally\\s*(?:--.*)?$|(?:.*\\s)?do\\b(?!\\s*=)(?!.*\\bend\\b))",
-		"decreaseIndentPattern": "^\\s*(?:end\\b(?!\\s*=)|catch\\b(?!\\s*=)|finally\\s*(?:--.*)?$)"
+		"increaseIndentPattern": "^\\s*(?:\\w+\\s*:\\s*)?(?:(?:async\\s+)?procedure\\b(?!\\s*=)|(?:select|try|finally)\\s*(?:$|--|//|/\\*)|catch\\b(?!\\s*=)|(?:[^\"'/-]|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|/(?![/*])|-(?!-))*?(?<![\\w.])do\\b(?!\\s*=))(?!.*;\\s*end\\b)",
+		"decreaseIndentPattern": "^\\s*(?:(?:end|catch)\\b(?!\\s*=)|finally\\s*(?:$|--|//|/\\*))"
 	}
 }

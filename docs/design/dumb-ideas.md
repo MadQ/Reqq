@@ -538,16 +538,18 @@ adjusted, by how much contrast there is.
 
 - **The parser knows the groups,** as `and` binds tighter than `or`; the `[ ]` above are nodes it already has. It would be more exact than
 	any color of a word.
-- **Where:** the preview pane, once it has a handler of our own, and the REPL can paint any background. A grammar can't: in
-	Visual Studio Code a theme's rules set a text's color, not what is behind it. An extension with code can (its *decorations*),
-	which would come with a language server.
+- **Where:** in the REPL, as an entry is typed (what the owner meant). It already colors from the parser, and a terminal can paint any
+	background. The preview pane could follow, once it has a handler of our own. An editor's grammar can't: a theme's rules
+	set a text's color, not what is behind it.
+- **The shade needs the terminal's background,** which the REPL doesn't know: it uses the terminal's sixteen colors so that the theme decides.
+	It can ask (the escape sequence OSC 11), once at the start. Where no answer comes, no groups are shown, rather than a guess that
+	may be hard to read.
 
 ### Questions
 
 - **Only patterns, or every `and` in an `or`?** `x > 1 and y > 2 or z` is misread just as easily.
 - **Only where there is something to tell apart?** A lone `a and b` needs no background. Proposed: only with both words, unbracketed.
 - **Groups in groups** (`not (1 or 2 and 3)`): a step further for each, or the outermost alone?
-- **The terminal's background is not known** to the REPL, which uses the terminal's sixteen colors so that its theme decides. It can ask
-	(OSC 11), and not every terminal answers. The preview pane chooses its own.
-- **High contrast and color blindness:** a change of luminance is seen by more people than one of saturation; off in Windows' high
-	contrast themes.
+- **PrettyPrompt,** the REPL's line editor, takes a color for a piece of text: does it take a background as well, in 24-bit color?
+- **High contrast and color blindness:** a change of luminance is seen by more people than one of saturation. `NO_COLOR` turns it off
+	with the rest.

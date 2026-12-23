@@ -108,7 +108,7 @@
 					"patterns": [
 						{
 							"name": "meta.interpolation.reqq",
-							"begin": "(?<!\\{)\\{(?!\\{)",
+							"begin": "\\{(?!\\{)",
 							"end": "\\}",
 							"beginCaptures": {
 								"0": {
@@ -142,7 +142,7 @@
 					"patterns": [
 						{
 							"name": "meta.interpolation.reqq",
-							"begin": "\\{\\{",
+							"begin": "\\{\\{(?!\\{)",
 							"end": "\\}\\}",
 							"beginCaptures": {
 								"0": {
@@ -176,7 +176,7 @@
 					"patterns": [
 						{
 							"name": "meta.interpolation.reqq",
-							"begin": "\\{\\{\\{",
+							"begin": "\\{\\{\\{(?!\\{)",
 							"end": "\\}\\}\\}",
 							"beginCaptures": {
 								"0": {
@@ -224,7 +224,7 @@
 						},
 						{
 							"name": "meta.interpolation.reqq",
-							"begin": "(?<!\\{)\\{(?!\\{)",
+							"begin": "\\{(?!\\{)",
 							"end": "\\}",
 							"beginCaptures": {
 								"0": {
@@ -276,7 +276,7 @@
 						},
 						{
 							"name": "meta.interpolation.reqq",
-							"begin": "(?<!\\{)\\{(?!\\{)",
+							"begin": "\\{(?!\\{)",
 							"end": "\\}",
 							"beginCaptures": {
 								"0": {
@@ -498,6 +498,17 @@
 					}
 				},
 				{
+					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(jump)\\s+(anyway)\\b(?=\\s+\\p{L})",
+					"captures": {
+						"1": {
+							"name": "keyword.control.reqq"
+						},
+						"2": {
+							"name": "keyword.control.reqq"
+						}
+					}
+				},
+				{
 					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(trace)\\s+(value)\\b(?!\\s*(?:=|$))",
 					"captures": {
 						"1": {
@@ -553,7 +564,7 @@
 					}
 				},
 				{
-					"match": "(?:^|(?<=;))\\s*(say|warn|call|trace|raise|return|exit|interpret|nop|leave|iterate|jump|use|requires|constant|readonly|expose|address|procedure|async|do|if|select|try)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})",
+					"match": "(?:^|(?<=;|\\*/))\\s*(?:[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{Nd}\\p{Mn}\\p{Mc}\\p{Pc}\\p{Cf}]*\\s*:\\s*)?(say|warn|call|trace|raise|return|exit|interpret|nop|leave|iterate|jump|use|requires|constant|readonly|expose|address|procedure|async|do|if|select|try)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})",
 					"captures": {
 						"1": {
 							"name": "keyword.control.reqq"
@@ -581,7 +592,7 @@
 				},
 				{
 					"name": "keyword.operator.word.reqq",
-					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(?:and|or|xor|not|is|shl|shr|otherwise)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})"
+					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(?:and|or|xor|not|is|shl|shr|ushr|otherwise)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})"
 				},
 				{
 					"name": "keyword.operator.word.reqq",

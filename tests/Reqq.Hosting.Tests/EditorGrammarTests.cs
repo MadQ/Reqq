@@ -1,5 +1,6 @@
 using System.Text;
-using Reqq.Conformance;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using TextMateSharp.Grammars;
 using TextMateSharp.Internal.Grammars.Reader;
 using TextMateSharp.Internal.Themes.Reader;
@@ -20,6 +21,17 @@ namespace Reqq.Hosting.Tests;
 /// </remarks>
 public class EditorGrammarTests
 {
+	/// <summary>
+	/// Uses no sample or case has, compared like them: a clause after a label and after a comment, <c>ushr</c>,
+	/// <c>jump anyway</c>, and a hole right after an escaped brace, each of which the grammar once missed. None of it has to run.
+	/// </summary>
+	const string Rare = """"
+		again: say 1
+		/* note */ say 1 ushr 2
+		say $"{{{again}}} {{again}}" $@"{{{again}}}" $$"""{{{again}}} {again}"""
+		jump anyway again
+		"""";
+
 	/// <summary>
 	/// Every sample and every conformance case without a compile-time error, colored by the grammar and by
 	/// <see cref="ReqqSession.Classify"/>, must agree on each word, number, string and comment, but for the differences listed in
@@ -42,9 +54,9 @@ public class EditorGrammarTests
 		var files = Directory.EnumerateFiles(Path.Combine(root, "samples"), "*.reqq", SearchOption.AllDirectories)
 			.Concat(Directory.EnumerateFiles(Path.Combine(root, "tests", "Reqq.Conformance", "cases"), "*.reqq", SearchOption.AllDirectories));
 		var compared = 0;
-		foreach (var file in files)
+		foreach (var file in files.Prepend(nameof(Rare)))
 		{
-			var text = File.ReadAllText(file).Replace("\r\n", "\n");
+			var text = file == nameof(Rare) ? Rare : File.ReadAllText(file).Replace("\r\n", "\n");
 			if (text.StartsWith("-- invalid:", StringComparison.Ordinal))
 				continue;
 			compared++;
@@ -73,7 +85,7 @@ public class EditorGrammarTests
 
 				var what = IsWord(text[start]) && expected is null or ScriptTextKind.Keyword or ScriptTextKind.Type ? text[start..(i + 1)] : "a piece";
 				var line = text.AsSpan(0, start).Count('\n') + 1;
-				found.TryAdd($"{what}: {Name(expected)}, colored as {Name(actual)}", $"{Path.GetRelativePath(root, file)}({line}): {text.Split('\n')[line - 1].Trim()}");
+				found.TryAdd($"{what}: {Name(expected)}, colored as {Name(actual)}", $"{(file == nameof(Rare) ? file : Path.GetRelativePath(root, file))}({line}): {text.Split('\n')[line - 1].Trim()}");
 			}
 		}
 
@@ -105,6 +117,33 @@ public class EditorGrammarTests
 		var at = line.LastIndexOf(piece, StringComparison.Ordinal);
 		var token = LoadGrammar().TokenizeLine(line).Tokens.Last(t => t.StartIndex <= at);
 		await Assert.That(token.Scopes[^1]).IsEqualTo(scope);
+	}
+
+	/// <summary>
+	/// The editor indents the line after one that opens a block, and no other: a block closed on its own line needs none, and
+	/// <c>do</c> or <c>end</c> in a comment or a string opens and closes nothing. The lines are those where a
+	/// simpler pattern went wrong. The pattern is JavaScript's to VS Code; what it uses means the same to .NET.
+	/// </summary>
+	[Test]
+	[Arguments("do i = 1 to 3 -- until the end", true)]
+	[Arguments("if x then do", true)]
+	[Arguments("outer: select", true)]
+	[Arguments("try // read it", true)]
+	[Arguments("select /* kind */", true)]
+	[Arguments("async procedure f(n as int) as int", true)]
+	[Arguments("say \"what\" || pick(lam x do", true)]
+	[Arguments("procedure f(n as int) as int; return n; end", false)]
+	[Arguments("do i = 1 to 3; say i; end", false)]
+	[Arguments("-- what to do", false)]
+	[Arguments("say \"what to do next\"", false)]
+	[Arguments("say 1 // now do it", false)]
+	[Arguments("do = 3", false)]
+	[Arguments("say x.do", false)]
+	public async Task A_line_that_opens_a_block_indents_the_next(string line, bool indents)
+	{
+		using var configuration = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "editors", "vscode", "language-configuration.json")));
+		var pattern = configuration.RootElement.GetProperty("indentationRules").GetProperty("increaseIndentPattern").GetString()!;
+		await Assert.That(Regex.IsMatch(line, pattern)).IsEqualTo(indents);
 	}
 
 	static bool IsWord(char c) => char.IsLetterOrDigit(c) || c == '_';
