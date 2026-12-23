@@ -73,7 +73,8 @@ public class SampleTests
 	/// <summary>
 	/// <c>fp.reqq</c> spells each part of a path as the disk does, and for one that is not all there gives its best guess, the
 	/// part that is there spelled right and the rest as given, and exits with 1. The folder and file are made with capitals and
-	/// asked for without. An empty input line gives nothing. Windows only, as the paths it gives are.
+	/// asked for without. An empty input line gives nothing. A
+	/// <c>&gt;</c>, which Windows takes as a wildcard when it lists a folder, does not find the file it would match. Windows only, as the paths it gives are.
 	/// </summary>
 	[Test]
 	[MethodDataSource(nameof(Tiers))]
@@ -86,6 +87,7 @@ public class SampleTests
 		File.WriteAllText(Path.Combine(folder.Path, "Some Folder", "ReadMe.TXT"), "");
 		var there = Path.Combine(folder.Path, "some folder", "readme.txt").Replace('\\', '/');
 		var gone = Path.Combine(folder.Path, "some folder", "nope", "x.txt");
+		var wild = Path.Combine(folder.Path, "some folder", "readm>.txt");
 		var root = Run("""
 			requires "lib/paths.reqq"
 			parse arg text
@@ -93,12 +95,12 @@ public class SampleTests
 			""", tier, [folder.Path], null, engine => engine.Allow(PathTypes)).Output.TrimEnd('\n');
 
 		var (named, namedExit) = RunSample("fp.reqq", tier, ["-q", there], null, AllowFp);
-		var (read, readExit) = RunSample("fp.reqq", tier, ["-q"], $"{there}:12\n\n{gone}\n", AllowFp);
+		var (read, readExit) = RunSample("fp.reqq", tier, ["-q"], $"{there}:12\n\n{gone}\n{wild}\n", AllowFp);
 
 		await Assert.That(root).IsEqualTo(folder.Path).IgnoringCase();
 		await Assert.That(named).IsEqualTo($@"{root}\Some Folder\ReadMe.TXT" + "\n");
 		await Assert.That(namedExit).IsNull();
-		await Assert.That(read).IsEqualTo($"{root}\\Some Folder\\ReadMe.TXT\n{root}\\Some Folder\\nope\\x.txt\n");
+		await Assert.That(read).IsEqualTo($"{root}\\Some Folder\\ReadMe.TXT\n{root}\\Some Folder\\nope\\x.txt\n{root}\\Some Folder\\readm>.txt\n");
 		await Assert.That(readExit).IsEqualTo(1);
 
 		static void AllowFp(ReqqEngine engine) => engine.Allow([.. PathTypes, typeof(Console), typeof(TextWriter)]);

@@ -153,8 +153,8 @@ procedure spelledAsOnDisk(path as string) as (path as string, problem as string)
 end spelledAsOnDisk
 
 procedure nameOnDisk(folder as string, name as string) as string
-	-- A wildcard would find some other file.
-	if name.Contains('*') or name.Contains('?') then return name
+	-- A wildcard would find some other file. Windows has three besides * and ?.
+	if name.IndexOfAny(['*', '?', '<', '>', '"']) >= 0 then return name
 	entry = Directory.EnumerateFileSystemEntries(folder, name).FirstOrDefault()
 	if entry is null then return name
 	return Path.GetFileName(entry)
