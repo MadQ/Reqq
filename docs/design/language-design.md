@@ -2723,6 +2723,7 @@ docs/
 	those of `language/`, the README and the run-time diagnostics on every tier, and the Syntax and
 	Semantics tests parse and bind the other diagnostic pages'. The design notes' are not, as they
 	are often proposals, not built yet.
+- **A site and guides are planned:** the [documentation plan](documentation-plan.md).
 - API reference is generated from XML doc comments; a site generator (e.g. DocFX) can be
 	added later without moving files.
 
@@ -3390,3 +3391,4 @@ Open questions elsewhere:
 	compares with is no longer colored as a type.
 - 2026-12-23: §12, the preview pane has a previewer of our own, in color; §14, a new project, `Reqq.Preview`. What gives a
 	script its colors is in `Reqq.Syntax`; `ReqqSession.Classify` is as it was.
+- 2026-12-23: §15, a plan for a documentation site, guides and tutorials ([documentation plan](documentation-plan.md)), proposed.

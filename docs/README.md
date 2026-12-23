@@ -17,6 +17,7 @@
 	and the `ReqqValue` runtime representation.
 - [.NET interop](design/dotnet-interop.md): naming .NET types, making objects, calling
 	members, and what the host grants a script.
+- [Documentation plan](design/documentation-plan.md): the site, the guides and tutorials, and who writes them.
 - [Dumb ideas](design/dumb-ideas.md): ideas that might be brilliant or terrible, before
 	they are adopted or rejected.
 
