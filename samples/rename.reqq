@@ -1,0 +1,79 @@
+-- rename: renames the files of a folder by a regular expression.
+--
+--   rename [-go] folder pattern replacement
+--
+-- It only shows what it would do, until -go says to do it. $1 in the replacement is the pattern's first group:
+--
+--   rename C:\Photos '^IMG_(\d+)' 'holiday-$1'
+--
+-- To take text away, keep the rest: '^IMG_(.*)' '$1'. An empty replacement is refused, as a script cannot tell it
+-- from a forgotten one.
+--
+-- Nothing is renamed when any new name is taken, wanted twice or no file's name. The exit code is then 1.
+
+use System.IO.Directory, System.IO.File, System.IO.Path, System.IO.IOException, System.UnauthorizedAccessException
+
+parse arg first, second, third, fourth
+go = first = "-go"
+if go then (folder, pattern, replacement) = (second, third, fourth)
+else (folder, pattern, replacement) = (first, second, third)
+if folder = "" or pattern = "" or replacement = "" then do
+	say "usage: rename [-go] folder pattern replacement"
+	exit 2
+end
+
+try
+	change = Regex(pattern)
+catch e as RegexParseException
+	say "The pattern is not right:" e.Message
+	exit 2
+end
+
+files = Directory.GetFiles(folder).Select(lam f to Path.GetFileName(f)).Order(StringComparer.OrdinalIgnoreCase).ToList()
+renames = files.Select(lam f to (old: f, new: change.Replace(f, replacement))).Where(lam r to r.new <> r.old).ToList()
+if renames.Count = 0 then do
+	say "No file's name changes."
+	exit
+end
+
+-- A folder's name is as taken as a file's.
+taken = HashSet of string(Directory.GetFileSystemEntries(folder).Select(lam f to Path.GetFileName(f)), StringComparer.OrdinalIgnoreCase)
+wanted = HashSet of string(StringComparer.OrdinalIgnoreCase)
+problems = 0
+width = renames.Max(lam r to r.old.Length)
+do (old, new) over renames
+	problem = whatIsWrong(old, new)
+	if problem <> "" then problems += 1
+	say old.PadRight(width) "->" new || problem
+end
+
+select
+	when problems > 0 then do
+		say problems "cannot be done, so nothing was renamed."
+		exit 1
+	end
+	when not go then say renames.Count "to rename: -go does it."
+	otherwise
+		done = 0
+		try
+			do (old, new) over renames
+				File.Move(Path.Combine(folder, old), Path.Combine(folder, new))
+				done += 1
+			end
+		catch e when e is IOException or e is UnauthorizedAccessException
+			say "Stopped:" e.Message
+			exit 1
+		finally
+			say done "renamed."
+		end
+end
+
+-- Why a file cannot get its new name, as the end of its line; empty when it can.
+procedure whatIsWrong(old as string, new as string) as string expose taken, wanted
+	-- Windows drops the dots and blanks a name ends in, so 'a.txt.' would be 'a.txt'.
+	if new = "" or new <> new.TrimEnd(' ', '.') or new <> Path.GetFileName(new) or new.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 then return "   (not a file's name)"
+	if not wanted.Add(new) then return "   (wanted twice)"
+	-- A name that only changes its case is taken by the file itself.
+	if taken.Contains(new) and not new.Equals(old, OrdinalIgnoreCase) then return "   (taken)"
+	return ""
+end whatIsWrong

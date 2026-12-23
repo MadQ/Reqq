@@ -1,0 +1,9 @@
+-- A fifth off what the warehouse has too much of. The product's name is an argument of the query, never a part of its
+-- text, so a product called "x' or 'a' = 'a" is only an odd name.
+do line over order.Lines
+	onHand = address stock $"on hand {line.Product}"
+	if onHand > 100 then do
+		discount += line.Price * line.Quantity * 0.2m
+		say "20% off" line.Product || "," onHand "on hand"
+	end
+end

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- A small application that embeds Reqq: a shop whose price rules are the scripts in rules/. -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\Reqq.Hosting\Reqq.Hosting.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="rules\*.reqq" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+</Project>

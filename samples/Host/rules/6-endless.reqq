@@ -1,0 +1,4 @@
+-- Never ends. The shop gives a rule a few seconds, then stops it and does not try it again.
+do forever
+	nop
+end

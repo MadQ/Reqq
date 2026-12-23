@@ -1,0 +1,5 @@
+-- A customer of five years or more gets 5% off.
+if order.Customer.Years >= 5 then do
+	discount += order.Total * 0.05m
+	say "5% for" order.Customer.Years "years with us"
+end

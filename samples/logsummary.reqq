@@ -1,0 +1,71 @@
+-- logsummary: what a log says, in a few lines: how many of each level, the busiest hours, and the errors
+-- that come back most.
+--
+--   Get-Content app.log | reqq logsummary.reqq [how many errors to list, 5 unless given]
+--
+-- It reads lines like this one, and counts the others, such as a stack trace's, apart as "more lines":
+--
+--   2026-12-15 10:32:07 ERROR Payments: card declined for order 1234
+
+parse arg given as int? .
+most = given otherwise 5
+
+levels = Dictionary of (string, int) default 0
+hours = Dictionary of (string, int) default 0
+errors = Dictionary of (string, int) default 0
+total = 0
+more = 0
+
+do forever
+	parse pull line
+	if line is null then leave
+	if line.Trim() = "" then iterate
+
+	parse var line date time level rest
+	parse var time hour ":" .
+	if not isLevel(level) then do
+		more += 1
+		iterate
+	end
+
+	total += 1
+	levels[level] += 1
+	hours[date hour || ":00"] += 1
+	-- The same error about another order is the same error.
+	if level = "ERROR" or level = "FATAL" then errors[Regex.Replace(rest.Trim(), @"\d+", "#")] += 1
+end
+
+if total = 0 then do
+	say "No line starts with a date, a time and a level."
+	exit 1
+end
+
+say total "entries," more "more lines"
+say
+do (name, count) over byCount(levels)
+	say $"{count,7}  {double(count) / total,6:P0}  {name}"
+end
+
+say
+say "Busiest hours"
+widest = hours.Values.Max()
+do (name, count) over byCount(hours).Take(3)
+	say $"{count,7}  {name}  {string('#', count * 30 / widest)}"
+end
+
+if errors.Count > 0 then do
+	say
+	say "Most frequent errors"
+	do (name, count) over byCount(errors).Take(most)
+		say $"{count,7}  {name}"
+	end
+end
+
+procedure isLevel(word as string) as bool
+	return ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"].Contains(word)
+end isLevel
+
+-- The most frequent first, and of equally frequent ones the first by name.
+procedure byCount(counts as Dictionary of (string, int)) as IEnumerable of KeyValuePair of (string, int)
+	return counts.OrderByDescending(lam c to c.Value).ThenBy(lam c to c.Key, StringComparer.Ordinal)
+end byCount

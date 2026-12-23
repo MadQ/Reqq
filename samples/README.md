@@ -11,6 +11,11 @@ option is missing. The commands are for PowerShell.
 | Script | What it does | What it shows |
 |---|---|---|
 | [fp.reqq](fp.reqq) | The full Windows path of a name in any notation | a [module](lib/paths.reqq), `parse`, `select`, tuples, deconstruction, catching .NET's exceptions |
+| [logsummary.reqq](logsummary.reqq) | What a log says: levels, busiest hours, errors that come back | `parse pull`, dictionaries with a default, `do (key, value) over` |
+| [rename.reqq](rename.reqq) | Renames files by a regular expression, after showing how | tuples, sets, `try` with `finally`, LINQ |
+| [guess.reqq](guess.reqq) | A number guessing game | a loop, `select`, a try-call (`int.TryParse(answer)`) |
+
+[Host/](Host) is a C# program that [embeds Reqq](#an-example-host).
 
 ## fp
 
@@ -27,3 +32,40 @@ It is a port of two small C# programs, `cp` and `fp`, written anew rather than t
 two things out: the clipboard, and the folder of a WSL distribution, which is in the registry, so
 `/home/me` stays a path on the current drive.
 
+## logsummary
+
+```powershell
+Get-Content app.log | reqq logsummary.reqq
+```
+
+It reads the log from its input, so it needs no grant at all. Its header says what the lines look like.
+
+## rename
+
+```powershell
+reqq --allow System.IO --allow System.UnauthorizedAccessException rename.reqq C:\Photos '^IMG_(\d+)' 'holiday-$1'
+```
+
+This only shows the new names. `rename.reqq -go …` renames, unless a name is taken or wanted twice.
+
+## guess
+
+```powershell
+reqq --allow System.Random guess.reqq
+```
+
+## An example host
+
+```powershell
+dotnet run --project samples\Host
+```
+
+A shop whose price rules are the scripts in [Host/rules/](Host/rules). [Shop.cs](Host/Shop.cs) shows
+what a host does with an engine:
+
+- it grants its own types (`Allow`), and nothing that reaches outside;
+- it exposes an order to read, and a discount that a script sets and the shop checks (`ExposeProperty`);
+- it answers a script's questions about the stock (`Address`), with values as arguments, never as text;
+- it stops a rule that never ends, and shows where a wrong one went wrong.
+
+Two of the rules are wrong on purpose: one reads a file, and one never ends.
