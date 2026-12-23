@@ -62,7 +62,7 @@ sealed partial class BodyBinder
 
 				if (program.Types.IsNamespace(name))
 					return new Target(null, null, name);
-				if (name == "System" || name == "Microsoft")
+				if (name == "System" || name == "Microsoft" || program.Types.AllowsNamespacesUnder(name))
 					return new Target(null, null, name, Known: false);
 				return Target.Of(BindName(node));
 			}

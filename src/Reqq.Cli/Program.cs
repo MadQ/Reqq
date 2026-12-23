@@ -42,6 +42,11 @@ static class Command
 		  --address shell          lets the script run programs: 'address shell "git status"'
 		                           runs one, directly, and gives its exit code, and 'address
 		                           capture "git status"' gives its exit code and its output
+		  --dangerously-grant-all  runs the script with no sandbox: it may use all of .NET and run
+		                           programs, so it can do anything you can
+		  --footgun-mode on|off    runs every script so from now on, or no longer, and ends; for
+		                           you, or as an administrator for the machine and elevated runs
+		  --sandbox                keeps the sandbox for this run, when footgun mode is on
 		  --no-ask                 fails when the script needs a grant it does not have, where
 		                           reqq would ask for it at a console
 		  --forget <script>        forgets what was always allowed to the script, and ends
@@ -87,6 +92,8 @@ static class Command
 		var pauses = false;
 		var shell = false;
 		var ask = true;
+		var grantAll = false;
+		var sandbox = false;
 		List<(string Name, Action<ReqqEngine> Grant)> allowed = [];
 		string[] arguments = [];
 
@@ -108,7 +115,7 @@ static class Command
 				case "--version":
 					Console.Out.WriteLine($"reqq {Version()}");
 					return 0;
-				case "--tier" or "--allow" or "--trace" or "--address" or "--forget" when i + 1 == args.Length:
+				case "--tier" or "--allow" or "--trace" or "--address" or "--forget" or "--footgun-mode" when i + 1 == args.Length:
 					return Fail(BadOption, $"'{arg}' needs a value");
 				case "--tier":
 					if (!TryTier(args[++i], out tier))
@@ -144,6 +151,19 @@ static class Command
 						return Fail(BadOption, $"no address environment '{args[i]}': the command offers '{ShellEnvironment.Name}', which adds '{ShellEnvironment.CaptureName}' too");
 					shell = true;
 					break;
+				case "--dangerously-grant-all":
+					grantAll = true;
+					break;
+				case "--sandbox":
+					sandbox = true;
+					break;
+				case "--footgun-mode":
+					return args[++i] switch
+					{
+						"on" => SetFootgunMode(on: true),
+						"off" => SetFootgunMode(on: false),
+						_ => Fail(BadOption, $"no footgun mode '{args[i]}': it is 'on' or 'off'"),
+					};
 				case "--no-ask":
 					ask = false;
 					break;
@@ -171,11 +191,17 @@ static class Command
 			}
 		}
 
+		if (grantAll && sandbox)
+			return Fail(BadOption, "'--dangerously-grant-all' and '--sandbox' ask for opposite things");
+		// Why there is no sandbox, for the warning; null when there is one.
+		var unboxed = sandbox ? null : grantAll ? "--dangerously-grant-all" : FootgunModeReason();
+		shell |= unboxed is not null;
+
 		if (script is null)
 		{
 			// Typed at a console: the REPL. Piped in: a script, as with '-'.
 			if (!Console.IsInputRedirected)
-				return Repl(allowed, trace, pauses, shell);
+				return Repl(allowed, trace, pauses, shell, unboxed);
 			script = "-";
 		}
 
@@ -207,7 +233,7 @@ static class Command
 		// 'parse pull' reads standard input, which a script read from it has used up: it reads the end at once.
 		var modules = ModuleResolvers.Files();
 		// An elevated run's answers are for the files as they are, so it keeps count of them.
-		var files = Environment.IsPrivilegedProcess ? new ApprovedFiles(modules) : null;
+		var files = Environment.IsPrivilegedProcess && unboxed is null ? new ApprovedFiles(modules) : null;
 		if (file is not null)
 			files?.Add(file, source);
 		var engine = new ReqqEngine
@@ -218,9 +244,15 @@ static class Command
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 
+		if (unboxed is not null)
+		{
+			engine.AllowEverything();
+			WarnUnboxed("the script", unboxed);
+		}
+
 		// What the user always allows this script, as if the command line said it. One that is no longer there, a type of
 		// a newer .NET say, is passed over: the script's own error says what it misses.
-		var remembered = file is null ? null : Remembered();
+		var remembered = file is null || unboxed is not null ? null : Remembered();
 		var always = remembered?.Of(file!) ?? [];
 		// In an elevated run, only while the script and its modules are what they were.
 		var changed = files is not null && always.Count > 0 ? files.Approve(always, file!) : [];
@@ -279,7 +311,7 @@ static class Command
 			Console.CancelKeyPress -= stop;
 		}
 
-		if (ask && !result.Ran && Granted())
+		if (ask && unboxed is null && !result.Ran && Granted())
 			goto run;
 
 		foreach (var diagnostic in result.Diagnostics)
@@ -380,6 +412,51 @@ static class Command
 		{
 			return Fail(CannotRead, $"cannot forget '{script}': {e.Message}");
 		}
+	}
+
+	/// <summary>The user's footgun mode, null when there is nowhere to keep it.</summary>
+	static FootgunMode? UsersFootgunMode() => StatePath("footgun-mode") is { } file ? new FootgunFile(file) : null;
+
+	/// <summary>Which footgun mode this run has, and how to turn it off; null for none. An elevated run does not believe the user's.</summary>
+	static string? FootgunModeReason() =>
+		!Environment.IsPrivilegedProcess && UsersFootgunMode()?.IsOn == true ? "footgun mode is on; 'reqq --footgun-mode off' turns it off"
+		: FootgunMode.Machine().IsOn ? "footgun mode is on for this machine; 'reqq --footgun-mode off', as an administrator, turns it off"
+		: null;
+
+	/// <summary>Says on standard error, in every run without one, that <paramref name="what"/> has no sandbox, and <paramref name="why"/>.</summary>
+	static void WarnUnboxed(string what, string why) =>
+		Console.Error.WriteLine($"reqq: warning: no sandbox: {what} can do anything {(Environment.IsPrivilegedProcess ? "an administrator" : "you")} can ({why})");
+
+	/// <summary><c>--footgun-mode</c>: the machine's in an elevated run, the user's in any other.</summary>
+	static int SetFootgunMode(bool on)
+	{
+		var elevated = Environment.IsPrivilegedProcess;
+		try
+		{
+			if ((elevated ? FootgunMode.Machine() : UsersFootgunMode()) is not { } mode)
+				return Fail(CannotSetMode, "there is nowhere to keep footgun mode for this user");
+			mode.Set(on);
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+		{
+			return Fail(CannotSetMode, $"footgun mode cannot be changed: {e.Message}");
+		}
+
+		Console.Out.WriteLine((on, elevated) switch
+		{
+			(true, true) => """
+				Footgun mode is on for this machine: every script anyone runs from now on, by a double-click too, can do
+				anything they can, and in an elevated run anything at all. No question is asked first.
+				""",
+			(true, false) => """
+				Footgun mode is on: every script you run from now on, by a double-click too, can do anything you can.
+				No question is asked first. Elevated runs keep the sandbox.
+				""",
+			(false, true) => "Footgun mode is off for this machine. Users may still have it on for themselves.",
+			_ when FootgunMode.Machine().IsOn => "Footgun mode is off for you, but still on for this machine, which an administrator can turn off.",
+			_ => "Footgun mode is off.",
+		});
+		return 0;
 	}
 
 	/// <summary>
@@ -502,7 +579,7 @@ static class Command
 	/// more <c>--allow</c> options. The entries start with the <c>--trace</c> setting, pausing at the console with a
 	/// <c>?</c>; trace lines go to standard error, dimmed at a console.
 	/// </summary>
-	static int Repl(List<(string Name, Action<ReqqEngine> Grant)> allowed, ScriptTrace trace, bool pauses, bool shell)
+	static int Repl(List<(string Name, Action<ReqqEngine> Grant)> allowed, ScriptTrace trace, bool pauses, bool shell, string? unboxed)
 	{
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
@@ -510,11 +587,15 @@ static class Command
 		var engine = new ReqqEngine { Output = Console.Out, ErrorOutput = Console.Error, Input = Console.In, Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
+		if (unboxed is not null)
+			engine.AllowEverything();
 		if (shell)
 			ShellEnvironment.AddTo(engine);
 		var session = new ReqqSession(engine);
 		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.
 		Console.Error.WriteLine($"reqq {Version()}, the Reqq REPL: '#help' lists its commands, 'exit' ends it.");
+		if (unboxed is not null)
+			WarnUnboxed("an entry", unboxed);
 
 		Func<string, string?> allow = name =>
 		{
@@ -760,6 +841,9 @@ static class Command
 
 	/// <summary><c>--register</c> or <c>--unregister</c> where it cannot work.</summary>
 	const string CannotRegister = "RQ9007";
+
+	/// <summary><c>--footgun-mode</c> where it cannot be kept.</summary>
+	const string CannotSetMode = "RQ9008";
 }
 
 /// <summary>

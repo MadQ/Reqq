@@ -2373,6 +2373,20 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 		not know as plain text, and changes no extension outside its own list (read in its source, 2026-12-23).
 	- **The REPL has `#register` and `#unregister` from its host** (`ReplLoop.Register`), as an embedded one has no
 		program to register.
+- **`--dangerously-grant-all` runs a script with no sandbox** (*agreed and built 2026-12-23*,
+	[dumb idea 10](dumb-ideas.md#10---dangerously-grant-all)): every .NET type ([.NET interop §1](dotnet-interop.md#granting-everything-reqqenginealloweverything)),
+	`address shell`, and no question. *Why:* a default this strict needs a way out, or it is not used. The user is
+	warned, loudly, and then has their way.
+	- **For one run,** remembered nowhere. Typing its name is the consent, so there is no prompt. *Rejected:* a UAC prompt for each
+		run, as it also gives the script an administrator's rights, and a scheduled task has nobody to answer it.
+	- **Footgun mode is the same for every run:** `--footgun-mode on`, kept for the user, or in an elevated run for the
+		machine. An elevated run believes the machine's alone, by the rule below. The user's has no UAC prompt, as whoever can write it
+		can do all that a script could. The machine's is under `/etc` outside Windows, as root's answers under `/var` are for root to read.
+	- **Every run without a sandbox says so** on standard error, before the script starts, as whoever runs it may not be who set
+		the mode.
+	- **`--sandbox`** overrules the mode for a run. The command's own tests need it, and so does an author who wants to
+		see what a script asks for.
+	- **The REPL** takes the switch and the mode when it starts, and has no `#` command for them, as a pasted line could hold it.
 - **A check belongs where there is a boundary** (*agreed 2026-12-23*). The sandbox stands between a script and
 	what its user can do, and an elevated run's own answers between the user's programs and an administrator's
 	rights. A program that can write the user's files already is on the other side of this airtight hatchway
@@ -3294,3 +3308,5 @@ Open questions elsewhere:
 - 2026-12-23: §8 and §12, `with input` built: a text for a command, a program's standard input for `shell` and `capture`.
 	New diagnostics RQ0209, RQ0210 and RQ1019. `ReqqEngine.Address` has two overloads whose handler gets the input. The open
 	questions the first samples raised are all answered.
+- 2026-12-23: §12, `--dangerously-grant-all`, `--footgun-mode` and `--sandbox` built, with `ReqqEngine.AllowEverything`
+	([.NET interop §1](dotnet-interop.md#granting-everything-reqqenginealloweverything)). New diagnostic RQ9008.

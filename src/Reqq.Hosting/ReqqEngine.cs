@@ -394,6 +394,31 @@ public sealed class ReqqEngine
 	}
 
 	/// <summary>
+	/// Switches the sandbox off (.NET interop §1, <i>Granting everything</i>): scripts may use every public .NET type, files,
+	/// programs, reflection and native code included, so a script can do whatever this process can. For scripts as
+	/// trusted as the host's own code, and no others.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// It answers only what would be a missing grant, as if each had been given when it was asked for, so a script that
+	/// runs with exact grants means the same with this. A simple name with no granted type is one of .NET's own, the core
+	/// library's first; another library's type needs its full name, or a <c>use</c>. Here a <c>use</c> does what granting
+	/// what it names would: it settles which of two types a name means, and brings the extension methods of a static class.
+	/// </para>
+	/// <para>
+	/// A type is found in the loaded assemblies and in those the process was started with. A type taken away with
+	/// <see cref="Deny"/>, before or after, stays denied, but that stops nobody here: reflection reaches it. It registers no
+	/// <c>address</c> environment, and leaves <see cref="AllowInterpret"/> and <see cref="RegexTimeout"/> as they are. It cannot
+	/// be taken back: make another engine.
+	/// </para>
+	/// </remarks>
+	public void AllowEverything()
+	{
+		lock (grants)
+			types = types.WithEverything();
+	}
+
+	/// <summary>
 	/// Takes <paramref name="types"/> away from scripts (.NET interop §1, <i>Taking a type away</i>): a denied type is never
 	/// granted, whatever grants it (<see cref="Allow"/>, <see cref="AllowNamespace"/> or the safe core), before or after.
 	/// </summary>
@@ -825,7 +850,7 @@ public sealed class ReqqEngine
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null) { MissingNamespaces = program.MissingNamespaces };
 
 		// The code of its interprets is compiled with the scope the script was, so it has the script's grants and environments.
-		var interpret = program.Interprets ? new CodeInterpreter(interpreted, scope, program, modules, path, "").Run : (InterpretCode?)null;
+		var interpret = program.Interprets ? new CodeInterpreter(interpreted, program.Types, program, modules, path, "").Run : (InterpretCode?)null;
 		// The run's tracer, which the code of its interprets shares, so their trace goes to the host's writer too;
 		// none for a program that can neither trace nor interpret.
 		var tracer = ScriptTraces.Tracer(program, trace.Output, culture, trace.Setting, trace.Pauses, input);

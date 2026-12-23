@@ -90,7 +90,8 @@ enum BindState : byte { NotStarted, InProgress, Done }
 sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default)
 {
 	public readonly ParseResult Tree = tree;
-	public readonly TypeScope Types = types;
+	/// <summary>What the program may use; a <c>use</c> adds to it when everything is allowed (<see cref="BodyBinder.BindUses"/>), before anything else is bound.</summary>
+	public TypeScope Types = types;
 
 	/// <summary>
 	/// Whether the program can trace (<see cref="BoundProgram.Traces"/>): its host asked, or it has a <c>trace</c> that
@@ -340,6 +341,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)])
 		{
 			MissingNamespaces = [.. missingNamespaces.OrderBy(m => m.Value).Select(m => m.Key)],
+			Types = Types,
 			Interprets = Interprets,
 			MayMove = MayMove,
 			Loops = MayMove ? MovableLoops.Find(main, [.. order]) : [],

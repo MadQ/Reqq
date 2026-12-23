@@ -57,6 +57,12 @@ sealed partial class BodyBinder
 			// Not a type: a namespace, met only by a grant of the namespace, not by grants of its types one by one.
 			if (arity == 0 && program.Types.IsNamespaceGranted(qualified))
 				return;
+			if (arity == 0 && program.Types.AllowsNamespace(qualified))
+			{
+				program.Types = program.Types.WithNamespace(qualified);
+				return;
+			}
+
 			if (arity == 0 && TypeScope.IsLoadedNamespace(qualified))
 			{
 				if (program.RequestedNamespaces.Add(qualified))
@@ -70,7 +76,14 @@ sealed partial class BodyBinder
 		}
 
 		if (program.Types.IsGranted(type))
+		{
+			// Where everything is allowed, a 'use' does what the grant it asks for would: the name is this type's, not another
+			// of the same name, and a static class's extension methods are in scope.
+			if (program.Types.AllowsEverything && !type.IsNested)
+				program.Types = program.Types.With([type]);
 			return;
+		}
+
 		if (!program.Requested.Contains(type))
 		{
 			Report(DiagnosticCode.UseNotGranted, node, Text(node));

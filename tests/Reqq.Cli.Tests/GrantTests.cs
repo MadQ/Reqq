@@ -70,6 +70,49 @@ public class GrantTests
 	}
 
 	/// <summary>
+	/// Footgun mode is off until it is turned on, stays on for the runs after that, and is off again when it is turned off;
+	/// turning on what is on, or off what is off, is no error. The same holds for the file the user's is, in a folder that
+	/// need not be there, and, on Windows, for the registry, where the machine's is.
+	/// </summary>
+	/// <remarks>
+	/// On two places of the test's own, never the real ones: the real mode would take the sandbox from every script of
+	/// whoever runs the tests, and the command's own <c>--footgun-mode on</c> is tested by nothing for that reason. That
+	/// turning it off leaves the rest of the key alone matters, as the answers of elevated runs are below it.
+	/// </remarks>
+	[Test]
+	public async Task Footgun_mode_is_kept()
+	{
+		using var folder = new TemporaryFolder();
+		await Check(() => new FootgunFile(Path.Combine(folder.Path, "reqq", "footgun-mode")));
+
+		if (!OperatingSystem.IsWindows())
+			return;
+		var key = $@"Software\Reqq.Tests.{Guid.NewGuid():N}";
+		try
+		{
+			await Check(() => new FootgunRegistry(Microsoft.Win32.RegistryHive.CurrentUser, key));
+			using var left = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key);
+			await Assert.That(left).IsNotNull();
+		}
+		finally
+		{
+			Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
+		}
+
+		// A new object each time, as each run of the command has.
+		static async Task Check(Func<FootgunMode> mode)
+		{
+			mode().Set(false);
+			await Assert.That(mode().IsOn).IsFalse();
+			mode().Set(true);
+			mode().Set(true);
+			await Assert.That(mode().IsOn).IsTrue();
+			mode().Set(false);
+			await Assert.That(mode().IsOn).IsFalse();
+		}
+	}
+
+	/// <summary>
 	/// A script gets what was remembered for it and nothing of another's, though one path starts as the other does. A new
 	/// answer replaces the old one, and forgetting one leaves the others as they were. The same holds in the text file a
 	/// user's answers are in and, on Windows, in the registry, where the administrators' are.
