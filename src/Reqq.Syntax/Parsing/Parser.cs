@@ -226,7 +226,7 @@ public static class Parser
 
 		/// <summary>
 		/// The bracket depth at which <c>with</c> ends an expression, or -1: set for the expression of
-		/// <c>parse value … with</c>, the only place where <c>with</c> is a keyword. Inside brackets it
+		/// <c>parse value … with</c> and for a command, which <c>with input</c> may follow. Inside brackets it
 		/// is a name again.
 		/// </summary>
 		int withDepth = -1;
@@ -998,11 +998,18 @@ public static class Parser
 					return;
 				}
 
+				var outer = withDepth;
+				if (addressDepth > 0 && IsStringStart(firstKind))
+					withDepth = bracketDepth;
 				ParseBinaryRest(1, start, startToken);
+				withDepth = outer;
 			}
 
 			if (addressDepth > 0 && IsStringStart(firstKind))
+			{
+				ParseCommandInput();
 				CloseImplicit(NodeKind.Command, start, startToken);
+			}
 			else if (entry && bodies == 0 && nodes[count - 1].Kind != NodeKind.Await && pos > startToken && !HasLexErrorSince(startToken))
 				CloseImplicit(NodeKind.Echo, start, startToken);
 			else if (nodes[count - 1].Kind == NodeKind.Call)
@@ -1632,10 +1639,31 @@ public static class Parser
 			var name = pos;
 			ExpectName();
 			if (!AtClauseEnd())
+			{
+				var outer = withDepth;
+				withDepth = bracketDepth;
 				ParseExpression();
+				withDepth = outer;
+				ParseCommandInput();
+			}
 			else if (pos > name)
 				Report(DiagnosticCode.AddressWithoutCommand, TextSpan.FromBounds(tokens[keyword].Start, tokens[name].End), lex.GetString(tokens[name]));
 			Close(NodeKind.Address, start, keyword);
+		}
+
+		/// <summary>
+		/// <c>with input expression</c> after a command, if it is there (language design §8). In the expression of <c>parse value …
+		/// with</c>, the <c>with</c> is the <c>parse</c>'s: a command with an input goes in brackets there.
+		/// </summary>
+		void ParseCommandInput()
+		{
+			if (bracketDepth == withDepth || AtLineBreak() || !AtLoose(Keyword.With))
+				return;
+			var start = count;
+			var keyword = TakeKeyword();
+			ExpectKeyword(Keyword.Input);
+			ParseExpression();
+			Close(NodeKind.CommandInput, start, keyword);
 		}
 
 		void ParseInterpret()

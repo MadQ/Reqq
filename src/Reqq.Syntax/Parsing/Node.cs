@@ -171,7 +171,7 @@ public enum NodeKind : byte
 	/// <summary>Implicit. An <c>await</c> as a clause: <c>await task</c>. Children: the <see cref="Await"/>.</summary>
 	AwaitClause,
 
-	/// <summary>Implicit. A command for the host inside <c>do address</c>: a clause that starts with a string. Children: the expression.</summary>
+	/// <summary>Implicit. A command for the host inside <c>do address</c>: a clause that starts with a string. Children: the expression, [CommandInput].</summary>
 	Command,
 
 	/// <summary>Implicit. An expression that cannot be a clause; a diagnostic says so. Children: the expression.</summary>
@@ -281,8 +281,11 @@ public enum NodeKind : byte
 	/// <summary><c>using a, b</c> after <c>interpret</c>. Children: Name, (Token(,), Name)*.</summary>
 	Using,
 
-	/// <summary><c>address env [command]</c>, or <c>address env</c> in a <c>do</c> header. Children: Name, [expression].</summary>
+	/// <summary><c>address env [command]</c>, or <c>address env</c> in a <c>do</c> header. Children: Name, [expression, [CommandInput]].</summary>
 	Address,
+
+	/// <summary><c>with input expression</c> after a command. Children: Token(input), expression.</summary>
+	CommandInput,
 
 	/// <summary><c>interpret code [expose names | using names]</c>. Children: expression, [Expose or Using].</summary>
 	Interpret,

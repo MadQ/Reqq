@@ -1,0 +1,10 @@
+-- address: feed
+-- A dynamic value that is no input as the command runs is RQ1019, at the command's place, and a script may catch it.
+bad as dynamic = 5
+try
+	address feed "x" with input bad
+catch e as ReqqException
+	say e.Id
+end
+bytes as dynamic = "ab"u8.ToArray()
+address feed "x" with input bytes

@@ -156,7 +156,11 @@ dotnet build gave 0
 - **The exit code is the command's value**, and a nonzero one is no error: the script decides what
 	it means. A program that cannot be started, as one not found, is an error the script may
 	`catch`: a .NET `Win32Exception`, at the command's place.
-- **The program shares the command's standard input, output and error**, so its output comes out
+- **`with input` gives the program its standard input**, for `capture` too, in place of the command's own:
+	`address shell "clip" with input report`. A string goes as it is, a list as a line for each value
+	([input](address.md#input)), in UTF-8. A Windows program that reads its input in the console's code page gets
+	letters outside ASCII wrong unless that is UTF-8 (`chcp 65001`). A program that ends without reading it all is no error.
+- **Otherwise the program shares the command's standard input, output and error**, so its output comes out
 	in order with the script's `say`, and goes where the command's goes: `reqq s.reqq > log`
 	catches both. A program that reads standard input gets what `reqq` has not read yet: after the
 	script's `parse pull`, `reqq` may have read ahead, and a script read from standard input (`-`) has

@@ -355,7 +355,9 @@ static partial class ConformanceRunner
 	/// <c>"later: "</c> and the format, <c>laterlog</c> writes the command (a <c>Task</c>, no value), and <c>laterfail</c>'s task
 	/// fails with the format as its message;</item>
 	/// <item><c>token</c> takes the token that stops the run, and its task gives whether it is the token the case's run was
-	/// given, <paramref name="cancel"/>'s.</item>
+	/// given, <paramref name="cancel"/>'s;</item>
+	/// <item><c>feed</c> takes an input, and returns the command's format and the input, or that there is none; <c>feedlog</c>
+	/// writes the same to the output and returns nothing; <c>sort</c> returns the input's lines, sorted.</item>
 	/// </list>
 	/// </summary>
 	static void RegisterEnvironment(ReqqEngine engine, string name, TextWriter output, CancellationTokenSource cancel)
@@ -405,9 +407,20 @@ static partial class ConformanceRunner
 					return token == cancel.Token;
 				});
 				break;
+			case "feed":
+				engine.Address(name, (FormattableString command, string? input, CancellationToken _) => $"{command.Format} <- {Shown(input)}");
+				break;
+			case "feedlog":
+				engine.Address(name, (FormattableString command, string? input, CancellationToken _) => output.Write($"feedlog: {command.ToString(CultureInfo.InvariantCulture)} <- {Shown(input)}\n"));
+				break;
+			case "sort":
+				engine.Address(name, (FormattableString _, string? input, CancellationToken _) => string.Concat((input ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal).Select(line => line + "\n")));
+				break;
 			default:
-				throw new ArgumentException($"'{name}' is not one of the conformance suite's environments (echo, count, db, log, fail, halt, later, laterlog, laterfail, token).", nameof(name));
+				throw new ArgumentException($"'{name}' is not one of the conformance suite's environments (echo, count, db, log, fail, halt, later, laterlog, laterfail, token, feed, feedlog, sort).", nameof(name));
 		}
+
+		static string Shown(string? input) => input is null ? "no input" : "[" + input.Replace("\n", "\\n") + "]";
 
 		static string Describe(object? argument) =>
 			argument is null ? "null" : $"{argument.GetType().Name} {Convert.ToString(argument, CultureInfo.InvariantCulture)}";

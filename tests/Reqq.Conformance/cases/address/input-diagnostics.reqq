@@ -1,0 +1,17 @@
+-- invalid: RQ0019 RQ0019 RQ0209 RQ0209 RQ0210 RQ0210 RQ0210 RQ0100 RQ0176 RQ0175
+-- address: feed echo
+-- What a command's input cannot be, and where there can be none. An environment whose handler takes no input, in a
+-- clause and in a block; a number, bytes and a tuple as input; and the errors of the input, the command and the
+-- environment's name are each said once.
+say address feed "x" with "y"
+say address feed "x" with input
+address echo "x" with input "y"
+do address echo
+	"x" with input "y"
+end
+address feed "x" with input 5
+address feed "x" with input "y"u8.ToArray()
+address feed "x" with input (1, 2)
+address feed "x" with input nope
+address feed "x".Trim() with input "y"
+address nowhere "x" with input "y"

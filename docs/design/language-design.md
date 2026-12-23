@@ -1646,6 +1646,17 @@ say total
 	fails by itself: a handler that runs a process and treats a nonzero exit as a failure
 	throws, one that treats it as data returns it. This answers what remains of Rexx's
 	`signal on error` and `failure` (§7).
+- **`with input` gives a command a text beside what it says** (*decided and built 2026-12-23*): `address shell "clip"
+	with input report`, for a program's standard input, or whatever a host's environment does with one.
+	- *What it takes:* a string as it is, or a sequence as a line for each value, each ended by `\n` on every
+		platform, as programs that read lines expect. A number is an error (RQ0210), as nothing is made text silently, and
+		so are bytes, which leaves room for giving them as they are. `dynamic` is looked at as it runs (RQ1019).
+	- *Who takes it:* the host decides, by a handler with a third parameter, `(command, input, token)`; for any other,
+		`with input` is an error (RQ0209), not a text that is lost. Null is a command without an input, so an empty one
+		is told from none.
+	- *Why on the command and not an environment of its own:* it is wanted for `shell` and `capture` alike, and for
+		other hosts' too. *Why `with input`:* it is close to standard Rexx's `address … with input`, and leaves room for more
+		after `with`. `parse value address db "…" with a b` keeps its meaning: the `with` there is `parse`'s.
 - **The host registers environments**, and only those exist (sandboxed by default, §12):
 	`ReqqEngine.Address<TResult>(string name, Func<FormattableString, TResult> handler)`, so the
 	binder knows a command's type statically (`rows` above is whatever `TResult` is, and the IL
@@ -2636,12 +2647,6 @@ docs/
 	asks for a word. Kept for now (2026-12-21), to be investigated further: is there a word that
 	reads as well (`over`, `all`, `each`), and would both be allowed?
 
-Found by writing the first [samples](../../samples/README.md) (2026-12-23):
-
-- **Text for a program's input** (agreed 2026-12-23: `address shell "clip" with input text`, to be built; §8, §12): `address shell` and `address capture` give a program the
-	command's own standard input, so a script cannot pipe a text it made into one, `clip` or `sort`,
-	say. What would say so: a third environment, or something in the command?
-
 Open questions elsewhere:
 
 - Numeric: see the [numeric model](numeric-model.md#8-open-questions).
@@ -3286,3 +3291,6 @@ Open questions elsewhere:
 	not passed is null for `parse arg`, not `""`; both read as empty.
 - 2026-12-23: §7 and §12, `warn` built: a line for the host's error output, `ReqqEngine.ErrorOutput`. **Breaking:** in a script with a
 	procedure `warn` of its own, a clause `warn("x")` is now the instruction; `call warn "x"` or another name calls the procedure.
+- 2026-12-23: §8 and §12, `with input` built: a text for a command, a program's standard input for `shell` and `capture`.
+	New diagnostics RQ0209, RQ0210 and RQ1019. `ReqqEngine.Address` has two overloads whose handler gets the input. The open
+	questions the first samples raised are all answered.
