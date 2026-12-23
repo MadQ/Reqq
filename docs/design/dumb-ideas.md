@@ -356,7 +356,7 @@ is built: [language design §12](language-design.md#12-embedding), the `reqq` co
 - Which `reqq` is registered when there are several (a build, a dotnet tool), and what if it moves?
 - **Remembered grants in a run as administrator:** any program of the user can write the file they are
 	kept in, so an elevated run that believed it would hand that program the administrator's rights. So
-	an elevated run ignores them, and always asks.
+	an elevated run keeps its own ([language design §12](language-design.md#12-embedding)).
 
 ---
 

@@ -2305,8 +2305,16 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 		What `interpret` misses is found midway through a run, which cannot start over, so it stays RQ1009.
 	- **An edited script keeps its answer** until it needs something new. *Why:* asking after every edit would
 		teach its author to say yes without reading. The price is that another file put at the path has it too.
-	- **An elevated run neither reads nor writes the answers:** any program of the user's can write the file,
-		and would get an administrator's rights by it. It asks each time, and refuses `--forget`.
+	- **An elevated run has answers of its own** (*decided and built 2026-12-23*): any program of the user's can
+		write the user's, and would get an administrator's rights by it. They are in `HKLM\Software\Reqq` on
+		Windows, and in root's `/var/lib/reqq` or `/var/db/reqq` (macOS) elsewhere. *Rejected:* a file in
+		`%ProgramData%`, where any user may make the folder first and then owns it.
+		- **Its *always* ends when the script or a module of it changes,** as other programs can edit those
+			too. The SHA-256 of each is kept with the answer, and taken of the very text the engine gets (the
+			command wraps the module resolver), so no file can be swapped between the check and the run.
+		- **A module not seen at the answer is RQ9006,** as an `interpret` may load one when it is too late to
+			ask. After *once* it may load, but one that was seen may not change.
+		- **What the script runs or reads is not watched,** as for any program run as an administrator.
 	- **Only a path that names one script is remembered:** not standard input, a pipe, or bash's `<(…)`, which
 		is `/dev/fd/63` for the next script too.
 	- **The answers are not protected from the scripts themselves:** one that was given file access, even
@@ -3233,3 +3241,5 @@ Open questions elsewhere:
 	a script tells a missing argument from an empty one.
 - 2026-12-23: §12, the `reqq` command asks at a console for the grants a script needs, `--no-ask` and
 	`--forget`.
+- 2026-12-23: §12, *always* works in an elevated run: answers only an administrator can write, which end when
+	the script or a module of it changes (RQ9006).

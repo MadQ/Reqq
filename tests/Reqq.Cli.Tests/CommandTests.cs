@@ -772,19 +772,18 @@ public class CommandTests
 
 	/// <summary>
 	/// <c>--forget</c> takes a script that is not there, as one deleted since may still have its grants, says it had none,
-	/// and runs nothing; without a script it is an option written wrong (RQ9005). An elevated run refuses it, as it keeps no
-	/// answers and must not write among the user's.
+	/// and runs nothing; without a script it is an option written wrong (RQ9005). An elevated run says that it looked among
+	/// the answers of elevated runs.
 	/// </summary>
-	/// <remarks>Which of the two a test run sees depends on how it was started, and the command inherits it.</remarks>
+	/// <remarks>Which of the two a test run sees depends on how it was started, and the command inherits it. Nothing is written.</remarks>
 	[Test]
 	public async Task Forget_needs_a_path_but_no_file()
 	{
 		using var folder = new ScriptFolder();
 		var gone = System.IO.Path.Combine(folder.Path, "gone.reqq");
 
-		await Assert.That(Reqq("--forget", gone)).IsEqualTo(Environment.IsPrivilegedProcess
-			? new Run(1, "", "reqq: error RQ9005: '--forget' is for a run that is not elevated, as an elevated one remembers nothing\n")
-			: new Run(0, $"Nothing was always allowed to {gone}.\n", ""));
+		await Assert.That(Reqq("--forget", gone)).IsEqualTo(
+			new Run(0, $"Nothing was always allowed to {gone}{(Environment.IsPrivilegedProcess ? " in elevated runs" : "")}.\n", ""));
 		await Assert.That(Reqq("--forget")).IsEqualTo(new Run(1, "", "reqq: error RQ9005: '--forget' needs a value\n"));
 	}
 
