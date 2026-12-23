@@ -114,6 +114,12 @@ public enum NodeKind : byte
 	/// <summary><c>a.b</c>. Owns the dot. Children: left, Name.</summary>
 	MemberAccess,
 
+	/// <summary>
+	/// Implicit. What the dot of a name that starts with one is of: the item of a terse lambda, <c>.name</c> for
+	/// <c>lam x to x.name</c> (language design §10). A leaf, the left side of a <see cref="MemberAccess"/>, which owns the dot.
+	/// </summary>
+	Item,
+
 	/// <summary>Implicit. <c>f(a, b)</c>. Children: callee, Token((), [argument, (Token(,), argument)*], Token()).</summary>
 	Call,
 

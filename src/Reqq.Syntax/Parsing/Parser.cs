@@ -136,9 +136,12 @@ public static class Parser
 	/// Whether <c>await</c> in <paramref name="token"/> is the operator: only when <paramref name="next"/>, on the
 	/// same line, can start its operand. Otherwise it is a name (<c>await = 3</c>, <c>say await</c>), so the
 	/// keyword stays unreserved. <c>-</c> and <c>+</c> do not count: awaiting a negated number means nothing.
+	/// A dot with a blank before it does (<c>await .task</c>, a terse lambda's item), unless it starts a line, which goes on with the name.
 	/// </summary>
 	static bool IsAwait(in Token token, in Token next, bool lineBreakEnds) =>
-		Is(token, Keyword.Await) && StartsConcatenationTerm(next) && !(lineBreakEnds && (next.Flags & TokenFlags.FirstOnLine) != 0);
+		Is(token, Keyword.Await)
+		&& (StartsConcatenationTerm(next) || next.Kind == TokenKind.Dot && (next.Flags & (TokenFlags.PrecededByBlank | TokenFlags.FirstOnLine)) == TokenFlags.PrecededByBlank)
+		&& !(lineBreakEnds && (next.Flags & TokenFlags.FirstOnLine) != 0);
 
 	static bool IsStringStart(TokenKind kind) => kind is TokenKind.String or TokenKind.Utf8String or TokenKind.HexString
 		or TokenKind.BinaryString or TokenKind.InterpolatedStringStart;
@@ -2110,6 +2113,16 @@ public static class Parser
 					// An array literal where a term starts (language design §4); a '[' after a term indexes it (ParsePostfix).
 					ParseCollection();
 					return;
+				case TokenKind.Dot when Peek(1).Kind == TokenKind.Identifier && (Peek(1).Flags & TokenFlags.PrecededByBlank) == 0:
+				{
+					// '.name' where a value starts: of a terse lambda's item, which the binder finds. After a value, the '.' is that value's (ParsePostfix).
+					var start = count;
+					Add(new Node(pos, 1, NodeKind.Item, NodeFlags.Implicit));
+					var dot = pos++;
+					Leaf(NodeKind.Name);
+					Close(NodeKind.MemberAccess, start, dot);
+					return;
+				}
 				case TokenKind.Bad:
 					// The lexer reported it.
 					Leaf(NodeKind.Skipped);

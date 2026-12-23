@@ -478,7 +478,8 @@ A switch that lets the script use every .NET type, and run programs, with no que
 
 ## 11. for "simple" `lam`s: optionally tersify† by inference.
 
-**Status:** raw (2026-12-23), from the owner.
+**Status:** adopted (2026-12-23), from the owner, and built: [language design §10](language-design.md#terse-lambdas), which has the
+answers to the questions below, all as proposed.
 
 e.g.:
 ```reqq
@@ -492,7 +493,7 @@ i'm not married to the leading `.`s, but i feel it reads better; no surprising "
 
 †I hereby coin this term.
 
-### How it could work
+### How it works
 
 - **An argument that starts a name with a dot is a lambda** when a delegate with one parameter is expected there:
 	`.Where(.changes.Count > 0)` is `.Where(lam r to r.changes.Count > 0)`. The dot means "of the item".

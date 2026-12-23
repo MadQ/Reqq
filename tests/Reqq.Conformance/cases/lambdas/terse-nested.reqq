@@ -1,0 +1,22 @@
+-- A dot is of the item of the innermost lambda: the innermost argument that can be one. To reach past it, name an item with 'lam'.
+rows = [(name: "beta", n: 3, tags: ["x", "yy"]), (name: "alpha", n: 12, tags: ["zzz"]), (name: "gam", n: 7, tags: ["x"])]
+procedure show(what as IEnumerable of string)
+	say String.Join(",", what)
+end
+show(rows.Where(.tags.Any(.Length > 1)).Select(.name))
+-- One overload of Max takes a comparer, another a lambda: that is enough.
+show(rows.Where(.n > .tags.Max(.Length) * 4).Select(.name))
+show(rows.Where(lam r to r.tags.Any(.Length = r.name.Length - 2)).Select(.name))
+show(rows.Where(.tags.Any(lam t to t.Length = .name.Length - 3)).Select(.name))
+say [[1, 2], [3]].Select(.Select(lam x to x * 2).Sum()).Sum()
+say [[["a", "bb"]], [["ccc"]]].Max(.Max(.Max(.Length)))
+-- In a block lambda, whose clauses are its own, and with what is around it.
+least = 5
+work = lam (all as List of string) do
+	limit = least - 3
+	return all.Count(.Length > limit and .Length < least)
+end
+say work(["a", "bbb", "cccc", "ddddd"].ToList())
+-- Each lambda keeps its own item.
+later = rows.Select(.tags.Select(lam t to t || .name)).ToList()
+show(later.SelectMany(lam x to x))

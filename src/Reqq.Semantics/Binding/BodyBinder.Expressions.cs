@@ -96,6 +96,8 @@ sealed partial class BodyBinder
 				return BindIndex(node);
 			case NodeKind.Generic or NodeKind.Nullable:
 				return ValueOf(Target.Of(BindType(node)), node);
+			case NodeKind.Item:
+				return BindItem(node);
 			case NodeKind.Lambda:
 				// Where nothing gives it a delegate type: its natural type (BindValue leaves it for a conversion).
 				return BindLambda(node, null);
@@ -624,8 +626,8 @@ sealed partial class BodyBinder
 		}
 
 		var arguments = new List<BoundExpression>(argumentNodes.Count);
-		foreach (var node in argumentNodes)
-			arguments.Add(BindValue(ArgumentValue(node)));
+		for (var i = 0; i < argumentNodes.Count; i++)
+			arguments.Add(BindArgument(argumentNodes, i, TakesLambda));
 
 		if (FindProcedure(callee.Text) is not { } procedure)
 		{
@@ -679,6 +681,19 @@ sealed partial class BodyBinder
 		if (!spilled.IsDefaultOrEmpty)
 			result[from] = new BoundSequence(syntax, spilled, result[from]);
 		return CallProcedure(syntax, procedure, result.MoveToImmutable(), callee);
+
+		// Whether argument i goes to a parameter that is a delegate of one parameter; an unknown procedure is the error there.
+		bool TakesLambda(int i)
+		{
+			if (FindProcedure(callee.Text) is not { } called)
+				return true;
+			var all = called.Parameters;
+			var name = ArgumentNames(argumentNodes) is { IsDefault: false } given ? given[i] : null;
+			foreach (var (at, parameter) in all.Index())
+				if (name is null ? at == i : parameter.Name == name)
+					return parameter.Type is { Kind: TypeKind.Clr } type && TakesOneValue(type.ClrType);
+			return false;
+		}
 	}
 
 	// ── Interpolated strings ────────────────────────────────────────────────────────

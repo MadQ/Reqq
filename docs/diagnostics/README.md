@@ -177,6 +177,8 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0213](RQ0213.md) | A value in a pattern that is no constant | error |
 | [RQ0214](RQ0214.md) | A part of a pattern that changes nothing | warning |
 | [RQ0215](RQ0215.md) | A pattern that is always true, or never | warning |
+| [RQ0216](RQ0216.md) | A dot with no item | error |
+| [RQ0217](RQ0217.md) | A lambda that ignores its item | error |
 
 | ID | Title | Severity |
 |---|---|---|

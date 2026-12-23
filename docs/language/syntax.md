@@ -924,6 +924,32 @@ parameter list or a parameter's name: `lam async to async * 2` has a parameter n
 async lambda with no parameters is `lam async () to …`. `Task` as a type argument, as in such a
 lambda's `Func`, needs no grant; `Task` written as a type, and its members, do.
 
+#### Terse lambdas
+
+In an argument, a name that starts with a dot is a member of the item, and makes the whole argument a lambda:
+
+```rexx
+files = [(name: "b.txt", size: 20), (name: "a.txt", size: 5), (name: "c.txt", size: 40)]
+shown = files
+	.Where(.size > 10 and .name <> "c.txt")
+	.OrderBy(.name)
+	.Select($"{.name}: {.size}")
+say shown.First()    -- b.txt: 20
+```
+
+`.Where(.size > 10)` is `.Where(lam f to f.size > 10)`.
+
+- **Where:** in an argument that the call can take a lambda with one parameter for, be it of a .NET method or of a procedure of the
+	script. Elsewhere, a dot with nothing before it is an error ([RQ0216](../diagnostics/RQ0216.md)).
+- **Whose item:** the innermost lambda's. A call that takes no lambda there makes none: in
+	`paths.Select(Path.GetFileName(.path))`, the `.path` is of the item of `Select`. When a method has several
+	overloads, one that takes a lambda is enough.
+- **To reach past the innermost,** name the item: `rows.Where(lam r to r.tags.Any(.Length = r.size))`. A lambda left with no dot of its
+	own is an error ([RQ0217](../diagnostics/RQ0217.md)).
+- **`lam` stays** for the item itself (`lam f to look(f)`), for more parameters or none, for a block, and for `async`.
+- **Two side by side,** `.first .last`, is an error ([RQ0029](../diagnostics/RQ0029.md)), as any blank before a dot is: write
+	`$"{.first} {.last}"`.
+
 ### Arguments passed by reference
 
 An argument of a call (also of `call`) that is `out` or `ref`, a blank, then a name passes that

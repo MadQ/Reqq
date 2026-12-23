@@ -16,11 +16,20 @@ namespace Reqq.Semantics.Binding;
 // whose names fall back to the binder it is written in: a name found there is captured.
 sealed partial class BodyBinder
 {
-	/// <summary>The parts of a <see cref="NodeKind.Lambda"/>: its parameters, and its body, an expression (<c>to</c>) or clauses (<c>do</c>).</summary>
-	readonly record struct LambdaShape(List<SyntaxNode> Parameters, SyntaxNode? Expression, List<SyntaxNode>? Statements);
+	/// <summary>
+	/// The parts of a <see cref="NodeKind.Lambda"/>: its parameters, and its body, an expression (<c>to</c>) or clauses (<c>do</c>).
+	/// A terse one (<see cref="BindArgument"/>) is its body alone, and its one parameter has no node.
+	/// </summary>
+	readonly record struct LambdaShape(List<SyntaxNode> Parameters, SyntaxNode? Expression, List<SyntaxNode>? Statements, bool IsTerse = false)
+	{
+		/// <summary>The number of parameters.</summary>
+		public int Count => IsTerse ? 1 : Parameters.Count;
+	}
 
 	static LambdaShape ShapeOf(SyntaxNode lambda)
 	{
+		if (lambda.Kind != NodeKind.Lambda)
+			return new([], lambda, null, IsTerse: true);
 		var parameters = new List<SyntaxNode>();
 		SyntaxNode? expression = null;
 		List<SyntaxNode>? statements = null;
@@ -51,7 +60,8 @@ sealed partial class BodyBinder
 		return new(parameters, expression, statements);
 	}
 
-	static bool AllParametersTyped(SyntaxNode lambda) => ShapeOf(lambda).Parameters.TrueForAll(p => p.After(Keyword.As) is not null);
+	static bool AllParametersTyped(SyntaxNode lambda) =>
+		ShapeOf(lambda) is { IsTerse: false } shape && shape.Parameters.TrueForAll(p => p.After(Keyword.As) is not null);
 
 	static SyntaxNode Unparenthesized(SyntaxNode node)
 	{
@@ -122,7 +132,7 @@ sealed partial class BodyBinder
 			}
 
 			given = invoke.GetParameters();
-			if (given.Length != shape.Parameters.Count)
+			if (given.Length != shape.Count)
 			{
 				Report(DiagnosticCode.LambdaParameterCount, syntax, target.Name, given.Length switch
 				{
@@ -136,13 +146,13 @@ sealed partial class BodyBinder
 
 		var lambda = new LambdaSymbol(syntax, owner);
 		var binder = new BodyBinder(program, lambda, this);
-		var parameters = ImmutableArray.CreateBuilder<ParameterSymbol>(shape.Parameters.Count);
+		var parameters = ImmutableArray.CreateBuilder<ParameterSymbol>(shape.Count);
 		var ok = true;
-		for (var i = 0; i < shape.Parameters.Count; i++)
+		for (var i = 0; i < shape.Count; i++)
 		{
-			var node = shape.Parameters[i];
-			var name = node.Text;
-			var declared = node.After(Keyword.As) is { } typeNode ? BindType(typeNode) : null;
+			var node = shape.IsTerse ? syntax : shape.Parameters[i];
+			var name = shape.IsTerse ? ItemName : node.Text;
+			var declared = !shape.IsTerse && node.After(Keyword.As) is { } typeNode ? BindType(typeNode) : null;
 			TypeSymbol type;
 			if (given is not null)
 			{
@@ -170,8 +180,9 @@ sealed partial class BodyBinder
 				type = declared;
 			}
 
-			// Nothing shadows (language design §7): not a name the lambda can see, nor another parameter.
-			if (!DeclaresExposed(name, node) && (Sees(name) || FindConstant(name) is not null || binder.scope.ContainsKey(name)))
+			// Nothing shadows (language design §7): not a name the lambda can see, nor another parameter. Only a terse lambda's item
+			// does: the innermost is the one meant (§10).
+			if (!shape.IsTerse && !DeclaresExposed(name, node) && (Sees(name) || FindConstant(name) is not null || binder.scope.ContainsKey(name)))
 				Report(DiagnosticCode.AlreadyDeclared, node, name);
 			var parameter = new ParameterSymbol(name, type, lambda, lambda.Variables.Count, null);
 			binder.scope[name] = parameter;
@@ -188,7 +199,14 @@ sealed partial class BodyBinder
 		}
 
 		// An async lambda's body is a lambda of its own, which it starts (BindAsyncLambdaBody).
-		lambda.Body = syntax.Has(Keyword.Async) ? binder.BindAsyncLambdaBody(shape, syntax) : binder.BindLambdaBody(shape, syntax);
+		var bodyStart = program.Diagnostics.Count;
+		lambda.Body = !shape.IsTerse && syntax.Has(Keyword.Async) ? binder.BindAsyncLambdaBody(shape, syntax) : binder.BindLambdaBody(shape, syntax);
+		if (shape.IsTerse && !binder.usesItem && !HasErrorsIn(syntax, bodyStart))
+		{
+			Report(DiagnosticCode.ItemUnused, syntax);
+			return new BoundError(syntax);
+		}
+
 		// After the checks of the body as written, as a procedure's (BindProcedure).
 		if (program.KeepsTraceSetting && lambda.SetsTrace)
 			lambda.Body = binder.KeepTraceSetting(syntax, lambda.Body);
@@ -332,6 +350,8 @@ sealed partial class BodyBinder
 	/// </summary>
 	internal TypeSymbol[]? DeclaredParameterTypes(SyntaxNode syntax)
 	{
+		if (syntax.Kind != NodeKind.Lambda)
+			return null;
 		var parameters = ShapeOf(syntax).Parameters;
 		var types = new TypeSymbol[parameters.Count];
 		var start = program.Diagnostics.Count;
@@ -366,6 +386,91 @@ sealed partial class BodyBinder
 
 	static bool Within(Diagnostic diagnostic, SyntaxNode syntax) =>
 		diagnostic.Span.Start >= syntax.Span.Start && diagnostic.Span.End <= syntax.Span.End;
+
+	// ── Terse lambdas ───────────────────────────────────────────────────────────────
+
+	/// <summary>What the scope calls the item of a terse lambda: no name of a script.</summary>
+	const string ItemName = ".";
+
+	/// <summary>Whether a <c>.name</c> has been found to be of the item of the terse lambda this binder binds.</summary>
+	bool usesItem;
+
+	/// <summary>
+	/// The value of argument <paramref name="i"/>. One with a <c>.name</c> in it (language design §10) is a lambda of one parameter,
+	/// the item, where <paramref name="takesLambda"/> says the call may take one: <c>.Where(.age &gt; 3)</c>. The whole argument is its
+	/// body, bound like any lambda's. Elsewhere the argument is a value, and its dots are those of a lambda around the call:
+	/// <c>.Select(Path.GetFileName(.path))</c>.
+	/// </summary>
+	BoundExpression BindArgument(List<SyntaxNode> nodes, int i, Func<int, bool> takesLambda)
+	{
+		var value = ArgumentValue(nodes[i]);
+		return program.HasItem(value) && Unparenthesized(value).Kind != NodeKind.Lambda && takesLambda(i)
+			? new BoundUnboundLambda(value, this)
+			: BindValue(value);
+	}
+
+	/// <summary>
+	/// Whether argument <paramref name="i"/> of a call goes to a delegate of one parameter in any of the methods it may be of: those that
+	/// take as many arguments, by position and name, or all of them when none does, so that the error is the call's. One is
+	/// enough, whatever the others take: <c>.Max(.price)</c>, where another <c>Max</c> takes a comparer.
+	/// </summary>
+	static bool TakesLambda(int i, List<SyntaxNode> nodes, IReadOnlyList<MethodBase> methods, MethodInfo[] extensions)
+	{
+		var names = ArgumentNames(nodes);
+		var receiverNames = names.IsDefault ? default : names.Insert(0, null);
+		foreach (var all in (ReadOnlySpan<bool>)[true, false])
+		{
+			var fits = false;
+			var takes = false;
+			foreach (var method in methods)
+				Ask(method, nodes.Count, i, names, false);
+			foreach (var method in extensions)
+				Ask(method, nodes.Count + 1, i + 1, receiverNames, true);
+			if (fits)
+				return takes;
+
+			void Ask(MethodBase method, int count, int at, ImmutableArray<string?> given, bool extension)
+			{
+				var parameters = method.GetParameters();
+				foreach (var expanded in (ReadOnlySpan<bool>)[false, true])
+				{
+					// Without the count: the arguments up to this one alone.
+					var taken = all ? count : at + 1;
+					if (Positions(parameters, taken, all || given.IsDefault ? given : given[..taken], expanded, extension, out _, out _) is not { } map
+						|| all && !TakesAll(parameters, count, expanded, map))
+						continue;
+					fits = true;
+					takes |= TakesOneValue(ParameterTypes(method, taken, expanded, map)![at]);
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>Whether <paramref name="type"/> is a delegate type of one parameter.</summary>
+	static bool TakesOneValue(Type type) =>
+		type.IsSubclassOf(typeof(MulticastDelegate)) && type.GetMethod("Invoke")!.GetParameters().Length == 1;
+
+	/// <summary>The item a <c>.name</c> is of: that of the innermost terse lambda around it, or RQ0216.</summary>
+	BoundExpression BindItem(SyntaxNode node)
+	{
+		if (Lookup(ItemName) is not { } item)
+		{
+			// The name and the member access come right after it (Parser.ParsePrimary).
+			Report(DiagnosticCode.NoItem, new SyntaxNode(node.Tree, node.Index + 2), node.Tree.GetText(node.Index + 1));
+			return new BoundError(node);
+		}
+
+		for (var binder = this; binder is not null; binder = binder.parent)
+			if (binder.scope.ContainsKey(ItemName))
+			{
+				binder.usesItem = true;
+				break;
+			}
+
+		return new BoundVariable(node, item);
+	}
 
 	// ── Names a lambda uses ─────────────────────────────────────────────────────────
 

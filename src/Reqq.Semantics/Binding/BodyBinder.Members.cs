@@ -768,7 +768,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression BindInstanceOrExtensionCall(SyntaxNode call, SyntaxNode callee, BoundExpression receiver, string name, List<MemberInfo> found, List<MethodInfo> instance, MethodInfo[] extensions, List<SyntaxNode> argumentNodes, TypeSymbol[]? typeArguments)
 	{
-		var arguments = BindArguments(argumentNodes);
+		var arguments = BindArguments(argumentNodes, instance, extensions);
 		List<BoundExpression> withReceiver = [receiver, .. arguments];
 		var names = ArgumentNames(argumentNodes);
 		var receiverNames = names.IsDefault ? default : names.Insert(0, null);
@@ -1045,10 +1045,11 @@ sealed partial class BodyBinder
 
 	BoundExpression BindArgumentsOnly(SyntaxNode call, List<SyntaxNode> argumentNodes)
 	{
-		// A lambda among them is left unbound: it has nothing to take a type from. An 'out' or 'ref' is not wrong here, only unused.
+		// A lambda among them is left unbound: it has nothing to take a type from. So is a '.name', as whose item it is depends on
+		// what is called. An 'out' or 'ref' is not wrong here, only unused.
 		foreach (var argument in argumentNodes)
 		{
-			if (ArgumentValue(argument) is { Kind: not NodeKind.ByReference } value)
+			if (ArgumentValue(argument) is { Kind: not NodeKind.ByReference } value && !program.HasItem(value))
 				BindValue(value);
 		}
 		return new BoundError(call);
@@ -1056,7 +1057,7 @@ sealed partial class BodyBinder
 
 	BoundExpression BindMethodCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<SyntaxNode> argumentNodes, TypeSymbol[]? typeArguments = null, TypeSymbol? type = null)
 	{
-		var arguments = BindArguments(argumentNodes);
+		var arguments = BindArguments(argumentNodes, methods);
 		if (HasDynamic(arguments, methods))
 		{
 			// The site chooses among methods already given their type arguments, so it infers nothing.
@@ -1134,7 +1135,7 @@ sealed partial class BodyBinder
 			return BindArgumentsOnly(call, argumentNodes);
 		}
 
-		var arguments = BindArguments(argumentNodes);
+		var arguments = BindArguments(argumentNodes, constructors);
 		if (HasDynamic(arguments, constructors))
 			return BindDynamicCreation(call, type, constructors, arguments, argumentNodes);
 		// One value that no constructor takes: the type's cast, as int(x) is (numeric model §4), so every type is called one way.
@@ -1261,7 +1262,7 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		}
 
-		var bound = BindArguments(argumentNodes);
+		var bound = BindArguments(argumentNodes, [.. indexers.Select(p => p.GetMethod!)]);
 		var candidates = indexers;
 		if (TupleKey(node, indexers, bound, argumentNodes) is { } key)
 		{
