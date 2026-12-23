@@ -1,12 +1,12 @@
 # Session handoff
 
-**2026-12-23 13:22 EST (Eastern Standard Time)**
+**2026-12-23 14:59 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, and what writing them asked for.** All of it is merged into `dev` and pushed. The last code
-change is `db7f406`; only documentation changed since. No GitHub issue is open and no task branch is left. All
-2,417 tests passed just before that merge, on Windows.
+change is `13cde05`; only documentation changed since. No GitHub issue is open and no task branch is left. All
+2,473 tests passed just before that merge, on Windows.
 
 | Merge | What |
 |---|---|
@@ -19,6 +19,8 @@ change is `db7f406`; only documentation changed since. No GitHub issue is open a
 | `d786088` | A line that starts with `.` goes on with the one before it; an argument that was not passed is null |
 | `7eaedd4` | `warn` writes a line to standard error |
 | `db7f406` | `with input` gives a command a text, such as a program's standard input |
+| `fe2511b` | `--dangerously-grant-all`, `--footgun-mode on\|off` and `--sandbox`; `ReqqEngine.AllowEverything` for hosts |
+| `13cde05` | Patterns after `is`: `n is >= 2 and < 10 or 33`, `day is Saturday or Sunday` |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -55,7 +57,9 @@ The reasons are in the [language design](../design/language-design.md), in the s
   `say`; `call warn "x"` reaches the procedure.
 - **ยง8, `with input`** takes a string, or a sequence as a line for each value ended by `\n`; a number and bytes are
   refused. The host decides who takes one, by a handler with three parameters, `(command, input, token)`.
-- New diagnostics: RQ0209, RQ0210, RQ1019, RQ9006, RQ9007.
+- **ยง6, Breaking:** `x is int or true`, for a `dynamic` value or an object, asks whether `x` is `true`. A pattern takes constants
+  only, and an `or` inside one with an `and` outside needs brackets (RQ0211).
+- New diagnostics: RQ0209 to RQ0215, RQ1019, RQ9006 to RQ9008.
 - `Same`, `Warn` and `Input` are at the end of `Keyword`, out of order, on purpose: the parser's keyword sets are a
   `ulong`, and `When` is bit 63.
 
@@ -81,6 +85,8 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 
 ## Known limits
 
+- `--footgun-mode on` was never run for real, only its parts by tests, and the modes of its file on Linux and macOS were never
+  tried. In an elevated terminal it is for the whole machine.
 - On Linux and macOS, Ctrl+C doesn't reach a process that a program left running when it ended itself
   (#28). From how .NET works; not run on either.
 - An uncaught RQ1016 from an `async` nested procedure or a `lam async` names its declaration, not the call (#29; on its page).
@@ -106,11 +112,8 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 
 No issue is waiting. Candidates, none started and in no order:
 
-- **`--dangerously-grant-all`** and its two settings, the user's and the machine's
-  ([dumb idea 10](../design/dumb-ideas.md)). Those are agreed; the details proposed there still need the owner's yes.
-- **C#'s patterns after `is`** (idea 8), which the owner likes, with a warning for a part that changes nothing, and
-  **terse lambdas,** `.Where(.changes.Count > 0)` (idea 11; a dot is the innermost lambda's, agreed). Neither
-  would break a script.
+- **Terse lambdas,** `.Where(.changes.Count > 0)` ([dumb idea 11](../design/dumb-ideas.md); a dot is the innermost
+  lambda's, agreed). It would not break a script.
 - **Colours for Reqq** in the preview pane and editors, and **`.rqproj` files** (idea 9).
 - **The spread's spelling** (ยง16), when the owner wants to return to it.
 - **Older raw ideas:** terminal escapes (2), raising a text (5), `clip` (7).
@@ -119,7 +122,8 @@ No issue is waiting. Candidates, none started and in no order:
 
 The critic passes were removed from AGENTS.md in `5c949bf`; the review loop is meant to cover them. In this
 session it found real problems in most branches, all fixed: six in the question for grants, three in `--register`, two in the
-preview pane, seven in the samples, one in `warn`. It found nothing in the elevated answers, the chained lines or `with input`. If
+preview pane, seven in the samples, one in `warn`, two in
+`--dangerously-grant-all`, five in the patterns. It found nothing in the elevated answers, the chained lines or `with input`. If
 bugs of the kind the critics caught turn up later in merged work, bring a pass back.
 
 Still open from the prompt audits:
