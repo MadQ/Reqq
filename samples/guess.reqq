@@ -1,0 +1,26 @@
+-- guess: a number guessing game. An empty line gives up.
+
+use System.Random
+
+constant Highest = 100
+
+secret = Random.Shared.Next(1, Highest + 1)
+say "I have a number from 1 to" Highest || ". What is it?"
+
+do tries = 1 by 1
+	parse pull answer .
+	if answer = "" then do
+		say "It was" secret || "."
+		leave
+	end
+
+	guess = int.TryParse(answer)
+	select
+		when guess is null then say "That is not a number I know."
+		when guess < secret then say "Higher."
+		when guess > secret then say "Lower."
+		otherwise
+			say "Yes! Tries:" tries
+			leave
+	end
+end

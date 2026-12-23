@@ -3203,3 +3203,5 @@ Open questions elsewhere:
 - 2026-12-23: the first sample, `fp` ([samples](../../samples/README.md)), run on every
 	tier by the conformance suite (§14, §15). §16 has three questions the samples raised: text for a
 	program's input, writing to standard error, and a call chain over several lines.
+- 2026-12-23: more samples: `logsummary`, `rename`, `guess` and an example host, `samples/Host`, a
+	project of the solution, which the conformance suite runs too (§14).

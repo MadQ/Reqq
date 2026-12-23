@@ -7,6 +7,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Reqq.Hosting\Reqq.Hosting.csproj" />
 		<ProjectReference Include="..\..\src\Reqq.Repl\Reqq.Repl.csproj" />
+		<ProjectReference Include="..\..\samples\Host\Reqq.Samples.Host.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

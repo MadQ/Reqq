@@ -46,7 +46,11 @@
 	</Folder>
 	<Folder Name="/samples/">
 		<File Path="samples/fp.reqq" />
+		<File Path="samples/guess.reqq" />
 		<File Path="samples/lib/paths.reqq" />
+		<File Path="samples/logsummary.reqq" />
 		<File Path="samples/README.md" />
+		<File Path="samples/rename.reqq" />
+		<Project Path="samples/Host/Reqq.Samples.Host.csproj" />
 	</Folder>
 </Solution>

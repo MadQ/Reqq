@@ -106,6 +106,134 @@ public class SampleTests
 		static void AllowFp(ReqqEngine engine) => engine.Allow([.. PathTypes, typeof(Console), typeof(TextWriter)]);
 	}
 
+	/// <summary>
+	/// <c>logsummary.reqq</c> counts by level and hour, takes two errors that differ only in a number as one, counts a stack
+	/// trace's line apart, and skips an empty one. The last entry has a colon in its message, which ends no part of it. The log
+	/// comes in as the script's input, so it needs no grant, and gets none here. A log with no such lines is an exit of 1.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(Tiers))]
+	public async Task Logsummary_counts_a_log(ExecutionTier tier)
+	{
+		const string Log = """
+			2026-12-15 10:32:07 ERROR Payments: card declined for order 1234
+			   at Payments.Charge()
+			2026-12-15 10:40:00 ERROR Payments: card declined for order 77
+			2026-12-15 11:00:00 INFO Web: started
+
+			2026-12-15 11:01:00 FATAL Web: failed: no memory
+			""";
+
+		var (summary, exit) = RunSample("logsummary.reqq", tier, ["1"], Log, _ => { });
+		var (_, noLogExit) = RunSample("logsummary.reqq", tier, [], "no log\n", _ => { });
+
+		await Assert.That(summary).IsEqualTo("""
+			4 entries, 1 more lines
+
+			      2    50 %  ERROR
+			      1    25 %  FATAL
+			      1    25 %  INFO
+
+			Busiest hours
+			      2  2026-12-15 10:00  ##############################
+			      2  2026-12-15 11:00  ##############################
+
+			Most frequent errors
+			      2  Payments: card declined for order #
+
+			""".Replace("\r\n", "\n"));
+		await Assert.That(exit).IsNull();
+		await Assert.That(noLogExit).IsEqualTo(1);
+	}
+
+	/// <summary>
+	/// <c>rename.reqq</c> renames nothing without <c>-go</c>, and nothing at all when one new name is taken, by a file or a folder, or wanted twice, or
+	/// would leave the folder: a file lost or overwritten is what a rename script must never do. The folder's names are
+	/// checked after each run, not only what the script says.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(Tiers))]
+	public async Task Rename_loses_no_file(ExecutionTier tier)
+	{
+		using var folder = new TemporaryFolder();
+		string[] before = ["IMG_1.jpg", "IMG_2.jpg", "notes.txt"];
+		foreach (var name in before)
+			File.WriteAllText(Path.Combine(folder.Path, name), name);
+		Directory.CreateDirectory(Path.Combine(folder.Path, "album"));
+
+		foreach (var (pattern, replacement, says) in new[] { ("^IMG_1.jpg$", "notes.txt", "(taken)"), ("^IMG_2.jpg$", "Album", "(taken)"), (@"IMG_\d", "x", "(wanted twice)"), ("^IMG", "../IMG", "(not a file's name)") })
+		{
+			var (refused, refusedExit) = RunSample("rename.reqq", tier, ["-go", folder.Path, pattern, replacement], null, Allow);
+			await Assert.That(refused).Contains(says);
+			await Assert.That(refusedExit).IsEqualTo(1);
+			await Assert.That(Names()).IsEquivalentTo(before);
+		}
+
+		var (shown, _) = RunSample("rename.reqq", tier, [folder.Path, @"^IMG_(\d+)", "holiday-$1"], null, Allow);
+		await Assert.That(shown).IsEqualTo("IMG_1.jpg -> holiday-1.jpg\nIMG_2.jpg -> holiday-2.jpg\n2 to rename: -go does it.\n");
+		await Assert.That(Names()).IsEquivalentTo(before);
+
+		var (done, exit) = RunSample("rename.reqq", tier, ["-go", folder.Path, @"^IMG_(\d+)", "holiday-$1"], null, Allow);
+		await Assert.That(done).EndsWith("2 renamed.\n");
+		await Assert.That(exit).IsNull();
+		await Assert.That(Names()).IsEquivalentTo(["holiday-1.jpg", "holiday-2.jpg", "notes.txt"]);
+		await Assert.That(File.ReadAllText(Path.Combine(folder.Path, "holiday-2.jpg"))).IsEqualTo("IMG_2.jpg");
+
+		string[] Names() => [.. Directory.GetFiles(folder.Path).Select(file => Path.GetFileName(file))];
+
+		static void Allow(ReqqEngine engine) =>
+			engine.Allow(typeof(Directory), typeof(File), typeof(Path), typeof(IOException), typeof(UnauthorizedAccessException));
+	}
+
+	/// <summary>
+	/// <c>guess.reqq</c> with a player who tries 1, 2, 3 and so on: whatever the number is, each try before it is too low and
+	/// the last is right, so the count it gives must be one more than the times it said so. A word is no guess, and an
+	/// empty line gives up.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(Tiers))]
+	public async Task Guess_ends_at_the_number(ExecutionTier tier)
+	{
+		var (played, _) = RunSample("guess.reqq", tier, [], string.Join('\n', Enumerable.Range(1, 100)), engine => engine.Allow(typeof(Random)));
+		var (stopped, _) = RunSample("guess.reqq", tier, [], "many\n\n", engine => engine.Allow(typeof(Random)));
+
+		var tooLow = played.Split('\n').Count(line => line == "Higher.");
+		await Assert.That(played).EndsWith($"Yes! Tries: {tooLow + 1}\n");
+		await Assert.That(stopped).Contains("That is not a number I know.\nIt was ");
+	}
+
+	/// <summary>
+	/// The example host (<c>samples/Host</c>) prices its orders by its rules: each discount that applies, the shop's own check
+	/// caught by the script it refused, a rule that needs a type the shop did not grant reported with its place, and one that
+	/// never ends stopped, and left out of the next order. 20 x 4.50 + 2 x 8 is 106; off it go 5%, two teas and a fifth of the
+	/// mugs, 5.30 + 9 + 3.20. It picks no tier, as a host would not, so it runs once. The rules get 5 seconds, so that a busy
+	/// machine stops only the endless one.
+	/// </summary>
+	[Test]
+	public async Task Host_prices_orders_by_its_rules()
+	{
+		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+
+		await Samples.Host.Shop.RunAsync(output, Path.Combine(SamplesRoot, "Host", "rules"), ruleTime: TimeSpan.FromSeconds(5));
+
+		await Assert.That(output.ToString()).IsEqualTo("""
+			Ada's order
+			5% for 7 years with us
+			2 free tea
+			20% off mug, 340 on hand
+			  ! 5-nosy.reqq(3,5): error RQ0133: 'System.IO.File' is not granted to this script; the host decides which .NET types a script may use.
+			  ! 6-endless.reqq was stopped after 5 s, and is not tried again
+			  106.00 - 17.50 = 88.50
+
+			Grace's order
+			Not that generous
+			  ! 5-nosy.reqq(3,5): error RQ0133: 'System.IO.File' is not granted to this script; the host decides which .NET types a script may use.
+			  6.75 - 0.00 = 6.75
+
+
+			""".Replace("\r\n", "\n"));
+	}
+
 	static string SamplesRoot
 	{
 		get

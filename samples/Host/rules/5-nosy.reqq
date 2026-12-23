@@ -1,0 +1,3 @@
+-- Reaches for the disk, which the shop never granted: it does not compile, so no line of it runs.
+say "Reading..."
+say System.IO.File.ReadAllText("customers.txt")

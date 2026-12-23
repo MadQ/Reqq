@@ -1,0 +1,7 @@
+-- More off than the order costs: the shop's own check refuses it, and the script can catch that as any error.
+if order.Customer.Name <> "Grace" then exit
+try
+	discount = order.Total + 1
+catch e as ArgumentOutOfRangeException
+	say "Not that generous"
+end
