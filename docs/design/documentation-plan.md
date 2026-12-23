@@ -1,7 +1,6 @@
 # Documentation plan
 
-**Status:** proposed (2026-12-23). The direction is agreed; this plan and its outline wait for the owner's approval, and no page
-is written before that.
+**Status:** agreed (2026-12-23), the outline and the pilot's four pages included. The pilot is being built.
 
 Extensive documentation for Reqq's users, with tutorials for scripts that are useful in real life, written and kept current mostly
 by an agent on a cheaper model, and a site to read it on: a tree of pages, sections within a page, an index and a search.
@@ -10,6 +9,7 @@ by an agent on a cheaper model, and a site to read it on: a tree of pages, secti
 
 - **The site is made with [Starlight](https://starlight.astro.build),** not DocFX.
 - **It is local for now.** The repository is private; hosting it is a decision for later.
+- **American spelling,** as the code and .NET have: color, not colour.
 - **It is for people who know some scripting.** Short pages help those who come from PowerShell, C#, Rexx, cmd.exe and bash.
 
 ## What there is
@@ -43,7 +43,7 @@ Starlight calls itself beta and is before 1.0, so its versions are pinned.
 
 - **Left:** the tree, which opens at the current page, with the diagnostics and design notes closed.
 - **Right:** the page's sections, the current one marked as one scrolls.
-- **Top:** search, and light or dark.
+- **Top:** search, and the theme: light, dark or Parchment, a warm one for long reading (from the owner, 2026-12-23).
 - **In a sample:** exact text to copy, its output below it, and a keyword's meaning and link on hover and on keyboard focus.
 - **Below:** the pages before and after, and related ones: a diagnostic links to what explains the rule, and that page back to it.
 - **The index:** an A to Z of keywords, functions, symbols (`||`, `..`) and other languages' words (`foreach`, `grep`, `$?`).
@@ -168,5 +168,4 @@ Each is a branch of its own, with its review, and ends with a look by the owner.
 
 - Does the search put a guide's page above the diagnostics, for a word like `foreach`? The pilot answers it.
 - The API reference: DocFX's output linked from the site, or pages made from the XML file by our own script?
-- Color or colour? The pages have both. Proposed: American spelling, as the code and .NET have.
 - Running a sample in the page needs Reqq in the browser: an idea for much later.

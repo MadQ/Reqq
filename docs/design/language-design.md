@@ -2723,7 +2723,7 @@ docs/
 	those of `language/`, the README and the run-time diagnostics on every tier, and the Syntax and
 	Semantics tests parse and bind the other diagnostic pages'. The design notes' are not, as they
 	are often proposals, not built yet.
-- **A site and guides are planned:** the [documentation plan](documentation-plan.md), proposed.
+- **A site and guides are planned:** the [documentation plan](documentation-plan.md).
 - API reference is generated from XML doc comments; a site generator (e.g. DocFX) can be
 	added later without moving files.
 
