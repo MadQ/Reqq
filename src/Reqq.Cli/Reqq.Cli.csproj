@@ -20,6 +20,11 @@
 		<PublishReadyToRun>true</PublishReadyToRun>
 	</PropertyGroup>
 
+	<!-- The previewer for Explorer, once it was published (Reqq.Preview.csproj): next to reqq.exe, and in the tool's package. -->
+	<ItemGroup>
+		<None Include="$(ArtifactsPath)\publish\Reqq.Preview\release_win-x64\reqq-preview.dll" Condition="Exists('$(ArtifactsPath)\publish\Reqq.Preview\release_win-x64\reqq-preview.dll')" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+	</ItemGroup>
+
 	<ItemGroup>
 		<ProjectReference Include="..\Reqq.Repl\Reqq.Repl.csproj" />
 	</ItemGroup>

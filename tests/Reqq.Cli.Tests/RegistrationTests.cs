@@ -183,6 +183,57 @@ public class RegistrationTests
 	}
 
 	/// <summary>
+	/// Our own previewer is found among the libraries of the <c>reqq</c> that registers, and registered with the extension: its library, and
+	/// the process of Windows' it runs in. Registering again from a place without it takes the class away, and unregistering
+	/// leaves nothing of it, but leaves the class another program registered.
+	/// </summary>
+	/// <remarks>
+	/// The library is an empty file in a folder of the test's own, as registering does not load it. Without the
+	/// <c>AppID</c> Explorer cannot start it at all; that Windows then shows a script is a check by hand.
+	/// </remarks>
+	[Test]
+	public async Task The_own_previewer_is_registered_and_taken_away()
+	{
+		if (!OperatingSystem.IsWindows() || System.Runtime.InteropServices.RuntimeInformation.OSArchitecture != System.Runtime.InteropServices.Architecture.X64)
+			return;
+		const string Classes = @"Software\Classes\CLSID";
+		using var user = new TemporaryKey();
+		var folder = Directory.CreateTempSubdirectory("reqq-previewer").FullName;
+		try
+		{
+			var command = Path.Combine(folder, "reqq.exe");
+			await Assert.That(Registration.FindPreviewer(folder).Library).IsNull().Because("it is not there yet");
+			var library = Path.Combine(folder, "reqq-preview.dll");
+			File.WriteAllText(library, "");
+			var own = Registration.FindPreviewer(folder);
+			await Assert.That(own.Library).IsEqualTo(library);
+
+			var registration = new Registration(user.Key, command);
+			registration.Register(new("Notepad", @"C:\notepad.exe"), own);
+			using (var preview = user.Key.OpenSubKey(Preview)!)
+				await Assert.That(preview.GetValue("")).IsEqualTo(own.Class);
+			using (var type = user.Key.OpenSubKey($@"{Classes}\{own.Class}")!)
+				await Assert.That(type.GetValue("AppID")).IsEqualTo("{6d2b5079-2f0b-48dd-ab7f-97cec514d30b}");
+			using (var server = user.Key.OpenSubKey($@"{Classes}\{own.Class}\InprocServer32")!)
+				await Assert.That(server.GetValue("")).IsEqualTo(library);
+
+			registration.Register(new("Notepad", @"C:\notepad.exe"), Text);
+			using (var type = user.Key.OpenSubKey($@"{Classes}\{own.Class}"))
+				await Assert.That(type).IsNull();
+
+			registration.Register(new("Notepad", @"C:\notepad.exe"), own);
+			user.Key.CreateSubKey($@"{Classes}\{{other}}").Dispose();
+			registration.Unregister();
+			using (var classes = user.Key.OpenSubKey(Classes)!)
+				await Assert.That(classes.GetSubKeyNames()).IsEquivalentTo(["{other}"]);
+		}
+		finally
+		{
+			Directory.Delete(folder, recursive: true);
+		}
+	}
+
+	/// <summary>
 	/// A program and a previewer that were there at the first registration, and are gone at the second, do not come back
 	/// after unregistering: somebody removed them, as an uninstaller does.
 	/// </summary>

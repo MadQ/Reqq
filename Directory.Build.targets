@@ -27,6 +27,9 @@
 		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Cli'">
 			<PropertyGroup><ReqqAllowedReferences>Reqq.Repl</ReqqAllowedReferences></PropertyGroup>
 		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Preview'">
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Syntax</ReqqAllowedReferences></PropertyGroup>
+		</When>
 		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Generators'">
 			<PropertyGroup><ReqqAllowedReferences>-</ReqqAllowedReferences></PropertyGroup>
 		</When>

@@ -484,7 +484,8 @@ static class Command
 				return 0;
 			}
 
-			var previewer = Registration.FindPreviewer();
+			// Not the program's folder: a dotnet tool's program is a small one in another folder than its libraries.
+			var previewer = Registration.FindPreviewer(AppContext.BaseDirectory);
 			registration.Register(ChooseEditor(Registration.Editors()), previewer);
 			Registration.Announce();
 			Console.Out.WriteLine($"Windows now runs .reqq files with {program}.");

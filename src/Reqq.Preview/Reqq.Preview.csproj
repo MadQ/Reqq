@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		Shows .reqq files in Explorer's preview pane, in color (language design §12): a COM class in a library of native code,
+		which Windows' preview process loads without a .NET runtime. 'dotnet publish src/Reqq.Preview -r win-x64' makes
+		reqq-preview.dll, with Visual Studio's C++ tools; Reqq.Cli's next build puts it next to reqq.exe, where
+		registering looks for it. An ordinary build only checks the code.
+	-->
+	<PropertyGroup>
+		<AssemblyName>reqq-preview</AssemblyName>
+		<RootNamespace>Reqq.Preview</RootNamespace>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<PublishAot>true</PublishAot>
+		<OptimizationPreference>Size</OptimizationPreference>
+		<InvariantGlobalization>true</InvariantGlobalization>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Reqq.Syntax\Reqq.Syntax.csproj" />
+	</ItemGroup>
+</Project>

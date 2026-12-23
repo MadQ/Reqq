@@ -101,7 +101,7 @@ public sealed partial class ReqqSession
 	bool InStringOrComment(string text, int at)
 	{
 		foreach (var span in TextClassifier.Classify(Parser.ParseEntry(SourceText.From(string.Concat(text.AsSpan(0, at), "x")), abutment)))
-			if (span.Kind is ScriptTextKind.String or ScriptTextKind.Comment && span.Start <= at && at < span.Start + span.Length)
+			if (span.Kind is TextKind.String or TextKind.Comment && span.Start <= at && at < span.Start + span.Length)
 				return true;
 		return false;
 	}

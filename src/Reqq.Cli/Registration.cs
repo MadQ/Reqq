@@ -25,8 +25,14 @@ sealed class Registration(RegistryKey user, string command)
 	/// <summary>An editor on this machine: what a menu calls it, and its program.</summary>
 	public sealed record Editor(string Name, string Path);
 
-	/// <summary>What shows a file's text in Explorer's preview pane: what to call it, and its COM class.</summary>
-	public sealed record Previewer(string Name, string Class);
+	/// <summary>
+	/// What shows a file's text in Explorer's preview pane: what to call it, and its COM class. <paramref name="Library"/> is
+	/// the file the class is in when it is ours, which is registered with it; null for a class that is registered already.
+	/// </summary>
+	public sealed record Previewer(string Name, string Class, string? Library = null);
+
+	/// <summary>The class of our own previewer: <c>Library.Class</c> in Reqq.Preview.</summary>
+	const string OwnClass = "{D3F5B0A4-6C1E-4F57-9B8A-52E07C9A1D36}", OwnClassKey = $@"CLSID\{OwnClass}";
 
 	/// <summary>Registers, or registers anew: the last <c>reqq</c> to do so is the one that runs scripts.</summary>
 	/// <exception cref="IOException">The registry cannot be written.</exception>
@@ -59,6 +65,16 @@ sealed class Registration(RegistryKey user, string command)
 		Remember(Preview, ours, ReplacedPreviewer);
 		Set(ProgId, OurPreviewer, previewer.Class);
 		Set(Preview, null, previewer.Class);
+		// Gone when this reqq has none, as an older one's may be: nothing would use it.
+		user.DeleteSubKeyTree(Classes + OwnClassKey, throwOnMissingSubKey: false);
+		if (previewer.Library is { } library)
+		{
+			Set(OwnClassKey, null, "Reqq script previewer");
+			// Windows' process for previewers, so that Explorer does not load ours into its own.
+			Set(OwnClassKey, "AppID", "{6d2b5079-2f0b-48dd-ab7f-97cec514d30b}");
+			Set($@"{OwnClassKey}\InprocServer32", null, library);
+			Set($@"{OwnClassKey}\InprocServer32", "ThreadingModel", "Apartment");
+		}
 
 		using var environment = user.CreateSubKey("Environment");
 		var (value, kind) = PathExtOf(environment);
@@ -136,6 +152,10 @@ sealed class Registration(RegistryKey user, string command)
 
 		using (var classes = user.OpenSubKey(Classes.TrimEnd('\\'), writable: true))
 			DeleteEmpty(classes, Extension);
+		user.DeleteSubKeyTree(Classes + OwnClassKey, throwOnMissingSubKey: false);
+		// "CLSID" is every program's: it goes only when it is empty, as it is when ours was the first.
+		using (var classes = user.OpenSubKey(Classes.TrimEnd('\\'), writable: true))
+			DeleteEmpty(classes, "CLSID");
 		// After all that it says to give back, so that an error on the way leaves it for another try.
 		user.DeleteSubKeyTree(Classes + ProgId, throwOnMissingSubKey: false);
 
@@ -225,11 +245,16 @@ sealed class Registration(RegistryKey user, string command)
 	}
 
 	/// <summary>
-	/// PowerToys' previewer of source code, when it is installed and turned on, which is when it registers itself; Windows'
-	/// own of plain text otherwise. PowerToys shows an extension it does not know as plain text too, in its own font and colours.
+	/// Our own previewer, which colors the text, when its library is in <paramref name="folder"/>, where reqq's own are, and
+	/// made for this Windows' processor. Otherwise PowerToys' of source code, when it is installed and turned on, which is when it registers
+	/// itself, and Windows' own of plain text without it. PowerToys shows an extension it does not know as plain text too.
 	/// </summary>
-	public static Previewer FindPreviewer()
+	public static Previewer FindPreviewer(string folder)
 	{
+		var own = Path.Combine(folder, "reqq-preview.dll");
+		if (RuntimeInformation.OSArchitecture == Architecture.X64 && File.Exists(own))
+			return new("reqq's own previewer, in color", OwnClass, own);
+
 		const string PowerToys = "{D8034CFA-F34B-41FE-AD45-62FCBB52A6DA}";
 		foreach (var hive in (RegistryKey[])[Registry.CurrentUser, Registry.LocalMachine])
 		{

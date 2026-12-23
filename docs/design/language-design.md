@@ -2419,8 +2419,16 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	- **The user's own choice in `Open with` stands,** as Windows signs it. `--register` says so, and how to change
 		it. *Rejected:* deleting it, which overrides what the user said.
 	- **The `reqq` that registers is the one that runs scripts,** the last one when there are several.
-	- **The preview pane** has PowerToys' previewer of source code when it is registered, else Windows' of plain text,
-		on the extension itself, so it holds when another program opens the files. PowerToys shows an extension it does
+	- **The preview pane has a previewer of our own, in color** (*agreed and built 2026-12-23*), `Reqq.Preview`. The colors are
+		the parser's, as the REPL's are (§13), light or dark as Windows' apps are, and Windows' own in a contrast theme.
+		- *Native code* (Native AOT): Windows' preview process loads it without a .NET runtime, 1.8 MB, and a preview
+			shows in about 30 ms, or 600 ms when Windows has to start that process first. It references `Reqq.Syntax` alone, so nothing that could run a script is in it.
+		- *It draws nothing itself:* it hands rich text to Windows' own text control, which scrolls, selects and copies.
+		- *The build does not need it:* publishing it takes Visual Studio's C++ tools, which not every machine has. `reqq` uses
+			it when it is there.
+		- *An elevated program does not see it,* as Windows ignores a user's own COM classes there. Explorer is not elevated.
+	- **Without it the preview pane** has PowerToys' previewer of source code when it is registered, else Windows' of plain text.
+		Either is set on the extension itself, so it holds when another program opens the files. PowerToys shows an extension it does
 		not know as plain text, and changes no extension outside its own list (read in its source, 2026-12-23).
 	- **The REPL has `#register` and `#unregister` from its host** (`ReplLoop.Register`), as an embedded one has no
 		program to register.
@@ -2653,6 +2661,7 @@ Reqq/
 │  ├─ Reqq.Hosting/           public embedding API, sandbox policy, address environments, ALCs
 │  ├─ Reqq.Repl/              line editor, highlighting, completion (library)
 │  ├─ Reqq.Cli/               `reqq` executable / dotnet tool: run scripts, start the REPL
+│  ├─ Reqq.Preview/           Explorer's preview pane: a COM class in native code (Windows)
 │  └─ Reqq.Generators/        source generators (syntax nodes, keyword tables); netstandard2.0
 ├─ tests/
 │  ├─ Directory.Build.props   TUnit test executables
@@ -2678,10 +2687,11 @@ fails the build otherwise). Generators are referenced as analyzers only, never a
 | Hosting | Interpreter, Emit |
 | Repl | Hosting |
 | Cli | Repl |
+| Preview | Syntax |
 
 Rules:
 
-- `AllowUnsafeBlocks` is enabled per project, only where needed (expected: Syntax, Runtime).
+- `AllowUnsafeBlocks` is enabled per project, only where needed (expected: Syntax, Runtime, Preview).
 - `InternalsVisibleTo` only for a project's own test project.
 - Every public API in `Reqq.Hosting` has XML docs; missing docs are an error there.
 - Generators target `netstandard2.0` (a Roslyn requirement); everything else targets
@@ -3378,3 +3388,5 @@ Open questions elsewhere:
 	New diagnostics RQ0216 and RQ0217.
 - 2026-12-23: §13, *Editors*: a TextMate grammar and an extension for Visual Studio Code. In the REPL, what `is same as`
 	compares with is no longer colored as a type.
+- 2026-12-23: §12, the preview pane has a previewer of our own, in color; §14, a new project, `Reqq.Preview`. What gives a
+	script its colors is in `Reqq.Syntax`; `ReqqSession.Classify` is as it was.

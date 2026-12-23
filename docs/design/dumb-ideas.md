@@ -372,8 +372,8 @@ It would not warn of a mix of `and` and `or` that is right, only because it has 
 ## 9. Run a script by its name: register `.reqq` with Windows
 
 **Status:** adopted (2026-12-23), from the owner. Asking for the grants a script needs,
-registering, and the preview pane are built: [language design §12](language-design.md#12-embedding), the `reqq` command. Colours in the preview
-and `.rqproj` files are to come.
+registering, and the preview pane are built: [language design §12](language-design.md#12-embedding), the `reqq` command. So are
+colours in the preview pane, with a handler of our own. `.rqproj` files are to come.
 
 `fp C:/x` in cmd or PowerShell runs `fp.reqq`, as it would run `fp.cmd`, and a double-click runs it too.
 
@@ -391,7 +391,7 @@ and `.rqproj` files are to come.
 	`Edit in VS Code`.
 - **The preview pane:** PowerToys hooks its source code previewer to an extension with one registry value
 	per user, which registering could set for `.reqq`. Without PowerToys, Windows' own text previewer would do.
-	Colours need Reqq support in PowerToys, or a preview handler of our own: a later job.
+	Colours need Reqq support in PowerToys, or a preview handler of our own, which it became.
 - `.rqproj` files, once there is such a format.
 
 ### Questions
@@ -539,7 +539,7 @@ adjusted, by how much contrast there is.
 - **The parser knows the groups,** as `and` binds tighter than `or`; the `[ ]` above are nodes it already has. It would be more exact than
 	any color of a word.
 - **Where:** in the REPL, as an entry is typed (what the owner meant). It already colors from the parser, and a terminal can paint any
-	background. The preview pane could follow, once it has a handler of our own. An editor's grammar can't: a theme's rules
+	background. The preview pane could follow, as its handler is our own. An editor's grammar can't: a theme's rules
 	set a text's color, not what is behind it.
 - **The shade needs the terminal's background,** which the REPL doesn't know: it uses the terminal's sixteen colors so that the theme decides.
 	It can ask (the escape sequence OSC 11), once at the start. Where no answer comes, no groups are shown, rather than a guess that
