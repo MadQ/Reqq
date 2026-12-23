@@ -1,12 +1,12 @@
 # Session handoff
 
-**2026-12-23 14:59 EST (Eastern Standard Time)**
+**2026-12-23 15:45 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, and what writing them asked for.** All of it is merged into `dev` and pushed. The last code
-change is `13cde05`; only documentation changed since. No GitHub issue is open and no task branch is left. All
-2,473 tests passed just before that merge, on Windows.
+change is `6cb37c4`; only documentation changed since. No GitHub issue is open and no task branch is left. All
+2,489 tests passed just before that merge, on Windows.
 
 | Merge | What |
 |---|---|
@@ -21,6 +21,7 @@ change is `13cde05`; only documentation changed since. No GitHub issue is open a
 | `db7f406` | `with input` gives a command a text, such as a program's standard input |
 | `fe2511b` | `--dangerously-grant-all`, `--footgun-mode on\|off` and `--sandbox`; `ReqqEngine.AllowEverything` for hosts |
 | `13cde05` | Patterns after `is`: `n is >= 2 and < 10 or 33`, `day is Saturday or Sunday` |
+| `6cb37c4` | Terse lambdas: `.Where(.age > 3)` for `.Where(lam p to p.age > 3)` |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -59,7 +60,9 @@ The reasons are in the [language design](../design/language-design.md), in the s
   refused. The host decides who takes one, by a handler with three parameters, `(command, input, token)`.
 - **ยง6, Breaking:** `x is int or true`, for a `dynamic` value or an object, asks whether `x` is `true`. A pattern takes constants
   only, and an `or` inside one with an `and` outside needs brackets (RQ0211).
-- New diagnostics: RQ0209 to RQ0215, RQ1019, RQ9006 to RQ9008.
+- **ยง10, terse lambdas:** a name that starts with a dot is of the item of the innermost argument that can be a lambda with one
+  parameter; one overload that takes such a lambda is enough. The item itself keeps `lam`.
+- New diagnostics: RQ0209 to RQ0217, RQ1019, RQ9006 to RQ9008.
 - `Same`, `Warn` and `Input` are at the end of `Keyword`, out of order, on purpose: the parser's keyword sets are a
   `ulong`, and `When` is bit 63.
 
@@ -105,6 +108,8 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 - **Nothing of 2026-12-23 was run on Linux or macOS,** the elevated answers' folders (`/var/lib/reqq`, `/var/db/reqq`) included.
 - An older Windows program reads `with input`'s UTF-8 in the console's code page, and Windows' own `sort` takes
   lines of one character for UTF-16 (in `docs/language/command.md`).
+- The REPL offers no members after a terse lambda's dot (`xs.Where(.`), and outside an argument (`f = .name`) there are
+  no terse lambdas.
 - `--register` colours nothing: the preview pane shows `.reqq` files as plain text.
 - Not checked by any test: that a sample's output matches what the prose around it says.
 
@@ -112,8 +117,6 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 
 No issue is waiting. Candidates, none started and in no order:
 
-- **Terse lambdas,** `.Where(.changes.Count > 0)` ([dumb idea 11](../design/dumb-ideas.md); a dot is the innermost
-  lambda's, agreed). It would not break a script.
 - **Colours for Reqq** in the preview pane and editors, and **`.rqproj` files** (idea 9).
 - **The spread's spelling** (ยง16), when the owner wants to return to it.
 - **Older raw ideas:** terminal escapes (2), raising a text (5), `clip` (7).
@@ -123,7 +126,7 @@ No issue is waiting. Candidates, none started and in no order:
 The critic passes were removed from AGENTS.md in `5c949bf`; the review loop is meant to cover them. In this
 session it found real problems in most branches, all fixed: six in the question for grants, three in `--register`, two in the
 preview pane, seven in the samples, one in `warn`, two in
-`--dangerously-grant-all`, five in the patterns. It found nothing in the elevated answers, the chained lines or `with input`. If
+`--dangerously-grant-all`, five in the patterns. It found nothing in the elevated answers, the chained lines, `with input` or the terse lambdas. If
 bugs of the kind the critics caught turn up later in merged work, bring a pass back.
 
 Still open from the prompt audits:
