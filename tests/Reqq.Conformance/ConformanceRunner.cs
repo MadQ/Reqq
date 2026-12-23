@@ -35,8 +35,8 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"(?:<!--\n((?:-- [^\n]*\n)+)-->\n)?(?<![^\n])([ \t]*)```rexx\n(.*?)```", RegexOptions.Singleline)]
 	private static partial Regex RexxFence();
 
-	/// <summary>An <c>output</c> fence right below a sample, a blank line between them or not: what the page says the sample writes (group 1).</summary>
-	[GeneratedRegex(@"\G\n\s*```output\n(.*?)```", RegexOptions.Singleline)]
+	/// <summary>An <c>output</c> fence: what the page says the nearest sample above it writes (group 1), with text or other fences between them or not.</summary>
+	[GeneratedRegex(@"(?<![^\n])[ \t]*```output\n(.*?)```", RegexOptions.Singleline)]
 	private static partial Regex OutputFence();
 
 	/// <summary>
@@ -201,7 +201,7 @@ static partial class ConformanceRunner
 	/// or input says so.
 	/// </summary>
 	/// <remarks>
-	/// What a sample writes is checked against the <c>output</c> fence right below it, when it has one; without one, only that every way
+	/// What a sample writes is checked against the <c>output</c> fence below it, when it has one; without one, only that every way
 	/// writes the same.
 	/// The design notes are not run: their samples are proposals, some not built yet.
 	/// </remarks>
@@ -252,17 +252,21 @@ static partial class ConformanceRunner
 	/// <summary>
 	/// The <c>rexx</c> samples of <paramref name="page"/>, each followed by the hidden setup above it (<see cref="RexxFence"/>), with
 	/// the page's modules (its samples marked <c>-- module:</c>) made the ones <see cref="Run"/> loads. A sample indented in a
-	/// list item has the fence's indentation taken off each line. With each comes the text of the <c>output</c> fence below it, null
-	/// for none. A piece of a file (<see cref="Excerpt"/>) is no sample.
+	/// list item has the fence's indentation taken off each line. With each comes the text of the <c>output</c> fence between it and the next sample, null
+	/// for none; a fence that is no sample's would never be compared, so it fails the page. A piece of a file (<see cref="Excerpt"/>) is no sample.
 	/// </summary>
 	static (string Code, string? Output)[] ReadSamplesAndOutput(string page)
 	{
 		var markdown = Excerpt().Replace(File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n"), "");
 		// The hidden setup goes after the sample, not before: '-- invalid:' and '-- module:' must stay its first line, and its
 		// errors keep the lines the page shows. Every other marker may be on any line.
-		var samples = RexxFence().Matches(markdown).Select(sample => (
+		var fences = RexxFence().Matches(markdown);
+		var outputs = OutputFence().Matches(markdown).ToLookup(output => fences.LastOrDefault(sample => sample.Index < output.Index));
+		if (outputs.FirstOrDefault(sample => sample.Key is null || sample.Count() > 1) is { } stray)
+			throw new InvalidOperationException($"{page} has an output fence that is no sample's, or a second one for a sample:\n{stray.Last().Value}");
+		var samples = fences.Select(sample => (
 			Code: Unindent(sample.Groups[3].Value, sample.Groups[2].Value) + sample.Groups[1].Value,
-			Output: OutputFence().Match(markdown, sample.Index + sample.Length) is { Success: true } output ? Unindent(output.Groups[1].Value, sample.Groups[2].Value) : null)).ToArray();
+			Output: outputs[sample].FirstOrDefault() is { } output ? Unindent(output.Groups[1].Value, sample.Groups[2].Value) : null)).ToArray();
 		Dictionary<string, string>? modules = null;
 		foreach (var (sample, _) in samples)
 			if (ModuleMarker().Match(sample) is { Success: true } module)

@@ -30,7 +30,7 @@ Where two of these disagree, or something seems broken, don't choose and don't w
 
 - Fence Reqq as ` ```rexx `. Every sample is a complete program that runs, on every tier: the suite runs it. One that shows an error starts with
 	`-- invalid: RQnnnn`.
-- **Show what a sample prints** in an ` ```output ` fence right below it. The suite compares it, exactly. Copy it from a run; never write it from your head.
+- **Show what a sample prints** in an ` ```output ` fence below it, before the next sample, one for each. The suite compares it, exactly. Copy it from a run; never write it from your head.
 - What a sample needs but the reader needn't see (grants, arguments, input) goes in an HTML comment right above the fence, a line each, as
 	`tests/Reqq.Conformance/cases/README.md` describes: `-- grant: System.IO.File`, `-- argument: x`, `-- input: x`.
 - A piece of a file in `samples/` goes under `<!-- from: samples/name.reqq -->`. It must be word for word what the file has, and isn't run.
