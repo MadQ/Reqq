@@ -35,3 +35,6 @@ docs/ScratchPad.md
 
 # The packed editor extension
 *.vsix
+
+# A published reqq for the owner to play with, apart from the builds
+/play/
