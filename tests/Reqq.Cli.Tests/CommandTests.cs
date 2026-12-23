@@ -771,6 +771,20 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// <c>--pause</c>, which a double-clicked script is run with, does not wait where the console is not the script's own or
+	/// is redirected: a script run by its name in a terminal goes through the same registered command.
+	/// </summary>
+	/// <remarks>
+	/// A wait would show as a hint on standard error, or hang the test. That it does wait in a window of its own is for a
+	/// check by hand.
+	/// </remarks>
+	[Test]
+	public async Task Pause_does_not_wait_without_a_window_of_its_own()
+	{
+		await Assert.That(ReqqWithInput("say 6 * 7\nexit 3", "--pause", "-")).IsEqualTo(new Run(3, "42\n", ""));
+	}
+
+	/// <summary>
 	/// <c>--forget</c> takes a script that is not there, as one deleted since may still have its grants, says it had none,
 	/// and runs nothing; without a script it is an option written wrong (RQ9005). An elevated run says that it looked among
 	/// the answers of elevated runs.

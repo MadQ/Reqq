@@ -2323,6 +2323,20 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	- **`--no-ask`** is for a scheduled task or a build that has a console and nobody at it, and
 		**`--forget <script>`** takes the answers back. Only `o`, `once`, `a` and `always` are a yes; keys typed
 		before the question was there are dropped.
+- **`reqq --register` makes Windows run a script by its name** (*decided and built 2026-12-23*,
+	[dumb idea 9](dumb-ideas.md#9-run-a-script-by-its-name-register-reqq-with-windows)), and `--unregister` takes it
+	back. For the current user only, so it needs no administrator.
+	- **`.REQQ` goes into the user's `PATHEXT` as `%PATHEXT%;.REQQ`,** which Windows expands to the machine's list.
+		*Why:* a user's value takes the place of the machine's, and a copy of the list would go stale.
+	- **One command line for a terminal and for Explorer,** as Windows has only one: so it is run with
+		**`--pause`**, which waits for a key only when no other process shares the console, and never in a hidden window or a
+		session without a desktop. *Rejected:* waiting
+		whenever that is so, as a scheduled task's `reqq` has a console to itself and nobody to press a key.
+	- **The user's own choice in `Open with` stands,** as Windows signs it. `--register` says so, and how to change
+		it. *Rejected:* deleting it, which overrides what the user said.
+	- **The `reqq` that registers is the one that runs scripts,** the last one when there are several.
+	- **The REPL has `#register` and `#unregister` from its host** (`ReplLoop.Register`), as an embedded one has no
+		program to register.
 - **Script arguments:** everything after the script's path goes to the script, word for word,
 	and it reads them with `parse arg` (§7, [Parsing text](#parsing-text-parse)). The command
 	stops reading options at the script, so `reqq s.reqq --tier x` passes `--tier` on: a script's
@@ -3243,3 +3257,5 @@ Open questions elsewhere:
 	`--forget`.
 - 2026-12-23: §12, *always* works in an elevated run: answers only an administrator can write, which end when
 	the script or a module of it changes (RQ9006).
+- 2026-12-23: §12, `reqq --register` makes Windows run `.reqq` files by their name (RQ9007), with `--unregister`, `--pause`
+	and the REPL's `#register` and `#unregister`.

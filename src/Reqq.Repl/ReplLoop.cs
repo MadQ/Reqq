@@ -94,6 +94,13 @@ public sealed class ReplLoop
 	public Func<string, string?>? Address { get; init; }
 
 	/// <summary>
+	/// Runs <c>#register</c>, given true, and <c>#unregister</c>, given false: whether the platform runs script files with
+	/// the host, which says how it went. Null, the default, when the host is no program that could: they are then no
+	/// meta-commands, and <c>#help</c> does not list them.
+	/// </summary>
+	public Action<bool>? Register { get; init; }
+
+	/// <summary>
 	/// Stops the entry or <c>#load</c> that is running, from any thread, as a token given to
 	/// <see cref="ReqqSession.Run(string, CancellationToken)"/> stops it: it reports RQ1010 where it
 	/// stopped, keeps what it assigned, and the loop reads the next entry. For a host's Ctrl+C.
@@ -214,7 +221,8 @@ public sealed class ReplLoop
 	/// <summary>
 	/// The meta-command <paramref name="text"/> starts with, and the rest of its first line; null when it
 	/// starts with none. <c>#abutment</c> and any other <c>#</c> word is the language's, for the session, and so is
-	/// <c>#address</c> when the host offers no environments (<see cref="Address"/>).
+	/// <c>#address</c> when the host offers no environments (<see cref="Address"/>), and <c>#register</c> and
+	/// <c>#unregister</c> when it does not register (<see cref="Register"/>).
 	/// </summary>
 	(string Name, string Argument)? MetaCommand(string text)
 	{
@@ -223,7 +231,8 @@ public sealed class ReplLoop
 			return null;
 		var end = line.IndexOfAny([' ', '\t', '\n', '\r']);
 		var name = (end < 0 ? line[1..] : line[1..end]).ToString();
-		if (Array.IndexOf(metaCommands, name) < 0 && !(name == "address" && Address is not null))
+		if (Array.IndexOf(metaCommands, name) < 0 && !(name == "address" && Address is not null)
+			&& !(name is "register" or "unregister" && Register is not null))
 			return null;
 		var rest = end < 0 ? ReadOnlySpan<char>.Empty : line[end..];
 		var newline = rest.IndexOfAny('\n', '\r');
@@ -251,8 +260,15 @@ public sealed class ReplLoop
 			case "address":
 				AddEnvironment(argument);
 				break;
+			case "register" or "unregister":
+				if (argument.Length > 0)
+					MetaError("RQ9001", $"'#{name}' takes nothing after it.");
+				else
+					Register!(name == "register");
+				break;
 			default:
-				errors.WriteLine((Address is null ? Help : Help.Replace("  #load", AddressHelp + "  #load")) + (editor is null ? "" : EditorKeys));
+				var help = Address is null ? Help : Help.Replace("  #load", AddressHelp + "  #load");
+				errors.WriteLine((Register is null ? help : help.Replace("  #help", RegisterHelp + "  #help")) + (editor is null ? "" : EditorKeys));
 				break;
 		}
 	}
@@ -359,6 +375,9 @@ public sealed class ReplLoop
 
 	/// <summary>The line <c>#help</c> adds for <c>#address</c>, when the host offers environments.</summary>
 	const string AddressHelp = "  #address <name>  add an address environment, as --address does\n";
+
+	/// <summary>The line <c>#help</c> adds for <c>#register</c>, when the host registers.</summary>
+	const string RegisterHelp = "  #register         run .reqq files by their name, on Windows; #unregister takes it back\n";
 
 	/// <summary>
 	/// The editor's keys, which <c>#help</c> adds when there is an editor. What Ctrl+C does while an entry

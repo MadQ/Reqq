@@ -45,11 +45,34 @@ static class Command
 		  --no-ask                 fails when the script needs a grant it does not have, where
 		                           reqq would ask for it at a console
 		  --forget <script>        forgets what was always allowed to the script, and ends
+		  --register               Windows: runs .reqq files by their name, by a double-click and
+		                           from Explorer's menu, for the current user; and ends
+		  --unregister             takes that back, and ends
+		  --pause                  waits for a key at the end, when the window is reqq's own and
+		                           would close
 		  --version                shows the version
 		  -h, --help               shows this
 		""";
 
+	/// <summary>Whether <c>--pause</c> was given.</summary>
+	static bool pause;
+
 	public static int Run(string[] args)
+	{
+		var code = RunCommand(args);
+		if (pause && OperatingSystem.IsWindows() && !Console.IsInputRedirected && !Console.IsErrorRedirected && Registration.OwnsWindow())
+		{
+			Console.Error.Write("Press any key to close this window.");
+			// Keys typed while the script ran do not close it.
+			while (Console.KeyAvailable)
+				Console.ReadKey(intercept: true);
+			Console.ReadKey(intercept: true);
+		}
+
+		return code;
+	}
+
+	static int RunCommand(string[] args)
 	{
 		// Redirected output is UTF-8 without a BOM, the encoding scripts are read in (language design §12, #22); a
 		// console is left to the platform, as Console.OutputEncoding would change its code page for the shell too.
@@ -126,6 +149,13 @@ static class Command
 					break;
 				case "--forget":
 					return Forget(args[++i]);
+				case "--register":
+					return Register(register: true);
+				case "--unregister":
+					return Register(register: false);
+				case "--pause":
+					pause = true;
+					break;
 				case "-":
 					script = arg;
 					break;
@@ -353,6 +383,69 @@ static class Command
 	}
 
 	/// <summary>
+	/// <c>--register</c> and <c>--unregister</c>, and the REPL's <c>#register</c> and <c>#unregister</c>: whether Windows runs
+	/// <c>.reqq</c> files with this <c>reqq</c>. Asks which editor the menu's <c>Edit</c> opens, when there is a choice and a
+	/// console to ask at.
+	/// </summary>
+	static int Register(bool register)
+	{
+		if (!OperatingSystem.IsWindows())
+			return Fail(CannotRegister, "only Windows runs files by their extension: elsewhere, start a script with the line '#!/usr/bin/env reqq' and make it executable");
+		// 'dotnet reqq.dll': the program is dotnet, which runs no script by itself.
+		if (Environment.ProcessPath is not { } program || Path.GetFileNameWithoutExtension(program).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+			return Fail(CannotRegister, "Windows needs a program to run scripts with: run this with reqq.exe, not 'dotnet reqq.dll'");
+
+		try
+		{
+			var registration = new Registration(Microsoft.Win32.Registry.CurrentUser, program);
+			if (!register)
+			{
+				var found = registration.Unregister();
+				if (found)
+					Registration.Announce();
+				Console.Out.WriteLine(found ? "Windows no longer runs .reqq files with reqq." : ".reqq files were not registered.");
+				return 0;
+			}
+
+			registration.Register(ChooseEditor(Registration.Editors()));
+			Registration.Announce();
+			Console.Out.WriteLine($"Windows now runs .reqq files with {program}.");
+			Console.Out.WriteLine("In a terminal you open from now on, a script runs by its name: 'tool x' runs tool.reqq.");
+			if (Registration.ChosenInstead() is { } other)
+				Console.Out.WriteLine($"""
+
+					But {other} still opens them, as it was chosen for .reqq files, and only you can change that:
+					right-click a .reqq file, then 'Open with', 'Choose another app', 'Reqq' and 'Always'.
+					""");
+			return 0;
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+		{
+			return Fail(CannotRegister, $"the registry cannot be changed: {e.Message}");
+		}
+	}
+
+	/// <summary>The editor the user picks of <paramref name="editors"/>; the first without a console to ask at, for Enter, and at the end of the input.</summary>
+	[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+	static Registration.Editor ChooseEditor(IReadOnlyList<Registration.Editor> editors)
+	{
+		if (editors.Count == 1 || Console.IsInputRedirected || Console.IsErrorRedirected)
+			return editors[0];
+		Console.Error.WriteLine("Which editor should 'Edit' open, in the menu of a .reqq file?");
+		for (var i = 0; i < editors.Count; i++)
+			Console.Error.WriteLine($"  {i + 1}  {editors[i].Name}");
+		while (true)
+		{
+			Console.Error.Write("Its number, or Enter for 1: ");
+			var answer = Console.In.ReadLine()?.Trim();
+			if (string.IsNullOrEmpty(answer))
+				return editors[0];
+			if (int.TryParse(answer, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 1 && number <= editors.Count)
+				return editors[number - 1];
+		}
+	}
+
+	/// <summary>
 	/// The answers this run believes and adds to: the administrators' when it is elevated, the user's otherwise; null when
 	/// there is nowhere to keep them. Never the user's in an elevated run, not even to write (<c>sudo</c> may keep their
 	/// folders): any program of theirs could have written an answer there, or laid a link to be written through.
@@ -434,6 +527,7 @@ static class Command
 			ShellEnvironment.AddTo(engine);
 			return null;
 		};
+		Action<bool> register = on => Register(on);
 		Action<IReadOnlyList<Type>, IReadOnlyList<string>> hint = (types, namespaces) =>
 			Console.Error.WriteLine($"reqq: to grant what the entry needs, type #allow {string.Join(" ", AllowNames(types, namespaces))}");
 
@@ -443,14 +537,14 @@ static class Command
 		object? value;
 		if (Console.IsOutputRedirected)
 		{
-			var loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, MissingGrants = hint };
+			var loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, Register = register, MissingGrants = hint };
 			Console.CancelKeyPress += (_, e) => e.Cancel = loop.CancelEntry();
 			value = loop.Run();
 		}
 		else
 		{
 			using var editor = new ReplEditor(session, StatePath("history"));
-			var loop = new ReplLoop(session, editor, Console.Error) { Allow = allow, Address = address, MissingGrants = hint };
+			var loop = new ReplLoop(session, editor, Console.Error) { Allow = allow, Address = address, Register = register, MissingGrants = hint };
 
 			// Added after the editor's handler (see ReplEditor), so this one decides. Ending reqq gives the
 			// console back as it was first. At the prompt Ctrl+C is a key press, so this never sees it there.
@@ -661,6 +755,9 @@ static class Command
 
 	/// <summary>A module an elevated run may not load, as it is not one of those the script was always allowed something with.</summary>
 	const string NotApproved = "RQ9006";
+
+	/// <summary><c>--register</c> or <c>--unregister</c> where it cannot work.</summary>
+	const string CannotRegister = "RQ9007";
 }
 
 /// <summary>

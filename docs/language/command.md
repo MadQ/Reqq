@@ -19,6 +19,9 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--address shell` | Lets the script [run programs](#running-programs) with `address shell` and `address capture`. With no script, the REPL's entries may. |
 | `--no-ask` | Fails when the script needs a grant it does not have, where `reqq` would [ask for it](#grants-a-script-asks-for) at a console: for a scheduled task or a build. |
 | `--forget <script>` | Forgets what was [always allowed](#grants-a-script-asks-for) to the script, and ends. |
+| `--register` | Makes Windows [run `.reqq` files by their name](#running-a-script-by-its-name), and ends. |
+| `--unregister` | Takes that back, and ends. |
+| `--pause` | Waits for a key at the end when the window is `reqq`'s own, as after a double-click, and would close. Not in a hidden window or a session without a desktop. |
 | `--version` | Shows the version. |
 | `-h`, `--help` | Shows the usage. |
 
@@ -77,6 +80,33 @@ again, and keeps the answers where only an administrator can write, in the regis
 - **`--forget`** in an elevated run is for these answers.
 - **Only the script and its modules are watched**, not a program it runs or a file it reads. Keep
 	those where only an administrator can write.
+
+## Running a script by its name
+
+On Windows, `reqq --register`, or `#register` in the REPL, makes `.reqq` files run as `.cmd` files do.
+It is for your user alone, so it needs no administrator:
+
+```text
+> reqq --register
+Windows now runs .reqq files with C:\Tools\reqq.exe.
+In a terminal you open from now on, a script runs by its name: 'tool x' runs tool.reqq.
+```
+
+- **In cmd and PowerShell**, `tool x` runs `tool.reqq` from the current folder (`.\tool x` in PowerShell) or
+	the `PATH`, with its arguments, pipes, redirection and exit code. There is no place for `reqq`'s own
+	options, so the script [asks for what it needs](#grants-a-script-asks-for).
+- **A double-click** runs it too, and the window stays open until you press a key.
+- **Explorer's menu** has `Run`, `Run as administrator` and `Edit with …`. When you register at a console and
+	there are several editors, `reqq` asks which.
+- **When you chose another program for `.reqq` files**, in `Open with`, Windows keeps to that, for a
+	double-click and a name alike, and lets no program change it. `--register` then says how you can.
+- **The `reqq` you register with is the one that runs scripts.** After moving it, or to use another, register
+	again.
+- **`reqq --unregister`** takes it all back, and gives `.reqq` files to the program that had them before, if one did. A choice you made in `Open with` is yours, and stays.
+
+What it writes is under `HKCU\Software\Classes`, for `.reqq` and `Reqq.Script`, and `.REQQ` in your user's
+`PATHEXT`. On Linux and macOS, a script runs by its name when it starts with `#!/usr/bin/env reqq` and is
+executable, so there `--register` is an error ([RQ9007](../diagnostics/RQ9007.md)).
 
 ## Running programs
 

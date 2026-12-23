@@ -63,6 +63,7 @@ public partial class ReplTranscriptTests
 	/// <c>#load</c> that sends it a command, with <see cref="ReplLoop.CancelEntry"/>, as the command's
 	/// Ctrl+C does: the run stops at its next check. <c>#address echo</c> adds an environment <c>echo</c>, whose
 	/// command gives its own text, as the command's <c>#address shell</c> adds <c>shell</c>; any other name is refused.
+	/// <c>#register</c> and <c>#unregister</c> write that they were called: what the command does for them is its own.
 	/// </remarks>
 	[Test]
 	[MethodDataSource(nameof(Transcripts))]
@@ -121,6 +122,7 @@ public partial class ReplTranscriptTests
 				engine.Address("echo", (FormattableString command) => command.ToString(CultureInfo.InvariantCulture));
 				return null;
 			},
+			Register = on => output.Write(on ? "registered\n" : "unregistered\n"),
 		};
 		// The key press of the reqq command's Ctrl+C, which stops a running entry through the same call: a
 		// transcript stops its own entry with 'address halt "now"', at a line it chooses, with no timing involved.
