@@ -106,11 +106,11 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 
 No issue is waiting. Candidates, none started and in no order:
 
-- **`--dangerously-grant-all`** and its setting ([dumb idea 10](../design/dumb-ideas.md)). The two ways in are
-  agreed; the rest is proposed there and needs the owner's answers first, above all whether the setting needs an administrator for
-  runs that are not elevated.
-- **Terse lambdas,** `.Where(.changes.Count > 0)` (idea 11), and **`is A or B`** (idea 8): both raw, written out
-  with questions. Neither would break a script.
+- **`--dangerously-grant-all`** and its two settings, the user's and the machine's
+  ([dumb idea 10](../design/dumb-ideas.md)). Those are agreed; the details proposed there still need the owner's yes.
+- **C#'s patterns after `is`** (idea 8), which the owner likes, with a warning for a part that changes nothing, and
+  **terse lambdas,** `.Where(.changes.Count > 0)` (idea 11; a dot is the innermost lambda's, agreed). Neither
+  would break a script.
 - **Colours for Reqq** in the preview pane and editors, and **`.rqproj` files** (idea 9).
 - **The spread's spelling** (ยง16), when the owner wants to return to it.
 - **Older raw ideas:** terminal escapes (2), raising a text (5), `clip` (7).

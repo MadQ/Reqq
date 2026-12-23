@@ -324,25 +324,47 @@ notes = clip.md
 
 It would hold wherever `is` does, not after `when` alone: `if x is int or long then …`.
 
-### How it could work
+The owner likes C#'s patterns for values too (2026-12-23): `a is >= 2 and < 10 or > 22 and < 30 and not 27 or 33` says what
+takes some working out as `a >= 2 and a < 10 or a > 22 and a < 30 and a <> 27 or a = 33`.
 
-- **After `is`, a type on the other side of `or` belongs to the `is`.** `x is A or B` means `x is A or x is B`,
-	and `x is A or B or y > 3` ends the list at the first operand that is not a type. A type is no value, so
-	`B` there is an error today (RQ0140) and no script that works changes its meaning.
-- **Binder only,** as for enum members ([idea 4](#4-enum-members-without-the-enums-name)): it is rewritten to the
-	long form, with `x` evaluated once, and the tiers never see the short one.
-- **`and` the same way,** for interfaces: `x is IDisposable and IEnumerable`.
+### How it could work (proposed)
+
+- **After `is` comes a pattern:** a type, a comparison with its left side left out (`>= 2`), or a literal (`33`, `"yes"`, `null`),
+	joined with `not`, `and` and `or`, which bind in that order as everywhere, and brackets. No property patterns
+	(`{ Length: > 5 }`), which are braces and symbols where `lam` or a plain comparison reads well.
+- **Nothing breaks:** `is >= 2`, `is 33` and `is A or B` are errors today (RQ0105, RQ0019, RQ0140).
+- **The value is evaluated once,** and the binder rewrites the pattern to the long form, so the tiers never see it.
+- **Only literals and constants as values.** A variable would make `x is int and ready` a guess: a condition of its own, as it
+	is today, or a value to compare with?
+
+### Where the pattern ends
+
+C# has two sets of words: `and` and `or` stay inside a pattern, `&&` and `||` end it. Reqq has one. `x is int and y > 3` works today
+and must go on working, so an operand that cannot be part of a pattern (`y > 3`) ends it. That leaves one case with two
+readings: `a is 1 or 2 and b = 3` is `(a is 1 or 2) and b = 3` to most readers, and `a is 1 or (a is 2 and b = 3)` by precedence. Proposed: an error
+that asks for brackets, only where an `or` in the pattern is followed by an `and` outside it. An error can be relaxed later, but a
+meaning cannot be changed.
+
+### A warning for a part that does nothing
+
+The classic slips have one thing in common: a part of the pattern changes no answer. A warning can say so without guessing
+at style, "`or int` changes nothing here: did you mean `not (string or int)`?":
+
+- **`x is not string or int`** is true for every value that is no string, an `int` included, so `or int` does nothing. C#
+	warns of this one since C# 14 (CS9336), and so it needs no error of its own.
+- **`… or 33 and not 27`** is `… or (33 and not 27)`: 33 is never 27, so `not 27` does nothing, and a 27 that an earlier part lets in
+	stays in. C# says nothing about it (tried 2026-12-23).
+- **`> 5 and < 3`** is never true.
+
+It would not warn of a mix of `and` and `or` that is right, only because it has no brackets.
 
 ### Questions
 
-- **`is not A or B`.** English reads "neither", the rule above gives "not A, or B", and C# has the same trap in its
-	patterns. Proposed: an error that says to write `not (x is A or B)`, or `x is not A and x is not B`.
 - **A name that is both** a type and a variable of the script: the variable, as today, or an error, as RQ0208 is for
 	enum members?
-- **Values too?** `if n = 1 or 2` is the same wish, but for `=` the short form is taken: `day = (Monday or Friday)`
-	compares with the two flags combined. A word of its own would be clearer: `if n in [1, 2]`. An idea of its own, then.
-- **More of C#'s patterns** (`x is > 5`, property patterns)? Proposed: no. They are symbols where a comparison
-	already reads well.
+- **Enum members:** `day is Saturday or Sunday` follows from it, and reads better than anything Reqq has for it now, as
+	`day = (Saturday or Sunday)` combines the two as flags. Is it part of this from the start?
+- **Which equality** has a literal: that of `=`, so that `x is 33` and `x = 33` always agree? And a `dynamic` value?
 
 ---
 
@@ -422,6 +444,11 @@ A switch that lets the script use every .NET type, and run programs, with no que
 	for each editor found.
 - Still open: whether the engine gets a mode for it, and whether the REPL offers it.
 
+- **Two settings** (agreed 2026-12-23). One is the user's own, with no UAC prompt, and elevated runs ignore it; the other is the machine's,
+	which takes an administrator to switch on and holds for elevated runs too. This replaces the one setting with a UAC prompt above.
+	*Why:* a check belongs where there is a boundary ([language design §12](language-design.md#12-embedding)). A program that can
+	write the user's setting can already do all a script could with it; an elevated run is where that would give it more.
+
 ### Proposed (not agreed yet)
 
 - **What it turns off:** the list of .NET types, and the question for them, and `--address shell` is on. What it
@@ -436,17 +463,12 @@ A switch that lets the script use every .NET type, and run programs, with no que
 	A script then finds a type by its full name in any assembly .NET can load, without the assembly named as
 	`--allow 'System.Uri, System.Private.Uri'` must now.
 - **The REPL:** as an option when it starts, `reqq --dangerously-grant-all`, and no `#` command. Otherwise a pasted line could turn it on.
-- **The setting is kept beside the elevated answers,** in `HKLM\Software\Reqq` on Windows, which only an administrator can
-	write already ([language design §12](language-design.md#12-embedding)), and `reqq` says how to switch it off each
-	time it warns.
+- **The machine's setting is kept beside the elevated answers,** in `HKLM\Software\Reqq` on Windows, which only an administrator can
+	write already ([language design §12](language-design.md#12-embedding)), and the user's beside the user's own answers. `reqq` says how to
+	switch it off each time it warns.
 
 ### Questions
 
-- **Does the setting need an administrator when the run is not elevated?** By "a check belongs where there is a
-	boundary" ([language design §12](language-design.md#12-embedding)), a program that can write a user's own setting can already do all that a
-	script could with it. The boundary is at elevated runs, which must not believe such a setting. So there could be one for the user, with
-	no UAC prompt, which elevated runs ignore, and one for the machine. For UAC in both: it is a pause
-	that nobody clicks past by accident, which is what "footgun mode" is meant to be.
 - **Which name for the setting:** `--footgun-mode on` is the joke, and the switch's name says it plainly.
 - **Can an administrator forbid it,** for a machine many people use? The same place could hold a "never".
 
@@ -488,7 +510,7 @@ something (`lam f to Path.GetFileName(f)`).
 
 - **The item itself** has no name after the dot. Keep `lam` for it, or a word, `it`? Proposed: keep `lam`: once an
 	item needs a name, giving it a good one is worth the two words.
-- **A call inside the argument:** in `.Where(.tags.Any(.name = "x"))`, whose `name`? Proposed: always the innermost lambda's, and
+- **A call inside the argument:** in `.Where(.tags.Any(.name = "x"))`, whose `name`? The innermost lambda's (agreed 2026-12-23), and
 	`lam` when the outer item is wanted. But `.Select(Path.GetFileName(.path))` must then be the outer call's, as `GetFileName`
 	expects a string. So "innermost" means the innermost argument where a delegate is expected, which only the binder knows,
 	and overloads that take either (a string or a delegate) make it harder.
