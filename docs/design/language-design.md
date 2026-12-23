@@ -851,13 +851,13 @@ end log
 
 	```rexx
 	procedure save(path as string)
-		if path = "" then return warn("no path")
+		if path = "" then return complain("no path")
 		File.WriteAllText(path, "data")
 	end save
 
-	procedure warn(message as string)
+	procedure complain(message as string)
 		say "warning:" message
-	end warn
+	end complain
 	```
 - **Calls as clauses.** A clause that is a call (it ends in an abutted argument list:
 	`greet("Ada")`, `list.Add(x)`) is an instruction, and its result, if any, is discarded.
@@ -1436,7 +1436,8 @@ on can so say what went wrong, or how it is used, without a grant.
 - **It is not an error.** The run goes on, and the exit code is the script's to give.
 - **A host that sets no `ErrorOutput` gets warnings in its `Output`**, as it gets trace lines, so none is lost.
 - *Why a keyword of its own:* it is the shortest thing to write, and a message on the wrong stream is a common
-	mistake that a word prevents. Keywords are not reserved, so a variable `warn` stays possible. *Rejected:*
+	mistake that a word prevents. Keywords are not reserved, so a variable `warn` stays possible,
+	and so does a procedure, but a clause `warn("x")` is the instruction, as `say("x")` is: `call warn "x"` calls it. *Rejected:*
 	`say to error "…"`, longer for the same, and Rexx's `lineout stderr`, a function with a file's name.
 - *Why no grant:* a script may write to its output without one, and this is the same power.
 
@@ -3283,5 +3284,5 @@ Open questions elsewhere:
 	already is not guarded against.
 - 2026-12-23: §3, a line that starts with `.` goes on with the one before it. §7, **Breaking:** an argument that was
 	not passed is null for `parse arg`, not `""`; both read as empty.
-- 2026-12-23: §7 and §12, `warn` built: a line for the host's error output, `ReqqEngine.ErrorOutput`. `warn` is a keyword, so
-	`warn x` is no longer two names concatenated, which was no clause anyway.
+- 2026-12-23: §7 and §12, `warn` built: a line for the host's error output, `ReqqEngine.ErrorOutput`. **Breaking:** in a script with a
+	procedure `warn` of its own, a clause `warn("x")` is now the instruction; `call warn "x"` or another name calls the procedure.
