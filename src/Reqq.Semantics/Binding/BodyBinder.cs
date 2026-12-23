@@ -738,6 +738,18 @@ sealed partial class BodyBinder
 			// The default step stays an int, as in C#'s 'c += 1': converting it would reject a char loop.
 			: new BoundLiteral(header, 1, TypeSymbol.Int);
 
+		// After an error the step may be no number. A dynamic one may be none either (a TimeSpan): it is compared only where the test below compares it with 0 anyway.
+		if (header.After(Keyword.By) is { } written && (step.Type.IsNumeric || step.Type.Kind == TypeKind.Dynamic) && (limit is not null || !type.IsDynamicOrError))
+		{
+			var isZero = BindBinary(written, BinaryOperator.Equal, step, new BoundLiteral(written, 0, TypeSymbol.Int));
+			if (isZero.Type.Kind == TypeKind.Dynamic)
+				isZero = FromDynamic(isZero, TypeSymbol.Bool);
+			if (isZero is BoundLiteral { Value: true })
+				Report(DiagnosticCode.StepIsZero, written);
+			else if (isZero is not BoundLiteral)
+				initializer.Add(new BoundIf(written, isZero, new BoundRaise(written, new BoundMethodCall(written, null, StepIsZero, []), null), null));
+		}
+
 		var current = new BoundVariable(header, variable);
 		BoundExpression? condition = null;
 		if (limit is not null)
@@ -778,6 +790,8 @@ sealed partial class BodyBinder
 		var increment = new BoundAssignment(header, variable, narrowed);
 		return (variable.Name, condition, increment);
 	}
+
+	static readonly System.Reflection.MethodInfo StepIsZero = typeof(ReqqErrors).GetMethod(nameof(ReqqErrors.StepIsZero))!;
 
 	/// <summary>A value evaluated once: a constant as it is, anything else into a temporary assigned in <paramref name="initializer"/>.</summary>
 	BoundExpression Once(BoundExpression value, ImmutableArray<BoundStatement>.Builder initializer)

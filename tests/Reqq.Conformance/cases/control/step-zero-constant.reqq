@@ -1,0 +1,9 @@
+-- invalid: RQ0218 RQ0218 RQ0218
+-- A constant step of 0 is an error where it is written (language design §7), folded or a constant's name too, with a limit or without.
+constant Nothing = 0
+do i = 1 to 3 by 0
+end
+do x = 1.0 by 2 - 2
+end
+do i = 1 to 3 by Nothing
+end

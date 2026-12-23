@@ -179,6 +179,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0215](RQ0215.md) | A pattern that is always true, or never | warning |
 | [RQ0216](RQ0216.md) | A dot with no item | error |
 | [RQ0217](RQ0217.md) | A lambda that ignores its item | error |
+| [RQ0218](RQ0218.md) | A loop with a step of 0 | error |
 
 | ID | Title | Severity |
 |---|---|---|
@@ -202,6 +203,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ1017](RQ1017.md) | An `await` that cannot wait without script threads | error |
 | [RQ1018](RQ1018.md) | A value type or a string given to `is same as` at run time | error |
 | [RQ1019](RQ1019.md) | A command's input of the wrong type at run time | error |
+| [RQ1020](RQ1020.md) | A loop's step that is 0 at run time | error |
 
 ## The REPL and the `reqq` command
 

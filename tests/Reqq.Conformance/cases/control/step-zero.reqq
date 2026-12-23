@@ -1,0 +1,47 @@
+-- A step of 0 is RQ1020 before the first pass (language design §7), whatever its type, with a limit or without, and also
+-- where the loop would have run no pass (5 to 3). The step is evaluated once: 'next()' says so once, before the check. A
+-- step that is not 0 runs as ever, down too, and a dynamic one is checked by its run-time value.
+try
+	do i = 1 to 3 by next()
+		say "never"
+	end
+catch e as ReqqException
+	say "caught"
+end
+z = 0
+try
+	do i = 5 to 3 by z
+	end
+	say "never"
+catch e as ReqqException
+	say "no pass either"
+end
+half = 0.0
+try
+	do x = 1.5 by half
+		say "never"
+	end
+catch e as ReqqException
+	say "without a limit"
+end
+d as dynamic = 0
+try
+	do any as dynamic = 1 to 3 by d
+		say "never"
+	end
+catch e as ReqqException
+	say "dynamic"
+end
+down = -2
+do i = 5 to 1 by down
+	say i
+end
+none = 0m
+do price = 1m to 3m by none
+	say "never"
+end
+
+procedure next() as int
+	say "step"
+	return 0
+end
