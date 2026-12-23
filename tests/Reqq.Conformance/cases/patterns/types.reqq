@@ -1,0 +1,20 @@
+-- Types in a pattern, with values beside them. After 'and' the value is of the type before it, so an object can be
+-- compared; and an exception filter names its types once.
+items as array of object? = [1, 5L, "x", "yes", 2.5, 'c', null]
+do o over items
+	say (o otherwise "null") ":" (o is string or int) (o is int and > 0) (o is null or "yes") (o is not (string or int)) (o is string and not "x")
+end
+procedure attempt(e as Exception)
+	try
+		raise e
+	catch x when x is ArgumentException or InvalidOperationException
+		say "caught" x.Message
+	catch x
+		say "other" x.Message
+	end
+end
+attempt(ArgumentException("one"))
+attempt(InvalidOperationException("two"))
+attempt(FormatException("three"))
+pair as object = (1, "a")
+say (pair is (int, string)) (pair is (int, string) or string) (pair is (string) or int)

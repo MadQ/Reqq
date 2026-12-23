@@ -318,7 +318,8 @@ notes = clip.md
 
 ## 8. Allow pattern-matching / short-forms for `when`
 
-**Status:** raw (2026-12-23), from the owner.
+**Status:** adopted (2026-12-23), from the owner, and built: [language design §6](language-design.md#patterns-after-is), which has
+the answers to the questions below.
 
 - e.g. `catch e when e is IOException or UnauthorizedAccessException` instead of `catch e when e is IOException or e is UnauthorizedAccessException`
 
@@ -327,7 +328,7 @@ It would hold wherever `is` does, not after `when` alone: `if x is int or long t
 The owner likes C#'s patterns for values too (2026-12-23): `a is >= 2 and < 10 or > 22 and < 30 and not 27 or 33` says what
 takes some working out as `a >= 2 and a < 10 or a > 22 and a < 30 and a <> 27 or a = 33`.
 
-### How it could work (proposed)
+### How it works (proposed, and agreed)
 
 - **After `is` comes a pattern:** a type, a comparison with its left side left out (`>= 2`), or a literal (`33`, `"yes"`, `null`),
 	joined with `not`, `and` and `or`, which bind in that order as everywhere, and brackets. No property patterns

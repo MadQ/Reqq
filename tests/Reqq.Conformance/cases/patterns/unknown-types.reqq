@@ -1,0 +1,7 @@
+-- A value whose type is known only as it runs, 'dynamic' or an object: a number equals a number of another type, as with
+-- '=', and a value that cannot be compared is simply not the constant, where '=' would be RQ1002.
+values as array of object? = [5, 5L, 5.0, 5m, "5", null, true, 0.5, DayOfWeek.Monday]
+do o over values
+	d as dynamic = o
+	say (o otherwise "null") ":" (o is 5) (d is 5) (o is <> 5) (d is not 5) (o is > 4) (d is > 4 and < 6) (d is "5" or true) (o is DayOfWeek.Monday or "x")
+end

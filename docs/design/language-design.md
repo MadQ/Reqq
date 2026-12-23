@@ -723,6 +723,37 @@ Concatenation always produces a string and is the **only** implicit conversion t
 
 See the [numeric model](numeric-model.md#5-operators) for the operator table.
 
+### Patterns after `is`
+
+*Agreed and built 2026-12-23* ([dumb idea 8](dumb-ideas.md#8-allow-pattern-matching--short-forms-for-when)).
+The reference is [Patterns after `is`](../language/syntax.md#patterns-after-is).
+
+`n is >= 2 and < 10 or > 22 and < 30 and not 27 or 33`: C#'s patterns, less those with braces. *Why:* it reads as it is said,
+where the long form names `n` seven times and has to be worked out.
+
+- **A part is** a type, `null`, a literal, a constant, an enum's member, or a comparison without its left side. *Rejected:* property
+	patterns (`{ Length: > 5 }`), which are symbols where a comparison reads well.
+- **The tree is that of the `and`s and `or`s,** as for any condition: only the first part is under the `is`, and the binder gives
+	the others its value. So the precedence is the usual one by construction, and what a script meant before, it means still.
+- **The tiers see the long form,** with the value in a temporary.
+- **What ends a pattern:** C# has `and` for inside and `&&` for after; Reqq has one word. So an operand that can be a condition
+	is one: a comparison with a left side, a variable, a `bool` constant. A variable is never a value to compare with, or
+	`x is int and ready` would be a guess (RQ0213).
+- **An `or` inside with an `and` outside is an error,** RQ0211: `a is 1 or 2 and b = 3`, and its mirror image `b = 3 and a is 1 or 2`. An error
+	can be relaxed later; a meaning cannot be changed.
+- **A name that is both a type and a variable** is the variable after `and` and `or`, as it was, and the type right after `is`, as it
+	was. An enum's member that is a variable too is RQ0208, as beside `=`.
+- **The equality is that of `=`,** so `x is 33` and `x = 33` agree, but for one thing: where the type is known only at run
+	time, a value of a kind that `=` cannot compare is `False`, not RQ1002. `is` asks what a value is, and another kind of
+	value is an answer. A number equals a number of another type there, so an object that holds the `long` 5 `is 5`. *That is not C#'s way,*
+	where the type has to be the constant's own; for `dynamic` that would make `d is 5` and `d = 5` disagree.
+- **Warnings for what does nothing,** RQ0214 and RQ0215, and none for style. They are found by asking the pattern about
+	sample values, with each part and without it: each constant, one between each two and one past the ends, and `null`, each of
+	every mix of types that can occur. That is exact for what patterns say, and needs no rule for each slip. Where a sample
+	may not stand for all (a comparison with a text, a number no `decimal` holds), there is no warning.
+- `true` and `false` after `and` or `or` are a part only where the value may be a `bool`. **Breaking,** for a `dynamic` value
+	or an object only: `x is int and true` asks now whether `x` is `true`.
+
 ## 7. Control flow
 
 ### Blocks
@@ -3310,3 +3341,6 @@ Open questions elsewhere:
 	questions the first samples raised are all answered.
 - 2026-12-23: §12, `--dangerously-grant-all`, `--footgun-mode` and `--sandbox` built, with `ReqqEngine.AllowEverything`
 	([.NET interop §1](dotnet-interop.md#granting-everything-reqqenginealloweverything)). New diagnostic RQ9008.
+- 2026-12-23: §6, *Patterns after `is`* built ([syntax](../language/syntax.md#patterns-after-is)): comparisons, literals, constants and
+	enum members after `is`, joined by `not`, `and` and `or`. New diagnostics RQ0211 to RQ0215, the last two warnings.
+	**Breaking:** `x is int and true`, where `x` is `dynamic` or an object, asks whether `x` is `true`.

@@ -23,7 +23,7 @@ public class EnumNameBindingTests
 	[Arguments("day as DayOfWeek = Munday", "RQ0100: 'Munday' has not been declared or assigned before this. DayOfWeek has no member of that name either.")]
 	[Arguments("day as DayOfWeek\nok = day = Munday", "RQ0100: 'Munday' has not been declared or assigned before this. DayOfWeek has no member of that name either.")]
 	[Arguments("ok = \"a\".Equals(\"b\", Ordinl)", "RQ0100: 'Ordinl' has not been declared or assigned before this. StringComparison has no member of that name either.")]
-	[Arguments("day as DayOfWeek\nok = day = Monday or Friday", "RQ0100: 'Friday' has not been declared or assigned before this. A comparison binds tighter than 'or': to compare with several members of DayOfWeek, put them in parentheses, as in 'x = (A or B)'.")]
+	[Arguments("day as DayOfWeek\nok = day = Monday or Friday", "RQ0100: 'Friday' has not been declared or assigned before this. A comparison binds tighter than 'or': to compare with several members of DayOfWeek, put them in parentheses, as in 'x = (A or B)'. To ask for any one of them, use 'is': 'x is A or B'.")]
 	[Arguments("day = Monday", "RQ0100: 'Monday' has not been declared or assigned before this.")]
 	public async Task An_unknown_name_says_which_enum_was_expected(string source, string message) =>
 		await Assert.That(Messages(source)).IsEqualTo(message);

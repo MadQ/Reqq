@@ -1,0 +1,6 @@
+-- An enum's members need no name of the enum, as beside '='.
+day = DayOfWeek.Sunday
+say (day is Saturday or Sunday) (day is Monday) (day is not (Saturday or Sunday)) (day is >= Monday and <= Friday)
+say (day is DayOfWeek.Monday or DayOfWeek.Sunday)
+maybe as DayOfWeek? = null
+say (maybe is null or Monday) (maybe is Monday or Tuesday)

@@ -1,0 +1,13 @@
+-- grant: System.Environment System.Uri,System.Private.Uri
+-- A name after 'is' that is a type is the type, whatever else has it; a qualified one may be a nested type or a constant.
+constant Uri = 5
+u as object = Uri("http://localhost/")
+say (u is Uri) (u is string or System.Uri)
+folder = Environment.SpecialFolder.Desktop
+say (folder is Environment.SpecialFolder.Desktop or Environment.SpecialFolder.Windows) (folder is Windows or Desktop)
+o as object = folder
+say (o is Environment.SpecialFolder or string) (o is Environment.SpecialFolder.Windows or Environment.SpecialFolder.Desktop)
+say (3 is byte.MaxValue or 3) (o is Environment.SpecialFolder)
+-- A property is a condition.
+s = "text"
+say (s is string and s.Length > 3) (s is "text" and Environment.HasShutdownStarted)
