@@ -2335,6 +2335,9 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	- **The user's own choice in `Open with` stands,** as Windows signs it. `--register` says so, and how to change
 		it. *Rejected:* deleting it, which overrides what the user said.
 	- **The `reqq` that registers is the one that runs scripts,** the last one when there are several.
+	- **The preview pane** has PowerToys' previewer of source code when it is registered, else Windows' of plain text,
+		on the extension itself, so it holds when another program opens the files. PowerToys shows an extension it does
+		not know as plain text, and changes no extension outside its own list (read in its source, 2026-12-23).
 	- **The REPL has `#register` and `#unregister` from its host** (`ReplLoop.Register`), as an embedded one has no
 		program to register.
 - **Script arguments:** everything after the script's path goes to the script, word for word,
@@ -3259,3 +3262,4 @@ Open questions elsewhere:
 	the script or a module of it changes (RQ9006).
 - 2026-12-23: §12, `reqq --register` makes Windows run `.reqq` files by their name (RQ9007), with `--unregister`, `--pause`
 	and the REPL's `#register` and `#unregister`.
+- 2026-12-23: §12, `reqq --register` gives Explorer's preview pane a previewer for `.reqq` files.

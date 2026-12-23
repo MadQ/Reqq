@@ -407,10 +407,12 @@ static class Command
 				return 0;
 			}
 
-			registration.Register(ChooseEditor(Registration.Editors()));
+			var previewer = Registration.FindPreviewer();
+			registration.Register(ChooseEditor(Registration.Editors()), previewer);
 			Registration.Announce();
 			Console.Out.WriteLine($"Windows now runs .reqq files with {program}.");
 			Console.Out.WriteLine("In a terminal you open from now on, a script runs by its name: 'tool x' runs tool.reqq.");
+			Console.Out.WriteLine($"Explorer's preview pane shows them with {previewer.Name}.");
 			if (Registration.ChosenInstead() is { } other)
 				Console.Out.WriteLine($"""
 
