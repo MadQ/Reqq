@@ -6,6 +6,9 @@
 --
 --   rename C:\Photos '^IMG_(\d+)' 'holiday-$1'
 --
+-- To take text away, keep the rest: '^IMG_(.*)' '$1'. An empty replacement is refused, as a script cannot tell it
+-- from a forgotten one.
+--
 -- Nothing is renamed when any new name is taken, wanted twice or no file's name. The exit code is then 1.
 
 use System.IO.Directory, System.IO.File, System.IO.Path, System.IO.IOException, System.UnauthorizedAccessException
@@ -14,7 +17,7 @@ parse arg first, second, third, fourth
 go = first = "-go"
 if go then (folder, pattern, replacement) = (second, third, fourth)
 else (folder, pattern, replacement) = (first, second, third)
-if folder = "" or pattern = "" then do
+if folder = "" or pattern = "" or replacement = "" then do
 	say "usage: rename [-go] folder pattern replacement"
 	exit 2
 end
@@ -67,7 +70,8 @@ end
 
 -- Why a file cannot get its new name, as the end of its line; empty when it can.
 procedure whatIsWrong(old as string, new as string) as string expose taken, wanted
-	if new.Trim(' ', '.') = "" or new <> Path.GetFileName(new) or new.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 then return "   (not a file's name)"
+	-- Windows drops the dots and blanks a name ends in, so 'a.txt.' would be 'a.txt'.
+	if new = "" or new <> new.TrimEnd(' ', '.') or new <> Path.GetFileName(new) or new.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 then return "   (not a file's name)"
 	if not wanted.Add(new) then return "   (wanted twice)"
 	-- A name that only changes its case is taken by the file itself.
 	if taken.Contains(new) and not new.Equals(old, OrdinalIgnoreCase) then return "   (taken)"

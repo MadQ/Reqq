@@ -21,10 +21,8 @@ do forever
 	if line is null then leave
 	if line.Trim() = "" then iterate
 
-	-- Words first: the first ':' of the line is the time's, not the one after the source.
 	parse var line date time level rest
 	parse var time hour ":" .
-	parse var rest source ":" message
 	if not isLevel(level) then do
 		more += 1
 		iterate
@@ -34,7 +32,7 @@ do forever
 	levels[level] += 1
 	hours[date hour || ":00"] += 1
 	-- The same error about another order is the same error.
-	if level = "ERROR" or level = "FATAL" then errors[source || ":" Regex.Replace(message.Trim(), @"\d+", "#")] += 1
+	if level = "ERROR" or level = "FATAL" then errors[Regex.Replace(rest.Trim(), @"\d+", "#")] += 1
 end
 
 if total = 0 then do

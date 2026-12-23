@@ -2574,6 +2574,10 @@ Found by writing the first [samples](../../samples/README.md) (2026-12-23):
 - **A call chain over several lines**: a line that starts with `.Where(…)` is RQ0019, since the
 	clause before it has ended. C# code is often written so. Should a line that starts with `.` and a
 	name go on with the one before it?
+- **A missing script argument**: `parse arg` gives `""` for one that was not passed, as for one passed
+	empty, so a script cannot tell a forgotten argument from an empty one (`rename` refuses both).
+	Should it be null, as `parse pull` gives at the end of the input, or should there be a count, as
+	Rexx's `arg()` is?
 
 Open questions elsewhere:
 
@@ -3204,4 +3208,5 @@ Open questions elsewhere:
 	tier by the conformance suite (§14, §15). §16 has three questions the samples raised: text for a
 	program's input, writing to standard error, and a call chain over several lines.
 - 2026-12-23: more samples: `logsummary`, `rename`, `guess` and an example host, `samples/Host`, a
-	project of the solution, which the conformance suite runs too (§14).
+	project of the solution, which the conformance suite runs too (§14). §16 has one more question: how
+	a script tells a missing argument from an empty one.

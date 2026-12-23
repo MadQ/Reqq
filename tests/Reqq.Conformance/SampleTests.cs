@@ -108,7 +108,7 @@ public class SampleTests
 
 	/// <summary>
 	/// <c>logsummary.reqq</c> counts by level and hour, takes two errors that differ only in a number as one, counts a stack
-	/// trace's line apart, and skips an empty one. The last entry has a colon in its message, which ends no part of it. The log
+	/// trace's line apart, and skips an empty one. An error needs no source before a colon to be counted with its like. The log
 	/// comes in as the script's input, so it needs no grant, and gets none here. A log with no such lines is an exit of 1.
 	/// </summary>
 	[Test]
@@ -119,26 +119,33 @@ public class SampleTests
 			2026-12-15 10:32:07 ERROR Payments: card declined for order 1234
 			   at Payments.Charge()
 			2026-12-15 10:40:00 ERROR Payments: card declined for order 77
-			2026-12-15 11:00:00 INFO Web: started
+			2026-12-15 11:00:00 ERROR disk 12 full
 
-			2026-12-15 11:01:00 FATAL Web: failed: no memory
+			2026-12-15 11:01:00 ERROR disk 13 full
+			2026-12-15 11:02:00 ERROR disk 14 full
+			2026-12-15 11:03:00 INFO Web: started
+			2026-12-15 11:04:00 INFO Web: ready
+			2026-12-15 11:04:01 INFO Web: open
+			2026-12-15 11:04:02 INFO Web: busy
+			2026-12-15 11:05:00 FATAL Web: failed: no memory
 			""";
 
-		var (summary, exit) = RunSample("logsummary.reqq", tier, ["1"], Log, _ => { });
+		var (summary, exit) = RunSample("logsummary.reqq", tier, ["2"], Log, _ => { });
 		var (_, noLogExit) = RunSample("logsummary.reqq", tier, [], "no log\n", _ => { });
 
 		await Assert.That(summary).IsEqualTo("""
-			4 entries, 1 more lines
+			10 entries, 1 more lines
 
-			      2    50 %  ERROR
-			      1    25 %  FATAL
-			      1    25 %  INFO
+			      5    50 %  ERROR
+			      4    40 %  INFO
+			      1    10 %  FATAL
 
 			Busiest hours
-			      2  2026-12-15 10:00  ##############################
-			      2  2026-12-15 11:00  ##############################
+			      8  2026-12-15 11:00  ##############################
+			      2  2026-12-15 10:00  #######
 
 			Most frequent errors
+			      3  disk # full
 			      2  Payments: card declined for order #
 
 			""".Replace("\r\n", "\n"));
@@ -148,7 +155,7 @@ public class SampleTests
 
 	/// <summary>
 	/// <c>rename.reqq</c> renames nothing without <c>-go</c>, and nothing at all when one new name is taken, by a file or a folder, or wanted twice, or
-	/// would leave the folder: a file lost or overwritten is what a rename script must never do. The folder's names are
+	/// would leave the folder, or ends in a dot, which Windows drops. A forgotten replacement is not an empty one. A file lost or overwritten is what a rename script must never do. The folder's names are
 	/// checked after each run, not only what the script says.
 	/// </summary>
 	[Test]
@@ -161,13 +168,18 @@ public class SampleTests
 			File.WriteAllText(Path.Combine(folder.Path, name), name);
 		Directory.CreateDirectory(Path.Combine(folder.Path, "album"));
 
-		foreach (var (pattern, replacement, says) in new[] { ("^IMG_1.jpg$", "notes.txt", "(taken)"), ("^IMG_2.jpg$", "Album", "(taken)"), (@"IMG_\d", "x", "(wanted twice)"), ("^IMG", "../IMG", "(not a file's name)") })
+		foreach (var (pattern, replacement, says) in new[] { ("^IMG_1.jpg$", "notes.txt", "(taken)"), ("^IMG_2.jpg$", "Album", "(taken)"), (@"IMG_\d", "x", "(wanted twice)"), ("^IMG", "../IMG", "(not a file's name)"), ("^IMG_1.jpg$", "notes.txt.", "(not a file's name)") })
 		{
 			var (refused, refusedExit) = RunSample("rename.reqq", tier, ["-go", folder.Path, pattern, replacement], null, Allow);
 			await Assert.That(refused).Contains(says);
 			await Assert.That(refusedExit).IsEqualTo(1);
 			await Assert.That(Names()).IsEquivalentTo(before);
 		}
+
+		var (usage, usageExit) = RunSample("rename.reqq", tier, ["-go", folder.Path, "^IMG_"], null, Allow);
+		await Assert.That(usage).StartsWith("usage:");
+		await Assert.That(usageExit).IsEqualTo(2);
+		await Assert.That(Names()).IsEquivalentTo(before);
 
 		var (shown, _) = RunSample("rename.reqq", tier, [folder.Path, @"^IMG_(\d+)", "holiday-$1"], null, Allow);
 		await Assert.That(shown).IsEqualTo("IMG_1.jpg -> holiday-1.jpg\nIMG_2.jpg -> holiday-2.jpg\n2 to rename: -go does it.\n");
