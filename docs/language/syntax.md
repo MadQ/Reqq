@@ -217,10 +217,11 @@ say Path.GetExtension("notes.txt")
 ```
 
 > [!TIP]
-> **`use` is optional.**
+> **`use` is mostly optional.**
 >
 > A script without one runs just the same, once it has its grants. With one, `reqq` can ask for everything in one question.
-> Too strict for you? [Turn it off](command.md#no-sandbox).
+> Too strict for you? [Turn the sandbox off](command.md#no-sandbox); only then do a few names need a `use`, such as those of types
+> outside `System`.
 
 - A type is named by its qualified name: a simple name is
 	[RQ0019](../diagnostics/RQ0019.md), since `File` says nothing to a host that has not granted the
