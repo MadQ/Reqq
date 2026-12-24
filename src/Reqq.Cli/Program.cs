@@ -774,6 +774,12 @@ static class Command
 			return (null, $"no type or namespace '{name}': {e.Message}");
 		}
 
+		// A nested type as a 'use' writes it, 'System.Environment.SpecialFolder', which .NET calls 'System.Environment+SpecialFolder'.
+		var end = name.IndexOf(',') is >= 0 and var at ? at : name.Length;
+		var nested = name;
+		for (var dot = name.AsSpan(0, end).LastIndexOf('.'); type is null && dot > 0; dot = name.AsSpan(0, dot).LastIndexOf('.'))
+			type = Type.GetType(nested = $"{nested[..dot]}+{nested[(dot + 1)..]}", throwOnError: false);
+
 		if (type is not null)
 		{
 			// What ReqqEngine.Allow refuses with an ArgumentException, refused here in the command's words.

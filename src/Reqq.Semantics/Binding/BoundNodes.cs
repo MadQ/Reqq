@@ -353,10 +353,19 @@ public sealed class BoundScriptCulture(SyntaxNode syntax) : BoundExpression(synt
 /// <summary>The run itself, which an <c>await</c> waits in, so that cancelling the run ends the wait (.NET interop §2, <i>Awaiting</i>).</summary>
 public sealed class BoundScriptRun(SyntaxNode syntax) : BoundExpression(syntax, TypeSymbol.From(typeof(ScriptRun)));
 
+/// <summary>A field or a property as the place an assignment writes, which its <see cref="IBoundMemberUse.Action"/> then says in RQ1004.</summary>
+interface IWrittenPlace
+{
+	/// <summary>Whether an assignment writes it.</summary>
+	bool IsWritten { get; set; }
+}
+
 /// <summary>A field read: <c>t.Item1</c>, <c>DateTime.MinValue</c>. A <c>const</c> field is bound as a <see cref="BoundLiteral"/> instead.</summary>
 public sealed class BoundFieldAccess(SyntaxNode syntax, BoundExpression? receiver, FieldInfo field)
-	: BoundExpression(syntax, TypeSymbol.From(field.FieldType)), IBoundMemberUse
+	: BoundExpression(syntax, TypeSymbol.From(field.FieldType)), IBoundMemberUse, IWrittenPlace
 {
+	bool IWrittenPlace.IsWritten { get; set; }
+
 	/// <inheritdoc/>
 	public BoundExpression? Receiver { get; } = receiver;
 
@@ -364,13 +373,15 @@ public sealed class BoundFieldAccess(SyntaxNode syntax, BoundExpression? receive
 	public FieldInfo Field { get; } = field;
 
 	/// <inheritdoc/>
-	public string Action => $"read .{Field.Name}";
+	public string Action => $"{(((IWrittenPlace)this).IsWritten ? "write" : "read")} .{Field.Name}";
 }
 
 /// <summary>A property read, an indexer's included: <c>s.Length</c>, <c>list[0]</c>.</summary>
 public sealed class BoundPropertyAccess(SyntaxNode syntax, BoundExpression? receiver, PropertyInfo property, ImmutableArray<BoundExpression> arguments)
-	: BoundExpression(syntax, TypeSymbol.From(property.PropertyType)), IBoundMemberUse
+	: BoundExpression(syntax, TypeSymbol.From(property.PropertyType)), IBoundMemberUse, IWrittenPlace
 {
+	bool IWrittenPlace.IsWritten { get; set; }
+
 	/// <inheritdoc/>
 	public BoundExpression? Receiver { get; } = receiver;
 
@@ -388,7 +399,7 @@ public sealed class BoundPropertyAccess(SyntaxNode syntax, BoundExpression? rece
 	public bool NullReadsAsEmpty { get; init; }
 
 	/// <inheritdoc/>
-	public string Action => Arguments.IsEmpty ? $"read .{Property.Name}" : "index it";
+	public string Action => Arguments.IsEmpty ? $"{(((IWrittenPlace)this).IsWritten ? "write" : "read")} .{Property.Name}" : "index it";
 }
 
 /// <summary>An array element: <c>parts[0]</c>, <c>grid[x, y]</c>.</summary>

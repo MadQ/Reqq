@@ -636,7 +636,20 @@ public static class Lexer
 			if (quotes == 1)
 			{
 				position++;
+				var reported = diagnostics.Count;
 				terminated = ScanRegularBody(start);
+				// '$"a {x b"': no string starts here. The quote ends the one around the hole, which has no '}'.
+				if (!terminated && frameCount > 0 && frames[frameCount - 1].Kind == StringKind.Regular)
+				{
+					diagnostics.RemoveRange(reported, diagnostics.Count - reported);
+					diagnostics.Add(new Diagnostic(DiagnosticCode.Expected, new(start, 1), "'}'"));
+					position = start;
+					Add(TokenKind.InterpolationEnd, start);
+					position++;
+					Add(TokenKind.InterpolatedStringEnd, start);
+					frameCount--;
+					return;
+				}
 			}
 			else if (quotes == 2)
 			{
@@ -746,7 +759,10 @@ public static class Lexer
 					continue;
 				}
 
+				var closeStart = position;
 				CloseRaw(quotes, run, multiLine);
+				if (multiLine && OnlyBlanksBefore(closeStart))
+					CheckRawLines(start + quotes, closeStart, hole: false, RawIndentation(closeStart));
 				return true;
 			}
 		}
@@ -760,6 +776,69 @@ public static class Lexer
 				Report(DiagnosticCode.TooManyQuotesInRawString, closeStart + quotes, position);
 			if (multiLine && !OnlyBlanksBefore(closeStart))
 				Report(DiagnosticCode.RawStringClosingNotOnOwnLine, closeStart, position);
+		}
+
+		/// <summary>The blanks before the closing quotes at <paramref name="closeStart"/>, which every line of the raw string starts with.</summary>
+		readonly ReadOnlySpan<byte> RawIndentation(int closeStart)
+		{
+			var i = closeStart;
+			while (i > 0 && text[i - 1] is (byte)' ' or (byte)'\t')
+				i--;
+			return text[i..closeStart];
+		}
+
+		/// <summary>
+		/// C#'s CS8999: a line of a multi-line raw string that does not start with the blanks before its closing quotes, which are
+		/// taken off every line. Reports the first such line that starts in <paramref name="from"/> to <paramref name="to"/>, one
+		/// text of the string. A line of blanks is an empty line, unless a hole follows them (<paramref name="hole"/>).
+		/// </summary>
+		bool CheckRawLines(int from, int to, bool hole, ReadOnlySpan<byte> indentation)
+		{
+			while (true)
+			{
+				var n = text[from..to].IndexOfAny((byte)'\r', (byte)'\n');
+				if (n < 0)
+					return true;
+				from += n + (text[from + n] == '\r' && from + n + 1 < to && text[from + n + 1] == '\n' ? 2 : 1);
+				var line = text[from..to];
+				if (line.StartsWith(indentation))
+					continue;
+				var blanks = line.IndexOfAnyExcept((byte)' ', (byte)'\t');
+				if (blanks < 0 ? !hole : line[blanks] is (byte)'\r' or (byte)'\n')
+					continue;
+				if (blanks < 0)
+					blanks = line.Length;
+				Report(DiagnosticCode.RawStringLineIndent, from, from + Math.Max(blanks, 1));
+				return false;
+			}
+		}
+
+		/// <summary><see cref="CheckRawLines"/> for the texts of the interpolated raw string that closes at <paramref name="closeStart"/>, whose tokens are the last ones.</summary>
+		void CheckInterpolatedRawLines(int closeStart)
+		{
+			var indentation = RawIndentation(closeStart);
+			if (indentation.IsEmpty)
+				return;
+			var first = count;
+			for (var depth = 1; depth > 0;)
+				depth += tokens[--first].Kind switch
+				{
+					TokenKind.InterpolatedStringEnd => 1,
+					TokenKind.InterpolatedStringStart => -1,
+					_ => 0,
+				};
+
+			var inside = 0; // strings in the holes, whose texts are their own
+			for (var i = first + 1; i < count; i++)
+			{
+				var token = tokens[i];
+				if (token.Kind == TokenKind.InterpolatedStringStart)
+					inside++;
+				else if (token.Kind == TokenKind.InterpolatedStringEnd)
+					inside--;
+				else if (token.Kind == TokenKind.InterpolatedStringText && inside == 0 && !CheckRawLines(token.Start, token.End, i < count - 1, indentation))
+					return;
+			}
 		}
 
 		/// <summary>
@@ -1089,6 +1168,16 @@ public static class Lexer
 						AddText(start);
 						var closeStart = position;
 						CloseRaw(frame.Quotes, run, frame.MultiLine);
+						if (frame.MultiLine && OnlyBlanksBefore(closeStart))
+							CheckInterpolatedRawLines(closeStart);
+						// 'u8' is part of the closing token (Literals.IsUtf8); other letters there are a name that touches the string.
+						var closed = position;
+						if (IsIdentifierStartAt(closed))
+						{
+							ScanIdentifierRest();
+							if (text[closed..position] is not [(byte)'u' or (byte)'U', (byte)'8'])
+								position = closed;
+						}
 						Add(TokenKind.InterpolatedStringEnd, closeStart, FlagsOf(frame.Kind));
 						frameCount--;
 						return true;

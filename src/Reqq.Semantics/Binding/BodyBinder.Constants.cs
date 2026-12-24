@@ -76,7 +76,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	SyntaxNode? KeptConstantBelow(string name)
 	{
-		if (unboundConstants is null || !unboundConstants.TryGetValue(name, out var below))
+		if (unboundConstants is null || !unboundConstants.TryGetValue(name, out var below) || HiddenHere(below))
 			return null;
 		var source = program.Tree.Source;
 		if (source.GetPlace(below.Span.Start).Path == source.GetPlace(constantStart).Path)
@@ -161,7 +161,7 @@ sealed partial class BodyBinder
 			else
 			{
 				if (bound.Type.Kind != TypeKind.Error && type?.Kind != TypeKind.Error)
-					Report(DiagnosticCode.NotConstant, valueNode, name);
+					Report(DiagnosticCode.NotConstant, valueNode, name, bound is BoundConcatenation { Left: BoundLiteral, Right: BoundLiteral } ? "||" : null);
 				type = TypeSymbol.Error;
 			}
 		}
@@ -212,9 +212,9 @@ sealed partial class BodyBinder
 	/// or of the script's top level, which every procedure sees without <c>expose</c>.
 	/// </summary>
 	ConstantSymbol? FindConstant(string name) =>
-		constants.TryGetValue(name, out var constant) ? constant
+		constants.TryGetValue(name, out var constant) && !(constant.Owner is null && HiddenHere(constant.Declaration)) ? constant
 		: parent is not null ? parent.FindConstant(name)
-		: owner is not null && program.Constants.TryGetValue(name, out constant) ? constant
+		: owner is not null && program.Constants.TryGetValue(name, out constant) && !HiddenHere(constant.Declaration) ? constant
 		: null;
 
 	/// <summary>A use of <paramref name="constant"/>: its value, as a literal written at <paramref name="node"/> would be.</summary>

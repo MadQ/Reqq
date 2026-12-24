@@ -8,6 +8,9 @@ namespace Reqq.Runtime;
 /// </summary>
 public static class ReqqText
 {
+	/// <summary>The bytes of <c>$"…"u8</c>: <paramref name="text"/> as UTF-8.</summary>
+	public static byte[] ToUtf8(string text) => System.Text.Encoding.UTF8.GetBytes(text);
+
 	/// <summary>The text of <paramref name="value"/>.</summary>
 	public static string Format(ReqqValue value, IFormatProvider? provider)
 	{

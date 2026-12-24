@@ -130,6 +130,7 @@ because it is not an identifier character.
 - `#abutment on|off`: see [§6](#blank-concatenation-and-abutment).
 - `#checked on|off`: `off` for wrapping integer arithmetic; see the [numeric model](numeric-model.md#overflow-checked-by-default).
 - `#culture <name>`: pin the culture; see the [numeric model](numeric-model.md#culture).
+- `#dijkstra on|off`: `on` for the warning about every `jump`; see [§7](#labels-leave-iterate-jump). A file's own, or a REPL entry's.
 - REPL meta-commands share the same syntax (`#load`, `#r`, …): see [§13](#13-repl).
 - Every directive comes before the file's first clause (RQ0031). Any other is RQ0041: a misspelt
 	`#cheked off` that did nothing would hide the very overflow it was meant to allow. *Decided
@@ -153,7 +154,7 @@ because it is not an identifier character.
 	`char`. There is no separate `Rune` literal; `Rune` is a .NET type like any other.
 - All C# string forms: interpolated `$"…"`, verbatim `@"…"`, `$@"…"` (or `@$"…"`), raw
 	`"""…"""`, interpolated raw `$$"""…"""`, with C#'s rules for raw strings (closing quotes
-	on their own line, `$` count = braces per hole). Braces inside interpolated strings are
+	on their own line, every line at least as far in as they are (RQ0050), `$` count = braces per hole). Braces inside interpolated strings are
 	string content and do not violate the no-braces rule. A hole may span lines.
 - **Suffix rule:** letters glued to a closing quote are a literal suffix, not an abutted
 	variable. Known suffixes: `x` (hex string, `"ff"x`) and `b` (binary string, `"0101"b`) on
@@ -467,7 +468,8 @@ Initialization:
 	- **A granted type's constructor runs at the declaration:** a host type that is a sequence
 		with a public parameterless constructor is constructed by `rows as ResultSet`, even when
 		the next clause assigns `rows` (§12).
-	- **`T?` keeps null:** `items as List? of int` starts as null, as before. The binder goes by the
+	- **`T?` keeps null:** `items as List? of int` starts as null, as before, and `name as string?` too (*decided 2026-12-23,
+		breaking:* it started as `""`, the one type whose `?` changed nothing). The binder goes by the
 		declaration's own type syntax, so this needs no nullable reference types.
 	- Value types keep `default(T)` (an `ImmutableArray` included), and so does every variable that
 		is not a declaration (a loop variable, a lambda's parameter, the binder's hidden variables).
@@ -857,7 +859,7 @@ end rows
 		start is a loop, which `do forever` and `iterate` say more plainly, and the tiers keep one
 		fewer kind of jump;
 	- an opt-in warning, `RQ0666: jump considered harmful (Dijkstra, 1968)`, suppressible per
-		statement with `jump anyway label`.
+		statement with `jump anyway label`. *Built 2026-12-23,* opted into with the directive `#dijkstra on`.
 
 ### Procedures
 
@@ -1003,6 +1005,9 @@ end log
 	top-level variable itself. Only exposed variables are hoisted out of the top level's local
 	slots (the same hoisting `interpret` needs, §9); the rest stay fast locals. Exposing a
 	name the top level never declares or assigns is an error.
+- **An exposed variable is declared or assigned above the first call** of a procedure that uses it, or that use is RQ0100. A
+	procedure's body is bound at its first call, whether or not it says its return type. *Decided 2026-12-23, breaking:* with `as Type`
+	the body was bound last, so the same mistake compiled and read the type's starting value.
 - A procedure **sees the script's constants** without `expose` ([§4](#constants)): they cannot
 	change, so there is nothing to share.
 
@@ -1035,6 +1040,10 @@ end shout
 	constants join the script's, and the same name in two files is an error that names both
 	(RQ0198). Qualified names (`strings.shout`) or an alias (`requires "x" as x`) can come later
 	without breaking a script.
+- **A module does not see the script's names,** only its own and those of modules (RQ0110, RQ0100, with a hint). *Decided 2026-12-23,
+	breaking:* the names joined both ways, so a module could come to depend on the one script it was written beside. A module that
+	requires the script back sees it, since it is then loaded wherever the module is. A module still sees one that only another file
+	requires; an error for that would need a program per module, for a mistake that shows as soon as the module is used elsewhere.
 - **A module holds procedures and constants only**, and the `use`, `requires` and directives at
 	its top. Any other clause is RQ0197: a module is a library, not run, so there is no order
 	in which modules run to define. A module's procedure has no `expose` (RQ0199): it does not
@@ -3478,3 +3487,10 @@ Open questions elsewhere:
 	where a value is needed is RQ0140, not RQ0100.
 - 2026-12-23: §12, *Nesting*: code nests up to 1,000 levels, more is RQ0034; it ended the process when the binder ran out of stack. The interpreter checks the
 	stack inside deep expressions and blocks, not at calls alone.
+- 2026-12-23: §3, **Breaking:** a line of a raw string indented less than its closing quotes is RQ0050. `u8` goes on an interpolated string too. Blanks
+	between a raw string's indentation and a hole that starts the line are no longer lost.
+- 2026-12-23: §4, **Breaking:** `name as string?` starts as null, not as `""`.
+- 2026-12-23: §7, **Breaking:** an exposed variable used before its first assignment is RQ0100 in a procedure with a declared return type too.
+- 2026-12-23: §7, *Modules*, **Breaking:** a module does not see the procedures and constants of the script that requires it.
+- 2026-12-23: §3 and §7, the directive `#dijkstra on` and its warning RQ0666, which `jump anyway` answers.
+- 2026-12-23: §6, the warnings RQ0221 (an `object` compared with a string), RQ0222 (`not x > 3` on a whole number) and RQ0223 (`"a:" x otherwise y`).

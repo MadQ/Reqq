@@ -181,7 +181,8 @@ sealed partial class BodyBinder
 		var needed = program.Types.MissingGrant(type);
 		if (needed is not null && (program.Requested.Contains(needed) || needed.Namespace is { } ns && program.RequestedNamespaces.Contains(ns)))
 			return;
-		Report(DiagnosticCode.TypeNotGranted, at, type.FullName ?? name ?? type.Name);
+		// Of a generic type, its definition: the full name of one with arguments holds their assemblies' names and versions.
+		Report(DiagnosticCode.TypeNotGranted, at, (type.IsConstructedGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? name ?? type.Name);
 		if (needed is not null)
 			program.NeedGrant(needed, at.Span.Start);
 	}
@@ -196,8 +197,15 @@ sealed partial class BodyBinder
 	/// </summary>
 	bool RequestedByName(string name, int arity)
 	{
-		if (InRequestedNamespace(name, arity) is not null)
+		if (InRequestedNamespace(name, arity) is { } requested)
+		{
+			// A grant of a namespace that is in the core library covers its types there only, so one of another library
+			// ('ObservableCollection', in System.ObjectModel) is a grant of its own.
+			var core = typeof(object).Assembly;
+			if (requested.Assembly != core && program.Types.MissingGrant(requested) is { } needed && core.GetExportedTypes().Any(t => t.Namespace == requested.Namespace))
+				program.NeedGrant(needed, int.MaxValue);
 			return true;
+		}
 		var metadataName = arity == 0 ? name : $"{name}`{arity}";
 		foreach (var type in program.Requested)
 			if (type.Name == metadataName)

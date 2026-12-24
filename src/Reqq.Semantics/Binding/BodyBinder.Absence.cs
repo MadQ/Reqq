@@ -52,7 +52,7 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// What a declaration with no value starts as (language design §4, <i>Initialization</i>): a
-	/// sequence starts empty, unless its type syntax says it may be null (<c>List? of int</c>, which
+	/// sequence, a string among them, starts empty, unless its type syntax says it may be null (<c>string?</c>, <c>List? of int</c>, which
 	/// the bound type no longer shows) or it has no empty value to make (<c>IGrouping</c>, a LINQ
 	/// result); anything else starts at <see cref="DefaultValue"/>, null for those two.
 	/// </summary>
@@ -60,12 +60,14 @@ sealed partial class BodyBinder
 	{
 		if (typeNode is { Kind: NodeKind.DefaultValue } dictionary)
 			return type.Kind == TypeKind.Error ? BindError(dictionary.Children[^1]) : NewDefaultDictionary(dictionary, type);
-		if (typeNode is not { } node || type == TypeSymbol.String || !ReadsAsSequence(type) || SaysNullable(node))
+		if (typeNode is { } said && ReadsAsSequence(type) && SaysNullable(said))
+			return type == TypeSymbol.String ? new BoundLiteral(clause, null, type) : DefaultValue(clause, type);
+		if (typeNode is not { } node || type == TypeSymbol.String || !ReadsAsSequence(type))
 			return DefaultValue(clause, type);
 		// No empty value: null, which every read of a sequence takes as empty anyway (§5).
 		return EmptyOf(clause, type.ClrType) is { } empty ? Convert(empty, type, node) : DefaultValue(clause, type);
 
-		// 'List?' and 'List? of int' say so; 'List of int?' is about the elements.
+		// 'string?', 'List?' and 'List? of int' say so; 'List of int?' is about the elements.
 		static bool SaysNullable(SyntaxNode node) =>
 			node.Kind == NodeKind.Nullable || node.Kind == NodeKind.Generic && node.Children[0].Kind == NodeKind.Nullable;
 	}

@@ -1,0 +1,21 @@
+-- A multi-line raw string loses the blanks of its closing quotes' line at the start of each line
+-- (language design §3). Blanks beyond those stay, before a hole that starts the line too, and a line
+-- of blanks only may be shorter.
+n = 5
+say """
+	a
+	  b
+
+	c
+	"""
+say $"""
+	  {n}|
+	{n}
+	  {n} {n}
+
+	end
+	"""
+say """
+no indentation
+	at all
+"""

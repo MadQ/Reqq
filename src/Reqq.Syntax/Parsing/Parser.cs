@@ -283,6 +283,8 @@ public static class Parser
 		/// <summary>The file's <see cref="isChecked"/>, as it was before the first of <see cref="modes"/>.</summary>
 		bool fileChecked;
 
+		/// <summary>Whether <c>#dijkstra on</c> asked for a warning at each <c>jump</c> without <c>anyway</c> (RQ0666): for its own file or entry, off in each other part.</summary>
+		bool warnsJump;
 		/// <summary>The name a <c>#culture</c> gives, <c>""</c> for none, and where it is; null without one. The binder looks the name up.</summary>
 		string? cultureName;
 		TextSpan cultureSpan;
@@ -514,13 +516,13 @@ public static class Parser
 
 		// ── Diagnostics ─────────────────────────────────────────────────────────────
 
-		void Report(DiagnosticCode code, TextSpan span, string? argument = null)
+		void Report(DiagnosticCode code, TextSpan span, string? argument = null, string? argument2 = null)
 		{
 			// After TooDeep, what is missing is missing only because the rest was skipped.
 			if (reported || tooDeep)
 				return;
 			reported = true;
-			diagnostics.Add(new Diagnostic(code, span, argument));
+			diagnostics.Add(new Diagnostic(code, span, argument, argument2));
 		}
 
 		readonly string Describe(in Token token)
@@ -546,7 +548,7 @@ public static class Parser
 				return;
 			// A token the lexer could not make sense of was reported already.
 			if (Current.Kind != TokenKind.Bad)
-				Report(DiagnosticCode.UnexpectedToken, Current.Span, Describe(Current));
+				Report(DiagnosticCode.UnexpectedToken, Current.Span, Describe(Current), Current.Keyword != Keyword.None ? lex.GetString(Current) : null);
 			SkipRest();
 		}
 
@@ -635,6 +637,7 @@ public static class Parser
 						if (nextMode == 0)
 							(fileAbutment, fileChecked) = (abutment, isChecked);
 						(_, abutment, isChecked) = modes[nextMode++];
+						warnsJump = false;
 					}
 
 				var before = pos;
@@ -665,7 +668,7 @@ public static class Parser
 
 			moduleModes.Add((moduleStarts![moduleModes.Count], startAbutment, startChecked));
 			(abutment, isChecked) = (startAbutment, startChecked);
-			sawClause = sawInstruction = false;
+			sawClause = sawInstruction = warnsJump = false;
 		}
 
 		void ParseStatement()
@@ -780,7 +783,7 @@ public static class Parser
 		{
 			// A simple name would say nothing to a host that has not granted the type: 'File' could be any File.
 			if (Current.Kind != TokenKind.Identifier || Peek(1).Kind != TokenKind.Dot)
-				Report(DiagnosticCode.Expected, Here, "a type's qualified name: 'use System.IO.File'");
+				Report(DiagnosticCode.Expected, Here, "a qualified name, of a type or a namespace: 'use System.IO.File' or 'use System.IO'");
 			ParseType();
 			// 'A.B? of T' is the binder's to report, where the Generic's name can be seen.
 			if (nodes[count - 1].Kind == NodeKind.Nullable)
@@ -948,6 +951,8 @@ public static class Parser
 			var keyword = pos++;
 			if (At(Keyword.Anyway) && Peek(1).Kind == TokenKind.Identifier)
 				Leaf(NodeKind.Token);
+			else if (warnsJump)
+				diagnostics.Add(new Diagnostic(DiagnosticCode.JumpConsideredHarmful, tokens[keyword].Span));
 			ExpectName();
 			Close(NodeKind.Jump, start, keyword);
 		}
@@ -1081,7 +1086,7 @@ public static class Parser
 		}
 
 		/// <summary>
-		/// A directive (language design §3): <c>#abutment</c> and <c>#checked</c>, <c>on</c> or <c>off</c>, and
+		/// A directive (language design §3): <c>#abutment</c>, <c>#checked</c> and <c>#dijkstra</c>, <c>on</c> or <c>off</c>, and
 		/// <c>#culture</c> with a name, which the binder looks up. Each comes before the first clause
 		/// (RQ0031); any other is RQ0041, so a misspelt one does not quietly do nothing.
 		/// </summary>
@@ -1092,7 +1097,8 @@ public static class Parser
 
 			var rest = text.Slice(span.Start + 1, span.Length - 1);
 			var word = TakeArgument(ref rest);
-			string? name = word.SequenceEqual("abutment"u8) ? "abutment" : word.SequenceEqual("checked"u8) ? "checked" : word.SequenceEqual("culture"u8) ? "culture" : null;
+			string? name = word.SequenceEqual("abutment"u8) ? "abutment" : word.SequenceEqual("checked"u8) ? "checked" : word.SequenceEqual("culture"u8) ? "culture"
+				: word.SequenceEqual("dijkstra"u8) ? "dijkstra" : null;
 			if (name is null)
 			{
 				Report(DiagnosticCode.UnknownDirective, span, Encoding.UTF8.GetString(word));
@@ -1130,6 +1136,8 @@ public static class Parser
 				Report(DiagnosticCode.InvalidSwitchDirective, span, name);
 			else if (name == "abutment")
 				abutment = value;
+			else if (name == "dijkstra")
+				warnsJump = value;
 			else
 				isChecked = value;
 		}
@@ -1358,7 +1366,7 @@ public static class Parser
 						header = NodeKind.Over;
 					}
 					else
-						Report(DiagnosticCode.Expected, Here, "'=' or 'over'");
+						Report(DiagnosticCode.Expected, Here, "'=' or 'over' (to repeat a block n times, write 'do i = 1 to n')");
 				}
 				else
 					Report(DiagnosticCode.Expected, Here, "a loop header ('forever', 'while', 'i = …', 'x over …'), 'using' or 'address'");
@@ -1713,6 +1721,13 @@ public static class Parser
 			}
 
 			var start = count;
+			// C#'s 'ref a as int': no parameter is by reference. The word is a name before 'as'.
+			if ((At(Keyword.Ref) || At(Keyword.Out)) && Peek(1).Kind == TokenKind.Identifier && !IsLoose(Peek(1), Keyword.As))
+			{
+				Report(DiagnosticCode.NotSupportedYet, Current.Span, $"a '{lex.GetString(Current)}' parameter (return the value instead, or a tuple of several)");
+				pos++;
+			}
+
 			var name = pos++;
 			if (AtLoose(Keyword.As))
 			{
@@ -2295,13 +2310,16 @@ public static class Parser
 			}
 
 			ref readonly var next = ref Peek(1);
-			if ((Is(Current, Keyword.Out) || Is(Current, Keyword.Ref)) && next.Kind == TokenKind.Identifier
+			if ((Is(Current, Keyword.Out) || Is(Current, Keyword.Ref)) && next.Kind is TokenKind.Identifier or TokenKind.Number
 				&& (next.Flags & TokenFlags.PrecededByBlank) != 0
 				&& !(bracketDepth == lineBreakDepth && (next.Flags & TokenFlags.FirstOnLine) != 0))
 			{
 				var start = count;
 				var keyword = pos++;
+				var (first, firstToken) = (count, pos);
 				ParsePostfix();
+				// 'out n + 1' is parsed whole, so that the binder's RQ0157 is all there is to say.
+				ParseBinaryRest(1, first, firstToken);
 				Close(NodeKind.ByReference, start, keyword);
 				return;
 			}

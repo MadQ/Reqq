@@ -38,8 +38,27 @@ sealed partial class BodyBinder
 		for (var binder = this; binder is not null; binder = binder.parent)
 			if (binder.nestedProcedures is { } nested && nested.TryGetValue(name, out var procedure))
 				return procedure;
-		return program.Procedures.GetValueOrDefault(name);
+		return program.Procedures.GetValueOrDefault(name) is { } found && !HiddenHere(found.Declaration) ? found : null;
 	}
+
+	/// <summary>
+	/// Whether <paramref name="declaration"/>, of a procedure or a constant at the top level of a file, is the script's own, and this
+	/// is a module's code, which does not see it (language design §7, <i>Modules</i>): the module would compile with that script
+	/// only. When a module requires the script back, the script is loaded wherever that module is, so its names are a module's.
+	/// </summary>
+	bool HiddenHere(SyntaxNode declaration)
+	{
+		var tree = program.Tree;
+		if (tree.IsScriptRequired || tree.InModule(declaration.Span.Start) || program.InTwoFiles.Contains(declaration.Children[0].Text))
+			return false;
+		// A module's constants are bound with the script's top level, which has no owner.
+		return owner is not null ? tree.InModule(owner.Declaration.Span.Start) : constantBeingBound is not null && tree.InModule(constantStart);
+	}
+
+	/// <summary>What <paramref name="name"/>, which nothing here is called, is in the script a module's code cannot see, for the error's hint; null when it is nothing there.</summary>
+	string? HiddenHint(string name) =>
+		program.Procedures.TryGetValue(name, out var procedure) && HiddenHere(procedure.Declaration) || program.Constants.TryGetValue(name, out var constant) && HiddenHere(constant.Declaration)
+			? "The script has one, but a module sees only its own names and those of modules." : null;
 
 	/// <summary>
 	/// The variables of this body that its own code assigns, as <see cref="ProgramBinder.DefinedAtTopLevel"/> holds the

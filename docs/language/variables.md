@@ -59,9 +59,9 @@ A variable declared without a value starts as this:
 | Type | Starts as |
 |---|---|
 | A number, `bool`, `char`, other value types | the type's default, such as `0` or `False` |
-| `string` | `""`, also when written `string?`. Write `name as string? = null` to start at `null`. |
+| `string` | `""` |
 | A list, set, dictionary, array or other collection class | empty: a list is ready for `items.Add(1)` |
-| `int?`, `List? of int` and other types with `?`, except `string?` | `null` |
+| `int?`, `string?`, `List? of int` and other types with `?` | `null` |
 | Any other class, a delegate, `object`, `dynamic` | `null` |
 
 A few details for collections:

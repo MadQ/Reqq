@@ -469,6 +469,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		return kept is null ? clauses : [.. kept];
 	}
 
+	/// <summary>The names RQ0198 reported: a module's code then sees the script's, as its own was not kept, so that its uses report nothing more.</summary>
+	public readonly HashSet<string> InTwoFiles = [];
+
 	/// <summary>
 	/// What a second declaration of <paramref name="name"/> at <paramref name="at"/> is, when the first is at <paramref name="first"/>:
 	/// in another file of the program, RQ0198, which names that file; otherwise <paramref name="sameFile"/>.
@@ -476,9 +479,10 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	public Diagnostic Redeclared(string name, SyntaxNode at, SyntaxNode first, DiagnosticCode sameFile)
 	{
 		var there = Tree.Source.GetPlace(first.Span.Start).Path;
-		return Tree.LoadedModules && there != Tree.Source.GetPlace(at.Span.Start).Path
-			? new(DiagnosticCode.DeclaredInTwoFiles, at.Span, name, there.Length > 0 ? $"'{there}'" : IsEntry ? "the entry" : "the script")
-			: new(sameFile, at.Span, name);
+		if (!Tree.LoadedModules || there == Tree.Source.GetPlace(at.Span.Start).Path)
+			return new(sameFile, at.Span, name);
+		InTwoFiles.Add(name);
+		return new(DiagnosticCode.DeclaredInTwoFiles, at.Span, name, there.Length > 0 ? $"'{there}'" : IsEntry ? "the entry" : "the script");
 	}
 
 	void Declare(SyntaxNode declaration)
@@ -506,6 +510,23 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 
 	/// <summary>The binder of the body <paramref name="procedure"/>, a nested procedure, is declared in.</summary>
 	public BodyBinder DeclaringBinder(LambdaSymbol procedure) => nestedIn[procedure];
+	/// <summary>How many calls of <see cref="EnsureBoundAtCall"/> are inside each other.</summary>
+	int boundAtCall;
+
+	/// <summary>
+	/// Binds the body of a called procedure whose type is known already, so that its uses of what it exposes are checked as of the
+	/// call. Up to 200 inside each other: each binds within the one that calls it, and a script with a chain of thousands of
+	/// procedures must still compile. One further down is bound with the rest, after the top level, unchecked for the order.
+	/// </summary>
+	public void EnsureBoundAtCall(ProcedureSymbol procedure)
+	{
+		if (boundAtCall >= 200)
+			return;
+		boundAtCall++;
+		EnsureBound(procedure);
+		boundAtCall--;
+	}
+
 	/// <summary>Binds a procedure's body if that has not happened yet.</summary>
 	public void EnsureBound(ProcedureSymbol procedure)
 	{

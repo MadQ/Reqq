@@ -52,6 +52,9 @@ public sealed class ParseResult
 	/// </summary>
 	public bool LoadedModules => moduleStarts is not null;
 
+	/// <summary>Whether a module requires the script itself back, which is then loaded wherever that module is; set by <see cref="Modules"/>.</summary>
+	public bool IsScriptRequired { get; internal set; }
+
 	/// <summary>Whether <paramref name="position"/> is in a module the script requires, rather than in the script itself.</summary>
 	public bool InModule(int position) => moduleStarts is { Length: > 0 } && position >= moduleStarts[0];
 

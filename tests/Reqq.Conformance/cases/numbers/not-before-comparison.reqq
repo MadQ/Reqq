@@ -1,0 +1,11 @@
+-- warning: RQ0222 RQ0222
+-- 'not' binds tighter than a comparison (language design §6), so before a whole number it flips the
+-- bits of that number, not the answer. No warning for a bool, where it means what it says, nor with
+-- parentheses either way.
+n = 0
+say not n > 3
+say not n = 3
+say not (n > 3)
+say (not n) > 3
+flag = false
+say not flag = true

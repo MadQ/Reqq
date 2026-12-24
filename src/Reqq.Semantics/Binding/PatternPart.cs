@@ -229,8 +229,9 @@ abstract class PatternPart(SyntaxNode node)
 
 		foreach (var mix in mixes)
 		{
-			// Something that equals no constant, NaN among it.
-			samples.Add(new(SampleKind.Other, mix));
+			// Something that equals no constant, NaN among it: but every int is on the number line.
+			if (numbers.Length == 0 || exact is null || !TypeSymbol.From(exact).IsNumeric || exact == typeof(double) || exact == typeof(float) || exact == typeof(Half))
+				samples.Add(new(SampleKind.Other, mix));
 			foreach (var number in Points(numbers))
 				samples.Add(new(SampleKind.Number, mix, number));
 		}

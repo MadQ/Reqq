@@ -1,0 +1,12 @@
+-- warning: RQ0221 RQ0221 RQ0221
+-- '=' of an 'object' and a string compares them as objects, as C# does, whatever the text: a warning,
+-- on either side and for '<>'. Not where text is compared as text, nor for 'dynamic', which finds the
+-- string's own '=' as it runs.
+made as object = "a".Insert(1, "b")
+say made = "ab"
+say "ab" = made
+say made <> "ab"
+say string(made) = "ab"
+say made is "ab"
+loose as dynamic = made
+say loose = "ab"

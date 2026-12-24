@@ -498,6 +498,14 @@
 					}
 				},
 				{
+					"match": "(?<=\\bjump)\\s+(anyway)\\b(?=\\s+\\p{L})",
+					"captures": {
+						"1": {
+							"name": "keyword.control.reqq"
+						}
+					}
+				},
+				{
 					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(jump)\\s+(anyway)\\b(?=\\s+\\p{L})",
 					"captures": {
 						"1": {

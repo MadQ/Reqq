@@ -53,6 +53,7 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0047](RQ0047.md) | Module not found | error |
 | [RQ0048](RQ0048.md) | `#culture` in a module | error |
 | [RQ0049](RQ0049.md) | Two strings touch | warning |
+| [RQ0050](RQ0050.md) | A raw string's line indented less than its closing quotes | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
 are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the tools'
@@ -183,6 +184,10 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0218](RQ0218.md) | A loop with a step of 0 | error |
 | [RQ0219](RQ0219.md) | A `main` the script cannot start with | error |
 | [RQ0220](RQ0220.md) | A `main` that is not run | warning |
+| [RQ0221](RQ0221.md) | An object compared with a string | warning |
+| [RQ0222](RQ0222.md) | `not` before a comparison | warning |
+| [RQ0223](RQ0223.md) | `otherwise` after joined text | warning |
+| [RQ0666](RQ0666.md) | Jump considered harmful | warning |
 
 | ID | Title | Severity |
 |---|---|---|

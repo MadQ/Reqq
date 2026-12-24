@@ -514,7 +514,7 @@ sealed partial class BodyBinder
 			value = Natural(value);
 		if (value is BoundLiteral { Value: null } && value.Type.Kind == TypeKind.Null)
 		{
-			Report(DiagnosticCode.EqualsNull, node);
+			Report(DiagnosticCode.EqualsNull, node, Operators.Spelling(op));
 			return new BoundError(node);
 		}
 

@@ -207,7 +207,7 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		var variable = Lookup(name);
 		if (TypeSymbol.FromKeyword(name) is not null || program.Types.Find(name, 0).Length > 0)
-			Report(DiagnosticCode.NotAValue, node, name, "a type");
+			Report(DiagnosticCode.NotAValue, node, name, program.Tree.Lex[program.Tree[node.Index].Token + 1].Kind == TokenKind.OpenParen ? "a type before a blank" : "a type");
 		else if (program.Types.IsNamespace(name))
 			Report(DiagnosticCode.NotAValue, node, name, "a namespace");
 		else if (variable is null && RequestedByName(name, 0))
@@ -221,9 +221,13 @@ sealed partial class BodyBinder
 			Report(DiagnosticCode.NotAValue, node, name, "a procedure");
 		else
 			Report(DiagnosticCode.UndefinedName, node, name, expected is not null ? $"{expected.Name} has no member of that name either."
-				: variable is null && name == ScriptName ? "The script's own file is 'script.path', and its folder 'script.folder'." : null);
+				: variable is null && name == ScriptName ? "The script's own file is 'script.path', and its folder 'script.folder'." : HiddenHint(name) ?? InstructionHint(name));
 		return new BoundError(node);
 	}
+
+	/// <summary>The hint for <c>lam x to say x</c>: an instruction's word where a value is.</summary>
+	static string? InstructionHint(string name) => name is "say" or "call" or "raise"
+		? $"'{name}' is an instruction, not a value: for instructions in a lambda, write them between 'do' and 'end' instead of after 'to'." : null;
 
 	// ── Operators ───────────────────────────────────────────────────────────────────
 
@@ -308,7 +312,12 @@ sealed partial class BodyBinder
 		if (node.TokenKind == TokenKind.BarBar)
 			return Concatenate(node, left, right, "");
 		if (node.Keyword == Keyword.Otherwise)
+		{
+			// '"name:" name otherwise "none"': 'otherwise' binds looser than the blank, so it asks whether the joined text is null.
+			if (left is BoundConcatenation or BoundInterpolatedString)
+				Report(DiagnosticCode.OtherwiseAfterText, node);
 			return BindCoalesce(node, left, right);
+		}
 
 		BinaryOperator op;
 		switch (node.TokenKind)
@@ -377,7 +386,7 @@ sealed partial class BodyBinder
 
 		if (op is BinaryOperator.Equal or BinaryOperator.NotEqual && (left.Type.Kind == TypeKind.Null || right.Type.Kind == TypeKind.Null))
 		{
-			Report(DiagnosticCode.EqualsNull, node);
+			Report(DiagnosticCode.EqualsNull, node, Operators.Spelling(op));
 			return new BoundError(node);
 		}
 
@@ -406,12 +415,23 @@ sealed partial class BodyBinder
 		switch (Operators.ResolveBinary(ref op, left, right, out var operandType, out var resultType))
 		{
 			case OperatorResolution.NotDefined:
-				Report(DiagnosticCode.OperatorNotDefined, node, Operators.Spelling(op), $"{left.Type.Name} and {right.Type.Name}");
+				// 'x is Limit + 1': only a value that starts as no type does is read whole after 'is'.
+				var hint = node.Kind == NodeKind.Binary && node.Children[0] is { Kind: NodeKind.Is } test
+					? $". For a value after 'is', put parentheses around it: 'is ({Text(test.Children[^1])} {Operators.Spelling(op)} {Text(node.Children[1])})'" : "";
+				Report(DiagnosticCode.OperatorNotDefined, node, Operators.Spelling(op), $"{left.Type.Name} and {right.Type.Name}{hint}");
 				return new BoundError(node);
 			case OperatorResolution.Ambiguous:
 				Report(DiagnosticCode.AmbiguousOperator, node, Operators.Spelling(op), $"{left.Type.Name} and {right.Type.Name}");
 				return new BoundError(node);
 		}
+
+		if (op is BinaryOperator.Equal or BinaryOperator.NotEqual && operandType == TypeSymbol.Object
+			&& (left.Type == TypeSymbol.String ? right.Type : right.Type == TypeSymbol.String ? left.Type : null) is { } other && other != TypeSymbol.String)
+			Report(DiagnosticCode.ObjectComparedWithText, node, other.Name);
+		// 'not x > 3': on a bool x, 'not x = y' says the same either way.
+		if (node is { Kind: NodeKind.Binary, Children: [{ Kind: NodeKind.Unary, Keyword: Keyword.Not }, ..] } && left.Type.WithoutNullable.IsNumeric
+			&& (ordering || op is BinaryOperator.Equal or BinaryOperator.NotEqual))
+			Report(DiagnosticCode.NotBeforeComparison, node, Operators.Spelling(op), left.Type.Name);
 
 		var shift = op is BinaryOperator.ShiftLeft or BinaryOperator.ShiftRight or BinaryOperator.UnsignedShiftRight;
 		var l = Convert(left, operandType, left.Syntax);
@@ -461,6 +481,9 @@ sealed partial class BodyBinder
 	/// <summary>Concatenation: any two values become text. Constant strings and characters fold; numbers do not, as their text depends on the culture at run time.</summary>
 	static BoundExpression Concatenate(SyntaxNode node, BoundExpression left, BoundExpression right, string separator)
 	{
+		// What the lexer could make nothing of ('a[^1]') is reported there, and joins nothing.
+		if (left.Syntax.Kind == NodeKind.Skipped || right.Syntax.Kind == NodeKind.Skipped)
+			return new BoundError(node);
 		if (left is BoundLiteral { Value: string or char or null } a && right is BoundLiteral { Value: string or char or null } b
 			&& a.Type.Kind != TypeKind.Error && b.Type.Kind != TypeKind.Error)
 			return new BoundLiteral(node, $"{a.Value}{separator}{b.Value}", TypeSymbol.String);
@@ -492,6 +515,7 @@ sealed partial class BodyBinder
 		return new BoundCoalesce(node, left, Convert(right, type, right.Syntax), type);
 	}
 
+	static readonly System.Reflection.MethodInfo ToUtf8Method = typeof(ReqqText).GetMethod(nameof(ReqqText.ToUtf8))!;
 	static readonly System.Reflection.MethodInfo ReferenceEqualsMethod = typeof(object).GetMethod(nameof(ReferenceEquals))!;
 	static readonly System.Reflection.MethodInfo SameObjectMethod = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.SameObject))!;
 
@@ -638,7 +662,7 @@ sealed partial class BodyBinder
 
 		if (FindProcedure(callee.Text) is not { } procedure)
 		{
-			Report(DiagnosticCode.UnknownProcedure, callee, callee.Text);
+			Report(DiagnosticCode.UnknownProcedure, callee, callee.Text, HiddenHint(callee.Text) ?? InstructionHint(callee.Text));
 			return new BoundError(syntax);
 		}
 
@@ -741,9 +765,16 @@ sealed partial class BodyBinder
 			}
 		}
 
+		// '$"…"u8': its text as bytes, made as the string is, so with the run's culture.
+		var bytes = Literals.IsUtf8(tree.Lex, end);
 		if (allText)
-			return new BoundLiteral(node, string.Concat(parts.Select(p => p.Text)), TypeSymbol.String);
-		return new BoundInterpolatedString(node, parts.ToImmutable());
+		{
+			var text = string.Concat(parts.Select(p => p.Text));
+			return bytes ? new BoundBytes(node, System.Text.Encoding.UTF8.GetBytes(text)) : new BoundLiteral(node, text, TypeSymbol.String);
+		}
+
+		var interpolated = new BoundInterpolatedString(node, parts.ToImmutable());
+		return bytes ? new BoundMethodCall(node, null, ToUtf8Method, [interpolated]) : interpolated;
 	}
 
 	// ── Types and conversions ───────────────────────────────────────────────────────
@@ -905,7 +936,8 @@ sealed partial class BodyBinder
 		if (TryConvertExplicitly(expression, type, where) is { } converted)
 			return converted;
 
-		Report(DiagnosticCode.CannotConvert, where, expression.Type.Name, type.Name);
+		Report(DiagnosticCode.CannotConvert, where, expression.Type.Name, expression.Type == TypeSymbol.String && EnumOf(type) is { } e
+			? $"{type.Name}. To read one from text, use 'parse value … with name as {e.Name}'" : type.Name);
 		return new BoundError(expression.Syntax);
 	}
 

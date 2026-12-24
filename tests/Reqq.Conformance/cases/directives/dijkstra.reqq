@@ -1,0 +1,10 @@
+-- warning: RQ0666
+-- '#dijkstra on' asks for a warning at every 'jump' of the file (language design §7), which 'anyway'
+-- answers. The jump goes all the same.
+#dijkstra on
+n = 0
+again:
+n += 1
+if n < 3 then jump again
+if n < 5 then jump anyway again
+say n

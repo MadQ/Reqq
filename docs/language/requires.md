@@ -56,9 +56,10 @@ A module holds procedures, constants, `use`, `requires` and its directives. It i
 A module's names join the script's. A procedure or constant of one name in two files is
 [RQ0198](../diagnostics/RQ0198.md).
 
-The names join both ways: a module's procedure can also call the script's procedures and read its constants, and those of
-every other module. A module that does so compiles only with a script that has them ([RQ0110](../diagnostics/RQ0110.md),
-[RQ0100](../diagnostics/RQ0100.md)). So let a module use its own names and those of the modules it requires.
+A module does not see the script's names. A call of one of the script's procedures in a module is
+[RQ0110](../diagnostics/RQ0110.md), and a use of one of its constants [RQ0100](../diagnostics/RQ0100.md), so a module never needs one
+script in particular. Give it what it needs as an argument. It does see every module the program loads: let it `requires` those it
+uses, so that it works with any script. When a module requires the script itself back, the script is a module too, and seen.
 
 [`main`](parsing.md#main) does not join: it is what the file does when it is run itself.
 
@@ -90,6 +91,7 @@ of the `requires` that loaded it, with `/` on every system. The script's own lin
 | [RQ0046](../diagnostics/RQ0046.md) | a host that loads no modules |
 | [RQ0047](../diagnostics/RQ0047.md) | a module the host does not find |
 | [RQ0048](../diagnostics/RQ0048.md) | `#culture` in a module |
+| [RQ0100](../diagnostics/RQ0100.md), [RQ0110](../diagnostics/RQ0110.md) | a constant or a procedure of the script used in a module |
 | [RQ0197](../diagnostics/RQ0197.md) | a clause a module cannot hold |
 | [RQ0198](../diagnostics/RQ0198.md) | one name declared in two files |
 | [RQ0199](../diagnostics/RQ0199.md) | `expose` on a module's procedure |

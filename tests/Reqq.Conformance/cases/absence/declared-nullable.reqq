@@ -1,7 +1,7 @@
 -- 'T?' keeps null (language design §4, Initialization): only a declaration whose type may not be
 -- null starts empty. 'List? of int' and 'IList?' start as null and still read as empty (§5), while
--- 'List of int?' is a list of nullable ints, so it starts empty. A value type keeps its default,
--- and so does a string, which starts as "".
+-- 'List of int?' is a list of nullable ints, so it starts empty. A 'string' starts as "", and a
+-- 'string?' as null, which reads as "".
 items as List? of int
 say items is null items.Count
 face as IList? of int
@@ -11,3 +11,5 @@ maybes.Add(null)
 say maybes.Count
 name as string
 say "[" || name || "]" (name is null)
+maybe as string?
+say "[" || maybe || "]" (maybe is null) (maybe otherwise "none")

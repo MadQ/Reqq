@@ -1,0 +1,8 @@
+-- Without '#dijkstra on', or with 'off', no 'jump' is worth a warning, and 'anyway' may still be there.
+#dijkstra off
+n = 0
+again:
+n += 1
+if n < 3 then jump again
+if n < 5 then jump anyway again
+say n
