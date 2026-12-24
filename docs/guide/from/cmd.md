@@ -222,7 +222,7 @@ say totl
 
 A procedure is not reached by running past the line above it, so you need no `goto :eof` before your subroutines. It takes named
 parameters, can return a value, and sees the script's variables only if it lists them after
-[`expose`](../../language/syntax.md#procedure):
+[`expose`](../../language/procedures.md):
 
 ```rexx
 greet("Bo")
@@ -238,7 +238,7 @@ hi Bo
 back
 ```
 
-[`jump`](../../language/syntax.md#labels) is the nearest thing to `goto`. It can leave a block but not go into one, and a loop is
+[`jump`](../../language/clauses.md#labels) is the nearest thing to `goto`. It can leave a block but not go into one, and a loop is
 written with [`do`](../../language/do.md), not with a jump back.
 
 ### Files need a grant
@@ -267,7 +267,7 @@ Where `reqq` cannot ask, as in a scheduled task, give the grants on the command 
 
 A program's nonzero exit code does not stop a script, as in a batch file: keep the code and test it. A .NET error is different.
 A `File.Copy` of a file that isn't there ends the script with exit code 1, unless a
-[`catch`](../../language/syntax.md#try-catch-and-finally) handles it:
+[`catch`](../../language/try.md) handles it:
 
 ```rexx
 try

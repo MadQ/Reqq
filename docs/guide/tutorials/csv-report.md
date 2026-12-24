@@ -109,7 +109,7 @@ end fields
 [said "ok"]
 ```
 
-The pattern, in a [raw string](../../language/lexical-structure.md#raw-strings) so that quotes need no escape, reads like this:
+The pattern, in a [raw string](../../language/strings.md#raw-strings) so that quotes need no escape, reads like this:
 
 | Part | Means |
 |---|---|
@@ -123,7 +123,7 @@ The parentheses around the inside of each form make a **group**, which keeps wha
 without its quotes, and `Groups[2]` a plain one. One of them is empty, so joining them with `||` gives the value.
 
 The line gets a comma in front, so that the first value starts with one like the others. `Replace` turns `""` into one quote,
-and `Trim` takes the blanks off the ends of a plain value. [`lam m to …`](../../language/syntax.md#lambdas) is a small function
+and `Trim` takes the blanks off the ends of a plain value. [`lam m to …`](../../language/lambdas.md) is a small function
 without a name.
 
 ### What this doesn't read
@@ -148,7 +148,7 @@ This is enough for many files, not all of CSV. Try your own file against this li
 
 Text from a file may not be what you expect. A line may be short, a date may name a month 13, and an amount may be `abc`.
 Each of these raises an error where the script reads it. With
-[`try … catch … end`](../../language/syntax.md#try-catch-and-finally), the script reports the line and goes on
+[`try … catch … end`](../../language/try.md), the script reports the line and goes on
 to the next one.
 
 ```text
@@ -211,7 +211,7 @@ The values here are separated by a blank, to keep the program short.
 	`raise FormatException()` raises an error of the script's own.
 - The line `2026-02-12` has no second value, so `values[1]` fails.
 - `catch e` takes any error from the lines between `try` and it.
-- [`warn`](../../language/syntax.md#warn) writes to the error output, so the messages stay out of a report that goes to a file.
+- [`warn`](../../language/instructions.md#warn) writes to the error output, so the messages stay out of a report that goes to a file.
 
 The finished script ends with `exit 1` when any line was bad, so that whatever ran it can tell: `$LASTEXITCODE` in PowerShell,
 `$?` in bash, `%errorlevel%` in cmd.exe. See [exit codes](../../language/command.md#exit-code).
@@ -220,7 +220,7 @@ The finished script ends with `exit 1` when any line was bad, so that whatever r
 
 A **culture** is how a language and country write numbers and dates. In Belgian Dutch, a comma comes before the decimals and a
 point between thousands. Reqq writes values, and reads typed `parse` targets, in the culture of the machine, unless the script
-says otherwise with [`#culture`](../../language/lexical-structure.md#directives).
+says otherwise with [`#culture`](../../language/source.md#directives).
 
 ```rexx
 #culture nl-BE

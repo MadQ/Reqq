@@ -3,7 +3,7 @@
 | Folder | Purpose | Status |
 |---|---|---|
 | [design/](design/) | **Why**: design notes and decisions | in progress |
-| [language/](language/) | **What**: the normative language reference | [lexical structure](language/lexical-structure.md), [syntax](language/syntax.md), [loops](language/do.md), [parsing text](language/parsing.md), [host commands](language/address.md), [names the host exposes](language/expose.md), [the `reqq` command](language/command.md) |
+| [language/](language/) | **What**: the normative language reference | [source text](language/source.md), [clauses](language/clauses.md), [loops](language/do.md), [parsing text](language/parsing.md), [host commands](language/address.md), [names the host exposes](language/expose.md), [the `reqq` command](language/command.md) |
 | [guide/](guide/) | **How**: first steps, coming from another language, tutorials | [first script](guide/start/first-script.md), [coming from bash](guide/from/bash.md), [renaming files](guide/tutorials/rename-files.md) |
 | hosting/ | Embedding Reqq in a .NET application | not started |
 | [repl/](repl/README.md) | Using the REPL and its meta-commands | [the REPL](repl/README.md): entries, variables, procedures |

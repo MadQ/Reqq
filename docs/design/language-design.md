@@ -167,7 +167,7 @@ because it is not an identifier character.
 	C#'s `u8` gives a `ReadOnlySpan<byte>`, but a span cannot live in a `ReqqValue`, a field or
 	a lambda's closure, and Reqq values go to all three. A deliberate break from C#; Rexx's
 	`string` would be a silent text/bytes confusion.
-- The exact rules are in [lexical structure](../language/lexical-structure.md).
+- The exact rules are in [source text](../language/source.md).
 
 ### Numeric literals
 
@@ -480,7 +480,7 @@ Initialization:
 
 ### Constants
 
-*Decided 2026-12-16. Built ([reference](../language/syntax.md#constants)).* A constant names a value
+*Decided 2026-12-16. Built ([reference](../language/variables.md#constants)).* A constant names a value
 the script knows when it compiles:
 
 ```rexx
@@ -525,7 +525,7 @@ end retry
 
 ### Read-only variables
 
-*Decided and built 2026-12-19 ([reference](../language/syntax.md#read-only-variables)).* A read-only variable holds a value the script gets when it
+*Decided and built 2026-12-19 ([reference](../language/variables.md#read-only-variables)).* A read-only variable holds a value the script gets when it
 runs, set where it is declared and never again:
 
 ```rexx
@@ -729,7 +729,7 @@ See the [numeric model](numeric-model.md#5-operators) for the operator table.
 ### Patterns after `is`
 
 *Agreed and built 2026-12-23* ([dumb idea 8](dumb-ideas.md#8-allow-pattern-matching--short-forms-for-when)).
-The reference is [Patterns after `is`](../language/syntax.md#patterns-after-is).
+The reference is [Patterns after `is`](../language/patterns.md).
 
 `n is >= 2 and < 10 or > 22 and < 30 and not 27 or 33`: C#'s patterns, less those with braces. *Why:* it reads as it is said,
 where the long form names `n` seven times and has to be worked out.
@@ -923,7 +923,7 @@ end log
 	([.NET interop §2](dotnet-interop.md#named-arguments)).
 - **Nested procedures**, a procedure declared inside another (*decided, designed and built
 	2026-12-20,* [#25](https://github.com/MadQ/Reqq/issues/25);
-	[reference](../language/syntax.md#nested-procedures)):
+	[reference](../language/procedures.md#nested-procedures)):
 
 	```rexx
 	say tally(3)
@@ -1813,7 +1813,7 @@ interpret code                       -- sees no locals
 	RQ0193. *Decided 2026-12-16* ([§4](#constants)).
 
 *Decided 2026-12-15. Built: slice 1, `interpret code` with no list, and slice 2, its `expose` and
-`using` lists ([reference](../language/syntax.md#interpret)).*
+`using` lists ([reference](../language/interpret.md)).*
 
 - **The interpreter runs interpreted code, on both tiers.** The text is parsed, bound and
 	compiled by the closure interpreter when the `interpret` runs, whatever tier runs the script.
@@ -1913,7 +1913,7 @@ end
 ### Terse lambdas
 
 *Agreed and built 2026-12-23* ([dumb idea 11](dumb-ideas.md#11-for-simple-lams-optionally-tersify-by-inference)). The reference is
-[Terse lambdas](../language/syntax.md#terse-lambdas).
+[Terse lambdas](../language/lambdas.md#terse-lambdas).
 
 `.Where(.changes.Count > 0)` is `.Where(lam r to r.changes.Count > 0)`. *Why:* most lambdas in a script name an item only to
 say its name again. The dot says where the name comes from, so a new variable `changes` can't change what the line means.
@@ -3338,7 +3338,7 @@ Open questions elsewhere:
 	code an `interpret` or a trace pause gives it to reports RQ0203 too.
 - 2026-12-20: [numeric model §5](numeric-model.md#same-object-is-same-as), *Same object*: `a is
 	[not] same as b` asks whether two values are one object (not built yet).
-- 2026-12-20: `is same as` built ([syntax](../language/syntax.md#same-object)): RQ0204 and RQ1018.
+- 2026-12-20: `is same as` built ([same object](../language/expressions.md#same-object)): RQ0204 and RQ1018.
 - 2026-12-20: §15: the samples of `language/` and the README run on every tier, as those of the
 	run-time diagnostics did; the note says which samples each test checks.
 - 2026-12-20: §16's questions closed, each in its section (not built yet where an issue is named):
@@ -3440,10 +3440,10 @@ Open questions elsewhere:
 	questions the first samples raised are all answered.
 - 2026-12-23: §12, `--dangerously-grant-all`, `--footgun-mode` and `--sandbox` built, with `ReqqEngine.AllowEverything`
 	([.NET interop §1](dotnet-interop.md#granting-everything-reqqenginealloweverything)). New diagnostic RQ9008.
-- 2026-12-23: §6, *Patterns after `is`* built ([syntax](../language/syntax.md#patterns-after-is)): comparisons, literals, constants and
+- 2026-12-23: §6, *Patterns after `is`* built ([patterns](../language/patterns.md)): comparisons, literals, constants and
 	enum members after `is`, joined by `not`, `and` and `or`. New diagnostics RQ0211 to RQ0215, the last two warnings.
 	**Breaking:** `x is int or true`, where `x` is `dynamic` or an object, asks whether `x` is `true`.
-- 2026-12-23: §10, *Terse lambdas* built ([syntax](../language/syntax.md#terse-lambdas)): `.Where(.age > 3)` for `.Where(lam p to p.age > 3)`.
+- 2026-12-23: §10, *Terse lambdas* built ([terse lambdas](../language/lambdas.md#terse-lambdas)): `.Where(.age > 3)` for `.Where(lam p to p.age > 3)`.
 	New diagnostics RQ0216 and RQ0217.
 - 2026-12-23: §13, *Editors*: a TextMate grammar and an extension for Visual Studio Code. In the REPL, what `is same as`
 	compares with is no longer colored as a type.

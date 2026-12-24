@@ -135,7 +135,8 @@ Reqq before its page is written, and one that Reqq can't do well yet becomes an 
 	- Blocks: `if`, `do`, `select`, `try`, `procedure` *(split: syntax)*
 	- Expressions: operators, concatenation, patterns, `is same as`, enum members, types, lambdas, arguments by reference *(split: syntax)*
 	- `parse` *(have)*, `address` *(have)*, `expose` *(have)*
-	- Built-in functions, a page with an entry for each
+	- What .NET brings: conversions and casts, null, arguments and try-calls, events and delegates. *No page of built-in functions:* Reqq has none of its
+		own, and *Coming from Rexx* says what .NET has for each of Rexx's
 	- The `reqq` command: options, grants, running programs, exit codes *(split: command)*
 7. **The REPL** (`repl/`): entries, editing, `#` commands *(have, split)*
 8. **Embedding Reqq** (`hosting/`)
@@ -193,7 +194,7 @@ Each is a branch of its own, with its review, and ends with a look by the owner.
 	`samples/duplicates.reqq` would have downloaded files that are only online, and Ctrl+C at a `parse pull` counted as the
 	end of the input. **LINQ stays lazy in samples** (the owner, 2026-12-23): `.ToArray()` only where it is needed, with the reason
 	behind it, and `.ToList()` only for a `List of T` that is used as one.
-3. **Reference.** The splits, built-in functions, the index and hovers. Old addresses are updated in the diagnostics and design notes.
+3. **Reference.** The splits, four new pages, the index and hovers. Old addresses are updated in the diagnostics and design notes.
 4. **The rest.** Tutorials, how-to, concepts, embedding.
 5. **Upkeep.** The step in AGENTS.md, from the pilot on for the pages that exist.
 

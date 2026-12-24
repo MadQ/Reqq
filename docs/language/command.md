@@ -14,7 +14,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `<script>` | The script's path, or `-` to read it from standard input. |
 | `[arguments]` | The script's arguments, which it reads with [`parse arg`](parsing.md#script-arguments). |
 | `--tier <tier>` | `tiered` (the default: interpreted, and compiled to IL once a run gets hot: its calls, and the runs after it, then run compiled), `interpreter` or `compiled`, the IL tier. All give the same results. |
-| `--trace <setting>` | Starts the script with a [trace](syntax.md#trace) setting, `off`, `labels`, `all` or `results`, as if its first clause were `trace` with it. The trace lines go to standard error, so `reqq s.reqq > out` keeps only what the script says. With no script, the REPL's entries start with it. |
+| `--trace <setting>` | Starts the script with a [trace](trace.md) setting, `off`, `labels`, `all` or `results`, as if its first clause were `trace` with it. The trace lines go to standard error, so `reqq s.reqq > out` keeps only what the script says. With no script, the REPL's entries start with it. |
 | `--allow <name>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`, or the public types of a namespace, when the name is no type, such as `System.IO`. A type outside the core library needs its assembly-qualified name, and a namespace outside it its assembly's name after a comma (`'Acme.Tools, Acme'`). A namespace is that namespace alone, none below it. Repeat it for more. |
 | `--address shell` | Lets the script [run programs](#running-programs) with `address shell` and `address capture`. With no script, the REPL's entries may. |
 | `--no-ask` | Fails when the script needs a grant it does not have, where `reqq` would [ask for it](#grants-a-script-asks-for) at a console: for a scheduled task or a build. |
@@ -69,14 +69,14 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 	write itself an answer into that file. So a yes to `System.IO` is as much as one to running programs, for
 	this run and for later ones.
 - **It may ask more than once:** what a script needs may show only when it has something else. A
-	script that names every type in its [`use`](syntax.md#use) asks for them all at once.
+	script that names every type in its [`use`](use.md) asks for them all at once.
 - **Running as an administrator**, or as root, `reqq` keeps [answers of its own](#elevated-runs).
 - **A script with no path of its own**, from standard input, a pipe or bash's `<(curl …)`, can be allowed for
 	one run only.
 - **It does not ask** when its input or its error output is not a console, when the script has other
 	errors too, or with `--no-ask`. What was always allowed still counts then, so
 	`Get-Content app.log | reqq summary.reqq` runs once you have allowed it.
-- Code that an [`interpret`](syntax.md#interpret) runs is compiled while the script runs, so what it lacks is an
+- Code that an [`interpret`](interpret.md) runs is compiled while the script runs, so what it lacks is an
 	error there ([RQ1009](../diagnostics/RQ1009.md)), not a question.
 
 ### Elevated runs
@@ -108,7 +108,7 @@ reqq: warning: no sandbox: the script can do anything you can (--dangerously-gra
 
 - **Nothing is remembered.** The next run without it has the sandbox again.
 - **A script means what it means with the exact grants.** It finds .NET's own types by their simple names, the core
-	library's first. A name that two libraries have, or a type outside `System`, needs a [`use`](syntax.md#use) or its
+	library's first. A name that two libraries have, or a type outside `System`, needs a [`use`](use.md) or its
 	full name, and a static class's extension methods need a `use` of the class.
 - **In the REPL** it is an option to start it with, `reqq --dangerously-grant-all`, and not a command.
 

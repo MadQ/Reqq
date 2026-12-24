@@ -162,92 +162,140 @@
 		} }
 	] },
 	{ "title": "Reference", "items": [
-		{ "page": "language/lexical-structure.md", "words": {
-			"comment": "whitespace-and-comments", "line comment": "whitespace-and-comments", "block comment": "whitespace-and-comments", "/* */": "whitespace-and-comments", "//": "whitespace-and-comments", "--": "whitespace-and-comments", "nested comment": "whitespace-and-comments", "doc comment": "whitespace-and-comments", "///": "whitespace-and-comments", "whitespace": "whitespace-and-comments", "blank": "whitespace-and-comments",
-			"shebang": "source-text", "#!": "source-text", "byte order mark": "source-text", "BOM": "source-text", "UTF-8": "source-text",
-			"clause": "clauses", "newline": "clauses", "semicolon": "clauses", "line continuation": "clauses", "method chain": "clauses",
-			"directive": "directives", "#abutment": "directives", "#checked": "directives", "overflow": "directives", "#culture": "directives", "culture": "directives",
-			"identifier": "identifiers-and-keywords", "keyword": "identifiers-and-keywords", "case-sensitive": "identifiers-and-keywords",
-			"number": "numbers", "hexadecimal": "numbers", "hex literal": "numbers", "binary literal": "numbers", "digit separator": "numbers",
-			"string": "strings", "verbatim string": "strings", "@ string": "strings",
-			"raw string": "raw-strings", "triple quote": "raw-strings",
-			"interpolated string": "interpolated-strings", "string interpolation": "interpolated-strings", "format string": "interpolated-strings",
-			"escape": "escapes", "escape sequence": "escapes", "unicode escape": "escapes",
-			"suffix": "suffixes", "u8": "suffixes", "hex string": "suffixes", "binary string": "suffixes",
-			"char": "characters", "character literal": "characters",
-			"operator": "operators-and-punctuation", "punctuation": "operators-and-punctuation", "compound assignment": "operators-and-punctuation", "==": "operators-and-punctuation"
+		{ "page": "language/source.md", "words": {
+			"comment": "whitespace-and-comments", "line comment": "whitespace-and-comments",
+			"block comment": "whitespace-and-comments", "/* */": "whitespace-and-comments", "//": "whitespace-and-comments",
+			"--": "whitespace-and-comments", "nested comment": "whitespace-and-comments", "doc comment": "whitespace-and-comments",
+			"///": "whitespace-and-comments", "whitespace": "whitespace-and-comments", "blank": "whitespace-and-comments",
+			"shebang": "", "#!": "", "byte order mark": "", "BOM": "", "UTF-8": "", "directive": "directives",
+			"#abutment": "directives", "#checked": "directives", "overflow": "directives", "#culture": "directives",
+			"culture": "directives", "identifier": "identifiers-and-keywords", "keyword": "identifiers-and-keywords",
+			"case-sensitive": "identifiers-and-keywords", "operator": "operators-and-punctuation",
+			"punctuation": "operators-and-punctuation", "compound assignment": "operators-and-punctuation",
+			"==": "operators-and-punctuation"
 		} },
-		{ "page": "language/syntax.md", "words": {
-			"clause": "clauses",
-			"declaration": "declarations-and-assignments", "assignment": "declarations-and-assignments", "default": "declarations-and-assignments",
-			"constant": "constants", "const": "constants",
-			"readonly": "read-only-variables", "final": "read-only-variables",
-			"call": "calls-and-commands", "command": "calls-and-commands",
-			"label": "labels",
-			"say": "instructions", "jump": "instructions", "exit": "instructions", "return": "instructions", "print": "instructions", "echo": "instructions", "nop": "instructions", "goto": "instructions",
-			"warn": "warn",
-			"address": "address",
-			"use": "use", "import": "use", "using directive": "use",
-			"requires": "requires", "include": "requires", "module": "requires", "source": "requires",
-			"interpret": "interpret", "eval": "interpret",
-			"parse": "parse",
-			"trace": "trace", "debug": "trace",
-			"if": "if", "else": "if", "then": "if",
-			"do": "do", "loop": "do",
-			"switch": "select", "select": "select", "when": "select", "case": "select",
-			"try": "try-catch-and-finally", "catch": "try-catch-and-finally", "finally": "try-catch-and-finally", "raise": "try-catch-and-finally", "throw": "try-catch-and-finally", "except": "try-catch-and-finally",
-			"function": "procedure", "procedure": "procedure", "expose": "procedure", "def": "procedure", "subroutine": "procedure",
-			"nested procedure": "nested-procedures",
-			"async": "async-procedure",
-			"await": "expressions", "operator": "expressions", "and": "expressions", "or": "expressions", "not": "expressions", "null-coalescing": "expressions", "otherwise": "expressions",
-			"lambda": "lambdas", "=>": "lambdas", "lam": "lambdas", "anonymous function": "lambdas",
-			"terse lambda": "terse-lambdas",
-			"ref": "arguments-passed-by-reference", "out": "arguments-passed-by-reference", "by reference": "arguments-passed-by-reference",
+		{ "page": "language/clauses.md", "words": {
+			"clause": "where-a-clause-ends", "newline": "where-a-clause-ends", "semicolon": "where-a-clause-ends",
+			"line continuation": "where-a-clause-ends", "method chain": "where-a-clause-ends", "call": "calls-and-commands",
+			"command": "calls-and-commands", "label": "labels"
+		} },
+		{ "page": "language/variables.md", "words": {
+			"declaration": "declarations-and-assignments", "assignment": "declarations-and-assignments",
+			"default": "declarations-and-assignments", "constant": "constants", "const": "constants",
+			"readonly": "read-only-variables", "final": "read-only-variables"
+		} },
+		{ "page": "language/numbers.md", "words": {
+			"number": "", "hexadecimal": "", "hex literal": "", "binary literal": "", "digit separator": ""
+		} },
+		{ "page": "language/strings.md", "words": {
+			"string": "", "verbatim string": "", "@ string": "", "raw string": "raw-strings", "triple quote": "raw-strings",
+			"interpolated string": "interpolated-strings", "string interpolation": "interpolated-strings",
+			"format string": "interpolated-strings", "escape": "escapes", "escape sequence": "escapes", "unicode escape": "escapes",
+			"suffix": "suffixes", "u8": "suffixes", "hex string": "suffixes", "binary string": "suffixes", "char": "characters",
+			"character literal": "characters"
+		} },
+		{ "page": "language/types.md", "words": {
+			"generic": "", "nullable": ""
+		} },
+		{ "page": "language/collections.md", "words": {
+			"array": "array-types", "list literal": "literals", "dictionary literal": "literals", "spread": "literals"
+		} },
+		{ "page": "language/tuples.md", "words": {
+			"tuple": "", "deconstruction": "deconstruction"
+		} },
+		{ "page": "language/enums.md", "words": {
+			"enum": ""
+		} },
+		{ "page": "language/expressions.md", "words": {
+			"await": "", "operator": "", "and": "", "or": "", "not": "", "null-coalescing": "", "otherwise": "",
 			"concatenation": "concatenation", "||": "concatenation", "join strings": "concatenation",
-			"is": "patterns-after-is", "pattern matching": "patterns-after-is",
-			"ReferenceEquals": "same-object", "is same as": "same-object",
-			"enum": "enum-members",
-			"generic": "types-in-expressions", "tuple": "types-in-expressions", "list literal": "types-in-expressions", "dictionary literal": "types-in-expressions", "spread": "types-in-expressions", "nullable": "types-in-expressions", "deconstruction": "types-in-expressions", "array": "types-in-expressions"
+			"ReferenceEquals": "same-object", "is same as": "same-object"
+		} },
+		{ "page": "language/conversions.md", "words": {
+			"cast": ""
+		} },
+		{ "page": "language/null.md", "words": {
+			"null": ""
+		} },
+		{ "page": "language/patterns.md", "words": {
+			"is": "", "pattern matching": ""
+		} },
+		{ "page": "language/lambdas.md", "words": {
+			"lambda": "", "=>": "", "lam": "", "anonymous function": "", "terse lambda": "terse-lambdas"
+		} },
+		{ "page": "language/arguments.md", "words": {
+			"ref": "arguments-passed-by-reference", "out": "arguments-passed-by-reference",
+			"by reference": "arguments-passed-by-reference"
+		} },
+		{ "page": "language/delegates.md", "words": {
+			"delegate": ""
+		} },
+		{ "page": "language/instructions.md", "words": {
+			"say": "", "jump": "", "exit": "", "return": "", "print": "", "echo": "", "nop": "", "goto": "", "warn": "warn"
+		} },
+		{ "page": "language/conditions.md", "words": {
+			"if": "if", "else": "if", "then": "if", "switch": "select", "select": "select", "when": "select", "case": "select"
 		} },
 		{ "page": "language/do.md", "title": "Loops: do", "words": {
-			"do": "", "loop": "", "for": "", "foreach": "", "for each": "", "while": "", "until": "", "repeat": "", "break": "", "continue": "", "leave": "", "iterate": ""
+			"do": "", "loop": "", "for": "", "foreach": "", "for each": "", "while": "", "until": "", "repeat": "", "break": "",
+			"continue": "", "leave": "", "iterate": ""
+		} },
+		{ "page": "language/try.md", "words": {
+			"try": "", "catch": "", "finally": "", "raise": "", "throw": "", "except": ""
+		} },
+		{ "page": "language/procedures.md", "words": {
+			"function": "", "procedure": "", "expose": "", "def": "", "subroutine": "", "nested procedure": "nested-procedures",
+			"async": "async-procedure"
 		} },
 		{ "page": "language/parsing.md", "words": {
-			"parse": "",
-			"template": "templates", "split": "templates", "split string": "templates", "delimiter": "templates", "literal pattern": "templates", "fixed width": "templates", "column": "templates",
-			"argv": "args", "args": "args", "$args": "args", "$@": "args", "sys.argv": "args", "arguments": "script-arguments", "command-line arguments": "script-arguments", "parse arg": "parse-arg",
-			"main": "main", "entry point": "main", "static void Main": "main", "__main__": "main",
-			"pull": "input-lines", "parse pull": "input-lines", "stdin": "input-lines", "read line": "input-lines", "readline": "input-lines",
-			"upper": "sources-and-options", "lower": "sources-and-options", "caseless": "sources-and-options", "ignore case": "sources-and-options",
-			"type conversion": "targets-are-strings-unless-typed", "TryParse": "targets-are-strings-unless-typed", "string to number": "targets-are-strings-unless-typed"
+			"parse": "", "template": "templates", "split": "templates", "split string": "templates", "delimiter": "templates",
+			"literal pattern": "templates", "fixed width": "templates", "column": "templates", "argv": "args", "args": "args",
+			"$args": "args", "$@": "args", "sys.argv": "args", "arguments": "script-arguments",
+			"command-line arguments": "script-arguments", "parse arg": "parse-arg", "main": "main", "entry point": "main",
+			"static void Main": "main", "__main__": "main", "pull": "input-lines", "parse pull": "input-lines",
+			"stdin": "input-lines", "read line": "input-lines", "readline": "input-lines", "upper": "sources-and-options",
+			"lower": "sources-and-options", "caseless": "sources-and-options", "ignore case": "sources-and-options",
+			"type conversion": "targets-are-strings-unless-typed", "TryParse": "targets-are-strings-unless-typed",
+			"string to number": "targets-are-strings-unless-typed"
 		} },
 		{ "page": "language/address.md", "title": "Host commands: address", "words": {
-			"address": "", "host command": "",
-			"command": "commands", "FormattableString": "commands", "interpolated string command": "commands",
-			"environment": "environments", "handler": "environments",
-			"with input": "input", "stdin": "input",
-			"do address": "do-address",
-			"failure": "failures", "exception": "failures",
-			"async handler": "handlers-that-answer-later", "CancellationToken": "handlers-that-answer-later", "task": "handlers-that-answer-later"
+			"address": "", "host command": "", "command": "commands", "FormattableString": "commands",
+			"interpolated string command": "commands", "environment": "environments", "handler": "environments",
+			"with input": "input", "stdin": "input", "do address": "do-address", "failure": "failures", "exception": "failures",
+			"async handler": "handlers-that-answer-later", "CancellationToken": "handlers-that-answer-later",
+			"task": "handlers-that-answer-later"
 		} },
 		{ "page": "language/expose.md", "title": "The host's names: expose", "words": {
-			"expose": "", "host": "", "embedding": "", "host object": "",
-			"exposed name": "reading", "getter": "reading", "delegate": "reading",
-			"property": "assigning", "setter": "assigning", "assign": "assigning",
-			"Expose<T>": "in-the-host", "ExposeProperty": "in-the-host",
-			"interface": "the-name-is-the-hosts", "public type": "the-name-is-the-hosts"
+			"expose": "", "host": "", "embedding": "", "host object": "", "exposed name": "reading", "getter": "reading",
+			"delegate": "reading", "property": "assigning", "setter": "assigning", "assign": "assigning", "Expose<T>": "in-the-host",
+			"ExposeProperty": "in-the-host", "interface": "the-name-is-the-hosts", "public type": "the-name-is-the-hosts"
+		} },
+		{ "page": "language/use.md", "words": {
+			"use": "", "import": "", "using directive": ""
+		} },
+		{ "page": "language/requires.md", "words": {
+			"requires": "", "include": "", "module": "", "source": ""
+		} },
+		{ "page": "language/interpret.md", "words": {
+			"interpret": "", "eval": ""
+		} },
+		{ "page": "language/trace.md", "words": {
+			"trace": "", "debug": ""
 		} },
 		{ "page": "language/command.md", "words": {
-			"reqq command": "", "command line": "", "options": "", "--tier": "", "--trace": "", "--version": "", "--help": "", "--pause": "", "--allow": "",
-			"grant": "grants-a-script-asks-for", "permission": "grants-a-script-asks-for", "--no-ask": "grants-a-script-asks-for", "--forget": "grants-a-script-asks-for",
-			"sandbox": "no-sandbox", "turn off the sandbox": "no-sandbox", "unrestricted": "no-sandbox", "Set-ExecutionPolicy": "no-sandbox", "--dangerously-grant-all": "no-sandbox",
-			"footgun": "footgun-mode",
-			"administrator": "elevated-runs", "root": "elevated-runs", "elevated": "elevated-runs",
-			"run programs": "running-programs", "shell": "running-programs", "subprocess": "running-programs", "PATH": "running-programs", "--address shell": "running-programs",
-			"--register": "running-a-script-by-its-name", "--unregister": "running-a-script-by-its-name", "file association": "running-a-script-by-its-name", "double-click": "running-a-script-by-its-name",
-			"capture output": "capturing-the-output", "command substitution": "capturing-the-output",
-			"exit code": "exit-code", "exit status": "exit-code", "Ctrl+C": "exit-code",
-			"standard input": "input-and-output", "standard output": "input-and-output", "stderr": "input-and-output", "pipe": "input-and-output", "redirect": "input-and-output", "UTF-8": "input-and-output"
+			"reqq command": "", "command line": "", "options": "", "--tier": "", "--trace": "", "--version": "", "--help": "",
+			"--pause": "", "--allow": "", "grant": "grants-a-script-asks-for", "permission": "grants-a-script-asks-for",
+			"--no-ask": "grants-a-script-asks-for", "--forget": "grants-a-script-asks-for", "sandbox": "no-sandbox",
+			"turn off the sandbox": "no-sandbox", "unrestricted": "no-sandbox", "Set-ExecutionPolicy": "no-sandbox",
+			"--dangerously-grant-all": "no-sandbox", "footgun": "footgun-mode", "administrator": "elevated-runs",
+			"root": "elevated-runs", "elevated": "elevated-runs", "run programs": "running-programs", "shell": "running-programs",
+			"subprocess": "running-programs", "PATH": "running-programs", "--address shell": "running-programs",
+			"--register": "running-a-script-by-its-name", "--unregister": "running-a-script-by-its-name",
+			"file association": "running-a-script-by-its-name", "double-click": "running-a-script-by-its-name",
+			"capture output": "capturing-the-output", "command substitution": "capturing-the-output", "exit code": "exit-code",
+			"exit status": "exit-code", "Ctrl+C": "exit-code", "standard input": "input-and-output",
+			"standard output": "input-and-output", "stderr": "input-and-output", "pipe": "input-and-output",
+			"redirect": "input-and-output", "UTF-8": "input-and-output"
 		} }
 	] },
 	{ "title": "The REPL", "items": [

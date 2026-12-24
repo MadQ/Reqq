@@ -8,7 +8,7 @@ namespace Reqq.Syntax.Parsing;
 
 /// <summary>
 /// Turns tokens into a syntax tree: hand-written recursive descent for clauses, and precedence
-/// climbing for expressions. The grammar is described in <c>docs/language/syntax.md</c>.
+/// climbing for expressions. The grammar is described in <c>docs/language/</c>, from <c>clauses.md</c> on.
 /// </summary>
 /// <remarks>
 /// <para>

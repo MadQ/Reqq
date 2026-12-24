@@ -62,14 +62,14 @@ write `\.` for a real dot.
 
 In the program:
 
-- `["…", "…"]` is an [array literal](../../language/syntax.md#types-in-expressions), a fixed list of values.
-- `name = value` [assigns a variable](../../language/syntax.md#declarations-and-assignments), which needs no declaration.
+- `["…", "…"]` is an [array literal](../../language/types.md), a fixed list of values.
+- `name = value` [assigns a variable](../../language/variables.md#declarations-and-assignments), which needs no declaration.
 - `Regex(…)` makes a .NET `Regex` object. Reqq has no `new`.
-- `@"…"` is a [verbatim string](../../language/lexical-structure.md#strings), in which `\` is an ordinary character. In a plain
+- `@"…"` is a [verbatim string](../../language/strings.md), in which `\` is an ordinary character. In a plain
   `"…"` string, `\d` is an error.
-- [`do name over names … end`](../../language/syntax.md#do) runs its body once for each item.
-- [`say`](../../language/syntax.md#instructions) writes a line. Values side by side are
-  [joined with a blank](../../language/syntax.md#concatenation).
+- [`do name over names … end`](../../language/do.md) runs its body once for each item.
+- [`say`](../../language/instructions.md) writes a line. Values side by side are
+  [joined with a blank](../../language/expressions.md#concatenation).
 
 ## Keep only what changes
 
@@ -106,13 +106,13 @@ IMG_002.jpg -> holiday-002.jpg
 - `Select` and `Where` do nothing until something asks for their results, and do it all again for each that asks. Here several
   things do: `Max`, the loop and `Length`. `ToArray` keeps the results, so the work is done once. Leave it out when a result is
   used only once.
-- [`lam f to …`](../../language/syntax.md#lambdas) is a small function without a name: `f` goes in, the expression after
+- [`lam f to …`](../../language/lambdas.md) is a small function without a name: `f` goes in, the expression after
   `to` comes out.
-- `(old: f, new: …)` is a [tuple](../../language/syntax.md#types-in-expressions): two values kept together, each with a name.
-- `.new <> .old` is a [terse lambda](../../language/syntax.md#terse-lambdas): a name with a dot in front is a member of the
+- `(old: f, new: …)` is a [tuple](../../language/types.md): two values kept together, each with a name.
+- `.new <> .old` is a [terse lambda](../../language/lambdas.md#terse-lambdas): a name with a dot in front is a member of the
   item. `<>` means "not equal".
-- [`if … then do … end`](../../language/syntax.md#if) runs several lines when the condition is true, and
-  [`exit`](../../language/syntax.md#instructions) ends the script.
+- [`if … then do … end`](../../language/conditions.md#if) runs several lines when the condition is true, and
+  [`exit`](../../language/instructions.md) ends the script.
 - `do (old, new) over renames` takes each tuple apart into two variables.
 - `PadRight(width)` adds blanks to a string up to that length, so the arrows line up.
 
@@ -163,10 +163,10 @@ To keep the program short, it leaves out the check for no renames at all, which 
 This pattern is a bit longer: `\.` is a real dot, `e?` means the `e` may be there or not, and `$` means "at the end of the
 name".
 
-- `HashSet of string(…)` makes a [generic](../../language/syntax.md#types-in-expressions) .NET set of strings.
+- `HashSet of string(…)` makes a [generic](../../language/types.md) .NET set of strings.
   `StringComparer.OrdinalIgnoreCase` makes `Holiday-2.jpg` and `holiday-2.jpg` the same name, as Windows does.
 - `wanted.Add(new)` adds the name and gives `False` when it was there already.
-- A [`procedure`](../../language/syntax.md#procedure) is a function with a name. `as string` says what it
+- A [`procedure`](../../language/procedures.md) is a function with a name. `as string` says what it
   returns, and after a parameter what it takes. It sees none of the script's variables except those it names after `expose`.
   The name after its `end` is optional, and must be the procedure's.
 - `problems += 1` adds one to `problems`.
@@ -225,8 +225,8 @@ holiday-001.jpg
 - `(folder, pattern, replacement) = (…)` assigns three variables at once.
 - `replacement is null` tells "not given" apart from "given as empty". An empty replacement is allowed: it takes the matched
   text away. A forgotten one is refused.
-- [`warn`](../../language/syntax.md#warn) writes to the error output, so the message stays out of anything piped on.
-- [`try … catch … end`](../../language/syntax.md#try-catch-and-finally) handles an error. A pattern such as `^IMG_(` is
+- [`warn`](../../language/instructions.md#warn) writes to the error output, so the message stays out of anything piped on.
+- [`try … catch … end`](../../language/try.md) handles an error. A pattern such as `^IMG_(` is
   wrong, and `Regex` raises a `RegexParseException`.
 
 The single quotes around the arguments in the runs above keep PowerShell and bash from reading `$1` as a variable of their own.
@@ -250,7 +250,7 @@ folder first.
 
 A script reaches only a [safe core](../../language/command.md#grants-a-script-asks-for) of
 .NET; files are not in it. The script says what it needs at the top, with
-[`use`](../../language/syntax.md#use), and you grant it with `--allow`. If you leave the options out at a console, `reqq` asks, and `a` settles it for good.
+[`use`](../../language/use.md), and you grant it with `--allow`. If you leave the options out at a console, `reqq` asks, and `a` settles it for good.
 Too strict for you? [Turn it off](../../language/command.md#no-sandbox).
 
 <!-- from: samples/rename.reqq -->
@@ -336,12 +336,12 @@ select
 end
 ```
 
-[`select`](../../language/syntax.md#select) runs the first `when` whose condition is true, and `otherwise` when none is. So
+[`select`](../../language/conditions.md#select) runs the first `when` whose condition is true, and `otherwise` when none is. So
 without `-go`, and only when everything can be done, the script shows the count and changes nothing.
 
 `File.Move` renames a file, and never overwrites one: it fails if the new name exists, for example because another program
 made it a moment ago. A move can also fail because a file is open elsewhere. The `catch` takes both kinds of exception
-(`when` adds a condition to a [`catch`](../../language/syntax.md#try-catch-and-finally), and `e is IOException` tests the type), and `finally` runs whether the loop
+(`when` adds a condition to a [`catch`](../../language/try.md), and `e is IOException` tests the type), and `finally` runs whether the loop
 ended well or not, even after `exit`. So the script always says how many files it renamed.
 
 This program shows the same shape on names in memory, with an error of its own, made with `raise`, at the second file:
@@ -485,7 +485,7 @@ procedure whatIsWrong(old as string, new as string) as string expose taken, want
 end whatIsWrong
 ```
 
-The lines that start with `--` are [comments](../../language/lexical-structure.md#whitespace-and-comments). The header is the
+The lines that start with `--` are [comments](../../language/source.md#whitespace-and-comments). The header is the
 script's manual.
 
 ## Make it your own

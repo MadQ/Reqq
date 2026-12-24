@@ -72,7 +72,7 @@ A method is a `procedure`. It can be called before the line that declares it.
 | `void` method | `void Log(string m)` | `procedure log(m as string)` |
 | Expression body | `int Twice(int x) => x * 2;` | `procedure twice(x as int)`, `return x * 2`, `end` |
 | Named argument | `Greet("Bo", punct: "?")` | `greet("Bo", punct: "?")` |
-| Local function | a method inside a method | a `procedure` inside a procedure ([rules](../../language/syntax.md#nested-procedures)) |
+| Local function | a method inside a method | a `procedure` inside a procedure ([rules](../../language/procedures.md#nested-procedures)) |
 | Lambda | `x => x * 2` | `lam x to x * 2` |
 | Lambda in a variable | `Func<int, int> f = x => x * 2;` | `f = lam (x as int) to x * 2` |
 | Lambda with a block | `x => { … }` | `lam x do` … `end` |
@@ -84,7 +84,7 @@ A procedure's parameters need a type or a default value. The result type can be 
 ([RQ0114](../../diagnostics/RQ0114.md) says when it can't). There is no overloading: two procedures can't share a name.
 
 In a method call, a leading dot, as in `.Length`, means a member of the item the lambda receives: a
-[terse lambda](../../language/syntax.md#terse-lambdas). Use `lam` when you need the item itself, and for query logic with more than one
+[terse lambda](../../language/lambdas.md#terse-lambdas). Use `lam` when you need the item itself, and for query logic with more than one
 parameter. LINQ is written with methods; there is no query syntax.
 
 ### Objects, generics, arrays and tuples
@@ -137,10 +137,10 @@ works as you expect.
 | Exit code | `return 1;`, `Environment.Exit(1)` | `return 1` in `main`, `exit 1` anywhere |
 
 `await` also works outside an `async` procedure, where it blocks until the task is done. An `async procedure` runs its body on a
-thread of its own; see [`async procedure`](../../language/syntax.md#async-procedure).
+thread of its own; see [`async procedure`](../../language/procedures.md#async-procedure).
 
 Every type the script may use is in scope by its simple name, so there are no `using` directives to write. A
-[`use` clause](../../language/syntax.md#use) imports nothing: it states what the script needs, so that `reqq` can ask for it all at
+[`use` clause](../../language/use.md) imports nothing: it states what the script needs, so that `reqq` can ask for it all at
 once.
 
 A script either has its instructions at the top level, as C#'s top-level statements do, or has none there and starts with
@@ -352,6 +352,6 @@ False
 
 ## What next
 
-- [Syntax](../../language/syntax.md), for every form of a clause.
+- [Clauses](../../language/clauses.md), for every form of a clause.
 - [Parsing text](../../language/parsing.md), for `parse`, which splits text by a pattern.
 - [Running programs](../../language/command.md#running-programs), with `address shell`.

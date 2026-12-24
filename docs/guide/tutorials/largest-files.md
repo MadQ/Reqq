@@ -52,9 +52,9 @@ To list: 10
 	first one. Asking for one that was not passed is an error, so the script looks at `args.Length` first.
 - `most = 10` is the default. A second argument replaces it.
 - `int.TryParse` is .NET's. In Reqq, with the text alone, it gives the number, or `null` when the text is not one.
-- [`otherwise`](../../language/syntax.md#expressions) gives the value to use instead of a `null`. Here that is `0`, so one
+- [`otherwise`](../../language/expressions.md) gives the value to use instead of a `null`. Here that is `0`, so one
 	test, `most < 1`, catches `lots`, `2.5`, `0` and `-3`.
-- [`warn`](../../language/syntax.md#warn) writes to the error output, and `exit 2` ends the script with that
+- [`warn`](../../language/instructions.md#warn) writes to the error output, and `exit 2` ends the script with that
 	[exit code](../../language/command.md#exit-code).
 
 Check the arguments before you start the work:
@@ -69,7 +69,7 @@ How many to list is a number from 1.
 ## Write a size people can read
 
 A file's size is a number of bytes. `248000` is harder to read than `242.2 KB`, so the script has a
-[procedure](../../language/syntax.md#procedure), a function with a name, that turns one into the other.
+[procedure](../../language/procedures.md), a function with a name, that turns one into the other.
 
 ```rexx
 say size(6)
@@ -95,7 +95,7 @@ end size
 
 - `bytes as long` takes a 64-bit number, since a file can be larger than an `int` can count. `as string` is what the procedure
 	returns.
-- `$"…"` is an [interpolated string](../../language/lexical-structure.md#interpolated-strings): the code between braces is put
+- `$"…"` is an [interpolated string](../../language/strings.md#interpolated-strings): the code between braces is put
 	into the text. After a `:` comes a .NET format, and `0.0` means one digit after the point.
 - `double(bytes)` makes a number with decimals, so that dividing keeps them.
 - [`do unit over […]`](../../language/do.md#over-a-collection) divides by 1024 for one unit after the other, and returns at the
@@ -104,7 +104,7 @@ end size
 ## Sort, and take the first ones
 
 Here the files are made up in the program. Each is a
-[tuple](../../language/syntax.md#types-in-expressions), two values kept together, with the names `name` and `size`.
+[tuple](../../language/types.md), two values kept together, with the names `name` and `size`.
 
 ```rexx
 files = [(name: "notes.txt", size: 6L), (name: "movie.mp4", size: 2000000L),
@@ -125,7 +125,7 @@ say $"{files.Sum(.size),10}  bytes in {files.Length} files"
 
 - `OrderByDescending`, `ThenBy`, `Take` and `Sum` are .NET's LINQ methods. They sort by size, largest first, then by name where
 	two sizes are equal, keep three, and add up.
-- `.size` is a [terse lambda](../../language/syntax.md#terse-lambdas): a name with a dot in front is a member of each item.
+- `.size` is a [terse lambda](../../language/lambdas.md#terse-lambdas): a name with a dot in front is a member of each item.
 	`OrderByDescending(.size)` means "order by each file's size".
 - `StringComparer.Ordinal` compares names character by character, so equal sizes come in the same order whatever your language
 	settings are.
@@ -174,7 +174,7 @@ With the folder of photos:
 7 files, 3048500 bytes
 ```
 
-- [`use`](../../language/syntax.md#use) states what the script needs, so that `reqq` can ask for all of it at once. It grants
+- [`use`](../../language/use.md) states what the script needs, so that `reqq` can ask for all of it at once. It grants
 	nothing.
 - `DirectoryInfo(folder)` makes a .NET object for the folder. Reqq has no `new`.
 - `EnumerateFiles` gives a `FileInfo` for each file, which knows its `Length` and its `FullName`, the whole path. `"*"` means
