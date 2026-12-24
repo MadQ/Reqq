@@ -1,0 +1,8 @@
+-- argument: x
+-- C#'s spelling, 'Main', does too, and a 'main' without parameters can read 'args'. One that returns nothing gives no exit
+-- value, and a 'trace' before it is a setting, not an instruction (language design §7, Script arguments).
+trace off
+
+procedure Main()
+	say "started" args[0]
+end

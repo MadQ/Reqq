@@ -1,0 +1,5 @@
+-- invalid: RQ0219
+-- Its result is the exit code, an int (language design §7, Script arguments), also when the type is inferred.
+procedure main()
+	return "done"
+end

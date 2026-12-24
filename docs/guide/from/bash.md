@@ -48,11 +48,13 @@ programs when you allow it to. To install it and run a script, see [the first sc
 | Read input by line | `while IFS= read -r line; do …; done` | `do forever; parse pull line; if line is null then leave; say line; end` |
 | Function with a result | `greet() { echo "hi $1"; }` | `procedure greet(who as string) as string; return "hi" who; end` |
 | Use the result | `msg=$(greet Bo)` | `msg = greet("Bo")` |
-| Script arguments | `$1 $2` | `parse arg first, second` |
+| Script arguments by name | `first=$1 second=$2` | `parse arg first, second` |
+| One argument, how many | `$1`, `$#` | `args[0]`, `args.Length` |
+| Each argument | `for a in "$@"; do …; done` | `do a over args; say a; end` |
 | All arguments as one string | `"$*"` | `parse arg all` |
 
-Reqq has no array of arguments like `"$@"`. When you know the most there can be, name them: `parse arg a, b, c`. For any number,
-split the joined string with `all.Split(' ', RemoveEmptyEntries)`, which also splits an argument that holds blanks.
+`args` counts from 0, so `$1` is `args[0]`. An argument that holds blanks stays whole. Reading past the last one is an error;
+`parse arg` gives `null` for an argument that is not there.
 
 ### Files
 

@@ -1,0 +1,5 @@
+-- invalid: RQ0219
+-- What a script starts with takes the arguments as they are, or nothing (language design §7, Script arguments).
+procedure main(count as int)
+	say count
+end

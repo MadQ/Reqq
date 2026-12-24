@@ -249,6 +249,7 @@ on dev
 | The script… | Exit code |
 |---|---|
 | ends with `exit n`, an integer that fits an `int` | `n` |
+| starts with a [`main`](parsing.md#main) that returns an `int` | that `int` |
 | ends with `exit` and another value, such as `exit "done"` | 0, and the value is written to standard output as `say` writes it |
 | ends without a value | 0 |
 | has a compile-time error (it does not run) | 1 |

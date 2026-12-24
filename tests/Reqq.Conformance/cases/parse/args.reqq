@@ -1,0 +1,23 @@
+-- argument: src
+-- argument: two words
+-- argument:
+-- 'args' (language design §7, Script arguments) is the arguments as an array of strings, counted from 0, wherever no
+-- variable, constant or procedure has that name: at the top, in a procedure, a lambda and an interpret's code. An
+-- argument that holds blanks stays whole, and an empty one is there. 'parse arg' reads the same ones.
+say args.Length
+do arg over args
+	say "[" || arg || "]"
+end
+(first, second) = (args[0], args[1])
+say first second
+say counted()
+nth as Func of (int, string) = lam (i as int) to args[i]
+say nth.Invoke(1)
+interpret "say args[1] args.Length"
+say string.Join("+", args.Where(lam (a as string) to a <> ""))
+parse arg one, two
+say (one = args[0]) (two = args[1])
+
+procedure counted() as int
+	return args.Length
+end

@@ -569,6 +569,12 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0218: a loop's constant step of 0 (language design §7), which never gets it anywhere.</summary>
 	StepIsZero = 218,
+
+	/// <summary>RQ0219: a <c>main</c> a script cannot start with (language design §7, <i>Script arguments</i>); the arguments are its name and why.</summary>
+	EntryPointShape = 219,
+
+	/// <summary>RQ0220: a <c>main</c> that is not run, as the script has instructions of its own; the arguments are its name and what a call passes. A warning.</summary>
+	EntryPointIgnored = 220,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -586,6 +592,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 	{
 		DiagnosticCode.BlankBeforeIndex => DiagnosticSeverity.Warning,
 		DiagnosticCode.PatternPartUseless or DiagnosticCode.PatternAlwaysSame => DiagnosticSeverity.Warning,
+		DiagnosticCode.EntryPointIgnored => DiagnosticSeverity.Warning,
 		_ => DiagnosticSeverity.Error,
 	};
 
@@ -777,6 +784,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.NoItem => $"'.{Argument}' has nothing before its dot. A name starts with one only in an argument that can be a lambda with one parameter, as in 'words.Where(.Length > 3)'; elsewhere, write what it is a member of.",
 		DiagnosticCode.ItemUnused => "Every name here that starts with a dot belongs to a lambda inside this one, which would ignore its own item. Say which is meant with 'lam x to …'.",
 		DiagnosticCode.StepIsZero => "The loop's step ('by') is 0, so the loop would never move on. For a loop that runs until something leaves it, write 'do forever'.",
+		DiagnosticCode.EntryPointShape => $"The script cannot start with '{Argument}': {Argument2}. A 'main' has no parameters, or one 'array of string', and returns nothing or an 'int', the exit code.",
+		DiagnosticCode.EntryPointIgnored => $"'{Argument}' is not run: the script has instructions outside its procedures, and it starts with those. Call it from them, as in 'call {Argument}({Argument2})', or move them into it.",
 		DiagnosticCode.NoIdentity => $"'is same as' cannot compare a value of type '{Argument}', which has no identity: only objects do, and a value type or a string is not one. Use '=' to compare values.",
 		DiagnosticCode.BlankBeforeIndex => "The blank before '[' makes an array literal of it, concatenated with the value before it. To index that value, write the '[' right after it, with no blank.",
 		DiagnosticCode.NotAnEntry => $"A dictionary literal is made of 'key: value' entries and of '..' before a dictionary to take in: {Argument}.",

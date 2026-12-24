@@ -187,6 +187,8 @@ sealed partial class BodyBinder
 			return new BoundVariable(node, variable);
 		if (variable is null && IsGroupSite(node) && FindProcedure(name) is { } procedure)
 			return new BoundProcedureGroup(node, this, procedure);
+		if (variable is null && ReadArguments(node) is { } arguments)
+			return arguments;
 		if (variable is null && constantBeingBound is null && IsEnumSite(node))
 			return new BoundEnumName(node, this, FindProcedure(name) is not null);
 		return UnknownName(node);

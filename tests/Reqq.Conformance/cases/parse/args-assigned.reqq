@@ -1,0 +1,15 @@
+-- argument: a
+-- argument: b
+-- A script's own variable named 'args' (language design §7, Script arguments) is its own from where it is assigned; its value
+-- may still be made of the arguments, which 'parse arg' goes on reading. A procedure's own is the procedure's alone.
+say args[0]
+args = args.Length
+say args + 1
+parse arg first, second
+say first second
+say own()
+
+procedure own() as string
+	args = "mine"
+	return args
+end

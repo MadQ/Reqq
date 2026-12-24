@@ -83,7 +83,8 @@ sealed partial class BodyBinder
 		foreach (var clause in clauses)
 			if (clause.Kind != NodeKind.Procedure)
 				list.Add(clause);
-		return BindStatements(list, root);
+		var body = BindStatements(list, root);
+		return BindEntryPoint(clauses) is { } start ? new BoundBlock(root, [.. body.Statements, start]) : body;
 	}
 
 	/// <summary>Binds the parameters and the declared return type. Runs before any body is bound, so calls see every signature.</summary>

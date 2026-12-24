@@ -1,0 +1,4 @@
+-- invalid: RQ0110
+-- A module's 'main' cannot be called from outside it (language design §7, Modules), as it is not declared there.
+requires "lib/tool.reqq"
+call main()

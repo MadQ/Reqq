@@ -198,6 +198,12 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// <summary>Top-level variables the top level itself declares or assigns: what <c>expose</c> may name.</summary>
 	public readonly HashSet<VariableSymbol> DefinedAtTopLevel = [];
 
+	/// <summary>
+	/// Where a procedure or a lambda reads the script's arguments as <c>args</c>: an unknown name (RQ0100) when the top level has a
+	/// variable of that name after all, which the body does not see without an <c>expose</c>.
+	/// </summary>
+	public readonly List<SyntaxNode> ArgumentReads = [];
+
 	/// <summary>Every <c>expose</c>d name, checked against <see cref="DefinedAtTopLevel"/> at the end.</summary>
 	public readonly List<(VariableSymbol Variable, SyntaxNode Name)> Exposes = [];
 
@@ -333,6 +339,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		foreach (var (variable, name) in Exposes)
 			if (!DefinedAtTopLevel.Contains(variable))
 				Diagnostics.Add(new(DiagnosticCode.ExposeUnknown, name.Span, variable.Name));
+		if (ArgumentReads.Count > 0 && Globals.TryGetValue(ArgumentReads[0].Text, out var named) && DefinedAtTopLevel.Contains(named))
+			foreach (var read in ArgumentReads)
+				Diagnostics.Add(new(DiagnosticCode.UndefinedName, read.Span, read.Text));
 		foreach (var variable in GlobalSlots)
 			variable.Type ??= TypeSymbol.Error;
 
@@ -382,7 +391,8 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 
 	/// <summary>
 	/// The top-level clauses that bind (language design §7, <i>Modules</i>): all of them, but for a module's clause that
-	/// a module may not hold, which is RQ0197 and does not run. A <c>requires</c> where none was loaded is RQ0046.
+	/// a module may not hold, which is RQ0197 and does not run, and for its <c>main</c>, which is what it does when it is run as
+	/// a script, and no part of one that requires it. A <c>requires</c> where none was loaded is RQ0046.
 	/// </summary>
 	SyntaxNode[] TopLevelClauses(SyntaxNode[] clauses)
 	{
@@ -398,6 +408,12 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		for (var i = 0; i < clauses.Length; i++)
 		{
 			var clause = clauses[i];
+			if (Tree.InModule(clause.Span.Start) && clause.Kind == NodeKind.Procedure && BodyBinder.IsEntryPointName(clause.Children[0].Text))
+			{
+				kept ??= [.. clauses.AsSpan(0, i)];
+				continue;
+			}
+
 			if (!Tree.InModule(clause.Span.Start) || clause.Kind is NodeKind.Procedure or NodeKind.Constant or NodeKind.Use or NodeKind.Requires
 				or NodeKind.Directive or NodeKind.Skipped)
 			{
