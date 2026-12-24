@@ -20,8 +20,10 @@ public sealed partial class ReqqSession
 	/// After a dot, the members of what is left of it. A value's are those of its type, found by binding the
 	/// expression with the session's variables, constants and procedures; for a <c>dynamic</c> variable of the
 	/// session, those of the type of the value it holds now. A type's are its static members and the types nested in
-	/// it, a namespace's the namespaces and types in it. Elsewhere, the session's variables, constants and procedures,
-	/// then the keywords, then the types and namespaces the script may use.
+	/// it, a namespace's the namespaces and types in it. A generic type with its type arguments, <c>(Comparer of int).</c>, has
+	/// its static members, and without them, <c>Dictionary.</c>, the types nested in it, as those take their type arguments last.
+	/// Where a type must stand, after an <c>as</c>, an <c>of</c> or a <c>use</c>, only types and namespaces are offered.
+	/// Elsewhere, the session's variables, constants and procedures, then the keywords, then the types and namespaces the script may use.
 	/// </para>
 	/// <para>
 	/// Only what a script may use: the members of a type the host did not grant are not offered (RQ0133), nor
@@ -194,10 +196,12 @@ public sealed partial class ReqqSession
 		var nodes = tree.Nodes;
 		var tokens = tree.Lex.Tokens;
 		SyntaxNode? left = null;
+		var typesOnly = false;
 		for (var n = 0; n < nodes.Length; n++)
 			if (nodes[n] is { Kind: NodeKind.MemberAccess, OwnsToken: true } node && tokens[node.Token].Start == dotByte)
 			{
 				left = new SyntaxNode(tree, n).Children[0];
+				typesOnly = IsTypePlace(tree, n);
 				break;
 			}
 
@@ -205,9 +209,13 @@ public sealed partial class ReqqSession
 			return;
 
 		var scope = Scope;
-		if (ValueType(tree.Source.ToString(target.Span), target, out var isDynamic) is { } valueType)
+		// '(ages)' is what 'ages' is, and '(Math)' what 'Math' is. The value is bound as written: '(a = b)' is no assignment.
+		var inner = target;
+		while (inner.Kind == NodeKind.Parenthesized && inner.Children is [_, var grouped, ..])
+			inner = grouped;
+		if (ValueType(tree.Source.ToString(target.Span), inner, out var isDynamic) is { } valueType)
 		{
-			if (scope.IsGranted(valueType))
+			if (!typesOnly && scope.IsGranted(valueType))
 			{
 				AddMembers(valueType, instance: true, items);
 				// A value named like its own type reaches the type's static members too, by C#'s Color Color rule, as the binder
@@ -219,22 +227,136 @@ public sealed partial class ReqqSession
 			return;
 		}
 
-		if (DottedName(target) is not { } name)
+		if (inner.Kind == NodeKind.Generic)
+		{
+			if (!typesOnly && ConstructedType(tree.Source.ToString(target.Span)) is { } constructed && scope.IsGranted(constructed))
+				AddMembers(constructed, instance: false, items);
+			return;
+		}
+
+		if (DottedName(inner) is not { } name)
 			return;
 		if (scope.IsNamespace(name))
-			NamespaceMembers(name, items);
-		else if (ResolveType(name) is { } type)
 		{
-			if (scope.IsGranted(type))
-				AddMembers(type, instance: false, items);
-			else if (scope.Outers.Contains(type))
-			{
-				// Only the way to a type granted on its own.
-				foreach (var nested in type.GetNestedTypes(BindingFlags.Public).OrderBy(SimpleName, StringComparer.OrdinalIgnoreCase))
-					if (scope.IsGranted(nested) || scope.Outers.Contains(nested))
-						items.Add(SimpleName(nested), ScriptCompletionKind.Type, TypeTitle(nested));
-			}
+			// Parentheses group a type or a value, and '(System)' is neither.
+			if (target.Kind != NodeKind.Parenthesized)
+				NamespaceMembers(name, items);
+			return;
 		}
+
+		if (ResolveType(name) is { } type)
+		{
+			if (!typesOnly && scope.IsGranted(type))
+				AddMembers(type, instance: false, items);
+			else
+				AddNestedTypes(type, items); // of a type that is not granted, only the way to one that is
+		}
+
+		if (target.Kind != NodeKind.Parenthesized)
+			foreach (var definition in GenericTypes(name))
+				AddNestedTypes(definition, items);
+	}
+
+	/// <summary>
+	/// Whether only a type can stand where node <paramref name="at"/> is: after an <c>as</c> or an <c>of</c>, or in a <c>use</c>. After
+	/// an <c>is</c> a constant can stand too: <c>day is DayOfWeek.Monday</c>.
+	/// </summary>
+	static bool IsTypePlace(ParseResult tree, int at)
+	{
+		var nodes = tree.Nodes;
+		var tokens = tree.Lex.Tokens;
+		var start = nodes.Length;
+		var afterAs = false;
+		// Children come before their parent, so those around a node are the later ones whose subtree reaches back over it.
+		for (var n = at; n < nodes.Length; n++)
+		{
+			var first = n - nodes[n].SubtreeSize + 1;
+			if (first > at)
+				continue;
+			if (nodes[n].Kind is NodeKind.Generic or NodeKind.Use)
+				return true;
+			// An 'await' or a '-' starts where its operand does: what the 'as' belongs to is the first that starts before it.
+			if (first == start)
+				continue;
+			// The 'as' of 'x is same as y' has a value after it.
+			if (afterAs && nodes[n].Kind != NodeKind.SameAs)
+				return true;
+			start = first;
+			// The node right before a subtree is the leaf before it, or ends the part before.
+			afterAs = start > 0 && nodes[start - 1] is { Kind: NodeKind.Token, OwnsToken: true } before && tokens[before.Token].Keyword == Keyword.As;
+		}
+
+		return false;
+	}
+
+	/// <summary>The type <paramref name="text"/> names, a generic one with its type arguments, as the binder reads it after an <c>as</c>; <see langword="null"/> when that is an error.</summary>
+	Type? ConstructedType(string text)
+	{
+		var name = "completed";
+		while (variables.Exists(v => v.Name == name) || constants.Exists(c => c.Name == name) || procedures.Exists(p => p.Name == name)
+			|| moduleDeclarations.Any(d => d.Name == name) || Scope.ExposedNames.Any(e => e.Key == name))
+			name += "_";
+		var own = Parser.ParseEntry(SourceText.From($"{name} as {text}"), abutment, isChecked: isChecked);
+		if (own.IsIncomplete || own.Diagnostics.Count > 0)
+			return null;
+		var program = Bind(own, Scope, echo: true, trace: TraceBinding.Default, engine.Modules, out _, out _);
+		if (program.HasErrors)
+			return null;
+		foreach (var variable in program.Variables)
+			if (variable.Name == name)
+				return variable.Type is { Kind: TypeKind.Clr } type ? type.ClrType : null;
+		return null;
+	}
+
+	/// <summary>The public types nested in <paramref name="type"/> that the script may use, or that lead to one it may.</summary>
+	void AddNestedTypes(Type type, Completions items)
+	{
+		var scope = Scope;
+		foreach (var nested in type.GetNestedTypes(BindingFlags.Public).OrderBy(SimpleName, StringComparer.OrdinalIgnoreCase))
+			if (scope.IsGranted(nested) || scope.Outers.Contains(nested))
+				items.Add(SimpleName(nested), ScriptCompletionKind.Type, TypeTitle(nested));
+	}
+
+	/// <summary>
+	/// The generic types <paramref name="name"/> may be the name of, without their type arguments: <c>Dictionary</c>, and
+	/// <c>Dictionary.KeyCollection</c>, which is generic as what it is nested in is.
+	/// </summary>
+	List<Type> GenericTypes(string name)
+	{
+		const int maxArity = 8; // as far as the binder looks up a name without its count
+		var scope = Scope;
+		var found = new List<Type>();
+		var dot = name.LastIndexOf('.');
+		var outer = dot < 0 ? "" : name[..dot];
+		var last = name[(dot + 1)..];
+		if (dot < 0 || scope.IsNamespace(outer))
+		{
+			for (var arity = 1; arity <= maxArity; arity++)
+			{
+				if (dot >= 0)
+				{
+					if ((scope.FindQualified(outer, last, arity) ?? scope.FindOuter(outer, $"{last}`{arity}")) is { } type)
+						found.Add(type);
+					continue;
+				}
+
+				foreach (var type in scope.Find(last, arity))
+					found.Add(type);
+				foreach (var type in scope.FindOuter($"{last}`{arity}"))
+					found.Add(type);
+			}
+
+			return found;
+		}
+
+		var outers = GenericTypes(outer);
+		if (ResolveType(outer) is { } plain)
+			outers.Add(plain);
+		foreach (var type in outers)
+			foreach (var nested in type.GetNestedTypes(BindingFlags.Public))
+				if (nested.IsGenericTypeDefinition && SimpleName(nested) == last)
+					found.Add(nested);
+		return found;
 	}
 
 	/// <summary>
@@ -317,7 +439,8 @@ public sealed partial class ReqqSession
 	/// <summary>
 	/// The members of <paramref name="type"/> that a script may use, a value's or the type's own: as the binder finds
 	/// them (BodyBinder.FindMembers), inherited ones included, and for an interface, those of the interfaces it
-	/// extends and of <see cref="object"/>. A type's own include the types nested in it.
+	/// extends and of <see cref="object"/>. A type's own include the types nested in it, but not those in a generic type: they are
+	/// named with the type arguments last (.NET interop §1), not after a type that has them.
 	/// </summary>
 	static void AddMembers(Type type, bool instance, Completions items)
 	{
@@ -353,7 +476,7 @@ public sealed partial class ReqqSession
 					MethodInfo method => !method.IsSpecialName,
 					PropertyInfo property => property.GetIndexParameters().Length == 0 && property.GetMethod is { IsPublic: true },
 					FieldInfo => true,
-					Type nested => !instance && nested.IsNestedPublic,
+					Type nested => !instance && nested.IsNestedPublic && !type.IsGenericType,
 					_ => false, // constructors, events
 				};
 				if (!keep)
@@ -408,9 +531,8 @@ public sealed partial class ReqqSession
 		name.Append(SimpleName(type));
 		if (type.IsGenericTypeDefinition)
 		{
-			// Only the type's own parameters: a nested type of a generic one has its outer type's too.
-			var all = type.GetGenericArguments();
-			var own = type.DeclaringType is { IsGenericType: true } declaring ? all[declaring.GetGenericArguments().Length..] : all;
+			// All of them after the whole name, a nested type's outer type's first, as it is written (.NET interop §1).
+			var own = type.GetGenericArguments();
 			if (own.Length == 1)
 				name.Append(" of ").Append(own[0].Name);
 			else if (own.Length > 1)

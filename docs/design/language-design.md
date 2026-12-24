@@ -2782,6 +2782,12 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		typed. After a dot: the members of what is left of it, found by binding that expression as
 		an entry of its own with the session's variables (`s.Trim().` lists a string's members); after a
 		type, its static members and nested types; after a namespace, what it holds.
+	- *Types, since 2026-12-24.* Parentheses change nothing: `(Comparer of int).` lists the static members of
+		`Comparer of int`, `(Math).` those of `Math`. A generic type without its type arguments, `Dictionary.`,
+		lists the types nested in it, as they are written `Dictionary.KeyCollection of (string, int)` (.NET interop §1).
+		Where only a type can stand, after `as` and `of` and in a `use`, only types and namespaces are listed: `x as int.`
+		has none. *Rejected:* `Default` after `Comparer of int.`: picking it could not add the parentheses it
+		needs, and the error says how to write it.
 	- *A `dynamic` session variable* lists the members of the type of the value it holds now, as
 		Python's REPL does: `d = "hi"`, then `d.` lists a string's. Its static type has none.
 	- *Only what the script may use*: no member of a type the host did not grant (RQ0133), no
@@ -3598,3 +3604,4 @@ Open questions elsewhere:
 	as every other `exit` did. A host's scope stops a session's kept lambda between entries. §12: a program refused with RQ0034 is not cached.
 - 2026-12-24: §11, *Tiering*: loops in lambdas and nested procedures move to the IL tier, and a lambda made before the move runs compiled from its
 	next call on ([#36](https://github.com/MadQ/Reqq/issues/36)).
+- 2026-12-24: §13, *Completion*: types in parentheses and generic types after a dot, and only types where a type must stand.

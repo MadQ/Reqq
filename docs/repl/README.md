@@ -31,7 +31,9 @@ At a console, an entry is edited whole, in as many lines as it takes:
 - **Ctrl+Space**, or **Tab** after part of a word, lists what can complete the word: the
 	session's variables, constants and procedures, then keywords, then the types and namespaces
 	you may use. Typing a **dot** lists the members of what is left of it: `s.` lists a string's
-	members, `Math.` its static ones, `System.Collections.` what that namespace holds. A
+	members, `Math.` its static ones, `System.Collections.` what that namespace holds. For a generic
+	type, `(Comparer of int).` lists its static members and `Dictionary.` the types nested in it. After
+	`as` and `of`, only types and namespaces are listed. A
 	`dynamic` variable lists the members of the value it holds now. **Tab** indents where nothing
 	completes the word before the caret, in a string or a comment too; with the list open, Tab or
 	Enter picks the item.
