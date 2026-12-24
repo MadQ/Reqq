@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-23 22:29 EST (Eastern Standard Time)**
+**2026-12-23 23:06 EST (Eastern Standard Time)**
 
 ## Summary
 
-**The first samples, what writing them asked for, and the first three phases of the documentation.** All of it is merged into `dev`
-and pushed. The last merge is `dc17540`. No task branch is left. All 2,848 tests passed on its branch, on Windows.
+**The first samples, what writing them asked for, and four phases of the documentation.** All of it is merged into `dev`
+and pushed. The last merge is `81169e9`. No task branch is left. All 2,921 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -35,6 +35,7 @@ and pushed. The last merge is `dc17540`. No task branch is left. All 2,848 tests
 | `662fc77` | Documentation, phase 3, the reference: a page per subject, with conversions, null, arguments and delegates new; every page tried against `reqq` by a reviewer |
 | `e2a8198` | Code nested deeper than 1,000 levels is RQ0034 instead of a stack overflow, which ended the host; a cast of a `dynamic` value finds a type's own operators; one message on both tiers for a cast of a nullable without a value |
 | `dc17540` | The faults the reference's writers found, as the owner decided. **Breaking:** `string?` starts null; an exposed variable used before its first assignment is always an error; a module does not see the script that requires it; a raw string's line indented less than its closing quotes is RQ0050. New warnings RQ0221 to RQ0223, and RQ0666 with `#dijkstra on`; `u8` on interpolated strings; some twenty messages |
+| `81169e9` | Documentation, phase 4: 27 pages, tutorials, how-to, concepts and embedding, with the samples `settings`, `backup`, `releases`, `each` and `samples/Embed`. A procedure that returns nothing may call itself; `--allow` options are printed in double quotes, for cmd. **Breaking:** an operator or conversion of a type needs the type's grant |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -82,8 +83,8 @@ The reasons are in the [language design](../design/language-design.md), in the s
   Git's own `link` is found in place of the linker, and the SDK remembers it in `artifacts/obj`: delete the project's folder there.
 - **LINQ stays lazy in samples and pages:** `.ToArray()` only where it is needed, with the reason behind it, `.ToList()` only for a
   `List of T` used as one. The rule is in `.claude/agents/docs-writer.md`.
-- **ยง3, `#dijkstra on`** asks for RQ0666, the warning about every `jump`. The design said "opt-in" and not how, so the directive is the
-	agent's choice, for the owner to confirm.
+- **ยง3, `#dijkstra on`** asks for RQ0666, the warning about every `jump`. The design said "opt-in" and not how, so the directive was the
+	agent's choice; the owner confirmed it.
 - New diagnostics: RQ0050, RQ0209 to RQ0223, RQ0666, RQ1019, RQ1020, RQ9006 to RQ9008.
 - `Same`, `Warn` and `Input` are at the end of `Keyword`, out of order, on purpose: the parser's keyword sets are a
   `ulong`, and `When` is bit 63.
@@ -144,6 +145,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 - Ctrl+C at a `parse pull` was tried in a pseudo console by hand, six times; no test covers it, as the suite has no console. In the same
   console, Ctrl+Z and Enter gave the script a line instead of the end of the input, as it did before; not tried in a real window.
 - The REPL writes an entry's warnings after the entry has run, and not at all when it throws; `reqq` writes a script's first.
+- The pages' commands for Task Scheduler, cron, GitHub Actions and Azure Pipelines were checked against the vendors' documentation, not run.
 - Nobody has followed the pages' steps for `--register`, double-clicking, the context menu and the preview pane.
 - The colors were not looked at in Visual Studio Code, and whether Visual Studio picks the grammar up was not tried.
 - A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
@@ -151,8 +153,12 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 
 ## Next
 
-**The documentation's phase 4** ([plan](../design/documentation-plan.md#phases)): the rest of the tutorials, how-to pages, concepts
-and embedding.
+**The owner's look at phase 4,** which each phase of the documentation ends with ([plan](../design/documentation-plan.md#phases)). One
+question of the plan is open: how to make the API reference, with DocFX or with a script of our own from the XML file.
+
+**What phase 4 found and left:** the sandbox's gaps ([#32](https://github.com/MadQ/Reqq/issues/32)), a low-stack failure that is cached
+and cancellations that don't arrive ([#33](https://github.com/MadQ/Reqq/issues/33)), mistakes that Reqq accepts silently or explains
+badly ([#34](https://github.com/MadQ/Reqq/issues/34)).
 
 Other candidates, none started and in no order:
 
