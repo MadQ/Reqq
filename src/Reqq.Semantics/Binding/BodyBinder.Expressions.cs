@@ -34,6 +34,7 @@ sealed partial class BodyBinder
 
 	BoundExpression BindExpressionCore(SyntaxNode node)
 	{
+		program.EnsureStack(node);
 		if (node.IsMissing)
 			return new BoundError(node);
 
@@ -750,6 +751,7 @@ sealed partial class BodyBinder
 	/// <summary>A type written in the source: C#'s keyword types, <c>dynamic</c>, the numeric model's named types, granted .NET types (simple, qualified, nested or generic), and <c>T?</c>.</summary>
 	TypeSymbol BindType(SyntaxNode node)
 	{
+		program.EnsureStack(node);
 		if (node.IsMissing)
 			return TypeSymbol.Error;
 
@@ -919,9 +921,9 @@ sealed partial class BodyBinder
 		if (expression.Type == type)
 			return Retyped(expression, type);
 
-		// A dynamic value to a number or an enum: C#'s explicit conversion of its run-time type, checked as the file says,
-		// where the implicit one would refuse byte(d) for an int that fits.
-		if (expression.Type.Kind == TypeKind.Dynamic && (type.WithoutNullable.IsNumeric || Conversions.IsEnum(type.WithoutNullable)))
+		// A dynamic value: C#'s explicit conversion of its run-time type, a type's own operators included, checked as the file
+		// says, where the implicit one would refuse byte(d) for an int that fits.
+		if (expression.Type.Kind == TypeKind.Dynamic && type.Kind == TypeKind.Clr && type != TypeSymbol.Object)
 			return new BoundConversion(expression.Syntax, expression, type, ConversionKind.FromDynamic, IsChecked, DynamicOperatorBinder.ForExplicitConversion(program.Types, type, IsChecked));
 
 		var literal = expression as BoundLiteral;

@@ -30,6 +30,13 @@ public static class Parser
 	public static ParseResult Parse(SourceText text) => Parse(Lexer.Lex(text));
 
 	/// <summary>
+	/// How deep a tree's nodes may nest below its root; more is RQ0034. What comes after the parser, the binder first, recurses over the
+	/// tree with far more stack for a level than the parser takes, and an overflow of the stack ends the host's process. A fixed limit, so that a
+	/// script compiles on every machine or on none: a script thread's 16 MB took every kind tried to 1,400 levels and more, in a debug build.
+	/// </summary>
+	public const int MaxNesting = 1000;
+
+	/// <summary>
 	/// Lexes and parses <paramref name="text"/>, with blank concatenation on or off as
 	/// <paramref name="abutment"/> says, and arithmetic checked or not as <paramref name="isChecked"/>
 	/// says, unless the text has its own <c>#abutment</c> or <c>#checked</c>: the code of an
@@ -348,6 +355,43 @@ public static class Parser
 			&& (!StartsDefinition(tokens[Math.Min(index + 1, tokens.Length - 1)]) || tryBlock && tokens[index].Keyword == Keyword.Catch);
 
 		public ParseResult Finish()
+		{
+			if (!tooDeep && count > MaxNesting && FindTooDeep() is { } deep)
+			{
+				tooDeep = true;
+				diagnostics.Add(new Diagnostic(DiagnosticCode.NestedTooDeeply, tokens[deep.Token].Span));
+			}
+
+			var result = Make();
+			result.IsTooDeep = tooDeep;
+			return result;
+		}
+
+		/// <summary>
+		/// A node more than <see cref="MaxNesting"/> levels below the root, or null. The nodes are in postorder, so from the end each comes after
+		/// all those it is in: the ones whose subtree has not started yet.
+		/// </summary>
+		readonly Node? FindTooDeep()
+		{
+			Span<int> starts = stackalloc int[MaxNesting];
+			var depth = 0;
+			for (var i = count - 1; i >= 0; i--)
+			{
+				// A leaf, which most nodes are, nests nothing: skipping them halves what this pass costs.
+				var size = nodes[i].SubtreeSize;
+				if (size == 1)
+					continue;
+				while (depth > 0 && starts[depth - 1] > i)
+					depth--;
+				if (depth == starts.Length)
+					return nodes[i];
+				starts[depth++] = i - size + 1;
+			}
+
+			return null;
+		}
+
+		readonly ParseResult Make()
 		{
 			IReadOnlyList<Diagnostic> all = lex.Diagnostics;
 			if (diagnostics.Count > 0)

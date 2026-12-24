@@ -1,0 +1,14 @@
+-- A cast of a nullable without a value: .NET's own exception, with the same words on every tier. The words are .NET's to
+-- change, so they are compared to what .NET says itself.
+n as int? = null
+said = ""
+try
+    say n.Value
+catch e as InvalidOperationException
+    said = e.Message
+end
+try
+    say int(n)
+catch e as InvalidOperationException
+    say (e.Message = said)
+end

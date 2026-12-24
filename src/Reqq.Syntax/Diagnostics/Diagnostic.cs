@@ -120,7 +120,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0033: <c>do until</c>; Reqq writes the condition at the bottom, <c>end until</c>.</summary>
 	TopTestedUntil = 33,
 
-	/// <summary>RQ0034: code nested so deeply that parsing it would exhaust the stack.</summary>
+	/// <summary>RQ0034: code nested deeper than <see cref="Parsing.Parser.MaxNesting"/> levels, or than the stack has room for.</summary>
 	NestedTooDeeply = 34,
 
 	/// <summary>RQ0035: a <c>try</c> with neither <c>catch</c> nor <c>finally</c>.</summary>
@@ -657,7 +657,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ParseTargetNotParsable => $"'parse' cannot read a word as {Argument}: a typed target takes string, object, dynamic, an enum, or a type .NET parses from text, such as int, decimal, bool, DateTime or Guid, with '?' to take null when no word is left.",
 		DiagnosticCode.UnknownTraceSetting => $"'{Argument}' is not a trace setting: 'trace' takes off, labels, all or results, or 'value' and an expression that gives one.",
 		DiagnosticCode.DeclarationOutsideDeconstruction => $"'{Argument} as Type' declares a variable, which in parentheses only a deconstruction's target does, as in '({Argument} as long, rest) = pair'.",
-		DiagnosticCode.NestedTooDeeply => "The code is nested too deeply to parse; the rest of the text is skipped.",
+		DiagnosticCode.NestedTooDeeply => $"The code is nested too deeply: more than {Parsing.Parser.MaxNesting:N0} levels of brackets, operators or blocks, or more than the stack has room for. Split it, with variables or procedures in between.",
 		DiagnosticCode.EndConditionMissing => $"'end {Argument}' needs a condition: after 'end', '{Argument}' always starts one, so a loop or a label called '{Argument}' cannot be named there; end it with a plain 'end'.",
 		DiagnosticCode.RequiresTooLate => "A 'requires' goes at the top of its file, before the first instruction: the modules it loads are part of the whole program.",
 		DiagnosticCode.NoModuleResolver => "No module can be loaded here: the host loads no modules (it sets no module resolver).",

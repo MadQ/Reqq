@@ -392,9 +392,8 @@ say int(value)                 -- a cast
 - **Assigning it to a typed variable,** or passing it to a typed parameter, takes an implicit conversion only. Otherwise it is an
 	`InvalidCastException`: a `dynamic` that holds `5.5` does not go to an `int` by itself, nor one that holds `5` to a `byte`, as it
 	is not a constant.
-- **A cast** also converts between the number types with a keyword, `char` and enums, checked as above. It does not find a type's own
-	explicit operator: `long(value)` with a `BigInteger` in it is an `InvalidCastException`. Assign it to a `BigInteger` variable first,
-	and cast that. The same goes for `Half`, `Int128` and `UInt128`.
+- **A cast** also converts between the number types, `char` and enums, checked as above, and finds a type's own explicit operator:
+	`long(value)` works with a `BigInteger` in it.
 - **A null** goes to a type that may be null. For an `int` it is an `InvalidCastException`.
 - **Text is never read.** A `dynamic` that holds `"5"` neither goes to an `int` nor casts to one.
 - **`dynamic(x)`** makes any value `dynamic`.

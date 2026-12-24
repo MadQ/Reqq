@@ -1,0 +1,156 @@
+namespace Reqq.Hosting.Tests;
+
+/// <summary>
+/// Deeply nested code, through a whole run (language design §12, <i>Nesting</i>). A stack overflow cannot be caught: it ends the
+/// host's process, so a script a host does not trust must not be able to cause one, whatever it nests. The parser's own tests
+/// (<c>RecoveryAndInvariantTests</c>) only parse; what comes after it, the binder first, takes more stack for a level.
+/// </summary>
+/// <remarks>
+/// A failure of these tests is mostly not a failed assertion: it is the test process gone, with "Stack overflow" as its last words.
+/// </remarks>
+public class NestingTests
+{
+	static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
+
+	/// <summary>Code of one kind, nested <paramref name="n"/> times: each kind goes through a method of its own in the binder and in both tiers.</summary>
+	static string Nested(string kind, int n) => kind switch
+	{
+		"parentheses" => "say " + Repeat("(", n) + "1" + Repeat(")", n),
+		"unary" => "x = 1\nsay " + Repeat("- ", n) + "x",
+		"binary" => "x = 1\nsay " + Repeat("x + ", n) + "1",
+		"calls" => "x = 1\nsay " + Repeat("Math.Abs(", n) + "x" + Repeat(")", n),
+		"chain" => "s = \"a\"\nsay s" + Repeat(".Trim()", n),
+		"dynamic" => "x as dynamic = 1\nsay " + Repeat("(x + ", n) + "1" + Repeat(")", n),
+		"lambdas" => "f = " + Repeat("lam () to ", n) + "1",
+		"block lambdas" => Repeat("f = lam () do\n", n) + "nop\n" + Repeat("end\n", n),
+		"blocks" => Repeat("do\n", n) + "nop\n" + Repeat("end\n", n),
+		"loops" => string.Concat(Enumerable.Range(0, n).Select(i => $"do i{i} over [1]\n")) + "nop\n" + Repeat("end\n", n),
+		"if" => Repeat("if true then ", n) + "nop",
+		"else if" => "x = 1\n" + string.Concat(Enumerable.Range(0, n).Select(i => $"if x = {i + 5} then nop\nelse ")) + "nop",
+		"select" => Repeat("select\nwhen true then ", n) + "nop\n" + Repeat("end\n", n),
+		"types" => "x as " + Repeat("List of ", n) + "int = null",
+		_ => throw new ArgumentException(kind),
+	};
+
+	/// <summary>
+	/// Every kind of code nested far past the limit is RQ0034, on the thread every run has, and not the end of the process.
+	/// </summary>
+	/// <remarks>
+	/// 5,000 levels is less than the parser's own stack check stops at, so the parser took it and the binder overflowed on most of
+	/// these; the fixed limit is what refuses it. Only RQ0034 is reported: the tree is not bound at all, so no error of a half
+	/// bound one comes along.
+	/// </remarks>
+	[Test]
+	[Arguments("parentheses"), Arguments("unary"), Arguments("binary"), Arguments("calls"), Arguments("chain"), Arguments("dynamic"), Arguments("lambdas")]
+	[Arguments("block lambdas"), Arguments("blocks"), Arguments("loops"), Arguments("if"), Arguments("else if"), Arguments("select"), Arguments("types")]
+	public async Task Code_nested_past_the_limit_is_an_error_not_a_crash(string kind)
+	{
+		var result = new ReqqEngine { Output = TextWriter.Null }.Run(Nested(kind, 5000));
+		await Assert.That(string.Join(" ", result.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0034");
+	}
+
+	/// <summary>
+	/// The limit itself: 990 levels run on both tiers, so a limit moved down by mistake, or a level that starts to count double,
+	/// is seen, and 1,100 are refused.
+	/// </summary>
+	/// <remarks>
+	/// Nested blocks and binary operators, the shapes generated code has. Each is some levels deeper in the tree than it is
+	/// written (the root, the instruction, a literal), hence 990 rather than exactly 1,000.
+	/// </remarks>
+	[Test]
+	[Arguments("blocks", ExecutionTier.Interpreter), Arguments("blocks", ExecutionTier.Compiled)]
+	[Arguments("binary", ExecutionTier.Interpreter), Arguments("binary", ExecutionTier.Compiled)]
+	public async Task Code_nested_just_under_the_limit_runs(string kind, ExecutionTier tier)
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier };
+		await Assert.That(engine.Run(Nested(kind, 990)).Diagnostics).IsEmpty();
+		await Assert.That(engine.Run(Nested(kind, 1100)).Diagnostics.Single().Id).IsEqualTo("RQ0034");
+	}
+
+	/// <summary>
+	/// A host that runs scripts on its own thread, with a small stack, gets RQ0034 too, for code within the limit that its stack has no
+	/// room for: the binder checks the stack as it goes down.
+	/// </summary>
+	/// <remarks>
+	/// 480 levels on 256 KB: a level takes over a kilobyte in the binder, so none of these fits, and the fixed limit is not what
+	/// stops them. "chain" and the others that take two levels each stay under the limit too. Lambdas are here because a lambda
+	/// in a lambda is bound by a path of its own, which had no check at first. The host thread is one this test makes, for its stack size.
+	/// </remarks>
+	[Test]
+	[Arguments("unary"), Arguments("binary"), Arguments("calls"), Arguments("chain"), Arguments("lambdas"), Arguments("blocks"), Arguments("else if"), Arguments("types")]
+	public async Task A_small_stack_of_the_hosts_own_is_an_error_not_a_crash(string kind)
+	{
+		var ids = "";
+		OnStack(256, () => ids = string.Join(" ", new ReqqEngine { Output = TextWriter.Null, ScriptThreads = false }.Run(Nested(kind, 480)).Diagnostics.Select(d => d.Id)));
+		await Assert.That(ids).IsEqualTo("RQ0034");
+	}
+
+	/// <summary>
+	/// A recursion through a deep expression runs out of stack before it is 1,000 calls deep on the interpreter: an
+	/// <see cref="InsufficientExecutionStackException"/>, which a script and a host can catch, not a stack overflow.
+	/// </summary>
+	/// <remarks>
+	/// The interpreter checked the stack at each call only, which leaves some 128 KB free; the 700 closures of the nested
+	/// calls then took more than that before the next call checked. Whether that overflowed depended on where the stack happened to
+	/// end, so several depths are tried. The compiled tier evaluates the whole expression in one frame, and reaches the end.
+	/// </remarks>
+	[Test]
+	[Arguments(400), Arguments(700), Arguments(950)]
+	public async Task A_recursion_through_a_deep_expression_can_be_caught(int depth)
+	{
+		var script = $"""
+			try
+				say f(0)
+			catch as InsufficientExecutionStackException
+				say "caught"
+			end
+			procedure f(k as int) as int
+				if k > 990 then return 0
+				return {Repeat("Math.Abs(", depth)}f(k + 1){Repeat(")", depth)}
+			end
+			""";
+		foreach (var (tier, expected) in new[] { (ExecutionTier.Interpreter, "caught"), (ExecutionTier.Compiled, "0") })
+		{
+			var output = new StringWriter { NewLine = "\n" };
+			var engine = new ReqqEngine { Output = output, Tier = tier };
+			engine.Allow(typeof(InsufficientExecutionStackException));
+			var result = engine.Run(script);
+			await Assert.That(result.Diagnostics).IsEmpty();
+			await Assert.That(output.ToString()).IsEqualTo(expected + "\n");
+		}
+	}
+
+	/// <summary>Completion after a chain of names far past the limit offers nothing, and does not end the process.</summary>
+	/// <remarks>
+	/// Completion has a walk of the tree of its own, over the names left of the dot, and runs on the thread that asks: here one with 256 KB, on
+	/// which 20,000 names overflowed.
+	/// </remarks>
+	[Test]
+	public async Task Completing_a_long_chain_of_names_offers_nothing()
+	{
+		var text = "a" + Repeat(".a", 20_000) + ".";
+		var offered = -1;
+		OnStack(256, () => offered = new ReqqSession(new ReqqEngine()).Complete(text, text.Length).Items.Count);
+		await Assert.That(offered).IsEqualTo(0);
+	}
+	/// <summary>Runs <paramref name="work"/> on a thread with a stack of <paramref name="kilobytes"/> KB; what it throws fails the test.</summary>
+	static void OnStack(int kilobytes, Action work)
+	{
+		Exception? error = null;
+		var thread = new Thread(() =>
+		{
+			try
+			{
+				work();
+			}
+			catch (Exception e)
+			{
+				error = e;
+			}
+		}, kilobytes * 1024);
+		thread.Start();
+		thread.Join();
+		if (error is not null)
+			throw new InvalidOperationException("The run failed.", error);
+	}
+}

@@ -1,0 +1,38 @@
+-- A cast of a dynamic value finds the operators its type defines, as the cast of a declared one does: C#'s (long)d.
+-- grant: System.Numerics System.Half System.Int128
+five as BigInteger = BigInteger(5)
+d as dynamic = five
+say long(five) long(d)
+say byte(d) char(d + 60)
+say Int128(d) + 1
+
+wide as dynamic = Int128(7)
+say int(wide) decimal(wide)
+half as dynamic = Half(2.5)
+say int(half) double(half)
+
+-- To a type whose operators take the value's type, which loses digits, so not implicitly
+number as dynamic = 1.5
+say Half(number)
+
+-- Checked, as a declared one's cast is
+big as dynamic = five * 10000000000
+try
+    say int(big)
+catch as OverflowException
+    say "too big"
+end
+
+-- Never read from text, and not from a type with no such operator
+try
+    d = "5"
+    say long(d)
+catch e as InvalidCastException
+    say e.Message
+end
+try
+    d = TimeSpan.Zero
+    say long(d)
+catch e as InvalidCastException
+    say e.Message
+end

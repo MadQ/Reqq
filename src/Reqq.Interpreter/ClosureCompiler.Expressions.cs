@@ -22,7 +22,29 @@ sealed partial class ClosureCompiler
 		return Untyped(expression);
 	}
 
-	Eval<ReqqValue> Untyped(BoundExpression expression) => expression switch
+	/// <summary>
+	/// How deep the node being compiled is in its body. A node's closure calls its parts', so a deep tree takes a lot of stack when it
+	/// runs, more than the check at a call leaves free: every <see cref="CheckedLevels"/>th level checks the stack too, and code nested
+	/// less deeply, which is all but generated code, pays nothing.
+	/// </summary>
+	int nesting;
+
+	const int CheckedLevels = 64;
+
+	/// <summary><paramref name="code"/>, the closure of the node at <see cref="nesting"/>, which ends here; with a stack check at every <see cref="CheckedLevels"/>th level.</summary>
+	Eval<T> Nested<T>(Eval<T> code) => nesting-- % CheckedLevels != 0 ? code : m =>
+	{
+		RuntimeHelpers.EnsureSufficientExecutionStack();
+		return code(m);
+	};
+
+	Eval<ReqqValue> Untyped(BoundExpression expression)
+	{
+		nesting++;
+		return Nested(UntypedCode(expression));
+	}
+
+	Eval<ReqqValue> UntypedCode(BoundExpression expression) => expression switch
 	{
 		BoundVariable variable => Variable(variable.Variable),
 		BoundLiteral literal => Literal(literal),
@@ -312,7 +334,7 @@ sealed partial class ClosureCompiler
 				{
 					var value = operand(m);
 					if (value.IsNull)
-						throw new InvalidOperationException("Nullable object must have a value.");
+						_ = default(int?)!.Value; // throws .NET's own exception, as the IL tier's read of Value does, in this .NET's words
 					return value;
 				};
 			case ConversionKind.NullLiteral:

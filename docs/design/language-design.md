@@ -2167,6 +2167,20 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	`finally` around its body. Both still call `EnsureSufficientExecutionStack`, as a net for a
 	host that runs a tier on a small stack of its own: a stack overflow ends the process, an
 	`InsufficientExecutionStackException` can be caught.
+- **Nesting** (2026-12-23): a syntax tree is at most 1,000 levels deep, more is RQ0034, and is not
+	bound. The parser recurses over the text, and the binder and the tiers over the tree, each with
+	more stack for a level than the one before; the parser's own stack check therefore let through
+	code that ended the process in the binder, which no host can catch. *Why a fixed limit:* a
+	script compiles on every machine or on none, and the time to compile code nested in itself,
+	which for some kinds (`try` in `try`) grows much faster than the code, has an end too. 1,000
+	fits on a script thread's 16 MB for every kind tried, in a debug build. A chain counts, as its
+	parts nest: 1,000 operators in one expression, 500 calls in one chain of members.
+	- On a host's own small stack the binder checks as it goes down, and reports RQ0034 as well.
+	- At run time the interpreter's closures call each other as deep as the code nests, so it
+		checks the stack at every 64th level of an expression or a block, beside the check at a call. A
+		recursion through a very deep expression can so run out of stack on the interpreter, an
+		`InsufficientExecutionStackException`, where compiled code, which needs one frame for the
+		whole expression, reaches its end.
 - **Whether arithmetic is checked** is on each bound operator and conversion, set by the
 	binder (always checked until `#checked` exists); both tiers read it there, so they cannot
 	disagree on overflow.
@@ -3462,3 +3476,5 @@ Open questions elsewhere:
 	argument for each value; warnings are written before the script runs, `ReqqEngine.Warned`.
 - 2026-12-23: §6, two strings that touch, `"a""b"`, are the warning RQ0049. A missing `then` is one error, where it is missing. **Breaking:** a procedure's name
 	where a value is needed is RQ0140, not RQ0100.
+- 2026-12-23: §12, *Nesting*: code nests up to 1,000 levels, more is RQ0034; it ended the process when the binder ran out of stack. The interpreter checks the
+	stack inside deep expressions and blocks, not at calls alone.

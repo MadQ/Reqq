@@ -43,6 +43,12 @@ sealed partial class ClosureCompiler
 	/// <summary><paramref name="expression"/>, whose type is <typeparamref name="T"/>, evaluated to a <typeparamref name="T"/>.</summary>
 	Eval<T> Typed<T>(BoundExpression expression)
 	{
+		nesting++;
+		return Nested(TypedCode<T>(expression));
+	}
+
+	Eval<T> TypedCode<T>(BoundExpression expression)
+	{
 		switch (expression)
 		{
 			case BoundTraced traced when !tracing:
@@ -264,6 +270,12 @@ sealed partial class ClosureCompiler
 	/// from its <see cref="ReqqValue"/>.
 	/// </summary>
 	Eval<bool> Bool(BoundExpression expression)
+	{
+		nesting++;
+		return Nested(BoolCode(expression));
+	}
+
+	Eval<bool> BoolCode(BoundExpression expression)
 	{
 		switch (expression)
 		{

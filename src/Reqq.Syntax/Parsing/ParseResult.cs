@@ -43,6 +43,9 @@ public sealed class ParseResult
 
 	readonly int[]? moduleStarts;
 
+	/// <summary>Whether the text nests too deeply (RQ0034), so that nothing may recurse over the tree: the binder binds none of it.</summary>
+	public bool IsTooDeep { get; internal set; }
+
 	/// <summary>
 	/// Whether the text's <c>requires</c> were looked for and loaded (<see cref="Modules.Parse"/>), the modules found
 	/// following the script. Otherwise a <c>requires</c> loaded nothing, and is an error (RQ0046).
