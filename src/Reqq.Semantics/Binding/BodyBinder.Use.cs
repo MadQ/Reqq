@@ -181,8 +181,10 @@ sealed partial class BodyBinder
 		var needed = program.Types.MissingGrant(type);
 		if (needed is not null && (program.Requested.Contains(needed) || needed.Namespace is { } ns && program.RequestedNamespaces.Contains(ns)))
 			return;
-		// Of a generic type, its definition: the full name of one with arguments holds their assemblies' names and versions.
-		Report(DiagnosticCode.TypeNotGranted, at, (type.IsConstructedGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? name ?? type.Name);
+		// The part that lacks a grant: of a 'List of Item' the Item, as the list is in the safe core. Of a generic type, its
+		// definition: the full name of one with arguments holds their assemblies' names and versions.
+		var lacking = needed ?? type;
+		Report(DiagnosticCode.TypeNotGranted, at, (lacking.IsConstructedGenericType ? lacking.GetGenericTypeDefinition() : lacking).FullName ?? name ?? lacking.Name);
 		if (needed is not null)
 			program.NeedGrant(needed, at.Span.Start);
 	}

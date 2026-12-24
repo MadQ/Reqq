@@ -550,7 +550,7 @@ sealed partial class BodyBinder
 			// An extension method named without parentheses: a method group of its own, which is not done yet.
 			if (IsGroupSite(node))
 				return Unsupported(node, "an extension method as a delegate");
-			Report(DiagnosticCode.MethodNotCalled, node, name);
+			ReportNotCalled(node, name);
 			return new BoundError(node);
 		}
 
@@ -575,7 +575,7 @@ sealed partial class BodyBinder
 		{
 			if (IsGroupSite(node))
 				return new BoundMethodGroup(node, this, receiver is { Type: var t } && t == TypeSymbol.String ? ReadAsText(receiver) : receiver, name, [.. members.OfType<MethodInfo>()]);
-			Report(DiagnosticCode.MethodNotCalled, node, name);
+			ReportNotCalled(node, name);
 			return new BoundError(node);
 		}
 

@@ -229,8 +229,18 @@ sealed partial class BodyBinder
 	{
 		if (NaturalTypeOf(group) is { } natural)
 			return ConvertGroup(group, natural, group.Syntax);
-		Report(DiagnosticCode.MethodNotCalled, group.Syntax, group.Name);
+		ReportNotCalled(group.Syntax, group.Name);
 		return new BoundError(group.Syntax);
+	}
+
+	/// <summary>
+	/// RQ0134 for a method that is not called. 'Math.Max (1, 2)' has its parentheses, but a blank before them, which
+	/// joins two values; the message then says that and not to write what is there.
+	/// </summary>
+	void ReportNotCalled(SyntaxNode at, string name)
+	{
+		var rest = program.Tree.Source.Utf8.Span[at.Span.End..].TrimStart(" \t"u8);
+		Report(DiagnosticCode.MethodNotCalled, at, name, rest is [(byte)'(', ..] ? "before a blank" : "");
 	}
 
 	/// <summary>A procedure's group with no delegate type to go to: Func or Action of its parameters and result, which every procedure has.</summary>

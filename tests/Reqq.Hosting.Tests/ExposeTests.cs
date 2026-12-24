@@ -157,6 +157,53 @@ public class ExposeTests
 	}
 
 	/// <summary>
+	/// An operator or a conversion a type defines is a member like any other, and runs the host's code: on a value whose
+	/// type is not granted each is RQ0133, not a way around the sandbox. <c>total</c> adds, compares, negates and converts
+	/// itself (to <c>int</c>, implicitly, and to <c>string</c>, by a cast). What asks nothing of the type still works:
+	/// whether the value <c>is null</c>. With the grant they all work, on every tier.
+	/// </summary>
+	[Test]
+	public async Task Operators_and_conversions_of_a_type_not_granted_wait_for_the_grant()
+	{
+		string[] uses = ["say total + total", "say total = total", "say -total", "n as int = total", "say Math.Abs(total)", "say string(total)"];
+		var engine = Engine(ExecutionTier.Interpreter, out var output);
+		engine.Expose("total", new Total(3));
+		foreach (var use in uses)
+		{
+			var refused = engine.Run(use);
+			await Assert.That(string.Join(" ", refused.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0133").Because(use);
+			await Assert.That(refused.MissingGrants).IsEquivalentTo(new[] { typeof(Total) }).Because(use);
+		}
+
+		await Assert.That(engine.Run("say total is null").Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("False\n");
+
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			engine = Engine(tier, out output);
+			engine.Allow(typeof(Total));
+			engine.Expose("total", new Total(3));
+			var result = engine.Run(string.Join('\n', uses));
+			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
+			await Assert.That(output.ToString()).IsEqualTo("6\nTrue\n-3\n3\nthree or so\n").Because(tier.ToString());
+		}
+	}
+
+	/// <summary>
+	/// RQ0133 names the type that lacks the grant, the one <see cref="RunResult.MissingGrants"/> lists: of a list of a host's
+	/// type that is the host's type, as <c>List</c> itself is in the safe core and granting it would change nothing.
+	/// </summary>
+	[Test]
+	public async Task A_list_of_a_type_not_granted_names_that_type()
+	{
+		var engine = Engine(ExecutionTier.Interpreter, out _);
+		engine.Expose("purses", new List<Purse>());
+		var refused = engine.Run("say purses.Count");
+		await Assert.That(refused.MissingGrants).IsEquivalentTo(new[] { typeof(Purse) });
+		await Assert.That(refused.Diagnostics.Single().Message).Contains($"'{typeof(Purse).FullName}'");
+	}
+
+	/// <summary>
 	/// The name has the type the host gives it, not the object's: exposed as <see cref="IGreeter"/>, which is granted, an
 	/// object of a class that is not (and could not be, being internal) is used through the interface on every tier. This
 	/// is how a host gives a script an object without letting it make more of its class.
@@ -305,6 +352,22 @@ public sealed class Purse
 {
 	/// <summary>Always 3, so the output shows the member was reached.</summary>
 	public int Count => 3;
+}
+
+/// <summary>A public type <see cref="ExposeTests"/> exposes, whose members are all operators and conversions, each with a result of its own to see in the output.</summary>
+public sealed record Total(int Value)
+{
+	/// <summary>The sum.</summary>
+	public static int operator +(Total a, Total b) => a.Value + b.Value;
+
+	/// <summary>The value, negated.</summary>
+	public static int operator -(Total a) => -a.Value;
+
+	/// <summary>The value.</summary>
+	public static implicit operator int(Total a) => a.Value;
+
+	/// <summary>A text the value's <c>ToString</c> would not give.</summary>
+	public static explicit operator string(Total a) => "three or so";
 }
 
 /// <summary>An interface <see cref="ExposeTests"/> grants and exposes an object as, whose class it does not grant.</summary>
