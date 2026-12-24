@@ -1,12 +1,11 @@
 # Session handoff
 
-**2026-12-23 19:43 EST (Eastern Standard Time)**
+**2026-12-23 20:42 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, and the first two phases of the documentation.** All of it is merged into `dev`
-and pushed. The last merge is `3dd54f9`. No task branch is left. All 2,647 tests passed on its branch, on Windows; after
-that only documentation changed, and its tests passed again.
+and pushed. The last merge is `67db674`. No task branch is left. All 2,659 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -31,6 +30,7 @@ that only documentation changed, and its tests passed again.
 | `220ef66` | A loop to the largest value of its variable's type ends there |
 | `82da03e` | `args`, the arguments as an array, and a script without instructions starts with its `main` |
 | `3dd54f9` | Documentation, phase 2: 14 pages, the samples `largest`, `duplicates` and `sales`; Ctrl+C at a `parse pull` stops the script |
+| `67db674` | `reqq` asks for types in .NET libraries that nothing has loaded yet, such as `HttpClient` |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -137,10 +137,9 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 
 ## Next
 
-**One question is waiting for the owner:** should `reqq` also ask for types in .NET libraries that are not loaded yet
-(`HttpClient`, `JsonObject`, `ZipFile`)? Now they are unknown names, without a question
-([the command](../language/command.md#types-reqq-cant-ask-for)). It touches the sandbox, so it needs a yes. It changes
-`BodyBinder.Use.cs`, `TypeScope` and `LoadableTypes`, and [.NET interop](../design/dotnet-interop.md), which says they are RQ0101.
+**Agreed order (2026-12-23):** the gaps below, then the documentation's phase 3. A plan for the gaps, and for idea 13
+(`do i = 1 to 10 while x`), waits for the owner's answer: `script.folder` and `script.path`; `{args}` in a command as an argument each;
+warnings printed before the run; a warning for `"a""b"`; clearer errors for a missing `then` and for `say f (2)`.
 
 **The documentation's next phase is 3, the reference** ([plan](../design/documentation-plan.md#phases), with the cost of phase 2).
 

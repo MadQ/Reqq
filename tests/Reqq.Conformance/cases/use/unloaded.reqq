@@ -1,0 +1,8 @@
+-- invalid: RQ0177 RQ0177 RQ0133
+-- A type and a namespace in .NET libraries that nothing may have loaded yet are not granted, rather than unknown; so is a
+-- type used without a 'use'. The uses of what a 'use' asked for report nothing more.
+use System.IO.Compression.ZipFile, System.Net.Mail
+
+z = ZipFile.OpenRead("a.zip")
+m = MailMessage()
+say JsonObject().Count

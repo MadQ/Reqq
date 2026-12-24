@@ -191,9 +191,10 @@ sealed partial class BodyBinder
 		foreach (var group in groups)
 			foreach (var next in group)
 			{
-				// By either type: a copy of the value that turns out not to be needed does no harm.
+				// By either type: a copy of the value that turns out not to be needed does no harm. The narrower one first: a
+				// member of its enum is found there, where the other would look for a type of the name everywhere.
 				if (found)
-					return IsPart(next, type) || IsPart(next, TypeAfter(condition.Children[^1], type));
+					return IsPart(next, TypeAfter(condition.Children[^1], type)) || IsPart(next, type);
 				found = next.Index == condition.Index;
 			}
 		return false;
@@ -211,6 +212,9 @@ sealed partial class BodyBinder
 				return TypeAfter(children[1], TypeAfter(children[0], type));
 			case NodeKind.Name when !node.IsMissing && TypeSymbol.FromKeyword(node.Text) is { } keyword:
 				return keyword;
+			// A member of the value's enum, rather than a type of that name.
+			case NodeKind.Name when !node.IsMissing && IsMemberOf(type, node.Text):
+				return type;
 			case NodeKind.Name or NodeKind.MemberAccess when !node.IsMissing && QualifiedName(node) is { } name && FindTypeQuietly(name) is { } found:
 				return TypeSymbol.From(found);
 			default:
@@ -265,10 +269,17 @@ sealed partial class BodyBinder
 		bool IsValueName(string name) => FindConstant(name) is not null || FindExposed(name) is not null || Lookup(name) is not null;
 	}
 
-	/// <summary>Whether <paramref name="name"/> is a type's simple name, granted or not.</summary>
+	/// <summary>
+	/// Whether <paramref name="name"/> is a type's simple name, granted or not. One that is not granted counts only where the
+	/// name is nothing of the script's: a constant <c>Process</c> stays one, and a correct script doesn't pay for the search.
+	/// </summary>
 	bool IsTypeName(string name) =>
 		TypeSymbol.FromKeyword(name) is not null || program.Types.Find(name, 0).Length > 0 || RequestedByName(name, 0)
-		|| char.IsUpper(name[0]) && NotGranted(name, 0) is not null;
+		|| char.IsUpper(name[0]) && NotGrantedQuietly(name) is not null;
+
+	/// <summary><see cref="NotGranted"/>, but null for a name that is a value in the script.</summary>
+	Type? NotGrantedQuietly(string name) =>
+		FindConstant(name) is not null || FindExposed(name) is not null || Peek(name) is not null ? null : NotGranted(name, 0);
 
 	/// <summary>Whether <paramref name="type"/> is an enum, or a nullable one, with a member called <paramref name="name"/>.</summary>
 	static bool IsMemberOf(TypeSymbol type, string name) =>
@@ -282,7 +293,10 @@ sealed partial class BodyBinder
 		// 'Environment.SpecialFolder': nested in a type of a simple name.
 		var parts = qualified.Split('.');
 		var outer = TypeSymbol.FromKeyword(parts[0]) is { Kind: TypeKind.Clr } keyword ? keyword.ClrType
-			: program.Types.Find(parts[0], 0) is [var one] ? one : NotGranted(parts[0], 0);
+			: program.Types.Find(parts[0], 0) is [var one] ? one : NotGrantedQuietly(parts[0]);
+		// Only a name that starts with nothing known may be the full name of a type nothing has loaded.
+		if (outer is null)
+			return parts.Length > 1 && parts[0] is "System" or "Microsoft" ? FindNamed(program.Types, qualified, 0, unloaded: true) : null;
 		for (var i = 1; i < parts.Length; i++)
 			outer = outer?.GetNestedType(parts[i], BindingFlags.Public);
 		return outer;

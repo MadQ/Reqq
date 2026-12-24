@@ -255,10 +255,9 @@ say Regex.Match("order 1234 failed", @"\d+").Value
 1234
 ```
 
-Make an object by calling its type, with no `new`. Dates, regular expressions and much else are there from the start. Files and
-other parts need your permission: at a console `reqq` asks, and `a` allows it from then on. The network needs it too, but `reqq`
-can't ask for it yet: [allow it by name](../../language/command.md#types-reqq-cant-ask-for). For your own scripts you can
-[turn the sandbox off](../../language/command.md#no-sandbox).
+Make an object by calling its type, with no `new`. Dates, regular expressions and much else are there from the start. Files, the
+network and other parts need your permission: at a console `reqq` asks, and `a` allows it from then on. For your own scripts you
+can [turn the sandbox off](../../language/command.md#no-sandbox).
 
 ## Running a program
 

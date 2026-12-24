@@ -61,7 +61,7 @@ default, an integer that overflows is an error, not a wrong number.
 
 **Knowing what a script may touch.** By default a script can work with text, numbers and collections, but not with files,
 programs or the network. When it needs more, `reqq` asks at a console. Answer `a`, and it does not ask again for that script and
-that need. (For the network it can't ask yet: [allow it by name](../../language/command.md#types-reqq-cant-ask-for).) For your own scripts you can [turn the sandbox off](../../language/command.md#no-sandbox).
+that need. For your own scripts you can [turn the sandbox off](../../language/command.md#no-sandbox).
 
 **Scripting inside a .NET program.** Your program hands a script its objects, answers its commands, decides what it may use and
 can stop it. The [example host](../../../samples/README.md#an-example-host) is a shop whose price rules are Reqq scripts.

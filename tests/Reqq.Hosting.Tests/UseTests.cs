@@ -208,6 +208,41 @@ public class UseTests
 		await Assert.That(result.MissingGrants[1].Namespace).StartsWith("System");
 	}
 
+	/// <summary>
+	/// A <c>use</c> of a type settles its simple name against a .NET type of that name that nothing has loaded: this class's
+	/// <see cref="Ping"/>, and not <c>System.Net.NetworkInformation.Ping</c>, which no test uses. The script has one error, at
+	/// the <c>use</c>, and one missing grant. Were the other found too, <c>reqq</c> would ask its user to allow a type for the
+	/// network that the script never meant.
+	/// </summary>
+	[Test]
+	public async Task A_use_settles_the_name_of_a_type_nothing_has_loaded()
+	{
+		var result = Engine(ExecutionTier.Interpreter, out _).Run("use Reqq.Hosting.Tests.UseTests.Ping\np = Ping()");
+
+		await Assert.That(string.Join(" ", result.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0177");
+		await Assert.That(result.MissingGrants).IsEquivalentTo(new[] { typeof(Ping) });
+	}
+
+	/// <summary>
+	/// A variable of the script's that is called is the variable, and no .NET type of its name: <c>ZipFile</c> here, whose type is
+	/// in a library of its own, and <c>File</c>, whose type is in the core library. The error says what is wrong with the call, and no
+	/// grant is missing, so <c>reqq</c> asks for none.
+	/// </summary>
+	[Test]
+	[Arguments("ZipFile")]
+	[Arguments("File")]
+	public async Task A_variable_that_is_called_is_not_a_type_that_is_not_granted(string name)
+	{
+		var result = Engine(ExecutionTier.Interpreter, out _).Run($"{name} = 5\nsay {name}(1)");
+
+		await Assert.That(result.Diagnostics.Count).IsEqualTo(1);
+		await Assert.That(result.Diagnostics[0].Id).IsNotEqualTo("RQ0133");
+		await Assert.That(result.MissingGrants).IsEmpty();
+	}
+
+	/// <summary>A public type with the simple name of a .NET one that is in a library no test loads, granted by no test.</summary>
+	public sealed class Ping;
+
 	/// <summary>A public type nested in the test class, granted by no test, for the nested <c>use</c>.</summary>
 	public sealed class Secret;
 

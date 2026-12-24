@@ -85,7 +85,7 @@ Who are you?
 Hello, Ada!
 ```
 
-A script that uses files or runs programs asks in that window before it runs. The answer `a` works there too, and so does
+A script that uses files, programs or the network asks in that window before it runs. The answer `a` works there too, and so does
 [turning the questions off for good](../../language/command.md#footgun-mode).
 
 ## Use the menu

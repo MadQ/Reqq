@@ -93,7 +93,7 @@ sealed partial class BodyBinder
 			var qualified = $"{ns}.{name}";
 			if (program.Types.IsNamespace(qualified))
 				return new Target(null, null, qualified);
-			if (TypeScope.FindLoaded(qualified, 0) is { } notGranted)
+			if (LoadableTypes.Find(ns, name) is { } notGranted)
 			{
 				ReportNotGranted(node, notGranted);
 				return Target.Of(new BoundError(node));
@@ -257,7 +257,7 @@ sealed partial class BodyBinder
 		{
 			if (program.Types.FindQualified(ns, name, arity) is { } type)
 				return type;
-			if (TypeScope.FindLoaded($"{ns}.{name}", arity) is { } notGranted)
+			if (LoadableTypes.Find(ns, arity == 0 ? name : $"{name}`{arity}") is { } notGranted)
 				ReportNotGranted(node, notGranted);
 			else
 				Report(DiagnosticCode.UnknownType, node, $"{ns}.{name}");
