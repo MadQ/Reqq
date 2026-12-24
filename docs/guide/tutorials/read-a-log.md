@@ -150,10 +150,10 @@ ERROR 2
 ```
 
 - `Dictionary of (string, int)` is .NET's dictionary from strings to integers.
-	[`default`](../../language/syntax.md#declarations-and-assignments) gives the value of a missing key.
+	[`default`](../../language/collections.md#dictionaries-with-a-default) gives the value of a missing key.
 - [`parse`](../../language/parsing.md) puts the first word into `date`, the second into `time`, the third into `level` and the
 	rest into `rest`. A word that isn't there reads as `""`.
-- A [`procedure`](../../language/syntax.md#procedure) is a function with a name. This one says whether a word is a level.
+- A [`procedure`](../../language/procedures.md) is a function with a name. This one says whether a word is a level.
 - `do (name, count) over levels` takes each pair of the dictionary apart into two variables.
 
 A line whose third word isn't a level, such as a line of a stack trace, is counted apart. That way no line with text in it
@@ -225,12 +225,12 @@ Busiest hours
 To keep the program short, it takes every line to be an entry. The finished script keeps the tests of the step before: without
 them, a stack-trace line counts as an entry whose level is empty or a word of its own.
 
-- `.Value` and `.Key` are [terse lambdas](../../language/syntax.md#terse-lambdas): a name with a dot in front is a member of the
+- `.Value` and `.Key` are [terse lambdas](../../language/lambdas.md#terse-lambdas): a name with a dot in front is a member of the
 	item. `OrderByDescending` and `ThenBy` are .NET's LINQ methods.
 - `parse var time hour ":" .` splits at the colon. A `.` in a template drops what it would take.
 - `||` joins two strings with nothing between them, and a blank between two values joins them with a blank.
 	So `date hour || ":00"` is `2026-12-15 10:00`.
-- `$"…"` is an [interpolated string](../../language/lexical-structure.md#interpolated-strings): `{count,7}` writes the number
+- `$"…"` is an [interpolated string](../../language/strings.md#interpolated-strings): `{count,7}` writes the number
 	right-aligned in 7 columns, and `{…:P0}` writes a fraction as a percentage with no decimals.
 - `double(count)` makes the count a number with decimals, because dividing two integers drops the remainder.
 - `string('#', n)` is a string of `n` times `#`. The longest bar is 30 characters, for the busiest hour.
@@ -279,7 +279,7 @@ end
 ```
 
 `Regex.Replace` is .NET's method: the text, the pattern, and what to put in place of each match. `@"…"` is a
-[verbatim string](../../language/lexical-structure.md#strings), in which `\` is an ordinary character.
+[verbatim string](../../language/strings.md), in which `\` is an ordinary character.
 
 The key of a dictionary can be any string, here the whole message.
 
@@ -389,7 +389,7 @@ procedure byCount(counts as Dictionary of (string, int)) as IEnumerable of KeyVa
 end byCount
 ```
 
-The lines that start with `--` are [comments](../../language/lexical-structure.md#whitespace-and-comments). The finished script
+The lines that start with `--` are [comments](../../language/source.md#whitespace-and-comments). The finished script
 puts the parts together. It leaves out the list of errors when there are none, or when the argument is `0`. When no line is an
 entry, it says so and ends with `exit 1`; without that test, `hours.Values.Max()` would fail on an empty dictionary.
 

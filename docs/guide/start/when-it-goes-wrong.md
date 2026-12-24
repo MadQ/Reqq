@@ -24,7 +24,7 @@ greet.reqq(2,14): error RQ0100: 'nmae' has not been declared or assigned before 
 
 Nothing of the script ran. `reqq` checks the whole script before it starts, so fix these messages as often as you like without
 fearing that half of the script has done its work. (Code that a script builds while it runs, with
-[`interpret`](../../language/syntax.md#interpret), is checked only then.)
+[`interpret`](../../language/interpret.md), is checked only then.)
 
 ## Several messages at once
 
@@ -97,7 +97,7 @@ What stands where the ID was tells you who raised the error:
 	in which no `when` matched and that has no `otherwise`.
 - **A name**, such as `FormatException`, is a .NET exception. The .NET documentation has a page for it.
 
-A script can [`catch`](../../language/syntax.md#try-catch-and-finally) an error it expects, and carry on:
+A script can [`catch`](../../language/try.md) an error it expects, and carry on:
 
 ```rexx
 try
@@ -192,7 +192,7 @@ trace off
 
 In a script, write `trace ?results` where the pausing should start. The lines it reads come from the same input as
 [`parse pull`](../../language/parsing.md#input-lines), so don't pipe input to a script while you step through it. See
-[interactive tracing](../../language/syntax.md#interactive-tracing).
+[interactive tracing](../../language/trace.md#interactive-tracing).
 
 ## A script that never ends
 

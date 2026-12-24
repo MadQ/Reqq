@@ -343,6 +343,6 @@ Reqq has no `for`. Its counted loop is a `do` with `to`, and it ends with `end`,
 
 ## See also
 
-- [Syntax](syntax.md), for clauses and the other blocks.
+- [Clauses](clauses.md), for clauses and the other blocks.
 - [Host commands](address.md), for `do address`.
 - [Language design §7](../design/language-design.md#7-control-flow), for why loops are written this way.

@@ -70,7 +70,7 @@ A PowerShell hashtable ignores the case of its keys, and a Reqq dictionary does 
 ### Pipeline cmdlets and LINQ
 
 A `.name` in the parentheses of a method is short for a function of one item: `.Where(.age > 40)` keeps the items whose `age`
-is over 40. For the item itself, write [`lam x to x > 1`](../../language/syntax.md#lambdas).
+is over 40. For the item itself, write [`lam x to x > 1`](../../language/lambdas.md).
 
 | Task | PowerShell | Reqq |
 |---|---|---|
@@ -99,7 +99,7 @@ is over 40. For the item itself, write [`lam x to x > 1`](../../language/syntax.
 | The error's text | `$_.Exception.Message` | `e.Message` |
 
 A procedure's parameter needs a type or a default value. Script arguments have no `-Name` form: they are words, taken in order or
-read from `args`. A [`requires`](../../language/syntax.md#requires) file holds procedures and constants.
+read from `args`. A [`requires`](../../language/requires.md) file holds procedures and constants.
 
 ### Files and programs
 
@@ -206,7 +206,7 @@ x is 3
 ### A failed file operation stops the script
 
 By default, `Get-Content` of a missing file writes an error and the script goes on. In Reqq an error from .NET ends the script with
-exit code 1, unless a [`catch`](../../language/syntax.md#try-catch-and-finally) handles it:
+exit code 1, unless a [`catch`](../../language/try.md) handles it:
 
 ```rexx
 try
@@ -247,7 +247,7 @@ London 2
 New York 1
 ```
 
-`(name: "Ada", age: 36)` is a [tuple](../../language/syntax.md#types-in-expressions) with named parts, which serves where you
+`(name: "Ada", age: 36)` is a [tuple](../../language/tuples.md) with named parts, which serves where you
 would use a `[pscustomobject]`.
 
 ### Case counts
@@ -331,7 +331,7 @@ C:\temp\new
 
 By default PowerShell gives `$null` for a key that is not in a hashtable, or an index past the end of an array. In Reqq each stops
 the script with an error. Ask first with `ContainsKey` or `Length`, or give a dictionary a
-[default](../../language/syntax.md#declarations-and-assignments):
+[default](../../language/collections.md#dictionaries-with-a-default):
 
 ```rexx
 ages = ["ada": 36]
@@ -352,7 +352,7 @@ A variable that is never assigned is an error too, found before the script runs.
 ### A procedure does not see the script's variables
 
 A PowerShell function reads the script's variables, and assigning one makes a local variable. A procedure sees only the
-variables it lists after [`expose`](../../language/syntax.md#procedure), and then changes them for real:
+variables it lists after [`expose`](../../language/procedures.md), and then changes them for real:
 
 ```rexx
 total = 5

@@ -1,6 +1,6 @@
 # Documentation plan
 
-**Status:** agreed (2026-12-23), the outline and the pilot's four pages included. The pilot and phase 2 are built (2026-12-23).
+**Status:** agreed (2026-12-23), the outline and the pilot's four pages included. The pilot and phases 2 and 3 are built (2026-12-23).
 
 Extensive documentation for Reqq's users, with tutorials for scripts that are useful in real life, written and kept current mostly
 by an agent on a cheaper model, and a site to read it on: a tree of pages, sections within a page, an index and a search.
@@ -135,7 +135,8 @@ Reqq before its page is written, and one that Reqq can't do well yet becomes an 
 	- Blocks: `if`, `do`, `select`, `try`, `procedure` *(split: syntax)*
 	- Expressions: operators, concatenation, patterns, `is same as`, enum members, types, lambdas, arguments by reference *(split: syntax)*
 	- `parse` *(have)*, `address` *(have)*, `expose` *(have)*
-	- Built-in functions, a page with an entry for each
+	- What .NET brings: conversions and casts, null, arguments and try-calls, events and delegates. *No page of built-in functions:* Reqq has none of its
+		own, and *Coming from Rexx* says what .NET has for each of Rexx's
 	- The `reqq` command: options, grants, running programs, exit codes *(split: command)*
 7. **The REPL** (`repl/`): entries, editing, `#` commands *(have, split)*
 8. **Embedding Reqq** (`hosting/`)
@@ -193,7 +194,21 @@ Each is a branch of its own, with its review, and ends with a look by the owner.
 	`samples/duplicates.reqq` would have downloaded files that are only online, and Ctrl+C at a `parse pull` counted as the
 	end of the input. **LINQ stays lazy in samples** (the owner, 2026-12-23): `.ToArray()` only where it is needed, with the reason
 	behind it, and `.ToList()` only for a `List of T` that is used as one.
-3. **Reference.** The splits, built-in functions, the index and hovers. Old addresses are updated in the diagnostics and design notes.
+3. **Reference.** The splits, four new pages, the index and hovers. Old addresses are updated in the diagnostics and design notes.
+
+	**Its result (2026-12-23).** `syntax.md` and `lexical-structure.md` were split by a script, which moved each sentence and link unchanged, into 21 pages; three
+	are new. Sonnet gave them all the template's parts and Opus tried what they say. Tokens, and what the reviews found and corrected:
+
+	| Pages | Written | Reviewed | Wrong | Misleading or missing |
+	|---|---|---|---|---|
+	| Source text, clauses, numbers, strings | 194,000 | 198,000 | 3 | 17 |
+	| Variables, types, collections, tuples, enum members | 210,000 | 221,000 | 4 | 19 |
+	| Expressions, patterns, lambdas, instructions, conditions | 235,000 | 205,000 | 10 | 24 |
+	| `try`, procedures, `use`, `requires`, `interpret`, `trace` | 194,000 | 278,000 | 4 | 29 |
+	| Conversions, null | 167,000 | 164,000 | 9 | 25 |
+	| Arguments, delegates and events | 162,000 | 142,000 | 4 | 13 |
+
+	The reviews found bugs in Reqq again, a script that ends the process by its nesting among them.
 4. **The rest.** Tutorials, how-to, concepts, embedding.
 5. **Upkeep.** The step in AGENTS.md, from the pilot on for the pages that exist.
 

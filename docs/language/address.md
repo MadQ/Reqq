@@ -1,9 +1,8 @@
 # Host commands: `address`
 
 `address` sends a command to an environment the host registered, such as a database, and gives
-back what the environment's handler returned. This page says what a command does;
-[syntax](syntax.md#address) says how it is written, and the
-[language design](../design/language-design.md#8-host-commands-address) why.
+back what the environment's handler returned. The
+[language design](../design/language-design.md#8-host-commands-address) says why it works as it does.
 
 ```rexx
 -- address: db
@@ -140,3 +139,16 @@ A handler that takes a `CancellationToken` gets the token that stops the run: th
 gave the run, or, in a lambda the host keeps past its run, the one its scope gives the call. So a
 cancelled run stops the work a command started, not only the script's wait for it. An `exit` does
 not cancel it: the `exit` ends the script, not the command.
+
+## What the parser takes
+
+`address environment command` sends a command to an environment the host registered:
+[host commands](address.md) says what it does. Here is what the parser takes.
+
+- The environment is a name, and the command an expression. As a clause it is the instruction;
+	in an expression, `address` is the keyword only when a name and a string follow it on the same
+	line, and otherwise it is a name. In an expression it takes the rest of the expression:
+	`(address db "…") + 1`.
+- `with input expression` may follow the command: the text it is given ([input](address.md#input)).
+- `address environment` with no command is [RQ0039](../diagnostics/RQ0039.md), except as the
+	header of a `do` block, below.

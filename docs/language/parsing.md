@@ -1,8 +1,7 @@
 # Parsing text
 
-`parse` splits text into variables by a template, as Rexx's `parse` does. This page says what a
-template does; [syntax](syntax.md#parse) says how it is written, and the
-[language design](../design/language-design.md#parsing-text-parse) why.
+`parse` splits text into variables by a template, as Rexx's `parse` does. The
+[language design](../design/language-design.md#parsing-text-parse) says why it works as it does.
 
 ```rexx
 entry = "2026-12-15 ERROR disk full"
@@ -61,7 +60,7 @@ beside it from whatever folder it is run:
 settings = Path.Join(script.folder, "settings.json")
 ```
 
-- In a [module](syntax.md#requires) they are the module's own.
+- In a [module](requires.md) they are the module's own.
 - Both are null where there is no file: a script read from standard input, a REPL entry, or a script a host runs
 	without a full path. Null reads as empty.
 - `script` alone is no value. A variable, constant or name of your own called `script` comes first, as for `args`.
@@ -82,7 +81,7 @@ end
 - It can be an `async procedure`, which the script waits for. `Main`, as C# spells it, does as well.
 - A `constant`, a `use`, a `requires`, a `trace` and a directive are no instructions. Anything else is, an assignment too:
 	the script then starts there, and a `main` nothing calls is the warning [RQ0220](../diagnostics/RQ0220.md).
-- A [module](syntax.md#requires)'s `main` runs only when that file is run itself, so one file can be both a tool and
+- A [module](requires.md)'s `main` runs only when that file is run itself, so one file can be both a tool and
 	a module.
 - In a REPL session, `main` is a procedure like any other: call it.
 
@@ -221,3 +220,22 @@ say day                     -- Friday
 ```
 
 `as` after a target's name is the keyword, so `parse var x a as b` declares `a` as a `b`.
+
+## What the parser takes
+
+`parse` splits text into variables by a template, as Rexx's does: [parsing](parsing.md) says how
+a template splits. Here is what the parser takes.
+
+- The options `upper`, `lower` and `caseless` come in any order, each once, and `upper` and
+	`lower` not together. They and `var`, `value` and `with` are keywords only there.
+- `with` ends the expression of `parse value` outside brackets (`WITH` too, reported as
+	[RQ0021](../diagnostics/RQ0021.md)), so `parse value (with) with x`
+	reads a variable named `with`. `parse value with x` parses `""`.
+- A template is a list of targets and patterns:
+	- a target is a name, or `.` to drop what it takes. A member, an element or a call is not a
+		target ([RQ0037](../diagnostics/RQ0037.md));
+	- a string literal is a literal pattern, and `(expression)` a variable pattern;
+	- a number, or `=` before a number or `(expression)`, is an absolute column; `+` or `-` before
+		one is a relative move.
+- A comma between templates is for `parse arg` only ([RQ0038](../diagnostics/RQ0038.md)), where
+	each template takes one argument. A template may be empty: `parse arg , b` skips the first.

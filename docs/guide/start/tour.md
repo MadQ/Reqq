@@ -21,7 +21,7 @@ Ada has 3 letters, and 1915 is a century on.
 
 `say` writes a line. Values with a blank between them are joined with one blank; `||` joins them with none,
 and so does a string right after a name, as in `born"."`. The other way round, `"Hello"name` is an error: use `||`. A string that starts with `$` fills in the braces. More on
-[concatenation](../../language/syntax.md#concatenation) and [strings](../../language/lexical-structure.md#strings).
+[concatenation](../../language/expressions.md#concatenation) and [strings](../../language/strings.md).
 
 ## Numbers
 
@@ -74,7 +74,7 @@ count = 3
 count = "three"
 ```
 
-See [declarations](../../language/syntax.md#declarations-and-assignments).
+See [declarations](../../language/variables.md#declarations-and-assignments).
 
 ## Conditions
 
@@ -95,8 +95,8 @@ dance -> what?
 ```
 
 `=` compares, and the words are `and`, `or` and `not`. `if condition then … else …` handles one test, and
-[`select`](../../language/syntax.md#select) several. After `is` you can put
-[a pattern](../../language/syntax.md#patterns-after-is).
+[`select`](../../language/conditions.md#select) several. After `is` you can put
+[a pattern](../../language/patterns.md).
 
 ## Loops
 
@@ -145,7 +145,7 @@ described: 2
 
 A parameter can have a default. A procedure sees none of the script's variables except those listed after `expose`; a `constant` needs
 no `expose`. See
-[procedures](../../language/syntax.md#procedure).
+[procedures](../../language/procedures.md).
 
 ## Taking text apart
 
@@ -186,7 +186,7 @@ pear, kiwi, banana
 ```
 
 Brackets make an array, and LINQ's methods work on it. Where a method takes a function, `.Length > 3` means "the item's length
-is over 3": [terse lambdas](../../language/syntax.md#terse-lambdas).
+is over 3": [terse lambdas](../../language/lambdas.md#terse-lambdas).
 
 ## A value that is not there
 
@@ -239,7 +239,7 @@ not a number: 4x2
 done with 4x2
 ```
 
-Errors are .NET exceptions. One that no `catch` takes ends the script. [`try`](../../language/syntax.md#try-catch-and-finally)
+Errors are .NET exceptions. One that no `catch` takes ends the script. [`try`](../../language/try.md)
 has the rest.
 
 ## Calling .NET

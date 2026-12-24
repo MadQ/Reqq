@@ -145,7 +145,7 @@ list.
 - [`do using`](../../language/do.md#do-address-and-do-using) gives the open file a name and closes it when the block ends,
 	however it ends.
 - `SHA256.HashData(stream)` reads the file a piece at a time, so a large file doesn't have to fit in memory.
-- [`try … catch … end`](../../language/syntax.md#try-catch-and-finally) handles an error. `when` limits it to the two kinds
+- [`try … catch … end`](../../language/try.md) handles an error. `when` limits it to the two kinds
 	that reading a file is expected to give.
 
 ## Put it together

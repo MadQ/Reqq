@@ -55,12 +55,12 @@ Yes!
 ```
 
 - `secret = 42` creates a variable. There is nothing to declare, and it holds whole numbers from then on.
-- [`say`](../../language/syntax.md#instructions) writes a line.
+- [`say`](../../language/instructions.md) writes a line.
 - [`parse pull`](../../language/parsing.md#input-lines) reads a line that you type. `answer` gets its first word, and the `.`
 	throws the rest away, so `42 please` counts as `42`.
 - `answer` is text. `int.Parse` is .NET's method that reads a number out of text. Reqq never does that for you, and it won't
 	compare text with a number.
-- [`if … then … else`](../../language/syntax.md#if) picks one of two lines. `=` compares here; in `secret = 42` it assigns.
+- [`if … then … else`](../../language/conditions.md#if) picks one of two lines. `=` compares here; in `secret = 42` it assigns.
 
 ## Ask again
 
@@ -96,7 +96,7 @@ line after its `end`.
 
 ## Higher or lower
 
-Now there are three cases: too low, too high, and right. [`select`](../../language/syntax.md#select) runs the first `when` whose
+Now there are three cases: too low, too high, and right. [`select`](../../language/conditions.md#select) runs the first `when` whose
 condition is true, and `otherwise` when none is. Type `50`, `25` and `42` again:
 
 <!--
@@ -268,7 +268,7 @@ until something leaves the loop. An answer that is no number counts as a try too
 ## Pick a secret number
 
 A game with 42 in it is won once. .NET's `Random` picks numbers, and it is not among the types a script may use without asking.
-A script can say at the top what it needs, with [`use`](../../language/syntax.md#use), so that `reqq` asks for all of it at once. This program picks a number and checks
+A script can say at the top what it needs, with [`use`](../../language/use.md), so that `reqq` asks for all of it at once. This program picks a number and checks
 that it is in range:
 
 <!--
@@ -310,7 +310,7 @@ reqq: to grant what the script needs, run it with --allow System.Random
 
 ## The whole script
 
-One more change: the highest number gets a name. A [`constant`](../../language/syntax.md#constants) can't be assigned again, and
+One more change: the highest number gets a name. A [`constant`](../../language/variables.md#constants) can't be assigned again, and
 the message and the pick both use it, so they can't disagree.
 
 <!-- from: samples/guess.reqq -->

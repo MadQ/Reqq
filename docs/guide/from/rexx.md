@@ -400,5 +400,5 @@ Files that ARexx read with `open` and `readln` are .NET files: `File.ReadLines` 
 ## What next
 
 - [Parsing text](../../language/parsing.md), for every form of a template.
-- [Syntax](../../language/syntax.md), for every form of a clause.
+- [Clauses](../../language/clauses.md), for every form of a clause.
 - [The first script](../start/first-script.md), to install Reqq and run one.

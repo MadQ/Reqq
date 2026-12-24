@@ -59,7 +59,7 @@ counts = Dictionary of (string, int)()
 
 ### Stating what a script needs: `use`
 
-*Decided and built 2026-12-15* ([syntax](../language/syntax.md#use), [RQ0040](../diagnostics/RQ0040.md),
+*Decided and built 2026-12-15* ([`use`](../language/use.md), [RQ0040](../diagnostics/RQ0040.md),
 [RQ0177](../diagnostics/RQ0177.md)).
 
 `use` states a .NET type a script needs. It is a **request, not an import and not a grant**:

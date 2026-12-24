@@ -222,7 +222,7 @@ if customer = null then …        -- error: did you mean 'customer is null'?
 
 ### Same object: `is same as`
 
-*Decided and built 2026-12-20* ([syntax](../language/syntax.md#same-object)). Whether two values are one object, never calling
+*Decided and built 2026-12-20* ([same object](../language/expressions.md#same-object)). Whether two values are one object, never calling
 `operator ==`, as `is null` never does:
 
 ```rexx

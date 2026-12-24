@@ -120,7 +120,7 @@ chmod +x ahoy.reqq
 ```
 
 Save the file with LF line endings, as for any script with a shebang line. Reqq itself
-[skips that line](../../language/lexical-structure.md), so the same script also runs as `reqq ahoy.reqq`.
+[skips that line](../../language/source.md), so the same script also runs as `reqq ahoy.reqq`.
 
 ## Run it from another script
 
