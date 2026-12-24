@@ -120,6 +120,19 @@ public class NestingTests
 		}
 	}
 
+	/// <summary>Completion after a chain of names far past the limit offers nothing, and does not end the process.</summary>
+	/// <remarks>
+	/// Completion has a walk of the tree of its own, over the names left of the dot, and runs on the thread that asks: here one with 256 KB, on
+	/// which 20,000 names overflowed.
+	/// </remarks>
+	[Test]
+	public async Task Completing_a_long_chain_of_names_offers_nothing()
+	{
+		var text = "a" + Repeat(".a", 20_000) + ".";
+		var offered = -1;
+		OnStack(256, () => offered = new ReqqSession(new ReqqEngine()).Complete(text, text.Length).Items.Count);
+		await Assert.That(offered).IsEqualTo(0);
+	}
 	/// <summary>Runs <paramref name="work"/> on a thread with a stack of <paramref name="kilobytes"/> KB; what it throws fails the test.</summary>
 	static void OnStack(int kilobytes, Action work)
 	{

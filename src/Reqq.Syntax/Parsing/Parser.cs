@@ -373,15 +373,19 @@ public static class Parser
 		/// </summary>
 		readonly Node? FindTooDeep()
 		{
-			Span<int> starts = stackalloc int[MaxNesting + 1];
+			Span<int> starts = stackalloc int[MaxNesting];
 			var depth = 0;
 			for (var i = count - 1; i >= 0; i--)
 			{
+				// A leaf, which most nodes are, nests nothing: skipping them halves what this pass costs.
+				var size = nodes[i].SubtreeSize;
+				if (size == 1)
+					continue;
 				while (depth > 0 && starts[depth - 1] > i)
 					depth--;
 				if (depth == starts.Length)
 					return nodes[i];
-				starts[depth++] = i - nodes[i].SubtreeSize + 1;
+				starts[depth++] = i - size + 1;
 			}
 
 			return null;

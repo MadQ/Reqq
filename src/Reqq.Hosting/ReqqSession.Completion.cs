@@ -188,6 +188,8 @@ public sealed partial class ReqqSession
 		// The entry up to the dot, read as far as it goes: the member access that owns the dot has what is left of it.
 		var prefix = text[..(dot + 1)];
 		var tree = Parser.ParseEntry(SourceText.From(prefix), abutment);
+		if (tree.IsTooDeep)
+			return; // DottedName recurses over a chain of dots
 		var dotByte = Encoding.UTF8.GetByteCount(prefix.AsSpan(0, dot));
 		var nodes = tree.Nodes;
 		var tokens = tree.Lex.Tokens;
