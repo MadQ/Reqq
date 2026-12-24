@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 09:20 EST (Eastern Standard Time)**
+**2026-12-24 10:30 EST (Eastern Standard Time)**
 
 ## Summary
 
-**The first samples, what writing them asked for, the documentation with its API reference, and the sandbox's gaps.** All of it is
-merged into `dev` and pushed. The last merge is `ef8cd86`. No task branch is left. All 2,950 tests passed on its branch, on Windows.
+**The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
+merged into `dev` and pushed. The last merge is `b13f996`. No task branch is left. All 2,986 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -39,6 +39,7 @@ merged into `dev` and pushed. The last merge is `ef8cd86`. No task branch is lef
 | `1d74b6a` | The sandbox's gaps ([#32](https://github.com/MadQ/Reqq/issues/32)). **Breaking:** `ReqqEngine.RegexTimeout` is a limit a script can't raise; in `reqq`, an `interpret` loads modules from the script's folder only, and a module on a network share needs a script on it (RQ0051); `Regex.CacheSize` is read-only |
 | `7ac8f72` | The REPL shows what `and` groups beside an `or`, by a shade of the terminal's background (idea 12); `ReqqSession.Groups` for hosts |
 | `ef8cd86` | The [API reference](../api/README.md), made from the XML comments by a test |
+| `b13f996` | Silent mistakes ([#34](https://github.com/MadQ/Reqq/issues/34)): a line that ends with an operator goes on with the next; a `dynamic` variable no longer hides a procedure when it holds nothing to call; the hint RQ0224; `ReqqEngine.AsyncErrorDropped`. **Breaking:** `true`, `false`, `null`, `not` and `lam` name nothing (RQ0052); `main`'s `return` no longer hides the error of an unawaited `async` call |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -63,6 +64,11 @@ First: `git pull --ff-only` on `dev`, `roslyn_build_project`, then
 
 ## Decisions made (2026-12-24)
 
+- **§3, an operator at a line's end** doesn't go on to an instruction, nor to a line such as `y = 3` (but after `and`, `or`, `xor`), and an
+	assignment's `=` never goes on: each would quietly change what the lines mean.
+- **§6, RQ0224 is an information,** the first, as the owner chose: the comparison can be meant. Samples mark it `-- info: RQ0224`.
+- **.NET interop §2, a call that names a procedure's parameters is the procedure's,** whatever a `dynamic` variable of its name holds. The agent's
+	choice in the review; it breaks only calls of a host's own delegate types. The owner has yet to confirm it.
 - **§12, what the sandbox does not do:** a script can end the process with a stack overflow in .NET code, and an interface does not
   hide the object behind it. Both are stated, not closed. `say` writes terminal escapes as given; idea 2 is the place to design that.
 - **§13, groups:** every `and` that is a side of an `or` without brackets, in conditions and patterns alike; a group in a group is a
@@ -171,8 +177,10 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (�
 real terminal.
 
 **What phase 4 found and left:** a low-stack failure that is cached and cancellations that don't arrive
-([#33](https://github.com/MadQ/Reqq/issues/33)), mistakes that Reqq accepts silently or explains badly
-([#34](https://github.com/MadQ/Reqq/issues/34)).
+([#33](https://github.com/MadQ/Reqq/issues/33)).
+
+**Agreed as the next task:** [#35](https://github.com/MadQ/Reqq/issues/35), code called from an `async` procedure stays interpreted in `tiered`: ten
+million passes took 3.07 s there and 0.45 s compiled, in a debug build. It touches threading, so it needs a plan and the owner's approval first.
 
 Other candidates, none started and in no order:
 
