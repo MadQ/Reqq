@@ -11,17 +11,17 @@ namespace Reqq.Runtime.Tests;
 public class TemplateCursorTests
 {
 	/// <summary>
-	/// A relative move by <see cref="int.MaxValue"/> from a match that did not start at column 1
+	/// A relative move by <see cref="int.MaxValue"/> from a match that did not start at column 0
 	/// would overflow <c>int</c> if the cursor added in <c>int</c>. It must instead land at the end
 	/// of the text: the segment before it is everything after the previous match ("cdef" after the
-	/// move to column 3), and nothing is left after it. Column 3 is chosen so that the start of the
+	/// move to column 2), and nothing is left after it. Column 2 is chosen so that the start of the
 	/// previous match is not 0, which is what makes the sum overflow.
 	/// </summary>
 	[Test]
 	public async Task A_huge_relative_move_ends_at_the_end_of_the_text()
 	{
 		var cursor = TemplateCursor.Start("abcdef", upper: false, lower: false, caseless: false);
-		cursor.Absolute(3);
+		cursor.Absolute(2);
 		cursor.Relative(int.MaxValue);
 		var before = cursor.Rest();
 		cursor.Last();
@@ -32,17 +32,17 @@ public class TemplateCursorTests
 	}
 
 	/// <summary>
-	/// Moves before column 1, by <c>-(int.MaxValue)</c> or to the column <see cref="int.MinValue"/>,
-	/// are taken as column 1 rather than throwing or wrapping round to a large column. Column 1 is at
+	/// Moves before column 0, by <c>-(int.MaxValue)</c> or to the column <see cref="int.MinValue"/>,
+	/// are taken as column 0 rather than throwing or wrapping round to a large column. Column 0 is at
 	/// or before the previous match, so by Rexx's rule the targets before the move get the rest of the
-	/// text ("def" after the match at column 4), and the targets after it read from column 1 again
+	/// text ("def" after the match at column 3), and the targets after it read from column 0 again
 	/// (the whole text).
 	/// </summary>
 	[Test]
-	public async Task A_move_before_the_first_column_is_column_one()
+	public async Task A_move_before_the_first_column_is_column_zero()
 	{
 		var cursor = TemplateCursor.Start("abcdef", upper: false, lower: false, caseless: false);
-		cursor.Absolute(4);
+		cursor.Absolute(3);
 		cursor.Back(int.MaxValue);
 		var before = cursor.Rest();
 		cursor.Absolute(int.MinValue);

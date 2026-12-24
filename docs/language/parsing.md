@@ -119,16 +119,16 @@ parse value "a,b" with x ";" y
 ```
 
 **Positional patterns.** A number, or `=` before a number or `(expression)`, is an absolute column,
-counted from 1. `+` and `-` before one move from where the previous match started. An expression
+counted from 0, as `Substring` and `IndexOf` count (Rexx counts from 1). `+` and `-` before one move from where the previous match started. An expression
 must be an `int`. A column at or before where the previous match started gives the targets before
 it everything to the end of the text, which is how a template reads the same text twice. A column
 past the end is the end.
 
 ```rexx
 entry = "2026-12-15 ERROR disk full"
-parse var entry 1 stamp +10 .
+parse var entry 0 stamp +10 .
 say stamp              -- 2026-12-15
-parse value "abcdef" with a 4 b 1 c
+parse value "abcdef" with a 3 b 0 c
 say a b c              -- abc def abcdef
 ```
 
