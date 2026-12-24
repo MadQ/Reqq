@@ -26,11 +26,34 @@ sealed partial class BodyBinder
 		return new BoundScriptArguments(node);
 	}
 
-	/// <summary>Whether a body around this one has a variable called <c>args</c>, once they are all bound.</summary>
-	internal bool HidesArguments()
+	/// <summary>The name whose <c>path</c> and <c>folder</c> are the script's own, where nothing in scope has it.</summary>
+	const string ScriptName = "script";
+
+	/// <summary>
+	/// <c>script.path</c> and <c>script.folder</c>: the full path of the file the words are in, a module's own in a module, and
+	/// its folder; null when it is no file (<see cref="ParseResult.FileOf"/>). Null for anything else. Known as the script is bound, so
+	/// it is a constant to both tiers, and stays what it was when the script changes the current folder. A name of the script's own
+	/// comes first, as for <see cref="ReadArguments"/>.
+	/// </summary>
+	BoundExpression? ReadScriptFile(SyntaxNode node)
+	{
+		if (node.Children is not [{ Kind: NodeKind.Name, IsMissing: false } script, .., { Kind: NodeKind.Name, IsMissing: false } member]
+			|| script.Text != ScriptName || member.Text is not ("path" or "folder") || constantBeingBound is not null
+			|| FindConstant(ScriptName) is not null || FindExposed(ScriptName) is not null || Lookup(ScriptName) is not null)
+			return null;
+		if (owner is not null)
+			program.ArgumentReads.Add((script, this));
+		var path = program.Tree.FileOf(node.Span.Start);
+		if (member.Text == "folder")
+			path = Path.GetDirectoryName(path);
+		return path is null ? Convert(new BoundLiteral(node, null, TypeSymbol.Null), TypeSymbol.String, node) : new BoundLiteral(node, path, TypeSymbol.String);
+	}
+
+	/// <summary>Whether a body around this one has a variable called <paramref name="name"/>, <c>args</c> or <c>script</c>, once they are all bound.</summary>
+	internal bool HidesArguments(string name)
 	{
 		for (var around = parent; around is not null; around = around.parent)
-			if (around.owner is not null && around.scope.ContainsKey(ArgumentsName))
+			if (around.owner is not null && around.scope.ContainsKey(name))
 				return true;
 		return false;
 	}

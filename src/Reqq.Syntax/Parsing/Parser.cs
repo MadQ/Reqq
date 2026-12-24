@@ -197,6 +197,12 @@ public static class Parser
 		readonly List<Diagnostic> diagnostics = [];
 		Node[] nodes;
 		int count;
+
+		/// <summary>The token no blank concatenation takes in, as a condition without its <c>then</c> ends before it (<see cref="ParseConditionThen"/>); -1 for none.</summary>
+		int conditionEnd = -1;
+
+		/// <summary>The last string that touched the one before it (RQ0049), so a chain of them is reported once; -1 for none.</summary>
+		int touching = -1;
 		int pos;
 
 		/// <summary>Whether the current clause already has a parser diagnostic; later ones are suppressed.</summary>
@@ -1121,9 +1127,7 @@ public static class Parser
 		{
 			var start = count;
 			var keyword = pos++;
-			ParseExpression();
-			SkipClauseEndsBefore(Keyword.Then);
-			ExpectKeyword(Keyword.Then);
+			ParseConditionThen();
 			ParseClauseAfterKeyword();
 
 			var i = pos;
@@ -1139,6 +1143,46 @@ public static class Parser
 			Close(NodeKind.If, start, keyword);
 		}
 
+		/// <summary>
+		/// The condition of an <c>if</c> or a <c>when</c>, and its <c>then</c>. Without one, <c>if n > 1 say n</c> reads as
+		/// <c>1 say n</c>, three values joined, as no keyword is reserved. The condition is then parsed again up to the
+		/// instruction, so the missing <c>then</c> is the one error, and the instruction, a <c>do</c> with its <c>end</c> say, is still read as one.
+		/// </summary>
+		void ParseConditionThen()
+		{
+			var (start, first, found, before) = (count, pos, diagnostics.Count, (reported, incomplete));
+			ParseExpression();
+			SkipClauseEndsBefore(Keyword.Then);
+			if (!AtLoose(Keyword.Then) && !tooDeep && InstructionIn(first, pos) is var instruction and > 0)
+			{
+				(count, pos, (reported, incomplete), touching) = (start, first, before, -1);
+				diagnostics.RemoveRange(found, diagnostics.Count - found);
+				conditionEnd = instruction;
+				ParseExpression();
+				conditionEnd = -1;
+			}
+
+			ExpectKeyword(Keyword.Then);
+		}
+
+		/// <summary>The first token from <paramref name="start"/> to <paramref name="end"/>, outside brackets and after a blank, that would start an instruction; -1 for none.</summary>
+		readonly int InstructionIn(int start, int end)
+		{
+			var depth = 0;
+			for (var i = start + 1; i < end; i++)
+			{
+				ref readonly var token = ref tokens[i];
+				if (tokens[i - 1].Kind is TokenKind.OpenParen or TokenKind.OpenBracket)
+					depth++;
+				if (token.Kind is TokenKind.CloseParen or TokenKind.CloseBracket)
+					depth--;
+				else if (depth == 0 && (token.Flags & TokenFlags.PrecededByBlank) != 0 && Is(token, token.Keyword) && IsInstruction(token.Keyword)
+					&& !StartsDefinition(tokens[i + 1]))
+					return i;
+			}
+
+			return -1;
+		}
 		/// <summary>The clause after <c>then</c>, <c>else</c> or <c>when … then</c>: on the same line or the next.</summary>
 		void ParseClauseAfterKeyword()
 		{
@@ -1259,6 +1303,17 @@ public static class Parser
 				}
 				else
 					Report(DiagnosticCode.Expected, Here, "a loop header ('forever', 'while', 'i = …', 'x over …'), 'using' or 'address'");
+			}
+
+			// 'do i = 1 to 10 while x', 'do x over items while y': a test before each pass, a node of its own after the header.
+			if (header is NodeKind.Iteration or NodeKind.Over && (At(Keyword.While) || At(Keyword.Until)))
+			{
+				var test = count;
+				if (At(Keyword.Until))
+					Report(DiagnosticCode.TopTestedUntil, Current.Span);
+				var testToken = pos++;
+				ParseExpression();
+				Close(NodeKind.While, test, testToken);
 			}
 
 			ExpectEndOfClause();
@@ -1492,9 +1547,7 @@ public static class Parser
 		{
 			var start = count;
 			var keyword = TakeKeyword();
-			ParseExpression();
-			SkipClauseEndsBefore(Keyword.Then);
-			ExpectKeyword(Keyword.Then);
+			ParseConditionThen();
 			ParseClauseAfterKeyword();
 			Close(NodeKind.When, start, keyword);
 		}
@@ -1870,10 +1923,18 @@ public static class Parser
 				var precedence = BinaryPrecedence(token);
 				if (precedence == 0)
 				{
-					if (!abutment || !StartsConcatenationTerm(token) || concatenationPrecedence < minPrecedence)
+					if (!abutment || !StartsConcatenationTerm(token) || concatenationPrecedence < minPrecedence || pos == conditionEnd)
 						return;
 
 					var blank = (token.Flags & TokenFlags.PrecededByBlank) != 0;
+					// "he said ""hi""": two quotes that touch, which in Rexx, Visual Basic and SQL are a quote in the string.
+					if (tokens[pos - 1].End == token.Start && text[token.Start] == '"' && text[token.Start - 1] == '"')
+					{
+						if (touching != pos - 1)
+							diagnostics.Add(new Diagnostic(DiagnosticCode.StringsTouch, new(token.Start - 1, 2)));
+						touching = pos;
+					}
+
 					ParseBinary(concatenationPrecedence + 1);
 					CloseImplicit(blank ? NodeKind.BlankConcatenation : NodeKind.AbuttalConcatenation, start, startToken);
 					continue;

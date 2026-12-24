@@ -348,7 +348,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			if (!DefinedAtTopLevel.Contains(variable))
 				Diagnostics.Add(new(DiagnosticCode.ExposeUnknown, name.Span, variable.Name));
 		foreach (var (read, body) in ArgumentReads)
-			if (body.HidesArguments() || !Tree.InModule(read.Span.Start) && Globals.TryGetValue(read.Text, out var named) && DefinedAtTopLevel.Contains(named))
+			if (body.HidesArguments(read.Text) || !Tree.InModule(read.Span.Start) && Globals.TryGetValue(read.Text, out var named) && DefinedAtTopLevel.Contains(named))
 				Diagnostics.Add(new(DiagnosticCode.UndefinedName, read.Span, read.Text));
 		foreach (var variable in GlobalSlots)
 			variable.Type ??= TypeSymbol.Error;

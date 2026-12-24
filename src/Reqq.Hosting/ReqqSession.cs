@@ -371,6 +371,7 @@ public sealed partial class ReqqSession
 		var errors = engine.ErrorOutput;
 		var input = engine.Input;
 		var traceOutput = engine.TraceOutput ?? output;
+		var warned = engine.Warned;
 		// An entry's own #culture is applied by the run, over the session's.
 		var culture = this.culture ?? engine.Culture ?? CultureInfo.CurrentCulture;
 
@@ -414,6 +415,9 @@ public sealed partial class ReqqSession
 				CultureInfo.CurrentCulture = callerCulture;
 				CultureInfo.CurrentUICulture = callerUICulture;
 			}
+
+			if (diagnostics.Count > 0)
+				warned?.Invoke(diagnostics);
 
 			var exited = false;
 			var exitValue = ReqqValue.Null;
@@ -472,7 +476,9 @@ public sealed partial class ReqqSession
 
 		var tree = own;
 		ModuleLoad[] asked = [];
-		if (procedures.Count > 0 || constants.Count > 0 || modules.Count > 0 || requires)
+		if (procedures.Count > 0 || constants.Count > 0 || modules.Count > 0 || requires
+			// A file loaded may read its own path, which the loader knows.
+			|| entryPath.Length > 0)
 		{
 			ModuleLookup? lookup = resolver is null ? null : (name, requiredBy) => resolver(name, requiredBy) is { } module ? new ModuleText(module.Path, module.Source) : null;
 			// One the entry declares again, as a constant or a variable, is replaced (§13), so not appended.

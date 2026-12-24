@@ -215,8 +215,12 @@ sealed partial class BodyBinder
 		}
 		else if (variable is null && char.IsUpper(name[0]) && NotGranted(name, 0) is { } notGranted)
 			ReportNotGranted(node, notGranted);
+		// 'say f (2)': the blank makes two values of it, 'f' and '(2)'.
+		else if (variable is null && expected is null && FindProcedure(name) is not null)
+			Report(DiagnosticCode.NotAValue, node, name, "a procedure");
 		else
-			Report(DiagnosticCode.UndefinedName, node, name, expected is null ? null : $"{expected.Name} has no member of that name either.");
+			Report(DiagnosticCode.UndefinedName, node, name, expected is not null ? $"{expected.Name} has no member of that name either."
+				: variable is null && name == ScriptName ? "The script's own file is 'script.path', and its folder 'script.folder'." : null);
 		return new BoundError(node);
 	}
 

@@ -57,6 +57,17 @@ public sealed class ReqqEngine
 	public TextWriter? ErrorOutput { get; set; }
 
 	/// <summary>
+	/// Given the compiler's warnings about a script, before the script runs; not called for one without any, or for one that
+	/// has errors, which does not run. <see langword="null"/>, the default, for none: <see cref="RunResult.Diagnostics"/> has them
+	/// once the script has run, but a script that throws gives no result, and one that runs for an hour gives it an hour later.
+	/// </summary>
+	/// <remarks>
+	/// Called for a session's entries too (<see cref="ReqqSession"/>), and not for the code of an <c>interpret</c>. It runs on the thread the script runs
+	/// on, so with <see cref="RunAsync"/> not on the caller's. An exception it throws ends the run, which has not started.
+	/// </remarks>
+	public Action<IReadOnlyList<ScriptDiagnostic>>? Warned { get; set; }
+
+	/// <summary>
 	/// What <c>parse pull</c> reads a line from (language design §7, <i>Parsing text</i>), as <see cref="TextReader.ReadLine"/>
 	/// reads it: its line break dropped, and null at the end of the input, which sets every target to null.
 	/// <see langword="null"/>, the default, gives scripts no input: <c>parse pull</c> is then RQ1014 when it runs.
@@ -827,20 +838,21 @@ public sealed class ReqqEngine
 		var trace = (Trace.ToSetting(), TracePauses, TraceOutput ?? output);
 		var modules = Modules;
 		var limit = AsyncCallLimit;
+		var warned = Warned;
 
 		here = !ScriptThreads || NoThreadsHere;
 		if (here)
-			return () => RunHere(source, path, copied, output, errors, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, trace, null, cancellationToken);
+			return () => RunHere(source, path, copied, output, errors, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, trace, null, warned, cancellationToken);
 
 		return () =>
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			return RunHere(source, path, copied, output, errors, input, culture, tier, heat, scope, modules, trace, AsyncCallThreads(here: false, limit), cancellationToken);
+			return RunHere(source, path, copied, output, errors, input, culture, tier, heat, scope, modules, trace, AsyncCallThreads(here: false, limit), warned, cancellationToken);
 		};
 	}
 
-	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextWriter? errors, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, Runtime.ScriptThreadSource? threads, CancellationToken cancellationToken)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextWriter? errors, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, Runtime.ScriptThreadSource? threads, Action<IReadOnlyList<ScriptDiagnostic>>? warned, CancellationToken cancellationToken)
 	{
 		// A tiered run may move to the IL tier while it runs, where the process can run what a compile makes.
 		var tiered = tier == ExecutionTier.Tiered && RuntimeFeature.IsDynamicCodeSupported;
@@ -848,6 +860,8 @@ public sealed class ReqqEngine
 		var program = cached.Program;
 		if (program.HasErrors)
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null) { MissingNamespaces = program.MissingNamespaces };
+		if (cached.Diagnostics.Count > 0)
+			warned?.Invoke(cached.Diagnostics);
 
 		// The code of its interprets is compiled with the scope the script was, so it has the script's grants and environments.
 		var interpret = program.Interprets ? new CodeInterpreter(interpreted, program.Types, program, modules, path, "").Run : (InterpretCode?)null;

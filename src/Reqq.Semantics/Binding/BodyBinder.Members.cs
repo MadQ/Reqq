@@ -80,6 +80,8 @@ sealed partial class BodyBinder
 	{
 		var children = node.Children;
 		var nameNode = children[^1];
+		if (ReadScriptFile(node) is { } file)
+			return Target.Of(file);
 		var target = BindTarget(children[0]);
 		if (nameNode.IsMissing || nameNode.Kind != NodeKind.Name)
 			return Target.Of(new BoundError(node));

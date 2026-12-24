@@ -28,7 +28,7 @@ Take 1 off every absolute column. Relative moves (`+10`, `-3`) stay as they are.
 
 ### The same
 
-`say`, `nop`, `exit`, `if` … `then` … `else`, `do` … `end`, `do forever`, `do while`, `do i = 1 to 10 by 2`, `leave`, `iterate`,
+`say`, `nop`, `exit`, `if` … `then` … `else`, `do` … `end`, `do forever`, `do while`, `do i = 1 to 10 by 2`, `do i = 1 to 10 while x`, `leave`, `iterate`,
 `end i`, `select` with `when` and `otherwise`, `parse` with `var`, `value` and `upper`, nesting `/* */` comments, `||`,
 and joining by a blank or by abutting all work much as you know them.
 
@@ -82,8 +82,8 @@ so an argument with blanks stays whole, and `parse arg a b` splits the arguments
 | stems (`count.word`, `a.0`) | a dictionary or a list |
 | `value()`, `symbol()` | a dictionary |
 | `trace` letters, such as `trace i` | `off`, `labels`, `all` or `results` |
-| `parse source`, `parse version`, `parse linein` | no equivalent |
-| `do i = 1 to 10 while x` | `if not x then leave` at the top of the loop |
+| `parse source` | `script.path` and `script.folder` for the script's file |
+| `parse version`, `parse linein` | no equivalent |
 | `call f , 2` | a default value and a named argument |
 | a comma that continues a line | brackets, or a line that starts with `.` |
 
@@ -212,10 +212,11 @@ does not fit an int
 
 ### Quotes and backslashes mean other things
 
-A doubled quote does not put a quote in a string. It ends one string and starts another, which abuts it. A backslash is an
-escape, as in C#:
+A doubled quote does not put a quote in a string. It ends one string and starts another, which abuts it, and Reqq
+warns that the two touch ([RQ0049](../../diagnostics/RQ0049.md)). A backslash is an escape, as in C#:
 
 ```rexx
+-- warning: RQ0049
 say "He said ""hi"""
 say "C:\temp"
 say @"C:\temp"

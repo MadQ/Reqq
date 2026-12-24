@@ -52,6 +52,7 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0046](RQ0046.md) | No module can be loaded here | error |
 | [RQ0047](RQ0047.md) | Module not found | error |
 | [RQ0048](RQ0048.md) | `#culture` in a module | error |
+| [RQ0049](RQ0049.md) | Two strings touch | warning |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
 are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the tools'

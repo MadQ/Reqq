@@ -11,10 +11,10 @@ often:
 | `name = start [to limit] [by step]` | once for each value |
 | `name over collection` | once for each item |
 | `(name, name) over collection` | once for each item, taken apart |
+| one of the last three, then `while condition` | the same, for as long as [the condition](#counting-while) is true |
 | `using …`, `address …` | once: [not a loop](#do-address-and-do-using) |
 
-A loop has one of these headers, not two: a counted loop with a condition has the condition at its
-`end`. There is no `do 5`; write `do i = 1 to 5`.
+There is no `do 5`; write `do i = 1 to 5`.
 
 ## Plain blocks
 
@@ -144,6 +144,35 @@ after 3
 - `end i` names the loop by its control variable. `end` alone is also fine; a different name is
 	[RQ0027](../diagnostics/RQ0027.md).
 
+### Counting `while`
+
+A `while` after the header stops the loop early. It is tested before each pass, when the variable already has its value for
+that pass, and it works after `over` too:
+
+```rexx
+do i = 1 to 10 while i * i < 10
+	say i
+end
+say "after:" i
+
+do (name, age) over [("Ada", 36), ("Bo", 70), ("Cy", 12)] while age < 60
+	say name
+end
+```
+
+```output
+1
+2
+3
+after: 4
+Ada
+```
+
+- The variable keeps the value the test failed for, `4` above.
+- `do i = 1 while condition`, with no `to`, has only the condition to stop it.
+- An `iterate` goes on to the next value and its test.
+- For a test after each pass, write it [at the `end`](#conditions-at-the-bottom), where `until` can stand too. A loop may have both.
+
 ## Over a collection
 
 `do name over collection` runs one pass per item. It takes what C#'s `foreach` takes, except spans: arrays,
@@ -223,7 +252,7 @@ i is 3
 
 The second loop's `iterate` goes to the test, not past it, so the loop stops there.
 
-- `do until condition` at the top is [RQ0033](../diagnostics/RQ0033.md). Write the test at the
+- `until` at the top, `do until condition` or after a header, is [RQ0033](../diagnostics/RQ0033.md). Write the test at the
 	bottom.
 - After `end`, `while` and `until` always start a condition, so one with nothing after it is
 	[RQ0044](../diagnostics/RQ0044.md). A loop or a label named `while` or `until` cannot be named at
@@ -303,7 +332,7 @@ Reqq has no `for`. Its counted loop is a `do` with `to`, and it ends with `end`,
 | [RQ0026](../diagnostics/RQ0026.md) | A block has no `end`; reported at the keyword that opened it. |
 | [RQ0027](../diagnostics/RQ0027.md) | `end` names something other than its block. |
 | [RQ0028](../diagnostics/RQ0028.md) | `catch` or `finally` in a `do` block; they belong to a `try`. |
-| [RQ0033](../diagnostics/RQ0033.md) | `do until` at the top; write `end until`. |
+| [RQ0033](../diagnostics/RQ0033.md) | `until` at the top; write `end until`. |
 | [RQ0043](../diagnostics/RQ0043.md) | `end while` or `end until` on `do using` or `do address`. |
 | [RQ0044](../diagnostics/RQ0044.md) | `end while` or `end until` with no condition after it. |
 | [RQ0115](../diagnostics/RQ0115.md) | `leave` or `iterate` with no loop around it. |

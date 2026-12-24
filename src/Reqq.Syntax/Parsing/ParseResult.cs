@@ -68,6 +68,20 @@ public sealed class ParseResult
 		return moduleNames[at >= 0 ? at : ~at - 1];
 	}
 
+	/// <summary>The script's path as the lookup of its modules gives it; null when none was asked. Set by <see cref="Modules"/>.</summary>
+	internal string? scriptFile;
+
+	/// <summary>
+	/// The full path of the file that <paramref name="position"/> is in, the script's or a module's, for <c>script.path</c>
+	/// (language design §7, Script arguments); null where it has none, as a script from standard input or a name a host made up.
+	/// A path that is not full is no answer: what it is relative to is not known here, and the host may not want it told.
+	/// </summary>
+	public string? FileOf(int position)
+	{
+		var path = InModule(position) ? Source.GetPlace(position).Path : scriptFile ?? Source.Path;
+		return Path.IsPathFullyQualified(path) ? path : null;
+	}
+
 	/// <summary>The tokens the tree was parsed from.</summary>
 	public LexResult Lex { get; }
 

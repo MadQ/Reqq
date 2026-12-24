@@ -553,3 +553,9 @@ adjusted, by how much contrast there is.
 - **PrettyPrompt,** the REPL's line editor, takes a color for a piece of text: does it take a background as well, in 24-bit color?
 - **High contrast and color blindness:** a change of luminance is seen by more people than one of saturation. `NO_COLOR` turns it off
 	with the rest.
+
+
+## 13. I actually really like `do i = 1 to 10 while x`. let's do that.
+
+**Status:** adopted (2026-12-23), from the owner, and built: [language design §7](language-design.md#loops). It works after `over` too, and
+`until` stays at the `end`.

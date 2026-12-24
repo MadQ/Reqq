@@ -240,6 +240,8 @@ static class Command
 		{
 			Output = Console.Out, ErrorOutput = Console.Error, Input = script == "-" ? TextReader.Null : new StandardInputReader(), Tier = tier, Trace = trace,
 			TracePauses = pauses, TraceOutput = Console.Error, Modules = files is null ? modules : files.Resolve,
+			// Before the script starts, so they are there when it fails, and above what it says.
+			Warned = WriteAll,
 		};
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
@@ -314,8 +316,9 @@ static class Command
 		if (ask && unboxed is null && !result.Ran && Granted())
 			goto run;
 
-		foreach (var diagnostic in result.Diagnostics)
-			Console.Error.WriteLine(diagnostic);
+		// The warnings of a script that ran were written before it did.
+		if (!result.Ran)
+			WriteAll(result.Diagnostics);
 		// Said in the question, when there was one.
 		if (!result.Ran && asked.Count == 0 && changed.Count > 0)
 			Console.Error.WriteLine($"reqq: what was always allowed to the script does not count, as this changed since: {string.Join(", ", changed)}");
@@ -391,6 +394,13 @@ static class Command
 
 			return true;
 		}
+	}
+
+	/// <summary>Writes <paramref name="diagnostics"/> to standard error, a line each.</summary>
+	static void WriteAll(IReadOnlyList<ScriptDiagnostic> diagnostics)
+	{
+		foreach (var diagnostic in diagnostics)
+			Console.Error.WriteLine(diagnostic);
 	}
 
 	/// <summary>Whether <paramref name="diagnostic"/> is RQ0175 for <c>shell</c> or <c>capture</c>, which the command has and was not asked for.</summary>

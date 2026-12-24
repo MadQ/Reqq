@@ -627,6 +627,8 @@ sealed partial class BodyBinder
 		if (header?.Kind == NodeKind.UsingResource)
 			while (first < children.Length && children[first].Kind == NodeKind.UsingResource)
 				resources.Add(children[first++]);
+		// 'do i = 1 to 10 while x': the test, after the header it goes with.
+		var whileNode = header?.Kind is NodeKind.Iteration or NodeKind.Over && first < children.Length && children[first].Kind == NodeKind.While ? children[first++] : (SyntaxNode?)null;
 		for (var i = first; i < children.Length - (end is null ? 0 : 1); i++)
 		{
 			// A catch or finally on a 'do' is RQ0028, which the parser reported; only 'try' takes them.
@@ -683,6 +685,8 @@ sealed partial class BodyBinder
 
 		var loop = new LoopSymbol(label, control);
 		loops.Add(loop);
+		// Before the body is bound, as it may not name what only the body assigns.
+		BoundExpression? pass = whileNode is { } w ? BindCondition(w.Children[0]) : null;
 		var loopBody = BindStatements(body, clause);
 		var conversions = 0;
 		if (statements.Count > 0 && element is not null)
@@ -691,6 +695,15 @@ sealed partial class BodyBinder
 			loopBody = new BoundBlock(clause, [.. statements, .. loopBody.Statements]);
 			conversions = statements.Count;
 			statements.Clear();
+		}
+
+		// Lowered to 'if not x then leave' at the top of each pass, after the variable has its value: neither tier has code of its own for it.
+		if (pass is not null)
+		{
+			if (Traces)
+				pass = new BoundTraced(pass.Syntax, pass, null);
+			var passed = loopBody.Statements;
+			loopBody = new BoundBlock(clause, [.. passed[..conversions], new BoundIf(whileNode!.Value, Not(pass), new BoundLeave(whileNode.Value, loop), null), .. passed[conversions..]]);
 		}
 
 		if (Traces)

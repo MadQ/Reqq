@@ -196,7 +196,8 @@ static partial class ConformanceRunner
 	/// Checks that every sample of the reference page <paramref name="page"/> does what the page shows, every way
 	/// <paramref name="ways"/> runs it, and that every way writes the same: a sample with no marker compiles and runs without an
 	/// error; one marked <c>-- invalid:</c> reports exactly the diagnostics it lists and does not run, or, when it lists one
-	/// run-time error (RQ1000 and up), compiles and ends with that error. A sample marked <c>-- module:</c> is a module the
+	/// run-time error (RQ1000 and up), compiles and ends with that error; one marked <c>-- warning:</c> reports the warnings it
+	/// lists, and runs. A sample marked <c>-- module:</c> is a module the
 	/// others may require. The samples take the lines a case takes (cases/README.md), so one that needs a grant, an argument
 	/// or input says so.
 	/// </summary>
@@ -215,6 +216,9 @@ static partial class ConformanceRunner
 				continue;
 			var marker = InvalidMarker().Match(code);
 			var listed = marker.Success ? marker.Groups[1].Value.Trim() : "";
+			// A sample may show what Reqq warns about: it runs, so its output is checked as any other's is.
+			if (WarningMarker().Match(code) is { Success: true } warning)
+				listed = warning.Groups[1].Value.Trim();
 			var runTime = listed is ['R', 'Q', '1', _, _, _];
 			string? first = null;
 			foreach (var (way, (actual, diagnostics, failed, _)) in ways(code, page))

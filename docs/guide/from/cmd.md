@@ -22,6 +22,8 @@ allow it to. To install it and run a script, see [the first script](../start/fir
 | Environment variable | `%PATH%` | `Environment.GetEnvironmentVariable("PATH")` (needs a grant) |
 | Argument | `%1`, `%~1` | `args[0]` (counted from 0) |
 | All arguments | `%*` | `parse arg all` for one string, `args` for an array |
+| Pass them all on | `git %*` | `address shell $"git {args}"` |
+| The script's own folder | `%~dp0` | `script.folder` |
 
 `args[0]` is an error when the script got no argument, so look at `args.Length` first, or take arguments by name with
 [`parse arg`](../../language/parsing.md#script-arguments), which gives null for one that is missing.

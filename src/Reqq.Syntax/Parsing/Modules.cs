@@ -83,8 +83,17 @@ public static class Modules
 		ArgumentNullException.ThrowIfNull(from);
 		var lex = Lexer.Lex(script);
 		loads = [];
-		if (NextRequires(lex, -1) < 0 && (kept.Count == 0 || lookup is null))
-			return Parser.Parse(lex, options.Abutment, options.Echo, options.Modes, options.IsChecked);
+		var requires = NextRequires(lex, -1) >= 0 || kept.Count > 0 && lookup is not null;
+		// The script by the path the lookup gives it, asked as the script required by itself: a module that requires the
+		// script back, by another text for the same file, is then the script, and loads nothing more. It is what 'script.path'
+		// reads too, so a script with that word in it asks. Only the path is used.
+		var self = lookup is not null && from.Length > 0 && (requires || script.Utf8.Span.IndexOf("script"u8) >= 0) ? lookup(from, from)?.Path : null;
+		if (!requires)
+		{
+			var alone = Parser.Parse(lex, options.Abutment, options.Echo, options.Modes, options.IsChecked);
+			alone.scriptFile = self ?? from;
+			return alone;
+		}
 
 		List<(string Path, LexResult Lex)> files = [(script.Path, lex)];
 		// Each file's name as a trace shows it (ModuleName), by its index in files and by its path; the first file's is empty,
@@ -92,10 +101,9 @@ public static class Modules
 		List<string> names = [options.FromName];
 		Dictionary<string, string> named = new(StringComparer.Ordinal) { [from] = options.FromName };
 		HashSet<string> paths = new(StringComparer.Ordinal) { script.Path };
-		// The script by the path the lookup gives it, asked as the script required by itself: a module that requires the
-		// script back, by another text for the same file, is then the script, and loads nothing more. Only the path is used.
-		if (lookup is not null && script.Path.Length > 0 && lookup(script.Path, script.Path) is { } self)
-			paths.Add(self.Path);
+		// An interpret's code is not the file it is in, which its requires may name.
+		if (self is not null && script.Path.Length > 0)
+			paths.Add(self);
 		List<(int File, Diagnostic Diagnostic)> problems = [];
 		List<ModuleLoad> asked = [];
 		// An earlier entry's modules first, asked again so an edited one is read again; one that is gone is left out.
@@ -167,6 +175,7 @@ public static class Modules
 			problems.Select(p => p.Diagnostic with { Span = new(p.Diagnostic.Span.Start + starts[p.File], p.Diagnostic.Span.Length) }),
 			options.Echo, options.Modes, options.ModuleStart);
 		result.moduleNames = [.. names.Skip(1)];
+		result.scriptFile = self ?? from;
 		return result;
 	}
 

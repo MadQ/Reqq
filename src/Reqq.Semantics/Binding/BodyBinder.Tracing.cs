@@ -135,12 +135,17 @@ sealed partial class BodyBinder
 		_ => clause.Span.End,
 	};
 
-	/// <summary>The last of a <c>do using</c>'s resources, which follow its first as headers of their own; <paramref name="header"/> for any other block.</summary>
+	/// <summary>
+	/// The last of a <c>do using</c>'s resources, which follow its first as headers of their own, or the <c>while</c> of a
+	/// <c>do i = 1 to 10 while x</c>; <paramref name="header"/> for any other block.
+	/// </summary>
 	static SyntaxNode LastResource(SyntaxNode clause, SyntaxNode header)
 	{
+		var children = clause.Children;
+		if (header.Kind is NodeKind.Iteration or NodeKind.Over && children is [_, { Kind: NodeKind.While } test, ..])
+			return test;
 		if (header.Kind != NodeKind.UsingResource)
 			return header;
-		var children = clause.Children;
 		var last = 0;
 		while (last + 1 < children.Length && children[last + 1].Kind == NodeKind.UsingResource)
 			last++;
