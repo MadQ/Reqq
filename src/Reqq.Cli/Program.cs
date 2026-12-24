@@ -767,6 +767,8 @@ static class Command
 		var name = type.FullName ?? type.Name;
 		if (Type.GetType(name, throwOnError: false) != type)
 			name = $"{name}, {type.Assembly.GetName().Name}";
+		if (type.IsNested)
+			name = name.Replace('+', '.'); // as a script writes it, and the error above
 		return name.Contains('`') ? $"'{name}'" : name.Contains(' ') ? $"\"{name}\"" : name;
 	}
 

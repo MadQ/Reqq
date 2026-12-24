@@ -705,7 +705,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.EndConditionNotLoop => $"'do {Argument}' is not a loop, so its 'end' takes no 'while' or 'until'.",
 		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: leave it out here and end the loop with 'end until …'.",
 		DiagnosticCode.UndefinedName => $"'{Argument}' has not been declared or assigned before this.{(Argument2 is null ? "" : " " + Argument2)}",
-		DiagnosticCode.UnknownType => $"Unknown type '{Argument}'.",
+		DiagnosticCode.UnknownType => $"Unknown type '{Argument}'.{(Argument2 is null ? "" : " " + Argument2)}",
 		DiagnosticCode.CannotConvert => $"Cannot convert {Argument} to {Argument2}.",
 		DiagnosticCode.ParameterNeedsType => $"Parameter '{Argument}' needs a type or a default value: '{Argument} as Type', or '{Argument} as dynamic' to take any value.",
 		DiagnosticCode.AlreadyDeclared => Argument2 is null

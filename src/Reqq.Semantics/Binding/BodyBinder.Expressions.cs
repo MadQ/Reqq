@@ -214,6 +214,8 @@ sealed partial class BodyBinder
 		{
 			// A type a 'use' asked for, which RQ0177 has reported there.
 		}
+		else if (variable is null && program.Types.FindOuter(name) is [var outer, ..])
+			ReportNotGranted(node, outer);
 		else if (variable is null && char.IsUpper(name[0]) && NotGranted(name, 0) is { } notGranted)
 			ReportNotGranted(node, notGranted);
 		// 'say f (2)': the blank makes two values of it, 'f' and '(2)'.
@@ -221,9 +223,16 @@ sealed partial class BodyBinder
 			Report(DiagnosticCode.NotAValue, node, name, "a procedure");
 		else
 			Report(DiagnosticCode.UndefinedName, node, name, expected is not null ? $"{expected.Name} has no member of that name either."
-				: variable is null && name == ScriptName ? "The script's own file is 'script.path', and its folder 'script.folder'." : HiddenHint(name) ?? InstructionHint(name));
+				: variable is null && name == ScriptName ? "The script's own file is 'script.path', and its folder 'script.folder'." : HiddenHint(name) ?? InstructionHint(name) ?? (variable is null ? NestedHint(name) : null));
 		return new BoundError(node);
 	}
+
+	/// <summary>The hint for <c>SpecialFolder</c>, a granted type nested in <c>Environment</c>: how a script names it.</summary>
+	string? NestedHint(string name) =>
+		char.IsUpper(name[0]) && program.Types.FindNestedNamed(name) is { } nested ? $"A type nested in another is written with it: '{NestedName(nested)}'." : null;
+
+	/// <summary><c>Environment.SpecialFolder</c>: a nested type as a script names it, without its namespace.</summary>
+	static string NestedName(Type type) => type.DeclaringType is { } outer ? $"{NestedName(outer)}.{type.Name}" : type.Name;
 
 	/// <summary>The hint for <c>lam x to say x</c>: an instruction's word where a value is.</summary>
 	static string? InstructionHint(string name) => name is "say" or "call" or "raise"
@@ -717,7 +726,7 @@ sealed partial class BodyBinder
 
 		if (FindProcedure(callee.Text) is not { } procedure)
 		{
-			Report(DiagnosticCode.UnknownProcedure, callee, callee.Text, HiddenHint(callee.Text) ?? InstructionHint(callee.Text));
+			Report(DiagnosticCode.UnknownProcedure, callee, callee.Text, HiddenHint(callee.Text) ?? InstructionHint(callee.Text) ?? NestedHint(callee.Text));
 			return new BoundError(syntax);
 		}
 

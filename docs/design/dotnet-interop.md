@@ -219,6 +219,17 @@ A host grants types with `engine.Allow(typeof(File), typeof(Path))`, on top of t
 - A generic type is granted by its definition, `typeof(List<>)`, and an array by its element
 	type. A constructed generic, an array, a pointer or a by-ref type is an `ArgumentException`.
 - The types nested in a granted type come with it.
+- *Decided and built 2026-12-24* ([#31](https://github.com/MadQ/Reqq/issues/31)): **a nested type can be granted on its own**,
+	and the types it is in are then names on the way to it, no more. With `Environment.SpecialFolder` granted, a script writes
+	`System.Environment.SpecialFolder` or `Environment.SpecialFolder`, and `Environment.MachineName` is RQ0133. *Why:* a grant
+	of the outer type hands over far more, here the environment variables and `Exit`. A granted type of the outer
+	type's simple name wins over the way. A denied outer type closes it.
+- **A nested type's simple name alone is not in scope,** however it was granted, and `use` does not bring it: the error says
+	what to write. *Why:* it is as in C#, where it takes a `using` of its own, `use` is no import, and nested names are
+	often vague by themselves (`Enumerator`, `Options`). *Rejected:* in scope only when granted on its own, so that a wider
+	grant would break a script.
+- **What a script is told to grant is the nested type,** in RQ0133 and `MissingGrants`, unless it uses the outer type too.
+- A type nested in a *generic* type can be granted and asked for with `use`, but its name in code is not decided yet (§4).
 - A script compiled before a grant is compiled again on its next run: the program cache keys on
 	the grants, and the denials (below), as well as the source.
 
@@ -1552,7 +1563,10 @@ say ok n
 
 ## 4. Open questions
 
-None at present. The last, the hosting API for grants, is settled: by type, by namespace and
+- **How a type nested in a generic type is named** ([#37](https://github.com/MadQ/Reqq/issues/37)): `use` can ask for
+	`Dictionary.KeyCollection`, but code cannot name it, as where its type arguments go is not decided.
+
+The hosting API for grants is settled: by type, by namespace and
 taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole assembly is decided
 (`AllowAssembly`, §1, built), members are not granted, and `Expose` is no grant
 ([language design §12](language-design.md#12-embedding)).
@@ -2033,3 +2047,5 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-24: §2, [#34](https://github.com/MadQ/Reqq/issues/34): a `dynamic` variable that holds nothing to call no longer hides a procedure of its
 	name, and a host is told of the errors of `async` calls that a run drops.
 - 2026-12-24: §3, 5c, a running `async` call moves to the IL tier ([#35](https://github.com/MadQ/Reqq/issues/35)).
+- 2026-12-24: §1 *Granting a type* ([#31](https://github.com/MadQ/Reqq/issues/31)): a nested type granted on its own can be named, through
+	the types it is in, which stay ungranted; RQ0133 and `MissingGrants` name the nested type, with dots.

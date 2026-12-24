@@ -161,7 +161,7 @@ public sealed partial class ReqqSession
 		var scope = Scope;
 		var types = new List<Type>();
 		var namespaces = new SortedSet<string>(StringComparer.Ordinal);
-		foreach (var type in scope.Granted)
+		foreach (var type in scope.Granted.Concat(scope.Outers.Where(t => !t.IsGenericType)))
 		{
 			if (type.IsNested)
 				continue;
@@ -223,8 +223,18 @@ public sealed partial class ReqqSession
 			return;
 		if (scope.IsNamespace(name))
 			NamespaceMembers(name, items);
-		else if (ResolveType(name) is { } type && scope.IsGranted(type))
-			AddMembers(type, instance: false, items);
+		else if (ResolveType(name) is { } type)
+		{
+			if (scope.IsGranted(type))
+				AddMembers(type, instance: false, items);
+			else if (scope.Outers.Contains(type))
+			{
+				// Only the way to a type granted on its own.
+				foreach (var nested in type.GetNestedTypes(BindingFlags.Public).OrderBy(SimpleName, StringComparer.OrdinalIgnoreCase))
+					if (scope.IsGranted(nested) || scope.Outers.Contains(nested))
+						items.Add(SimpleName(nested), ScriptCompletionKind.Type, TypeTitle(nested));
+			}
+		}
 	}
 
 	/// <summary>
@@ -270,13 +280,13 @@ public sealed partial class ReqqSession
 		{
 			if (TypeSymbol.FromKeyword(name) is { Kind: TypeKind.Clr } keyword)
 				return keyword.ClrType;
-			return scope.Find(name, 0) is [var only] ? only : null;
+			return scope.Find(name, 0) is [var only] ? only : scope.FindOuter(name) is [var path] ? path : null;
 		}
 
 		var outer = name[..dot];
 		var last = name[(dot + 1)..];
 		if (scope.IsNamespace(outer))
-			return scope.FindQualified(outer, last, 0);
+			return scope.FindQualified(outer, last, 0) ?? scope.FindOuter(outer, last);
 		return ResolveType(outer)?.GetNestedType(last, BindingFlags.Public);
 	}
 
@@ -284,7 +294,7 @@ public sealed partial class ReqqSession
 	{
 		var namespaces = new SortedSet<string>(StringComparer.Ordinal);
 		var types = new List<Type>();
-		foreach (var type in Scope.Granted)
+		foreach (var type in Scope.Granted.Concat(Scope.Outers.Where(t => !t.IsGenericType)))
 		{
 			if (type.IsNested || type.Namespace is not { } typeNs)
 				continue;

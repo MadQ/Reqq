@@ -1,0 +1,12 @@
+-- invalid: RQ0133 RQ0133 RQ0133 RQ0133 RQ0133 RQ0133 RQ0133 RQ0133
+-- grant: System.Environment+SpecialFolder
+-- The grant of a nested type is not one of the type it is in: that one is a name on the way, and none of its members, nor
+-- another type nested in it, comes with it.
+say Environment.MachineName
+say System.Environment.MachineName
+call Environment.Exit 3
+get as Func of (string, string) = Environment.GetEnvironmentVariable
+say Environment
+x as Environment
+y as System.Environment
+say Environment.SpecialFolderOption.None

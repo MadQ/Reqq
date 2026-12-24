@@ -294,7 +294,8 @@ sealed partial class BodyBinder
 		// 'Environment.SpecialFolder': nested in a type of a simple name.
 		var parts = qualified.Split('.');
 		var outer = TypeSymbol.FromKeyword(parts[0]) is { Kind: TypeKind.Clr } keyword ? keyword.ClrType
-			: program.Types.Find(parts[0], 0) is [var one] ? one : NotGrantedQuietly(parts[0]);
+			: program.Types.Find(parts[0], 0) is [var one] ? one
+			: program.Types.FindOuter(parts[0]) is [var path] ? path : NotGrantedQuietly(parts[0]);
 		// Only a name that starts with nothing known may be the full name of a type nothing has loaded.
 		if (outer is null)
 			return parts.Length > 1 && parts[0] is "System" or "Microsoft" ? FindNamed(program.Types, qualified, 0, unloaded: true) : null;

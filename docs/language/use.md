@@ -45,7 +45,8 @@ say text.Length
 
 - Name a type by its qualified name. A simple name is [RQ0019](../diagnostics/RQ0019.md), since `File` says nothing to
 	a host that has not granted the type.
-- A nested type takes dots too: `use System.Environment.SpecialFolder`.
+- A nested type takes dots too: `use System.Environment.SpecialFolder`. The script then writes `Environment.SpecialFolder`, as
+	`SpecialFolder` alone is not in scope.
 - A type nested in a generic type is named without type arguments:
 	`use System.Collections.Generic.Dictionary.KeyCollection`.
 - A generic type is named by its definition, with placeholders for its type parameters:
