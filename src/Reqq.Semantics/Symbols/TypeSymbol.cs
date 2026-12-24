@@ -413,16 +413,14 @@ public sealed class TypeSymbol
 			return "nint";
 		if (type == typeof(nuint))
 			return "nuint";
+		if (ReqqText.NestedInGeneric(type) is { } nested)
+			return ReqqText.Generic(nested, parts ?? [.. type.GenericTypeArguments.Select(t => NameOf(t))]);
 		if (type.IsEnum)
 			return type.Name;
 		if (type.IsConstructedGenericType)
 		{
 			// As Reqq writes it: List of int, Dictionary of (string, int).
-			// A type nested in a generic one (List of int's Enumerator) has no arity of its own.
-			var tick = type.Name.IndexOf('`');
-			if (tick < 0)
-				return type.Name;
-			var name = type.Name[..tick];
+			var name = type.Name[..type.Name.IndexOf('`')];
 			parts ??= [.. type.GenericTypeArguments.Select(t => NameOf(t))];
 			return parts.Length == 1 ? $"{name} of {parts[0]}" : $"{name} of ({string.Join(", ", parts)})";
 		}

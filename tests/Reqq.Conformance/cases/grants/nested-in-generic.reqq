@@ -1,0 +1,12 @@
+-- grant: System.Collections.Immutable.ImmutableArray,System.Collections.Immutable System.Collections.Immutable.ImmutableArray`1+Builder,System.Collections.Immutable
+-- A type nested in a generic type, granted on its own, is named through that type, which is not granted. 'ImmutableArray'
+-- is also a type without type parameters, whose generic method CreateBuilder is still what the name before 'of int()' means.
+use System.Collections.Immutable.ImmutableArray.Builder
+use System.Collections.Immutable.ImmutableArray.Builder of T
+
+numbers as ImmutableArray.Builder of int = ImmutableArray.CreateBuilder of int()
+numbers.Add(3)
+numbers.Add(4)
+say numbers.Count numbers[1]
+o as object = numbers
+say (o is System.Collections.Immutable.ImmutableArray.Builder of int) (o is ImmutableArray.Builder of string)

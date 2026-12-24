@@ -108,6 +108,22 @@ parenthesized list can also be [one tuple type](tuples.md#tuple-types).
 The wrong number of type arguments, or any at all for a type that is not generic, is
 [RQ0141](../diagnostics/RQ0141.md).
 
+A type nested in a generic type takes the type arguments of both after its whole name, the outer type's first. C#'s
+`Dictionary<string, int>.KeyCollection` is:
+
+```rexx
+ages = Dictionary of (string, int)()
+ages["Ada"] = 36
+names as Dictionary.KeyCollection of (string, int) = ages.Keys
+say names.Contains("Ada")
+```
+
+```output
+True
+```
+
+You seldom need such a name: `names = ages.Keys` has the same type.
+
 A dictionary type can be followed by `default` and a value, which
 [its missing keys read as](collections.md#dictionaries-with-a-default).
 

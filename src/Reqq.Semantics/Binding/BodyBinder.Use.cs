@@ -147,11 +147,22 @@ sealed partial class BodyBinder
 			var isLast = i == parts.Length - 1;
 
 			// The type the 'of' is on has the arity written; an outer one, any (List.Enumerator is nested in List`1).
-			for (var outer = isLast ? arity : 0; outer <= (isLast ? arity : 8); outer++)
+			for (var outer = isLast ? arity : 0; outer <= (isLast ? arity : MaxTypeParameters); outer++)
 			{
 				var type = types.FindQualified(ns, parts[i], outer) ?? (unloaded ? LoadableTypes.Find(ns, outer == 0 ? parts[i] : $"{parts[i]}`{outer}") : TypeScope.FindLoaded($"{ns}.{parts[i]}", outer));
 				for (var j = i + 1; type is not null && j < parts.Length; j++)
-					type = NestedNamed(type, parts[j], j == parts.Length - 1 ? arity : -1);
+				{
+					if (j < parts.Length - 1)
+					{
+						type = NestedNamed(type, parts[j], -1);
+						continue;
+					}
+
+					// 'Dictionary.KeyCollection', or as code writes it, with the outer type's parameters too: 'of (K, V)'.
+					var before = type.GetGenericArguments().Length;
+					type = NestedNamed(type, parts[j], arity) ?? (before > 0 && arity >= before ? NestedNamed(type, parts[j], arity - before) : null);
+				}
+
 				if (type is not null)
 					return type;
 			}

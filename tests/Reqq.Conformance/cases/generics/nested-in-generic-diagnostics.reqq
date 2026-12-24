@@ -1,0 +1,12 @@
+-- invalid: RQ0141 RQ0141 RQ0141 RQ0141 RQ0141 RQ0141 RQ0101 RQ0141 RQ0141
+-- The type arguments are missing or are not as many as the types have together, or the generic type has no such type in it.
+a as Dictionary.KeyCollection
+b as Dictionary.KeyCollection of string
+c = Dictionary.KeyCollection(5)
+d = List.Enumerator
+o as object = 1
+say o is List.Enumerator
+say o is Dictionary.KeyCollection of int
+e as Dictionary.Nothing of (string, int)
+f as Dictionary.AlternateLookup of (string, int)
+g as System.Collections.Generic.Dictionary.KeyCollection

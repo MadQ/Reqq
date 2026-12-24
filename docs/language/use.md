@@ -47,8 +47,9 @@ say text.Length
 	a host that has not granted the type.
 - A nested type takes dots too: `use System.Environment.SpecialFolder`. The script then writes `Environment.SpecialFolder`, as
 	`SpecialFolder` alone is not in scope.
-- A type nested in a generic type is named without type arguments:
-	`use System.Collections.Generic.Dictionary.KeyCollection`.
+- A type nested in a generic type is named without type arguments,
+	`use System.Collections.Generic.Dictionary.KeyCollection`, or [as code names it](types.md#generic-types-of), with placeholders:
+	`use System.Collections.Generic.Dictionary.KeyCollection of (K, V)`.
 - A generic type is named by its definition, with placeholders for its type parameters:
 	`use System.Collections.Concurrent.ConcurrentDictionary of (K, V)`. Only their number counts.
 - There is no `?`: a `use` names the type itself.
