@@ -183,6 +183,9 @@ Grace is 85
 - `do (key, value) over dictionary` takes each item apart at the top of each pass. With a single
 	name, `do pair over dictionary` gives a `KeyValuePair`, read as `pair.Key` and `pair.Value`.
 - The variable may be declared too: `do i as int over [1, 2]`.
+- The loop variable is one variable for all the passes, so a lambda made in the loop sees its value at the time of the call, not
+	that of its pass. To keep the pass's value, let the lambda capture a procedure's parameter; [an
+	example](../guide/from/csharp.md#a-lambda-in-a-loop-sees-the-variable-not-the-value) is on the page for C#.
 - A value that is not a collection is [RQ0146](../diagnostics/RQ0146.md), or an `InvalidCastException`
 	at run time when its type is only known then (`dynamic`).
 

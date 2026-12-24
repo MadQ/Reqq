@@ -26,7 +26,7 @@ programs when you allow it to. To install it and run a script, see [the first sc
 | Split into variables | `IFS=: read -r user _ uid <<<"$line"` | `parse var line user ":" . ":" uid` |
 | Default for a missing value | `${1:-nobody}` | `name otherwise "nobody"` (not for an empty one) |
 | Environment variable | `$PATH` | `Environment.GetEnvironmentVariable("PATH")` (needs a grant) |
-| Array | `items+=(c); echo ${#items[@]}` | `items = ["a", "b"].ToList(); items.Add("c"); say items.Count` |
+| Array | `items+=(c); echo ${#items[@]}` | `items = List of string(["a", "b"]); items.Add("c"); say items.Count` |
 | Associative array | `declare -A ages; ((ages[ada]+=36))` | `ages = Dictionary of (string, int) default 0; ages["ada"] += 36` |
 
 `parse` can do much more than split at a character: see [parsing text](../../language/parsing.md).
@@ -122,7 +122,7 @@ with `address capture`, work on it in Reqq, and give it to the next with `with i
 ### A script needs grants
 
 A script starts with a safe part of .NET, which leaves out files, the environment and more. At a console, `reqq`
-[asks you](../../language/command.md#grants-a-script-asks-for) for the rest: press `a` once, and the script has it from then on.
+[asks you](../../language/command.md#grants-a-script-asks-for) for the rest: answer `a` once, and the script has it from then on.
 
 > [!TIP]
 > **Too strict for you? Turn it off.**
