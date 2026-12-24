@@ -812,6 +812,17 @@ say i
 - **A step of 0 is an error** (decided 2026-12-23): it would loop forever, and nobody writes it on purpose, as
 	`do forever` says that. A constant one is RQ0218; any other is looked at once, before the first pass, limit or not
 	(RQ1020). A `dynamic` variable's step, which may be no number, is looked at only where there is a limit, which needs its sign.
+- **A loop to its type's end ends there** (decided 2026-12-23): `do i as byte = 1 to 255` runs its last pass and stops,
+	where it used to step past the limit and fail. When the next step would not fit the type, no limit of that type can be
+	past it, so the loop is over; the step is not made and `i` keeps its last value, 255, where any other loop is one step
+	past its limit. *Rejected:* the error, which made the obvious loop over every byte wrong, and a wrapped value, which
+	would be neither. With `#checked off` such a loop used to start over and never end.
+	- *Not without a limit:* there the script asked for steps without end, and the overflow is a real error.
+	- *Not on a `dynamic` variable*, whose type each step may change: it still overflows.
+	- *As built:* a test after each pass, after the bottom test and before the step, against the type's end less the step,
+		worked out once. It costs compiled code 0.1 to 0.2 ns a pass and the interpreter up to 3 ns (a million passes of
+		`total += i * 3 % 7`: 1.82 to 1.91 ms, and 15.7 to 18.7 ms). Leaving it out where the limit is far from the end
+		would need proof that nothing else moves the variable, in the body or in what it calls.
 - `do using` and `do address` run their block once and are no loops, so their `end` takes no
 	condition (RQ0043).
 
@@ -2739,9 +2750,6 @@ docs/
 - **The spread's spelling** (§4, *Array literals*): `[..xs, 4]` is C#'s, a symbol where principle 1
 	asks for a word. Kept for now (2026-12-21), to be investigated further: is there a word that
 	reads as well (`over`, `all`, `each`), and would both be allowed?
-- **A loop to its type's largest value** (§7): `do i as byte = 1 to 255` runs its last pass and then ends with an
-	`OverflowException`, as the variable steps past the limit. Should the loop end without that step, or is the error right, since
-	the variable's value after the loop could not be told? (The same.)
 - **The arguments as a list:** `parse arg` names them one by one or joins them, and a script can't take any number of them
 	without splitting those that hold blanks. bash has `"$@"`. (The same.)
 
@@ -3410,3 +3418,4 @@ Open questions elsewhere:
 	included: the sandbox is for scripts of others, and must not read as a wall to the author of one.
 - 2026-12-23: §7, **Breaking:** a loop's step of 0 is an error, RQ0218 or RQ1020.
 - 2026-12-23: §7, **Breaking:** a positional pattern of `parse` counts its column from 0, not from 1.
+- 2026-12-23: §7: a loop whose next step would not fit its variable's type ends without it.

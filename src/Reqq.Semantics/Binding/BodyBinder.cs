@@ -647,6 +647,7 @@ sealed partial class BodyBinder
 		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
 		BoundExpression? condition = null;
 		BoundStatement? increment = null;
+		BoundExpression? fits = null;
 		VariableSymbol? element = null;
 		BoundExpression? collection = null;
 		EnumeratorInfo? enumerator = null;
@@ -664,7 +665,7 @@ sealed partial class BodyBinder
 				condition = Not(BindCondition(header.Value.Children[0]));
 				break;
 			case NodeKind.Iteration:
-				(control, condition, increment) = BindIteration(header.Value, statements);
+				(control, condition, increment, fits) = BindIteration(header.Value, statements);
 				break;
 			case NodeKind.Over:
 				(control, element, collection, enumerator) = BindOver(header.Value, statements);
@@ -704,6 +705,10 @@ sealed partial class BodyBinder
 				bottom = Not(bottom);
 		}
 
+		// After the bottom test, which sees every pass, and before the step.
+		if (fits is not null)
+			bottom = bottom is null ? fits : BindBinary(header!.Value, BinaryOperator.BitwiseAnd, bottom, fits);
+
 		loops.RemoveAt(loops.Count - 1);
 		if (collection is not null)
 			return new BoundForEach(clause, loop, element!, collection, loopBody, bottom, enumerator, items, index);
@@ -715,20 +720,22 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// <c>i = start [to limit] [by step]</c>: the limit and step are evaluated once, before the first
 	/// pass. A constant step decides the direction of the test; otherwise its sign does each time.
+	/// <c>Fits</c>, tested after each pass of a loop with a limit, is false when the step would take the variable past the end
+	/// of its type, and so past any limit: the loop then ends without it (language design §7), the variable keeping its value.
 	/// </summary>
-	(string? Control, BoundExpression? Condition, BoundStatement? Increment) BindIteration(SyntaxNode header, ImmutableArray<BoundStatement>.Builder initializer)
+	(string? Control, BoundExpression? Condition, BoundStatement? Increment, BoundExpression? Fits) BindIteration(SyntaxNode header, ImmutableArray<BoundStatement>.Builder initializer)
 	{
 		var children = header.Children;
 		var start = BindExpression(children[1]);
 		var variable = BindControlVariable(children[0], start.Type);
 		if (variable is null)
-			return (null, null, null);
+			return (null, null, null, null);
 
 		var type = variable.Type!;
 		if (!type.IsNumeric && !type.IsDynamicOrError)
 		{
 			Report(DiagnosticCode.OperatorNotDefined, header, "+", type.Name);
-			return (variable.Name, null, null);
+			return (variable.Name, null, null, null);
 		}
 
 		initializer.Add(new BoundAssignment(header, variable, Convert(start, type, children[1])));
@@ -751,9 +758,11 @@ sealed partial class BodyBinder
 		}
 
 		var current = new BoundVariable(header, variable);
-		BoundExpression? condition = null;
+		BoundExpression? condition = null, fits = null;
 		if (limit is not null)
 		{
+			var ends = type.IsNumeric && step.Type.IsNumeric ? EndsOf(type.Numeric) : null;
+			BoundLiteral End(object value) => new(header, value, type);
 			if (step is BoundLiteral { Value: { } value })
 			{
 				// A folded nint or nuint step is an IntPtr or UIntPtr, which is not IConvertible (issue 9),
@@ -767,13 +776,28 @@ sealed partial class BodyBinder
 					_ => System.Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture) >= 0,
 				};
 				condition = BindBinary(header, up ? BinaryOperator.LessOrEqual : BinaryOperator.GreaterOrEqual, current, limit);
+				// The last value a step can be made from: 254 for a byte's step of 1.
+				if (ends is var (least, most))
+					fits = BindBinary(header, up ? BinaryOperator.LessOrEqual : BinaryOperator.GreaterOrEqual, current,
+						Once(BindBinary(header, BinaryOperator.Subtract, End(up ? most : least), step), initializer));
 			}
 			else
 			{
 				var zero = new BoundLiteral(header, 0, TypeSymbol.Int);
-				condition = BindBinary(header, BinaryOperator.BitwiseOr,
-					BindBinary(header, BinaryOperator.BitwiseAnd, BindBinary(header, BinaryOperator.GreaterOrEqual, step, zero), BindBinary(header, BinaryOperator.LessOrEqual, current, limit)),
-					BindBinary(header, BinaryOperator.BitwiseAnd, BindBinary(header, BinaryOperator.Less, step, zero), BindBinary(header, BinaryOperator.GreaterOrEqual, current, limit)));
+				BoundExpression Within(BoundExpression bound) => BindBinary(header, BinaryOperator.BitwiseOr,
+					BindBinary(header, BinaryOperator.BitwiseAnd, BindBinary(header, BinaryOperator.GreaterOrEqual, step, zero), BindBinary(header, BinaryOperator.LessOrEqual, current, bound)),
+					BindBinary(header, BinaryOperator.BitwiseAnd, BindBinary(header, BinaryOperator.Less, step, zero), BindBinary(header, BinaryOperator.GreaterOrEqual, current, bound)));
+				condition = Within(limit);
+				if (ends is var (least, most))
+				{
+					// By the step's sign, as the other end's subtraction would overflow.
+					var fromMost = BindBinary(header, BinaryOperator.Subtract, End(most), step);
+					var last = Temporary(fromMost.Type);
+					initializer.Add(new BoundIf(header, BindBinary(header, BinaryOperator.GreaterOrEqual, step, zero),
+						new BoundAssignment(header, last, fromMost),
+						new BoundAssignment(header, last, BindBinary(header, BinaryOperator.Subtract, End(least), step))));
+					fits = Within(new BoundVariable(header, last));
+				}
 			}
 		}
 
@@ -788,8 +812,26 @@ sealed partial class BodyBinder
 			? new BoundConversion(header, next, type, ConversionKind.ExplicitNumeric, IsChecked)
 			: ConvertCompound(next, type, step, header);
 		var increment = new BoundAssignment(header, variable, narrowed);
-		return (variable.Name, condition, increment);
+		return (variable.Name, condition, increment, fits);
 	}
+
+	/// <summary>The least and the most value of a numeric type whose arithmetic can overflow; null for the floating-point types, which reach infinity instead.</summary>
+	static (object Least, object Most)? EndsOf(NumericKind kind) => kind switch
+	{
+		NumericKind.SByte => (sbyte.MinValue, sbyte.MaxValue),
+		NumericKind.Byte => (byte.MinValue, byte.MaxValue),
+		NumericKind.Int16 => (short.MinValue, short.MaxValue),
+		NumericKind.UInt16 => (ushort.MinValue, ushort.MaxValue),
+		NumericKind.Char => (char.MinValue, char.MaxValue),
+		NumericKind.Int32 => (int.MinValue, int.MaxValue),
+		NumericKind.UInt32 => (uint.MinValue, uint.MaxValue),
+		NumericKind.NInt => (nint.MinValue, nint.MaxValue),
+		NumericKind.NUInt => (nuint.MinValue, nuint.MaxValue),
+		NumericKind.Int64 => (long.MinValue, long.MaxValue),
+		NumericKind.UInt64 => (ulong.MinValue, ulong.MaxValue),
+		NumericKind.Decimal => (decimal.MinValue, decimal.MaxValue),
+		_ => null,
+	};
 
 	static readonly System.Reflection.MethodInfo StepIsZero = typeof(ReqqErrors).GetMethod(nameof(ReqqErrors.StepIsZero))!;
 

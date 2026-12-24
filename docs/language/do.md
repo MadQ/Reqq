@@ -114,9 +114,10 @@ no limit 5
 - A `step` of 0 would never get anywhere, so it is an error: [RQ0218](../diagnostics/RQ0218.md) for a constant,
 	[RQ1020](../diagnostics/RQ1020.md) when the loop starts for any other.
 - After the loop ends by its limit, the variable is one step past it: `11` above, and `-1` after
-	the down loop. A `leave` keeps the value it left at. That last step must fit the variable's type:
-	a loop to the largest value of its type (`do i as byte = 1 to 255`) ends with an
-	`OverflowException`, so declare a larger type.
+	the down loop. A `leave` keeps the value it left at.
+- A loop with a limit also ends when the next step would not fit the variable's type. That step is
+	not made, so the variable keeps its last value: `do i as byte = 1 to 255` leaves `i` at `255`.
+	Without a limit, or with a `dynamic` variable, such a step is an `OverflowException`.
 - A loop whose first pass is already past its limit runs no pass, and the variable keeps its start
 	value: `do n = 1 to 3 by -1` leaves `n` at `1`.
 - **The limit and the step are evaluated once,** before the first pass. Changing either inside the

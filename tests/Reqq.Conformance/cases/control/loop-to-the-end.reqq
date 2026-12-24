@@ -1,0 +1,90 @@
+-- A loop to the end of its type (language design §7) runs its last pass and ends there: the step that would not fit is not
+-- made, and the variable keeps its last value. Every type whose arithmetic can overflow, up and down, by one and by more.
+passes = 0
+do b as byte = 250 to 255
+	passes += 1
+end
+say passes b
+do b2 as byte = 250 to 255 by 2
+	passes += 1
+end
+say passes b2
+do s as sbyte = -126 to -128 by -1
+	say s
+end
+say s
+do i = 2147483646 to int.MaxValue
+	say i
+end
+say i
+do i2 = -2147483647 to int.MinValue by -5
+	say i2
+end
+say i2
+do u as uint = 4294967294 to uint.MaxValue
+	say u
+end
+say u
+do l as long = long.MaxValue - 1 to long.MaxValue
+	say l
+end
+say l
+do ul as ulong = ulong.MaxValue - 1 to ulong.MaxValue
+	say ul
+end
+say ul
+do c as char = '\uFFFE' to '\uFFFF'
+	passes += 1
+end
+say passes (c = '\uFFFF')
+do n as nint = nint.MaxValue - 1 to nint.MaxValue
+	passes += 1
+end
+say passes (n = nint.MaxValue)
+do nu as nuint = nuint.MaxValue - 1 to nuint.MaxValue
+	passes += 1
+end
+say passes (nu = nuint.MaxValue)
+do m = decimal.MaxValue - 1 to decimal.MaxValue
+	passes += 1
+end
+say passes (m = decimal.MaxValue)
+
+-- A step known only at run time, both ways, from the step's sign.
+do step over [100, -100]
+	first = 2147483600
+	last = int.MaxValue
+	if step < 0 then do
+		first = -2147483600
+		last = int.MinValue
+	end
+	do k = first to last by step
+		say "k" k
+	end
+	say "after" k
+end
+least = long.MinValue
+do d as long = least + 1 to least by least
+	say "d" d
+end
+say "after" d
+
+-- 'iterate' goes on to the same check, and so does a bottom test that lets the loop go on.
+do b3 as byte = 254 to 255
+	if b3 = 255 then iterate
+	say b3
+end
+say b3
+do b4 as byte = 253 to 255
+	passes += 1
+end until b4 = 254
+say b4
+
+-- Any other loop is one step past its limit, as ever; one whose clauses move the variable to the end ends there too.
+do b5 as byte = 1 to 10 by 2
+end
+say b5
+do b6 as byte = 1 to 10
+	b6 = 255
+end
+say b6
