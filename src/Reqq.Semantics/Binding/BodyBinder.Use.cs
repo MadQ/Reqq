@@ -69,6 +69,12 @@ sealed partial class BodyBinder
 				type = found;
 			else if (arity == 0 && (TypeScope.IsLoadedNamespace(qualified) || LoadableTypes.LoadNamespace(qualified)))
 			{
+				if (program.GrantsUses)
+				{
+					program.Types = program.Types.WithNamespace(qualified);
+					return;
+				}
+
 				if (program.RequestedNamespaces.Add(qualified))
 					Report(DiagnosticCode.UseNotGranted, node, qualified);
 				program.NeedNamespace(qualified, node.Span.Start);
@@ -88,6 +94,12 @@ sealed partial class BodyBinder
 			// of the same name, and a static class's extension methods are in scope.
 			if (program.Types.AllowsEverything && !type.IsNested)
 				program.Types = program.Types.With([type]);
+			return;
+		}
+
+		if (program.GrantsUses && program.Types.MissingGrant(type) is { } asked)
+		{
+			program.Types = program.Types.With([asked]);
 			return;
 		}
 

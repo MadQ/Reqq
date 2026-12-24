@@ -1,0 +1,207 @@
+using System.Text.Json.Nodes;
+using Reqq.Hosting;
+
+namespace Reqq.LanguageServer.Tests;
+
+/// <summary>
+/// The language server as an editor meets it (language design §13, <i>Editors</i>): what it answers and what it says is wrong in a
+/// document, message by message. That its errors are those of a run is the conformance suite's to show, which compares
+/// <see cref="ReqqEngine.Check"/> with a run for every case.
+/// </summary>
+/// <remarks>Each test starts a server of its own and talks to it over pipes (<see cref="Editor"/>). Places are the protocol's, from 0.</remarks>
+public class ServerTests
+{
+	const string Untitled = "untitled:Untitled-1";
+
+	/// <summary>
+	/// An opened script gets its errors with the place of the text they are about, so an editor can underline it: <c>totl</c>, four
+	/// characters from the fifth on. The code, its page and the version checked come along. A correction clears the list, which
+	/// takes an empty one: an editor keeps what it was told last.
+	/// </summary>
+	[Test]
+	public async Task An_error_is_published_with_its_place_and_cleared_when_corrected()
+	{
+		using var editor = new Editor();
+		editor.Open(Untitled, "say totl");
+		var (uri, problems, diagnostics) = editor.Published();
+		await Assert.That(uri).IsEqualTo(Untitled);
+		await Assert.That(problems).IsEquivalentTo(["RQ0100 (0,4)-(0,8)"]);
+		await Assert.That((int)diagnostics[0]!["severity"]!).IsEqualTo(1);
+		await Assert.That((string)diagnostics[0]!["codeDescription"]!["href"]!).EndsWith("docs/diagnostics/RQ0100.md");
+
+		editor.Change(Untitled, "say \"total\"");
+		await Assert.That(editor.Published().Problems).IsEmpty();
+	}
+
+	/// <summary>
+	/// Columns count UTF-16 characters, as the protocol does, not the UTF-8 bytes the compiler counts: the pirate flag is
+	/// four UTF-16 characters and more bytes, so the name after it shows a mix-up. The second line shows that lines are from 0.
+	/// </summary>
+	[Test]
+	public async Task Places_count_UTF_16_characters()
+	{
+		using var editor = new Editor();
+		editor.Open(Untitled, "say 1\nsay \"é🏴\" totl");
+		await Assert.That(editor.Published().Problems).IsEquivalentTo(["RQ0100 (1,10)-(1,14)"]);
+	}
+
+	/// <summary>
+	/// A <c>use</c> counts as a grant: the script's writer sees no error for what the script says it needs. A type used without one is
+	/// an error, with advice that can be followed in the script. A generic one gets none, as the message's name is not a <c>use</c>'s.
+	/// </summary>
+	[Test]
+	public async Task A_use_counts_as_a_grant_and_a_type_without_one_is_an_error_with_advice()
+	{
+		using var editor = new Editor();
+		editor.Open(Untitled, "use System.IO.File\nsay File.Exists(\"x\")");
+		await Assert.That(editor.Published().Problems).IsEmpty();
+
+		editor.Change(Untitled, "say File.Exists(\"x\")");
+		var (_, problems, diagnostics) = editor.Published();
+		await Assert.That(problems).HasSingleItem();
+		await Assert.That((string)diagnostics[0]!["code"]!).IsEqualTo("RQ0133");
+		await Assert.That((string)diagnostics[0]!["message"]!).EndsWith("start the script with 'use System.IO.File'.");
+	}
+
+	/// <summary>
+	/// What is wrong in a module is said in the script at the <c>requires</c> that names it, not at the module's line numbers in
+	/// the script's text: one entry for both errors, with the module as a related place. With the module open too, its text in the editor
+	/// counts, not the one on disk, and correcting it there clears the script, though the script did not change.
+	/// </summary>
+	/// <remarks>The script requires a good module first, so that "the first <c>requires</c>" would be the wrong place.</remarks>
+	[Test]
+	public async Task A_modules_errors_show_at_its_requires_and_follow_the_editors_text()
+	{
+		using var folder = new Folder();
+		folder.Write("good.reqq", "constant one = 1");
+		var module = folder.Write("bad one.reqq", "procedure f()\n\tsay totl\n\tsay totl2\nend");
+		var script = folder.Write("script.reqq", "");
+		using var editor = new Editor();
+
+		editor.Open(FileUris.FromPath(script), "requires \"good.reqq\"\nrequires \"bad one.reqq\"\nsay one");
+		var (_, problems, diagnostics) = editor.Published();
+		await Assert.That(problems).IsEquivalentTo(["RQ0100 (1,9)-(1,23)"]);
+		await Assert.That((string)diagnostics[0]!["message"]!).StartsWith("In bad one.reqq(2,6): ").And.EndsWith("(1 more in that file)");
+		var related = diagnostics[0]!["relatedInformation"]![0]!["location"]!;
+		await Assert.That(FileUris.ToPath((string)related["uri"]!)).IsEqualTo(module);
+		await Assert.That((int)related["range"]!["start"]!["line"]!).IsEqualTo(1);
+
+		editor.Open(FileUris.FromPath(module), "procedure f()\n\tsay 1\nend");
+		(string Uri, string[] Problems, JsonArray)[] both = [editor.Published(), editor.Published()];
+		await Assert.That(both.Select(p => p.Uri)).IsEquivalentTo([FileUris.FromPath(script), FileUris.FromPath(module)]);
+		await Assert.That(both.SelectMany(p => p.Problems)).IsEmpty();
+	}
+
+	/// <summary>
+	/// A module that is missing, RQ0047, and then made by another program: the editor says that files changed, and the script is
+	/// checked again.
+	/// </summary>
+	[Test]
+	public async Task A_file_changed_outside_the_editor_has_scripts_checked_again()
+	{
+		using var folder = new Folder();
+		var uri = FileUris.FromPath(folder.Write("script.reqq", ""));
+		using var editor = new Editor();
+		editor.Open(uri, "requires \"late.reqq\"\nsay one");
+		await Assert.That(editor.Published().Problems).Contains("RQ0047 (0,9)-(0,20)");
+
+		folder.Write("late.reqq", "constant one = 1");
+		editor.Notify("workspace/didChangeWatchedFiles", new() { ["changes"] = new JsonArray() });
+		await Assert.That(editor.Published().Problems).IsEmpty();
+	}
+
+	/// <summary>A closed document's errors are taken back, as its editor would list them for a file nobody has open.</summary>
+	[Test]
+	public async Task Closing_a_document_takes_its_errors_back()
+	{
+		using var editor = new Editor();
+		editor.Open(Untitled, "say totl");
+		await Assert.That(editor.Published().Problems).HasSingleItem();
+		editor.Close(Untitled);
+		await Assert.That(editor.Published().Problems).IsEmpty();
+	}
+
+	/// <summary>
+	/// Nothing of a script runs, whatever it says: this one would write a file, with every type it needs asked for by a
+	/// <c>use</c>, which the server takes for a grant. The most important promise the server makes, as an editor checks scripts
+	/// that were only opened.
+	/// </summary>
+	[Test]
+	public async Task Nothing_of_a_script_runs()
+	{
+		using var folder = new Folder();
+		var target = Path.Combine(folder.Path, "ran.txt").Replace('\\', '/');
+		using var editor = new Editor();
+		editor.Open(Untitled, $"use System.IO.File\nFile.WriteAllText(\"{target}\", \"ran\")\ninterpret \"say 1\"");
+		await Assert.That(editor.Published().Problems).IsEmpty();
+		await Assert.That(File.Exists(target)).IsFalse();
+	}
+
+	/// <summary>
+	/// The life of a connection as the protocol has it: a request before <c>initialize</c> is refused with −32002, an unknown one
+	/// with −32601, what is no JSON with −32700, and the server goes on after each. After <c>shutdown</c> it refuses requests,
+	/// and <c>exit</c> ends it with 0. An unknown notification has no answer, which the next answer being the right one shows.
+	/// </summary>
+	[Test]
+	public async Task The_protocols_life_cycle_is_kept()
+	{
+		using var editor = new Editor(initialize: false);
+		await Assert.That(Code(editor.Request("shutdown", []))).IsEqualTo(-32002);
+		var hello = editor.Request("initialize", new() { ["capabilities"] = new JsonObject() });
+		await Assert.That((string)hello["result"]!["serverInfo"]!["version"]!).IsEqualTo("1.2.3");
+		editor.Notify("$/setTrace", new() { ["value"] = "off" });
+		await Assert.That(Code(editor.Request("textDocument/hover", []))).IsEqualTo(-32601);
+		editor.Send("{ not json");
+		await Assert.That(Code(editor.Read()!)).IsEqualTo(-32700);
+
+		var bye = editor.Request("shutdown", []);
+		await Assert.That(bye["error"]).IsNull();
+		await Assert.That(bye.AsObject().ContainsKey("result")).IsTrue();
+		await Assert.That(Code(editor.Request("initialize", []))).IsEqualTo(-32600);
+		editor.Notify("exit", []);
+		await Assert.That(await editor.Exit).IsEqualTo(0);
+
+		static int? Code(JsonNode answer) => (int?)answer["error"]?["code"];
+	}
+
+	/// <summary>An editor that is gone without a word, as after a crash, ends the server, with 1: a server left behind would hold its <c>reqq</c> for ever.</summary>
+	[Test]
+	public async Task The_server_ends_when_the_editor_is_gone()
+	{
+		var editor = new Editor();
+		editor.Dispose();
+		await Assert.That(await editor.Exit).IsEqualTo(1);
+	}
+
+	/// <summary>
+	/// Document names as Visual Studio Code writes them on Windows, with a small drive letter and its colon escaped, and as others
+	/// do; a blank, <c>#</c> and <c>%</c> in a name; a share. Back again, each is a URI of the same path.
+	/// </summary>
+	[Test]
+	[Arguments("file:///c%3A/My%20Scripts/a%23b%25.reqq", @"c:\My Scripts\a#b%.reqq")]
+	[Arguments("file:///C:/x.reqq", @"C:\x.reqq")]
+	[Arguments("file://server/share/x.reqq", @"\\server\share\x.reqq")]
+	public async Task A_files_uri_is_its_path_on_Windows(string uri, string path)
+	{
+		if (!OperatingSystem.IsWindows())
+			return; // these are Windows' paths
+		await Assert.That(FileUris.ToPath(uri)).IsEqualTo(path);
+		await Assert.That(FileUris.ToPath(FileUris.FromPath(path))).IsEqualTo(path);
+		await Assert.That(new Uri(FileUris.FromPath(path)).IsFile).IsTrue();
+	}
+
+	/// <summary>A new folder in the temporary one, deleted afterwards.</summary>
+	sealed class Folder : IDisposable
+	{
+		public string Path { get; } = Directory.CreateTempSubdirectory("reqq-ls-").FullName;
+
+		public string Write(string name, string text)
+		{
+			var path = System.IO.Path.Combine(Path, name);
+			File.WriteAllText(path, text);
+			return path;
+		}
+
+		public void Dispose() => Directory.Delete(Path, recursive: true);
+	}
+}

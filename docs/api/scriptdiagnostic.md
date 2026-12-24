@@ -18,6 +18,22 @@ public int Column { get; }
 
 The column it starts at, from 1, in UTF-16 characters, as editors count.
 
+### EndColumn
+
+```csharp
+public int EndColumn { get; }
+```
+
+The column after its last character, from 1, in UTF-16 characters. The same place as its start for one that is about a place and no text there, such as something missing.
+
+### EndLine
+
+```csharp
+public int EndLine { get; }
+```
+
+The line it ends on, from 1: [`Line`](scriptdiagnostic.md#line) for most.
+
 ### Id
 
 ```csharp

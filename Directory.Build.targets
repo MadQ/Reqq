@@ -21,11 +21,11 @@
 		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Hosting'">
 			<PropertyGroup><ReqqAllowedReferences>Reqq.Interpreter;Reqq.Emit</ReqqAllowedReferences></PropertyGroup>
 		</When>
-		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Repl'">
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Repl' or '$(MSBuildProjectName)' == 'Reqq.LanguageServer'">
 			<PropertyGroup><ReqqAllowedReferences>Reqq.Hosting</ReqqAllowedReferences></PropertyGroup>
 		</When>
 		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Cli'">
-			<PropertyGroup><ReqqAllowedReferences>Reqq.Repl</ReqqAllowedReferences></PropertyGroup>
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Repl;Reqq.LanguageServer</ReqqAllowedReferences></PropertyGroup>
 		</When>
 		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Preview'">
 			<PropertyGroup><ReqqAllowedReferences>Reqq.Syntax</ReqqAllowedReferences></PropertyGroup>

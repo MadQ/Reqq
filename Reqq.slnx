@@ -20,6 +20,7 @@
 		<Project Path="src/Reqq.Emit/Reqq.Emit.csproj" />
 		<Project Path="src/Reqq.Hosting/Reqq.Hosting.csproj" />
 		<Project Path="src/Reqq.Repl/Reqq.Repl.csproj" />
+		<Project Path="src/Reqq.LanguageServer/Reqq.LanguageServer.csproj" />
 		<Project Path="src/Reqq.Cli/Reqq.Cli.csproj" />
 		<Project Path="src/Reqq.Preview/Reqq.Preview.csproj" />
 		<Project Path="src/Reqq.Generators/Reqq.Generators.csproj" />
@@ -33,6 +34,7 @@
 		<Project Path="tests/Reqq.Emit.Tests/Reqq.Emit.Tests.csproj" />
 		<Project Path="tests/Reqq.Hosting.Tests/Reqq.Hosting.Tests.csproj" />
 		<Project Path="tests/Reqq.Repl.Tests/Reqq.Repl.Tests.csproj" />
+		<Project Path="tests/Reqq.LanguageServer.Tests/Reqq.LanguageServer.Tests.csproj" />
 		<Project Path="tests/Reqq.Cli.Tests/Reqq.Cli.Tests.csproj" />
 		<Project Path="tests/Reqq.Preview.Tests/Reqq.Preview.Tests.csproj" />
 		<Project Path="tests/Reqq.Conformance/Reqq.Conformance.csproj" />

@@ -9,6 +9,7 @@ static class Failures
 	public static async Task RunAsync(TextWriter output)
 	{
 		Thrown(output);
+		Checked(output);
 		Warned(output);
 		Dropped(output);
 		await StoppedAsync(output);
@@ -35,6 +36,19 @@ static class Failures
 			{
 				output.WriteLine($"failed: {ScriptPlace.Of(e)} {e.GetType().Name}: {e.Message}");
 			}
+	}
+
+	static void Checked(TextWriter output)
+	{
+		var engine = new ReqqEngine();
+		var script = """
+			use System.IO.File
+			say File.ReadAllText("notes.txt")
+			say Path.GetTempPath()
+			say totl
+			""";
+		foreach (var diagnostic in engine.Check(script, "job.reqq", grantUses: true).Diagnostics)
+			output.WriteLine($"{diagnostic.Line},{diagnostic.Column} to {diagnostic.EndLine},{diagnostic.EndColumn}: {diagnostic.Id}");
 	}
 
 	static void Warned(TextWriter output)

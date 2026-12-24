@@ -152,3 +152,6 @@ Reqq.Hosting.ScriptTextGroup.ScriptTextGroup() -> void
 Reqq.Hosting.ScriptTextGroup.ScriptTextGroup(int start, int length, int depth) -> void
 Reqq.Hosting.ScriptTextGroup.Start.get -> int
 override Reqq.Hosting.ScriptTextGroup.ToString() -> string!
+Reqq.Hosting.ReqqEngine.Check(string! source, string! path = "", bool grantUses = false) -> Reqq.Hosting.RunResult!
+Reqq.Hosting.ScriptDiagnostic.EndLine.get -> int
+Reqq.Hosting.ScriptDiagnostic.EndColumn.get -> int

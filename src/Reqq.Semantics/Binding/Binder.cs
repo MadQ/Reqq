@@ -42,10 +42,11 @@ public static class Binder
 	/// (RQ0200 elsewhere) but has no pauses of its own; <see cref="TraceBinding.Untraced"/> for a line typed at a pause, or the
 	/// code of an <c>interpret</c> in one.
 	/// A script that runs on the interpreter alone is bound here too, with no <paramref name="given"/>: <paramref name="code"/>
-	/// says which it is, the code of an <c>interpret</c> or a script.
+	/// says which it is, the code of an <c>interpret</c> or a script. With <paramref name="grantUses"/>, each <c>use</c> is taken
+	/// for a grant of what it asks for, but not of what the host denied: for a check of a script that does not run it.
 	/// </summary>
-	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, bool code = false) =>
-		new ProgramBinder(tree, types, given, trace) { IsInterpreted = code }.Bind();
+	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, bool code = false, bool grantUses = false) =>
+		new ProgramBinder(tree, types, given, trace) { IsInterpreted = code, GrantsUses = grantUses }.Bind();
 
 	/// <summary>
 	/// Binds <paramref name="tree"/> as <see cref="Bind"/> does, for a run that may move from the interpreter to the IL tier
@@ -97,8 +98,11 @@ enum BindState : byte { NotStarted, InProgress, Done }
 sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default)
 {
 	public readonly ParseResult Tree = tree;
-	/// <summary>What the program may use; a <c>use</c> adds to it when everything is allowed (<see cref="BodyBinder.BindUses"/>), before anything else is bound.</summary>
+	/// <summary>What the program may use; a <c>use</c> adds to it when everything is allowed or it <see cref="GrantsUses"/> (<see cref="BodyBinder.BindUses"/>), before anything else is bound.</summary>
 	public TypeScope Types = types;
+
+	/// <summary>Whether a <c>use</c> grants what it asks for: only for a check, which runs nothing (<see cref="Binder.BindInterpreted"/>).</summary>
+	public bool GrantsUses { get; init; }
 
 	/// <summary>
 	/// Whether the program can trace (<see cref="BoundProgram.Traces"/>): its host asked, or it has a <c>trace</c> that

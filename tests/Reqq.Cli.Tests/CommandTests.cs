@@ -1035,6 +1035,30 @@ public class CommandTests
 	/// How a run of the command ended: its exit code, and its standard output and error with LF line ends, read as strict
 	/// UTF-8, so a BOM shows as U+FEFF at the start and a byte that is not UTF-8 fails the test.
 	/// </summary>
+	/// <summary>
+	/// <c>--language-server</c> serves an editor on standard input and output, with nothing else on either: the whole output is
+	/// the three messages, framed. The script sends a command to <c>shell</c>, which the server counts as allowed, as a
+	/// script has no way to ask for it; a <c>use</c> of a type outside the safe core is no error either. What the server says about scripts is
+	/// <c>Reqq.LanguageServer.Tests</c>' to test; this is that the command starts it, as it should.
+	/// </summary>
+	[Test]
+	public async Task The_language_server_speaks_on_standard_input_and_output()
+	{
+		string[] messages =
+		[
+			"""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}""",
+			"""{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"untitled:a","version":1,"text":"use System.IO.File\naddress shell \"whoami\"\nsay File.Exists(\"x\") totl"}}}""",
+			"""{"jsonrpc":"2.0","id":2,"method":"shutdown"}""",
+			"""{"jsonrpc":"2.0","method":"exit"}""",
+		];
+		var run = ReqqWithInput(string.Concat(messages.Select(m => $"Content-Length: {m.Length}\r\n\r\n{m}")), "--language-server");
+		await Assert.That(run.Error).IsEqualTo("");
+		await Assert.That(run.Code).IsEqualTo(0);
+		await Assert.That(run.Output).StartsWith("Content-Length: ");
+		await Assert.That(run.Output).Contains("\"name\":\"reqq\"");
+		await Assert.That(run.Output).EndsWith("\"id\":2,\"result\":null}");
+	}
+
 	sealed record Run(int Code, string Output, string Error);
 
 	static Run Reqq(params string[] args) => ReqqWithInput("", args);

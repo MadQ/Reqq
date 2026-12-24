@@ -59,7 +59,8 @@ The full layout and its reasons are in [language design § 14](docs/design/langu
 | `Reqq.Emit` | Semantics, Runtime |
 | `Reqq.Hosting` | Interpreter, Emit |
 | `Reqq.Repl` | Hosting |
-| `Reqq.Cli` | Repl |
+| `Reqq.LanguageServer` | Hosting |
+| `Reqq.Cli` | Repl, LanguageServer |
 | `Reqq.Preview` | Syntax |
 
 - Nothing references "upward". A change that seems to need it is a design question: raise it before writing code.
