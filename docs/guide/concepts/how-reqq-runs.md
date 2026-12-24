@@ -38,7 +38,8 @@ Reqq has two ways to run a script, called **tiers**:
 
 Most scripts are done before compiling would pay off, so `reqq` starts every script on the interpreter. It counts loop passes
 and calls. When a script gets **hot**, after a millisecond or two of such work, it is compiled in the background while it goes
-on running. When the compiled code is ready, the script moves to it, at the next call of a procedure or the next pass of a loop.
+on running. When the compiled code is ready, the script moves to it, at the next call of a procedure or a lambda, or the next pass
+of a loop.
 You notice nothing but the speed.
 
 A run that has moved has the same variables and goes on at the same place.
@@ -92,8 +93,6 @@ What to take from it:
 	- One inside a `try` or a `do using`. Put the loop in a procedure, as in the table, and it moves.
 	- A `do over` a list or a dictionary, and a loop inside it. Put the work of one pass in a procedure: its calls move. That helps
 		when a pass has much to do. An array moves by itself.
-	- One in a lambda or in a [nested procedure](../../language/procedures.md), and the many calls of a lambda that a method such as
-		`Sum` makes. Procedures of the script that they call do move. For long calculations there, use `--tier compiled`.
 
 [Calls that run at once](async.md) move too, each by itself, also while the script waits for them.
 
