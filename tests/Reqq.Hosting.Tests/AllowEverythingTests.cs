@@ -164,6 +164,9 @@ public class AllowEverythingTests
 			engine.AllowEverything();
 
 			await Assert.That(engine.Run("use Acme.Collectible").Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0177"]);
+			// A check that takes a 'use' for a grant can't give this one either, and says so rather than throw.
+			await Assert.That(engine.Check("use Acme.Collectible", grantUses: true).Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0177"]);
+			await Assert.That(new ReqqEngine().Check("use Acme.Collectible", grantUses: true).Diagnostics.Select(d => d.Id)).IsEquivalentTo(["RQ0177"]);
 			await Assert.That(string.Join("\n", engine.Run("say Acme.Collectible.Tool().GetType().Name").Diagnostics)).IsEqualTo("");
 			await Assert.That(output.ToString()).IsEqualTo("Tool\n");
 			await Assert.That(engine.Run("say Acme.Collectible.Nope()").Diagnostics.Single().Message).StartsWith("'Acme.Collectible.Nope' has not been declared");

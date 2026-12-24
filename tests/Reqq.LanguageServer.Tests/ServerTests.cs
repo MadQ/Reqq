@@ -110,6 +110,22 @@ public class ServerTests
 		await Assert.That(editor.Published().Problems).IsEmpty();
 	}
 
+	/// <summary>
+	/// A check that fails, here by an engine whose resolver throws the <see cref="IOException"/> that a closed connection also gives, is written to the
+	/// editor's log, and the server goes on: the next change is checked. A server that ended would leave every open script without errors.
+	/// </summary>
+	[Test]
+	public async Task A_check_that_fails_does_not_end_the_server()
+	{
+		using var editor = new Editor(new ReqqEngine { Modules = (_, _) => throw new IOException("locked") });
+		editor.Open(Untitled, "requires \"m.reqq\"");
+		var message = editor.Read()!;
+		await Assert.That((string)message["method"]!).IsEqualTo("window/logMessage");
+		await Assert.That((string)message["params"]!["message"]!).Contains("locked");
+		editor.Change(Untitled, "say totl");
+		await Assert.That(editor.Published().Problems).HasSingleItem();
+	}
+
 	/// <summary>A closed document's errors are taken back, as its editor would list them for a file nobody has open.</summary>
 	[Test]
 	public async Task Closing_a_document_takes_its_errors_back()

@@ -49,12 +49,20 @@ sealed class MessageStream(Stream input, Stream output)
 	}
 
 	/// <summary>Writes <paramref name="message"/> with its header. One thread at a time.</summary>
+	/// <exception cref="EditorGoneException">Nobody reads any more.</exception>
 	public void Write(JsonObject message)
 	{
 		var body = Encoding.UTF8.GetBytes(message.ToJsonString());
-		output.Write(Encoding.ASCII.GetBytes($"Content-Length: {body.Length}\r\n\r\n"));
-		output.Write(body);
-		output.Flush();
+		try
+		{
+			output.Write(Encoding.ASCII.GetBytes($"Content-Length: {body.Length}\r\n\r\n"));
+			output.Write(body);
+			output.Flush();
+		}
+		catch (IOException e)
+		{
+			throw new EditorGoneException(e);
+		}
 	}
 
 	/// <summary>A line of a header without its end; null at the end of the stream.</summary>
@@ -74,3 +82,6 @@ sealed class MessageStream(Stream input, Stream output)
 			}
 	}
 }
+
+/// <summary>The editor's end of the connection is closed. A type of its own, so that it is not taken for a file's error, such as one of a module resolver.</summary>
+sealed class EditorGoneException(IOException inner) : Exception(inner.Message, inner);

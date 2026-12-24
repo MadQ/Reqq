@@ -69,7 +69,7 @@ sealed partial class BodyBinder
 				type = found;
 			else if (arity == 0 && (TypeScope.IsLoadedNamespace(qualified) || LoadableTypes.LoadNamespace(qualified)))
 			{
-				if (program.GrantsUses)
+				if (program.GrantsUses && LoadableTypes.LoadNamespace(qualified))
 				{
 					program.Types = program.Types.WithNamespace(qualified);
 					return;

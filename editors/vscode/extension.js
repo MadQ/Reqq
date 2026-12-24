@@ -39,7 +39,8 @@ function inTurn(work) {
 async function stop() {
 	const running = client;
 	client = undefined;
-	await running?.dispose();
+	// One that hangs or has crashed says so here, after it was ended: no reason not to start the next.
+	await running?.dispose().catch(e => log.warn(e));
 }
 
 async function restart() {

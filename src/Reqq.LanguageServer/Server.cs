@@ -114,7 +114,7 @@ public sealed partial class Server
 					Handle(message);
 			}
 		}
-		catch (IOException)
+		catch (EditorGoneException)
 		{
 			return 1; // the editor is gone, and nobody reads what is written
 		}
@@ -181,7 +181,7 @@ public sealed partial class Server
 			else
 				Fail(id, MethodNotFound, $"This server has no '{method}'.");
 		}
-		catch (Exception e) when (e is not IOException)
+		catch (Exception e) when (e is not EditorGoneException)
 		{
 			if (id is null)
 				Log($"'{method}' failed: {e}");
@@ -279,7 +279,7 @@ public sealed partial class Server
 				published.Add(InModule(document, [.. module]));
 			Publish(document, published);
 		}
-		catch (Exception e) when (e is not IOException)
+		catch (Exception e) when (e is not EditorGoneException)
 		{
 			// A bug of Reqq's: said, and the next change is another chance.
 			Log($"Checking {document.Uri} failed: {e}");
