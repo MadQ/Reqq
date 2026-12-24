@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 10:56 EST (Eastern Standard Time)**
+**2026-12-24 11:31 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `fb57022`. No task branch is left. All 2,993 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `04ea5c0`. No task branch is left. All 3,010 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -41,6 +41,7 @@ merged into `dev` and pushed. The last merge is `fb57022`. No task branch is lef
 | `ef8cd86` | The [API reference](../api/README.md), made from the XML comments by a test |
 | `b13f996` | Silent mistakes ([#34](https://github.com/MadQ/Reqq/issues/34)): a line that ends with an operator goes on with the next; a `dynamic` variable no longer hides a procedure when it holds nothing to call; the hint RQ0224; `ReqqEngine.AsyncErrorDropped`. **Breaking:** `true`, `false`, `null`, `not` and `lam` name nothing (RQ0052); `main`'s `return` no longer hides the error of an unawaited `async` call |
 | `fb57022` | In `tiered`, the work of `async` calls and of lambdas on other threads is compiled too ([#35](https://github.com/MadQ/Reqq/issues/35)): each thread counts its own heat |
+| `04ea5c0` | A script can no longer catch its own cancellation, a session's kept lambda can be stopped between entries, and a refusal for lack of stack is not cached ([#33](https://github.com/MadQ/Reqq/issues/33)) |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -70,6 +71,7 @@ First: `git pull --ff-only` on `dev`, `roslyn_build_project`, then
 - **§6, RQ0224 is an information,** the first, as the owner chose: the comparison can be meant. Samples mark it `-- info: RQ0224`.
 - **.NET interop §2, a call that names a procedure's parameters is the procedure's,** whatever a `dynamic` variable of its name holds. It breaks only
 	calls of a host's own delegate types. The owner confirmed it.
+- **§7, once a run is cancelled, any `OperationCanceledException` is its cancellation,** whatever token it carries, and a plain `exit` at the top level checks too.
 - **§11, heat is per thread,** not summed over a run, and lambdas that .NET calls on other threads are not kept out.
 - **§12, what the sandbox does not do:** a script can end the process with a stack overflow in .NET code, and an interface does not
   hide the object behind it. Both are stated, not closed. `say` writes terminal escapes as given; idea 2 is the place to design that.
@@ -178,10 +180,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (�
 **The owner's look at phase 4 and the API reference** ([plan](../design/documentation-plan.md#phases)), and at the groups' shades in a
 real terminal.
 
-**What phase 4 found and left:** a low-stack failure that is cached and cancellations that don't arrive
-([#33](https://github.com/MadQ/Reqq/issues/33)).
-
-Other candidates, none started and in no order:
+Candidates, none started and in no order:
 
 - **Speed, to come back to** ([#36](https://github.com/MadQ/Reqq/issues/36)): loops in lambdas and nested procedures never move to compiled code in
 	`tiered`; and why the interpreter's 3.05 s and 3.49 s in #35 were no regression.
