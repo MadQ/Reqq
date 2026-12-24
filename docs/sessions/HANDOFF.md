@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 15:14 EST (Eastern Standard Time)**
+**2026-12-24 16:11 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `7e3444f`. No task branch is left. All 3,087 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `6c958a7`. No task branch is left. All 3,089 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -46,6 +46,7 @@ merged into `dev` and pushed. The last merge is `7e3444f`. No task branch is lef
 | `a90ff82` | In `tiered`, loops in lambdas and nested procedures move to compiled code while they run, and a lambda made before the move at its next call ([#36](https://github.com/MadQ/Reqq/issues/36)): `BoundProgram.Movable`, `CompiledScript.Lambda`, `LambdaTieringBenchmarks` |
 | `46b529e` | A type nested in a generic type can be named, with all type arguments last: `Dictionary.KeyCollection of (string, int)` ([#37](https://github.com/MadQ/Reqq/issues/37)); `use` takes that form too, and messages write it |
 | `7e3444f` | A static member of a generic type is reached through the type in parentheses, `(Comparer of int).Default` ([#38](https://github.com/MadQ/Reqq/issues/38)); a type in parentheses before a `.` is that type |
+| `6c958a7` | **Breaking:** `Dictionary of (string, int).KeyCollection(d)` is RQ0101, which shows the one name the type has |
 
 What comes next is the owner's choice: see *Next*.
 
