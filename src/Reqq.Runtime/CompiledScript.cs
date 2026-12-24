@@ -53,8 +53,11 @@ public abstract class CompiledScript
 	/// </summary>
 	RunCancellation cancellation = RunCancellation.None;
 
-	/// <summary>The thread the script was made on, whose calls <see cref="depth"/> counts; a lambda called on another thread counts in <see cref="otherThreads"/>.</summary>
-	readonly int thread = Environment.CurrentManagedThreadId;
+	/// <summary>
+	/// The run's own thread, whose calls <see cref="depth"/> counts: the one the script was made on, or that of the run it took over
+	/// (<see cref="Adopt"/>), which any of the run's threads may make it for. A lambda called on another thread counts in <see cref="otherThreads"/>.
+	/// </summary>
+	int thread = Environment.CurrentManagedThreadId;
 	StrongBox<int> depth = new();
 	ThreadLocal<StrongBox<int>>? otherThreads;
 
@@ -139,16 +142,17 @@ public abstract class CompiledScript
 	/// <summary>
 	/// Takes this script into an interpreted run that moves to the IL tier while it runs (language design §11, <i>Tiering</i>), in
 	/// place of <see cref="Execute"/>: the run's identity, so an error, an <c>exit</c> or a <c>catch</c> of either tier is the
-	/// same run's; its cancellation and tracer; its count of the calls on its thread, <paramref name="calls"/>, and on any other,
-	/// <paramref name="callsOnThisThread"/>, so RQ1003 comes at the same call on both; and its top-level variables that
-	/// procedures share, each in its cell in <paramref name="globals"/>, by slot (<see cref="AdoptGlobals"/>).
-	/// Called on the run's thread, which made the script.
+	/// same run's; its cancellation and tracer; its count of the calls on its own thread, <paramref name="calls"/> on
+	/// <paramref name="thread"/>, and on any other, <paramref name="callsOnThisThread"/>, so RQ1003 comes at the same call on both; and
+	/// its top-level variables that procedures share, each in its cell in <paramref name="globals"/>, by slot (<see cref="AdoptGlobals"/>).
+	/// Called once, on any of the run's threads, before any of them runs the script's code.
 	/// </summary>
-	public void Adopt(ScriptRun run, ScriptTracer? tracer, StrongBox<int> calls, Func<StrongBox<int>> callsOnThisThread, ReqqValue[] globals)
+	public void Adopt(ScriptRun run, ScriptTracer? tracer, int thread, StrongBox<int> calls, Func<StrongBox<int>> callsOnThisThread, ReqqValue[] globals)
 	{
 		identity = run;
 		cancellation = run.Cancellation;
 		Tracer = tracer;
+		this.thread = thread;
 		depth = calls;
 		adoptedOtherThreads = callsOnThisThread;
 		AdoptGlobals(globals);

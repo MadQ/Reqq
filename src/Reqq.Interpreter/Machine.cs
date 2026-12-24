@@ -131,18 +131,35 @@ sealed class Machine
 	RunCancellation cancellation;
 
 	/// <summary>
-	/// How many more checks (<see cref="Check"/>) until the run counts as hot (language design §11, <i>Tiering</i>), or
-	/// once it is, until it asks again whether the compiled script is ready; and who it asks (<see cref="Heat"/>). A run
-	/// that is not tiered never gets hot: its count starts at the most there is and starts there again each time it runs
-	/// out (every 2 seconds, at a check a nanosecond).
+	/// How many more checks (<see cref="Check"/>) until this machine counts as hot (language design §11, <i>Tiering</i>), or
+	/// once it is, until it asks again whether the compiled script is ready. Each of a run's machines counts for itself, so the
+	/// check costs the same on every thread. In a run that is not tiered none gets hot: its count starts at the most there is and
+	/// starts there again each time it runs out (every 2 seconds, at a check a nanosecond).
 	/// </summary>
 	int heat = int.MaxValue;
-	TierUp? tierUp;
-	bool compiling;
+
+	/// <summary>How the run moves to the IL tier, one for all its machines (<see cref="Heat"/>); null for a run that is not tiered.</summary>
+	Move? move;
+
+	/// <summary>What a run's machines share of its move to the IL tier: one compile and one compiled script, whichever thread is hot first.</summary>
+	/// <remarks>
+	/// Everything but <see cref="Compiling"/> is read and written under <see cref="Gate"/>, which a machine takes only when it is hot and
+	/// has no script yet, and once more before it uses the one it got: so each thread sees a script that has taken the run over whole.
+	/// </remarks>
+	sealed class Move(TierUp up, int budget)
+	{
+		public readonly Lock Gate = new();
+		public readonly TierUp Up = up;
+		public readonly int Budget = budget;
+		public volatile bool Compiling;
+		public CompiledScript? Script;
+		public bool Adopted;
+	}
 
 	/// <summary>
-	/// The compiled script this run moves to, once its compile is done (<see cref="TierUp.Script"/>): from then on its
-	/// procedure calls run compiled code (<see cref="Compiled"/>). Null until then, and on the machines for other threads.
+	/// The compiled script the run moves to, once its compile is done and this machine has asked for it
+	/// (<see cref="TierUp.Script"/>): from then on the procedure calls on its thread run compiled code (<see cref="Compiled"/>).
+	/// Null until then. <see cref="adopted"/> is whether this machine knows that the script has taken the run over.
 	/// </summary>
 	CompiledScript? moved;
 	bool adopted;
@@ -199,6 +216,10 @@ sealed class Machine
 		identity = run.identity;
 		cancellation = identity.Cancellation;
 		Tracer = run.Tracer;
+		move = run.move;
+		// Once the run compiles, a new thread's machine asks at its first check: it may move at once.
+		if (move is not null)
+			heat = move.Compiling ? 1 : move.Budget;
 	}
 
 	/// <summary>Gives the run <paramref name="input"/> for its <c>parse pull</c>, which the code of its <c>interpret</c>s reads too (<see cref="ScriptRun.Input"/>).</summary>
@@ -276,34 +297,47 @@ sealed class Machine
 	}
 
 	/// <summary>
-	/// Starts <paramref name="tierUp"/> once the run has made <paramref name="budget"/> checks (<see cref="Check"/>), the
-	/// heat of a tiered run (language design §11, <i>Tiering</i>), and from then on asks it now and then for the compiled
-	/// script to move to. Only the run's own machine counts; its machines for other threads, whose lambdas a host or .NET
-	/// calls, do not, and stay on the interpreter.
+	/// Starts <paramref name="tierUp"/> once the run has made <paramref name="budget"/> checks (<see cref="Check"/>) on one of its
+	/// threads, the heat of a tiered run (language design §11, <i>Tiering</i>), and from then on asks it now and then for the
+	/// compiled script to move to. Called on the run's own machine, before it starts; the machines for its <c>async</c> calls and
+	/// for lambdas called on other threads count for themselves, and each moves by itself: the main body may wait at an
+	/// <c>await</c> meanwhile, and makes no checks there.
 	/// </summary>
 	public void Heat(int budget, TierUp tierUp)
 	{
 		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(budget);
 		heat = budget;
-		this.tierUp = tierUp;
+		move = new Move(tierUp, budget);
 	}
 
 	/// <summary>
-	/// The compiled script the run has moved to, which its procedure calls now go to (<see cref="CompiledScript.Call"/>), and
-	/// the loops that can move, at their next pass (<see cref="CompiledScript.Resume"/>); null while it has not. The script takes
-	/// the run into itself (<see cref="CompiledScript.Adopt"/>) at the first call or pass that goes to it, not at the check that
-	/// found it ready: those are sure to come after the top level has made its cells, which the script takes over.
+	/// The compiled script this thread of the run has moved to, which its procedure calls now go to (<see cref="CompiledScript.Call"/>),
+	/// and the loops that can move, at their next pass (<see cref="CompiledScript.Resume"/>); null while it has not. The script takes
+	/// the run into itself (<see cref="CompiledScript.Adopt"/>) once, at the first call or pass of any thread that goes to it, not at
+	/// the check that found it ready: those are sure to come after the top level has made its cells, which the script takes over.
 	/// </summary>
 	public CompiledScript? Compiled()
 	{
 		var script = moved;
 		if (script is not null && !adopted)
+			Adopt(script);
+		return script;
+	}
+
+	/// <summary>Has <paramref name="script"/> take over the run, unless another of its threads had it do so: the run's own machine's count and thread, whichever thread asks.</summary>
+	void Adopt(CompiledScript script)
+	{
+		lock (move!.Gate)
 		{
-			script.Adopt(identity, Tracer, Calls, () => ForThisThread().Calls, Globals);
-			adopted = true;
+			if (!move.Adopted)
+			{
+				var run = root;
+				script.Adopt(identity, run.Tracer, run.thread, run.Calls, () => run.ForThisThread().Calls, Globals);
+				move.Adopted = true;
+			}
 		}
 
-		return script;
+		adopted = true;
 	}
 
 	/// <summary>
@@ -324,21 +358,21 @@ sealed class Machine
 	void GotHot()
 	{
 		heat = int.MaxValue;
-		if (tierUp is not { } up)
+		if (move is null || moved is not null)
 			return;
-		if (!compiling)
+		lock (move.Gate)
 		{
-			compiling = true;
-			up.Start();
+			if (!move.Compiling)
+			{
+				move.Compiling = true;
+				move.Up.Start();
+			}
+
+			moved = move.Script ??= move.Up.Script(Output, Culture, Arguments, Environments, Interpret);
 		}
 
-		if (up.Script(Output, Culture, Arguments, Environments, Interpret) is { } script)
-		{
-			moved = script;
-			tierUp = null;
-		}
-		else
-			heat = Math.Max(up.AskEvery, 1);
+		if (moved is null)
+			heat = Math.Max(move.Up.AskEvery, 1);
 	}
 
 	/// <summary>The <c>exit</c> of this run with <paramref name="value"/>, to throw; RQ1008 once the run has ended (<see cref="ScriptRun.Exiting"/>).</summary>
