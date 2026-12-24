@@ -213,6 +213,25 @@ public class RecoveryAndInvariantTests
 	}
 
 	/// <summary>
+	/// A condition without its <c>then</c> is parsed a second time, up to the instruction in it, so that the missing word is the one
+	/// error. Conditions in lambdas in conditions must not each do so: the work would double with every level, and a
+	/// script of 60 short lines, from someone a host does not trust, would keep its parser busy for ever.
+	/// </summary>
+	/// <remarks>
+	/// 60 levels would be some 10^18 parses if each doubled the work, and are 120 when only the outermost does; the time limit is far
+	/// above what those need and far below what the doubling would take. Each level reports its own missing <c>then</c>.
+	/// </remarks>
+	[Test, Timeout(20_000)]
+	public async Task Nested_conditions_without_then_are_not_parsed_over_and_over(CancellationToken cancellationToken)
+	{
+		const int depth = 60;
+		var source = string.Concat(Enumerable.Repeat("if lam x do\n", depth)) + "nop\n" + string.Concat(Enumerable.Repeat("end\n", depth));
+		var result = await Task.Run(() => Parse(source), cancellationToken).WaitAsync(cancellationToken);
+		await Assert.That(result.Diagnostics.Count(d => d.Id == "RQ0019")).IsGreaterThanOrEqualTo(depth);
+		await Assert.That(CheckInvariants(result)).IsEqualTo("");
+	}
+
+	/// <summary>
 	/// The node layout stays at 12 bytes, like a token: a million nodes fit in 12 MB.
 	/// </summary>
 	[Test]

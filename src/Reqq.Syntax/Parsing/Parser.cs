@@ -201,6 +201,9 @@ public static class Parser
 		/// <summary>The token no blank concatenation takes in, as a condition without its <c>then</c> ends before it (<see cref="ParseConditionThen"/>); -1 for none.</summary>
 		int conditionEnd = -1;
 
+		/// <summary>Whether a condition of an <c>if</c> or a <c>when</c> is being parsed, the clauses of a lambda in it included.</summary>
+		bool inCondition;
+
 		/// <summary>The last string that touched the one before it (RQ0049), so a chain of them is reported once; -1 for none.</summary>
 		int touching = -1;
 		int pos;
@@ -1151,9 +1154,12 @@ public static class Parser
 		void ParseConditionThen()
 		{
 			var (start, first, found, before) = (count, pos, diagnostics.Count, (reported, incomplete));
+			// A condition in a lambda in this one is parsed once each time: parsed twice too, each level would double the work.
+			var outermost = !inCondition;
+			inCondition = true;
 			ParseExpression();
 			SkipClauseEndsBefore(Keyword.Then);
-			if (!AtLoose(Keyword.Then) && !tooDeep && InstructionIn(first, pos) is var instruction and > 0)
+			if (outermost && !AtLoose(Keyword.Then) && !tooDeep && InstructionIn(first, pos) is var instruction and > 0)
 			{
 				(count, pos, (reported, incomplete), touching) = (start, first, before, -1);
 				diagnostics.RemoveRange(found, diagnostics.Count - found);
@@ -1162,6 +1168,8 @@ public static class Parser
 				conditionEnd = -1;
 			}
 
+			if (outermost)
+				inCondition = false;
 			ExpectKeyword(Keyword.Then);
 		}
 
@@ -1183,6 +1191,7 @@ public static class Parser
 
 			return -1;
 		}
+
 		/// <summary>The clause after <c>then</c>, <c>else</c> or <c>when … then</c>: on the same line or the next.</summary>
 		void ParseClauseAfterKeyword()
 		{
