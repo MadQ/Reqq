@@ -293,7 +293,8 @@ public class CompleteTests
 	/// Where only a type can stand, only types and namespaces are offered: after <c>as</c> and <c>of</c>, also inside a tuple type,
 	/// <c>int.</c> has none and <c>Environment.</c> its nested types without <c>MachineName</c>. A value's place next to them keeps
 	/// all: what is assigned to a typed variable, an argument of a generic type's constructor, the constant after <c>is</c>
-	/// (<c>o is DayOfWeek.Monday</c>), and the value after <c>is same as</c>, whose <c>as</c> is no type's.
+	/// (<c>o is DayOfWeek.Monday</c>), and the value after <c>is same as</c>, whose <c>as</c> is no type's,
+	/// with an operator before it too (<c>is same as -int.MaxValue</c>).
 	/// </summary>
 	[Test]
 	public async Task Where_a_type_must_stand_only_types_are_offered()
@@ -311,6 +312,10 @@ public class CompleteTests
 			await Assert.That(Names(Complete(session, entry))).IsEquivalentTo(["Abs"]);
 		foreach (var entry in new[] { "say o is DayOfWeek.Mon|", "say o is same as DayOfWeek.Mon|" })
 			await Assert.That(Names(Complete(session, entry))).IsEquivalentTo(["Monday"]);
+		foreach (var entry in new[] { "say 1 is same as -int.MaxV|", "say 1 is same as not int.MaxV|", "say 1 is same as await int.MaxV|" })
+			await Assert.That(Names(Complete(session, entry))).IsEquivalentTo(["MaxValue"]);
+		// 'same' is a name here, and the 'as' a type's.
+		await Assert.That(Complete(session, "same as int.|").Items).IsEmpty();
 	}
 
 	/// <summary>

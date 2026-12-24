@@ -22,8 +22,8 @@ public sealed partial class ReqqSession
 	/// session, those of the type of the value it holds now. A type's are its static members and the types nested in
 	/// it, a namespace's the namespaces and types in it. A generic type with its type arguments, <c>(Comparer of int).</c>, has
 	/// its static members, and without them, <c>Dictionary.</c>, the types nested in it, as those take their type arguments last.
-	/// Where a type must stand, after an <c>as</c>, an <c>of</c> or a <c>use</c>, only types and namespaces are offered. Elsewhere, the session's variables, constants and procedures,
-	/// then the keywords, then the types and namespaces the script may use.
+	/// Where a type must stand, after an <c>as</c>, an <c>of</c> or a <c>use</c>, only types and namespaces are offered.
+	/// Elsewhere, the session's variables, constants and procedures, then the keywords, then the types and namespaces the script may use.
 	/// </para>
 	/// <para>
 	/// Only what a script may use: the members of a type the host did not grant are not offered (RQ0133), nor
@@ -265,16 +265,23 @@ public sealed partial class ReqqSession
 	{
 		var nodes = tree.Nodes;
 		var tokens = tree.Lex.Tokens;
+		var start = nodes.Length;
 		var afterAs = false;
 		// Children come before their parent, so those around a node are the later ones whose subtree reaches back over it.
 		for (var n = at; n < nodes.Length; n++)
 		{
-			var start = n - nodes[n].SubtreeSize + 1;
-			if (start > at)
+			var first = n - nodes[n].SubtreeSize + 1;
+			if (first > at)
+				continue;
+			if (nodes[n].Kind is NodeKind.Generic or NodeKind.Use)
+				return true;
+			// An 'await' or a '-' starts where its operand does: what the 'as' belongs to is the first that starts before it.
+			if (first == start)
 				continue;
 			// The 'as' of 'x is same as y' has a value after it.
-			if (afterAs && nodes[n].Kind != NodeKind.SameAs || nodes[n].Kind is NodeKind.Generic or NodeKind.Use)
+			if (afterAs && nodes[n].Kind != NodeKind.SameAs)
 				return true;
+			start = first;
 			// The node right before a subtree is the leaf before it, or ends the part before.
 			afterAs = start > 0 && nodes[start - 1] is { Kind: NodeKind.Token, OwnsToken: true } before && tokens[before.Token].Keyword == Keyword.As;
 		}
@@ -286,7 +293,8 @@ public sealed partial class ReqqSession
 	Type? ConstructedType(string text)
 	{
 		var name = "completed";
-		while (variables.Exists(v => v.Name == name) || constants.Exists(c => c.Name == name) || procedures.Exists(p => p.Name == name) || Scope.ExposedNames.Any(e => e.Key == name))
+		while (variables.Exists(v => v.Name == name) || constants.Exists(c => c.Name == name) || procedures.Exists(p => p.Name == name)
+			|| moduleDeclarations.Any(d => d.Name == name) || Scope.ExposedNames.Any(e => e.Key == name))
 			name += "_";
 		var own = Parser.ParseEntry(SourceText.From($"{name} as {text}"), abutment, isChecked: isChecked);
 		if (own.IsIncomplete || own.Diagnostics.Count > 0)
