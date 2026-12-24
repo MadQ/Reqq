@@ -1172,22 +1172,32 @@ sealed partial class BodyBinder
 
 	static readonly MethodInfo TimeSpanFromTicks = typeof(TimeSpan).GetMethod(nameof(TimeSpan.FromTicks), [typeof(long)])!;
 
+	static readonly MethodInfo RegexAtMost = typeof(Runtime.RegexLimit).GetMethod(nameof(Runtime.RegexLimit.AtMost))!;
+
 	/// <summary>
 	/// A <see cref="Regex"/> constructor or static method that names no match timeout, swapped for its overload that takes one,
 	/// given the scope's <see cref="TypeScope.RegexTimeout"/> (and <see cref="RegexOptions.None"/> when the call names no
 	/// options), so a script's pattern cannot backtrack for ever (.NET interop §1, decided 2026-12-19). Anything else, and
-	/// every call when the host turned the timeout off, is left as it is. Instance methods take the timeout of their
+	/// every call when the host turned the timeout off, is left as it is, but that a timeout the call names is held to the
+	/// scope's <see cref="TypeScope.RegexLimit"/>. Instance methods take the timeout of their
 	/// <see cref="Regex"/>, which was made with one.
 	/// </summary>
 	(T Method, ImmutableArray<BoundExpression> Arguments) RegexTimed<T>(SyntaxNode at, T method, ImmutableArray<BoundExpression> arguments) where T : MethodBase
 	{
 		var timeout = program.Types.RegexTimeout;
+		if (program.Types.RegexLimit is { } most && RegexTimeoutParameter(method) is var named and >= 0 && named < arguments.Length)
+			return (method, arguments.SetItem(named, new BoundMethodCall(at, null, RegexAtMost, [arguments[named], new BoundLiteral(at, most.Ticks, TypeSymbol.From(typeof(long)))])));
 		// The Regex check first: it is cheap, and GetParameters copies an array for every call bound.
 		if (RegexTimedOverload(method, timeout, out var addsOptions) is not T timed || method.GetParameters().Length != arguments.Length)
 			return (method, arguments);
 		var ticks = new BoundMethodCall(at, null, TimeSpanFromTicks, [new BoundLiteral(at, timeout.Ticks, TypeSymbol.From(typeof(long)))]);
 		return (timed, addsOptions ? [.. arguments, new BoundDefault(at, TypeSymbol.From(typeof(RegexOptions))), ticks] : [.. arguments, ticks]);
 	}
+
+	/// <summary>The index of the match timeout among the parameters of <paramref name="method"/>, a <see cref="Regex"/> constructor or static method; -1 for none, or for another method.</summary>
+	internal static int RegexTimeoutParameter(MethodBase method) =>
+		method.DeclaringType != typeof(Regex) || !method.IsStatic && method is MethodInfo ? -1
+			: Array.FindIndex(method.GetParameters(), p => p.ParameterType == typeof(TimeSpan));
 
 	/// <summary>
 	/// The overload of a <see cref="Regex"/> constructor or static method <paramref name="method"/> that takes a match timeout
@@ -1430,7 +1440,9 @@ sealed partial class BodyBinder
 			{
 				var setter = property.Property.SetMethod;
 				var name = property.Arguments.IsEmpty ? property.Property.Name : "this[]";
-				if (setter is not { IsPublic: true } || IsInitOnly(setter))
+				// Regex.CacheSize is the host's process's: the one setting of it the safe core has (.NET interop §1).
+				if (setter is not { IsPublic: true } || IsInitOnly(setter)
+					|| setter.IsStatic && setter.DeclaringType == typeof(Regex) && !program.Types.AllowsEverything)
 					return ReadOnly(node, name);
 				if (!IsWritableReceiver(property.Receiver, node, name))
 					return null;

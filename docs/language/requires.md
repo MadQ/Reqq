@@ -39,7 +39,9 @@ The host finds the file. The `reqq` command loads modules from disk, relative to
 script read from standard input counts from the current folder.
 
 A host that loads no modules, which is the default, makes every `requires` [RQ0046](../diagnostics/RQ0046.md). A module
-the host does not find is [RQ0047](../diagnostics/RQ0047.md).
+the host does not find is [RQ0047](../diagnostics/RQ0047.md), and one it refuses is [RQ0051](../diagnostics/RQ0051.md).
+
+The `reqq` command refuses a module on a network share, unless the file that requires it is on that share too.
 
 ## What a module holds
 
@@ -81,7 +83,8 @@ of the `requires` that loaded it, with `/` on every system. The script's own lin
 	[RQ9004](../diagnostics/RQ9004.md).
 - A script that `#load` runs keeps its modules in the session too.
 - The code of an [`interpret`](interpret.md) may `requires` its own modules, relative to the file the `interpret` is in.
-	It sees only those, not the script's.
+	It sees only those, not the script's. The `reqq` command loads them from the script's folder and the folders in it only
+	([RQ0051](../diagnostics/RQ0051.md)); in the REPL, that is the folder `reqq` started in.
 
 ## Errors
 
@@ -91,6 +94,7 @@ of the `requires` that loaded it, with `/` on every system. The script's own lin
 | [RQ0046](../diagnostics/RQ0046.md) | a host that loads no modules |
 | [RQ0047](../diagnostics/RQ0047.md) | a module the host does not find |
 | [RQ0048](../diagnostics/RQ0048.md) | `#culture` in a module |
+| [RQ0051](../diagnostics/RQ0051.md) | a module the host refuses to load |
 | [RQ0100](../diagnostics/RQ0100.md), [RQ0110](../diagnostics/RQ0110.md) | a constant or a procedure of the script used in a module |
 | [RQ0197](../diagnostics/RQ0197.md) | a clause a module cannot hold |
 | [RQ0198](../diagnostics/RQ0198.md) | one name declared in two files |

@@ -112,7 +112,12 @@ static Reqq.Hosting.ReqqSession.WordStart(string! text, int caret) -> int
 Reqq.Hosting.ModuleResolver
 virtual Reqq.Hosting.ModuleResolver.Invoke(string! name, string! requiredBy) -> Reqq.Hosting.ScriptModule?
 Reqq.Hosting.ModuleResolvers
-static Reqq.Hosting.ModuleResolvers.Files(string? directory = null) -> Reqq.Hosting.ModuleResolver!
+static Reqq.Hosting.ModuleResolvers.Files(string? directory = null, bool shares = false) -> Reqq.Hosting.ModuleResolver!
+static Reqq.Hosting.ModuleResolvers.FilesWithin(string! folder, string? directory = null) -> Reqq.Hosting.ModuleResolver!
+static Reqq.Hosting.ScriptModule.Refuse(string! reason) -> Reqq.Hosting.ScriptModule!
+Reqq.Hosting.ScriptModule.Refused.get -> string?
+Reqq.Hosting.ReqqEngine.InterpretModules.get -> Reqq.Hosting.ModuleResolver?
+Reqq.Hosting.ReqqEngine.InterpretModules.set -> void
 Reqq.Hosting.ReqqEngine.Modules.get -> Reqq.Hosting.ModuleResolver?
 Reqq.Hosting.ReqqEngine.Modules.set -> void
 Reqq.Hosting.ScriptModule

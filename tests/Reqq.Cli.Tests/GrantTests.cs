@@ -235,8 +235,9 @@ public class GrantTests
 		using var folder = new TemporaryFolder();
 		string script = Path.Combine(folder.Path, "s.reqq"), module = Path.Combine(folder.Path, "m.reqq");
 		File.WriteAllText(module, "say 1");
+		var disk = Reqq.Hosting.ModuleResolvers.Files(folder.Path);
 		var first = Loaded("requires \"m.reqq\"");
-		first.Resolve("m.reqq", script);
+		first.Resolver(disk)("m.reqq", script);
 		string[] lines = ["System.IO.File", .. first.Lines];
 
 		await Assert.That(Loaded("requires \"m.reqq\"").Approve(lines, script)).IsEmpty();
@@ -246,14 +247,14 @@ public class GrantTests
 		File.WriteAllText(module, "say 2");
 		var changed = Loaded("requires \"m.reqq\"");
 		await Assert.That(changed.Approve(lines, script)).IsEquivalentTo([module]);
-		await Assert.That(changed.Resolve("m.reqq", script)!.Source).IsEqualTo("say 2");
+		await Assert.That(changed.Resolver(disk)("m.reqq", script)!.Source).IsEqualTo("say 2");
 
 		File.Delete(module);
 		await Assert.That(Loaded("requires \"m.reqq\"").Approve(lines, script)).IsEquivalentTo([module]);
 
 		ApprovedFiles Loaded(string text)
 		{
-			var files = new ApprovedFiles(Reqq.Hosting.ModuleResolvers.Files(folder.Path));
+			var files = new ApprovedFiles();
 			files.Add(script, text);
 			return files;
 		}
@@ -274,19 +275,20 @@ public class GrantTests
 	public async Task A_module_cannot_change_after_the_answer(bool always)
 	{
 		var text = "say 1";
-		var files = new ApprovedFiles((name, _) => new Reqq.Hosting.ScriptModule("/" + name, text));
+		var files = new ApprovedFiles();
+		var resolve = files.Resolver((name, _) => new Reqq.Hosting.ScriptModule("/" + name, text));
 		files.Add("/s.reqq", "requires \"m\"");
-		files.Resolve("m", "/s.reqq");
+		resolve("m", "/s.reqq");
 		files.Approve(strict: always);
 
-		await Assert.That(files.Resolve("m", "/s.reqq")!.Source).IsEqualTo("say 1");
+		await Assert.That(resolve("m", "/s.reqq")!.Source).IsEqualTo("say 1");
 		if (always)
-			await Assert.That(() => files.Resolve("new", "/s.reqq")).Throws<UnapprovedModuleException>();
+			await Assert.That(() => resolve("new", "/s.reqq")).Throws<UnapprovedModuleException>();
 		else
-			await Assert.That(files.Resolve("new", "/s.reqq")!.Source).IsEqualTo("say 1");
+			await Assert.That(resolve("new", "/s.reqq")!.Source).IsEqualTo("say 1");
 
 		text = "say 2";
-		await Assert.That(() => files.Resolve("m", "/s.reqq")).Throws<UnapprovedModuleException>();
+		await Assert.That(() => resolve("m", "/s.reqq")).Throws<UnapprovedModuleException>();
 	}
 
 	/// <summary>A folder for a test's file, deleted with everything in it.</summary>

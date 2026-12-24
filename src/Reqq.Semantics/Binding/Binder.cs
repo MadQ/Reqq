@@ -252,6 +252,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// </summary>
 	public readonly Dictionary<(ProcedureSymbol Procedure, Type Delegate), VariableSymbol> ProcedureDelegates = [];
 
+	/// <summary>The same for the static <c>Regex</c> methods made delegates, whose lambdas give the match timeout (<c>BodyBinder.RegexDelegate</c>).</summary>
+	public readonly Dictionary<(System.Reflection.MethodInfo Method, Type Delegate), VariableSymbol> RegexDelegates = [];
+
 	/// <summary>The <c>address</c> environments the program uses, in the order their handlers reach a run (<see cref="BoundProgram.Environments"/>).</summary>
 	public readonly List<string> Environments = [];
 
@@ -290,7 +293,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			missingNamespaces[ns] = position;
 	}
 
-	/// <summary>Statements the top level runs before its own: the assignments of <see cref="ProcedureDelegates"/>.</summary>
+	/// <summary>Statements the top level runs before its own: the assignments of <see cref="ProcedureDelegates"/> and <see cref="RegexDelegates"/>.</summary>
 	public readonly List<BoundStatement> Prologue = [];
 	readonly List<ProcedureSymbol> order = [];
 	readonly Dictionary<ProcedureSymbol, BindState> states = [];

@@ -80,7 +80,7 @@ sealed class ProgramCache(int capacity)
 
 		ModuleLoad[] loads = [];
 		var text = SourceText.From(source, path);
-		ModuleLookup? lookup = modules is null ? null : (name, requiredBy) => modules(name, requiredBy) is { } module ? new ModuleText(module.Path, module.Source) : null;
+		ModuleLookup? lookup = modules is null ? null : (name, requiredBy) => modules(name, requiredBy) is { } module ? new ModuleText(module.Path, module.Source, module.Refused) : null;
 		var tree = from is not null ? Modules.ParseCode(text, abutment, isChecked, from, lookup, out loads, fromName) : Modules.Parse(text, abutment, isChecked, lookup, out loads);
 		var added = new CachedProgram(source, path, types, abutment, isChecked, trace, given,
 			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace, code: from is not null), modules, loads, from, fromName);
@@ -105,7 +105,7 @@ sealed class ProgramCache(int capacity)
 		foreach (var (name, requiredBy, found) in entry.Loads)
 		{
 			var now = modules(name, requiredBy);
-			if (now?.Path != found?.Path || now?.Source != found?.Text)
+			if (now?.Path != found?.Path || now?.Source != found?.Text || now?.Refused != found?.Refused)
 				return false;
 		}
 

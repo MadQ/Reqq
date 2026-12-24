@@ -10,9 +10,6 @@ LINQ, and `Regex`. Nothing in it reaches outside the script: no files, processes
 Those need a grant from you: one call to `Allow`, or `AllowEverything` to
 [turn the sandbox off](../language/command.md#no-sandbox).
 
-One setting of your process is within reach of every script: `Regex.CacheSize`, how many patterns .NET keeps for the static
-`Regex` methods.
-
 The sandbox decides what a script can name. It does not limit what a run costs:
 
 | Not limited | What you can do |
@@ -196,13 +193,12 @@ second engine for scripts you trust less. `Deny` then only guards against accide
 
 Some patterns take almost forever on some text. A `Regex` that a script makes, and the static `Regex` methods it calls, time out
 after one second and throw `RegexMatchTimeoutException`, which the script can catch. Change it with `RegexTimeout`, or set
-`Timeout.InfiniteTimeSpan` for no limit.
+`Timeout.InfiniteTimeSpan` for no limit. A script may name a shorter timeout; a longer one is cut to yours, unless you called
+`AllowEverything`.
 
 This guards against accidents, not against a script that means harm:
 
-- A call that names its own timeout keeps it, however long.
-- A static `Regex` method that a script stores as a function, as in `f as Func of (string, string, bool) = Regex.IsMatch`, has no
-	limit.
+- The limit is for one match. A script can run a slow pattern again and again, or on many texts.
 - A `Regex` you expose keeps the timeout you made it with.
 
 A token does not stop a match that is running. If that matters, `Deny(typeof(Regex))`, or run the script in another process.
@@ -211,6 +207,10 @@ A token does not stop a match that is running. If that matters, `Deny(typeof(Reg
 
 `requires` loads other scripts only through your [`Modules`](run-a-script.md#give-scripts-modules) method, so you decide which
 files can be read that way. A module runs with the script's grants.
+
+The code of an [`interpret`](../language/interpret.md) can make the names in its `requires` as it runs. When you read modules from
+disk, keep that code to one folder: set `InterpretModules = ModuleResolvers.FilesWithin(folder)`. Without it, `Modules` answers for
+that code too.
 
 ## See also
 

@@ -167,11 +167,11 @@ sealed partial class BodyBinder
 			}
 
 			var waited = AwaitValue(syntax, syntax, Retyped(Command(syntax, environment, index, type, arguments, name), DeclaredTypes.OfHandler(handler, result)));
-			var shown = awaitedType == typeof(void) ? awaitedType : Seen(awaitedType);
+			var shown = awaitedType == typeof(void) ? awaitedType : Shown(awaitedType);
 			return shown == awaitedType || waited is BoundError ? waited : Convert(waited, TypeSymbol.From(shown), syntax);
 		}
 
-		var seen = Seen(result);
+		var seen = Shown(result);
 		if (seen != result && !result.IsValueType)
 		{
 			// A result the script may not use as its own type is seen as its nearest granted public base class, as a dynamic
@@ -208,6 +208,12 @@ sealed partial class BodyBinder
 	/// granted, and compiled code cannot name it.
 	/// </summary>
 	Type Seen(Type result) => program.Types.Seen(result);
+
+	/// <summary>
+	/// What the script sees of the value a handler gives: as <see cref="Seen"/> says, but a public type of which nothing is
+	/// granted is itself, as an exposed value's is, so that a use of its members is RQ0133, which lists the missing grant.
+	/// </summary>
+	Type Shown(Type result) => Seen(result) is var seen && seen == typeof(object) && result.IsVisible ? result : seen;
 
 	/// <summary>A delegate type like <paramref name="invoke"/>'s, the command (and the input and the token, if it takes them) in, <paramref name="result"/> out.</summary>
 	static Type WithResult(MethodInfo invoke, Type result) => invoke.GetParameters().Length switch

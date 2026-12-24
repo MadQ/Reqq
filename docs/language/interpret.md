@@ -66,7 +66,8 @@ It is part of the script's run:
 - `exit` in it ends the script. `return` at its top level ends the code alone.
 - It takes the script's `#abutment` and `#checked` modes and its culture, unless it starts with
 	[directives](source.md#directives) of its own.
-- It may start with [`use`](use.md) and [`requires`](requires.md#in-the-repl-and-in-interpret).
+- It may start with [`use`](use.md) and [`requires`](requires.md#in-the-repl-and-in-interpret). The `reqq` command loads its
+	modules from the script's folder only.
 
 It runs on the interpreter, whichever tier runs the script. Each `interpret` counts as a call, so code that interprets
 itself without end is [RQ1003](../diagnostics/RQ1003.md).

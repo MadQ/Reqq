@@ -119,7 +119,54 @@ sealed partial class BodyBinder
 			return new BoundError(group.Syntax);
 		}
 
-		return new BoundDelegateCreation(group.Syntax, group.Receiver, method, type);
+		return RegexDelegate(group, method, type, invoke) ?? new BoundDelegateCreation(group.Syntax, group.Receiver, method, type);
+	}
+
+	/// <summary>
+	/// A static <see cref="System.Text.RegularExpressions.Regex"/> method as a delegate: a lambda that calls it as a call in
+	/// the script would (<see cref="RegexTimed"/>), so its matches have the host's timeout too. Null for any other method, and
+	/// where a call is left as it is written.
+	/// </summary>
+	BoundExpression? RegexDelegate(BoundMethodGroup group, MethodInfo method, TypeSymbol type, MethodInfo invoke)
+	{
+		if (RegexTimedOverload(method, program.Types.RegexTimeout, out _) is null && (program.Types.RegexLimit is null || RegexTimeoutParameter(method) < 0))
+			return null;
+		if (program.RegexDelegates.TryGetValue((method, type.ClrType), out var made))
+			return Retyped(new BoundVariable(group.Syntax, made), type);
+
+		var at = group.Syntax;
+		var lambda = new LambdaSymbol(at, null);
+		var taken = method.GetParameters();
+		var given = invoke.GetParameters();
+		var parameters = ImmutableArray.CreateBuilder<ParameterSymbol>(given.Length);
+		var arguments = ImmutableArray.CreateBuilder<BoundExpression>(given.Length);
+		for (var i = 0; i < given.Length; i++)
+		{
+			var parameter = new ParameterSymbol(taken[i].Name!, TypeSymbol.From(given[i].ParameterType), lambda, i, null);
+			lambda.Variables.Add(parameter);
+			parameters.Add(parameter);
+			arguments.Add(Convert(new BoundVariable(at, parameter), TypeSymbol.From(taken[i].ParameterType), at));
+		}
+
+		lambda.Parameters = parameters.MoveToImmutable();
+		lambda.DelegateType = type;
+		lambda.HasDeclaredReturnType = true;
+		var (timed, all) = RegexTimed(at, method, arguments.MoveToImmutable());
+		var call = new BoundMethodCall(at, null, timed, all);
+		lambda.ReturnType = invoke.ReturnType == typeof(void) ? TypeSymbol.Void : TypeSymbol.From(invoke.ReturnType);
+		lambda.Body = new BoundBlock(at, [invoke.ReturnType == typeof(void) ? new BoundExpressionStatement(at, call) : new BoundReturn(at, Convert(call, lambda.ReturnType, at))]);
+		var variable = RunDelegate(at, lambda, type);
+		program.RegexDelegates.Add((method, type.ClrType), variable);
+		return new BoundVariable(group.Syntax, variable);
+	}
+
+	/// <summary>A variable that holds the delegate of <paramref name="lambda"/>, which captures nothing: made once, in the program's prologue, and hoisted so every procedure reaches it.</summary>
+	VariableSymbol RunDelegate(SyntaxNode at, LambdaSymbol lambda, TypeSymbol type)
+	{
+		var variable = new VariableSymbol($"<d{program.GlobalSlots.Count}>", type, VariableKind.Temporary, null, program.GlobalSlots.Count) { IsHoisted = true };
+		program.GlobalSlots.Add(variable);
+		program.Prologue.Add(new BoundAssignment(at, variable, new BoundLambda(at, lambda)));
+		return variable;
 	}
 
 	/// <summary>
@@ -194,10 +241,8 @@ sealed partial class BodyBinder
 		}
 
 		// One delegate per procedure and type for the whole run (ProgramBinder.ProcedureDelegates), hoisted so every procedure reaches it.
-		var delegateVariable = new VariableSymbol($"<d{program.ProcedureDelegates.Count}>", type, VariableKind.Temporary, null, program.GlobalSlots.Count) { IsHoisted = true };
-		program.GlobalSlots.Add(delegateVariable);
+		var delegateVariable = RunDelegate(at, lambda, type);
 		program.ProcedureDelegates.Add((procedure, type.ClrType), delegateVariable);
-		program.Prologue.Add(new BoundAssignment(at, delegateVariable, new BoundLambda(at, lambda)));
 		return new BoundVariable(group.Syntax, delegateVariable);
 	}
 

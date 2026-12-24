@@ -7,7 +7,8 @@ namespace Reqq.Syntax.Parsing;
 /// <summary>A module a <see cref="ModuleLookup"/> found: the path its places name, and its text.</summary>
 /// <param name="Path">Where the module is: its diagnostics and run-time errors name it, and a module is loaded once per path.</param>
 /// <param name="Text">The module's source.</param>
-public readonly record struct ModuleText(string Path, string Text);
+/// <param name="Refused">Why the module is not loaded (RQ0051), when the host refuses it; the path and the text then mean nothing.</param>
+public readonly record struct ModuleText(string Path, string Text, string? Refused = null);
 
 /// <summary>
 /// Finds the module that <paramref name="name"/>, in a <c>requires</c> of the file at <paramref name="requiredBy"/>, names;
@@ -28,7 +29,7 @@ public static class Modules
 	/// Parses <paramref name="script"/> as <see cref="Parser.Parse(SourceText, bool, bool)"/> does, with the modules its
 	/// <c>requires</c> name, and theirs, after it: one text in which each module is a part of its own
 	/// (<see cref="SourceText.GetPlace"/>), each loaded once. A <c>requires</c> that <paramref name="lookup"/> finds nothing
-	/// for is RQ0047; with no lookup, every one is RQ0046. A script without one is parsed as it is.
+	/// for is RQ0047, one it refuses RQ0051; with no lookup, every one is RQ0046. A script without one is parsed as it is.
 	/// </summary>
 	/// <remarks>
 	/// Each file is lexed on its own and ends with its own end of file, so a string, a comment or a block one leaves open
@@ -87,7 +88,7 @@ public static class Modules
 		// The script by the path the lookup gives it, asked as the script required by itself: a module that requires the
 		// script back, by another text for the same file, is then the script, and loads nothing more. It is what 'script.path'
 		// reads too, so a script with that word in it asks. Only the path is used.
-		var self = lookup is not null && from.Length > 0 && (requires || script.Utf8.Span.IndexOf("script"u8) >= 0) ? lookup(from, from)?.Path : null;
+		var self = lookup is not null && from.Length > 0 && (requires || script.Utf8.Span.IndexOf("script"u8) >= 0) && lookup(from, from) is { Refused: null } itself ? itself.Path : null;
 		if (!requires)
 		{
 			var alone = Parser.Parse(lex, options.Abutment, options.Echo, options.Modes, options.IsChecked);
@@ -112,7 +113,7 @@ public static class Modules
 			{
 				var found = lookup(name, requiredBy);
 				asked.Add(new(name, requiredBy, found));
-				if (found is { } module && paths.Add(module.Path))
+				if (found is { Refused: null } module && paths.Add(module.Path))
 				{
 					files.Add((module.Path, Lexer.Lex(SourceText.From(module.Text, module.Path))));
 					names.Add(named[module.Path] = ModuleName(named.GetValueOrDefault(requiredBy, ""), name));
@@ -139,6 +140,8 @@ public static class Modules
 				asked.Add(new(name, path, found));
 				if (found is not { } module)
 					problems.Add((f, new(DiagnosticCode.ModuleNotFound, nameToken.Span, name)));
+				else if (module.Refused is { } why)
+					problems.Add((f, new(DiagnosticCode.ModuleRefused, nameToken.Span, name, why)));
 				else if (paths.Add(module.Path))
 				{
 					files.Add((module.Path, Lexer.Lex(SourceText.From(module.Text, module.Path))));

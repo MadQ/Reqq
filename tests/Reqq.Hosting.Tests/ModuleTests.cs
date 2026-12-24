@@ -192,4 +192,91 @@ public class ModuleTests
 			directory.Delete(recursive: true);
 		}
 	}
+
+	/// <summary>
+	/// <see cref="ModuleResolvers.FilesWithin"/> as <see cref="ReqqEngine.InterpretModules"/>: the code of an <c>interpret</c>
+	/// loads from the script's folder and the folders in it, and nothing else, while the script's own <c>requires</c> reaches
+	/// the folder beside it. A refused path is RQ0051 in the code's errors with the same words whether there is a file or not,
+	/// so the code cannot ask the disk what it holds; so is a folder whose name only starts like the script's.
+	/// </summary>
+	/// <remarks>
+	/// On every tier, as the code of an <c>interpret</c> runs the same way from each, and in an <c>interpret</c> inside
+	/// another, whose resolver is the outer one's.
+	/// </remarks>
+	[Test]
+	public async Task An_interpret_loads_modules_from_the_scripts_folder_only()
+	{
+		var directory = Directory.CreateTempSubdirectory("reqq-modules-");
+		try
+		{
+			var app = directory.CreateSubdirectory("app");
+			app.CreateSubdirectory("lib");
+			directory.CreateSubdirectory("app2");
+			foreach (var file in new[] { "app/lib/in.reqq", "app2/near.reqq", "out.reqq" })
+				File.WriteAllText(Path.Combine(directory.FullName, file), $"constant Name = \"{file}\"\n");
+			const string script = """
+				requires "../out.reqq"
+				say Name
+				do path over ["lib/in.reqq", "../out.reqq", "../none.reqq", "../app2/near.reqq"]
+					try
+						interpret $"requires \"{path}\"\nsay Name"
+					catch e
+						say e.Message.Contains("RQ0051") e.Message.Replace(path, "")
+					end
+				end
+				try
+					interpret "interpret \"requires \\\"../out.reqq\\\"\""
+				catch e
+					say e.Message.Contains("RQ0051")
+				end
+				""";
+			foreach (var tier in Enum.GetValues<ExecutionTier>())
+			{
+				var output = new StringWriter { NewLine = "\n" };
+				var engine = new ReqqEngine { Output = output, Tier = tier, Modules = ModuleResolvers.Files(), InterpretModules = ModuleResolvers.FilesWithin(app.FullName) };
+				await Assert.That(engine.Run(script, Path.Combine(app.FullName, "main.reqq")).Diagnostics).IsEmpty();
+
+				var lines = output.ToString().Split('\n');
+				await Assert.That(lines[..2]).IsEquivalentTo(["out.reqq", "app/lib/in.reqq"]).Because(tier.ToString());
+				await Assert.That(lines[2]).StartsWith("True ").Because(tier.ToString());
+				await Assert.That(lines[3]).IsEqualTo(lines[2]).Because(tier.ToString());
+				await Assert.That(lines[4]).IsEqualTo(lines[2]).Because(tier.ToString());
+				await Assert.That(lines[5]).IsEqualTo("True").Because(tier.ToString());
+			}
+		}
+		finally
+		{
+			directory.Delete(recursive: true);
+		}
+	}
+
+	/// <summary>
+	/// <see cref="ModuleResolvers.Files"/> refuses a module on a network share to a file that is not on that share, and asks the
+	/// share nothing: the server named here does not exist, and looking for one takes seconds. A file on the share may load
+	/// its neighbors, and <c>shares</c> lifts the rule: both then look, and find nothing.
+	/// </summary>
+	/// <remarks>Windows only: elsewhere a share is a folder like any other. The device path stands for the share where the rule lets the resolver look, as it answers at once.</remarks>
+	[Test]
+	public async Task A_module_on_a_share_is_refused_to_a_file_that_is_not()
+	{
+		if (!OperatingSystem.IsWindows())
+			return;
+		var files = ModuleResolvers.Files();
+		await Assert.That(files("//reqq-no-such-server/share/a.reqq", @"C:\scripts\main.reqq")!.Refused).Contains("network share");
+		await Assert.That(files(@"\\reqq-no-such-server\share\a.reqq", "")!.Refused).Contains("network share");
+		await Assert.That(files("b.reqq", @"\\.\reqq-none\main.reqq")).IsNull();
+		await Assert.That(ModuleResolvers.Files(shares: true)(@"\\.\reqq-none\a.reqq", @"C:\scripts\main.reqq")).IsNull();
+	}
+
+	/// <summary>
+	/// A resolver of the host's own that refuses a module gives its reason to the script's writer, in RQ0051, at the
+	/// <c>requires</c>.
+	/// </summary>
+	[Test]
+	public async Task A_refused_module_is_an_error_with_the_hosts_reason()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null, Modules = (_, _) => ScriptModule.Refuse("it is not signed") };
+		var error = engine.Run("requires \"a.reqq\"\nsay 1", "main.reqq").Diagnostics.Single();
+		await Assert.That($"{error.Id} {error.Line} {error.Message}").IsEqualTo("RQ0051 1 The host does not load the module 'a.reqq': it is not signed.");
+	}
 }

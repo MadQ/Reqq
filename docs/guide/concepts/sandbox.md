@@ -10,8 +10,8 @@ regular expressions. It can write output, read its arguments and what you pipe t
 
 It cannot open your files, run other programs, or use the network, environment variables or threads. For those it needs a
 **grant**: your yes to one .NET type, to a namespace, or to running programs. There is one exception:
-[`requires`](../../language/requires.md) loads other Reqq files, from any folder you can read, one on the
-network too, without asking.
+[`requires`](../../language/requires.md) loads other Reqq files without asking, from any folder on your
+computer that you can read. The names are in the script, where you can see them.
 
 ```rexx
 -- invalid: RQ0133
@@ -114,8 +114,8 @@ The sandbox is as strong as your answers. It is good to know where it ends:
 - **A mistake in a script you trust.** The sandbox asks whether a script may delete files, not whether these are the right ones.
 	For that, let a script show what it will do first, as [rename many files](../tutorials/rename-files.md) does.
 - **A script that never ends, fills the memory or crashes.** It needs no grant for that. Ctrl+C stops a loop. A long call of .NET
-	goes on until it is done, and a second Ctrl+C ends `reqq` itself. Nothing limits the memory. A regular expression has a limit, of
-	one second for a match, but a script can get around it. In a program that runs scripts, a crash
+	goes on until it is done, and a second Ctrl+C ends `reqq` itself. Nothing limits the memory. A match of a regular
+	expression ends after one second. In a program that runs scripts, a crash
 	[ends that program too](../../hosting/permissions.md#what-the-sandbox-protects-and-what-it-does-not).
 - **Text you run as code.** What [`interpret`](../../language/interpret.md) runs has the script's grants, so don't give it text
 	from someone else in a script that may use files.

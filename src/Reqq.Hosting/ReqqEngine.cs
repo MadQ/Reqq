@@ -201,6 +201,18 @@ public sealed class ReqqEngine
 	public ModuleResolver? Modules { get; set; }
 
 	/// <summary>
+	/// Finds the modules the code of an <c>interpret</c> requires, in place of <see cref="Modules"/>;
+	/// <see langword="null"/>, the default, leaves them to <see cref="Modules"/>.
+	/// </summary>
+	/// <remarks>
+	/// A script writes the names in its own <c>requires</c> down, where its reader sees them. An <c>interpret</c>'s code can
+	/// be made as it runs, so its names can be anything, one with the script's data in it included. A host that loads modules
+	/// from disk for scripts it does not trust sets this to <see cref="ModuleResolvers.FilesWithin"/> the script's folder, as
+	/// the <c>reqq</c> command does.
+	/// </remarks>
+	public ModuleResolver? InterpretModules { get; set; }
+
+	/// <summary>
 	/// The trace setting a script's run starts with, as if its first clause were a <c>trace</c> (language design §7,
 	/// <i>Tracing</i>): <see cref="ScriptTrace.Off"/> unless set. The script's own <c>trace</c> changes it for the rest
 	/// of its run. A <see cref="ReqqSession"/> starts with the setting as it is when the session is made.
@@ -260,13 +272,14 @@ public sealed class ReqqEngine
 	/// <para>
 	/// A pattern that backtracks without end would otherwise hold the run for ever: past the timeout, the call throws
 	/// <see cref="System.Text.RegularExpressions.RegexMatchTimeoutException"/>, which a script can catch. A call that
-	/// names a timeout keeps it, and a <c>Regex</c> keeps the timeout it was made with. Set
+	/// names a longer timeout gets this one, and a <c>Regex</c> keeps the timeout it was made with. Set
 	/// <see cref="Timeout.InfiniteTimeSpan"/> for none. The timeout is read when a script compiles: a script compiled
 	/// before a change is compiled again on its next run.
 	/// </para>
 	/// <para>
-	/// A call chosen when it runs, on a <c>dynamic</c> argument, gets it too. Not covered: a <c>Regex</c> the host passes
-	/// in, which has the timeout the host made it with, and a static method turned into a delegate (a method group).
+	/// A call chosen when it runs, on a <c>dynamic</c> argument, gets it too, and so does a static method made a delegate. Not covered: a <c>Regex</c> the host passes
+	/// in, which has the timeout the host made it with. A script that may use everything (<see cref="AllowEverything"/>)
+	/// may name a longer timeout, and keeps it.
 	/// </para>
 	/// </remarks>
 	/// <exception cref="ArgumentOutOfRangeException">The value is not positive, or more than about 24 days, and not <see cref="Timeout.InfiniteTimeSpan"/>.</exception>
@@ -837,22 +850,23 @@ public sealed class ReqqEngine
 		var scope = Volatile.Read(ref types);
 		var trace = (Trace.ToSetting(), TracePauses, TraceOutput ?? output);
 		var modules = Modules;
+		var interpretModules = InterpretModules ?? modules;
 		var limit = AsyncCallLimit;
 		var warned = Warned;
 
 		here = !ScriptThreads || NoThreadsHere;
 		if (here)
-			return () => RunHere(source, path, copied, output, errors, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, trace, null, warned, cancellationToken);
+			return () => RunHere(source, path, copied, output, errors, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, interpretModules, trace, null, warned, cancellationToken);
 
 		return () =>
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			return RunHere(source, path, copied, output, errors, input, culture, tier, heat, scope, modules, trace, AsyncCallThreads(here: false, limit), warned, cancellationToken);
+			return RunHere(source, path, copied, output, errors, input, culture, tier, heat, scope, modules, interpretModules, trace, AsyncCallThreads(here: false, limit), warned, cancellationToken);
 		};
 	}
 
-	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextWriter? errors, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, Runtime.ScriptThreadSource? threads, Action<IReadOnlyList<ScriptDiagnostic>>? warned, CancellationToken cancellationToken)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextWriter? errors, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, ModuleResolver? interpretModules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, Runtime.ScriptThreadSource? threads, Action<IReadOnlyList<ScriptDiagnostic>>? warned, CancellationToken cancellationToken)
 	{
 		// A tiered run may move to the IL tier while it runs, where the process can run what a compile makes.
 		var tiered = tier == ExecutionTier.Tiered && RuntimeFeature.IsDynamicCodeSupported;
@@ -864,7 +878,7 @@ public sealed class ReqqEngine
 			warned?.Invoke(cached.Diagnostics);
 
 		// The code of its interprets is compiled with the scope the script was, so it has the script's grants and environments.
-		var interpret = program.Interprets ? new CodeInterpreter(interpreted, program.Types, program, modules, path, "").Run : (InterpretCode?)null;
+		var interpret = program.Interprets ? new CodeInterpreter(interpreted, program.Types, program, interpretModules, path, "").Run : (InterpretCode?)null;
 		// The run's tracer, which the code of its interprets shares, so their trace goes to the host's writer too;
 		// none for a program that can neither trace nor interpret.
 		var tracer = ScriptTraces.Tracer(program, trace.Output, culture, trace.Setting, trace.Pauses, input);

@@ -5,14 +5,14 @@ using Reqq.Hosting;
 
 /// <summary>
 /// The files of a script an elevated run was told about, each with its fingerprint: the script and the modules it loads
-/// through <see cref="Resolve"/>. Once an answer is given for them, the run gets no other text (language design §12).
+/// through a <see cref="Resolver"/>. Once an answer is given for them, the run gets no other text (language design §12).
 /// </summary>
 /// <remarks>
 /// Any program of the user's can edit a script, so "always" for its path alone would hand the next one to do so an
 /// administrator's rights. The fingerprint is of the text the engine is given, not of a file read again beside it, so there
 /// is no moment between the check and the run in which a file could be put in its place.
 /// </remarks>
-sealed class ApprovedFiles(ModuleResolver modules)
+sealed class ApprovedFiles
 {
 	const string Prefix = "sha256 ";
 
@@ -84,13 +84,15 @@ sealed class ApprovedFiles(ModuleResolver modules)
 		}
 	}
 
-	/// <summary>The engine's <see cref="ModuleResolver"/>.</summary>
-	/// <exception cref="UnapprovedModuleException">The module is not what the answer was given for.</exception>
-	public ScriptModule? Resolve(string name, string requiredBy)
+	/// <summary>A resolver for the engine that finds what <paramref name="modules"/> does, and keeps count of it.</summary>
+	/// <exception cref="UnapprovedModuleException">Thrown by the resolver: the module is not what the answer was given for.</exception>
+	public ModuleResolver Resolver(ModuleResolver modules) => (name, requiredBy) => Resolve(modules, name, requiredBy);
+
+	ScriptModule? Resolve(ModuleResolver modules, string name, string requiredBy)
 	{
 		var module = modules(name, requiredBy);
 		// A file that names itself is the engine asking where it is (ModuleResolver): no text comes of it.
-		if (module is null || requiredBy.Length > 0 && name == requiredBy && module.Source.Length == 0)
+		if (module is null or { Refused: not null } || requiredBy.Length > 0 && name == requiredBy && module.Source.Length == 0)
 			return module;
 
 		var fingerprint = Fingerprint(module.Source);
