@@ -159,6 +159,167 @@
 			"culture": "read-and-write-numbers-the-same-everywhere", "locale": "read-and-write-numbers-the-same-everywhere", "decimal comma": "read-and-write-numbers-the-same-everywhere", "InvariantCulture": "read-and-write-numbers-the-same-everywhere",
 			"group by": "add-up-by-region-and-month", "pivot table": "add-up-by-region-and-month", "tuple key": "add-up-by-region-and-month",
 			"PadRight": "line-up-the-columns", "Format-Table": "line-up-the-columns", "printf": "line-up-the-columns"
+		} },
+		{ "page": "guide/tutorials/json-settings.md", "words": {
+			"JSON": "", "appsettings.json": "", "ConvertFrom-Json": "read-a-value", "jq": "read-a-value", "JsonNode": "read-a-value",
+			"parse JSON": "read-a-value", "nested value": "follow-a-path", "recursion": "list-every-value", "ConvertTo-Json": "change-a-value",
+			"edit config file": "change-a-value", "atomic write": "save-the-file-safely", "File.Replace": "save-the-file-safely",
+			"read-only file": "save-the-file-safely"
+		} },
+		{ "page": "guide/tutorials/back-up-a-folder.md", "words": {
+			"backup": "", "zip": "make-the-zip", "Compress-Archive": "make-the-zip", "tar": "make-the-zip", "ZipFile": "make-the-zip",
+			"timestamp": "name-the-backup", "date in file name": "name-the-backup", "retention": "delete-the-old-ones",
+			"rotate backups": "delete-the-old-ones", "delete old files": "delete-the-old-ones", "Regex.Escape": "delete-only-your-own"
+		} },
+		{ "page": "guide/tutorials/web-api.md", "words": {
+			"web API": "", "REST": "", "HTTP": "ask-github", "HttpClient": "ask-github", "Invoke-RestMethod": "ask-github", "curl": "ask-github",
+			"wget": "ask-github", "fetch": "ask-github", "parse JSON": "read-the-json", "JsonDocument": "read-the-json",
+			"async": "ask-for-all-of-them-at-once", "Promise.all": "ask-for-all-of-them-at-once", "Task.WhenAll": "ask-for-all-of-them-at-once",
+			"GitHub releases": "", "timeout": "say-what-went-wrong", "status code": "say-what-went-wrong"
+		} },
+		{ "page": "guide/tutorials/programs-at-once.md", "words": {
+			"parallel": "", "xargs": "", "xargs -P": "choose-how-many", "GNU parallel": "", "ForEach-Object -Parallel": "", "for /f": "",
+			"start /b": "run-the-program", "background jobs": "keep-a-few-on-their-way", "throttle": "keep-a-few-on-their-way",
+			"Queue": "keep-a-few-on-their-way"
+		} },
+		{ "page": "guide/tutorials/a-tool-for-others.md", "words": {
+			"command-line tool": "", "CLI": "", "arguments": "take-a-name-as-an-argument", "stdin": "read-names-from-input-too",
+			"pipe": "read-names-from-input-too", "getopts": "take-options-and-say-how-to-use-it", "usage": "take-options-and-say-how-to-use-it",
+			"param": "take-options-and-say-how-to-use-it", "stderr": "keep-warnings-apart-and-say-so-with-the-exit-code",
+			"Write-Warning": "keep-warnings-apart-and-say-so-with-the-exit-code", "exit code": "keep-warnings-apart-and-say-so-with-the-exit-code",
+			"errorlevel": "keep-warnings-apart-and-say-so-with-the-exit-code", "module": "make-the-translation-a-module",
+			"import": "make-the-translation-a-module", "library": "make-the-translation-a-module", "source": "make-the-translation-a-module",
+			"::ODE": "make-the-translation-a-module", "permissions": "ask-for-what-you-need", "--allow": "ask-for-what-you-need",
+			"share a script": "give-it-to-someone", "WSL path": "", "wslpath": ""
+		} }
+	] },
+	{ "title": "How do I…", "items": [
+		{ "page": "guide/how-to/text.md", "words": {
+			"string": "", "split": "split-a-line-into-parts", "explode": "split-a-line-into-parts", "cut": "split-a-line-into-parts", "join": "join-text",
+			"implode": "join-text", "concatenate": "join-text", "indexOf": "search-in-text", "substr": "search-in-text", "substring": "search-in-text",
+			"contains": "search-in-text", "replace": "replace-text", "sed": "replace-text", "regex": "use-a-regular-expression",
+			"regular expression": "use-a-regular-expression", "grep": "use-a-regular-expression", "-match": "use-a-regular-expression",
+			"uppercase": "change-upper-and-lower-case", "lowercase": "change-upper-and-lower-case", "ignore case": "compare-without-regard-to-case",
+			"case insensitive": "compare-without-regard-to-case", "trim": "trim-blanks-and-other-characters", "strip": "trim-blanks-and-other-characters",
+			"pad": "pad-and-line-up-in-columns", "columns": "pad-and-line-up-in-columns", "printf": "format-numbers-and-dates",
+			"format": "format-numbers-and-dates", "copies": "repeat-a-character-or-a-word", "repeat": "repeat-a-character-or-a-word",
+			"here-string": "write-text-of-several-lines", "heredoc": "write-text-of-several-lines", "multiline": "write-text-of-several-lines",
+			"ord": "work-with-characters-and-their-codes", "chr": "work-with-characters-and-their-codes", "c2d": "work-with-characters-and-their-codes",
+			"UTF-8": "turn-text-into-bytes-and-back", "base64": "turn-text-into-bytes-and-back", "hex": "turn-text-into-bytes-and-back",
+			"encoding": "turn-text-into-bytes-and-back"
+		} },
+		{ "page": "guide/how-to/files.md", "words": {
+			"file": "", "folder": "", "directory": "", "cat": "read-a-whole-file", "Get-Content": "read-a-whole-file", "type": "read-a-whole-file",
+			"readline": "read-a-file-line-by-line", "linein": "read-a-file-line-by-line", "Set-Content": "write-a-file", "lineout": "write-a-file",
+			"redirect": "write-a-file", "append": "add-to-the-end-of-a-file", ">>": "add-to-the-end-of-a-file",
+			"file exists": "find-out-whether-something-is-there", "Test-Path": "find-out-whether-something-is-there", "ls": "list-the-files-of-a-folder",
+			"dir": "list-the-files-of-a-folder", "glob": "list-the-files-of-a-folder", "Get-ChildItem": "list-the-files-of-a-folder",
+			"find": "list-the-files-of-a-folder", "path": "put-a-path-together-and-take-it-apart", "basename": "put-a-path-together-and-take-it-apart",
+			"dirname": "put-a-path-together-and-take-it-apart", "extension": "put-a-path-together-and-take-it-apart",
+			"$PSScriptRoot": "find-a-file-that-lies-beside-the-script", "%~dp0": "find-a-file-that-lies-beside-the-script", "cp": "copy-move-and-rename",
+			"mv": "copy-move-and-rename", "rename": "copy-move-and-rename", "rm": "delete-a-file-or-a-folder", "del": "delete-a-file-or-a-folder",
+			"mkdir": "make-a-folder", "file size": "get-a-files-size-and-date", "stat": "get-a-files-size-and-date",
+			"modified date": "get-a-files-size-and-date", "mktemp": "use-a-temporary-file", "BOM": "choose-the-encoding-and-the-line-ends",
+			"CRLF": "choose-the-encoding-and-the-line-ends", "line endings": "choose-the-encoding-and-the-line-ends"
+		} },
+		{ "page": "guide/how-to/programs.md", "words": {
+			"run a program": "run-a-program", "subprocess": "run-a-program", "Process.Start": "run-a-program", "Start-Process": "run-a-program",
+			"exit code": "check-the-exit-code", "$?": "check-the-exit-code", "$LASTEXITCODE": "check-the-exit-code", "%ERRORLEVEL%": "check-the-exit-code",
+			"capture output": "capture-what-a-program-writes", "backticks": "capture-what-a-program-writes", "$(command)": "capture-what-a-program-writes",
+			"2>&1": "capture-what-a-program-writes", "stderr": "capture-what-a-program-writes", "stdin": "give-a-program-input",
+			"pipe": "give-a-program-input", "quoting": "pass-arguments-with-blanks-or-a-list-of-them",
+			"arguments with spaces": "pass-arguments-with-blanks-or-a-list-of-them", "$@": "hand-on-the-scripts-own-arguments",
+			"%*": "hand-on-the-scripts-own-arguments", "cmd /c": "run-a-shells-built-in-or-a-cmd-file",
+			"batch file": "run-a-shells-built-in-or-a-cmd-file", "npm": "run-a-shells-built-in-or-a-cmd-file",
+			"working directory": "run-in-another-folder", "cd": "run-in-another-folder",
+			"environment variable": "set-an-environment-variable-for-a-program", "export": "set-an-environment-variable-for-a-program",
+			"set -e": "stop-when-a-program-fails", "command not found": "handle-a-program-that-isnt-there", "parallel": "run-several-programs-at-once",
+			"background jobs": "run-several-programs-at-once"
+		} },
+		{ "page": "guide/how-to/collections.md", "words": {
+			"array": "make-a-list", "list": "make-a-list", "append": "add-and-remove-items", "push": "add-and-remove-items",
+			"last item": "get-the-last-item-or-a-part-of-a-list", "slice": "get-the-last-item-or-a-part-of-a-list", "enumerate": "loop-with-an-index",
+			"hashtable": "look-up-a-value-in-a-dictionary", "associative array": "look-up-a-value-in-a-dictionary",
+			"stem": "look-up-a-value-in-a-dictionary", "map": "change-each-item", "Where-Object": "filter-a-list", "grep": "filter-a-list",
+			"ForEach-Object": "change-each-item", "Sort-Object": "sort", "sort descending": "sort",
+			"find": "find-the-first-or-ask-whether-any-or-all-match", "Measure-Object": "add-up-average-and-find-the-largest", "uniq": "remove-duplicates",
+			"unique": "remove-duplicates", "concat": "join-two-lists", "intersection": "join-two-lists", "Group-Object": "group-and-count",
+			"table": "keep-a-table-of-rows", "ToList": "decide-when-to-use-toarray", "lazy": "decide-when-to-use-toarray"
+		} },
+		{ "page": "guide/how-to/dates-and-numbers.md", "words": {
+			"parse number": "read-a-whole-number-from-text-safely", "TryParse": "read-a-whole-number-from-text-safely",
+			"parseInt": "read-a-whole-number-from-text-safely", "decimal separator": "read-a-number-with-a-fraction",
+			"integer division": "divide-without-losing-the-fraction", "modulo": "divide-without-losing-the-fraction", "rounding": "round-a-number",
+			"banker's rounding": "round-a-number", "money": "calculate-with-money", "currency": "calculate-with-money", "percent": "show-a-percentage",
+			"printf": "write-thousands-separators-and-fixed-widths", "padding": "write-thousands-separators-and-fixed-widths",
+			"today": "get-today-and-now", "Get-Date": "get-today-and-now", "strftime": "write-a-date-in-a-format",
+			"date format": "write-a-date-in-a-format", "strptime": "read-a-date-from-text", "add days": "add-days-and-count-the-days-between",
+			"date difference": "add-days-and-count-the-days-between", "weekday": "find-the-day-of-the-week", "TimeSpan": "work-with-a-duration",
+			"stopwatch": "time-how-long-something-takes", "Measure-Command": "time-how-long-something-takes", "hex": "use-hexadecimal-and-binary",
+			"binary": "use-hexadecimal-and-binary", "random": "pick-a-random-number", "$RANDOM": "pick-a-random-number"
+		} },
+		{ "page": "guide/how-to/errors.md", "words": {
+			"exception": "try-something-that-may-fail", "try catch": "try-something-that-may-fail", "except": "catch-one-kind-or-several",
+			"on error": "try-something-that-may-fail", "finally": "clean-up-whatever-happens", "trap": "clean-up-whatever-happens",
+			"using": "close-a-file", "with open": "close-a-file", "throw": "raise-an-error", "rethrow": "raise-it-again",
+			"stderr": "write-to-standard-error", "Write-Error": "write-to-standard-error", "exit code": "end-with-an-exit-code",
+			"$?": "end-with-an-exit-code", "errorlevel": "end-with-an-exit-code", "$LASTEXITCODE": "end-with-an-exit-code",
+			"retry": "try-again-a-few-times", "sleep": "try-again-a-few-times", "line number": "find-where-it-went-wrong",
+			"stack trace": "find-where-it-went-wrong"
+		} },
+		{ "page": "guide/how-to/schedule-and-ci.md", "title": "Schedule a script, or run it from CI", "words": {
+			"unattended": "give-the-script-its-grants", "--no-ask": "give-the-script-its-grants", "log file": "keep-a-log", "2>&1": "keep-a-log",
+			"Task Scheduler": "windows-task-scheduler", "schtasks": "windows-task-scheduler", "cron": "cron", "crontab": "cron", "systemd": "cron",
+			"CI": "github-actions", "GitHub Actions": "github-actions", "Azure Pipelines": "azure-pipelines"
+		} }
+	] },
+	{ "title": "Understand it", "items": [
+		{ "page": "guide/concepts/clauses-and-keywords.md", "words": {
+			"syntax": "", "statement": "a-clause-is-one-thing-to-do", "clause": "a-clause-is-one-thing-to-do", "semicolon": "where-a-clause-ends",
+			"line continuation": "where-a-clause-ends", "backtick continuation": "where-a-clause-ends", "backslash continuation": "where-a-clause-ends",
+			"newline": "where-a-clause-ends", "concatenation": "a-blank-joins-values", "abuttal": "a-blank-joins-values",
+			"space before parenthesis": "a-blank-joins-values", "reserved words": "keywords-are-words-in-a-place",
+			"keywords": "keywords-are-words-in-a-place", "==": "-sets-and-compares", "equals": "-sets-and-compares"
+		} },
+		{ "page": "guide/concepts/values-and-types.md", "words": {
+			"types": "", "type inference": "the-first-value-decides", "var": "the-first-value-decides",
+			"integer division": "the-type-decides-what-happens", "declare a variable": "write-as-to-say-more", "dim": "write-as-to-say-more",
+			"let": "write-as-to-say-more", "static typing": "the-first-value-decides", "dynamic": "dynamic-holds-anything",
+			"duck typing": "dynamic-holds-anything", "coercion": "text-and-numbers-stay-apart", "string to number": "text-and-numbers-stay-apart",
+			"type hints": "parameters-need-a-type"
+		} },
+		{ "page": "guide/concepts/null.md", "words": {
+			"null": "", "nil": "", "None": "", "undefined": "", "$null": "", "DROP": "where-it-comes-from", "missing argument": "where-it-comes-from",
+			"empty string": "what-null-means", "NullReferenceException": "a-member-of-a-null-value", "??": "give-a-value-instead",
+			"default value": "give-a-value-instead", "nullable": "-in-a-type", "?.": "a-member-of-a-null-value"
+		} },
+		{ "page": "guide/concepts/numbers.md", "words": {
+			"rounding": "why-01--02-is-not-03", "0.1 + 0.2": "why-01--02-is-not-03", "floating point": "why-01--02-is-not-03",
+			"money": "why-01--02-is-not-03", "precision": "why-01--02-is-not-03", "Math.Round": "why-01--02-is-not-03",
+			"//": "dividing-whole-numbers-gives-a-whole-number", "too large": "too-large-is-an-error", "BigInteger": "too-large-is-an-error",
+			"decimal comma": "text-is-not-a-number", "locale": "text-is-not-a-number"
+		} },
+		{ "page": "guide/concepts/sandbox.md", "words": {
+			"sandbox": "", "grant": "what-a-grant-gives", "permission": "what-a-grant-gives", "execution policy": "", "chmod": "",
+			"security": "what-it-does-not-protect-against", "always allow": "what-is-remembered", "footgun mode": "which-should-you-use",
+			"untrusted script": "why-it-asks"
+		} },
+		{ "page": "guide/concepts/dotnet.md", "words": {
+			"standard library": "no-library-of-its-own", "built-in functions": "no-library-of-its-own", "API documentation": "find-what-there-is",
+			"C# example": "translate-a-call", "generics": "translate-a-call", "method signature": "read-a-signature",
+			"extension method": "read-a-signature", "params": "read-a-signature", "Dispose": "give-back-what-you-open", "NuGet": "where-it-differs"
+		} },
+		{ "page": "guide/concepts/async.md", "words": {
+			"async": "", "await": "one-thing-after-another", "Task": "start-now-wait-later", "background job": "start-now-wait-later",
+			"Start-Job": "start-now-wait-later", "parallel": "start-several-and-wait-for-all", "Promise.all": "start-several-and-wait-for-all",
+			"Task.WhenAll": "start-several-and-wait-for-all", "thread": "what-is-safe-to-share", "race condition": "what-is-safe-to-share",
+			"lock": "what-is-safe-to-share"
+		} },
+		{ "page": "guide/concepts/how-reqq-runs.md", "words": {
+			"interpreter": "then-it-runs-in-one-of-two-ways", "compiler": "then-it-runs-in-one-of-two-ways", "JIT": "then-it-runs-in-one-of-two-ways",
+			"IL": "then-it-runs-in-one-of-two-ways", "tier": "choose-a-tier-yourself", "performance": "what-is-fast-and-what-is-slow",
+			"slow script": "what-is-fast-and-what-is-slow", "benchmark": "what-is-fast-and-what-is-slow", "startup time": "what-is-fast-and-what-is-slow",
+			"syntax check": "first-the-whole-script-is-checked"
 		} }
 	] },
 	{ "title": "Reference", "items": [
@@ -365,6 +526,50 @@
 			"#help": "meta-commands", "#allow": "meta-commands", "#load": "meta-commands", "#address": "meta-commands", "#register": "meta-commands", "meta-command": "meta-commands",
 			"entry": "entries", "session": "entries", "#abutment": "entries", "trace results": "entries", "requires": "entries",
 			"interactive tracing": "not-yet"
+		} }
+	] },
+	{ "title": "Embedding Reqq", "items": [
+		{ "page": "hosting/run-a-script.md", "words": {
+			"embed": "", "embedding": "", "host": "", "C#": "", "scripting engine": "", "CSharpScript": "run-a-script", "Jint": "run-a-script",
+			"MoonSharp": "run-a-script", "ReqqEngine": "run-a-script", "ProjectReference": "reference-the-project", "NuGet": "reference-the-project",
+			"RunResult": "find-out-whether-it-ran", "exit code": "pass-arguments-get-an-answer", "return value": "pass-arguments-get-an-answer",
+			"RunAsync": "run-without-waiting", "async": "run-without-waiting", "modules": "give-scripts-modules", "import": "give-scripts-modules",
+			"cache": "keep-the-engine", "thread safety": "keep-the-engine", "Native AOT": "which-tier-runs-a-script"
+		} },
+		{ "page": "hosting/values.md", "words": {
+			"globals": "", "host objects": "", "SetValue": "give-a-script-a-value", "Expose": "give-a-script-a-value",
+			"ExposeProperty": "let-a-script-set-a-value", "interface": "expose-an-interface-not-the-class", "callback": "take-a-lambda-from-a-script",
+			"delegate": "take-a-lambda-from-a-script", "capture output": "collect-what-a-script-says-and-give-it-input",
+			"stdin": "collect-what-a-script-says-and-give-it-input", "redirect console": "collect-what-a-script-says-and-give-it-input"
+		} },
+		{ "page": "hosting/permissions.md", "words": {
+			"sandbox": "", "permissions": "", "security": "what-the-sandbox-protects-and-what-it-does-not",
+			"untrusted code": "what-the-sandbox-protects-and-what-it-does-not", "timeout": "what-the-sandbox-protects-and-what-it-does-not",
+			"memory limit": "what-the-sandbox-protects-and-what-it-does-not", "MissingGrants": "see-what-a-script-lacks",
+			"Allow": "grant-types-and-namespaces", "allow list": "grant-types-and-namespaces", "AllowNamespace": "grant-types-and-namespaces",
+			"AllowAssembly": "grant-types-and-namespaces", "Deny": "take-things-away", "eval": "take-things-away",
+			"AllowEverything": "turn-the-sandbox-off", "full trust": "turn-the-sandbox-off", "ReDoS": "stop-a-regular-expression-that-runs-away",
+			"RegexTimeout": "stop-a-regular-expression-that-runs-away"
+		} },
+		{ "page": "hosting/commands.md", "words": {
+			"address": "", "host command": "", "ADDRESS environment": "", "custom command": "", "ReqqEngine.Address": "register-an-environment",
+			"handler": "register-an-environment", "SQL injection": "take-the-values-apart-from-the-text",
+			"FormattableString": "take-the-values-apart-from-the-text", "parameterized query": "take-the-values-apart-from-the-text",
+			"return value": "give-back-a-result", "async handler": "answer-later", "stdin": "take-a-text-as-input", "with input": "take-a-text-as-input",
+			"throw": "fail-a-command", "RC": "fail-a-command"
+		} },
+		{ "page": "hosting/errors-and-cancelling.md", "words": {
+			"exception": "tell-errors-apart", "diagnostics": "tell-errors-apart", "ScriptPlace": "tell-errors-apart", "compile error": "tell-errors-apart",
+			"warnings": "hear-of-warnings-before-the-script-runs", "timeout": "stop-a-script", "CancellationToken": "stop-a-script",
+			"kill a script": "stop-a-script", "callback": "lambdas-you-keep", "CancelKeptCalls": "lambdas-you-keep", "infinite loop": "stop-a-script", "concurrency": "run-several-scripts-at-once",
+			"thread safety": "run-several-scripts-at-once", "UI thread": "which-thread-runs-the-script", "deadlock": "which-thread-runs-the-script",
+			"Blazor": "which-thread-runs-the-script", "WASM": "which-thread-runs-the-script"
+		} },
+		{ "page": "hosting/sessions.md", "words": {
+			"ReqqSession": "", "embed a REPL": "", "interactive console": "", "eval": "run-entries", "scripting console": "run-entries",
+			"multiline input": "read-until-the-entry-is-complete", "IsComplete": "read-until-the-entry-is-complete", "source a file": "load-a-script",
+			"RunScript": "load-a-script", "syntax highlighting": "color-what-is-typed", "autocomplete": "offer-completions",
+			"IntelliSense": "offer-completions", "tab completion": "offer-completions"
 		} }
 	] },
 	{ "title": "Diagnostics", "closed": true, "minor": true, "folder": "diagnostics" },
