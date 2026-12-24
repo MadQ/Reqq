@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 11:31 EST (Eastern Standard Time)**
+**2026-12-24 19:03 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `04ea5c0`. No task branch is left. All 3,010 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `f08903e`. No task branch is left. All 3,021 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -42,6 +42,7 @@ merged into `dev` and pushed. The last merge is `04ea5c0`. No task branch is lef
 | `b13f996` | Silent mistakes ([#34](https://github.com/MadQ/Reqq/issues/34)): a line that ends with an operator goes on with the next; a `dynamic` variable no longer hides a procedure when it holds nothing to call; the hint RQ0224; `ReqqEngine.AsyncErrorDropped`. **Breaking:** `true`, `false`, `null`, `not` and `lam` name nothing (RQ0052); `main`'s `return` no longer hides the error of an unawaited `async` call |
 | `fb57022` | In `tiered`, the work of `async` calls and of lambdas on other threads is compiled too ([#35](https://github.com/MadQ/Reqq/issues/35)): each thread counts its own heat |
 | `04ea5c0` | A script can no longer catch its own cancellation, a session's kept lambda can be stopped between entries, and a refusal for lack of stack is not cached ([#33](https://github.com/MadQ/Reqq/issues/33)) |
+| `f08903e` | A nested type granted on its own can be named, `Environment.SpecialFolder`, with nothing else of the type it is in ([#31](https://github.com/MadQ/Reqq/issues/31)) |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -151,7 +152,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
   overload help in the REPL, an `interpret` that returns its variables.
 - A recursion through a very deep expression can run out of stack on the interpreter where compiled code finishes: an
   `InsufficientExecutionStackException` ([ยง12, *Nesting*](../design/language-design.md)).
-- A type nested in another, granted on its own, cannot be named ([#31](https://github.com/MadQ/Reqq/issues/31)).
+- A type nested in a generic type cannot be named; how is an open question ([#37](https://github.com/MadQ/Reqq/issues/37)).
 - A procedure with a declared type more than 200 calls down a chain that is bound at the first call is not checked for using an exposed
 	variable too early.
 - Code nested in itself compiles slowly near the limit: 990 `try` in each other take over 25 seconds on the IL tier, 500 take 5.
