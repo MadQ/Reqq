@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-23 23:06 EST (Eastern Standard Time)**
+**2026-12-24 09:20 EST (Eastern Standard Time)**
 
 ## Summary
 
-**The first samples, what writing them asked for, and four phases of the documentation.** All of it is merged into `dev`
-and pushed. The last merge is `81169e9`. No task branch is left. All 2,921 tests passed on its branch, on Windows.
+**The first samples, what writing them asked for, the documentation with its API reference, and the sandbox's gaps.** All of it is
+merged into `dev` and pushed. The last merge is `ef8cd86`. No task branch is left. All 2,950 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -36,6 +36,9 @@ and pushed. The last merge is `81169e9`. No task branch is left. All 2,921 tests
 | `e2a8198` | Code nested deeper than 1,000 levels is RQ0034 instead of a stack overflow, which ended the host; a cast of a `dynamic` value finds a type's own operators; one message on both tiers for a cast of a nullable without a value |
 | `dc17540` | The faults the reference's writers found, as the owner decided. **Breaking:** `string?` starts null; an exposed variable used before its first assignment is always an error; a module does not see the script that requires it; a raw string's line indented less than its closing quotes is RQ0050. New warnings RQ0221 to RQ0223, and RQ0666 with `#dijkstra on`; `u8` on interpolated strings; some twenty messages |
 | `81169e9` | Documentation, phase 4: 27 pages, tutorials, how-to, concepts and embedding, with the samples `settings`, `backup`, `releases`, `each` and `samples/Embed`. A procedure that returns nothing may call itself; `--allow` options are printed in double quotes, for cmd. **Breaking:** an operator or conversion of a type needs the type's grant |
+| `1d74b6a` | The sandbox's gaps ([#32](https://github.com/MadQ/Reqq/issues/32)). **Breaking:** `ReqqEngine.RegexTimeout` is a limit a script can't raise; in `reqq`, an `interpret` loads modules from the script's folder only, and a module on a network share needs a script on it (RQ0051); `Regex.CacheSize` is read-only |
+| `7ac8f72` | The REPL shows what `and` groups beside an `or`, by a shade of the terminal's background (idea 12); `ReqqSession.Groups` for hosts |
+| `ef8cd86` | The [API reference](../api/README.md), made from the XML comments by a test |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -57,6 +60,15 @@ The review ledgers stay behind too, but no loop is in progress, so nothing depen
 
 First: `git pull --ff-only` on `dev`, `roslyn_build_project`, then
 `dotnet test --solution Reqq.slnx --no-build` (20 seconds to a minute).
+
+## Decisions made (2026-12-24)
+
+- **§12, what the sandbox does not do:** a script can end the process with a stack overflow in .NET code, and an interface does not
+  hide the object behind it. Both are stated, not closed. `say` writes terminal escapes as given; idea 2 is the place to design that.
+- **§13, groups:** every `and` that is a side of an `or` without brackets, in conditions and patterns alike; a group in a group is a
+  step further, to be looked at again once used. No groups where the terminal doesn't tell its background, as Windows' console window.
+- **§15, the API reference** is in Git, `docs/api/`. After changing a public comment, run
+  `The_API_reference_is_what_the_comments_say` with `REQQ_UPDATE_API=1`.
 
 ## Decisions made (2026-12-23)
 
@@ -135,7 +147,9 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (�
 - Code nested in itself compiles slowly near the limit: 990 `try` in each other take over 25 seconds on the IL tier, 500 take 5.
 - Not measured: no benchmarks were run for #26 to #30, or for 2026-12-23 but for the nesting limit: parsing alone some 6% slower
   (1.59 to 1.70 ms per MB), lexing and parsing together and calls the same within the error.
-- **Nothing of 2026-12-23 was run on Linux or macOS,** the elevated answers' folders (`/var/lib/reqq`, `/var/db/reqq`) included.
+- The groups' background was tried in a pseudo console with a scripted answer, and Windows Terminal's own answer was read, but nobody
+  looked at the colors in a window, on a light background, in another terminal or over SSH.
+- **Nothing of 2026-12-23 and 24 was run on Linux or macOS,** the elevated answers' folders (`/var/lib/reqq`, `/var/db/reqq`) included.
 - An older Windows program reads `with input`'s UTF-8 in the console's code page, and Windows' own `sort` takes
   lines of one character for UTF-16 (in `docs/language/command.md`).
 - The REPL offers no members after a terse lambda's dot (`xs.Where(.`), and outside an argument (`f = .name`) there are
@@ -153,17 +167,16 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (�
 
 ## Next
 
-**The owner's look at phase 4,** which each phase of the documentation ends with ([plan](../design/documentation-plan.md#phases)). One
-question of the plan is open: how to make the API reference, with DocFX or with a script of our own from the XML file.
+**The owner's look at phase 4 and the API reference** ([plan](../design/documentation-plan.md#phases)), and at the groups' shades in a
+real terminal.
 
-**What phase 4 found and left:** the sandbox's gaps ([#32](https://github.com/MadQ/Reqq/issues/32)), a low-stack failure that is cached
-and cancellations that don't arrive ([#33](https://github.com/MadQ/Reqq/issues/33)), mistakes that Reqq accepts silently or explains
-badly ([#34](https://github.com/MadQ/Reqq/issues/34)).
+**What phase 4 found and left:** a low-stack failure that is cached and cancellations that don't arrive
+([#33](https://github.com/MadQ/Reqq/issues/33)), mistakes that Reqq accepts silently or explains badly
+([#34](https://github.com/MadQ/Reqq/issues/34)).
 
 Other candidates, none started and in no order:
 
 - **`.rqproj` files** (idea 9).
-- **The groups of a pattern shown by their background** in the REPL (idea 12).
 - **A language server:** exact colors, completion and errors in editors.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (§16), when the owner wants to return to it.
@@ -174,7 +187,7 @@ Other candidates, none started and in no order:
 The critic passes were removed from AGENTS.md in `5c949bf`; the review loop is meant to cover them. In this
 session it found real problems in most branches, all fixed: six in the question for grants, three in `--register`, two in the
 preview pane, seven in the samples, one in `warn`, two in
-`--dangerously-grant-all`, five in the patterns. It found seven in the editors' colors and one in the previewer. It found nothing in the elevated answers, the chained lines, `with input` or the terse lambdas. If
+`--dangerously-grant-all`, five in the patterns, one in the sandbox's gaps, four in the groups' background. It found seven in the editors' colors and one in the previewer. It found nothing in the elevated answers, the chained lines, `with input` or the terse lambdas. If
 bugs of the kind the critics caught turn up later in merged work, bring a pass back.
 
 Still open from the prompt audits:
