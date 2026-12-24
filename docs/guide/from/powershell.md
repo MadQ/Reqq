@@ -25,6 +25,8 @@ and it runs programs when you allow it to. To install it and run a script, see [
 | Default for null | `$name ?? "nobody"` (PowerShell 7) | `name otherwise "nobody"` |
 | Date and time | `Get-Date -Format "yyyy-MM-dd HH:mm"` | `$"{DateTime.Now:yyyy-MM-dd HH:mm}"` |
 | Environment variable | `$env:PATH` | `Environment.GetEnvironmentVariable("PATH")` (needs a grant) |
+| The script's own folder | `$PSScriptRoot` | `script.folder` |
+| Pass all arguments on | `git @args` | `address shell $"git {args}"` |
 
 [`parse`](../../language/parsing.md) can do much more than split at a character.
 
@@ -301,10 +303,11 @@ A variable keeps the type it got first, so a number's variable can't be given te
 Braces are filled in only in a string that starts with `$`, and there is no `$` before a variable's name. Single quotes make one
 character, so `'hello'` is an error. A backslash starts an escape, as in C#, unless the string starts with `@`.
 
-A quote inside a string is written `\"`. PowerShell's `""` compiles, but it is read as two strings side by side, so the quotes
-are lost:
+A quote inside a string is written `\"`. PowerShell's `""` is read as two strings side by side, so the quotes are lost,
+and Reqq warns about it ([RQ0049](../../diagnostics/RQ0049.md)):
 
 ```rexx
+-- warning: RQ0049
 name = "Ada"
 say "hello $name"
 say $"hello {name}"

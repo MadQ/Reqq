@@ -1,0 +1,8 @@
+-- warning: RQ0049 RQ0049 RQ0049
+-- Two quotes that touch are no quote in the string, as in Rexx or SQL: one warning for each chain of strings.
+say "he said ""hi"""
+say $"a{1}""b"
+x = "a" "b" || "c" || "" "d"
+say x
+say ["a","b"].Length "a\"b" "" 'c'
+say "a""b""c"

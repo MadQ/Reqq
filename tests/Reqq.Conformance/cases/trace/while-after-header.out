@@ -1,0 +1,6 @@
+     3 *-* do i = 1 to 3 while i < 2
+       >>>   1
+       >>>   True
+     3 *-* do i = 1 to 3 while i < 2
+       >>>   2
+       >>>   False

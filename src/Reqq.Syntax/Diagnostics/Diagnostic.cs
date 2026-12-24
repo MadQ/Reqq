@@ -165,6 +165,9 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0048: a <c>#culture</c> in a module, where the run's culture is not the module's to set.</summary>
 	ModuleCulture = 48,
 
+	/// <summary>RQ0049: two strings with nothing between them, <c>"a""b"</c>, are joined, where another language has a quote. A warning.</summary>
+	StringsTouch = 49,
+
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
 	/// <summary>RQ0100: a variable read before anything declares or assigns it.</summary>
@@ -292,7 +295,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0139: a type called to make an object that cannot be made; the arguments are the type and why.</summary>
 	CannotCreate = 139,
 
-	/// <summary>RQ0140: a type or a namespace where a value is needed; the arguments are the name and what it is.</summary>
+	/// <summary>RQ0140: a type, a namespace or a procedure where a value is needed; the arguments are the name and what it is.</summary>
 	NotAValue = 140,
 
 	/// <summary>RQ0141: a generic type with the wrong number of type arguments, or a non-generic one with some; the arguments are the name and the count it takes.</summary>
@@ -592,7 +595,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 	{
 		DiagnosticCode.BlankBeforeIndex => DiagnosticSeverity.Warning,
 		DiagnosticCode.PatternPartUseless or DiagnosticCode.PatternAlwaysSame => DiagnosticSeverity.Warning,
-		DiagnosticCode.EntryPointIgnored => DiagnosticSeverity.Warning,
+		DiagnosticCode.EntryPointIgnored or DiagnosticCode.StringsTouch => DiagnosticSeverity.Warning,
 		_ => DiagnosticSeverity.Error,
 	};
 
@@ -665,7 +668,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.PauseInInterpret => "'trace ?' cannot pause here: this is the code of an 'interpret', and the script that runs it has no 'trace ?' of its own, so its run has nowhere to pause.",
 		DiagnosticCode.ModuleExpose => $"'{Argument}' is in a module, so it cannot expose variables: it does not know which script will load it.",
 		DiagnosticCode.EndConditionNotLoop => $"'do {Argument}' is not a loop, so its 'end' takes no 'while' or 'until'.",
-		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: start the loop with a plain 'do' and end it with 'end until …'.",
+		DiagnosticCode.TopTestedUntil => "Reqq tests 'until' where it is written: leave it out here and end the loop with 'end until …'.",
 		DiagnosticCode.UndefinedName => $"'{Argument}' has not been declared or assigned before this.{(Argument2 is null ? "" : " " + Argument2)}",
 		DiagnosticCode.UnknownType => $"Unknown type '{Argument}'.",
 		DiagnosticCode.CannotConvert => $"Cannot convert {Argument} to {Argument2}.",
@@ -717,7 +720,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ReadOnlyMember => $"'{Argument}' is read-only.",
 		DiagnosticCode.CopyNotAssignable => $"This {Argument2} is a copy, so changing its '{Argument}' would change nothing. Assign it to a variable, change that, and assign it back.",
 		DiagnosticCode.CannotCreate => $"Cannot make an object of {Argument}: {Argument2}.",
-		DiagnosticCode.NotAValue => $"'{Argument}' is {Argument2}, not a value.",
+		DiagnosticCode.NotAValue => $"'{Argument}' is {Argument2}, not a value.{(Argument2 == "a procedure" ? $" Call it as '{Argument}(…)', with no blank before the '('." : "")}",
 		DiagnosticCode.TypeArgumentCount => $"'{Argument}' takes {Argument2}.",
 		DiagnosticCode.TypeArgumentConstraint => $"The type arguments do not fit {Argument}: {Argument2}",
 		DiagnosticCode.NotIndexable => $"A value of type {Argument} cannot be indexed.",
@@ -786,6 +789,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.StepIsZero => "The loop's step ('by') is 0, so the loop would never move on. For a loop that runs until something leaves it, write 'do forever'.",
 		DiagnosticCode.EntryPointShape => $"The script cannot start with '{Argument}': {Argument2}. A 'main' has no parameters, or one 'array of string', and returns nothing or an 'int', the exit code.",
 		DiagnosticCode.EntryPointIgnored => $"'{Argument}' is not run: the script has instructions outside its procedures, and it starts with those. Call it from them, as in 'call {Argument}({Argument2})', or move them into it.",
+		DiagnosticCode.StringsTouch => "Two strings touch here and are joined, without a quote between them. For a quote in a string, write '\\\"'; to join two strings, put '||' between them.",
 		DiagnosticCode.NoIdentity => $"'is same as' cannot compare a value of type '{Argument}', which has no identity: only objects do, and a value type or a string is not one. Use '=' to compare values.",
 		DiagnosticCode.BlankBeforeIndex => "The blank before '[' makes an array literal of it, concatenated with the value before it. To index that value, write the '[' right after it, with no blank.",
 		DiagnosticCode.NotAnEntry => $"A dictionary literal is made of 'key: value' entries and of '..' before a dictionary to take in: {Argument}.",

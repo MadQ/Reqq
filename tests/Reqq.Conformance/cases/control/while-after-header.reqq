@@ -1,0 +1,40 @@
+-- 'while' after a counted loop or a loop over items (language design §7, Loops): tested before each pass, with the pass's own value.
+do i = 1 to 10 while i < 3
+	say "count" i
+end
+say "after" i
+
+-- No limit but the condition, and one that is false at the start: no pass, and the start value stays.
+do i = 5 while i < 5
+	say "never"
+end
+say "after" i
+
+do c over "abcd" while c <> 'c'
+	say c
+end
+
+do (name, age) over [("Ada", 36), ("Bo", 70), ("Cy", 12)] while age < 60
+	say name age
+end
+
+-- 'iterate' goes on to the next test, and a test at each end is made at its own end.
+total = 0
+do i = 1 to 10 while total < 6
+	if i = 2 then iterate
+	total += i
+	say "total" total
+end until i = 4
+say "after" i
+
+-- The item is converted before the test sees it, and the test may call and may leave an outer loop alone.
+outer: do n as long over [1, 2, 3] while small(n)
+	do j = 1 to 3 while j < n
+		say "n" n "j" j
+	end
+end outer
+
+procedure small(n as long) as bool
+	say "small?" n
+	return n < 3
+end

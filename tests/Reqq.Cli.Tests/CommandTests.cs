@@ -415,6 +415,78 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// A list in a command is an argument for each of its values, so <c>{args}</c> hands a script's own arguments on as they
+	/// came, blanks and all, as bash's <c>"$@"</c> does; an empty list is no argument at all. With text or a quote around it, the
+	/// command is an error (<see cref="ArgumentException"/>) and nothing runs, as which argument the text goes with is not known.
+	/// </summary>
+	/// <remarks>
+	/// The program is <c>reqq</c> itself, on a child script that prints how many arguments it got and each in brackets. The
+	/// script's own are its path, the child's, then <c>two words</c> and an empty one: were the list joined, the count would be
+	/// off, and were it split at blanks, too. The numbers show that a value is written in the invariant culture, as one in a hole of its own is.
+	/// </remarks>
+	[Test]
+	public async Task A_list_in_a_shell_command_is_an_argument_for_each_value()
+	{
+		using var folder = new ScriptFolder();
+		var child = folder.Write("child.reqq", """
+			line = args.Length
+			do arg over args
+				line = line || "[" || arg || "]"
+			end
+			say line
+			""".Replace("line = args.Length", "line = $\"{args.Length}\""));
+		var script = folder.Write("pass.reqq", """
+			numbers = [1.5, 2]
+			none = array of string(0)
+			code = address shell $"{args}"
+			code = address shell $"{args[0]} {args[1]} a {numbers} {none} b"
+			try
+				code = address shell $"{args[0]} {args[1]} x{args}"
+			catch e as ArgumentException
+				say "refused"
+			end
+			""");
+
+		await Assert.That(Reqq("--address", "shell", script, Executable, child, "two words", "")).IsEqualTo(new Run(0,
+			"2[two words][]\n4[a][1.5][2][b]\nrefused\n", ""));
+	}
+
+	/// <summary>
+	/// The compiler's warnings are written before the script runs, once, so a script that fails still shows them, above its
+	/// error: here RQ0049, for the two strings that touch, and then the division by zero.
+	/// </summary>
+	/// <remarks>Only the starts of the two lines are compared: the messages' wording may change.</remarks>
+	[Test]
+	public async Task A_warning_is_written_before_the_script_runs()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("touch.reqq", "say \"a\"\"b\"\nx = 0\nsay 1 % x");
+		foreach (var tier in Tiers)
+		{
+			var run = Reqq("--tier", tier, script);
+			var lines = run.Error.TrimEnd('\n').Split('\n');
+			await Assert.That((run.Code, run.Output, lines.Length)).IsEqualTo((1, "ab\n", 2)).Because(tier);
+			await Assert.That(lines[0]).StartsWith($"{script}(1,7): warning RQ0049: ").Because(tier);
+			await Assert.That(lines[1]).StartsWith($"{script}(3,1): error DivideByZeroException: ").Because(tier);
+		}
+	}
+
+	/// <summary>
+	/// <c>script.folder</c> is the script's own folder, a full path, though the command was given a relative one and runs in
+	/// another folder; the script's errors still name the path as it was typed. From standard input there is no file, so it is null.
+	/// </summary>
+	[Test]
+	public async Task A_script_finds_its_own_folder()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("where.reqq", "say script.path\nsay script.folder");
+		var full = Path.GetFullPath(script);
+		var typed = Path.GetRelativePath(Environment.CurrentDirectory, full);
+		await Assert.That(Reqq(typed)).IsEqualTo(new Run(0, $"{full}\n{Path.GetDirectoryName(full)}\n", ""));
+		await Assert.That(ReqqWithInput("say script.folder is null", "-")).IsEqualTo(new Run(0, "True\n", ""));
+	}
+
+	/// <summary>
 	/// <c>address capture</c> runs a program as <c>shell</c> does and gives its exit code and its output as text
 	/// (language design §12, issue #28), under the names <c>code</c> and <c>output</c>, on both tiers.
 	/// </summary>

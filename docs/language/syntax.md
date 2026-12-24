@@ -675,6 +675,9 @@ say name"!"
 say "count:" [2, 3, 5].Length
 ```
 
+Two strings with nothing between them, `"a""b"`, are joined too. As that is how other languages write a quote in a string, it
+is a warning ([RQ0049](../diagnostics/RQ0049.md)): write `\"` for the quote, or `||` to join.
+
 A word that separates the parts of a clause (`then`, `else`, `to`, `by`, `over`, `while`,
 `until`, `when`, `expose`, `using`, `as`, `catch`, `finally`, `end`) or that is an operator never
 starts a concatenated term, so it ends the expression before it. Where it starts an expression,

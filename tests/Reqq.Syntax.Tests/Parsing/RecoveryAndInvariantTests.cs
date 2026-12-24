@@ -213,6 +213,34 @@ public class RecoveryAndInvariantTests
 	}
 
 	/// <summary>
+	/// A condition without its <c>then</c> is parsed a second time, up to the instruction in it, so that the missing word is the one
+	/// error. Conditions in lambdas in conditions must not each do so: the work would double with every level, and a
+	/// script of 60 short lines, from someone a host does not trust, would keep its parser busy for ever.
+	/// </summary>
+	/// <remarks>
+	/// 60 levels would be some 10^18 parses if each doubled the work, and are under 2,000 when each remembers where it ends; the time limit is far
+	/// above what those need and far below what the doubling would take. Each level reports its own missing <c>then</c>.
+	/// </remarks>
+	[Test, Timeout(20_000)]
+	public async Task Nested_conditions_without_then_are_not_parsed_over_and_over(CancellationToken cancellationToken)
+	{
+		const int depth = 60;
+		var source = string.Concat(Enumerable.Repeat("if lam x do\n", depth)) + "nop\n" + string.Concat(Enumerable.Repeat("end\n", depth));
+		var result = await Task.Run(() => Parse(source), cancellationToken).WaitAsync(cancellationToken);
+		await Assert.That(result.Diagnostics.Count(d => d.Id == "RQ0019")).IsGreaterThanOrEqualTo(depth);
+		await Assert.That(CheckInvariants(result)).IsEqualTo("");
+	}
+
+	/// <summary>
+	/// A missing <c>then</c> is the one error in a lambda in a condition too, and in the condition around it, so neither forgets where
+	/// it ends because of the other. Each <c>if</c> is without it, and in each the instruction would otherwise be joined to the value before it.
+	/// </summary>
+	/// <remarks>The inner <c>do</c> has an <c>end</c> of its own: were it not read as a block, that would end the lambda, and errors would follow.</remarks>
+	[Test]
+	public async Task A_missing_then_is_one_error_in_a_lambda_in_a_condition_too() =>
+		await Assert.That(DiagnosticIds("if xs.Any(lam x do\n\tif x > 1 do\n\t\tsay x\n\tend\n\treturn true\nend) say 1\nsay 2")).IsEqualTo("RQ0019 RQ0019");
+
+	/// <summary>
 	/// The node layout stays at 12 bytes, like a token: a million nodes fit in 12 MB.
 	/// </summary>
 	[Test]

@@ -6,7 +6,7 @@ every execution tier, and a case passes only when each tier gives the expected r
 It also runs the samples of the documentation: those of the run-time diagnostics' pages
 (`docs/diagnostics/RQ1*.md`), which must fail as the page says, and those of the language
 reference (`docs/language/`), the guides (`docs/guide/`, `hosting/`, `repl/`) and of the top-level
-`README.md`, which must compile and run without an error, or fail exactly as an `-- invalid:` marker
+`README.md`, which must compile and run without an error or a warning, warn as a `-- warning:` marker says, or fail exactly as an `-- invalid:` marker
 says, and write the same on every tier. An ` ```output ` fence below a sample, before the next one, must be exactly
 what it writes; without one, what it writes is not checked against the page. A sample takes the lines a case takes (below). One whose
 setup would distract a reader may hide it in an HTML comment directly above its fence, which a

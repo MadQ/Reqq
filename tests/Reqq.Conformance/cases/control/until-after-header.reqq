@@ -1,0 +1,8 @@
+-- invalid: RQ0033 RQ0100
+-- 'until' is tested where it is written, so not in a header; and a 'while' there is bound before the body.
+do i = 1 to 10 until i = 3
+	say i
+end
+do i = 1 to 10 while later < 3
+	later = i
+end

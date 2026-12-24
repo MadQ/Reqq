@@ -51,6 +51,21 @@ end
 	variable from there on, and a procedure that does not [`expose`](expose.md) it has no `args` at all
 	([RQ0100](../diagnostics/RQ0100.md)).
 
+### The script's own file: `script`
+
+`script.path` is the full path of the script's file, and `script.folder` the folder it is in, so a script finds what lies
+beside it from whatever folder it is run:
+
+```rexx
+-- grant: System.IO.Path
+settings = Path.Join(script.folder, "settings.json")
+```
+
+- In a [module](syntax.md#requires) they are the module's own.
+- Both are null where there is no file: a script read from standard input, a REPL entry, or a script a host runs
+	without a full path. Null reads as empty.
+- `script` alone is no value. A variable, constant or name of your own called `script` comes first, as for `args`.
+
 ### `main`
 
 A script that has no instructions outside its procedures starts with its procedure `main`:

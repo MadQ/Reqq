@@ -135,3 +135,5 @@ Reqq.Hosting.ReqqEngine.ErrorOutput.set -> void
 Reqq.Hosting.RunResult.MissingNamespaces.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Reqq.Hosting.ReqqEngine.Expose<T>(string! name, T value) -> void
 Reqq.Hosting.ReqqEngine.ExposeProperty<T>(string! name, System.Func<T>! get, System.Action<T>? set = null) -> void
+Reqq.Hosting.ReqqEngine.Warned.get -> System.Action<System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptDiagnostic!>!>?
+Reqq.Hosting.ReqqEngine.Warned.set -> void

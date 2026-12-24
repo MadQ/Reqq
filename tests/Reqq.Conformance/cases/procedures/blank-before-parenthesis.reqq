@@ -1,0 +1,9 @@
+-- invalid: RQ0140 RQ0140 RQ0100
+-- 'twice (2)' is two values, 'twice' and '(2)', and a procedure's name alone is no value but where a delegate is made of it. A name that is nothing is still RQ0100.
+say twice (2)
+if twice = 2 then nop
+say thrice (2)
+
+procedure twice(x as int) as int
+	return x * 2
+end

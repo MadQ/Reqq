@@ -1,0 +1,14 @@
+-- invalid: RQ0019 RQ0019 RQ0019 RQ0019
+-- A missing 'then' is the one error: the instruction after it, a block with its 'end' too, is still read as one.
+n = 2
+if n > 1 do
+	say n
+end
+if n > 1 say n
+else say "small"
+if (n + 1) * 2 > 1
+	say n
+select
+	when n = 2 say "two"
+	otherwise nop
+end

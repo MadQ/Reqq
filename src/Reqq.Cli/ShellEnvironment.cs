@@ -187,8 +187,10 @@ static class ShellEnvironment
 	/// <summary>
 	/// The words of <paramref name="command"/>: its format split at blanks and tabs, a word in double quotes keeping
 	/// its blanks, with each hole's value, formatted in the invariant culture as the hole says, put in whole. A word
-	/// that holds a hole is a word even when its value is empty, as <c>-m {message}</c> passes an empty message.
+	/// that holds a hole is a word even when its value is empty, as <c>-m {message}</c> passes an empty message. A list, as
+	/// in <c>git {args}</c>, is a word for each of its values, none for an empty one, as bash's <c>"$@"</c> is.
 	/// </summary>
+	/// <exception cref="ArgumentException">A quote is not closed, or a list has text or quotes around it.</exception>
 	internal static List<string> Words(FormattableString command)
 	{
 		var format = command.Format;
@@ -209,6 +211,17 @@ static class ShellEnvironment
 			else if (c == '{')
 			{
 				var end = format.IndexOf('}', i);
+				if (ListOf(format.AsSpan(i + 1, end - i - 1), arguments) is { } list)
+				{
+					// With text around it, which argument that text goes with is anyone's guess.
+					if (inWord || quoted || end + 1 < format.Length && format[end + 1] is not (' ' or '\t'))
+						throw new ArgumentException($"A list in a shell command gives an argument for each of its values, so it is a word of its own, with blanks around it: {format}");
+					foreach (var value in list)
+						words.Add(string.Format(CultureInfo.InvariantCulture, "{0}", value));
+					i = end;
+					continue;
+				}
+
 				word.Append(Hole(format.AsSpan(i + 1, end - i - 1), arguments));
 				inWord = true;
 				i = end;
@@ -239,6 +252,9 @@ static class ShellEnvironment
 		return words;
 	}
 
+	/// <summary>The value of the hole <paramref name="hole"/> when it is a list, an array or any other sequence but a string; null when it is one value, or has a format.</summary>
+	static System.Collections.IEnumerable? ListOf(ReadOnlySpan<char> hole, object?[] arguments) =>
+		int.TryParse(hole, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && arguments[index] is System.Collections.IEnumerable list and not (string or IFormattable) ? list : null;
 	/// <summary>The value of the hole <paramref name="hole"/> (<c>0</c>, <c>0,8</c>, <c>0:N2</c>) as text.</summary>
 	static string Hole(ReadOnlySpan<char> hole, object?[] arguments)
 	{

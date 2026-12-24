@@ -193,6 +193,9 @@ dotnet build gave 0
 	value such as `x; rm -rf ~` reaches the program as text, never as a second command. A word that
 	is only a hole is an argument even when its value is empty. A value is written in the invariant
 	culture, so `1.5` is `1.5` everywhere.
+- **A list is an argument for each of its values**, whatever they hold, and none when it is empty. So `{args}` hands the
+	script's own arguments on: `address shell $"git {args}"`. It is a word of its own: with text or quotes around it, the
+	command is an `ArgumentException`.
 - **A value can still look like an option.** `--upload-pack=…` as a value is one argument, which
 	`git` then reads as its option. Before a value the script did not write itself, put `--` when
 	the program takes it, which ends its options: `$"git clone -- {url}"`.

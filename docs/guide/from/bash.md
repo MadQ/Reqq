@@ -52,6 +52,8 @@ programs when you allow it to. To install it and run a script, see [the first sc
 | One argument, how many | `$1`, `$#` | `args[0]`, `args.Length` |
 | Each argument | `for a in "$@"; do …; done` | `do a over args; say a; end` |
 | All arguments as one string | `"$*"` | `parse arg all` |
+| Pass them all on | `git "$@"` | `address shell $"git {args}"` |
+| The script's own folder | `$(dirname "$0")` | `script.folder` |
 
 `args` counts from 0, so `$1` is `args[0]`. An argument that holds blanks stays whole. Reading past the last one is an error;
 `parse arg` gives `null` for an argument that is not there.

@@ -1,0 +1,5 @@
+-- The header is shown with its 'while', and the test's value after the variable's, for the pass that is not run too.
+trace results
+do i = 1 to 3 while i < 2
+	nop
+end

@@ -697,6 +697,9 @@ By default (`#abutment on`), Rexx rules apply:
 	`say "Total:" total`.
 - Abuttal (no blank) concatenates without a blank, except where the
 	[suffix rule](#string-literals) applies. `||` concatenates explicitly.
+- **Two strings that touch are a warning,** RQ0049 (*decided and built 2026-12-23*): `"he said ""hi"""` is a quote in the string in Rexx, SQL and
+	PowerShell, and here three strings joined, without the quotes. The result stays, as abuttal is what it says it is. *Rejected:* reading `""` as a quote,
+	as an escape is `\"` and a verbatim or raw string takes quotes already; an error, as nothing is wrong with the program itself.
 - A call needs an abutted parenthesis: `f(x)` is a call, `f (x)` is `f` concatenated with
 	`(x)`.
 - An index needs an abutted bracket too (*decided and built 2026-12-20,*
@@ -805,6 +808,10 @@ say i
 	steps, as in Rexx: it sees the pass just run. So the loop above says 1 and 2, and `i` stays 2.
 	Testing after the step would have the condition see a value no pass ran with.
 - A loop with a test at both ends (`do while a … end until b`) runs while both let it.
+- **`do i = 1 to 10 while x`, and `do x over items while y`** (*decided and built 2026-12-23*, from the owner), as Rexx has it: a
+	test before each pass, made when the variable has the pass's value. The variable keeps the value the test failed for.
+	- *Not `until` there* (RQ0033): Rexx writes it at the top and tests it at the bottom, the surprise `end until` is there to avoid.
+	- *As built:* the binder puts `if not x then leave` at the top of the pass, so neither tier has code of its own for it.
 - After `end`, `while` and `until` always start a condition, though keywords are not reserved:
 	a loop variable or a label called `while` or `until` cannot be named at its `end`. A rule
 	by what follows (nothing after the word: a name) would read the same two words two ways.
@@ -1190,6 +1197,14 @@ say what               -- disk full
 		for any variable: quietly reading the arguments there would hide a forgotten `expose`.
 	- A module's `args` is the script's arguments, whatever the script calls its own variables.
 	- It is there wherever `parse arg` is, and it is the run's own copy of the array.
+- **The script's own file: `script.path` and `script.folder`** (*decided and built 2026-12-23*), for a script that needs what
+	lies beside it. In a module they are the module's own, as PowerShell's `$PSScriptRoot` and Python's `__file__` are.
+	- *Not a keyword,* and hidden by a name of the script's own, as `args` is. `script` alone is no value: it has these two parts.
+	- *Null where there is no file,* rather than a guess from the current folder: standard input, a REPL entry (a procedure of a loaded script keeps its own file), and a host's
+		script whose path is not full. A host tells a script no more than the path it gave.
+	- *As built:* a constant, known when the script is bound: the path itself when it is full, else the one the module resolver
+		answers for the script (§12). So the `reqq` command shows the path as it was typed in its messages, and the script has the full one,
+		also after it changes the current folder. *Rejected:* a property on the engine, as an engine runs many scripts.
 - **A script may start with `main`** (*decided and built 2026-12-23*), for those who come from C# and like it: a script with no
 	instructions outside its procedures, which did nothing before, calls `main(args)` and ends with the `int` it returns.
 	- *Forms:* no parameters or one `array of string`; nothing or an `int`; `async` too, which is waited for; `main` or
@@ -2347,6 +2362,8 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 - **An error is exit code 1**: compile-time errors (the script does not run), a run-time error,
 	or a command line it cannot use. A script's own `exit 1` reads the same; telling them apart is
 	what the messages on standard error are for.
+- **Warnings are written before the script runs** (*decided and built 2026-12-23*), so one that fails shows them too, above its
+	error. A host does the same with `ReqqEngine.Warned`; `RunResult.Diagnostics` still has them. The REPL writes an entry's after it, as before.
 - **Input:** a script's `parse pull` reads standard input, as UTF-8 when it is piped in, opened
 	at the first read so a script that reads none pays nothing for it. A script the command read
 	from standard input (`-`) has used it up: its `parse pull` reads the end.
@@ -2381,6 +2398,9 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 		injection §8 rules out by design. The cost is no pipes, redirects or globs, and on Windows
 		no cmd built-ins (`dir`) or `.cmd` files (`npm`): a script that wants them writes
 		`cmd /c …` or `sh -c …` itself, and with it the quoting.
+	- **A list in a command is an argument for each of its values** (*decided and built 2026-12-23*), so `$"git {args}"` hands a
+		script's arguments on, as bash's `"$@"` does. It was the text `System.String[]`. A list with text or a quote around it is an error, as
+		`x{args}` could mean three things.
 	- **A bare program name is found on `PATH` alone**, as a POSIX shell finds it (on Windows an
 		`.exe` or `.com`), and **a batch file is refused** on Windows. *Why:* `Process.Start` looks
 		in the command's own folder and the current one first, so a cloned repository's own `git`
@@ -3438,3 +3458,7 @@ Open questions elsewhere:
 - 2026-12-23: §7, **Breaking:** a positional pattern of `parse` counts its column from 0, not from 1.
 - 2026-12-23: §7: a loop whose next step would not fit its variable's type ends without it.
 - 2026-12-23: §7: `args`, the arguments as an array; a script without instructions starts with its `main`. **Breaking:** a module's `main` is no longer the script's to call.
+- 2026-12-23: §7, a `while` after a loop's header, `do i = 1 to 10 while x`; `script.path` and `script.folder`. §12, a list in a shell command is an
+	argument for each value; warnings are written before the script runs, `ReqqEngine.Warned`.
+- 2026-12-23: §6, two strings that touch, `"a""b"`, are the warning RQ0049. A missing `then` is one error, where it is missing. **Breaking:** a procedure's name
+	where a value is needed is RQ0140, not RQ0100.
