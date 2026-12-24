@@ -146,6 +146,10 @@ public static class ModuleResolvers
 		};
 	}
 
-	/// <summary>Whether <paramref name="path"/>, a full one, is a share's or a device's: on Windows, one that starts with two backslashes. Elsewhere a share is a folder like any other.</summary>
-	static bool OnShare(string path) => OperatingSystem.IsWindows() && path.StartsWith(@"\\", StringComparison.Ordinal);
+	/// <summary>
+	/// Whether <paramref name="path"/>, a full one, is a share's or a device's: on Windows, any that doesn't start with a drive, as
+	/// Windows has several spellings for them (<c>\\server</c>, <c>\\?\UNC\server</c>, <c>\??\UNC\server</c>). Elsewhere a share is
+	/// a folder like any other.
+	/// </summary>
+	static bool OnShare(string path) => OperatingSystem.IsWindows() && path is not [>= 'A' and <= 'Z' or >= 'a' and <= 'z', ':', '\\', ..];
 }

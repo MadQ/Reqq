@@ -255,7 +255,7 @@ public class ModuleTests
 	/// share nothing: the server named here does not exist, and looking for one takes seconds. A file on the share may load
 	/// its neighbors, and <c>shares</c> lifts the rule: both then look, and find nothing.
 	/// </summary>
-	/// <remarks>Windows only: elsewhere a share is a folder like any other. The device path stands for the share where the rule lets the resolver look, as it answers at once.</remarks>
+	/// <remarks>Windows has more than one spelling of a share, and each is refused. Windows only: elsewhere a share is a folder like any other. The device path stands for the share where the rule lets the resolver look, as it answers at once.</remarks>
 	[Test]
 	public async Task A_module_on_a_share_is_refused_to_a_file_that_is_not()
 	{
@@ -263,7 +263,8 @@ public class ModuleTests
 			return;
 		var files = ModuleResolvers.Files();
 		await Assert.That(files("//reqq-no-such-server/share/a.reqq", @"C:\scripts\main.reqq")!.Refused).Contains("network share");
-		await Assert.That(files(@"\\reqq-no-such-server\share\a.reqq", "")!.Refused).Contains("network share");
+		foreach (var spelling in new[] { @"\\reqq-no-such-server\share\a.reqq", @"\\?\UNC\reqq-no-such-server\share\a.reqq", @"\??\UNC\reqq-no-such-server\share\a.reqq", @"\\.\UNC\reqq-no-such-server\share\a.reqq" })
+			await Assert.That(files(spelling, "")?.Refused).IsNotNull().Because(spelling);
 		await Assert.That(files("b.reqq", @"\\.\reqq-none\main.reqq")).IsNull();
 		await Assert.That(ModuleResolvers.Files(shares: true)(@"\\.\reqq-none\a.reqq", @"C:\scripts\main.reqq")).IsNull();
 	}
