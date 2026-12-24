@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-23 21:54 EST (Eastern Standard Time)**
+**2026-12-23 22:29 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, and the first three phases of the documentation.** All of it is merged into `dev`
-and pushed. The last merge is `e2a8198`. No task branch is left. All 2,798 tests passed on its branch, on Windows.
+and pushed. The last merge is `dc17540`. No task branch is left. All 2,848 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -34,6 +34,7 @@ and pushed. The last merge is `e2a8198`. No task branch is left. All 2,798 tests
 | `dd9827c` | `do i = 1 to 10 while x` (idea 13), `script.path` and `script.folder`, a list in a shell command as an argument each, warnings before the run (`ReqqEngine.Warned` for hosts), RQ0049 for `"a""b"`, one error for a missing `then`. **Breaking:** a procedure's name as a value, `say f (2)`, is RQ0140, not RQ0100 |
 | `662fc77` | Documentation, phase 3, the reference: a page per subject, with conversions, null, arguments and delegates new; every page tried against `reqq` by a reviewer |
 | `e2a8198` | Code nested deeper than 1,000 levels is RQ0034 instead of a stack overflow, which ended the host; a cast of a `dynamic` value finds a type's own operators; one message on both tiers for a cast of a nullable without a value |
+| `dc17540` | The faults the reference's writers found, as the owner decided. **Breaking:** `string?` starts null; an exposed variable used before its first assignment is always an error; a module does not see the script that requires it; a raw string's line indented less than its closing quotes is RQ0050. New warnings RQ0221 to RQ0223, and RQ0666 with `#dijkstra on`; `u8` on interpolated strings; some twenty messages |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -81,7 +82,9 @@ The reasons are in the [language design](../design/language-design.md), in the s
   Git's own `link` is found in place of the linker, and the SDK remembers it in `artifacts/obj`: delete the project's folder there.
 - **LINQ stays lazy in samples and pages:** `.ToArray()` only where it is needed, with the reason behind it, `.ToList()` only for a
   `List of T` used as one. The rule is in `.claude/agents/docs-writer.md`.
-- New diagnostics: RQ0209 to RQ0220, RQ1019, RQ1020, RQ9006 to RQ9008.
+- **ยง3, `#dijkstra on`** asks for RQ0666, the warning about every `jump`. The design said "opt-in" and not how, so the directive is the
+	agent's choice, for the owner to confirm.
+- New diagnostics: RQ0050, RQ0209 to RQ0223, RQ0666, RQ1019, RQ1020, RQ9006 to RQ9008.
 - `Same`, `Warn` and `Input` are at the end of `Keyword`, out of order, on purpose: the parser's keyword sets are a
   `ulong`, and `When` is bit 63.
 
@@ -125,6 +128,9 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
   overload help in the REPL, an `interpret` that returns its variables.
 - A recursion through a very deep expression can run out of stack on the interpreter where compiled code finishes: an
   `InsufficientExecutionStackException` ([ยง12, *Nesting*](../design/language-design.md)).
+- A type nested in another, granted on its own, cannot be named ([#31](https://github.com/MadQ/Reqq/issues/31)).
+- A procedure with a declared type more than 200 calls down a chain that is bound at the first call is not checked for using an exposed
+	variable too early.
 - Code nested in itself compiles slowly near the limit: 990 `try` in each other take over 25 seconds on the IL tier, 500 take 5.
 - Not measured: no benchmarks were run for #26 to #30, or for 2026-12-23 but for the nesting limit: parsing alone some 6% slower
   (1.59 to 1.70 ms per MB), lexing and parsing together and calls the same within the error.
@@ -145,21 +151,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 
 ## Next
 
-**First: the faults the reference's writers and reviewers found in Reqq,** none of them fixed yet, and some for the owner to decide:
-
-- `string?` without a value starts as `""`, where `int?` and `List? of int` start as null.
-- An exposed variable first assigned after the call is RQ0100 without a type, but compiles and reads its starting value with
-  `as int`. Proposed: an error both ways (**Breaking**).
-- A module can call the requiring script's procedures and read its constants; the design does not say whether it may.
-- `s = t` with an `object` that holds the same text is False without a warning, where C# warns.
-- `$"ab"u8` is RQ0100, though the design says any string takes `u8`; a raw string takes a line indented less than its closing
-  quotes; `jump anyway` does nothing (RQ0666 was never built).
-- No warning for `not x > 3` on a number, or for `"name:" name otherwise "none"`.
-- Messages: `ref and out parameters are not supported yet` for a try-call with a `dynamic` value; internal names in RQ0030
-  (`do times`); several errors for one mistake (`out 5`, an unclosed `{`, `a[^1]`); `cannot read` for a write; `'='` for `<>`;
-  `use System.Collections.ObjectModel` suggesting a grant that isn't enough; the assembly-qualified names in RQ0133.
-
-**Then the documentation's phase 4** ([plan](../design/documentation-plan.md#phases)): the rest of the tutorials, how-to pages, concepts
+**The documentation's phase 4** ([plan](../design/documentation-plan.md#phases)): the rest of the tutorials, how-to pages, concepts
 and embedding.
 
 Other candidates, none started and in no order:
