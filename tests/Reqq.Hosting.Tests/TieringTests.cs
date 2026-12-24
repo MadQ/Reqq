@@ -83,7 +83,8 @@ public class TieringTests
 	/// The script calls a procedure in a loop until the procedure finds itself compiled, and exits with the pass it got there
 	/// at and the total its calls kept in a variable the top level shares. It asks the host, through an environment that
 	/// answers whether the command came from the IL tier's code (<c>ReqqScript</c> on the stack). With a heat of 10 the
-	/// compile starts at the tenth check, and takes about a millisecond, some thousands of passes; a run that never moves
+	/// compile starts at the tenth check, in the fifth pass, as the loop and the call each check once a pass. It takes about a
+	/// millisecond, some thousands of passes, or none when the machine is busy and the script's thread waits meanwhile; a run that never moves
 	/// ends its 1,000,000 passes with 0, which fails in seconds although each pass asks for a stack trace. The total is checked against the pass, so a variable the compiled
 	/// code did not take over from the interpreter (it would start again at 0) fails too.
 	/// </remarks>
@@ -109,7 +110,7 @@ public class TieringTests
 		await Assert.That(string.Join("; ", result.Diagnostics)).IsEqualTo("").Because("the script compiles");
 		var parts = ((string)result.ExitValue!).Split(' ');
 		var pass = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
-		await Assert.That(pass).IsGreaterThan(10).Because("the run moves only once it is hot, and the compile is done");
+		await Assert.That(pass).IsGreaterThanOrEqualTo(5).Because("the run moves only once it is hot, and the compile is done");
 		await Assert.That(parts[1]).IsEqualTo(parts[0]).Because("every call counted in the variable the tiers share, before the move and after");
 	}
 
