@@ -1,0 +1,11 @@
+-- invalid: RQ0100 RQ0100
+-- With an 'args' of the script's own (language design §7, Script arguments), a procedure that does not expose it has no
+-- 'args' at all, as for any other variable, and nor has a lambda written before it: reading the script's arguments there
+-- instead would hide the mistake.
+count as Func of int = lam () to args.Length
+args = [1, 2]
+say shown() count.Invoke()
+
+procedure shown() as int
+	return args.Length
+end

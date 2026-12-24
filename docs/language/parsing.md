@@ -28,8 +28,52 @@ say name               -- ada
 
 ## Script arguments
 
-`parse arg` reads the arguments the host passed to the run: the words after the script's path on
-the [`reqq` command](command.md) line, or the list a host gives `ReqqEngine.Run`. It reads the
+A script's arguments are the words after its path on the [`reqq` command](command.md) line, or the list a host gives
+`ReqqEngine.Run`. There are three ways to read them: `args` has them as an array, `parse arg` puts them into variables by
+name, and a [`main`](#main) procedure takes them as its parameter.
+
+### `args`
+
+`args` is an array of strings, counted from 0. It is empty when no arguments were passed.
+
+```rexx
+-- reqq show.reqq src "two words"
+say args.Length "arguments"
+do arg over args
+	say arg
+end
+```
+
+- An argument that holds blanks stays whole, and an empty one is there.
+- `args[2]` is an `IndexOutOfRangeException` when there are only two, so look at `args.Length` first.
+- It is there in a procedure, a lambda and the code of an `interpret` too.
+- A variable, constant or procedure of your own called `args` comes first. A script that assigns `args = …` has its own
+	variable from there on, and a procedure that does not [`expose`](expose.md) it has no `args` at all
+	([RQ0100](../diagnostics/RQ0100.md)).
+
+### `main`
+
+A script that has no instructions outside its procedures starts with its procedure `main`:
+
+```rexx
+procedure main(args as array of string) as int
+	say args.Length "arguments"
+	return 0
+end
+```
+
+- It has no parameters, or one `array of string`. It returns nothing, or an `int`, which becomes the
+	[exit code](command.md#exit-code). Anything else is [RQ0219](../diagnostics/RQ0219.md).
+- It can be an `async procedure`, which the script waits for. `Main`, as C# spells it, does as well.
+- A `constant`, a `use`, a `requires`, a `trace` and a directive are no instructions. Anything else is, an assignment too:
+	the script then starts there, and a `main` nothing calls is the warning [RQ0220](../diagnostics/RQ0220.md).
+- A [module](syntax.md#requires)'s `main` runs only when that file is run itself, so one file can be both a tool and
+	a module.
+- In a REPL session, `main` is a procedure like any other: call it.
+
+### `parse arg`
+
+`parse arg` reads the arguments into variables by name. It reads the
 same arguments anywhere in the script, in a procedure or a lambda too; a procedure's own
 parameters are its parameters.
 

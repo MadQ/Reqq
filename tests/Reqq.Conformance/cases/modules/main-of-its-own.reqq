@@ -1,0 +1,7 @@
+-- A module's 'main' is what it does when it is run itself, and no part of a script that requires it (language design §7,
+-- Modules): the script's own does not clash with it, and is what runs.
+requires "lib/tool.reqq"
+
+procedure main()
+	say "the script ran, with" Name useful()
+end

@@ -1182,6 +1182,26 @@ say what               -- disk full
 		even a lambda the host calls after the run: they are part of the run, copied when it starts.
 	- The host passes the arguments to `ReqqEngine.Run`, and `reqq script.reqq a b c` passes the
 		words after the script's path (§12).
+- **The arguments as a list: `args`** (*decided and built 2026-12-23*): an `array of string`, from 0, as in C#'s top-level
+	programs, for a script that takes any number of them. bash's `"$@"` is `args`, `$#` is `args.Length`. *Rejected:* bash's
+	`$1`, a second spelling that counts from 1.
+	- *Not a keyword:* a name that anything of the script's own comes before, so no script changes its meaning. A script
+		that assigns `args` has its own variable, and then a procedure's or a lambda's `args` that does not see it is RQ0100, as
+		for any variable: quietly reading the arguments there would hide a forgotten `expose`.
+	- A module's `args` is the script's arguments, whatever the script calls its own variables.
+	- It is there wherever `parse arg` is, and it is the run's own copy of the array.
+- **A script may start with `main`** (*decided and built 2026-12-23*), for those who come from C# and like it: a script with no
+	instructions outside its procedures, which did nothing before, calls `main(args)` and ends with the `int` it returns.
+	- *Forms:* no parameters or one `array of string`; nothing or an `int`; `async` too, which is waited for; `main` or
+		`Main`. Any other shape is RQ0219, and so are both spellings at once.
+	- *Only without instructions:* a script with some starts there, as ever, and one that calls its `main` itself runs it once.
+		A `main` that nothing calls is then the warning RQ0220, C#'s CS7022. `constant`, `use`, `requires`, `trace` and
+		directives are no instructions; an assignment is.
+	- *A module's `main` is not shared* (**Breaking**, for a module that had one to be called): it is what the file does when it
+		is run itself, as Python's `if __name__ == "__main__"`, so one file can be a tool and a module, and two of them
+		do not clash. It is not bound, so the module's own procedures cannot call it either.
+	- *Not in the REPL or an `interpret`'s code,* where a `main` is a procedure to call.
+	- *As built:* the binder adds the call, `exit main(args)`, so neither tier has code of its own for it.
 - **`arg` and `pull` alone are dropped.** Rexx's short forms uppercase what they read (`arg` is
 	`parse upper arg`), a surprise in a case-sensitive language. Each is an error that says to
 	write `parse arg`, or `parse upper arg` for Rexx's meaning.
@@ -2750,8 +2770,6 @@ docs/
 - **The spread's spelling** (§4, *Array literals*): `[..xs, 4]` is C#'s, a symbol where principle 1
 	asks for a word. Kept for now (2026-12-21), to be investigated further: is there a word that
 	reads as well (`over`, `all`, `each`), and would both be allowed?
-- **The arguments as a list:** `parse arg` names them one by one or joins them, and a script can't take any number of them
-	without splitting those that hold blanks. bash has `"$@"`. (The same.)
 
 Open questions elsewhere:
 
@@ -3419,3 +3437,4 @@ Open questions elsewhere:
 - 2026-12-23: §7, **Breaking:** a loop's step of 0 is an error, RQ0218 or RQ1020.
 - 2026-12-23: §7, **Breaking:** a positional pattern of `parse` counts its column from 0, not from 1.
 - 2026-12-23: §7: a loop whose next step would not fit its variable's type ends without it.
+- 2026-12-23: §7: `args`, the arguments as an array; a script without instructions starts with its `main`. **Breaking:** a module's `main` is no longer the script's to call.

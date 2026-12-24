@@ -1,0 +1,7 @@
+-- invalid: RQ0219
+-- 'main' and 'Main' both: which one the script starts with would be a guess (language design §7, Script arguments).
+procedure main()
+end
+
+procedure Main()
+end

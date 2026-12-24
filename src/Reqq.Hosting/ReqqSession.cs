@@ -560,12 +560,12 @@ public sealed partial class ReqqSession
 		return warnings is null ? [] : [.. warnings];
 	}
 
-	/// <summary>The names the modules of <paramref name="tree"/> declare, as procedures or constants; null for none.</summary>
+	/// <summary>The names the modules of <paramref name="tree"/> declare, as procedures or constants, but for a <c>main</c>, which is not shared; null for none.</summary>
 	static HashSet<string>? ModuleNames(ParseResult tree)
 	{
 		HashSet<string>? names = null;
 		foreach (var clause in SyntaxNode.RootOf(tree).Children)
-			if (tree.InModule(clause.Span.Start))
+			if (tree.InModule(clause.Span.Start) && !Binder.IsModuleEntryPoint(tree, clause))
 				if (clause.Kind == NodeKind.Procedure && clause.Children is [{ IsMissing: false } name, ..])
 					(names ??= new(StringComparer.Ordinal)).Add(name.Text);
 				else if (clause.Kind == NodeKind.Constant)

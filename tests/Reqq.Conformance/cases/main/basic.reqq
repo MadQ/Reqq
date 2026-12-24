@@ -1,0 +1,17 @@
+-- argument: one
+-- argument: two words
+-- A script with no instructions outside its procedures starts with its 'main' (language design §7, Script arguments), which
+-- takes the arguments and gives the exit value. Constants are no instructions.
+constant Greeting = "ahoy"
+
+procedure main(words as array of string) as int
+	say Greeting words.Length
+	do word over words
+		say shout(word)
+	end
+	return 3
+end
+
+procedure shout(text as string) as string
+	return text.ToUpperInvariant()
+end

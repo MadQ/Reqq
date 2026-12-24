@@ -1,0 +1,8 @@
+-- argument: x
+-- argument: y
+-- A module's 'args' is the script's arguments whatever the script calls its own variables (language design §7, Script
+-- arguments): it can neither see nor expose them.
+requires "lib/tool.reqq"
+
+args = "the script's own"
+say args given()

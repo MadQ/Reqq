@@ -1,0 +1,13 @@
+constant Name = "tool"
+
+procedure main()
+	say "the tool ran"
+end
+
+procedure useful() as int
+	return 42
+end
+
+procedure given() as int
+	return args.Length
+end

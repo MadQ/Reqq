@@ -180,6 +180,8 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0216](RQ0216.md) | A dot with no item | error |
 | [RQ0217](RQ0217.md) | A lambda that ignores its item | error |
 | [RQ0218](RQ0218.md) | A loop with a step of 0 | error |
+| [RQ0219](RQ0219.md) | A `main` the script cannot start with | error |
+| [RQ0220](RQ0220.md) | A `main` that is not run | warning |
 
 | ID | Title | Severity |
 |---|---|---|

@@ -1,0 +1,5 @@
+-- A script given no arguments has an empty 'args' (language design §7, Script arguments), never null.
+say args.Length (args is null)
+do arg over args
+	say "never"
+end

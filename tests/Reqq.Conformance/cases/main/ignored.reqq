@@ -1,0 +1,7 @@
+-- warning: RQ0220
+-- A 'main' nobody calls, in a script that has instructions, does not run, and a warning says so (language design §7, Script arguments).
+say "only this"
+
+procedure main(args as array of string)
+	say "not this"
+end

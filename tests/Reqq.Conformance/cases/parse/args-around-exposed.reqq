@@ -1,0 +1,11 @@
+-- argument: script
+-- The same with 'expose': the nested procedure reads the array its caller was given, not the script's arguments.
+call run(["a"])
+
+procedure run(args as array of string)
+	say first()
+
+	procedure first() as string expose args
+		return args[0]
+	end
+end

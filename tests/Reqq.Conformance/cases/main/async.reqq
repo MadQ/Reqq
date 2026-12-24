@@ -1,0 +1,8 @@
+-- grant: System.Threading.Tasks.Task
+-- argument: slow
+-- An async 'main' is waited for before the script ends (language design §7, Script arguments).
+async procedure main(args as array of string) as int
+	await Task.Delay(1)
+	say "done" args[0]
+	return 0
+end

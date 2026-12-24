@@ -1,0 +1,13 @@
+-- A module's 'main' is not shared (language design §7, Script arguments), so a session that loads one keeps the 'main' an
+-- entry defined, before the 'requires' or after it. In a session 'main' runs when it is called.
+procedure main()
+	say "the session's"
+end main
+requires "lib/tool.reqq"
+useful()
+call main()
+procedure main()
+	say "a newer one"
+end main
+call main()
+args.Length

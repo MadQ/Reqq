@@ -1,0 +1,9 @@
+-- An error in 'main' is placed where it happened, as in a procedure the script calls.
+procedure main()
+	say "before"
+	say 1 / zero()
+end
+
+procedure zero() as int
+	return 0
+end

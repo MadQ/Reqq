@@ -1,0 +1,10 @@
+-- argument: x
+-- A script with instructions starts with those, and one that calls its own 'main' runs it once, with no warning (language
+-- design §7, Script arguments). What 'main' is then is the script's own business.
+say "first"
+exit main("given", args.Length)
+
+procedure main(text as string, n as int) as int
+	say text n
+	return 0
+end
