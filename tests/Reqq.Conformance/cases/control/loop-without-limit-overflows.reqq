@@ -1,0 +1,6 @@
+-- A loop without a limit has nothing to end it at its type's end (language design §7): the step that does not fit is an error.
+n = 0
+do b as byte = 250
+	n += 1
+	say b
+end

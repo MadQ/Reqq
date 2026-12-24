@@ -1,0 +1,8 @@
+#checked off
+-- With arithmetic that wraps (language design §7), a loop to its type's end would start over and never end: it ends too.
+n = 0
+do b as byte = 250 to 255
+	n += 1
+	if n > 9 then leave
+end
+say n b

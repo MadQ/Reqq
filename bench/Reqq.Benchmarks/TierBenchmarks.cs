@@ -36,6 +36,8 @@ public class TierBenchmarks
 		Empty,
 		/// <summary>A million iterations of typed integer arithmetic.</summary>
 		Arithmetic,
+		/// <summary>A million passes that do next to nothing, half to a constant limit and half to one known at run time: what a counted loop itself costs.</summary>
+		Counting,
 		/// <summary>Recursive Fibonacci: some 75,000 procedure calls.</summary>
 		Calls,
 		/// <summary>100,000 calls of a procedure with locals of value types, an <c>int</c> and a struct among them: what a frame costs to set up.</summary>
@@ -83,6 +85,17 @@ public class TierBenchmarks
 				total += i * 3 % 7
 			end
 			exit total
+			""",
+		[Workload.Counting] = """
+			n = 500000
+			last = 0
+			do i = 1 to 500000
+				last = i
+			end
+			do i = 1 to n
+				last = i
+			end
+			exit last
 			""",
 		[Workload.Calls] = """
 			exit fib(24)
