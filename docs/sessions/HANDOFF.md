@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-23 20:42 EST (Eastern Standard Time)**
+**2026-12-23 21:03 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, and the first two phases of the documentation.** All of it is merged into `dev`
-and pushed. The last merge is `a287721`. No task branch is left. All 2,659 tests passed on its branch, on Windows.
+and pushed. The last merge is `dd9827c`. No task branch is left. All 2,696 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -31,6 +31,7 @@ and pushed. The last merge is `a287721`. No task branch is left. All 2,659 tests
 | `82da03e` | `args`, the arguments as an array, and a script without instructions starts with its `main` |
 | `3dd54f9` | Documentation, phase 2: 14 pages, the samples `largest`, `duplicates` and `sales`; Ctrl+C at a `parse pull` stops the script |
 | `a287721` | `reqq` asks for types in .NET libraries that nothing has loaded yet, such as `HttpClient` |
+| `dd9827c` | `do i = 1 to 10 while x` (idea 13), `script.path` and `script.folder`, a list in a shell command as an argument each, warnings before the run (`ReqqEngine.Warned` for hosts), RQ0049 for `"a""b"`, one error for a missing `then`. **Breaking:** a procedure's name as a value, `say f (2)`, is RQ0140, not RQ0100 |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -130,6 +131,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
   tried: Explorer itself, light colors, a contrast theme, the keyboard, and Windows on ARM, which has none.
 - Ctrl+C at a `parse pull` was tried in a pseudo console by hand, six times; no test covers it, as the suite has no console. In the same
   console, Ctrl+Z and Enter gave the script a line instead of the end of the input, as it did before; not tried in a real window.
+- The REPL writes an entry's warnings after the entry has run, and not at all when it throws; `reqq` writes a script's first.
 - Nobody has followed the pages' steps for `--register`, double-clicking, the context menu and the preview pane.
 - The colors were not looked at in Visual Studio Code, and whether Visual Studio picks the grammar up was not tried.
 - A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
@@ -137,19 +139,9 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 
 ## Next
 
-**Agreed order (2026-12-23):** the gaps below, then the documentation's phase 3. A plan for the gaps, and for idea 13
-(`do i = 1 to 10 while x`), waits for the owner's answer: `script.folder` and `script.path`; `{args}` in a command as an argument each;
-warnings printed before the run; a warning for `"a""b"`; clearer errors for a missing `then` and for `say f (2)`.
-
-**The documentation's next phase is 3, the reference** ([plan](../design/documentation-plan.md#phases), with the cost of phase 2).
-
-What the pages' writers and reviewers missed in Reqq, none of it started:
-
-- A script can't find its own folder (`$PSScriptRoot`), or pass all its arguments on to a program.
-- `reqq` prints a script's warnings after its run, and not at all when the run fails.
-- `"he said ""hi"""` loses its quotes without a warning; a missing `then` gives three misleading messages before the right one;
-  `say f (2)` says that the procedure `f` isn't declared.
-- The reference has little on casts, null as empty, try-calls and events.
+**Agreed (2026-12-23): the documentation's phase 3, the reference** ([plan](../design/documentation-plan.md#phases), with the cost of
+phase 2): the splits, a page of built-in functions, the index and hovers, old addresses updated. The pages' writers found that the
+reference has little on casts, null as empty, try-calls and events.
 
 Other candidates, none started and in no order:
 
