@@ -24,6 +24,9 @@ rest, so each command below says what the script may reach. Without the options,
 
 [Host/](Host) is a C# program that [embeds Reqq](#an-example-host).
 
+[Embed/](Embed) has the short C# examples of the documentation's pages on embedding, a file for each page:
+`dotnet run --project samples\Embed Commands`.
+
 ## fp
 
 ```powershell

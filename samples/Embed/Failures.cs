@@ -1,0 +1,91 @@
+using Reqq.Hosting;
+using Reqq.Runtime;
+
+namespace Reqq.Samples.Embed;
+
+/// <summary>docs/hosting/errors-and-cancelling.md: what goes wrong, stopping a script, and threads.</summary>
+static class Failures
+{
+	public static async Task RunAsync(TextWriter output)
+	{
+		Thrown(output);
+		Warned(output);
+		await StoppedAsync(output);
+		await ManyAsync(output);
+	}
+
+	static void Thrown(TextWriter output)
+	{
+		var engine = new ReqqEngine { Output = output };
+		string[] scripts =
+		[
+			"say 1 / 0",
+			"n = 0\nsay 10 / n",
+			"procedure down(n as int)\n\tdown(n + 1)\nend down\n\ndown(1)",
+		];
+		foreach (var script in scripts)
+			try
+			{
+				var result = engine.Run(script, "job.reqq");
+				foreach (var diagnostic in result.Diagnostics)
+					output.WriteLine($"did not run: {diagnostic}");
+			}
+			catch (Exception e)
+			{
+				output.WriteLine($"failed: {ScriptPlace.Of(e)} {e.GetType().Name}: {e.Message}");
+			}
+	}
+
+	static void Warned(TextWriter output)
+	{
+		var engine = new ReqqEngine
+		{
+			Output = output,
+			Warned = warnings => output.WriteLine($"{warnings.Count} warning: {warnings[0].Id}"),
+		};
+		engine.Run("""
+			count = 5
+			if not count > 3 then say "few"
+			""");
+	}
+
+	static async Task StoppedAsync(TextWriter output)
+	{
+		var engine = new ReqqEngine { Output = output };
+		using var time = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+		try
+		{
+			await engine.RunAsync("""
+				try
+					do forever
+					end
+				finally
+					say "cleaning up"
+				end
+				""", "endless.reqq", cancellationToken: time.Token);
+		}
+		catch (ReqqCanceledException)
+		{
+			output.WriteLine("It took too long.");
+		}
+	}
+
+	static async Task ManyAsync(TextWriter output)
+	{
+		var customer = new AsyncLocal<string>();
+		var engine = new ReqqEngine();
+		engine.ExposeProperty("customer", () => customer.Value!);
+
+		async Task<object?> GreetAsync(string name)
+		{
+			customer.Value = name;
+			var result = await engine.RunAsync("""
+				exit "Hello," customer
+				""");
+			return result.ExitValue;
+		}
+
+		foreach (var greeting in await Task.WhenAll(new[] { "Ada", "Grace", "Alan" }.Select(GreetAsync)))
+			output.WriteLine(greeting);
+	}
+}

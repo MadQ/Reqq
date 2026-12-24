@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- The C# examples of the pages in docs/hosting, a file each. The conformance suite compiles and runs them. -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\Reqq.Hosting\Reqq.Hosting.csproj" />
+	</ItemGroup>
+
+</Project>
