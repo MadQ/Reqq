@@ -56,6 +56,10 @@ sealed partial class BodyBinder
 	/// </summary>
 	bool IsNestedInGenericValue(SyntaxNode node, int count)
 	{
+		// .NET's types start with a capital, and most values do not: 's.Length' is cheap to pass over. A type of a host's that does
+		// not only gets another error for its missing type arguments.
+		if (count == 0 && node.Children[0] is { Kind: NodeKind.Name, IsMissing: false } first && !char.IsUpper(first.Text[0]))
+			return false;
 		if (NameParts(node) is not { } parts)
 			return false;
 		// Without an 'of' only a name that starts with nothing known can be one, with its type arguments left out.
@@ -126,8 +130,7 @@ sealed partial class BodyBinder
 		var first = node;
 		while (first.Kind == NodeKind.MemberAccess)
 			first = first.Children[0];
-		// .NET's types start with a capital, and most values do not: cheap to pass over.
-		if (first.Kind != NodeKind.Name || first.IsMissing || !char.IsUpper(first.Text[0]))
+		if (first.Kind != NodeKind.Name || first.IsMissing)
 			return null;
 		var name = first.Text;
 		if (FindConstant(name) is not null || FindExposed(name) is not null || Peek(name) is { Type: not null })

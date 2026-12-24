@@ -420,7 +420,11 @@ public sealed class TypeSymbol
 		if (type.IsConstructedGenericType)
 		{
 			// As Reqq writes it: List of int, Dictionary of (string, int).
-			var name = type.Name[..type.Name.IndexOf('`')];
+			// The backtick is only a convention: an obfuscator or a tool that writes IL may leave it out.
+			var tick = type.Name.IndexOf('`');
+			if (tick < 0)
+				return type.Name;
+			var name = type.Name[..tick];
 			parts ??= [.. type.GenericTypeArguments.Select(t => NameOf(t))];
 			return parts.Length == 1 ? $"{name} of {parts[0]}" : $"{name} of ({string.Join(", ", parts)})";
 		}

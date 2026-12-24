@@ -16,6 +16,17 @@ public class Crate<T>
 	public class Strict<TOwn> where TOwn : struct;
 }
 
+/// <summary>A host's type whose name starts with a small letter, as .NET's never do.</summary>
+#pragma warning disable CS8981 // only lowercase letters: that is the point
+public class crate<T>
+{
+	public class label
+	{
+		public string Text => typeof(T).Name;
+	}
+}
+#pragma warning restore CS8981
+
 /// <summary>The same name with two type parameters. Its <see cref="Lid"/> has none, and so also takes two in all.</summary>
 public class Crate<T1, T2>
 {
@@ -105,6 +116,19 @@ public class NestedInGenericTests
 		var engine = Engine(new(), typeof(Crate<>));
 		await Assert.That(engine.Run("x as Crate.Strict of (string, int)").Diagnostics).IsEmpty();
 		await Assert.That(engine.Run("x as Crate.Strict of (int, string)").Diagnostics.Select(d => d.Id)).IsEquivalentTo(new[] { "RQ0142" });
+	}
+
+	/// <summary>
+	/// The binder passes over small letters where it can, as .NET's own types have none. A host's type may: it is named and made
+	/// like any other. A variable of the name still wins, and its member is what the script gets.
+	/// </summary>
+	[Test]
+	public async Task A_type_may_start_with_a_small_letter()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		var engine = Engine(output, typeof(crate<>));
+		await Assert.That(engine.Run("x as crate.label of int = crate.label of int()\nsay x.Text\ncrate = \"abc\"\nsay crate.Length").Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("Int32\n3\n");
 	}
 
 	/// <summary>

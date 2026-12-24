@@ -103,6 +103,23 @@ public class ExpressionBindingTests
 	}
 
 	/// <summary>
+	/// A generic type's name in .NET ends in a backtick and its number of type parameters by convention only: obfuscators, and
+	/// tools that write IL, leave it out. Such a type, which a host's library may hand a script, has a name in messages all the same, the plain
+	/// one, on both sides that write one (the binder's and the run-time errors'), where taking the part before the backtick would throw.
+	/// </summary>
+	/// <remarks>The type is made with <c>AssemblyBuilder</c>, as C# always writes the backtick.</remarks>
+	[Test]
+	public async Task A_generic_type_without_a_backtick_in_its_name_has_a_name()
+	{
+		var module = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new("Bare"), System.Reflection.Emit.AssemblyBuilderAccess.Run).DefineDynamicModule("Bare");
+		var bare = module.DefineType("Bare", System.Reflection.TypeAttributes.Public);
+		bare.DefineGenericParameters("T");
+		var made = bare.CreateType().MakeGenericType(typeof(int));
+		await Assert.That(Symbols.TypeSymbol.From(made).Name).IsEqualTo("Bare");
+		await Assert.That(Reqq.Runtime.ReqqText.TypeName(made)).IsEqualTo("Bare");
+	}
+
+	/// <summary>
 	/// RQ0119's advice fits where the null is. For a variable it is <c>as Type</c>, written on the
 	/// variable; a tuple element has nowhere to write that, so its message says what does work there,
 	/// a variable that has a type, and names the element in words rather than quoting it as if it
