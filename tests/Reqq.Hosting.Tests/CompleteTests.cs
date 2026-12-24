@@ -215,6 +215,105 @@ public class CompleteTests
 	}
 
 	/// <summary>
+	/// A type in parentheses offers its static members, as <c>(Comparer of int).Default</c> is how one of a generic type is reached
+	/// (#38): however the type is written, over several lines too, and with <c>int</c> in the details where the definition has
+	/// <c>T</c>, which shows that the type was made and not only its name found. <c>Compare</c>, an instance member, is not there.
+	/// </summary>
+	[Test]
+	[Arguments("x = (Comparer of int).|")]
+	[Arguments("x = ((Comparer of int)).|")]
+	[Arguments("x = Comparer of (int).|")]
+	[Arguments("x = (Comparer of\n\tint).|")]
+	public async Task A_generic_type_in_parentheses_offers_its_static_members(string entry)
+	{
+		var completions = Complete(NewSession(), entry);
+
+		await Assert.That(Names(completions)).Contains("Create").And.DoesNotContain("Compare");
+		await Assert.That(Item(completions, "Default").Detail).IsEqualTo("Default as Comparer of int (read-only)");
+	}
+
+	/// <summary>
+	/// Parentheses around any other type or a value change nothing: <c>(Math).</c> is <c>Math.</c>, and <c>(d).</c>, with an
+	/// untyped variable, offers the members of what it holds, as <c>d.</c> does. A variable called <c>Math</c> wins over the type,
+	/// as it does in the binder. A namespace is no value and no type, so <c>(System).</c>, an error, offers nothing.
+	/// </summary>
+	[Test]
+	public async Task Parentheses_around_a_type_or_a_value_change_nothing()
+	{
+		var session = NewSession("d = \"hi\"");
+		await Assert.That(Names(Complete(session, "say (Math).|"))).IsEquivalentTo(Names(Complete(session, "say Math.|")));
+		await Assert.That(Names(Complete(session, "say (Math).Ab|"))).IsEquivalentTo(["Abs"]);
+		await Assert.That(Names(Complete(session, "say ((d)).Tri|"))).Contains("Trim");
+		await Assert.That(Complete(session, "say (System).|").Items).IsEmpty();
+
+		await Assert.That(Names(Complete(NewSession("Math = \"hi\""), "say (Math).|"))).Contains("Trim").And.DoesNotContain("Abs");
+	}
+
+	/// <summary>
+	/// The parentheses open nothing: a generic type made of one that is not granted (<c>FileInfo</c>), or of a name that is no type,
+	/// offers nothing, as using it would be an error. <c>List</c> itself is granted, so a check of the definition alone would miss it.
+	/// </summary>
+	[Test]
+	[Arguments("say (List of FileInfo).|")]
+	[Arguments("say (List of Nothing).|")]
+	public async Task A_generic_type_with_an_argument_that_may_not_be_used_offers_nothing(string entry) =>
+		await Assert.That(Complete(NewSession(), entry).Items).IsEmpty();
+
+	/// <summary>
+	/// A type nested in a generic one is named with the type arguments last, <c>Dictionary.KeyCollection of (string, int)</c> (#37),
+	/// so it is offered after the bare name, which has nothing else, with the parameters it takes in the details, the outer
+	/// type's included. After <c>(Dictionary of (string, int)).</c> it would be RQ0101, so it is not offered there.
+	/// </summary>
+	[Test]
+	public async Task Types_nested_in_a_generic_type_are_offered_before_the_type_arguments()
+	{
+		var session = NewSession();
+		var nested = Complete(session, "k as Dictionary.|");
+		await Assert.That(Names(nested)).IsEquivalentTo(["AlternateLookup", "Enumerator", "KeyCollection", "ValueCollection"]);
+		await Assert.That(Item(nested, "KeyCollection").Detail).IsEqualTo("class System.Collections.Generic.Dictionary.KeyCollection of (TKey, TValue)");
+		await Assert.That(Names(Complete(session, "k = Dictionary.Key|"))).IsEquivalentTo(["KeyCollection"]);
+		await Assert.That(Names(Complete(session, "k as System.Collections.Generic.Dictionary.KeyCollection.|"))).IsEquivalentTo(["Enumerator"]);
+		await Assert.That(Names(Complete(session, "k = (Dictionary of (string, int)).|"))).DoesNotContain("KeyCollection");
+	}
+
+	/// <summary>
+	/// Of the types nested in a generic one, one that the host denied is not offered: <c>Crate.</c> has <c>Size</c> and not
+	/// <c>Label</c>, which would be RQ0133.
+	/// </summary>
+	[Test]
+	public async Task A_denied_type_nested_in_a_generic_one_is_not_offered()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null };
+		engine.Allow(typeof(Crate<>));
+		engine.Deny(typeof(Crate<>.Label));
+		await Assert.That(Names(Complete(new ReqqSession(engine), "x as Crate.|"))).Contains("Size").And.DoesNotContain("Label");
+	}
+
+	/// <summary>
+	/// Where only a type can stand, only types and namespaces are offered: after <c>as</c> and <c>of</c>, also inside a tuple type,
+	/// <c>int.</c> has none and <c>Environment.</c> its nested types without <c>MachineName</c>. A value's place next to them keeps
+	/// all: what is assigned to a typed variable, an argument of a generic type's constructor, the constant after <c>is</c>
+	/// (<c>o is DayOfWeek.Monday</c>), and the value after <c>is same as</c>, whose <c>as</c> is no type's.
+	/// </summary>
+	[Test]
+	public async Task Where_a_type_must_stand_only_types_are_offered()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null };
+		engine.Allow(typeof(Environment));
+		var session = new ReqqSession(engine);
+		foreach (var entry in new[] { "x as int.|", "x = Comparer of int.|", "x as (string, int.|" })
+			await Assert.That(Complete(session, entry).Items).IsEmpty();
+		foreach (var entry in new[] { "x as Environment.|", "x = List of Environment.|", "x as (int, Environment.|" })
+			await Assert.That(Names(Complete(session, entry))).Contains("SpecialFolder").And.DoesNotContain("MachineName");
+		await Assert.That(Names(Complete(session, "x as List of System.|"))).Contains("DayOfWeek").And.Contains("Collections");
+
+		foreach (var entry in new[] { "x as int = Math.Ab|", "x = List of int(Math.Ab|" })
+			await Assert.That(Names(Complete(session, entry))).IsEquivalentTo(["Abs"]);
+		foreach (var entry in new[] { "say o is DayOfWeek.Mon|", "say o is same as DayOfWeek.Mon|" })
+			await Assert.That(Names(Complete(session, entry))).IsEquivalentTo(["Monday"]);
+	}
+
+	/// <summary>
 	/// After a namespace, the namespaces and the granted types in it: <c>System.Collections.</c> offers
 	/// <c>Generic</c>, and <c>System.Collections.Generic.</c> offers <c>List</c>.
 	/// </summary>
