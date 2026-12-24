@@ -682,7 +682,8 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression BindCallOfEither(SyntaxNode call, SyntaxNode callee, BoundVariable variable, ProcedureSymbol procedure, List<SyntaxNode> arguments)
 	{
-		// A lambda, which no dynamic call takes, and the names of the procedure's parameters can only be for the procedure.
+		// A lambda, which no dynamic call takes, can only be for the procedure. The names of the procedure's parameters say that it
+		// is meant: no delegate a script makes has such names, only a host's own delegate type or object can.
 		var names = ArgumentNames(arguments);
 		if (arguments.Exists(a => Unparenthesized(a).Kind == NodeKind.Lambda)
 			|| !names.IsDefault && names.All(name => name is null || procedure.Parameters.Any(p => p.Name == name)))

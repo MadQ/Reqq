@@ -7,6 +7,8 @@ q = null
 say q()
 q = lam () to "lambda"
 say q()
+-- The names of the procedure's parameters say that it is meant, whatever the variable holds.
+say q(b: 9)
 
 -- The arguments run once each, in the call that is made.
 count = 0

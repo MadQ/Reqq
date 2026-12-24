@@ -98,7 +98,8 @@ public sealed class ReqqEngine
 		}
 		finally
 		{
-			foreach (var error in errors)
+			// Each once: a call that awaits another through a WhenAll fails with the other's own exception.
+			foreach (var error in errors.Distinct<Exception>(ReferenceEqualityComparer.Instance))
 				if (!ReferenceEquals(error, own))
 					dropped(error);
 		}

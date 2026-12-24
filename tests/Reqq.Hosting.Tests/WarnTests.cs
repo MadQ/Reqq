@@ -56,23 +56,28 @@ public class WarnTests
 	/// An <c>exit</c> drops the one error; without one, the first of two is the run's and the second is dropped; an error of the
 	/// script's own drops the call's; and after <c>await Task.WhenAll(…)</c>, where no call's own task was awaited, the run's error
 	/// is the first call's, the same exception, which must not be told of a second time, but the second call's must be. The
-	/// calls run one after another, as the second waits for the first, so that which is first is no accident.
+	/// calls run one after another, as the second waits for the first, so that which is first is no accident. Last, a call that
+	/// fails because it awaited another through a <c>WhenAll</c> fails with the other's exception: one error, told of once.
 	/// </remarks>
 	[Test]
-	[Arguments("a = bad(1)\nexit 5", "", "one:(5,2)")]
+	[Arguments("a = bad(1)\nexit 5", "", "one:(5,16)")]
 	[Arguments("a = bad(1)\nb = after(a)", "one", "two:(9,2)")]
-	[Arguments("a = bad(1)\nraise ArgumentException(\"own\")", "own", "one:(5,2)")]
+	[Arguments("a = bad(1)\nraise ArgumentException(\"own\")", "own", "one:(5,16)")]
 	[Arguments("a = bad(1)\nawait Task.WhenAll(a, after(a))", "one", "two:(9,2)")]
+	[Arguments("call both\nexit 5", "", "one:(5,16)")]
 	public async Task A_dropped_error_of_an_async_call_goes_to_the_host(string main, string thrown, string dropped)
 	{
 		var script = main + "\n" + """
 
 			async procedure bad(n as int)
-				raise InvalidOperationException("one")
+				if n = 1 then raise InvalidOperationException("one")
 			end
 			async procedure after(other as Task)
 				do while not other.IsCompleted; nop; end
 				raise InvalidOperationException("two")
+			end
+			async procedure both()
+				await Task.WhenAll(bad(1), bad(0))
 			end
 			""";
 		foreach (var tier in Enum.GetValues<ExecutionTier>())

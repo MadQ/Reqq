@@ -76,7 +76,7 @@ A method with several overloads, or a generic one, has no type of its own, so `m
 delegate type, or call the method.
 
 A variable of the same name as a procedure wins over the procedure. When the variable holds no delegate, which for a `dynamic` one shows as the line runs, `name(…)` still calls the
-procedure.
+procedure. So does a call of a `dynamic` one that names the procedure's parameters, `name(size: 3)`, or passes a lambda.
 
 A procedure's name stands for a value only where it is converted to a type, as when it is assigned, passed or returned.
 `say twice` and `twice is null` are [RQ0140](../diagnostics/RQ0140.md).

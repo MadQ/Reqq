@@ -699,6 +699,9 @@ say double(21)
 		procedure, as with a variable whose type is known. That shows only when the line runs, so the call is a dynamic one, of the value
 		or of a delegate of the procedure with the arguments given. *Why:* a REPL's variables are `dynamic`, so `q = 5` there hid a procedure `q`, and so did
 		an entry that failed and left `q` null. No warning for the same name: `area = area(3)` is natural.
+		- *A call that names the procedure's parameters,* `q(size: 3)`, or that has a lambda as an argument is the procedure's, whatever the variable holds. No delegate
+			that a script makes has names for its parameters, and no dynamic call takes a lambda. **Breaking** for one of a host's own delegate type, or
+			an object with an `Invoke`, whose parameters have the same names: call it by position, or as `q.Invoke(size: 3)`.
 - **In overload resolution** a lambda is applicable to a delegate parameter as in C#: the same
 	number of parameters, its declared parameter types identical to the delegate's, and its body
 	binding with a result that converts to the delegate's return type. A lambda passed to a call
