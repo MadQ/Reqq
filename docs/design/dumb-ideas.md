@@ -528,7 +528,8 @@ something (`lam f to Path.GetFileName(f)`).
 
 ## 12. Show the groups of a pattern by their background
 
-**Status:** raw (2026-12-23), from the owner.
+**Status:** adopted and built (2026-12-24), see [language design §13](language-design.md#13-repl), *The groups of a condition*. From
+the owner (2026-12-23).
 
 In a condition such as `a is >= 2 and < 10 or > 22 and < 30`, give each group a background of its own, subtly:
 `[a is >= 2 and < 10] or [> 22 and < 30]`. Its hue is that of the normal background, with the saturation or the luminance

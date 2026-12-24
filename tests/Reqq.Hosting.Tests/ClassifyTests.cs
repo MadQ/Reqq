@@ -114,4 +114,44 @@ public class ClassifyTests
 	{
 		await Assert.That(Pieces("do i = 1 to\n  say i *")).IsEqualTo("Keyword:do Name:i Operator:= Number:1 Keyword:to Keyword:say Name:i Operator:*");
 	}
+
+	/// <summary>
+	/// The groups of a condition: each <c>and</c> that is a side of an <c>or</c>. Each row is an entry with the groups expected in
+	/// it written as <c>[</c> and <c>]</c>, which the test takes out before it asks and puts back by the answer, so a wrong
+	/// place shows as a bracket in the wrong place. In order: the owner's example, whose first group has the <c>a is</c>; two
+	/// comparisons; a longer row of <c>or</c>s; characters of more than one byte in a group, as the parser counts
+	/// bytes, with a string in it that the blank joins to the name before anything is compared; a group over two lines; and a group in a group, through a call's brackets.
+	/// </summary>
+	[Test]
+	[Arguments("if [a is >= 2 and < 10] or [> 22 and < 30] then")]
+	[Arguments("say [x > 1 and y > 2] or z")]
+	[Arguments("say [a and b] or c or [d and not e and f]")]
+	[Arguments("say [\"é😀\" größe > 1 and a] or b")]
+	[Arguments("say (x or [y and\n\tz])")]
+	[Arguments("say [a and f([b and c] or d)] or e")]
+	[Arguments("ok = b is not (1 or [2 and 3])")]
+	public async Task An_and_beside_an_or_is_a_group(string marked)
+	{
+		var text = marked.Replace("[", "").Replace("]", "");
+		var groups = new ReqqSession(new ReqqEngine()).Groups(text);
+		var found = text;
+		foreach (var (at, bracket) in groups.SelectMany(g => new[] { (g.Start, "["), (g.Start + g.Length, "]") }).OrderByDescending(b => b.Item1))
+			found = found.Insert(at, bracket);
+		await Assert.That(found).IsEqualTo(marked);
+		await Assert.That(string.Join(" ", groups.Select(g => g.Depth))).IsEqualTo(marked.Contains("f([") ? "0 1" : string.Join(" ", groups.Select(_ => 0)));
+	}
+
+	/// <summary>
+	/// Nothing to tell apart, nothing marked: one word alone, brackets that show the group already, an <c>and</c> of <c>or</c>s,
+	/// which can only be written with brackets, and an entry that is not finished, whose <c>or</c> has nothing after it
+	/// but whose group is there already.
+	/// </summary>
+	[Test]
+	public async Task Brackets_or_one_word_alone_make_no_group()
+	{
+		var session = new ReqqSession(new ReqqEngine());
+		foreach (var text in new[] { "", "say a and b and c", "say a or b", "say (a and b) or c", "say (a or b) and c", "say \"a and b or c\"" })
+			await Assert.That(session.Groups(text)).IsEmpty().Because(text);
+		await Assert.That(session.Groups("say a and b or").Single().Length).IsEqualTo("a and b".Length);
+	}
 }

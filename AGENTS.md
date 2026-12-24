@@ -349,7 +349,7 @@ The owner's machine runs Windows; an agent may get PowerShell, Git Bash or both.
 
 ## Testing
 
-Every `src` project except `Reqq.Generators` has a test project (see [language design § 11 and § 14](docs/design/language-design.md#11-execution-architecture)); `Reqq.Interpreter.Tests` and `Reqq.Repl.Tests` are still empty. Tests use **TUnit** on Microsoft.Testing.Platform (`global.json` selects it for `dotnet test`); each test project is an executable.
+Every `src` project except `Reqq.Generators` has a test project (see [language design § 11 and § 14](docs/design/language-design.md#11-execution-architecture)); `Reqq.Interpreter.Tests` is still empty. Tests use **TUnit** on Microsoft.Testing.Platform (`global.json` selects it for `dotnet test`); each test project is an executable.
 
 Build first with `roslyn_build_project`, then run every test project:
 ```powershell

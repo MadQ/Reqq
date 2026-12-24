@@ -134,6 +134,9 @@ to is a Name
 Reqq's keywords are not reserved, so color by this rather than by a list of words. Here `to` is a variable's name. Blanks and
 punctuation are left out.
 
+`Groups` gives the parts of a condition that `and` joins beside an `or`, each with its place and its `Depth` in others. `reqq` puts a
+[background](../repl/README.md#editing) behind them.
+
 ## Offer completions
 
 `Complete` takes the text and the caret's position. It gives the word to replace (`Start` and `Length`) and the `Items` it can be

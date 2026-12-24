@@ -12,7 +12,8 @@ namespace Reqq.Repl;
 /// whole. Enter runs the entry when it is whole (<see cref="ReqqSession.IsComplete"/>) and adds a
 /// line otherwise; Shift+Enter always adds one. The history recalls whole entries and is kept in
 /// <c>historyPath</c> between sessions (PrettyPrompt keeps the last 500). The entry is colored as it is typed
-/// (<see cref="ReqqSession.Classify"/>), unless the <c>NO_COLOR</c> environment variable is set to anything.
+/// (<see cref="ReqqSession.Classify"/>), with a shade of the terminal's background behind the groups of a condition
+/// (<see cref="ReqqSession.Groups"/>) where the terminal says what that is, unless the <c>NO_COLOR</c> environment variable is set to anything.
 /// A completion list (<see cref="ReqqSession.Complete"/>) opens after a dot, on Ctrl+Space, and on Tab after part
 /// of a word; Tab elsewhere indents.
 /// </summary>
@@ -45,6 +46,9 @@ public sealed class ReplEditor : IDisposable
 		var colors = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
 		callbacks = new Callbacks(session, colors);
 		prompt = new Prompt(historyPath, callbacks, console: null, new PromptConfiguration(prompt: promptText));
+		// After PrettyPrompt has set the console up, and before it reads a key.
+		if (colors)
+			callbacks.Background = TerminalBackground.Ask();
 	}
 
 	/// <summary>The next entry: <c>""</c> when the user cleared it with Ctrl+C, null when the input ended.</summary>
@@ -98,12 +102,44 @@ public sealed class ReplEditor : IDisposable
 			return Task.FromResult(Guarded<IReadOnlyCollection<FormatSpan>>(() =>
 			{
 				var spans = new List<FormatSpan>();
+				var groups = Background is null ? [] : session.Groups(text);
+				if (groups.Count == 0)
+				{
+					foreach (var span in session.Classify(text))
+						if (ColorOf(span.Kind) is { } color)
+							spans.Add(new FormatSpan(span.Start, span.Length, color));
+					return spans;
+				}
+
+				// PrettyPrompt's spans don't overlap, so a group's background is cut where the text's color changes, and a
+				// piece of text where a group starts or ends.
+				var colorAt = new AnsiColor?[text.Length];
 				foreach (var span in session.Classify(text))
-					if ((int)span.Kind < palette.Length && palette[(int)span.Kind] is { } color)
-						spans.Add(new FormatSpan(span.Start, span.Length, color));
+					colorAt.AsSpan(span.Start, span.Length).Fill(ColorOf(span.Kind));
+				var behind = new AnsiColor?[text.Length];
+				// One inside another comes after it, and is painted over it.
+				foreach (var group in groups)
+				{
+					var shade = Background!.Value.Shade(group.Depth);
+					behind.AsSpan(group.Start, group.Length).Fill(AnsiColor.Rgb(shade.Red, shade.Green, shade.Blue));
+				}
+
+				for (int start = 0, end; start < text.Length; start = end)
+				{
+					for (end = start + 1; end < text.Length && colorAt[end] == colorAt[start] && behind[end] == behind[start];)
+						end++;
+					if (colorAt[start] is not null || behind[start] is not null)
+						spans.Add(new FormatSpan(start, end - start, new ConsoleFormat(colorAt[start], behind[start])));
+				}
+
 				return spans;
 			}, []));
 		}
+
+		static AnsiColor? ColorOf(ScriptTextKind kind) => (int)kind < palette.Length ? palette[(int)kind] : null;
+
+		/// <summary>The terminal's background, if it said; null shows no groups.</summary>
+		public TerminalBackground? Background { get; set; }
 
 		/// <summary>
 		/// <paramref name="work"/>'s result, or <paramref name="fallback"/> when it throws. An exception in a PrettyPrompt

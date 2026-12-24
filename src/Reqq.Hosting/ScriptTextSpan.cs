@@ -58,3 +58,30 @@ public readonly struct ScriptTextSpan
 	/// <summary>The piece as <c>Keyword 0..3</c>, for a test's message or a debugger.</summary>
 	public override string ToString() => $"{Kind} {Start}..{Start + Length}";
 }
+
+/// <summary>A group of a condition in a script's text (<see cref="ReqqSession.Groups"/>).</summary>
+/// <remarks>
+/// <see cref="Start"/> and <see cref="Length"/> count UTF-16 characters, as a <see cref="string"/> and editors do.
+/// </remarks>
+public readonly struct ScriptTextGroup
+{
+	/// <summary>A group of <paramref name="length"/> characters from <paramref name="start"/>, inside <paramref name="depth"/> others.</summary>
+	public ScriptTextGroup(int start, int length, int depth)
+	{
+		Start = start;
+		Length = length;
+		Depth = depth;
+	}
+
+	/// <summary>Where the group starts, from 0, in UTF-16 characters.</summary>
+	public int Start { get; }
+
+	/// <summary>How long the group is, in UTF-16 characters.</summary>
+	public int Length { get; }
+
+	/// <summary>How many other groups it is inside of: 0 for an outermost one.</summary>
+	public int Depth { get; }
+
+	/// <summary>The group as <c>0..12 depth 0</c>, for a test's message or a debugger.</summary>
+	public override string ToString() => $"{Start}..{Start + Length} depth {Depth}";
+}
