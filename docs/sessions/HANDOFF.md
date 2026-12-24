@@ -5,7 +5,7 @@
 ## Summary
 
 **The first samples, what writing them asked for, and the first two phases of the documentation.** All of it is merged into `dev`
-and pushed. The last merge is `67db674`. No task branch is left. All 2,659 tests passed on its branch, on Windows.
+and pushed. The last merge is `a287721`. No task branch is left. All 2,659 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -30,7 +30,7 @@ and pushed. The last merge is `67db674`. No task branch is left. All 2,659 tests
 | `220ef66` | A loop to the largest value of its variable's type ends there |
 | `82da03e` | `args`, the arguments as an array, and a script without instructions starts with its `main` |
 | `3dd54f9` | Documentation, phase 2: 14 pages, the samples `largest`, `duplicates` and `sales`; Ctrl+C at a `parse pull` stops the script |
-| `67db674` | `reqq` asks for types in .NET libraries that nothing has loaded yet, such as `HttpClient` |
+| `a287721` | `reqq` asks for types in .NET libraries that nothing has loaded yet, such as `HttpClient` |
 
 What comes next is the owner's choice: see *Next*.
 
