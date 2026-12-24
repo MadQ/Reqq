@@ -246,6 +246,7 @@ static class Command
 			InterpretModules = files is null ? interpretModules : files.Resolver(interpretModules),
 			// Before the script starts, so they are there when it fails, and above what it says.
 			Warned = WriteAll,
+			AsyncErrorDropped = WriteDropped,
 		};
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
@@ -407,6 +408,13 @@ static class Command
 			Console.Error.WriteLine(diagnostic);
 	}
 
+	/// <summary>Writes a line to standard error for an <c>async</c> call's error that nobody awaited and the script's end drops: the exit code does not show it.</summary>
+	static void WriteDropped(Exception error)
+	{
+		var (id, message) = error is ReqqException reqq ? (reqq.Id, reqq.Description) : (error.GetType().Name, error.Message);
+		var place = ScriptPlace.Of(error) is { } at ? $"{at}: " : "";
+		Console.Error.WriteLine($"{place}warning: an async call that nobody awaited failed: {id}: {message}");
+	}
 	/// <summary>Whether <paramref name="diagnostic"/> is RQ0175 for <c>shell</c> or <c>capture</c>, which the command has and was not asked for.</summary>
 	static bool NeedsShell(ScriptDiagnostic diagnostic) => diagnostic.Id == "RQ0175"
 		&& (diagnostic.Message.Contains($"'{ShellEnvironment.Name}'") || diagnostic.Message.Contains($"'{ShellEnvironment.CaptureName}'"));
@@ -600,7 +608,7 @@ static class Command
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
 		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
 		var engine = new ReqqEngine { Output = Console.Out, ErrorOutput = Console.Error, Input = new StandardInputReader(Console.In), Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files(shares: unboxed is not null),
-			InterpretModules = unboxed is not null ? null : ModuleResolvers.FilesWithin(".") };
+			InterpretModules = unboxed is not null ? null : ModuleResolvers.FilesWithin("."), AsyncErrorDropped = WriteDropped };
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 		if (unboxed is not null)

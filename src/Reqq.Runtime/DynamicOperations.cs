@@ -343,6 +343,15 @@ public static class DynamicOperations
 	}
 
 	/// <summary>
+	/// <paramref name="value"/> when a call of it can mean something: a delegate, an object with a public <c>Invoke</c>, or one that
+	/// answers for itself; else null. What a call of a <c>dynamic</c> variable asks where a procedure has its name (.NET interop §2).
+	/// </summary>
+	public static object? IfCallable(object? value) =>
+		value is Delegate or System.Dynamic.IDynamicMetaObjectProvider
+		|| value is not null && Array.Exists(value.GetType().GetMethods(), method => method is { Name: "Invoke", IsStatic: false })
+			? value : null;
+
+	/// <summary>
 	/// <c>a is same as b</c> where a side's type is known only as it runs (numeric model §5, <i>Same object</i>): C#'s
 	/// <see cref="object.ReferenceEquals"/>, but a value type or a string is RQ1018, as neither has an identity to compare: the
 	/// answer would depend on boxing, or on interning (a literal is interned, a computed string not).

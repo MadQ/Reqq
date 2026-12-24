@@ -117,9 +117,10 @@ if name = null then say "no name"
 A value that can never be null, such as an `int`, cannot be tested ([RQ0123](../diagnostics/RQ0123.md)).
 
 **Put parentheses around a test inside a longer expression.** Concatenation [binds tighter](expressions.md#precedence), so
-`say "gone:" name is null` tests the joined text, which is never null.
+`say "gone:" name is null` tests the joined text, which is never null. A hint, [RQ0224](../diagnostics/RQ0224.md), says so.
 
 ```rexx
+-- info: RQ0224
 name as string? = null
 say "gone:" name is null
 say "gone:" (name is null)

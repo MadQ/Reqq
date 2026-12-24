@@ -491,6 +491,23 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// An <c>exit 0</c> says that all went well, and an <c>async</c> call that failed with nobody awaiting it says otherwise: the
+	/// exit code stays the script's, and a line on standard error, with the error's place, says what was lost.
+	/// </summary>
+	[Test]
+	public async Task An_error_that_an_exit_drops_is_written_to_standard_error()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("save.reqq", "call save\nexit 0\nasync procedure save()\n\traise InvalidOperationException(\"disk full\")\nend");
+		foreach (var tier in Tiers)
+		{
+			var run = Reqq("--tier", tier, script);
+			await Assert.That((run.Code, run.Output)).IsEqualTo((0, "")).Because(tier);
+			await Assert.That(run.Error).IsEqualTo($"{script}(4,2): warning: an async call that nobody awaited failed: InvalidOperationException: disk full\n").Because(tier);
+		}
+	}
+
+	/// <summary>
 	/// <c>script.folder</c> is the script's own folder, a full path, though the command was given a relative one and runs in
 	/// another folder; the script's errors still name the path as it was typed. From standard input there is no file, so it is null.
 	/// </summary>

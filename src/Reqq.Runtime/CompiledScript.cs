@@ -96,10 +96,11 @@ public abstract class CompiledScript
 	/// <paramref name="tracer"/> is the run's tracer, which the run keeps for the code of its <c>interpret</c>s too;
 	/// a program that can trace needs one (the caller makes it when the host gave none). <paramref name="input"/> is what its
 	/// <c>parse pull</c> reads (<see cref="ScriptRun.Input"/>), and <paramref name="threads"/> where the bodies of its <c>async</c>
-	/// calls run (<see cref="ScriptRun.Threads"/>). Its <c>warn</c> writes to <paramref name="errors"/> (<see cref="ScriptRun.ErrorOutput"/>).
+	/// calls run (<see cref="ScriptRun.Threads"/>). Its <c>warn</c> writes to <paramref name="errors"/> (<see cref="ScriptRun.ErrorOutput"/>),
+	/// and <paramref name="dropped"/> is given its calls' errors that do not end it (<see cref="ScriptRun.AsyncErrorDropped"/>).
 	/// </remarks>
 	/// <exception cref="ReqqCanceledException">The run was cancelled.</exception>
-	public ReqqValue Execute(CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null, ScriptThreadSource? threads = null, TextWriter? errors = null)
+	public ReqqValue Execute(CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null, ScriptThreadSource? threads = null, TextWriter? errors = null, Action<Exception>? dropped = null)
 	{
 		identity.Threads = threads;
 		identity.Watch(cancellationToken);
@@ -107,6 +108,7 @@ public abstract class CompiledScript
 		identity.Tracer = Tracer = tracer;
 		identity.Input = input;
 		identity.ErrorOutput = errors;
+		identity.AsyncErrorDropped = dropped;
 		try
 		{
 			Check();

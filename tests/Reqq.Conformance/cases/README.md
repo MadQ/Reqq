@@ -45,7 +45,7 @@ what it should do next to it:
 	`-- invalid: RQ0102 RQ0100`: the IDs of every diagnostic the program must report, in source
 	order. Such a case does not run, so it has no `.out` file. It is the marker the pages in
 	`docs/diagnostics/` use.
-- **Warnings** are a first line `-- warning: RQ0205`: the IDs of every diagnostic the program
+- **Warnings** are a first line `-- warning: RQ0205`, or `-- info: RQ0224` for a hint: the IDs of every diagnostic the program
 	must report, in source order, all of them warnings. Unlike an invalid case, it runs, and its
 	output is checked against the `.out` file. A warning's page marks its samples the same way.
 

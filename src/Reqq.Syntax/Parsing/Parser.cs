@@ -542,6 +542,57 @@ public static class Parser
 			return false;
 		}
 
+		/// <summary>
+		/// RQ0052 when the name at <paramref name="token"/>, which the script gives something of its own, is one an expression always
+		/// reads as something else: <c>true = 3</c> would be lost, as <c>say true</c> still writes <c>True</c>. Every other keyword is
+		/// a name where a value starts, so it can be read back.
+		/// </summary>
+		void CheckName(int token)
+		{
+			ref readonly var name = ref tokens[token];
+			if (!Is(name, name.Keyword))
+				return;
+			var reads = name.Keyword switch
+			{
+				Keyword.True or Keyword.False or Keyword.Null => "that value",
+				Keyword.Not => "the operator 'not'",
+				Keyword.Lam => "the start of a lambda",
+				_ => null,
+			};
+			if (reads is not null)
+				Report(DiagnosticCode.NameNeverRead, name.Span, Keywords.GetText(name.Keyword), reads);
+		}
+
+		/// <summary>
+		/// After an operator: moves past the end of its line, as the clause goes on with the next one (language design §3, <i>Clauses
+		/// and lines</i>). A <c>;</c> ends the clause all the same, and so does a next line that starts with an instruction: the
+		/// operand is then missing (RQ0019), rather than a variable named <c>say</c>. At the end of the text more is to come, as
+		/// after an open bracket, so a REPL asks for it.
+		/// </summary>
+		void GoOnAfterOperator()
+		{
+			if (Current.Kind != TokenKind.EndOfClause || Current.End > Current.Start && text[Current.Start] == ';')
+				return;
+			ref readonly var next = ref Peek(1);
+			if (next.Kind == TokenKind.EndOfFile)
+				incomplete = true;
+			else if (!Is(next, next.Keyword) || !IsInstruction(next.Keyword) || StartsDefinition(Peek(2)))
+				pos++;
+		}
+
+		/// <summary>What a clause that is not one, from <paramref name="first"/> on, may have meant to call: the name or the member <c>log "done"</c> starts with; null when it starts with neither, or goes on with an operator.</summary>
+		readonly string? MeantToCall(int first)
+		{
+			if (nodes[count - 1].Kind is not (NodeKind.Name or NodeKind.MemberAccess or NodeKind.BlankConcatenation) || tokens[first].Kind != TokenKind.Identifier)
+				return null;
+			var last = first;
+			while (tokens[last + 1].Kind == TokenKind.Dot && tokens[last + 2].Kind == TokenKind.Identifier)
+				last += 2;
+			if (last + 1 < pos && (tokens[last + 1].Flags & TokenFlags.PrecededByBlank) == 0)
+				return null;
+			return Encoding.UTF8.GetString(text[tokens[first].Start..tokens[last].End]);
+		}
+
 		void ExpectEndOfClause()
 		{
 			if (AtClauseEnd())
@@ -971,6 +1022,7 @@ public static class Parser
 		{
 			var start = count;
 			var name = pos++;
+			CheckName(name);
 			KeywordLeaf();
 			var type = count;
 			ParseType();
@@ -1003,6 +1055,7 @@ public static class Parser
 			var start = count;
 			KeywordLeaf();
 			var name = pos++;
+			CheckName(name);
 			if (AtLoose(Keyword.As))
 			{
 				KeywordLeaf();
@@ -1026,6 +1079,7 @@ public static class Parser
 		void ParseNameAssignment()
 		{
 			var start = count;
+			CheckName(pos);
 			Leaf(NodeKind.Name);
 			var op = pos++;
 			ParseExpression();
@@ -1080,7 +1134,7 @@ public static class Parser
 			else
 			{
 				if (pos > startToken && !HasLexErrorSince(startToken))
-					Report(DiagnosticCode.NotAnInstruction, TextSpan.FromBounds(tokens[startToken].Start, tokens[pos - 1].End));
+					Report(DiagnosticCode.NotAnInstruction, TextSpan.FromBounds(tokens[startToken].Start, tokens[pos - 1].End), MeantToCall(startToken));
 				CloseImplicit(NodeKind.InvalidClause, start, startToken);
 			}
 		}
@@ -1334,6 +1388,7 @@ public static class Parser
 				else if (Current.Kind == TokenKind.Identifier)
 				{
 					control = pos;
+					CheckName(control);
 					if (Is(Peek(1), Keyword.As))
 						ParseDeclaration(allowValue: false);
 					else
@@ -1460,6 +1515,7 @@ public static class Parser
 				// ParseDeclaration's shape, with the value required: without one there is nothing to dispose.
 				var declaration = count;
 				var name = pos++;
+				CheckName(name);
 				KeywordLeaf();
 				ParseType();
 				if (Current.Kind == TokenKind.Equals)
@@ -1476,6 +1532,7 @@ public static class Parser
 			}
 			else if (Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.Equals)
 			{
+				CheckName(pos);
 				Leaf(NodeKind.Name);
 				Leaf(NodeKind.Token);
 				ParseExpression();
@@ -1493,7 +1550,11 @@ public static class Parser
 			var start = count;
 			var keyword = TakeKeyword();
 			if (Current.Kind == TokenKind.Identifier && !AtLoose(Keyword.As) && !AtLoose(Keyword.When) && !AtClauseEnd())
+			{
+				CheckName(pos);
 				Leaf(NodeKind.Name);
+			}
+
 			if (AtLoose(Keyword.As))
 			{
 				KeywordLeaf();
@@ -1664,6 +1725,8 @@ public static class Parser
 			var asyncToken = async ? TakeKeyword() : -1;
 			var keyword = async ? TakeKeyword() : pos++;
 			var name = Current.Kind == TokenKind.Identifier ? pos : -1;
+			if (name >= 0)
+				CheckName(name);
 			ExpectName();
 			// After the name, so that the name stays the first child; the node's span still starts at 'async'.
 			if (asyncToken >= 0)
@@ -1730,6 +1793,7 @@ public static class Parser
 			}
 
 			var name = pos++;
+			CheckName(name);
 			if (AtLoose(Keyword.As))
 			{
 				KeywordLeaf();
@@ -1969,6 +2033,7 @@ public static class Parser
 				return;
 			}
 
+			CheckName(pos);
 			Leaf(NodeKind.Name);
 		}
 
@@ -2019,16 +2084,22 @@ public static class Parser
 					return;
 
 				var op = pos++;
+				GoOnAfterOperator();
 				if (Is(token, Keyword.Is))
 				{
 					if (At(Keyword.Not))
+					{
 						Leaf(NodeKind.Token);
+						GoOnAfterOperator();
+					}
+
 					// 'same as' after 'is': whether two values are one object (numeric model §5). No type test reads so, as
 					// 'as' never follows a type there: 'x is same' alone still tests for a type named 'same'.
 					if (At(Keyword.Same) && Is(Peek(1), Keyword.As))
 					{
 						KeywordLeaf();
 						KeywordLeaf();
+						GoOnAfterOperator();
 						ParseBinary(precedence + 1);
 						Close(NodeKind.SameAs, start, op);
 						continue;
@@ -2065,6 +2136,7 @@ public static class Parser
 		{
 			var start = count;
 			var op = pos++;
+			GoOnAfterOperator();
 			ParseBinary(concatenationPrecedence);
 			Close(NodeKind.Comparison, start, op);
 		}
@@ -2082,7 +2154,8 @@ public static class Parser
 		readonly bool AfterPatternWord(int at)
 		{
 			var before = at - 1;
-			while (before >= 0 && tokens[before].Kind == TokenKind.OpenParen)
+			// The end of a line too, which an operator goes on past (GoOnAfterOperator).
+			while (before >= 0 && tokens[before].Kind is TokenKind.OpenParen or TokenKind.EndOfClause)
 				before--;
 			return before >= 0 && (Is(tokens[before], Keyword.And) || Is(tokens[before], Keyword.Or) || Is(tokens[before], Keyword.Not) || Is(tokens[before], Keyword.Is));
 		}
@@ -2133,6 +2206,7 @@ public static class Parser
 			{
 				var start = count;
 				var op = pos++;
+				GoOnAfterOperator();
 				ParseUnary();
 				Close(NodeKind.Unary, start, op);
 				return;

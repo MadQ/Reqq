@@ -83,6 +83,8 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 - **Keywords are lowercase only**: `say`, `do`, `end`, `if`, `parse`, …
 - Keywords are **not reserved**: they are recognized by position (start of a clause, or a
 	known keyword slot inside a clause), so any .NET name can be used as an identifier.
+	Five cannot name anything a script makes (*decided and built 2026-12-24*): `true`, `false`, `null`, `not` and `lam` are never read as a name
+	where a value starts, so `true = 3` was lost without a word. It is RQ0052.
 - Writing a keyword in another case is an error with a targeted diagnostic:
 	`'SAY' is not a keyword; did you mean 'say'?`
 - **All-caps identifiers are discouraged**: declaring one (variable, procedure, type, label)
@@ -119,6 +121,13 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 	always an error. It goes on with the last value, as on one line. A `;` still ends the clause, and in a `parse`
 	template it is an error, as the `.` would be a placeholder and the name another target.
 	- *Its price:* in the REPL the first line is whole, so Enter runs it, and Shift+Enter goes on.
+- **A line that ends with an operator goes on with the next one** (*decided and built 2026-12-24*,
+	[#34](https://github.com/MadQ/Reqq/issues/34)): any binary operator, symbol or word, `not` and a sign. It was always an error, and it is what
+	C# and PowerShell do. The parser does it where it takes an operator, so `say or`, with a variable `or`, is whole.
+	- *Not before an instruction:* `total = 1 +` and then `say total` is a missing operand (RQ0019), rather than a variable `say`.
+	- *Not after an assignment's `=`:* `x =` with `y = 3` below it, as a line is while it is typed, would quietly be `x = (y = 3)`.
+	- *In the REPL* such a line is not whole, so Enter goes on, as after an open bracket.
+	- *Rejected:* an operator that starts the next line, as `-` and `+` start an expression and a line would not say that it is whole.
 - Blank lines make no empty clauses.
 - Rexx's trailing-comma line continuation is dropped; it fought with argument lists.
 
@@ -702,6 +711,9 @@ By default (`#abutment on`), Rexx rules apply:
 - **Two strings that touch are a warning,** RQ0049 (*decided and built 2026-12-23*): `"he said ""hi"""` is a quote in the string in Rexx, SQL and
 	PowerShell, and here three strings joined, without the quotes. The result stays, as abuttal is what it says it is. *Rejected:* reading `""` as a quote,
 	as an escape is `\"` and a verbatim or raw string takes quotes already; an error, as nothing is wrong with the program itself.
+- **A comparison after a joined text draws a hint,** RQ0224 (*decided and built 2026-12-24*): `say "same:" name = "Ada"` compares the
+	joined text, as `=` binds looser. It is an information, the language's first, not a warning, as the comparison can be meant; and
+	only where the text starts with a string, which reads as a label. Parentheses around the text say that it is meant.
 - A call needs an abutted parenthesis: `f(x)` is a call, `f (x)` is `f` concatenated with
 	`(x)`.
 - An index needs an abutted bracket too (*decided and built 2026-12-20,*
@@ -1226,7 +1238,8 @@ say what               -- disk full
 		is run itself, as Python's `if __name__ == "__main__"`, so one file can be a tool and a module, and two of them
 		do not clash. It is not bound, so the module's own procedures cannot call it either.
 	- *Not in the REPL or an `interpret`'s code,* where a `main` is a procedure to call.
-	- *As built:* the binder adds the call, `exit main(args)`, so neither tier has code of its own for it.
+	- *As built:* the binder adds the call, `return main(args)`, so neither tier has code of its own for it. It was `exit main(args)` until
+		2026-12-24, which hid the error of an `async` call nobody awaited behind a `return 0`; a `return` at the top level does not.
 - **`arg` and `pull` alone are dropped.** Rexx's short forms uppercase what they read (`arg` is
 	`parse upper arg`), a surprise in a case-sensitive language. Each is an error that says to
 	write `parse arg`, or `parse upper arg` for Rexx's meaning.
@@ -2087,7 +2100,9 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 			- *What stays interpreted:* a body already running when the run moves (only the calls
 				it makes move), a lambda the interpreter made, a procedure turned into a delegate
 				before the move, the machines that run lambdas on other threads, and `interpret`
-				code. Each still gives the same results; it is only not faster.
+				code. Each still gives the same results; it is only not faster. An `async` call's body has a
+				machine of its own too, which counts no heat, so all the procedures it calls stay
+				interpreted with it: [#35](https://github.com/MadQ/Reqq/issues/35).
 		3. *Loop passes (on-stack replacement, built 2026-12-17):* a loop that can move checks, at
 			the top of each pass, after the pass's poll, whether the run has moved, and if so hands
 			the rest of the loop to compiled code. This is what moves a script whose hot spot is a
@@ -2404,6 +2419,9 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 	what the messages on standard error are for.
 - **Warnings are written before the script runs** (*decided and built 2026-12-23*), so one that fails shows them too, above its
 	error. A host does the same with `ReqqEngine.Warned`; `RunResult.Diagnostics` still has them. The REPL writes an entry's after it, as before.
+- **An error that the end of the script drops is a line on standard error** (*decided and built 2026-12-24*): that of an `async` call nobody
+	awaited, when an `exit`, an error of the script's own or an earlier such error ends the run ([.NET interop](dotnet-interop.md)). The exit
+	code stays the script's. A host hears of each with `ReqqEngine.AsyncErrorDropped`.
 - **Input:** a script's `parse pull` reads standard input, as UTF-8 when it is piped in, opened
 	at the first read so a script that reads none pays nothing for it. A script the command read
 	from standard input (`-`) has used it up: its `parse pull` reads the end.
@@ -3532,3 +3550,9 @@ Open questions elsewhere:
 - 2026-12-23: §3 and §7, the directive `#dijkstra on` and its warning RQ0666, which `jump anyway` answers.
 - 2026-12-23: §6, the warnings RQ0221 (an `object` compared with a string), RQ0222 (`not x > 3` on a whole number) and RQ0223 (`"a:" x otherwise y`).
 - 2026-12-23: §7, a procedure that returns nothing may call itself (it was RQ0114, which no `as Type` could answer).
+- 2026-12-24: the silent mistakes of [#34](https://github.com/MadQ/Reqq/issues/34):
+	- §3, a line that ends with an operator goes on with the next one;
+	- §3, **Breaking:** `true`, `false`, `null`, `not` and `lam` cannot name anything a script makes (RQ0052);
+	- §6, the hint RQ0224 for a comparison after a joined text; RQ0022 names what a clause may have meant to call;
+	- §7, **Breaking:** `main`'s `return` ends the script as the top level's does, so the error of an `async` call nobody awaited is the script's;
+	- §12, `ReqqEngine.AsyncErrorDropped`, and a line on standard error, for each such error that does not end the run.

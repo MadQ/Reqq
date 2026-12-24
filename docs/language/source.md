@@ -123,6 +123,9 @@ say Name name say
 Ada Grace 5
 ```
 
+Five of them cannot name anything of yours: `true`, `false`, `null`, `not` and `lam`. Where a value starts, they always mean the same,
+so a variable of that name could never be read ([RQ0052](../diagnostics/RQ0052.md)).
+
 An identifier that spells a keyword in another case (`SAY`, `Say`) is flagged, so that the parser can suggest the keyword
 ([RQ0021](../diagnostics/RQ0021.md)). It is still a name where a name can stand: `SAY = 2` assigns a variable.
 
@@ -156,6 +159,7 @@ What each one does is on [expressions and operators](expressions.md).
 | [RQ0032](../diagnostics/RQ0032.md) | `#abutment`, `#checked` or `#dijkstra` with something other than `on` or `off`. |
 | [RQ0041](../diagnostics/RQ0041.md) | A `#` line that is not one of the four directives. |
 | [RQ0048](../diagnostics/RQ0048.md) | `#culture` in a module. |
+| [RQ0052](../diagnostics/RQ0052.md) | A name that is `true`, `false`, `null`, `not` or `lam`. |
 | [RQ0190](../diagnostics/RQ0190.md) | `#culture` with no name, or one that is no culture. |
 
 ## See also

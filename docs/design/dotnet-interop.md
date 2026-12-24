@@ -695,6 +695,10 @@ say double(21)
 - **Calling a delegate:** `f(x)` calls a variable of a delegate type, and the variable wins over
 	a procedure of the same name, as a C# local wins over a method. Any value of a delegate type
 	can be called (`make()(3)`), and a `dynamic` one is called through a site.
+	- *A `dynamic` variable beside a procedure of its name* (*decided and built 2026-12-24*): the variable's value when it can be called, else the
+		procedure, as with a variable whose type is known. That shows only when the line runs, so the call is a dynamic one, of the value
+		or of a delegate of the procedure with the arguments given. *Why:* a REPL's variables are `dynamic`, so `q = 5` there hid a procedure `q`, and so did
+		an entry that failed and left `q` null. No warning for the same name: `area = area(3)` is natural.
 - **In overload resolution** a lambda is applicable to a delegate parameter as in C#: the same
 	number of parameters, its declared parameter types identical to the delegate's, and its body
 	binding with a result that converts to the delegate's return type. A lambda passed to a call
@@ -1335,6 +1339,9 @@ say ok n
 				(one waiting for a task nobody completes) keeps the run going until its host cancels it.
 				*Why:* ending the run under a call still running would let its output and its
 				side effects land after `Run` returned. The RQ1016 page says so.
+			- *A failure that does not end the run is told of* (*decided and built 2026-12-24*), by `ReqqEngine.AsyncErrorDropped`, each once and
+				not the one the run throws: an `exit 0` said that all went well. It is no error of the run, as an `exit` is the script's
+				say. One that the script caught at a `WhenAll` is told of too, for the reason above.
 			- A failure the run ends with, or drops because the main body's ending won, is marked as
 				seen on its task: otherwise the task's finalizer would report it as unobserved, and it
 				would keep the run, and through it the script's loaded code, alive until then.
@@ -1519,7 +1526,8 @@ say ok n
 			to the compiled procedure's ordinary method, whose `await`s block as the interpreter's do. So
 			the IL tier compiles an async procedure twice, as that method and as the machine's steps,
 			which compiled code starts. *Why:* the bridge then needs nothing new, and gives the same
-			results.
+			results. A call that is running never moves, nor does what it calls, as its machine counts no heat
+			([#35](https://github.com/MadQ/Reqq/issues/35)).
 		- *Verified* by 5b's conformance cases and new ones (`cases/async/places.reqq`, an `await` in
 			every place, those it suspends at and those it blocks at; `step-error.reqq`, an error's place
 			after a wait; for 5c2 `expressions.reqq`, `receiver-checked.reqq`, `protected.reqq`,
@@ -2018,3 +2026,5 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-24: §2, *Operators and conversions a type defines*: they need the type's grant, as they did on `dynamic` values
 	already. **Breaking:** an operator on an exposed value whose type is not granted is RQ0133, where it ran the host's code.
 	RQ0133 names the part of a type that lacks the grant: of a `List of Item` the `Item`.
+- 2026-12-24: §2, [#34](https://github.com/MadQ/Reqq/issues/34): a `dynamic` variable that holds nothing to call no longer hides a procedure of its
+	name, and a host is told of the errors of `async` calls that a run drops.

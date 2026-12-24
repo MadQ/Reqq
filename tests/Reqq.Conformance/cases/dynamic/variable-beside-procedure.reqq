@@ -1,0 +1,51 @@
+-- A 'dynamic' variable and a procedure of one name: a call is the variable's when its value can be called, else the
+-- procedure's, whose arguments left out get their defaults. The arguments run once, whichever it is.
+q as dynamic = 5
+say q() q(2) q(b: 9) q
+call q 3
+q = null
+say q()
+q = lam () to "lambda"
+say q()
+
+-- The arguments run once each, in the call that is made.
+count = 0
+v as dynamic = 1
+say v(next())
+v = lam (x as int) to x * 100
+say v(next()) count
+
+-- A lambda as an argument is the procedure's, as no dynamic call takes one.
+apply as dynamic = 0
+say apply(lam x to x + 1)
+
+call around
+
+procedure q(a = 1, b = 7)
+	return a + b
+end
+
+procedure v(x as int)
+	return x * 10
+end
+
+procedure next() expose count
+	count += 1
+	return count
+end
+
+procedure apply(f as Func of (int, int))
+	return f(41)
+end
+
+-- The same with a procedure in a procedure, which uses a variable around it.
+procedure around()
+	base = 10
+	g as dynamic = null
+	say g(1) g(1, 2)
+	g = lam (x as int) to -x
+	say g(1)
+	procedure g(x as int, y = 5) expose base
+		return base + x + y
+	end
+end

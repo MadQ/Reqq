@@ -78,6 +78,8 @@ end
 
 - It has no parameters, or one `array of string`. It returns nothing, or an `int`, which becomes the
 	[exit code](command.md#exit-code). Anything else is [RQ0219](../diagnostics/RQ0219.md).
+- Its `return` ends the script as one at the top level does: when an `async` call that nobody awaited failed, the script still
+	[ends with that error](../guide/concepts/async.md#errors-in-a-call-nobody-awaits). An `exit` in it wins over the error.
 - It can be an `async procedure`, which the script waits for. `Main`, as C# spells it, does as well.
 - A `constant`, a `use`, a `requires`, a `trace` and a directive are no instructions. Anything else is, an assignment too:
 	the script then starts there, and a `main` nothing calls is the warning [RQ0220](../diagnostics/RQ0220.md).

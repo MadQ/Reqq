@@ -85,7 +85,8 @@ public class RecoveryAndInvariantTests
 
 	/// <summary>
 	/// Text with an open block ends "incomplete", so the REPL shows a continuation prompt; the same
-	/// text with its <c>end</c> is complete. A <c>then</c> with nothing after it is incomplete too.
+	/// text with its <c>end</c> is complete. A <c>then</c> with nothing after it is incomplete too, and so is an operator,
+	/// whose clause goes on with the next line, but not one before a <c>;</c> or an assignment's <c>=</c>, which does not.
 	/// </summary>
 	[Test]
 	public async Task Open_blocks_make_the_text_incomplete()
@@ -95,7 +96,10 @@ public class RecoveryAndInvariantTests
 		await Assert.That(Parse("if a then").IsIncomplete).IsTrue();
 		await Assert.That(Parse("select\n\twhen a then say 1").IsIncomplete).IsTrue();
 		await Assert.That(Parse("procedure p()").IsIncomplete).IsTrue();
-		await Assert.That(Parse("x = 1 +").IsIncomplete).IsFalse();
+		await Assert.That(Parse("x = 1 +").IsIncomplete).IsTrue();
+		await Assert.That(Parse("x = a and not\n").IsIncomplete).IsTrue();
+		await Assert.That(Parse("x = 1 +;").IsIncomplete).IsFalse();
+		await Assert.That(Parse("x =").IsIncomplete).IsFalse();
 	}
 
 	/// <summary>

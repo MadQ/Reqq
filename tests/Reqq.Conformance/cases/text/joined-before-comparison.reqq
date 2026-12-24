@@ -1,0 +1,14 @@
+-- info: RQ0224 RQ0224 RQ0224 RQ0224 RQ0224
+-- A comparison after a joined text compares all of it. Where the text starts with a string, which reads as a label, a hint
+-- says so: with '=', 'is', '||' and an interpolated string, alone or in a condition with 'and'.
+name = "Ada"
+say "same:" name = "Ada"
+say "null:" name is null
+say "same:" || name <> "Ada"
+say $"same {name}" name = "Ada"
+if "Dr." name is "Dr. Ada" and name = "Ada" then say "doctor"
+-- None where it is meant: names that are joined, a text in parentheses, and the comparison in them.
+last = "Lovelace"
+if name last = "Ada Lovelace" then say "full name"
+if ("Dr." name) = "Dr. Ada" then say "doctor"
+say "same:" (name = "Ada")

@@ -1,0 +1,5 @@
+-- A line that ends with an operator is not whole yet: the next one goes on with it.
+1 +
+2
+"a" ||
+"b"

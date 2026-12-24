@@ -301,6 +301,7 @@ ordinary name.
 | [RQ0221](../diagnostics/RQ0221.md) | An `object` compared with a string (a warning). |
 | [RQ0222](../diagnostics/RQ0222.md) | `not` before a comparison of whole numbers (a warning). |
 | [RQ0223](../diagnostics/RQ0223.md) | `otherwise` after joined text (a warning). |
+| [RQ0224](../diagnostics/RQ0224.md) | A comparison after joined text that starts with a string (a hint). |
 | [RQ1001](../diagnostics/RQ1001.md) | A power with no result of the type. |
 | [RQ1002](../diagnostics/RQ1002.md) | An operator is not defined for the types `dynamic` values have at run time. |
 | [RQ1004](../diagnostics/RQ1004.md) | `await` of a null task. |

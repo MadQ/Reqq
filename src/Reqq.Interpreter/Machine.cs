@@ -207,6 +207,9 @@ sealed class Machine
 	/// <summary>Gives the run <paramref name="errors"/> for its <c>warn</c>, which the code of its <c>interpret</c>s writes to too (<see cref="ScriptRun.ErrorOutput"/>).</summary>
 	public void Warn(TextWriter? errors) => identity.ErrorOutput = errors;
 
+	/// <summary>Gives the run who to tell of an <c>async</c> call's error that does not end it (<see cref="ScriptRun.AsyncErrorDropped"/>).</summary>
+	public void Drop(Action<Exception>? dropped) => identity.AsyncErrorDropped = dropped;
+
 	/// <summary><c>parse pull</c>'s line, from the run's input (<see cref="ScriptRun.Pull"/>).</summary>
 	public string? Pull() => identity.Pull();
 

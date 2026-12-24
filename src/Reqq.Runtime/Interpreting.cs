@@ -441,7 +441,8 @@ public sealed class ScriptRun
 			throw;
 		}
 
-		var failure = set.TakeFailures();
+		var failure = set.TakeFailures(out var others);
+		Drop(others);
 		// A body that saw the run's cancellation first ends the wait with it, placed in the body: the run's own all the same,
 		// so it ends the run from the same place as when the wait sees it, whichever thread was quicker.
 		if (failure?.SourceException is ReqqCanceledException own && StoppedBy(own))
@@ -478,7 +479,24 @@ public sealed class ScriptRun
 			set.WaitIdle(null);
 		}
 
-		set.TakeFailures();
+		var first = set.TakeFailures(out var others);
+		if (first is not null)
+			Drop([first.SourceException, .. others]);
+	}
+
+	/// <summary>
+	/// Given each error of an <c>async</c> call that no <c>await</c> saw and that does not end the run, as something else does
+	/// (.NET interop §3, 5b): the host's, set before the run starts, called on the run's thread as the run ends. An <c>exit</c> and a cancellation are
+	/// no errors. <see langword="null"/> when the host does not want them.
+	/// </summary>
+	public Action<Exception>? AsyncErrorDropped { get; set; }
+
+	void Drop(ReadOnlySpan<Exception> errors)
+	{
+		if (AsyncErrorDropped is { } dropped)
+			foreach (var error in errors)
+				if (error is not (ScriptExit or ReqqCanceledException))
+					dropped(error);
 	}
 
 	/// <summary>The run's unfinished calls, and the failures no <c>await</c> saw yet, in the order they failed.</summary>
@@ -532,15 +550,17 @@ public sealed class ScriptRun
 		/// <summary>
 		/// The first failure no await saw, which the run ends with or drops: each is taken off the list and its task's error
 		/// marked as seen, as the run's end handles it. Otherwise a task's finalizer would report it as unobserved, and keep
-		/// it, with the run its <c>exit</c> or error refers to and the script's code, alive until then.
+		/// it, with the run its <c>exit</c> or error refers to and the script's code, alive until then. <paramref name="others"/>
+		/// are the failures after the first, in order.
 		/// </summary>
-		public System.Runtime.ExceptionServices.ExceptionDispatchInfo? TakeFailures()
+		public System.Runtime.ExceptionServices.ExceptionDispatchInfo? TakeFailures(out Exception[] others)
 		{
 			lock (gate)
 			{
 				var first = failures.Count > 0 ? failures[0].Failure : null;
 				foreach (var call in failures)
 					_ = call.Task.Exception;
+				others = failures.Count > 1 ? [.. failures.Skip(1).Select(call => call.Failure!.SourceException)] : [];
 				failures.Clear();
 				return first;
 			}

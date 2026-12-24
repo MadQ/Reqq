@@ -85,6 +85,7 @@ sealed partial class BodyBinder
 				if (condition.Kind == NodeKind.Is)
 				{
 					whole &= first;
+					MentionJoinedText(condition);
 					subject = new Subject(condition, BindExpression(condition.Children[0]));
 					subjects.Add(subject);
 					var isAlone = !HasPart(groups, condition, subject.Operand.Type);
@@ -313,6 +314,7 @@ sealed partial class BodyBinder
 	/// <summary><c>x is T</c>, <c>x is null</c>, or the start of a pattern, with <c>not</c> or without, joined to nothing.</summary>
 	BoundExpression BindIs(SyntaxNode node)
 	{
+		MentionJoinedText(node);
 		var subject = new Subject(node, BindExpression(node.Children[0])) { Groups = { new() } };
 		var test = BindIs(node, subject, isAlone: true);
 		WarnOfUseless(subject);

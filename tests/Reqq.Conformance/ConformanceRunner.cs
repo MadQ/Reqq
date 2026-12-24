@@ -23,8 +23,8 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"\A-- invalid:((?: RQ\d{4})+)")]
 	private static partial Regex InvalidMarker();
 
-	/// <summary>A first line <c>-- warning: RQ0205</c>: the warnings the case must report, in source order; unlike an invalid case's, its program runs.</summary>
-	[GeneratedRegex(@"\A-- warning:((?: RQ\d{4})+)")]
+	/// <summary>A first line <c>-- warning: RQ0205</c>, or <c>-- info: RQ0224</c> for a hint: the warnings the case must report, in source order; unlike an invalid case's, its program runs.</summary>
+	[GeneratedRegex(@"\A-- (?:warning|info):((?: RQ\d{4})+)")]
 	private static partial Regex WarningMarker();
 
 	/// <summary>

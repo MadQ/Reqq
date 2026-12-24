@@ -1,0 +1,15 @@
+-- An entry's variable without a type is dynamic: a procedure of its name is still called while the variable holds nothing
+-- that can be, whichever came first, and also after an entry that failed and left the variable null.
+q = 5
+procedure q()
+	return 7
+end
+q()
+q
+q = lam () to "lambda"
+q()
+r = 1 / int.Parse("0")
+procedure r()
+	return 8
+end
+r()
