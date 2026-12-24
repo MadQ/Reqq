@@ -1,4 +1,4 @@
--- invalid: RQ0140 RQ0140 RQ0140 RQ0019 RQ0136 RQ0129 RQ0101 RQ0101 RQ0101 RQ0101 RQ0101 RQ0140
+-- invalid: RQ0140 RQ0140 RQ0140 RQ0019 RQ0136 RQ0129 RQ0101 RQ0101 RQ0101 RQ0101 RQ0101 RQ0140 RQ0101 RQ0101 RQ0101 RQ0101 RQ0101 RQ0101
 -- The parentheses make no value of a type, and no cast. A member without them gets a hint, and a nested type has one name.
 a = (Comparer of int)
 b = (int)(5.5)
@@ -11,3 +11,10 @@ h = (Dictionary of (string, int)).KeyCollection
 i = (Dictionary of (string, int)).KeyCollection(5)
 j = Comparer of int.Nothing
 k = (System).Math
+-- The same without the outer parentheses, where a list in parentheses ends the 'of'.
+l = Dictionary of (string, int).KeyCollection
+m = Dictionary of (string, int).KeyCollection(5)
+n = Dictionary.KeyCollection of (string, int).Enumerator
+o = System.Collections.Generic.Dictionary of (string, int).KeyCollection(5)
+p = Dictionary of (string, int).AlternateLookup of int()
+q = (Dictionary of (string, int)).AlternateLookup of int

@@ -320,7 +320,7 @@ sealed partial class BodyBinder
 		}
 
 		if (target.Type is { Kind: TypeKind.Clr } owner && NestedType(owner.ClrType, name, arity) is { } nested)
-			return nested;
+			return RefuseNestedAfterArguments(node, nested) ? null : nested;
 		if (target.Type?.Kind != TypeKind.Error && target.Value is not BoundError)
 			Report(DiagnosticCode.UnknownType, node, $"{Text(children[0])}.{name}");
 		return null;
@@ -551,7 +551,7 @@ sealed partial class BodyBinder
 			return Target.Of(new BoundError(node));
 
 		if (NestedType(type.ClrType, name, 0) is { } nested)
-			return RefuseNestedInParentheses(node, nested) ? Target.Of(new BoundError(node)) : Target.Of(TypeSymbol.From(nested));
+			return RefuseNestedAfterArguments(node, nested) ? Target.Of(new BoundError(node)) : Target.Of(TypeSymbol.From(nested));
 
 		var members = FindStaticMembers(type.ClrType, name);
 		var statics = OfStaticness(members, isStatic: true);
@@ -710,7 +710,7 @@ sealed partial class BodyBinder
 			if (type.Kind != TypeKind.Clr || !CheckGranted(type, callee))
 				return BindArgumentsOnly(call, argumentNodes);
 			if (generic is null && NestedType(type.ClrType, name, 0) is { } nested)
-				return RefuseNestedInParentheses(callee, nested) ? BindArgumentsOnly(call, argumentNodes) : BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
+				return RefuseNestedAfterArguments(callee, nested) ? BindArgumentsOnly(call, argumentNodes) : BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
 
 			var members = FindStaticMembers(type.ClrType, name);
 			var methods = MethodsOf(members, isStatic: true);

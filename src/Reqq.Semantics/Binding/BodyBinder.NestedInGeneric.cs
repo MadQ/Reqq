@@ -80,15 +80,25 @@ sealed partial class BodyBinder
 		&& !granted.Exists(t => t.GetGenericArguments().Length == count);
 
 	/// <summary>
-	/// Reports <c>(Dictionary of (string, int)).KeyCollection</c>, with the name <paramref name="nested"/> has: one way to write it is
-	/// enough, and this one would not do after an <c>as</c>. A type nested in one that is not generic is no such case.
+	/// Reports <c>(Dictionary of (string, int)).KeyCollection</c>, and the same without the outer parentheses, with the name
+	/// <paramref name="nested"/> has: one way to write it is enough, and these would not do after an <c>as</c>. A type nested in
+	/// one that is not generic is no such case. One with type parameters of its own comes as its definition, which names them all.
 	/// </summary>
-	bool RefuseNestedInParentheses(SyntaxNode node, Type nested)
+	bool RefuseNestedAfterArguments(SyntaxNode node, Type nested)
 	{
-		if (node.Children[0].Kind != NodeKind.Parenthesized || !nested.IsConstructedGenericType)
+		if (node.Children[0].Kind is not (NodeKind.Parenthesized or NodeKind.Generic) || nested.DeclaringType is not { IsGenericType: true })
 			return false;
-		Report(DiagnosticCode.UnknownType, node, Text(node), $"The type arguments come last: '{TypeSymbol.From(nested).Name}'.");
+		Report(DiagnosticCode.UnknownType, node, Text(node), $"The type arguments come last: '{(nested.IsGenericTypeDefinition ? NameWithParameters(nested) : TypeSymbol.From(nested).Name)}'.");
 		return true;
+	}
+
+	/// <summary>How a nested type that takes several type arguments is written, with its parameters: <c>Dictionary.AlternateLookup of (TKey, TValue, TAlternateKey)</c>.</summary>
+	static string NameWithParameters(Type definition)
+	{
+		var name = WithoutArity(definition.Name).ToString();
+		for (var outer = definition.DeclaringType; outer is not null; outer = outer.DeclaringType)
+			name = $"{WithoutArity(outer.Name)}.{name}";
+		return $"{name} of ({string.Join(", ", definition.GetGenericArguments().Select(p => p.Name))})";
 	}
 
 	/// <summary>
