@@ -119,6 +119,7 @@ public static class Modules
 				}
 			}
 
+		var scriptRequired = false;
 		for (var f = 0; f < files.Count; f++)
 		{
 			var (path, fileLex) = files[f];
@@ -143,6 +144,8 @@ public static class Modules
 					files.Add((module.Path, Lexer.Lex(SourceText.From(module.Text, module.Path))));
 					names.Add(named[module.Path] = ModuleName(names[f], name));
 				}
+				else if (f > 0 && script.Path.Length > 0 && (module.Path == script.Path || module.Path == self))
+					scriptRequired = true;
 			}
 		}
 
@@ -176,6 +179,7 @@ public static class Modules
 			options.Echo, options.Modes, options.ModuleStart);
 		result.moduleNames = [.. names.Skip(1)];
 		result.scriptFile = self ?? from;
+		result.IsScriptRequired = scriptRequired;
 		return result;
 	}
 

@@ -173,7 +173,8 @@ found 1 6
 	[`iterate`](#leave-and-iterate) to start a loop's next pass.
 - Two labels of one name in a procedure, or at the top level, are [RQ0122](../diagnostics/RQ0122.md).
 - `jump` cannot leave a `finally` ([RQ0173](../diagnostics/RQ0173.md)).
-- `anyway` may follow `jump`; it changes nothing.
+- With the directive `#dijkstra on`, a `jump` is the warning [RQ0666](../diagnostics/RQ0666.md), except one written `jump anyway`. For
+	those who would rather be told.
 
 ## Errors
 
@@ -183,6 +184,7 @@ found 1 6
 | [RQ0115](../diagnostics/RQ0115.md), [RQ0116](../diagnostics/RQ0116.md) | `leave` or `iterate` with no such loop around it. |
 | [RQ0120](../diagnostics/RQ0120.md) | No such label in reach. |
 | [RQ0121](../diagnostics/RQ0121.md) | `jump` to a block's label. |
+| [RQ0666](../diagnostics/RQ0666.md) | A `jump` under `#dijkstra on` (a warning). |
 | [RQ0122](../diagnostics/RQ0122.md) | A label declared twice. |
 | [RQ0173](../diagnostics/RQ0173.md) | `return`, `leave`, `iterate` or `jump` out of a `finally`. |
 | [RQ1008](../diagnostics/RQ1008.md) | `exit` in a lambda whose script has ended. |

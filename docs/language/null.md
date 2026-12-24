@@ -88,8 +88,7 @@ cannot add to a null list
 ```
 
 A list, dictionary or array declared without a value [starts empty](variables.md#starting-values), so you can add to a list at
-once. With a `?` after the type's name, it starts as null. A `string` starts as `""`, also when written `string?`, and any other
-class as null.
+once. With a `?` after the type's name, it starts as null. A `string` starts as `""`, a `string?` as null, and any other class as null.
 
 ## Testing for null
 

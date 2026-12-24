@@ -174,11 +174,14 @@ public static class Literals
 		var opening = lex.GetText(startToken);
 		var whole = lex.Source.Utf8.Span[startToken.Start..lex[end].End];
 		var quotes = opening.Length - opening.IndexOf((byte)'"');
-		var inner = whole[opening.Length..^quotes];
+		var inner = whole[opening.Length..^(quotes + (IsUtf8(lex, end) ? 2 : 0))];
 		if (!IsMultiLineRaw(inner))
 			return Encoding.UTF8.GetString(content);
 		return DecodeRawLines(content, first: text == start + 1, last: text == end - 1, Indentation(inner));
 	}
+
+	/// <summary>Whether the interpolated string that ends with the token at <paramref name="end"/> has a <c>u8</c> suffix, which is part of that token.</summary>
+	public static bool IsUtf8(LexResult lex, int end) => lex.GetText(lex[end]) is [.., (byte)'8'];
 
 	enum StringForm { Regular, Verbatim, InterpolatedRegular, InterpolatedVerbatim }
 
@@ -285,8 +288,8 @@ public static class Literals
 	/// removed from the start of every line. A piece that starts after a hole is mid-line.
 	/// </summary>
 	/// <remarks>
-	/// A line that does not start with the whole indentation loses what it has of it; C# reports
-	/// such a line (CS8999), and the lexer does not check that yet. A line of blanks only becomes empty.
+	/// A line that does not start with the whole indentation is RQ0050, the lexer's; here it loses what it has of it.
+	/// A line of blanks only becomes empty, but not one whose blanks a hole follows.
 	/// </remarks>
 	static string DecodeRawLines(ReadOnlySpan<byte> piece, bool first, bool last, ReadOnlySpan<byte> indentation)
 	{
@@ -324,7 +327,7 @@ public static class Literals
 			if (atLineStart)
 			{
 				var blanks = piece.IndexOfAnyExcept((byte)' ', (byte)'\t');
-				if (blanks < 0 || piece[blanks] is (byte)'\r' or (byte)'\n')
+				if (blanks < 0 ? last : piece[blanks] is (byte)'\r' or (byte)'\n')
 				{
 					piece = blanks < 0 ? default : piece[blanks..];
 				}

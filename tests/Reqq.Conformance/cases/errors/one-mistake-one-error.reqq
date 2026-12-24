@@ -1,0 +1,20 @@
+-- invalid: RQ0019 RQ0019 RQ0001 RQ0030 RQ0157 RQ0030
+-- Each of these mistakes was several errors, or one that misled: a hole without its '}', a loop
+-- header without '=' or 'over', C#'s index from the end, 'out' in a call with a dynamic value (the
+-- variable it would declare is not reported as undeclared), more than a variable after 'out', and a
+-- 'ref' parameter.
+n = 1
+say $"n is {n"
+times = 3
+do times
+	say n
+end
+items = [1, 2]
+say items[^1]
+d as dynamic = "4"
+if int.TryParse(d, out parsed) then say parsed
+if int.TryParse("4", out n + 1) then say n
+
+procedure swap(ref a as int)
+	say a
+end swap

@@ -442,6 +442,8 @@ sealed partial class BodyBinder
 				return BindInterpret(clause);
 			case NodeKind.Trace:
 				return BindTrace(clause);
+			case NodeKind.Name or NodeKind.Tuple or NodeKind.Parenthesized:
+				return null; // 'do times': a loop's header with neither '=' nor 'over', which the parser has reported
 			default:
 				return NotSupported(clause, clause.Kind.ToString());
 		}

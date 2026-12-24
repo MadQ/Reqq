@@ -1,0 +1,5 @@
+-- A module that uses the names of whatever script requires it, which it does not see.
+procedure ask as string
+	text = Question
+	return answer("why")
+end ask

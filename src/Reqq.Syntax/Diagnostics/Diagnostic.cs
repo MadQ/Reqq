@@ -111,7 +111,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0030: an instruction that is planned but not designed yet; the argument is its keyword.</summary>
 	NotSupportedYet = 30,
 
-	/// <summary>RQ0031: a directive (<c>#abutment</c>, <c>#checked</c>, <c>#culture</c>) after the first clause.</summary>
+	/// <summary>RQ0031: a directive (<c>#abutment</c>, <c>#checked</c>, <c>#culture</c>, <c>#dijkstra</c>) after the first clause.</summary>
 	DirectiveTooLate = 31,
 
 	/// <summary>RQ0032: <c>#abutment</c> or <c>#checked</c> with something other than <c>on</c> or <c>off</c>.</summary>
@@ -141,7 +141,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0040: a <c>use</c> after the script's first instruction, or inside a block or a procedure.</summary>
 	UseTooLate = 40,
 
-	/// <summary>RQ0041: a directive Reqq does not have: its directives are <c>#abutment</c>, <c>#checked</c> and <c>#culture</c>.</summary>
+	/// <summary>RQ0041: a directive Reqq does not have: its directives are <c>#abutment</c>, <c>#checked</c>, <c>#culture</c> and <c>#dijkstra</c>.</summary>
 	UnknownDirective = 41,
 
 	/// <summary>RQ0042: <c>constant Name as Type</c> or <c>readonly Name as Type</c> with no value; the argument is the keyword and the name.</summary>
@@ -167,6 +167,9 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0049: two strings with nothing between them, <c>"a""b"</c>, are joined, where another language has a quote. A warning.</summary>
 	StringsTouch = 49,
+
+	/// <summary>RQ0050: a line of a multi-line raw string that does not start with the blanks before its closing quotes (C#'s CS8999).</summary>
+	RawStringLineIndent = 50,
 
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
@@ -578,6 +581,18 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0220: a <c>main</c> that is not run, as the script has instructions of its own; the arguments are its name and what a call passes. A warning.</summary>
 	EntryPointIgnored = 220,
+
+	/// <summary>RQ0221: a string compared with an <c>object</c>, by <c>=</c> or <c>&lt;&gt;</c>, which compares the two objects; the argument is the other side's type. A warning.</summary>
+	ObjectComparedWithText = 221,
+
+	/// <summary>RQ0222: <c>not x &gt; 3</c> with a number <c>x</c>, whose bits the <c>not</c> flips before the comparison; the arguments are the operator and the number's type. A warning.</summary>
+	NotBeforeComparison = 222,
+
+	/// <summary>RQ0223: an <c>otherwise</c> after a concatenation or an interpolated string, which is never null. A warning.</summary>
+	OtherwiseAfterText = 223,
+
+	/// <summary>RQ0666: a <c>jump</c> without <c>anyway</c>, where <c>#dijkstra on</c> asks for this warning.</summary>
+	JumpConsideredHarmful = 666,
 }
 
 /// <summary>A problem found in source text.</summary>
@@ -596,8 +611,13 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.BlankBeforeIndex => DiagnosticSeverity.Warning,
 		DiagnosticCode.PatternPartUseless or DiagnosticCode.PatternAlwaysSame => DiagnosticSeverity.Warning,
 		DiagnosticCode.EntryPointIgnored or DiagnosticCode.StringsTouch => DiagnosticSeverity.Warning,
+		DiagnosticCode.ObjectComparedWithText or DiagnosticCode.NotBeforeComparison or DiagnosticCode.OtherwiseAfterText => DiagnosticSeverity.Warning,
+		DiagnosticCode.JumpConsideredHarmful => DiagnosticSeverity.Warning,
 		_ => DiagnosticSeverity.Error,
 	};
+
+	/// <summary>A type's name with its article: <c>an Action</c>, <c>a string</c>.</summary>
+	static string A(string? name) => name is [var first, ..] && "aeiouAEIO".Contains(first) && !name.StartsWith("u", StringComparison.Ordinal) ? $"an {name}" : $"a {name}";
 
 	/// <summary>The message shown to the user.</summary>
 	public string Message => Code switch
@@ -610,7 +630,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.InvalidEscapeSequence => "Unknown escape sequence. Use \\\\ for a backslash, or a verbatim string: @\"…\".",
 		DiagnosticCode.UnterminatedComment => "The comment has no closing */.",
 		DiagnosticCode.InvalidNumericLiteral => "Invalid number.",
-		DiagnosticCode.InvalidStringSuffix => "Unknown string suffix. Known suffixes are x (hex), b (binary) and u8 (UTF-8 bytes); a blank before a name concatenates it.",
+		DiagnosticCode.InvalidStringSuffix => "This string takes no such suffix. The suffixes are u8 (UTF-8 bytes) on any string, and x (hex) and b (binary) on one that starts with a single plain quote; a blank before a name concatenates it.",
 		DiagnosticCode.InvalidHexString => "A hex string holds hexadecimal digits, in groups of whole bytes separated by blanks.",
 		DiagnosticCode.InvalidBinaryString => "A binary string holds 0 and 1, in groups of four separated by blanks.",
 		DiagnosticCode.UnescapedCloseBrace => "A '}' in an interpolated string must be doubled: '}}'.",
@@ -621,7 +641,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.InterpolationNestedTooDeeply => "Interpolated strings are nested too deeply.",
 		DiagnosticCode.InvalidInterpolatedStringPrefix => "Only a raw string (\"\"\"…\"\"\") can start with more than one '$'.",
 		DiagnosticCode.Expected => $"Expected {Argument}.",
-		DiagnosticCode.UnexpectedToken => $"Unexpected {Argument}: the clause is complete before it. Separate clauses with a new line or ';'.",
+		DiagnosticCode.UnexpectedToken => $"Unexpected {Argument}: the clause is complete before it. Separate clauses with a new line or ';'.{(Argument2 is null ? "" : $" For a variable of that name, write '({Argument2})'.")}",
 		DiagnosticCode.KeywordCase => $"Keywords are lowercase: did you mean '{Argument}'?",
 		DiagnosticCode.NotAnInstruction => "Only an instruction, an assignment or a call can be a clause. A command for the host goes to 'address' (or inside 'do address').",
 		DiagnosticCode.InvalidAssignmentTarget => "Only a variable, a member or an indexer can be assigned to.",
@@ -634,19 +654,20 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ShortParseForm => $"'{Argument}' alone is not Reqq: write 'parse {Argument}', or 'parse upper {Argument}' for what Rexx's '{Argument}' did.",
 		DiagnosticCode.ParseTargetNotVariable => "A parse template assigns to variables only: a member, an element or a call cannot be a target. Parse into a variable, then assign it.",
 		DiagnosticCode.TemplateCommaOutsideArg => "Commas separate templates only in 'parse arg', where each template takes one argument.",
-		DiagnosticCode.UseTooLate => "A 'use' goes at the top of the script, before its first instruction: it states what the whole script needs.",
+		DiagnosticCode.UseTooLate => "A 'use' goes at the top of the script, with only comments, directives, and other 'use' and 'requires' clauses before it: it states what the whole script needs.",
 		DiagnosticCode.AddressWithoutCommand => $"'address {Argument}' needs a command: for several, write them inside 'do address {Argument}' … 'end'.",
 		DiagnosticCode.BlankAroundDot => "No blank is allowed before or after '.'.",
-		DiagnosticCode.NotSupportedYet => $"'{Argument}' is not supported yet.",
+		DiagnosticCode.NotSupportedYet => $"Not supported yet: {Argument}.",
 		DiagnosticCode.DirectiveTooLate => $"'#{Argument}' must come before the first clause: it applies to the whole file.",
 		DiagnosticCode.InvalidSwitchDirective => $"'#{Argument}' takes 'on' or 'off', and nothing after it but a comment.",
-		DiagnosticCode.UnknownDirective => $"'#{Argument}' is not a directive: Reqq's are '#abutment', '#checked' and '#culture'.",
+		DiagnosticCode.UnknownDirective => $"'#{Argument}' is not a directive: Reqq's are '#abutment', '#checked', '#culture' and '#dijkstra'.",
 		DiagnosticCode.ConstantWithoutValue => $"'{Argument}' needs a value: {Argument} = value.",
 		DiagnosticCode.UnknownCulture => Argument is ""
 			? "'#culture' takes a culture's name, as in '#culture nl-BE', or 'invariant'."
 			: Argument2 is not null
 				? $"'{Argument}' is not available: this process runs .NET without cultures (invariant globalization), so only '#culture invariant' is."
 				: $"'{Argument}' is not a culture this machine knows: name one as in '#culture nl-BE', or use 'invariant'.",
+		DiagnosticCode.NotConstant when Argument2 is "||" => $"The value of constant '{Argument}' joins text and a value whose text depends on the culture the script runs with, so it is not known until then: write that value as text, or use a variable.",
 		DiagnosticCode.NotConstant => Argument2 is null
 			? $"The value of constant '{Argument}' is not known until the script runs: a constant takes literals, enum members, other constants, and operators and casts on them. Use a variable."
 			: $"The value of constant '{Argument}' uses '{Argument2}', which is not a constant: a constant takes literals, enum members, other constants, and operators and casts on them.",
@@ -659,7 +680,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.DeclarationOutsideDeconstruction => $"'{Argument} as Type' declares a variable, which in parentheses only a deconstruction's target does, as in '({Argument} as long, rest) = pair'.",
 		DiagnosticCode.NestedTooDeeply => $"The code is nested too deeply: more than {Parsing.Parser.MaxNesting:N0} levels of brackets, operators or blocks, or more than the stack has room for. Split it, with variables or procedures in between.",
 		DiagnosticCode.EndConditionMissing => $"'end {Argument}' needs a condition: after 'end', '{Argument}' always starts one, so a loop or a label called '{Argument}' cannot be named there; end it with a plain 'end'.",
-		DiagnosticCode.RequiresTooLate => "A 'requires' goes at the top of its file, before the first instruction: the modules it loads are part of the whole program.",
+		DiagnosticCode.RequiresTooLate => "A 'requires' goes at the top of its file, with only comments, directives, and other 'use' and 'requires' clauses before it: the modules it loads are part of the whole program.",
 		DiagnosticCode.NoModuleResolver => "No module can be loaded here: the host loads no modules (it sets no module resolver).",
 		DiagnosticCode.ModuleNotFound => $"The host finds no module '{Argument}'.",
 		DiagnosticCode.ModuleCulture => "A module cannot set the culture: '#culture' sets the run's, which only the script sets.",
@@ -678,10 +699,10 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 			: $"'{Argument}' is {Argument2}, so a script cannot declare it: give yours another name.",
 		DiagnosticCode.OperatorNotDefined => $"Operator '{Argument}' is not defined for {Argument2}.",
 		DiagnosticCode.PlusDoesNotConcatenate => "'+' does not concatenate; use '||' or a blank.",
-		DiagnosticCode.EqualsNull => "'=' may call an overloaded operator; test for null with 'is null' or 'is not null'.",
+		DiagnosticCode.EqualsNull => $"'{Argument}' may call an overloaded operator; test for null with 'is null' or 'is not null'.",
 		DiagnosticCode.ConstantOverflow => $"The constant does not fit in {Argument}.",
 		DiagnosticCode.DivisionByConstantZero => "Division by a constant zero.",
-		DiagnosticCode.UnknownProcedure => $"There is no procedure '{Argument}'.",
+		DiagnosticCode.UnknownProcedure => $"There is no procedure '{Argument}'.{(Argument2 is null ? "" : " " + Argument2)}",
 		DiagnosticCode.ArgumentCount => $"'{Argument}' takes {Argument2}.",
 		DiagnosticCode.ProcedureAlreadyDeclared => $"A procedure '{Argument}' is already declared.",
 		DiagnosticCode.ReturnNeedsValue => $"'{Argument}' returns {Argument2}, so 'return' needs a value.",
@@ -720,18 +741,18 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ReadOnlyMember => $"'{Argument}' is read-only.",
 		DiagnosticCode.CopyNotAssignable => $"This {Argument2} is a copy, so changing its '{Argument}' would change nothing. Assign it to a variable, change that, and assign it back.",
 		DiagnosticCode.CannotCreate => $"Cannot make an object of {Argument}: {Argument2}.",
-		DiagnosticCode.NotAValue => $"'{Argument}' is {Argument2}, not a value.{(Argument2 == "a procedure" ? $" Call it as '{Argument}(…)', with no blank before the '('." : "")}",
+		DiagnosticCode.NotAValue => $"'{Argument}' is {(Argument2 == "a type before a blank" ? "a type" : Argument2)}, not a value.{(Argument2 == "a procedure" ? $" Call it as '{Argument}(…)', with no blank before the '('." : Argument2 == "a type before a blank" ? $" For a cast or a new object, write '{Argument}(…)', with no blank before the '('." : "")}",
 		DiagnosticCode.TypeArgumentCount => $"'{Argument}' takes {Argument2}.",
 		DiagnosticCode.TypeArgumentConstraint => $"The type arguments do not fit {Argument}: {Argument2}",
 		DiagnosticCode.NotIndexable => $"A value of type {Argument} cannot be indexed.",
 		DiagnosticCode.NotAMethod => $"'{Argument}' is not a method, so it cannot be called.",
-		DiagnosticCode.NotACollection => $"Cannot loop over a {Argument}: {Argument2}.",
+		DiagnosticCode.NotACollection => $"Cannot loop over {A(Argument)}: {Argument2}.",
 		DiagnosticCode.LambdaNeedsType => $"The lambda's parameter '{Argument}' needs a type: nothing here gives the lambda a delegate type to take it from. Write '({Argument} as Type)', or pass the lambda where a delegate is expected.",
 		DiagnosticCode.LambdaNotDelegate => $"A lambda converts to a delegate type, not to {Argument}.",
 		DiagnosticCode.LambdaParameterCount => $"{Argument} takes {Argument2}; the lambda must take as many.",
 		DiagnosticCode.LambdaParameterType => $"The lambda's parameter '{Argument}' must have the type its delegate gives it, {Argument2}.",
-		DiagnosticCode.LambdaReturnsValue => $"The lambda is a {Argument}, which returns nothing, so 'return' cannot give a value.",
-		DiagnosticCode.LambdaBodyNotCall => $"The lambda is a {Argument}, which returns nothing, so its body must be a call, not a value. A block lambda ('do … end') can do more.",
+		DiagnosticCode.LambdaReturnsValue => $"The lambda is {A(Argument)}, which returns nothing, so 'return' cannot give a value.",
+		DiagnosticCode.LambdaBodyNotCall => $"The lambda is {A(Argument)}, which returns nothing, so its body must be a call, not a value. A block lambda ('do … end') can do more.",
 		DiagnosticCode.LambdaInDynamicCall => "A lambda or a method group cannot be passed to a call that is chosen when it runs (it has a dynamic argument or receiver): assign it to a variable of a delegate type first.",
 		DiagnosticCode.NotCallable => $"A value of type {Argument} cannot be called: only a delegate can.",
 		DiagnosticCode.CannotInferTypeArguments => $"The arguments do not say what the type arguments of '{Argument}' are; give them with 'of': '{Argument} of Type(…)'.",
@@ -761,8 +782,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ExposedReadOnly => $"'{Argument}' may not be assigned here, so 'expose' cannot give it to the code, which could assign it; 'using' gives it to the code to read.",
 		DiagnosticCode.DefaultNotDictionary => "'default' makes a dictionary whose missing keys read as a value, so it follows a dictionary type, with no '?': 'Dictionary of (K, V) default v'.",
 		DiagnosticCode.DefaultWithValue => $"'{Argument}' starts as an empty dictionary with the default 'default' gives it, so it takes no '= value'.",
-		DiagnosticCode.DeconstructionCount => $"Cannot deconstruct a {Argument} into {Argument2}: give one target for each element, '.' for one to throw away.",
-		DiagnosticCode.NotDeconstructable => $"Cannot deconstruct a {Argument} into {Argument2}: it is not a tuple, and has no single 'Deconstruct' method with that many 'out' parameters.",
+		DiagnosticCode.DeconstructionCount => $"Cannot deconstruct {A(Argument)} into {Argument2}: give one target for each element, '.' for one to throw away.",
+		DiagnosticCode.NotDeconstructable => $"Cannot deconstruct {A(Argument)} into {Argument2}: it is not a tuple, and has no single 'Deconstruct' method with that many 'out' parameters.",
 		DiagnosticCode.TupleElementName => $"'{Argument}' cannot name this tuple element: {Argument2}.",
 		DiagnosticCode.NoCommonElementType when Argument2 is not null => $"The {Argument2} of this dictionary literal have no type that all of them convert to: they are {Argument}. Declare the dictionary's type, as in 'items as Dictionary of (string, object) = [\"a\": 1, \"b\": \"c\"]'.",
 		DiagnosticCode.NoCommonElementType => $"The elements of this array literal have no type that all of them convert to: they are {Argument}. Declare one, as in 'items as array of object = [1, \"a\"]'.",
@@ -788,6 +809,11 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ItemUnused => "Every name here that starts with a dot belongs to a lambda inside this one, which would ignore its own item. Say which is meant with 'lam x to …'.",
 		DiagnosticCode.StepIsZero => "The loop's step ('by') is 0, so the loop would never move on. For a loop that runs until something leaves it, write 'do forever'.",
 		DiagnosticCode.EntryPointShape => $"The script cannot start with '{Argument}': {Argument2}. A 'main' has no parameters, or one 'array of string', and returns nothing or an 'int', the exit code.",
+		DiagnosticCode.RawStringLineIndent => "This line of a raw string does not start with the same blanks as the line of its closing quotes.",
+		DiagnosticCode.ObjectComparedWithText => $"This compares a string with a value of type '{Argument}' as objects, not as text, so it can be False for equal text. For text, compare with 'string(…)' of it, or test it with 'is'.",
+		DiagnosticCode.NotBeforeComparison => $"'not' comes before '{Argument}', so it flips the bits of the {Argument2} first. For the opposite of the comparison, put parentheses around it: 'not (… {Argument} …)'.",
+		DiagnosticCode.OtherwiseAfterText => "The text before 'otherwise' is never null, so what follows is never used. Put parentheses around the value that may be null: '\"…\" (x otherwise \"none\")'.",
+		DiagnosticCode.JumpConsideredHarmful => "jump considered harmful (Dijkstra, 1968). To do it regardless, write 'jump anyway'.",
 		DiagnosticCode.EntryPointIgnored => $"'{Argument}' is not run: the script has instructions outside its procedures, and it starts with those. Call it from them, as in 'call {Argument}({Argument2})', or move them into it.",
 		DiagnosticCode.StringsTouch => "Two strings touch here and are joined, without a quote between them. For a quote in a string, write '\\\"'; to join two strings, put '||' between them.",
 		DiagnosticCode.NoIdentity => $"'is same as' cannot compare a value of type '{Argument}', which has no identity: only objects do, and a value type or a string is not one. Use '=' to compare values.",

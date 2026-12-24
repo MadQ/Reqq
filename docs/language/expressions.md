@@ -43,6 +43,7 @@ All binary operators but `**` are left-associative: `10 - 4 - 3` is `3`, and `2 
 `not x > 3` is `(not x) > 3`: put the comparison in parentheses. `-2 ** 2` is `(-2) ** 2`.
 
 ```rexx
+-- warning: RQ0222
 x = 0
 say not x > 3
 say not (x > 3)
@@ -55,8 +56,8 @@ True
 4
 ```
 
-With numbers this gives no error: `not x` turns over the [bits](#and-or-xor-not) of `x`, so `not x = 3` compares another number
-with 3. With a string on the left, it is [RQ0105](../diagnostics/RQ0105.md).
+With whole numbers this is the warning [RQ0222](../diagnostics/RQ0222.md): `not x` turns over the [bits](#and-or-xor-not) of `x`, so
+`not x = 3` compares another number with 3. With a string on the left, it is [RQ0105](../diagnostics/RQ0105.md).
 
 ## Arithmetic
 
@@ -214,6 +215,7 @@ count: 3
 empty string is not null.
 
 ```rexx
+-- warning: RQ0223
 name as string? = null
 say "name:" (name otherwise "none")
 say "name:" name otherwise "none"
@@ -224,8 +226,8 @@ name: none
 name: 
 ```
 
-**It binds loosest of all,** so the second line above joins `"name:"` and `name` first, and that is never null. Put
-parentheses around it inside a longer expression. A left side that can never be null, such as an `int`, is
+**It binds loosest of all,** so the second line above joins `"name:"` and `name` first, and that is never null: the warning
+[RQ0223](../diagnostics/RQ0223.md). Put parentheses around it inside a longer expression. A left side that can never be null, such as an `int`, is
 [RQ0123](../diagnostics/RQ0123.md). See [null and absence](null.md).
 
 ## `await`
@@ -296,6 +298,9 @@ ordinary name.
 | [RQ0168](../diagnostics/RQ0168.md) | `await` of a value that cannot be awaited. |
 | [RQ0204](../diagnostics/RQ0204.md), [RQ1018](../diagnostics/RQ1018.md) | `is same as` with a value type or a string. |
 | [RQ0205](../diagnostics/RQ0205.md) | A blank before `[` after a value that can be indexed (a warning). |
+| [RQ0221](../diagnostics/RQ0221.md) | An `object` compared with a string (a warning). |
+| [RQ0222](../diagnostics/RQ0222.md) | `not` before a comparison of whole numbers (a warning). |
+| [RQ0223](../diagnostics/RQ0223.md) | `otherwise` after joined text (a warning). |
 | [RQ1001](../diagnostics/RQ1001.md) | A power with no result of the type. |
 | [RQ1002](../diagnostics/RQ1002.md) | An operator is not defined for the types `dynamic` values have at run time. |
 | [RQ1004](../diagnostics/RQ1004.md) | `await` of a null task. |

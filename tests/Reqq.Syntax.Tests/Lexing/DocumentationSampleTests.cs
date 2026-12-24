@@ -60,8 +60,9 @@ public partial class DocumentationSampleTests
 	{
 		var markdown = File.ReadAllText(Path.Combine(RepositoryRoot(), document)).Replace("\r\n", "\n");
 		var byBinder = markdown.Contains(BinderPage, StringComparison.Ordinal);
-		// Indented samples in list items carry the list's tab.
-		var samples = RexxFence().Matches(markdown).Select(sample => Regex.Replace(sample.Groups[1].Value, @"^\t", "", RegexOptions.Multiline)).ToArray();
+		// Indented samples in list items carry the list's tab, on every line; a tab on some lines alone is the sample's own.
+		var samples = RexxFence().Matches(markdown).Select(sample => sample.Groups[1].Value)
+			.Select(code => code.Split('\n').All(line => line is "" or ['\t', ..]) ? Regex.Replace(code, @"^\t", "", RegexOptions.Multiline) : code).ToArray();
 		var modules = new Dictionary<string, string>(StringComparer.Ordinal);
 		foreach (var sample in samples)
 			if (ModuleMarker().Match(sample) is { Success: true } module)
@@ -74,8 +75,8 @@ public partial class DocumentationSampleTests
 				continue;
 			var marker = InvalidMarker().Match(code);
 			// RQ0100 and up are the binder's: their samples parse cleanly, and the Semantics tests bind them. So are those of an
-			// earlier page that the binder reports alone, as RQ0030 now is.
-			var expected = marker.Success && string.CompareOrdinal(marker.Groups[1].Value, "RQ0100") < 0 && !byBinder ? marker.Groups[1].Value : "";
+			// earlier page that the binder reports alone, as RQ0030 now is. RQ0666 is the parser's, for the number's sake.
+			var expected = marker.Success && (string.CompareOrdinal(marker.Groups[1].Value, "RQ0100") < 0 || marker.Groups[1].Value == "RQ0666") && !byBinder ? marker.Groups[1].Value : "";
 			var tree = Modules.Parse(SourceText.From(code), abutment: true, isChecked: true, ModulesOffMarker().IsMatch(code) ? null : lookup, out _);
 			await Assert.That(string.Join(" ", tree.Diagnostics.Select(d => d.Id))).IsEqualTo(expected).Because(code);
 		}

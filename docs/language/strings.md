@@ -79,8 +79,8 @@ first
 	second
 ```
 
-- A line indented less than the closing quotes is no error, as it is in C#: it loses the blanks it has in common with them. A line
-	of blanks only becomes empty.
+- Every line starts with the same blanks as the line of the closing quotes, tabs and spaces alike
+	([RQ0050](../diagnostics/RQ0050.md)). A line of blanks only may be shorter, and becomes empty.
 - Text after the opening quotes of a multi-line string is [RQ0015](../diagnostics/RQ0015.md).
 - Text before the closing quotes is [RQ0016](../diagnostics/RQ0016.md).
 - More closing quotes than opening ones is [RQ0014](../diagnostics/RQ0014.md).
@@ -133,23 +133,24 @@ Letters glued to the closing quote are a suffix. With a blank in between, they a
 
 | Suffix | Allowed on | Meaning |
 |---|---|---|
-| `u8` or `U8` | any string that is not interpolated | UTF-8 bytes |
+| `u8` or `U8` | any string | UTF-8 bytes |
 | `x` | regular strings | hex string: `"48 65 6C"x` |
 | `b` | regular strings | binary string: `"0100 1000"b` |
 
-Each of the three gives a `byte` array. After an interpolated string, glued letters are not a suffix but a name of their own:
-`$"ab"u8` joins the text and a variable `u8`, and is [RQ0100](../diagnostics/RQ0100.md) when there is none.
+Each of the three gives a `byte` array. On an interpolated string, `u8` gives the bytes of the text its holes make.
 
 ```rexx
 text = "Hi"u8
 hex = "48 69"x
 bits = "0100 1000"b
 say text.Length hex[0] hex[1] bits[0]
+say $"{1 + 1}!"u8[0]
 say "abc"x[0] "abc"x[1]
 ```
 
 ```output
 2 72 105 72
+50
 10 188
 ```
 
@@ -230,6 +231,7 @@ False
 | [RQ0017](../diagnostics/RQ0017.md) | Interpolated strings nested more than 16 deep. |
 | [RQ0018](../diagnostics/RQ0018.md) | More than one `$` on a string that is not raw. |
 | [RQ0049](../diagnostics/RQ0049.md) | Two strings that touch (a warning). |
+| [RQ0050](../diagnostics/RQ0050.md) | A line of a multi-line raw string that does not start with the blanks of its closing quotes. |
 | [RQ0128](../diagnostics/RQ0128.md) | A width in a hole that is not a constant. |
 
 ## See also

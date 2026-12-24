@@ -39,6 +39,9 @@ sealed partial class BodyBinder
 	BoundExpression CallProcedure(SyntaxNode syntax, ProcedureSymbol procedure, ImmutableArray<BoundExpression> arguments, SyntaxNode callee)
 	{
 		var returns = program.ReturnTypeOf(procedure, callee);
+		// Its body is bound at its first call also when its type is declared: a variable it exposes that nothing has assigned by
+		// then is RQ0100 either way (language design §7).
+		program.EnsureBoundAtCall(procedure);
 		if (procedure is LambdaSymbol { Holder: not null } nested)
 			return CallNested(syntax, nested, arguments, returns, callee);
 		if (!procedure.IsAsync || returns.Kind == TypeKind.Error)

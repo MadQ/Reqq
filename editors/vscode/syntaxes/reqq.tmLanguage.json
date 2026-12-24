@@ -498,6 +498,14 @@
 					}
 				},
 				{
+					"match": "(?<=\\bjump)\\s+(anyway)\\b(?=\\s+\\p{L})",
+					"captures": {
+						"1": {
+							"name": "keyword.control.reqq"
+						}
+					}
+				},
+				{
 					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(jump)\\s+(anyway)\\b(?=\\s+\\p{L})",
 					"captures": {
 						"1": {
@@ -608,7 +616,7 @@
 				},
 				{
 					"name": "keyword.control.reqq",
-					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(?:to|by|over|with|as|of|default|out|ref|using)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})(?!\\s*(?:$|[)\\],;]))"
+					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(?:to|by|over|with|as|of|default|(?:out|ref)(?=\\s+(?!(?:to|do|as)\\b)[\\p{L}\\p{Nl}_])|using)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})(?!\\s*(?:$|[)\\],;]))"
 				}
 			]
 		},

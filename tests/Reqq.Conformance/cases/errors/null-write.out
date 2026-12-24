@@ -1,0 +1,2 @@
+RQ1004 errors/null-write.reqq(5,2): 'e' is null; cannot write .Source.
+RQ1004 errors/null-write.reqq(10,2): 'e' is null; cannot read .Source.

@@ -125,9 +125,8 @@ end add
 
 - Each name must be a variable the script declares or assigns outside its procedures
 	([RQ0117](../diagnostics/RQ0117.md)).
-- Declare or assign it above the first call. When a call comes first, a procedure without `as Type` is
-	[RQ0100](../diagnostics/RQ0100.md) where it uses the variable. One with `as Type` compiles, and finds the type's
-	[starting value](variables.md#starting-values), such as 0.
+- Declare or assign it above the first call. When a call comes first, the procedure's use of the variable is
+	[RQ0100](../diagnostics/RQ0100.md).
 - A constant is not listed ([RQ0193](../diagnostics/RQ0193.md)). A [read-only variable](variables.md#read-only-variables)
 	can be, to read it.
 - A name cannot be both exposed and a parameter ([RQ0104](../diagnostics/RQ0104.md)).

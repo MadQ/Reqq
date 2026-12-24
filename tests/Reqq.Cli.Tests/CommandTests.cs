@@ -242,6 +242,25 @@ public class CommandTests
 		await Assert.That(unknown.Output).IsEmpty();
 		await Assert.That(unknown.Error).StartsWith("reqq: error RQ9002: no type or namespace 'No.Such.Namespace'");
 	}
+	/// <summary>
+	/// A nested type is granted under the name a script writes, with a dot, as well as .NET's own with a plus sign: the name in
+	/// the error is the script's, and copying it must work.
+	/// </summary>
+	/// <remarks>
+	/// <c>SpecialFolder</c> is nested in <c>Environment</c>, which stays ungranted. The script only asks for the type: without the
+	/// grant its <c>use</c> is RQ0177 and nothing is written. With the assembly's name after a comma, the dots in that name are left alone.
+	/// </remarks>
+	[Test]
+	[Arguments("System.Environment.SpecialFolder")]
+	[Arguments("System.Environment+SpecialFolder")]
+	[Arguments("System.Environment.SpecialFolder, System.Private.CoreLib")]
+	public async Task Allow_takes_a_nested_type_as_a_script_writes_it(string name)
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("nested.reqq", "use System.Environment.SpecialFolder\nsay 1");
+		await Assert.That(Reqq("--allow", name, script)).IsEqualTo(new Run(0, "1\n", ""));
+	}
+
 
 	/// <summary>
 	/// A namespace outside the core library is granted with its assembly's name after a comma, as a type outside it is:
@@ -845,6 +864,7 @@ public class CommandTests
 	[Arguments("reqq: error RQ9005: no trace setting 'loud'", new[] { "--trace", "loud", "{script}" })]
 	[Arguments("reqq: error RQ9002: no type or namespace 'No.Such.Type'", new[] { "--allow", "No.Such.Type", "{script}" })]
 	[Arguments("reqq: error RQ9002: no type or namespace 'System.String, Foo, Version=x': ", new[] { "--allow", "System.String, Foo, Version=x", "{script}" })]
+	[Arguments("reqq: error RQ9002: no type or namespace ',Foo'", new[] { "--allow", ",Foo", "{script}" })]
 	[Arguments("reqq: error RQ9002: 'System.Int32[]' cannot be granted", new[] { "--allow", "System.Int32[]", "{script}" })]
 	[Arguments("reqq: error RQ9002: 'System.Collections.Generic.List`1[System.Int32]' cannot be granted", new[] { "--allow", "System.Collections.Generic.List`1[System.Int32]", "{script}" })]
 	[Arguments("reqq: error RQ9005: '--tier' needs a value", new[] { "--tier" })]

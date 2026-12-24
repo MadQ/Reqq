@@ -50,7 +50,7 @@ A `#` that is the first thing on its line, outside brackets, starts a **directiv
 `#` anywhere else is [RQ0001](../diagnostics/RQ0001.md).
 
 A directive sets something for the whole file, its procedures and lambdas included. So it comes before the first clause, a `use`
-or `requires` too ([RQ0031](../diagnostics/RQ0031.md)); comments may come before it. Reqq has three, and any other is
+or `requires` too ([RQ0031](../diagnostics/RQ0031.md)); comments may come before it. Reqq has four, and any other is
 [RQ0041](../diagnostics/RQ0041.md):
 
 | Directive | What it sets |
@@ -58,6 +58,7 @@ or `requires` too ([RQ0031](../diagnostics/RQ0031.md)); comments may come before
 | `#abutment on` or `off` | Whether a blank between two terms concatenates ([concatenation](expressions.md#concatenation)). `on` is the default. |
 | `#checked on` or `off` | Whether integer arithmetic and numeric conversions throw `OverflowException` or wrap ([overflow](numbers.md#overflow)). `on` is the default. |
 | `#culture invariant` or `#culture nl-BE` | The culture `say`, concatenation and interpolation write values in, in place of the host's. |
+| `#dijkstra on` or `off` | Whether a [`jump`](instructions.md#jump) without `anyway` is a warning ([RQ0666](../diagnostics/RQ0666.md)). `off` is the default. |
 
 ```rexx
 #checked off
@@ -83,14 +84,14 @@ say price.ToString()
 1.5
 ```
 
-- A setting of `#abutment` or `#checked` other than `on` or `off` is [RQ0032](../diagnostics/RQ0032.md). Only a comment may
+- A setting of `#abutment`, `#checked` or `#dijkstra` other than `on` or `off` is [RQ0032](../diagnostics/RQ0032.md). Only a comment may
 	follow a setting.
 - A culture name that .NET does not know is [RQ0190](../diagnostics/RQ0190.md).
 - `#culture` does not reach .NET's own methods: `price.ToString()` keeps the host's culture, which is the invariant one for the
 	output shown here.
-- A [module](requires.md) has its own `#abutment` and `#checked`, and no `#culture` ([RQ0048](../diagnostics/RQ0048.md)).
-- The code of an [`interpret`](interpret.md) takes its script's settings, unless it has its own directives.
-- In the [REPL](../repl/README.md), a directive holds for its entry and the entries after it. A procedure an earlier entry
+- A [module](requires.md) has its own `#abutment`, `#checked` and `#dijkstra`, and no `#culture` ([RQ0048](../diagnostics/RQ0048.md)).
+- The code of an [`interpret`](interpret.md) takes its script's `#abutment`, `#checked` and `#culture`, unless it has its own.
+- In the [REPL](../repl/README.md), a directive holds for its entry and the entries after it, `#dijkstra` for its entry alone. A procedure an earlier entry
 	defined keeps that entry's `#abutment` and `#checked`. The culture is the run's, so the procedure writes in the culture of the
 	entry that calls it.
 
@@ -152,8 +153,8 @@ What each one does is on [expressions and operators](expressions.md).
 | [RQ0021](../diagnostics/RQ0021.md) | A keyword in the wrong case. |
 | [RQ0024](../diagnostics/RQ0024.md) | `==`, which is not an operator. |
 | [RQ0031](../diagnostics/RQ0031.md) | A directive after the first clause. |
-| [RQ0032](../diagnostics/RQ0032.md) | `#abutment` or `#checked` with something other than `on` or `off`. |
-| [RQ0041](../diagnostics/RQ0041.md) | A `#` line that is not one of the three directives. |
+| [RQ0032](../diagnostics/RQ0032.md) | `#abutment`, `#checked` or `#dijkstra` with something other than `on` or `off`. |
+| [RQ0041](../diagnostics/RQ0041.md) | A `#` line that is not one of the four directives. |
 | [RQ0048](../diagnostics/RQ0048.md) | `#culture` in a module. |
 | [RQ0190](../diagnostics/RQ0190.md) | `#culture` with no name, or one that is no culture. |
 

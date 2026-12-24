@@ -1,0 +1,10 @@
+-- 'u8' on an interpolated string gives the UTF-8 bytes of the text its holes make (language design
+-- §3), regular, verbatim or raw; with nothing in its holes to run, too. A blank makes 'u8' a name.
+n = 7
+bytes = $"n={n}é"u8
+say bytes.Length bytes[2] bytes[3] bytes[4]
+say $"ab"u8.Length
+say $@"\{n}"u8[0]
+say $$"""{{{n}}}"""u8.Length
+u8 = "name"
+say $"{n}" u8

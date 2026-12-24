@@ -668,6 +668,9 @@ sealed partial class BodyBinder
 		All,
 	}
 
+	/// <summary>What <see cref="Unusable"/> says of a parameter passed by reference where none can be.</summary>
+	internal const string ReferenceParameters = "ref and out parameters";
+
 	/// <summary>
 	/// Why this slice cannot call <paramref name="method"/>, or <see langword="null"/> when it can.
 	/// By-reference parameters only as <paramref name="byReference"/> allows (<see cref="References"/>).
@@ -683,7 +686,7 @@ sealed partial class BodyBinder
 			if (type.IsByRef)
 			{
 				if (byReference == References.None || byReference == References.ReadOnly && !IsReadOnlyReference(parameter))
-					return "ref and out parameters";
+					return ReferenceParameters;
 				type = type.GetElementType()!;
 			}
 

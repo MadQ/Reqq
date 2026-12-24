@@ -1,0 +1,12 @@
+-- invalid: RQ0100 RQ0110
+-- A module sees its own names and those of modules, not the procedures and constants of the script
+-- that requires it (language design §7, Modules): it would compile with that script only.
+requires "lib/asking.reqq"
+
+constant Question = "why?"
+
+say ask()
+
+procedure answer(text as string) as string
+	return text
+end answer

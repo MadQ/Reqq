@@ -153,4 +153,24 @@ public class NestingTests
 		if (error is not null)
 			throw new InvalidOperationException("The run failed.", error);
 	}
+
+	/// <summary>
+	/// A chain of 6,000 procedures that say what they return, each calling the next, compiles. A procedure is
+	/// bound at its first call, to check the order of what it exposes, and so within the one that calls it: without a limit on
+	/// that, the chain was RQ0034, though nothing in it is nested.
+	/// </summary>
+	/// <remarks>
+	/// 6,000 is well past the 3,700 or so that the thread of a run had room for. Each procedure stops at 5, so the run itself goes
+	/// only five calls deep, far from the limit on calls (RQ1003).
+	/// </remarks>
+	[Test]
+	public async Task A_long_chain_of_typed_procedures_is_not_nested()
+	{
+		var source = new System.Text.StringBuilder("result = p0(0)\n");
+		for (var i = 0; i < 6000; i++)
+			source.Append($"procedure p{i}(n as int) as int\n\tif n = 5 then return n\n\treturn p{i + 1}(n + 1)\nend\n");
+		source.Append("procedure p6000(n as int) as int\n\treturn n\nend\n");
+		var result = new ReqqEngine().Run(source.ToString());
+		await Assert.That(result.Diagnostics).IsEmpty();
+	}
 }

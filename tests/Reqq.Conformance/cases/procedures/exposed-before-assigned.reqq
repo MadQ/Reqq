@@ -1,0 +1,27 @@
+-- invalid: RQ0100 RQ0100 RQ0100
+-- An exposed variable has nothing in it before the top level declares or assigns it, so a call above
+-- that line is an error where the procedure uses it (language design §7), whether the procedure
+-- says what it returns, does not, or is reached through another one.
+say typed()
+say untyped()
+say outer()
+count = 1
+other = 2
+third = 3
+say typed() untyped() outer()
+
+procedure typed as int expose count
+	return count
+end
+
+procedure untyped expose other
+	return other
+end
+
+procedure outer as int
+	return inner()
+end
+
+procedure inner as int expose third
+	return third
+end

@@ -650,6 +650,8 @@ sealed class DynamicBinder : DynamicSite
 		var resolution = BodyBinder.Resolve(methods, view, null, extension, byReference: BodyBinder.References.ReadOnly, names: names);
 		if (resolution.Best is not { } best)
 		{
+			if (resolution.Unusable is BodyBinder.ReferenceParameters)
+				throw ReqqErrors.NoUsableMember($"'{name}' has a 'ref' or 'out' parameter, which a call with a dynamic value cannot fill: convert the value to its type first, as in 'string(x)'.");
 			if (resolution.Unusable is { } why)
 				throw ReqqErrors.NoUsableMember($"'{name}': {why} are not supported yet.");
 			throw ReqqErrors.NoSingleOverload($"No overload of '{name}' takes ({Shown(view)}).");

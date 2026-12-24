@@ -1,0 +1,13 @@
+-- An assignment to a member of null says that it could not write it, not that it could not read it,
+-- on every tier; a compound assignment reads first.
+e as Exception
+try
+	e.Source = "x"
+catch error
+	say error.Message
+end
+try
+	e.Source ||= "x"
+catch error
+	say error.Message
+end

@@ -1,0 +1,16 @@
+-- invalid: RQ0050 RQ0050 RQ0050
+-- A line that does not start with the blanks of the closing quotes is an error, as in C# (CS8999):
+-- one indented less, one indented with spaces for a tab, and a line of an interpolated string. The
+-- first such line of a string is reported, not each.
+a = """
+	first
+second
+third
+	"""
+b = """
+    spaces
+	"""
+c = $"""
+	{a}
+{b}
+	"""

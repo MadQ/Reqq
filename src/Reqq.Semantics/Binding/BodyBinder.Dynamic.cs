@@ -142,7 +142,11 @@ sealed partial class BodyBinder
 
 		if (arguments.Find(a => a is BoundByReference) is { } reference)
 		{
-			Report(DiagnosticCode.NotSupportedYet, reference.Syntax, "'out' and 'ref' in a call chosen when it runs");
+			Report(DiagnosticCode.NotSupportedYet, reference.Syntax, "'out' and 'ref' in a call with a dynamic value (convert the value to its type first, as in 'string(x)')");
+			// Declared all the same, so that its uses report nothing more.
+			foreach (var argument in arguments)
+				if (argument is BoundByReference { Declares: { } declared } made && Lookup(declared)?.Type is null)
+					Define(declared, TypeSymbol.Error, made.Existing);
 			return new BoundError(node);
 		}
 

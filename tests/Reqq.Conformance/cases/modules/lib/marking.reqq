@@ -1,0 +1,6 @@
+-- A module whose constant a script may declare too, used by a procedure the script does not declare.
+constant Mark = "!"
+
+procedure marked(text as string) as string
+	return text || Mark
+end marked

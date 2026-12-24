@@ -1320,7 +1320,7 @@ sealed partial class BodyBinder
 		eventSite = saved;
 		if (target is null)
 		{
-			BindExpression(valueNode);
+			BindValue(valueNode); // a lambda is left alone: what would give it its type is what failed
 			return null;
 		}
 
@@ -1519,7 +1519,12 @@ sealed partial class BodyBinder
 	BoundStatement MemberAssignment(SyntaxNode at, BoundExpression place, BoundExpression value)
 	{
 		if (Unretyped(ReceiverOf(place)) is not BoundFieldAccess { Type.ClrType.IsValueType: true })
+		{
+			// A compound assignment reads the same place first, so a null receiver is found by that.
+			if (Unretyped(place) is IWrittenPlace written && !(at.Kind == NodeKind.Assignment && at.TokenKind != TokenKind.Equals))
+				written.IsWritten = true;
 			return new BoundMemberAssignment(at, place, value);
+		}
 
 		var statements = ImmutableArray.CreateBuilder<BoundStatement>();
 		place = WithReceiver(place, SpillPlace(ReceiverOf(place), statements));

@@ -1,0 +1,12 @@
+-- 'ref' and 'out' are names for a lambda's parameter as any other word is, with 'to' or 'do' after
+-- them, and for a procedure's: only a name after the word makes it C#'s by-reference parameter.
+numbers = [1, 2]
+say numbers.Select(lam out to out * 2).Sum()
+numbers.ToList().ForEach(lam ref do
+	say ref
+end)
+say sum(1, 2)
+
+procedure sum(ref as int, out as int) as int
+	return ref + out
+end sum
