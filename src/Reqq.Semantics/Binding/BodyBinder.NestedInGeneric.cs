@@ -79,6 +79,45 @@ sealed partial class BodyBinder
 		&& granted.Exists(t => t.GetGenericArguments().Length == 1 && Outermost(t).Name == $"{parts[0]}`1")
 		&& !granted.Exists(t => t.GetGenericArguments().Length == count);
 
+	/// <summary>
+	/// Reports <c>(Dictionary of (string, int)).KeyCollection</c>, with the name <paramref name="nested"/> has: one way to write it is
+	/// enough, and this one would not do after an <c>as</c>. A type nested in one that is not generic is no such case.
+	/// </summary>
+	bool RefuseNestedInParentheses(SyntaxNode node, Type nested)
+	{
+		if (node.Children[0].Kind != NodeKind.Parenthesized || !nested.IsConstructedGenericType)
+			return false;
+		Report(DiagnosticCode.UnknownType, node, Text(node), $"The type arguments come last: '{TypeSymbol.From(nested).Name}'.");
+		return true;
+	}
+
+	/// <summary>
+	/// What <c>Comparer of int.Default</c> means, where <c>int.Default</c> is no type but <c>Comparer</c> has a static member
+	/// <c>Default</c>: the type and that member, for the error to say how it is written. Null when the argument is a type, or
+	/// nothing is found, for the usual errors.
+	/// </summary>
+	(string Type, string Member)? MeantStaticMember(SyntaxNode name, SyntaxNode argument)
+	{
+		if (argument.Kind != NodeKind.MemberAccess || QualifiedName(name) is not { } generic
+			|| QualifiedName(argument) is not { } written || FindTypeQuietly(written) is not null)
+			return null;
+		// 'int.Default.Comparer' too: the longest part that is a type, and what comes right after it.
+		for (var dot = written.LastIndexOf('.'); dot > 0; dot = written.LastIndexOf('.', dot - 1))
+		{
+			var type = written[..dot];
+			if (TypeSymbol.FromKeyword(type) is null && FindTypeQuietly(type) is null)
+				continue;
+			var rest = written[(dot + 1)..];
+			var member = rest.IndexOf('.') is >= 0 and var next ? rest[..next] : rest;
+			var definition = name.Kind == NodeKind.MemberAccess ? FindNamed(program.Types, generic, 1)
+				: program.Types.Find(generic, 1) is [var one] ? one : null;
+			return definition?.GetMember(member, BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy) is { Length: > 0 }
+				? ($"{generic} of {type}", member) : null;
+		}
+
+		return null;
+	}
+
 	/// <summary>Whether <paramref name="node"/> is a simple name that only generic types have, and nothing of the script's.</summary>
 	bool IsOnlyGeneric(SyntaxNode node)
 	{

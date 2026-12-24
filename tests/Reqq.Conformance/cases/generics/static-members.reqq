@@ -1,0 +1,34 @@
+-- A type in parentheses before a '.' is that type, so the static members of a generic one can be reached, which has no other
+-- plain spelling: 'Comparer of int.Default' is a Comparer of 'int.Default' (.NET interop §1, Static members of a generic type).
+say (Comparer of int).Default.Compare(1, 2)
+order = (Comparer of string).Default
+say order.Compare("b", "a")
+
+-- A static method, called, and as a delegate.
+downward = (Comparer of int).Create(lam (a, b) to b - a)
+queue = PriorityQueue of (string, int)(downward)
+queue.Enqueue("low", 1)
+queue.Enqueue("high", 9)
+say queue.Dequeue()
+make as Func of (Comparison of int, Comparer of int) = (Comparer of int).Create
+say make(lam (a, b) to 42).Compare(1, 1)
+
+-- By its full name, with several type arguments, a tuple, and 'dynamic'.
+say (System.Collections.Generic.EqualityComparer of int).Default.Equals(3, 3)
+say (EqualityComparer of (int, string)).Default.Equals((1, "a"), (1, "a"))
+loose = (EqualityComparer of dynamic).Default
+say loose.Equals(1, 1)
+
+-- Any type, as parentheses only group; nested ones too, and in a constant.
+constant Largest = (int).MaxValue
+say Largest ((Math)).Max(2, 3) (System.Math).Sign(-5)
+say (Environment.SpecialFolder).Desktop
+-- grant: System.Environment+SpecialFolder
+
+-- The older spelling, with the parentheses around the type argument, means the same.
+say Comparer of (int).Default.Compare(2, 1)
+
+procedure largest(numbers as List of int) as int
+	numbers.Sort((Comparer of int).Default)
+	return numbers[numbers.Count - 1]
+end

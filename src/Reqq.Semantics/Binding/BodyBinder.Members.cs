@@ -90,6 +90,12 @@ sealed partial class BodyBinder
 				return BindMemberTarget(node);
 			case NodeKind.Generic:
 				return Target.Of(BindType(node));
+			case NodeKind.Parenthesized when Unparenthesized(node) is { Kind: NodeKind.Name or NodeKind.MemberAccess or NodeKind.Generic } inner:
+			{
+				// '(Comparer of int).Default': parentheses only group a type, as they do a value (.NET interop §1).
+				var target = BindTarget(inner);
+				return target.Namespace is null ? target : Target.Of(ValueOf(target, inner));
+			}
 			default:
 				return Target.Of(BindExpression(node));
 		}
@@ -344,6 +350,12 @@ sealed partial class BodyBinder
 		// The list counts against the type's parameters (language design §4): a type that takes one
 		// gets the list as one tuple type, 'List of (int, int)', unless one takes them all. Simple
 		// names only, and those of the types nested in them: a qualified one says '((int, int))', as anyone may.
+		if (MeantStaticMember(nameNode, children[^1]) is { } meant)
+		{
+			Report(DiagnosticCode.UnknownType, children[^1], Text(children[^1]), $"For the static member of '{meant.Type}', write '({meant.Type}).{meant.Member}'.");
+			return TypeSymbol.Error;
+		}
+
 		var (written, names) = BindTypeList(TypeArgumentNodes(node));
 		var arguments = Counted(written, names, OneTupleArgument(nameNode, written.Count) || written.Count > 1 && IsOneTupleNested(nameNode, written.Count), Text(nameNode));
 
@@ -539,7 +551,7 @@ sealed partial class BodyBinder
 			return Target.Of(new BoundError(node));
 
 		if (NestedType(type.ClrType, name, 0) is { } nested)
-			return Target.Of(TypeSymbol.From(nested));
+			return RefuseNestedInParentheses(node, nested) ? Target.Of(new BoundError(node)) : Target.Of(TypeSymbol.From(nested));
 
 		var members = FindStaticMembers(type.ClrType, name);
 		var statics = OfStaticness(members, isStatic: true);
@@ -698,7 +710,7 @@ sealed partial class BodyBinder
 			if (type.Kind != TypeKind.Clr || !CheckGranted(type, callee))
 				return BindArgumentsOnly(call, argumentNodes);
 			if (generic is null && NestedType(type.ClrType, name, 0) is { } nested)
-				return BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
+				return RefuseNestedInParentheses(callee, nested) ? BindArgumentsOnly(call, argumentNodes) : BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
 
 			var members = FindStaticMembers(type.ClrType, name);
 			var methods = MethodsOf(members, isStatic: true);

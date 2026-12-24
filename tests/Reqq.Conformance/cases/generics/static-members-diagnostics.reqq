@@ -1,0 +1,13 @@
+-- invalid: RQ0140 RQ0140 RQ0140 RQ0019 RQ0136 RQ0129 RQ0101 RQ0101 RQ0101 RQ0101 RQ0101 RQ0140
+-- The parentheses make no value of a type, and no cast. A member without them gets a hint, and a nested type has one name.
+a = (Comparer of int)
+b = (int)(5.5)
+c = (List of int)()
+d = (List of int).Count
+e = (List of int).Nothing
+f = Comparer of int.Default
+g = Comparer of int.Default.Compare(1, 2)
+h = (Dictionary of (string, int)).KeyCollection
+i = (Dictionary of (string, int)).KeyCollection(5)
+j = Comparer of int.Nothing
+k = (System).Math

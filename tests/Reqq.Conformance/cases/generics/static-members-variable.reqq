@@ -1,0 +1,6 @@
+-- A variable named like a type is the variable in parentheses too, as without them; and parentheses around a value stay that.
+Math = "abc"
+say (Math).Length
+text = StringBuilder("abcd")
+(text).Length = 2
+say (text).ToString() ("x").Length
