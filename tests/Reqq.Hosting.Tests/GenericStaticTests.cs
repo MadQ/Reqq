@@ -4,6 +4,7 @@ namespace Reqq.Hosting.Tests;
 public class Shelf<T>
 {
 	public enum Side { Left, Right }
+	public class Divider<TOther>;
 
 	public static int Count;
 	public static T? Top { get; set; }
@@ -54,7 +55,8 @@ public class GenericStaticTests
 
 	/// <summary>
 	/// The members of an enum nested in a generic type are reached by the name it has since #37, in parentheses. Through the outer
-	/// type, <c>(Shelf of int).Side</c>, it is an error that says that name, so that there is one way to write it.
+	/// type, <c>(Shelf of int).Side</c>, it is an error that says that name, so that there is one way to write it. The same goes
+	/// for <c>Shelf of (int).Side</c>, which was accepted at first, as the list ends the <c>of</c>.
 	/// </summary>
 	[Test]
 	public async Task The_members_of_a_nested_enum_are_reached_by_its_own_name()
@@ -65,9 +67,29 @@ public class GenericStaticTests
 		await Assert.That(engine.Run("say (Shelf.Side of int).Right").Diagnostics).IsEmpty();
 		await Assert.That(output.ToString()).IsEqualTo("Right\n");
 
-		var refused = engine.Run("say (Shelf of int).Side.Right").Diagnostics;
+		foreach (var script in new[] { "say (Shelf of int).Side.Right", "say Shelf of (int).Side.Right" })
+		{
+			var refused = engine.Run(script).Diagnostics;
+			await Assert.That(refused.Select(d => d.Id)).IsEquivalentTo(new[] { "RQ0101" });
+			await Assert.That(refused[0].Message).Contains("'Shelf.Side of int'");
+		}
+	}
+
+	/// <summary>
+	/// A nested type with type parameters of its own, given only those after the outer type's, is refused with all the parameters it
+	/// takes. It never worked, but the error was RQ0142, which blamed a constraint the type does not have.
+	/// </summary>
+	[Test]
+	[Arguments("x = Shelf of (int).Divider of string()")]
+	[Arguments("x = (Shelf of int).Divider of string()")]
+	public async Task A_nested_type_with_its_own_type_arguments_says_how_it_is_written(string script)
+	{
+		var engine = new ReqqEngine { Output = new StringWriter() };
+		engine.Allow(typeof(Shelf<>));
+		var refused = engine.Run(script).Diagnostics;
 		await Assert.That(refused.Select(d => d.Id)).IsEquivalentTo(new[] { "RQ0101" });
-		await Assert.That(refused[0].Message).Contains("'Shelf.Side of int'");
+		await Assert.That(refused[0].Message).Contains("'Shelf.Divider of (T, TOther)'");
+		await Assert.That(engine.Run("x = Shelf.Divider of (int, string)()").Diagnostics).IsEmpty();
 	}
 
 	/// <summary>

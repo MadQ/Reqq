@@ -252,7 +252,8 @@ A host grants types with `engine.Allow(typeof(File), typeof(Path))`, on top of t
 	- *Only before a `.`:* `(Comparer of int)` alone is still RQ0140, and `(int)(5.5)` is no cast.
 	- *A variable of the name wins,* as without the parentheses. Grants are the type's and its type arguments', as everywhere.
 	- *A type nested in a generic one* keeps the one name it has: `(Dictionary of (string, int)).KeyCollection` is RQ0101,
-		which says `Dictionary.KeyCollection of (string, int)`. Its own static members, an enum's too, are `(Crate.Size of int).Large`.
+		which says `Dictionary.KeyCollection of (string, int)`. So is `Dictionary of (string, int).KeyCollection`, which was
+		accepted where a value stands, and nowhere else, until later that day. Its own static members, an enum's too, are `(Crate.Size of int).Large`.
 	- *Also accepted, as it always was:* `Comparer of (int).Default`, since a list in parentheses ends the `of`. The guides use the
 		form above.
 - A script compiled before a grant is compiled again on its next run: the program cache keys on
@@ -2076,3 +2077,5 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-24: §1, *Types nested in a generic type* ([#37](https://github.com/MadQ/Reqq/issues/37)): named with all type arguments last, `Dictionary.KeyCollection of (string, int)`; `use`
 	takes that form too, and messages name them so. §4: static members of generic types are an open question.
 - 2026-12-24: §1, *Static members of a generic type* ([#38](https://github.com/MadQ/Reqq/issues/38)): `(Comparer of int).Default`.
+- 2026-12-24: §1, *Static members of a generic type*: **Breaking:** `Dictionary of (string, int).KeyCollection(d)` is RQ0101, as it is with
+	the type in parentheses. Write `Dictionary.KeyCollection of (string, int)(d)`.
