@@ -1,0 +1,5 @@
+-- invalid: RQ0101 RQ0177
+-- The number of type parameters counts here too; and one not granted is asked for as the script wrote it, once.
+use System.Collections.Generic.Dictionary.KeyCollection of (K, V, W)
+use System.Collections.Immutable.ImmutableList.Builder of T
+b as ImmutableList.Builder of int

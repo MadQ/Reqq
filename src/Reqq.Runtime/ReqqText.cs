@@ -66,6 +66,8 @@ public static class ReqqText
 			return "nint";
 		if (type == typeof(nuint))
 			return "nuint";
+		if (NestedInGeneric(type) is { } nested)
+			return Generic(nested, [.. type.GenericTypeArguments.Select(TypeName)]);
 		// Before the type codes, which give an enum its underlying type's: DayOfWeek, not int.
 		if (type.IsEnum)
 			return type.Name;
@@ -97,6 +99,28 @@ public static class ReqqText
 			_ => type.Name,
 		};
 	}
+
+	/// <summary>
+	/// The dotted name of a type made of one nested in a generic type, <c>Dictionary.KeyCollection</c>, which a script writes before
+	/// the <c>of</c> with all the type arguments; <see langword="null"/> for any other type.
+	/// </summary>
+	public static string? NestedInGeneric(Type type)
+	{
+		if (!type.IsConstructedGenericType || type.DeclaringType is not { IsGenericType: true })
+			return null;
+		var name = "";
+		for (var part = type; part is not null; part = part.DeclaringType)
+		{
+			var own = part.Name.IndexOf('`') is >= 0 and var tick ? part.Name[..tick] : part.Name;
+			name = name.Length == 0 ? own : $"{own}.{name}";
+		}
+
+		return name;
+	}
+
+	/// <summary><paramref name="name"/> with its type arguments: <c>Dictionary.KeyCollection of (string, int)</c>.</summary>
+	public static string Generic(string name, string[] arguments) =>
+		arguments.Length == 1 ? $"{name} of {arguments[0]}" : $"{name} of ({string.Join(", ", arguments)})";
 
 	/// <summary>
 	/// The element types of a tuple type of two or more elements, those of its rest included, as C#

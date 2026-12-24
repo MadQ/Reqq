@@ -1,0 +1,64 @@
+-- A type nested in a generic type is named with the type arguments of both after the whole name, the outer type's first
+-- (.NET interop §1, Types nested in a generic type): in a declaration, a parameter, a result, a test and a call that makes one.
+ages = Dictionary of (string, int)()
+ages["Ada"] = 36
+ages["Grace"] = 85
+
+names as Dictionary.KeyCollection of (string, int) = ages.Keys
+say names.Count join(names)
+full as System.Collections.Generic.Dictionary.KeyCollection of (string, int) = ages.Keys
+say full.Contains("Ada")
+
+made = Dictionary.ValueCollection of (string, int)(ages)
+say made.Count sum(made)
+again = System.Collections.Generic.Dictionary.ValueCollection of (string, int)(ages)
+say again.Count
+
+-- Two levels down, and with a type parameter of its own after those of the outer type.
+walk as Dictionary.KeyCollection.Enumerator of (string, int) = ages.Keys.GetEnumerator()
+say walk.MoveNext() walk.Current
+nothing as Dictionary.AlternateLookup? of (string, int, int) = null
+say nothing is null
+
+-- Tests, by any of them.
+o as object = ages.Keys
+say (o is Dictionary.KeyCollection of (string, int)) (o is Dictionary.KeyCollection of (string, long))
+say (o is not Dictionary.ValueCollection of (string, int)) (o is string or Dictionary.KeyCollection of (string, int))
+
+-- Nullable, by the '?' on the name as on any generic type's, and as a type argument.
+maybe as List.Enumerator? of int = null
+say maybe is null
+kept = List of Dictionary.KeyCollection of (string, int)()
+kept.Add(ages.Keys)
+say kept[0].Count
+
+-- 'dynamic' stays what it is in the type arguments.
+loose = Dictionary of (string, dynamic)()
+loose["a"] = 1
+values as Dictionary.ValueCollection of (string, dynamic) = loose.Values
+do v over values
+	say v + 1
+end
+
+-- One type parameter in all, and a list of types: a tuple, as in 'List of (int, string)'.
+pairs = List of (int, string)()
+pairs.Add((1, "one"))
+pair as List.Enumerator of (int, string) = pairs.GetEnumerator()
+say pair.MoveNext() pair.Current.Item2
+same as List.Enumerator of ((int, string)) = pairs.GetEnumerator()
+say same.MoveNext()
+
+count as Func of (Dictionary.KeyCollection of (string, int), int) = lam k to k.Count
+say count(ages.Keys)
+
+procedure join(keys as Dictionary.KeyCollection of (string, int)) as string
+	return string.Join("+", keys)
+end
+
+procedure sum(numbers as Dictionary.ValueCollection of (string, int))
+	total = 0
+	do n over numbers
+		total += n
+	end
+	return total
+end

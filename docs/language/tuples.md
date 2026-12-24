@@ -26,7 +26,7 @@ After `of`, a parenthesized list is counted against the type's parameters:
 - `List of (int, int)` is a list of pairs, since `List` takes one.
 - `List of ((int, int))` is always a list of tuples.
 
-This goes by simple names. After a full name, such as `System.Collections.Generic.List`, write the double parentheses. A generic
+This goes by simple names, and `List.Enumerator of (int, int)` counts as `List` does. After a full name, such as `System.Collections.Generic.List`, write the double parentheses. A generic
 method's type arguments count the same way: `Enumerable.Empty of (int, int)()`.
 
 One type in parentheses only groups it: `(int)` is an `int`.

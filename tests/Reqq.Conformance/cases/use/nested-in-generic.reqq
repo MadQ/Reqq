@@ -1,0 +1,8 @@
+-- 'use' names a type nested in a generic type without type arguments, or as code writes it, with those of both types.
+use System.Collections.Generic.Dictionary.KeyCollection
+use System.Collections.Generic.Dictionary.KeyCollection of (K, V)
+use System.Collections.Generic.Dictionary.KeyCollection.Enumerator of (K, V)
+use System.Collections.Generic.Dictionary.AlternateLookup of T
+use System.Collections.Generic.Dictionary.AlternateLookup of (K, V, T)
+use System.Collections.Generic.List.Enumerator, System.Collections.Generic.List.Enumerator of T
+say "met"

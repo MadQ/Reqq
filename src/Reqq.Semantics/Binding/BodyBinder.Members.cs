@@ -102,6 +102,9 @@ sealed partial class BodyBinder
 		var nameNode = children[^1];
 		if (ReadScriptFile(node) is { } file)
 			return Target.Of(file);
+		// 'Dictionary.KeyCollection' without its type arguments: RQ0141.
+		if (children[0].Kind == NodeKind.Name && IsNestedInGenericValue(node, 0))
+			return Target.Of(BindType(node));
 		var target = BindTarget(children[0]);
 		if (nameNode.IsMissing || nameNode.Kind != NodeKind.Name)
 			return Target.Of(new BoundError(node));
@@ -207,12 +210,7 @@ sealed partial class BodyBinder
 		{
 			if (other != arity && program.Types.Find(name, other).Length > 0)
 			{
-				Report(DiagnosticCode.TypeArgumentCount, at, name, other switch
-				{
-					0 => "no type arguments",
-					1 => $"1 type argument: '{name} of T'",
-					_ => $"{other} type arguments: '{name} of ({string.Join(", ", Enumerable.Range(1, other).Select(i => $"T{i}"))})'",
-				});
+				Report(DiagnosticCode.TypeArgumentCount, at, name, TypeArgumentsOf(name, other));
 				return null;
 			}
 		}
@@ -283,6 +281,15 @@ sealed partial class BodyBinder
 		if (nameNode.IsMissing)
 			return null;
 		var name = nameNode.Text;
+		if (FindNestedInGeneric(node, arity) is { } inGeneric)
+			return inGeneric.Type;
+		if (IsOnlyGeneric(children[0]))
+		{
+			// 'Dictionary.Nothing': Dictionary is known, but not without type arguments.
+			Report(DiagnosticCode.UnknownType, node, Text(node));
+			return null;
+		}
+
 		var target = BindTarget(children[0]);
 		if (target.Namespace is { } ns)
 		{
@@ -336,9 +343,9 @@ sealed partial class BodyBinder
 			nameNode = nameNode.Children[0];
 		// The list counts against the type's parameters (language design §4): a type that takes one
 		// gets the list as one tuple type, 'List of (int, int)', unless one takes them all. Simple
-		// names only: a qualified one says '((int, int))', as anyone may.
+		// names only, and those of the types nested in them: a qualified one says '((int, int))', as anyone may.
 		var (written, names) = BindTypeList(TypeArgumentNodes(node));
-		var arguments = Counted(written, names, OneTupleArgument(nameNode, written.Count), Text(nameNode));
+		var arguments = Counted(written, names, OneTupleArgument(nameNode, written.Count) || written.Count > 1 && IsOneTupleNested(nameNode, written.Count), Text(nameNode));
 
 		// 'array of T' (§4): the keyword before 'of', which no .NET type spells in lowercase.
 		if (nameNode is { Kind: NodeKind.Name, Text: "array" })
@@ -654,6 +661,9 @@ sealed partial class BodyBinder
 	{
 		var children = callee.Children;
 		var nameNode = children[^1];
+		// 'Dictionary.KeyCollection of (string, int)(d)', of a type nested in a generic one: made.
+		if (IsNestedInGenericValue(callee, generic is { } given ? TypeArgumentNodes(given).Count : 0))
+			return BindObjectCreation(call, generic ?? callee, BindType(generic ?? callee), argumentNodes);
 		var target = BindTarget(children[0]);
 		if (nameNode.IsMissing || nameNode.Kind != NodeKind.Name)
 			return BindArgumentsOnly(call, argumentNodes);

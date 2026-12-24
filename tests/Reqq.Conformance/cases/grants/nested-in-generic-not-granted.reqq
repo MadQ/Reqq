@@ -1,0 +1,9 @@
+-- invalid: RQ0133 RQ0133 RQ0133 RQ0133
+-- grant: System.Collections.Immutable.ImmutableArray,System.Collections.Immutable
+-- The type without type parameters is granted, the generic one of the same name is not, nor is the type nested in it: which
+-- is what each of these needs, though the script may use the first 'ImmutableArray'.
+a as ImmutableArray.Builder of int
+b as System.Collections.Immutable.ImmutableArray.Builder of int
+c = ImmutableArray.Builder of int()
+o as object = 1
+say o is ImmutableArray.Builder of int

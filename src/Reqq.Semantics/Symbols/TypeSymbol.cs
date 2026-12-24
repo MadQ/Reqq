@@ -413,12 +413,14 @@ public sealed class TypeSymbol
 			return "nint";
 		if (type == typeof(nuint))
 			return "nuint";
+		if (ReqqText.NestedInGeneric(type) is { } nested)
+			return ReqqText.Generic(nested, parts ?? [.. type.GenericTypeArguments.Select(t => NameOf(t))]);
 		if (type.IsEnum)
 			return type.Name;
 		if (type.IsConstructedGenericType)
 		{
 			// As Reqq writes it: List of int, Dictionary of (string, int).
-			// A type nested in a generic one (List of int's Enumerator) has no arity of its own.
+			// The backtick is only a convention: an obfuscator or a tool that writes IL may leave it out.
 			var tick = type.Name.IndexOf('`');
 			if (tick < 0)
 				return type.Name;

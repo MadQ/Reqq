@@ -93,7 +93,8 @@ end
 	looked for once the engine is made, still before the run, so a misspelt one fails there.
 - `use` names types by their qualified names, several separated by commas; a simple name is
 	RQ0019. A nested type takes dots, as everywhere in Reqq, and one nested in a generic type is
-	named without type arguments (`Dictionary.KeyCollection`). A generic type is named by its
+	named without type arguments (`Dictionary.KeyCollection`) or, since 2026-12-24, as code names it,
+	`Dictionary.KeyCollection of (K, V)`. A generic type is named by its
 	definition, `use System.Collections.Concurrent.ConcurrentDictionary of (K, V)`, where only the
 	number of type parameters counts.
 - *Decided 2026-12-18, built 2026-12-19:* `use` names a namespace too, `use System.IO`, met only by a
@@ -229,7 +230,20 @@ A host grants types with `engine.Allow(typeof(File), typeof(Path))`, on top of t
 	often vague by themselves (`Enumerator`, `Options`). *Rejected:* in scope only when granted on its own, so that a wider
 	grant would break a script.
 - **What a script is told to grant is the nested type,** in RQ0133 and `MissingGrants`, unless it uses the outer type too.
-- A type nested in a *generic* type can be granted and asked for with `use`, but its name in code is not decided yet (§4).
+- **Types nested in a generic type.** *Decided and built 2026-12-24* ([#37](https://github.com/MadQ/Reqq/issues/37)): the type arguments of the whole path come after
+	the whole name, the outer type's first and then the nested type's own: `Dictionary.KeyCollection of (string, int)`,
+	`Dictionary.AlternateLookup of (string, int, int)`, `Dictionary.KeyCollection.Enumerator of (string, int)`.
+	- *Why:* `of` comes last everywhere in Reqq, and the name is then the one `use` has. C#'s order would need parentheses,
+		`(Dictionary of (string, int)).KeyCollection`, as `List of int.Enumerator` is a list of `int.Enumerator`.
+	- *What it gives up:* the name does not say which part an argument belongs to, so `Crate.Lid of (int, int)` can be
+		`Crate<int>.Lid<int>` and `Crate<int, int>.Lid`. That is RQ0132. None of the 551 nested types of .NET's runtime has such a twin.
+	- *What had a meaning keeps it:* a variable of the outer type's name, a type nested in one that is not generic, and a
+		member of such a type (`ImmutableArray.CreateBuilder of int()`) come first.
+	- *Too few or too many type arguments, or none,* is RQ0141, with the form to write.
+	- *One tuple type:* `List.Enumerator of (int, string)` counts as `List of (int, string)` does (language design §4), by the outer type's
+		simple name only.
+	- *Messages* name the type so too, where they said only `KeyCollection`.
+	- *Not covered:* the static members of a generic type, nested or not, have no spelling yet (§4).
 - A script compiled before a grant is compiled again on its next run: the program cache keys on
 	the grants, and the denials (below), as well as the source.
 
@@ -1563,8 +1577,8 @@ say ok n
 
 ## 4. Open questions
 
-- **How a type nested in a generic type is named** ([#37](https://github.com/MadQ/Reqq/issues/37)): `use` can ask for
-	`Dictionary.KeyCollection`, but code cannot name it, as where its type arguments go is not decided.
+- **How a static member of a generic type is reached** ([#38](https://github.com/MadQ/Reqq/issues/38)): `Comparer of int.Default` reads as a `Comparer` of
+	`int.Default`, and `(Comparer of int).Default` is RQ0140, a type where a value is expected.
 
 The hosting API for grants is settled: by type, by namespace and
 taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole assembly is decided
@@ -2049,3 +2063,5 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-24: §3, 5c, a running `async` call moves to the IL tier ([#35](https://github.com/MadQ/Reqq/issues/35)).
 - 2026-12-24: §1 *Granting a type* ([#31](https://github.com/MadQ/Reqq/issues/31)): a nested type granted on its own can be named, through
 	the types it is in, which stay ungranted; RQ0133 and `MissingGrants` name the nested type, with dots.
+- 2026-12-24: §1, *Types nested in a generic type* ([#37](https://github.com/MadQ/Reqq/issues/37)): named with all type arguments last, `Dictionary.KeyCollection of (string, int)`; `use`
+	takes that form too, and messages name them so. §4: static members of generic types are an open question.

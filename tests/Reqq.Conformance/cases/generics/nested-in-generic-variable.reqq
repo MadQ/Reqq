@@ -1,0 +1,6 @@
+-- A variable named like a generic type is still that variable: its members come before the types nested in the type.
+List = "abc"
+say List.Length
+Dictionary = StringBuilder()
+Dictionary.Append("de")
+say Dictionary
