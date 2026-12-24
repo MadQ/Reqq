@@ -1,0 +1,8 @@
+-- A name of the script's own is not taken for a .NET type of that name that is not granted: File is in the core library,
+-- Process and ZipFile in libraries of their own, loaded or not.
+constant Process = 3
+constant File = 4
+ZipFile = 5
+n = 3
+say (n is Process) (n is Process or File) (n is File or 5) (n is not Process)
+say (n + 1 is < Process or File) (n + 2 = ZipFile)

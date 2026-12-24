@@ -837,6 +837,36 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// A type or a namespace in a .NET library that nothing has loaded yet is one the script may be granted, not an unknown
+	/// name (.NET interop §1): the error says so, and what it suggests works. A name nothing has stays unknown.
+	/// </summary>
+	/// <remarks>
+	/// Here, in processes of their own, because a type stays loaded in the process that asked for it once: in the conformance
+	/// suite another test may have loaded these before. <c>HttpClient</c> is made and never used, so nothing goes to the network;
+	/// its time limit is 100 seconds, .NET's own default. The option is taken from the output, without the quotes a shell
+	/// would remove. <c>HttpKlient</c> is one letter off, and in no library.
+	/// </remarks>
+	[Test]
+	[Arguments("client = HttpClient()", "RQ0133", "System.Net.Http.HttpClient, System.Net.Http")]
+	[Arguments("client = System.Net.Http.HttpClient()", "RQ0133", "System.Net.Http.HttpClient, System.Net.Http")]
+	[Arguments("use System.Net.Http.HttpClient\nclient = HttpClient()", "RQ0177", "System.Net.Http.HttpClient, System.Net.Http")]
+	[Arguments("use System.Net.Http\nclient = HttpClient()", "RQ0177", "System.Net.Http, System.Net.Http")]
+	public async Task A_type_in_a_library_not_loaded_yet_can_be_granted(string source, string id, string name)
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("page.reqq", source + "\nsay client.Timeout.TotalSeconds");
+		var refused = Reqq(script);
+		await Assert.That(refused.Code).IsEqualTo(1);
+		await Assert.That(refused.Error).Contains($"error {id}: ");
+		await Assert.That(refused.Error).EndsWith($"reqq: to grant what the script needs, run it with --allow '{name}'\n");
+		await Assert.That(Reqq("--allow", name, script)).IsEqualTo(new Run(0, "100\n", ""));
+
+		var misspelled = Reqq(folder.Write("wrong.reqq", "client = HttpKlient()"));
+		await Assert.That(misspelled.Error).Contains("error RQ0110: ");
+		await Assert.That(misspelled.Error).DoesNotContain("--allow");
+	}
+
+	/// <summary>
 	/// Without a console, a script that needs a grant fails at once, its last line the option that grants it, with
 	/// <c>--no-ask</c> and without: the question is for a console only, and would wait here for an answer nobody gives.
 	/// </summary>

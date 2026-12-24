@@ -118,7 +118,17 @@ end
 	up on the next run. A `use` that lists every type is how a script says it all at once. The `reqq`
 	command prints its `--allow` line from it.
 - *As built:* a type is found among the granted types first, then among the public types of the
-	loaded assemblies, as RQ0133 finds them; one in an assembly nothing has loaded yet is RQ0101.
+	loaded assemblies, then among those of the assemblies the process was started with, as RQ0133
+	finds them. So `HttpClient`, `JsonObject` or `ZipFile`, in libraries nothing has loaded yet, are types
+	to grant, not unknown names, whatever ran before in the process. By its simple name only .NET's
+	own is found (`System` and below). Finding one loads its assembly, which runs none of its code.
+	The names are read once per process (`LoadableTypes`, about 80 ms with the load), only for a name that is
+	nothing else, so a correct script doesn't pay for it. A name that is a constant, a variable or an exposed
+	name of the script's is never taken for a type that isn't granted. A host published as one file has no
+	assemblies to look in, and sees the loaded ones alone. A namespace whose types are in several
+	assemblies (`System.Net`) is granted from one of them; the types in the others are asked for when used.
+	*Rejected:* a list of well-known names, which .NET outgrows, and looking there before the loaded
+	ones, which makes every ordinary error slower.
 
 ### What a script may use by default: a safe core
 
@@ -1991,3 +2001,5 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 	its name with a property, as LINQ's `Count` does with a list's, is reported as what it is, where it
 	was RQ0144 for the property.
 - 2026-12-23: §1 *Granting everything* built: `ReqqEngine.AllowEverything`, `TypeScope.WithEverything`, `LoadableTypes`.
+- 2026-12-23: §1, *Stating what a script needs*: a type or namespace in a .NET library nothing has loaded yet is one that is not
+	granted (RQ0133, RQ0177), where it was unknown (RQ0100, RQ0101, RQ0110), so `reqq` asks for it.

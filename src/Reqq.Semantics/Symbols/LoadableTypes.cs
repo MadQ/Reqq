@@ -8,11 +8,13 @@ namespace Reqq.Semantics.Symbols;
 /// <summary>
 /// Every public type .NET can load without being told where it is: those of the loaded assemblies, and those of the
 /// assemblies the process was started with that nothing has loaded yet. For a scope that allows everything
-/// (<see cref="TypeScope.WithEverything"/>), whose scripts find a type wherever it is.
+/// (<see cref="TypeScope.WithEverything"/>), whose scripts find a type wherever it is, and for the diagnostics of every other,
+/// which say that a type is not granted rather than that there is none.
 /// </summary>
 /// <remarks>
 /// The names in assemblies not loaded are read from their metadata, once per process: about 55 ms (measured 2026-12-23, 182
-/// files), paid only by a script that names a type neither loaded nor in the core library. A host published as one file has
+/// files), paid only by a script that names a type neither loaded nor in the core library, or that has a name wrong. Finding
+/// a type loads its assembly, which runs none of its code. A host published as one file has
 /// no such files, so there it is the loaded assemblies alone.
 /// </remarks>
 static class LoadableTypes
@@ -55,6 +57,13 @@ static class LoadableTypes
 			.OfType<Type>()
 			.Distinct()];
 	}
+
+	/// <summary>
+	/// A public type called <paramref name="name"/> with <paramref name="arity"/> type parameters that is not granted, for a
+	/// diagnostic: a loaded one (<see cref="TypeScope.FindNotGranted"/>), else .NET's own in an assembly nothing has loaded.
+	/// </summary>
+	public static Type? FindNotGranted(string name, int arity) =>
+		TypeScope.FindNotGranted(name, arity) ?? FindByName(arity == 0 ? name : $"{name}`{arity}").FirstOrDefault();
 
 	static bool IsSystem(string? ns) => ns is not null && (ns == "System" || ns.StartsWith("System.", StringComparison.Ordinal));
 

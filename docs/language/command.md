@@ -79,23 +79,6 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 - Code that an [`interpret`](syntax.md#interpret) runs is compiled while the script runs, so what it lacks is an
 	error there ([RQ1009](../diagnostics/RQ1009.md)), not a question.
 
-### Types `reqq` can't ask for
-
-`reqq` asks for the types of the .NET libraries it has loaded. Some are loaded only when they are named, among them those for the
-network, for JSON's nodes and for ZIP files. A script that uses one stops with a message that the name isn't known,
-[RQ0100](../diagnostics/RQ0100.md), [RQ0101](../diagnostics/RQ0101.md) or [RQ0110](../diagnostics/RQ0110.md), and without a
-question. Give the type's full name and its assembly's:
-
-```text
-> type page.reqq
-client = HttpClient()
-say client.Timeout.TotalSeconds
-> reqq page.reqq
-page.reqq(1,10): error RQ0110: There is no procedure 'HttpClient'.
-> reqq --allow "System.Net.Http.HttpClient, System.Net.Http" page.reqq
-100
-```
-
 ### Elevated runs
 
 Run as an administrator, or as root, `reqq` does not use the answers you gave in other runs: any

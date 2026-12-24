@@ -137,10 +137,8 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 
 ## Next
 
-**One question is waiting for the owner:** should `reqq` also ask for types in .NET libraries that are not loaded yet
-(`HttpClient`, `JsonObject`, `ZipFile`)? Now they are unknown names, without a question
-([the command](../language/command.md#types-reqq-cant-ask-for)). It touches the sandbox, so it needs a yes. It changes
-`BodyBinder.Use.cs`, `TypeScope` and `LoadableTypes`, and [.NET interop](../design/dotnet-interop.md), which says they are RQ0101.
+**Agreed order (2026-12-23):** `reqq` asks for types in .NET libraries not loaded yet (branch `feat/ask-for-unloaded`), then the
+gaps below, then the documentation's phase 3.
 
 **The documentation's next phase is 3, the reference** ([plan](../design/documentation-plan.md#phases), with the cost of phase 2).
 
