@@ -78,7 +78,7 @@ The reasons are in the [language design](../design/language-design.md), in the s
   Git's own `link` is found in place of the linker, and the SDK remembers it in `artifacts/obj`: delete the project's folder there.
 - **LINQ stays lazy in samples and pages:** `.ToArray()` only where it is needed, with the reason behind it, `.ToList()` only for a
   `List of T` used as one. The rule is in `.claude/agents/docs-writer.md`.
-- New diagnostics: RQ0209 to RQ0218, RQ0220, RQ1019, RQ1020, RQ9006 to RQ9008.
+- New diagnostics: RQ0209 to RQ0220, RQ1019, RQ1020, RQ9006 to RQ9008.
 - `Same`, `Warn` and `Input` are at the end of `Keyword`, out of order, on purpose: the parser's keyword sets are a
   `ulong`, and `When` is bit 63.
 
