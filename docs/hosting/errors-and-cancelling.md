@@ -149,7 +149,7 @@ been cancelled.
 > A script inside `Thread.Sleep`, a slow method of yours, or a `parse pull` waiting for a line goes on until that call returns, and
 > then to its next check. Give your own handlers and methods the token where they can take one, as
 > [an `address` handler](commands.md#answer-later) can. When one throws an `OperationCanceledException` because of it, you still get
-> `ReqqCanceledException`, with that exception as its `InnerException`.
+> `ReqqCanceledException`. Its `InnerException` is the handler's, if that came before the script noticed the token itself.
 
 The script's `finally` blocks run, and `do using` disposes what it holds. Keep them straight: the run stays cancelled, so a loop
 or a procedure call in a `finally` is a check too, and stops it there. So is a wait: an `await` or a command that is not done.

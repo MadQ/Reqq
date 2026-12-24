@@ -101,6 +101,48 @@ public class CancellationRaceTests
 	}
 
 	/// <summary>
+	/// The same in an <c>async</c> call that nobody awaits, whose error ends the run at the main body's end: the host gets the
+	/// cancellation with the run's token, placed at that end, and what the handler threw inside.
+	/// </summary>
+	/// <remarks>
+	/// Without script threads, so that the call runs to its end on the main body's thread, and the run's end finds its failure. With
+	/// them, the main body's wait for the call may see the cancellation first and stop the run at the call, on line 1, with
+	/// nothing to put inside, which is right too.
+	/// </remarks>
+	[Test]
+	public async Task A_cancellation_that_an_unawaited_calls_handler_sees_first_ends_the_run()
+	{
+		foreach (var tier in Tiers)
+		{
+			using var cancel = new CancellationTokenSource();
+			var engine = new ReqqEngine { Output = TextWriter.Null, Tier = tier, ScriptThreads = false };
+			engine.Address("work", (FormattableString _, CancellationToken token) =>
+			{
+				cancel.Cancel();
+				token.ThrowIfCancellationRequested();
+			});
+
+			ReqqCanceledException? thrown = null;
+			try
+			{
+				engine.Run("""
+					call work
+					say "the end"
+					async procedure work()
+						address work "x"
+					end
+					""", cancellationToken: cancel.Token);
+			}
+			catch (ReqqCanceledException e)
+			{
+				thrown = e;
+			}
+
+			await Assert.That(thrown?.CancellationToken).IsEqualTo(cancel.Token).Because($"{tier}: the run's token");
+			await Assert.That((thrown!.Line, thrown.InnerException is OperationCanceledException)).IsEqualTo((2, true)).Because($"{tier}: the main body's end, and the handler's exception inside");
+		}
+	}
+	/// <summary>
 	/// The same with ordinary timing: the host cancels from a timer while a handler waits in <c>Task.Delay</c> with the run's token,
 	/// so the task and the run learn of it at about the same time, on different threads. Before the fix, the <c>catch</c>
 	/// took it in most of the runs.

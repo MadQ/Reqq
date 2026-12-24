@@ -467,7 +467,8 @@ public sealed class ScriptRun
 		// so it ends the run from the same place as when the wait sees it, whichever thread was quicker.
 		if (failure?.SourceException is { } ending && (StoppedAs(ending) || ending is ReqqCanceledException own && StoppedBy(own)))
 		{
-			var stopped = new ReqqCanceledException(cancellation);
+			// With the token itself for one .NET code threw, as its callback may still be to come (StoppedAs).
+			var stopped = StoppedAs(ending) ? new ReqqCanceledException(cancellation, cancellation.Watched, ending) : new ReqqCanceledException(cancellation);
 			ScriptErrors.Locate(stopped, this, path, line, column);
 			throw stopped;
 		}

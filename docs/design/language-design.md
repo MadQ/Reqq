@@ -1501,7 +1501,7 @@ which a host raises and a script does not handle.
 	- *Nor does it catch the cancellation when .NET code saw it first* (*built 2026-12-24*,
 		[#33](https://github.com/MadQ/Reqq/issues/33)): once the run's token is cancelled, any
 		`OperationCanceledException` in the run is its cancellation, and the host gets
-		`ReqqCanceledException` with that one inside. A handler given the run's token, or a task that
+		`ReqqCanceledException`, with that one inside when it is what ended the run. A handler given the run's token, or a task that
 		is awaited, may learn of it before the run does, by chance: a `catch` took it in most runs.
 		*Whatever token it carries*, as a handler may link the run's with a time limit of its own. Not in a
 		lambda kept past its run: its `catch` does not catch it either, but its host gets the exception as it is.
