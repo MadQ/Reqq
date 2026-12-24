@@ -22,6 +22,10 @@ namespace Reqq.Semantics.Symbols;
 /// it is declared in, an array with its element type. C#'s keyword types are always granted.
 /// </para>
 /// <para>
+/// A nested type granted on its own is named through the types it is in, which that does not grant: they are its path
+/// (<see cref="FindOuter(string)"/>), and nothing else of them is reached.
+/// </para>
+/// <para>
 /// A denied type (<see cref="WithDenied"/>) is never granted, whatever granted it and in whichever
 /// order: it is left out of every lookup, as a type nobody granted, and so are the types nested in it.
 /// </para>
@@ -46,6 +50,8 @@ public sealed class TypeScope
 	readonly FrozenDictionary<string, Type[]> byName;
 	readonly FrozenDictionary<string, Type> byFullName;
 	readonly FrozenSet<string> namespaces;
+	// The types that are not granted but have a granted type nested in them: names on the way to it, no more. Nearly always none.
+	readonly Type[] outers;
 	readonly FrozenDictionary<string, (Delegate Handler, Type Type)> environments;
 	// The names exposed among the environments (WithExposed), by name, so that the binder's look-up of every name it meets builds no key.
 	readonly FrozenDictionary<string, (Type Type, bool Settable)> exposed;
@@ -72,6 +78,13 @@ public sealed class TypeScope
 		}
 
 		namespaces = names.ToFrozenSet(StringComparer.Ordinal);
+
+		var paths = new HashSet<Type>();
+		foreach (var type in granted)
+			if (type is { IsNested: true, IsVisible: true })
+				for (var outer = type.DeclaringType; outer is not null && !IsGranted(outer); outer = outer.DeclaringType)
+					paths.Add(outer);
+		outers = [.. paths];
 	}
 
 	/// <summary>A copy of <paramref name="from"/> with other environments: its types are the same, so nothing about them is worked out again.</summary>
@@ -84,6 +97,7 @@ public sealed class TypeScope
 		byName = from.byName;
 		byFullName = from.byFullName;
 		namespaces = from.namespaces;
+		outers = from.outers;
 		extensions = Volatile.Read(ref from.extensions);
 		this.environments = environments;
 		exposed = Exposed(environments);
@@ -443,6 +457,33 @@ public sealed class TypeScope
 		return AllowsEverything && LoadableTypes.Find(ns, metadataName) is { } found && !IsDenied(found) ? found : null;
 	}
 
+	/// <summary>The types that are not granted, but that a type granted on its own is nested in: names on the way to it (.NET interop §1, <i>Granting a type</i>).</summary>
+	public IReadOnlyCollection<Type> Outers => outers;
+
+	/// <summary>The <see cref="Outers"/> called <paramref name="name"/> that are not nested themselves: none, one, or several (an ambiguity).</summary>
+	public ReadOnlySpan<Type> FindOuter(string name) =>
+		outers.Length == 0 ? [] : Array.FindAll(outers, t => !t.IsNested && t.Name == name);
+
+	/// <summary>The one of the <see cref="Outers"/> called <paramref name="name"/> in namespace <paramref name="ns"/>.</summary>
+	public Type? FindOuter(string ns, string name) =>
+		outers.Length == 0 ? null : Array.Find(outers, t => !t.IsNested && t.Name == name && t.Namespace == ns);
+
+	/// <summary>
+	/// A granted type called <paramref name="name"/> that is nested in another, which its simple name alone does not reach, for
+	/// a diagnostic that says how to write it. The first by full name; none nested in a generic type. Only for errors: it goes through every granted type.
+	/// </summary>
+	public Type? FindNestedNamed(string name)
+	{
+		Type? found = null;
+		foreach (var type in granted)
+		{
+			var nested = type.IsNested && type.Name == name ? type : type.GetNestedType(name, BindingFlags.Public);
+			if (nested is { IsVisible: true, IsGenericType: false } && IsGranted(nested) && (found is null || string.CompareOrdinal(nested.FullName, found.FullName) < 0))
+				found = nested;
+		}
+
+		return found;
+	}
 	/// <summary>Whether <paramref name="name"/> is a namespace that holds a granted type, or one of its parents.</summary>
 	public bool IsNamespace(string name) => namespaces.Contains(name);
 

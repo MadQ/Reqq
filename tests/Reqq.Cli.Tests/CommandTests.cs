@@ -248,7 +248,8 @@ public class CommandTests
 	/// </summary>
 	/// <remarks>
 	/// <c>SpecialFolder</c> is nested in <c>Environment</c>, which stays ungranted. The script only asks for the type: without the
-	/// grant its <c>use</c> is RQ0177 and nothing is written. With the assembly's name after a comma, the dots in that name are left alone.
+	/// grant its <c>use</c> is RQ0177 and nothing is written. The last line reqq then writes is the option to copy, with
+	/// the dots, and only the nested type in it (#31). With the assembly's name after a comma, the dots in that name are left alone.
 	/// </remarks>
 	[Test]
 	[Arguments("System.Environment.SpecialFolder")]
@@ -257,8 +258,9 @@ public class CommandTests
 	public async Task Allow_takes_a_nested_type_as_a_script_writes_it(string name)
 	{
 		using var folder = new ScriptFolder();
-		var script = folder.Write("nested.reqq", "use System.Environment.SpecialFolder\nsay 1");
-		await Assert.That(Reqq("--allow", name, script)).IsEqualTo(new Run(0, "1\n", ""));
+		var script = folder.Write("nested.reqq", "use System.Environment.SpecialFolder\nsay Environment.SpecialFolder.Desktop");
+		await Assert.That(Reqq("--allow", name, script)).IsEqualTo(new Run(0, "Desktop\n", ""));
+		await Assert.That(Reqq(script).Error).EndsWith("reqq: to grant what the script needs, run it with --allow System.Environment.SpecialFolder\n");
 	}
 
 

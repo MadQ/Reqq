@@ -45,6 +45,25 @@ public class CompleteTests
 	}
 
 	/// <summary>
+	/// A nested type granted on its own is offered on the way to it, and nothing else of the types it is in (#31): after
+	/// <c>System.</c>, <c>Environment</c>; after its dot, with the namespace or without, <c>SpecialFolder</c> alone, not
+	/// <c>MachineName</c> or the enum <c>SpecialFolderOption</c>, which would be RQ0133; and then the enum's members.
+	/// </summary>
+	[Test]
+	public async Task A_nested_type_granted_on_its_own_is_offered_on_the_way_to_it()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null };
+		engine.Allow(typeof(Environment.SpecialFolder));
+		var session = new ReqqSession(engine);
+
+		await Assert.That(Names(Complete(session, "say Envir|"))).Contains("Environment");
+		await Assert.That(Names(Complete(session, "say System.Envir|"))).Contains("Environment");
+		await Assert.That(Names(Complete(session, "say Environment.|"))).IsEquivalentTo(new[] { "SpecialFolder" });
+		await Assert.That(Names(Complete(session, "say System.Environment.|"))).IsEquivalentTo(new[] { "SpecialFolder" });
+		await Assert.That(Names(Complete(session, "say Environment.SpecialFolder.Desk|"))).Contains("Desktop");
+	}
+
+	/// <summary>
 	/// A name the host exposes is offered as a variable is, with its type and where it comes from, as a REPL entry can
 	/// use it like one: after <c>gr</c>, <c>greeting</c>, a string the engine exposes, which no entry assigned. After its
 	/// dot, the members of its type, <c>string</c>'s <c>Length</c> among them, as for a variable's.

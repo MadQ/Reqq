@@ -1,0 +1,5 @@
+-- invalid: RQ0133
+-- grant: System.Environment+SpecialFolder
+-- deny: System.Environment
+-- The types nested in a denied type go with it, one granted on its own too.
+say Environment.SpecialFolder.Desktop

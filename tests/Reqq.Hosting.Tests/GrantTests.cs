@@ -241,9 +241,10 @@ public class GrantTests
 	/// <summary>
 	/// The types nested in a denied type go with it, and a denied nested type goes alone. With
 	/// <see cref="Outer"/> granted and <see cref="Outer.Inner"/> denied, a script reads
-	/// <c>Outer.Value</c> but <c>Outer.Inner.Value</c> is RQ0133. The other way round cannot be
-	/// written in a script, which reaches a nested type only through its outer one, so the scope is
-	/// asked: with <c>Inner</c> granted by name and <c>Outer</c> denied, <c>Inner</c> is not granted.
+	/// <c>Outer.Value</c> but <c>Outer.Inner.Value</c> is RQ0133. The other way round, with
+	/// <c>Inner</c> granted by name and <c>Outer</c> denied, <c>Inner</c> is not granted, and a script that names it is
+	/// refused with nothing to grant: <c>Outer</c> is an unknown name then (RQ0100), as any host type that is not granted is.
+	/// (.NET's own, which the binder knows, is RQ0133: the conformance case <c>grants/nested-denied</c>.)
 	/// </summary>
 	[Test]
 	public async Task The_types_nested_in_a_denied_type_go_with_it()
@@ -257,6 +258,85 @@ public class GrantTests
 
 		var scope = TypeScope.SafeCore.With([typeof(Outer.Inner)]).WithDenied([typeof(Outer)]);
 		await Assert.That(scope.IsGranted(typeof(Outer.Inner))).IsFalse();
+		await Assert.That(scope.Outers).IsEmpty();
+
+		var other = Engine(ExecutionTier.Interpreter, out _);
+		other.Allow(typeof(Outer.Inner));
+		other.Deny(typeof(Outer));
+		var refused = other.Run("say Outer.Inner.Value");
+		await Assert.That(refused.Diagnostics.Select(d => d.Id)).IsEquivalentTo(new[] { "RQ0100" });
+		await Assert.That(refused.MissingGrants).IsEmpty();
+	}
+
+	/// <summary>
+	/// A host's own nested type granted on its own (#31): <c>Outer.Inner</c> is named by the simple name of the type it is in,
+	/// and by its full name, while <c>Outer.Value</c>, of the type nobody granted, stays RQ0133 and asks for
+	/// <see cref="Outer"/>. When the host also grants another type called <c>Outer</c>, that one is what the simple name
+	/// means, so <c>Outer.Value</c> is its 7, <c>Outer.Inner</c> is no member of it (RQ0129), and the full name still
+	/// reaches the nested type.
+	/// </summary>
+	/// <remarks>
+	/// The conformance cases <c>grants/nested*</c> show the same with .NET's own <c>Environment.SpecialFolder</c>. A host's type is
+	/// another path in the binder: its guess at a type that is not granted knows .NET's names only, so <c>Outer</c> is found
+	/// from the grant or not at all.
+	/// </remarks>
+	[Test]
+	public async Task A_hosts_nested_type_granted_on_its_own_is_named_through_the_type_it_is_in()
+	{
+		var engine = Engine(ExecutionTier.Interpreter, out var output);
+		engine.Allow(typeof(Outer.Inner));
+		engine.Run("say Outer.Inner.Value Reqq.Hosting.Tests.Outer.Inner.Value");
+		await Assert.That(output.ToString()).IsEqualTo("2 2\n");
+
+		var refused = engine.Run("say Outer.Value");
+		await Assert.That(refused.Diagnostics.Select(d => d.Id)).IsEquivalentTo(new[] { "RQ0133" });
+		await Assert.That(refused.Diagnostics[0].Message).Contains("'Reqq.Hosting.Tests.Outer'");
+		await Assert.That(refused.MissingGrants).IsEquivalentTo(new[] { typeof(Outer) });
+
+		engine.Allow(typeof(Harbor.Outer));
+		output.GetStringBuilder().Clear();
+		engine.Run("say Outer.Value Reqq.Hosting.Tests.Outer.Inner.Value");
+		await Assert.That(output.ToString()).IsEqualTo("7 2\n");
+		await Assert.That(engine.Run("say Outer.Inner.Value").Diagnostics.Select(d => d.Id)).IsEquivalentTo(new[] { "RQ0129" });
+	}
+
+	/// <summary>
+	/// What a script is told to grant is the smallest grant that lets it run (#31): for a nested type, that type, not the one it
+	/// is in, which would bring everything else in it; named with dots, as the script writes it. A script that uses the outer
+	/// type too is told that one only, as the nested one comes with it.
+	/// </summary>
+	/// <remarks>
+	/// <c>Environment</c> is the case that matters: its grant hands a script the environment variables and <c>Exit</c>, where the
+	/// script wants the names of an enum. Before the fix the first script was told to grant it.
+	/// </remarks>
+	[Test]
+	public async Task A_missing_grant_is_the_nested_type_unless_the_outer_one_is_needed_too()
+	{
+		var engine = Engine(ExecutionTier.Interpreter, out _);
+		var nested = engine.Run("say Environment.SpecialFolder.Desktop\nx as System.Environment.SpecialFolder");
+		await Assert.That(nested.Diagnostics.Select(d => d.Id)).IsEquivalentTo(new[] { "RQ0133", "RQ0133" });
+		await Assert.That(nested.Diagnostics.All(d => d.Message.Contains("'System.Environment.SpecialFolder'"))).IsTrue();
+		await Assert.That(nested.MissingGrants).IsEquivalentTo(new[] { typeof(Environment.SpecialFolder) });
+
+		var both = engine.Run("say Environment.SpecialFolder.Desktop\nsay Environment.ProcessorCount");
+		await Assert.That(both.Diagnostics.Select(d => d.Id)).IsEquivalentTo(new[] { "RQ0133", "RQ0133" });
+		await Assert.That(both.MissingGrants).IsEquivalentTo(new[] { typeof(Environment) });
+	}
+
+	/// <summary>
+	/// Where everything is allowed, a grant of a nested type on top takes nothing away: the type it is in is then no mere name
+	/// on the way, so <c>Outer.Value</c> reads as well as <c>Outer.Inner.Value</c>, and .NET's <c>Environment</c> does.
+	/// </summary>
+	/// <remarks>The grant is what makes the simple name <c>Outer</c> known at all: with everything allowed, only .NET's own types are found by one.</remarks>
+	[Test]
+	public async Task A_grant_of_a_nested_type_narrows_nothing_where_everything_is_allowed()
+	{
+		var engine = Engine(ExecutionTier.Interpreter, out var output);
+		engine.AllowEverything();
+		engine.Allow(typeof(Outer.Inner), typeof(Environment.SpecialFolder));
+		var result = engine.Run("say Outer.Value Outer.Inner.Value (Environment.ProcessorCount > 0) Environment.SpecialFolder.Desktop");
+		await Assert.That(result.Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("1 2 True Desktop\n");
 	}
 
 	/// <summary>
@@ -286,7 +366,7 @@ public class GrantTests
 }
 
 /// <summary>
-/// A public type granted by name in <see cref="GrantTests.The_types_nested_in_a_denied_type_go_with_it"/>, with a type
+/// A public type granted by name in <see cref="GrantTests"/>, with a type
 /// nested in it. Not nested in the test class: a script names a granted type by its simple name only when it is not nested.
 /// </summary>
 public static class Outer

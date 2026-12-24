@@ -1,0 +1,15 @@
+-- grant: System.Environment+SpecialFolder
+-- A nested type granted on its own is named through the type it is in, which is not granted (.NET interop §1, Granting
+-- a type): with its namespace or without, as a value, a type, a cast and a pattern, and in a constant.
+use System.Environment.SpecialFolder
+
+constant Start = Environment.SpecialFolder.Windows
+say System.Environment.SpecialFolder.Desktop Environment.SpecialFolder.Fonts Start
+folder as Environment.SpecialFolder = Desktop
+other as System.Environment.SpecialFolder? = null
+say folder (other is null) Environment.SpecialFolder(5)
+say (folder is Environment.SpecialFolder.Desktop) (folder is Windows or Fonts)
+all = List of Environment.SpecialFolder()
+all.Add(System.Environment.SpecialFolder.MyMusic)
+say all[0]
+interpret "say Environment.SpecialFolder.Cookies"

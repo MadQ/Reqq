@@ -179,14 +179,24 @@ sealed partial class BodyBinder
 	{
 		// Null for a type no host grants (a generic parameter): reported, but nothing to tell a host to grant.
 		var needed = program.Types.MissingGrant(type);
-		if (needed is not null && (program.Requested.Contains(needed) || needed.Namespace is { } ns && program.RequestedNamespaces.Contains(ns)))
+		if (needed is not null && (Requested(needed) || needed.Namespace is { } ns && program.RequestedNamespaces.Contains(ns)))
 			return;
 		// The part that lacks a grant: of a 'List of Item' the Item, as the list is in the safe core. Of a generic type, its
 		// definition: the full name of one with arguments holds their assemblies' names and versions.
 		var lacking = needed ?? type;
-		Report(DiagnosticCode.TypeNotGranted, at, (lacking.IsConstructedGenericType ? lacking.GetGenericTypeDefinition() : lacking).FullName ?? name ?? lacking.Name);
+		// With dots for a nested type, as the script writes it, where .NET has a '+'.
+		Report(DiagnosticCode.TypeNotGranted, at, (lacking.IsConstructedGenericType ? lacking.GetGenericTypeDefinition() : lacking).FullName?.Replace('+', '.') ?? name ?? lacking.Name);
 		if (needed is not null)
 			program.NeedGrant(needed, at.Span.Start);
+
+		// A grant of a type would bring the types nested in it.
+		bool Requested(Type type)
+		{
+			for (var t = type; t is not null; t = t.DeclaringType)
+				if (program.Requested.Contains(t))
+					return true;
+			return false;
+		}
 	}
 
 	/// <summary>

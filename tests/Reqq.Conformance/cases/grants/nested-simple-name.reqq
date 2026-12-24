@@ -1,0 +1,6 @@
+-- invalid: RQ0100 RQ0101 RQ0110
+-- grant: System.Environment+SpecialFolder
+-- A nested type's simple name alone is not in scope, as when the type it is in is granted; each message says what to write.
+say SpecialFolder.Desktop
+x as SpecialFolder
+y = SpecialFolder(1)

@@ -283,6 +283,14 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			missingGrants[type] = position;
 	}
 
+	/// <summary>Whether a type <paramref name="type"/> is nested in is a missing grant too, which would bring it.</summary>
+	bool ComesWithAnother(Type type)
+	{
+		for (var outer = type.DeclaringType; outer is not null; outer = outer.DeclaringType)
+			if (missingGrants.ContainsKey(outer))
+				return true;
+		return false;
+	}
 	/// <summary>The namespaces a <c>use</c> asked for that the host did not grant, each with its place (<see cref="BoundProgram.MissingNamespaces"/>).</summary>
 	readonly Dictionary<string, int> missingNamespaces = [];
 
@@ -414,7 +422,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		// Stable: diagnostics at one place stay in the order they were found.
 		Diagnostic[] all = [.. Tree.Diagnostics, .. Diagnostics];
 		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)], [.. Environments],
-			[.. missingGrants.OrderBy(m => m.Value).Select(m => m.Key)])
+			[.. missingGrants.Where(m => !ComesWithAnother(m.Key)).OrderBy(m => m.Value).Select(m => m.Key)])
 		{
 			MissingNamespaces = [.. missingNamespaces.OrderBy(m => m.Value).Select(m => m.Key)],
 			Types = Types,

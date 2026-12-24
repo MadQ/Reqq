@@ -79,6 +79,8 @@ engine.Run("""
 - A granted type is in scope by its simple name. A script's [`use`](../language/use.md) states what it needs, and grants nothing.
 - Grant a generic type by its definition, `typeof(List<>)`, and an array by its element type. Anything else is an
 	`ArgumentException`. The types nested in a granted type come with it.
+- A nested type can be granted on its own, `typeof(Environment.SpecialFolder)`. A script names it `Environment.SpecialFolder`, and
+	gets nothing else of `Environment`.
 - A namespace is exactly that one: `System.IO` does not include `System.IO.Compression`. It grants the types there at the time of
 	the call. Name the assembly, as above, for a library that may not be loaded yet. A namespace with no types found is an
 	`ArgumentException`.

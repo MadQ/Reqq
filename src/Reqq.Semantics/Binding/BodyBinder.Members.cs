@@ -23,7 +23,11 @@ sealed partial class BodyBinder
 	/// may stand: exactly one of the three. A namespace is <see cref="Known"/> when a granted type is
 	/// in it; an unknown one is only kept to say which type was meant when it turns out not granted.
 	/// </summary>
-	readonly record struct Target(BoundExpression? Value, TypeSymbol? Type, string? Namespace, bool Known = true)
+	/// <remarks>
+	/// Or <c>Ungranted</c>, a type the script may not use, which what comes after it decides about: the name of a type nested
+	/// in it goes on to that type, which may be granted on its own; anything else is an error about this one.
+	/// </remarks>
+	readonly record struct Target(BoundExpression? Value, TypeSymbol? Type, string? Namespace, bool Known = true, Type? Ungranted = null)
 	{
 		public static Target Of(BoundExpression value) => new(value, null, null);
 		public static Target Of(TypeSymbol type) => new(null, type, null);
@@ -64,6 +68,23 @@ sealed partial class BodyBinder
 					return new Target(null, null, name);
 				if (name == "System" || name == "Microsoft" || program.Types.AllowsNamespacesUnder(name))
 					return new Target(null, null, name, Known: false);
+				if (Lookup(name) is null)
+				{
+					var outers = program.Types.FindOuter(name);
+					if (outers.Length > 1)
+					{
+						ReportAmbiguousType(node, name, outers);
+						return Target.Of(new BoundError(node));
+					}
+
+					// Where everything is allowed the outer type may be used after all.
+					if (outers.Length == 1)
+						return program.Types.IsGranted(outers[0]) ? Target.Of(TypeSymbol.From(outers[0])) : new Target(null, null, null, Ungranted: outers[0]);
+					// As UnknownName finds it, which says the rest.
+					if (constantBeingBound is null && char.IsUpper(name[0]) && !RequestedByName(name, 0) && NotGranted(name, 0) is { } guess)
+						return new Target(null, null, null, Ungranted: guess);
+				}
+
 				return Target.Of(BindName(node));
 			}
 			case NodeKind.MemberAccess:
@@ -95,14 +116,19 @@ sealed partial class BodyBinder
 			var qualified = $"{ns}.{name}";
 			if (program.Types.IsNamespace(qualified))
 				return new Target(null, null, qualified);
-			if (LoadableTypes.Find(ns, name) is { } notGranted)
-			{
-				ReportNotGranted(node, notGranted);
-				return Target.Of(new BoundError(node));
-			}
+			if ((program.Types.FindOuter(ns, name) ?? LoadableTypes.Find(ns, name)) is { } notGranted)
+				return new Target(null, null, null, Ungranted: notGranted);
 
 			// Perhaps a namespace with nothing granted in it: what is in it says.
 			return new Target(null, null, qualified, Known: false);
+		}
+
+		if (target.Ungranted is { } outer)
+		{
+			if (NestedType(outer, name, 0) is { } nested)
+				return program.Types.IsGranted(nested) ? Target.Of(TypeSymbol.From(nested)) : new Target(null, null, null, Ungranted: nested);
+			ReportNotGranted(children[0], outer);
+			return Target.Of(new BoundError(node));
 		}
 
 		if (target.Type is { } owner)
@@ -142,7 +168,9 @@ sealed partial class BodyBinder
 	{
 		if (target.Value is { } value)
 			return value;
-		if (target.Type is { } type)
+		if (target.Ungranted is { } ungranted)
+			ReportNotGranted(node, ungranted);
+		else if (target.Type is { } type)
 		{
 			if (type.Kind != TypeKind.Error)
 				Report(DiagnosticCode.NotAValue, node, type.Name, "a type");
@@ -194,10 +222,12 @@ sealed partial class BodyBinder
 		{
 			// A type a 'use' asked for, which RQ0177 has reported there.
 		}
+		else if (arity == 0 && program.Types.FindOuter(name) is [var outer, ..])
+			ReportNotGranted(at, outer);
 		else if (NotGranted(name, arity) is { } notGranted)
 			ReportNotGranted(at, notGranted);
 		else
-			Report(DiagnosticCode.UnknownType, at, name);
+			Report(DiagnosticCode.UnknownType, at, name, arity == 0 ? NestedHint(name) : null);
 		return null;
 	}
 
@@ -259,10 +289,21 @@ sealed partial class BodyBinder
 		{
 			if (program.Types.FindQualified(ns, name, arity) is { } type)
 				return type;
-			if (LoadableTypes.Find(ns, arity == 0 ? name : $"{name}`{arity}") is { } notGranted)
+			if ((arity == 0 ? program.Types.FindOuter(ns, name) : null) is { } path)
+				ReportNotGranted(node, path);
+			else if (LoadableTypes.Find(ns, arity == 0 ? name : $"{name}`{arity}") is { } notGranted)
 				ReportNotGranted(node, notGranted);
 			else
 				Report(DiagnosticCode.UnknownType, node, $"{ns}.{name}");
+			return null;
+		}
+
+		if (target.Ungranted is { } outer)
+		{
+			var inner = NestedType(outer, name, arity);
+			if (inner is not null && program.Types.IsGranted(inner))
+				return inner;
+			ReportNotGranted(inner is null ? children[0] : node, inner ?? outer);
 			return null;
 		}
 
@@ -620,7 +661,7 @@ sealed partial class BodyBinder
 		var name = nameNode.Text;
 		target = ColorColor(children[0], target, name);
 
-		if (target.Namespace is not null)
+		if (target.Namespace is not null || target.Ungranted is not null)
 		{
 			if (generic is not null)
 				return BindObjectCreation(call, generic.Value, BindType(generic.Value), argumentNodes);
