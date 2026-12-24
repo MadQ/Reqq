@@ -84,7 +84,8 @@
 		{ "page": "language/parsing.md", "words": {
 			"parse": "",
 			"template": "templates", "split": "templates", "split string": "templates", "delimiter": "templates", "literal pattern": "templates", "fixed width": "templates", "column": "templates",
-			"argv": "script-arguments", "arguments": "script-arguments", "command-line arguments": "script-arguments", "parse arg": "script-arguments",
+			"argv": "args", "args": "args", "$args": "args", "$@": "args", "sys.argv": "args", "arguments": "script-arguments", "command-line arguments": "script-arguments", "parse arg": "parse-arg",
+			"main": "main", "entry point": "main", "static void Main": "main", "__main__": "main",
 			"pull": "input-lines", "parse pull": "input-lines", "stdin": "input-lines", "read line": "input-lines", "readline": "input-lines",
 			"upper": "sources-and-options", "lower": "sources-and-options", "caseless": "sources-and-options", "ignore case": "sources-and-options",
 			"type conversion": "targets-are-strings-unless-typed", "TryParse": "targets-are-strings-unless-typed", "string to number": "targets-are-strings-unless-typed"

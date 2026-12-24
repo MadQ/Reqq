@@ -1,0 +1,19 @@
+-- invalid: RQ0100 RQ0100
+-- A nested procedure sees a variable of the one around it only when it exposes it. With an 'args' there, a parameter or a
+-- variable assigned further down, its own 'args' is unknown, not the script's arguments (language design §7, Script arguments).
+call run(["a"])
+call later()
+
+procedure run(args as array of string)
+	say first()
+
+	procedure first() as string
+		return args[0]
+	end
+end
+
+procedure later()
+	count as Func of int = lam () to args.Length
+	args = 5
+	say args count.Invoke()
+end

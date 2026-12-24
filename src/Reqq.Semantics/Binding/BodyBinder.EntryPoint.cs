@@ -13,20 +13,26 @@ sealed partial class BodyBinder
 	/// <summary>The name that reads the script's arguments, where nothing in scope has it.</summary>
 	const string ArgumentsName = "args";
 
-	/// <summary>Whether <paramref name="name"/> is what a script may start with: Reqq's spelling, or C#'s.</summary>
-	internal static bool IsEntryPointName(string name) => name is "main" or "Main";
-
 	/// <summary>
 	/// <c>args</c>, as the array the host passed; null for any other name. In a procedure or a lambda the place is kept, as the
-	/// top level may turn out to have a variable of that name, which the body does not see (<see cref="ProgramBinder.ArgumentReads"/>).
+	/// top level, or the body around, may have or get a variable of that name, which this one does not see (<see cref="ProgramBinder.ArgumentReads"/>).
 	/// </summary>
 	BoundExpression? ReadArguments(SyntaxNode node)
 	{
 		if (node.Text != ArgumentsName || constantBeingBound is not null)
 			return null;
 		if (owner is not null)
-			program.ArgumentReads.Add(node);
+			program.ArgumentReads.Add((node, this));
 		return new BoundScriptArguments(node);
+	}
+
+	/// <summary>Whether a body around this one has a variable called <c>args</c>, once they are all bound.</summary>
+	internal bool HidesArguments()
+	{
+		for (var around = parent; around is not null; around = around.parent)
+			if (around.owner is not null && around.scope.ContainsKey(ArgumentsName))
+				return true;
+		return false;
 	}
 
 	/// <summary>

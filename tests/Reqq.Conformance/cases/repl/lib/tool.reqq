@@ -1,0 +1,7 @@
+procedure main()
+	say "the tool ran"
+end
+
+procedure useful() as int
+	return 42
+end

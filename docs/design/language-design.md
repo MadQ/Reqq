@@ -1188,6 +1188,7 @@ say what               -- disk full
 	- *Not a keyword:* a name that anything of the script's own comes before, so no script changes its meaning. A script
 		that assigns `args` has its own variable, and then a procedure's or a lambda's `args` that does not see it is RQ0100, as
 		for any variable: quietly reading the arguments there would hide a forgotten `expose`.
+	- A module's `args` is the script's arguments, whatever the script calls its own variables.
 	- It is there wherever `parse arg` is, and it is the run's own copy of the array.
 - **A script may start with `main`** (*decided and built 2026-12-23*), for those who come from C# and like it: a script with no
 	instructions outside its procedures, which did nothing before, calls `main(args)` and ends with the `int` it returns.
