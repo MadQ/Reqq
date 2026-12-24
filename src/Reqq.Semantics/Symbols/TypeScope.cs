@@ -445,6 +445,9 @@ public sealed class TypeScope
 		var metadataName = arity == 0 ? name : $"{name}`{arity}";
 		if (byName.TryGetValue(metadataName, out var types))
 			return types;
+		// What a host granted comes before .NET's own here too: the type its nested type is in.
+		if (AllowsEverything && arity == 0 && FindOuter(name) is { Length: > 0 } outer)
+			return outer;
 		return AllowsEverything ? Array.FindAll(LoadableTypes.FindByName(metadataName), t => !IsDenied(t)) : [];
 	}
 

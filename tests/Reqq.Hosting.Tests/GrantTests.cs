@@ -327,7 +327,11 @@ public class GrantTests
 	/// Where everything is allowed, a grant of a nested type on top takes nothing away: the type it is in is then no mere name
 	/// on the way, so <c>Outer.Value</c> reads as well as <c>Outer.Inner.Value</c>, and .NET's <c>Environment</c> does.
 	/// </summary>
-	/// <remarks>The grant is what makes the simple name <c>Outer</c> known at all: with everything allowed, only .NET's own types are found by one.</remarks>
+	/// <remarks>
+	/// The grant is what makes the simple name <c>Outer</c> known at all: with everything allowed, only .NET's own types are
+	/// found by one. <see cref="Harbor.Timer"/> has the name of two of those: a script that means the host's, by the grant of the
+	/// type nested in it, still does once everything is allowed, where .NET's would make <c>Timer</c> ambiguous.
+	/// </remarks>
 	[Test]
 	public async Task A_grant_of_a_nested_type_narrows_nothing_where_everything_is_allowed()
 	{
@@ -337,6 +341,17 @@ public class GrantTests
 		var result = engine.Run("say Outer.Value Outer.Inner.Value (Environment.ProcessorCount > 0) Environment.SpecialFolder.Desktop");
 		await Assert.That(result.Diagnostics).IsEmpty();
 		await Assert.That(output.ToString()).IsEqualTo("1 2 True Desktop\n");
+
+		const string timer = "say Timer.Mode.Fast\nx as Timer.Mode = Fast\nsay x (x is Timer.Mode.Fast)";
+		foreach (var everything in new[] { false, true })
+		{
+			var other = Engine(ExecutionTier.Interpreter, out var written);
+			other.Allow(typeof(Harbor.Timer.Mode));
+			if (everything)
+				other.AllowEverything();
+			await Assert.That(other.Run(timer).Diagnostics).IsEmpty().Because($"everything allowed: {everything}");
+			await Assert.That(written.ToString()).IsEqualTo("Fast\nFast True\n").Because($"everything allowed: {everything}");
+		}
 	}
 
 	/// <summary>

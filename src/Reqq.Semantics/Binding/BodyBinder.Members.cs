@@ -77,9 +77,8 @@ sealed partial class BodyBinder
 						return Target.Of(new BoundError(node));
 					}
 
-					// Where everything is allowed the outer type may be used after all.
 					if (outers.Length == 1)
-						return program.Types.IsGranted(outers[0]) ? Target.Of(TypeSymbol.From(outers[0])) : new Target(null, null, null, Ungranted: outers[0]);
+						return new Target(null, null, null, Ungranted: outers[0]);
 					// As UnknownName finds it, which says the rest.
 					if (constantBeingBound is null && char.IsUpper(name[0]) && !RequestedByName(name, 0) && NotGranted(name, 0) is { } guess)
 						return new Target(null, null, null, Ungranted: guess);
