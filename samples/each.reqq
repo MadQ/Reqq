@@ -1,0 +1,67 @@
+-- each: runs a program once for each line of input, several at the same time.
+--
+--   each [-j count] program [arguments]
+--
+--   -j  how many run at the same time, 4 unless given
+--
+-- {} in an argument stands for the line. Without any, the line is the last argument:
+--
+--   Get-Content servers.txt | reqq each.reqq ping -n 1 {}
+--
+-- What each program writes comes out in one piece, in the order of the lines. A line is one argument
+-- whatever it holds, and empty lines are left out. The exit code is 1 when a program failed or couldn't start, and
+-- 2 for a wrong command line.
+
+use System.ComponentModel.Win32Exception, System.Threading.Tasks
+
+atOnce = 4
+command = args
+if command.Length > 0 and command[0] = "-j" then do
+	if command.Length < 2 or not int.TryParse(command[1], out atOnce) or atOnce < 1 then usage()
+	command = command.Skip(2).ToArray() -- its places are used below
+end
+if command.Length = 0 then usage()
+if not command.Any(.Contains("{}")) then command = [..command, "{}"]
+
+running = Queue of (Task of ((line as string, code as int, output as string)))()
+runs = 0
+failures = 0
+do forever
+	parse pull line
+	if line is null then leave
+	if line.Trim() = "" then iterate
+	-- When as many run as may, the oldest has to end before another starts.
+	if running.Count = atOnce then show(await running.Dequeue())
+	running.Enqueue(run(command, line))
+end
+do while running.Count > 0
+	show(await running.Dequeue())
+end
+say $"{runs} run, {failures} failed"
+if failures > 0 then exit 1
+
+-- It runs until the program has started, and then goes back to its caller, which starts the next one.
+async procedure run(command as array of string, line as string) as (line as string, code as int, output as string)
+	words = command.Select(lam word to word.Replace("{}", line))
+	try
+		(code, output) = address capture $"{words}"
+		return (line, code, output)
+	catch e as Win32Exception
+		return (line, -1, e.Message)
+	end
+end run
+
+procedure show(done as (line as string, code as int, output as string)) expose runs, failures
+	runs += 1
+	if done.code = 0 then say "==" done.line
+	else do
+		failures += 1
+		say "==" done.line "failed with" done.code
+	end
+	if done.output <> "" then say done.output
+end show
+
+procedure usage()
+	warn "usage: each [-j count] program [arguments]"
+	exit 2
+end usage

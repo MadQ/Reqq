@@ -342,6 +342,265 @@ public class SampleTests
 	}
 
 	/// <summary>
+	/// <c>settings.reqq</c> lists a JSON file, reads a value and changes one. What it did not change stays as it was, down to the
+	/// zero in <c>1.50</c>, which reading it as a number would lose, and a letter outside ASCII, which .NET escapes unless told not to. A
+	/// value that is JSON is written as that, any other as a text. Objects on the way to a new value are made, but a value that is there is not
+	/// thrown away to make one. A file with comments is refused, as they would be lost; the file is then the same, byte for byte, and
+	/// no half-written one is left beside it.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(Tiers))]
+	public async Task Settings_changes_one_value(ExecutionTier tier)
+	{
+		using var folder = new TemporaryFolder();
+		var file = Path.Combine(folder.Path, "s.json");
+		File.WriteAllText(file, """{"name":"é","servers":[{"port":1.50}],"empty":{},"none":null}""");
+
+		await Assert.That(Settings(file)).IsEqualTo(("name = é\nservers.0.port = 1.50\nempty = {}\nnone = null\n", null));
+		await Assert.That(Settings(file, "servers.0.port")).IsEqualTo(("1.50\n", null));
+		await Assert.That(Settings(file, "servers.1").Exit).IsEqualTo(1);
+		await Assert.That(Settings(file, "none", "false")).IsEqualTo(("none was null and is false\n", null));
+		await Assert.That(Settings(file, "log.level", "two words")).IsEqualTo(("log.level was nothing and is two words\n", null));
+		foreach (var path in new[] { "name.first", "servers.1", "servers.x.port" })
+			await Assert.That(Settings(file, path, "1").Exit).IsEqualTo(1);
+		await Assert.That(File.ReadAllText(file).ReplaceLineEndings("\n")).IsEqualTo("""
+			{
+			  "name": "é",
+			  "servers": [
+			    {
+			      "port": 1.50
+			    }
+			  ],
+			  "empty": {},
+			  "none": false,
+			  "log": {
+			    "level": "two words"
+			  }
+			}
+
+			""".ReplaceLineEndings("\n"));
+
+		const string Commented = "{ // why\n\"a\": 1 }";
+		File.WriteAllText(file, Commented);
+		await Assert.That(Settings(file, "a", "2").Exit).IsEqualTo(1);
+		await Assert.That(File.ReadAllText(file)).IsEqualTo(Commented);
+		await Assert.That(Directory.GetFiles(folder.Path).Length).IsEqualTo(1);
+
+		(string Output, object? Exit) Settings(params string[] arguments) => RunSample("settings.reqq", tier, arguments, null, engine =>
+		{
+			engine.Allow(typeof(File), typeof(IOException), typeof(UnauthorizedAccessException), typeof(System.Text.Encodings.Web.JavaScriptEncoder));
+			engine.AllowNamespace("System.Text.Json", typeof(System.Text.Json.JsonDocument).Assembly);
+			engine.AllowNamespace("System.Text.Json.Nodes", typeof(System.Text.Json.JsonDocument).Assembly);
+		});
+	}
+
+	/// <summary>
+	/// <c>backup.reqq</c> packs a folder and then deletes the oldest of its own backups, and nothing else: not a file whose name only
+	/// starts the same, a backup of another folder or a folder. A backup that fails deletes nothing, however many there are, and leaves no
+	/// half-written file; here a file held open makes it fail, as Windows alone refuses. Backups in the folder itself are refused, since each
+	/// would hold those before it. The backups that are there have dates in the past, so the new one is always the newest.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(Tiers))]
+	public async Task Backup_deletes_only_its_own(ExecutionTier tier)
+	{
+		using var folder = new TemporaryFolder();
+		var photos = Path.Combine(folder.Path, "photos");
+		var backups = Path.Combine(folder.Path, "backups");
+		Directory.CreateDirectory(Path.Combine(photos, "sub"));
+		Directory.CreateDirectory(Path.Combine(backups, "photos-2020-01-01-000004.zip"));
+		File.WriteAllText(Path.Combine(photos, "sub", "a.txt"), "content");
+		string[] others = ["photos-2020-01-01-000000.zip.txt", "photos-old-2020-01-01-000000.zip", "my photos-2020-01-01-000000.zip", "photos-2020-01-01.zip"];
+		string[] old = ["photos-2020-01-01-000001.zip", "photos-2020-01-01-000002.zip", "photos-2020-01-01-000003.zip"];
+		foreach (var name in others.Concat(old))
+			File.WriteAllText(Path.Combine(backups, name), "");
+
+		if (OperatingSystem.IsWindows())
+			using (new FileStream(Path.Combine(photos, "sub", "a.txt"), FileMode.Open, FileAccess.Read, FileShare.None))
+			{
+				var before = Directory.GetFiles(backups);
+				await Assert.That(Backup(photos, backups, "1").Exit).IsEqualTo(1);
+				await Assert.That(Directory.GetFiles(backups)).IsEquivalentTo(before);
+			}
+
+		var (said, exit) = Backup(photos + Path.DirectorySeparatorChar, backups, "2");
+		await Assert.That(exit).IsNull();
+		await Assert.That(said).EndsWith("deleted photos-2020-01-01-000002.zip\ndeleted photos-2020-01-01-000001.zip\n");
+		var left = Directory.GetFiles(backups).Select(path => Path.GetFileName(path)!).ToArray();
+		await Assert.That(left.Length).IsEqualTo(others.Length + 2);
+		await Assert.That(left).Contains(old[2]);
+		var made = left.Except(others).Except(old).Single();
+		using (var zip = System.IO.Compression.ZipFile.OpenRead(Path.Combine(backups, made)))
+			await Assert.That(zip.Entries.Single(entry => entry.Length > 0).FullName).IsEqualTo("sub/a.txt");
+
+		foreach (var inside in new[] { photos, Path.Combine(photos, "sub"), Path.Combine(photos, "new") })
+			await Assert.That(Backup(photos, inside).Exit).IsEqualTo(2);
+		await Assert.That(Backup(photos, backups, "-1").Exit).IsEqualTo(2);
+		await Assert.That(Backup(Path.Combine(folder.Path, "nowhere"), backups).Exit).IsEqualTo(1);
+
+		(string Output, object? Exit) Backup(params string[] arguments) => RunSample("backup.reqq", tier, arguments, null, engine =>
+		{
+			engine.Allow(typeof(System.IO.Compression.ZipFile), typeof(UnauthorizedAccessException));
+			engine.AllowNamespace("System.IO");
+		});
+	}
+
+	/// <summary>
+	/// <c>each.reqq</c> puts each line in its place as one argument, blanks and quotes included, and gives the output in the order of the
+	/// lines, though the first line's program is the slowest. No more programs run at once than it was told, and that many do. One that
+	/// fails and one that can't start are counted, and the others still run.
+	/// </summary>
+	/// <remarks>
+	/// The <c>capture</c> environment stands in for the <c>reqq</c> command's: its answer is the words of the command, each in brackets, after a
+	/// wait that is longest for the line "slow one". The first two to start wait for each other, so a script that ran one at a time would end in
+	/// the wait's time limit, a failure, rather than pass by luck.
+	/// </remarks>
+	[Test]
+	[MethodDataSource(nameof(Tiers))]
+	public async Task Each_runs_a_program_for_a_line(ExecutionTier tier)
+	{
+		int running = 0, most = 0;
+		var two = new TaskCompletionSource();
+
+		var (said, exit) = RunSample("each.reqq", tier, ["-j", "2", "prog", "-x", "<{}>"], "slow one\n\nb\"c\nbad\nmissing\n", Configure);
+		await Assert.That(said).IsEqualTo("""
+			== slow one
+			[prog][-x][<slow one>]
+			== b"c
+			[prog][-x][<b"c>]
+			== bad failed with 3
+			== missing failed with -1
+			not found
+			4 run, 2 failed
+
+			""".ReplaceLineEndings("\n"));
+		await Assert.That(exit).IsEqualTo(1);
+		await Assert.That(most).IsEqualTo(2);
+
+		var (last, lastExit) = RunSample("each.reqq", tier, ["prog", "-x"], "a\nb\n", Configure);
+		await Assert.That(last).IsEqualTo("== a\n[prog][-x][a]\n== b\n[prog][-x][b]\n2 run, 0 failed\n");
+		await Assert.That(lastExit).IsNull();
+		foreach (var wrong in new string[][] { [], ["-j"], ["-j", "0", "prog"], ["-j", "x", "prog"], ["-j", "2"] })
+			await Assert.That(RunSample("each.reqq", tier, wrong, "a\n", Configure).Exit).IsEqualTo(2);
+
+		void Configure(ReqqEngine engine)
+		{
+			engine.Allow(typeof(System.ComponentModel.Win32Exception));
+			engine.AllowNamespace("System.Threading.Tasks");
+			engine.Address<Task<(int code, string output)>>("capture", Capture);
+		}
+
+		async Task<(int code, string output)> Capture(FormattableString command)
+		{
+			var words = ((IEnumerable<string>)command.GetArgument(0)!).ToArray();
+			var now = Interlocked.Increment(ref running);
+			InterlockedMax(ref most, now);
+			if (now == 2)
+				two.TrySetResult();
+			try
+			{
+				await two.Task.WaitAsync(TimeSpan.FromSeconds(30));
+				await Task.Delay(words[^1].Contains("slow") ? 60 : 1);
+				return words[^1] switch
+				{
+					"<bad>" => (3, ""),
+					"<missing>" => throw new System.ComponentModel.Win32Exception("not found"),
+					_ => (0, string.Concat(words.Select(word => $"[{word}]"))),
+				};
+			}
+			finally
+			{
+				Interlocked.Decrement(ref running);
+			}
+		}
+
+		static void InterlockedMax(ref int most, int value)
+		{
+			for (var seen = Volatile.Read(ref most); value > seen; seen = Volatile.Read(ref most))
+				Interlocked.CompareExchange(ref most, value, seen);
+		}
+	}
+
+	/// <summary>
+	/// <c>releases.reqq</c> asks for each project's latest release and writes them in the order they were given. A project that isn't there and a
+	/// server that refuses are said for that project alone, and make the exit code 1. A name that is no project's is refused before anything is
+	/// asked, as it would change the address.
+	/// </summary>
+	/// <remarks>
+	/// It asks a small web server of the test's own, on this machine: the test puts its address in place of GitHub's in the script's text, so
+	/// nothing depends on the network. The server refuses who does not say who they are, as GitHub does.
+	/// </remarks>
+	[Test]
+	[MethodDataSource(nameof(Tiers))]
+	public async Task Releases_asks_the_api(ExecutionTier tier)
+	{
+		using var server = new System.Net.HttpListener();
+		string address;
+		using (var probe = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp))
+		{
+			probe.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+			address = $"http://localhost:{((System.Net.IPEndPoint)probe.LocalEndPoint!).Port}";
+		}
+
+		server.Prefixes.Add(address + "/");
+		server.Start();
+		var serving = Serve();
+		const string GitHub = "https://api.github.com";
+		var source = File.ReadAllText(Path.Combine(SamplesRoot, "releases.reqq"));
+		await Assert.That(source).Contains(GitHub);
+		source = source.Replace(GitHub, address);
+
+		var (good, exit) = Run(source, tier, ["me/tool", "me/longer-name"], null, Allow);
+		var (mixed, mixedExit) = Run(source, tier, ["me/gone", "me/tool", "me/broken"], null, Allow);
+		var (_, wrongExit) = Run(source, tier, ["me/tool/../../x"], null, Allow);
+		var (_, noneExit) = Run(source, tier, [], null, Allow);
+		server.Stop();
+		await serving;
+
+		await Assert.That(good).IsEqualTo("me/tool        v1.2  2026-03-04\nme/longer-name v1.2  2026-03-04\n");
+		await Assert.That(exit).IsNull();
+		await Assert.That(mixed).StartsWith("me/gone   no such project, or it has no releases\nme/tool   v1.2  2026-03-04\nme/broken ");
+		await Assert.That(mixed).Contains("500");
+		await Assert.That(mixedExit).IsEqualTo(1);
+		await Assert.That(wrongExit).IsEqualTo(2);
+		await Assert.That(noneExit).IsEqualTo(2);
+
+		static void Allow(ReqqEngine engine)
+		{
+			engine.Allow(typeof(System.Net.HttpStatusCode), typeof(System.Net.Http.Headers.HttpRequestHeaders), typeof(TaskCanceledException));
+			engine.AllowNamespace("System.Text.Json", typeof(System.Text.Json.JsonDocument).Assembly);
+			engine.AllowNamespace("System.Net.Http", typeof(HttpClient).Assembly);
+		}
+
+		async Task Serve()
+		{
+			while (true)
+			{
+				System.Net.HttpListenerContext context;
+				try
+				{
+					context = await server.GetContextAsync();
+				}
+				catch (Exception e) when (e is System.Net.HttpListenerException or ObjectDisposedException)
+				{
+					return; // stopped
+				}
+
+				var path = context.Request.Url!.AbsolutePath;
+				context.Response.StatusCode = string.IsNullOrEmpty(context.Request.UserAgent) ? 403 : path switch
+				{
+					"/repos/me/tool/releases/latest" or "/repos/me/longer-name/releases/latest" => 200,
+					"/repos/me/broken/releases/latest" => 500,
+					_ => 404,
+				};
+				var body = """{"tag_name":"v1.2","published_at":"2026-03-04T05:06:07Z"}"""u8.ToArray();
+				await context.Response.OutputStream.WriteAsync(body);
+				context.Response.Close();
+			}
+		}
+	}
+
+	/// <summary>
 	/// <c>guess.reqq</c> with a player who tries 1, 2, 3 and so on: whatever the number is, each try before it is too low and
 	/// the last is right, so the count it gives must be one more than the times it said so. A word is no guess, and an
 	/// empty line gives up.

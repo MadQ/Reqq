@@ -1,0 +1,76 @@
+-- backup: packs a folder into a zip file named after the time, and deletes the oldest of its backups.
+--
+--   backup folder where [keep]
+--
+--   folder  what to back up
+--   where   the folder for the backups, made when it isn't there
+--   keep    how many backups to keep, 7 unless given; 0 keeps them all
+--
+-- It deletes only files with the names it gives itself, 'photos-2026-12-23-181500.zip' for a folder 'photos', and
+-- only once the new backup is there. The exit code is 1 when something failed, and 2 for a wrong command line.
+
+#culture invariant
+
+use System.IO, System.IO.Compression.ZipFile, System.UnauthorizedAccessException
+
+keep = 7
+if args.Length < 2 or args.Length > 3 or (args.Length = 3 and not int.TryParse(args[2], out keep)) or keep < 0 then do
+	warn "usage: backup folder where [keep]"
+	exit 2
+end
+folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(args[0]))
+where = Path.TrimEndingDirectorySeparator(Path.GetFullPath(args[1]))
+if not Directory.Exists(folder) then do
+	warn "there is no folder" folder
+	exit 1
+end
+-- Each backup would hold all those before it, and the one being written.
+if inside(where, folder) then do
+	warn "the backups can't be in the folder itself"
+	exit 2
+end
+
+name = Path.GetFileName(folder)
+if name = "" then name = "drive"
+stamp = $"{DateTime.Now:yyyy-MM-dd-HHmmss}"
+target = Path.Combine(where, $"{name}-{stamp}.zip")
+
+-- It has another name until it is whole, so a backup that was cut short never counts as one.
+part = target || ".part"
+try
+	Directory.CreateDirectory(where)
+	ZipFile.CreateFromDirectory(folder, part)
+	File.Move(part, target)
+catch e when e is IOException or UnauthorizedAccessException
+	warn "no backup:" e.Message
+	File.Delete(part)
+	exit 1
+end
+say target $"{FileInfo(target).Length / 1024:N0} KB"
+
+if keep = 0 then exit
+-- The time is written so that the names in order are the backups in order.
+backups = Directory.GetFiles(where)
+	.Where(lam path to isBackup(Path.GetFileName(path)))
+	.OrderDescending(StringComparer.Ordinal)
+failed = false
+do old over backups.Skip(keep)
+	try
+		File.Delete(old)
+		say "deleted" Path.GetFileName(old)
+	catch e when e is IOException or UnauthorizedAccessException
+		warn "not deleted:" e.Message
+		failed = true
+	end
+end
+if failed then exit 1
+
+procedure isBackup(file as string) as bool expose name
+	return Regex.IsMatch(file, $"^{Regex.Escape(name)}-[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}-[0-9]{{6}}\\.zip$")
+end isBackup
+
+-- Whether a folder is another one, or somewhere below it. Neither path has a link followed.
+procedure inside(path as string, folder as string) as bool
+	way = Path.GetRelativePath(folder, path)
+	return way = "." or not (way = ".." or way.StartsWith(".." || Path.DirectorySeparatorChar) or Path.IsPathRooted(way))
+end inside

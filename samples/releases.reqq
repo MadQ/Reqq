@@ -1,0 +1,49 @@
+-- releases: the latest release of projects on GitHub.
+--
+--   releases owner/project [owner/project …]
+--
+--   reqq releases.reqq PowerShell/PowerShell cli/cli
+--
+-- It asks GitHub's web API for all of them at the same time. No account is needed, but without one GitHub answers 60
+-- questions an hour. The exit code is 1 when one could not be answered, and 2 for a wrong command line.
+
+use System.Net.Http, System.Net.Http.Headers.HttpRequestHeaders, System.Net.HttpStatusCode
+use System.Text.Json, System.Threading.Tasks.TaskCanceledException
+
+constant Api = "https://api.github.com"
+
+if args.Length = 0 or not args.All(lam name to Regex.IsMatch(name, "^[\\w.-]+/[\\w.-]+$")) then do
+	warn "usage: releases owner/project [owner/project …]"
+	exit 2
+end
+
+failures = 0
+do using client = HttpClient()
+	client.Timeout = TimeSpan.FromSeconds(20)
+	client.DefaultRequestHeaders.Add("User-Agent", "reqq-releases") -- GitHub refuses a question from nobody
+	width = args.Max(.Length)
+	answers = args.Select(lam project to latest(client, project)).ToArray() -- asks for them all now, not one by one below
+	do (project, answer) over args.Zip(answers)
+		(release, problem) = await answer
+		if problem <> "" then failures += 1
+		say project.PadRight(width) release || problem
+	end
+end
+if failures > 0 then exit 1
+
+-- The release's name and day, or what went wrong.
+async procedure latest(client as HttpClient, project as string) as (release as string, problem as string)
+	try
+		json = await client.GetStringAsync($"{Api}/repos/{project}/releases/latest")
+	catch e as HttpRequestException
+		if e.StatusCode = HttpStatusCode.NotFound then return ("", "no such project, or it has no releases")
+		return ("", e.Message)
+	catch e as TaskCanceledException
+		return ("", "no answer in time")
+	end
+	do using document = JsonDocument.Parse(json)
+		release = document.RootElement
+		day = release.GetProperty("published_at").GetDateTime()
+		return ($"{release.GetProperty("tag_name").GetString()}  {day:yyyy-MM-dd}", "")
+	end
+end latest
