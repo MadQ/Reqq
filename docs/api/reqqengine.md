@@ -379,6 +379,28 @@ using (ReqqEngine.CancelKeptCalls(frame.Token))
     handler(frame);
 ```
 
+### Check
+
+```csharp
+public RunResult Check(string source, string path = "", bool grantUses = false)
+```
+
+Compiles `source` as [`Run`](reqqengine.md#run) does, and does not run it: for an editor, or a build that checks its scripts. The errors and warnings are those [`Run`](reqqengine.md#run) would give, and [`Ran`](runresult.md#ran) is false.
+
+- `source`: The script.
+- `path`: The script's file name, for the diagnostics and to find its modules; empty for none.
+- `grantUses`: Whether a `use` counts as a grant of what it names.
+
+Returns: The diagnostics, and what the script needs that was not granted.
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
+
+Nothing of the script runs, but its modules are asked for ([`Modules`](reqqengine.md#modules)), and the assemblies it names types of may be loaded. [`Warned`](reqqengine.md#warned) is not called: the warnings are in the result. What was checked is not kept for a later [`Run`](reqqengine.md#run), so an editor may check at every change.
+
+With `grantUses`, a script's `use` grants what it asks for, for this check alone: who writes a script sees its real errors, and what it uses without saying so, before anyone grants anything. What the host denied ([`Deny`](reqqengine.md#deny)) stays denied. The engine's own grants do not change.
+
 ### Deny
 
 ```csharp

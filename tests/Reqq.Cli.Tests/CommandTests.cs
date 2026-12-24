@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Reqq.Cli.Tests;
 
@@ -1035,6 +1036,31 @@ public class CommandTests
 	/// How a run of the command ended: its exit code, and its standard output and error with LF line ends, read as strict
 	/// UTF-8, so a BOM shows as U+FEFF at the start and a byte that is not UTF-8 fails the test.
 	/// </summary>
+	/// <summary>
+	/// <c>--language-server</c> serves an editor on standard input and output, with nothing else on either: the whole output is
+	/// the two messages, framed. The input ends without an <c>exit</c>, for which the code is 1, so that the script is checked first: a server told
+	/// to end checks nothing more. Its one error is the misspelt name. It sends a command to <c>shell</c>, which the server counts as allowed, as a
+	/// script has no way to ask for it; a <c>use</c> of a type outside the safe core is no error either, nor one of a namespace of which
+	/// only some assemblies are loaded: <c>FileVersionInfo</c> is in one of its own, which a new process has not loaded. What the server says about scripts is
+	/// <c>Reqq.LanguageServer.Tests</c>' to test; this is that the command starts it, as it should.
+	/// </summary>
+	[Test]
+	public async Task The_language_server_speaks_on_standard_input_and_output()
+	{
+		string[] messages =
+		[
+			"""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}""",
+			"""{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"untitled:a","version":1,"text":"use System.IO.File, System.Diagnostics\nsay FileVersionInfo.GetVersionInfo(\"x\")\naddress shell \"whoami\"\nsay File.Exists(\"x\") totl"}}}""",
+		];
+		var run = ReqqWithInput(string.Concat(messages.Select(m => $"Content-Length: {m.Length}\r\n\r\n{m}")), "--language-server");
+		await Assert.That(run.Error).IsEqualTo("");
+		await Assert.That(run.Code).IsEqualTo(1);
+		await Assert.That(run.Output).StartsWith("Content-Length: ");
+		await Assert.That(run.Output).Contains("\"name\":\"reqq\"");
+		await Assert.That(Regex.Matches(run.Output, "\"code\":\"(RQ\\d+)\"").Select(m => m.Groups[1].Value)).IsEquivalentTo(["RQ0100"]);
+		await Assert.That(Regex.Count(run.Output, "Content-Length: ")).IsEqualTo(2);
+	}
+
 	sealed record Run(int Code, string Output, string Error);
 
 	static Run Reqq(params string[] args) => ReqqWithInput("", args);

@@ -1,5 +1,8 @@
 # Reqq for Visual Studio Code
 
-Colours `.reqq` scripts, matches their brackets, and comments and indents their lines. It is rules only: no code runs.
+Shows what is wrong in `.reqq` scripts as you type, and colors them, matches their brackets, and comments and indents their lines.
+
+The errors come from the `reqq` program, which has to be on the `PATH`, or where the setting `reqq.path` says. It checks a script
+and never runs it. In a folder you don't trust it isn't started, and the colors remain.
 
 How to install it, and what it can't do, is in the repository's `editors/README.md`.

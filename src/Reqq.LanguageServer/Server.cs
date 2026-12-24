@@ -1,0 +1,398 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Reqq.Hosting;
+
+namespace Reqq.LanguageServer;
+
+/// <summary>
+/// A language server for Reqq scripts (language design §13, <i>Editors</i>): an editor tells it what its documents hold as they
+/// are typed, and gets the errors and warnings <c>reqq</c> would give, over the Language Server Protocol 3.17. It never runs a script.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Every change comes with the whole text and the whole script is compiled again: a few milliseconds for hundreds of lines,
+/// so there is nothing to gain by doing less, and it could go wrong.
+/// </para>
+/// <para>
+/// One thread reads messages and another does everything else. A document is checked only while no message waits, so of
+/// several changes that came together only the last is checked.
+/// </para>
+/// <para>
+/// A script's <c>use</c>s count as grants (<see cref="ReqqEngine.Check"/>). A module that is open in the editor is taken as it
+/// is there, not as it was saved, and the documents that load it are checked again when it changes.
+/// </para>
+/// </remarks>
+public sealed partial class Server
+{
+	const int ParseError = -32700;
+	const int InvalidRequest = -32600;
+	const int MethodNotFound = -32601;
+	const int InternalError = -32603;
+	const int NotInitialized = -32002;
+
+	readonly ReqqEngine engine;
+	readonly string version;
+	readonly MessageStream messages;
+	readonly ModuleResolver? files;
+	readonly Dictionary<string, Document> documents = new(StringComparer.Ordinal);
+	bool initialized, shutDown, linksCodes, relates;
+
+	/// <summary>The document being checked, which notes the modules it asks for.</summary>
+	Document? current;
+
+	/// <summary>Makes a server that reads from <paramref name="input"/> and answers on <paramref name="output"/>.</summary>
+	/// <param name="engine">What scripts are checked with: its grants, modules and address environments. The server's alone from now on.</param>
+	/// <param name="version">What it tells the editor its version is.</param>
+	/// <param name="input">The editor's messages.</param>
+	/// <param name="output">Where the server's go.</param>
+	public Server(ReqqEngine engine, string version, Stream input, Stream output)
+	{
+		this.engine = engine;
+		this.version = version;
+		messages = new(input, output);
+		files = engine.Modules;
+		if (files is not null)
+			engine.Modules = Module;
+	}
+
+	/// <summary>A document open in the editor.</summary>
+	sealed class Document(string uri)
+	{
+		public readonly string Uri = uri;
+
+		/// <summary>Its path, or <c>""</c> when it is no file.</summary>
+		public readonly string Path = FileUris.ToPath(uri);
+		public string Text = "";
+		public JsonNode? Version;
+
+		/// <summary>Whether it is to be checked.</summary>
+		public bool Changed;
+
+		/// <summary>The paths of the modules its last check loaded.</summary>
+		public readonly HashSet<string> Modules = new(FileUris.Paths);
+	}
+
+	/// <summary>Serves until the editor says <c>exit</c> or is gone. The exit code: 0 when it was told to shut down first, as the protocol has it.</summary>
+	public int Run()
+	{
+		using var waiting = new BlockingCollection<(JsonNode? Message, Exception? Error)>();
+		// A thread of the background: a read of standard input cannot be stopped, and must not keep the process.
+		new Thread(() => ReadAll(waiting)) { IsBackground = true, Name = "Reqq language server input" }.Start();
+		try
+		{
+			while (true)
+			{
+				if (!waiting.TryTake(out var next))
+				{
+					if (documents.Values.FirstOrDefault(d => d.Changed) is { } changed)
+					{
+						Check(changed);
+						continue;
+					}
+
+					if (waiting.IsCompleted)
+						break;
+					try
+					{
+						next = waiting.Take();
+					}
+					catch (InvalidOperationException)
+					{
+						break; // completed while it waited
+					}
+				}
+
+				if (next.Error is not null)
+					Fail(null, ParseError, next.Error.Message);
+				else if (next.Message is not JsonObject message)
+					Fail(null, InvalidRequest, "A message is one JSON object.");
+				else if (Text(message["method"]) == "exit")
+					break;
+				else
+					Handle(message);
+			}
+		}
+		catch (EditorGoneException)
+		{
+			return 1; // the editor is gone, and nobody reads what is written
+		}
+
+		return shutDown ? 0 : 1;
+	}
+
+	void ReadAll(BlockingCollection<(JsonNode?, Exception?)> waiting)
+	{
+		try
+		{
+			while (true)
+				try
+				{
+					var message = messages.Read(out var ended);
+					if (ended)
+						break;
+					waiting.Add((message, null));
+				}
+				catch (JsonException e)
+				{
+					waiting.Add((null, e));
+				}
+		}
+		catch (Exception e) when (e is IOException or InvalidDataException or ObjectDisposedException)
+		{
+			// Nothing more can be read: as if the editor had gone.
+		}
+		finally
+		{
+			try
+			{
+				waiting.CompleteAdding();
+			}
+			catch (ObjectDisposedException)
+			{
+				// Run has ended already.
+			}
+		}
+	}
+
+	/// <summary>Does what <paramref name="message"/> asks, and answers it when it is a request. One that goes wrong is an error of its own, and the server goes on.</summary>
+	void Handle(JsonObject message)
+	{
+		var id = message["id"];
+		if (Text(message["method"]) is not { } method)
+			return; // an answer, and the server asks nothing
+		var parameters = message["params"] as JsonObject ?? [];
+		try
+		{
+			if (id is null)
+				Notified(method, parameters);
+			else if (shutDown)
+				Fail(id, InvalidRequest, "The server was shut down.");
+			else if (method == "initialize")
+				Answer(id, Initialize(parameters));
+			else if (!initialized)
+				Fail(id, NotInitialized, "The first request is 'initialize'.");
+			else if (method == "shutdown")
+			{
+				shutDown = true;
+				Answer(id, null);
+			}
+			else
+				Fail(id, MethodNotFound, $"This server has no '{method}'.");
+		}
+		catch (Exception e) when (e is not EditorGoneException)
+		{
+			if (id is null)
+				Log($"'{method}' failed: {e}");
+			else
+				Fail(id, InternalError, e.Message);
+		}
+	}
+
+	JsonObject Initialize(JsonObject parameters)
+	{
+		initialized = true;
+		var publishes = (parameters["capabilities"] as JsonObject)?["textDocument"]?["publishDiagnostics"];
+		linksCodes = publishes?["codeDescriptionSupport"]?.GetValue<bool>() == true;
+		relates = publishes?["relatedInformation"]?.GetValue<bool>() == true;
+		return new()
+		{
+			["capabilities"] = new JsonObject
+			{
+				["positionEncoding"] = "utf-16",
+				["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1 }, // 1: the whole text
+			},
+			["serverInfo"] = new JsonObject { ["name"] = "reqq", ["version"] = version },
+		};
+	}
+
+	void Notified(string method, JsonObject parameters)
+	{
+		if (!initialized || shutDown)
+			return;
+		var named = parameters["textDocument"];
+		var uri = Text(named?["uri"]) ?? "";
+		switch (method)
+		{
+			case "textDocument/didOpen":
+				var opened = documents[uri] = new(uri) { Text = Text(named?["text"]) ?? "", Version = named?["version"]?.DeepClone(), Changed = true };
+				Affected(opened);
+				break;
+			case "textDocument/didChange" when documents.TryGetValue(uri, out var changed) && parameters["contentChanges"] is JsonArray { Count: > 0 } changes:
+				changed.Text = Text(changes[^1]?["text"]) ?? "";
+				changed.Version = named?["version"]?.DeepClone();
+				changed.Changed = true;
+				Affected(changed);
+				break;
+			case "textDocument/didClose" when documents.Remove(uri, out var closed):
+				// What is wrong in a file that is not open is not for its editor to list.
+				Publish(closed, []);
+				Affected(closed);
+				break;
+			case "workspace/didChangeWatchedFiles":
+				// A module may be there now that was missing, so any of them.
+				foreach (var document in documents.Values)
+					document.Changed = true;
+				break;
+		}
+	}
+
+	/// <summary>Has the other documents checked again that load <paramref name="module"/>.</summary>
+	void Affected(Document module)
+	{
+		if (module.Path.Length > 0)
+			foreach (var document in documents.Values)
+				if (document.Modules.Contains(module.Path))
+					document.Changed = true;
+	}
+
+	/// <summary>The engine's resolver: the module on disk, with the editor's text when it is open there.</summary>
+	ScriptModule? Module(string name, string requiredBy)
+	{
+		var module = files!(name, requiredBy);
+		// None, a refused one, or the script itself, of which only the path counts.
+		if (module is not { Refused: null } || name == requiredBy)
+			return module;
+		current?.Modules.Add(module.Path);
+		foreach (var document in documents.Values)
+			if (FileUris.Paths.Equals(document.Path, module.Path))
+				return new(module.Path, document.Text);
+		return module;
+	}
+
+	// ── Checking ──────────────────────────────────────────────────────────────────
+
+	void Check(Document document)
+	{
+		document.Changed = false;
+		document.Modules.Clear();
+		current = document;
+		try
+		{
+			var found = engine.Check(document.Text, document.Path, grantUses: true).Diagnostics;
+			var published = new JsonArray();
+			foreach (var diagnostic in found)
+				if (IsOwn(diagnostic))
+					published.Add(Diagnostic(diagnostic, Range(diagnostic.Line, diagnostic.Column, diagnostic.EndLine, diagnostic.EndColumn), diagnostic.Message + Advice(diagnostic)));
+			foreach (var module in found.Where(d => !IsOwn(d)).GroupBy(d => d.Path, FileUris.Paths))
+				published.Add(InModule(document, [.. module]));
+			Publish(document, published);
+		}
+		catch (Exception e) when (e is not EditorGoneException)
+		{
+			// A bug of Reqq's: said, and the next change is another chance.
+			Log($"Checking {document.Uri} failed: {e}");
+		}
+		finally
+		{
+			current = null;
+		}
+
+		bool IsOwn(ScriptDiagnostic diagnostic) => FileUris.Paths.Equals(diagnostic.Path, document.Path);
+	}
+
+	/// <summary>
+	/// What to do about a type that is not granted (RQ0133), which nobody but the script's writer can say here: state it. Not for a
+	/// generic one, whose name in the message (<c>Lazy`1</c>) is not what a <c>use</c> takes.
+	/// </summary>
+	static string Advice(ScriptDiagnostic diagnostic) =>
+		diagnostic.Id == "RQ0133" && diagnostic.Message.Split('\'') is ["", var type, ..] && type.Contains('.') && !type.Contains('`')
+			? $" To ask for it, start the script with 'use {type}'." : "";
+
+	/// <summary>What is wrong in a module, one line for all of it: at the <c>requires</c> of <paramref name="document"/>, which cannot run for it.</summary>
+	JsonObject InModule(Document document, ScriptDiagnostic[] found)
+	{
+		var worst = found.MinBy(d => d.Severity switch { ScriptSeverity.Error => 0, ScriptSeverity.Warning => 1, _ => 2 })!;
+		var more = found.Length == 1 ? "" : $" ({found.Length - 1} more in that file)";
+		var shown = Diagnostic(worst, Requires(document, worst.Path), $"In {Path.GetFileName(worst.Path)}({worst.Line},{worst.Column}): {worst.Message}{more}");
+		if (relates)
+			shown["relatedInformation"] = new JsonArray(new JsonObject
+			{
+				["location"] = new JsonObject
+				{
+					["uri"] = documents.Values.FirstOrDefault(d => FileUris.Paths.Equals(d.Path, worst.Path))?.Uri ?? FileUris.FromPath(worst.Path),
+					["range"] = Range(worst.Line, worst.Column, worst.EndLine, worst.EndColumn),
+				},
+				["message"] = worst.Message,
+			});
+		return shown;
+	}
+
+	[GeneratedRegex("""^[ \t]*requires[ \t].*$""", RegexOptions.Multiline)]
+	private static partial Regex RequiresLine { get; }
+
+	[GeneratedRegex(""" "[^"\r\n]*"|'[^'\r\n]*' """, RegexOptions.IgnorePatternWhitespace)]
+	private static partial Regex Quoted { get; }
+
+	/// <summary>
+	/// Where <paramref name="document"/> requires the module at <paramref name="path"/>: the name there, or its first
+	/// <c>requires</c>, when another module requires that one.
+	/// </summary>
+	JsonObject Requires(Document document, string path)
+	{
+		(int Start, int Length)? first = null;
+		foreach (Match line in RequiresLine.Matches(document.Text))
+			foreach (Match name in Quoted.Matches(line.Value))
+			{
+				var at = (line.Index + name.Index, name.Length);
+				first ??= at;
+				if (FileUris.Paths.Equals(files!(name.Value[1..^1], document.Path)?.Path, path))
+					return At(at);
+			}
+
+		return At(first ?? (0, 0));
+
+		JsonObject At((int Start, int Length) place)
+		{
+			var before = document.Text.AsSpan(0, place.Start);
+			var line = before.Count('\n') + 1;
+			var column = place.Start - (before.LastIndexOf('\n') + 1) + 1;
+			return Range(line, column, line, column + place.Length);
+		}
+	}
+
+	JsonObject Diagnostic(ScriptDiagnostic diagnostic, JsonObject range, string message)
+	{
+		var shown = new JsonObject
+		{
+			["range"] = range,
+			["severity"] = diagnostic.Severity switch { ScriptSeverity.Error => 1, ScriptSeverity.Warning => 2, _ => 3 },
+			["code"] = diagnostic.Id,
+			["source"] = "reqq",
+			["message"] = message,
+		};
+		if (linksCodes)
+			shown["codeDescription"] = new JsonObject { ["href"] = $"https://github.com/MadQ/Reqq/blob/dev/docs/diagnostics/{diagnostic.Id}.md" };
+		return shown;
+	}
+
+	/// <summary>A range as the protocol has it, from 0, of places as Reqq has them, from 1. Both count UTF-16 characters.</summary>
+	static JsonObject Range(int line, int column, int endLine, int endColumn) => new()
+	{
+		["start"] = new JsonObject { ["line"] = line - 1, ["character"] = column - 1 },
+		["end"] = new JsonObject { ["line"] = endLine - 1, ["character"] = endColumn - 1 },
+	};
+
+	// ── Messages ──────────────────────────────────────────────────────────────────
+
+	void Publish(Document document, JsonArray diagnostics)
+	{
+		var published = new JsonObject { ["uri"] = document.Uri, ["diagnostics"] = diagnostics };
+		if (document.Version is { } checkedVersion)
+			published["version"] = checkedVersion.DeepClone();
+		Notify("textDocument/publishDiagnostics", published);
+	}
+
+	/// <summary>Writes an error to the editor's log.</summary>
+	void Log(string text) => Notify("window/logMessage", new() { ["type"] = 1, ["message"] = text });
+
+	void Notify(string method, JsonObject parameters) => messages.Write(new() { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = parameters });
+
+	void Answer(JsonNode id, JsonNode? result) => messages.Write(new() { ["jsonrpc"] = "2.0", ["id"] = id.DeepClone(), ["result"] = result });
+
+	void Fail(JsonNode? id, int code, string message) =>
+		messages.Write(new() { ["jsonrpc"] = "2.0", ["id"] = id?.DeepClone(), ["error"] = new JsonObject { ["code"] = code, ["message"] = message } });
+
+	static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+}

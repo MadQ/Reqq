@@ -812,6 +812,55 @@ public sealed class ReqqEngine
 	}
 
 	/// <summary>
+	/// Compiles <paramref name="source"/> as <see cref="Run"/> does, and does not run it: for an editor, or a build that checks
+	/// its scripts. The errors and warnings are those <see cref="Run"/> would give, and <see cref="RunResult.Ran"/> is false.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// Nothing of the script runs, but its modules are asked for (<see cref="Modules"/>), and the assemblies it names types of
+	/// may be loaded. <see cref="Warned"/> is not called: the warnings are in the result. What was checked is not kept for a
+	/// later <see cref="Run"/>, so an editor may check at every change.
+	/// </para>
+	/// <para>
+	/// With <paramref name="grantUses"/>, a script's <c>use</c> grants what it asks for, for this check alone: who writes a
+	/// script sees its real errors, and what it uses without saying so, before anyone grants anything. What the
+	/// host denied (<see cref="Deny"/>) stays denied. The engine's own grants do not change.
+	/// </para>
+	/// </remarks>
+	/// <param name="source">The script.</param>
+	/// <param name="path">The script's file name, for the diagnostics and to find its modules; empty for none.</param>
+	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names.</param>
+	/// <returns>The diagnostics, and what the script needs that was not granted.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
+	public RunResult Check(string source, string path = "", bool grantUses = false)
+	{
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(path);
+
+		var scope = Volatile.Read(ref types);
+		var modules = Modules;
+		var trace = ScriptTraces.Binding(Trace.ToSetting(), TracePauses);
+		if (!ScriptThreads || NoThreadsHere)
+			return Compile();
+
+		// On a script thread, as a run compiles: its stack decides how deeply a script may nest (RQ0034).
+		var (culture, uiCulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+		RunResult? result = null;
+		Hosting.ScriptThreads.Run(() =>
+		{
+			(CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (culture, uiCulture);
+			result = Compile();
+		});
+		return result!;
+
+		RunResult Compile()
+		{
+			var program = Binder.BindInterpreted(ProgramCache.Parse(source, path, modules, out _), scope, given: null, trace, grantUses: grantUses);
+			return new(ScriptDiagnostic.From(program), program.MissingGrants, ran: false, exitValue: null) { MissingNamespaces = program.MissingNamespaces };
+		}
+	}
+
+	/// <summary>
 	/// Compiles and runs <paramref name="source"/> as <see cref="Run"/> does, without blocking the calling thread: the
 	/// task completes when the script has run (language design §12). What <see cref="Run"/> would throw, the task holds
 	/// instead, the script's own exceptions with their places (<see cref="ScriptPlace.Of"/>).

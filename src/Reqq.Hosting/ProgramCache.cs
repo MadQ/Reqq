@@ -78,10 +78,7 @@ sealed class ProgramCache(int capacity)
 				return found;
 		}
 
-		ModuleLoad[] loads = [];
-		var text = SourceText.From(source, path);
-		ModuleLookup? lookup = modules is null ? null : (name, requiredBy) => modules(name, requiredBy) is { } module ? new ModuleText(module.Path, module.Source, module.Refused) : null;
-		var tree = from is not null ? Modules.ParseCode(text, abutment, isChecked, from, lookup, out loads, fromName) : Modules.Parse(text, abutment, isChecked, lookup, out loads);
+		var tree = Parse(source, path, modules, out var loads, abutment, isChecked, from, fromName);
 		var added = new CachedProgram(source, path, types, abutment, isChecked, trace, given,
 			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace, code: from is not null), modules, loads, from, fromName);
 		// It may have been the stack of this thread that had no room (RQ0034), and the next run may have more (#33): not kept. One nested
@@ -101,6 +98,14 @@ sealed class ProgramCache(int capacity)
 		}
 
 		return added;
+	}
+
+	/// <summary>Parses a script with its modules, or, with <paramref name="from"/>, the code of an <c>interpret</c> (<see cref="Get"/>).</summary>
+	public static ParseResult Parse(string source, string path, ModuleResolver? modules, out ModuleLoad[] loads, bool abutment = true, bool isChecked = true, string? from = null, string fromName = "")
+	{
+		var text = SourceText.From(source, path);
+		ModuleLookup? lookup = modules is null ? null : (name, requiredBy) => modules(name, requiredBy) is { } module ? new ModuleText(module.Path, module.Source, module.Refused) : null;
+		return from is not null ? Modules.ParseCode(text, abutment, isChecked, from, lookup, out loads, fromName) : Modules.Parse(text, abutment, isChecked, lookup, out loads);
 	}
 
 	/// <summary>Whether <paramref name="modules"/> answers every question <paramref name="entry"/> asked when it was compiled as it did then.</summary>

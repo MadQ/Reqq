@@ -2772,7 +2772,19 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		then, since a grammar can't know which words are keywords (§3). It takes a word for one only where the word can be one:
 		`say` at a clause's start, `value` after `parse`, and none before a `=` or after a `.`.
 	- *Compared with the parser by a test,* over every sample and conformance case. What still differs is listed, so it can't grow unseen.
-	- *Later:* a language server, for exact colors together with completion and errors.
+	- **A language server** says what is wrong in a script as it is typed: `reqq --language-server`, which the extension starts. *Decided and
+		built 2026-12-24;* exact colors, completion, and hover with go to definition follow, in that order.
+		- *A project of its own,* `Reqq.LanguageServer`, on the hosting API alone (§14). So any program that embeds Reqq can do what it does:
+			`ReqqEngine.Check` compiles without running, and a diagnostic has an end. A check gives the errors of a run, which the conformance suite
+			compares for every case.
+		- *The protocol is our own code,* on .NET's JSON. The part an editor needs is small, and a library would be bigger than the server.
+		- *The whole script again at every change.* It takes milliseconds, and nothing kept from before can be wrong.
+		- *A `use` counts as granted,* for the check alone. Nothing runs, so there is nothing to protect, and somebody writing a script wants its
+			real errors, not that nobody granted it anything yet. What is used without a `use` is still RQ0133, with the `use` to write. `address shell` and
+			`capture` count as there, as a script has no way to ask for them. The server never asks for a grant, saves one or reads the saved ones.
+		- *An open module's text wins* over the file's, and a module's errors show at the `requires` that brings them.
+		- *The extension runs `reqq` from the `PATH`,* or from the setting `reqq.path`, and only in a folder the user trusts: a folder's own settings
+			could name any program. Without `reqq` the grammar's colors stay.
 	- *Not from `reqq --register`,* until the extension has proved itself.
 	- *On GitHub,* `.reqq` files are colored as Rexx, the closest it knows.
 - **Completion** lists what can complete the word before the caret, through PrettyPrompt's
@@ -2830,7 +2842,8 @@ Reqq/
 │  ├─ Reqq.Emit/              IL tier
 │  ├─ Reqq.Hosting/           public embedding API, sandbox policy, address environments, ALCs
 │  ├─ Reqq.Repl/              line editor, highlighting, completion (library)
-│  ├─ Reqq.Cli/               `reqq` executable / dotnet tool: run scripts, start the REPL
+│  ├─ Reqq.LanguageServer/    checks scripts for editors, over the Language Server Protocol (library)
+│  ├─ Reqq.Cli/               `reqq` executable / dotnet tool: run scripts, start the REPL or the server
 │  ├─ Reqq.Preview/           Explorer's preview pane: a COM class in native code (Windows)
 │  └─ Reqq.Generators/        source generators (syntax nodes, keyword tables); netstandard2.0
 ├─ tests/
@@ -2857,7 +2870,8 @@ fails the build otherwise). Generators are referenced as analyzers only, never a
 | Emit | Semantics, Runtime |
 | Hosting | Interpreter, Emit |
 | Repl | Hosting |
-| Cli | Repl |
+| LanguageServer | Hosting |
+| Cli | Repl, LanguageServer |
 | Preview | Syntax |
 
 Rules:
@@ -3605,3 +3619,5 @@ Open questions elsewhere:
 - 2026-12-24: §11, *Tiering*: loops in lambdas and nested procedures move to the IL tier, and a lambda made before the move runs compiled from its
 	next call on ([#36](https://github.com/MadQ/Reqq/issues/36)).
 - 2026-12-24: §13, *Completion*: types in parentheses and generic types after a dot, and only types where a type must stand.
+- 2026-12-24: §13, *Editors*: a language server, `reqq --language-server`, with errors as you type in Visual Studio Code. §14: `Reqq.LanguageServer`.
+	The hosting API has `ReqqEngine.Check`, and `ScriptDiagnostic` an end.

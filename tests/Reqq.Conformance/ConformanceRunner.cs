@@ -339,10 +339,14 @@ static partial class ConformanceRunner
 		string? place = null;
 		var failed = false;
 		string diagnostics;
+		// An editor checks a script without running it, and must say what a run would (language design §13): so for every case here.
+		var check = engine.Check(source, path).Diagnostics;
 		try
 		{
 			var result = engine.Run(source, path, [.. ArgumentLine().Matches(source).Select(argument => argument.Groups[1].Value)], cancel.Token);
 			diagnostics = string.Join(" ", result.Diagnostics.Select(d => d.Id));
+			if (!check.Select(d => d.ToString()).SequenceEqual(result.Diagnostics.Select(d => d.ToString())))
+				diagnostics += $" but Check: {string.Join("; ", check)}";
 			if (result.ExitValue is { } value)
 				output.Write($"=> {Convert.ToString(value, CultureInfo.InvariantCulture)}\n");
 		}
@@ -351,6 +355,8 @@ static partial class ConformanceRunner
 			diagnostics = "";
 			failed = true;
 			place = ScriptPlace.Of(e) is { } at ? $"({at.Line},{at.Column})" : null;
+			if (check.Any(d => d.Severity == ScriptSeverity.Error))
+				diagnostics = $"it ran, but Check: {string.Join("; ", check)}";
 			output.Write($"!! {e switch { ReqqException reqq => reqq.Id, ReqqCanceledException canceled => canceled.Id, _ => e.GetType().Name }}\n");
 		}
 

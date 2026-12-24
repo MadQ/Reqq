@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- What an editor asks about a script, over the Language Server Protocol: reqq's option language-server. -->
+	<ItemGroup>
+		<ProjectReference Include="..\Reqq.Hosting\Reqq.Hosting.csproj" />
+	</ItemGroup>
+</Project>

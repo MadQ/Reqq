@@ -50,6 +50,34 @@ failed: job.reqq(2,2) ReqqException: RQ1003 job.reqq(2,2): More than 1,000 proce
 - What the script wrote before it failed stays written, and its `finally` blocks have run.
 - A script's own `catch` comes first. You get what it did not catch.
 
+## Check a script without running it
+
+`Check` compiles a script and stops there: for an editor, or a build that checks the scripts it ships.
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine();
+var script = """
+	use System.IO.File
+	say File.ReadAllText("notes.txt")
+	say Path.GetTempPath()
+	say totl
+	""";
+foreach (var diagnostic in engine.Check(script, "job.reqq", grantUses: true).Diagnostics)
+	output.WriteLine($"{diagnostic.Line},{diagnostic.Column} to {diagnostic.EndLine},{diagnostic.EndColumn}: {diagnostic.Id}");
+```
+
+```output
+3,5 to 3,9: RQ0133
+4,5 to 4,9: RQ0100
+```
+
+- The errors and warnings are the ones `Run` would give. A diagnostic's end is the place after its last character, so an editor can
+	underline what it is about.
+- `grantUses: true` takes each [`use`](../language/use.md) for a grant, for this check alone: `File` is no error here, though the
+	engine grants it to nobody. `Path` is one, as the script doesn't ask for it. Leave it out to check against what the engine grants.
+- Nothing of the script runs, but its [modules](../language/requires.md) are loaded, through `engine.Modules`.
+
 ## Hear of warnings before the script runs
 
 `result.Diagnostics` comes when the script has ended, and not at all if it throws. Set `Warned` to get the warnings first:

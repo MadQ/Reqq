@@ -1,6 +1,6 @@
 # Reqq in editors
 
-`vscode/` is an extension for Visual Studio Code that colours `.reqq` files. Its grammar,
+`vscode/` is an extension for Visual Studio Code that shows the errors in `.reqq` files as you type, and colors them. Its grammar,
 [`vscode/syntaxes/reqq.tmLanguage.json`](vscode/syntaxes/reqq.tmLanguage.json), is in TextMate's format, which many editors read.
 
 ## Visual Studio Code
@@ -8,11 +8,24 @@
 It isn't in the marketplace. Make the package and install it, in `editors/vscode`, with Node.js on the machine:
 
 ```
+npm ci
 npx --yes @vscode/vsce package --skip-license --out reqq.vsix
 code --install-extension reqq.vsix
 ```
 
 `code --uninstall-extension madq.reqq` takes it away again.
+
+The errors come from `reqq --language-server`, which the extension starts when you open a script. It looks for `reqq` on the `PATH`, or
+takes the full path in the setting `reqq.path`.
+
+- **Nothing you open runs.** The script is only checked. What it asks for in a `use` counts as granted there, so you see its real errors; `reqq` still
+	asks before it runs the script.
+- **An error's ID** links to its page, for who has access to the repository.
+- **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
+- **In a folder you don't trust**, or without a `reqq`, there are colors and no errors. *Output > Reqq* says why.
+- **After you replace `reqq`** with a newer one, use *Reqq: Restart Language Server* from the command palette. *Reqq: Stop Language Server* lets go of a
+	`reqq.exe` that Windows won't let you replace.
+- A script for a host of its own shows errors for the names that only the host gives it.
 
 ## Visual Studio
 
@@ -24,11 +37,16 @@ New-Item -ItemType Directory -Force $to
 Copy-Item syntaxes\reqq.tmLanguage.json $to
 ```
 
-Then start Visual Studio again.
+Then start Visual Studio again. It gets the colors only.
 
-## What it can't do
+## Other editors
+
+An editor that speaks the Language Server Protocol can start `reqq --language-server` itself, for files with the language ID `reqq`. Only
+Visual Studio Code's extension is made and kept up here.
+
+## What the colors can't do
 
 A grammar goes by patterns, one line at a time, while Reqq's keywords aren't reserved: only the parser knows whether `catch` is
-a keyword or somebody's variable. So a word is coloured wrongly now and then. The kinds of it found in the samples and
+a keyword or somebody's variable. So a word is colored wrongly now and then. The kinds of it found in the samples and
 the conformance cases are listed in
 [`grammar-differences.txt`](../tests/Reqq.Hosting.Tests/grammar-differences.txt), and a test fails when there is a new one.

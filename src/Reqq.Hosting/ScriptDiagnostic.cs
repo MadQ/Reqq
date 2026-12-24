@@ -11,7 +11,7 @@ namespace Reqq.Hosting;
 /// <remarks>A class with read-only properties rather than a record: nothing about it is for a host to copy, change or take apart.</remarks>
 public sealed class ScriptDiagnostic
 {
-	ScriptDiagnostic(string id, ScriptSeverity severity, string message, string path, int line, int column)
+	ScriptDiagnostic(string id, ScriptSeverity severity, string message, string path, int line, int column, int endLine, int endColumn)
 	{
 		Id = id;
 		Severity = severity;
@@ -19,6 +19,8 @@ public sealed class ScriptDiagnostic
 		Path = path;
 		Line = line;
 		Column = column;
+		EndLine = endLine;
+		EndColumn = endColumn;
 	}
 
 	/// <summary>Its ID, such as <c>RQ0101</c>; each has a page in <c>docs/diagnostics/</c>.</summary>
@@ -42,6 +44,15 @@ public sealed class ScriptDiagnostic
 	/// <summary>The column it starts at, from 1, in UTF-16 characters, as editors count.</summary>
 	public int Column { get; }
 
+	/// <summary>The line it ends on, from 1: <see cref="Line"/> for most.</summary>
+	public int EndLine { get; }
+
+	/// <summary>
+	/// The column after its last character, from 1, in UTF-16 characters. The same place as its start for one that is about a
+	/// place and no text there, such as something missing.
+	/// </summary>
+	public int EndColumn { get; }
+
 	/// <summary>
 	/// The form compilers use, which editors and build logs link to the place:
 	/// <c>hello.reqq(3,5): error RQ0101: …</c>.
@@ -61,7 +72,7 @@ public sealed class ScriptDiagnostic
 	internal static ScriptDiagnostic Warning(string id, string message, SourceText source, int offset)
 	{
 		var (path, position) = source.GetPlace(offset);
-		return new(id, ScriptSeverity.Warning, message, path, position.Line + 1, position.Character + 1);
+		return new(id, ScriptSeverity.Warning, message, path, position.Line + 1, position.Character + 1, position.Line + 1, position.Character + 1);
 	}
 
 	/// <summary>The diagnostics of <paramref name="program"/>, in source order, each placed in its source.</summary>
@@ -78,13 +89,15 @@ public sealed class ScriptDiagnostic
 		{
 			var d = diagnostics[i];
 			var (path, position) = source.GetPlace(d.Span.Start);
+			// One that ends where its file does ends where the next begins, when that one is a module's.
+			var end = source.GetPlace(d.Span.End) is var (endPath, at) && endPath == path && at.Line >= position.Line ? at : position;
 			var severity = d.Severity switch
 			{
 				DiagnosticSeverity.Error => ScriptSeverity.Error,
 				DiagnosticSeverity.Warning => ScriptSeverity.Warning,
 				_ => ScriptSeverity.Info,
 			};
-			placed[i] = new(d.Id, severity, d.Message, path, position.Line + 1, position.Character + 1);
+			placed[i] = new(d.Id, severity, d.Message, path, position.Line + 1, position.Character + 1, end.Line + 1, end.Character + 1);
 		}
 
 		return placed;

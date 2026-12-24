@@ -1,13 +1,22 @@
 {
 	"name": "reqq",
 	"displayName": "Reqq",
-	"description": "Colours, brackets and comments for Reqq scripts (.reqq)",
-	"version": "0.1.0",
+	"description": "Errors as you type, colors, brackets and comments for Reqq scripts (.reqq)",
+	"version": "0.2.0",
 	"publisher": "madq",
 	"private": true,
 	"repository": { "type": "git", "url": "https://github.com/MadQ/Reqq.git", "directory": "editors/vscode" },
-	"engines": { "vscode": "^1.75.0" },
+	"engines": { "vscode": "^1.91.0" },
 	"categories": ["Programming Languages"],
+	"main": "./extension.js",
+	"activationEvents": ["onLanguage:reqq"],
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": "limited",
+			"description": "In a folder you do not trust, scripts have colors but are not checked, as that starts the reqq program.",
+			"restrictedConfigurations": ["reqq.path"]
+		}
+	},
 	"contributes": {
 		"languages": [
 			{
@@ -24,6 +33,24 @@
 				"scopeName": "source.reqq",
 				"path": "./syntaxes/reqq.tmLanguage.json"
 			}
+		],
+		"configuration": {
+			"title": "Reqq",
+			"properties": {
+				"reqq.path": {
+					"type": "string",
+					"default": "",
+					"scope": "machine-overridable",
+					"markdownDescription": "The full path of the `reqq` program that checks scripts. When empty, `reqq` is looked for on the `PATH`."
+				}
+			}
+		},
+		"commands": [
+			{ "command": "reqq.restartServer", "title": "Restart Language Server", "category": "Reqq" },
+			{ "command": "reqq.stopServer", "title": "Stop Language Server", "category": "Reqq" }
 		]
+	},
+	"dependencies": {
+		"vscode-languageclient": "^12.0.0"
 	}
 }

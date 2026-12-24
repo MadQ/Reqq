@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Reflection;
 using System.Text;
 using Reqq.Hosting;
+using Reqq.LanguageServer;
 using Reqq.Repl;
 using Reqq.Runtime;
 
@@ -53,6 +54,8 @@ static class Command
 		  --register               Windows: runs .reqq files by their name, by a double-click and
 		                           from Explorer's menu, for the current user; and ends
 		  --unregister             takes that back, and ends
+		  --language-server        checks scripts for an editor as they are typed, over standard
+		                           input and output, and runs none; an editor starts it
 		  --pause                  waits for a key at the end, when the window is reqq's own and
 		                           would close
 		  --version                shows the version
@@ -173,6 +176,8 @@ static class Command
 					return Register(register: true);
 				case "--unregister":
 					return Register(register: false);
+				case "--language-server":
+					return ServeLanguage();
 				case "--pause":
 					pause = true;
 					break;
@@ -399,6 +404,21 @@ static class Command
 
 			return true;
 		}
+	}
+
+	/// <summary>
+	/// The language server (language design §13, <i>Editors</i>) on standard input and output, until the editor ends it. It has
+	/// no grants of the user's and asks for none: a script's <c>use</c>s count, for its check alone. Programs, which a script can't
+	/// ask for with a <c>use</c>, count as allowed: it runs nothing.
+	/// </summary>
+	static int ServeLanguage()
+	{
+		using var output = Console.OpenStandardOutput();
+		// Anything written in passing would garble what the editor reads.
+		Console.SetOut(Console.Error);
+		var engine = new ReqqEngine { Modules = ModuleResolvers.Files() };
+		ShellEnvironment.AddTo(engine);
+		return new Server(engine, Version(), Console.OpenStandardInput(), output).Run();
 	}
 
 	/// <summary>Writes <paramref name="diagnostics"/> to standard error, a line each.</summary>
