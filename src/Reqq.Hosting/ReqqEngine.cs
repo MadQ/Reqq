@@ -40,9 +40,9 @@ public enum ExecutionTier
 /// Runs Reqq scripts: the entry point of the embedding API (language design §12).
 /// </summary>
 /// <remarks>
-/// A script's output, its culture, its tier, the .NET types it may use (<see cref="Allow"/>) and
-/// the <c>address</c> environments it may send commands to (<see cref="Address{TResult}(string, Func{FormattableString, TResult})"/>).
-/// Exposing host objects comes with the language feature that needs it.
+/// Its properties and methods say what a script may do and where it reads and writes: its output, its culture, its tier, the .NET
+/// types it may use (<see cref="Allow"/>), the <c>address</c> environments it may send commands to
+/// (<see cref="Address{TResult}(string, Func{FormattableString, TResult})"/>) and the values the host gives it (<see cref="Expose"/>).
 /// </remarks>
 public sealed class ReqqEngine
 {
@@ -110,7 +110,7 @@ public sealed class ReqqEngine
 	internal static bool NoThreadsHere => OperatingSystem.IsBrowser() || OperatingSystem.IsWasi();
 
 	/// <summary>
-	/// How many <c>async</c> calls of a run may be unfinished at once (.NET interop §3, slice 5b): a call started past it ends with
+	/// How many <c>async</c> calls of a run may be unfinished at once (.NET interop §3): a call started past it ends with
 	/// RQ1016, on every tier, whether the call holds a thread while it waits or not. 10,000 unless set. Read when a run starts, as
 	/// the other properties are; <see cref="ReqqSession"/> entries use it too.
 	/// </summary>

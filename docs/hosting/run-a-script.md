@@ -183,4 +183,5 @@ Leave it alone unless you have a reason. [How Reqq runs a script](../guide/conce
 - [Give it values, and get results back](values.md)
 - [What a script may do](permissions.md)
 - [Answer a script's commands](commands.md)
+- [API reference](../api/README.md), for every type and member
 - [`samples/Host/Shop.cs`](../../samples/Host/Shop.cs), a larger example: a shop whose price rules are scripts

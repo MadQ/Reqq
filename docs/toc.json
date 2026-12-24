@@ -570,7 +570,8 @@
 			"multiline input": "read-until-the-entry-is-complete", "IsComplete": "read-until-the-entry-is-complete", "source a file": "load-a-script",
 			"RunScript": "load-a-script", "syntax highlighting": "color-what-is-typed", "autocomplete": "offer-completions",
 			"IntelliSense": "offer-completions", "tab completion": "offer-completions"
-		} }
+		} },
+		{ "title": "API reference", "closed": true, "minor": true, "folder": "api" }
 	] },
 	{ "title": "Diagnostics", "closed": true, "minor": true, "folder": "diagnostics" },
 	{ "title": "Design notes", "closed": true, "notes": true, "folder": "design" }

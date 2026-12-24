@@ -9,7 +9,7 @@ namespace Reqq.Runtime;
 /// It records the run it ends, and only that run catches it (<see cref="Ends"/>): a lambda a host
 /// kept and called from another script's run ends its own run, not the one it was called from
 /// (language design §7, <see href="https://github.com/MadQ/Reqq/issues/12">#12</see>). The tiers make
-/// one with <see cref="Exiting"/>.
+/// one with <see cref="ScriptRun.Exiting"/>.
 /// </remarks>
 public sealed class ScriptExit : Exception
 {

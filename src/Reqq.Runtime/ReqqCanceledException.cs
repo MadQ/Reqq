@@ -1,7 +1,7 @@
 namespace Reqq.Runtime;
 
 /// <summary>
-/// RQ1010: a run its host cancelled with a <see cref="CancellationToken"/> (language design §7,
+/// The end of a run its host cancelled with a <see cref="CancellationToken"/>, RQ1010 (language design §7,
 /// <i>Cancellation</i>), with the place the run had got to when it stopped.
 /// </summary>
 /// <remarks>
@@ -9,18 +9,19 @@ namespace Reqq.Runtime;
 /// An <see cref="OperationCanceledException"/> with the host's token, as .NET code expects of a cancelled
 /// call: <c>catch (OperationCanceledException) when (token.IsCancellationRequested)</c> takes it.
 /// Not a <see cref="ReqqException"/>, which a script's <c>catch</c> can catch: no <c>catch</c> of the run
-/// it stops catches this one, of any type (<see cref="Raising.Caught"/>), so a script cannot keep its
+/// it stops catches this one, of any type, so a script cannot keep its
 /// host from stopping it. It unwinds as <c>exit</c> does, through every <c>finally</c>. A nested run's,
 /// which a host method let out into the script that called it, is an exception that script may catch.
-/// </para>
-/// <para>
-/// Its place is recorded as a <see cref="ReqqException"/>'s is, through <see cref="ScriptErrors.Locate"/>,
-/// and only the run knows it: the constructor and the place are internal, so a script that names this
-/// type cannot make one that looks like its host's.
 /// </para>
 /// </remarks>
 public sealed class ReqqCanceledException : OperationCanceledException
 {
+	/// <summary>A run its host cancelled. <see cref="Raising.Caught"/> keeps every <c>catch</c> of the run from it.</summary>
+	/// <remarks>
+	/// The place is recorded as a <see cref="ReqqException"/>'s is, through <see cref="ScriptErrors.Locate"/>,
+	/// and only the run knows it: the constructor and the place are internal, so a script that names this
+	/// type cannot make one that looks like its host's.
+	/// </remarks>
 	internal ReqqCanceledException(RunCancellation cancellation)
 		: base("The run was cancelled by its host.", cancellation.Token) => Cancellation = cancellation;
 

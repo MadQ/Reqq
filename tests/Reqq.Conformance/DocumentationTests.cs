@@ -130,6 +130,30 @@ public partial class DocumentationTests
 		await Assert.That(wrong).IsEmpty();
 	}
 
+	/// <summary>
+	/// The API reference (<c>docs/api/</c>) is what the XML comments and the signatures in the source say: the pages are made from them
+	/// (<see cref="ApiReference"/>), and a change to a comment alone would leave its page as it was. A page of a type that is gone is wrong too.
+	/// With the environment variable <c>REQQ_UPDATE_API</c> set to anything, this test writes the pages instead.
+	/// </summary>
+	[Test]
+	public async Task The_API_reference_is_what_the_comments_say()
+	{
+		var folder = Path.Combine(Docs, "api");
+		var pages = ApiReference.Pages(Docs);
+		if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("REQQ_UPDATE_API")))
+		{
+			Directory.CreateDirectory(folder);
+			foreach (var file in Directory.EnumerateFiles(folder, "*.md").Where(file => !pages.ContainsKey(Path.GetFileName(file))))
+				File.Delete(file);
+			foreach (var (name, text) in pages)
+				File.WriteAllText(Path.Combine(folder, name), text);
+		}
+
+		var wrong = Directory.EnumerateFiles(folder, "*.md").Select(file => Path.GetFileName(file)).Union(pages.Keys)
+			.Where(name => !pages.TryGetValue(name, out var text) || !File.Exists(Path.Combine(folder, name)) || File.ReadAllText(Path.Combine(folder, name)).Replace("\r\n", "\n") != text);
+		await Assert.That(wrong).IsEmpty().Because("the comments changed: run this test with REQQ_UPDATE_API=1 to make docs/api/ again");
+	}
+
 	/// <summary>The start of a fence of C#.</summary>
 	[GeneratedRegex("^```csharp$", RegexOptions.Multiline)]
 	private static partial Regex CSharpFence();

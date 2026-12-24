@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<!-- ReqqValue, call-site caches, built-in functions; used by both execution tiers. -->
 	<PropertyGroup>
+		<!-- For the API reference (docs/api/), which has the exceptions a host catches. The rest is not for hosts, and needs no comments. -->
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 	</PropertyGroup>
 </Project>

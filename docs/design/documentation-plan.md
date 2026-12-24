@@ -1,6 +1,6 @@
 # Documentation plan
 
-**Status:** agreed (2026-12-23), the outline and the pilot's four pages included. The pilot and phases 2 to 4 are built (2026-12-23), the API reference aside.
+**Status:** agreed (2026-12-23), the outline and the pilot's four pages included. The pilot and phases 2 to 4 are built (2026-12-23), and the API reference (2026-12-24).
 
 Extensive documentation for Reqq's users, with tutorials for scripts that are useful in real life, written and kept current mostly
 by an agent on a cheaper model, and a site to read it on: a tree of pages, sections within a page, an index and a search.
@@ -146,7 +146,7 @@ Reqq before its page is written, and one that Reqq can't do well yet becomes an 
 	- Answer its commands: `address` handlers
 	- Errors, cancelling, threads
 	- A session, for a REPL of your own
-	- The API, from its XML comments: how is an open question
+	- The API, from its XML comments (`api/`)
 9. **Diagnostics** (`diagnostics/`): a page each *(have)*, grouped by subject in the tree
 10. **Index** and **Glossary**
 11. **Design notes** *(have)*
@@ -229,5 +229,8 @@ Each is a branch of its own, with its review, and ends with a look by the owner.
 
 - Does the search put a guide's page above the diagnostics, for a word like `foreach`? **Yes, answered by the pilot**, with the
 	index words on each page, less weight for a diagnostic's text and title, and no penalty for a long page.
-- The API reference: DocFX's output linked from the site, or pages made from the XML file by our own script?
+- The API reference: DocFX's output linked from the site, or pages made from the XML file by our own script? **Our own** (*agreed and
+	built 2026-12-24*), so it has the site's look, search and links. A test makes the pages, `docs/api/`, one for each public type of
+	`Reqq.Hosting` and for the two exceptions a host catches. They are in Git, so GitHub shows them and the link tests cover them, and
+	the test fails when a comment changes and its page doesn't. A public comment can't name what is internal: that fails too.
 - Running a sample in the page needs Reqq in the browser: an idea for much later.
