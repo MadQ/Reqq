@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 16:11 EST (Eastern Standard Time)**
+**2026-12-24 16:30 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `6c958a7`. No task branch is left. All 3,089 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `78fe68f`. No task branch is left. All 3,099 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -47,6 +47,7 @@ merged into `dev` and pushed. The last merge is `6c958a7`. No task branch is lef
 | `46b529e` | A type nested in a generic type can be named, with all type arguments last: `Dictionary.KeyCollection of (string, int)` ([#37](https://github.com/MadQ/Reqq/issues/37)); `use` takes that form too, and messages write it |
 | `7e3444f` | A static member of a generic type is reached through the type in parentheses, `(Comparer of int).Default` ([#38](https://github.com/MadQ/Reqq/issues/38)); a type in parentheses before a `.` is that type |
 | `6c958a7` | **Breaking:** `Dictionary of (string, int).KeyCollection(d)` is RQ0101, which shows the one name the type has |
+| `78fe68f` | REPL completion after `(Comparer of int).` and `Dictionary.`; after `as` and `of` only types and namespaces |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -156,7 +157,6 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
   overload help in the REPL, an `interpret` that returns its variables.
 - A recursion through a very deep expression can run out of stack on the interpreter where compiled code finishes: an
   `InsufficientExecutionStackException` ([ยง12, *Nesting*](../design/language-design.md)).
-- **Completion in the REPL after a type in parentheses,** `(Comparer of int).`: it works from dotted names only.
 - A procedure with a declared type more than 200 calls down a chain that is bound at the first call is not checked for using an exposed
 	variable too early.
 - Code nested in itself compiles slowly near the limit: 990 `try` in each other take over 25 seconds on the IL tier, 500 take 5.
