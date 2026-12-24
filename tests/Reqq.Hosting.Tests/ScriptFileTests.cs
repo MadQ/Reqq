@@ -73,6 +73,29 @@ public class ScriptFileTests
 	}
 
 	/// <summary>
+	/// A procedure of a script loaded into a session, as the REPL's <c>#load</c> does, keeps its own file: a later entry, which
+	/// binds it again with its own text, calls it at the prompt, and a second loaded script, in another folder, calls it too.
+	/// </summary>
+	/// <remarks>
+	/// The entry itself has no file, so its own <c>script.path</c> is null, and so has a procedure typed at the prompt, even when a
+	/// loaded script calls it.
+	/// </remarks>
+	[Test]
+	public async Task A_loaded_procedure_keeps_its_own_file()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		var session = new ReqqSession(new ReqqEngine { Output = output });
+		session.RunScript("procedure config() as string\n\treturn script.folder\nend", Path.Combine(Root, "tools", "tools.reqq"));
+		session.Run("procedure typed() as bool\n\treturn script.path is null\nend");
+		session.Run("say config()");
+		session.Run("say script.path is null");
+		session.RunScript("say config()\nsay script.folder\nsay typed()", Path.Combine(Root, "other.reqq"));
+
+		var tools = Path.Combine(Root, "tools");
+		await Assert.That(output.ToString()).IsEqualTo($"{tools}\nTrue\n{tools}\n{Root}\nTrue\n");
+	}
+
+	/// <summary>
 	/// A script with no path, or one that is no full path and that nothing makes full, has none: both are null, which reads as
 	/// empty. The engine does not guess from the current folder, which may have nothing to do with the script, and which a
 	/// host may not want to tell a script.

@@ -1200,7 +1200,7 @@ say what               -- disk full
 - **The script's own file: `script.path` and `script.folder`** (*decided and built 2026-12-23*), for a script that needs what
 	lies beside it. In a module they are the module's own, as PowerShell's `$PSScriptRoot` and Python's `__file__` are.
 	- *Not a keyword,* and hidden by a name of the script's own, as `args` is. `script` alone is no value: it has these two parts.
-	- *Null where there is no file,* rather than a guess from the current folder: standard input, a REPL entry, and a host's
+	- *Null where there is no file,* rather than a guess from the current folder: standard input, a REPL entry (a procedure of a loaded script keeps its own file), and a host's
 		script whose path is not full. A host tells a script no more than the path it gave.
 	- *As built:* a constant, known when the script is bound: the path itself when it is full, else the one the module resolver
 		answers for the script (§12). So the `reqq` command shows the path as it was typed in its messages, and the script has the full one,

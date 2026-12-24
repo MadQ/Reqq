@@ -53,7 +53,8 @@ public sealed partial class ReqqSession
 	readonly List<VariableCell> cells = [];
 
 	/// <summary>The text of each procedure the entries defined, in the order they were first defined, with the <c>#abutment</c> and <c>#checked</c> modes of the entry that defined it.</summary>
-	readonly List<(string Name, string Text, bool Abutment, bool Checked)> procedures = [];
+	// File: the full path of the loaded script it is from, which its 'script.path' stays; null for one typed at the prompt.
+	readonly List<(string Name, string Text, bool Abutment, bool Checked, string? File)> procedures = [];
 
 	/// <summary>The text of each constant the entries defined at their top level, kept as <see cref="procedures"/> are (language design §13).</summary>
 	readonly List<(string Name, string Text, bool Abutment, bool Checked)> constants = [];
@@ -510,7 +511,7 @@ public sealed partial class ReqqSession
 				foreach (var (name, constant, constantMode, constantChecked) in constants)
 					if ((declared is null || !declared.Contains(name)) && (replaced is null || !replaced.Contains(name)))
 						Append($"<constant {name}>", constant, constantMode, constantChecked);
-				foreach (var (name, procedure, procedureMode, procedureChecked) in procedures)
+				foreach (var (name, procedure, procedureMode, procedureChecked, _) in procedures)
 					if ((defined is null || !defined.Contains(name)) && (replaced is null || !replaced.Contains(name)))
 						Append($"<procedure {name}>", procedure, procedureMode, procedureChecked);
 
@@ -524,7 +525,10 @@ public sealed partial class ReqqSession
 					bytes += Encoding.UTF8.GetByteCount(kept);
 				}
 
-				return Modules.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked, lookup, modules, out asked);
+				var parsed = Modules.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked, lookup, modules, out asked);
+				if (procedures.Count > 0)
+					parsed.PartFiles = procedures.ToDictionary(p => $"<procedure {p.Name}>", p => p.File, StringComparer.Ordinal);
+				return parsed;
 			}
 		}
 
@@ -660,9 +664,9 @@ public sealed partial class ReqqSession
 			var text = program.Syntax.Source.ToString(span);
 			var at = procedures.FindIndex(p => p.Name == procedure.Name);
 			if (at < 0)
-				procedures.Add((procedure.Name, text, mode.Abutment, mode.Checked));
+				procedures.Add((procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start)));
 			else
-				procedures[at] = (procedure.Name, text, mode.Abutment, mode.Checked);
+				procedures[at] = (procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start));
 		}
 	}
 
