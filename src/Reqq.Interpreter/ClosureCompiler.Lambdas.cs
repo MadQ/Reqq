@@ -15,14 +15,14 @@ namespace Reqq.Interpreter;
 // C#), and it outlives the frame. A lambda's frame has one more slot, after its variables, for the
 // cells it was made with (its LambdaSymbol.Captures, in order). Top-level variables need no cell:
 // they live in Machine.Globals, which every lambda of the run reaches. In a program that may move to
-// the IL tier, a procedure's captured variable lives in that tier's cell instead (VariableCell<T>,
-// IsTyped), read through its virtual Load and Store, so a loop that moves takes it over as it is.
+// the IL tier, a captured variable lives in that tier's cell instead (VariableCell<T>, IsTyped), read
+// through its virtual Load and Store, so a loop or a lambda that moves takes it over as it is.
 sealed partial class ClosureCompiler
 {
 	/// <summary>The procedure or lambda whose body is being compiled; <see langword="null"/> for the top level. Says where a captured variable's cell is.</summary>
 	ProcedureSymbol? context;
 
-	/// <summary>Whether the program may move to the IL tier (<see cref="BoundProgram.MayMove"/>), so a procedure's captured variables live in that tier's cells (<see cref="IsTyped"/>).</summary>
+	/// <summary>Whether the program may move to the IL tier (<see cref="BoundProgram.MayMove"/>), so captured variables live in that tier's cells (<see cref="IsTyped"/>).</summary>
 	bool typedCells;
 
 	/// <summary>What each lambda compiled so far needs to run, so a lambda in a body compiled twice is compiled once.</summary>
@@ -46,11 +46,10 @@ sealed partial class ClosureCompiler
 
 	/// <summary>
 	/// Whether a captured variable with an owner lives in the IL tier's cell (<see cref="VariableCell{T}"/>) rather than the
-	/// interpreter's (<see cref="Cell"/>): a procedure's, in a program that may move (language design §11, Tiering, slice 3b), so a
-	/// loop of that procedure that moves takes the cell over as it is. A lambda's own variables keep the interpreter's cell, which
-	/// is read without a virtual call: no loop of a lambda moves.
+	/// interpreter's (<see cref="Cell"/>): in a program that may move (language design §11, Tiering), so a loop of its owner that
+	/// moves, and the compiled code of a lambda that shares it, take the cell over as it is.
 	/// </summary>
-	bool IsTyped(VariableSymbol variable) => typedCells && variable.Owner is not (null or LambdaSymbol);
+	bool IsTyped(VariableSymbol variable) => typedCells && variable.Owner is not null;
 
 	/// <summary>Reads a captured variable with an owner from its cell (<see cref="CellOf"/>), of whichever kind it is (<see cref="IsTyped"/>).</summary>
 	Eval<ReqqValue> CellLoad(VariableSymbol variable)
@@ -71,7 +70,7 @@ sealed partial class ClosureCompiler
 	}
 
 	/// <summary>
-	/// What a call puts in the slot of each of a procedure's captured variables, in the order of <see cref="CapturedSlots"/>: a cell
+	/// What a call puts in the slot of each of a procedure's or a lambda's captured variables, in the order of <see cref="CapturedSlots"/>: a cell
 	/// of the kind <see cref="IsTyped"/> says, holding what the slot held; null for the interpreter's own <see cref="Cell"/>.
 	/// </summary>
 	Func<ReqqValue, VariableCell>?[] CellMakers(ProcedureSymbol owner)
@@ -113,6 +112,11 @@ sealed partial class ClosureCompiler
 		// Once per lambda: the body it is in may be compiled twice, with tracing and without (Bodies).
 		if (!lambdaCodes.TryGetValue(lambda, out var code))
 		{
+			// Its number and its loops', before its body is compiled, whose loops look themselves up.
+			var moves = program.MayMove ? program.Movable(lambda) : null;
+			if (moves is not null)
+				foreach (var loop in moves.Loops)
+					movable.Add(loop.Symbol, loop);
 			var outer = context;
 			context = lambda;
 			(Code Traced, Code? Untraced) bodies;
@@ -125,7 +129,7 @@ sealed partial class ClosureCompiler
 				context = outer;
 			}
 
-			lambdaCodes[lambda] = code = new LambdaCode(lambda, bodies.Traced, bodies.Untraced);
+			lambdaCodes[lambda] = code = new LambdaCode(lambda, bodies.Traced, bodies.Untraced, CellMakers(lambda), moves?.Index ?? -1);
 		}
 
 		var captures = lambda.Captures;
@@ -152,6 +156,13 @@ sealed partial class ClosureCompiler
 		readonly int[] parameterSlots;
 		readonly (int Slot, Eval<ReqqValue> Value)[] defaults;
 		readonly int[] capturedSlots;
+
+		/// <summary>For each of <see cref="capturedSlots"/>, what makes its cell; null for the interpreter's own (<see cref="CellMakers"/>).</summary>
+		readonly Func<ReqqValue, VariableCell>?[] cellMakers;
+
+		/// <summary>The lambda's number, by which a run that has moved asks for its compiled delegate (<see cref="CompiledScript.Lambda"/>); -1 in a program that cannot move.</summary>
+		public readonly int Index;
+
 		readonly Code body;
 		readonly Code? untraced;
 
@@ -165,8 +176,10 @@ sealed partial class ClosureCompiler
 		/// <summary>Whether the delegate type is the thunk's own <c>Func</c> or <c>Action</c>, which it makes without reflection.</summary>
 		readonly bool natural;
 
-		public LambdaCode(LambdaSymbol lambda, Code body, Code? untraced)
+		public LambdaCode(LambdaSymbol lambda, Code body, Code? untraced, Func<ReqqValue, VariableCell>?[] cellMakers, int index)
 		{
+			this.cellMakers = cellMakers;
+			Index = index;
 			this.body = body;
 			this.untraced = untraced;
 			frameSize = lambda.Variables.Count + 1;
@@ -219,9 +232,10 @@ sealed partial class ClosureCompiler
 
 		/// <summary>
 		/// One call of the lambda, as <see cref="ClosureCompiler.Call"/> runs a procedure: a frame with the
-		/// arguments, the defaults and the cells, the depth checked, the body, the frame given back.
+		/// arguments, the defaults and the cells, the depth checked, the body, the frame given back. Once the run
+		/// has moved, it is a call of the lambda's compiled code, and <paramref name="thunk"/> goes there by itself from then on.
 		/// </summary>
-		public ReqqValue Run(Machine run, VariableCell[] cells, scoped ReadOnlySpan<ReqqValue> arguments)
+		public ReqqValue Run(Thunk thunk, Machine run, VariableCell[] cells, scoped ReadOnlySpan<ReqqValue> arguments)
 		{
 			var m = run.ForThisThread();
 			// Counted before the filter below, as compiled code counts it (Enter): the error then has no place,
@@ -230,6 +244,9 @@ sealed partial class ClosureCompiler
 				throw m.CallTooDeep();
 			// Before the filter too: the statement that called out places it, as it places RQ1003.
 			m.Check();
+			// The limit and the check come first, as in a procedure's call; the compiled lambda counts the call itself.
+			if (m.Compiled() is { } compiled && thunk.MoveTo(compiled))
+				return thunk.CallMoved(arguments);
 			RuntimeHelpers.EnsureSufficientExecutionStack();
 
 			var frame = m.Push(frameSize);
@@ -243,8 +260,12 @@ sealed partial class ClosureCompiler
 					stack[frame + parameterSlots[i]] = arguments[i];
 				foreach (var (slot, value) in defaults)
 					stack[frame + slot] = value(m);
-				foreach (var slot in capturedSlots)
-					stack[frame + slot] = ReqqValue.FromReference(new Cell(stack[frame + slot]));
+				for (var i = 0; i < capturedSlots.Length; i++)
+				{
+					var held = stack[frame + capturedSlots[i]];
+					stack[frame + capturedSlots[i]] = ReqqValue.FromReference(cellMakers[i] is { } make ? make(held) : new Cell(held));
+				}
+
 				stack[frame + closureSlot] = ReqqValue.FromReference(cells);
 
 				m.Base = frame;

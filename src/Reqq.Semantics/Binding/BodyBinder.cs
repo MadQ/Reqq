@@ -676,8 +676,8 @@ sealed partial class BodyBinder
 			case NodeKind.Over:
 				(control, element, collection, enumerator) = BindOver(header.Value, statements);
 				// Where both tiers keep the walk over an array or a string, so a run can move at a pass (language design §11,
-				// Tiering, slice 3b). Not in a lambda, whose loops never move.
-				if (program.MayMove && owner is not LambdaSymbol && enumerator is null && collection is { Type: var walked }
+				// Tiering, slice 3b).
+				if (program.MayMove && enumerator is null && collection is { Type: var walked }
 					&& (walked == TypeSymbol.String || walked.Kind == TypeKind.Clr && walked.ClrType.IsSZArray))
 				{
 					items = Temporary(walked, 'o');

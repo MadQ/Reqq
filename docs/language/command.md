@@ -13,7 +13,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 |---|---|
 | `<script>` | The script's path, or `-` to read it from standard input. |
 | `[arguments]` | The script's arguments, which it reads with [`parse arg`](parsing.md#script-arguments). |
-| `--tier <tier>` | `tiered` (the default: interpreted, and compiled to IL once a run gets hot: its calls, and the runs after it, then run compiled), `interpreter` or `compiled`, the IL tier. All give the same results. |
+| `--tier <tier>` | `tiered` (the default: interpreted, and compiled to IL once a run gets hot: its calls and loops then go on compiled), `interpreter` or `compiled`, the IL tier. All give the same results. |
 | `--trace <setting>` | Starts the script with a [trace](trace.md) setting, `off`, `labels`, `all` or `results`, as if its first clause were `trace` with it. The trace lines go to standard error, so `reqq s.reqq > out` keeps only what the script says. With no script, the REPL's entries start with it. |
 | `--allow <name>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`, or the public types of a namespace, when the name is no type, such as `System.IO`. A type outside the core library needs its assembly-qualified name, and a namespace outside it its assembly's name after a comma (`'Acme.Tools, Acme'`). A namespace is that namespace alone, none below it. Repeat it for more. |
 | `--address shell` | Lets the script [run programs](#running-programs) with `address shell` and `address capture`. With no script, the REPL's entries may. |

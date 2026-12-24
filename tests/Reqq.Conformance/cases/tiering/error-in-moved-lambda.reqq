@@ -1,0 +1,15 @@
+-- An error in a lambda that moved is placed at its statement, and seen as itself by a catch.
+divide = lam (n as int) do
+	sum = 0
+	do i = n to 0 by -1
+		sum += 12 % i
+	end
+	return sum
+end
+try
+	say divide(3)
+catch e as DivideByZeroException
+	say "caught"
+end
+say [1, 2].Select(lam (n) to n + 1).Sum()
+say divide(2)

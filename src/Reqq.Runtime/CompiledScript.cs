@@ -176,7 +176,15 @@ public abstract class CompiledScript
 		throw new ArgumentOutOfRangeException(nameof(procedure), procedure, "The script has no such procedure.");
 
 	/// <summary>
-	/// Runs the rest of loop number <paramref name="loop"/> (in the program's order of the loops that can move), for an interpreted
+	/// Lambda number <paramref name="lambda"/> of the program, for an interpreted run that has moved (<see cref="Adopt"/>): a new delegate
+	/// of its compiled code over <paramref name="cells"/>, the cells of the variables it shares that the interpreter made it with, in
+	/// order. The <c>Func</c> or <c>Action</c> of its delegate type's parameters and result, whatever that type is, as the interpreter
+	/// calls it. Null when the script has no code for it. Compiled for each script.
+	/// </summary>
+	public virtual Delegate? Lambda(int lambda, VariableCell[] cells) => null;
+
+	/// <summary>
+	/// Runs the rest of loop number <paramref name="loop"/> (in the program's numbers of the loops that can move), for an interpreted
 	/// run that has moved (<see cref="Adopt"/>) at the top of one of its passes, after the pass's check: with the variables of the
 	/// frame it is in, at their slots in <paramref name="slots"/> from <paramref name="frame"/>, which it takes and gives back,
 	/// converted. Returns how the loop ended: <see cref="LoopEnded"/>; <see cref="LoopReturned"/>, with the value in

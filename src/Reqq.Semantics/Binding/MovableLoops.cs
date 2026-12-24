@@ -22,11 +22,12 @@ public readonly record struct LoopExit(LoopExitKind Kind, Symbol Target);
 /// <summary>
 /// A loop that an interpreted run can move to the IL tier at a pass (language design §11, <i>Tiering</i>, slice 3): its
 /// compiled code takes the variables of the frame it is in, runs the rest of the loop, and gives them back, with how it
-/// ended. Its number is its place in <see cref="BoundProgram.Loops"/>, which both tiers read, so they agree on it.
+/// ended. Its number is its place in <see cref="BoundProgram.Loops"/>, or for a loop of a lambda the one
+/// <see cref="BoundProgram.Movable"/> gave it: both tiers read it there, so they agree on it.
 /// </summary>
-/// <param name="Index">Its place in <see cref="BoundProgram.Loops"/>.</param>
+/// <param name="Index">Its number in the program.</param>
 /// <param name="Loop">The loop: a <see cref="BoundLoop"/>, or a <see cref="BoundForEach"/> over an array or a string (slice 3b).</param>
-/// <param name="Owner">The procedure it is in; null for the top level.</param>
+/// <param name="Owner">The procedure or lambda it is in; null for the top level.</param>
 /// <param name="Exits">
 /// Where a <c>leave</c>, <c>iterate</c> or <c>jump</c> in it goes outside it, each once, in the order they come. A <c>return</c>
 /// and an <c>exit</c> need no entry: every loop can return, and an <c>exit</c> throws.
@@ -37,11 +38,15 @@ public sealed record MovableLoop(int Index, BoundStatement Loop, ProcedureSymbol
 	public LoopSymbol Symbol => SymbolOf(Loop);
 
 	/// <summary>
-	/// The variables of the procedure the loop is in that lambdas share, which live in cells of the IL tier's kind when the
+	/// The variables of the procedure or lambda the loop is in that lambdas share, which live in cells of the IL tier's kind when the
 	/// program may move (slice 3b): compiled code takes each cell from its slot as it is, so a lambda made before the move and
-	/// the moved loop share the variable. None at the top level, whose cells are the compiled script's fields.
+	/// the moved loop share the variable. None at the top level, whose cells are the compiled script's fields. The cells a lambda
+	/// was made with (<see cref="LambdaSymbol.Captures"/>) are not among them: they are in its frame's last slot.
 	/// </summary>
 	public IEnumerable<VariableSymbol> Cells => Owner is null ? [] : Owner.Variables.Where(v => v.IsCaptured);
+
+	/// <summary>How many slots of the interpreter's stack the frame it is in takes: a lambda's has one after its variables, for the cells it was made with. 0 at the top level.</summary>
+	public int FrameSize => Owner is null ? 0 : Owner.Variables.Count + (Owner is LambdaSymbol ? 1 : 0);
 
 	internal static LoopSymbol SymbolOf(BoundStatement loop) => loop switch
 	{
@@ -60,7 +65,13 @@ public sealed record MovableLoop(int Index, BoundStatement Loop, ProcedureSymbol
 }
 
 /// <summary>
-/// Finds the loops that can move (<see cref="MovableLoop"/>): every <see cref="BoundLoop"/> of the top level or of a procedure,
+/// What a run that moves to the IL tier knows a lambda by (<see cref="BoundProgram.Movable"/>): its number, by which it asks for the
+/// compiled code of one the interpreter made, and its loops that can move.
+/// </summary>
+public sealed record MovableLambda(int Index, ImmutableArray<MovableLoop> Loops);
+
+/// <summary>
+/// Finds the loops that can move (<see cref="MovableLoop"/>): every <see cref="BoundLoop"/> of the top level, of a procedure or of a lambda,
 /// and every <c>do over</c> an array or a string (whose walk the binder keeps in variables, <see cref="BoundForEach.Items"/>),
 /// except those IL cannot enter or compiled code cannot take over.
 /// </summary>
@@ -71,7 +82,6 @@ public sealed record MovableLoop(int Index, BoundStatement Loop, ProcedureSymbol
 /// Not a <c>do over</c> that an enumerator walks (a list, a <c>dynamic</c> value), nor one inside it: the enumerator lives in the
 /// interpreter, and walking on by index would lose its check that the collection was not changed.
 /// </item>
-/// <item>Not one in a lambda's body, which stays interpreted (the bodies of lambdas are in expressions, which this does not walk).</item>
 /// </list>
 /// Such a loop waits for a loop around it that can move, or the next call.
 /// </remarks>
@@ -86,7 +96,15 @@ static class MovableLoops
 		return [.. found];
 	}
 
-	sealed class Finder(ProcedureSymbol? owner, List<MovableLoop> found)
+	/// <summary>The loops in the body of <paramref name="lambda"/>, numbered from <paramref name="first"/>; not those of the lambdas in it.</summary>
+	public static ImmutableArray<MovableLoop> Find(LambdaSymbol lambda, int first)
+	{
+		var found = new List<MovableLoop>();
+		new Finder(lambda, found, first).Walk(lambda.Body);
+		return [.. found];
+	}
+
+	sealed class Finder(ProcedureSymbol? owner, List<MovableLoop> found, int first = 0)
 	{
 		/// <summary>How many <c>try</c>s and enumerated <c>do over</c>s are around the statement being walked.</summary>
 		int blocked;
@@ -112,12 +130,12 @@ static class MovableLoops
 					break;
 				case BoundLoop loop:
 					if (blocked == 0)
-						found.Add(new(found.Count, loop, owner, ExitsOf(loop, loop.Body)));
+						found.Add(new(first + found.Count, loop, owner, ExitsOf(loop, loop.Body)));
 					Walk(loop.Body);
 					break;
 				case BoundForEach { Items: not null } walk:
 					if (blocked == 0)
-						found.Add(new(found.Count, walk, owner, ExitsOf(walk, walk.Body)));
+						found.Add(new(first + found.Count, walk, owner, ExitsOf(walk, walk.Body)));
 					Walk(walk.Body);
 					break;
 				case BoundForEach forEach:

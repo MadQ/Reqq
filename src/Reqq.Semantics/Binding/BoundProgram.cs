@@ -77,9 +77,33 @@ public sealed class BoundProgram
 
 	/// <summary>
 	/// In a program that may move (<see cref="MayMove"/>), the loops a run can move to the IL tier at a pass, numbered for both
-	/// tiers (<see cref="MovableLoop"/>); empty in any other.
+	/// tiers (<see cref="MovableLoop"/>); empty in any other. Not those in the bodies of lambdas, which <see cref="Movable"/> numbers after them.
 	/// </summary>
 	public ImmutableArray<MovableLoop> Loops { get; internal init; } = [];
+
+	readonly Dictionary<LambdaSymbol, MovableLambda> movableLambdas = [];
+
+	/// <summary>How many of the loops in the bodies of lambdas have their numbers.</summary>
+	int lambdaLoops;
+
+	/// <summary>
+	/// In a program that may move (<see cref="MayMove"/>), what both tiers know <paramref name="lambda"/> and its loops by. The numbers
+	/// are given the first time either tier asks, as it compiles the lambda: lambdas are in expressions, and the binder also binds
+	/// some on trial that it drops, so only the tiers know which there are. Safe on any thread, as one tier compiles while the other runs.
+	/// </summary>
+	public MovableLambda Movable(LambdaSymbol lambda)
+	{
+		lock (movableLambdas)
+		{
+			if (!movableLambdas.TryGetValue(lambda, out var movable))
+			{
+				movableLambdas[lambda] = movable = new(movableLambdas.Count, MovableLoops.Find(lambda, Loops.Length + lambdaLoops));
+				lambdaLoops += movable.Loops.Length;
+			}
+
+			return movable;
+		}
+	}
 
 	/// <summary>
 	/// Whether the program can trace (language design §7, <i>Tracing</i>): it has a <c>trace</c> other than

@@ -1,0 +1,101 @@
+-- A loop in a lambda moves to the IL tier at a pass, with the lambda's own variables, those it shares with a lambda inside it,
+-- and those it shares with the code around it.
+base = 100
+run = lam (n as int) do
+	own = 0
+	shared = 0
+	bump = lam (step as int) do
+		shared += step
+	end
+	do i = 1 to n
+		own += i
+		call bump(i * 2)
+		shared += 1
+		base += 1
+	end
+	return $"{own} {shared} {base}"
+end
+say run(10)
+say run(3)
+
+-- The variable of a procedure around it, through two lambdas.
+say outer(6)
+procedure outer(n as int) as string
+	total = 0
+	names = ["a", "b", "c"]
+	text = ""
+	work = lam (times as int) do
+		inner = lam () do
+			do i = 1 to times
+				total += i * n
+			end
+			do name over names
+				if name = "b" then iterate
+				text = text name
+			end
+			do c over "xyz"
+				text = text || c
+			end
+		end
+		call inner()
+	end
+	call work(4)
+	total += 1
+	return $"{total}{text}"
+end
+
+-- Ways out of the loop: leave and iterate of a loop around it, return, and a jump.
+exits = lam (stop as int) do
+	seen = 0
+	rows: do row = 1 to 5
+		do column = 1 to 5
+			seen += 1
+			if column = 2 then iterate rows
+			if row = stop then return $"returned at {row} after {seen}"
+			if row = 4 then leave rows
+		end
+	end
+	n = 0
+	again:
+	n += 10
+	do i = 1 to 3
+		n += 1
+		if n < 25 then jump again
+	end
+	return $"left after {seen}, {n}"
+end
+say exits(3)
+say exits(9)
+
+-- A nested procedure is a lambda too.
+say counts(5)
+procedure counts(n as int) as int
+	calls = 0
+	call count(n)
+	return calls + sum(n)
+	procedure count(left as int) expose calls
+		do i = 1 to left
+			calls += 1
+		end
+		if left > 0 then call count(left - 1)
+	end
+	procedure sum(last as int) as int
+		s = 0
+		do i = 1 to last
+			s += i
+		end
+		return s
+	end
+end
+
+-- A dynamic variable and a struct changed in place in a shared variable.
+mixed = lam (value as dynamic) do
+	at = DateTime(2026, 1, 1)
+	later = lam () to at.Day
+	do i = 1 to 3
+		value = value + i
+		at = at.AddDays(i)
+	end
+	return $"{value} {later()}"
+end
+say mixed(1.5d)
