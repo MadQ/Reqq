@@ -699,6 +699,8 @@ sealed partial class ClosureCompiler
 			var result = value is null ? ReqqValue.Null : value(m);
 			if (m.Depth > 0 || inFinally)
 				throw m.Exiting(result);
+			// It checks as the thrown one does (Machine.Exiting): every exit is a check (language design §7, Cancellation).
+			m.Check();
 			// At the top level there is no call to unwind: exit is a top-level return, as on the IL tier.
 			m.ReturnValue = result;
 			m.Exited = true;

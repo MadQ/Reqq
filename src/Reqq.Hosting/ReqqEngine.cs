@@ -186,7 +186,7 @@ public sealed class ReqqEngine
 	/// </para>
 	/// <para>
 	/// A lambda whose run is still going is stopped by that run's token, not this one, and a <see cref="ReqqSession"/>'s
-	/// lambdas by the session's entries. A run that is going never reads the scope, so it costs nothing until its lambdas
+	/// lambdas, while an entry of the session runs, by that entry's. A run that is going never reads the scope, so it costs nothing until its lambdas
 	/// outlive it.
 	/// </para>
 	/// <code>

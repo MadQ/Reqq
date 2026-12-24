@@ -372,7 +372,7 @@ Lets `cancellationToken` stop the calls this flow of control makes, until the sc
 
 The token is held for the flow of control (an [`AsyncLocal`](https://learn.microsoft.com/dotnet/api/system.threading.asynclocal-1)): the calls made on this thread, or after an `await` of the method that made the scope, and the `async` calls those start, until [`Dispose`](keptcallscope.md#dispose), which puts back the token of the scope outside it, if any. A host holds a script's lambda as a plain delegate, which has no place for a token per call.
 
-A lambda whose run is still going is stopped by that run's token, not this one, and a [`ReqqSession`](reqqsession.md)'s lambdas by the session's entries. A run that is going never reads the scope, so it costs nothing until its lambdas outlive it.
+A lambda whose run is still going is stopped by that run's token, not this one, and a [`ReqqSession`](reqqsession.md)'s lambdas, while an entry of the session runs, by that entry's. A run that is going never reads the scope, so it costs nothing until its lambdas outlive it.
 
 ```csharp
 using (ReqqEngine.CancelKeptCalls(frame.Token))

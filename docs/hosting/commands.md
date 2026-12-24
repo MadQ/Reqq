@@ -135,8 +135,9 @@ No product 'gold'.
 - Take the `CancellationToken` and pass it to what you call. It is the token you gave the run, so
 	[cancelling the run](errors-and-cancelling.md#stop-a-script) also stops the work. The run does not wait for a cancelled handler
 	to finish.
-- A handler that returns no task and throws an `OperationCanceledException` itself, as `token.ThrowIfCancellationRequested()` does,
-	fails like any other: the script may catch it, and your program gets that exception, not a `ReqqCanceledException`.
+- Once the run is cancelled, an `OperationCanceledException` from a handler is the run's cancellation: no `catch` in the script
+	catches it, and your program gets `ReqqCanceledException`. Before that, such as when a time limit of the handler's own is up, it
+	is an error like any other.
 - A command is done before the next clause starts. Handlers can still be called from several threads at once: by a script's
 	[`async procedure`s](../language/procedures.md#async-procedure), which run on threads of their own, and by
 	[scripts that run at the same time](errors-and-cancelling.md#run-several-scripts-at-once).

@@ -104,7 +104,7 @@ session ready for the next. Give each entry a new token, as one that is cancelle
 stop button, or from a `Console.CancelKeyPress` handler that also sets `e.Cancel = true`, or Ctrl+C ends your program.
 
 A [lambda your program keeps](errors-and-cancelling.md#lambdas-you-keep) from a session stops with the entry that is running when you
-call it. Between entries nothing stops it, `ReqqEngine.CancelKeptCalls` included.
+call it. Between entries, make the call in a `ReqqEngine.CancelKeptCalls` scope to stop it.
 
 ## Load a script
 

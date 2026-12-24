@@ -86,6 +86,70 @@ public class NestingTests
 	}
 
 	/// <summary>
+	/// A script refused for lack of stack (RQ0034) runs with the same engine once there is room: the refusal says something about
+	/// the thread, not the script, so the engine does not keep it (<see href="https://github.com/MadQ/Reqq/issues/33">#33</see>).
+	/// </summary>
+	/// <remarks>
+	/// A 128 KB stack has too little even for <c>say 1</c>, as .NET wants about that much left; 4 MB has plenty. Without script
+	/// threads, as only then does a script run on the caller's stack.
+	/// </remarks>
+	[Test]
+	public async Task A_refusal_for_lack_of_stack_is_not_kept()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var engine = new ReqqEngine { Output = TextWriter.Null, ScriptThreads = false, Tier = tier };
+			var small = RunOn(128, engine, "say 1");
+			var large = RunOn(4096, engine, "say 1");
+			await Assert.That(string.Join(" ", small.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0034").Because($"{tier}: no room");
+			await Assert.That(large.Ran).IsTrue().Because($"{tier}: room");
+		}
+	}
+
+	/// <summary>
+	/// The same for the code of an <c>interpret</c>: a recursion that runs out of stack interprets the same code at every
+	/// twentieth level on its way back. Deep down there is no room to compile it, and nearer the top there is, so it must
+	/// fail at first and work in the end; kept, the first failure was every later one's.
+	/// </summary>
+	/// <remarks>512 KB, so that the stack runs out long before the 1,000 calls of RQ1003. The exit value is what each level said, the deepest first.</remarks>
+	[Test]
+	public async Task Interpreted_code_refused_for_lack_of_stack_is_not_kept()
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null, ScriptThreads = false, Tier = ExecutionTier.Interpreter };
+		var result = RunOn(512, engine, """
+			said = ""
+			call down 0
+			exit said
+			procedure down(n as int) expose said
+				try
+					call down n + 1
+				catch e
+					nop
+				end
+				if n % 20 = 0 then do
+					try
+						interpret "x = 1"
+						said = said || "+"
+					catch e
+						said = said || "-"
+					end
+				end
+			end
+			""");
+		await Assert.That(string.Join("; ", result.Diagnostics)).IsEqualTo("");
+		await Assert.That((string)result.ExitValue!).StartsWith("-").And.EndsWith("+");
+	}
+
+	static RunResult RunOn(int kilobytes, ReqqEngine engine, string script)
+	{
+		RunResult? result = null;
+		var thread = new Thread(() => result = engine.Run(script), kilobytes * 1024);
+		thread.Start();
+		thread.Join();
+		return result!;
+	}
+
+	/// <summary>
 	/// A recursion through a deep expression runs out of stack before it is 1,000 calls deep on the interpreter: an
 	/// <see cref="InsufficientExecutionStackException"/>, which a script and a host can catch, not a stack overflow.
 	/// </summary>
