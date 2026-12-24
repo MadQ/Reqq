@@ -96,7 +96,7 @@ end half
 - A later `return` must give a value that converts to the type ([RQ0102](../diagnostics/RQ0102.md)).
 - Using the result of a procedure that returns nothing is [RQ0118](../diagnostics/RQ0118.md).
 - A recursive call may need the type before a `return` has given it. That is [RQ0114](../diagnostics/RQ0114.md): write
-	`as Type`.
+	`as Type`. A procedure in which no `return` gives a value needs nothing.
 
 ## Variables and `expose`
 
@@ -136,7 +136,7 @@ The `expose` of an [`interpret`](interpret.md) does the same for the code it run
 ## Recursion
 
 A procedure can call itself, and two procedures can call each other. Write `as Type` on one that calls itself before it
-has returned a value.
+has returned a value. One that returns nothing needs no type.
 
 ```rexx
 say factorial(5)

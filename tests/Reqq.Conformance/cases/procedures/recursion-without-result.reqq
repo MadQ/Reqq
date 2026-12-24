@@ -1,0 +1,40 @@
+-- A procedure that returns nothing may call itself without saying so: no 'return' in it has a value, whatever
+-- the lambdas and procedures written in it return. So may two that call each other, a nested one and an async one.
+down(2)
+ping(2)
+outer()
+await later(2)
+
+procedure down(n as int)
+	if n < 0 then return
+	twice = lam (x as int) do
+		return x * 2
+	end
+	say twice(n)
+	down(n - 1)
+	call down -1
+end down
+
+procedure ping(n as int)
+	say "ping" n
+	if n > 0 then pong(n - 1)
+end ping
+
+procedure pong(n as int)
+	say "pong" n
+	if n > 0 then ping(n - 1)
+end pong
+
+procedure outer()
+	count(2)
+
+	procedure count(n as int)
+		say "count" n
+		if n > 0 then count(n - 1)
+	end count
+end outer
+
+async procedure later(n as int)
+	say "later" n
+	if n > 0 then await later(n - 1)
+end later
