@@ -7,12 +7,14 @@
 -- It asks GitHub's web API for all of them at the same time. No account is needed, but without one GitHub answers 60
 -- questions an hour. The exit code is 1 when one could not be answered, and 2 for a wrong command line.
 
+#culture invariant
+
 use System.Net.Http, System.Net.Http.Headers.HttpRequestHeaders, System.Net.HttpStatusCode
 use System.Text.Json, System.Threading.Tasks.TaskCanceledException
 
 constant Api = "https://api.github.com"
 
-if args.Length = 0 or not args.All(lam name to Regex.IsMatch(name, "^[\\w.-]+/[\\w.-]+$")) then do
+if args.Length = 0 or not args.All(lam name to Regex.IsMatch(name, "^[\\w-]+/(?!\\.+$)[\\w.-]+$")) then do
 	warn "usage: releases owner/project [owner/project …]"
 	exit 2
 end

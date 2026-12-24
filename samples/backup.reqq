@@ -6,7 +6,7 @@
 --   where   the folder for the backups, made when it isn't there
 --   keep    how many backups to keep, 7 unless given; 0 keeps them all
 --
--- It deletes only files with the names it gives itself, 'photos-2026-12-23-181500.zip' for a folder 'photos', and
+-- It deletes only files with the names it gives itself, 'C+Photos-2026-12-23-181500.zip' for C:\Photos, and
 -- only once the new backup is there. The exit code is 1 when something failed, and 2 for a wrong command line.
 
 #culture invariant
@@ -30,8 +30,8 @@ if inside(where, folder) then do
 	exit 2
 end
 
-name = Path.GetFileName(folder)
-if name = "" then name = "drive"
+-- From the whole path: by its last part alone, two folders called Photos would delete each other's backups.
+name = Regex.Replace(folder, @"[:/\\]+", "+")
 stamp = $"{DateTime.Now:yyyy-MM-dd-HHmmss}"
 target = Path.Combine(where, $"{name}-{stamp}.zip")
 
@@ -43,18 +43,18 @@ try
 	File.Move(part, target)
 catch e when e is IOException or UnauthorizedAccessException
 	warn "no backup:" e.Message
-	File.Delete(part)
+	if File.Exists(part) then File.Delete(part)
 	exit 1
 end
 say target $"{FileInfo(target).Length / 1024:N0} KB"
 
 if keep = 0 then exit
--- The time is written so that the names in order are the backups in order.
+-- The time is written so that the names in order are the backups in order. The new one is kept whatever the others are called.
 backups = Directory.GetFiles(where)
-	.Where(lam path to isBackup(Path.GetFileName(path)))
+	.Where(lam path to path <> target and isBackup(Path.GetFileName(path)))
 	.OrderDescending(StringComparer.Ordinal)
 failed = false
-do old over backups.Skip(keep)
+do old over backups.Skip(keep - 1)
 	try
 		File.Delete(old)
 		say "deleted" Path.GetFileName(old)

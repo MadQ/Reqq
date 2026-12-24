@@ -6,13 +6,12 @@
 --
 -- A value that reads as JSON is taken as that: 8080, true, null, [1, 2] or "8080" with its quotes.
 -- Anything else is a text. The file is written anew, indented, so its layout may change, and a file
--- with comments is refused, as they would be lost.
+-- with comments is refused, as they would be lost, and so is one with a name twice in an object.
 --
 -- The exit code is 1 when the file or the path isn't there or doesn't fit, and 2 for a wrong command line.
 
 use System.IO.File, System.IO.IOException, System.UnauthorizedAccessException
-use System.Text.Json.JsonException, System.Text.Json.JsonSerializerOptions, System.Text.Json.JsonValueKind
-use System.Text.Json.Nodes, System.Text.Encodings.Web.JavaScriptEncoder
+use System.Text.Json, System.Text.Json.Nodes, System.Text.Encodings.Web.JavaScriptEncoder
 
 if args.Length < 1 or args.Length > 3 then do
 	warn "usage: settings file [path [value]]"
@@ -20,8 +19,10 @@ if args.Length < 1 or args.Length > 3 then do
 end
 file = args[0]
 
+strict = JsonDocumentOptions()
+strict.AllowDuplicateProperties = false -- a name twice in one object: which one would be meant?
 try
-	root = JsonNode.Parse(File.ReadAllText(file))
+	root = JsonNode.Parse(File.ReadAllText(file), null, strict)
 catch e as JsonException
 	warn file "is not JSON:" e.Message
 	exit 1
@@ -66,15 +67,18 @@ select
 	otherwise refuse(last)
 end
 
--- The new text goes to a file beside it first, so that a full disk or a power cut leaves the old one whole.
+-- The new text goes to a file beside it first, so that a full disk leaves the old one whole.
 options = JsonSerializerOptions()
 options.WriteIndented = true
+options.NewLine = "\n"
 options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping -- 'é' stays 'é'
+beside = $"{file}.{Guid.NewGuid():N}.new" -- a name that no other file has
 try
-	File.WriteAllText(file || ".new", root.ToJsonString(options) || "\n")
-	File.Replace(file || ".new", file, null) -- keeps who may read and change the file
+	File.WriteAllText(beside, root.ToJsonString(options) || "\n")
+	File.Replace(beside, file, null) -- on Windows, keeps who may read and change the file
 catch e when e is IOException or UnauthorizedAccessException
 	warn e.Message
+	if File.Exists(beside) then File.Delete(beside)
 	exit 1
 end
 say args[1] "was" old "and is" text(new)
@@ -114,9 +118,9 @@ procedure text(node as JsonNode?) as string
 	return node.ToJsonString()
 end text
 
-procedure read(value as string) as JsonNode?
+procedure read(value as string) as JsonNode? expose strict
 	try
-		return JsonNode.Parse(value)
+		return JsonNode.Parse(value, null, strict)
 	catch e as JsonException
 		return JsonValue.Create(value)
 	end

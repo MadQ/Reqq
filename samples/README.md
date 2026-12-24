@@ -31,7 +31,7 @@ rest, so each command below says what the script may reach. Without the options,
 
 ```powershell
 reqq --allow System.IO --allow System.Environment --allow System.UnauthorizedAccessException `
-	--allow 'System.Uri, System.Private.Uri' `
+	--allow "System.Uri, System.Private.Uri" `
 	fp.reqq /mnt/c/windows/system32
 ```
 
@@ -68,7 +68,7 @@ reqq --allow System.IO largest.reqq C:\Projects 20
 
 ```powershell
 reqq --allow System.IO --allow System.UnauthorizedAccessException `
-	--allow 'System.Security.Cryptography.SHA256, System.Security.Cryptography' duplicates.reqq C:\Photos
+	--allow "System.Security.Cryptography.SHA256, System.Security.Cryptography" duplicates.reqq C:\Photos
 ```
 
 It lists the copies and deletes nothing.
@@ -85,8 +85,8 @@ It needs no grant. Its header says what the file looks like.
 
 ```powershell
 reqq --allow System.IO.File --allow System.IO.IOException --allow System.UnauthorizedAccessException `
-	--allow 'System.Text.Json, System.Text.Json' --allow 'System.Text.Json.Nodes, System.Text.Json' `
-	--allow 'System.Text.Encodings.Web.JavaScriptEncoder, System.Text.Encodings.Web' `
+	--allow "System.Text.Json, System.Text.Json" --allow "System.Text.Json.Nodes, System.Text.Json" `
+	--allow "System.Text.Encodings.Web.JavaScriptEncoder, System.Text.Encodings.Web" `
 	settings.reqq appsettings.json Logging.LogLevel.Default Warning
 ```
 
@@ -96,7 +96,7 @@ It answers `Logging.LogLevel.Default was Information and is Warning`. A name wit
 
 ```powershell
 reqq --allow System.IO --allow System.UnauthorizedAccessException `
-	--allow 'System.IO.Compression.ZipFile, System.IO.Compression.ZipFile' backup.reqq C:\Photos D:\Backups 5
+	--allow "System.IO.Compression.ZipFile, System.IO.Compression.ZipFile" backup.reqq C:\Photos D:\Backups 5
 ```
 
 It deletes old backups, but nothing else: only files that have the names it gives.
@@ -104,8 +104,8 @@ It deletes old backups, but nothing else: only files that have the names it give
 ## releases
 
 ```powershell
-reqq --allow 'System.Net.Http, System.Net.Http' --allow 'System.Net.Http.Headers.HttpRequestHeaders, System.Net.Http' `
-	--allow 'System.Net.HttpStatusCode, System.Net.Primitives' --allow 'System.Text.Json, System.Text.Json' `
+reqq --allow "System.Net.Http, System.Net.Http" --allow "System.Net.Http.Headers.HttpRequestHeaders, System.Net.Http" `
+	--allow "System.Net.HttpStatusCode, System.Net.Primitives" --allow "System.Text.Json, System.Text.Json" `
 	--allow System.Threading.Tasks.TaskCanceledException releases.reqq PowerShell/PowerShell cli/cli
 ```
 
@@ -113,7 +113,7 @@ reqq --allow 'System.Net.Http, System.Net.Http' --allow 'System.Net.Http.Headers
 
 ```powershell
 Get-Content servers.txt | reqq --address shell --allow System.ComponentModel.Win32Exception `
-	--allow System.Threading.Tasks each.reqq ping -n 1 {}
+	--allow System.Threading.Tasks each.reqq ping -n 1 '{}'
 ```
 
 ## guess

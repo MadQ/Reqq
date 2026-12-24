@@ -345,8 +345,8 @@ public class SampleTests
 	/// <c>settings.reqq</c> lists a JSON file, reads a value and changes one. What it did not change stays as it was, down to the
 	/// zero in <c>1.50</c>, which reading it as a number would lose, and a letter outside ASCII, which .NET escapes unless told not to. A
 	/// value that is JSON is written as that, any other as a text. Objects on the way to a new value are made, but a value that is there is not
-	/// thrown away to make one. A file with comments is refused, as they would be lost; the file is then the same, byte for byte, and
-	/// no half-written one is left beside it.
+	/// thrown away to make one. A file with comments is refused, as they would be lost, and one with a name twice, of which one value would be; the file is then the
+	/// same, byte for byte. No new file is left beside it, not when replacing it fails either.
 	/// </summary>
 	[Test]
 	[MethodDataSource(nameof(Tiers))]
@@ -380,10 +380,18 @@ public class SampleTests
 
 			""".ReplaceLineEndings("\n"));
 
-		const string Commented = "{ // why\n\"a\": 1 }";
-		File.WriteAllText(file, Commented);
-		await Assert.That(Settings(file, "a", "2").Exit).IsEqualTo(1);
-		await Assert.That(File.ReadAllText(file)).IsEqualTo(Commented);
+		foreach (var refused in new[] { "{ // why\n\"a\": 1 }", "{\"a\": 1, \"a\": 2}" })
+		{
+			File.WriteAllText(file, refused);
+			await Assert.That(Settings(file, "a", "2").Exit).IsEqualTo(1);
+			await Assert.That(File.ReadAllText(file)).IsEqualTo(refused);
+		}
+
+		File.WriteAllText(file, "{}");
+		File.SetAttributes(file, FileAttributes.ReadOnly);
+		if (OperatingSystem.IsWindows()) // elsewhere the folder decides whether a file may be replaced
+			await Assert.That(Settings(file, "a", "2").Exit).IsEqualTo(1);
+		File.SetAttributes(file, FileAttributes.Normal);
 		await Assert.That(Directory.GetFiles(folder.Path).Length).IsEqualTo(1);
 
 		(string Output, object? Exit) Settings(params string[] arguments) => RunSample("settings.reqq", tier, arguments, null, engine =>
@@ -396,9 +404,10 @@ public class SampleTests
 
 	/// <summary>
 	/// <c>backup.reqq</c> packs a folder and then deletes the oldest of its own backups, and nothing else: not a file whose name only
-	/// starts the same, a backup of another folder or a folder. A backup that fails deletes nothing, however many there are, and leaves no
+	/// starts the same, a backup of another folder, one with the same last name included, or a folder. A backup that fails deletes nothing, however many there are, and leaves no
 	/// half-written file; here a file held open makes it fail, as Windows alone refuses. Backups in the folder itself are refused, since each
-	/// would hold those before it. The backups that are there have dates in the past, so the new one is always the newest.
+	/// would hold those before it. The backups that are there have dates in the past, but for one from a clock that was wrong: the
+	/// backup just made stays all the same.
 	/// </summary>
 	[Test]
 	[MethodDataSource(nameof(Tiers))]
@@ -407,11 +416,12 @@ public class SampleTests
 		using var folder = new TemporaryFolder();
 		var photos = Path.Combine(folder.Path, "photos");
 		var backups = Path.Combine(folder.Path, "backups");
+		var own = System.Text.RegularExpressions.Regex.Replace(photos, @"[:/\\]+", "+");
 		Directory.CreateDirectory(Path.Combine(photos, "sub"));
-		Directory.CreateDirectory(Path.Combine(backups, "photos-2020-01-01-000004.zip"));
+		Directory.CreateDirectory(Path.Combine(backups, own + "-2020-01-01-000004.zip"));
 		File.WriteAllText(Path.Combine(photos, "sub", "a.txt"), "content");
-		string[] others = ["photos-2020-01-01-000000.zip.txt", "photos-old-2020-01-01-000000.zip", "my photos-2020-01-01-000000.zip", "photos-2020-01-01.zip"];
-		string[] old = ["photos-2020-01-01-000001.zip", "photos-2020-01-01-000002.zip", "photos-2020-01-01-000003.zip"];
+		string[] others = [own + "-2020-01-01-000000.zip.txt", own + "-old-2020-01-01-000000.zip", "my" + own + "-2020-01-01-000000.zip", own + "-2020-01-01.zip", "E+photos-2020-01-01-000000.zip", "photos-2020-01-01-000000.zip"];
+		string[] old = [own + "-2020-01-01-000001.zip", own + "-2020-01-01-000002.zip", own + "-2020-01-01-000003.zip"];
 		foreach (var name in others.Concat(old))
 			File.WriteAllText(Path.Combine(backups, name), "");
 
@@ -425,13 +435,20 @@ public class SampleTests
 
 		var (said, exit) = Backup(photos + Path.DirectorySeparatorChar, backups, "2");
 		await Assert.That(exit).IsNull();
-		await Assert.That(said).EndsWith("deleted photos-2020-01-01-000002.zip\ndeleted photos-2020-01-01-000001.zip\n");
+		await Assert.That(said).EndsWith($"deleted {old[1]}\ndeleted {old[0]}\n");
 		var left = Directory.GetFiles(backups).Select(path => Path.GetFileName(path)!).ToArray();
 		await Assert.That(left.Length).IsEqualTo(others.Length + 2);
 		await Assert.That(left).Contains(old[2]);
 		var made = left.Except(others).Except(old).Single();
 		using (var zip = System.IO.Compression.ZipFile.OpenRead(Path.Combine(backups, made)))
 			await Assert.That(zip.Entries.Single(entry => entry.Length > 0).FullName).IsEqualTo("sub/a.txt");
+
+		// A name of a later date, from a clock that was wrong: the backup just made stays.
+		// (The first backup makes room, as one more in the same second would have its name.)
+		File.Delete(Path.Combine(backups, made));
+		File.WriteAllText(Path.Combine(backups, own + "-2099-01-01-000000.zip"), "");
+		var again = Backup(photos, Path.Combine(folder.Path, "backups"), "1").Output.Split(".zip")[0] + ".zip";
+		await Assert.That(File.Exists(again)).IsTrue();
 
 		foreach (var inside in new[] { photos, Path.Combine(photos, "sub"), Path.Combine(photos, "new") })
 			await Assert.That(Backup(photos, inside).Exit).IsEqualTo(2);
@@ -448,7 +465,8 @@ public class SampleTests
 	/// <summary>
 	/// <c>each.reqq</c> puts each line in its place as one argument, blanks and quotes included, and gives the output in the order of the
 	/// lines, though the first line's program is the slowest. No more programs run at once than it was told, and that many do. One that
-	/// fails and one that can't start are counted, and the others still run.
+	/// fails and one that can't start are counted, and the others still run. Each gets an empty input: with the script's own, a program that
+	/// reads its input would swallow the lines that are left.
 	/// </summary>
 	/// <remarks>
 	/// The <c>capture</c> environment stands in for the <c>reqq</c> command's: its answer is the words of the command, each in brackets, after a
@@ -490,8 +508,10 @@ public class SampleTests
 			engine.Address<Task<(int code, string output)>>("capture", Capture);
 		}
 
-		async Task<(int code, string output)> Capture(FormattableString command)
+		async Task<(int code, string output)> Capture(FormattableString command, string? input, CancellationToken cancellationToken)
 		{
+			if (input != "")
+				throw new InvalidOperationException("The program would read the script's lines.");
 			var words = ((IEnumerable<string>)command.GetArgument(0)!).ToArray();
 			var now = Interlocked.Increment(ref running);
 			InterlockedMax(ref most, now);
@@ -553,6 +573,7 @@ public class SampleTests
 		var (good, exit) = Run(source, tier, ["me/tool", "me/longer-name"], null, Allow);
 		var (mixed, mixedExit) = Run(source, tier, ["me/gone", "me/tool", "me/broken"], null, Allow);
 		var (_, wrongExit) = Run(source, tier, ["me/tool/../../x"], null, Allow);
+		var (_, dotsExit) = Run(source, tier, ["../.."], null, Allow);
 		var (_, noneExit) = Run(source, tier, [], null, Allow);
 		server.Stop();
 		await serving;
@@ -563,6 +584,7 @@ public class SampleTests
 		await Assert.That(mixed).Contains("500");
 		await Assert.That(mixedExit).IsEqualTo(1);
 		await Assert.That(wrongExit).IsEqualTo(2);
+		await Assert.That(dotsExit).IsEqualTo(2);
 		await Assert.That(noneExit).IsEqualTo(2);
 
 		static void Allow(ReqqEngine engine)

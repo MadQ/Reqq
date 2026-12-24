@@ -49,10 +49,10 @@ static class Permissions
 	{
 		var engine = new ReqqEngine { Output = output };
 		const string Script = """
-			use System.IO.Path
-			say Path.GetFileName("reports/may.txt")
+			use System.Version
+			say Version("1.10") > Version("1.9")
 			""";
-		HashSet<Type> harmless = [typeof(Path)];
+		HashSet<Type> harmless = [typeof(Version)];
 
 		var result = engine.Run(Script);
 		while (!result.Ran && result.MissingGrants.Count > 0 && result.MissingGrants.All(harmless.Contains))
