@@ -950,7 +950,7 @@ public class CommandTests
 		var refused = Reqq(script);
 		await Assert.That(refused.Code).IsEqualTo(1);
 		await Assert.That(refused.Error).Contains($"error {id}: ");
-		await Assert.That(refused.Error).EndsWith($"reqq: to grant what the script needs, run it with --allow '{name}'\n");
+		await Assert.That(refused.Error).EndsWith($"reqq: to grant what the script needs, run it with --allow \"{name}\"\n");
 		await Assert.That(Reqq("--allow", name, script)).IsEqualTo(new Run(0, "100\n", ""));
 
 		var misspelled = Reqq(folder.Write("wrong.reqq", "client = HttpKlient()"));

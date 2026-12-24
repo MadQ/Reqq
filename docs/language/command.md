@@ -311,5 +311,5 @@ reqq: to grant what the script needs, run it with --allow System.IO.Directory --
 ```
 
 A type outside the core library comes with its assembly's name, and so does a namespace the core library
-has no types in, and a name with a blank or a
-backtick (a generic type's `` `1 ``) is in single quotes, which PowerShell and the POSIX shells pass on as it is.
+has no types in. A name with a blank in it is in double quotes, which every shell takes. One with a backtick (a generic type's
+`` `1 ``) is in single quotes, which PowerShell and the POSIX shells pass on as it is; in cmd, write double quotes instead.
