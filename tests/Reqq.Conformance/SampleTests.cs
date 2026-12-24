@@ -232,13 +232,14 @@ public class SampleTests
 		await Assert.That(noneExit).IsEqualTo(2);
 
 		static void Allow(ReqqEngine engine) =>
-			engine.Allow(typeof(Directory), typeof(DirectoryInfo), typeof(FileInfo), typeof(Path), typeof(EnumerationOptions));
+			engine.Allow(typeof(Directory), typeof(DirectoryInfo), typeof(FileInfo), typeof(Path), typeof(EnumerationOptions), typeof(FileAttributes));
 	}
 
 	/// <summary>
 	/// <c>duplicates.reqq</c> lists the files that are the same byte for byte: three copies, one of them in a folder below, as one
 	/// group, largest first. Two files of one size that differ in a byte are no copies, which comparing sizes alone would say,
-	/// and nor are empty files. Every file is still there afterwards. A folder without copies says so.
+	/// and nor are empty files. Every file is still there afterwards. A folder without copies says so,
+	/// but not when a file could not be read: here one of the two that are equal is held open, as Windows alone refuses.
 	/// </summary>
 	[Test]
 	[MethodDataSource(nameof(Tiers))]
@@ -254,20 +255,31 @@ public class SampleTests
 		var (listed, exit) = RunSample("duplicates.reqq", tier, [folder.Path], null, Allow);
 		var (none, _) = RunSample("duplicates.reqq", tier, [Path.Combine(folder.Path, "sub")], null, Allow);
 
-		await Assert.That(listed).IsEqualTo($"6 bytes each:\n    x\n    y\n4 bytes each:\n    a.txt\n    b.txt\n    {Path.Combine("sub", "c.txt")}\n3 copies take 14 bytes.\n");
+		await Assert.That(listed).IsEqualTo($"6 bytes each:\n    x\n    y\n4 bytes each:\n    a.txt\n    b.txt\n    {Path.Combine("sub", "c.txt")}\nCopies: 3, which take 14 bytes.\n");
 		await Assert.That(exit).IsNull();
 		await Assert.That(none).IsEqualTo("No two files are the same.\n");
+		if (OperatingSystem.IsWindows())
+			using (new FileStream(Path.Combine(folder.Path, "sub", "c.txt"), FileMode.Open, FileAccess.Read, FileShare.None))
+			{
+				File.WriteAllText(Path.Combine(folder.Path, "sub", "c2.txt"), "same");
+				var (held, _) = RunSample("duplicates.reqq", tier, [Path.Combine(folder.Path, "sub")], null, Allow);
+				await Assert.That(held).EndsWith("No copies among the files that could be read.\n");
+			}
 		await Assert.That(files.All(file => File.ReadAllText(Path.Combine(folder.Path, file.Name)) == file.Content)).IsTrue();
 
 		static void Allow(ReqqEngine engine) =>
-			engine.Allow(typeof(Directory), typeof(DirectoryInfo), typeof(File), typeof(FileInfo), typeof(Path), typeof(EnumerationOptions),
+			engine.Allow(typeof(Directory), typeof(DirectoryInfo), typeof(File), typeof(FileInfo), typeof(Path), typeof(EnumerationOptions), typeof(FileAttributes),
 				typeof(IOException), typeof(UnauthorizedAccessException), typeof(System.Security.Cryptography.SHA256));
 	}
 
 	/// <summary>
 	/// <c>sales.reqq</c> adds up a CSV file by region and month, with its columns in another order than its header shows and one it
 	/// doesn't know. A value in quotes keeps its comma and its doubled quote. A line whose amount is no number is left out and
-	/// makes the exit code 1, so that a wrong total is not taken for a right one, and a file without the columns is refused.
+	/// makes the exit code 1, so that a wrong total is not taken for a right one; so does one whose amount has a comma without quotes
+	/// around it, which gives the line a value too many, and would be read as 1, and one that .NET would read as another amount without a
+	/// word: <c>12,50</c> as 1250, as it takes a thousands separator anywhere. A file without the columns is refused.
+	/// The same file gives the same table where numbers are written with a decimal comma and where the calendar's year is another:
+	/// .NET's own parsing would take <c>1250.50</c> as 125,050 in Belgium, and write 2026 as 2569 in Thailand.
 	/// </summary>
 	[Test]
 	[MethodDataSource(nameof(Tiers))]
@@ -284,6 +296,7 @@ public class SampleTests
 
 		var (table, exit) = RunSample("sales.reqq", tier, [], Csv, _ => { });
 		var (withBad, badExit) = RunSample("sales.reqq", tier, [], Csv + "\nSouth,oops,Tea,2026-02-05\n", _ => { });
+		var (_, commaExit) = RunSample("sales.reqq", tier, [], Csv + "\nSouth,1,200.75,Tea,2026-02-05\n", _ => { });
 		var (_, columnsExit) = RunSample("sales.reqq", tier, [], "a,b\n1,2\n", _ => { });
 
 		const string Expected = """
@@ -296,7 +309,36 @@ public class SampleTests
 		await Assert.That(exit).IsNull();
 		await Assert.That(withBad).IsEqualTo("Line 7 is not a sale: South,oops,Tea,2026-02-05\n" + table);
 		await Assert.That(badExit).IsEqualTo(1);
+		await Assert.That(commaExit).IsEqualTo(1);
+		foreach (var amount in new[] { "\"12,50\"", "\"1,2,3\"", "\"5\"0", "\"1\"250", "", "1.2.3" })
+		{
+			var (refused, refusedExit) = RunSample("sales.reqq", tier, [], $"date,region,amount\n2026-01-01,A,{amount}\n", _ => { });
+			await Assert.That(refused).StartsWith("Line 2 is not a sale:");
+			await Assert.That(refusedExit).IsEqualTo(1);
+		}
+		foreach (var (amount, read) in new[] { ("\"1,200.75\"", "1,200.75"), ("\"1,200\"", "1,200.00"), ("-5", "-5.00") })
+		{
+			var (taken, takenExit) = RunSample("sales.reqq", tier, [], $"date,region,amount\n2026-01-01,A,{amount}\n", _ => { });
+			await Assert.That(taken).EndsWith($"{read,12}{read,12}\n");
+			await Assert.That(takenExit).IsNull();
+		}
 		await Assert.That(columnsExit).IsEqualTo(1);
+
+		var own = CultureInfo.CurrentCulture;
+		try
+		{
+			foreach (var name in new[] { "nl-BE", "th-TH" })
+			{
+				var culture = CultureInfo.GetCultureInfo(name);
+				CultureInfo.CurrentCulture = culture;
+				var (there, _) = RunSample("sales.reqq", tier, [], Csv, engine => engine.Culture = culture);
+				await Assert.That(there).IsEqualTo(table);
+			}
+		}
+		finally
+		{
+			CultureInfo.CurrentCulture = own;
+		}
 	}
 
 	/// <summary>

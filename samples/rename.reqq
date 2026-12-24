@@ -31,12 +31,11 @@ end
 files = Directory.GetFiles(folder)
 	.Select(lam f to Path.GetFileName(f))
 	.Order(StringComparer.OrdinalIgnoreCase)
-	.ToList()
 renames = files
 	.Select(lam f to (old: f, new: change.Replace(f, replacement)))
 	.Where(.new <> .old)
-	.ToList()
-if renames.Count = 0 then do
+	.ToArray() -- worked out once, and used several times below
+if renames.Length = 0 then do
 	say "No file's name changes."
 	exit
 end
@@ -57,7 +56,7 @@ select
 		say problems "cannot be done, so nothing was renamed."
 		exit 1
 	end
-	when not go then say renames.Count "to rename: -go does it."
+	when not go then say renames.Length "to rename: -go does it."
 	otherwise
 		done = 0
 		try

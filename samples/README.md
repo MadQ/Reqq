@@ -14,7 +14,7 @@ rest, so each command below says what the script may reach. Without the options,
 | [logsummary.reqq](logsummary.reqq) | What a log says: levels, busiest hours, errors that come back | `parse pull`, dictionaries with a default, `do (key, value) over` |
 | [rename.reqq](rename.reqq) | Renames files by a regular expression, after showing how | tuples, sets, `try` with `finally`, LINQ |
 | [largest.reqq](largest.reqq) | The largest files in a folder | `args`, LINQ, a procedure that formats |
-| [duplicates.reqq](duplicates.reqq) | Files with the same content | grouping, `do using`, `try`, a dictionary of lists |
+| [duplicates.reqq](duplicates.reqq) | Files with the same content | grouping, `do using`, `try`, links and what must not be deleted |
 | [sales.reqq](sales.reqq) | A CSV file as a table: what each region sold, by month | `parse pull`, a regular expression, tuples as keys, `#culture` |
 | [guess.reqq](guess.reqq) | A number guessing game | a loop, `select`, a try-call (`int.TryParse(answer)`) |
 
