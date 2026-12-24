@@ -416,7 +416,7 @@ public class SampleTests
 		using var folder = new TemporaryFolder();
 		var photos = Path.Combine(folder.Path, "photos");
 		var backups = Path.Combine(folder.Path, "backups");
-		var own = System.Text.RegularExpressions.Regex.Replace(photos, @"[:/\\]+", "+");
+		var own = photos.Replace("%", "%25").Replace("+", "%2B").Replace(@":\", "+").Replace(Path.DirectorySeparatorChar, '+');
 		Directory.CreateDirectory(Path.Combine(photos, "sub"));
 		Directory.CreateDirectory(Path.Combine(backups, own + "-2020-01-01-000004.zip"));
 		File.WriteAllText(Path.Combine(photos, "sub", "a.txt"), "content");

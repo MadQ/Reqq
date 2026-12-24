@@ -190,6 +190,22 @@ public class ExposeTests
 	}
 
 	/// <summary>
+	/// A granted class has the operators of its base class, which is not granted, as it has its other inherited members, typed
+	/// and as a <c>dynamic</c> value alike. The base class's own values don't.
+	/// </summary>
+	[Test]
+	public async Task A_granted_class_has_the_operators_it_inherits()
+	{
+		var engine = Engine(ExecutionTier.Interpreter, out var output);
+		engine.Allow(typeof(Penny));
+		engine.Expose("penny", new Penny());
+		engine.Expose("coin", new Coin());
+		await Assert.That(engine.Run("say penny + penny\nd as dynamic = penny\nsay d + d").Diagnostics).IsEmpty();
+		await Assert.That(output.ToString()).IsEqualTo("two coins\ntwo coins\n");
+		await Assert.That(engine.Run("say coin + coin").Diagnostics.Single().Id).IsEqualTo("RQ0133");
+	}
+
+	/// <summary>
 	/// RQ0133 names the type that lacks the grant, the one <see cref="RunResult.MissingGrants"/> lists: of a list of a host's
 	/// type that is the host's type, as <c>List</c> itself is in the safe core and granting it would change nothing.
 	/// </summary>
@@ -369,6 +385,16 @@ public sealed record Total(int Value)
 	/// <summary>A text the value's <c>ToString</c> would not give.</summary>
 	public static explicit operator string(Total a) => "three or so";
 }
+
+/// <summary>A public class <see cref="ExposeTests"/> does not grant, with an operator that <see cref="Penny"/> inherits.</summary>
+public class Coin
+{
+	/// <summary>A text that shows the operator ran.</summary>
+	public static string operator +(Coin a, Coin b) => "two coins";
+}
+
+/// <summary>The class <see cref="ExposeTests"/> grants, which has nothing of its own.</summary>
+public sealed class Penny : Coin;
 
 /// <summary>An interface <see cref="ExposeTests"/> grants and exposes an object as, whose class it does not grant.</summary>
 public interface IGreeter
