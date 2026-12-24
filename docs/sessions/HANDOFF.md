@@ -1,12 +1,12 @@
 # Session handoff
 
-**2026-12-23 17:42 EST (Eastern Standard Time)**
+**2026-12-23 19:43 EST (Eastern Standard Time)**
 
 ## Summary
 
-**The first samples, and what writing them asked for.** All of it is merged into `dev` and pushed. The last code
-change is `18ab11e`. No GitHub issue is open and no task branch is left. All
-2,538 tests passed just before that merge, on Windows.
+**The first samples, what writing them asked for, and the first two phases of the documentation.** All of it is merged into `dev`
+and pushed. The last merge is `3dd54f9`. No task branch is left. All 2,647 tests passed on its branch, on Windows; after
+that only documentation changed, and its tests passed again.
 
 | Merge | What |
 |---|---|
@@ -25,6 +25,12 @@ change is `18ab11e`. No GitHub issue is open and no task branch is left. All
 | `942b5b3` | Colors in editors: a grammar and an extension for Visual Studio Code ([editors](../../editors/README.md)) |
 | `7d14218` | Colors in Explorer's preview pane, with a previewer of our own, `Reqq.Preview` |
 | `18ab11e` | The documentation pilot: a [site](../../site/README.md) made of `docs/`, four pages, the `docs-writer` agent, and tests of links and of the output a page shows |
+| `29552a6` | Beside every mention of grants, how to do without the questions |
+| `4f18078` | **Breaking:** a loop's step of 0 is an error |
+| `0e334e4` | **Breaking:** `parse`'s positional patterns count from 0 |
+| `220ef66` | A loop to the largest value of its variable's type ends there |
+| `82da03e` | `args`, the arguments as an array, and a script without instructions starts with its `main` |
+| `3dd54f9` | Documentation, phase 2: 14 pages, the samples `largest`, `duplicates` and `sales`; Ctrl+C at a `parse pull` stops the script |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -70,7 +76,9 @@ The reasons are in the [language design](../design/language-design.md), in the s
 - **§12 and §14, the previewer** is native code and references `Reqq.Syntax` alone. An ordinary build doesn't make it:
   `dotnet publish src/Reqq.Preview -r win-x64` from PowerShell, then another build, puts it next to `reqq.exe`. In Git Bash
   Git's own `link` is found in place of the linker, and the SDK remembers it in `artifacts/obj`: delete the project's folder there.
-- New diagnostics: RQ0209 to RQ0217, RQ1019, RQ9006 to RQ9008.
+- **LINQ stays lazy in samples and pages:** `.ToArray()` only where it is needed, with the reason behind it, `.ToList()` only for a
+  `List of T` used as one. The rule is in `.claude/agents/docs-writer.md`.
+- New diagnostics: RQ0209 to RQ0218, RQ0220, RQ1019, RQ1020, RQ9006 to RQ9008.
 - `Same`, `Warn` and `Input` are at the end of `Keyword`, out of order, on purpose: the parser's keyword sets are a
   `ulong`, and `When` is bit 63.
 
@@ -120,15 +128,29 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (�
   no terse lambdas.
 - The preview pane's previewer was tried in Windows' preview process with a small program of the session's, in dark colors. Not
   tried: Explorer itself, light colors, a contrast theme, the keyboard, and Windows on ARM, which has none.
+- Ctrl+C at a `parse pull` was tried in a pseudo console by hand, six times; no test covers it, as the suite has no console. In the same
+  console, Ctrl+Z and Enter gave the script a line instead of the end of the input, as it did before; not tried in a real window.
+- Nobody has followed the pages' steps for `--register`, double-clicking, the context menu and the preview pane.
 - The colors were not looked at in Visual Studio Code, and whether Visual Studio picks the grammar up was not tried.
 - A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
 - The site was looked at in Chrome only, at one window size. No CI builds it, and it isn't hosted anywhere.
 
 ## Next
 
-No issue is waiting. **The owner decides whether the documentation goes on past its pilot:** its results, with the cost in tokens by
-model, are in the [plan](../design/documentation-plan.md#phases). Three questions about the language came out of it (§16): a step of 0,
-a loop to its type's largest value, and the arguments as a list.
+**One question is waiting for the owner:** should `reqq` also ask for types in .NET libraries that are not loaded yet
+(`HttpClient`, `JsonObject`, `ZipFile`)? Now they are unknown names, without a question
+([the command](../language/command.md#types-reqq-cant-ask-for)). It touches the sandbox, so it needs a yes. It changes
+`BodyBinder.Use.cs`, `TypeScope` and `LoadableTypes`, and [.NET interop](../design/dotnet-interop.md), which says they are RQ0101.
+
+**The documentation's next phase is 3, the reference** ([plan](../design/documentation-plan.md#phases), with the cost of phase 2).
+
+What the pages' writers and reviewers missed in Reqq, none of it started:
+
+- A script can't find its own folder (`$PSScriptRoot`), or pass all its arguments on to a program.
+- `reqq` prints a script's warnings after its run, and not at all when the run fails.
+- `"he said ""hi"""` loses its quotes without a warning; a missing `then` gives three misleading messages before the right one;
+  `say f (2)` says that the procedure `f` isn't declared.
+- The reference has little on casts, null as empty, try-calls and events.
 
 Other candidates, none started and in no order:
 
