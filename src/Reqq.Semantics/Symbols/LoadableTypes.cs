@@ -58,6 +58,9 @@ static class LoadableTypes
 			.Distinct()];
 	}
 
+	/// <summary>The core library's public type called <paramref name="name"/>, a metadata name, in <c>System</c> or below; the first, when several namespaces have one.</summary>
+	public static Type? FindInCore(string name) => core.Value.TryGetValue(name, out var types) ? types[0] : null;
+
 	/// <summary>
 	/// A public type called <paramref name="name"/> with <paramref name="arity"/> type parameters that is not granted, for a
 	/// diagnostic: a loaded one (<see cref="TypeScope.FindNotGranted"/>), else .NET's own in an assembly nothing has loaded.

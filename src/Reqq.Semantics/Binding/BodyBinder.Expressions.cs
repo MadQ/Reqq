@@ -601,7 +601,7 @@ sealed partial class BodyBinder
 		// A generic type called without its type arguments, or one that is not granted: say so, rather than "no procedure"
 		// (nothing more for a type a 'use' asked for, which RQ0177 has reported).
 		if (char.IsUpper(name[0]) && (Enumerable.Range(1, 8).Any(arity => program.Types.Find(name, arity).Length > 0)
-			|| NotGranted(name, 0) is not null) || RequestedByName(name, 0))
+			|| NotGrantedQuietly(name) is not null) || RequestedByName(name, 0))
 		{
 			ResolveTypeName(callee, name, 0);
 			return BindArgumentsOnly(call, arguments);

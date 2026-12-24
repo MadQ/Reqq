@@ -191,7 +191,8 @@ sealed partial class BodyBinder
 	/// did not grant and RQ0177 has reported: one called <paramref name="name"/> (with
 	/// <paramref name="arity"/> type parameters), unless the binder's guess at an ungranted type of
 	/// the name finds another one, in another namespace, which is then reported as without the
-	/// <c>use</c>. <c>use Foo.Bar.Path</c> does not silence a use of <c>System.IO.Path</c>.
+	/// <c>use</c>. <c>use Foo.Bar.Path</c> does not silence a use of <c>System.IO.Path</c>. Only a type of the core library is such a
+	/// guess: it is always there, where one in another library would count or not by what the process had loaded.
 	/// </summary>
 	bool RequestedByName(string name, int arity)
 	{
@@ -200,7 +201,7 @@ sealed partial class BodyBinder
 		var metadataName = arity == 0 ? name : $"{name}`{arity}";
 		foreach (var type in program.Requested)
 			if (type.Name == metadataName)
-				return LoadableTypes.FindNotGranted(name, arity) is not { } guess || program.Requested.Contains(guess);
+				return LoadableTypes.FindInCore(metadataName) is not { } guess || program.Requested.Contains(guess);
 		return false;
 	}
 }

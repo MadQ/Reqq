@@ -106,7 +106,8 @@ end
 - A type a `use` names and the host did not grant is RQ0177 at the `use`, which names it as the
 	`use` writes it (dots, `of (K, V)`), and the script's uses of that type then report nothing
 	more, by its qualified name or its simple one. A type of the same simple name in another
-	namespace is reported as without the `use`. A type used
+	namespace of the core library is reported as without the `use`; one in another library is not, as the
+	script asked for the one it means. A type used
 	without a `use` is RQ0133 at each use, as before. A type that does not exist is RQ0101. The
 	binder binds the `use` clauses before anything else, so this holds in a procedure's signature,
 	which is bound before the top level.
