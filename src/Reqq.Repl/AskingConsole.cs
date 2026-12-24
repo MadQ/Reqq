@@ -36,23 +36,32 @@ sealed class AskingConsole : SystemConsole, IConsole
 				Take();
 			else
 				Thread.Sleep(5);
-		answers.Release();
+		// Half an answer may be here. The rest comes to KeyAvailable or ReadKey.
 	}
 
-	/// <inheritdoc/>
-	public new bool KeyAvailable => answers.Typed.Count > 0 || base.KeyAvailable;
+	/// <summary>Whether the user has typed a key: an answer is none, and who reads one after this said true would wait for the next.</summary>
+	public new bool KeyAvailable
+	{
+		get
+		{
+			while (isWaiting && base.KeyAvailable)
+				Take();
+			return answers.Typed.Count > 0 || !isWaiting && base.KeyAvailable;
+		}
+	}
 
 	/// <inheritdoc/>
 	public override ConsoleKeyInfo ReadKey(bool intercept)
 	{
 		while (answers.Typed.Count == 0)
 		{
-			if (!isWaiting)
-				return base.ReadKey(intercept);
-			Take();
-			// The user's own Esc starts as an answer does, but nothing comes right behind it.
-			if (answers.IsInside && !SpinWait.SpinUntil(() => base.KeyAvailable, 50))
+			// The user's own Esc starts as an answer does, but nothing comes right behind it. More than that is an answer on its way.
+			if (answers.Held > 0 && !SpinWait.SpinUntil(() => base.KeyAvailable, answers.Held == 1 ? 50 : 500))
 				answers.Release();
+			else if (isWaiting)
+				Take();
+			else
+				return base.ReadKey(intercept);
 		}
 
 		return answers.Typed.Dequeue();
@@ -81,8 +90,8 @@ sealed partial class TerminalAnswers
 	/// <summary>Whether the last answer is here.</summary>
 	public bool IsComplete { get; private set; }
 
-	/// <summary>Whether the keys so far end in what may be the start of an answer.</summary>
-	public bool IsInside => held.Count > 0;
+	/// <summary>How many of the last keys may be the start of an answer.</summary>
+	public int Held => held.Count;
 
 	/// <summary>Takes the next key.</summary>
 	public void Add(ConsoleKeyInfo key)

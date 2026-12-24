@@ -43,7 +43,7 @@ public class TerminalBackgroundTests
 
 		await Assert.That(string.Concat(answers.Typed.Select(key => key.KeyChar))).IsEqualTo("sa\e[y");
 		await Assert.That(answers.IsComplete).IsTrue();
-		await Assert.That(answers.IsInside).IsFalse();
+		await Assert.That(answers.Held).IsEqualTo(0);
 		await Assert.That(answers.Background).IsEqualTo(new TerminalBackground(30, 32, 255));
 	}
 
