@@ -21,9 +21,9 @@ namespace Reqq.Runtime;
 /// <item>A literal pattern is looked for from the end of the previous match. Found, the segment ends
 /// where it starts and the next one begins after it; not found (or empty), the segment runs to the
 /// end of the text, and the targets after it get <c>""</c> until a positional pattern moves back.</item>
-/// <item>A positional pattern moves to a column: an absolute one to its own (from 1), a relative one
+/// <item>A positional pattern moves to a column: an absolute one to its own (from 0), a relative one
 /// from where the previous match started. A column at or before that start gives a segment that runs
-/// to the end of the text: <c>1 a 1 b</c> gives <c>a</c> and <c>b</c> all of it. Columns are kept
+/// to the end of the text: <c>0 a 0 b</c> gives <c>a</c> and <c>b</c> all of it. Columns are kept
 /// within the text.</item>
 /// <item>In a segment, each target but the last takes a word: blanks before it are skipped, it ends
 /// at the next blank, and that one blank is dropped. The last takes the rest as it is, so a segment
@@ -98,8 +98,8 @@ public struct TemplateCursor
 		matchEnd = matchStart + pattern!.Length;
 	}
 
-	/// <summary>An absolute positional pattern: <c>10</c>, <c>=10</c>, <c>=(column)</c>, a column from 1.</summary>
-	public void Absolute(int column) => MoveTo(column - 1L);
+	/// <summary>An absolute positional pattern: <c>10</c>, <c>=10</c>, <c>=(column)</c>, a column from 0, as an index into the text is (Rexx counts from 1).</summary>
+	public void Absolute(int column) => MoveTo(column);
 
 	/// <summary>A relative positional pattern forward: <c>+5</c>, <c>+(n)</c>, from where the previous match started.</summary>
 	public void Relative(int offset) => MoveTo((long)matchStart + offset);

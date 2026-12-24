@@ -1078,7 +1078,7 @@ parse value "user=ada" with key "=" name
 say name               -- ada
 
 parse var day year "-" month "-" .
-parse var entry 1 stamp +10 .
+parse var entry 0 stamp +10 .
 parse caseless var entry . "error " what
 say what               -- disk full
 ```
@@ -1102,8 +1102,11 @@ say what               -- disk full
 	- *literal patterns:* a string literal, `","`, splits where it is found;
 	- *variable patterns:* `(expr)`, a `string` expression, splits where its value is found.
 		Rexx allows a variable only; Reqq's parentheses group any expression;
-	- *positional patterns:* `10` or `=10` splits at a column (from 1), `+5` and `-3` move from
-		the last split, and `=(expr)`, `+(expr)`, `-(expr)` take an `int` expression;
+	- *positional patterns:* `10` or `=10` splits at a column (from 0), `+5` and `-3` move from
+		the last split, and `=(expr)`, `+(expr)`, `-(expr)` take an `int` expression. *From 0, not
+		Rexx's 1* (decided 2026-12-23): arrays, `Substring` and `IndexOf` count from 0, and a
+		column found with one of them must not be off by one in the next line. The cost is that a
+		template copied from Rexx splits one character late, which nothing can warn of;
 	- Rexx's rules for a pattern that is not found and for a column past the end of the text.
 - **Targets are strings, unless typed.** A new name is declared `string`, as an assignment of a
 	string would declare it; an existing variable must take a `string` implicitly (`string`,
@@ -3406,3 +3409,4 @@ Open questions elsewhere:
 - 2026-12-23: §15, wherever a page first shows a grant or `use`, it says beside it how to settle or turn that off, footgun mode
 	included: the sandbox is for scripts of others, and must not read as a wall to the author of one.
 - 2026-12-23: §7, **Breaking:** a loop's step of 0 is an error, RQ0218 or RQ1020.
+- 2026-12-23: §7, **Breaking:** a positional pattern of `parse` counts its column from 0, not from 1.
