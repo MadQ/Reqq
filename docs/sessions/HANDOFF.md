@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 16:30 EST (Eastern Standard Time)**
+**2026-12-24 17:01 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `78fe68f`. No task branch is left. All 3,099 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `b1fc0df`. No task branch is left. All 3,121 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -48,6 +48,7 @@ merged into `dev` and pushed. The last merge is `78fe68f`. No task branch is lef
 | `7e3444f` | A static member of a generic type is reached through the type in parentheses, `(Comparer of int).Default` ([#38](https://github.com/MadQ/Reqq/issues/38)); a type in parentheses before a `.` is that type |
 | `6c958a7` | **Breaking:** `Dictionary of (string, int).KeyCollection(d)` is RQ0101, which shows the one name the type has |
 | `78fe68f` | REPL completion after `(Comparer of int).` and `Dictionary.`; after `as` and `of` only types and namespaces |
+| `b1fc0df` | A language server, `reqq --language-server`, with errors as you type in Visual Studio Code; `ReqqEngine.Check` and a diagnostic's end for hosts. Slice 1 of 4 |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -105,7 +106,10 @@ The reasons are in the [language design](../design/language-design.md), in the s
 - **§10, terse lambdas:** a name that starts with a dot is of the item of the innermost argument that can be a lambda with one
   parameter; one overload that takes such a lambda is enough. The item itself keeps `lam`.
 - **§13, the editors' grammar is an approximation,** compared with the parser over every sample and case; exact colors in an editor
-  need a language server, later, with completion and errors.
+  need the language server, whose next slice they are.
+- **§13, the language server** counts a `use` as granted, for its check alone, and runs nothing. It stands on the hosting API only. The extension
+  starts it in trusted folders. It is tested as a process and over pipes, but the extension has not been tried in Visual Studio Code itself:
+  the machine it was made on has no `code` command.
 - **§12 and §14, the previewer** is native code and references `Reqq.Syntax` alone. An ordinary build doesn't make it:
   `dotnet publish src/Reqq.Preview -r win-x64` from PowerShell, then another build, puts it next to `reqq.exe`. In Git Bash
   Git's own `link` is found in place of the linker, and the SDK remembers it in `artifacts/obj`: delete the project's folder there.
@@ -188,7 +192,8 @@ real terminal.
 Candidates, none started and in no order:
 
 - **`.rqproj` files** (idea 9).
-- **A language server:** exact colors, completion and errors in editors.
+- **The language server's next slices,** in this order, each a branch of its own: exact colors (semantic tokens from `Classify`), completion in files,
+  then hover, go to definition and an outline.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (§16), when the owner wants to return to it.
 - **Older raw ideas:** terminal escapes (2), raising a text (5), `clip` (7).
