@@ -300,6 +300,39 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 
 	public BoundProgram Bind()
 	{
+		if (Tree.IsTooDeep)
+			return Nothing([.. Tree.Diagnostics]);
+		try
+		{
+			return BindAll();
+		}
+		catch (InsufficientExecutionStackException) when (tooDeep is not null)
+		{
+			// What was bound until here may be half made, and an error in it may be the cut's: this is the one that counts.
+			return Nothing([.. Tree.Diagnostics, tooDeep.Value]);
+		}
+	}
+
+	/// <summary>A program that was not bound, for <paramref name="diagnostics"/>, which has the reason; it never runs.</summary>
+	BoundProgram Nothing(ImmutableArray<Diagnostic> diagnostics) =>
+		new(Tree, new BoundBlock(SyntaxNode.RootOf(Tree), []), [], [], diagnostics, [], []) { Types = Types };
+
+	Diagnostic? tooDeep;
+
+	/// <summary>
+	/// Checks that there is stack left to bind <paramref name="node"/>, where the binder recurses: RQ0034 without (<see cref="Bind"/>). A tree within
+	/// <see cref="Parser.MaxNesting"/> has enough on a script thread; a host may bind on a thread with a small stack of its own.
+	/// </summary>
+	public void EnsureStack(SyntaxNode node)
+	{
+		if (System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+			return;
+		tooDeep = new(DiagnosticCode.NestedTooDeeply, node.Span);
+		throw new InsufficientExecutionStackException();
+	}
+
+	BoundProgram BindAll()
+	{
 		// What an interpret gives its code: top-level variables of the code, before any of its own.
 		if (given is not null)
 			foreach (var (name, type, writable, declaredReadOnly) in given.Variables)

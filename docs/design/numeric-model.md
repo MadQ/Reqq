@@ -493,3 +493,6 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 	Decided along the way: the fallback is C#'s whole cast, unboxing and the reference downcast
 	included, as `int(x)`'s is; one value by position only; a null literal is never cast; text a
 	type parses is RQ0145. A `dynamic` value still meets the constructors alone.
+- 2026-12-23: §7: a cast of a `dynamic` value (`long(d)`, `Half(d)`) finds the explicit operators the
+	types define, as C#'s `(long)d` and a declared value's cast do; it took the predefined
+	conversions only, so a `BigInteger`, `Half` or `Int128` in a `dynamic` did not cast.

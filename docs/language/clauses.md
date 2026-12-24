@@ -191,7 +191,7 @@ the end of a line is an error instead.
 | [RQ0026](../diagnostics/RQ0026.md) | A block without its `end`. |
 | [RQ0027](../diagnostics/RQ0027.md) | `end` names another block. |
 | [RQ0029](../diagnostics/RQ0029.md) | A blank next to a `.`. |
-| [RQ0034](../diagnostics/RQ0034.md) | Brackets, operators or blocks nested too deeply to parse. |
+| [RQ0034](../diagnostics/RQ0034.md) | Brackets, operators or blocks nested more than 1,000 levels deep. |
 | [RQ0122](../diagnostics/RQ0122.md) | A label declared twice. |
 | [RQ0216](../diagnostics/RQ0216.md) | A name that starts with `.` with nothing before its dot. |
 

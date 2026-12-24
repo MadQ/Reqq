@@ -110,7 +110,19 @@ sealed partial class ClosureCompiler
 
 	// ── Statements ──────────────────────────────────────────────────────────────────
 
-	Code Statement(BoundStatement statement) => (tracing ? statement : BoundTraced.Untraced(statement)) switch
+	Code Statement(BoundStatement statement)
+	{
+		nesting++;
+		var code = StatementCode(statement);
+		// As Nested, for a statement.
+		return nesting-- % CheckedLevels != 0 ? code : m =>
+		{
+			System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
+			return code(m);
+		};
+	}
+
+	Code StatementCode(BoundStatement statement) => (tracing ? statement : BoundTraced.Untraced(statement)) switch
 	{
 		BoundBlock block => Block(block),
 		BoundAssignment assignment => Assignment(assignment),

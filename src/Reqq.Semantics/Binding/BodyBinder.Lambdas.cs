@@ -116,6 +116,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	internal BoundExpression BindLambda(SyntaxNode syntax, TypeSymbol? target, bool inferReturn = false)
 	{
+		program.EnsureStack(syntax); // a lambda whose body is a lambda is bound here, not as an expression
 		var shape = ShapeOf(syntax);
 		if (shape.Expression is null && shape.Statements is null || shape.Parameters.Exists(p => p.IsMissing))
 			return new BoundError(syntax); // the parser has reported it

@@ -326,6 +326,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundStatement? BindStatement(SyntaxNode clause, string? label)
 	{
+		program.EnsureStack(clause);
 		var start = clearing.Enter();
 		// Before the clause is bound, so a line typed at the pause does not see a variable the clause itself declares.
 		var pause = Traces && program.Pauses ? PausePoint(clause) : null;

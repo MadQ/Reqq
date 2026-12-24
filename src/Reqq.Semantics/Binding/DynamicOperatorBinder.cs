@@ -328,6 +328,15 @@ sealed class DynamicOperatorBinder : DynamicSite
 		if (Conversions.ClassifyImplicit(from, to, null) == ConversionKind.None)
 		{
 			var clrType = to.ClrType;
+			if (shape == Shape.ExplicitConversion && Conversions.FindUserDefined(from, to, null, isExplicit: true, isChecked) is { } user
+				&& Standard(from, user.Source) is { } before && Standard(TypeSymbol.From(user.Method.ReturnType), to) is { } after)
+			{
+				var invoker = MethodInvoker.Create(user.Method);
+				if (clrType.IsValueType)
+					return (value, _) => ReqqValue.FromObject(after(Call(invoker, before(value.ToObject()))));
+				return (value, _) => ReqqValue.FromReference(after(Call(invoker, before(value.ToObject()))));
+			}
+
 			if (shape == Shape.ExplicitConversion)
 				return (value, _) => throw new InvalidCastException($"Cannot convert type '{ReqqText.TypeName(value.RuntimeType!)}' to '{ReqqText.TypeName(clrType)}'.");
 			return (value, _) => throw DynamicOperations.NotImplicit(value.RuntimeType!, clrType);
@@ -337,6 +346,23 @@ sealed class DynamicOperatorBinder : DynamicSite
 		if (to.ClrType.IsValueType)
 			return (value, _) => ReqqValue.FromObject(convert(value.ToObject()));
 		return (value, _) => ReqqValue.FromReference(convert(value.ToObject()));
+
+		// The standard conversion before or after a type's explicit operator (C# spec §10.5.5): an implicit one, one between
+		// numbers or enums, or a reference to a type derived from its own; null when there is none.
+		Func<object?, object?>? Standard(TypeSymbol source, TypeSymbol destination)
+		{
+			if (Conversions.ClassifyImplicit(source, destination, null) is not (ConversionKind.None or ConversionKind.UserDefined))
+				return DynamicBinder.Converter(source, destination, null);
+			var type = destination.ClrType;
+			return Conversions.ClassifyExplicit(source, destination) switch
+			{
+				ConversionKind.None => null,
+				ConversionKind.ExplicitReference => value => value is null || type.IsInstanceOfType(value) ? value
+					: throw new InvalidCastException($"Cannot convert type '{ReqqText.TypeName(value.GetType())}' to '{ReqqText.TypeName(type)}'."),
+				_ => value => DynamicOperations.TryConvertExplicitly(ReqqValue.FromObject(value), type, isChecked, out var converted) ? converted.ToObject()
+					: throw new InvalidCastException($"Cannot convert type '{source.Name}' to '{destination.Name}'."),
+			};
+		}
 	}
 
 	// ── Calls ───────────────────────────────────────────────────────────────────────
