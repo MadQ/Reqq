@@ -5,6 +5,7 @@
 | [design/](design/) | **Why**: design notes and decisions | in progress |
 | [language/](language/) | **What**: the normative language reference | [source text](language/source.md), [clauses](language/clauses.md), [loops](language/do.md), [parsing text](language/parsing.md), [host commands](language/address.md), [names the host exposes](language/expose.md), [the `reqq` command](language/command.md) |
 | [guide/](guide/) | **How**: first steps, coming from another language, tutorials, how-to, concepts | [first script](guide/start/first-script.md), [coming from bash](guide/from/bash.md), [renaming files](guide/tutorials/rename-files.md), [files and folders](guide/how-to/files.md), [the sandbox](guide/concepts/sandbox.md) |
+| [api/](api/) | The API reference, made from the comments in the source | [ReqqEngine](api/reqqengine.md), [ReqqSession](api/reqqsession.md) |
 | [hosting/](hosting/) | Embedding Reqq in a .NET application | [run a script](hosting/run-a-script.md), [values](hosting/values.md), [permissions](hosting/permissions.md) |
 | [repl/](repl/README.md) | Using the REPL and its meta-commands | [the REPL](repl/README.md): entries, variables, procedures |
 | [diagnostics/](diagnostics/README.md) | One page per diagnostic ID (`RQ0001`, …) | lexer and parser diagnostics |

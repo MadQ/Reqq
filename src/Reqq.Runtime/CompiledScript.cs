@@ -339,7 +339,7 @@ public abstract class CompiledScript
 	/// The first step of an async body's state machine: <paramref name="frames"/> calls, each counted and checked as
 	/// <see cref="Enter()"/> counts one, as the interpreter counts the calls its lowering makes on the body's thread (a
 	/// procedure's two: the lambda that calls it, and itself). One that fails takes back those before it, which no
-	/// <see cref="Exit"/> would: the step's <c>finally</c> has not begun.
+	/// <see cref="Exit(int)"/> would: the step's <c>finally</c> has not begun.
 	/// </summary>
 	protected void Enter(int frames)
 	{

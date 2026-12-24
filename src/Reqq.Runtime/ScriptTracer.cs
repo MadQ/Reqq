@@ -80,7 +80,7 @@ public sealed class ScriptTracer(TextWriter output, IFormatProvider? culture, Tr
 		public bool Pauses = pauses;
 		public bool Set = set;
 
-		/// <summary>The flow this one was made from, which <see cref="Set(int)"/> gives back: null for the main body's.</summary>
+		/// <summary>The flow this one was made from, which <see cref="ScriptTracer.Set(int)"/> gives back: null for the main body's.</summary>
 		public readonly Flow? Outer = outer;
 	}
 

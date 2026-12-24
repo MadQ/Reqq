@@ -2824,6 +2824,7 @@ docs/
 ├─ language/          what: the language reference (normative)
 ├─ guide/             how: tutorials and walkthroughs
 ├─ hosting/           embedding API guide
+├─ api/               API reference, made from the XML comments
 ├─ repl/              REPL usage and meta-commands
 └─ diagnostics/       one page per diagnostic ID (RQ0001, …)
 ```
@@ -2836,8 +2837,8 @@ docs/
 	Semantics tests parse and bind the other diagnostic pages'. The design notes' are not, as they
 	are often proposals, not built yet.
 - **A site and guides are planned:** the [documentation plan](documentation-plan.md).
-- API reference is generated from XML doc comments; a site generator (e.g. DocFX) can be
-	added later without moving files.
+- **The API reference is made from the XML comments** by a test, `The_API_reference_is_what_the_comments_say`, which fails when they
+	have changed since (*built 2026-12-24*; the plan says why not DocFX).
 
 ## 16. Open questions
 
@@ -3522,6 +3523,7 @@ Open questions elsewhere:
 	between a raw string's indentation and a hole that starts the line are no longer lost.
 - 2026-12-23: §4, **Breaking:** `name as string?` starts as null, not as `""`.
 - 2026-12-23: §7, **Breaking:** an exposed variable used before its first assignment is RQ0100 in a procedure with a declared return type too.
+- 2026-12-24: §15, the API reference is made from the XML comments, by our own code.
 - 2026-12-24: §13, the groups of a condition with `and` and `or` have a background in the REPL.
 - 2026-12-24: §8 and §12, the gaps of [#32](https://github.com/MadQ/Reqq/issues/32). **Breaking:** in the `reqq` command, the code of
 	an `interpret` loads modules from the script's folder only, and no file loads one from a network share it is not on (RQ0051); a

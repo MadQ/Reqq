@@ -1,0 +1,29 @@
+# API reference
+
+The types a .NET program uses to run Reqq scripts, made from the comments in the source. Start with
+[Run a script from C#](../hosting/run-a-script.md) to see them at work.
+
+The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which are in `Reqq.Runtime`.
+
+| Type | |
+|---|---|
+| [`ExecutionTier`](executiontier.md) | Which execution tier runs a script ([language design §11](../design/language-design.md#11-execution-architecture)). |
+| [`KeptCallScope`](keptcallscope.md) | The scope [`CancelKeptCalls`](reqqengine.md#cancelkeptcalls) makes. |
+| [`ModuleResolver`](moduleresolver.md) | Finds the module a script's `requires` names ([language design §7](../design/language-design.md#7-control-flow), *Modules*). |
+| [`ModuleResolvers`](moduleresolvers.md) | Ready-made [`ModuleResolver`](moduleresolver.md)s. |
+| [`ReqqCanceledException`](reqqcanceledexception.md) | The end of a run its host cancelled with a [`CancellationToken`](https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken), [RQ1010](../diagnostics/RQ1010.md) ([language design §7](../design/language-design.md#7-control-flow), *Cancellation*), with the place the run had got to when it stopped. |
+| [`ReqqEngine`](reqqengine.md) | Runs Reqq scripts. |
+| [`ReqqException`](reqqexception.md) | One of Reqq's own run-time errors, with an ID like a diagnostic's ([RQ1000](../diagnostics/RQ1000.md) and up) and the place in the script ([language design §7](../design/language-design.md#7-control-flow), run-time errors). |
+| [`ReqqSession`](reqqsession.md) | A REPL session ([language design §13](../design/language-design.md#13-repl)). |
+| [`RunResult`](runresult.md) | What [`Run`](reqqengine.md#run) made of a script. |
+| [`ScriptCompletion`](scriptcompletion.md) | One thing a REPL can offer to complete a word with ([`Complete`](reqqsession.md#complete)). |
+| [`ScriptCompletionKind`](scriptcompletionkind.md) | What a [`ScriptCompletion`](scriptcompletion.md) names. |
+| [`ScriptCompletions`](scriptcompletions.md) | What [`Complete`](reqqsession.md#complete) offers. |
+| [`ScriptDiagnostic`](scriptdiagnostic.md) | A problem the compiler found in a script, with its place ([language design §12](../design/language-design.md#12-embedding)). |
+| [`ScriptModule`](scriptmodule.md) | A module a [`ModuleResolver`](moduleresolver.md) found. |
+| [`ScriptPlace`](scriptplace.md) | Where in a script a run-time error happened ([language design §7](../design/language-design.md#7-control-flow), run-time errors). |
+| [`ScriptSeverity`](scriptseverity.md) | How serious a [`ScriptDiagnostic`](scriptdiagnostic.md) is. |
+| [`ScriptTextGroup`](scripttextgroup.md) | A group of a condition in a script's text ([`Groups`](reqqsession.md#groups)). |
+| [`ScriptTextKind`](scripttextkind.md) | What a piece of a script's text is, for coloring it ([`Classify`](reqqsession.md#classify)). |
+| [`ScriptTextSpan`](scripttextspan.md) | A piece of a script's text and what it is ([`Classify`](reqqsession.md#classify)). |
+| [`ScriptTrace`](scripttrace.md) | What a script's run traces before its own `trace` says otherwise ([language design §7](../design/language-design.md#7-control-flow), *Tracing*), from least to most. |
