@@ -2699,6 +2699,20 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		meta-command for it.
 	- *Rejected:* colors from the binder (procedures apart from variables), which would bind the
 		entry at every key; a later slice may add them.
+- **The groups of a condition have a background** as the entry is typed (*agreed and built 2026-12-24*,
+	[idea 12](dumb-ideas.md)): `[1 < a and a < 9] or [b and c]`, each group a shade of the terminal's own.
+	- *An `and` that is a side of an `or`,* in a condition as in a pattern, which only the rule that `and` binds tighter shows.
+		With one of the words alone, or in brackets, there is nothing to tell apart. The first group of a pattern has what
+		is tested in it: `[a is >= 2 and < 10] or [> 22 and < 30]`, as the parser has it.
+	- *A group in a group* (`a and f(b and c or d) or e`) is a step further, three at most; to be looked at again once used.
+	- *A step is lighter on a dark background and darker on a light one,* a tenth or less of the way, with the hue as it is: more people see a
+		change of lightness than one of saturation.
+	- *The terminal is asked for its background* (the escape sequence OSC 11), once, at the start, with a question behind it that every terminal
+		answers, so the wait ends there and not at a time limit. Windows Terminal answers within hundredths of a second. The console window
+		that comes with Windows ignores the question, and shows no groups: a guess could be hard to read.
+		What is typed while it waits is kept, and a late answer is still taken. Outside Windows it is asked only where `COLORTERM` says 24-bit color.
+	- *In the hosting API* as `ReqqSession.Groups`, for the reason `Classify` is. `NO_COLOR` turns it off too.
+	- *Not in the preview pane or the editors:* an editor's grammar can't, as a theme's rules color a text, not what is behind it.
 - **Editors** get their colors from a TextMate grammar, `editors/vscode/syntaxes/reqq.tmLanguage.json`, in a small extension for
 	Visual Studio Code ([how to install it](../../editors/README.md)). *Decided and built 2026-12-23.*
 	- *Patterns, not the parser.* Visual Studio reads the same format, and nothing has to run. The price is a wrong color now and
@@ -3508,6 +3522,7 @@ Open questions elsewhere:
 	between a raw string's indentation and a hole that starts the line are no longer lost.
 - 2026-12-23: §4, **Breaking:** `name as string?` starts as null, not as `""`.
 - 2026-12-23: §7, **Breaking:** an exposed variable used before its first assignment is RQ0100 in a procedure with a declared return type too.
+- 2026-12-24: §13, the groups of a condition with `and` and `or` have a background in the REPL.
 - 2026-12-24: §8 and §12, the gaps of [#32](https://github.com/MadQ/Reqq/issues/32). **Breaking:** in the `reqq` command, the code of
 	an `interpret` loads modules from the script's folder only, and no file loads one from a network share it is not on (RQ0051); a
 	handler's result of a public type of which nothing is granted is that type, not an `object`, so a use of its members is RQ0133.

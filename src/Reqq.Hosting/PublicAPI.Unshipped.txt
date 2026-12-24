@@ -142,3 +142,11 @@ Reqq.Hosting.ReqqEngine.Expose<T>(string! name, T value) -> void
 Reqq.Hosting.ReqqEngine.ExposeProperty<T>(string! name, System.Func<T>! get, System.Action<T>? set = null) -> void
 Reqq.Hosting.ReqqEngine.Warned.get -> System.Action<System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptDiagnostic!>!>?
 Reqq.Hosting.ReqqEngine.Warned.set -> void
+Reqq.Hosting.ReqqSession.Groups(string! text) -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptTextGroup>!
+Reqq.Hosting.ScriptTextGroup
+Reqq.Hosting.ScriptTextGroup.Depth.get -> int
+Reqq.Hosting.ScriptTextGroup.Length.get -> int
+Reqq.Hosting.ScriptTextGroup.ScriptTextGroup() -> void
+Reqq.Hosting.ScriptTextGroup.ScriptTextGroup(int start, int length, int depth) -> void
+Reqq.Hosting.ScriptTextGroup.Start.get -> int
+override Reqq.Hosting.ScriptTextGroup.ToString() -> string!

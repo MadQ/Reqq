@@ -193,6 +193,21 @@ public sealed partial class ReqqSession
 	}
 
 	/// <summary>
+	/// The groups of <paramref name="text"/>'s conditions that nothing but the rule that <c>and</c> binds tighter than <c>or</c>
+	/// shows, in order, for a REPL to mark as the entry is typed (language design §13): each <c>and</c> that is a side of an
+	/// <c>or</c> without brackets. <c>a is &gt;= 2 and &lt; 10 or &gt; 22 and &lt; 30</c> has two, <c>a and b</c> and
+	/// <c>(a and b) or c</c> none.
+	/// </summary>
+	/// <remarks>From the parser alone, as <see cref="Classify"/>. A group inside another comes after it.</remarks>
+	/// <param name="text">The lines of the entry so far.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+	public IReadOnlyList<ScriptTextGroup> Groups(string text)
+	{
+		ArgumentNullException.ThrowIfNull(text);
+		return [.. TextClassifier.Groups(Parser.ParseEntry(SourceText.From(text), abutment)).Select(group => new ScriptTextGroup(group.Start, group.Length, group.Depth))];
+	}
+
+	/// <summary>
 	/// Compiles and runs <paramref name="entry"/> in the session. With compile-time errors it does not
 	/// run, and the result has its diagnostics, placed in the entry. A run-time error is thrown to the
 	/// caller as <see cref="ReqqEngine.Run"/> throws it.

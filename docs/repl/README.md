@@ -42,6 +42,11 @@ in the terminal's own colors, so its theme decides how they look. A word is colo
 only where Reqq reads it as one: in `value = 5`, `value` is a variable. Set the `NO_COLOR`
 environment variable to anything to turn the colors off.
 
+`and` binds tighter than `or`. Where both are in one condition without brackets, the parts joined by `and` get a slightly different
+background, so you see what belongs together: in `a is >= 2 and < 10 or > 22 and < 30`, that is `a is >= 2 and < 10` and
+`> 22 and < 30`. This needs a terminal that tells its background color, such as Windows Terminal. The console window that comes with
+Windows doesn't.
+
 When standard input or standard output is redirected, the REPL reads plain lines instead, with
 the `...` prompt for each line after the first of an entry.
 

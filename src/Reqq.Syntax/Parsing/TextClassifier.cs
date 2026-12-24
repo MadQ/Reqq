@@ -33,6 +33,9 @@ public enum TextKind
 /// <summary>A piece of a text: where it is, in UTF-16 characters, and what.</summary>
 public readonly record struct TextPiece(int Start, int Length, TextKind Kind);
 
+/// <summary>An <c>and</c> that is one side of an <c>or</c>: where its text is, in UTF-16 characters, and in how many others like it, from 0.</summary>
+public readonly record struct TextGroup(int Start, int Length, int Depth);
+
 /// <summary>
 /// The pieces of a parsed text and what each is, to color it: for a session's <c>Classify</c> (language design §13), and for
 /// Explorer's preview pane, which loads the parser without the engine (§12).
@@ -74,6 +77,67 @@ public static class TextClassifier
 		}
 
 		return Spans(tree, kinds);
+	}
+
+	/// <summary>
+	/// Each <c>and</c> that is a side of an <c>or</c> with no brackets between them, which a reader has to know binds tighter:
+	/// <c>a is &gt;= 2 and &lt; 10</c> and <c>&gt; 22 and &lt; 30</c> in <c>a is &gt;= 2 and &lt; 10 or &gt; 22 and &lt; 30</c> (language design §13).
+	/// In order, one inside another after it, with a <see cref="TextGroup.Depth"/> one more.
+	/// </summary>
+	public static List<TextGroup> Groups(ParseResult tree)
+	{
+		var nodes = tree.Nodes;
+		var groups = new List<TextGroup>();
+		for (var n = 0; n < nodes.Length; n++)
+		{
+			if (!Is(tree, n, Keyword.Or))
+				continue;
+			// The right side is the node before the 'or', the left one the node before all of the right one.
+			var right = n - 1;
+			var left = right - nodes[right].SubtreeSize;
+			Add(tree, right, groups);
+			Add(tree, left, groups);
+		}
+
+		// In the order of the text, the longer of two that start together first, so each is inside those still open.
+		if (groups.Count == 0)
+			return groups;
+		var chars = new CharOffsets(tree.Source.Utf8.Span);
+		for (var g = 0; g < groups.Count; g++)
+		{
+			var start = chars[groups[g].Start];
+			groups[g] = new(start, chars[groups[g].Start + groups[g].Length] - start, 0);
+		}
+		groups.Sort((a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start) : b.Length.CompareTo(a.Length));
+		var ends = new Stack<int>();
+		for (var g = 0; g < groups.Count; g++)
+		{
+			while (ends.TryPeek(out var end) && end <= groups[g].Start)
+				ends.Pop();
+			groups[g] = groups[g] with { Depth = ends.Count };
+			ends.Push(groups[g].Start + groups[g].Length);
+		}
+		return groups;
+
+		// In UTF-8 offsets for now.
+		static void Add(ParseResult tree, int side, List<TextGroup> groups)
+		{
+			var nodes = tree.Nodes;
+			if (side < 0 || !Is(tree, side, Keyword.And))
+				return;
+			int first = int.MaxValue, last = -1;
+			for (var i = side - nodes[side].SubtreeSize + 1; i <= side; i++)
+				if (nodes[i].OwnsToken)
+				{
+					first = Math.Min(first, nodes[i].Token);
+					last = Math.Max(last, nodes[i].Token);
+				}
+			var start = tree.Lex.Tokens[first].Start;
+			groups.Add(new(start, tree.Lex.Tokens[last].End - start, 0));
+		}
+
+		static bool Is(ParseResult tree, int n, Keyword word) =>
+			tree.Nodes[n] is { Kind: NodeKind.Binary, OwnsToken: true } node && tree.Lex.Tokens[node.Token].Keyword == word;
 	}
 
 	static byte Plus(TextKind kind) => (byte)(kind + 1);
