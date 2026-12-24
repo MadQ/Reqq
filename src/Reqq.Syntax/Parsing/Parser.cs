@@ -1721,8 +1721,9 @@ public static class Parser
 			}
 
 			var start = count;
-			// C#'s 'ref a as int': no parameter is by reference. The word is a name before 'as'.
-			if ((At(Keyword.Ref) || At(Keyword.Out)) && Peek(1).Kind == TokenKind.Identifier && !IsLoose(Peek(1), Keyword.As))
+			// C#'s 'ref a as int': no parameter is by reference. The word is a name before 'as', and in 'lam out to' and 'lam out do'.
+			if ((At(Keyword.Ref) || At(Keyword.Out)) && Peek(1).Kind == TokenKind.Identifier
+				&& !IsLoose(Peek(1), Keyword.As) && !IsLoose(Peek(1), Keyword.To) && !IsLoose(Peek(1), Keyword.Do))
 			{
 				Report(DiagnosticCode.NotSupportedYet, Current.Span, $"a '{lex.GetString(Current)}' parameter (return the value instead, or a tuple of several)");
 				pos++;

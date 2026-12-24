@@ -49,7 +49,7 @@ sealed partial class BodyBinder
 	bool HiddenHere(SyntaxNode declaration)
 	{
 		var tree = program.Tree;
-		if (tree.IsScriptRequired || tree.InModule(declaration.Span.Start) || program.InTwoFiles.Contains(declaration.Children[0].Text))
+		if (tree.IsScriptRequired || tree.InModule(declaration.Span.Start) || program.InTwoFiles.Contains(declaration.Kind == NodeKind.Constant ? declaration.Text : declaration.Children[0].Text))
 			return false;
 		// A module's constants are bound with the script's top level, which has no owner.
 		return owner is not null ? tree.InModule(owner.Declaration.Span.Start) : constantBeingBound is not null && tree.InModule(constantStart);

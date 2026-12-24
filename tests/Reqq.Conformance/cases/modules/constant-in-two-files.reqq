@@ -1,0 +1,8 @@
+-- invalid: RQ0198
+-- A constant declared in the script and in a module is that one error: the module's procedure that
+-- uses it does not report it as undeclared besides, though a module does not see the script's.
+requires "lib/marking.reqq"
+
+constant Mark = "?"
+
+say marked("x")
