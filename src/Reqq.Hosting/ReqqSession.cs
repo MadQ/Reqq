@@ -388,6 +388,7 @@ public sealed partial class ReqqSession
 		var input = engine.Input;
 		var traceOutput = engine.TraceOutput ?? output;
 		var warned = engine.Warned;
+		var dropped = engine.AsyncErrorDropped;
 		// An entry's own #culture is applied by the run, over the session's.
 		var culture = this.culture ?? engine.Culture ?? CultureInfo.CurrentCulture;
 
@@ -439,7 +440,7 @@ public sealed partial class ReqqSession
 			var exitValue = ReqqValue.Null;
 			try
 			{
-				exited = ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, input, errors, threads, out exitValue);
+				exited = ReqqEngine.TellingDropped(dropped, drop => ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, input, errors, threads, drop, out exitValue));
 			}
 			finally
 			{

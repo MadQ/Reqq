@@ -48,6 +48,72 @@ public class WarnTests
 	}
 
 	/// <summary>
+	/// The errors of <c>async</c> calls that nobody awaited and that do not end the run go to
+	/// <see cref="ReqqEngine.AsyncErrorDropped"/>, each once, and never the one that does end it: that one is thrown, or was an
+	/// <c>exit</c>'s to hide. On all three tiers, for the four ways a run can end:
+	/// </summary>
+	/// <remarks>
+	/// An <c>exit</c> drops the one error; without one, the first of two is the run's and the second is dropped; an error of the
+	/// script's own drops the call's; and after <c>await Task.WhenAll(…)</c>, where no call's own task was awaited, the run's error
+	/// is the first call's, the same exception, which must not be told of a second time, but the second call's must be. The
+	/// calls run one after another, as the second waits for the first, so that which is first is no accident. Last, a call that
+	/// fails because it awaited another through a <c>WhenAll</c> fails with the other's exception: one error, told of once.
+	/// </remarks>
+	[Test]
+	[Arguments("a = bad(1)\nexit 5", "", "one:(5,16)")]
+	[Arguments("a = bad(1)\nb = after(a)", "one", "two:(9,2)")]
+	[Arguments("a = bad(1)\nraise ArgumentException(\"own\")", "own", "one:(5,16)")]
+	[Arguments("a = bad(1)\nawait Task.WhenAll(a, after(a))", "one", "two:(9,2)")]
+	[Arguments("call both\nexit 5", "", "one:(5,16)")]
+	public async Task A_dropped_error_of_an_async_call_goes_to_the_host(string main, string thrown, string dropped)
+	{
+		var script = main + "\n" + """
+
+			async procedure bad(n as int)
+				if n = 1 then raise InvalidOperationException("one")
+			end
+			async procedure after(other as Task)
+				do while not other.IsCompleted; nop; end
+				raise InvalidOperationException("two")
+			end
+			async procedure both()
+				await Task.WhenAll(bad(1), bad(0))
+			end
+			""";
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			var told = new List<string>();
+			var engine = new ReqqEngine { Output = Writer(), Tier = tier, AsyncErrorDropped = e => told.Add($"{e.Message}:{ScriptPlace.Of(e)}") };
+			engine.Allow(typeof(Task));
+			var error = "";
+			try
+			{
+				var result = engine.Run(script);
+				await Assert.That(string.Join(" ", result.Diagnostics.Select(d => d.ToString()))).IsEqualTo("");
+			}
+			catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+			{
+				error = e.Message;
+			}
+
+			await Assert.That((error, string.Join(" ", told))).IsEqualTo((thrown, dropped)).Because($"{tier}");
+		}
+	}
+
+	/// <summary>
+	/// A session's entry tells of its dropped errors as a run does, here behind the <c>exit</c> that ends the session.
+	/// </summary>
+	[Test]
+	public async Task A_sessions_entry_tells_of_a_dropped_error_too()
+	{
+		var told = new List<string>();
+		var session = new ReqqSession(new ReqqEngine { Output = Writer(), AsyncErrorDropped = e => told.Add(e.Message) });
+		session.Run("async procedure bad()\nraise InvalidOperationException(\"lost\")\nend");
+		session.Run("call bad\nexit");
+		await Assert.That(string.Join(" ", told)).IsEqualTo("lost");
+	}
+
+	/// <summary>
 	/// A tiered run that moves to the IL tier while it runs warns to the same writer before and after the move, since the
 	/// compiled code takes over the interpreted run rather than starting one of its own. With no heat at all the
 	/// loop moves as soon as its compile is done, so the two hundred thousand passes run on both tiers; a warning

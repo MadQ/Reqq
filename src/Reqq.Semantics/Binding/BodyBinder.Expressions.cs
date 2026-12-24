@@ -349,7 +349,28 @@ sealed partial class BodyBinder
 				break;
 		}
 
+		if (op is BinaryOperator.Equal or BinaryOperator.NotEqual or BinaryOperator.Less or BinaryOperator.LessOrEqual or BinaryOperator.Greater or BinaryOperator.GreaterOrEqual)
+			MentionJoinedText(node);
 		return BindBinary(node, op, left, right);
+	}
+
+	/// <summary>
+	/// RQ0224 for <c>say "same:" a = b</c>: a comparison binds looser than the blank, so it compares the joined text. Only where
+	/// that text starts with a string, which reads as a label: <c>if first last = "Ada Lovelace"</c> means what it says. Asked of
+	/// the syntax, as strings alone are joined to one when bound; with parentheses around the text, it is meant.
+	/// </summary>
+	void MentionJoinedText(SyntaxNode comparison)
+	{
+		var left = comparison.Children[0];
+		var joined = false;
+		while (left.Kind is NodeKind.BlankConcatenation or NodeKind.AbuttalConcatenation || left.TokenKind == TokenKind.BarBar && left.Kind == NodeKind.Binary)
+		{
+			left = left.Children[0];
+			joined = true;
+		}
+
+		if (joined && (left.Kind == NodeKind.InterpolatedString || left.Kind == NodeKind.Literal && left.TokenKind == TokenKind.String))
+			Report(DiagnosticCode.ComparisonAfterText, comparison, comparison.Text);
 	}
 
 	/// <summary>
@@ -607,7 +628,13 @@ sealed partial class BodyBinder
 			return BindDelegateCall(call, callee, ReadExposed(callee, name, exposed.Type), arguments);
 		// Peek, not Lookup: a lambda that calls a procedure named like a variable around it does not capture that variable.
 		if (Peek(name) is { Type: { } variableType } && (variableType.IsDelegate || variableType.Kind == TypeKind.Dynamic))
-			return BindDelegateCall(call, callee, new BoundVariable(callee, Lookup(name)!), arguments);
+		{
+			var variable = new BoundVariable(callee, Lookup(name)!);
+			return variableType.Kind == TypeKind.Dynamic && constantBeingBound is null && FindProcedure(name) is { } beside
+				? BindCallOfEither(call, callee, variable, beside, arguments)
+				: BindDelegateCall(call, callee, variable, arguments);
+		}
+
 		if (FindProcedure(name) is not null)
 			return BindProcedureCall(call, callee, arguments);
 		if (TypeSymbol.FromKeyword(name) is { } keywordType)
@@ -643,6 +670,34 @@ sealed partial class BodyBinder
 		if (Lookup(name) is { Type: { Kind: not TypeKind.Error } } value)
 			return BindDelegateCall(call, callee, new BoundVariable(callee, value), arguments);
 		return BindProcedureCall(call, callee, arguments);
+	}
+
+	static readonly System.Reflection.MethodInfo IfCallableMethod = typeof(DynamicOperations).GetMethod(nameof(DynamicOperations.IfCallable))!;
+
+	/// <summary>
+	/// <c>q()</c> where <c>q</c> is a <c>dynamic</c> <paramref name="variable"/> and <paramref name="procedure"/> has the same name
+	/// (.NET interop §2, <i>Lambdas and delegates</i>): the variable's value when it can be called, as a delegate variable
+	/// wins, else the procedure, as it wins over a variable of any other type. Which it is shows only when the line runs, so
+	/// the call is a dynamic one, of the value or of a delegate of the procedure: the arguments are bound, and run, once.
+	/// </summary>
+	BoundExpression BindCallOfEither(SyntaxNode call, SyntaxNode callee, BoundVariable variable, ProcedureSymbol procedure, List<SyntaxNode> arguments)
+	{
+		// A lambda, which no dynamic call takes, can only be for the procedure. The names of the procedure's parameters say that it
+		// is meant: no delegate a script makes has such names, only a host's own delegate type or object can.
+		var names = ArgumentNames(arguments);
+		if (arguments.Exists(a => Unparenthesized(a).Kind == NodeKind.Lambda)
+			|| !names.IsDefault && names.All(name => name is null || procedure.Parameters.Any(p => p.Name == name)))
+			return BindProcedureCall(call, callee, arguments);
+		// With arguments the procedure does not take, the value is all there is to call.
+		if (arguments.Count < procedure.RequiredParameters || arguments.Count > procedure.Parameters.Length)
+			return BindDelegateCall(call, callee, variable, arguments);
+
+		var other = new BoundProcedureGroup(callee, this, procedure) { Taking = arguments.Count }.Natural();
+		if (other is BoundError)
+			return BindArgumentsOnly(call, arguments);
+		var callable = new BoundMethodCall(callee, null, IfCallableMethod, [Convert(variable, TypeSymbol.Object, callee)]);
+		var target = new BoundCoalesce(callee, Convert(callable, TypeSymbol.Dynamic, callee), Convert(other, TypeSymbol.Dynamic, callee), TypeSymbol.Dynamic);
+		return BindDelegateCall(call, callee, target, arguments);
 	}
 
 	/// <summary>A call to the procedure <paramref name="callee"/> names: arguments converted to the parameter types, defaults for the ones left out.</summary>

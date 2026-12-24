@@ -61,7 +61,7 @@ public static class ScriptInterpreter
 	/// <exception cref="ArgumentException"><paramref name="environments"/> has fewer handlers than the program uses, or there is a
 	/// <paramref name="tierUp"/> and the program was not bound to move.</exception>
 	/// <exception cref="ReqqCanceledException">The run was cancelled, with the place it had got to.</exception>
-	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null, int heat = 0, TierUp? tierUp = null, TextReader? input = null, ScriptThreadSource? threads = null, TextWriter? errors = null)
+	public static ReqqValue Run(BoundProgram program, TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null, int heat = 0, TierUp? tierUp = null, TextReader? input = null, ScriptThreadSource? threads = null, TextWriter? errors = null, Action<Exception>? dropped = null)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
@@ -75,6 +75,7 @@ public static class ScriptInterpreter
 		machine.Trace(tracer, program.NeedsTracer);
 		machine.Read(input);
 		machine.Warn(errors);
+		machine.Drop(dropped);
 		// Heat before Watch, as Heat may throw: nothing between Watch and the try may, or End would not lower the thread's
 		// count of main bodies (ScriptRun.MainBodyHere).
 		if (tierUp is not null)
@@ -173,7 +174,7 @@ public static class ScriptInterpreter
 	/// stopped with this one (<see cref="RunCancellation"/>).
 	/// </remarks>
 	/// <exception cref="ReqqCanceledException"><paramref name="cancellationToken"/> cancelled the entry, as it cancels a run (<see cref="Run"/>).</exception>
-	public static bool RunEntry(BoundProgram program, TextWriter output, CultureInfo culture, Delegate[]? environments, VariableCell[] given, VariableCell?[] cells, InterpretCode? interpret, RunCancellation cancellation, ScriptTracer? tracer, CancellationToken cancellationToken, TextReader? input, TextWriter? errors, ScriptThreadSource? threads, out ReqqValue exitValue)
+	public static bool RunEntry(BoundProgram program, TextWriter output, CultureInfo culture, Delegate[]? environments, VariableCell[] given, VariableCell?[] cells, InterpretCode? interpret, RunCancellation cancellation, ScriptTracer? tracer, CancellationToken cancellationToken, TextReader? input, TextWriter? errors, ScriptThreadSource? threads, Action<Exception>? dropped, out ReqqValue exitValue)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot run.");
@@ -185,6 +186,7 @@ public static class ScriptInterpreter
 		machine.Trace(tracer, program.NeedsTracer);
 		machine.Read(input);
 		machine.Warn(errors);
+		machine.Drop(dropped);
 		for (var i = 0; i < given.Length; i++)
 			machine.Globals[i] = ReqqValue.FromReference(given[i]);
 		exitValue = ReqqValue.Null;

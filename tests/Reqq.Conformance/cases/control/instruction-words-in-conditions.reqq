@@ -1,3 +1,4 @@
+-- info: RQ0224 RQ0224
 -- No keyword is reserved, so a condition with a 'then' may hold variables named as instructions are, joined by a blank.
 say = "a"
 trace = "b"

@@ -197,9 +197,9 @@ forgotten.reqq(5,2): error InvalidOperationException: disk full
 
 Three things to know:
 
-- **An `exit` hides it.** A script that ends with `exit`, even `exit 0`, or with a `return 0` from its `main`, still waits for
-	its calls, but ends with that exit code, and the error is not shown. An error of the script's own hides it too. When
-	several calls failed, you see the first.
+- **An `exit` wins.** A script that ends with `exit`, even `exit 0`, still waits for its calls, but ends with that exit code.
+	So does an error of the script's own, and when several calls failed, the first of them. `reqq` writes a line that starts with
+	`warning` to standard error for each error that is dropped so. A `return`, at the top level or in `main`, hides nothing.
 - **Only an `await` of the call's own task counts.** An error that you caught at `await Task.WhenAll(a, b)` comes back at the
 	end of the script. When calls may fail, await each one in a `try`, or catch the error in the body and return it as a result.
 - **This is for Reqq's own calls.** A task from .NET, such as `File.WriteAllTextAsync(…)` or `Task.Run(…)`, is not waited for,

@@ -7,7 +7,7 @@ using Reqq.Syntax.Parsing;
 namespace Reqq.Semantics.Binding;
 
 // The script's arguments by name, 'args', and the procedure a script without instructions of its own starts with, 'main'
-// (language design §7, Script arguments). Both are lowered to what a script could write itself: 'exit main(args)'.
+// (language design §7, Script arguments). Both are lowered to what a script could write itself: 'return main(args)'.
 sealed partial class BodyBinder
 {
 	/// <summary>The name that reads the script's arguments, where nothing in scope has it.</summary>
@@ -102,7 +102,7 @@ sealed partial class BodyBinder
 		var call = CallProcedure(name, main, arguments, name);
 		if (main.IsAsync)
 			call = AwaitValue(name, name, call);
-		return main.ReturnType!.Kind == TypeKind.Void ? new BoundExpressionStatement(name, call) : new BoundExit(name, call);
+		return main.ReturnType!.Kind == TypeKind.Void ? new BoundExpressionStatement(name, call) : new BoundReturn(name, call);
 	}
 
 	/// <summary>Why a script cannot start with <paramref name="main"/>; empty when an error elsewhere says so, null when it can.</summary>

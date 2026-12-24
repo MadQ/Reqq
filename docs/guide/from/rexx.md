@@ -85,7 +85,7 @@ so an argument with blanks stays whole, and `parse arg a b` splits the arguments
 | `parse source` | `script.path` and `script.folder` for the script's file |
 | `parse version`, `parse linein` | no equivalent |
 | `call f , 2` | a default value and a named argument |
-| a comma that continues a line | brackets, or a line that starts with `.` |
+| a comma that continues a line | an operator at the end of the line, brackets, or a line that starts with `.` |
 
 A stem with a default becomes a dictionary with a default. A compound tail such as `grid.x.y` becomes `grid[x, y]`:
 

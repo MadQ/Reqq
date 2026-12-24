@@ -1,0 +1,8 @@
+-- The variable's value cannot be called, so the procedure is, chosen as the line runs: an argument it does not take is
+-- then a run-time error, as in any dynamic call.
+q as dynamic = 5
+say q(1)
+say q("one")
+procedure q(n as int)
+	return n
+end

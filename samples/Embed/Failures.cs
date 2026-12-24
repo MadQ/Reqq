@@ -10,6 +10,7 @@ static class Failures
 	{
 		Thrown(output);
 		Warned(output);
+		Dropped(output);
 		await StoppedAsync(output);
 		await ManyAsync(output);
 	}
@@ -47,6 +48,24 @@ static class Failures
 			count = 5
 			if not count > 3 then say "few"
 			""");
+	}
+
+	static void Dropped(TextWriter output)
+	{
+		var engine = new ReqqEngine
+		{
+			Output = output,
+			AsyncErrorDropped = error => output.WriteLine($"dropped: {ScriptPlace.Of(error)} {error.Message}"),
+		};
+		var result = engine.Run("""
+			call save
+			exit 0
+
+			async procedure save()
+				raise InvalidOperationException("disk full")
+			end
+			""");
+		output.WriteLine($"exit value: {result.ExitValue}");
 	}
 
 	static async Task StoppedAsync(TextWriter output)

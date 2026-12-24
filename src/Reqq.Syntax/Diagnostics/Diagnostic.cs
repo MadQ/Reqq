@@ -174,6 +174,9 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0051: a <c>requires</c> whose module the host's resolver refuses to load; the arguments are the name and why.</summary>
 	ModuleRefused = 51,
 
+	/// <summary>RQ0052: something named <c>true</c>, <c>false</c>, <c>null</c>, <c>not</c> or <c>lam</c>, which could never be read; the arguments are the name and what an expression reads it as.</summary>
+	NameNeverRead = 52,
+
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
 	/// <summary>RQ0100: a variable read before anything declares or assigns it.</summary>
@@ -594,6 +597,9 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0223: an <c>otherwise</c> after a concatenation or an interpolated string, which is never null. A warning.</summary>
 	OtherwiseAfterText = 223,
 
+	/// <summary>RQ0224: a comparison after a joined text that starts with a string, which compares all of it; the argument is the operator. An information.</summary>
+	ComparisonAfterText = 224,
+
 	/// <summary>RQ0666: a <c>jump</c> without <c>anyway</c>, where <c>#dijkstra on</c> asks for this warning.</summary>
 	JumpConsideredHarmful = 666,
 }
@@ -608,7 +614,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 	/// <summary>The diagnostic's ID, such as <c>RQ0002</c>.</summary>
 	public string Id => $"RQ{(int)Code:D4}";
 
-	/// <summary>How serious it is: an error, but for the warnings, which leave the code to run.</summary>
+	/// <summary>How serious it is: an error, but for the warnings and the hints, which leave the code to run.</summary>
 	public DiagnosticSeverity Severity => Code switch
 	{
 		DiagnosticCode.BlankBeforeIndex => DiagnosticSeverity.Warning,
@@ -616,6 +622,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.EntryPointIgnored or DiagnosticCode.StringsTouch => DiagnosticSeverity.Warning,
 		DiagnosticCode.ObjectComparedWithText or DiagnosticCode.NotBeforeComparison or DiagnosticCode.OtherwiseAfterText => DiagnosticSeverity.Warning,
 		DiagnosticCode.JumpConsideredHarmful => DiagnosticSeverity.Warning,
+		// It can be meant: 'if "Dr. " name = title'.
+		DiagnosticCode.ComparisonAfterText => DiagnosticSeverity.Info,
 		_ => DiagnosticSeverity.Error,
 	};
 
@@ -646,6 +654,9 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.Expected => $"Expected {Argument}.",
 		DiagnosticCode.UnexpectedToken => $"Unexpected {Argument}: the clause is complete before it. Separate clauses with a new line or ';'.{(Argument2 is null ? "" : $" For a variable of that name, write '({Argument2})'.")}",
 		DiagnosticCode.KeywordCase => $"Keywords are lowercase: did you mean '{Argument}'?",
+		DiagnosticCode.NotAnInstruction when Argument is not null => $"Only an instruction, an assignment or a call can be a clause. To call '{Argument}', write 'call {Argument} …' or '{Argument}(…)'. A command for the host goes to 'address' (or inside 'do address').",
+		DiagnosticCode.NameNeverRead => $"'{Argument}' cannot be a name: an expression always reads it as {Argument2}, so what it names could never be used. Choose another name.",
+		DiagnosticCode.ComparisonAfterText => $"The text before '{Argument}' is joined first, so all of it is compared. To join the result of a comparison, put parentheses around that: '\"…\" (x {Argument} …)'.",
 		DiagnosticCode.NotAnInstruction => "Only an instruction, an assignment or a call can be a clause. A command for the host goes to 'address' (or inside 'do address').",
 		DiagnosticCode.InvalidAssignmentTarget => "Only a variable, a member or an indexer can be assigned to.",
 		DiagnosticCode.DoubleEquals => "'==' is not an operator: Reqq compares with '='.",

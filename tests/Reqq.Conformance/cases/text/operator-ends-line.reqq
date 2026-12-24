@@ -1,0 +1,36 @@
+-- A line that ends with an operator goes on with the next one: a symbol, a word, 'is' and what may follow it, a sign,
+-- with a comment or an empty line between. A block lambda in brackets, where the lexer ends no clause, reads alike.
+total = 1 +
+	2 *
+	3
+say total
+x = 5
+if x > 3 and -- the lower bound
+
+	x < 9 then say "in"
+say x is
+	> 1 and
+	< 9
+name as string?
+say name is not
+	null or not
+	false
+say "name:" ||
+	(name otherwise
+		"none")
+say 2 *
+	-
+	1
+a = List of int()
+b = a
+say a is same as
+	b
+[1, 2].ToList().ForEach(lam n do
+	sum = n +
+		10
+	say sum
+end)
+-- After a word that joins conditions, a next line with '=' is a comparison, as anywhere in one.
+ready = x = 5 and
+	total = 7
+say ready total

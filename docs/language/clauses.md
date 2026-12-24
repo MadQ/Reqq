@@ -43,17 +43,27 @@ two
 A CHAIN HAS A LINE FOR EACH CALL
 ```
 
-An operator at the end of a line does not carry the clause on. Put the expression in brackets to break it there.
+A line that ends with an operator goes on with the next one: a symbol such as `+`, `||` or `<`, or a word such as `and`, `or`, `not`, `is`
+or `otherwise`. An empty line or a comment may come between.
 
 ```rexx
-total = (1 +
-	2)
+total = 1 +
+	2
 say total
+if total > 1 and
+	total < 9 then say "in between"
 ```
 
 ```output
 3
+in between
 ```
+
+- The `=` of an assignment is no operator: start the value on its line.
+- When the next line starts with an instruction, such as `say`, the operator lacks its operand
+	([RQ0019](../diagnostics/RQ0019.md)). A `;` after the operator ends the clause too.
+- The same goes for a next line such as `y = 3`, which reads as an assignment. Only after `and`, `or` and `xor` is it a comparison.
+- A line cannot *start* with an operator. Put the expression in brackets for that.
 
 A line that starts with `.` goes on with the last value of the line before, as if it stood right after it. In
 `say a || b` followed by `.Trim()`, only `b` is trimmed. Blank lines and comments may come between. A `;` is not undone by it:
@@ -77,7 +87,7 @@ Reqq looks at the first one or two words and symbols of a clause, in this order:
 | anything else | an expression: an assignment to a member or an indexer, or a [call](#calls-and-commands) |
 
 Keywords are not reserved. The second token decides first, so `say = 5` assigns to a variable called `say`, while `say 5` is the
-instruction.
+instruction. Five words [cannot be names](source.md#identifiers-and-keywords) all the same: `true`, `false`, `null`, `not` and `lam`.
 
 ```rexx
 say = 5
@@ -118,7 +128,7 @@ done
 ```
 
 `call` takes its arguments either without parentheses, separated by commas, or in an argument list with no blank before its `(`.
-Without `call`, the brackets are needed: `log "done"` is not a call.
+Without `call`, the brackets are needed: `log "done"` is not a call, and the error says how to make it one.
 
 ## Blocks
 
@@ -178,8 +188,7 @@ Of what is wrong with the form of a clause, Reqq reports the first problem only,
 types and literals are checked one by one, so one run can show several errors, for one clause too. Nothing runs while there is one.
 
 Text that ends inside a block, an open `(` or `[`, an interpolation hole, a `/*` comment or a verbatim or raw string, or right
-after an `if` or `when` condition, `then` or `else`, is *incomplete*: the [REPL](../repl/README.md) then asks for another line. An operator at
-the end of a line is an error instead.
+after an operator, an `if` or `when` condition, `then` or `else`, is *incomplete*: the [REPL](../repl/README.md) then asks for another line.
 
 | Diagnostic | What causes it |
 |---|---|

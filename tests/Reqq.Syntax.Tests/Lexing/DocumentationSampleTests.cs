@@ -20,8 +20,8 @@ public partial class DocumentationSampleTests
 	[GeneratedRegex(@"```rexx\n(.*?)```", RegexOptions.Singleline)]
 	private static partial Regex RexxFence();
 
-	/// <summary>A first line <c>-- invalid: RQ0019</c>, or <c>-- warning: RQ0049</c> for a sample that parses with a warning.</summary>
-	[GeneratedRegex(@"^-- (?:invalid|warning): (RQ\d{4})")]
+	/// <summary>A first line <c>-- invalid: RQ0019</c>, or <c>-- warning: RQ0049</c> for a sample that parses with a warning (<c>-- info:</c> for a hint).</summary>
+	[GeneratedRegex(@"^-- (?:invalid|warning|info): (RQ\d{4})")]
 	private static partial Regex InvalidMarker();
 
 	/// <summary>A sample's first line <c>-- module: lib/text.reqq</c>: the sample is a module the page's others may require (tests/Reqq.Conformance/cases/README.md).</summary>

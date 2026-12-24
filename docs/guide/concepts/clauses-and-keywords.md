@@ -48,20 +48,22 @@ total: 3
 AHOY
 ```
 
-An operator at the end of a line does not keep the clause open. Reqq reads two clauses, and reports both:
+So does a line that ends with an operator, as there is more to come:
 
 ```rexx
--- invalid: RQ0019 RQ0022
 total = 1 +
 	2
+ready = total = 3 and
+	total < 9
+say total ready
 ```
 
-```text
-script.reqq(2,12): error RQ0019: Expected an expression.
-script.reqq(3,2): error RQ0022: Only an instruction, an assignment or a call can be a clause. A command for the host goes to 'address' (or inside 'do address').
+```output
+3 True
 ```
 
-Put the expression in parentheses to break it over lines. Nothing ran here: Reqq checks the whole script before it starts.
+The operator has to end the line. At the start of the next one it is too late: `total = 1` is whole, so Reqq reads two clauses there.
+Parentheses help if you like your operators in front.
 
 The `;` matters after `then` too. An `if` without `do` takes one clause, so what follows the `;` always runs, unless it is an `else`:
 
@@ -116,14 +118,15 @@ script.reqq(2,5): error RQ0140: 'greet' is a procedure, not a value. Call it as 
 ```
 
 Arithmetic is done before joining, so `say "sum:" 1 + 2` writes `sum: 3`. Comparing is done after it, so put a comparison in
-parentheses: `say "same:" (name = "Ada")`. Without them, the joined text is compared, and the line writes `False`.
+parentheses: `say "same:" (name = "Ada")`. Without them, the joined text is compared, and the line writes `False`. Reqq points that
+out ([RQ0224](../../diagnostics/RQ0224.md)), and runs the script all the same.
 
 If you want blanks to be only spacing, a file can say
 [`#abutment off`](../../language/expressions.md#concatenation).
 
 ## Keywords are words in a place
 
-`say`, `if`, `do` and `end` are keywords only where Reqq expects them. None of them is reserved. A .NET type or member can have any
+`say`, `if`, `do` and `end` are keywords only where Reqq expects them. Nearly all of them can be names too. A .NET type or member can have any
 name, and a script can use it.
 
 Reqq decides from the start of a clause. A name followed by `=` is an assignment, whatever the name is. So is one followed by `+=`

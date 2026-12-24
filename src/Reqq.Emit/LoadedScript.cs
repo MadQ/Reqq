@@ -58,11 +58,12 @@ public sealed class LoadedScript : IDisposable
 	/// <paramref name="tracer"/> shows its clauses when it traces (language design §7, <i>Tracing</i>); a program
 	/// that can trace or interprets and gets none has one of its own, writing to <paramref name="output"/> and starting <c>off</c>.
 	/// <paramref name="threads"/> are where the bodies of its <c>async</c> calls run (<see cref="ScriptRun.Threads"/>), and
-	/// <paramref name="errors"/> is where its <c>warn</c> writes (<see cref="ScriptRun.ErrorOutput"/>).
+	/// <paramref name="errors"/> is where its <c>warn</c> writes (<see cref="ScriptRun.ErrorOutput"/>). <paramref name="dropped"/> is given the errors
+	/// of its <c>async</c> calls that do not end it (<see cref="ScriptRun.AsyncErrorDropped"/>).
 	/// </remarks>
 	/// <exception cref="ObjectDisposedException">The script was disposed.</exception>
 	/// <exception cref="ReqqCanceledException">The run was cancelled, with the place it had got to.</exception>
-	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null, ScriptThreadSource? threads = null, TextWriter? errors = null)
+	public ReqqValue Run(TextWriter output, CultureInfo culture, string[]? arguments = null, Delegate[]? environments = null, InterpretCode? interpret = null, CancellationToken cancellationToken = default, ScriptTracer? tracer = null, TextReader? input = null, ScriptThreadSource? threads = null, TextWriter? errors = null, Action<Exception>? dropped = null)
 	{
 		ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
 		environments ??= [];
@@ -75,7 +76,7 @@ public sealed class LoadedScript : IDisposable
 			tracer = new ScriptTracer(output, image.Culture ?? culture);
 		try
 		{
-			return script.Execute(cancellationToken, tracer, input, threads, errors);
+			return script.Execute(cancellationToken, tracer, input, threads, errors, dropped);
 		}
 		catch (Exception error) when (script.Unwrap(error) is { } inner)
 		{

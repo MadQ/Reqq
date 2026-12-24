@@ -92,8 +92,10 @@ What to take from it:
 	- One inside a `try` or a `do using`. Put the loop in a procedure, as in the table, and it moves.
 	- A `do over` a list or a dictionary, and a loop inside it. Put the work of one pass in a procedure: its calls move. That helps
 		when a pass has much to do. An array moves by itself.
-	- One in a lambda or an `async procedure`, and the many calls of a lambda that a method such as `Sum` makes. For long
-		calculations there, use `--tier compiled`.
+	- One in a lambda, and the many calls of a lambda that a method such as `Sum` makes.
+	- One in an `async procedure`, or in any procedure that one calls.
+
+	For long calculations in the last two, use `--tier compiled`.
 
 ```rexx
 text = StringBuilder()

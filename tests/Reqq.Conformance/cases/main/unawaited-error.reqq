@@ -1,0 +1,11 @@
+-- The 'return' of a 'main' ends the script as one at the top level does, not as an 'exit' does: the error of a call
+-- nobody awaited is the script's, and not lost behind an exit code 0.
+procedure main() as int
+	call save
+	say "saved"
+	return 0
+end
+
+async procedure save()
+	raise InvalidOperationException("disk full")
+end

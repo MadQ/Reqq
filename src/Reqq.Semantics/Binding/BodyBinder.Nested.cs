@@ -307,7 +307,7 @@ sealed partial class BodyBinder
 		lambda.Captures.Add(procedure.Holder!);
 		var given = invoke.GetParameters();
 		var lambdaParameters = ImmutableArray.CreateBuilder<ParameterSymbol>(given.Length);
-		var arguments = ImmutableArray.CreateBuilder<BoundExpression>(given.Length);
+		var arguments = ImmutableArray.CreateBuilder<BoundExpression>(procedure.Parameters.Length);
 		for (var i = 0; i < given.Length; i++)
 		{
 			var parameter = new ParameterSymbol(procedure.Parameters[i].Name, TypeSymbol.From(given[i].ParameterType), lambda, i, null);
@@ -315,6 +315,10 @@ sealed partial class BodyBinder
 			lambdaParameters.Add(parameter);
 			arguments.Add(Convert(new BoundVariable(at, parameter), procedure.Parameters[i].Type!, at));
 		}
+
+		// Those the delegate does not take (BoundProcedureGroup.Taking), as a call that leaves them out fills them in.
+		for (var i = given.Length; i < procedure.Parameters.Length; i++)
+			arguments.Add(procedure.Parameters[i].Default!);
 
 		lambda.Parameters = lambdaParameters.MoveToImmutable();
 		lambda.DelegateType = type;

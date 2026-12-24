@@ -1,0 +1,26 @@
+-- invalid: RQ0052 RQ0052 RQ0052 RQ0052 RQ0052 RQ0052 RQ0052 RQ0052 RQ0052 RQ0052
+-- 'true', 'false', 'null', 'not' and 'lam' always mean the same where a value starts, so nothing can be named so: neither
+-- a variable, however it gets its value, nor a constant, a parameter or a procedure.
+true = 3
+false as int = 3
+constant null = 3
+readonly not = 3
+do lam = 1 to 2
+end
+
+procedure one()
+	do true over [1]
+	end
+	parse value "a b" with lam .
+	try
+		nop
+	catch not
+		nop
+	end
+end
+
+procedure two(false as int)
+end
+
+procedure lam()
+end

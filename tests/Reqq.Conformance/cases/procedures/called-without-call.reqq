@@ -1,0 +1,8 @@
+-- invalid: RQ0022 RQ0022 RQ0022
+-- A name with its arguments after a blank is no call: 'call' or parentheses make it one, which the message says.
+log "done"
+log
+Math.Max 1
+procedure log(text as string)
+	say text
+end

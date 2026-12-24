@@ -46,6 +46,16 @@ Throws:
 
 A host that runs scripts it does not trust may lower it, as a cap on what a run can start; one that runs many calls at once may raise it. A system whose own limit on threads is lower ends an interpreted call that cannot get one with [RQ1016](../diagnostics/RQ1016.md) too. Without script threads ([`ScriptThreads`](reqqengine.md#scriptthreads) false, a browser, WASI) a body runs to its end on its caller's thread, so a run's calls are unfinished only while one calls another; this limit does not apply there, and the default of 10,000 bounds how deep such calls go. A host that lowers it as a cap gets that cap only with script threads.
 
+### AsyncErrorDropped
+
+```csharp
+public Action<Exception>? AsyncErrorDropped { get; set; }
+```
+
+Given each error of an `async` call that nobody awaited and that does not end the run, because the script's own `exit` or error does, or an earlier such error ([.NET interop §3](../design/dotnet-interop.md#3-slices)). `null`, the default, for none: those errors are then lost. [`ScriptPlace.Of`](scriptplace.md#of) has the place of each.
+
+Called once the run is over, before [`Run`](reqqengine.md#run) returns or throws, on the thread the script ran on, and for a session's entries too ([`ReqqSession`](reqqsession.md)). An exception it throws takes the place of the run's result or error.
+
 ### Culture
 
 ```csharp
@@ -174,7 +184,7 @@ The script is compiled ready to pause, its variables in cells a typed line can r
 public Action<IReadOnlyList<ScriptDiagnostic>>? Warned { get; set; }
 ```
 
-Given the compiler's warnings about a script, before the script runs; not called for one without any, or for one that has errors, which does not run. `null`, the default, for none: [`Diagnostics`](runresult.md#diagnostics) has them once the script has run, but a script that throws gives no result, and one that runs for an hour gives it an hour later.
+Given the compiler's warnings and hints about a script, before the script runs; not called for one without any, or for one that has errors, which does not run. `null`, the default, for none: [`Diagnostics`](runresult.md#diagnostics) has them once the script has run, but a script that throws gives no result, and one that runs for an hour gives it an hour later.
 
 Called for a session's entries too ([`ReqqSession`](reqqsession.md)), and not for the code of an `interpret`. It runs on the thread the script runs on, so with [`RunAsync`](reqqengine.md#runasync) not on the caller's. An exception it throws ends the run, which has not started.
 

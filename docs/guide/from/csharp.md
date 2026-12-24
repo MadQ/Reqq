@@ -194,9 +194,10 @@ end
 ### A blank is an operator
 
 Two values side by side are joined into a string. It binds tighter than `=`, `<` and the like, so a line meant to print a
-comparison compares the joined text instead:
+comparison compares the joined text instead. Reqq says so before it runs, with the hint [RQ0224](../../diagnostics/RQ0224.md):
 
 ```rexx
+-- info: RQ0224
 name = "Ada"
 say "match:" name = "Ada"
 say "match:" (name = "Ada")
@@ -319,7 +320,7 @@ hi Ada
 hi Bo
 ```
 
-Keywords are not reserved, so `say`, `if` or `end` can be a variable's name. Names are case-sensitive, and keywords are lowercase.
+Keywords are not reserved, so `say`, `if` or `end` can be a variable's name (but `true`, `false`, `null`, `not` and `lam` can't). Names are case-sensitive, and keywords are lowercase.
 
 ### A script needs grants
 

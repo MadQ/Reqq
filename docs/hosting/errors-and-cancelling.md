@@ -71,8 +71,38 @@ engine.Run("""
 1 warning: RQ0222
 ```
 
-`Warned` is not called for a script without warnings, or for one with errors. An exception it throws ends the run before the
+It gets hints too: a `ScriptDiagnostic`'s `Severity` tells them apart. `Warned` is not called for a script without either, or for one with errors. An exception it throws ends the run before the
 script starts, so it can also refuse a script that has a warning.
+
+## Hear of errors that a run drops
+
+A script that forgets an `await` still ends with the error of the call, so `Run` throws it. But when the script ends with an `exit`
+or an error of its own, or a second call failed, that wins. Set `AsyncErrorDropped` to hear of the others:
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine
+{
+	Output = output,
+	AsyncErrorDropped = error => output.WriteLine($"dropped: {ScriptPlace.Of(error)} {error.Message}"),
+};
+var result = engine.Run("""
+	call save
+	exit 0
+
+	async procedure save()
+		raise InvalidOperationException("disk full")
+	end
+	""");
+output.WriteLine($"exit value: {result.ExitValue}");
+```
+
+```output
+dropped: (5,2) disk full
+exit value: 0
+```
+
+It is called on the script's thread once the script has ended, before `Run` returns or throws.
 
 ## Stop a script
 
