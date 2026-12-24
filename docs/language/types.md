@@ -124,6 +124,21 @@ True
 
 You seldom need such a name: `names = ages.Keys` has the same type.
 
+To use a static member of a generic type, put the type in parentheses. Without them, `of` would take the whole of
+`int.Create` as the type argument, which is [RQ0101](../diagnostics/RQ0101.md).
+
+```rexx
+downward = (Comparer of int).Create(lam (a, b) to b - a)
+queue = PriorityQueue of (string, int)(downward)
+queue.Enqueue("later", 1)
+queue.Enqueue("first", 9)
+say queue.Dequeue()
+```
+
+```output
+first
+```
+
 A dictionary type can be followed by `default` and a value, which
 [its missing keys read as](collections.md#dictionaries-with-a-default).
 

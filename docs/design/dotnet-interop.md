@@ -243,7 +243,18 @@ A host grants types with `engine.Allow(typeof(File), typeof(Path))`, on top of t
 	- *One tuple type:* `List.Enumerator of (int, string)` counts as `List of (int, string)` does (language design §4), by the outer type's
 		simple name only.
 	- *Messages* name the type so too, where they said only `KeyCollection`.
-	- *Not covered:* the static members of a generic type, nested or not, have no spelling yet (§4).
+- **Static members of a generic type.** *Decided and built 2026-12-24* ([#38](https://github.com/MadQ/Reqq/issues/38)): the type goes in parentheses,
+	`(Comparer of int).Default`, `(Comparer of int).Create(…)`. A type in parentheses before a `.` is that type, whichever it is:
+	`(Math).PI` is `Math.PI`.
+	- *Why:* `of` takes the whole dotted name after it, so `Comparer of int.Default` is a `Comparer` of `int.Default`. It stays an
+		error, RQ0101, which says how to write it. Guessing would be wrong for `List of Environment.SpecialFolder`, which has
+		the same shape. Parentheses group a type already where one is expected.
+	- *Only before a `.`:* `(Comparer of int)` alone is still RQ0140, and `(int)(5.5)` is no cast.
+	- *A variable of the name wins,* as without the parentheses. Grants are the type's and its type arguments', as everywhere.
+	- *A type nested in a generic one* keeps the one name it has: `(Dictionary of (string, int)).KeyCollection` is RQ0101,
+		which says `Dictionary.KeyCollection of (string, int)`. Its own static members, an enum's too, are `(Crate.Size of int).Large`.
+	- *Also accepted, as it always was:* `Comparer of (int).Default`, since a list in parentheses ends the `of`. The guides use the
+		form above.
 - A script compiled before a grant is compiled again on its next run: the program cache keys on
 	the grants, and the denials (below), as well as the source.
 
@@ -1577,8 +1588,7 @@ say ok n
 
 ## 4. Open questions
 
-- **How a static member of a generic type is reached** ([#38](https://github.com/MadQ/Reqq/issues/38)): `Comparer of int.Default` reads as a `Comparer` of
-	`int.Default`, and `(Comparer of int).Default` is RQ0140, a type where a value is expected.
+None now.
 
 The hosting API for grants is settled: by type, by namespace and
 taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole assembly is decided
@@ -2065,3 +2075,4 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 	the types it is in, which stay ungranted; RQ0133 and `MissingGrants` name the nested type, with dots.
 - 2026-12-24: §1, *Types nested in a generic type* ([#37](https://github.com/MadQ/Reqq/issues/37)): named with all type arguments last, `Dictionary.KeyCollection of (string, int)`; `use`
 	takes that form too, and messages name them so. §4: static members of generic types are an open question.
+- 2026-12-24: §1, *Static members of a generic type* ([#38](https://github.com/MadQ/Reqq/issues/38)): `(Comparer of int).Default`.
