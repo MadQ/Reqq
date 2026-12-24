@@ -330,7 +330,8 @@ public class GrantTests
 	/// <remarks>
 	/// The grant is what makes the simple name <c>Outer</c> known at all: with everything allowed, only .NET's own types are
 	/// found by one. <see cref="Harbor.Timer"/> has the name of two of those: a script that means the host's, by the grant of the
-	/// type nested in it, still does once everything is allowed, where .NET's would make <c>Timer</c> ambiguous.
+	/// type nested in it, still does once everything is allowed, where .NET's would make <c>Timer</c> ambiguous. And
+	/// <see cref="Quay.Quay"/> has the name of its namespace, which <c>Quay</c> goes on meaning, so its full name works in both.
 	/// </remarks>
 	[Test]
 	public async Task A_grant_of_a_nested_type_narrows_nothing_where_everything_is_allowed()
@@ -342,15 +343,15 @@ public class GrantTests
 		await Assert.That(result.Diagnostics).IsEmpty();
 		await Assert.That(output.ToString()).IsEqualTo("1 2 True Desktop\n");
 
-		const string timer = "say Timer.Mode.Fast\nx as Timer.Mode = Fast\nsay x (x is Timer.Mode.Fast)";
+		const string timer = "say Timer.Mode.Fast\nx as Timer.Mode = Fast\nsay x (x is Timer.Mode.Fast)\nsay Quay.Quay.Mode.Slow";
 		foreach (var everything in new[] { false, true })
 		{
 			var other = Engine(ExecutionTier.Interpreter, out var written);
-			other.Allow(typeof(Harbor.Timer.Mode));
+			other.Allow(typeof(Harbor.Timer.Mode), typeof(Quay.Quay.Mode));
 			if (everything)
 				other.AllowEverything();
 			await Assert.That(other.Run(timer).Diagnostics).IsEmpty().Because($"everything allowed: {everything}");
-			await Assert.That(written.ToString()).IsEqualTo("Fast\nFast True\n").Because($"everything allowed: {everything}");
+			await Assert.That(written.ToString()).IsEqualTo("Fast\nFast True\nSlow\n").Because($"everything allowed: {everything}");
 		}
 	}
 
