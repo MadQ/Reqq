@@ -247,7 +247,7 @@ London 2
 New York 1
 ```
 
-`(name: "Ada", age: 36)` is a [tuple](../../language/types.md) with named parts, which serves where you
+`(name: "Ada", age: 36)` is a [tuple](../../language/tuples.md) with named parts, which serves where you
 would use a `[pscustomobject]`.
 
 ### Case counts
@@ -331,7 +331,7 @@ C:\temp\new
 
 By default PowerShell gives `$null` for a key that is not in a hashtable, or an index past the end of an array. In Reqq each stops
 the script with an error. Ask first with `ContainsKey` or `Length`, or give a dictionary a
-[default](../../language/variables.md#declarations-and-assignments):
+[default](../../language/collections.md#dictionaries-with-a-default):
 
 ```rexx
 ages = ["ada": 36]

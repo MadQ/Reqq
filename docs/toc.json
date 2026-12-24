@@ -167,85 +167,143 @@
 			"block comment": "whitespace-and-comments", "/* */": "whitespace-and-comments", "//": "whitespace-and-comments",
 			"--": "whitespace-and-comments", "nested comment": "whitespace-and-comments", "doc comment": "whitespace-and-comments",
 			"///": "whitespace-and-comments", "whitespace": "whitespace-and-comments", "blank": "whitespace-and-comments",
-			"shebang": "", "#!": "", "byte order mark": "", "BOM": "", "UTF-8": "", "directive": "directives",
-			"#abutment": "directives", "#checked": "directives", "overflow": "directives", "#culture": "directives",
-			"culture": "directives", "identifier": "identifiers-and-keywords", "keyword": "identifiers-and-keywords",
-			"case-sensitive": "identifiers-and-keywords", "operator": "operators-and-punctuation",
-			"punctuation": "operators-and-punctuation", "compound assignment": "operators-and-punctuation",
+			"shebang": "", "#!": "", "encoding": "", "byte order mark": "", "BOM": "", "UTF-8": "", "directive": "directives",
+			"pragma": "directives", "#checked": "directives", "#culture": "directives", "#abutment": "directives",
+			"locale": "directives", "identifier": "identifiers-and-keywords", "keyword": "identifiers-and-keywords",
+			"reserved words": "identifiers-and-keywords", "case-sensitive": "identifiers-and-keywords",
+			"variable names": "identifiers-and-keywords", "punctuation": "operators-and-punctuation",
+			"symbols": "operators-and-punctuation", "compound assignment": "operators-and-punctuation",
 			"==": "operators-and-punctuation"
 		} },
 		{ "page": "language/clauses.md", "words": {
-			"clause": "where-a-clause-ends", "newline": "where-a-clause-ends", "semicolon": "where-a-clause-ends",
-			"line continuation": "where-a-clause-ends", "method chain": "where-a-clause-ends", "call": "calls-and-commands",
-			"command": "calls-and-commands", "label": "labels"
+			"clause": "", "statement": "", "newline": "where-a-clause-ends", "line continuation": "where-a-clause-ends",
+			"semicolon": "where-a-clause-ends", "method chain": "where-a-clause-ends", "call": "calls-and-commands",
+			"command": "calls-and-commands", "function call": "calls-and-commands", "discard a result": "calls-and-commands",
+			"end": "blocks", "braces": "blocks", "block": "blocks", "label": "labels", "syntax error": "errors-and-recovery",
+			"incomplete input": "errors-and-recovery"
 		} },
 		{ "page": "language/variables.md", "words": {
-			"declaration": "declarations-and-assignments", "assignment": "declarations-and-assignments",
-			"default": "declarations-and-assignments", "constant": "constants", "const": "constants",
-			"readonly": "read-only-variables", "final": "read-only-variables"
+			"variable": "", "declaration": "declarations-and-assignments", "assignment": "declarations-and-assignments",
+			"var": "declarations-and-assignments", "dim": "declarations-and-assignments", "let": "declarations-and-assignments",
+			"uninitialized": "starting-values", "starting value": "starting-values", "constant": "constants", "const": "constants",
+			"readonly": "read-only-variables", "final": "read-only-variables", "immutable": "read-only-variables"
 		} },
 		{ "page": "language/numbers.md", "words": {
-			"number": "", "hexadecimal": "", "hex literal": "", "binary literal": "", "digit separator": ""
+			"number": "", "hexadecimal": "literals", "hex literal": "literals", "binary literal": "literals",
+			"digit separator": "literals", "int": "types-of-literals", "long": "types-of-literals", "decimal": "types-of-literals",
+			"double": "types-of-literals", "integer division": "division", "modulo": "division", "divide by zero": "division",
+			"infinity": "division", "NaN": "division", "overflow": "overflow", "checked": "overflow", "unchecked": "overflow",
+			"wraparound": "overflow", "OverflowException": "overflow"
 		} },
 		{ "page": "language/strings.md", "words": {
-			"string": "", "verbatim string": "", "@ string": "", "raw string": "raw-strings", "triple quote": "raw-strings",
+			"string": "", "verbatim string": "", "@ string": "", "escape": "escapes", "escape sequence": "escapes",
+			"unicode escape": "escapes", "backslash": "escapes", "raw string": "raw-strings", "triple quote": "raw-strings",
+			"heredoc": "raw-strings", "here-string": "raw-strings", "multi-line string": "raw-strings",
 			"interpolated string": "interpolated-strings", "string interpolation": "interpolated-strings",
-			"format string": "interpolated-strings", "escape": "escapes", "escape sequence": "escapes", "unicode escape": "escapes",
-			"suffix": "suffixes", "u8": "suffixes", "hex string": "suffixes", "binary string": "suffixes", "char": "characters",
-			"character literal": "characters"
+			"f-string": "interpolated-strings", "template string": "interpolated-strings", "format string": "interpolated-strings",
+			"padding": "interpolated-strings", "suffix": "suffixes", "u8": "suffixes", "byte array": "suffixes",
+			"hex string": "suffixes", "binary string": "suffixes", "char": "characters", "character literal": "characters",
+			"single quotes": "characters", "doubled quotes": "two-strings-that-touch", "\"\"": "two-strings-that-touch",
+			"interning": "equal-literals-are-one-object"
 		} },
 		{ "page": "language/types.md", "words": {
-			"generic": "", "nullable": ""
+			"type": "", "data type": "", "keyword types": "types-with-a-keyword", "bool": "types-with-a-keyword",
+			"type inference": "a-variable-keeps-its-type", "dynamic": "dynamic", "variant": "dynamic", "nullable": "nullable-types-",
+			"optional": "nullable-types-", "?": "nullable-types-", "generic": "generic-types-of", "of": "generic-types-of",
+			"new": "net-types", ".NET type": "net-types", "constructor": "net-types"
 		} },
 		{ "page": "language/collections.md", "words": {
-			"array": "array-types", "list literal": "literals", "dictionary literal": "literals", "spread": "literals"
+			"array": "array-types", "list": "literals", "list literal": "literals", "array literal": "literals", "spread": "spreads",
+			"..": "spreads", "splat": "spreads", "dictionary": "dictionaries", "dictionary literal": "dictionaries",
+			"hashtable": "dictionaries", "map": "dictionaries", "associative array": "dictionaries",
+			"default": "dictionaries-with-a-default", "stem": "dictionaries-with-a-default",
+			"defaultdict": "dictionaries-with-a-default", "2d array": "arrays-with-several-dimensions",
+			"matrix": "arrays-with-several-dimensions", "multi-dimensional array": "arrays-with-several-dimensions"
 		} },
 		{ "page": "language/tuples.md", "words": {
-			"tuple": "", "deconstruction": "deconstruction"
+			"tuple": "", "pair": "", "named elements": "tuple-values", "composite key": "tuples-as-keys",
+			"grid.x.y": "tuples-as-keys", "deconstruction": "deconstruction", "destructuring": "deconstruction",
+			"unpacking": "deconstruction", "swap": "deconstruction"
 		} },
 		{ "page": "language/enums.md", "words": {
-			"enum": ""
+			"enum": "", "enum member": "where-an-enum-is-expected", "flags": "several-members"
 		} },
 		{ "page": "language/expressions.md", "words": {
-			"await": "", "operator": "", "and": "", "or": "", "not": "", "null-coalescing": "", "otherwise": "",
-			"concatenation": "concatenation", "||": "concatenation", "join strings": "concatenation",
-			"ReferenceEquals": "same-object", "is same as": "same-object"
+			"operator": "", "expression": "", "ternary": "", "precedence": "precedence", "operator precedence": "precedence",
+			"integer division": "arithmetic", "modulo": "arithmetic", "remainder": "arithmetic", "power": "arithmetic",
+			"**": "arithmetic", "compare strings": "comparison", "<>": "comparison", "!=": "comparison", "ordinal": "comparison",
+			"case-sensitive comparison": "comparison", "and": "and-or-xor-not", "or": "and-or-xor-not", "not": "and-or-xor-not",
+			"xor": "and-or-xor-not", "&&": "and-or-xor-not", "!": "and-or-xor-not", "short-circuit": "and-or-xor-not",
+			"bitwise": "and-or-xor-not", "shl": "shifts", "shr": "shifts", "ushr": "shifts", "<<": "shifts", ">>": "shifts",
+			"concatenation": "concatenation", "||": "concatenation", "join strings": "concatenation", "abuttal": "concatenation",
+			"otherwise": "otherwise", "null-coalescing": "otherwise", "??": "otherwise", "await": "await",
+			"ReferenceEquals": "same-object", "is same as": "same-object", "identity": "same-object"
 		} },
 		{ "page": "language/conversions.md", "words": {
-			"cast": ""
+			"cast": "casts", "conversion": "", "type conversion": "", "implicit conversion": "conversions-that-happen-by-themselves",
+			"int()": "casts", "cast overflow": "values-that-do-not-fit", "unboxing": "from-object",
+			"parse number": "reading-a-number-from-text", "string to int": "reading-a-number-from-text",
+			"int.Parse": "reading-a-number-from-text", "TryParse": "reading-a-number-from-text", "atoi": "reading-a-number-from-text",
+			"Val": "reading-a-number-from-text", "ToString": "turning-a-value-into-text",
+			"number to string": "turning-a-value-into-text", "format number": "turning-a-value-into-text", "culture": "culture"
 		} },
 		{ "page": "language/null.md", "words": {
-			"null": ""
+			"null": "", "nothing": "", "none": "", "nil": "", "absence": "", "NullReferenceException": "reading-a-null-value",
+			"is null": "testing-for-null", "isnull": "testing-for-null", "coalesce": "otherwise", "??": "otherwise",
+			"default value": "otherwise", "nullable": "nullable-types", "?.": "a-member-of-a-value-that-may-be-null",
+			"null-conditional": "a-member-of-a-value-that-may-be-null"
 		} },
 		{ "page": "language/patterns.md", "words": {
-			"is": "", "pattern matching": ""
+			"is": "", "pattern matching": "", "is null": "forms", "is not": "forms", "range check": "joining-patterns",
+			"one of": "joining-patterns", "-in": "joining-patterns", "instanceof": "types", "isinstance": "types",
+			"type test": "types", "-is": "types"
 		} },
 		{ "page": "language/lambdas.md", "words": {
-			"lambda": "", "=>": "", "lam": "", "anonymous function": "", "terse lambda": "terse-lambdas"
+			"lambda": "", "=>": "", "lam": "", "anonymous function": "", "arrow function": "", "script block": "",
+			"closure": "variables-around-a-lambda", "capture": "variables-around-a-lambda", "async lambda": "lam-async",
+			"terse lambda": "terse-lambdas", "$_": "terse-lambdas"
 		} },
 		{ "page": "language/arguments.md", "words": {
-			"ref": "arguments-passed-by-reference", "out": "arguments-passed-by-reference",
-			"by reference": "arguments-passed-by-reference"
+			"argument": "", "parameter": "", "ref": "arguments-passed-by-reference", "out": "arguments-passed-by-reference",
+			"by reference": "arguments-passed-by-reference", "named argument": "named-arguments",
+			"keyword argument": "named-arguments", "kwargs": "named-arguments", "default value": "leaving-arguments-out",
+			"optional argument": "leaving-arguments-out", "params": "many-values-for-a-params-parameter",
+			"varargs": "many-values-for-a-params-parameter", "variadic": "many-values-for-a-params-parameter",
+			"try-call": "try-calls", "TryParse": "try-calls", "TryGetValue": "try-calls", "overload": "which-overload-is-called"
 		} },
 		{ "page": "language/delegates.md", "words": {
-			"delegate": ""
+			"delegate": "", "first-class function": "", "function pointer": "", "method group": "a-procedure-or-a-method-as-a-value",
+			"Func": "func-and-action", "Action": "func-and-action", "callback": "func-and-action", "multicast": "combining-delegates",
+			"event": "events", "event handler": "events", "subscribe": "events", "unsubscribe": "events", "+=": "events",
+			"-=": "events", "closure": "what-a-lambda-keeps", "capture": "what-a-lambda-keeps"
 		} },
 		{ "page": "language/instructions.md", "words": {
-			"say": "", "jump": "", "exit": "", "return": "", "print": "", "echo": "", "nop": "", "goto": "", "warn": "warn"
+			"instruction": "", "say": "say", "print": "say", "echo": "say", "Console.WriteLine": "say", "Write-Output": "say",
+			"warn": "warn", "stderr": "warn", "Write-Warning": "warn", "nop": "nop", "pass": "nop", "do nothing": "nop",
+			"return": "return-and-exit", "exit": "return-and-exit", "exit code": "return-and-exit", "sys.exit": "return-and-exit",
+			"leave": "leave-and-iterate", "iterate": "leave-and-iterate", "break": "leave-and-iterate",
+			"continue": "leave-and-iterate", "jump": "jump", "goto": "jump", "signal": "jump"
 		} },
 		{ "page": "language/conditions.md", "words": {
-			"if": "if", "else": "if", "then": "if", "switch": "select", "select": "select", "when": "select", "case": "select"
+			"if": "if", "else": "if", "then": "if", "else if": "if", "elif": "if", "condition": "what-may-be-a-condition",
+			"truthy": "what-may-be-a-condition", "boolean": "what-may-be-a-condition", "select": "select", "when": "select",
+			"switch": "select", "case": "select", "match": "select", "default case": "when-no-when-holds"
 		} },
 		{ "page": "language/do.md", "title": "Loops: do", "words": {
 			"do": "", "loop": "", "for": "", "foreach": "", "for each": "", "while": "", "until": "", "repeat": "", "break": "",
 			"continue": "", "leave": "", "iterate": ""
 		} },
 		{ "page": "language/try.md", "words": {
-			"try": "", "catch": "", "finally": "", "raise": "", "throw": "", "except": ""
+			"try": "", "exception": "", "except": "", "signal on": "", "catch": "which-catch-runs", "when filter": "which-catch-runs",
+			"ReqqException": "which-catch-runs", "raise": "raise", "throw": "raise", "rethrow": "raise", "finally": "finally",
+			"cleanup": "finally", "unhandled error": "an-error-nothing-catches"
 		} },
 		{ "page": "language/procedures.md", "words": {
-			"function": "", "procedure": "", "expose": "", "def": "", "subroutine": "", "nested procedure": "nested-procedures",
-			"async": "async-procedure"
+			"procedure": "", "function": "", "subroutine": "", "def": "", "sub": "", "parameters": "parameters",
+			"default value": "parameters", "optional argument": "parameters", "return": "return-values",
+			"return type": "return-values", "expose": "variables-and-expose", "global variable": "variables-and-expose",
+			"scope": "variables-and-expose", "recursion": "recursion", "nested procedure": "nested-procedures",
+			"local function": "nested-procedures", "closure": "nested-procedures", "async": "async-procedure"
 		} },
 		{ "page": "language/parsing.md", "words": {
 			"parse": "", "template": "templates", "split": "templates", "split string": "templates", "delimiter": "templates",
@@ -271,16 +329,18 @@
 			"ExposeProperty": "in-the-host", "interface": "the-name-is-the-hosts", "public type": "the-name-is-the-hosts"
 		} },
 		{ "page": "language/use.md", "words": {
-			"use": "", "import": "", "using directive": ""
+			"use": "", "import": "", "using directive": "", "namespace": "namespaces"
 		} },
 		{ "page": "language/requires.md", "words": {
-			"requires": "", "include": "", "module": "", "source": ""
+			"requires": "", "include": "", "module": "", "source": "", "library": "", "Import-Module": "", "dot sourcing": "",
+			"module not found": "where-the-file-is-found"
 		} },
 		{ "page": "language/interpret.md", "words": {
-			"interpret": "", "eval": ""
+			"interpret": "", "eval": "", "exec": "", "Invoke-Expression": ""
 		} },
 		{ "page": "language/trace.md", "words": {
-			"trace": "", "debug": ""
+			"trace": "", "debug": "", "set -x": "", "step through": "interactive-tracing", "breakpoint": "interactive-tracing",
+			"debugger": "interactive-tracing", "TraceOutput": "where-the-lines-go"
 		} },
 		{ "page": "language/command.md", "words": {
 			"reqq command": "", "command line": "", "options": "", "--tier": "", "--trace": "", "--version": "", "--help": "",

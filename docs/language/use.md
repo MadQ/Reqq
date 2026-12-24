@@ -1,9 +1,7 @@
 # Stating what a script needs: `use`
 
-`use` states the .NET types and namespaces a script needs ([.NET interop §1](../design/dotnet-interop.md#stating-what-a-script-needs-use)).
-It imports nothing: a type the host granted is in scope by its simple name with or without one,
-and a type the host did not grant is an error at the `use`
-([RQ0177](../diagnostics/RQ0177.md)), before anything runs.
+`use` states, at the top of a script, the .NET types and namespaces the script needs. A reader sees them there, and a
+script that may not have one stops before anything runs.
 
 ```rexx
 -- grant: System.IO.Path
@@ -12,31 +10,103 @@ use System.IO.Path, System.Text.StringBuilder
 say Path.GetExtension("notes.txt")
 ```
 
+```output
+.txt
+```
+
 > [!TIP]
 > **`use` is mostly optional.**
 >
-> A script without one runs just the same, once it has its grants. With one, `reqq` can ask for everything in one question.
-> Too strict for you? [Turn the sandbox off](command.md#no-sandbox); only then do a few names need a `use`, such as those of types
-> outside `System`.
+> A script without one runs just the same, once it has its grants. With one, `reqq` can ask for everything in one question:
+> answer `a` and it does not ask about that again. Too strict for you? [Turn the sandbox off](command.md#no-sandbox); only
+> then do a few names need a `use`, such as those of types outside `System`.
 
-- A type is named by its qualified name: a simple name is
-	[RQ0019](../diagnostics/RQ0019.md), since `File` says nothing to a host that has not granted the
-	type. A nested type takes dots too: `use System.Environment.SpecialFolder`, and one nested in a
-	generic type is named without type arguments: `use System.Collections.Generic.Dictionary.KeyCollection`.
+## Forms
+
+A `use` is written `use name {, name}`. Each name is a type's or a namespace's, in full.
+
+In the sandbox, `use` imports nothing. A type the host granted is in scope by its simple name with or without
+one. A type the host did not grant is an error at the `use` ([RQ0177](../diagnostics/RQ0177.md))
+([.NET interop §1](../design/dotnet-interop.md#stating-what-a-script-needs-use)).
+
+```rexx
+use System.Collections.Generic.Dictionary.KeyCollection
+use System.Text.StringBuilder
+
+text = StringBuilder("ahoy")
+say text.Length
+```
+
+```output
+4
+```
+
+## Types
+
+- Name a type by its qualified name. A simple name is [RQ0019](../diagnostics/RQ0019.md), since `File` says nothing to
+	a host that has not granted the type.
+- A nested type takes dots too: `use System.Environment.SpecialFolder`.
+- A type nested in a generic type is named without type arguments:
+	`use System.Collections.Generic.Dictionary.KeyCollection`.
 - A generic type is named by its definition, with placeholders for its type parameters:
 	`use System.Collections.Concurrent.ConcurrentDictionary of (K, V)`. Only their number counts.
-	No `?`: a `use` names the type itself.
-- `use` clauses come first, before the script's first instruction; comments and directives may
-	come before them. A `use` anywhere else, in a block or a procedure too, is
-	[RQ0040](../diagnostics/RQ0040.md).
-- `use` is the keyword only before a type's or a namespace's name. Assigned, declared or called, it is a name:
-	`use = 1` is a variable. `USE A.B` is the instruction in the wrong case,
-	[RQ0021](../diagnostics/RQ0021.md).
-- A type that does not exist is [RQ0101](../diagnostics/RQ0101.md). Once a `use` has reported a
-	type the host did not grant, the script's uses of that type report nothing more; a type of the
-	same simple name in another namespace is reported as before.
-- `use` names a namespace too: `use System.IO` asks for all of it, and is met only when the host
-	granted the namespace as one; its types granted one by one do not meet it. Unmet, it is
-	[RQ0177](../diagnostics/RQ0177.md), and the uses of the namespace's types report nothing more.
-- A host learns what to grant from `RunResult.MissingGrants` and `RunResult.MissingNamespaces`,
-	and the `reqq` command prints the `--allow` options that grant it.
+- There is no `?`: a `use` names the type itself.
+- A type that does not exist is [RQ0101](../diagnostics/RQ0101.md).
+
+After a `use` has reported a type the host did not grant, the script's other uses of that type report nothing more. A
+type of the same simple name in another namespace is reported as usual.
+
+## Namespaces
+
+`use System.IO` asks for the whole namespace, but for none below it, such as `System.IO.Compression`. It is met only when
+the host granted the namespace as one, or an assembly with types in it. Types of it granted one by one do not meet it.
+`System` alone, a name without a dot, is [RQ0019](../diagnostics/RQ0019.md).
+
+An unmet namespace is [RQ0177](../diagnostics/RQ0177.md), and the uses of its types report nothing more.
+
+## Where `use` goes
+
+`use` clauses come first, together with [`requires`](requires.md) clauses. Only comments and directives may come before
+them. A `use` anywhere else, after a constant or a procedure or inside a block, is
+[RQ0040](../diagnostics/RQ0040.md). A module and the code of an `interpret` may start with their own.
+
+`use` is the keyword only before a type's or a namespace's name. Assigned, declared or called, it is a name: `use = 1`
+assigns a variable. `USE A.B` is the instruction in the wrong case ([RQ0021](../diagnostics/RQ0021.md)).
+
+## With the sandbox off
+
+With the [sandbox off](command.md#no-sandbox), every `use` of a type or a namespace that exists is met, unless
+the host took the type away (`ReqqEngine.Deny`). There, a `use` also
+does what granting what it names would do:
+
+- It settles which type a simple name means. `Timer` is `System.Threading.Timer`, and after `use System.Timers.Timer`, or
+	`use System.Timers`, it is that one. A name that two libraries have, with no `use` to choose, is
+	[RQ0132](../diagnostics/RQ0132.md).
+- It brings a type outside `System` into scope by its simple name. Without one, write the full name.
+- It brings the extension methods of a static class, as `use System.Collections.Immutable.ImmutableArray` does for
+	`ToImmutableArray`.
+
+In the REPL, it holds for the entries after it.
+
+## Grants
+
+The `reqq` command prints the `--allow` options that grant what is missing. A host that embeds Reqq learns what to grant
+from `RunResult.MissingGrants` and `RunResult.MissingNamespaces`.
+
+## Errors
+
+| Diagnostic | Cause |
+|---|---|
+| [RQ0019](../diagnostics/RQ0019.md) | a type or namespace named without a dot |
+| [RQ0021](../diagnostics/RQ0021.md) | `use` written with capitals |
+| [RQ0040](../diagnostics/RQ0040.md) | a `use` that does not come first |
+| [RQ0101](../diagnostics/RQ0101.md) | a type that does not exist |
+| [RQ0132](../diagnostics/RQ0132.md) | with the sandbox off, a simple name two libraries have |
+| [RQ0177](../diagnostics/RQ0177.md) | a type or namespace the host did not grant |
+
+## See also
+
+- [The `reqq` command](command.md#grants-a-script-asks-for): how it asks for grants.
+- [Types](types.md): the types a script has without asking.
+- [Modules](requires.md): `requires`, which loads other scripts.
+- [Install, and a first script](../guide/start/first-script.md#read-a-file): a grant in use.

@@ -1,53 +1,63 @@
 # Source text
 
-- Source is UTF-8. A byte order mark at the start is skipped.
-- If the first line starts with `#!`, it is a shebang and is skipped:
+The text of a script is made of names, keywords, literals, operators and comments. This page says how Reqq reads each of them,
+and what the lines that start with `#` set for a whole file. How they add up to a program is on [clauses and blocks](clauses.md).
 
-	```rexx
-	#!/usr/bin/env reqq
-	say "hello"
-	```
+```rexx
+#!/usr/bin/env reqq
+-- A comment runs to the end of its line.
+/* This one can span lines,
+   /* and can hold another one. */ */
+
+name = "Ada"
+say "hello" name   // another comment
+```
+
+```output
+hello Ada
+```
+
+- Source is UTF-8. A byte order mark at the start is skipped.
+- If the first line starts with `#!`, it is a shebang and is skipped. On any other line, `#!` is an unknown
+	[directive](#directives), [RQ0041](../diagnostics/RQ0041.md).
 
 ## Whitespace and comments
 
-- Blanks are space, tab, form feed, vertical tab and any other Unicode whitespace except the
-	newlines `\n`, `\r\n` and `\r`.
+- Blanks are space, tab, form feed, vertical tab and any other Unicode whitespace except the newlines.
+- A newline is `\n`, `\r\n` or `\r`.
 - `--` and `//` start a comment that runs to the end of the line.
-- `/*` starts a block comment that runs to its matching `*/`. Block comments nest. A newline
-	inside one does not end a clause. Without its `*/` it is [RQ0007](../diagnostics/RQ0007.md).
-- A line comment that starts with exactly three markers, `///` or `---`, is a **doc comment**.
-	It belongs to whatever follows it. Four or more markers make an ordinary comment.
+- `/*` starts a block comment that runs to its matching `*/`. Block comments nest. A newline inside one does not end a
+	[clause](clauses.md#where-a-clause-ends). Without its `*/` it is [RQ0007](../diagnostics/RQ0007.md).
+- A comment counts as a blank.
+- A line comment that starts with exactly three markers, `///` or `---`, is a **doc comment**. It belongs to whatever follows
+	it. Four or more markers make an ordinary comment.
 
-	```rexx
-	/// Says hello.
-	-------------------- an ordinary comment
-	say "hello" -- a comment /* block /* nested */ */
-	```
+```rexx
+/// Says hello.
+-------------------- an ordinary comment
+say "hello" -- a comment /* with a block /* nested */ in it */
+say 1/* a comment is a blank */2
+```
 
-A comment counts as a blank.
+```output
+hello
+1 2
+```
 
 ## Directives
 
-A `#` that is the first token on its line, outside brackets, starts a **directive**, which
-runs to the end of the line: `#checked off`. A `#` anywhere else is
-[RQ0001](../diagnostics/RQ0001.md).
+A `#` that is the first thing on its line, outside brackets, starts a **directive**, which runs to the end of the line. A
+`#` anywhere else is [RQ0001](../diagnostics/RQ0001.md).
 
-A directive sets something for the whole file, its procedures and lambdas included, so it comes
-before the first clause ([RQ0031](../diagnostics/RQ0031.md)); comments may come before it. Reqq
-has three, and any other is [RQ0041](../diagnostics/RQ0041.md):
+A directive sets something for the whole file, its procedures and lambdas included. So it comes before the first clause, a `use`
+or `requires` too ([RQ0031](../diagnostics/RQ0031.md)); comments may come before it. Reqq has three, and any other is
+[RQ0041](../diagnostics/RQ0041.md):
 
 | Directive | What it sets |
 |---|---|
 | `#abutment on` or `off` | Whether a blank between two terms concatenates ([concatenation](expressions.md#concatenation)). `on` is the default. |
-| `#checked on` or `off` | Whether integer arithmetic and numeric conversions throw `OverflowException` or wrap, as C#'s `checked` and `unchecked` ([numeric model §6](../design/numeric-model.md#6-overflow-division-and-formatting)). `on` is the default. |
-| `#culture invariant` or `#culture nl-BE` | The culture `say`, concatenation and interpolation write values in, in place of the host's ([numeric model §6](../design/numeric-model.md#6-overflow-division-and-formatting)). A name .NET does not know is [RQ0190](../diagnostics/RQ0190.md). .NET's own methods, such as `x.ToString()`, keep the host's culture. |
-
-A setting other than `on` or `off` is [RQ0032](../diagnostics/RQ0032.md); only a comment may
-follow a directive's setting or name. The code of an
-`interpret` takes its script's settings unless it has its own directives, and in the REPL a
-directive holds for the entry and the ones after it. A procedure an earlier entry defined keeps
-that entry's `#abutment` and `#checked`; the culture is the run's, so it writes in the culture of
-the entry that calls it.
+| `#checked on` or `off` | Whether integer arithmetic and numeric conversions throw `OverflowException` or wrap ([overflow](numbers.md#overflow)). `on` is the default. |
+| `#culture invariant` or `#culture nl-BE` | The culture `say`, concatenation and interpolation write values in, in place of the host's. |
 
 ```rexx
 #checked off
@@ -55,24 +65,65 @@ big = 2147483647
 say big + 1
 ```
 
-This says `-2147483648`. Without the directive, `big + 1` throws `OverflowException`.
+```output
+-2147483648
+```
+
+Without the directive, `big + 1` throws `OverflowException`.
+
+```rexx
+#culture nl-BE
+price = 1.5
+say price
+say price.ToString()
+```
+
+```output
+1,5
+1.5
+```
+
+- A setting of `#abutment` or `#checked` other than `on` or `off` is [RQ0032](../diagnostics/RQ0032.md). Only a comment may
+	follow a setting.
+- A culture name that .NET does not know is [RQ0190](../diagnostics/RQ0190.md).
+- `#culture` does not reach .NET's own methods: `price.ToString()` keeps the host's culture, which is the invariant one for the
+	output shown here.
+- A [module](requires.md) has its own `#abutment` and `#checked`, and no `#culture` ([RQ0048](../diagnostics/RQ0048.md)).
+- The code of an [`interpret`](interpret.md) takes its script's settings, unless it has its own directives.
+- In the [REPL](../repl/README.md), a directive holds for its entry and the entries after it. A procedure an earlier entry
+	defined keeps that entry's `#abutment` and `#checked`. The culture is the run's, so the procedure writes in the culture of the
+	entry that calls it.
 
 ## Identifiers and keywords
 
-- An identifier starts with a letter (any script), a letter number or `_`, and continues with
-	those, decimal digits, combining marks, connector punctuation and format characters.
-	`$ @ # ! ?` are not identifier characters.
+An identifier is the name of a variable, a procedure, a type and so on.
+
+- It starts with a letter (of any script), a letter number or `_`.
+- It goes on with those, decimal digits, combining marks, connector punctuation and format characters.
+- `$ @ # ! ?` are not identifier characters.
 - Identifiers are case-sensitive.
-- Keywords are lowercase and not reserved: whether an identifier is used as a keyword is
-	decided by the parser. They are:
 
-	`address and anyway arg as await by call caseless catch constant default do dynamic else end exit
-	expose false finally forever if input interpret is iterate jump lam leave lower nop not null of or
-	otherwise out over parse procedure pull raise readonly ref requires return same say select shl shr then to trace true
-	try until upper use using ushr value var warn when while with xor`
+Keywords are lowercase and not reserved: whether an identifier is used as a keyword depends on where it stands
+([what a clause is](clauses.md#what-a-clause-is)). They are:
 
-- An identifier that spells a keyword in another case (`SAY`, `Say`) is flagged, so the
-	parser can suggest the keyword.
+`address and anyway arg as async await by call caseless catch constant default do dynamic else end exit
+expose false finally forever if input interpret is iterate jump lam leave lower nop not null of or
+otherwise out over parse procedure pull raise readonly ref requires return same say select shl shr then to trace true
+try until upper use using ushr value var warn when while with xor`
+
+```rexx
+Name = "Ada"
+name = "Grace"
+say = 5
+say Name name say
+```
+
+```output
+Ada Grace 5
+```
+
+An identifier that spells a keyword in another case (`SAY`, `Say`) is flagged, so that the parser can suggest the keyword
+([RQ0021](../diagnostics/RQ0021.md)). It is still a name where a name can stand: `SAY = 2` assigns a variable.
 
 ## Operators and punctuation
 
@@ -85,7 +136,29 @@ This says `-2147483648`. Without the directive, `big + 1` throws `OverflowExcept
 | `= <> < > <= >=` | comparison |
 | `+= -= *= /= %= **= \|\|=` | compound assignment |
 
-- `==` is lexed so the parser can report it; Reqq compares with `=`.
+What each one does is on [expressions and operators](expressions.md).
+
+- `==` is read so that the parser can report it ([RQ0024](../diagnostics/RQ0024.md)). Reqq compares with `=`.
 - `--` always starts a comment, so a double negation needs a blank: `- -x`.
-- A single `|`, `&`, `!`, `{`, `}` outside a string, `$` or `@` not starting a string, and any
-	other character are [RQ0001](../diagnostics/RQ0001.md).
+- A single `|`, `&`, `!`, `{` or `}` outside a string is [RQ0001](../diagnostics/RQ0001.md). So is a `$` or `@` that does not
+	start a [string](strings.md), and any other character.
+
+## Errors
+
+| Diagnostic | What causes it |
+|---|---|
+| [RQ0001](../diagnostics/RQ0001.md) | A character that cannot start a token, or a `#` that is not the first thing on its line. |
+| [RQ0007](../diagnostics/RQ0007.md) | A `/*` comment without its `*/`. |
+| [RQ0021](../diagnostics/RQ0021.md) | A keyword in the wrong case. |
+| [RQ0024](../diagnostics/RQ0024.md) | `==`, which is not an operator. |
+| [RQ0031](../diagnostics/RQ0031.md) | A directive after the first clause. |
+| [RQ0032](../diagnostics/RQ0032.md) | `#abutment` or `#checked` with something other than `on` or `off`. |
+| [RQ0041](../diagnostics/RQ0041.md) | A `#` line that is not one of the three directives. |
+| [RQ0048](../diagnostics/RQ0048.md) | `#culture` in a module. |
+| [RQ0190](../diagnostics/RQ0190.md) | `#culture` with no name, or one that is no culture. |
+
+## See also
+
+- [Clauses and blocks](clauses.md), for what the lines add up to.
+- [Strings and characters](strings.md) and [numbers](numbers.md), for the literals.
+- [Running scripts](../guide/start/run-scripts.md), for the shebang line in use.

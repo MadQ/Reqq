@@ -62,7 +62,7 @@ write `\.` for a real dot.
 
 In the program:
 
-- `["…", "…"]` is an [array literal](../../language/types.md), a fixed list of values.
+- `["…", "…"]` is an [array literal](../../language/collections.md#literals), a fixed list of values.
 - `name = value` [assigns a variable](../../language/variables.md#declarations-and-assignments), which needs no declaration.
 - `Regex(…)` makes a .NET `Regex` object. Reqq has no `new`.
 - `@"…"` is a [verbatim string](../../language/strings.md), in which `\` is an ordinary character. In a plain
@@ -108,7 +108,7 @@ IMG_002.jpg -> holiday-002.jpg
   used only once.
 - [`lam f to …`](../../language/lambdas.md) is a small function without a name: `f` goes in, the expression after
   `to` comes out.
-- `(old: f, new: …)` is a [tuple](../../language/types.md): two values kept together, each with a name.
+- `(old: f, new: …)` is a [tuple](../../language/tuples.md): two values kept together, each with a name.
 - `.new <> .old` is a [terse lambda](../../language/lambdas.md#terse-lambdas): a name with a dot in front is a member of the
   item. `<>` means "not equal".
 - [`if … then do … end`](../../language/conditions.md#if) runs several lines when the condition is true, and
@@ -163,7 +163,7 @@ To keep the program short, it leaves out the check for no renames at all, which 
 This pattern is a bit longer: `\.` is a real dot, `e?` means the `e` may be there or not, and `$` means "at the end of the
 name".
 
-- `HashSet of string(…)` makes a [generic](../../language/types.md) .NET set of strings.
+- `HashSet of string(…)` makes a [generic](../../language/types.md#generic-types-of) .NET set of strings.
   `StringComparer.OrdinalIgnoreCase` makes `Holiday-2.jpg` and `holiday-2.jpg` the same name, as Windows does.
 - `wanted.Add(new)` adds the name and gives `False` when it was there already.
 - A [`procedure`](../../language/procedures.md) is a function with a name. `as string` says what it

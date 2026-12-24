@@ -238,7 +238,7 @@ hi Bo
 back
 ```
 
-[`jump`](../../language/clauses.md#labels) is the nearest thing to `goto`. It can leave a block but not go into one, and a loop is
+[`jump`](../../language/instructions.md#jump) is the nearest thing to `goto`. It can leave a block but not go into one, and a loop is
 written with [`do`](../../language/do.md), not with a jump back.
 
 ### Files need a grant

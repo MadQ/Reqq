@@ -150,7 +150,7 @@ ERROR 2
 ```
 
 - `Dictionary of (string, int)` is .NET's dictionary from strings to integers.
-	[`default`](../../language/variables.md#declarations-and-assignments) gives the value of a missing key.
+	[`default`](../../language/collections.md#dictionaries-with-a-default) gives the value of a missing key.
 - [`parse`](../../language/parsing.md) puts the first word into `date`, the second into `time`, the third into `level` and the
 	rest into `rest`. A word that isn't there reads as `""`.
 - A [`procedure`](../../language/procedures.md) is a function with a name. This one says whether a word is a level.

@@ -104,7 +104,7 @@ end size
 ## Sort, and take the first ones
 
 Here the files are made up in the program. Each is a
-[tuple](../../language/types.md), two values kept together, with the names `name` and `size`.
+[tuple](../../language/tuples.md), two values kept together, with the names `name` and `size`.
 
 ```rexx
 files = [(name: "notes.txt", size: 6L), (name: "movie.mp4", size: 2000000L),
