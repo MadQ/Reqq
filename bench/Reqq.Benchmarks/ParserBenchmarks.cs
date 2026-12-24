@@ -33,7 +33,7 @@ public class ParserBenchmarks
 					otherwise call log "value", values[i]
 				end
 			end rows
-			do
+			try
 				squares = values.Select(lam x to x * x).Where(lam (x) to x > scale)
 			catch e as InvalidOperationException when e.Message.Length > 0
 				say "failed:" e.Message
