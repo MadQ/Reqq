@@ -33,7 +33,8 @@ add `--no-ask`, so that `reqq` never waits for an answer, even where a window is
 reqq --no-ask --allow System.IO.Directory nightly.reqq C:\Photos
 ```
 
-To find out what to name, run the script once with `--no-ask` and no `--allow`. The last line of the error gives the options:
+To find out what to name, run the script once with `--no-ask` and no `--allow`. The lines of the error that start with
+`reqq:` give the options:
 
 ```text
 nightly.reqq(1,5): error RQ0177: The script needs 'System.IO.Directory', which its host did not grant; the host decides which .NET types a script may use.

@@ -35,6 +35,9 @@ argument, so a quoted `"two words"` stays whole for `parse arg a, b`.
 At a console, `reqq` asks when a script needs more than its options grant it, and runs it when you
 say yes. Nothing of the script has run by then.
 
+One thing needs no grant: [`requires`](requires.md) loads any Reqq file you can read, one that [`interpret`](interpret.md) runs
+included.
+
 > [!TIP]
 > **Too strict for you? Turn it off.**
 >
