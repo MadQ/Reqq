@@ -119,7 +119,11 @@ sealed class ScriptBuilder
 	ModuleBuilder module = null!;
 	TypeBuilder type = null!;
 
-	ScriptBuilder(BoundProgram program) => this.program = program;
+	ScriptBuilder(BoundProgram program)
+	{
+		this.program = program;
+		movableWalks = [.. program.Loops.Select(loop => loop.Loop).OfType<BoundForEach>()];
+	}
 
 	/// <summary>Compiles <paramref name="program"/>, which has no errors, to an assembly.</summary>
 	public static CompiledImage Build(BoundProgram program)
@@ -190,7 +194,12 @@ sealed class ScriptBuilder
 		while (true)
 		{
 			if (pendingLambdas.TryDequeue(out var lambda))
+			{
 				CompileProcedure(lambdas[lambda].Body, lambda, lambdas[lambda].BodyParameters);
+				if (program.MayMove)
+					foreach (var loop in program.Movable(lambda).Loops)
+						CompileLoopEntry(loop);
+			}
 			else if (pendingMachines.TryDequeue(out var machine))
 				CompileStep(machine);
 			else
@@ -226,9 +235,10 @@ sealed class ScriptBuilder
 	/// <summary>
 	/// What an interpreted run of a program that may move needs to move here (language design §11, <i>Tiering</i>):
 	/// <see cref="CompiledScript.AdoptGlobals"/>, which takes over the cells of the top-level variables that procedures share,
-	/// each from its slot (in such a program every one is in a cell, <see cref="BoundProgram.MayMove"/>); and
+	/// each from its slot (in such a program every one is in a cell, <see cref="BoundProgram.MayMove"/>);
 	/// <see cref="CompiledScript.Call"/>, which calls a procedure by its number with the arguments an interpreted call put in
-	/// its frame, at their slots.
+	/// its frame, at their slots; <see cref="CompiledScript.Lambda"/>, which gives the compiled code of a lambda the interpreter
+	/// made; and <see cref="CompiledScript.Resume"/>, which goes on with a loop.
 	/// </summary>
 	void BuildMove()
 	{
@@ -249,6 +259,8 @@ sealed class ScriptBuilder
 
 		if (program.Procedures.Length > 0)
 			BuildCall();
+		if (lambdas.Count > 0)
+			BuildLambda();
 		// No loops to move at, no switch: an empty one is no IL. The base's Resume says so.
 		if (loopEntries.Count > 0)
 			BuildResume();
@@ -301,11 +313,64 @@ sealed class ScriptBuilder
 		}
 	}
 
+	/// <summary>
+	/// <see cref="CompiledScript.Lambda"/>: a switch on the lambda's number (<see cref="BoundProgram.Movable"/>), each case a new closure
+	/// with the cells it is given, and the <c>Func</c> or <c>Action</c> of its <c>Invoke</c>. A number with no case is null: the
+	/// lambda that only starts an <c>async</c> procedure, which compiled code starts without it (<see cref="MachineOf"/>).
+	/// </summary>
+	void BuildLambda()
+	{
+		var make = type.DefineMethod(nameof(CompiledScript.Lambda), MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(Delegate), [typeof(int), typeof(VariableCell[])]);
+		type.DefineMethodOverride(make, Members.Lambda);
+		var il = make.GetILGenerator();
+		var none = il.DefineLabel();
+		var numbered = lambdas.ToDictionary(l => program.Movable(l.Key).Index);
+		var cases = new Label[numbered.Keys.Max() + 1];
+		for (var i = 0; i < cases.Length; i++)
+			cases[i] = numbered.ContainsKey(i) ? il.DefineLabel() : none;
+		il.Emit(OpCodes.Ldarg_1);
+		il.Emit(OpCodes.Switch, cases);
+		il.MarkLabel(none);
+		il.Emit(OpCodes.Ldnull);
+		il.Emit(OpCodes.Ret);
+		foreach (var (index, (lambda, built)) in numbered)
+		{
+			il.MarkLabel(cases[index]);
+			il.Emit(OpCodes.Newobj, built.Constructor);
+			il.Emit(OpCodes.Dup);
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Stfld, built.Script);
+			for (var i = 0; i < built.Captures.Length; i++)
+			{
+				il.Emit(OpCodes.Dup);
+				il.Emit(OpCodes.Ldarg_2);
+				il.Emit(OpCodes.Ldc_I4, i);
+				il.Emit(OpCodes.Ldelem_Ref);
+				il.Emit(OpCodes.Castclass, built.Captures[i].FieldType);
+				il.Emit(OpCodes.Stfld, built.Captures[i]);
+			}
+
+			il.Emit(OpCodes.Ldftn, built.Invoke);
+			il.Emit(OpCodes.Newobj, NaturalDelegate(lambda.DelegateType.ClrType).GetConstructor([typeof(object), typeof(IntPtr)])!);
+			il.Emit(OpCodes.Ret);
+		}
+	}
+
+	/// <summary>The <c>Func</c> or <c>Action</c> with the signature of <paramref name="delegateType"/>, which has at most 16 parameters, none by reference.</summary>
+	static Type NaturalDelegate(Type delegateType)
+	{
+		var signature = delegateType.GetMethod("Invoke")!;
+		var parameters = Array.ConvertAll(signature.GetParameters(), p => p.ParameterType);
+		if (signature.ReturnType != typeof(void))
+			return TypeScope.GenericFunc(parameters.Length).MakeGenericType([.. parameters, signature.ReturnType]);
+		return parameters.Length == 0 ? typeof(Action) : TypeScope.GenericAction(parameters.Length).MakeGenericType(parameters);
+	}
+
 	/// <summary>The parameters of a loop's entry (<see cref="MethodCompiler.CompileLoopEntry"/>): the slots, the frame, and where a <c>return</c>'s value goes.</summary>
 	static readonly Type[] LoopEntryParameters = [typeof(ReqqValue[]), typeof(int), typeof(ReqqValue).MakeByRefType()];
 
-	/// <summary>The entries of the loops a run can move at, by their number (<see cref="BoundProgram.Loops"/>).</summary>
-	readonly List<MethodBuilder> loopEntries = [];
+	/// <summary>The entries of the loops a run can move at, by their number (<see cref="MovableLoop.Index"/>).</summary>
+	readonly Dictionary<int, MethodBuilder> loopEntries = [];
 
 	/// <summary>
 	/// The entry of a loop a run can move at, a method of its own, as its owner's body is compiled: twice when that is, with
@@ -314,7 +379,7 @@ sealed class ScriptBuilder
 	void CompileLoopEntry(MovableLoop loop)
 	{
 		var method = type.DefineMethod($"<loop>{loop.Index}", MethodAttributes.Private | MethodAttributes.HideBySig, typeof(int), LoopEntryParameters);
-		loopEntries.Add(method);
+		loopEntries.Add(loop.Index, method);
 		var setsTrace = loop.Owner?.SetsTrace ?? program.MainSetsTrace;
 		if (TracedTwin(method, setsTrace, typeof(int), LoopEntryParameters) is { } traced)
 			MethodCompiler.CompileLoopEntry(this, traced.GetILGenerator(), loop);
@@ -329,12 +394,14 @@ sealed class ScriptBuilder
 		resume.DefineParameter(4, ParameterAttributes.Out, "returned");
 		type.DefineMethodOverride(resume, Members.Resume);
 		var il = resume.GetILGenerator();
-		var cases = new Label[loopEntries.Count];
+		var none = il.DefineLabel();
+		var cases = new Label[loopEntries.Keys.Max() + 1];
 		for (var i = 0; i < cases.Length; i++)
-			cases[i] = il.DefineLabel();
+			cases[i] = loopEntries.ContainsKey(i) ? il.DefineLabel() : none;
 		il.Emit(OpCodes.Ldarg_1);
 		il.Emit(OpCodes.Switch, cases);
 		// No such loop: the base's error.
+		il.MarkLabel(none);
 		il.Emit(OpCodes.Ldarg_0);
 		il.Emit(OpCodes.Ldarg_1);
 		il.Emit(OpCodes.Ldarg_2);
@@ -342,14 +409,14 @@ sealed class ScriptBuilder
 		il.Emit(OpCodes.Ldarg_S, (byte)4);
 		il.Emit(OpCodes.Call, Members.Resume);
 		il.Emit(OpCodes.Ret);
-		for (var i = 0; i < cases.Length; i++)
+		foreach (var (index, entry) in loopEntries)
 		{
-			il.MarkLabel(cases[i]);
+			il.MarkLabel(cases[index]);
 			il.Emit(OpCodes.Ldarg_0);
 			il.Emit(OpCodes.Ldarg_2);
 			il.Emit(OpCodes.Ldarg_3);
 			il.Emit(OpCodes.Ldarg_S, (byte)4);
-			il.Emit(OpCodes.Call, loopEntries[i]);
+			il.Emit(OpCodes.Call, entry);
 			il.Emit(OpCodes.Ret);
 		}
 	}
@@ -447,15 +514,14 @@ sealed class ScriptBuilder
 	public BoundProgram Program => program;
 
 	/// <summary>
-	/// Whether a run can move at a pass of <paramref name="walk"/> (<see cref="BoundProgram.Loops"/>), so the walk keeps its place in its
+	/// Whether a run can move at a pass of <paramref name="walk"/> (<see cref="MovableLoop"/>), so the walk keeps its place in its
 	/// own variables (<see cref="BoundForEach.Items"/>), where the move hands it over. The binder gives them to every walk over an array
 	/// or a string in a program that may move, before it knows which walks can; any other walk keeps its place in locals.
 	/// </summary>
-	public bool Moves(BoundForEach walk) =>
-		(movableWalks ??= [.. program.Loops.Select(loop => loop.Loop).OfType<BoundForEach>()]).Contains(walk);
+	public bool Moves(BoundForEach walk) => movableWalks.Contains(walk);
 
-	/// <summary>The walks <see cref="Moves"/> answers for, found when it is first asked.</summary>
-	HashSet<BoundForEach>? movableWalks;
+	/// <summary>The walks <see cref="Moves"/> answers for: a lambda's are added as it is defined (<see cref="LambdaOf"/>), before anything compiles its body.</summary>
+	readonly HashSet<BoundForEach> movableWalks;
 
 	/// <summary>The index of <paramref name="site"/> in the script's <see cref="CompiledScript"/> sites, given it the first time it is asked for.</summary>
 	public int SiteOf(DynamicSite site)
@@ -545,6 +611,8 @@ sealed class ScriptBuilder
 		built = new LambdaBuilder(closure, constructor, scriptField, captures, body, invoke,
 			lambda.DelegateType.ClrType.GetConstructor([typeof(object), typeof(IntPtr)])!, bodyParameters);
 		lambdas[lambda] = built;
+		if (program.MayMove)
+			movableWalks.UnionWith(program.Movable(lambda).Loops.Select(loop => loop.Loop).OfType<BoundForEach>());
 		pendingLambdas.Enqueue(lambda);
 		return built;
 	}

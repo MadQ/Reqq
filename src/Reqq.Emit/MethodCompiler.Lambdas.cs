@@ -15,7 +15,7 @@ namespace Reqq.Emit;
 // code of the interpret gets the box itself.
 sealed partial class MethodCompiler
 {
-	/// <summary>The boxes of this method's own captured variables.</summary>
+	/// <summary>The boxes of this method's own captured variables; in the entry of a loop of a lambda, those the lambda was made with too.</summary>
 	readonly Dictionary<VariableSymbol, LocalBuilder> boxes = [];
 
 	/// <summary>The box a captured variable lives in: <see cref="VariableCell{T}"/> of the type that holds its value.</summary>

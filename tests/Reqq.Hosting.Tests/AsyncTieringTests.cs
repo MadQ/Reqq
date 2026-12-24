@@ -16,7 +16,7 @@ public class AsyncTieringTests
 	/// Work on another thread runs compiled in the end, although the main body makes no safe point of its own: it waits at the
 	/// <c>await</c>. For a loop in an <c>async</c> procedure's own body, which moves at a pass; a
 	/// procedure that such a body calls, which moves at a call; the same in a nested <c>async</c> procedure and in a lambda on a
-	/// thread-pool thread, whose own loops do not move, but the procedures they call do.
+	/// thread-pool thread, by the procedures it calls (its own loops: <see cref="LambdaTieringTests"/>).
 	/// </summary>
 	/// <remarks>
 	/// As in <see cref="TieringTests"/>, the script asks the host whether the command came from compiled code

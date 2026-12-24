@@ -10,7 +10,8 @@ namespace Reqq.Emit;
 // frame's variables as its locals: it takes them from the interpreter's slots, and gives them back however the loop ends
 // but by an error, with a number for how it ended (CompiledScript.Resume). In it, a parameter is a local like any other
 // variable, and a top-level variable in a cell is the script's field, which it took over when the run moved. A procedure's
-// variable in a cell stays in that cell, which the entry takes from its slot (slice 3b).
+// variable in a cell stays in that cell, which the entry takes from its slot (slice 3b), and so do the variables a lambda
+// shares with the code around it, whose cells are in the last slot of its frame.
 sealed partial class MethodCompiler
 {
 	/// <summary>In a loop's compiled entry (<see cref="CompileLoopEntry"/>), that loop; null in any other method.</summary>
@@ -45,7 +46,7 @@ sealed partial class MethodCompiler
 			il.Emit(OpCodes.Stloc, LocalOf(variable));
 		}
 
-		// The cells of the procedure's shared variables, as they are: lambdas the interpreter made before the move share them.
+		// The cells of its own shared variables, as they are: lambdas the interpreter made before the move share them.
 		foreach (var variable in loop.Cells)
 		{
 			var box = BoxOf(variable);
@@ -55,6 +56,27 @@ sealed partial class MethodCompiler
 			var local = Declare(box);
 			il.Emit(OpCodes.Stloc, local);
 			boxes[variable] = local;
+		}
+
+		// A lambda's: those of the variables around it, which its compiled body would take from its closure (EmitBox).
+		if (procedure is LambdaSymbol { Captures: { Count: > 0 } captures } lambda)
+		{
+			var cells = Declare(typeof(VariableCell[]));
+			EmitSlotAddress(lambda.Variables.Count);
+			il.Emit(OpCodes.Call, Members.AsReference);
+			il.Emit(OpCodes.Castclass, typeof(VariableCell[]));
+			il.Emit(OpCodes.Stloc, cells);
+			for (var i = 0; i < captures.Count; i++)
+			{
+				var box = BoxOf(captures[i]);
+				il.Emit(OpCodes.Ldloc, cells);
+				il.Emit(OpCodes.Ldc_I4, i);
+				il.Emit(OpCodes.Ldelem_Ref);
+				il.Emit(OpCodes.Castclass, box);
+				var local = Declare(box);
+				il.Emit(OpCodes.Stloc, local);
+				boxes[captures[i]] = local;
+			}
 		}
 
 		il.BeginExceptionBlock();
@@ -95,11 +117,13 @@ sealed partial class MethodCompiler
 	}
 
 	/// <summary>Pushes the address of <paramref name="variable"/>'s slot: <c>ref slots[frame + slot]</c>.</summary>
-	void EmitSlotAddress(VariableSymbol variable)
+	void EmitSlotAddress(VariableSymbol variable) => EmitSlotAddress(variable.Slot);
+
+	void EmitSlotAddress(int slot)
 	{
 		il.Emit(OpCodes.Ldarg_1);
 		il.Emit(OpCodes.Ldarg_2);
-		il.Emit(OpCodes.Ldc_I4, variable.Slot);
+		il.Emit(OpCodes.Ldc_I4, slot);
 		il.Emit(OpCodes.Add);
 		il.Emit(OpCodes.Ldelema, typeof(ReqqValue));
 	}

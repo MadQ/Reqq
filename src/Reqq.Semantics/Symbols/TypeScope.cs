@@ -579,10 +579,10 @@ public sealed class TypeScope
 	}
 
 	/// <summary><c>Action</c> with <paramref name="parameters"/> type parameters, 1 to 16.</summary>
-	internal static Type GenericAction(int parameters) => typeof(Action).Assembly.GetType("System.Action`" + parameters, throwOnError: true)!;
+	public static Type GenericAction(int parameters) => typeof(Action).Assembly.GetType("System.Action`" + parameters, throwOnError: true)!;
 
 	/// <summary><c>Func</c> with <paramref name="parameters"/> parameters and a result, 0 to 16 parameters.</summary>
-	internal static Type GenericFunc(int parameters) => typeof(Action).Assembly.GetType("System.Func`" + (parameters + 1), throwOnError: true)!;
+	public static Type GenericFunc(int parameters) => typeof(Action).Assembly.GetType("System.Func`" + (parameters + 1), throwOnError: true)!;
 
 	static IEnumerable<Type> SafeCoreTypes()
 	{

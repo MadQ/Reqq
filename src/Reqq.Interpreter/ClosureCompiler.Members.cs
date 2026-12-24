@@ -55,7 +55,7 @@ sealed partial class ClosureCompiler
 
 	/// <summary>
 	/// What a member used in place on <paramref name="receiver"/> does after it: a variable in the IL tier's cell (a top-level
-	/// one a lambda captures or an <c>interpret</c> lists, or in a program that may move a procedure's that a lambda captures,
+	/// one a lambda captures or an <c>interpret</c> lists, or in a program that may move any that a lambda captures,
 	/// <see cref="IsTyped"/>) of a struct something could change takes back the box the member changed. That cell
 	/// (<see cref="VariableCell{T}"/>) holds the struct itself and gives a boxed copy, so a change to the copy would be lost,
 	/// where the IL tier changes the struct in the cell; this tier's own cell gets its own box back. Null for any other receiver.

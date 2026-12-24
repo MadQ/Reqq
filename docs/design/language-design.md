@@ -2107,9 +2107,18 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 				value as a `ReqqValue`. The interpreter checks its limit and polls before calling it,
 				as it does before an interpreted body, and the compiled method counts the call itself.
 			- *What stays interpreted:* a body already running when the run moves (only the calls
-				it makes move), a lambda the interpreter made, a procedure turned into a delegate
-				before the move, and `interpret` code. Each still gives the same results; it is only not faster.
-				To come back to: [#36](https://github.com/MadQ/Reqq/issues/36).
+				it makes and its loops move) and `interpret` code. Each still gives the same results; it is only not faster.
+			- *Lambdas the interpreter made* (*built 2026-12-24*, [#36](https://github.com/MadQ/Reqq/issues/36)), nested procedures and
+				procedures turned into delegates among them, move at their next call. The delegate stays the one it was, as the script and
+				.NET hold it. At its first call after the move, the object it is bound to asks the compiled script for the lambda's
+				compiled delegate, `Lambda(number, cells)`, a `switch` like `Call`'s, which gives a new closure over the cells the interpreter made the lambda with.
+				From then on a call from .NET or from compiled code goes straight there, and one from the interpreter by one virtual call.
+				- *Every captured variable is in the IL tier's cell* in a program bound to move, a lambda's own too. So a lambda's own shared
+					variable costs what a procedure's does until the move, some 15 to 30% of a loop that does little else.
+				- *Numbers when first asked for.* The binder binds some lambdas on trial and drops them, and lambdas are in expressions, so it has no
+					list of those that are left. `BoundProgram.Movable` gives a lambda and its loops their numbers when the first of the tiers compiles it,
+					and the same to the other.
+				- *Not moved:* the hidden lambda that only starts an `async` procedure, which has nothing to gain; the procedure it calls moves.
 			- *Every thread of a run moves by itself* (*built 2026-12-24*, [#35](https://github.com/MadQ/Reqq/issues/35)). An `async` call's body, and a
 				lambda .NET calls on another thread, run on a machine of their own, which until then counted no heat, so their work was never
 				compiled. Now each counts its own, with the check it had, and moves at its own next call or pass: the main body makes no
@@ -2173,8 +2182,14 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 				`Store`. A loop's compiled entry takes each of those cells from its slot as it is, so
 				a lambda the interpreter made before the move and the compiled loop share the
 				variable. A struct in such a cell is held as itself, so a member that changes it in
-				place gives the changed struct back to the cell, as the top level's does. A lambda's
-				own variables keep the interpreter's cell: no loop of a lambda moves.
+				place gives the changed struct back to the cell, as the top level's does.
+			- *Loops in lambdas* (*built 2026-12-24*, [#36](https://github.com/MadQ/Reqq/issues/36)), and so in nested procedures and in the bodies of
+				`lam async`, move as a procedure's do. The entry takes the cells the lambda was made with from the last slot of its frame.
+				- *Measured 2026-12-24*, a first run in a warm process, tiered, before → after (`LambdaTieringBenchmarks`): three million passes in a lambda 58 → 7 ms,
+					in a nested procedure 58 → 12 ms (compiled 5); a million calls of a lambda 31 to 35 → 12 to 15 ms, of a nested procedure 31 to 34 → 18 to 23 ms (compiled 7);
+					two LINQ lambdas over a million numbers 36 → 10 ms; 100,000 numbers sorted by a lambda 135 → 21 ms.
+				- *What it costs:* the compile of a script with one loop in a lambda 0.48 → 0.55 ms, ten of them 0.94 → 1.19 ms, four nested
+					loops in one 0.48 → 0.72 ms, each only once a run is hot. Lambda calls on the interpreter are the same within the noise.
 			- *Measured 2026-12-17 (slice 3b)*, a cold `reqq` process (Release, median of 7 runs):
 				a top-level walk over an array of 10,000,000 `int`s went from 660 ms on `--tier
 				tiered` (it stayed interpreted; the interpreter alone takes 677) to 466 ms, against
@@ -2189,8 +2204,8 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 				`finally` or `do using` waits for a loop around it or the next call. So does a
 				`do over` that an enumerator walks (a list, a dictionary, a `dynamic` value), and a
 				loop inside one: the enumerator lives in the interpreter, and walking on by index
-				instead would lose the check a list makes that it was not changed while walked. A
-				lambda's body and `interpret` code never move.
+				instead would lose the check a list makes that it was not changed while walked.
+				`interpret` code never moves.
 	- **Under Native AOT** `Tiered` runs on the interpreter: it promises results, not speed.
 		`Compiled` still throws there.
 	- **Conformance:** the suite runs each case on the three tiers as a host would, and the
@@ -3581,3 +3596,5 @@ Open questions elsewhere:
 - 2026-12-24: §7, *Cancellation* ([#33](https://github.com/MadQ/Reqq/issues/33)): once a run is cancelled, a `catch` catches no
 	`OperationCanceledException`, and the host gets `ReqqCanceledException` for it. **Breaking**, as is this: a plain `exit` at the top level checks,
 	as every other `exit` did. A host's scope stops a session's kept lambda between entries. §12: a program refused with RQ0034 is not cached.
+- 2026-12-24: §11, *Tiering*: loops in lambdas and nested procedures move to the IL tier, and a lambda made before the move runs compiled from its
+	next call on ([#36](https://github.com/MadQ/Reqq/issues/36)).

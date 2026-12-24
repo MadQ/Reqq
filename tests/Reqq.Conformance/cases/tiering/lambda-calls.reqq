@@ -1,0 +1,65 @@
+-- A lambda made before the run moves to the IL tier runs compiled from its next call on, with the same cells, arguments and results.
+count = 0
+next = lam () do
+	count += 1
+	return count
+end
+nothing = lam (text as string?) do
+	if text is null then count += 10
+end
+total = lam (a as int, b as long, c as double, d as string, e as decimal) to $"{a + b} {c} {d} {e}"
+say next() next()
+call nothing(null)
+call nothing("x")
+say next()
+say total(1, 2, 3.5d, "four", 5.5m)
+
+-- Types of its own, a dynamic parameter and result, and null.
+falling as Comparison of int = lam (x, y) to y.CompareTo(x)
+numbers = List of int()
+do n over [3, 1, 2]
+	numbers.Add(n)
+end
+numbers.Sort(falling)
+say string.Join(",", numbers)
+even as Predicate of int = lam (e) to e % 2 = 0
+say numbers.Find(even) numbers.FindIndex(even)
+twice as Func of (dynamic, dynamic) = lam (v) to v + v
+say twice(4) twice(1.5d)
+back as Func of (dynamic, dynamic) = lam (v) to v
+say back("ab") back(7) (back(null) is null)
+maybe as Func of (int, int?) = lam (k) do
+	if k > 1 then return k
+	return null
+end
+say maybe(2) (maybe(1) is null)
+
+-- Each call of the procedure has its own variables; lambdas of one call share them.
+procedure counter(start as int)
+	value = start
+	return (lam () do
+		value += 1
+		return value
+	end, lam () to value * 100)
+end
+(up, see) = counter(1)
+(up2, see2) = counter(50)
+say up() up() up2() see() see2()
+
+-- The delegate stays the one it was, and .NET can combine it.
+same = next
+say same = next
+both as Action = lam () do
+	count += 1000
+end
+both = both + both
+call both()
+say count
+
+-- Lambdas made after the move, by code that has not moved; they share the one variable of the walk.
+made = List of (Func of (int, int))()
+do n over numbers
+	made.Add(lam (x) to x * n)
+end
+say made[0](10) made[1](10) made[2](10)
+say numbers.Select(lam (k) to k * k).Where(lam (k) to k > 1).Sum()

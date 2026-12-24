@@ -19,12 +19,15 @@ namespace Reqq.Interpreter;
 /// </remarks>
 sealed partial class ClosureCompiler
 {
+	readonly BoundProgram program;
 	readonly Dictionary<ProcedureSymbol, Procedure> procedures = [];
+
+	ClosureCompiler(BoundProgram program) => this.program = program;
 
 	/// <summary>The closures of <paramref name="program"/>: its top level, which reaches its procedures through its calls.</summary>
 	public static Code Compile(BoundProgram program)
 	{
-		var compiler = new ClosureCompiler { traces = program.Traces, typedCells = program.MayMove };
+		var compiler = new ClosureCompiler(program) { traces = program.Traces, typedCells = program.MayMove };
 		foreach (var loop in program.Loops)
 			compiler.movable.Add(loop.Symbol, loop);
 		for (var i = 0; i < program.Procedures.Length; i++)
@@ -394,7 +397,7 @@ sealed partial class ClosureCompiler
 	Code Loop(BoundLoop loop)
 	{
 		var moves = movable.GetValueOrDefault(loop.Loop);
-		var frameSize = moves?.Owner?.Variables.Count ?? 0;
+		var frameSize = moves?.FrameSize ?? 0;
 		var initializer = loop.Initializer is { } i ? Statement(i) : null;
 		var condition = loop.Condition is { } c ? Condition(c) : null;
 		var body = Statement(loop.Body);
@@ -441,7 +444,7 @@ sealed partial class ClosureCompiler
 		};
 	}
 
-	/// <summary>The loops a run can move to the IL tier at a pass (<see cref="BoundProgram.Loops"/>), by their symbol.</summary>
+	/// <summary>The loops a run can move to the IL tier at a pass (<see cref="BoundProgram.Loops"/>, <see cref="BoundProgram.Movable"/>), by their symbol.</summary>
 	readonly Dictionary<LoopSymbol, MovableLoop> movable = [];
 
 	/// <summary>
@@ -499,7 +502,7 @@ sealed partial class ClosureCompiler
 	Code ForEach(BoundForEach loop)
 	{
 		var moves = movable.GetValueOrDefault(loop.Loop);
-		var frameSize = moves?.Owner?.Variables.Count ?? 0;
+		var frameSize = moves?.FrameSize ?? 0;
 		var storeItems = moves is not null ? Store(loop.Items!) : null;
 		var storeIndex = moves is not null ? Store(loop.Index!) : null;
 		var collection = Expression(loop.Collection);

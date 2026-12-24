@@ -32,6 +32,7 @@ static class Members
 	public static readonly MethodInfo Interpret = typeof(CompiledScript).GetMethod("Interpret", AnyInstance, [typeof(string), typeof(bool), typeof(bool), typeof(int), typeof(VariableCell[])])!;
 	public static readonly MethodInfo AdoptGlobals = typeof(CompiledScript).GetMethod("AdoptGlobals", AnyInstance)!;
 	public static readonly MethodInfo CallProcedure = typeof(CompiledScript).GetMethod(nameof(CompiledScript.Call))!;
+	public static readonly MethodInfo Lambda = typeof(CompiledScript).GetMethod(nameof(CompiledScript.Lambda))!;
 	public static readonly MethodInfo Resume = typeof(CompiledScript).GetMethod(nameof(CompiledScript.Resume))!;
 	public static readonly MethodInfo Argument = typeof(CompiledScript).GetMethod("Argument", BindingFlags.NonPublic | BindingFlags.Static)!;
 	public static readonly MethodInfo Result = typeof(CompiledScript).GetMethod("Result", BindingFlags.NonPublic | BindingFlags.Static)!;
