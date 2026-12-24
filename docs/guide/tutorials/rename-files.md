@@ -83,8 +83,8 @@ change = Regex(@"^IMG_(\d+)")
 renames = names
 	.Select(lam f to (old: f, new: change.Replace(f, "holiday-$1")))
 	.Where(.new <> .old)
-	.ToList()
-if renames.Count = 0 then do
+	.ToArray() -- worked out once, and used several times below
+if renames.Length = 0 then do
 	say "No file's name changes."
 	exit
 end
@@ -93,7 +93,7 @@ width = renames.Max(.old.Length)
 do (old, new) over renames
 	say old.PadRight(width) "->" new
 end
-say renames.Count "to rename."
+say renames.Length "to rename."
 ```
 
 ```output
@@ -102,7 +102,10 @@ IMG_002.jpg -> holiday-002.jpg
 2 to rename.
 ```
 
-- `Select`, `Where`, `ToList` and `Max` are .NET's LINQ methods. A line that starts with `.` continues the line before it.
+- `Select`, `Where` and `Max` are .NET's LINQ methods. A line that starts with `.` continues the line before it.
+- `Select` and `Where` do nothing until something asks for their results, and do it all again for each that asks. Here several
+  things do: `Max`, the loop and `Length`. `ToArray` keeps the results, so the work is done once. Leave it out when a result is
+  used only once.
 - [`lam f to …`](../../language/syntax.md#lambdas) is a small function without a name: `f` goes in, the expression after
   `to` comes out.
 - `(old: f, new: …)` is a [tuple](../../language/syntax.md#types-in-expressions): two values kept together, each with a name.
@@ -128,7 +131,7 @@ change = Regex(@"^IMG_(\d+)\.jpe?g$")
 renames = names
 	.Select(lam f to (old: f, new: change.Replace(f, "holiday-$1.jpg")))
 	.Where(.new <> .old)
-	.ToList()
+	.ToArray() -- worked out once, and used several times below
 
 taken = HashSet of string(names, StringComparer.OrdinalIgnoreCase)
 wanted = HashSet of string(StringComparer.OrdinalIgnoreCase)
@@ -266,11 +269,10 @@ The list of names is now read from the folder:
 files = Directory.GetFiles(folder)
 	.Select(lam f to Path.GetFileName(f))
 	.Order(StringComparer.OrdinalIgnoreCase)
-	.ToList()
 renames = files
 	.Select(lam f to (old: f, new: change.Replace(f, replacement)))
 	.Where(.new <> .old)
-	.ToList()
+	.ToArray() -- worked out once, and used several times below
 ```
 
 `Directory.GetFiles` gives full paths. `Path.GetFileName` keeps the last part, and `Order` sorts the names, ignoring case. The
@@ -317,7 +319,7 @@ select
 		say problems "cannot be done, so nothing was renamed."
 		exit 1
 	end
-	when not go then say renames.Count "to rename: -go does it."
+	when not go then say renames.Length "to rename: -go does it."
 	otherwise
 		done = 0
 		try
@@ -429,12 +431,11 @@ end
 files = Directory.GetFiles(folder)
 	.Select(lam f to Path.GetFileName(f))
 	.Order(StringComparer.OrdinalIgnoreCase)
-	.ToList()
 renames = files
 	.Select(lam f to (old: f, new: change.Replace(f, replacement)))
 	.Where(.new <> .old)
-	.ToList()
-if renames.Count = 0 then do
+	.ToArray() -- worked out once, and used several times below
+if renames.Length = 0 then do
 	say "No file's name changes."
 	exit
 end
@@ -455,7 +456,7 @@ select
 		say problems "cannot be done, so nothing was renamed."
 		exit 1
 	end
-	when not go then say renames.Count "to rename: -go does it."
+	when not go then say renames.Length "to rename: -go does it."
 	otherwise
 		done = 0
 		try
@@ -527,6 +528,6 @@ True
 ```
 
 In the script, you need only the lines from `if` to `end`, since `go` and `problems` are there already. You can write
-`renames.Count "to rename. Type y to do it."` as the question.
+`renames.Length "to rename. Type y to do it."` as the question.
 [`parse pull`](../../language/parsing.md#input-lines) reads a line of input. Any answer but `y`, or no input at all, leaves
 `go` as `False`, and the script shows its usual "-go does it" line.

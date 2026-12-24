@@ -374,7 +374,7 @@ public sealed class ReplLoop
 		""";
 
 	/// <summary>The line <c>#help</c> adds for <c>#address</c>, when the host offers environments.</summary>
-	const string AddressHelp = "  #address <name>  add an address environment, as --address does\n";
+	const string AddressHelp = "  #address <name>   add an address environment, as --address does\n";
 
 	/// <summary>The line <c>#help</c> adds for <c>#register</c>, when the host registers.</summary>
 	const string RegisterHelp = "  #register         run .reqq files by their name, on Windows; #unregister takes it back\n";

@@ -34,6 +34,10 @@ Where two of these disagree, or something seems broken, don't choose and don't w
 - What a sample needs but the reader needn't see (grants, arguments, input) goes in an HTML comment right above the fence, a line each, as
 	`tests/Reqq.Conformance/cases/README.md` describes: `-- grant: System.IO.File`, `-- argument: x`, `-- input: x`.
 - A piece of a file in `samples/` goes under `<!-- from: samples/name.reqq -->`. It must be word for word what the file has, and isn't run.
+- **Leave LINQ lazy.** No `.ToList()`, `.ToArray()` or `.ToDictionary()` out of habit: readers copy samples. One is right only when the result
+	is used several times and is costly to work out again, must be fixed or started now, or is needed by position or by an API. Then use
+	`.ToArray()`, with a few words why behind it (`.ToArray() -- sorted once, not for each region`). `.ToList()` only where the program needs a
+	`List of T`, such as to add to it.
 - A sample must not write files, use the network, or depend on the date or the machine.
 - Commands for a shell are fenced by shell: `powershell`, `bat`, `bash`. Nothing checks those, so run them yourself.
 - Lowercase keywords, indentation with tabs, no names in capitals.

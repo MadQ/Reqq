@@ -1,0 +1,80 @@
+-- sales: a CSV file of sales as a report: what each region sold, by month.
+--
+--   Get-Content sales.csv | reqq sales.reqq
+--
+-- The first line names the columns. It uses these three, in any order, and ignores others:
+--
+--   date,region,amount
+--   2026-01-15,"North, coast",1250.50
+
+-- A CSV file writes 1250.50 the same everywhere, whatever the language of the machine. 'parse' reads numbers, and 'say' writes
+-- them, as this says.
+#culture invariant
+
+parse pull header
+if header is null then do
+	warn "There is nothing to read."
+	exit 1
+end
+columns = fields(header)
+dateAt = Array.IndexOf(columns, "date")
+regionAt = Array.IndexOf(columns, "region")
+amountAt = Array.IndexOf(columns, "amount")
+if dateAt < 0 or regionAt < 0 or amountAt < 0 then do
+	warn "The first line must name the columns date, region and amount."
+	exit 1
+end
+
+sales = Dictionary of ((string, string), decimal) default 0
+number = 1
+bad = 0
+do forever
+	parse pull line
+	if line is null then leave
+	number += 1
+	if line.Trim() = "" then iterate
+
+	-- A line with a value too many or too few, or one that cannot be read as what it should be, is no sale.
+	try
+		values = fields(line)
+		if values.Length <> columns.Length then raise FormatException()
+		parse value values[dateAt] with y as int "-" m as int "-" d as int
+		-- 'parse' takes a comma anywhere before the decimals: it would read 12,50 as 1250.
+		if not Regex.IsMatch(values[amountAt], @"^-?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$") then raise FormatException()
+		parse value values[amountAt] with amount as decimal
+		sales[(values[regionAt], $"{DateOnly(y, m, d):yyyy-MM}")] += amount
+	catch e
+		warn "Line" number "is not a sale:" line
+		bad += 1
+	end
+end
+
+months = sales.Keys.Select(.Item2).Distinct().Order().ToArray() -- sorted once, not for each region
+regions = sales.Keys.Select(.Item1).Distinct().Order(StringComparer.Ordinal)
+width = regions.Append("Region").Max(.Length)
+
+heading = "Region".PadRight(width)
+do month over months
+	heading ||= $"{month,12}"
+end
+say heading || $"{"Total",12}"
+
+do region over regions
+	row = region.PadRight(width)
+	total = 0m
+	do month over months
+		sold = sales[(region, month)]
+		row ||= $"{sold,12:N2}"
+		total += sold
+	end
+	say row || $"{total,12:N2}"
+end
+if bad > 0 then exit 1
+
+-- The values of a line of CSV. One in quotes may hold commas, and "" in it is a quote. The comma put before the line gives
+-- each value one to start with.
+procedure fields(line as string) as array of string
+	return Regex.Matches("," || line, """,(?:"((?:[^"]|"")*)"(?=,|$)|([^,]*))""")
+		.Select(lam m to m.Groups[1].Value.Replace("\"\"", "\"") || m.Groups[2].Value.Trim())
+		.ToArray() -- its values are read by their places
+end fields

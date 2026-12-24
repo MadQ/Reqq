@@ -1,6 +1,6 @@
 # Documentation plan
 
-**Status:** agreed (2026-12-23), the outline and the pilot's four pages included. The pilot is built (2026-12-23); going on past it is the owner's decision.
+**Status:** agreed (2026-12-23), the outline and the pilot's four pages included. The pilot and phase 2 are built (2026-12-23).
 
 Extensive documentation for Reqq's users, with tutorials for scripts that are useful in real life, written and kept current mostly
 by an agent on a cheaper model, and a site to read it on: a tree of pages, sections within a page, an index and a search.
@@ -175,6 +175,24 @@ Each is a branch of its own, with its review, and ends with a look by the owner.
 	`samples/rename.reqq` itself could lose a file (a new name `NUL`), which its own test had missed. The last row was read by the
 	main session, not by a reviewer.
 2. **Learn it.** The rest of *Start here* and *Coming from…*, and the first five tutorials.
+
+	**Its result (2026-12-23).** 14 pages, written by Sonnet two or three at a time and each reviewed by Opus, which tried what the
+	pages say. Haiku was not needed: the writers gave the index words. Tokens, a writer's corrections included:
+
+	| Pages | Written | Reviewed |
+	|---|---|---|
+	| What Reqq is, the tour | 166,000 | 149,000 |
+	| The REPL, running scripts | 152,000 | 167,000 |
+	| When something goes wrong, the guessing game | 179,000 | 154,000 |
+	| Coming from PowerShell, cmd.exe | 186,000 | 131,000 |
+	| Coming from C#, Rexx | 241,000 | 195,000 |
+	| Largest files, duplicate files | 239,000 | 132,000 |
+	| Read a log, a CSV report | 222,000 | 126,000 |
+
+	The reviews found bugs in more than the pages: `samples/sales.reqq` read `1250.50` as 125,050 on a machine with a decimal comma,
+	`samples/duplicates.reqq` would have downloaded files that are only online, and Ctrl+C at a `parse pull` counted as the
+	end of the input. **LINQ stays lazy in samples** (the owner, 2026-12-23): `.ToArray()` only where it is needed, with the reason
+	behind it, and `.ToList()` only for a `List of T` that is used as one.
 3. **Reference.** The splits, built-in functions, the index and hovers. Old addresses are updated in the diagnostics and design notes.
 4. **The rest.** Tutorials, how-to, concepts, embedding.
 5. **Upkeep.** The step in AGENTS.md, from the pilot on for the pages that exist.

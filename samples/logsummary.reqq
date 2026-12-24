@@ -36,7 +36,7 @@ do forever
 end
 
 if total = 0 then do
-	say "No line starts with a date, a time and a level."
+	say "No line has a level, such as INFO or ERROR, as its third word."
 	exit 1
 end
 
@@ -53,7 +53,7 @@ do (name, count) over byCount(hours).Take(3)
 	say $"{count,7}  {name}  {string('#', count * 30 / widest)}"
 end
 
-if errors.Count > 0 then do
+if errors.Count > 0 and most > 0 then do
 	say
 	say "Most frequent errors"
 	do (name, count) over byCount(errors).Take(most)

@@ -585,7 +585,7 @@ static class Command
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
 		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
-		var engine = new ReqqEngine { Output = Console.Out, ErrorOutput = Console.Error, Input = Console.In, Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
+		var engine = new ReqqEngine { Output = Console.Out, ErrorOutput = Console.Error, Input = new StandardInputReader(Console.In), Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 		if (unboxed is not null)
@@ -854,14 +854,45 @@ static class Command
 /// One read at a time, as <see cref="Console.In"/> is: a script's lambdas may pull from other threads, and a
 /// <see cref="StreamReader"/> is not safe to share between them, nor is opening it twice.
 /// </summary>
-sealed class StandardInputReader : TextReader
+/// <param name="shared">The reader to read with, where something else reads the same input too, as the REPL does.</param>
+sealed class StandardInputReader(TextReader? shared = null) : TextReader
 {
+	/// <summary>How long a console's read that ended with nothing waits for a Ctrl+C: it comes within a few milliseconds, and only Ctrl+Z waits this long.</summary>
+	static readonly TimeSpan InterruptTime = TimeSpan.FromMilliseconds(500);
+
 	readonly Lock gate = new();
-	TextReader? reader;
+	TextReader? reader = shared;
 
 	TextReader Reader => reader ??= Console.IsInputRedirected ? new StreamReader(Console.OpenStandardInput(), Encoding.UTF8) : Console.In;
 
-	public override string? ReadLine() { lock (gate) return Reader.ReadLine(); }
+	/// <summary>
+	/// The next line, or null at the end. At a Windows console Ctrl+C ends the read with null too, often before the handlers of
+	/// <see cref="Console.CancelKeyPress"/> have run: the caller would find its run not cancelled, and take it for the end of
+	/// the input. So a null waits for them. The handler here is the last added, so it is called after the one that cancels the run.
+	/// </summary>
+	public override string? ReadLine()
+	{
+		lock (gate)
+		{
+			if (Console.IsInputRedirected)
+				return Reader.ReadLine();
+			// Not disposed, as the handler may still be running when the wait is over.
+			var interrupted = new ManualResetEventSlim();
+			ConsoleCancelEventHandler signal = (_, _) => interrupted.Set();
+			Console.CancelKeyPress += signal;
+			try
+			{
+				var line = Reader.ReadLine();
+				if (line is null)
+					interrupted.Wait(InterruptTime);
+				return line;
+			}
+			finally
+			{
+				Console.CancelKeyPress -= signal;
+			}
+		}
+	}
 
 	public override int Read() { lock (gate) return Reader.Read(); }
 

@@ -1,14 +1,105 @@
 [
 	{ "title": "Start here", "items": [
+		{ "page": "guide/start/what-reqq-is.md", "title": "What Reqq is", "words": {
+			"what is Reqq": "", "Rexx": "", "scripting language": "", ".NET scripting": "",
+			"why Reqq": "what-it-is-good-at", "embed": "what-it-is-good-at", "embedded scripting": "what-it-is-good-at",
+			"limitations": "when-to-use-something-else", "alternatives": "when-to-use-something-else", "NuGet": "when-to-use-something-else", "class": "when-to-use-something-else", "Linux": "when-to-use-something-else", "macOS": "when-to-use-something-else"
+		} },
 		{ "page": "guide/start/first-script.md", "title": "Install, and a first script", "words": {
 			"install": "build-reqq", "setup": "build-reqq", "download": "build-reqq", "PATH": "build-reqq",
 			"hello world": "write-a-script", "script arguments": "write-a-script", "argv": "write-a-script", "$args": "write-a-script", "print": "write-a-script", "echo": "write-a-script",
 			"usage message": "leave-the-argument-out",
 			"error message": "make-a-mistake",
 			"permissions": "read-a-file", "grant": "read-a-file", "--allow": "read-a-file", "sandbox": "read-a-file", "read a file": "read-a-file"
+		} },
+		{ "page": "guide/start/tour.md", "title": "A tour in ten minutes", "words": {
+			"tour": "", "overview": "", "cheat sheet": "", "syntax overview": "",
+			"string interpolation": "values-and-text", "concatenation": "values-and-text",
+			"decimal": "numbers", "integer division": "numbers",
+			"var": "variables-and-types", "if": "conditions", "switch": "conditions",
+			"foreach": "loops", "function": "procedures", "split": "taking-text-apart",
+			"LINQ": "collections", "arrow function": "collections",
+			"??": "a-value-that-is-not-there", "null": "a-value-that-is-not-there",
+			"try catch": "errors", "new": "calling-net",
+			"subprocess": "running-a-program", "backticks": "running-a-program"
+		} },
+		{ "page": "guide/start/repl.md", "title": "Try things in the REPL", "words": {
+			"REPL": "", "interactive": "", "shell prompt": "", "console": "", "python prompt": "", "irb": "", "csi": "", "C# Interactive": "", "rexxtry": "", "try a line": "",
+			"multiline": "write-a-block-over-several-lines",
+			"inspect": "look-at-a-net-object", "autocomplete": "look-at-a-net-object", "IntelliSense": "look-at-a-net-object", "Get-Member": "look-at-a-net-object", "tab completion": "look-at-a-net-object",
+			"#help": "the-commands-that-start-with-", "#allow": "the-commands-that-start-with-",
+			"#load": "load-a-script", "source": "load-a-script", "dot sourcing": "load-a-script", "import": "load-a-script",
+			"quit": "leave", "exit": "leave"
+		} },
+		{ "page": "guide/start/run-scripts.md", "title": "Run scripts by name and by double-click", "words": {
+			"run a script": "run-a-script-by-its-path", "arguments with spaces": "run-a-script-by-its-path", "quoting": "run-a-script-by-its-path",
+			"file association": "run-it-by-its-name-windows", "PATHEXT": "run-it-by-its-name-windows", "--register": "run-it-by-its-name-windows",
+			"double-click": "double-click-it", "window closes": "double-click-it", "pause": "double-click-it",
+			"context menu": "use-the-menu", "right click": "use-the-menu", "run as administrator": "use-the-menu",
+			"preview pane": "read-it-in-the-preview-pane", "syntax highlighting": "read-it-in-the-preview-pane",
+			"shebang": "linux-and-macos", "chmod +x": "linux-and-macos",
+			"errorlevel": "run-it-from-another-script", "$LASTEXITCODE": "run-it-from-another-script", "exit code": "run-it-from-another-script",
+			"Task Scheduler": "run-it-from-a-scheduled-task", "cron": "run-it-from-a-scheduled-task",
+			"uninstall": "take-the-registration-back", "--unregister": "take-the-registration-back"
+		} },
+		{ "page": "guide/start/when-it-goes-wrong.md", "words": {
+			"debug": "", "debugging": "", "troubleshooting": "", "error": "",
+			"error message": "read-the-message", "line number": "read-the-message", "compile error": "read-the-message",
+			"warning": "a-warning",
+			"exception": "an-error-while-the-script-runs", "runtime error": "an-error-while-the-script-runs", "stack trace": "an-error-while-the-script-runs",
+			"exit code": "the-exit-code", "$LASTEXITCODE": "the-exit-code", "errorlevel": "the-exit-code",
+			"trace": "follow-the-script-with-trace", "set -x": "follow-the-script-with-trace", "Set-PSDebug": "follow-the-script-with-trace", "print debugging": "follow-the-script-with-trace",
+			"debugger": "stop-and-look", "breakpoint": "stop-and-look", "step through": "stop-and-look",
+			"infinite loop": "a-script-that-never-ends", "hang": "a-script-that-never-ends", "Ctrl+C": "a-script-that-never-ends",
+			"permission denied": "a-grant-is-missing", "not granted": "a-grant-is-missing"
 		} }
 	] },
 	{ "title": "Coming from…", "items": [
+		{ "page": "guide/from/powershell.md", "title": "PowerShell", "words": {
+			"PowerShell": "", "pwsh": "", "ps1": "",
+			"$env:": "variables-and-text", "-split": "variables-and-text",
+			"-eq": "conditions-and-loops", "-like": "conditions-and-loops", "-match": "conditions-and-loops", "switch": "conditions-and-loops", "foreach": "conditions-and-loops",
+			"hashtable": "arrays-and-hashtables", "@()": "arrays-and-hashtables",
+			"ForEach-Object": "pipeline-cmdlets-and-linq", "Where-Object": "pipeline-cmdlets-and-linq", "Sort-Object": "pipeline-cmdlets-and-linq", "Group-Object": "pipeline-cmdlets-and-linq", "Select-Object": "pipeline-cmdlets-and-linq",
+			"param()": "functions-and-scripts", "$args": "functions-and-scripts", "Import-Module": "functions-and-scripts", "dot sourcing": "functions-and-scripts",
+			"Get-Content": "files-and-programs", "Get-ChildItem": "files-and-programs", "Test-Path": "files-and-programs", "$LASTEXITCODE": "files-and-programs",
+			"Write-Output": "a-value-is-not-output", "pipeline": "there-is-no-pipeline", "case sensitive": "case-counts",
+			"[int]": "text-is-not-turned-into-a-number", "$null": "a-missing-entry-is-an-error",
+			"[Math]::": "net-is-the-same-the-spelling-is-not", "::new()": "net-is-the-same-the-spelling-is-not"
+		} },
+		{ "page": "guide/from/csharp.md", "title": "C#", "words": {
+			"C#": "", "csharp": "", "dotnet": "", ".NET": "",
+			"var": "declarations", "const": "declarations", "readonly": "declarations",
+			"==": "operators-and-strings", "&&": "operators-and-strings", "Console.WriteLine": "operators-and-strings", "Console.ReadLine": "operators-and-strings",
+			"switch": "conditions-and-loops", "ternary": "conditions-and-loops", "foreach": "conditions-and-loops",
+			"lambda": "methods-and-lambdas", "LINQ": "methods-and-lambdas", "local function": "methods-and-lambdas",
+			"new": "objects-generics-arrays-and-tuples", "generics": "objects-generics-arrays-and-tuples", "record": "objects-generics-arrays-and-tuples", "class": "objects-generics-arrays-and-tuples", "cast": "objects-generics-arrays-and-tuples",
+			"??": "null-errors-and-resources", "?.": "null-errors-and-resources", "throw": "null-errors-and-resources", "using var": "null-errors-and-resources",
+			"async": "async-events-and-the-program", "event": "async-events-and-the-program", "static void Main": "async-events-and-the-program",
+			"closure": "a-lambda-in-a-loop-sees-the-variable-not-the-value",
+			"checked": "arithmetic-overflow-throws", "OverflowException": "arithmetic-overflow-throws"
+		} },
+		{ "page": "guide/from/rexx.md", "title": "Rexx and ARexx", "words": {
+			"Rexx": "", "REXX": "", "ooRexx": "", "Regina": "", "NetRexx": "",
+			"ARexx": "for-arexx-users-hosts-and-ports", "Amiga": "for-arexx-users-hosts-and-ports", "port": "for-arexx-users-hosts-and-ports", "options results": "for-arexx-users-hosts-and-ports",
+			"signal": "spelled-differently", "rc": "spelled-differently", "arg()": "spelled-differently", "do until": "spelled-differently",
+			"stem": "what-is-gone-and-what-to-use", "numeric digits": "what-is-gone-and-what-to-use", "queue": "what-is-gone-and-what-to-use", "drop": "what-is-gone-and-what-to-use",
+			"substr": "built-in-functions", "word": "built-in-functions", "words": "built-in-functions", "pos": "built-in-functions", "copies": "built-in-functions", "strip": "built-in-functions", "translate": "built-in-functions", "date": "built-in-functions", "time": "built-in-functions",
+			"//": "arithmetic-that-runs-and-gives-another-number",
+			"strict comparison": "-compares-exactly",
+			"interpret": "interpret-sees-nothing-of-yours",
+			"procedure expose": "a-procedure-is-always-isolated"
+		} },
+		{ "page": "guide/from/cmd.md", "title": "cmd.exe", "words": {
+			"cmd": "", "batch file": "", ".bat": "", ".cmd": "",
+			"set /a": "variables-and-text", "set /p": "variables-and-text", "%1": "variables-and-text", "%*": "variables-and-text",
+			"if exist": "conditions-loops-and-labels", "if errorlevel": "conditions-loops-and-labels", "for /f": "conditions-loops-and-labels", "for /l": "conditions-loops-and-labels",
+			"findstr": "files", "dir /b": "files", "pushd": "files", "xcopy": "files",
+			"%errorlevel%": "programs",
+			"%name%": "name-is-only-text", "delayed expansion": "a-block-sees-what-it-just-set",
+			"setlocal": "variables-are-not-the-environment",
+			"goto": "procedures-are-not-labels", "call :label": "procedures-are-not-labels", "exit /b": "conditions-loops-and-labels"
+		} },
 		{ "page": "guide/from/bash.md", "title": "bash", "words": {
 			"bash": "", "sh": "", "shell script": "",
 			"echo": "variables-and-text", "export": "variables-and-text", "environment variable": "variables-and-text",
@@ -21,6 +112,15 @@
 		} }
 	] },
 	{ "title": "Tutorials", "items": [
+		{ "page": "guide/tutorials/guessing-game.md", "words": {
+			"guessing game": "", "guess the number": "", "first program": "", "beginner": "",
+			"input": "ask-for-a-number", "read input": "ask-for-a-number", "input()": "ask-for-a-number", "Console.ReadLine": "ask-for-a-number", "Read-Host": "ask-for-a-number",
+			"loop": "ask-again",
+			"switch": "higher-or-lower", "if elif else": "higher-or-lower",
+			"TryParse": "cope-with-an-answer-that-is-no-number", "input validation": "cope-with-an-answer-that-is-no-number", "null": "cope-with-an-answer-that-is-no-number",
+			"counter": "count-the-tries",
+			"random number": "pick-a-secret-number", "Get-Random": "pick-a-secret-number", "$RANDOM": "pick-a-secret-number"
+		} },
 		{ "page": "guide/tutorials/rename-files.md", "words": {
 			"rename files": "", "bulk rename": "", "batch rename": "", "Rename-Item": "", "ren": "", "mv": "",
 			"regular expression": "change-a-name-with-a-pattern", "regex": "change-a-name-with-a-pattern",
@@ -28,6 +128,37 @@
 			"HashSet": "find-the-clashes-before-changing-anything",
 			"finally": "rename-and-say-how-far-it-got",
 			"exit code": "tell-the-caller-what-happened"
+		} },
+		{ "page": "guide/tutorials/largest-files.md", "words": {
+			"largest files": "", "disk space": "", "disk full": "", "du": "", "du -sh": "", "Get-ChildItem -Recurse": "", "dir /s": "", "find -size": "",
+			"command line arguments": "read-the-arguments", "argv": "read-the-arguments", "default value": "read-the-arguments", "TryParse": "read-the-arguments",
+			"file size": "write-a-size-people-can-read", "format bytes": "write-a-size-people-can-read", "human readable": "write-a-size-people-can-read",
+			"sort": "sort-and-take-the-first-ones", "Sort-Object": "sort-and-take-the-first-ones", "head": "sort-and-take-the-first-ones", "padding": "sort-and-take-the-first-ones",
+			"list files": "ask-net-for-the-files", "recursive": "ask-net-for-the-files", "access denied": "folders-you-may-not-read", "hidden files": "files-that-are-left-out", "reparse point": "files-that-are-left-out"
+		} },
+		{ "page": "guide/tutorials/duplicate-files.md", "words": {
+			"duplicate files": "", "dedupe": "", "fdupes": "",
+			"group by": "skip-what-you-dont-have-to-read", "Group-Object": "skip-what-you-dont-have-to-read",
+			"hash": "let-a-hash-stand-for-the-content", "checksum": "let-a-hash-stand-for-the-content", "sha256sum": "let-a-hash-stand-for-the-content",
+			"using": "read-the-files-and-go-on-when-one-fails", "try catch": "read-the-files-and-go-on-when-one-fails", "file in use": "read-the-files-and-go-on-when-one-fails",
+			"OneDrive": "put-it-together", "reparse point": "put-it-together",
+			"delete duplicates": "clear-up-safely", "Get-FileHash": "clear-up-safely", "LiteralPath": "clear-up-safely", "symlink": "clear-up-safely", "junction": "clear-up-safely", "hard link": "clear-up-safely", "fsutil": "clear-up-safely"
+		} },
+		{ "page": "guide/tutorials/read-a-log.md", "words": {
+			"log file": "", "parse a log": "", "count lines": "", "summarize": "",
+			"while read": "read-the-log-line-by-line", "read stdin": "read-the-log-line-by-line", "Console.ReadLine": "read-the-log-line-by-line", "Get-Content": "give-it-a-file", "pipe": "give-it-a-file",
+			"Dictionary": "split-a-line-and-count-the-levels", "hashtable": "split-a-line-and-count-the-levels", "associative array": "split-a-line-and-count-the-levels", "stem": "split-a-line-and-count-the-levels", "parse var": "split-a-line-and-count-the-levels", "awk": "split-a-line-and-count-the-levels",
+			"sort": "sort-and-draw-bars", "uniq -c": "sort-and-draw-bars", "Group-Object": "sort-and-draw-bars", "percentage": "sort-and-draw-bars", "bar chart": "sort-and-draw-bars",
+			"sed": "make-like-errors-alike", "Regex.Replace": "make-like-errors-alike",
+			"optional argument": "choose-how-many-errors-to-list"
+		} },
+		{ "page": "guide/tutorials/csv-report.md", "words": {
+			"CSV": "", "Import-Csv": "find-the-columns-by-their-names", "header": "find-the-columns-by-their-names",
+			"quoted fields": "read-values-in-quotes", "Regex.Matches": "read-values-in-quotes",
+			"try catch": "read-dates-and-amounts-safely", "TryParse": "read-and-write-numbers-the-same-everywhere", "stderr": "read-dates-and-amounts-safely", "exit code": "read-dates-and-amounts-safely",
+			"culture": "read-and-write-numbers-the-same-everywhere", "locale": "read-and-write-numbers-the-same-everywhere", "decimal comma": "read-and-write-numbers-the-same-everywhere", "InvariantCulture": "read-and-write-numbers-the-same-everywhere",
+			"group by": "add-up-by-region-and-month", "pivot table": "add-up-by-region-and-month", "tuple key": "add-up-by-region-and-month",
+			"PadRight": "line-up-the-columns", "Format-Table": "line-up-the-columns", "printf": "line-up-the-columns"
 		} }
 	] },
 	{ "title": "Reference", "items": [
