@@ -124,6 +124,12 @@ public sealed class TypeScope
 	/// </summary>
 	public TimeSpan RegexTimeout { get; private init; } = DefaultRegexTimeout;
 
+	/// <summary>
+	/// The longest match timeout a script may name itself: the <see cref="RegexTimeout"/>, or null for any, where that is
+	/// none or the script may use everything.
+	/// </summary>
+	public TimeSpan? RegexLimit => AllowsEverything || RegexTimeout == Timeout.InfiniteTimeSpan ? null : RegexTimeout;
+
 	/// <summary>The <see cref="RegexTimeout"/> of a scope its host did not change.</summary>
 	/// <remarks>A property, not a static field: <see cref="SafeCore"/> is made in the static initialization, which would read a field declared after it as zero.</remarks>
 	public static TimeSpan DefaultRegexTimeout => TimeSpan.FromSeconds(1);

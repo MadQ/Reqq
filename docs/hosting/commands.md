@@ -96,10 +96,9 @@ values included, and run it with [`interpret`](../language/interpret.md). The va
 What the handler returns is the command's value, and its type is known when the script is compiled. In the sample above, the
 handler returns an `int`, so `rows` is an `int`.
 
-- A result of a type the script was not granted can be held and passed on, but the script cannot use its members. It sees an
-	`object`, or the nearest base class it may use, so the error is that `object` has no such member
-	([RQ0129](../diagnostics/RQ0129.md)), and `MissingGrants` does not list the type. Grant it with
-	`engine.Allow(typeof(Product))`, or see [what a script may do](permissions.md).
+- A result of a type the script was not granted can be held and passed on, but the script cannot use its members
+	([RQ0133](../diagnostics/RQ0133.md)), and `MissingGrants` lists the type. When a base class of it is granted, the script sees the
+	result as that. Grant the type with `engine.Allow(typeof(Product))`, or see [what a script may do](permissions.md).
 - A tuple keeps its element names, so give them in the handler's type, such as `(int count, string place)`. The script can
 	then read `.count` and `.place`, or take the tuple apart.
 

@@ -1760,7 +1760,8 @@ say total
 	one is compiled again on its next run, since a command's type comes from the handler's. A
 	`TResult` the script may not use (not granted, or not public) is seen as its nearest granted
 	base class, `object` at the last, as a `dynamic` value is ([.NET interop §2](dotnet-interop.md#members-of-dynamic-values)): the script can pass the
-	value on, not reach its members. *Why:* registering an environment is not a grant, and a
+	value on, not reach its members. A public one of which nothing is granted is itself, as an exposed
+	value is, so that a use of its members is RQ0133 and lists the grant it needs (2026-12-24). *Why:* registering an environment is not a grant, and a
 	host's private result type is one the IL tier's assembly could not even name.
 - **Tuple element names and `dynamic` reach the script** (*built 2026-12-21*,
 	[#28](https://github.com/MadQ/Reqq/issues/28)): a handler that returns a `(int code, string output)`,
@@ -2355,8 +2356,23 @@ The hosting API is a product surface and is designed alongside the language.
 	`requires`, and the path of the file it is in, into the module's path and text, or null for
 	none. Unset, a script cannot load modules (RQ0046): reading files is the host's to allow, as
 	granting types is. `ModuleResolvers.Files` reads them from disk, relative to the requiring
-	file; the `reqq` command uses it. The engine's cache of programs reads each module again
+	file; the `reqq` command uses it. It refuses a file on a network share to a file that is not on it (RQ0051): opening one tells
+	another computer who the user is. The engine's cache of programs reads each module again
 	when a script is run again, so an edited module is not run from an old program.
+	- **The code of an `interpret` loads from the script's folder only** (decided by the owner, 2026-12-24), in the `reqq` command: its
+		`InterpretModules` is `ModuleResolvers.FilesWithin` that folder. A script's own `requires` are there to be read before it runs,
+		but such code can make a name as it runs, with the script's data in it, or ask which files there are. The refusal
+		is RQ0051, the same whether there is a file or not. With the sandbox off, both rules are. *Rejected:* no modules
+		in an `interpret` at all, which breaks more than it protects.
+- **What the sandbox does not do** (decided 2026-12-24, from [#32](https://github.com/MadQ/Reqq/issues/32)):
+	- **It does not keep a script from ending the process.** The safe core alone can overflow the stack (`e = e.Where(…)` 200,000
+		times, then `e.Count()`): .NET runs those calls, so Reqq's own checks of the stack see none of them, and nothing can catch it.
+		A host that must outlive its scripts runs them in a process of their own.
+	- **An interface does not hide the object behind it.** A value is what it is at run time, so a script can use it as any granted
+		type it has. The host that wants less wraps the object. *Rejected:* remembering for each value by which type it was
+		exposed, as it would have to follow the value through every list, field and `dynamic` one.
+	- **`say` writes what it is given,** escape sequences too, so a script can color, clear or retitle the terminal, as in any other
+		language. Words for them are [idea 2](dumb-ideas.md).
 - **`Input`** is what `parse pull` reads lines from (§7, [Parsing text](#parsing-text-parse)), a
 	`TextReader`; unset, scripts get none, and `parse pull` is RQ1014. Not `Console.In` by default,
 	as `Output` is `Console.Out`: a host with no console would leave a script waiting. The code of
@@ -3492,6 +3508,9 @@ Open questions elsewhere:
 	between a raw string's indentation and a hole that starts the line are no longer lost.
 - 2026-12-23: §4, **Breaking:** `name as string?` starts as null, not as `""`.
 - 2026-12-23: §7, **Breaking:** an exposed variable used before its first assignment is RQ0100 in a procedure with a declared return type too.
+- 2026-12-24: §8 and §12, the gaps of [#32](https://github.com/MadQ/Reqq/issues/32). **Breaking:** in the `reqq` command, the code of
+	an `interpret` loads modules from the script's folder only, and no file loads one from a network share it is not on (RQ0051); a
+	handler's result of a public type of which nothing is granted is that type, not an `object`, so a use of its members is RQ0133.
 - 2026-12-23: §7, *Modules*, **Breaking:** a module does not see the procedures and constants of the script that requires it.
 - 2026-12-23: §3 and §7, the directive `#dijkstra on` and its warning RQ0666, which `jump anyway` answers.
 - 2026-12-23: §6, the warnings RQ0221 (an `object` compared with a string), RQ0222 (`not x > 3` on a whole number) and RQ0223 (`"a:" x otherwise y`).

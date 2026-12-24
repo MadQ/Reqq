@@ -170,7 +170,8 @@ With no grants, a script may use a safe core of .NET (`TypeScope.SafeCore`):
 	return stays behind the sandbox: `TargetSite` is a `MethodBase` the script can hold but not
 	use.
 
-Nothing that reaches outside the script (but for `Regex.CacheSize`, a setting of the process): no file system, processes, network, environment,
+Nothing that reaches outside the script (`Regex.CacheSize`, the one setting of the process among its members, is read-only,
+RQ0137): no file system, processes, network, environment,
 reflection or threads, until the host grants them. The exact list is a public part of the
 hosting API, and changing it is a deliberate change.
 
@@ -193,7 +194,7 @@ Decided and built 2026-12-19. A `Regex` a script makes, and a static `Regex` met
 `ReqqEngine.RegexTimeout` when the call names no timeout: one second unless the host sets it,
 `Timeout.InfiniteTimeSpan` for none. The binder picks the overload that takes a timeout, adding
 `RegexOptions.None` when the call names no options, and passes the engine's; a call that names
-one keeps it, and a `Regex`'s own methods use the timeout it was made with. A match that runs out
+a longer one gets the engine's, and a `Regex`'s own methods use the timeout it was made with. A match that runs out
 throws `RegexMatchTimeoutException`, which a `catch` may handle. The value is kept with the grants,
 so a change compiles scripts again.
 
@@ -202,8 +203,13 @@ so a change compiles scripts again.
 - *Rejected:* leaving it to the host (the default stays unsafe), and taking `Regex` out of the
 	safe core (too common a tool).
 - **A call chosen when it runs** (a `dynamic` pattern) gets the same swap from the run-time binder.
-- **Not covered:** a `Regex` the host passes in, which has the timeout the host made it with,
-	and a static method turned into a delegate (a method group), whose signature is fixed.
+- **A static method made a delegate** (a method group) is a lambda that calls the method as the script would, so it has the timeout
+	too.
+- **The engine's is a limit, not only a default** (decided by the owner, 2026-12-24). A script that names a longer timeout, or none,
+	gets the engine's, without a word, as the pattern may well be fast enough. *Rejected:* an error, as a timeout can be worked out at run
+	time. A script that may use everything keeps what it names: it could run the match on a thread of its own.
+- **Not covered:** a `Regex` the host passes in, which has the timeout the host made it with. The limit is for one match, so a
+	script can still spend any time on many.
 
 ### Granting a type: `ReqqEngine.Allow`
 
@@ -2007,6 +2013,8 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-23: §1 *Granting everything* built: `ReqqEngine.AllowEverything`, `TypeScope.WithEverything`, `LoadableTypes`.
 - 2026-12-23: §1, *Stating what a script needs*: a type or namespace in a .NET library nothing has loaded yet is one that is not
 	granted (RQ0133, RQ0177), where it was unknown (RQ0100, RQ0101, RQ0110), so `reqq` asks for it.
+- 2026-12-24: §1, the gaps of [#32](https://github.com/MadQ/Reqq/issues/32). **Breaking:** `RegexTimeout` is a limit for the timeouts
+	a script names, and holds through a delegate; `Regex.CacheSize` is read-only.
 - 2026-12-24: §2, *Operators and conversions a type defines*: they need the type's grant, as they did on `dynamic` values
 	already. **Breaking:** an operator on an exposed value whose type is not granted is RQ0133, where it ran the host's code.
 	RQ0133 names the part of a type that lacks the grant: of a `List of Item` the `Item`.

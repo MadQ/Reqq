@@ -397,7 +397,7 @@ public sealed partial class ReqqSession
 		}
 
 		Delegate[] environments = [.. program.Environments.Select(name => scope.FindEnvironment(name)!.Value.Handler)];
-		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, program.Types, program, engine.Modules, own.Source.Path, "").Run : (InterpretCode?)null;
+		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, program.Types, program, engine.InterpretModules ?? engine.Modules, own.Source.Path, "").Run : (InterpretCode?)null;
 		var given = cells.ToArray();
 		// One for an entry that interprets too, so the setting its code makes carries on, as the entry's own would.
 		var tracer = ScriptTraces.Tracer(program, traceOutput, culture, trace, pauses, input);
@@ -481,7 +481,7 @@ public sealed partial class ReqqSession
 			// A file loaded may read its own path, which the loader knows.
 			|| entryPath.Length > 0)
 		{
-			ModuleLookup? lookup = resolver is null ? null : (name, requiredBy) => resolver(name, requiredBy) is { } module ? new ModuleText(module.Path, module.Source) : null;
+			ModuleLookup? lookup = resolver is null ? null : (name, requiredBy) => resolver(name, requiredBy) is { } module ? new ModuleText(module.Path, module.Source, module.Refused) : null;
 			// One the entry declares again, as a constant or a variable, is replaced (§13), so not appended.
 			var declared = constants.Count > 0 ? Declared(own) : null;
 			tree = Parse(null);

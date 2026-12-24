@@ -231,15 +231,19 @@ static class Command
 		// Modules from disk, relative to the file that requires them (language design §7, Modules): the command runs its
 		// user's own scripts, which could read those files anyway.
 		// 'parse pull' reads standard input, which a script read from it has used up: it reads the end at once.
-		var modules = ModuleResolvers.Files();
+		// The code of an interpret can make its paths as it runs, so it loads from the script's folder alone (§12), unless
+		// the sandbox is off, where the script could read any file itself.
+		var modules = ModuleResolvers.Files(shares: unboxed is not null);
+		var interpretModules = unboxed is not null ? modules : ModuleResolvers.FilesWithin(script == "-" ? "." : Path.GetDirectoryName(Path.GetFullPath(script)) ?? ".");
 		// An elevated run's answers are for the files as they are, so it keeps count of them.
-		var files = Environment.IsPrivilegedProcess && unboxed is null ? new ApprovedFiles(modules) : null;
+		var files = Environment.IsPrivilegedProcess && unboxed is null ? new ApprovedFiles() : null;
 		if (file is not null)
 			files?.Add(file, source);
 		var engine = new ReqqEngine
 		{
 			Output = Console.Out, ErrorOutput = Console.Error, Input = script == "-" ? TextReader.Null : new StandardInputReader(), Tier = tier, Trace = trace,
-			TracePauses = pauses, TraceOutput = Console.Error, Modules = files is null ? modules : files.Resolve,
+			TracePauses = pauses, TraceOutput = Console.Error, Modules = files is null ? modules : files.Resolver(modules),
+			InterpretModules = files is null ? interpretModules : files.Resolver(interpretModules),
 			// Before the script starts, so they are there when it fails, and above what it says.
 			Warned = WriteAll,
 		};
@@ -595,7 +599,8 @@ static class Command
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
 		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
-		var engine = new ReqqEngine { Output = Console.Out, ErrorOutput = Console.Error, Input = new StandardInputReader(Console.In), Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files() };
+		var engine = new ReqqEngine { Output = Console.Out, ErrorOutput = Console.Error, Input = new StandardInputReader(Console.In), Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files(shares: unboxed is not null),
+			InterpretModules = unboxed is not null ? null : ModuleResolvers.FilesWithin(".") };
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 		if (unboxed is not null)

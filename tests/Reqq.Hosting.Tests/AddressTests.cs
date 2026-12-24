@@ -567,4 +567,43 @@ public class AddressTests
 		output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
 		return new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier };
 	}
+
+	/// <summary>
+	/// A handler's result of a public type the host did not grant is that type, as an exposed value is, so using its member is
+	/// RQ0133 and the host reads in <see cref="RunResult.MissingGrants"/> what to grant; once granted, the script runs. The
+	/// same for the result of a task. A result with a granted base class is still seen as that, and its members work.
+	/// </summary>
+	[Test]
+	public async Task A_result_of_a_type_not_granted_is_a_missing_grant()
+	{
+		foreach (var tier in Enum.GetValues<ExecutionTier>())
+		{
+			foreach (var command in new[] { "now", "later" })
+			{
+				var engine = Engine(tier, out var output);
+				engine.Address("now", _ => new Ungranted());
+				engine.Address("later", async Task<Ungranted> (_) => { await Task.Yield(); return new Ungranted(); });
+				engine.Address("list", _ => new Names { "Ada" });
+				var script = $"p = address {command} \"x\"\nsay p.Name\nsay (address list \"x\").Count";
+
+				var refused = engine.Run(script);
+				await Assert.That(refused.Diagnostics.Single().Id).IsEqualTo("RQ0133").Because($"{tier} {command}");
+				await Assert.That(refused.MissingGrants).IsEquivalentTo([typeof(Ungranted)]).Because($"{tier} {command}");
+
+				engine.Allow(typeof(Ungranted));
+				await Assert.That(engine.Run(script).Diagnostics).IsEmpty().Because($"{tier} {command}");
+				await Assert.That(output.ToString()).IsEqualTo("a name\n1\n").Because($"{tier} {command}");
+			}
+		}
+	}
+
+	/// <summary>A public class with one property, which <see cref="A_result_of_a_type_not_granted_is_a_missing_grant"/> grants late.</summary>
+	public sealed class Ungranted
+	{
+		/// <summary>The property the script reads.</summary>
+		public string Name => "a name";
+	}
+
+	/// <summary>A public class nobody grants, with a granted base class.</summary>
+	public sealed class Names : List<string>;
 }

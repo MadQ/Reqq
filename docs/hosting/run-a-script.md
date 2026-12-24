@@ -147,12 +147,13 @@ Good morning, Ada
 ```
 
 - Without `Modules`, every `requires` is an error ([RQ0046](../diagnostics/RQ0046.md)).
-- A `null` answer is [RQ0047](../diagnostics/RQ0047.md).
+- A `null` answer is [RQ0047](../diagnostics/RQ0047.md). To refuse a module, return `ScriptModule.Refuse("it is not signed")`: the
+	script's writer sees your reason ([RQ0051](../diagnostics/RQ0051.md)).
 - The first argument of `ScriptModule` is the module's path. Errors name it, and a module is loaded once for each path.
 - When you give `Run` a file name, your method is also asked for that name, with the same name as `requiredBy`. That lets the
 	engine know a module that requires the script back. Returning `null` is fine.
-- To read modules from disk, as `reqq` does, set `Modules = ModuleResolvers.Files(folder)`. It reads any file your process can, so
-	write your own method for scripts that you did not write.
+- To read modules from disk, as `reqq` does, set `Modules = ModuleResolvers.Files(folder)`. It reads any file your process can, but
+	those on a network share. For scripts that you did not write, `ModuleResolvers.FilesWithin(folder)` reads that folder and the folders in it only.
 
 ## Keep the engine
 

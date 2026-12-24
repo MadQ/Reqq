@@ -6,7 +6,8 @@ namespace Reqq.Hosting;
 /// Finds the module a script's <c>requires</c> names (language design §7, <i>Modules</i>): <paramref name="name"/> is the
 /// text of the <c>requires</c>, and <paramref name="requiredBy"/> the path of the file it is in, the script's or another
 /// module's, so a name can be found relative to it: for an <c>interpret</c>'s code, the file the <c>interpret</c> is in,
-/// and empty for a REPL entry, which has no file. Returns null when there is no such module, which is the error RQ0047.
+/// and empty for a REPL entry, which has no file. Returns null when there is no such module, which is the error RQ0047,
+/// or <see cref="ScriptModule.Refuse"/>, with the reason, for one the script may not load, which is RQ0051.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -43,6 +44,20 @@ public sealed class ScriptModule(string path, string source)
 
 	/// <summary>The module's text.</summary>
 	public string Source { get; } = source ?? throw new ArgumentNullException(nameof(source));
+
+	/// <summary>Why the module is not loaded, for one of <see cref="Refuse"/>; null for a module.</summary>
+	public string? Refused { get; private init; }
+
+	/// <summary>
+	/// The answer that a script may not load the module it names: the error RQ0051, whose message ends in
+	/// <paramref name="reason"/>. Give the same reason whether the module exists or not, or the script learns which it is.
+	/// </summary>
+	/// <param name="reason">Why, as the end of a sentence, without a period: <c>it is outside the script's folder</c>.</param>
+	public static ScriptModule Refuse(string reason)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+		return new("(refused)", "") { Refused = reason };
+	}
 }
 
 /// <summary>Ready-made <see cref="ModuleResolver"/>s.</summary>
@@ -64,11 +79,31 @@ public static class ModuleResolvers
 	/// cache, which asks for every module again, costs a look at each file rather than a read.
 	/// </para>
 	/// <para>
-	/// It reads any file the process can: for a host whose scripts are not its user's own, write a resolver that allows
-	/// only what they may load. The <c>reqq</c> command uses this one.
+	/// It reads any file the process can, but one on a network share only for a file on that share, unless
+	/// <paramref name="shares"/> is true: opening a file there tells another computer who the user is. For a host whose
+	/// scripts are not its user's own, <see cref="FilesWithin"/> reads one folder. The <c>reqq</c> command uses this one, and
+	/// that for the code of an <c>interpret</c> (<see cref="ReqqEngine.InterpretModules"/>).
 	/// </para>
 	/// </remarks>
-	public static ModuleResolver Files(string? directory = null)
+	public static ModuleResolver Files(string? directory = null, bool shares = false) => Reader(directory, shares, null);
+
+	/// <summary>
+	/// A resolver as <see cref="Files(string?, bool)"/> gives, that refuses (RQ0051) every file outside <paramref name="folder"/>
+	/// and the folders in it, whether there is one or not.
+	/// </summary>
+	/// <remarks>
+	/// It goes by the paths as they are written, with <c>..</c> worked out: a link inside the folder that leads out of it is
+	/// followed.
+	/// </remarks>
+	public static ModuleResolver FilesWithin(string folder, string? directory = null)
+	{
+		ArgumentException.ThrowIfNullOrEmpty(folder);
+		var full = Path.GetFullPath(folder);
+		return Reader(directory, shares: true, Path.EndsInDirectorySeparator(full) ? full : full + Path.DirectorySeparatorChar);
+	}
+
+	/// <summary>The resolver of both; <paramref name="within"/> is the folder's full path with a separator at its end, or null for any.</summary>
+	static ModuleResolver Reader(string? directory, bool shares, string? within)
 	{
 		var root = Path.GetFullPath(directory ?? Directory.GetCurrentDirectory());
 		var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -91,6 +126,11 @@ public static class ModuleResolvers
 
 				var from = requiredBy.Length == 0 ? root : Path.GetDirectoryName(Path.GetFullPath(requiredBy, root)) ?? root;
 				var path = Path.GetFullPath(name, from);
+				// Before the disk is asked anything, so a refusal says nothing about what is there.
+				if (within is not null && !path.StartsWith(within, comparer == StringComparer.Ordinal ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+					return ScriptModule.Refuse("it is outside the only folder this code may load modules from");
+				if (!shares && OnShare(path) && !comparer.Equals(Path.GetPathRoot(path), Path.GetPathRoot(from)))
+					return ScriptModule.Refuse("it is on a network share, and the file that requires it is not");
 				var file = new FileInfo(path);
 				if (!file.Exists)
 					return null;
@@ -105,4 +145,11 @@ public static class ModuleResolvers
 			}
 		};
 	}
+
+	/// <summary>
+	/// Whether <paramref name="path"/>, a full one, is a share's or a device's: on Windows, any that doesn't start with a drive, as
+	/// Windows has several spellings for them (<c>\\server</c>, <c>\\?\UNC\server</c>, <c>\??\UNC\server</c>). Elsewhere a share is
+	/// a folder like any other.
+	/// </summary>
+	static bool OnShare(string path) => OperatingSystem.IsWindows() && path is not [>= 'A' and <= 'Z' or >= 'a' and <= 'z', ':', '\\', ..];
 }

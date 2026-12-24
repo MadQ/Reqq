@@ -171,6 +171,9 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0050: a line of a multi-line raw string that does not start with the blanks before its closing quotes (C#'s CS8999).</summary>
 	RawStringLineIndent = 50,
 
+	/// <summary>RQ0051: a <c>requires</c> whose module the host's resolver refuses to load; the arguments are the name and why.</summary>
+	ModuleRefused = 51,
+
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
 	/// <summary>RQ0100: a variable read before anything declares or assigns it.</summary>
@@ -810,6 +813,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.ItemUnused => "Every name here that starts with a dot belongs to a lambda inside this one, which would ignore its own item. Say which is meant with 'lam x to …'.",
 		DiagnosticCode.StepIsZero => "The loop's step ('by') is 0, so the loop would never move on. For a loop that runs until something leaves it, write 'do forever'.",
 		DiagnosticCode.EntryPointShape => $"The script cannot start with '{Argument}': {Argument2}. A 'main' has no parameters, or one 'array of string', and returns nothing or an 'int', the exit code.",
+		DiagnosticCode.ModuleRefused => $"The host does not load the module '{Argument}': {Argument2}.",
 		DiagnosticCode.RawStringLineIndent => "This line of a raw string does not start with the same blanks as the line of its closing quotes.",
 		DiagnosticCode.ObjectComparedWithText => $"This compares a string with a value of type '{Argument}' as objects, not as text, so it can be False for equal text. For text, compare with 'string(…)' of it, or test it with 'is'.",
 		DiagnosticCode.NotBeforeComparison => $"'not' comes before '{Argument}', so it flips the bits of the {Argument2} first. For the opposite of the comparison, put parentheses around it: 'not (… {Argument} …)'.",
