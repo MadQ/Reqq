@@ -1498,6 +1498,13 @@ which a host raises and a script does not handle.
 	`do using` disposes. The run stays cancelled, so a loop in a `finally` is stopped at its next
 	check too, and that RQ1010 replaces the first, as a C# `finally`'s exception does. Wrapped by .NET
 	code (a comparison lambda in `List.Sort`), it is unwrapped as `exit` and the run's own errors are.
+	- *Nor does it catch the cancellation when .NET code saw it first* (*built 2026-12-24*,
+		[#33](https://github.com/MadQ/Reqq/issues/33)): once the run's token is cancelled, any
+		`OperationCanceledException` in the run is its cancellation, and the host gets
+		`ReqqCanceledException` with that one inside. A handler given the run's token, or a task that
+		is awaited, may learn of it before the run does, by chance: a `catch` took it in most runs.
+		*Whatever token it carries*, as a handler may link the run's with a time limit of its own. Not in a
+		lambda kept past its run: its `catch` does not catch it either, but its host gets the exception as it is.
 	- *Why not catchable:* a `catch` with no type, or of `Exception`, would make a script impossible
 		to stop, which is the one thing a host needs cancellation for.
 - **`ReqqCanceledException` is an `OperationCanceledException`** with the host's token, as .NET
@@ -1515,7 +1522,8 @@ which a host raises and a script does not handle.
 		token, which no `catch` of the lambda catches, as a run does; an `await` in it waits on the
 		token too. The scope reaches the calls of its flow of control, and the `async` calls they
 		start, until it is disposed, which puts back the scope outside it. It does not touch a lambda
-		whose run is going (that run's token stops it) or a REPL session's (the session's entries do). *Why a scope:* a host holds a plain delegate (`Func`,
+		whose run is going (that run's token stops it), or a REPL session's while an entry runs (the
+		entry's does); between entries it does (*built 2026-12-24*, #33). *Why a scope:* a host holds a plain delegate (`Func`,
 		`Action`), which has no place for a token per call; and a game's per-frame handler that loops
 		for ever must not hang its host. *Why not one token on the engine:* it would stop every kept
 		lambda at once, which a host serving several callers cannot use. *Cost:* none for a run that
@@ -2212,7 +2220,8 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 	which for some kinds (`try` in `try`) grows much faster than the code, has an end too. 1,000
 	fits on a script thread's 16 MB for every kind tried, in a debug build. A chain counts, as its
 	parts nest: 1,000 operators in one expression, 500 calls in one chain of members.
-	- On a host's own small stack the binder checks as it goes down, and reports RQ0034 as well.
+	- On a host's own small stack the binder checks as it goes down, and reports RQ0034 as well. The engine
+		does not keep a program refused with it: the next thread may have the room (#33).
 	- At run time the interpreter's closures call each other as deep as the code nests, so it
 		checks the stack at every 64th level of an expression or a block, beside the check at a call. A
 		recursion through a very deep expression can so run out of stack on the interpreter, an
@@ -3569,3 +3578,6 @@ Open questions elsewhere:
 	- §12, `ReqqEngine.AsyncErrorDropped`, and a line on standard error, for each such error that does not end the run.
 - 2026-12-24: §11, *Tiering*: the work of `async` calls, and of lambdas on other threads, moves to the IL tier as the main body's does
 	([#35](https://github.com/MadQ/Reqq/issues/35)).
+- 2026-12-24: §7, *Cancellation* ([#33](https://github.com/MadQ/Reqq/issues/33)): once a run is cancelled, a `catch` catches no
+	`OperationCanceledException`, and the host gets `ReqqCanceledException` for it. **Breaking**, as is this: a plain `exit` at the top level checks,
+	as every other `exit` did. A host's scope stops a session's kept lambda between entries. §12: a program refused with RQ0034 is not cached.

@@ -58,10 +58,19 @@ public static class ScriptErrors
 	/// (reflection's <see cref="System.Reflection.TargetInvocationException"/>, then a host's own),
 	/// and the one in between went through no statement.
 	/// </para>
+	/// <para>
+	/// Once the run is cancelled, any <see cref="OperationCanceledException"/> in it is its cancellation (<see cref="ScriptRun.StoppedAs"/>,
+	/// #33): the answer is then a <see cref="ReqqCanceledException"/> made for it, with it inside.
+	/// </para>
 	/// </remarks>
 	public static Exception? Unwrap(Exception error, object run)
 	{
-		if (error is ScriptExit or ReqqException or ReqqCanceledException)
+		if (error is ScriptExit or ReqqException)
+			return null;
+		var script = run as ScriptRun;
+		if (script is not null && script.StoppedAs(error))
+			return script.Stopped(error, error);
+		if (error is ReqqCanceledException)
 			return null;
 		var placed = error;
 		for (var inner = error.InnerException; inner is not null; inner = inner.InnerException)
@@ -76,7 +85,7 @@ public static class ScriptErrors
 				return inner;
 			}
 			// What stops this run, or another entry of its REPL session (a lambda an earlier entry made); not a nested run's.
-			if (inner is ReqqCanceledException canceled && run is ScriptRun stopped && stopped.StoppedBy(canceled))
+			if (inner is ReqqCanceledException canceled && script is not null && script.StoppedBy(canceled))
 			{
 				// As a ReqqException: a lambda's call checks before its own filter, so .NET code may wrap it unplaced.
 				if (canceled.Line == 0 && TryGetPlace(placed, out var path, out var line, out var column))
@@ -86,6 +95,8 @@ public static class ScriptErrors
 
 			if (TryGetPlace(inner, out _, out _, out _))
 				placed = inner;
+			if (script is not null && script.StoppedAs(inner))
+				return script.Stopped(inner, placed);
 		}
 
 		return null;

@@ -1,0 +1,11 @@
+-- A handler may see the host's cancellation before the run does, and throw .NET's own exception for it.
+-- That is the run's cancellation all the same: no 'catch' catches it, and the host gets RQ1010 (#33).
+-- address: haltfirst
+try
+	address haltfirst "now"
+catch e
+	say "never"
+finally
+	say "finally ran"
+end
+say "not reached"

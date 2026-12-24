@@ -84,6 +84,10 @@ sealed class ProgramCache(int capacity)
 		var tree = from is not null ? Modules.ParseCode(text, abutment, isChecked, from, lookup, out loads, fromName) : Modules.Parse(text, abutment, isChecked, lookup, out loads);
 		var added = new CachedProgram(source, path, types, abutment, isChecked, trace, given,
 			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace, code: from is not null), modules, loads, from, fromName);
+		// It may have been the stack of this thread that had no room (RQ0034), and the next run may have more (#33): not kept. One nested
+		// past the limit itself is refused as soon as it is parsed, so finding that again costs little.
+		if (added.Program.Diagnostics.Any(static diagnostic => diagnostic.Code == Syntax.Diagnostics.DiagnosticCode.NestedTooDeeply))
+			return added;
 		lock (gate)
 		{
 			// A scope is replaced, never restored (a grant or a switch makes a new one), so programs bound with another can

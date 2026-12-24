@@ -32,6 +32,13 @@ public sealed class ReqqCanceledException : OperationCanceledException
 	internal ReqqCanceledException(RunCancellation cancellation, CancellationToken token)
 		: base("The call was cancelled by its host.", token) => Cancellation = cancellation;
 
+	/// <summary>
+	/// As the two above, for a run or a kept lambda that <paramref name="error"/> ended: what .NET code threw because of the
+	/// cancellation, before a check of the run's own (<see cref="ScriptRun.StoppedAs"/>).
+	/// </summary>
+	internal ReqqCanceledException(RunCancellation cancellation, CancellationToken token, Exception error)
+		: base("The run was cancelled by its host.", error, token) => Cancellation = cancellation;
+
 	/// <summary>Its number: 1010.</summary>
 	public int Code => 1010;
 

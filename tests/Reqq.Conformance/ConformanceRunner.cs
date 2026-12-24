@@ -390,6 +390,7 @@ static partial class ConformanceRunner
 	/// <c>db</c> is the same handler under the name the language reference's samples give the database they talk to;</item>
 	/// <item><c>log</c> writes the command formatted (alignment and format applied, invariant culture) to the case's output and returns nothing (an <c>Action</c>);</item>
 	/// <item><c>fail</c> throws an <see cref="InvalidOperationException"/> with the format as its message, a failed command;</item>
+	/// <item><c>haltfirst</c> does as <c>halt</c>, and throws for it itself, as a handler that sees the token before the run does;</item>
 	/// <item><c>halt</c> cancels <paramref name="cancel"/>, the token the case's run was given, and returns: a case stops itself as
 	/// a host would stop it from another thread, at its next check (language design §7, <i>Cancellation</i>), and a cancellation
 	/// test needs neither a timer nor a second thread, whose timing would make it flaky.</item>
@@ -421,6 +422,13 @@ static partial class ConformanceRunner
 				break;
 			case "halt":
 				engine.Address(name, (FormattableString _) => cancel.Cancel());
+				break;
+			case "haltfirst":
+				engine.Address(name, (FormattableString _, CancellationToken token) =>
+				{
+					cancel.Cancel();
+					token.ThrowIfCancellationRequested();
+				});
 				break;
 			case "later":
 				engine.Address(name, async command =>

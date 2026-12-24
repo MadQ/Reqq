@@ -273,6 +273,8 @@ public abstract class CompiledScript
 	/// <summary>A top-level <c>exit</c>, which ends the main body without a throw.</summary>
 	protected void Exits()
 	{
+		// As Exiting: every exit is a check.
+		Check();
 		exited = true;
 		// The run ends with this exit, as with one its top level caught: the finally blocks it returns through run to their ends.
 		identity.ExitCaught();

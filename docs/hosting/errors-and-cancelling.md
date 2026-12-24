@@ -148,8 +148,8 @@ been cancelled.
 >
 > A script inside `Thread.Sleep`, a slow method of yours, or a `parse pull` waiting for a line goes on until that call returns, and
 > then to its next check. Give your own handlers and methods the token where they can take one, as
-> [an `address` handler](commands.md#answer-later) can. One that throws an `OperationCanceledException` of its own, rather than
-> returning a task, ends the run with that exception, so catch `OperationCanceledException` to get both.
+> [an `address` handler](commands.md#answer-later) can. When one throws an `OperationCanceledException` because of it, you still get
+> `ReqqCanceledException`, with that exception as its `InnerException`.
 
 The script's `finally` blocks run, and `do using` disposes what it holds. Keep them straight: the run stays cancelled, so a loop
 or a procedure call in a `finally` is a check too, and stops it there. So is a wait: an `await` or a command that is not done.
@@ -162,11 +162,12 @@ passed in keeps the timeout you made it with.
 
 A script can hand your program a lambda, which you call after the run has ended. The run's token no longer reaches it. To stop
 such a call, make it in a scope that carries a token: `using (ReqqEngine.CancelKeptCalls(token)) handler();`. The lambda stops at its
-next check once the token is cancelled, and throws `ReqqCanceledException`. In the scope means on the same thread, later in the
+next check once the token is cancelled, and throws `ReqqCanceledException`. When a method it is in sees the token first, you may get
+that method's own `OperationCanceledException`. In the scope means on the same thread, later in the
 same `async` method, or in work started from there, such as with `Task.Run`.
 
-This does not work for a lambda from a [session](sessions.md#one-entry-at-a-time): only the token of an entry that is running stops
-that one.
+A lambda from a [session](sessions.md#one-entry-at-a-time) works the same between entries. While an entry runs, that entry's token
+stops it instead.
 
 ## Run several scripts at once
 

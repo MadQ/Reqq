@@ -1,0 +1,6 @@
+-- Every 'exit' checks, a plain one at the top level too: the run was cancelled before it, so the host
+-- gets the cancellation, not the value (#33).
+-- address: halt
+address halt "now"
+say "no check here"
+exit 3

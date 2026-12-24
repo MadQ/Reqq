@@ -12,7 +12,8 @@ public static class Raising
 	/// <summary>
 	/// What a <c>catch</c> sees of <paramref name="error"/>: <see langword="null"/> for an <c>exit</c> or the
 	/// cancellation of <paramref name="run"/> (<see cref="ReqqCanceledException"/>, <see cref="ScriptRun.StoppedBy"/>),
-	/// wrapped by .NET code or not, which no <c>catch</c> catches; the <see cref="ReqqException"/> a
+	/// wrapped by .NET code or not, which no <c>catch</c> catches, nor any <see cref="OperationCanceledException"/> once the run is
+	/// cancelled (<see cref="ScriptRun.StoppedAs"/>); the <see cref="ReqqException"/> a
 	/// .NET caller wrapped (<c>List.Sort</c> makes one an <see cref="InvalidOperationException"/>),
 	/// as the host sees it, when it was thrown in <paramref name="run"/> (<see cref="ScriptErrors.Unwrap"/>);
 	/// otherwise <paramref name="error"/>.

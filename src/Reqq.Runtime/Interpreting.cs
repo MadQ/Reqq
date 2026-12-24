@@ -211,8 +211,9 @@ public sealed class ScriptRun
 
 		// A REPL entry: an earlier entry's lambda may have asked its own run to end as that run ended, leaving the session's
 		// flag set past the earlier entry's Stop. No ask of this entry can be there yet, as none of its code has run.
+		// And the earlier entry's end: from here on this entry's token stops the session's lambdas, not a host's scope.
 		if (shared)
-			cancellation.Unflag(RunCancellation.ExitReason);
+			cancellation.Unflag(RunCancellation.ExitReason | RunCancellation.EndedReason);
 		cancellation.Watch(cancellationToken);
 	}
 
@@ -324,10 +325,29 @@ public sealed class ScriptRun
 	public bool StoppedBy(ReqqCanceledException error) => ReferenceEquals(error.Cancellation, cancellation);
 
 	/// <summary>
+	/// Whether <paramref name="error"/>, thrown by .NET code, is this run's cancellation all the same (#33): an
+	/// <see cref="OperationCanceledException"/> while the token the run watches is cancelled. Whatever token it carries, as a
+	/// handler may link the run's with one of its own. A command's handler, or a task awaited, given the run's token may see the
+	/// cancellation before the run does, and which of the two is first is chance: a <c>catch</c> that took it then would
+	/// see most cancellations. The token is asked, not the flag, whose callback may still be to come.
+	/// </summary>
+	internal bool StoppedAs(Exception error) =>
+		error is OperationCanceledException && !(error is ReqqCanceledException own && StoppedBy(own)) && cancellation.Watched.IsCancellationRequested;
+
+	/// <summary>The cancellation that <paramref name="error"/> is (<see cref="StoppedAs"/>), at the place of <paramref name="placed"/> when it has one.</summary>
+	internal ReqqCanceledException Stopped(Exception error, Exception placed)
+	{
+		var stopped = new ReqqCanceledException(cancellation, cancellation.Watched, error);
+		if (ScriptErrors.TryGetPlace(placed, out var path, out var line, out var column))
+			stopped.Locate(path.Length == 0 ? null : path, line, column);
+		return stopped;
+	}
+
+	/// <summary>
 	/// Marks the run as ended, once its top level has returned, and stops watching its token: a lambda of the run that a
 	/// host kept and calls later is no longer cancelled by it, but by the token of the host's scope for the call, which its
-	/// checks then read (<see cref="KeptCalls"/>). A REPL session's entries share what stops them, which the next entry
-	/// watches again, so an entry's end leaves it as the session's.
+	/// checks then read (<see cref="KeptCalls"/>). A REPL session's entries share what stops them: between two entries that is
+	/// the host's scope too, and the next entry's token once it runs (<see cref="Watch"/>).
 	/// </summary>
 	public void End()
 	{
@@ -341,7 +361,7 @@ public sealed class ScriptRun
 
 		// A host's token that outlives the run (a REPL session's, an app's) would otherwise keep each run's wake.
 		wakeRegistration.Dispose();
-		cancellation.Stop(ended: !shared);
+		cancellation.Stop();
 	}
 
 	/// <summary>
@@ -445,7 +465,7 @@ public sealed class ScriptRun
 		Drop(others);
 		// A body that saw the run's cancellation first ends the wait with it, placed in the body: the run's own all the same,
 		// so it ends the run from the same place as when the wait sees it, whichever thread was quicker.
-		if (failure?.SourceException is ReqqCanceledException own && StoppedBy(own))
+		if (failure?.SourceException is { } ending && (StoppedAs(ending) || ending is ReqqCanceledException own && StoppedBy(own)))
 		{
 			var stopped = new ReqqCanceledException(cancellation);
 			ScriptErrors.Locate(stopped, this, path, line, column);
@@ -495,7 +515,7 @@ public sealed class ScriptRun
 	{
 		if (AsyncErrorDropped is { } dropped)
 			foreach (var error in errors)
-				if (error is not (ScriptExit or ReqqCanceledException))
+				if (error is not (ScriptExit or ReqqCanceledException) && !StoppedAs(error))
 					dropped(error);
 	}
 
@@ -685,16 +705,16 @@ public sealed class RunCancellation
 	}
 
 	/// <summary>
-	/// Stops watching the token, and clears the flag: what runs next is not cancelled until another token is watched. With
-	/// <paramref name="ended"/>, the run it is its own has ended, which its kept lambdas' checks then see (<see cref="EndedReason"/>).
+	/// Stops watching the token, and clears the flag: what runs next is not cancelled until another token is watched. The run,
+	/// or a session's entry, has ended, which its kept lambdas' checks then see (<see cref="EndedReason"/>).
 	/// </summary>
-	public void Stop(bool ended)
+	public void Stop()
 	{
 		// Dispose waits for a callback that is running, so none sets the flag after it is cleared.
 		registration.Dispose();
 		registration = default;
 		watched = default;
-		Volatile.Write(ref reasons, ended ? EndedReason : 0);
+		Volatile.Write(ref reasons, EndedReason);
 	}
 
 	/// <summary>
@@ -738,8 +758,9 @@ public sealed class RunCancellation
 		// The token's own callback may still be running on the thread that cancelled it, so what the exception carries
 		// is set here too: the same token, so the two writes agree. The flag is the callback's to set, which it does
 		// only while the run watches the token.
-		// A lambda kept past its run: its host's scope's token, which calls on other threads may not share.
-		if ((Reasons & EndedReason) != 0)
+		// A lambda kept past its run: its host's scope's token, which calls on other threads may not share. Also when an entry of
+		// its session has started since the wait did, whose token it is not.
+		if ((Reasons & EndedReason) != 0 || token != watched)
 			return new ReqqCanceledException(this, token);
 		canceledBy = token;
 		return new ReqqCanceledException(this);
