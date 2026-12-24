@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-23 21:03 EST (Eastern Standard Time)**
+**2026-12-23 21:54 EST (Eastern Standard Time)**
 
 ## Summary
 
-**The first samples, what writing them asked for, and the first two phases of the documentation.** All of it is merged into `dev`
-and pushed. The last merge is `dd9827c`. No task branch is left. All 2,696 tests passed on its branch, on Windows.
+**The first samples, what writing them asked for, and the first three phases of the documentation.** All of it is merged into `dev`
+and pushed. The last merge is `e2a8198`. No task branch is left. All 2,798 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -32,6 +32,8 @@ and pushed. The last merge is `dd9827c`. No task branch is left. All 2,696 tests
 | `3dd54f9` | Documentation, phase 2: 14 pages, the samples `largest`, `duplicates` and `sales`; Ctrl+C at a `parse pull` stops the script |
 | `a287721` | `reqq` asks for types in .NET libraries that nothing has loaded yet, such as `HttpClient` |
 | `dd9827c` | `do i = 1 to 10 while x` (idea 13), `script.path` and `script.folder`, a list in a shell command as an argument each, warnings before the run (`ReqqEngine.Warned` for hosts), RQ0049 for `"a""b"`, one error for a missing `then`. **Breaking:** a procedure's name as a value, `say f (2)`, is RQ0140, not RQ0100 |
+| `662fc77` | Documentation, phase 3, the reference: a page per subject, with conversions, null, arguments and delegates new; every page tried against `reqq` by a reviewer |
+| `e2a8198` | Code nested deeper than 1,000 levels is RQ0034 instead of a stack overflow, which ended the host; a cast of a `dynamic` value finds a type's own operators; one message on both tiers for a cast of a nullable without a value |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -121,7 +123,11 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 - Not built, each noted where it belongs in the design notes: an
   extension method as a delegate, `op_True`/`op_False` ([.NET interop](../design/dotnet-interop.md)),
   overload help in the REPL, an `interpret` that returns its variables.
-- Not measured: no benchmarks were run for #26 to #30, or for anything of 2026-12-23.
+- A recursion through a very deep expression can run out of stack on the interpreter where compiled code finishes: an
+  `InsufficientExecutionStackException` ([ยง12, *Nesting*](../design/language-design.md)).
+- Code nested in itself compiles slowly near the limit: 990 `try` in each other take over 25 seconds on the IL tier, 500 take 5.
+- Not measured: no benchmarks were run for #26 to #30, or for 2026-12-23 but for the nesting limit: parsing alone some 6% slower
+  (1.59 to 1.70 ms per MB), lexing and parsing together and calls the same within the error.
 - **Nothing of 2026-12-23 was run on Linux or macOS,** the elevated answers' folders (`/var/lib/reqq`, `/var/db/reqq`) included.
 - An older Windows program reads `with input`'s UTF-8 in the console's code page, and Windows' own `sort` takes
   lines of one character for UTF-16 (in `docs/language/command.md`).
@@ -139,9 +145,22 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 
 ## Next
 
-**Agreed (2026-12-23): the documentation's phase 3, the reference** ([plan](../design/documentation-plan.md#phases), with the cost of
-phase 2): the splits, a page of built-in functions, the index and hovers, old addresses updated. The pages' writers found that the
-reference has little on casts, null as empty, try-calls and events.
+**First: the faults the reference's writers and reviewers found in Reqq,** none of them fixed yet, and some for the owner to decide:
+
+- `string?` without a value starts as `""`, where `int?` and `List? of int` start as null.
+- An exposed variable first assigned after the call is RQ0100 without a type, but compiles and reads its starting value with
+  `as int`. Proposed: an error both ways (**Breaking**).
+- A module can call the requiring script's procedures and read its constants; the design does not say whether it may.
+- `s = t` with an `object` that holds the same text is False without a warning, where C# warns.
+- `$"ab"u8` is RQ0100, though the design says any string takes `u8`; a raw string takes a line indented less than its closing
+  quotes; `jump anyway` does nothing (RQ0666 was never built).
+- No warning for `not x > 3` on a number, or for `"name:" name otherwise "none"`.
+- Messages: `ref and out parameters are not supported yet` for a try-call with a `dynamic` value; internal names in RQ0030
+  (`do times`); several errors for one mistake (`out 5`, an unclosed `{`, `a[^1]`); `cannot read` for a write; `'='` for `<>`;
+  `use System.Collections.ObjectModel` suggesting a grant that isn't enough; the assembly-qualified names in RQ0133.
+
+**Then the documentation's phase 4** ([plan](../design/documentation-plan.md#phases)): the rest of the tutorials, how-to pages, concepts
+and embedding.
 
 Other candidates, none started and in no order:
 
