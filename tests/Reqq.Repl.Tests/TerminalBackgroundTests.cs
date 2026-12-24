@@ -22,6 +22,32 @@ public class TerminalBackgroundTests
 		await Assert.That(TerminalBackground.Parse(answer) is { } color ? $"{color.Red} {color.Green} {color.Blue}" : "").IsEqualTo(expected);
 
 	/// <summary>
+	/// The answers arrive as keys, among those the user types ahead, and only the answers may be taken: here <c>s</c>, the first
+	/// answer, <c>a</c>, an Esc of the user's own, <c>[</c> as typed after it, <c>y</c>, and the last answer. Both ways the keys
+	/// come are tried: on Windows the escape is a key of its own, elsewhere .NET makes it Alt with the next character.
+	/// </summary>
+	[Test]
+	[Arguments(false)]
+	[Arguments(true)]
+	public async Task What_is_typed_meanwhile_is_kept(bool escapeIsAlt)
+	{
+		var answers = new TerminalAnswers();
+		foreach (var part in new[] { "s", "\e]11;rgb:1e1e/2020/ffff\e\\", "a", "\e", "[", "y", "\e[?61;6;7c" })
+			for (var i = 0; i < part.Length; i++)
+			{
+				var isAlt = escapeIsAlt && part[i] == '\e' && i + 1 < part.Length;
+				if (isAlt)
+					i++;
+				answers.Add(new ConsoleKeyInfo(part[i], default, shift: false, alt: isAlt, control: false));
+			}
+
+		await Assert.That(string.Concat(answers.Typed.Select(key => key.KeyChar))).IsEqualTo("sa\e[y");
+		await Assert.That(answers.IsComplete).IsTrue();
+		await Assert.That(answers.IsInside).IsFalse();
+		await Assert.That(answers.Background).IsEqualTo(new TerminalBackground(30, 32, 255));
+	}
+
+	/// <summary>
 	/// A shade goes away from the background by what can be seen and text can still be read on: on black, on white and on two
 	/// themes' colors, each step differs from the one before, is lighter on a dark background and darker on a light one, and
 	/// white text on the dark ones or black text on the light ones keeps a contrast of 7 to 1 (WCAG's AAA) on the first,

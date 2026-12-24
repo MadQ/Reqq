@@ -44,11 +44,12 @@ public sealed class ReplEditor : IDisposable
 	{
 		ArgumentNullException.ThrowIfNull(session);
 		var colors = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
-		callbacks = new Callbacks(session, colors);
-		prompt = new Prompt(historyPath, callbacks, console: null, new PromptConfiguration(prompt: promptText));
+		var console = new AskingConsole();
+		callbacks = new Callbacks(session, colors, console);
+		prompt = new Prompt(historyPath, callbacks, console, new PromptConfiguration(prompt: promptText));
 		// After PrettyPrompt has set the console up, and before it reads a key.
 		if (colors)
-			callbacks.Background = TerminalBackground.Ask();
+			console.Ask();
 	}
 
 	/// <summary>The next entry: <c>""</c> when the user cleared it with Ctrl+C, null when the input ended.</summary>
@@ -75,7 +76,7 @@ public sealed class ReplEditor : IDisposable
 	/// <summary>The result of Ctrl+D or Ctrl+Z at an empty prompt.</summary>
 	sealed class EndOfInput() : KeyPressCallbackResult("", null);
 
-	sealed class Callbacks(ReqqSession session, bool colors) : PromptCallbacks
+	sealed class Callbacks(ReqqSession session, bool colors, AskingConsole console) : PromptCallbacks
 	{
 		/// <summary>
 		/// Each kind's color, by <see cref="ScriptTextKind"/>; null for none. The terminal's sixteen colors, not fixed
@@ -102,7 +103,7 @@ public sealed class ReplEditor : IDisposable
 			return Task.FromResult(Guarded<IReadOnlyCollection<FormatSpan>>(() =>
 			{
 				var spans = new List<FormatSpan>();
-				var groups = Background is null ? [] : session.Groups(text);
+				var groups = console.Background is null ? [] : session.Groups(text);
 				if (groups.Count == 0)
 				{
 					foreach (var span in session.Classify(text))
@@ -120,7 +121,7 @@ public sealed class ReplEditor : IDisposable
 				// One inside another comes after it, and is painted over it.
 				foreach (var group in groups)
 				{
-					var shade = Background!.Value.Shade(group.Depth);
+					var shade = console.Background!.Value.Shade(group.Depth);
 					behind.AsSpan(group.Start, group.Length).Fill(AnsiColor.Rgb(shade.Red, shade.Green, shade.Blue));
 				}
 
@@ -137,9 +138,6 @@ public sealed class ReplEditor : IDisposable
 		}
 
 		static AnsiColor? ColorOf(ScriptTextKind kind) => (int)kind < palette.Length ? palette[(int)kind] : null;
-
-		/// <summary>The terminal's background, if it said; null shows no groups.</summary>
-		public TerminalBackground? Background { get; set; }
 
 		/// <summary>
 		/// <paramref name="work"/>'s result, or <paramref name="fallback"/> when it throws. An exception in a PrettyPrompt

@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Reqq.Repl;
@@ -8,40 +6,6 @@ namespace Reqq.Repl;
 /// <summary>The color behind a terminal's text, and shades of it for the groups of a condition (language design §13).</summary>
 readonly partial record struct TerminalBackground(byte Red, byte Green, byte Blue)
 {
-	/// <summary>
-	/// Asks the terminal for its background color; null when it doesn't say, and then no shade is safe to guess: the text's own
-	/// colors are the theme's, so nobody here knows what they can be read on.
-	/// </summary>
-	/// <remarks>
-	/// The question is OSC 11, which many terminals answer and the others ignore. So one that all of them answer follows it, the
-	/// device attributes: once that answer is here, no other is coming, and there is no need to wait. A terminal that
-	/// answers neither costs the half second. The answers come as keys, so nothing is asked while keys are waiting: they are what
-	/// the user typed ahead, and would be lost.
-	/// </remarks>
-	public static TerminalBackground? Ask()
-	{
-		if (Console.IsInputRedirected || Console.IsOutputRedirected || Environment.GetEnvironmentVariable("TERM") == "dumb" || Console.KeyAvailable)
-			return null;
-		Console.Out.Write("\e]11;?\e\\\e[c");
-		Console.Out.Flush();
-		var answer = new StringBuilder();
-		var started = Stopwatch.GetTimestamp();
-		while (Stopwatch.GetElapsedTime(started) < TimeSpan.FromMilliseconds(500))
-		{
-			if (!Console.KeyAvailable)
-			{
-				Thread.Sleep(5);
-				continue;
-			}
-
-			answer.Append(Console.ReadKey(intercept: true).KeyChar);
-			if (Attributes.IsMatch(answer.ToString()))
-				break;
-		}
-
-		return Parse(answer.ToString());
-	}
-
 	/// <summary>The color in a terminal's <paramref name="answer"/> to OSC 11, <c>rgb:1e1e/1e1e/1e1e</c>; null for none.</summary>
 	public static TerminalBackground? Parse(string answer)
 	{
@@ -68,8 +32,4 @@ readonly partial record struct TerminalBackground(byte Red, byte Green, byte Blu
 
 	[GeneratedRegex(@"\]11;rgba?:([0-9a-fA-F]{1,4})/([0-9a-fA-F]{1,4})/([0-9a-fA-F]{1,4})")]
 	private static partial Regex Color { get; }
-
-	/// <summary>The answer to the device attributes' question, <c>ESC [ ? 6 1 ; … c</c>.</summary>
-	[GeneratedRegex(@"\e\[\?[0-9;]*c")]
-	private static partial Regex Attributes { get; }
 }
