@@ -207,6 +207,99 @@ public class SampleTests
 	}
 
 	/// <summary>
+	/// <c>largest.reqq</c> lists the largest files first, of the folders below too, no more than it was asked for, and ends with the
+	/// size and number of all of them. The sizes are on both sides of where one unit goes over into the next, 1023 and 1024
+	/// bytes, and two are equal, which the name decides. A count that is no number is a usage error, and so is no folder at all.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(Tiers))]
+	public async Task Largest_lists_the_largest_first(ExecutionTier tier)
+	{
+		using var folder = new TemporaryFolder();
+		Directory.CreateDirectory(Path.Combine(folder.Path, "sub"));
+		foreach (var (name, size) in new[] { ("small.txt", 1023), ("b.bin", 1024), (Path.Combine("sub", "large.bin"), 1536), ("a.bin", 1024) })
+			File.WriteAllBytes(Path.Combine(folder.Path, name), new byte[size]);
+
+		var (three, exit) = RunSample("largest.reqq", tier, [folder.Path, "3"], null, Allow);
+		var (all, _) = RunSample("largest.reqq", tier, [folder.Path], null, Allow);
+		var (_, wordExit) = RunSample("largest.reqq", tier, [folder.Path, "many"], null, Allow);
+		var (_, noneExit) = RunSample("largest.reqq", tier, [], null, Allow);
+
+		await Assert.That(three).IsEqualTo($"    1.5 KB  {Path.Combine("sub", "large.bin")}\n    1.0 KB  a.bin\n    1.0 KB  b.bin\n    4.5 KB  in 4 files\n");
+		await Assert.That(exit).IsNull();
+		await Assert.That(all).Contains("    1023 B  small.txt\n");
+		await Assert.That(wordExit).IsEqualTo(2);
+		await Assert.That(noneExit).IsEqualTo(2);
+
+		static void Allow(ReqqEngine engine) =>
+			engine.Allow(typeof(Directory), typeof(DirectoryInfo), typeof(FileInfo), typeof(Path), typeof(EnumerationOptions));
+	}
+
+	/// <summary>
+	/// <c>duplicates.reqq</c> lists the files that are the same byte for byte: three copies, one of them in a folder below, as one
+	/// group, largest first. Two files of one size that differ in a byte are no copies, which comparing sizes alone would say,
+	/// and nor are empty files. Every file is still there afterwards. A folder without copies says so.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(Tiers))]
+	public async Task Duplicates_are_the_same_in_every_byte(ExecutionTier tier)
+	{
+		using var folder = new TemporaryFolder();
+		Directory.CreateDirectory(Path.Combine(folder.Path, "sub"));
+		(string Name, string Content)[] files =
+			[("a.txt", "same"), ("b.txt", "same"), (Path.Combine("sub", "c.txt"), "same"), ("d.txt", "sane"), ("e", ""), ("f", ""), ("x", "longer"), ("y", "longer")];
+		foreach (var (name, content) in files)
+			File.WriteAllText(Path.Combine(folder.Path, name), content);
+
+		var (listed, exit) = RunSample("duplicates.reqq", tier, [folder.Path], null, Allow);
+		var (none, _) = RunSample("duplicates.reqq", tier, [Path.Combine(folder.Path, "sub")], null, Allow);
+
+		await Assert.That(listed).IsEqualTo($"6 bytes each:\n    x\n    y\n4 bytes each:\n    a.txt\n    b.txt\n    {Path.Combine("sub", "c.txt")}\n3 copies take 14 bytes.\n");
+		await Assert.That(exit).IsNull();
+		await Assert.That(none).IsEqualTo("No two files are the same.\n");
+		await Assert.That(files.All(file => File.ReadAllText(Path.Combine(folder.Path, file.Name)) == file.Content)).IsTrue();
+
+		static void Allow(ReqqEngine engine) =>
+			engine.Allow(typeof(Directory), typeof(DirectoryInfo), typeof(File), typeof(FileInfo), typeof(Path), typeof(EnumerationOptions),
+				typeof(IOException), typeof(UnauthorizedAccessException), typeof(System.Security.Cryptography.SHA256));
+	}
+
+	/// <summary>
+	/// <c>sales.reqq</c> adds up a CSV file by region and month, with its columns in another order than its header shows and one it
+	/// doesn't know. A value in quotes keeps its comma and its doubled quote. A line whose amount is no number is left out and
+	/// makes the exit code 1, so that a wrong total is not taken for a right one, and a file without the columns is refused.
+	/// </summary>
+	[Test]
+	[MethodDataSource(nameof(Tiers))]
+	public async Task Sales_adds_up_a_csv_file(ExecutionTier tier)
+	{
+		const string Csv = """"
+			region,amount,product,date
+			"North, ""old""",1250.50,Tea,2026-01-15
+			South,80,Mug,2026-01-20
+
+			South,10.25,Tea,2026-02-03
+			South,1,"Tea, green",2026-02-04
+			"""";
+
+		var (table, exit) = RunSample("sales.reqq", tier, [], Csv, _ => { });
+		var (withBad, badExit) = RunSample("sales.reqq", tier, [], Csv + "\nSouth,oops,Tea,2026-02-05\n", _ => { });
+		var (_, columnsExit) = RunSample("sales.reqq", tier, [], "a,b\n1,2\n", _ => { });
+
+		const string Expected = """
+			Region           2026-01     2026-02       Total
+			North, "old"    1,250.50        0.00    1,250.50
+			South              80.00       11.25       91.25
+
+			""";
+		await Assert.That(table).IsEqualTo(Expected.Replace("\r\n", "\n"));
+		await Assert.That(exit).IsNull();
+		await Assert.That(withBad).IsEqualTo("Line 7 is not a sale: South,oops,Tea,2026-02-05\n" + table);
+		await Assert.That(badExit).IsEqualTo(1);
+		await Assert.That(columnsExit).IsEqualTo(1);
+	}
+
+	/// <summary>
 	/// <c>guess.reqq</c> with a player who tries 1, 2, 3 and so on: whatever the number is, each try before it is too low and
 	/// the last is right, so the count it gives must be one more than the times it said so. A word is no guess, and an
 	/// empty line gives up.

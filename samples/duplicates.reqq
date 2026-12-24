@@ -1,0 +1,65 @@
+-- duplicates: the files in a folder, and the folders in it, that have the same content.
+--
+--   duplicates folder
+--
+-- It only lists them, the copies of one file together, and deletes nothing.
+
+use System.IO.Directory, System.IO.DirectoryInfo, System.IO.File, System.IO.FileInfo, System.IO.Path, System.IO.EnumerationOptions
+use System.IO.IOException, System.UnauthorizedAccessException, System.Security.Cryptography.SHA256
+
+parse arg folder
+if folder = "" then do
+	warn "usage: duplicates folder"
+	exit 2
+end
+if not Directory.Exists(folder) then do
+	warn "There is no folder" folder
+	exit 1
+end
+
+everywhere = EnumerationOptions()
+everywhere.RecurseSubdirectories = true
+everywhere.IgnoreInaccessible = true
+
+-- Files of different sizes differ, so only those that share a size are read. Empty files are all the same, and take no room.
+sameSize = DirectoryInfo(folder).EnumerateFiles("*", everywhere)
+	.Where(.Length > 0)
+	.GroupBy(.Length)
+	.Where(.Count() > 1)
+	.OrderByDescending(.Key)
+
+copies = 0
+wasted = 0L
+do group over sameSize
+	byContent = Dictionary of (string, List of string)()
+	do file over group.OrderBy(.FullName, StringComparer.Ordinal)
+		content = hashOf(file.FullName)
+		if content is null then iterate
+		if not byContent.ContainsKey(content) then byContent[content] = List of string()
+		byContent[content].Add(Path.GetRelativePath(folder, file.FullName))
+	end
+
+	do names over byContent.Values.Where(.Count > 1)
+		say group.Key "bytes each:"
+		do name over names
+			say "   " name
+		end
+		copies += names.Count - 1
+		wasted += (names.Count - 1) * group.Key
+	end
+end
+
+if copies = 0 then say "No two files are the same."
+else say copies "copies take" wasted "bytes."
+
+-- What stands for a file's content: two files with the same one are the same. Null when it cannot be read.
+procedure hashOf(path as string) as string?
+	try
+		do using stream = File.OpenRead(path)
+			return Convert.ToHexString(SHA256.HashData(stream))
+		end
+	catch e when e is IOException or e is UnauthorizedAccessException
+		warn "Not read:" e.Message
+		return null
+	end
+end hashOf

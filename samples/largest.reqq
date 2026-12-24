@@ -1,0 +1,46 @@
+-- largest: the largest files in a folder and the folders in it.
+--
+--   largest folder [how many to list, 10 unless given]
+--
+-- A folder that may not be read is left out.
+
+use System.IO.Directory, System.IO.DirectoryInfo, System.IO.FileInfo, System.IO.Path, System.IO.EnumerationOptions
+
+if args.Length = 0 then do
+	warn "usage: largest folder [how many]"
+	exit 2
+end
+
+folder = args[0]
+most = 10
+if args.Length > 1 then most = int.TryParse(args[1]) otherwise 0
+if most < 1 then do
+	warn "How many to list is a number from 1."
+	exit 2
+end
+if not Directory.Exists(folder) then do
+	warn "There is no folder" folder
+	exit 1
+end
+
+everywhere = EnumerationOptions()
+everywhere.RecurseSubdirectories = true
+everywhere.IgnoreInaccessible = true
+files = DirectoryInfo(folder).EnumerateFiles("*", everywhere).ToList()
+total = files.Sum(.Length)
+
+do file over files.OrderByDescending(.Length).ThenBy(.FullName, StringComparer.Ordinal).Take(most)
+	say $"{size(file.Length),10}  {Path.GetRelativePath(folder, file.FullName)}"
+end
+say $"{size(total),10}  in {files.Count} files"
+
+-- A number of bytes as people read it: 1536 is 1.5 KB.
+procedure size(bytes as long) as string
+	if bytes < 1024 then return $"{bytes} B"
+	amount = double(bytes)
+	do unit over ["KB", "MB", "GB"]
+		amount /= 1024
+		if amount < 1024 then return $"{amount:0.0} {unit}"
+	end
+	return $"{amount / 1024:0.0} TB"
+end size

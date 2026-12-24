@@ -13,6 +13,9 @@ rest, so each command below says what the script may reach. Without the options,
 | [fp.reqq](fp.reqq) | The full Windows path of a name in any notation | a [module](lib/paths.reqq), `parse`, `select`, tuples, deconstruction, catching .NET's exceptions |
 | [logsummary.reqq](logsummary.reqq) | What a log says: levels, busiest hours, errors that come back | `parse pull`, dictionaries with a default, `do (key, value) over` |
 | [rename.reqq](rename.reqq) | Renames files by a regular expression, after showing how | tuples, sets, `try` with `finally`, LINQ |
+| [largest.reqq](largest.reqq) | The largest files in a folder | `args`, LINQ, a procedure that formats |
+| [duplicates.reqq](duplicates.reqq) | Files with the same content | grouping, `do using`, `try`, a dictionary of lists |
+| [sales.reqq](sales.reqq) | A CSV file as a table: what each region sold, by month | `parse pull`, a regular expression, tuples as keys, `#culture` |
 | [guess.reqq](guess.reqq) | A number guessing game | a loop, `select`, a try-call (`int.TryParse(answer)`) |
 
 [Host/](Host) is a C# program that [embeds Reqq](#an-example-host).
@@ -47,6 +50,29 @@ reqq --allow System.IO --allow System.UnauthorizedAccessException rename.reqq C:
 ```
 
 This only shows the new names. `rename.reqq -go …` renames, unless a name is taken or wanted twice.
+
+## largest
+
+```powershell
+reqq --allow System.IO largest.reqq C:\Projects 20
+```
+
+## duplicates
+
+```powershell
+reqq --allow System.IO --allow System.UnauthorizedAccessException `
+	--allow 'System.Security.Cryptography.SHA256, System.Security.Cryptography' duplicates.reqq C:\Photos
+```
+
+It lists the copies and deletes nothing.
+
+## sales
+
+```powershell
+Get-Content sales.csv | reqq sales.reqq
+```
+
+It needs no grant. Its header says what the file looks like.
 
 ## guess
 
