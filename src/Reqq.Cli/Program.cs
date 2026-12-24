@@ -415,6 +415,7 @@ static class Command
 		var place = ScriptPlace.Of(error) is { } at ? $"{at}: " : "";
 		Console.Error.WriteLine($"{place}warning: an async call that nobody awaited failed: {id}: {message}");
 	}
+
 	/// <summary>Whether <paramref name="diagnostic"/> is RQ0175 for <c>shell</c> or <c>capture</c>, which the command has and was not asked for.</summary>
 	static bool NeedsShell(ScriptDiagnostic diagnostic) => diagnostic.Id == "RQ0175"
 		&& (diagnostic.Message.Contains($"'{ShellEnvironment.Name}'") || diagnostic.Message.Contains($"'{ShellEnvironment.CaptureName}'"));

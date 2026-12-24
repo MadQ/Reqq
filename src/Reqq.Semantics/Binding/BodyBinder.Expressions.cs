@@ -698,6 +698,7 @@ sealed partial class BodyBinder
 		var target = new BoundCoalesce(callee, Convert(callable, TypeSymbol.Dynamic, callee), Convert(other, TypeSymbol.Dynamic, callee), TypeSymbol.Dynamic);
 		return BindDelegateCall(call, callee, target, arguments);
 	}
+
 	/// <summary>A call to the procedure <paramref name="callee"/> names: arguments converted to the parameter types, defaults for the ones left out.</summary>
 	BoundExpression BindProcedureCall(SyntaxNode syntax, SyntaxNode callee, List<SyntaxNode> argumentNodes)
 	{

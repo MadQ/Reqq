@@ -1,9 +1,15 @@
--- invalid: RQ0019 RQ0019 RQ0019 RQ0019
+-- invalid: RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019
 -- The operand is missing, and is all there is to say: before a ';', before a line that starts with an instruction,
--- which is still read as one, before the 'then', and at the end of the text.
+-- which is still read as one, before one that reads as an assignment, which would make a comparison of both lines, before
+-- the 'then', and at the end of the text.
 a = 1 + ; say 2
 b = 1 +
 say 3
+y = 1
+d = 1 +
+y = 3
+e = "" ||
+say = 3
 if a = 1 and
 then say 4
 c = 2 *

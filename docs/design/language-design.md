@@ -126,6 +126,7 @@ Non-goals: running existing Rexx programs unchanged; ANSI Rexx conformance.
 	C# and PowerShell do. The parser does it where it takes an operator, so `say or`, with a variable `or`, is whole.
 	- *Not before an instruction:* `total = 1 +` and then `say total` is a missing operand (RQ0019), rather than a variable `say`.
 	- *Not after an assignment's `=`:* `x =` with `y = 3` below it, as a line is while it is typed, would quietly be `x = (y = 3)`.
+		For the same reason a next line that starts with a name and `=` is no operand of `+` and the like; after `and`, `or` and `xor`, it is a comparison.
 	- *In the REPL* such a line is not whole, so Enter goes on, as after an open bracket.
 	- *Rejected:* an operator that starts the next line, as `-` and `+` start an expression and a line would not say that it is whole.
 - Blank lines make no empty clauses.

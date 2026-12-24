@@ -62,6 +62,7 @@ in between
 - The `=` of an assignment is no operator: start the value on its line.
 - When the next line starts with an instruction, such as `say`, the operator lacks its operand
 	([RQ0019](../diagnostics/RQ0019.md)). A `;` after the operator ends the clause too.
+- The same goes for a next line such as `y = 3`, which reads as an assignment. Only after `and`, `or` and `xor` is it a comparison.
 - A line cannot *start* with an operator. Put the expression in brackets for that.
 
 A line that starts with `.` goes on with the last value of the line before, as if it stood right after it. In

@@ -30,8 +30,7 @@ say a is same as
 		10
 	say sum
 end)
--- A next line that starts with a word a variable has: the operand, as the word is no instruction there.
-say = 4
-total = 1 +
-	x
-say total
+-- After a word that joins conditions, a next line with '=' is a comparison, as anywhere in one.
+ready = x = 5 and
+	total = 7
+say ready total

@@ -566,7 +566,8 @@ public static class Parser
 		/// <summary>
 		/// After an operator: moves past the end of its line, as the clause goes on with the next one (language design §3, <i>Clauses
 		/// and lines</i>). A <c>;</c> ends the clause all the same, and so does a next line that starts with an instruction: the
-		/// operand is then missing (RQ0019), rather than a variable named <c>say</c>. At the end of the text more is to come, as
+		/// operand is then missing (RQ0019), rather than a variable named <c>say</c>. So does one that reads as an assignment, <c>y = 3</c>, or
+		/// <c>x = 1 +</c> above it would quietly be a comparison; but not after <c>and</c>, <c>or</c> and <c>xor</c>, which join comparisons. At the end of the text more is to come, as
 		/// after an open bracket, so a REPL asks for it.
 		/// </summary>
 		void GoOnAfterOperator()
@@ -576,7 +577,9 @@ public static class Parser
 			ref readonly var next = ref Peek(1);
 			if (next.Kind == TokenKind.EndOfFile)
 				incomplete = true;
-			else if (!Is(next, next.Keyword) || !IsInstruction(next.Keyword) || StartsDefinition(Peek(2)))
+			else if (next.Kind == TokenKind.Identifier && Peek(2).Kind == TokenKind.Equals
+				? Is(tokens[pos - 1], Keyword.And) || Is(tokens[pos - 1], Keyword.Or) || Is(tokens[pos - 1], Keyword.Xor)
+				: !Is(next, next.Keyword) || !IsInstruction(next.Keyword) || StartsDefinition(Peek(2)))
 				pos++;
 		}
 

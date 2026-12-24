@@ -372,6 +372,7 @@ sealed class BoundProcedureGroup(SyntaxNode syntax, BodyBinder binder, Procedure
 
 	/// <summary>How many of the procedure's parameters its delegate takes, the first of them, each of the others left to its default; null for all.</summary>
 	public int? Taking { get; init; }
+
 	(TypeSymbol[] Parameters, TypeSymbol Returns)? signature;
 	bool signatureKnown;
 
