@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 19:03 EST (Eastern Standard Time)**
+**2026-12-24 14:31 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `f08903e`. No task branch is left. All 3,021 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `a90ff82`. No task branch is left. All 3,053 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -43,6 +43,7 @@ merged into `dev` and pushed. The last merge is `f08903e`. No task branch is lef
 | `fb57022` | In `tiered`, the work of `async` calls and of lambdas on other threads is compiled too ([#35](https://github.com/MadQ/Reqq/issues/35)): each thread counts its own heat |
 | `04ea5c0` | A script can no longer catch its own cancellation, a session's kept lambda can be stopped between entries, and a refusal for lack of stack is not cached ([#33](https://github.com/MadQ/Reqq/issues/33)) |
 | `f08903e` | A nested type granted on its own can be named, `Environment.SpecialFolder`, with nothing else of the type it is in ([#31](https://github.com/MadQ/Reqq/issues/31)) |
+| `a90ff82` | In `tiered`, loops in lambdas and nested procedures move to compiled code while they run, and a lambda made before the move at its next call ([#36](https://github.com/MadQ/Reqq/issues/36)): `BoundProgram.Movable`, `CompiledScript.Lambda`, `LambdaTieringBenchmarks` |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -183,8 +184,6 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **Speed, to come back to** ([#36](https://github.com/MadQ/Reqq/issues/36)): loops in lambdas and nested procedures never move to compiled code in
-	`tiered`; and why the interpreter's 3.05 s and 3.49 s in #35 were no regression.
 - **`.rqproj` files** (idea 9).
 - **A language server:** exact colors, completion and errors in editors.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
