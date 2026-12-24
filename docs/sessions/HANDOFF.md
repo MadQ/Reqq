@@ -183,6 +183,8 @@ real terminal.
 
 Other candidates, none started and in no order:
 
+- **Speed, to come back to** ([#36](https://github.com/MadQ/Reqq/issues/36)): loops in lambdas and nested procedures never move to compiled code in
+	`tiered`; and why the interpreter's 3.05 s and 3.49 s in #35 were no regression.
 - **`.rqproj` files** (idea 9).
 - **A language server:** exact colors, completion and errors in editors.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.

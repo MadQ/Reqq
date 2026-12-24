@@ -2101,6 +2101,7 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 			- *What stays interpreted:* a body already running when the run moves (only the calls
 				it makes move), a lambda the interpreter made, a procedure turned into a delegate
 				before the move, and `interpret` code. Each still gives the same results; it is only not faster.
+				To come back to: [#36](https://github.com/MadQ/Reqq/issues/36).
 			- *Every thread of a run moves by itself* (*built 2026-12-24*, [#35](https://github.com/MadQ/Reqq/issues/35)). An `async` call's body, and a
 				lambda .NET calls on another thread, run on a machine of their own, which until then counted no heat, so their work was never
 				compiled. Now each counts its own, with the check it had, and moves at its own next call or pass: the main body makes no
