@@ -2100,10 +2100,19 @@ source ─► lex ─► parse ─► bind ─► lower ─┬─► interpret (
 				as it does before an interpreted body, and the compiled method counts the call itself.
 			- *What stays interpreted:* a body already running when the run moves (only the calls
 				it makes move), a lambda the interpreter made, a procedure turned into a delegate
-				before the move, the machines that run lambdas on other threads, and `interpret`
-				code. Each still gives the same results; it is only not faster. An `async` call's body has a
-				machine of its own too, which counts no heat, so all the procedures it calls stay
-				interpreted with it: [#35](https://github.com/MadQ/Reqq/issues/35).
+				before the move, and `interpret` code. Each still gives the same results; it is only not faster.
+			- *Every thread of a run moves by itself* (*built 2026-12-24*, [#35](https://github.com/MadQ/Reqq/issues/35)). An `async` call's body, and a
+				lambda .NET calls on another thread, run on a machine of their own, which until then counted no heat, so their work was never
+				compiled. Now each counts its own, with the check it had, and moves at its own next call or pass: the main body makes no
+				safe point while it waits at an `await`. The first that is hot starts the one compile, and all share the one
+				compiled script, which takes over the run once. Asking for it and that takeover are under a lock, which only a hot
+				machine takes. A thread that joins once the compile has started asks at its first check.
+				- *Heat is not summed over the threads:* a thread that never gets hot has a millisecond or two of work to save, and a
+					shared count would cost every pass. Script threads are used again, so many short calls do add up.
+				- *Lambdas on other threads* are not kept out, though they had been: the procedures they call move with no code of their own.
+				- *Measured 2026-12-24*, a first run in a warm process: three million passes in an awaited call 46 → 15 ms (compiled 10),
+					300,000 calls from one 12 → 7 ms (compiled 7), four calls at once 46 → 13 ms (compiled 11). Loops, calls and lambdas
+					on the interpreter are the same within the noise.
 		3. *Loop passes (on-stack replacement, built 2026-12-17):* a loop that can move checks, at
 			the top of each pass, after the pass's poll, whether the run has moved, and if so hands
 			the rest of the loop to compiled code. This is what moves a script whose hot spot is a
@@ -3557,3 +3566,5 @@ Open questions elsewhere:
 	- §6, the hint RQ0224 for a comparison after a joined text; RQ0022 names what a clause may have meant to call;
 	- §7, **Breaking:** `main`'s `return` ends the script as the top level's does, so the error of an `async` call nobody awaited is the script's;
 	- §12, `ReqqEngine.AsyncErrorDropped`, and a line on standard error, for each such error that does not end the run.
+- 2026-12-24: §11, *Tiering*: the work of `async` calls, and of lambdas on other threads, moves to the IL tier as the main body's does
+	([#35](https://github.com/MadQ/Reqq/issues/35)).

@@ -79,16 +79,18 @@ public class MovedConformanceTests
 
 	/// <summary>
 	/// What a tiered run asks that never gives it a compiled script, and is asked at every safe point the run passes, from the
-	/// first (a heat of 1): so <see cref="Checks"/> is how many safe points the run has, for <see cref="Moved"/> to pick one.
+	/// first (a heat of 1): so <see cref="Checks"/> is how many safe points the run has, for <see cref="Moved"/> to pick one. Each
+	/// thread of a run counts for itself, so it is how many the busiest thread has. The run asks under a lock.
 	/// </summary>
 	sealed class Counting : TierUp
 	{
-		public int Checks;
+		readonly Dictionary<int, int> checks = [];
+		public int Checks => checks.Values.DefaultIfEmpty().Max();
 		public override int AskEvery => 1;
 		public override void Start() { }
 		public override CompiledScript? Script(TextWriter output, CultureInfo culture, string[] arguments, Delegate[] environments, InterpretCode? interpret)
 		{
-			Checks++;
+			checks[Environment.CurrentManagedThreadId] = checks.GetValueOrDefault(Environment.CurrentManagedThreadId) + 1;
 			return null;
 		}
 	}

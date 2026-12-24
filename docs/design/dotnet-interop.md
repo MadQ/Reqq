@@ -700,7 +700,7 @@ say double(21)
 		or of a delegate of the procedure with the arguments given. *Why:* a REPL's variables are `dynamic`, so `q = 5` there hid a procedure `q`, and so did
 		an entry that failed and left `q` null. No warning for the same name: `area = area(3)` is natural.
 		- *A call that names the procedure's parameters,* `q(size: 3)`, or that has a lambda as an argument is the procedure's, whatever the variable holds. No delegate
-			that a script makes has names for its parameters, and no dynamic call takes a lambda. **Breaking** for one of a host's own delegate type, or
+			that a script makes has names for its parameters, and no dynamic call takes a lambda. The owner confirmed it. **Breaking** for one of a host's own delegate type, or
 			an object with an `Invoke`, whose parameters have the same names: call it by position, or as `q.Invoke(size: 3)`.
 - **In overload resolution** a lambda is applicable to a delegate parameter as in C#: the same
 	number of parameters, its declared parameter types identical to the delegate's, and its body
@@ -1524,13 +1524,14 @@ say ok n
 						it tests the error of a `finally` without one before it runs, as .NET's two passes do.
 						*Why:* that is C#'s rule (guiding principle: C# semantics where .NET is involved), and
 						the tiers must agree, though only the IL tier needs the rewrite to give up the thread.
-		- *Tiering:* an async body does not move mid-run. An interpreted call of an async procedure
-			runs the 5b helper, whose body calls the procedure: when that has moved, through the bridge
+		- *Tiering:* an async body does not move to its machine's steps mid-run. An interpreted call of an async procedure
+			runs the 5b helper, whose body calls the procedure: when its thread has moved, through the bridge
 			to the compiled procedure's ordinary method, whose `await`s block as the interpreter's do. So
 			the IL tier compiles an async procedure twice, as that method and as the machine's steps,
 			which compiled code starts. *Why:* the bridge then needs nothing new, and gives the same
-			results. A call that is running never moves, nor does what it calls, as its machine counts no heat
-			([#35](https://github.com/MadQ/Reqq/issues/35)).
+			results. A call that is running moves as any code does, its loops at a pass and its calls, and keeps its thread: each
+			thread of a run counts its own heat (*built 2026-12-24*, [#35](https://github.com/MadQ/Reqq/issues/35),
+			[language design §11](language-design.md#11-execution-architecture), *Tiering*).
 		- *Verified* by 5b's conformance cases and new ones (`cases/async/places.reqq`, an `await` in
 			every place, those it suspends at and those it blocks at; `step-error.reqq`, an error's place
 			after a wait; for 5c2 `expressions.reqq`, `receiver-checked.reqq`, `protected.reqq`,
@@ -2031,3 +2032,4 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 	RQ0133 names the part of a type that lacks the grant: of a `List of Item` the `Item`.
 - 2026-12-24: §2, [#34](https://github.com/MadQ/Reqq/issues/34): a `dynamic` variable that holds nothing to call no longer hides a procedure of its
 	name, and a host is told of the errors of `async` calls that a run drops.
+- 2026-12-24: §3, 5c, a running `async` call moves to the IL tier ([#35](https://github.com/MadQ/Reqq/issues/35)).
