@@ -16,15 +16,22 @@ rest, so each command below says what the script may reach. Without the options,
 | [largest.reqq](largest.reqq) | The largest files in a folder | `args`, LINQ, a procedure that formats |
 | [duplicates.reqq](duplicates.reqq) | Files with the same content | grouping, `do using`, `try`, links and what must not be deleted |
 | [sales.reqq](sales.reqq) | A CSV file as a table: what each region sold, by month | `parse pull`, a regular expression, tuples as keys, `#culture` |
+| [settings.reqq](settings.reqq) | Reads and changes the values of a JSON file | `args`, procedures that call themselves, null, writing a file safely |
+| [backup.reqq](backup.reqq) | Packs a folder into a zip file, and deletes its oldest backups | dates in names, `try`, deleting only what is one's own |
+| [releases.reqq](releases.reqq) | The latest release of projects on GitHub | a web API, `async procedure`, JSON, errors that are expected |
+| [each.reqq](each.reqq) | Runs a program for each line of input, several at a time | `address capture`, a queue of tasks |
 | [guess.reqq](guess.reqq) | A number guessing game | a loop, `select`, a try-call (`int.TryParse(answer)`) |
 
 [Host/](Host) is a C# program that [embeds Reqq](#an-example-host).
+
+[Embed/](Embed) has the short C# examples of the documentation's pages on embedding, a file for each page:
+`dotnet run --project samples\Embed Commands`.
 
 ## fp
 
 ```powershell
 reqq --allow System.IO --allow System.Environment --allow System.UnauthorizedAccessException `
-	--allow 'System.Uri, System.Private.Uri' `
+	--allow "System.Uri, System.Private.Uri" `
 	fp.reqq /mnt/c/windows/system32
 ```
 
@@ -61,7 +68,7 @@ reqq --allow System.IO largest.reqq C:\Projects 20
 
 ```powershell
 reqq --allow System.IO --allow System.UnauthorizedAccessException `
-	--allow 'System.Security.Cryptography.SHA256, System.Security.Cryptography' duplicates.reqq C:\Photos
+	--allow "System.Security.Cryptography.SHA256, System.Security.Cryptography" duplicates.reqq C:\Photos
 ```
 
 It lists the copies and deletes nothing.
@@ -73,6 +80,41 @@ Get-Content sales.csv | reqq sales.reqq
 ```
 
 It needs no grant. Its header says what the file looks like.
+
+## settings
+
+```powershell
+reqq --allow System.IO.File --allow System.IO.IOException --allow System.UnauthorizedAccessException `
+	--allow "System.Text.Json, System.Text.Json" --allow "System.Text.Json.Nodes, System.Text.Json" `
+	--allow "System.Text.Encodings.Web.JavaScriptEncoder, System.Text.Encodings.Web" `
+	settings.reqq appsettings.json Logging.LogLevel.Default Warning
+```
+
+It answers `Logging.LogLevel.Default was Information and is Warning`. A name with a dot in it can't be reached.
+
+## backup
+
+```powershell
+reqq --allow System.IO --allow System.UnauthorizedAccessException `
+	--allow "System.IO.Compression.ZipFile, System.IO.Compression.ZipFile" backup.reqq C:\Photos D:\Backups 5
+```
+
+It deletes old backups, but nothing else: only files that have the names it gives.
+
+## releases
+
+```powershell
+reqq --allow "System.Net.Http, System.Net.Http" --allow "System.Net.Http.Headers.HttpRequestHeaders, System.Net.Http" `
+	--allow "System.Net.HttpStatusCode, System.Net.Primitives" --allow "System.Text.Json, System.Text.Json" `
+	--allow System.Threading.Tasks.TaskCanceledException releases.reqq PowerShell/PowerShell cli/cli
+```
+
+## each
+
+```powershell
+Get-Content servers.txt | reqq --address shell --allow System.ComponentModel.Win32Exception `
+	--allow System.Threading.Tasks each.reqq ping -n 1 '{}'
+```
 
 ## guess
 

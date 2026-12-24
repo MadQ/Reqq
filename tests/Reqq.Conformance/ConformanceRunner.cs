@@ -46,6 +46,13 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"<!-- from: (\S+) -->\n```rexx\n(.*?)```", RegexOptions.Singleline)]
 	public static partial Regex Excerpt();
 
+	/// <summary>
+	/// A <c>csharp</c> fence (group 3) under the comment <c>&lt;!-- from: samples/Embed/Values.cs --&gt;</c>: a piece of that file (group 1), an example
+	/// (group 2) that <see cref="DocumentationTests"/> runs, with the <c>output</c> fence below it, if the next fence is one (group 4). It is no Reqq sample's output.
+	/// </summary>
+	[GeneratedRegex(@"<!-- from: (samples/Embed/(\w+)\.cs) -->\n```csharp\n(.*?)```(?:(?:(?!\n```).)*\n```output\n(.*?)```)?", RegexOptions.Singleline)]
+	public static partial Regex CSharpPiece();
+
 	/// <summary>A sample's first line <c>-- module: lib/text.reqq</c>: the sample is that module, which the page's other samples may require.</summary>
 	[GeneratedRegex(@"\A-- module: (\S+)\n")]
 	private static partial Regex ModuleMarker();
@@ -261,7 +268,7 @@ static partial class ConformanceRunner
 	/// </summary>
 	static (string Code, string? Output)[] ReadSamplesAndOutput(string page)
 	{
-		var markdown = Excerpt().Replace(File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n"), "");
+		var markdown = CSharpPiece().Replace(Excerpt().Replace(File.ReadAllText(Path.Combine(RepositoryRoot(), page)).Replace("\r\n", "\n"), ""), "");
 		// The hidden setup goes after the sample, not before: '-- invalid:' and '-- module:' must stay its first line, and its
 		// errors keep the lines the page shows. Every other marker may be on any line.
 		var fences = RexxFence().Matches(markdown);

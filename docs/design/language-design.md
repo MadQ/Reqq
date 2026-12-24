@@ -896,6 +896,7 @@ end log
 	fixes the type, so recursion after a base case works (`if n <= 1 then return 1` before
 	`return n * fact(n - 1)`). A call that needs the type before any `return` has given it
 	is an error asking for `as Type` (RQ0114), like C#'s rule for a lambda that uses itself.
+	A procedure without a `return value` in its text returns nothing, so its recursive calls need no type.
 - **`return` a void call.** In a procedure that returns nothing, `return foo()` is allowed
 	when `foo` returns nothing too: it calls `foo`, then returns. C# allows this only in
 	expression-bodied form (`void Bar() => Foo();`); Reqq allows it as a statement. Returning
@@ -3494,3 +3495,4 @@ Open questions elsewhere:
 - 2026-12-23: §7, *Modules*, **Breaking:** a module does not see the procedures and constants of the script that requires it.
 - 2026-12-23: §3 and §7, the directive `#dijkstra on` and its warning RQ0666, which `jump anyway` answers.
 - 2026-12-23: §6, the warnings RQ0221 (an `object` compared with a string), RQ0222 (`not x > 3` on a whole number) and RQ0223 (`"a:" x otherwise y`).
+- 2026-12-23: §7, a procedure that returns nothing may call itself (it was RQ0114, which no `as Type` could answer).

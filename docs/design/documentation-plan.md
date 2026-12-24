@@ -1,6 +1,6 @@
 # Documentation plan
 
-**Status:** agreed (2026-12-23), the outline and the pilot's four pages included. The pilot and phases 2 and 3 are built (2026-12-23).
+**Status:** agreed (2026-12-23), the outline and the pilot's four pages included. The pilot and phases 2 to 4 are built (2026-12-23), the API reference aside.
 
 Extensive documentation for Reqq's users, with tutorials for scripts that are useful in real life, written and kept current mostly
 by an agent on a cheaper model, and a site to read it on: a tree of pages, sections within a page, an index and a search.
@@ -209,7 +209,20 @@ Each is a branch of its own, with its review, and ends with a look by the owner.
 	| Arguments, delegates and events | 162,000 | 142,000 | 4 | 13 |
 
 	The reviews found bugs in Reqq again, a script that ends the process by its nesting among them.
-4. **The rest.** Tutorials, how-to, concepts, embedding.
+4. **The rest.** Tutorials, how-to, concepts, embedding. **Built 2026-12-23,** 27 pages of 41,000 words, with four new samples for
+	the tutorials and `samples/Embed`, whose C# the tests run and compare with the pages on embedding.
+
+	| Pages | Written, tokens | Reviewed, tokens | Wrong | Misleading or missing |
+	|---|---|---|---|---|
+	| Tutorials (6) | 488,000 | 288,000 | 6 | 33 |
+	| How-to (7) | 587,000 | 449,000 | 9 | 31 |
+	| Concepts (8; five of them by Opus) | 421,000 | 492,000 | 17 | 31 |
+	| Embedding (6) | 404,000 | 392,000 | 6 | 25 |
+
+	Opus wrote the pages with the most that was wrong: they make the broadest statements. The worst ones promised more
+	safety than there is. The reviews also found that a sample could delete another folder's backups, and that operators of a
+	type ran without its grant (both fixed), and more that is in [#32](https://github.com/MadQ/Reqq/issues/32),
+	[#33](https://github.com/MadQ/Reqq/issues/33) and [#34](https://github.com/MadQ/Reqq/issues/34).
 5. **Upkeep.** The step in AGENTS.md, from the pilot on for the pages that exist.
 
 ## Open questions

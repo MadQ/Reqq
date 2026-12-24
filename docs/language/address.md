@@ -2,7 +2,8 @@
 
 `address` sends a command to an environment the host registered, such as a database, and gives
 back what the environment's handler returned. The
-[language design](../design/language-design.md#8-host-commands-address) says why it works as it does.
+[language design](../design/language-design.md#8-host-commands-address) says why it works as it does, and
+[Answer its commands](../hosting/commands.md) shows the host's side.
 
 ```rexx
 -- address: db
@@ -36,7 +37,8 @@ handler returns an `int`.
 - A command is a string literal or an interpolated string, and nothing else: text built with
 	`||`, by abutment or held in a variable is [RQ0176](../diagnostics/RQ0176.md). The values of
 	an interpolated string reach the handler as values, not as text, so a database environment can
-	pass them on as parameters, and a value cannot change what the command says.
+	pass them on as parameters, and a value cannot change what the command says. (Text that a script runs with
+	[`interpret`](interpret.md) is a program of its own, and says what it was built to say.)
 - The handler gets the command as a `FormattableString`. Its format has a hole per value,
 	`{0}`, `{1}`, … in order, with the alignment and format the script wrote (`{n,8:N2}` becomes
 	`{0,8:N2}`), and the script's own braces doubled, as a format writes them. A literal command has

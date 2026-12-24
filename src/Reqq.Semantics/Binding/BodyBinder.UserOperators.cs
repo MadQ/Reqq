@@ -67,6 +67,8 @@ sealed partial class BodyBinder
 		List<BoundExpression> operands = [left, right];
 		if (FindUserBinary(op, operands, IsChecked) is not { } chosen)
 			return null;
+		if (!CheckOperator(node, chosen, operands))
+			return new BoundError(node);
 		if (chosen.Tie is not null)
 		{
 			Report(DiagnosticCode.AmbiguousOperator, node, Operators.Spelling(op), $"{left.Type.Name} and {right.Type.Name}");
@@ -97,6 +99,28 @@ sealed partial class BodyBinder
 		return candidates.Count == 0 ? null : ChooseOperator(candidates, operands);
 	}
 
+	/// <summary>
+	/// Whether a script may use an operator, which is a member and runs its type's code as any other does; RQ0133 when not. One
+	/// of the operands that has the operator, by its own type or a base of it, must be of a granted type, which shows what it
+	/// inherits, as with other members. (On a <c>dynamic</c> value a type that is not granted isn't seen in the first place:
+	/// <see cref="DynamicBinder.Visible(TypeScope, Type)"/>.)
+	/// </summary>
+	bool CheckOperator(SyntaxNode node, OperatorChoice chosen, List<BoundExpression> operands)
+	{
+		var declaring = chosen.Candidate.Method.DeclaringType!;
+		TypeSymbol? without = null;
+		foreach (var operand in operands)
+		{
+			var type = operand.Type.WithoutNullable;
+			if (type.Kind != TypeKind.Clr || !declaring.IsAssignableFrom(type.ClrType))
+				continue;
+			if (program.Types.IsGranted(type.ClrType))
+				return true;
+			without ??= type;
+		}
+
+		return without is null || CheckGranted(without, node);
+	}
 	/// <summary>What a lifted form of <paramref name="op"/> gives when an operand is null: C#'s rule.</summary>
 	internal static LiftedNull WhenNull(BinaryOperator op) => op switch
 	{
@@ -115,6 +139,8 @@ sealed partial class BodyBinder
 	{
 		if (FindUserUnary(op, operand, IsChecked) is not { } chosen)
 			return null;
+		if (!CheckOperator(node, chosen, [operand]))
+			return new BoundError(node);
 		if (chosen.Tie is not null)
 		{
 			Report(DiagnosticCode.AmbiguousOperator, node, OperatorSpelling.Of(op), operand.Type.Name);
@@ -261,6 +287,13 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression UserConversion(BoundExpression expression, TypeSymbol type, Conversions.UserConversion conversion, SyntaxNode where, bool isExplicit = false)
 	{
+		// A conversion a type defines *from* itself runs the code of the value the script holds: a member, which needs the type's
+		// grant. One *to* a type that is not granted stays: only a member the host did grant can ask for such a value
+		// (LINQ to XML's 'Element("name")' takes an XName).
+		var from = expression.Type.WithoutNullable;
+		if (from.Kind == TypeKind.Clr && conversion.Method.DeclaringType!.IsAssignableFrom(from.ClrType) && !CheckGranted(from, where))
+			return new BoundError(expression.Syntax);
+
 		var source = isExplicit ? ConvertExplicitly(expression, conversion.Source, where) : ConvertPlain(expression, conversion.Source, where);
 		if (source.Type.Kind == TypeKind.Error)
 			return source;

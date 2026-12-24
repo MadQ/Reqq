@@ -539,7 +539,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 
 	/// <summary>
 	/// The return type of <paramref name="procedure"/>, binding its body to infer it when needed.
-	/// A call made while the body is being bound, before a <c>return</c> has given the type, is
+	/// A call made while the body is being bound, before a <c>return</c> that gives a value has given the type, is
 	/// <see cref="DiagnosticCode.ReturnTypeCycle"/>.
 	/// </summary>
 	public TypeSymbol ReturnTypeOf(ProcedureSymbol procedure, SyntaxNode call)
@@ -552,7 +552,15 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		if (returning.ReturnType is { } inferred)
 			return inferred;
 
+		// Its body is being bound. Without a 'return value' it returns nothing, which the text says already.
+		if (!procedure.Declaration.Children.Any(ReturnsValue))
+			return returning.ReturnType = TypeSymbol.Void;
 		Diagnostics.Add(new(DiagnosticCode.ReturnTypeCycle, call.Span, procedure.Name));
 		return TypeSymbol.Error;
+
+		// The 'return's of a procedure or a lambda written in it are not its own.
+		static bool ReturnsValue(SyntaxNode node) =>
+			node.Kind == NodeKind.Return ? node.Children.Length > 0
+			: node.Kind is not (NodeKind.Procedure or NodeKind.Lambda) && node.Children.Any(ReturnsValue);
 	}
 }

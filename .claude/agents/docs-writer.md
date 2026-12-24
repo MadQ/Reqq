@@ -24,7 +24,7 @@ Where two of these disagree, or something seems broken, don't choose and don't w
 	what it needs. `docs/language/command.md` has all of it.
 - Never run `--register`, `--unregister`, `--footgun-mode` or `--dangerously-grant-all`, and don't delete or change files outside the scratch folder.
 - Check a page's samples, links and tree, without a build, as they are read from `docs/`:
-	`dotnet test --project tests/Reqq.Conformance --no-build --treenode-filter "/*/*/(ConformanceTests)|(DocumentationTests)/(Reference_samples*)|(Every_*)|(A_piece*)"`
+	`dotnet test --project tests/Reqq.Conformance --no-build --treenode-filter "/*/*/(ConformanceTests)|(DocumentationTests)/(Reference_samples*)|(Every_*)|(A_piece*)|(The_embedding*)"`
 
 ## Samples
 
@@ -34,6 +34,9 @@ Where two of these disagree, or something seems broken, don't choose and don't w
 - What a sample needs but the reader needn't see (grants, arguments, input) goes in an HTML comment right above the fence, a line each, as
 	`tests/Reqq.Conformance/cases/README.md` describes: `-- grant: System.IO.File`, `-- argument: x`, `-- input: x`.
 - A piece of a file in `samples/` goes under `<!-- from: samples/name.reqq -->`. It must be word for word what the file has, and isn't run.
+- C# on the pages about embedding (`docs/hosting/`) is a piece of `samples/Embed/`, fenced as ` ```csharp ` under
+	`<!-- from: samples/Embed/Values.cs -->`, without the indentation it has there. An `output` fence below it is lines of what that example writes:
+	`dotnet run --no-build --project samples/Embed Values`. A test compares both. Where a page needs a piece that isn't there, say so in your report.
 - **Leave LINQ lazy.** No `.ToList()`, `.ToArray()` or `.ToDictionary()` out of habit: readers copy samples. One is right only when the result
 	is used several times and is costly to work out again, must be fixed or started now, or is needed by position or by an API. Then use
 	`.ToArray()`, with a few words why behind it (`.ToArray() -- sorted once, not for each region`). `.ToList()` only where the program needs a

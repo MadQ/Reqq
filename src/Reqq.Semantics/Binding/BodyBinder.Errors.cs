@@ -114,7 +114,8 @@ sealed partial class BodyBinder
 				covering.Add(type);
 		}
 
-		// An error type still binds the clause, as an Exception, so its names are checked.
+		// An error type still binds the clause, so its names are checked; the variable then has the error type too, as
+		// what is wrong with the type is said, and 'e.StatusCode' of an Exception would be a second error for it.
 		var held = type.Kind == TypeKind.Error ? ExceptionType : type;
 		var caught = Temporary(held, 'c');
 
@@ -125,7 +126,7 @@ sealed partial class BodyBinder
 			// A name the body has already, or a lambda's outer body: C# refuses a local that hides another.
 			if (!DeclaresExposed(named.Text, named) && (Peek(named.Text) is { Type: not null } || FindConstant(named.Text) is not null))
 				Report(DiagnosticCode.AlreadyDeclared, named, named.Text);
-			variable = new VariableSymbol(named.Text, held, owner is null ? VariableKind.TopLevel : VariableKind.Local, owner, slots.Count);
+			variable = new VariableSymbol(named.Text, type, owner is null ? VariableKind.TopLevel : VariableKind.Local, owner, slots.Count);
 			slots.Add(variable);
 			store = new BoundAssignment(named, variable, new BoundVariable(named, caught));
 			blockVariables.Add((variable.Name, variable));

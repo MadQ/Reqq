@@ -86,7 +86,7 @@ end
 	outside the core library gets its assembly's name, as `--allow` needs it, and a name with a
 	blank or a backtick is in single quotes, which PowerShell and the POSIX shells pass on literally.
 	*Decided 2026-12-18, built 2026-12-19:* `--allow` and the REPL's `#allow` take a namespace too,
-	when the name is not a type: `--allow System.IO`, or `--allow 'System.IO, System.IO.FileSystem.Watcher'`
+	when the name is not a type: `--allow System.IO`, or `--allow "System.IO, System.IO.FileSystem.Watcher"`
 	for the namespace in that assembly. A script's `use` of a namespace gets the `--allow` of the
 	namespace, with the name of an assembly that has it when the core library has none of its types,
 	as a fresh `reqq` may not have loaded that assembly. *As built:* the namespace's types are
@@ -170,7 +170,7 @@ With no grants, a script may use a safe core of .NET (`TypeScope.SafeCore`):
 	return stays behind the sandbox: `TargetSite` is a `MethodBase` the script can hold but not
 	use.
 
-Nothing that reaches outside the script: no file system, processes, network, environment,
+Nothing that reaches outside the script (but for `Regex.CacheSize`, a setting of the process): no file system, processes, network, environment,
 reflection or threads, until the host grants them. The exact list is a public part of the
 hosting API, and changing it is a deliberate change.
 
@@ -413,6 +413,9 @@ Slice 2a. A .NET type's own operators and conversions work as they do in C#.
 - **A condition on a `dynamic` value** (`if d`, and the test of a `do` loop whose control
 	variable is `dynamic`) is a conversion to `bool` like any other: a type's own implicit
 	conversion to `bool` applies.
+- **They need the type's grant,** as members do (RQ0133), since they run its code: `a + b`, `a = b`, and a conversion
+	*from* such a value. A conversion *to* a type that is not granted stays, as only a member the host did grant can ask for such
+	a value: LINQ to XML's `Element("name")` takes an `XName`.
 - **`=` on tuples** compares them element by element ([language design §4](language-design.md#type-syntax)),
 	`dynamic` ones too.
 - **Tuple element names and `dynamic`** a .NET member declares (`TupleElementNamesAttribute`,
@@ -2004,3 +2007,6 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-23: §1 *Granting everything* built: `ReqqEngine.AllowEverything`, `TypeScope.WithEverything`, `LoadableTypes`.
 - 2026-12-23: §1, *Stating what a script needs*: a type or namespace in a .NET library nothing has loaded yet is one that is not
 	granted (RQ0133, RQ0177), where it was unknown (RQ0100, RQ0101, RQ0110), so `reqq` asks for it.
+- 2026-12-24: §2, *Operators and conversions a type defines*: they need the type's grant, as they did on `dynamic` values
+	already. **Breaking:** an operator on an exposed value whose type is not granted is RQ0133, where it ran the host's code.
+	RQ0133 names the part of a type that lacks the grant: of a `List of Item` the `Item`.

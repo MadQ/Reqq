@@ -1,0 +1,200 @@
+# Errors, cancelling and threads
+
+A script you did not write can be wrong, fail halfway or never end. This page shows what your program gets in each case, how to
+stop a script, and which thread runs what.
+
+The code is from [`samples/Embed/Failures.cs`](../../samples/Embed/Failures.cs). `ReqqException` and `ReqqCanceledException` are in
+the `Reqq.Runtime` namespace, the rest of Reqq's types here in `Reqq.Hosting`.
+
+## Tell errors apart
+
+There are two kinds, and they reach you in different ways:
+
+- **A script that does not compile** does not run at all. `Run` returns, and `result.Diagnostics` says why. Nothing is thrown.
+- **A script that fails while it runs** throws. Reqq's own errors are `ReqqException`; anything else is the .NET exception C#
+	would throw, or the one your own code or the script raised.
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine { Output = output };
+string[] scripts =
+[
+	"say 1 / 0",
+	"n = 0\nsay 10 / n",
+	"procedure down(n as int)\n\tdown(n + 1)\nend down\n\ndown(1)",
+];
+foreach (var script in scripts)
+	try
+	{
+		var result = engine.Run(script, "job.reqq");
+		foreach (var diagnostic in result.Diagnostics)
+			output.WriteLine($"did not run: {diagnostic}");
+	}
+	catch (Exception e)
+	{
+		output.WriteLine($"failed: {ScriptPlace.Of(e)} {e.GetType().Name}: {e.Message}");
+	}
+```
+
+```output
+did not run: job.reqq(1,5): error RQ0109: Division by a constant zero.
+failed: job.reqq(2,1) DivideByZeroException: Attempted to divide by zero.
+failed: job.reqq(2,2) ReqqException: RQ1003 job.reqq(2,2): More than 1,000 procedure calls deep: is a recursion missing its end?
+```
+
+- `result.Ran` is false for a script that did not compile. A script with only warnings runs, and its diagnostics have them too.
+- `ScriptPlace.Of(e)` says where in the script an exception happened, a .NET exception too: the file name you gave `Run`, the
+	line and the column. It is null for an exception that did not come out of a script.
+- A `ReqqException`'s `Message` has the ID and the place in it already. To format your own, use `Id`, `Line`, `Column` and
+	`Description`. Each ID has [a page](../diagnostics/README.md).
+- What the script wrote before it failed stays written, and its `finally` blocks have run.
+- A script's own `catch` comes first. You get what it did not catch.
+
+## Hear of warnings before the script runs
+
+`result.Diagnostics` comes when the script has ended, and not at all if it throws. Set `Warned` to get the warnings first:
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine
+{
+	Output = output,
+	Warned = warnings => output.WriteLine($"{warnings.Count} warning: {warnings[0].Id}"),
+};
+engine.Run("""
+	count = 5
+	if not count > 3 then say "few"
+	""");
+```
+
+```output
+1 warning: RQ0222
+```
+
+`Warned` is not called for a script without warnings, or for one with errors. An exception it throws ends the run before the
+script starts, so it can also refuse a script that has a warning.
+
+## Stop a script
+
+Give `Run` or `RunAsync` a `CancellationToken`. For a time limit, use a source that cancels itself:
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine { Output = output };
+using var time = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+try
+{
+	await engine.RunAsync("""
+		try
+			do forever
+			end
+		finally
+			say "cleaning up"
+		end
+		""", "endless.reqq", cancellationToken: time.Token);
+}
+catch (ReqqCanceledException)
+{
+	output.WriteLine("It took too long.");
+}
+```
+
+```output
+cleaning up
+It took too long.
+```
+
+`ReqqCanceledException` is an `OperationCanceledException` with your token. It has the place the script had got to.
+
+The script stops at its next check: a loop pass, a `jump`, a call of a procedure or a lambda, an `interpret` or an `exit`. A wait
+for `await` ends at once. No `catch` in the script catches the cancellation, so a script cannot keep you from stopping it. A token
+that is cancelled already stops the run before it starts.
+
+Between two checks the script goes on. One that has no check left runs to its end, and `Run` returns its result as if nothing had
+been cancelled.
+
+> [!WARNING]
+> **A .NET call is not interrupted.**
+>
+> A script inside `Thread.Sleep`, a slow method of yours, or a `parse pull` waiting for a line goes on until that call returns, and
+> then to its next check. Give your own handlers and methods the token where they can take one, as
+> [an `address` handler](commands.md#answer-later) can. One that throws an `OperationCanceledException` of its own, rather than
+> returning a task, ends the run with that exception, so catch `OperationCanceledException` to get both.
+
+The script's `finally` blocks run, and `do using` disposes what it holds. Keep them straight: the run stays cancelled, so a loop
+or a procedure call in a `finally` is a check too, and stops it there. So is a wait: an `await` or a command that is not done.
+
+A cancellation does not interrupt a regular expression either. It has a limit of its own, `engine.RegexTimeout`, one second
+unless you set it. Past it, the script gets a `RegexMatchTimeoutException`, which it can catch. A `Regex` that your program made and
+passed in keeps the timeout you made it with.
+
+### Lambdas you keep
+
+A script can hand your program a lambda, which you call after the run has ended. The run's token no longer reaches it. To stop
+such a call, make it in a scope that carries a token: `using (ReqqEngine.CancelKeptCalls(token)) handler();`. The lambda stops at its
+next check once the token is cancelled, and throws `ReqqCanceledException`. In the scope means on the same thread, later in the
+same `async` method, or in work started from there, such as with `Task.Run`.
+
+This does not work for a lambda from a [session](sessions.md#one-entry-at-a-time): only the token of an entry that is running stops
+that one.
+
+## Run several scripts at once
+
+One engine can run scripts from many threads at the same time. Each run has its own variables. What the scripts read from your
+program must be right for each of them: give a property a getter that finds the current value, for example through an
+`AsyncLocal<T>`.
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var customer = new AsyncLocal<string>();
+var engine = new ReqqEngine();
+engine.ExposeProperty("customer", () => customer.Value!);
+
+async Task<object?> GreetAsync(string name)
+{
+	customer.Value = name;
+	var result = await engine.RunAsync("""
+		exit "Hello," customer
+		""");
+	return result.ExitValue;
+}
+
+foreach (var greeting in await Task.WhenAll(new[] { "Ada", "Grace", "Alan" }.Select(GreetAsync)))
+	output.WriteLine(greeting);
+```
+
+```output
+Hello, Ada
+Hello, Grace
+Hello, Alan
+```
+
+- Set the engine up first, then run. A run reads the engine's properties when it starts, so changing `Output` or calling
+	`Expose` changes nothing for the runs that are going, only for those that start later, whoever starts them.
+- `Output` belongs to the engine, so scripts that run at once write to the same writer. Each line comes out whole, to a
+	`StringWriter` too, but the lines of the scripts are mixed: make an engine for each output to keep them apart. If your own code
+	writes to that `StringWriter` at the same time, wrap it in `TextWriter.Synchronized`.
+
+## Which thread runs the script
+
+A script runs on a *script thread* of Reqq's, with a 16 MB stack, not on yours. It has your thread's cultures and `AsyncLocal`
+values; one that your getter or handler sets there does not come back to you. Your handlers, your getters, `Warned` and the writes to
+`Output` happen on the script's thread too, not on yours. After its first `await`, an `async` handler goes on on the thread pool.
+
+- `Run` waits for the script. `RunAsync` frees your thread and completes when the script has run.
+- **On a UI thread, use `RunAsync`.** `Run` blocks the window, and a script that awaits something that needs the UI thread never
+	finishes, nor does one whose handler waits for the UI thread, such as with `Control.Invoke`. A handler or a writer that touches a
+	control has to pass the work to the UI thread.
+- A script's [`async procedure`s](../language/procedures.md#async-procedure) run on more script threads, and what they call of yours
+	does too. A run ends only when they have, even one that nothing awaited and one that fails. A run may have 10,000
+	unfinished at once ([RQ1016](../diagnostics/RQ1016.md)). Lower `engine.AsyncCallLimit` for scripts you do not trust.
+- To keep a script on your own thread, set `engine.ScriptThreads` to false, as it is in a browser or under WASI. `RunAsync` then
+	blocks your thread as `Run` does. An `await` of a task that is not done fails ([RQ1017](../diagnostics/RQ1017.md)), and so does a
+	command whose handler returns one. Deep recursion on a small stack may throw
+	`InsufficientExecutionStackException`.
+
+## See also
+
+- [Errors in a script](../language/try.md): `try`, `catch` and `raise`.
+- [RQ1010](../diagnostics/RQ1010.md): more on cancellation.
+- [What a script may do](permissions.md).

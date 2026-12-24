@@ -96,7 +96,7 @@ end half
 - A later `return` must give a value that converts to the type ([RQ0102](../diagnostics/RQ0102.md)).
 - Using the result of a procedure that returns nothing is [RQ0118](../diagnostics/RQ0118.md).
 - A recursive call may need the type before a `return` has given it. That is [RQ0114](../diagnostics/RQ0114.md): write
-	`as Type`.
+	`as Type`. A procedure in which no `return` gives a value needs nothing.
 
 ## Variables and `expose`
 
@@ -136,7 +136,7 @@ The `expose` of an [`interpret`](interpret.md) does the same for the code it run
 ## Recursion
 
 A procedure can call itself, and two procedures can call each other. Write `as Type` on one that calls itself before it
-has returned a value.
+has returned a value. One that returns nothing needs no type.
 
 ```rexx
 say factorial(5)
@@ -245,6 +245,10 @@ that is not done. From then on the two run at once
 - What the body gives, the error it ends with, or its `exit`, goes into the task. An `await` of the task gives it back
 	there.
 - A run waits, before it ends, for its calls that nobody awaited. So a forgotten `await` does not lose an error.
+- Only an `await` of the call's own task counts. An error caught at `await Task.WhenAll(a, b)` ends the run again at its end,
+	unless `a` and `b` are awaited too.
+- The run does not wait for a task of .NET's that nobody awaits, such as `Task.Run`'s or `File.ReadAllTextAsync`'s, and its error is
+	lost.
 - When the main body ended without an error or an `exit` of its own, the first unawaited call to end with one ends
 	the run with it. Otherwise the main body's ending stands.
 - A cancellation stops the calls too, each at its next check. The run ends with [RQ1010](../diagnostics/RQ1010.md)

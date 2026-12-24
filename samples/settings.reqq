@@ -1,0 +1,132 @@
+-- settings: reads and changes the values of a JSON file.
+--
+--   settings file               every value, each with its path
+--   settings file path          the value at a path, such as logging.level or servers.0.name
+--   settings file path value    changes it, or adds it
+--
+-- A value that reads as JSON is taken as that: 8080, true, null, [1, 2] or "8080" with its quotes.
+-- Anything else is a text. The file is written anew, indented, so its layout may change, and a file
+-- with comments is refused, as they would be lost, and so is one with a name twice in an object.
+--
+-- The exit code is 1 when the file or the path isn't there or doesn't fit, and 2 for a wrong command line.
+
+use System.IO.File, System.IO.IOException, System.UnauthorizedAccessException
+use System.Text.Json, System.Text.Json.Nodes, System.Text.Encodings.Web.JavaScriptEncoder
+
+if args.Length < 1 or args.Length > 3 then do
+	warn "usage: settings file [path [value]]"
+	exit 2
+end
+file = args[0]
+
+strict = JsonDocumentOptions()
+strict.AllowDuplicateProperties = false -- a name twice in one object: which one would be meant?
+try
+	root = JsonNode.Parse(File.ReadAllText(file), null, strict)
+catch e as JsonException
+	warn file "is not JSON:" e.Message
+	exit 1
+catch e when e is IOException or UnauthorizedAccessException
+	warn e.Message
+	exit 1
+end
+
+if args.Length = 1 then do
+	list(root, "")
+	exit
+end
+
+steps = args[1].Split('.')
+if args.Length = 2 then do
+	node = root
+	do step over steps
+		if not has(node, step) then do
+			warn "there is no" args[1] "in" file
+			exit 1
+		end
+		node = child(node, step)
+	end
+	say text(node)
+	exit
+end
+
+-- Changing a value: go to what holds it, and make the objects on the way that aren't there yet.
+holder = root
+do step over steps.SkipLast(1)
+	if holder is JsonObject and not has(holder, step) then holder[step] = JsonObject()
+	if not has(holder, step) then refuse(step)
+	holder = child(holder, step)
+end
+last = steps[steps.Length - 1]
+old = "nothing"
+if has(holder, last) then old = text(child(holder, last))
+new = read(args[2])
+select
+	when holder is JsonObject then holder[last] = new
+	when has(holder, last) then holder[int.Parse(last)] = new
+	otherwise refuse(last)
+end
+
+-- The new text goes to a file beside it first, so that a full disk leaves the old one whole.
+options = JsonSerializerOptions()
+options.WriteIndented = true
+options.NewLine = "\n"
+options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping -- 'é' stays 'é'
+beside = $"{file}.{Guid.NewGuid():N}.new" -- a name that no other file has
+try
+	File.WriteAllText(beside, root.ToJsonString(options) || "\n")
+	File.Replace(beside, file, null) -- on Windows, keeps who may read and change the file
+catch e when e is IOException or UnauthorizedAccessException
+	warn e.Message
+	if File.Exists(beside) then File.Delete(beside)
+	exit 1
+end
+say args[1] "was" old "and is" text(new)
+
+-- Whether a node has something at a step: a name in an object, or a place in an array.
+procedure has(node as JsonNode?, step as string) as bool
+	if node is JsonObject then return node.AsObject().ContainsKey(step)
+	if node is JsonArray then return int.TryParse(step, out at) and at >= 0 and at < node.AsArray().Count
+	return false
+end has
+
+procedure child(node as JsonNode?, step as string) as JsonNode?
+	if node is JsonObject then return node[step]
+	return node[int.Parse(step)]
+end child
+
+procedure list(node as JsonNode?, path as string)
+	select
+		when node is JsonObject and node.AsObject().Count > 0 then do (name, value) over node.AsObject()
+			list(value, join(path, name))
+		end
+		when node is JsonArray and node.AsArray().Count > 0 then do i = 0 to node.AsArray().Count - 1
+			list(node[i], join(path, $"{i}"))
+		end
+		otherwise say path "=" text(node)
+	end
+end list
+
+procedure join(path as string, step as string) as string
+	if path = "" then return step
+	return $"{path}.{step}"
+end join
+
+procedure text(node as JsonNode?) as string
+	if node is null then return "null"
+	if node.GetValueKind() = JsonValueKind.String then return $"{node}"
+	return node.ToJsonString()
+end text
+
+procedure read(value as string) as JsonNode? expose strict
+	try
+		return JsonNode.Parse(value, null, strict)
+	catch e as JsonException
+		return JsonValue.Create(value)
+	end
+end read
+
+procedure refuse(step as string) expose file
+	warn $"'{step}' cannot be set in {file}: what is there holds no names, or no such place"
+	exit 1
+end refuse

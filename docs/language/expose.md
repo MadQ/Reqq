@@ -3,6 +3,7 @@
 A host can give its scripts values of its own by name: an application object, a setting, or a
 property that does something when it is read or assigned. A script uses such a name as it uses a
 variable, but the name is the host's. This page says what a script can do with one;
+[Give it values, and get results back](../hosting/values.md) shows the host's side, and
 [the language design](../design/language-design.md#12-embedding) says why.
 
 ```rexx
@@ -59,9 +60,11 @@ lines say: here a string `greeting` and an `int` `count`.
 	constant, a parameter, a lambda's parameter, or the variable of a `catch` or a `do using`
 	([RQ0104](../diagnostics/RQ0104.md)). So a name means the host's value in every body.
 - Exposing does not grant the value's type. A script can hold the value and pass it on, but uses
-	its members only when the host grants its type ([RQ0133](../diagnostics/RQ0133.md) until
-	then). A host may expose an object as an interface it grants, so the script can call what the
-	interface declares and nothing else of the class.
+	its members, operators and conversions included, only when the host grants its type
+	([RQ0133](../diagnostics/RQ0133.md) until then). Two things need no grant: writing the value as text, which calls its
+	`ToString`, and `do using`, which calls its `Dispose`.
+- A host may expose an object as an interface it grants, so the script calls what the interface declares. That is not a
+	wall around the class: what it has from other granted types, such as a base class `List of string`, can be reached too.
 - A value of a type that is not public is seen as its nearest public base class the host
 	granted, `object` at the last.
 

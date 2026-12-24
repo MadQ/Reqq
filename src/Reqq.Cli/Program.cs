@@ -341,7 +341,7 @@ static class Command
 				|| result.Diagnostics.Any(d => d.Severity == ScriptSeverity.Error && d.Id is not ("RQ0133" or "RQ0177") && !NeedsShell(d)))
 				return false;
 			// As --allow takes them, without the quotes a shell needs.
-			string[] names = [.. AllowNames(result.MissingGrants, result.MissingNamespaces).Select(name => name.Trim('\''))];
+			string[] names = [.. AllowNames(result.MissingGrants, result.MissingNamespaces).Select(name => name.Trim('\'', '"'))];
 			var needsShell = !shell && result.Diagnostics.Any(NeedsShell);
 			string[] all = needsShell ? [.. names, RememberedGrants.Shell] : names;
 			var before = asked.Count;
@@ -696,7 +696,7 @@ static class Command
 
 	/// <summary>
 	/// How <c>--allow</c> names namespace <paramref name="ns"/>: by itself when the core library has types in it, which a
-	/// grant then finds, as reqq always loads it; otherwise with the name of a loaded assembly that has, in single quotes,
+	/// grant then finds, as reqq always loads it; otherwise with the name of a loaded assembly that has, in quotes,
 	/// since an assembly that may not be loaded when the next run grants the namespace must be named.
 	/// </summary>
 	static string AllowNamespaceName(string ns)
@@ -705,7 +705,7 @@ static class Command
 			return ns;
 		foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
 			if (!assembly.IsDynamic && !assembly.IsCollectible && HasNamespace(assembly, ns))
-				return $"'{ns}, {assembly.GetName().Name}'";
+				return $"\"{ns}, {assembly.GetName().Name}\"";
 		return ns;
 
 		static bool HasNamespace(Assembly assembly, string ns)
@@ -744,15 +744,16 @@ static class Command
 
 	/// <summary>
 	/// How <c>--allow</c> names <paramref name="type"/>, as <see cref="Grantable"/> reads it: its full
-	/// name, with its assembly's when the name alone does not find it. In single quotes when it holds a
-	/// blank or a backtick (<c>List`1</c>), which PowerShell and the POSIX shells take literally.
+	/// name, with its assembly's when the name alone does not find it. In double quotes when it holds a
+	/// blank, which every shell reads, cmd.exe included; in single ones when it holds a backtick (<c>List`1</c>), which
+	/// PowerShell and the POSIX shells would read in double quotes. (cmd.exe knows no single quotes, but a backtick alone needs none there.)
 	/// </summary>
 	static string AllowName(Type type)
 	{
 		var name = type.FullName ?? type.Name;
 		if (Type.GetType(name, throwOnError: false) != type)
 			name = $"{name}, {type.Assembly.GetName().Name}";
-		return name.AsSpan().IndexOfAny(" `") >= 0 ? $"'{name}'" : name;
+		return name.Contains('`') ? $"'{name}'" : name.Contains(' ') ? $"\"{name}\"" : name;
 	}
 
 	/// <summary>

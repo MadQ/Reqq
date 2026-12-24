@@ -93,8 +93,8 @@ argument: no name
 - The name belongs to its `catch` clause only, so two clauses may use the same name. It may be assigned. It cannot be
 	a name the procedure already has ([RQ0104](../diagnostics/RQ0104.md)).
 - A `catch` never catches `exit`, so a script ends when it says so. Nor does it catch the cancellation of the run
-	([RQ1010](../diagnostics/RQ1010.md)), such as Ctrl+C in the `reqq` command. The `finally` blocks run in both cases. A
-	.NET task that was canceled is an exception like any other.
+	([RQ1010](../diagnostics/RQ1010.md)), such as Ctrl+C in the `reqq` command. The `finally` blocks run in both cases,
+	though after a cancellation a loop or a call of a procedure in one stops it there. A .NET task that was canceled is an exception like any other.
 
 Reqq's own run-time errors are `ReqqException`s. `Id` says which error it was, and `Line` and `Column` say where.
 

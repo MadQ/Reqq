@@ -205,6 +205,8 @@ False 0
 
 The method works on a copy, which the variable takes when the method returns. So a lambda that the method calls sees the old
 value, and what the lambda assigns to the variable is overwritten. What the method wrote before it threw an exception is lost.
+For the same reason, `Interlocked.Increment(ref n)` does not make a variable that several [`async`](procedures.md#async-procedure)
+calls `expose` safe to change: each call changes its own copy, and updates are lost.
 
 A call that is chosen when it runs, because its receiver or an argument is `dynamic`, cannot take `out` or `ref` yet
 ([RQ0030](../diagnostics/RQ0030.md)). Give the value a static type first.

@@ -92,6 +92,51 @@ public partial class DocumentationTests
 		await Assert.That(wrong).IsEmpty();
 	}
 
+	/// <summary>
+	/// The C# of the pages on embedding (<c>docs/hosting/</c>) is in the examples of <c>samples/Embed</c>, which compile, but for the
+	/// indentation it has there; and the output a page shows below a piece is in what that example writes, whole lines of it. A fence of C# that
+	/// names no example is wrong too: nothing would check it. The examples run at the same time, as they share nothing.
+	/// </summary>
+	[Test]
+	public async Task The_embedding_pages_show_code_that_runs()
+	{
+		var written = new Dictionary<string, string>();
+		await Task.WhenAll(Reqq.Samples.Embed.Examples.All.Select(async example =>
+		{
+			var output = new StringWriter { NewLine = "\n" };
+			await Task.Run(() => example.Value(output));
+			lock (written)
+				written.Add(example.Key, "\n" + output.ToString().Replace("\r\n", "\n"));
+		}));
+
+		List<string> wrong = [];
+		foreach (var page in Pages().Where(page => page.StartsWith("hosting/", StringComparison.Ordinal)))
+		{
+			var text = File.ReadAllText(Path.Combine(Docs, page)).Replace("\r\n", "\n");
+			var pieces = ConformanceRunner.CSharpPiece().Matches(text);
+			if (pieces.Count != CSharpFence().Count(text))
+				wrong.Add($"{page}: {CSharpFence().Count(text) - pieces.Count} C# fences without '<!-- from: samples/Embed/… -->' above them");
+			foreach (Match piece in pieces)
+			{
+				var file = Path.Combine(ConformanceRunner.RepositoryRoot(), piece.Groups[1].Value);
+				var source = File.Exists(file) ? "\n" + File.ReadAllText(file).Replace("\r\n", "\n") : "";
+				if (!Enumerable.Range(0, 5).Any(tabs => source.Contains("\n" + LineStart().Replace(piece.Groups[3].Value, new string('\t', tabs)), StringComparison.Ordinal)))
+					wrong.Add($"{page}: {piece.Groups[1].Value} does not have\n{piece.Groups[3].Value}");
+				if (piece.Groups[4].Success && !(written.TryGetValue(piece.Groups[2].Value, out var output) && output.Contains("\n" + piece.Groups[4].Value, StringComparison.Ordinal)))
+					wrong.Add($"{page}: {piece.Groups[2].Value} does not write\n{piece.Groups[4].Value}");
+			}
+		}
+
+		await Assert.That(wrong).IsEmpty();
+	}
+
+	/// <summary>The start of a fence of C#.</summary>
+	[GeneratedRegex("^```csharp$", RegexOptions.Multiline)]
+	private static partial Regex CSharpFence();
+
+	/// <summary>The start of a line that has something on it: an empty one is not indented.</summary>
+	[GeneratedRegex(@"^(?=[^\n])", RegexOptions.Multiline)]
+	private static partial Regex LineStart();
 	/// <summary>Every Markdown file under <c>docs/</c>, by its path from there.</summary>
 	static IEnumerable<string> Pages() =>
 		Directory.EnumerateFiles(Docs, "*.md", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(Docs, file).Replace('\\', '/')).Order(StringComparer.Ordinal);

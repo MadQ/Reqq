@@ -735,6 +735,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.AmbiguousCall => $"The call is ambiguous between {Argument} and {Argument2}.",
 		DiagnosticCode.AmbiguousType => $"'{Argument}' could be {Argument2}; write the qualified name.",
 		DiagnosticCode.TypeNotGranted => $"'{Argument}' is not granted to this script; the host decides which .NET types a script may use.",
+		DiagnosticCode.MethodNotCalled when Argument2 == "before a blank" => $"'{Argument}' is a method: call it as '{Argument}(…)', with no blank before the '('.",
 		DiagnosticCode.MethodNotCalled => $"'{Argument}' is a method: call it with parentheses, '{Argument}()', or make a delegate of it by giving it a delegate type, as 'f as Func of (…) = {Argument}' does.",
 		DiagnosticCode.StaticThroughValue => $"'{Argument}' is static: use it through its type, '{Argument2}.{Argument}'.",
 		DiagnosticCode.InstanceThroughType => $"'{Argument}' belongs to a value of type {Argument2}, not to the type itself.",
