@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 14:31 EST (Eastern Standard Time)**
+**2026-12-24 14:56 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `a90ff82`. No task branch is left. All 3,053 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `46b529e`. No task branch is left. All 3,071 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -44,6 +44,7 @@ merged into `dev` and pushed. The last merge is `a90ff82`. No task branch is lef
 | `04ea5c0` | A script can no longer catch its own cancellation, a session's kept lambda can be stopped between entries, and a refusal for lack of stack is not cached ([#33](https://github.com/MadQ/Reqq/issues/33)) |
 | `f08903e` | A nested type granted on its own can be named, `Environment.SpecialFolder`, with nothing else of the type it is in ([#31](https://github.com/MadQ/Reqq/issues/31)) |
 | `a90ff82` | In `tiered`, loops in lambdas and nested procedures move to compiled code while they run, and a lambda made before the move at its next call ([#36](https://github.com/MadQ/Reqq/issues/36)): `BoundProgram.Movable`, `CompiledScript.Lambda`, `LambdaTieringBenchmarks` |
+| `46b529e` | A type nested in a generic type can be named, with all type arguments last: `Dictionary.KeyCollection of (string, int)` ([#37](https://github.com/MadQ/Reqq/issues/37)); `use` takes that form too, and messages write it |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -153,7 +154,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
   overload help in the REPL, an `interpret` that returns its variables.
 - A recursion through a very deep expression can run out of stack on the interpreter where compiled code finishes: an
   `InsufficientExecutionStackException` ([ยง12, *Nesting*](../design/language-design.md)).
-- A type nested in a generic type cannot be named; how is an open question ([#37](https://github.com/MadQ/Reqq/issues/37)).
+- **Static members of a generic type** ([#38](https://github.com/MadQ/Reqq/issues/38)): `Comparer of int.Default` has no spelling that works yet; the owner decides one.
 - A procedure with a declared type more than 200 calls down a chain that is bound at the first call is not checked for using an exposed
 	variable too early.
 - Code nested in itself compiles slowly near the limit: 990 `try` in each other take over 25 seconds on the IL tier, 500 take 5.
