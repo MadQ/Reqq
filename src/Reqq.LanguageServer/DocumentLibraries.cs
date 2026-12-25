@@ -30,19 +30,20 @@ sealed class DocumentLibraries
 	/// <summary>What each file looked for was then, those that were not there too.</summary>
 	readonly Dictionary<string, (DateTime Written, long Length)> files = new(FileUris.Paths);
 
-	/// <summary>Whether <see cref="context"/> has libraries from before the last <see cref="Refresh"/>.</summary>
-	bool isOld;
+	/// <summary>What <see cref="Load"/> was asked for since the last <see cref="Forget"/>, and since the last <see cref="Refresh"/>, each path once and in order.</summary>
+	readonly List<string> ever = [], now = [];
 
 	/// <summary>
-	/// Whether a library could not be loaded because of one loaded for an earlier text of the document, perhaps: another version, whose
-	/// path was changed in the script. After a <see cref="Forget"/> the answer is for the text as it is.
+	/// Whether a library loaded for an earlier text of the document may be in the way of one this text requires, or needs: another version of
+	/// it, say, whose path was changed in the script. After a <see cref="Forget"/> the answer is for the text as it is.
 	/// </summary>
-	public bool IsInTheWay { get; private set; }
+	/// <remarks>Which of two of a name is loaded depends on what was asked for and in which order, and on nothing else.</remarks>
+	public bool IsInTheWay => !ever.SequenceEqual(now, FileUris.Paths);
 
 	/// <summary>Forgets every library when a file of one has changed. To be called before the document is looked at.</summary>
 	public void Refresh()
 	{
-		isOld = loaded.Count > 0;
+		now.Clear();
 		if (files.Any(file => Stamp(file.Key) != file.Value))
 			Forget();
 	}
@@ -53,7 +54,8 @@ sealed class DocumentLibraries
 		context = null;
 		loaded.Clear();
 		files.Clear();
-		isOld = IsInTheWay = false;
+		ever.Clear();
+		now.Clear();
 	}
 
 	/// <summary>The library at the full path <paramref name="path"/>, with those it needs that are beside it.</summary>
@@ -61,18 +63,12 @@ sealed class DocumentLibraries
 	/// <exception cref="FileLoadException">Another of its name is loaded.</exception>
 	public Assembly Load(string path)
 	{
+		foreach (var asked in (List<string>[])[ever, now])
+			if (!asked.Contains(path, FileUris.Paths))
+				asked.Add(path);
 		if (loaded.TryGetValue(path, out var known))
 			return known;
-		Assembly library;
-		try
-		{
-			library = Read(path);
-		}
-		catch (FileLoadException) when (isOld)
-		{
-			IsInTheWay = true;
-			throw;
-		}
+		var library = Read(path);
 
 		// Now, though .NET would load them when a type of theirs is met: an error about one must not depend on what was looked at before.
 		foreach (var needed in library.GetReferencedAssemblies())

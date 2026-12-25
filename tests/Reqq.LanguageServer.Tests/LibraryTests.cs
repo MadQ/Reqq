@@ -24,10 +24,10 @@ public sealed class LibraryTests : IDisposable
 	/// <summary>The URI of a script in the test's folder, which need not be on disk.</summary>
 	string Script(string name) => FileUris.FromPath(Path.Combine(folder, name));
 
-	/// <summary>Writes a library with one public class <c>Acme.Tools.<paramref name="type"/></c>, whatever the file is called: its own name is <c>Acme.Tools</c>.</summary>
-	void Write(string file, string type)
+	/// <summary>Writes a library with one public class <c>Acme.Tools.<paramref name="type"/></c>, whatever the file is called: its own name is <paramref name="name"/>.</summary>
+	void Write(string file, string type, string name = "Acme.Tools")
 	{
-		var library = new PersistedAssemblyBuilder(new AssemblyName("Acme.Tools"), typeof(object).Assembly);
+		var library = new PersistedAssemblyBuilder(new AssemblyName(name), typeof(object).Assembly);
 		library.DefineDynamicModule("Acme.Tools").DefineType($"Acme.Tools.{type}", TypeAttributes.Public | TypeAttributes.Class).CreateType();
 		var path = Path.Combine(folder, file);
 		Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -148,6 +148,33 @@ public sealed class LibraryTests : IDisposable
 		await Assert.That(editor.Published().Problems).IsEmpty();
 		editor.Change(Script("a.reqq"), "requires library \"2/tools.dll\"\nrequires library \"1/tools.dll\"\nuse Acme.Tools.Saw\nsay Saw()");
 		await Assert.That(editor.Published().Problems).IsEquivalentTo(["RQ0055 (1,17)-(1,30)"]);
+	}
+
+	/// <summary>
+	/// A library that another needs is the one beside that other, not one of the same name that an earlier text of the script required:
+	/// an error about it would stay for as long as the script is open, and <c>reqq</c> would not have it.
+	/// </summary>
+	/// <remarks>
+	/// The library in <c>old</c> is called <c>Acme.Gears</c>, as the one <c>Acme.Widgets</c> needs, but has no <c>Gear</c>. The script requires it,
+	/// and then others: first instead of it, then before it, where the needed one is loaded first and <c>old</c> is the one refused.
+	/// </remarks>
+	[Test]
+	public async Task A_needed_library_is_not_one_of_an_earlier_text()
+	{
+		foreach (var name in (string[])["Acme.Widgets.dll", "Acme.Gears.dll"])
+			File.Copy(Path.Combine(Built, name), Path.Combine(folder, name));
+		Write("old/Acme.Gears.dll", "Hammer", "Acme.Gears");
+		using var editor = new Editor();
+		editor.Open(Script("a.reqq"), "requires library \"old/Acme.Gears.dll\"");
+		await Assert.That(editor.Published().Problems).IsEmpty();
+		const string widgets = "requires library \"Acme.Widgets.dll\"\n", use = "use Acme.Widgets.Widget\nsay Widget(\"a\", 2).Gear";
+		editor.Change(Script("a.reqq"), widgets + use);
+		await Assert.That(editor.Published().Problems).IsEmpty();
+
+		editor.Change(Script("a.reqq"), "requires library \"old/Acme.Gears.dll\"");
+		await Assert.That(editor.Published().Problems).IsEmpty();
+		editor.Change(Script("a.reqq"), widgets + "requires library \"old/Acme.Gears.dll\"\n" + use);
+		await Assert.That(editor.Published().Problems).IsEquivalentTo(["RQ0055 (1,17)-(1,37)"]);
 	}
 
 	/// <summary>
