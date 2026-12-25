@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-25 15:13 EST (Eastern Standard Time)**
+**2026-12-25 15:32 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `22376c2`. No task branch is left. All 3,366 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `a2785ad`. No task branch is left. All 3,366 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -60,7 +60,9 @@ merged into `dev` and pushed. The last merge is `22376c2`. No task branch is lef
 | `dcb69c5` | In the REPL, an error's ID is a link to its page (idea 15), and `xs.Where(.` lists members (idea 16), as completion after a dot binds the whole entry; `ReplLoop.Links`, `ScriptDiagnostic.HelpLink` for hosts |
 | `4588016` | Exact colors in Visual Studio, those of C#, by its own names for them. The extension is 0.3.0. Slice 3 of 7 |
 | `f6460b5` | **Breaking.** A REPL variable has the type of its value, not `dynamic`, and a later entry may change it (idea 18); a failed entry leaves the old value. `BodyBinder.Session.cs`. Also a crash of `n = int.TryParse(s, out n)` in scripts |
-| `22376c2` | `resources/`: the owner's logo, and `make-icons.py`, which makes the icon of `reqq.exe`, the README's banner, and sets for Linux and macOS that nothing uses yet. The extensions, the NuGet package and the site have no icon |
+| `22376c2` | `resources/`: the owner's logo, and `make-icons.py`, which makes the icon of `reqq.exe`, the README's banner, and sets for Linux and macOS that nothing uses yet. |
+| `3bc0ad0` | The crown on both extensions, the NuGet packages and the site |
+| `a2785ad` | Visual Studio: *Run Reqq Script* and Ctrl+F5 run the open script in a console window. The extension is 0.4.0. Slice 4 of 7 |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -212,7 +214,7 @@ real terminal.
 Candidates, none started and in no order:
 
 - **Packages,** `requires package "Dapper" "2.1.35"`, with a plan of its own: downloads, versions, what they bring along.
-- **Visual Studio, slice 4:** run the open script in a terminal ([the note](../design/visual-studio.md#slices), slices agreed).
+- **Visual Studio, slices 5 to 7:** `Reqq.Sdk`, `.rqproj` in Visual Studio, a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed). Slice 5 needs a compiler that writes a DLL to disk.
 - **Ideas 14, 17 and 21** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **`.rqproj` files,** slices 5 and 6. Decided: a console program first, its program is `main.reqq`, no sandbox. The experiment is in `artifacts/rqproj-try`
   (gitignored, so on this machine only). It needs a compiler that writes a DLL to disk.
