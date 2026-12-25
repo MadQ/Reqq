@@ -124,11 +124,13 @@ static class ProgramLibraries
 			using var pe = new PEReader(File.OpenRead(file));
 			var metadata = pe.GetMetadataReader();
 			var library = metadata.GetString(metadata.GetAssemblyDefinition().Name);
+			var version = metadata.GetAssemblyDefinition().Version;
 			var target = library + ".dll";
 			if (files.TryGetValue(target, out var other))
 			{
-				if (!Path.GetFullPath(other).Equals(Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase))
-					clash = $"it needs two libraries called '{library}', '{other}' and '{file}'";
+				// Two libraries in folders of their own may each have a copy of a third beside them.
+				if (VersionOf(other) != version)
+					clash = $"it needs two versions of the library '{library}', '{other}' and '{file}'";
 				continue;
 			}
 
@@ -176,14 +178,18 @@ static class ProgramLibraries
 			foreach (var handle in metadata.AssemblyReferences)
 			{
 				var referred = metadata.GetString(metadata.GetAssemblyReference(handle).Name);
-				if (!IsThere(referred) && !files.ContainsKey(referred + ".dll"))
+				var version = metadata.GetAssemblyReference(handle).Version;
+				// Another version of it, that a library has beside it, is not the one the script was bound to: it is told above, as a clash.
+				if (!IsThere(referred) && !(files.TryGetValue(referred + ".dll", out var file) && VersionOf(file) == version))
 					open.Enqueue(AppDomain.CurrentDomain.GetAssemblies()
-						.FirstOrDefault(loaded => !loaded.IsDynamic && loaded.GetName().Name == referred && loaded.Location.Length > 0)?.Location ?? "");
+						.FirstOrDefault(loaded => !loaded.IsDynamic && loaded.GetName() is var own && own.Name == referred && own.Version == version && loaded.Location.Length > 0)?.Location ?? "");
 			}
 
 			return open.Count > 0;
 		}
 	}
+
+	static Version? VersionOf(string file) => System.Reflection.AssemblyName.GetAssemblyName(file).Version;
 
 	/// <summary>Whether every program has the library <paramref name="name"/> anyway: one of .NET's, or of Reqq's two.</summary>
 	static bool IsThere(string name) =>
