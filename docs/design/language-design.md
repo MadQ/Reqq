@@ -2566,6 +2566,7 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 		**`--pause`**, which waits for a key only when no other process shares the console, and never in a hidden window or a
 		session without a desktop. *Rejected:* waiting
 		whenever that is so, as a scheduled task's `reqq` has a console to itself and nobody to press a key.
+		On Linux and macOS (*2026-12-25*) it waits when `reqq` leads the terminal's session, as in one that an editor starts; a shell leads it otherwise.
 	- **The user's own choice in `Open with` stands,** as Windows signs it. `--register` says so, and how to change
 		it. *Rejected:* deleting it, which overrides what the user said.
 	- **The `reqq` that registers is the one that runs scripts,** the last one when there are several.
@@ -3699,4 +3700,4 @@ Open questions elsewhere:
 	another. An error in a branch that gives it another type (RQ0102), and in `#load`ed scripts and `ReqqSession` too. An entry that fails before
 	it assigns a variable of a new type, declared or not, leaves the old one. In an entry that has called a procedure sharing it, a variable can't be declared again (RQ0104).
 - 2026-12-25: §14: `resources/`, the logo, and the icon of `reqq.exe` made from it.
-- 2026-12-25: §13, *Editors*: Visual Studio Code runs the open script in its terminal.
+- 2026-12-25: §13, *Editors*: Visual Studio Code runs the open script in its terminal. §12: `--pause` works on Linux and macOS too.

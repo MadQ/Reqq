@@ -69,7 +69,7 @@ static class Command
 	public static int Run(string[] args)
 	{
 		var code = RunCommand(args);
-		if (pause && OperatingSystem.IsWindows() && !Console.IsInputRedirected && !Console.IsErrorRedirected && Registration.OwnsWindow())
+		if (pause && !Console.IsInputRedirected && !Console.IsErrorRedirected && (OperatingSystem.IsWindows() ? Registration.OwnsWindow() : LeadsSession()))
 		{
 			Console.Error.Write("Press any key to close this window.");
 			// Keys typed while the script ran do not close it.
@@ -81,6 +81,14 @@ static class Command
 		return code;
 	}
 
+	/// <summary>
+	/// Whether a terminal of Linux or macOS runs <c>reqq</c> itself, as an editor's does, and so closes with it: it is then the first process
+	/// of the terminal's session, where otherwise the shell is.
+	/// </summary>
+	static bool LeadsSession() => getsid(0) == Environment.ProcessId;
+
+	[System.Runtime.InteropServices.DllImport("libc")]
+	static extern int getsid(int process);
 	static int RunCommand(string[] args)
 	{
 		// Redirected output is UTF-8 without a BOM, the encoding scripts are read in (language design §12, #22); a

@@ -22,7 +22,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--register` | Makes Windows [run `.reqq` files by their name](#running-a-script-by-its-name), and ends. |
 | `--unregister` | Takes that back, and ends. |
 | `--language-server` | Checks scripts for an editor as they are typed, over the Language Server Protocol on standard input and output. It runs no script. An editor starts it, such as Visual Studio Code or Visual Studio with [Reqq's extension](https://github.com/MadQ/Reqq/blob/dev/editors/README.md). |
-| `--pause` | Waits for a key at the end when the window is `reqq`'s own, as after a double-click, and would close. Not in a hidden window or a session without a desktop. |
+| `--pause` | Waits for a key at the end when the window is `reqq`'s own, as after a double-click or in an editor's terminal, and would close. Not in a hidden window or a session without a desktop. |
 | `--version` | Shows the version. |
 | `-h`, `--help` | Shows the usage. |
 
