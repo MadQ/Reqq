@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 21:09 EST (Eastern Standard Time)**
+**2026-12-24 22:57 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `310db02`. No task branch is left. All 3,330 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `6055c9f`. No task branch is left. All 3,343 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -53,6 +53,9 @@ merged into `dev` and pushed. The last merge is `310db02`. No task branch is lef
 | `ddb0902` | Completion in Visual Studio Code, from the language server; `ReqqEngine.Complete` for hosts. Extension methods and a tuple's element names in the REPL's completion too. The extension is 0.4.0. Slice 3 of 4 |
 | `2d59eea` | Hover, go to definition and an outline in Visual Studio Code, from the language server; `ReqqEngine.Describe` and `ReqqEngine.Outline` for hosts. The extension stays 0.4.0. Slice 4 of 4 |
 | `310db02` | `requires library "lib/Acme.dll"`: a script's own .NET libraries ([page](../language/libraries.md)), which `reqq` asks for; `ReqqEngine.Libraries` for hosts. A design note on [Visual Studio](../design/visual-studio.md), researched, not tried |
+| `a7d6ee6` | The note on Visual Studio after a trial: it opens, builds and runs `.rqproj` projects with a registration alone |
+| `a0990b6` | `requires library` in the REPL, where `#allow lib/Acme.dll` allows one, and in editors, where none of a library's code runs; `LibraryResolvers.Files` takes `load`. The extension for Visual Studio Code is 0.4.1 |
+| `6055c9f` | An extension for Visual Studio 2026 ([editors](../../editors/README.md#visual-studio)): colors, brackets, comments, indenting. Slice 1 of 7 |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -189,8 +192,9 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 - The REPL writes an entry's warnings after the entry has run, and not at all when it throws; `reqq` writes a script's first.
 - The pages' commands for Task Scheduler, cron, GitHub Actions and Azure Pipelines were checked against the vendors' documentation, not run.
 - The question for a library was answered with "once" in a hidden, elevated console by a script. *Always* for one was not tried at a console.
+- Libraries in the editor were tested through the language server's protocol, not in Visual Studio Code's window. A library with native code in the same file (C++/CLI) is RQ0055 there.
 - Nobody has followed the pages' steps for `--register`, double-clicking, the context menu and the preview pane.
-- What Visual Studio Code gets for each word was checked, but nobody looked at the colors in a light theme. Whether Visual Studio picks the grammar up was not tried.
+- What Visual Studio Code gets for each word was checked, but nobody looked at the colors in a light theme. In Visual Studio 2026 the dark theme was looked at, by a picture of its window; the light one and 17.14 were not tried.
 - A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
 - The site was looked at in Chrome only, at one window size. No CI builds it, and it isn't hosted anywhere.
 
@@ -201,12 +205,11 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **`requires library` in the REPL and the language server.** Neither has it yet: both say RQ0053. First find out whether reading a library's
-  types can run its code, as the language server promises to run nothing.
 - **Packages,** `requires package "Dapper" "2.1.35"`, with a plan of its own: downloads, versions, what they bring along.
-- **An extension for Visual Studio,** and `.rqproj` files as SDK-style projects (idea 9). The model and the slices of
-  [the note](../design/visual-studio.md) are agreed; slice 1 is colors and brackets. Visual Studio 2026 opens and builds a `.rqproj` with a registration alone, tried from its command line.
-  How it looks there is the owner's to try, in `artifacts/rqproj-try` (gitignored, so on this machine only; its README has the steps).
+- **Visual Studio, slice 2:** the language server in the extension, so errors, completion and hover ([the note](../design/visual-studio.md#slices), slices agreed). It
+  has the extension's first code. Then exact colors: `and` and `is not` are gray now, and a procedure has a type's color.
+- **`.rqproj` files,** slices 5 and 6. Decided: a console program first, its program is `main.reqq`, no sandbox. The experiment is in `artifacts/rqproj-try`
+  (gitignored, so on this machine only). It needs a compiler that writes a DLL to disk.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (ยง16), when the owner wants to return to it.
