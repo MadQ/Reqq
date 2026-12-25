@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 22:57 EST (Eastern Standard Time)**
+**2026-12-24 23:57 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `6055c9f`. No task branch is left. All 3,343 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `718cb59`. No task branch is left. All 3,345 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -56,6 +56,7 @@ merged into `dev` and pushed. The last merge is `6055c9f`. No task branch is lef
 | `a7d6ee6` | The note on Visual Studio after a trial: it opens, builds and runs `.rqproj` projects with a registration alone |
 | `a0990b6` | `requires library` in the REPL, where `#allow lib/Acme.dll` allows one, and in editors, where none of a library's code runs; `LibraryResolvers.Files` takes `load`. The extension for Visual Studio Code is 0.4.1 |
 | `6055c9f` | An extension for Visual Studio 2026 ([editors](../../editors/README.md#visual-studio)): colors, brackets, comments, indenting. Slice 1 of 7 |
+| `718cb59` | The language server in Visual Studio: errors, completion, hover, go to definition, with an option for the path to `reqq`. The extension is 0.2.0. Slice 2 of 7 |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -195,6 +196,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 - Libraries in the editor were tested through the language server's protocol, not in Visual Studio Code's window. A library with native code in the same file (C++/CLI) is RQ0055 there.
 - Nobody has followed the pages' steps for `--register`, double-clicking, the context menu and the preview pane.
 - What Visual Studio Code gets for each word was checked, but nobody looked at the colors in a light theme. In Visual Studio 2026 the dark theme was looked at, by a picture of its window; the light one and 17.14 were not tried.
+- An update of the Visual Studio extension over an older version needs `devenv /updateconfiguration` once ([editors](../../editors/README.md#visual-studio)). Only installing with `VSIXInstaller` was tried.
 - A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
 - The site was looked at in Chrome only, at one window size. No CI builds it, and it isn't hosted anywhere.
 
@@ -206,8 +208,8 @@ real terminal.
 Candidates, none started and in no order:
 
 - **Packages,** `requires package "Dapper" "2.1.35"`, with a plan of its own: downloads, versions, what they bring along.
-- **Visual Studio, slice 2:** the language server in the extension, so errors, completion and hover ([the note](../design/visual-studio.md#slices), slices agreed). It
-  has the extension's first code. Then exact colors: `and` and `is not` are gray now, and a procedure has a type's color.
+- **Visual Studio, slice 3:** exact colors ([the note](../design/visual-studio.md#slices), slices agreed). `and` and `is not` are gray now, and a procedure has a type's color.
+- **The REPL's completion after a terse lambda's dot** (idea 16): files have it, the REPL doesn't. Ideas 14 to 21 are new, from the owner; 18, *dynamic by default in the REPL*, is to be talked about.
 - **`.rqproj` files,** slices 5 and 6. Decided: a console program first, its program is `main.reqq`, no sandbox. The experiment is in `artifacts/rqproj-try`
   (gitignored, so on this machine only). It needs a compiler that writes a DLL to disk.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
