@@ -1,12 +1,11 @@
 # Session handoff
 
-**2026-12-25 17:04 EST (Eastern Standard Time)**
+**2026-12-25 17:54 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `4d81da4`. All 3,366 tests passed on its branch, on Windows. One branch waits for
-the owner, `docs/compiler-and-packages`, on this machine only: two plans with questions, `docs/design/compiler.md` and `packages.md`.
+merged into `dev` and pushed. The last merge is `8e3e0d6`. All 3,381 tests passed on its branch, on Windows. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -65,6 +64,8 @@ the owner, `docs/compiler-and-packages`, on this machine only: two plans with qu
 | `3bc0ad0` | The crown on both extensions, the NuGet packages and the site |
 | `a2785ad` | Visual Studio: *Run Reqq Script* and Ctrl+F5 run the open script in a console window. The extension is 0.4.0. Slice 4 of 7 |
 | `4d81da4` | Visual Studio Code: a button, a menu and Ctrl+F5 run the open script in the terminal. The extension is 0.5.0. `--pause` waits on Linux and macOS too, tried in WSL; tests no longer depend on footgun mode being off |
+| `eb7a87a` | The plans for [compiling to disk](../design/compiler.md) and for [NuGet packages](../design/packages.md), agreed by the owner as proposed, the compiler first |
+| `8e3e0d6` | `reqq --build main.reqq --output bin`: a script as a program that `dotnet` runs without `reqq` ([page](../language/command.md#building-a-program)); `ReqqEngine.Build` for hosts; the project `Reqq.Program`. Slice 1 of 4: a script with `dynamic`, `interpret` or `trace ?` is RQ0227 |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -196,6 +197,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
   no terse lambdas.
 - The preview pane's previewer was tried in Windows' preview process with a small program of the session's, in dark colors. Not
   tried: Explorer itself, light colors, a contrast theme, the keyboard, and Windows on ARM, which has none.
+- A program built with `--build` was run on Windows only. Ctrl+C in one was tried by a script, in a hidden console: exit code 130, with the place. No test covers it.
 - Ctrl+C at a `parse pull` was tried in a pseudo console by hand, six times; no test covers it, as the suite has no console. In the same
   console, Ctrl+Z and Enter gave the script a line instead of the end of the input, as it did before; not tried in a real window.
 - The REPL writes an entry's warnings after the entry has run, and not at all when it throws; `reqq` writes a script's first.
@@ -215,12 +217,12 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **Compiling to disk,** `reqq --build`, planned on the branch `docs/compiler-and-packages`, which waits for the owner's answers. `.rqproj` needs its first slice.
-- **Packages,** `requires package "Dapper" "2.1.35"`, planned on the same branch.
-- **Visual Studio, slices 5 to 7:** `Reqq.Sdk`, `.rqproj` in Visual Studio, a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed). Slice 5 needs a compiler that writes a DLL to disk.
+- **Compiling to disk, slices 2 to 4:** `dynamic`, then `interpret` and `trace ?`, then debug information ([slices](../design/compiler.md#slices), agreed). Slice 2 is next.
+- **Packages,** `requires package "Dapper" "2.1.35"`, agreed too, four slices ([the note](../design/packages.md)), after the compiler.
+- **Visual Studio, slices 5 to 7:** `Reqq.Sdk`, `.rqproj` in Visual Studio, a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed). Slice 5 can start: the compiler's slice 1, which it needs, is built. It brings `--reference`.
 - **Ideas 14, 17 and 21** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **`.rqproj` files,** slices 5 and 6. Decided: a console program first, its program is `main.reqq`, no sandbox. The experiment is in `artifacts/rqproj-try`
-  (gitignored, so on this machine only). It needs a compiler that writes a DLL to disk.
+  (gitignored, so on this machine only).
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (ยง16), when the owner wants to return to it.
