@@ -43,8 +43,8 @@ public sealed partial class Server
 	readonly Dictionary<string, Document> documents = new(StringComparer.Ordinal);
 	bool initialized, shutDown, linksCodes, relates, recolors;
 
-	/// <summary>The requests for a document's colors not answered yet, in order.</summary>
-	readonly List<(JsonNode Id, string Uri)> asked = [];
+	/// <summary>The requests not answered yet, in order. <c>ColorsOf</c> is the document whose colors one asks for; null for one that a change of the document leaves as it was.</summary>
+	readonly List<(JsonNode Id, string? ColorsOf, Func<JsonNode?> Answer)> asked = [];
 	int requests;
 
 	/// <summary>The document being checked, which notes the modules it asks for.</summary>
@@ -102,9 +102,9 @@ public sealed partial class Server
 				{
 					if (asked.Count > 0)
 					{
-						var (id, uri) = asked[0];
+						var (id, _, answer) = asked[0];
 						asked.RemoveAt(0);
-						Answer(id, Colors(uri));
+						AnswerWith(id, answer);
 						continue;
 					}
 
@@ -201,7 +201,16 @@ public sealed partial class Server
 				Answer(id, null);
 			}
 			else if (method == "textDocument/semanticTokens/full")
-				asked.Add((id.DeepClone(), Text(parameters["textDocument"]?["uri"]) ?? ""));
+			{
+				var uri = Text(parameters["textDocument"]?["uri"]) ?? "";
+				asked.Add((id.DeepClone(), uri, () => Colors(uri)));
+			}
+			else if (method == "textDocument/completion")
+			{
+				// With the text as it is now: what is typed before the answer, the editor picks from the list itself.
+				var completions = Completions(parameters);
+				asked.Add((id.DeepClone(), null, completions));
+			}
 			else
 				Fail(id, MethodNotFound, $"This server has no '{method}'.");
 		}
@@ -212,6 +221,23 @@ public sealed partial class Server
 			else
 				Fail(id, InternalError, e.Message);
 		}
+	}
+
+	/// <summary>Answers request <paramref name="id"/> with what <paramref name="answer"/> gives, or with the error it ends in.</summary>
+	void AnswerWith(JsonNode id, Func<JsonNode?> answer)
+	{
+		JsonNode? given;
+		try
+		{
+			given = answer();
+		}
+		catch (Exception e) when (e is not EditorGoneException)
+		{
+			Fail(id, InternalError, e.Message);
+			return;
+		}
+
+		Answer(id, given);
 	}
 
 	JsonObject Initialize(JsonObject parameters)
@@ -228,6 +254,7 @@ public sealed partial class Server
 				["positionEncoding"] = "utf-16",
 				["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1 }, // 1: the whole text
 				["semanticTokensProvider"] = new JsonObject { ["legend"] = SemanticTokens.Legend(), ["full"] = true },
+				["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") },
 			},
 			["serverInfo"] = new JsonObject { ["name"] = "reqq", ["version"] = version },
 		};
@@ -250,7 +277,7 @@ public sealed partial class Server
 				changed.Version = named?["version"]?.DeepClone();
 				changed.Changed = true;
 				// Its editor would take the new text's colors for the old one's, and move them by what was typed since.
-				GiveUp(request => request.Uri == uri, ContentModified, "The document has changed.");
+				GiveUp(request => request.ColorsOf == uri, ContentModified, "The document has changed.");
 				Affected(changed);
 				break;
 			case "textDocument/didClose" when documents.Remove(uri, out var closed):
@@ -269,8 +296,8 @@ public sealed partial class Server
 		}
 	}
 
-	/// <summary>Answers those of the requests for colors that nobody wants the answer of any more, with an error, as each has to be answered.</summary>
-	void GiveUp(Predicate<(JsonNode Id, string Uri)> which, int code, string message)
+	/// <summary>Answers those of the requests that nobody wants the answer of any more, with an error, as each has to be answered.</summary>
+	void GiveUp(Predicate<(JsonNode Id, string? ColorsOf, Func<JsonNode?> Answer)> which, int code, string message)
 	{
 		foreach (var request in asked.FindAll(which))
 		{
@@ -352,6 +379,58 @@ public sealed partial class Server
 		if (document.Changed)
 			Check(document);
 		return document.Pieces is { } pieces ? new JsonObject { ["data"] = SemanticTokens.Of(document.Text, pieces) } : null;
+	}
+
+	/// <summary>
+	/// What can complete the word at a request's place (<see cref="ReqqEngine.Complete"/>), as an answer to it; null without its document. The
+	/// range to replace is left out: it is the word before the caret, as the editor sees it too.
+	/// </summary>
+	Func<JsonNode?> Completions(JsonObject parameters)
+	{
+		if (!documents.TryGetValue(Text(parameters["textDocument"]?["uri"]) ?? "", out var document) || parameters["position"] is not { } position)
+			return () => null;
+		var text = document.Text;
+		var path = document.Path;
+		var caret = Offset(text, position["line"]!.GetValue<int>(), position["character"]!.GetValue<int>());
+		return () =>
+		{
+			var items = new JsonArray();
+			foreach (var item in engine.Complete(text, caret, path, grantUses: true).Items)
+			{
+				// Of names that fit what is typed as well, the script's own come first and .NET's many types last.
+				var (kind, rank) = item.Kind switch
+				{
+					ScriptCompletionKind.Method => (2, 0),
+					ScriptCompletionKind.Procedure => (3, 0),
+					ScriptCompletionKind.Field => (5, 0),
+					ScriptCompletionKind.Variable => (6, 0),
+					ScriptCompletionKind.Property => (10, 0),
+					ScriptCompletionKind.Constant => (21, 0),
+					ScriptCompletionKind.Keyword => (14, 1),
+					ScriptCompletionKind.Type => (7, 2),
+					_ => (9, 2), // a namespace, which the protocol calls a module
+				};
+				items.Add((JsonNode)new JsonObject { ["label"] = item.Text, ["kind"] = kind, ["detail"] = item.Detail, ["sortText"] = $"{rank}{item.Text}" });
+			}
+
+			return items;
+		};
+	}
+
+	/// <summary>Where character <paramref name="character"/> of line <paramref name="line"/> is in <paramref name="text"/>, both from 0; the line's end past it, as the protocol has it.</summary>
+	static int Offset(string text, int line, int character)
+	{
+		var start = 0;
+		for (; line > 0; line--)
+		{
+			var end = text.AsSpan(start).IndexOfAny('\r', '\n');
+			if (end < 0)
+				return text.Length;
+			start += end + (text.AsSpan(start + end).StartsWith("\r\n") ? 2 : 1);
+		}
+
+		var length = text.AsSpan(start).IndexOfAny('\r', '\n');
+		return start + Math.Clamp(character, 0, length < 0 ? text.Length - start : length);
 	}
 
 	/// <summary>

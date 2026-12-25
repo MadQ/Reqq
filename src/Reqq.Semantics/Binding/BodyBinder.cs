@@ -194,6 +194,7 @@ sealed partial class BodyBinder
 		DeclareNested(nested);
 		BindConstants(body);
 		BindNestedSignatures();
+		LookAround(procedure.Declaration);
 		procedure.Body = BindStatements(body, procedure.Declaration);
 		procedure.ReturnType ??= TypeSymbol.Void;
 		if (procedure.ReturnType.Kind is not (TypeKind.Void or TypeKind.Error))
@@ -327,6 +328,7 @@ sealed partial class BodyBinder
 	BoundStatement? BindStatement(SyntaxNode clause, string? label)
 	{
 		program.EnsureStack(clause);
+		LookAround(clause);
 		var start = clearing.Enter();
 		// Before the clause is bound, so a line typed at the pause does not see a variable the clause itself declares.
 		var pause = Traces && program.Pauses ? PausePoint(clause) : null;
@@ -426,6 +428,12 @@ sealed partial class BodyBinder
 				return BindParse(clause);
 			case NodeKind.Exit:
 				return new BoundExit(clause, clause.Children is [var result, ..] ? BindExpression(result) : null);
+			case NodeKind.InvalidClause when program.Caret is { } caret && caret.IsIn(clause):
+				// 's.', which will be a call: the parser has reported it, and the binder only looks.
+				foreach (var child in clause.Children)
+					if (child.Kind != NodeKind.Token)
+						BindExpression(child);
+				return null;
 			case NodeKind.Nop or NodeKind.Directive or NodeKind.InvalidClause or NodeKind.Skipped or NodeKind.Token or NodeKind.Label:
 				return null;
 			case NodeKind.Command:

@@ -1,6 +1,6 @@
 # Reqq in editors
 
-`vscode/` is an extension for Visual Studio Code that shows the errors in `.reqq` files as you type, and colors them. Its grammar,
+`vscode/` is an extension for Visual Studio Code that shows the errors in `.reqq` files as you type, completes names, and colors them. Its grammar,
 [`vscode/syntaxes/reqq.tmLanguage.json`](vscode/syntaxes/reqq.tmLanguage.json), is in TextMate's format, which many editors read.
 
 ## Visual Studio Code
@@ -25,9 +25,11 @@ takes the full path in the setting `reqq.path`.
 	asks before it runs the script.
 - **Colors** come from there too, a moment after a script opens: a procedure, a constant, a type and a member are told from a variable
 	wherever they are named. Until then, and without the server, they come from the grammar.
+- **Completion** opens after a dot and as you type: members, your own variables and procedures, keywords and types. After a `use`, it offers
+	every type .NET has. Tab picks what is marked. Enter does too, but not when the word is whole already, so it ends a line after `end`.
 - **An error's ID** links to its page, for who has access to the repository.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
-- **In a folder you don't trust**, or without a `reqq`, there are colors and no errors. *Output > Reqq* says why.
+- **In a folder you don't trust**, or without a `reqq`, there are colors, but no errors and no completion. *Output > Reqq* says why.
 - **After you replace `reqq`** with a newer one, use *Reqq: Restart Language Server* from the command palette. *Reqq: Stop Language Server* lets go of a
 	`reqq.exe` that Windows won't let you replace.
 - A script for a host of its own shows errors for the names that only the host gives it.

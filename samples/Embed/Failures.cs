@@ -11,6 +11,7 @@ static class Failures
 		Thrown(output);
 		Checked(output);
 		Colored(output);
+		Completed(output);
 		Warned(output);
 		Dropped(output);
 		await StoppedAsync(output);
@@ -62,6 +63,14 @@ static class Failures
 		var pieces = engine.Classify(Script, out var check);
 		output.WriteLine(string.Join("; ", pieces.Select(piece => $"{Script.Substring(piece.Start, piece.Length)}: {piece.Kind}")));
 		output.WriteLine($"{check.Diagnostics.Count} error");
+	}
+
+	static void Completed(TextWriter output)
+	{
+		var engine = new ReqqEngine();
+		const string Script = "names = [\"Ada\", \"Bob\"]\nsay names.Where(lam n to n.StartsW";
+		foreach (var item in engine.Complete(Script, Script.Length).Items)
+			output.WriteLine($"{item.Kind} {item.Text}: {item.Detail}");
 	}
 
 	static void Warned(TextWriter output)

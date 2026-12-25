@@ -99,6 +99,27 @@ constant: Keyword; Top: Constant; =: Operator; 10: Number; say: Keyword; Math: T
 
 A session's [`Classify`](sessions.md#color-what-is-typed) only parses, so it is faster, and `Math`, `Max` and `Top` are all a `Name` to it.
 
+`Complete` gives what the word before the caret can be completed with. The script may be unfinished:
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine();
+const string Script = "names = [\"Ada\", \"Bob\"]\nsay names.Where(lam n to n.StartsW";
+foreach (var item in engine.Complete(Script, Script.Length).Items)
+	output.WriteLine($"{item.Kind} {item.Text}: {item.Detail}");
+```
+
+```output
+Method StartsWith: StartsWith(value as string) as bool (+6 overloads)
+```
+
+- After a dot it offers members, and elsewhere the variables, constants and procedures used there, keywords, types and namespaces.
+- After `as` and `of` it offers types only, and in an `expose` only variables.
+- With `grantUses: true`, a `use` is offered every type there is.
+- A `dynamic` value has no members to offer, as they are known only when the script runs.
+
+A session's [`Complete`](sessions.md#offer-completions) knows the variables of the entries before, and their values.
+
 ## Hear of warnings before the script runs
 
 `result.Diagnostics` comes when the script has ended, and not at all if it throws. Set `Warned` to get the warnings first:

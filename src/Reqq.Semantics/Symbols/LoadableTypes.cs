@@ -68,6 +68,30 @@ static class LoadableTypes
 	public static Type? FindNotGranted(string name, int arity) =>
 		TypeScope.FindNotGranted(name, arity) ?? FindByName(arity == 0 ? name : $"{name}`{arity}").FirstOrDefault();
 
+	/// <summary>
+	/// The names, as a script writes them, of the public types in namespace <paramref name="ns"/>, and of the namespaces right
+	/// below it, in the assemblies the process was started with. Nothing is loaded.
+	/// </summary>
+	public static (SortedSet<string> Types, SortedSet<string> Namespaces) NamesIn(string ns)
+	{
+		var (types, below) = (new SortedSet<string>(StringComparer.Ordinal), new SortedSet<string>(StringComparer.Ordinal));
+		foreach (var (name, places) in index.Value.Types)
+			if (Array.Exists(places, p => p.Namespace == ns))
+				types.Add(name.IndexOf('`') is var tick and > 0 ? name[..tick] : name);
+		foreach (var known in index.Value.Namespaces.Keys)
+			AddBelow(known);
+		return (types, below);
+
+		void AddBelow(string known)
+		{
+			if (ns.Length > 0 && !(known.StartsWith(ns, StringComparison.Ordinal) && known.Length > ns.Length && known[ns.Length] == '.'))
+				return;
+			var rest = ns.Length == 0 ? known : known[(ns.Length + 1)..];
+			if ((rest.IndexOf('.') is var dot and > 0 ? rest[..dot] : rest) is { Length: > 0 } next)
+				below.Add(next);
+		}
+	}
+
 	static bool IsSystem(string? ns) => ns is not null && (ns == "System" || ns.StartsWith("System.", StringComparison.Ordinal));
 
 	/// <summary>Whether a public type is in namespace <paramref name="ns"/>, exactly. Loads the assemblies that have one, for a grant of the namespace to find them.</summary>

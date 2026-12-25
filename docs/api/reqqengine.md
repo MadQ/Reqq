@@ -422,6 +422,30 @@ Throws:
 
 It tells more apart than [`Classify`](reqqsession.md#classify), which only parses: a constant, a procedure, a type, a namespace and a member each have a [`ScriptTextKind`](scripttextkind.md) of their own wherever they are named. A script with errors has its pieces too. The text of its modules is not among them.
 
+### Complete
+
+```csharp
+public ScriptCompletions Complete(string source, int caret, string path = "", bool grantUses = false)
+```
+
+What the word before `caret` in `source`, a script, may be completed with, for an editor's completion list ([language design §13](../design/language-design.md#13-repl), *Editors*). [`Complete`](reqqsession.md#complete) does the same for an entry of a session.
+
+- `source`: The script.
+- `caret`: Where the caret is, in UTF-16 characters from the start of `source`.
+- `path`: The script's file name, to find its modules; empty for none.
+- `grantUses`: Whether a `use` counts as a grant of what it names, as for [`Check`](reqqengine.md#check). A `use` is then offered every type there is.
+
+Returns: The word before the caret, which may be empty, and what may replace it.
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
+- [`ArgumentOutOfRangeException`](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception): `caret` is not in `source`.
+
+After a dot, the members of what is left of it, extension methods included. Where a type must stand, after an `as` or an `of`, types and namespaces. In an `expose`, the script's variables. Elsewhere, the variables that have a value or a type by then, with the parameters and what the procedure exposes, the constants, the procedures, the keywords, and the types and namespaces the script may use. Nothing where a new name is written, such as a procedure's or a parameter's, nor in a string, a comment or a number.
+
+The whole script is compiled for it, as [`Check`](reqqengine.md#check) does, with a name in the word's place, and nothing runs. It may have errors elsewhere. A `dynamic` value has no members to offer, as they are known only when the script runs.
+
 ### Deny
 
 ```csharp

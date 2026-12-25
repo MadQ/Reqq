@@ -160,7 +160,8 @@ Method ToUpperOrdinal
 ```
 
 - After a dot it offers members, and elsewhere the session's names, keywords, and the types and namespaces a script may use.
-- Where a type must stand, as after `as` and `of`, it offers only types and namespaces after a dot.
+- After a dot, a value has its extension methods too, but not a `dynamic` one.
+- Where a type must stand, as after `as` and `of`, it offers only types and namespaces.
 - It offers nothing inside a string or a comment, and no members of a variable that only the unfinished entry assigns.
 - Members of a type the script was not granted are not offered.
 - It does more work than `Classify`: call it when the user asks for completion, such as on Tab. To find only where the word

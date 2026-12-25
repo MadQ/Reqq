@@ -18,6 +18,7 @@ Reqq.Hosting.ReqqEngine.AsyncCallLimit.set -> void
 Reqq.Hosting.ReqqEngine.TracePauses.get -> bool
 Reqq.Hosting.ReqqEngine.TracePauses.set -> void
 Reqq.Hosting.ReqqEngine.ReqqEngine() -> void
+Reqq.Hosting.ReqqEngine.Complete(string! source, int caret, string! path = "", bool grantUses = false) -> Reqq.Hosting.ScriptCompletions!
 Reqq.Hosting.ReqqEngine.Run(string! source, string! path = "", System.Collections.Generic.IReadOnlyList<string!>? arguments = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Reqq.Hosting.RunResult!
 Reqq.Hosting.ReqqEngine.Tier.get -> Reqq.Hosting.ExecutionTier
 Reqq.Hosting.ReqqEngine.Tier.set -> void
