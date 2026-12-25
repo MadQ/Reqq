@@ -1,8 +1,8 @@
 {
 	"name": "reqq",
 	"displayName": "Reqq",
-	"description": "Errors as you type, colors, brackets and comments for Reqq scripts (.reqq)",
-	"version": "0.4.2",
+	"description": "Errors as you type, a run button, colors, brackets and comments for Reqq scripts (.reqq)",
+	"version": "0.5.0",
 	"publisher": "madq",
 	"icon": "icon.png",
 	"private": true,
@@ -14,7 +14,7 @@
 	"capabilities": {
 		"untrustedWorkspaces": {
 			"supported": "limited",
-			"description": "In a folder you do not trust, scripts have colors but are not checked, as that starts the reqq program.",
+			"description": "In a folder you do not trust, scripts have colors but are neither checked nor run, as both start the reqq program.",
 			"restrictedConfigurations": ["reqq.path"]
 		}
 	},
@@ -64,13 +64,28 @@
 					"type": "string",
 					"default": "",
 					"scope": "machine-overridable",
-					"markdownDescription": "The full path of the `reqq` program that checks scripts. When empty, `reqq` is looked for on the `PATH`."
+					"markdownDescription": "The full path of the `reqq` program that checks and runs scripts. When empty, `reqq` is looked for on the `PATH`."
 				}
 			}
 		},
 		"commands": [
+			{ "command": "reqq.run", "title": "Run Script", "category": "Reqq", "icon": "$(play)", "enablement": "isWorkspaceTrusted" },
 			{ "command": "reqq.restartServer", "title": "Restart Language Server", "category": "Reqq" },
 			{ "command": "reqq.stopServer", "title": "Stop Language Server", "category": "Reqq" }
+		],
+		"menus": {
+			"editor/title/run": [
+				{ "command": "reqq.run", "when": "resourceLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "navigation" }
+			],
+			"editor/context": [
+				{ "command": "reqq.run", "when": "editorLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "1_run" }
+			],
+			"commandPalette": [
+				{ "command": "reqq.run", "when": "editorLangId == reqq" }
+			]
+		},
+		"keybindings": [
+			{ "command": "reqq.run", "key": "ctrl+f5", "when": "editorTextFocus && editorLangId == reqq && resourceScheme =~ /^(file|untitled)$/ && !inDebugMode" }
 		]
 	},
 	"dependencies": {

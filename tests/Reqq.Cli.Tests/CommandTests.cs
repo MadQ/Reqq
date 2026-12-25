@@ -508,7 +508,7 @@ public class CommandTests
 			say "before"
 			v = "x y; --frob"
 			empty = ""
-			code = address shell $"{exe} {child} {v} {empty} \"two words\""
+			code = address shell $"{exe} --sandbox {child} {v} {empty} \"two words\""
 			say "code" code
 			code = address shell $"{exe} --frob"
 			say "code" code
@@ -543,7 +543,7 @@ public class CommandTests
 			numbers = [1.5, 2]
 			none = array of string(0)
 			code = address shell $"{args}"
-			code = address shell $"{args[0]} {args[1]} a {numbers} {none} b"
+			code = address shell $"{args[0]} {args[1]} {args[2]} a {numbers} {none} b"
 			try
 				code = address shell $"{args[0]} {args[1]} x{args}"
 			catch e as ArgumentException
@@ -551,7 +551,7 @@ public class CommandTests
 			end
 			""");
 
-		await Assert.That(Reqq("--address", "shell", script, Executable, child, "two words", "")).IsEqualTo(new Run(0,
+		await Assert.That(Reqq("--address", "shell", script, Executable, "--sandbox", child, "two words", "")).IsEqualTo(new Run(0,
 			"2[two words][]\n4[a][1.5][2][b]\nrefused\n", ""));
 	}
 
@@ -717,12 +717,12 @@ public class CommandTests
 			do i = 1 to 20000
 				lines.Add($"café {i}")
 			end
-			(code, output) = address capture $"{exe} {back}" with input lines
+			(code, output) = address capture $"{exe} --sandbox {back}" with input lines
 			got = output.Split('\n')
 			say code got.Length got[19999].Trim()
-			say address shell $"{exe} {back}" with input "to the output"
-			say address shell $"{exe} {deaf}" with input lines
-			say address shell $"{exe} {back}"
+			say address shell $"{exe} --sandbox {back}" with input "to the output"
+			say address shell $"{exe} --sandbox {deaf}" with input lines
+			say address shell $"{exe} --sandbox {back}"
 			""");
 
 		foreach (var tier in Tiers)
@@ -754,7 +754,7 @@ public class CommandTests
 			""");
 		var script = folder.Write("capture.reqq", """
 			parse arg exe, child
-			(code, output) = address capture $"{exe} --allow System.IO.Stream --allow \"System.Console, System.Console\" {child}"
+			(code, output) = address capture $"{exe} --sandbox --allow System.IO.Stream --allow \"System.Console, System.Console\" {child}"
 			say code output.Length (int(output[0]) = 65533)
 			""");
 		var unread = !OperatingSystem.IsWindows() || System.Globalization.CultureInfo.InstalledUICulture.TextInfo.OEMCodePage == 65001;
@@ -1170,7 +1170,7 @@ public class CommandTests
 			// which the command would inherit, and output in the console's code page would then pass for UTF-8.
 			CreateNoWindow = true,
 		};
-		// The machine these run on may have footgun mode on, which they must not depend on.
+		// The machine these run on may have footgun mode on, which they must not depend on. A script here that runs reqq itself says so too.
 		if (!args.Contains("--dangerously-grant-all"))
 			start.ArgumentList.Add("--sandbox");
 		foreach (var arg in args)

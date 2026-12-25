@@ -2566,6 +2566,7 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 		**`--pause`**, which waits for a key only when no other process shares the console, and never in a hidden window or a
 		session without a desktop. *Rejected:* waiting
 		whenever that is so, as a scheduled task's `reqq` has a console to itself and nobody to press a key.
+		On Linux and macOS (*2026-12-25*) it waits when `reqq` leads the terminal's session, as in one that an editor starts; a shell leads it otherwise.
 	- **The user's own choice in `Open with` stands,** as Windows signs it. `--register` says so, and how to change
 		it. *Rejected:* deleting it, which overrides what the user said.
 	- **The `reqq` that registers is the one that runs scripts,** the last one when there are several.
@@ -2802,6 +2803,9 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		then, since a grammar can't know which words are keywords (§3). It takes a word for one only where the word can be one:
 		`say` at a clause's start, `value` after `parse`, and none before a `=` or after a `.`.
 	- *Compared with the parser by a test,* over every sample and conformance case. What still differs is listed, so it can't grow unseen.
+	- **The open script runs in the editor's terminal** (*built 2026-12-25*), from a button, a menu or Ctrl+F5, as `reqq --pause <script>` in the script's folder.
+		The terminal has the keyboard, since `reqq` asks there for grants: the editor grants nothing itself. Not a task of the editor's, which it refuses to
+		start outside the user's own folder when no folder is open. Visual Studio [does the same](visual-studio.md#running-the-open-script) in a console window.
 	- **A language server** says what is wrong in a script as it is typed: `reqq --language-server`, which the extension starts. *Decided and
 		built 2026-12-24.*
 		- *A project of its own,* `Reqq.LanguageServer`, on the hosting API alone (§14). So any program that embeds Reqq can do what it does:
@@ -3696,3 +3700,4 @@ Open questions elsewhere:
 	another. An error in a branch that gives it another type (RQ0102), and in `#load`ed scripts and `ReqqSession` too. An entry that fails before
 	it assigns a variable of a new type, declared or not, leaves the old one. In an entry that has called a procedure sharing it, a variable can't be declared again (RQ0104).
 - 2026-12-25: §14: `resources/`, the logo, and the icon of `reqq.exe` made from it.
+- 2026-12-25: §13, *Editors*: Visual Studio Code runs the open script in its terminal. §12: `--pause` works on Linux and macOS too.

@@ -1,6 +1,6 @@
 # Reqq in editors
 
-`vscode/` is an extension for Visual Studio Code that shows the errors in `.reqq` files as you type, completes names, and colors them. Its grammar,
+`vscode/` is an extension for Visual Studio Code that shows the errors in `.reqq` files as you type, completes names, colors them, and runs them. Its grammar,
 [`vscode/syntaxes/reqq.tmLanguage.json`](vscode/syntaxes/reqq.tmLanguage.json), is in TextMate's format, which many editors read. `visualstudio/` is one for Visual Studio, with the same grammar.
 
 ## Visual Studio Code
@@ -21,7 +21,10 @@ palette.
 The errors come from `reqq --language-server`, which the extension starts when you open a script. It looks for `reqq` on the `PATH`, or
 takes the full path in the setting `reqq.path`.
 
-- **Nothing you open runs.** The script is only checked. What it asks for in a `use` counts as granted there, so you see its real errors; `reqq` still
+- **To run the script** you are in, press the button with the triangle at the top right of the editor, or Ctrl+F5, or choose *Reqq: Run Script* from the menu of
+	the right mouse button or the command palette. It is saved first, and runs in the terminal, which waits for a key at the end. `reqq` asks there for what the
+	script needs, as always.
+- **Nothing you only open runs.** The script is only checked. What it asks for in a `use` counts as granted there, so you see its real errors; `reqq` still
 	asks before it runs the script.
 - **Colors** come from there too, a moment after a script opens: a procedure, a constant, a type and a member are told from a variable
 	wherever they are named. Until then, and without the server, they come from the grammar.
@@ -34,7 +37,7 @@ takes the full path in the setting `reqq.path`.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
 - **A [library](../docs/language/libraries.md)** a script requires is read, not run: its types are known without a question. Build it again and the
 	script is checked against the new one.
-- **In a folder you don't trust**, or without a `reqq`, there are colors, but no errors, no completion and nothing under the mouse. *Output > Reqq* says why.
+- **In a folder you don't trust**, or without a `reqq`, there are colors, but no errors, no completion, nothing under the mouse, and no script runs. *Output > Reqq* says why.
 - **After you replace `reqq`** with a newer one, use *Reqq: Restart Language Server* from the command palette. *Reqq: Stop Language Server* lets go of a
 	`reqq.exe` that Windows won't let you replace.
 - A script for a host of its own shows errors for the names that only the host gives it.
