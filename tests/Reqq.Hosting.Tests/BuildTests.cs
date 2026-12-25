@@ -42,24 +42,27 @@ public class BuildTests
 	/// <summary>
 	/// Two required libraries in folders of their own that each have a third beside them are built when it is one version, and are RQ0227
 	/// when it is two, as the program's folder has room for one: it would otherwise be written with either, and fail as it runs.
+	/// Two releases with one version, as packages often have, differ in their file version: the newer is copied, whichever comes first.
 	/// </summary>
 	/// <remarks>
 	/// The libraries are made here, empty but for a type and the reference to <c>Third</c>, as no two built ones differ in a version. The script
 	/// names a type of each, by which it needs them.
 	/// </remarks>
 	[Test]
-	[Arguments("1.0.0.0", "")]
-	[Arguments("2.0.0.0", "RQ0227")]
-	public async Task Two_versions_of_a_library_cannot_be_in_one_program(string second, string expected)
+	[Arguments("1.0.0.0", "1.3", "1.3", "")]
+	[Arguments("1.0.0.0", "1.3", "1.10", "")]
+	[Arguments("1.0.0.0", "1.10", "1.3", "")]
+	[Arguments("2.0.0.0", "1.3", "1.3", "RQ0227")]
+	public async Task Two_versions_of_a_library_cannot_be_in_one_program(string second, string firstRelease, string secondRelease, string expected)
 	{
 		var folder = Directory.CreateTempSubdirectory("reqq-build-").FullName;
 		try
 		{
-			foreach (var (name, version) in new[] { ("First", "1.0.0.0"), ("Second", second) })
+			foreach (var (name, version, release) in new[] { ("First", "1.0.0.0", firstRelease), ("Second", second, secondRelease) })
 			{
 				var own = Directory.CreateDirectory(Path.Combine(folder, name)).FullName;
-				var third = Save(own, "Third", version, typeof(object));
-				Save(own, name, "1.0.0.0", third);
+				var third = Save(own, "Third", version, release, typeof(object));
+				Save(own, name, "1.0.0.0", "1.0", third);
 			}
 
 			var engine = new ReqqEngine { Libraries = LibraryResolvers.Files(folder, load: path => System.Reflection.Assembly.Load(File.ReadAllBytes(path))) };
@@ -67,15 +70,20 @@ public class BuildTests
 
 			await Assert.That(string.Join(" ", result.Diagnostics)).Contains(expected);
 			await Assert.That(result.Built).IsEqualTo(expected == "");
+			if (!result.Built)
+				return;
+			var copied = System.Reflection.Assembly.Load(File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(result.WriteTo(Path.Combine(folder, "out")))!, "Third.dll")));
+			await Assert.That(copied.GetCustomAttributesData()[0].ConstructorArguments[0].Value).IsEqualTo(firstRelease == "1.10" ? firstRelease : secondRelease);
 		}
 		finally
 		{
 			Directory.Delete(folder, recursive: true);
 		}
 
-		static Type Save(string folder, string name, string version, Type parent)
+		static Type Save(string folder, string name, string version, string release, Type parent)
 		{
 			var assembly = new System.Reflection.Emit.PersistedAssemblyBuilder(new System.Reflection.AssemblyName($"{name}, Version={version}"), typeof(object).Assembly);
+			assembly.SetCustomAttribute(new(typeof(System.Reflection.AssemblyFileVersionAttribute).GetConstructor([typeof(string)])!, [release]));
 			var type = assembly.DefineDynamicModule(name).DefineType($"{name}.{name}Type", System.Reflection.TypeAttributes.Public);
 			type.DefineField("Other", parent, System.Reflection.FieldAttributes.Private);
 			type.CreateType();

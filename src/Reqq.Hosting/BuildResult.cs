@@ -129,6 +129,13 @@ static class ProgramLibraries
 			if (files.TryGetValue(target, out var other))
 			{
 				// Two libraries in folders of their own may each have a copy of a third beside them.
+				// Releases of one often have one version for .NET, and differ in the file's: then the newest, which does what the older do.
+				if (VersionOf(other) == version && FileVersion(metadata) > FileVersionOf(other))
+				{
+					files.Remove(target);
+					open.Enqueue(file);
+				}
+
 				if (VersionOf(other) != version)
 					clash = $"it needs two versions of the library '{library}', '{other}' and '{file}'";
 				continue;
@@ -190,6 +197,31 @@ static class ProgramLibraries
 	}
 
 	static Version? VersionOf(string file) => System.Reflection.AssemblyName.GetAssemblyName(file).Version;
+
+	static Version FileVersionOf(string file)
+	{
+		using var pe = new PEReader(File.OpenRead(file));
+		return FileVersion(pe.GetMetadataReader());
+	}
+
+	/// <summary>The version in a library's <c>AssemblyFileVersion</c>, from its metadata, as it is the same on every system there; 0.0 for none.</summary>
+	static Version FileVersion(MetadataReader metadata)
+	{
+		foreach (var handle in metadata.GetAssemblyDefinition().GetCustomAttributes())
+		{
+			var attribute = metadata.GetCustomAttribute(handle);
+			if (attribute.Constructor.Kind != HandleKind.MemberReference
+				|| metadata.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent is not { Kind: HandleKind.TypeReference } type
+				|| !metadata.StringComparer.Equals(metadata.GetTypeReference((TypeReferenceHandle)type).Name, nameof(System.Reflection.AssemblyFileVersionAttribute)))
+				continue;
+			var value = metadata.GetBlobReader(attribute.Value);
+			value.ReadUInt16(); // every attribute's value starts with a 1
+			if (Version.TryParse(value.ReadSerializedString(), out var version))
+				return version;
+		}
+
+		return new Version();
+	}
 
 	/// <summary>Whether every program has the library <paramref name="name"/> anyway: one of .NET's, or of Reqq's two.</summary>
 	static bool IsThere(string name) =>

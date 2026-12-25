@@ -36,7 +36,7 @@ How `reqq` writes a script as a program, a DLL that `dotnet` starts without `req
 - **`script.path` and `script.folder` are the program's own file and folder** ([§7](language-design.md#7-control-flow)), as the script's need not be there.
 - **The .NET it runs on** is `reqq`'s or a later patch of it; for a preview of .NET, that preview or later. There is no `main.deps.json`: .NET finds every DLL beside the program.
 - **Of a library's needs,** these are copied when they are beside it: the libraries it refers to that .NET does not have, theirs in turn, the native ones its methods import, and its translated texts.
-	One it loads by a name made as it runs is not found, and has to be copied by hand. A library with the program's own name, or two versions of one, is RQ0227.
+	One it loads by a name made as it runs is not found, and has to be copied by hand. A library with the program's own name, or two versions of one, is RQ0227. Of two releases with one assembly version, as packages often have, the one with the higher file version is copied.
 - **An `address` environment of a host's own,** or a name it exposes, is RQ0227 too: the program has `shell` and `capture`, as `reqq` has. This is for hosts that call `ReqqEngine.Build`. A type such a host grants from a library of its own
 	is no problem: the program refers to the library, so it is copied as well.
 - **What the program does outside its script is what `reqq` does:** the exit code, errors on standard error with their place, `address shell`, Ctrl+C, UTF-8 when redirected.
