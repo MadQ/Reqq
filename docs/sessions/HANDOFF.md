@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 19:18 EST (Eastern Standard Time)**
+**2026-12-24 19:51 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `b8148ae`. No task branch is left. All 3,149 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `ddb0902`. No task branch is left. All 3,192 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -50,6 +50,7 @@ merged into `dev` and pushed. The last merge is `b8148ae`. No task branch is lef
 | `78fe68f` | REPL completion after `(Comparer of int).` and `Dictionary.`; after `as` and `of` only types and namespaces |
 | `b1fc0df` | A language server, `reqq --language-server`, with errors as you type in Visual Studio Code; `ReqqEngine.Check` and a diagnostic's end for hosts. Slice 1 of 4 |
 | `b8148ae` | Exact colors in Visual Studio Code, from the language server; `ReqqEngine.Classify` for hosts, with a constant, a procedure, a method, a member and a namespace told apart. The extension is 0.3.0. Slice 2 of 4 |
+| `ddb0902` | Completion in Visual Studio Code, from the language server; `ReqqEngine.Complete` for hosts. Extension methods and a tuple's element names in the REPL's completion too. The extension is 0.4.0. Slice 3 of 4 |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -112,6 +113,8 @@ The reasons are in the [language design](../design/language-design.md), in the s
   starts it in trusted folders. The errors and the kinds of the words were checked in Visual Studio Code itself, in a throwaway profile.
 - **§13, exact colors:** the binder notes what each name was bound to, only when asked. Strings, comments, numbers and operators
   stay with the grammar, which gets them right.
+- **§13, completion in a file** asks the binder what it sees at the caret (`CaretView`), with a stand-in name for the word. A lambda is bound once per
+  overload: for each node, the look with the fewest unknown types counts. The lists are `Completer`'s, for the REPL and files alike.
 - **§12 and §14, the previewer** is native code and references `Reqq.Syntax` alone. An ordinary build doesn't make it:
   `dotnet publish src/Reqq.Preview -r win-x64` from PowerShell, then another build, puts it next to `reqq.exe`. In Git Bash
   Git's own `link` is found in place of the linker, and the SDK remembers it in `artifacts/obj`: delete the project's folder there.
@@ -194,8 +197,7 @@ real terminal.
 Candidates, none started and in no order:
 
 - **`.rqproj` files** (idea 9).
-- **The language server's next slices,** in this order, each a branch of its own: completion in files,
-  then hover, go to definition and an outline.
+- **The language server's last slice,** a branch of its own: hover, go to definition and an outline.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (§16), when the owner wants to return to it.
 - **Older raw ideas:** terminal escapes (2), raising a text (5), `clip` (7).
