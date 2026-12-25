@@ -44,9 +44,11 @@ public static class Binder
 	/// A script that runs on the interpreter alone is bound here too, with no <paramref name="given"/>: <paramref name="code"/>
 	/// says which it is, the code of an <c>interpret</c> or a script. With <paramref name="grantUses"/>, each <c>use</c> is taken
 	/// for a grant of what it asks for, but not of what the host denied: for a check of a script that does not run it.
+	/// <paramref name="names"/>, when there is one, gets what names were found to be, by the index of the node that owns each, for
+	/// <see cref="TextClassifier.Classify"/>.
 	/// </summary>
-	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, bool code = false, bool grantUses = false) =>
-		new ProgramBinder(tree, types, given, trace) { IsInterpreted = code, GrantsUses = grantUses }.Bind();
+	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, bool code = false, bool grantUses = false, Dictionary<int, TextKind>? names = null) =>
+		new ProgramBinder(tree, types, given, trace) { IsInterpreted = code, GrantsUses = grantUses, Names = names }.Bind();
 
 	/// <summary>
 	/// Binds <paramref name="tree"/> as <see cref="Bind"/> does, for a run that may move from the interpreter to the IL tier
@@ -103,6 +105,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 
 	/// <summary>Whether a <c>use</c> grants what it asks for: only for a check, which runs nothing (<see cref="Binder.BindInterpreted"/>).</summary>
 	public bool GrantsUses { get; init; }
+
+	/// <summary>What names were found to be, by their nodes (<see cref="BodyBinder.Note"/>); null when nobody asked, as for every run.</summary>
+	public Dictionary<int, TextKind>? Names { get; init; }
 
 	/// <summary>
 	/// Whether the program can trace (<see cref="BoundProgram.Traces"/>): its host asked, or it has a <c>trace</c> that

@@ -155,3 +155,9 @@ override Reqq.Hosting.ScriptTextGroup.ToString() -> string!
 Reqq.Hosting.ReqqEngine.Check(string! source, string! path = "", bool grantUses = false) -> Reqq.Hosting.RunResult!
 Reqq.Hosting.ScriptDiagnostic.EndLine.get -> int
 Reqq.Hosting.ScriptDiagnostic.EndColumn.get -> int
+Reqq.Hosting.ReqqEngine.Classify(string! source, out Reqq.Hosting.RunResult! check, string! path = "", bool grantUses = false) -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptTextSpan>!
+Reqq.Hosting.ScriptTextKind.Constant = 8 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.Procedure = 9 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.Method = 10 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.Member = 11 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptTextKind.Namespace = 12 -> Reqq.Hosting.ScriptTextKind

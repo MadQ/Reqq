@@ -29,11 +29,11 @@ sealed partial class BodyBinder
 
 		var fitting = granted.FindAll(t => t.GetGenericArguments().Length == count);
 		if (fitting.Count == 1)
-			return new(fitting[0]);
+			return Found(fitting[0], fitting[0]);
 		if (fitting.Count > 1)
 		{
 			ReportAmbiguousType(node, string.Join('.', parts), fitting.ToArray());
-			return new(null);
+			return Found(null, fitting[0]);
 		}
 
 		if (granted.Count == 0)
@@ -41,12 +41,20 @@ sealed partial class BodyBinder
 			var ungranted = UngrantedInGeneric(parts);
 			if (ungranted.Count == 0)
 				return null;
-			ReportNotGranted(node, ungranted.Find(t => t.GetGenericArguments().Length == count) ?? ungranted[0]);
-			return new(null);
+			var meant = ungranted.Find(t => t.GetGenericArguments().Length == count) ?? ungranted[0];
+			ReportNotGranted(node, meant);
+			return Found(null, meant);
 		}
 
 		Report(DiagnosticCode.TypeArgumentCount, node, Text(node), TypeArgumentsOf(Text(node), granted[0].GetGenericArguments().Length));
-		return new(null);
+		return Found(null, granted[0]);
+
+		// Nobody binds the parts of the name one by one, so what they are is noted here, whether the name can be used or not.
+		NestedInGeneric Found(Type? type, Type named)
+		{
+			NotePath(node, named);
+			return new(type);
+		}
 	}
 
 	/// <summary>

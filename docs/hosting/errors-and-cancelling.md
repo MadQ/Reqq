@@ -78,6 +78,27 @@ foreach (var diagnostic in engine.Check(script, "job.reqq", grantUses: true).Dia
 	engine grants it to nobody. `Path` is one, as the script doesn't ask for it. Leave it out to check against what the engine grants.
 - Nothing of the script runs, but its [modules](../language/requires.md) are loaded, through `engine.Modules`.
 
+An editor wants the script's colors too. `Classify` gives them with the same check, which it hands out as `check`:
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine();
+const string Script = """
+	constant Top = 10
+	say Math.Max(Top, totl)
+	""";
+var pieces = engine.Classify(Script, out var check);
+output.WriteLine(string.Join("; ", pieces.Select(piece => $"{Script.Substring(piece.Start, piece.Length)}: {piece.Kind}")));
+output.WriteLine($"{check.Diagnostics.Count} error");
+```
+
+```output
+constant: Keyword; Top: Constant; =: Operator; 10: Number; say: Keyword; Math: Type; Max: Method; Top: Constant; totl: Name
+1 error
+```
+
+A session's [`Classify`](sessions.md#color-what-is-typed) only parses, so it is faster, and `Math`, `Max` and `Top` are all a `Name` to it.
+
 ## Hear of warnings before the script runs
 
 `result.Diagnostics` comes when the script has ended, and not at all if it throws. Set `Warned` to get the warnings first:

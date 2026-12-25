@@ -2773,7 +2773,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		`say` at a clause's start, `value` after `parse`, and none before a `=` or after a `.`.
 	- *Compared with the parser by a test,* over every sample and conformance case. What still differs is listed, so it can't grow unseen.
 	- **A language server** says what is wrong in a script as it is typed: `reqq --language-server`, which the extension starts. *Decided and
-		built 2026-12-24;* exact colors, completion, and hover with go to definition follow, in that order.
+		built 2026-12-24;* completion, and hover with go to definition follow, in that order.
 		- *A project of its own,* `Reqq.LanguageServer`, on the hosting API alone (§14). So any program that embeds Reqq can do what it does:
 			`ReqqEngine.Check` compiles without running, and a diagnostic has an end. A check gives the errors of a run, which the conformance suite
 			compares for every case.
@@ -2783,6 +2783,14 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			real errors, not that nobody granted it anything yet. What is used without a `use` is still RQ0133, with the `use` to write. `address shell` and
 			`capture` count as there, as a script has no way to ask for them. The server never asks for a grant, saves one or reads the saved ones.
 		- *An open module's text wins* over the file's, and a module's errors show at the `requires` that brings them.
+		- *Exact colors,* built 2026-12-24: the server says what each word is (the protocol's semantic tokens), and the editor lays that over
+			the grammar's colors. The binder notes what a name was bound to, in the same check that finds the errors, so a constant, a
+			procedure, a type, a namespace and a member each have a color wherever they are named. `ReqqEngine.Classify` gives them to any host.
+			- *Only the words.* The grammar gets strings, comments and numbers right by their looks, which a test shows, and colors the
+				escapes in a string, which one color for the whole string would hide.
+			- *A keyword keeps the shade the grammar gives it,* so nothing changes color twice as a script opens.
+			- *A parameter is a variable:* most themes color the two alike, and a script tells them apart nowhere else.
+			- *Not in the REPL,* for the reason under *Highlighting*: its entry would be bound at every key.
 		- *The extension runs `reqq` from the `PATH`,* or from the setting `reqq.path`, and only in a folder the user trusts: a folder's own settings
 			could name any program. Without `reqq` the grammar's colors stay.
 	- *Not from `reqq --register`,* until the extension has proved itself.
@@ -3621,3 +3629,5 @@ Open questions elsewhere:
 - 2026-12-24: §13, *Completion*: types in parentheses and generic types after a dot, and only types where a type must stand.
 - 2026-12-24: §13, *Editors*: a language server, `reqq --language-server`, with errors as you type in Visual Studio Code. §14: `Reqq.LanguageServer`.
 	The hosting API has `ReqqEngine.Check`, and `ScriptDiagnostic` an end.
+- 2026-12-24: §13, *Editors*: exact colors in Visual Studio Code, from the language server. The hosting API has `ReqqEngine.Classify`, and
+	`ScriptTextKind` a constant, a procedure, a method, a member and a namespace.

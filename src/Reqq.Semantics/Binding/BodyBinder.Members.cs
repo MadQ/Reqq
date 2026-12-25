@@ -39,6 +39,22 @@ sealed partial class BodyBinder
 	/// </summary>
 	Target BindTarget(SyntaxNode node)
 	{
+		var target = BindTargetCore(node);
+		if (program.Names is not null && node.Kind == NodeKind.Name)
+		{
+			if (target.Type is not null || target.Ungranted is not null)
+				Note(node, TextKind.Type);
+			else if (target.Namespace is not null)
+				Note(node, TextKind.Namespace);
+			else if (target.Value is not BoundError)
+				Note(node, FindConstant(node.Text) is not null ? TextKind.Constant : TextKind.Name);
+		}
+
+		return target;
+	}
+
+	Target BindTargetCore(SyntaxNode node)
+	{
 		if (node.IsMissing)
 			return Target.Of(new BoundError(node));
 
@@ -104,6 +120,14 @@ sealed partial class BodyBinder
 	/// <summary><c>a.b</c>: a type or namespace in a namespace, a nested type or static member of a type, or an instance member of a value.</summary>
 	Target BindMemberTarget(SyntaxNode node)
 	{
+		var target = BindMemberTargetCore(node);
+		if (program.Names is not null)
+			Note(node.Children[^1], target.Type is not null || target.Ungranted is not null ? TextKind.Type : target.Namespace is not null ? TextKind.Namespace : TextKind.Member);
+		return target;
+	}
+
+	Target BindMemberTargetCore(SyntaxNode node)
+	{
 		var children = node.Children;
 		var nameNode = children[^1];
 		if (ReadScriptFile(node) is { } file)
@@ -158,7 +182,10 @@ sealed partial class BodyBinder
 			|| program.Types.Find(left.Text, 0) is not [var named] || named != type.ClrType)
 			return target;
 		var members = type.ClrType.GetMember(member, MemberFlags);
-		return members.Length > 0 && members.All(IsStatic) ? Target.Of(type) : target;
+		if (members.Length == 0 || !members.All(IsStatic))
+			return target;
+		Note(left, TextKind.Type);
+		return Target.Of(type);
 
 		static bool IsStatic(MemberInfo member) => member switch
 		{
@@ -292,6 +319,7 @@ sealed partial class BodyBinder
 		if (IsOnlyGeneric(children[0]))
 		{
 			// 'Dictionary.Nothing': Dictionary is known, but not without type arguments.
+			Note(children[0], TextKind.Type);
 			Report(DiagnosticCode.UnknownType, node, Text(node));
 			return null;
 		}
@@ -703,6 +731,7 @@ sealed partial class BodyBinder
 			if (bound.Types.Exists(t => t.Kind is not (TypeKind.Clr or TypeKind.Dynamic)))
 				return BindArgumentsOnly(call, argumentNodes);
 			typeArguments = bound;
+			Note(nameNode, TextKind.Method); // in a type's place, by its look
 		}
 
 		if (target.Type is { } type)
@@ -710,7 +739,10 @@ sealed partial class BodyBinder
 			if (type.Kind != TypeKind.Clr || !CheckGranted(type, callee))
 				return BindArgumentsOnly(call, argumentNodes);
 			if (generic is null && NestedType(type.ClrType, name, 0) is { } nested)
+			{
+				Note(nameNode, TextKind.Type);
 				return RefuseNestedAfterArguments(callee, nested) ? BindArgumentsOnly(call, argumentNodes) : BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
+			}
 
 			var members = FindStaticMembers(type.ClrType, name);
 			var methods = MethodsOf(members, isStatic: true);

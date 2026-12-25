@@ -173,23 +173,7 @@ public sealed partial class ReqqSession
 	{
 		ArgumentNullException.ThrowIfNull(text);
 		var pieces = TextClassifier.Classify(Parser.ParseEntry(SourceText.From(text), abutment));
-		var spans = new ScriptTextSpan[pieces.Count];
-		for (var i = 0; i < spans.Length; i++)
-			spans[i] = new(pieces[i].Start, pieces[i].Length, Kind(pieces[i].Kind));
-		return spans;
-
-		static ScriptTextKind Kind(TextKind kind) => kind switch
-		{
-			TextKind.Keyword => ScriptTextKind.Keyword,
-			TextKind.Name => ScriptTextKind.Name,
-			TextKind.Type => ScriptTextKind.Type,
-			TextKind.Number => ScriptTextKind.Number,
-			TextKind.String => ScriptTextKind.String,
-			TextKind.Comment => ScriptTextKind.Comment,
-			TextKind.Directive => ScriptTextKind.Directive,
-			TextKind.Operator => ScriptTextKind.Operator,
-			_ => throw new InvalidOperationException($"No kind for {kind}."),
-		};
+		return ScriptTextSpan.From(pieces, pieces.Count);
 	}
 
 	/// <summary>

@@ -8,7 +8,8 @@ namespace Reqq.LanguageServer;
 
 /// <summary>
 /// A language server for Reqq scripts (language design §13, <i>Editors</i>): an editor tells it what its documents hold as they
-/// are typed, and gets the errors and warnings <c>reqq</c> would give, over the Language Server Protocol 3.17. It never runs a script.
+/// are typed, and gets the errors and warnings <c>reqq</c> would give, and what each word is, to color it, over the Language
+/// Server Protocol 3.17. It never runs a script.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,7 +18,8 @@ namespace Reqq.LanguageServer;
 /// </para>
 /// <para>
 /// One thread reads messages and another does everything else. A document is checked only while no message waits, so of
-/// several changes that came together only the last is checked.
+/// several changes that came together only the last is checked. The colors come from the same check, so a request for them
+/// waits for it too.
 /// </para>
 /// <para>
 /// A script's <c>use</c>s count as grants (<see cref="ReqqEngine.Check"/>). A module that is open in the editor is taken as it
@@ -31,13 +33,19 @@ public sealed partial class Server
 	const int MethodNotFound = -32601;
 	const int InternalError = -32603;
 	const int NotInitialized = -32002;
+	const int RequestCancelled = -32800;
+	const int ContentModified = -32801;
 
 	readonly ReqqEngine engine;
 	readonly string version;
 	readonly MessageStream messages;
 	readonly ModuleResolver? files;
 	readonly Dictionary<string, Document> documents = new(StringComparer.Ordinal);
-	bool initialized, shutDown, linksCodes, relates;
+	bool initialized, shutDown, linksCodes, relates, recolors;
+
+	/// <summary>The requests for a document's colors not answered yet, in order.</summary>
+	readonly List<(JsonNode Id, string Uri)> asked = [];
+	int requests;
 
 	/// <summary>The document being checked, which notes the modules it asks for.</summary>
 	Document? current;
@@ -70,6 +78,12 @@ public sealed partial class Server
 		/// <summary>Whether it is to be checked.</summary>
 		public bool Changed;
 
+		/// <summary>Whether it is to be checked for what another file holds now, so that its editor does not know to ask for its colors again.</summary>
+		public bool AffectedByOther;
+
+		/// <summary>What the pieces of its text are, by its last check; null when that failed.</summary>
+		public IReadOnlyList<ScriptTextSpan>? Pieces;
+
 		/// <summary>The paths of the modules its last check loaded.</summary>
 		public readonly HashSet<string> Modules = new(FileUris.Paths);
 	}
@@ -86,6 +100,14 @@ public sealed partial class Server
 			{
 				if (!waiting.TryTake(out var next))
 				{
+					if (asked.Count > 0)
+					{
+						var (id, uri) = asked[0];
+						asked.RemoveAt(0);
+						Answer(id, Colors(uri));
+						continue;
+					}
+
 					if (documents.Values.FirstOrDefault(d => d.Changed) is { } changed)
 					{
 						Check(changed);
@@ -178,6 +200,8 @@ public sealed partial class Server
 				shutDown = true;
 				Answer(id, null);
 			}
+			else if (method == "textDocument/semanticTokens/full")
+				asked.Add((id.DeepClone(), Text(parameters["textDocument"]?["uri"]) ?? ""));
 			else
 				Fail(id, MethodNotFound, $"This server has no '{method}'.");
 		}
@@ -196,12 +220,14 @@ public sealed partial class Server
 		var publishes = (parameters["capabilities"] as JsonObject)?["textDocument"]?["publishDiagnostics"];
 		linksCodes = publishes?["codeDescriptionSupport"]?.GetValue<bool>() == true;
 		relates = publishes?["relatedInformation"]?.GetValue<bool>() == true;
+		recolors = (parameters["capabilities"] as JsonObject)?["workspace"]?["semanticTokens"]?["refreshSupport"]?.GetValue<bool>() == true;
 		return new()
 		{
 			["capabilities"] = new JsonObject
 			{
 				["positionEncoding"] = "utf-16",
 				["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1 }, // 1: the whole text
+				["semanticTokensProvider"] = new JsonObject { ["legend"] = SemanticTokens.Legend(), ["full"] = true },
 			},
 			["serverInfo"] = new JsonObject { ["name"] = "reqq", ["version"] = version },
 		};
@@ -223,6 +249,8 @@ public sealed partial class Server
 				changed.Text = Text(changes[^1]?["text"]) ?? "";
 				changed.Version = named?["version"]?.DeepClone();
 				changed.Changed = true;
+				// Its editor would take the new text's colors for the old one's, and move them by what was typed since.
+				GiveUp(request => request.Uri == uri, ContentModified, "The document has changed.");
 				Affected(changed);
 				break;
 			case "textDocument/didClose" when documents.Remove(uri, out var closed):
@@ -233,8 +261,21 @@ public sealed partial class Server
 			case "workspace/didChangeWatchedFiles":
 				// A module may be there now that was missing, so any of them.
 				foreach (var document in documents.Values)
-					document.Changed = true;
+					document.Changed = document.AffectedByOther = true;
 				break;
+			case "$/cancelRequest":
+				GiveUp(request => JsonNode.DeepEquals(request.Id, parameters["id"]), RequestCancelled, "The request was cancelled.");
+				break;
+		}
+	}
+
+	/// <summary>Answers those of the requests for colors that nobody wants the answer of any more, with an error, as each has to be answered.</summary>
+	void GiveUp(Predicate<(JsonNode Id, string Uri)> which, int code, string message)
+	{
+		foreach (var request in asked.FindAll(which))
+		{
+			asked.Remove(request);
+			Fail(request.Id, code, message);
 		}
 	}
 
@@ -244,7 +285,7 @@ public sealed partial class Server
 		if (module.Path.Length > 0)
 			foreach (var document in documents.Values)
 				if (document.Modules.Contains(module.Path))
-					document.Changed = true;
+					document.Changed = document.AffectedByOther = true;
 	}
 
 	/// <summary>The engine's resolver: the module on disk, with the editor's text when it is open there.</summary>
@@ -267,10 +308,13 @@ public sealed partial class Server
 	{
 		document.Changed = false;
 		document.Modules.Clear();
+		var before = document.Pieces;
+		document.Pieces = null;
 		current = document;
 		try
 		{
-			var found = engine.Check(document.Text, document.Path, grantUses: true).Diagnostics;
+			document.Pieces = engine.Classify(document.Text, out var check, document.Path, grantUses: true);
+			var found = check.Diagnostics;
 			var published = new JsonArray();
 			foreach (var diagnostic in found)
 				if (IsOwn(diagnostic))
@@ -289,7 +333,25 @@ public sealed partial class Server
 			current = null;
 		}
 
+		// A name that another file gives a meaning has another color now. The editor asks for a document's colors when its text changes.
+		if (document.AffectedByOther && recolors && document.Pieces is { } after && before?.SequenceEqual(after) != true)
+			messages.Write(new() { ["jsonrpc"] = "2.0", ["id"] = $"reqq-{++requests}", ["method"] = "workspace/semanticTokens/refresh" });
+		document.AffectedByOther = false;
+
 		bool IsOwn(ScriptDiagnostic diagnostic) => FileUris.Paths.Equals(diagnostic.Path, document.Path);
+	}
+
+	/// <summary>
+	/// The colors of the document <paramref name="uri"/>, as an answer; null without one, or when its check failed, which leaves
+	/// the editor its own.
+	/// </summary>
+	JsonNode? Colors(string uri)
+	{
+		if (!documents.TryGetValue(uri, out var document))
+			return null;
+		if (document.Changed)
+			Check(document);
+		return document.Pieces is { } pieces ? new JsonObject { ["data"] = SemanticTokens.Of(document.Text, pieces) } : null;
 	}
 
 	/// <summary>

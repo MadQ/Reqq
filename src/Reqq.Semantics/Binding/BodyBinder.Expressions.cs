@@ -161,7 +161,26 @@ sealed partial class BodyBinder
 		};
 	}
 
+	/// <summary>
+	/// Notes what the name <paramref name="node"/> is, for an editor's colors (<see cref="ProgramBinder.Names"/>). A lambda bound more
+	/// than once notes its names again, and the last time, the one that counts, stays.
+	/// </summary>
+	void Note(SyntaxNode node, TextKind kind)
+	{
+		if (program.Names is { } names && node is { Kind: NodeKind.Name, IsMissing: false })
+			names[node.Index] = kind;
+	}
+
 	BoundExpression BindName(SyntaxNode node)
+	{
+		var bound = BindNameCore(node);
+		// An error's name is noted in UnknownName, and one that may be an enum's member in ConvertEnumName.
+		if (program.Names is not null && bound is not (BoundError or BoundEnumName))
+			Note(node, bound is BoundProcedureGroup ? TextKind.Procedure : FindConstant(node.Text) is not null ? TextKind.Constant : TextKind.Name);
+		return bound;
+	}
+
+	BoundExpression BindNameCore(SyntaxNode node)
 	{
 		var name = node.Text;
 		if (FindConstant(name) is { } constant)
@@ -206,6 +225,11 @@ sealed partial class BodyBinder
 		if (constantBeingBound is not null && NotConstantName(node, name))
 			return new BoundError(node);
 		var variable = Lookup(name);
+		// 'say Math' is an error until its dot is typed, and the name of a type all the same.
+		if (program.Names is not null)
+			Note(node, TypeSymbol.FromKeyword(name) is not null || program.Types.Find(name, 0).Length > 0 ? TextKind.Type
+				: program.Types.IsNamespace(name) ? TextKind.Namespace
+				: variable is null && FindProcedure(name) is not null ? TextKind.Procedure : TextKind.Name);
 		if (TypeSymbol.FromKeyword(name) is not null || program.Types.Find(name, 0).Length > 0)
 			Report(DiagnosticCode.NotAValue, node, name, program.Tree.Lex[program.Tree[node.Index].Token + 1].Kind == TokenKind.OpenParen ? "a type before a blank" : "a type");
 		else if (program.Types.IsNamespace(name))
@@ -645,9 +669,14 @@ sealed partial class BodyBinder
 		}
 
 		if (FindProcedure(name) is not null)
+		{
+			Note(callee, TextKind.Procedure);
 			return BindProcedureCall(call, callee, arguments);
+		}
+
 		if (TypeSymbol.FromKeyword(name) is { } keywordType)
 		{
+			Note(callee, TextKind.Type);
 			// BigInteger(1, 2)-like calls of the named numeric types with constructors make objects; one value is a cast.
 			if (arguments.Count != 1 && keywordType.Kind == TypeKind.Clr && keywordType.ClrType.GetConstructors().Length > 0)
 				return BindObjectCreation(call, callee, keywordType, arguments);
@@ -655,6 +684,8 @@ sealed partial class BodyBinder
 		}
 
 		var types = program.Types.Find(name, 0);
+		if (types.Length > 0)
+			Note(callee, TextKind.Type);
 		if (types.Length == 1)
 			return BindObjectCreation(call, callee, TypeSymbol.From(types[0]), arguments);
 		if (types.Length > 1)
@@ -668,6 +699,7 @@ sealed partial class BodyBinder
 		if (char.IsUpper(name[0]) && (Enumerable.Range(1, 8).Any(arity => program.Types.Find(name, arity).Length > 0)
 			|| NotGrantedQuietly(name) is not null) || RequestedByName(name, 0))
 		{
+			Note(callee, TextKind.Type);
 			ResolveTypeName(callee, name, 0);
 			return BindArgumentsOnly(call, arguments);
 		}
@@ -849,6 +881,10 @@ sealed partial class BodyBinder
 		program.EnsureStack(node);
 		if (node.IsMissing)
 			return TypeSymbol.Error;
+		// The classifier cannot see every type's place: that 'int' in 'x is string or int' is one takes the value's type to say.
+		// What is left of a dot is noted as it is bound.
+		if (program.Names is not null)
+			Note(node.Kind == NodeKind.MemberAccess ? node.Children[^1] : node, TextKind.Type);
 
 		switch (node.Kind)
 		{

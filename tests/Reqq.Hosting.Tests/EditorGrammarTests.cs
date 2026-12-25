@@ -120,6 +120,26 @@ public class EditorGrammarTests
 	}
 
 	/// <summary>
+	/// A keyword keeps its shade when the language server's colors replace the grammar's, as they do a moment after a script is
+	/// opened: the extension gives each kind of keyword the server tells apart (its modifiers, as <c>ServerTests</c> has them) the
+	/// scope the grammar gives the same word. With another one the word would change color before the reader's eyes.
+	/// </summary>
+	[Test]
+	[Arguments("say 1", "say", "keyword")]
+	[Arguments("x = a and b", "and", "keyword.wordOperator")]
+	[Arguments("procedure f()", "procedure", "keyword.declarator")]
+	[Arguments("f = lam x to x", "lam", "keyword.declarator")]
+	[Arguments("x as int", "as", "keyword.typeWord")]
+	[Arguments("x = true", "true", "keyword.literal")]
+	public async Task A_keyword_has_the_grammars_shade_from_the_server_too(string line, string word, string selector)
+	{
+		using var package = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "editors", "vscode", "package.json")));
+		var scope = package.RootElement.GetProperty("contributes").GetProperty("semanticTokenScopes")[0].GetProperty("scopes").GetProperty(selector)[0].GetString()!;
+		var at = line.IndexOf(word, StringComparison.Ordinal);
+		await Assert.That(LoadGrammar().TokenizeLine(line).Tokens.Last(t => t.StartIndex <= at).Scopes[^1]).IsEqualTo(scope);
+	}
+
+	/// <summary>
 	/// The editor indents the line after one that opens a block, and no other: a block closed on its own line needs none, and
 	/// <c>do</c> or <c>end</c> in a comment or a string opens and closes nothing. The lines are those where a
 	/// simpler pattern went wrong. The pattern is JavaScript's to VS Code; what it uses means the same to .NET.
@@ -192,7 +212,7 @@ public class EditorGrammarTests
 
 	static IGrammar LoadGrammar() => new Registry(new GrammarFile()).LoadGrammar("source.reqq");
 
-	static string RepositoryRoot()
+	internal static string RepositoryRoot()
 	{
 		for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
 			if (File.Exists(Path.Combine(dir.FullName, "Reqq.slnx")))

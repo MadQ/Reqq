@@ -10,6 +10,7 @@ static class Failures
 	{
 		Thrown(output);
 		Checked(output);
+		Colored(output);
 		Warned(output);
 		Dropped(output);
 		await StoppedAsync(output);
@@ -49,6 +50,18 @@ static class Failures
 			""";
 		foreach (var diagnostic in engine.Check(script, "job.reqq", grantUses: true).Diagnostics)
 			output.WriteLine($"{diagnostic.Line},{diagnostic.Column} to {diagnostic.EndLine},{diagnostic.EndColumn}: {diagnostic.Id}");
+	}
+
+	static void Colored(TextWriter output)
+	{
+		var engine = new ReqqEngine();
+		const string Script = """
+			constant Top = 10
+			say Math.Max(Top, totl)
+			""";
+		var pieces = engine.Classify(Script, out var check);
+		output.WriteLine(string.Join("; ", pieces.Select(piece => $"{Script.Substring(piece.Start, piece.Length)}: {piece.Kind}")));
+		output.WriteLine($"{check.Diagnostics.Count} error");
 	}
 
 	static void Warned(TextWriter output)

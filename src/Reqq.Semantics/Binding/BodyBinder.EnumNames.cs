@@ -163,6 +163,7 @@ sealed partial class BodyBinder
 			return name.Natural();
 		if (EnumMember(e, name.Name) is not { } member)
 			return UnknownName(name.Syntax, e);
+		Note(name.Syntax, TextKind.Member);
 		if (name.IsProcedure)
 			return ReportClash(name.Syntax, e);
 		if (!CheckGranted(e, name.Syntax))

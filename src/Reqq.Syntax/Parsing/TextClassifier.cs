@@ -28,6 +28,23 @@ public enum TextKind
 
 	/// <summary>An operator that is not a word.</summary>
 	Operator,
+
+	// The rest only when the binder has said what the names are (TextClassifier.Classify's 'names').
+
+	/// <summary>A constant's name.</summary>
+	Constant,
+
+	/// <summary>A procedure's name.</summary>
+	Procedure,
+
+	/// <summary>The name of a .NET method that is called.</summary>
+	Method,
+
+	/// <summary>The name of any other member: a property, a field, an event, an enum's value.</summary>
+	Member,
+
+	/// <summary>A namespace, or a part of one.</summary>
+	Namespace,
 }
 
 /// <summary>A piece of a text: where it is, in UTF-16 characters, and what.</summary>
@@ -47,8 +64,12 @@ public readonly record struct TextGroup(int Start, int Length, int Depth);
 /// </remarks>
 public static class TextClassifier
 {
-	/// <summary>The pieces of <paramref name="tree"/>'s text, in order; blanks and punctuation are left out.</summary>
-	public static List<TextPiece> Classify(ParseResult tree)
+	/// <summary>
+	/// The pieces of <paramref name="tree"/>'s text, in order; blanks and punctuation are left out. With <paramref name="names"/>,
+	/// what the binder found the names to be, by the index of the node that owns each, names are told apart further
+	/// (<see cref="TextKind.Constant"/> and what follows it).
+	/// </summary>
+	public static List<TextPiece> Classify(ParseResult tree, IReadOnlyDictionary<int, TextKind>? names = null)
 	{
 		var tokens = tree.Lex.Tokens;
 		var nodes = tree.Nodes;
@@ -76,7 +97,53 @@ public static class TextClassifier
 			};
 		}
 
+		if (names is not null)
+		{
+			NamesByPlace(tree, inType, kinds);
+			foreach (var (n, kind) in names)
+				kinds[nodes[n].Token] = Plus(kind);
+		}
+
 		return Spans(tree, kinds);
+	}
+
+	/// <summary>What the place of a name alone says, for those the binder says nothing of: a declaration's, and a member's of a value it knows nothing of.</summary>
+	static void NamesByPlace(ParseResult tree, bool[] inType, byte[] kinds)
+	{
+		var nodes = tree.Nodes;
+		for (var n = 0; n < nodes.Length; n++)
+			switch (nodes[n].Kind)
+			{
+				case NodeKind.Constant when nodes[n].OwnsToken:
+					kinds[nodes[n].Token] = Plus(TextKind.Constant);
+					break;
+				case NodeKind.Procedure:
+					Set(First(tree, n), TextKind.Procedure);
+					break;
+				// The last child, the name after the dot, is the node just before it.
+				case NodeKind.MemberAccess when !inType[n]:
+					Set(n - 1, TextKind.Member);
+					break;
+				// After what it calls, so this says the last word.
+				case NodeKind.Call when First(tree, n) is >= 0 and var callee && nodes[callee].Kind == NodeKind.MemberAccess:
+					Set(callee - 1, TextKind.Method);
+					break;
+			}
+
+		void Set(int n, TextKind kind)
+		{
+			var nodes = tree.Nodes;
+			if (n >= 0 && nodes[n] is { Kind: NodeKind.Name, OwnsToken: true } name && tree.Lex.Tokens[name.Token].Kind == TokenKind.Identifier)
+				kinds[name.Token] = Plus(kind);
+		}
+
+		static int First(ParseResult tree, int n)
+		{
+			var first = -1;
+			foreach (var child in tree.ChildrenReversed(n))
+				first = child;
+			return first;
+		}
 	}
 
 	/// <summary>

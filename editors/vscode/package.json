@@ -2,7 +2,7 @@
 	"name": "reqq",
 	"displayName": "Reqq",
 	"description": "Errors as you type, colors, brackets and comments for Reqq scripts (.reqq)",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"publisher": "madq",
 	"private": true,
 	"repository": { "type": "git", "url": "https://github.com/MadQ/Reqq.git", "directory": "editors/vscode" },
@@ -34,6 +34,27 @@
 				"path": "./syntaxes/reqq.tmLanguage.json"
 			}
 		],
+		"semanticTokenModifiers": [
+			{ "id": "wordOperator", "description": "A keyword that is an operator, such as 'and'." },
+			{ "id": "declarator", "description": "A keyword that starts a procedure or a lambda." },
+			{ "id": "typeWord", "description": "A keyword with a type after it, such as 'as'." },
+			{ "id": "literal", "description": "A keyword that is a value: 'true', 'false' or 'null'." }
+		],
+		"semanticTokenScopes": [
+			{
+				"language": "reqq",
+				"scopes": {
+					"keyword": ["keyword.control.reqq"],
+					"keyword.wordOperator": ["keyword.operator.word.reqq"],
+					"keyword.declarator": ["storage.type.reqq"],
+					"keyword.typeWord": ["keyword.other.reqq"],
+					"keyword.literal": ["constant.language.reqq"]
+				}
+			}
+		],
+		"configurationDefaults": {
+			"[reqq]": { "editor.semanticHighlighting.enabled": true }
+		},
 		"configuration": {
 			"title": "Reqq",
 			"properties": {
