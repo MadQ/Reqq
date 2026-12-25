@@ -72,3 +72,14 @@ q = 5
 q + 1
 o = 5
 o.Length
+-- An out argument changes a type too, also where the call reads the old value, but not where the entry has used the name before, as
+-- the call may not run. An assignment sees the type it leaves: the bool is no int.
+n = "7"
+ok = int.TryParse(n, out n)
+n + 1
+s = "abc"
+say s; ok = false and int.TryParse("5", out s); say s
+ok = false and int.TryParse("5", out s)
+s
+s = int.TryParse("5", out s)
+s

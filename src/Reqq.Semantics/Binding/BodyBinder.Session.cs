@@ -1,4 +1,5 @@
 using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Lexing;
 using Reqq.Syntax.Parsing;
 
 namespace Reqq.Semantics.Binding;
@@ -67,24 +68,26 @@ sealed partial class BodyBinder
 				if (child.Span.Start <= start && start < child.Span.End)
 					inside = child;
 			if (inside is not { } next)
-				return isOut && !IsNamedBefore(at);
+				return isOut && !IsNamedBefore(at, start);
+			// An 'out' argument may stand where it doesn't run ('ok = c and f(out x)'), so only where no clause before it uses the name. The
+			// clause's own uses are of the old variable: 'ok = int.TryParse(n, out n)'. Not 'n += f(out n)', which would add to the new one.
 			if (depth == 0 && next.Kind is NodeKind.Assignment or NodeKind.Parse)
-				return true;
+				return !isOut || !IsNamedBefore(at, next.TokenKind == TokenKind.Equals ? next.Span.Start : start);
 			// 'do x over xs', in another loop too: people use the same few names for their loops. There only where nothing
 			// before it uses the name, as that would go on reading the old variable in the next pass.
 			if (next.Kind is NodeKind.Iteration or NodeKind.Over && next.Children is [var control, ..] && start < control.Span.End)
-				return depth == 1 || !IsNamedBefore(at);
+				return depth == 1 || !IsNamedBefore(at, start);
 			node = next;
 		}
 	}
 
-	/// <summary>Whether the entry has the name at <paramref name="at"/> anywhere before it.</summary>
-	bool IsNamedBefore(SyntaxNode at)
+	/// <summary>Whether the entry has the name at <paramref name="at"/> anywhere before <paramref name="start"/>.</summary>
+	static bool IsNamedBefore(SyntaxNode at, int start)
 	{
 		var nodes = at.Tree.Nodes;
 		var name = at.Text;
 		for (var i = 0; i < nodes.Length; i++)
-			if (nodes[i].Kind == NodeKind.Name && at.Tree.GetSpan(i).Start < at.Span.Start && at.Tree.GetText(i) == name)
+			if (nodes[i].Kind == NodeKind.Name && at.Tree.GetSpan(i).Start < start && at.Tree.GetText(i) == name)
 				return true;
 		return false;
 	}

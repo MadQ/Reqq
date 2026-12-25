@@ -1,0 +1,4 @@
+-- invalid: RQ0102
+-- The 'out' argument defines the variable, an int, before the assignment gives it the call's bool. This stopped the compiler with
+-- an ArgumentException, as the assignment had looked the name up before the call was bound.
+n = int.TryParse("5", out n)

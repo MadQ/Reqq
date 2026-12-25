@@ -2645,6 +2645,8 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		bound with the new type, which would be wrong after a branch not taken. There it is RQ0102, as in a script, and so is a second type
 		in one entry. A loop inside a block, and an `out` argument, may change a type too, where the entry has not named the variable
 		before: people use the same few names for their loops.
+		Where it then assigns nothing, as over an empty list, the session keeps the old variable; the rest of the entry sees the new type's
+		default.
 	- *An `object` makes the variable `dynamic`,* as `object` says nothing about what it is.
 	- *`null`, `[]` and an enum member's name* have no type of their own, and take the variable's. So does what may
 		have several, a method's name or a lambda whose parameters have no types, where it fits.

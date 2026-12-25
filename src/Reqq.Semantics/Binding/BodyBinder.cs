@@ -566,6 +566,8 @@ sealed partial class BodyBinder
 		if (clause.TokenKind == TokenKind.Equals)
 		{
 			var value = BindValue(valueNode);
+			// Again: an 'out' argument in the value may have defined the name, or given it another type (Taking).
+			variable = Lookup(name) ?? variable;
 			if (variable?.Type is null)
 			{
 				// The variable takes the value's type, so nothing expects an enum of it: no RQ0208 (ConvertPlain).
