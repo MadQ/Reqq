@@ -115,10 +115,15 @@ sealed class Editor : IDisposable
 		return [.. words];
 	}
 
-	/// <summary>The next message, which must be what is wrong in a document: its URI, and each problem as <c>RQ0101 (0,5)-(0,9)</c>, places from 0.</summary>
+	/// <summary>
+	/// The next message, which must be what is wrong in a document: its URI, and each problem as <c>RQ0101 (0,5)-(0,9)</c>, places from 0.
+	/// A request to ask for the colors again is passed over: after a file changed, the server sends one or not, as its timing has it.
+	/// </summary>
 	public (string Uri, string[] Problems, JsonArray Diagnostics) Published()
 	{
 		var message = Read()!;
+		while ((string?)message["method"] == "workspace/semanticTokens/refresh")
+			message = Read()!;
 		if ((string?)message["method"] != "textDocument/publishDiagnostics")
 			throw new InvalidOperationException($"Not diagnostics: {message.ToJsonString()}");
 		var diagnostics = message["params"]!["diagnostics"]!.AsArray();

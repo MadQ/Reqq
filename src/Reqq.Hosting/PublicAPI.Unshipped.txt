@@ -42,6 +42,7 @@ Reqq.Hosting.RunResult.MissingGrants.get -> System.Collections.Generic.IReadOnly
 Reqq.Hosting.RunResult.Ran.get -> bool
 Reqq.Hosting.ScriptDiagnostic
 Reqq.Hosting.ScriptDiagnostic.Column.get -> int
+static Reqq.Hosting.ScriptDiagnostic.HelpLink(string! id) -> string!
 Reqq.Hosting.ScriptDiagnostic.Id.get -> string!
 Reqq.Hosting.ScriptDiagnostic.Line.get -> int
 Reqq.Hosting.ScriptDiagnostic.Message.get -> string!

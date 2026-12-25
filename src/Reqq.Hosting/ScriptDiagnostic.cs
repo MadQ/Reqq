@@ -1,3 +1,4 @@
+using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Text;
@@ -26,6 +27,14 @@ public sealed class ScriptDiagnostic
 	/// <summary>Its ID, such as <c>RQ0101</c>; each has a page in <c>docs/diagnostics/</c>.</summary>
 	public string Id { get; }
 
+	/// <summary>The address of the page about an ID, such as <c>RQ0101</c>, for an editor or a console that can show a link.</summary>
+	/// <param name="id">The ID, a diagnostic's or a run-time error's (<see cref="ReqqException.Id"/>).</param>
+	/// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
+	public static string HelpLink(string id)
+	{
+		ArgumentNullException.ThrowIfNull(id);
+		return $"https://github.com/MadQ/Reqq/blob/dev/docs/diagnostics/{id}.md";
+	}
 	/// <summary>Whether it is an error, which stops the script from running, or a warning.</summary>
 	public ScriptSeverity Severity { get; }
 

@@ -32,7 +32,9 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	session's variables, constants and procedures, then keywords, then the types and namespaces
 	you may use. Typing a **dot** lists the members of what is left of it: `s.` lists a string's
 	members, `Math.` its static ones, `System.Collections.` what that namespace holds. For a generic
-	type, `(Comparer of int).` lists its static members and `Dictionary.` the types nested in it. After
+	type, `(Comparer of int).` lists its static members and `Dictionary.` the types nested in it. In
+	`xs.Where(.`, a [terse lambda](../language/lambdas.md#terse-lambdas), it lists the members of an item of `xs`, when `xs` was declared
+	with a type: `xs as array of string = ["a", "bb"]`. After
 	`as` and `of`, only types and namespaces are listed. A
 	`dynamic` variable lists the members of the value it holds now. **Tab** indents where nothing
 	completes the word before the caret, in a string or a comment too; with the list open, Tab or
@@ -74,6 +76,7 @@ the `...` prompt for each line after the first of an entry.
 	ends the entry, and what it assigned before the error stays. Errors are written as the `reqq`
 	command writes a script's, placed in the entry: `(1,5): error RQ0100: …`. An error in a
 	procedure an earlier entry defined is placed in that procedure: `<procedure bump>(2,2): error …`.
+	At a console, the ID is a link to its page, where the terminal knows links: in Windows Terminal, hold Ctrl and click it.
 - **`#abutment off`**, on a line of its own or first in an entry, turns blank concatenation off
 	for that entry and the ones after it, until `#abutment on`. A procedure keeps the mode it was
 	defined in.
@@ -122,5 +125,4 @@ is there for every entry with or without one.
 
 ## Not yet
 
-Help with a call's overloads, the members of a variable the entry itself assigns, extension
-methods in the completion list, and interactive tracing (`trace ?results`).
+Help with a call's overloads, the entry's own variables in the completion list, and interactive tracing (`trace ?results`).

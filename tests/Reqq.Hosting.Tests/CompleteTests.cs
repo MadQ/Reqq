@@ -31,6 +31,31 @@ public class CompleteTests
 	static string[] Names(ScriptCompletions completions) => [.. completions.Items.Select(i => i.Text)];
 
 	/// <summary>
+	/// After a dot, what the entry around it says of the value counts: the item of a terse lambda and a lambda's parameter have the
+	/// type the call gives them, a loop's variable in a procedure that of the collection's items, and a variable the entry declares its own type.
+	/// </summary>
+	/// <remarks>
+	/// None of these is known to the session, so binding what is left of the dot alone finds nothing. The entries end at the caret, as they
+	/// do while they are typed, with their brackets open. <c>n</c> is a number in the session and a string in the lambda: the lambda's
+	/// counts. The session has a constant and a procedure, which are appended to an entry as it is bound, inside the open
+	/// bracket: they must not get in the way.
+	/// </remarks>
+	[Test]
+	[Arguments("xs.Where(.|")]
+	[Arguments("xs.Where(.Tri|")]
+	[Arguments("[\"a\"].Where(.|")]
+	[Arguments("xs.Where(.Length > 1).OrderBy(.|")]
+	[Arguments("xs.Where(lam x to x.|")]
+	[Arguments("xs.Where(lam n to n.|")]
+	[Arguments("procedure p\n\tdo y over [\"a\"]\n\t\tsay y.|")]
+	[Arguments("s as string = \"a\"\nsay s.|")]
+	[Arguments("procedure p(s as string)\n\tsay s.|")]
+	public async Task After_a_dot_the_entry_around_it_says_what_the_value_is(string entry)
+	{
+		var session = NewSession("xs as array of string = [\"a\", \"bb\"]", "n as int = 1", "constant top = 3", "procedure twice(x as int)\n\treturn x * 2\nend");
+		await Assert.That(Names(Complete(session, entry))).Contains("Trim").And.DoesNotContain("say");
+	}
+	/// <summary>
 	/// A line that starts with a dot goes on with the one before it, so completion after that dot offers the members of the
 	/// last value there: a string's <c>Trim</c>, as after <c>"a".</c> on one line, and with a part of the name typed too.
 	/// </summary>

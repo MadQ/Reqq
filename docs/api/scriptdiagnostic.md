@@ -76,6 +76,20 @@ Whether it is an error, which stops the script from running, or a warning.
 
 ## Methods
 
+### HelpLink
+
+```csharp
+public static string HelpLink(string id)
+```
+
+The address of the page about an ID, such as `RQ0101`, for an editor or a console that can show a link.
+
+- `id`: The ID, a diagnostic's or a run-time error's ([`Id`](reqqexception.md#id)).
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `id` is null.
+
 ### ToString
 
 ```csharp
