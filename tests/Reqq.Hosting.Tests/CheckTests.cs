@@ -99,7 +99,8 @@ public class CheckTests
 	/// also where the method's <c>of</c> makes the whole of it look like a type; an enum's value, assigned and after <c>is</c>; a variable
 	/// named like its own type, which is the type before a static member and the variable before another; a name in a lambda that is
 	/// bound for several overloads; a type before its dot is typed, which is an error and still a type; and a name that is nothing, as an
-	/// argument, where it could have been an enum's value until the call was settled.
+	/// argument, where it could have been an enum's value until the call was settled; and a type that is a later part of a pattern,
+	/// where the parser reads a value.
 	/// </summary>
 	[Test]
 	[Arguments("constant top = 1\nsay top", "Constant:top Constant:top")]
@@ -112,6 +113,7 @@ public class CheckTests
 	[Arguments("DayOfWeek as DayOfWeek = Friday\nsay DayOfWeek.Monday DayOfWeek.ToString()", "Name:DayOfWeek Type:DayOfWeek Member:Friday Type:DayOfWeek Member:Monday Name:DayOfWeek Method:ToString")]
 	[Arguments("constant top = 1\na = [1, 2]\nsay a.Select(lam x to Math.Max(x, top)).Count()", "Constant:top Name:a Name:a Method:Select Name:x Type:Math Method:Max Name:x Constant:top Method:Count")]
 	[Arguments("say Math", "Type:Math")]
+	[Arguments("x as object = 1\nif x is string or int or not System.DateTime then nop", "Name:x Type:object Name:x Type:string Type:int Type:System Type:DateTime")]
 	[Arguments("say Math.Max(1, totl)", "Type:Math Method:Max Name:totl")]
 	public async Task Names_are_told_apart(string script, string expected)
 	{
