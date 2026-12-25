@@ -319,6 +319,7 @@ sealed partial class BodyBinder
 		if (IsOnlyGeneric(children[0]))
 		{
 			// 'Dictionary.Nothing': Dictionary is known, but not without type arguments.
+			Note(children[0], TextKind.Type);
 			Report(DiagnosticCode.UnknownType, node, Text(node));
 			return null;
 		}

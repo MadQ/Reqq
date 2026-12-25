@@ -100,7 +100,9 @@ public class CheckTests
 	/// named like its own type, which is the type before a static member and the variable before another; a name in a lambda that is
 	/// bound for several overloads; a type before its dot is typed, which is an error and still a type; and a name that is nothing, as an
 	/// argument, where it could have been an enum's value until the call was settled; and a type that is a later part of a pattern,
-	/// where the parser reads a value. In a <c>use</c>, a namespace, a type, and a type nested in another.
+	/// where the parser reads a value. In a <c>use</c>, a namespace, a type, and a type nested in another. A type
+	/// nested in a generic one is found as a whole, not part by part, so its parts are looked at on their own: with its type arguments,
+	/// without them, which is an error, and where there is no such type.
 	/// </summary>
 	[Test]
 	[Arguments("constant top = 1\nsay top", "Constant:top Constant:top")]
@@ -115,6 +117,8 @@ public class CheckTests
 	[Arguments("say Math", "Type:Math")]
 	[Arguments("x as object = 1\nif x is string or int or not System.DateTime then nop", "Name:x Type:object Name:x Type:string Type:int Namespace:System Type:DateTime")]
 	[Arguments("use System.IO, System.IO.File, System.Environment.SpecialFolder", "Namespace:System Namespace:IO Namespace:System Namespace:IO Type:File Namespace:System Type:Environment Type:SpecialFolder")]
+	[Arguments("say Dictionary.KeyCollection", "Type:Dictionary Type:KeyCollection")]
+	[Arguments("procedure f(k as System.Collections.Generic.Dictionary.KeyCollection of (string, int), n as Dictionary.Nothing)\nend", "Procedure:f Name:k Namespace:System Namespace:Collections Namespace:Generic Type:Dictionary Type:KeyCollection Type:string Type:int Name:n Type:Dictionary Type:Nothing")]
 	[Arguments("say Math.Max(1, totl)", "Type:Math Method:Max Name:totl")]
 	public async Task Names_are_told_apart(string script, string expected)
 	{
