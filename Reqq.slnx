@@ -40,6 +40,7 @@
 		<Project Path="tests/Reqq.Conformance/Reqq.Conformance.csproj" />
 		<File Path="tests/Libraries.targets" />
 		<Project Path="tests/libraries/Acme.Gears/Acme.Gears.csproj" />
+		<Project Path="tests/libraries/Acme.Traps/Acme.Traps.csproj" />
 		<Project Path="tests/libraries/Acme.Widgets/Acme.Widgets.csproj" />
 	</Folder>
 	<Folder Name="/bench/">

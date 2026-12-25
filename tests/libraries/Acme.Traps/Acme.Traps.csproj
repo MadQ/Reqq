@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- A library that tells when any of its code runs (Trap.cs), for the tests that checking a script runs none of it. -->
+</Project>

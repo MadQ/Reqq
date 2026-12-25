@@ -45,7 +45,20 @@ sealed class LibraryGrants
 	public static bool IsName(string name) => name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
 
 	/// <summary>Allows the library at the full path <paramref name="path"/>, whatever is in it.</summary>
-	public void Allow(string path) => allowed[path] = null;
+	public void Allow(string path)
+	{
+		lock (gate)
+			allowed[path] = null;
+	}
+
+	/// <summary>Allows the library at <paramref name="path"/>, relative to the current folder, as <c>--allow</c> and <c>#allow</c> do: null, or why not.</summary>
+	public string? AllowFile(string path)
+	{
+		if (!File.Exists(path))
+			return $"no library '{path}'";
+		Allow(Path.GetFullPath(path));
+		return null;
+	}
 
 	/// <summary>Allows the library of <paramref name="line"/>, a remembered one, while it is what it was.</summary>
 	public void AllowLine(string line)

@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+	<Import Project="..\Libraries.targets" />
+
 	<!-- Talks to the server as an editor does, in this process over pipes; Reqq.Cli.Tests starts the built command. -->
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Reqq.LanguageServer\Reqq.LanguageServer.csproj" />

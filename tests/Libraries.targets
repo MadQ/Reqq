@@ -6,6 +6,7 @@
 	<ItemGroup>
 		<ProjectReference Include="$(MSBuildThisFileDirectory)libraries\Acme.Widgets\Acme.Widgets.csproj" ReferenceOutputAssembly="false" OutputItemType="ReqqTestLibrary" />
 		<ProjectReference Include="$(MSBuildThisFileDirectory)libraries\Acme.Gears\Acme.Gears.csproj" ReferenceOutputAssembly="false" OutputItemType="ReqqTestLibrary" />
+		<ProjectReference Include="$(MSBuildThisFileDirectory)libraries\Acme.Traps\Acme.Traps.csproj" ReferenceOutputAssembly="false" OutputItemType="ReqqTestLibrary" />
 	</ItemGroup>
 
 	<Target Name="ReqqCopyTestLibraries" AfterTargets="CopyFilesToOutputDirectory">

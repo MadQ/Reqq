@@ -50,8 +50,14 @@ public sealed partial class Server
 	/// <summary>The document being checked, which notes the modules it asks for.</summary>
 	Document? current;
 
+	/// <summary>The libraries of the document that is looked at, for its check or a request.</summary>
+	DocumentLibraries? libraries;
+
 	/// <summary>Makes a server that reads from <paramref name="input"/> and answers on <paramref name="output"/>.</summary>
-	/// <param name="engine">What scripts are checked with: its grants, modules and address environments. The server's alone from now on.</param>
+	/// <param name="engine">
+	/// What scripts are checked with: its grants, modules, libraries and address environments. The server's alone from now on. Without
+	/// <see cref="ReqqEngine.Libraries"/> the server reads libraries from disk, runs none of their code, and does not lock their files.
+	/// </param>
 	/// <param name="version">What it tells the editor its version is.</param>
 	/// <param name="input">The editor's messages.</param>
 	/// <param name="output">Where the server's go.</param>
@@ -63,6 +69,7 @@ public sealed partial class Server
 		files = engine.Modules;
 		if (files is not null)
 			engine.Modules = Module;
+		engine.Libraries ??= LibraryResolvers.Files(load: path => libraries!.Load(path));
 	}
 
 	/// <summary>A document open in the editor.</summary>
@@ -86,6 +93,8 @@ public sealed partial class Server
 
 		/// <summary>The paths of the modules its last check loaded.</summary>
 		public readonly HashSet<string> Modules = new(FileUris.Paths);
+
+		public readonly DocumentLibraries Libraries = new();
 	}
 
 	/// <summary>Serves until the editor says <c>exit</c> or is gone. The exit code: 0 when it was told to shut down first, as the protocol has it.</summary>
@@ -296,10 +305,11 @@ public sealed partial class Server
 			case "textDocument/didClose" when documents.Remove(uri, out var closed):
 				// What is wrong in a file that is not open is not for its editor to list.
 				Publish(closed, []);
+				closed.Libraries.Forget();
 				Affected(closed);
 				break;
 			case "workspace/didChangeWatchedFiles":
-				// A module may be there now that was missing, so any of them.
+				// A module or a library may be there now that was missing, so any of them.
 				foreach (var document in documents.Values)
 					document.Changed = document.AffectedByOther = true;
 				break;
@@ -344,6 +354,13 @@ public sealed partial class Server
 
 	// ── Checking ──────────────────────────────────────────────────────────────────
 
+	/// <summary>Has the engine use the libraries of <paramref name="document"/>, as their files are now. To be called before it is given its text.</summary>
+	void LookAt(Document document)
+	{
+		libraries = document.Libraries;
+		libraries.Refresh();
+	}
+
 	void Check(Document document)
 	{
 		document.Changed = false;
@@ -353,7 +370,14 @@ public sealed partial class Server
 		current = document;
 		try
 		{
+			LookAt(document);
 			document.Pieces = engine.Classify(document.Text, out var check, document.Path, grantUses: true);
+			if (document.Libraries.IsInTheWay)
+			{
+				document.Libraries.Forget();
+				document.Pieces = engine.Classify(document.Text, out check, document.Path, grantUses: true);
+			}
+
 			var found = check.Diagnostics;
 			var published = new JsonArray();
 			foreach (var diagnostic in found)
@@ -407,6 +431,7 @@ public sealed partial class Server
 		var caret = Offset(text, position["line"]!.GetValue<int>(), position["character"]!.GetValue<int>());
 		return () =>
 		{
+			LookAt(document);
 			var items = new JsonArray();
 			foreach (var item in engine.Complete(text, caret, path, grantUses: true).Items)
 			{
@@ -440,7 +465,11 @@ public sealed partial class Server
 			return () => null;
 		var text = document.Text;
 		var at = Offset(text, position["line"]!.GetValue<int>(), position["character"]!.GetValue<int>());
-		return () => engine.Describe(text, at, document.Path, grantUses: true) is { } word ? shown(word, document) : null;
+		return () =>
+		{
+			LookAt(document);
+			return engine.Describe(text, at, document.Path, grantUses: true) is { } word ? shown(word, document) : null;
+		};
 	}
 
 	/// <summary>What is shown under the mouse: one line of Reqq, which the editor colors as it does a script.</summary>

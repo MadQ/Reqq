@@ -379,9 +379,18 @@ use Acme.Widgets
 	run. An elevated run therefore offers *once* alone, as an answer kept there must not be one that a program of the user's can change the meaning of.
 - **`Deny` holds** for a library's types.
 - **Found again at each run,** as modules are: the engine asks the resolver whether its answers are the same before it runs a program it kept.
-- Next: the same in the REPL and in the language server. The language server promises to run nothing of a script; whether reading a library's types can run code of
-	the library's (the constructors of its attributes, say) is to be tested first. After that, packages: `requires package "Dapper" "2.1.35"`, with a plan of its own
-	for downloads, versions and what they bring along.
+- **In the REPL `#allow` takes the path,** as it takes a type's name, and a refusal names it. *Rejected:* the question. The REPL asks for no other grant, and
+	an entry is typed again in one key.
+- **The language server asks nothing and runs nothing.** *Built 2026-12-24.* A script opened in an editor must not run a library's code, so the server reads
+	the file into memory and empties every method before .NET loads it. *Why:* not to call the code is not enough. A test library whose every piece of
+	code reports itself showed two that ran in a check: a default value that an attribute of the library computes, and the module
+	initializer, which .NET itself runs when a value of an enum of the library's is made. The file is not locked either, and can be built again.
+	- *Each document has a load context of its own,* so two scripts may have two versions open. One that changed is loaded again.
+	- *One with native code of its own in the file* (C++/CLI) is refused, as that runs when it loads. One compiled ahead of time (ReadyToRun)
+		loses its native code and loads.
+	- *Rejected:* `MetadataLoadContext`, which runs nothing either, but whose types are not the `typeof(…)` the binder compares with.
+- **A default value is what the metadata has:** a parameter whose default an attribute of the library's own computes gets its type's default, as in C#.
+- Next: packages, `requires package "Dapper" "2.1.35"`, with a plan of its own for downloads, versions and what they bring along.
 
 ### Taking a type away: `ReqqEngine.Deny`
 
@@ -2115,3 +2124,5 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-24: §1, *Static members of a generic type*: **Breaking:** `Dictionary of (string, int).KeyCollection(d)` is RQ0101, as it is with
 	the type in parentheses. Write `Dictionary.KeyCollection of (string, int)(d)`.
 - 2026-12-24: §1, *Libraries of a script's own*: `requires library "path"`, RQ0053 to RQ0055, RQ0225 and RQ0226. The hosting API has `ReqqEngine.Libraries` and `LibraryResolvers`.
+- 2026-12-24: §1, *Libraries of a script's own*: libraries in the REPL (`#allow lib/Acme.dll`) and in the language server, which empties their methods.
+	`LibraryResolvers.Files` takes `load`, and a default value that a library computes is its type's default.

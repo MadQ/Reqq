@@ -818,7 +818,8 @@ sealed class DynamicBinder : DynamicSite
 	static object? DefaultArgument(ParameterInfo parameter)
 	{
 		var type = parameter.ParameterType;
-		var value = parameter.HasDefaultValue ? parameter.DefaultValue : null;
+		// Raw, as a call that is bound before the script runs has it.
+		var value = parameter.RawDefaultValue;
 		if (value is null or DBNull or Missing)
 			return type.IsValueType && Nullable.GetUnderlyingType(type) is null ? RuntimeHelpers.GetUninitializedObject(type) : null;
 		var enumType = Nullable.GetUnderlyingType(type) ?? type;

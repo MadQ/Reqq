@@ -80,7 +80,13 @@ public sealed class ReplLoop
 	public Action<IReadOnlyList<Type>, IReadOnlyList<string>>? MissingGrants { get; init; }
 
 	/// <summary>
-	/// Grants the .NET type or namespace a <c>#allow</c> names, by the name as typed: returns null when it is granted,
+	/// Called with the errors of an entry or a <c>#load</c>, a line each as they were written, after <see cref="MissingGrants"/>: a host
+	/// can say what else would help (the <c>reqq</c> command, how to allow a library). Null for nothing.
+	/// </summary>
+	public Action<string>? Failed { get; init; }
+
+	/// <summary>
+	/// Grants the .NET type or namespace a <c>#allow</c> names, or what else the host lets it name (the <c>reqq</c> command, a library's path), by the name as typed: returns null when it is granted,
 	/// or why it cannot be. Null, the default, when the REPL may grant nothing: what its entries may use
 	/// is then its host's alone to say, and <c>#allow</c> is an error (RQ9002).
 	/// </summary>
@@ -197,9 +203,11 @@ public sealed class ReplLoop
 				ReqqCanceledException canceled => (canceled.Id, canceled.Description),
 				_ => (e.GetType().Name, e.Message),
 			};
-			errors.WriteLine(ScriptPlace.Of(e) is { } place ? $"{place}: error {id}: {message}" : $"error {id}: {message}");
+			var error = ScriptPlace.Of(e) is { } place ? $"{place}: error {id}: {message}" : $"error {id}: {message}";
+			errors.WriteLine(error);
 			if (e is ReqqException failed && failed.MissingGrants.Count + failed.MissingNamespaces.Count > 0)
 				MissingGrants?.Invoke(failed.MissingGrants, failed.MissingNamespaces);
+			Failed?.Invoke(error);
 			return null;
 		}
 		finally
@@ -211,6 +219,8 @@ public sealed class ReplLoop
 			errors.WriteLine(diagnostic);
 		if (result.MissingGrants.Count + result.MissingNamespaces.Count > 0)
 			MissingGrants?.Invoke(result.MissingGrants, result.MissingNamespaces);
+		if (Failed is not null && !result.Ran)
+			Failed(string.Join('\n', result.Diagnostics.Where(d => d.Severity == ScriptSeverity.Error)));
 		return result;
 	}
 
@@ -367,7 +377,8 @@ public sealed class ReplLoop
 	/// <summary>What <c>#help</c> says.</summary>
 	const string Help = """
 		Type Reqq: an entry runs when it is whole, and an expression says its value.
-		  #allow <type> …   grant .NET types or namespaces by their full names, as --allow does
+		  #allow <type> …   grant .NET types or namespaces by their full names, or a library (.dll) by
+		                    its path, as --allow does
 		  #load <path>      run a script in the session; its variables and procedures stay
 		  #help             this list
 		  exit              end the REPL

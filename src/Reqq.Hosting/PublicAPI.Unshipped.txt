@@ -190,6 +190,6 @@ Reqq.Hosting.ScriptLibrary.Assembly.get -> System.Reflection.Assembly?
 Reqq.Hosting.ScriptLibrary.Refused.get -> string?
 static Reqq.Hosting.ScriptLibrary.Refuse(string! reason) -> Reqq.Hosting.ScriptLibrary!
 Reqq.Hosting.LibraryResolvers
-static Reqq.Hosting.LibraryResolvers.Files(string? directory = null, bool shares = false, System.Func<string!, string?>? refuse = null) -> Reqq.Hosting.LibraryResolver!
+static Reqq.Hosting.LibraryResolvers.Files(string? directory = null, bool shares = false, System.Func<string!, string?>? refuse = null, System.Func<string!, System.Reflection.Assembly!>? load = null) -> Reqq.Hosting.LibraryResolver!
 Reqq.Hosting.ReqqEngine.Libraries.get -> Reqq.Hosting.LibraryResolver?
 Reqq.Hosting.ReqqEngine.Libraries.set -> void
