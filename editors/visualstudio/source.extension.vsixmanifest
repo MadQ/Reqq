@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
+	<Metadata>
+		<Identity Id="Reqq.VisualStudio" Version="0.1.0" Language="en-US" Publisher="MadQ" />
+		<DisplayName>Reqq</DisplayName>
+		<Description>Colors, brackets, comments and indenting for Reqq scripts (.reqq).</Description>
+		<MoreInfo>https://github.com/MadQ/Reqq</MoreInfo>
+		<Tags>reqq, language, script</Tags>
+	</Metadata>
+	<Installation>
+		<!-- Community stands for the other editions too. Visual Studio 2026 looks at the lower bound only. -->
+		<InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[17.14,)">
+			<ProductArchitecture>amd64</ProductArchitecture>
+		</InstallationTarget>
+		<InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[17.14,)">
+			<ProductArchitecture>arm64</ProductArchitecture>
+		</InstallationTarget>
+	</Installation>
+	<Prerequisites>
+		<Prerequisite Id="Microsoft.VisualStudio.Component.CoreEditor" Version="[17.14,)" DisplayName="Visual Studio core editor" />
+	</Prerequisites>
+	<Assets>
+		<Asset Type="Microsoft.VisualStudio.VsPackage" Path="reqq.pkgdef" />
+	</Assets>
+</PackageManifest>
