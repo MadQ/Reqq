@@ -33,8 +33,7 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	you may use. Typing a **dot** lists the members of what is left of it: `s.` lists a string's
 	members, `Math.` its static ones, `System.Collections.` what that namespace holds. For a generic
 	type, `(Comparer of int).` lists its static members and `Dictionary.` the types nested in it. In
-	`xs.Where(.`, a [terse lambda](../language/lambdas.md#terse-lambdas), it lists the members of an item of `xs`, when `xs` was declared
-	with a type: `xs as array of string = ["a", "bb"]`. After
+	`xs.Where(.`, a [terse lambda](../language/lambdas.md#terse-lambdas), it lists the members of an item of `xs`. After
 	`as` and `of`, only types and namespaces are listed. A
 	`dynamic` variable lists the members of the value it holds now. **Tab** indents where nothing
 	completes the word before the caret, in a string or a comment too; with the list open, Tab or
@@ -65,8 +64,8 @@ the `...` prompt for each line after the first of an entry.
 	(`do i = 1 to 3; i * i; end` says 1, 4 and 9); in a procedure's body it is an error, as in a
 	script.
 - **Variables are the session's.** A variable an entry assigns at its top level is kept for the
-	entries after it. One assigned without a declaration holds any value, as `dynamic` does, so a
-	later entry may give it a value of another type. One declared with a type, `n as int = 1`, keeps
+	entries after it. One assigned without a declaration has the type of its value, and a
+	later entry may [give it another](#a-variables-type). One declared with a type, `n as int = 1`, keeps
 	that type, and declaring it again, with another, replaces it.
 - **Procedures are the session's** too: an entry that defines one lets the entries after it call
 	it, and defining it again replaces it. A procedure sees the session's variables through
@@ -94,6 +93,27 @@ An entry may `requires "lib/tools.reqq"` a module, relative to the folder `reqq`
 its procedures and constants stay for the entries after it, and an edit to the file is in the next
 entry ([`requires`](../language/requires.md)).
 
+### A variable's type
+
+A variable you don't declare has the type of its value, as in a script. A later entry may give it a value of another type:
+
+```text
+reqq> b = File.ReadAllLines("names.txt")
+reqq> b.Count()
+12
+reqq> b = b.Count()
+reqq> b + 1
+13
+```
+
+- **In a branch or a loop's body** a variable keeps its type, as the line may not run: after `x = 1`, `if ok then x = "a"` is
+	[RQ0102](../diagnostics/RQ0102.md). So is a second type in one entry, `x = 1; x = "a"`.
+- **An entry that fails** before it assigns the variable leaves the value it had.
+- **A variable given an `object`** is [`dynamic`](../language/types.md#dynamic): its members are found when the entry runs. For one that takes any value
+	anywhere, declare it: `x as dynamic = 1`.
+- **A lambda** you made before goes on with the old value. **A procedure** sees the new variable, and when its body can't
+	take the new type, the entry is an error that names the procedure.
+
 ## Meta-commands
 
 A line that starts with `#` and one of these names is the REPL's, not Reqq: the REPL runs it
@@ -106,8 +126,7 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 	A name that ends in `.dll` is the file of a [library](../language/libraries.md) that an entry requires, from the folder `reqq` was
 	started in: `#allow lib/Acme.Widgets.dll`. Its code can do anything you can.
 - **`#load tools.reqq`** runs a script in the session, from the folder `reqq` was started in
-	unless the path says otherwise: its variables and procedures are the session's afterwards, so
-	one it assigns without a declaration is `dynamic`, as an entry's is. Otherwise it runs as a
+	unless the path says otherwise: its variables and procedures are the session's afterwards. Otherwise it runs as a
 	script: an expression alone is an error rather than a value said, its errors name its
 	path, its `#abutment` is its own, and its `exit` ends the script, not the REPL.
 - **`#address shell`** lets the entries that follow run programs with `address shell` and `address capture`, as

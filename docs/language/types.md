@@ -64,7 +64,7 @@ say value.Length
 
 A mistake on a `dynamic` value is found when the line runs, not before: a member it does not have is
 [RQ1005](../diagnostics/RQ1005.md), and an operator that does not fit is [RQ1002](../diagnostics/RQ1002.md). Nothing is `dynamic`
-unless you say so in a script. In the REPL, a variable assigned without a declaration [holds any value](../repl/README.md).
+unless you say so in a script. In the REPL, a variable you give an `object` without declaring it [is too](../repl/README.md#a-variables-type).
 
 ## Nullable types: `?`
 

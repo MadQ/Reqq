@@ -1,5 +1,5 @@
--- An entry's variable without a type is dynamic: a procedure of its name is still called while the variable holds nothing
--- that can be, whichever came first, and also after an entry that failed and left the variable null.
+-- A procedure of a variable's name is still called while the variable holds nothing
+-- that can be, whichever came first, and also after an entry that failed and left the variable at its default.
 q = 5
 procedure q()
 	return 7

@@ -129,8 +129,8 @@ script.reqq(4,1): error RQ1005: A dynamic value of type string has no member 'Le
 ```
 
 In a script, `dynamic` comes only from something `dynamic`. A variable whose first value is a `dynamic` one, or is worked out from
-one, is `dynamic` too, so write its type with `as` where you know it. In [the REPL](../../repl/README.md), a variable that you don't declare holds any
-value, so that you can try things.
+one, is `dynamic` too, so write its type with `as` where you know it. In [the REPL](../../repl/README.md#a-variables-type), a later line may
+give a variable that you didn't declare a value of another type, so that you can try things.
 
 ## Text and numbers stay apart
 

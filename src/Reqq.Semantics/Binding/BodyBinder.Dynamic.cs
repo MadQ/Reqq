@@ -65,7 +65,8 @@ sealed partial class BodyBinder
 		MeanVariable(target);
 		if (AssignsConstant(name, target, $"passed with '{node.Text}'") || variable is not null && !Writable(variable, target))
 			return new BoundError(node);
-		if (variable?.Type is { } type)
+		// A session variable that may take another type takes the parameter's (Referenced).
+		if (variable?.Type is { } type && !(isOut && MayTakeAnyType(variable, target, isOut: true)))
 			return type.Kind == TypeKind.Error ? new BoundError(node) : new BoundByReference(node, isOut, variable, type);
 		if (!isOut)
 		{

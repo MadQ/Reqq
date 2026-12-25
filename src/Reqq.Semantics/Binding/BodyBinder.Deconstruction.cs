@@ -165,8 +165,8 @@ sealed partial class BodyBinder
 		// A name the host exposed takes its type, as a variable does (with no setter, Assign reports it).
 		if (FindExposed(target.Syntax.Text) is { } exposed)
 			return exposed.Settable ? Convert(value, TypeSymbol.From(exposed.Type), value.Syntax) : Natural(value);
-		if (Lookup(target.Syntax.Text) is { Type: { } type, IsReadOnly: false })
-			return Convert(value, type, value.Syntax);
+		if (Lookup(target.Syntax.Text) is { Type: { } type, IsReadOnly: false } variable)
+			return MayTakeAnyType(variable, target.Syntax) ? ForSessionVariable(variable, value, target.Syntax, value.Syntax) : Convert(value, type, value.Syntax);
 		value = Natural(value);
 		if (value.Type.Kind != TypeKind.Null)
 			return value;
@@ -233,7 +233,7 @@ sealed partial class BodyBinder
 		if (variable?.Type is null)
 			variable = Define(name, value.Type, variable);
 		else
-			NoteAssigned(variable);
+			variable = Taking(variable, value.Type, at);
 		Defines(at, variable);
 		if (value.Type.Kind != TypeKind.Error)
 			statements.Add(new BoundAssignment(at, variable, ConvertPlain(value, variable.Type!, at)));

@@ -254,9 +254,8 @@ an abutment. Details in the [numeric model](numeric-model.md#2-literals).
 			for `List`; for `Dictionary` it is RQ0186.
 		- *Why the symbol keeps them and the .NET type does not:* identity goes by the .NET type, so
 			names cannot change a conversion or an overload, and neither tier sees them.
-		- In the REPL, a top-level variable without a declared type is `dynamic` (§13), and a
-			`dynamic` value's tuple has no names when the line runs: `p = (x: 1, y: 2)` then `p.x`
-			is RQ1005 there. `p as (x as int, y as int) = (1, 2)` keeps them, as in a script.
+		- A `dynamic` value's tuple has no names when the line runs: `p.x` is RQ1005. In the REPL a
+			variable has its value's type (§13), so `p = (x: 1, y: 2)` keeps them.
 	- **Conversions between tuple types** (*decided and built 2026-12-16*): any expression of a
 		tuple type, a variable as well as a tuple value, converts implicitly to another tuple type
 		of as many elements when each element does, and to a nullable one, as in C#:
@@ -636,8 +635,8 @@ only where the script asked for one.**
 ### Untyped locals
 
 Untyped locals get an **inferred static type**, like C# `var`: the first assignment fixes it.
-Holding values of any type needs an explicit `dynamic` declaration. REPL top-level variables
-are dynamic, unless declared with a type (§13).
+Holding values of any type needs an explicit `dynamic` declaration. A REPL
+session's variables may take another type in a later entry, unless declared with one (§13).
 
 ### Runtime values
 
@@ -2632,11 +2631,34 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	culture, grants and environments as they are when it starts.
 - **Variables live in cells the session keeps**, as `interpret`'s lists keep them (§9): each entry
 	is bound with the session's variables given to it, and each top-level variable it defines gets
-	a cell, which the session keeps for the entries after it. One assigned without a declaration is
-	`dynamic` (§4), so a later entry may give it a value of another type; one declared with a type
+	a cell, which the session keeps for the entries after it. One declared with a type
 	(`n as int = 1`) keeps it, as a declaration says what the user wants checked. Declaring a session
 	variable again, with any type, replaces it (in a script that is RQ0104), so a mistyped
 	declaration can be fixed without starting over.
+- **A variable no entry declared has the type of its value,** and a later entry that gives it a value of
+	another type makes a new variable in its place, as declaring it again does. *Decided and built 2026-12-25*
+	([dumb idea 18](dumb-ideas.md)).
+	- *Why not `dynamic`,* as it was until then: `b = File.ReadAllLines("a.txt")` then `b.Count()` was an error, as an
+		extension method, a lambda's parameter, an `out` argument and a tuple's names all need a type. So people had
+		to write types at a prompt, where a script needs none.
+	- *Only where the assignment is certain to run:* an entry's own clause, or the header of its loop. After it, the entry is
+		bound with the new type, which would be wrong after a branch not taken. There it is RQ0102, as in a script, and so is a second type
+		in one entry. A loop inside a block, and an `out` argument, may change a type too, where the entry has not named the variable
+		before: people use the same few names for their loops.
+		Where it then assigns nothing, as over an empty list, the session keeps the old variable; the rest of the entry sees the new type's
+		default.
+	- *An `object` makes the variable `dynamic`,* as `object` says nothing about what it is.
+	- *`null`, `[]` and an enum member's name* have no type of their own, and take the variable's. So does what may
+		have several, a method's name or a lambda whose parameters have no types, where it fits.
+	- *`+=` and the like* never change a type, as in a script.
+	- *An entry that fails first leaves the variable alone:* `b = File.ReadAllLines("typo")` does not cost what `b` held. The
+		same now goes for one declared again. The cell of such a variable knows whether it was assigned.
+	- *Shared variables:* a lambda made before goes on with the old variable. A procedure is bound anew with each entry, so a type its
+		body can't take is an error in it, and the entry is refused. In an entry that has called the procedure already, the type
+		can't change at all: the body was checked with the old one, and every later entry would fail in it.
+	- *`#load` and a host's `ReqqSession` do the same.* A script that changes a type is an error when loaded, as when it is run.
+	- *Rejected:* finding extension methods of a `dynamic` value when the line runs. A lambda among the arguments still
+		has no type then, and C# has neither.
 - **Procedures are kept as text** and bound again after each later entry's own text, so they see
 	the session's variables as they are now and the entry's lines keep their numbers. Defining one
 	again replaces it. *Rejected:* binding a call to a procedure of an earlier entry's program, which
@@ -2838,7 +2860,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		has none, and `x as st` no variable `stock`. *Rejected:* `Default` after `Comparer of int.`: picking it could not add the parentheses it
 		needs, and the error says how to write it.
 	- *A `dynamic` session variable* lists the members of the type of the value it holds now, as
-		Python's REPL does: `d = "hi"`, then `d.` lists a string's. Its static type has none.
+		Python's REPL does: `d as dynamic = "hi"`, then `d.` lists a string's. Its static type has none.
 	- *Only what the script may use*: no member of a type the host did not grant (RQ0133), no
 		namespace without a granted type, and only members a script can reach: no indexers,
 		operators, constructors or events.
@@ -3669,3 +3691,6 @@ Open questions elsewhere:
 - 2026-12-24: [Visual Studio](visual-studio.md), a new note: what an extension would take, and `.rqproj` files as SDK-style projects.
 - 2026-12-25: §13, the REPL: an error's ID is a link to its page at a console (`ReplLoop.Links`, `ScriptDiagnostic.HelpLink`), and completion
 	after a dot binds the whole entry, so `xs.Where(.` lists the members of an item.
+- 2026-12-25: **Breaking.** §13, the REPL: a session variable that no entry declared has the type of its value, not `dynamic`, and a later entry may give it
+	another. An error in a branch that gives it another type (RQ0102), and in `#load`ed scripts and `ReqqSession` too. An entry that fails before
+	it assigns a variable of a new type, declared or not, leaves the old one. In an entry that has called a procedure sharing it, a variable can't be declared again (RQ0104).

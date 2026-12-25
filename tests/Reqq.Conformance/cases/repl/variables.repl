@@ -1,5 +1,5 @@
 -- A variable an entry assigns is the session's: the entries after it read and assign it. One
--- assigned without a declaration is dynamic, so it can take a value of another type (2, then text);
+-- assigned without a declaration can take a value of another type (2, then text);
 -- one declared with a type keeps it (n is an int: 5, then 6 after +=).
 x = 2
 say x * 3

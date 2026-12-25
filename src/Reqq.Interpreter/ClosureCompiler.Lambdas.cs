@@ -306,3 +306,23 @@ sealed class Cell(ReqqValue value) : VariableCell
 
 	public override void Store(ReqqValue value) => Value = value;
 }
+
+/// <summary>
+/// Where a REPL entry keeps a top-level variable that takes the place of a session variable (<see cref="VariableSymbol.Replaces"/>): it knows whether
+/// the entry has assigned it, as one that failed first must not cost the session the value it had.
+/// </summary>
+sealed class ReplacingCell(ReqqValue value) : VariableCell
+{
+	ReqqValue value = value;
+
+	/// <summary>Whether anything was stored here since the entry started.</summary>
+	public bool IsAssigned { get; private set; }
+
+	public override ReqqValue Load() => value;
+
+	public override void Store(ReqqValue value)
+	{
+		this.value = value;
+		IsAssigned = true;
+	}
+}

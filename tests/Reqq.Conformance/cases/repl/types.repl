@@ -1,0 +1,85 @@
+-- A variable no entry declared has the type of its value, so extension methods, lambdas and a tuple's names work on it, and a later
+-- entry gives it another type with another value (language design §13).
+xs = ["a", "bb"]
+xs.Count()
+xs.Where(.Length > 1).Count()
+xs = xs.Count()
+xs + 1
+p = (x: 1, y: 2)
+p.x
+-- [] and null have no type of their own: they take the variable's.
+names = ["a"]
+names = []
+names.Length
+names = null
+names is null
+-- An entry that fails before it assigns the variable leaves it as it was, declared again or not; one that fails later doesn't.
+n = "seven"
+n = int.Parse(n)
+n
+n as int = int.Parse(n)
+n
+n = 7; raise InvalidOperationException("late")
+n + 1
+-- Only what is certain to run changes a type, and once: what follows is checked with the new one. A branch is an error, as in a script.
+if n > 1 then n = "text"
+n = "text"; n = 8
+n
+-- What fits is converted there.
+d = 1.5
+if d > 1 then d = 2
+d / 4
+-- Loops take over a name from anywhere, unless the entry has used it before; so do out arguments and parse.
+i = "text"
+do i = 1 to 2; end
+i
+do k = 1 to 1; do i over ["p"]; end; end
+i
+do k = 1 to 1; say i; do i = 1 to 2; end; end
+do i over ""; end
+i
+int.TryParse("41", out i)
+i + 1
+parse value "a b" with i rest
+i.Length
+(i, rest) = (rest, 5)
+i rest
+-- A called procedure was checked with the type its variable had, so neither way changes it in that entry; a type its body can't
+-- take is refused, and the session goes on.
+total = 0
+procedure add(k as int) expose total
+	total = total - k
+end
+add(2); total = "s"
+add(2); total as string = "s"
+total = "s"
+add(1)
+total
+total = 2.5
+add(1)
+total
+-- A lambda keeps the variable it was made with, once another type makes a new one.
+f = lam () to xs
+xs = 4
+f()
+xs = "text"
+f()
+-- An object says nothing about what it is, so its variable is dynamic. A declared one keeps the type it was given.
+o as object = "abc"
+q = o
+q.Length
+q = 5
+q + 1
+o = 5
+o.Length
+-- An out argument changes a type too, also where the call reads the old value, but not where the entry has used the name before, as
+-- the call may not run. An assignment sees the type it leaves: the bool is no int.
+n = "7"
+ok = int.TryParse(n, out n)
+n + 1
+s = "abc"
+say s; ok = false and int.TryParse("5", out s); say s
+ok = false and int.TryParse("5", out s)
+s
+s = int.TryParse("5", out s)
+s

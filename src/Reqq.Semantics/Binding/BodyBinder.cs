@@ -566,6 +566,8 @@ sealed partial class BodyBinder
 		if (clause.TokenKind == TokenKind.Equals)
 		{
 			var value = BindValue(valueNode);
+			// Again: an 'out' argument in the value may have defined the name, or given it another type (Taking).
+			variable = Lookup(name) ?? variable;
 			if (variable?.Type is null)
 			{
 				// The variable takes the value's type, so nothing expects an enum of it: no RQ0208 (ConvertPlain).
@@ -582,8 +584,11 @@ sealed partial class BodyBinder
 				return new BoundAssignment(clause, variable, ConvertPlain(value, variable.Type!, valueNode));
 			}
 
-			NoteAssigned(variable);
-			return new BoundAssignment(clause, variable, Convert(value, variable.Type!, valueNode));
+			value = ForSessionVariable(variable, value, target, valueNode);
+			var assigned = Taking(variable, value.Type, target);
+			if (assigned != variable)
+				Defines(target, assigned);
+			return new BoundAssignment(clause, assigned, Convert(value, assigned.Type!, valueNode));
 		}
 
 		// A lambda or a method group added to a delegate takes the delegate's type (BindDelegateBinary).
@@ -1007,8 +1012,7 @@ sealed partial class BodyBinder
 			// Treated as a missing control variable: its type would only give a second error.
 			if (!Writable(variable, node))
 				return null;
-			NoteAssigned(variable);
-			return variable;
+			return Taking(variable, inferred, node);
 		}
 
 		if (inferred.Kind == TypeKind.Null)
@@ -1284,17 +1288,19 @@ sealed partial class BodyBinder
 	/// </summary>
 	VariableSymbol Define(string name, TypeSymbol type, VariableSymbol? existing, bool declared = false)
 	{
-		// A REPL entry's top-level variable holds any value, unless it is declared with a type (language design §4, §13).
-		if (program.IsEntry && !declared && type.Kind != TypeKind.Error && (existing?.Kind ?? (owner is null ? VariableKind.TopLevel : VariableKind.Local)) == VariableKind.TopLevel)
-			type = TypeSymbol.Dynamic;
+		// A REPL entry's top-level variable may take a value of another type later, unless it is declared with a type (language design §4, §13).
+		var changes = program.IsEntry && !declared && (existing?.Kind ?? (owner is null ? VariableKind.TopLevel : VariableKind.Local)) == VariableKind.TopLevel;
+		if (changes)
+			type = SessionType(type);
 		if (existing is not null)
 		{
 			existing.Type = type;
+			existing.MayChangeType = changes;
 			NoteAssigned(existing);
 			return existing;
 		}
 
-		var variable = new VariableSymbol(name, type, owner is null ? VariableKind.TopLevel : VariableKind.Local, owner, slots.Count);
+		var variable = new VariableSymbol(name, type, owner is null ? VariableKind.TopLevel : VariableKind.Local, owner, slots.Count) { MayChangeType = changes };
 		slots.Add(variable);
 		scope.Add(name, variable);
 		if (owner is null)
@@ -1329,10 +1335,14 @@ sealed partial class BodyBinder
 			return Define(name, type, existing, declared: true);
 
 		// A REPL entry may declare a session variable again, with another type: a new variable, which the session keeps instead.
-		if (program.IsEntry && existing is { IsGiven: true } && owner is null)
+		// Not after the entry called a procedure that shares it, whose body was checked with the old type only: every later entry
+		// would fail in it.
+		if (program.IsEntry && existing is { IsGiven: true } && owner is null && !program.Exposes.Exists(e => e.Variable == existing))
 		{
 			scope.Remove(name);
-			return Define(name, type, null, declared: true);
+			var variable = Define(name, type, null, declared: true);
+			variable.Replaces = true;
+			return variable;
 		}
 
 		Report(DiagnosticCode.AlreadyDeclared, at, name);

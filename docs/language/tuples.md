@@ -52,8 +52,6 @@ say wide ((1, 2) = (1, 2))
 - **Elements can have names:** `(x as int, y as int)` in a type, `(x: 1, y: 2)` in a value. A variable or member used as an element
 	names it after itself, unless the name cannot be used: `(n, n)` has only `Item1` and `Item2`. A name reads and writes like a
 	member, `p.x`.
-- **In the REPL,** a variable without a declared type is `dynamic`, and its tuple has only `Item1`, `Item2` and so on
-	([RQ1005](../diagnostics/RQ1005.md)). Declare it to keep the names: `p as (x as int, y as int) = (1, 2)`.
 - **Some names cannot be used** ([RQ0186](../diagnostics/RQ0186.md)): another element's name, `ItemN` for another position, the name
 	of a member every tuple has, such as `ToString`, a name on a single value or type in parentheses, or one in a list after `of`
 	that is not a tuple, as in `Dictionary of (k as int, v as int)`.

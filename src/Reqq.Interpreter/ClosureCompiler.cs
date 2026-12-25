@@ -47,7 +47,7 @@ sealed partial class ClosureCompiler
 		// A variable an interpret gives this code starts as the cell it is given (ScriptInterpreter.RunInterpreted); one
 		// an interpret of this program lists starts at its default, in a cell of its own.
 		var defaults = SlotDefaults(program.Variables.Where(v => !v.IsGiven));
-		var cells = program.Variables.Where(v => v is { IsCaptured: true, IsGiven: false }).Select(v => (v.Slot, Make: program.MayMove ? TypedCell(v) : null)).ToArray();
+		var cells = program.Variables.Where(v => v is { IsCaptured: true, IsGiven: false }).Select(v => (v.Slot, Make: v.Replaces ? value => new ReplacingCell(value) : program.MayMove ? TypedCell(v) : null)).ToArray();
 		if (defaults.Length == 0 && cells.Length == 0)
 			return main;
 		return m =>

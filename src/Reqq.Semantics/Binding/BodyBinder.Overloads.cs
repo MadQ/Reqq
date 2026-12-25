@@ -1188,6 +1188,11 @@ sealed partial class BodyBinder
 				variable = Define(name, type, variable ?? reference.Existing);
 				Defines(reference.Syntax.Children[0], variable);
 			}
+			else if (Taking(variable, type, reference.Syntax.Children[0], isOut: true) is var taking && taking != variable)
+			{
+				variable = taking;
+				Defines(reference.Syntax.Children[0], variable);
+			}
 			else if (variable.Type.ClrType != type.ClrType)
 			{
 				Report(DiagnosticCode.ByReferenceType, reference.Syntax, name, type.Name);
