@@ -175,6 +175,41 @@ public sealed class TypeScope
 	public bool IsNeededByLibrary(Type type) => !Libraries.IsEmpty && !Libraries.Contains(type.Assembly) && !LoadableTypes.IsPlatformAssembly(type.Assembly)
 		&& Libraries.Any(library => library.GetReferencedAssemblies().Any(needed => needed.Name == type.Assembly.GetName().Name));
 
+	/// <summary>
+	/// Loads what the <see cref="Libraries"/> refer to and .NET has not loaded yet, from beside them, so that an error about it does not
+	/// depend on what the process has run before; whether there was any. Only for errors: .NET loads it itself where it is used.
+	/// </summary>
+	public bool LoadNeeded()
+	{
+		if (Libraries.IsEmpty)
+			return false;
+		var any = false;
+		var loaded = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		foreach (var library in Libraries)
+		{
+			// One the host made from bytes has no folder.
+			if (library.IsDynamic || library.Location is not { Length: > 0 } location)
+				continue;
+			foreach (var reference in library.GetReferencedAssemblies())
+			{
+				var path = Path.Combine(Path.GetDirectoryName(location)!, $"{reference.Name}.dll");
+				if (!loaded.Add(reference.Name) || !File.Exists(path))
+					continue;
+				try
+				{
+					Assembly.LoadFrom(path);
+					any = true;
+				}
+				catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
+				{
+					// Then its names stay unknown, as they are to the library.
+				}
+			}
+		}
+
+		return any;
+	}
+
 	/// <summary>The loaded library that one of the <see cref="Libraries"/> needs and that has public types in namespace <paramref name="ns"/>, exactly; null for none, or where .NET has that namespace too.</summary>
 	public Assembly? NeededLibraryWith(string ns) => Libraries.IsEmpty || LoadableTypes.IsPlatformNamespace(ns) ? null
 		: AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic).SelectMany(PublicTypes).FirstOrDefault(t => t.Namespace == ns && IsNeededByLibrary(t))?.Assembly;

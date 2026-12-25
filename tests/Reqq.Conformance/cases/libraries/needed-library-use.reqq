@@ -1,0 +1,5 @@
+-- invalid: RQ0226
+-- A 'use' of one type is the same, in an editor's check too, which takes any other 'use' as granted.
+requires library "lib/Acme.Widgets.dll"
+use Acme.Gears.Gear
+say Gear(3).Teeth

@@ -221,6 +221,29 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// A <c>use</c> of what is in a library that the required one needs is RQ0226, a namespace and a type alike, though nothing
+	/// has loaded that library yet, and no option is suggested, as none would help.
+	/// </summary>
+	/// <remarks>
+	/// The conformance cases say the same, but in a process that has loaded <c>Acme.Gears</c> for another case or not: only
+	/// a process of its own shows that the error does not depend on it.
+	/// </remarks>
+	[Test]
+	[Arguments("Acme.Gears")]
+	[Arguments("Acme.Gears.Gear")]
+	public async Task What_a_library_needs_is_named_before_anything_loads_it(string used)
+	{
+		using var folder = new ScriptFolder();
+		var library = CopyLibrary(folder, "Acme.Widgets.dll");
+		CopyLibrary(folder, "Acme.Gears.dll");
+		var script = folder.Write("gears.reqq", $"requires library \"Acme.Widgets.dll\"\nuse {used}\nsay 1");
+
+		var run = Reqq("--allow", library, script);
+
+		await Assert.That(run).IsEqualTo(new Run(1, "", $"{script}(2,5): error RQ0226: '{used}' is in the library 'Acme.Gears', which a library of the script's needs. To use it here, the script needs a 'requires library' for it too.\n"));
+	}
+
+	/// <summary>
 	/// A library without one that it needs is RQ0055, which names the missing one, not a .NET error out of the compiler.
 	/// </summary>
 	/// <remarks>

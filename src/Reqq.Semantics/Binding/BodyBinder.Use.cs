@@ -68,14 +68,16 @@ sealed partial class BodyBinder
 			}
 
 			// Of a library the script did not ask for: no grant would do, and one of the namespace would not last, as the library may not be loaded the next time.
-			if (arity == 0 && program.Types.NeededLibraryWith(qualified) is { } library)
+			if (program.Types.LoadNeeded() && FindNamed(program.Types, qualified, arity) is { } needed)
+				NotePath(name, type = needed);
+			else if (arity == 0 && program.Types.NeededLibraryWith(qualified) is { } library)
 			{
 				if (program.RequestedNamespaces.Add(qualified))
 					Report(DiagnosticCode.LibraryNotRequired, node, qualified, library.GetName().Name);
 				return;
 			}
 			// Then what nothing has loaded yet, a type or a namespace: last, as looking there is slow the first time.
-			if ((arity != 0 || !TypeScope.IsLoadedNamespace(qualified)) && FindNamed(program.Types, qualified, arity, unloaded: true) is { } found)
+			else if ((arity != 0 || !TypeScope.IsLoadedNamespace(qualified)) && FindNamed(program.Types, qualified, arity, unloaded: true) is { } found)
 				NotePath(name, type = found);
 			else if (arity == 0 && (TypeScope.IsLoadedNamespace(qualified) || LoadableTypes.LoadNamespace(qualified)))
 			{
@@ -108,7 +110,7 @@ sealed partial class BodyBinder
 		}
 
 		// A library's own type needs no grant beyond the library's.
-		if (program.Types.MissingGrant(type) is { } asked && (program.GrantsUses || program.Types.IsFromLibrary(asked)))
+		if (program.Types.MissingGrant(type) is { } asked && (program.GrantsUses && !program.Types.IsNeededByLibrary(asked) || program.Types.IsFromLibrary(asked)))
 		{
 			program.Types = program.Types.With([asked]);
 			return;
@@ -128,8 +130,8 @@ sealed partial class BodyBinder
 		}
 
 		// Nothing to grant for a type the host denied: it knows.
-		if (program.Types.MissingGrant(type) is { } needed)
-			program.NeedGrant(needed, node.Span.Start);
+		if (program.Types.MissingGrant(type) is { } lacking)
+			program.NeedGrant(lacking, node.Span.Start);
 	}
 
 	/// <summary>Notes what the parts of the dotted <paramref name="name"/> are: <paramref name="type"/>, the types it is nested in, and namespaces.</summary>
