@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 23:57 EST (Eastern Standard Time)**
+**2026-12-25 00:29 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `718cb59`. No task branch is left. All 3,345 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `4588016`. No task branch is left. All 3,362 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -57,6 +57,8 @@ merged into `dev` and pushed. The last merge is `718cb59`. No task branch is lef
 | `a0990b6` | `requires library` in the REPL, where `#allow lib/Acme.dll` allows one, and in editors, where none of a library's code runs; `LibraryResolvers.Files` takes `load`. The extension for Visual Studio Code is 0.4.1 |
 | `6055c9f` | An extension for Visual Studio 2026 ([editors](../../editors/README.md#visual-studio)): colors, brackets, comments, indenting. Slice 1 of 7 |
 | `718cb59` | The language server in Visual Studio: errors, completion, hover, go to definition, with an option for the path to `reqq`. The extension is 0.2.0. Slice 2 of 7 |
+| `dcb69c5` | In the REPL, an error's ID is a link to its page (idea 15), and `xs.Where(.` lists members (idea 16), as completion after a dot binds the whole entry; `ReplLoop.Links`, `ScriptDiagnostic.HelpLink` for hosts |
+| `4588016` | Exact colors in Visual Studio, those of C#, by its own names for them. The extension is 0.3.0. Slice 3 of 7 |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -184,7 +186,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 - **Nothing of 2026-12-23 and 24 was run on Linux or macOS,** the elevated answers' folders (`/var/lib/reqq`, `/var/db/reqq`) included.
 - An older Windows program reads `with input`'s UTF-8 in the console's code page, and Windows' own `sort` takes
   lines of one character for UTF-16 (in `docs/language/command.md`).
-- The REPL offers no members after a terse lambda's dot (`xs.Where(.`), and outside an argument (`f = .name`) there are
+- The REPL offers members after a terse lambda's dot (`xs.Where(.`) only when `xs` was declared with a type, as such a call needs one there; and outside an argument (`f = .name`) there are
   no terse lambdas.
 - The preview pane's previewer was tried in Windows' preview process with a small program of the session's, in dark colors. Not
   tried: Explorer itself, light colors, a contrast theme, the keyboard, and Windows on ARM, which has none.
@@ -195,7 +197,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 - The question for a library was answered with "once" in a hidden, elevated console by a script. *Always* for one was not tried at a console.
 - Libraries in the editor were tested through the language server's protocol, not in Visual Studio Code's window. A library with native code in the same file (C++/CLI) is RQ0055 there.
 - Nobody has followed the pages' steps for `--register`, double-clicking, the context menu and the preview pane.
-- What Visual Studio Code gets for each word was checked, but nobody looked at the colors in a light theme. In Visual Studio 2026 the dark theme was looked at, by a picture of its window; the light one and 17.14 were not tried.
+- What Visual Studio Code gets for each word was checked, but nobody looked at the colors in a light theme. In Visual Studio 2026 both were looked at, by pictures of its window; 17.14 was not tried.
 - An update of the Visual Studio extension over an older version needs `devenv /updateconfiguration` once ([editors](../../editors/README.md#visual-studio)). Only installing with `VSIXInstaller` was tried.
 - A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
 - The site was looked at in Chrome only, at one window size. No CI builds it, and it isn't hosted anywhere.
@@ -208,8 +210,9 @@ real terminal.
 Candidates, none started and in no order:
 
 - **Packages,** `requires package "Dapper" "2.1.35"`, with a plan of its own: downloads, versions, what they bring along.
-- **Visual Studio, slice 3:** exact colors ([the note](../design/visual-studio.md#slices), slices agreed). `and` and `is not` are gray now, and a procedure has a type's color.
-- **The REPL's completion after a terse lambda's dot** (idea 16): files have it, the REPL doesn't. Ideas 14 to 21 are new, from the owner; 18, *dynamic by default in the REPL*, is to be talked about.
+- **Visual Studio, slice 4:** run the open script in a terminal ([the note](../design/visual-studio.md#slices), slices agreed).
+- **Dynamic by default in the REPL** (idea 18), to be talked about: `xs = ["a"]` makes `xs` `dynamic`, so extension methods, and completion for them, don't work on it. Ideas 19 and
+  20 are ways around it. Ideas 14 to 21 are new, from the owner.
 - **`.rqproj` files,** slices 5 and 6. Decided: a console program first, its program is `main.reqq`, no sandbox. The experiment is in `artifacts/rqproj-try`
   (gitignored, so on this machine only). It needs a compiler that writes a DLL to disk.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
