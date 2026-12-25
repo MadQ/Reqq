@@ -1,6 +1,6 @@
 # NuGet packages: `requires package`
 
-**Status:** a plan, proposed 2026-12-25. Nothing of it is built, and the [questions](#questions-for-the-owner) are open. It goes on from
+**Status:** a plan, agreed 2026-12-25. Nothing of it is built yet. It goes on from
 [`requires library`](dotnet-interop.md#libraries-of-a-scripts-own-requires-library).
 
 ```text
@@ -26,7 +26,7 @@ use Dapper
 
 ## Fetching
 
-**Proposed: NuGet's restore, `NuGet.Commands`.** It reads the user's `nuget.config` with private feeds and passwords, picks versions, checks hashes, and fills the folder that all of .NET shares
+**NuGet's restore, `NuGet.Commands`.** It reads the user's `nuget.config` with private feeds and passwords, picks versions, checks hashes, and fills the folder that all of .NET shares
 (`~/.nuget/packages`). Microsoft's Aspire does it this way in a program of its own [docs].
 
 - *Rejected: starting `dotnet restore`.* It needs the SDK, and `reqq` is for machines that may not have it.
@@ -74,13 +74,12 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 
 **Tests** use a feed in a folder, made of packages the test project builds, so no test needs the network.
 
-## Questions for the owner
+## Decided
 
-1. **Required and exact version?** Proposed: yes.
-2. **NuGet's own code in `reqq`,** at 4.6 MB? Proposed: yes.
-3. **Fetch first, then ask?** Proposed: yes. The other way round, the question can't say what comes along.
-4. **Does a `nuget.config` beside the script count?** Proposed: yes, with the source named in the question. Without it, a team's scripts could not use the team's feed.
+Agreed 2026-12-25, all as proposed: the version is required and exact; NuGet's own code is part of `reqq`; it fetches first and asks then; a `nuget.config` beside the script counts,
+and the question names a source other than nuget.org.
 
 ## Change log
 
 - 2026-12-25: first version, a plan.
+- 2026-12-25: agreed as proposed.

@@ -1,6 +1,6 @@
 # Compiling to disk
 
-**Status:** a plan, proposed 2026-12-25. Nothing of it is built, and the [questions](#questions-for-the-owner) are open.
+**Status:** a plan, agreed 2026-12-25. Nothing of it is built yet.
 
 What it takes for `reqq` to write a script as a program, a DLL that `dotnet` starts without `reqq`. Reqq projects need it
 ([Visual Studio](visual-studio.md#projects)): the .NET SDK does the rest once something makes an assembly.
@@ -42,14 +42,14 @@ What it takes for `reqq` to write a script as a program, a DLL that `dotnet` sta
 
 `Main` calls one method, with the script's class, its places and its arguments. That method is code `reqq` has today, in `Program.cs`, `ShellEnvironment` and `ScriptThreads`.
 
-**Proposed: a project of its own, `Reqq.Program`,** that references `Reqq.Runtime` alone, and that `Reqq.Hosting` and `Reqq.Cli` use too. *Why:* the same code then runs both ways, and a built program
+**a project of its own, `Reqq.Program`,** that references `Reqq.Runtime` alone, and that `Reqq.Hosting` and `Reqq.Cli` use too. *Why:* the same code then runs both ways, and a built program
 carries 0.2 MB and not the 3 MB of the parser, the binder and both tiers. [§14](language-design.md#14-solution-structure) gets a row for it, and Hosting may reference it.
 
 ### `dynamic`
 
 An operation on a `dynamic` value is decided as it runs, by an object the binder makes: the member's name, the static types of the arguments, the constants among them. Compiled code gets these objects in an array.
 
-**Proposed: the program makes them itself,** with IL that calls a factory with those facts, as C# does for its own `dynamic`. The program then needs `Reqq.Semantics` and `Reqq.Syntax` beside it, 1.8 MB more,
+**the program makes them itself,** with IL that calls a factory with those facts, as C# does for its own `dynamic`. The program then needs `Reqq.Semantics` and `Reqq.Syntax` beside it, 1.8 MB more,
 and only when it has such an operation. *Rejected:* binding the script's text again as it starts. That is less work, but every start would pay for a compile.
 
 ### `interpret` and `trace ?`
@@ -79,13 +79,12 @@ Then [Visual Studio's slices 5 and 6](visual-studio.md#slices): `Reqq.Sdk`, whos
 
 **Tests:** every conformance case that can be built is built, loaded from its file, and must say what the other tiers say: a fourth way to run the suite. A few run as real processes, for the exit code, the errors and Ctrl+C.
 
-## Questions for the owner
+## Decided
 
-1. **`reqq --build` for everyone, or only for projects?** Proposed: for everyone. It is the same code, it is how we test it, and one script that should run without `reqq` needs no project.
-2. **Is slice 1 useful without `dynamic`?** Proposed: yes, with the error. The samples show that ordinary scripts are typed.
-3. **`Reqq.Program` as a new project?** Proposed: yes, for the size, and so that `reqq` and a built program can't drift apart.
-4. **May a built program have an `interpret` at all?** Proposed: yes, in slice 3. It costs only those programs that use it.
+Agreed 2026-12-25, all as proposed, and before packages: `--build` is for everyone; the first slice leaves out `dynamic` and `interpret`, with an error; `Reqq.Program` is a project of its own;
+a built program may have an `interpret`, from slice 3 on.
 
 ## Change log
 
 - 2026-12-25: first version, a plan.
+- 2026-12-25: agreed as proposed.
