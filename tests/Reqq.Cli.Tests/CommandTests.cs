@@ -222,7 +222,7 @@ public class CommandTests
 
 	/// <summary>
 	/// A <c>use</c> of what is in a library that the required one needs is RQ0226, a namespace and a type alike, though nothing
-	/// has loaded that library yet, and no option is suggested, as none would help.
+	/// has loaded that library yet, and no option is suggested, as none would help. With the sandbox off, either works at once.
 	/// </summary>
 	/// <remarks>
 	/// The conformance cases say the same, but in a process that has loaded <c>Acme.Gears</c> for another case or not: only
@@ -236,11 +236,12 @@ public class CommandTests
 		using var folder = new ScriptFolder();
 		var library = CopyLibrary(folder, "Acme.Widgets.dll");
 		CopyLibrary(folder, "Acme.Gears.dll");
-		var script = folder.Write("gears.reqq", $"requires library \"Acme.Widgets.dll\"\nuse {used}\nsay 1");
+		var script = folder.Write("gears.reqq", $"requires library \"Acme.Widgets.dll\"\nuse {used}\nsay Gear(3).Teeth");
 
 		var run = Reqq("--allow", library, script);
 
 		await Assert.That(run).IsEqualTo(new Run(1, "", $"{script}(2,5): error RQ0226: '{used}' is in the library 'Acme.Gears', which a library of the script's needs. To use it here, the script needs a 'requires library' for it too.\n"));
+		await Assert.That(Reqq("--dangerously-grant-all", script).Output).IsEqualTo("3\n");
 	}
 
 	/// <summary>

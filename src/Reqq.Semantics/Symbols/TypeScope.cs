@@ -193,12 +193,12 @@ public sealed class TypeScope
 			foreach (var reference in library.GetReferencedAssemblies())
 			{
 				var path = Path.Combine(Path.GetDirectoryName(location)!, $"{reference.Name}.dll");
-				if (!loaded.Add(reference.Name) || !File.Exists(path))
+				if (loaded.Contains(reference.Name) || !File.Exists(path))
 					continue;
 				try
 				{
-					Assembly.LoadFrom(path);
-					any = true;
+					// By its own name, which a file can differ from: such a one is new once only.
+					any |= loaded.Add(Assembly.LoadFrom(path).GetName().Name);
 				}
 				catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
 				{

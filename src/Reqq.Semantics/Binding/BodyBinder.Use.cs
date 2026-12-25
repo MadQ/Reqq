@@ -61,6 +61,12 @@ sealed partial class BodyBinder
 			// Not a type: a namespace, met only by a grant of the namespace, not by grants of its types one by one.
 			if (arity == 0 && program.Types.IsNamespaceGranted(qualified))
 				return;
+			// The answers from here on would else depend on what the process has loaded. The second time there is nothing left to load.
+			if (program.Types.LoadNeeded())
+			{
+				BindUsedType(node);
+				return;
+			}
 			if (arity == 0 && program.Types.AllowsNamespace(qualified))
 			{
 				program.Types = program.Types.WithNamespace(qualified);
@@ -68,16 +74,14 @@ sealed partial class BodyBinder
 			}
 
 			// Of a library the script did not ask for: no grant would do, and one of the namespace would not last, as the library may not be loaded the next time.
-			if (program.Types.LoadNeeded() && FindNamed(program.Types, qualified, arity) is { } needed)
-				NotePath(name, type = needed);
-			else if (arity == 0 && program.Types.NeededLibraryWith(qualified) is { } library)
+			if (arity == 0 && program.Types.NeededLibraryWith(qualified) is { } library)
 			{
 				if (program.RequestedNamespaces.Add(qualified))
 					Report(DiagnosticCode.LibraryNotRequired, node, qualified, library.GetName().Name);
 				return;
 			}
 			// Then what nothing has loaded yet, a type or a namespace: last, as looking there is slow the first time.
-			else if ((arity != 0 || !TypeScope.IsLoadedNamespace(qualified)) && FindNamed(program.Types, qualified, arity, unloaded: true) is { } found)
+			if ((arity != 0 || !TypeScope.IsLoadedNamespace(qualified)) && FindNamed(program.Types, qualified, arity, unloaded: true) is { } found)
 				NotePath(name, type = found);
 			else if (arity == 0 && (TypeScope.IsLoadedNamespace(qualified) || LoadableTypes.LoadNamespace(qualified)))
 			{
