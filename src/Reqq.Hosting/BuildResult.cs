@@ -32,8 +32,8 @@ public sealed class BuildResult
 
 	/// <summary>
 	/// Writes the program's files to <paramref name="folder"/>, over those of an earlier build: the program and its
-	/// <c>.runtimeconfig.json</c>, the libraries of Reqq's that it needs (two, or four when it does something with a <c>dynamic</c>
-	/// value), and the script's own libraries, with what they need beside them. <c>dotnet main.dll</c> then runs it.
+	/// <c>.runtimeconfig.json</c>, the libraries of Reqq's that it needs (two; four when it does something with a <c>dynamic</c>
+	/// value; and seven, all that runs a script, when it has an <c>interpret</c> or a <c>trace ?</c>), and the script's own libraries, with what they need beside them. <c>dotnet main.dll</c> then runs it.
 	/// </summary>
 	/// <param name="folder">The folder, which is made if it is missing.</param>
 	/// <returns>The full path of the program.</returns>

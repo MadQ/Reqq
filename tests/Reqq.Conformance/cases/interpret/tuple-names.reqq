@@ -1,0 +1,11 @@
+-- Two variables of one name and one type but for the names of a tuple's elements: each 'interpret' knows its own.
+first((x: 1, y: 2))
+second((a: 3, b: 4))
+
+procedure first(p as (x as int, y as int))
+	interpret "say p.x p.y" using p
+end
+
+procedure second(p as (a as int, b as int))
+	interpret "say p.a p.b" using p
+end

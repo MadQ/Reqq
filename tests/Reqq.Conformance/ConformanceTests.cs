@@ -32,9 +32,9 @@ public class ConformanceTests
 	public Task Case_gives_its_expected_result(string name) => ConformanceRunner.CheckCase(name, Tiers);
 
 	/// <summary>
-	/// A case that runs can be built into a program, unless it has what a program can't: an <c>interpret</c>, a <c>trace ?</c>, or an environment or a name of the host's. The built
+	/// A case that runs can be built into a program, unless it has what a program can't: an environment or a name of the host's. The built
 	/// way leaves out what can't be built, so without this a build that refused too much would go unseen: the reasons are
-	/// held against what the case's lines say, and most cases, more than 320 of some 400 that run, must be built.
+	/// held against what the case's lines say, and most cases, more than 385 of some 400 that run, must be built.
 	/// </summary>
 	[Test]
 	public async Task A_case_is_built_unless_a_program_cannot_have_what_it_has()
@@ -52,8 +52,6 @@ public class ConformanceTests
 			{
 				string[] expected = problem.Message switch
 				{
-					var m when m.Contains("'interpret'") => ["interpret"],
-					var m when m.Contains("'trace ?'") => ["trace"],
 					var m when m.Contains("environment") => ["-- address:"],
 					var m when m.Contains("a name of the host's") => ["-- expose:", "-- property:"],
 					_ => [],
@@ -64,7 +62,7 @@ public class ConformanceTests
 			}
 		});
 		await Assert.That(string.Join("\n", wrong.Order(StringComparer.Ordinal))).IsEqualTo("");
-		await Assert.That(built).IsGreaterThan(320);
+		await Assert.That(built).IsGreaterThan(385);
 	}
 
 	/// <summary>

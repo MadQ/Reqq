@@ -494,6 +494,13 @@ public sealed class TypeScope
 	/// <summary>Whether the host granted namespace <paramref name="ns"/> as a namespace (<see cref="WithNamespace"/>), which a script's <c>use</c> of it needs.</summary>
 	public bool IsNamespaceGranted(string ns) => grantedNamespaces.Contains(ns);
 
+	/// <summary>The namespaces granted as such (<see cref="IsNamespaceGranted"/>).</summary>
+	internal IReadOnlyCollection<string> GrantedNamespaces => grantedNamespaces;
+
+	/// <summary>This scope with <paramref name="names"/> granted as namespaces, whose types are granted already: for a built program, which has both written down.</summary>
+	internal TypeScope WithNamespacesGranted(IEnumerable<string?> names) =>
+		new(all, environments, denied, [.. grantedNamespaces, .. names.OfType<string>()]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, LibraryLookup = LibraryLookup, Libraries = Libraries };
+
 	/// <summary>Whether <paramref name="ns"/> is a namespace a script may name in a <c>use</c> as everything is allowed. Its types are loaded then, for <see cref="WithNamespace"/>.</summary>
 	public bool AllowsNamespace(string ns) => AllowsEverything && LoadableTypes.LoadNamespace(ns);
 

@@ -1,6 +1,6 @@
 # Compiling to disk
 
-**Status:** agreed 2026-12-25. Slices 1 and 2 are built: `reqq --build`, for scripts without `interpret` and `trace ?`. The rest is a plan.
+**Status:** agreed 2026-12-25. Slices 1 to 3 are built: `reqq --build`, for every script that `reqq` runs. The rest is a plan.
 
 How `reqq` writes a script as a program, a DLL that `dotnet` starts without `reqq`. Reqq projects need it
 ([Visual Studio](visual-studio.md#projects)): the .NET SDK does the rest once something makes an assembly.
@@ -30,6 +30,7 @@ How `reqq` writes a script as a program, a DLL that `dotnet` starts without `req
 | `main.runtimeconfig.json` | the .NET it runs on: the one that `reqq` runs on |
 | `Reqq.Runtime.dll`, `Reqq.Program.dll` | what every built program needs, about 0.2 MB |
 | `Reqq.Semantics.dll`, `Reqq.Syntax.dll` | what decides a `dynamic` operation, 1.8 MB more, and only for a script that has one |
+| `Reqq.Hosting.dll`, `Reqq.Interpreter.dll`, `Reqq.Emit.dll` | with those two, what runs code given as text: only for a script with an `interpret` or a `trace ?`, 3 MB in all |
 | the script's libraries | copies, with what is beside them that they need |
 
 - **`main.exe` is the SDK's work,** in a project: `reqq` alone has nothing to make one from.
@@ -73,6 +74,18 @@ written by name, so a library is not copied only because the script might have u
 Both run Reqq text as the program runs, so the program carries the whole language: Hosting and all below it, 3 MB. It also needs the names and types of the variables that the text may see, which the binder knows. Plain
 `trace` needs only the runtime.
 
+As built (`ProgramCode`, `ProgramInterpreter`), the program calls one method of Hosting's with data as `dynamic`'s is, and that is read the first time some code runs:
+
+- **The variables** that each `interpret` lists, and that each clause of a script that can pause has in reach, with their types.
+- **What the code may use:** every grant, by name, as a `use` of the script's gives a simple name its meaning in the code too; what is denied; the script's libraries; `shell` and `capture`.
+	A type that a host granted from a library of its own is there only if the program has that library, which it has when the script itself uses it.
+- **`requires` in the code counts from the program's folder,** as `script.folder` is that. The code of a module that was in a folder below the script's counts from that folder below the program's.
+	Building can't copy such files: only the run knows the code. The libraries that the script requires itself are found by their file's name, as they all lie beside the program.
+- **A host's own resolvers can't come along.** Where the script was built with everything allowed, as `reqq` does it, the code may require any file. Else it gets modules from the program's folder only, and no library but the script's own:
+	an engine that grants little must not make a program whose code can load anything.
+	The same holds with everything allowed when the host denied a type of a library that the program lacks: the program can't deny what it can't find, and a file could bring it back.
+- **An environment or a name of the host's own is no RQ0227 here,** as nothing knows it before the code runs: it is RQ1009, as any other name that the code has wrong.
+
 ### Debug information
 
 - **With the .NET debugger, breakpoints in `main.reqq` should work** in a built program, in Visual Studio and in Code with the C# extension [guess: only the stack trace was tried]. The
@@ -88,7 +101,7 @@ Both run Reqq text as the program runs, so the program carries the whole languag
 
 1. **Programs without `dynamic` and `interpret`** (*built 2026-12-25*): `reqq --build`, `Reqq.Program`, the four files, libraries. A script that had either got an error at the place that says it can't be built yet ([RQ0227](../diagnostics/RQ0227.md)).
 2. **`dynamic`** (*built 2026-12-25*).
-3. **`interpret` and `trace ?`.**
+3. **`interpret` and `trace ?`** (*built 2026-12-25*).
 4. **Debug information,** and trying breakpoints in both editors.
 
 Then [Visual Studio's slices 5 and 6](visual-studio.md#slices): `Reqq.Sdk`, whose `CoreCompile` calls `reqq --build`, and `.rqproj`. They need slice 1, and a way in for what the project references: a
@@ -107,3 +120,4 @@ a built program may have an `interpret`, from slice 3 on.
 - 2026-12-25: agreed as proposed.
 - 2026-12-25: slice 1 built. New here: what `script.path` is in a program, which files of a library are copied, `bin` beside the script without `--output`, and the environments a program has.
 - 2026-12-25: slice 2 built: `dynamic`. New here: what is written of each operation, and that the engine's grants go along.
+- 2026-12-25: slice 3 built: `interpret` and `trace ?`. New here: what the code may use, and where it finds modules and libraries.

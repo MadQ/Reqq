@@ -25,11 +25,12 @@ static partial class BuiltPrograms
 
 	/// <summary>
 	/// Builds and runs <paramref name="source"/>, on the engine its lines ask for: what it gave, as <see cref="ConformanceRunner.Run"/>
-	/// says it. Null when it can't be built (RQ0227), or asks where its own file is, which is another one here.
+	/// says it. Null when it can't be built (RQ0227), or asks where its own file is, which is another one here,
+	/// or interprets code that needs what only the run can tell it needs, and that a program lacks: an environment of the host's, or files beside it.
 	/// </summary>
 	public static Outcome? Run(string source, string path)
 	{
-		if (OwnFile().IsMatch(source))
+		if (OwnFile().IsMatch(source) || CodeWithNeeds().IsMatch(source))
 			return null;
 		var engine = ConformanceRunner.Engine(source, ExecutionTier.Compiled, configure: null, out var output, out var cancel);
 		var result = engine.Build(source, path, "case");
@@ -74,7 +75,11 @@ static partial class BuiltPrograms
 	[GeneratedRegex(@"\bscript\.(path|folder)\b")]
 	private static partial Regex OwnFile();
 
-	/// <summary>Loads a program and its libraries from its folder, as its process would, but for Reqq's two, which are this process's.</summary>
+	/// <summary>A string that starts with such a clause: the code of an <c>interpret</c>.</summary>
+	[GeneratedRegex("\"(requires|address)\\b")]
+	private static partial Regex CodeWithNeeds();
+
+	/// <summary>Loads a program and its libraries from its folder, as its process would, but for Reqq's own, which are this process's.</summary>
 	sealed class ProgramContext(string folder) : AssemblyLoadContext(isCollectible: true)
 	{
 		protected override Assembly? Load(AssemblyName name) =>

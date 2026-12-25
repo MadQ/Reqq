@@ -25,15 +25,18 @@ sealed partial class ScriptBuilder
 	/// <summary>The name of the program being built; null for a script to run.</summary>
 	string? programName;
 
+	/// <summary>What makes the program run code given as text, and whether that code may require modules (<see cref="ScriptCompiler.Build"/>).</summary>
+	(MethodInfo Create, bool LoadsModules) interpreter;
+
 	/// <summary>What the script has that a program can't, each once: code can be compiled twice, traced and not.</summary>
 	readonly List<Diagnostic> problems = [];
 
 	/// <summary>Builds <paramref name="program"/> into the program <paramref name="name"/>, which must not be used when there are <paramref name="problems"/>.</summary>
-	public static byte[] BuildProgram(BoundProgram program, string name, out List<Diagnostic> problems)
+	public static byte[] BuildProgram(BoundProgram program, string name, MethodInfo interpreter, bool loadsModules, out List<Diagnostic> problems)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot be compiled.");
-		var builder = new ScriptBuilder(program) { programName = name };
+		var builder = new ScriptBuilder(program) { programName = name, interpreter = (interpreter, loadsModules) };
 		var image = builder.Build().Assembly;
 		problems = builder.problems;
 		problems.Sort((a, b) => a.Span.Start.CompareTo(b.Span.Start));
@@ -54,13 +57,15 @@ sealed partial class ScriptBuilder
 		if (programName is null)
 			return;
 		var name = program.Environments[node.Index];
-		// One of a host's own may have the name, and then be called in another way.
-		if (ShellEnvironment.Find(name) is { } known && program.Types.FindEnvironment(name)?.Type == known.GetType())
+		if (IsInProgram(name))
 			return;
 		CannotBuild(node.Syntax, name.StartsWith(TypeScope.GetterKey(""), StringComparison.Ordinal) || name.StartsWith(TypeScope.SetterKey(""), StringComparison.Ordinal)
 			? $"'{name[TypeScope.GetterKey("").Length..]}' is a name of the host's, and the program would run without it"
 			: $"the environment '{name}' is the host's, and the program would run without it: it has 'shell' and 'capture'");
 	}
+
+	/// <summary>Whether the script's environment <paramref name="name"/> is one that a program has too. One of a host's own may have the name, and then be called in another way.</summary>
+	bool IsInProgram(string name) => ShellEnvironment.Find(name) is { } known && program.Types.FindEnvironment(name)?.Type == known.GetType();
 
 	/// <summary>The assembly's name. Set, not parsed, as a script's name may have a comma, which would mean something.</summary>
 	static AssemblyName ProgramAssemblyName(string name) => new() { Name = name, Version = new Version(1, 0, 0, 0) };
@@ -93,7 +98,10 @@ sealed partial class ScriptBuilder
 			il.Emit(OpCodes.Newarr, typeof(DynamicSite));
 		}
 
-		il.Emit(OpCodes.Ldnull);
+		if (program.Interprets)
+			EmitInterpreter(il, entry);
+		else
+			il.Emit(OpCodes.Ldnull);
 		il.Emit(OpCodes.Newobj, script);
 		il.Emit(OpCodes.Ret);
 
@@ -137,7 +145,7 @@ sealed partial class ScriptBuilder
 	{
 		var (data, types, methods) = ProgramSites.Write(sites);
 		EmitData(il, entry, "Sites", typeof(byte), data.Length, data);
-		EmitArray(il, typeof(Type), types, EmitType);
+		EmitArray(il, typeof(Type), types, type => EmitType(il, type));
 		EmitArray(il, typeof(MethodBase), methods, method =>
 		{
 			// 'Emit' takes a constructor to call only, so its token is asked for here.
@@ -149,14 +157,27 @@ sealed partial class ScriptBuilder
 			il.Emit(OpCodes.Ldtoken, method.DeclaringType!);
 			il.Emit(OpCodes.Call, typeof(MethodBase).GetMethod(nameof(MethodBase.GetMethodFromHandle), [typeof(RuntimeMethodHandle), typeof(RuntimeTypeHandle)])!);
 		});
-		EmitType(entry);
+		EmitType(il, entry);
 		il.Emit(OpCodes.Call, typeof(ProgramSites).GetMethod(nameof(ProgramSites.Read))!);
+	}
 
-		void EmitType(Type type)
-		{
-			il.Emit(OpCodes.Ldtoken, type);
-			il.Emit(OpCodes.Call, typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!);
-		}
+	/// <summary>
+	/// Makes what runs the code of the script's <c>interpret</c>s and pauses, of what <see cref="ProgramCode"/> wrote for it. Only this refers to
+	/// the library of <see cref="interpreter"/>, which needs the whole language, so no other program has that.
+	/// </summary>
+	void EmitInterpreter(ILGenerator il, TypeBuilder entry)
+	{
+		var (data, types, _) = ProgramCode.Write(program, [.. new[] { ShellEnvironment.Name, ShellEnvironment.CaptureName }.Where(IsInProgram)], interpreter.LoadsModules);
+		EmitData(il, entry, "Code", typeof(byte), data.Length, data);
+		EmitArray(il, typeof(Type), types, type => EmitType(il, type));
+		EmitType(il, entry);
+		il.Emit(OpCodes.Call, interpreter.Create);
+	}
+
+	static void EmitType(ILGenerator il, Type type)
+	{
+		il.Emit(OpCodes.Ldtoken, type);
+		il.Emit(OpCodes.Call, typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!);
 	}
 
 	/// <summary>Makes an array of <paramref name="count"/> numbers, as C# keeps an array's constants: data in the file, copied at once.</summary>

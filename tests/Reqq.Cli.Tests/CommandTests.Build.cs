@@ -167,21 +167,118 @@ public partial class CommandTests
 	}
 
 	/// <summary>
-	/// What a program can't have is an error at its place, each once, in source order, and nothing is written: an
-	/// <c>interpret</c> and a <c>trace ?</c>. A plain <c>trace</c> is none.
+	/// A program with an <c>interpret</c> has all that runs a script, and its code gets what the script's would with <c>reqq</c>: the variables it
+	/// lists, a library's type by the simple name the script's <c>use</c> gave it, everything .NET has, <c>address shell</c>, and the script's culture.
+	/// Code that doesn't compile is RQ1009, which the script can catch.
 	/// </summary>
-	/// <remarks>The code of a script that traces is compiled twice, traced and not, so a problem in it could be told twice.</remarks>
+	/// <remarks>
+	/// The conformance suite runs such programs in its own process, where Reqq's libraries are loaded anyway. Here they come from the program's
+	/// folder. <c>Widget</c> is in the code alone, so nothing in the program refers to it. The same script is run by <c>reqq</c> too, and the expected text is
+	/// written out as well, so that the two can't be wrong together.
+	/// </remarks>
 	[Test]
-	public async Task What_cannot_be_built_is_an_error_at_its_place()
+	public async Task A_program_with_an_interpret_has_what_runs_its_code()
 	{
 		using var folder = new ScriptFolder();
-		var script = folder.Write("late.reqq", "trace off\nsay 1\ninterpret \"say 1\"\ntrace ?results");
+		CopyLibrary(folder, "Acme.Widgets.dll");
+		CopyLibrary(folder, "Acme.Gears.dll");
+		var script = folder.Write("code.reqq", """
+			#culture de-DE
+			requires library "Acme.Widgets.dll"
+			use Acme.Widgets
+			total = 1.5
+			pair = (count: 2, name: "two")
+			interpret "total += pair.count; say total pair.name" expose total using pair
+			say total
+			interpret "say Widget(\"made\", 5)"
+			interpret "requires library \"Acme.Widgets.dll\"; use System.IO; say File.Exists(\"no such file\")"
+			interpret "say (address shell \"dotnet --version\")"
+			try
+				interpret "say nothing"
+			catch e as ReqqException
+				say e.Id
+			end
+			interpret "exit 7"
+			""");
+
+		var program = Build(script);
+		var built = Launch("", null, [], program);
+		var interpreted = Reqq("--dangerously-grant-all", script);
+
+		await Assert.That(built.Error).IsEqualTo("");
+		await Assert.That(built.Output).StartsWith("3,5 two\n3,5\nmade (5)\nFalse\n");
+		await Assert.That(built.Output).EndsWith("\n0\nRQ1009\n");
+		await Assert.That(built.Output).IsEqualTo(interpreted.Output);
+		await Assert.That(built.Code).IsEqualTo(7);
+		await Assert.That(Directory.GetFiles(Path.GetDirectoryName(program)!, "Reqq.*").Select(file => Path.GetFileName(file)))
+			.IsEquivalentTo(["Reqq.Emit.dll", "Reqq.Hosting.dll", "Reqq.Interpreter.dll", "Reqq.Program.dll", "Reqq.Runtime.dll", "Reqq.Semantics.dll", "Reqq.Syntax.dll"]);
+	}
+
+	/// <summary>
+	/// The modules that code requires as a program runs are files beside the program, as <c>script.folder</c> is there: from the program's folder for the script's
+	/// own code, and from a folder below it for that of a module that was in such a folder. <c>script.path</c> in the code is the program's file.
+	/// </summary>
+	/// <remarks>The script's folder is gone when the program runs, so nothing can come from there. Building copies no such module: the code that names it is not known then.</remarks>
+	[Test]
+	public async Task Interpreted_code_finds_its_modules_beside_the_program()
+	{
+		using var elsewhere = new ScriptFolder();
+		var moved = Path.Combine(elsewhere.Path, "moved");
+		using (var folder = new ScriptFolder())
+		{
+			Directory.CreateDirectory(Path.Combine(folder.Path, "lib"));
+			folder.Write("lib/runner.reqq", "procedure run(code as string)\n\tinterpret code\nend");
+			var script = folder.Write("finds.reqq", """
+				requires "lib/runner.reqq"
+				interpret "requires \"beside.reqq\"; say where()"
+				run("requires \"beside.reqq\"; say where()")
+				interpret "say script.path"
+				""");
+			Directory.Move(Path.GetDirectoryName(Build(script))!, moved);
+		}
+
+		Directory.CreateDirectory(Path.Combine(moved, "lib"));
+		File.WriteAllText(Path.Combine(moved, "beside.reqq"), "procedure where()\n\treturn \"beside\"\nend");
+		File.WriteAllText(Path.Combine(moved, "lib", "beside.reqq"), "procedure where()\n\treturn \"in lib\"\nend");
+		var program = Path.Combine(moved, "finds.dll");
+		await Assert.That(Launch("", null, [], program)).IsEqualTo(new Run(0, $"beside\nin lib\n{program}\n", ""));
+	}
+
+	/// <summary>
+	/// A <c>trace ?</c> pauses in a program as it does with <c>reqq</c>: it reads lines from standard input, runs each with the variables in reach, and writes the trace to
+	/// standard error. Here a line changes <c>price</c>, which the next clause shows, and the empty line runs on to the end of the input.
+	/// </summary>
+	/// <remarks>The same script is run by <c>reqq</c> with the same input: its output is the same, and its errors but for the line that says there is no sandbox.</remarks>
+	[Test]
+	public async Task A_program_pauses_where_its_script_does()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("pauses.reqq", "trace ?results\nprice = 5\nsay price * 2\nsay \"done\"");
+		const string Typed = "price = 7\n\n";
+
+		var built = Launch(Typed, null, [], Build(script));
+		var interpreted = ReqqWithInput(Typed, "--dangerously-grant-all", script);
+
+		await Assert.That((built.Code, built.Output)).IsEqualTo((0, "14\ndone\n"));
+		await Assert.That(built.Error).Contains("+++ Interactive trace");
+		await Assert.That(interpreted.Output).IsEqualTo(built.Output);
+		await Assert.That(interpreted.Error).EndsWith(built.Error);
+	}
+
+	/// <summary>
+	/// What can't be built is an error, and nothing is written. Of a script that <c>reqq</c> runs, that is a name for the program which one of its libraries has.
+	/// What of a host's own can't be built is in <c>Reqq.Hosting.Tests</c>.
+	/// </summary>
+	[Test]
+	public async Task What_cannot_be_built_is_an_error_and_writes_nothing()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("Reqq.Runtime.reqq", "say 1");
 
 		var run = Reqq("--build", script);
 
 		await Assert.That((run.Code, run.Output)).IsEqualTo((1, ""));
-		await Assert.That(run.Error.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line[script.Length..(line.IndexOf("RQ", StringComparison.Ordinal) + 6)]))
-			.IsEquivalentTo(["(3,1): error RQ0227", "(4,1): error RQ0227"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+		await Assert.That(run.Error).Contains("error RQ0227: ");
 		await Assert.That(Directory.Exists(Path.Combine(folder.Path, "bin"))).IsFalse();
 	}
 

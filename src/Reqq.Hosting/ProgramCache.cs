@@ -24,6 +24,9 @@ namespace Reqq.Hosting;
 sealed class ProgramCache(int capacity)
 {
 	readonly List<CachedProgram> entries = [];
+
+	/// <summary>Whether it is a built program's (<see cref="ProgramInterpreter"/>), whose file <c>script</c> is in the code.</summary>
+	public bool IsBuilt { get; init; }
 	readonly Lock gate = new();
 
 	/// <summary>
@@ -80,7 +83,7 @@ sealed class ProgramCache(int capacity)
 
 		var tree = Parse(source, path, modules, out var loads, abutment, isChecked, from, fromName);
 		var added = new CachedProgram(source, path, types, abutment, isChecked, trace, given,
-			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace, code: from is not null), modules, loads, from, fromName);
+			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace, code: from is not null, built: IsBuilt), modules, loads, from, fromName);
 		// It may have been the stack of this thread that had no room (RQ0034), and the next run may have more (#33): not kept. One nested
 		// past the limit itself is refused as soon as it is parsed, so finding that again costs little.
 		if (added.Program.Diagnostics.Any(static diagnostic => diagnostic.Code == Syntax.Diagnostics.DiagnosticCode.NestedTooDeeply))
@@ -173,7 +176,7 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 	/// the cache, the scope and the program, which are this entry's. Two first runs may both make one; either does.
 	/// Null for a program with no <c>interpret</c>.
 	/// </summary>
-	public InterpretCode? Hook(ProgramCache cache) => !Program.Interprets ? null : hook ??= new CodeInterpreter(cache, Program.Types, Program, Modules, From ?? Path, FromName).Run;
+	public InterpretCode? Hook(ProgramCache cache) => !Program.Interprets ? null : hook ??= new CodeInterpreter(cache, Program.Types, Program.InterpretSites, Program.CanPause, Program.IsTypedLine, Modules, From ?? Path, FromName).Run;
 
 	/// <summary>Whether the program has been compiled and loaded for the IL tier, so a run of it can start there.</summary>
 	public bool Loaded => Volatile.Read(ref script) is not null;

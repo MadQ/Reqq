@@ -372,7 +372,6 @@ sealed partial class MethodCompiler
 				break;
 			}
 			case BoundInterpret interpret:
-				script.CannotBuild(interpret.Syntax, "it has an 'interpret', which a program can't run yet");
 				// The code runs on the interpreter, through CompiledScript.Interpret, which counts it as a call.
 				// The code waits in a local, not on top of the script on the stack: an expression may open a try, which needs it empty.
 				Mark(interpret);

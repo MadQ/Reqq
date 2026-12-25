@@ -116,6 +116,8 @@ virtual Reqq.Hosting.ModuleResolver.Invoke(string! name, string! requiredBy) -> 
 Reqq.Hosting.ModuleResolvers
 static Reqq.Hosting.ModuleResolvers.Files(string? directory = null, bool shares = false) -> Reqq.Hosting.ModuleResolver!
 static Reqq.Hosting.ModuleResolvers.FilesWithin(string! folder, string? directory = null) -> Reqq.Hosting.ModuleResolver!
+Reqq.Hosting.ProgramInterpreter
+static Reqq.Hosting.ProgramInterpreter.Create(byte[]! data, System.Type![]! types, System.Type! program) -> Reqq.Runtime.InterpretCode!
 static Reqq.Hosting.ScriptModule.Refuse(string! reason) -> Reqq.Hosting.ScriptModule!
 Reqq.Hosting.ScriptModule.Refused.get -> string?
 Reqq.Hosting.ReqqEngine.InterpretModules.get -> Reqq.Hosting.ModuleResolver?
