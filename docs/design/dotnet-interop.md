@@ -390,7 +390,7 @@ use Acme.Widgets
 		loses its native code and loads.
 	- *Rejected:* `MetadataLoadContext`, which runs nothing either, but whose types are not the `typeof(…)` the binder compares with.
 - **A default value is what the metadata has:** a parameter whose default an attribute of the library's own computes gets its type's default, as in C#.
-- Next: packages, `requires package "Dapper" "2.1.35"`, with a plan of its own for downloads, versions and what they bring along.
+- Next: packages, `requires package "Dapper" "2.1.35"`, as [planned](packages.md): downloads, versions and what they bring along.
 
 ### Taking a type away: `ReqqEngine.Deny`
 
