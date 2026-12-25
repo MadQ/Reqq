@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel.Composition;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.VisualStudio.LanguageServer.Client;
+using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Threading;
+using Microsoft.VisualStudio.Utilities;
+
+namespace Reqq.VisualStudio;
+
+/// <summary>What a <c>.reqq</c> file is to the editor: text a language server knows, which gets the grammar's colors as well.</summary>
+static class ReqqContent
+{
+	public const string Name = "reqq";
+
+#pragma warning disable CS0649 // Visual Studio reads the exports, not the values.
+	[Export, Name(Name), BaseDefinition(CodeRemoteContentDefinition.CodeRemoteContentTypeName)]
+	internal static ContentTypeDefinition? Type;
+
+	[Export, FileExtension(".reqq"), ContentType(Name)]
+	internal static FileExtensionToContentTypeDefinition? Extension;
+#pragma warning restore CS0649
+}
+
+/// <summary>Starts <c>reqq --language-server</c> when the first script is opened, and has Visual Studio talk to it.</summary>
+/// <remarks>
+/// Not asked first whether the folder is trusted, as in Visual Studio Code: there a folder can say which program to start. Here only the
+/// user can (<see cref="ReqqOptions"/>), and the server runs nothing of a script.
+/// </remarks>
+[Export(typeof(ILanguageClient)), Export(typeof(ReqqLanguageClient)), ContentType(ReqqContent.Name)]
+sealed class ReqqLanguageClient : ILanguageClient
+{
+	string? program;
+	Process? server;
+	bool loaded, started;
+
+	/// <summary>One start or restart after the other: the option may change while the server still starts. A start ends when the server has answered, or failed to.</summary>
+	readonly SemaphoreSlim turn = new(1);
+
+	public event AsyncEventHandler<EventArgs>? StartAsync;
+	public event AsyncEventHandler<EventArgs>? StopAsync;
+
+	public string Name => "Reqq";
+	public IEnumerable<string>? ConfigurationSections => null;
+	public object? InitializationOptions => null;
+
+	/// <summary>Modules and libraries that another program changes.</summary>
+	public IEnumerable<string> FilesToWatch => ["**/*.reqq", "**/*.dll"];
+
+	/// <summary>No: Visual Studio's own words for it, a lost connection, don't say what to do. The bar does.</summary>
+	public bool ShowNotificationOnInitializeFailed => false;
+
+	/// <summary>Visual Studio is ready for the server.</summary>
+	public async Task OnLoadedAsync()
+	{
+		await turn.WaitAsync();
+		try
+		{
+			loaded = true;
+			await StartServerAsync();
+		}
+		finally
+		{
+			turn.Release();
+		}
+	}
+
+	/// <summary>Starts the server anew, with the program the options name now. Does nothing before a script was opened.</summary>
+	public async Task RestartAsync()
+	{
+		// Visual Studio waits for a server that never answers, and cannot stop it. Ended, it has failed.
+		while (!await turn.WaitAsync(TimeSpan.FromSeconds(5)))
+			End(server);
+
+		try
+		{
+			if (!loaded)
+				return;
+			if (started && StopAsync is { } stop)
+				await stop.InvokeAsync(this, EventArgs.Empty);
+			started = false;
+			await StartServerAsync();
+		}
+		finally
+		{
+			turn.Release();
+		}
+	}
+
+	static void End(Process? process)
+	{
+		try
+		{
+			process?.Kill();
+		}
+		catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+		{
+			// It has ended by itself.
+		}
+	}
+
+	async Task StartServerAsync()
+	{
+		var options = await ReqqPackage.OptionsAsync();
+		program = ReqqProgram.Find(options.Path, out var problem);
+		if (program is null)
+		{
+			await MissingProgramBar.ShowAsync(problem!);
+			return;
+		}
+
+		await MissingProgramBar.HideAsync();
+		started = true;
+		if (StartAsync is { } start)
+			await start.InvokeAsync(this, EventArgs.Empty);
+	}
+
+	/// <summary>Starts the program. It ends by itself when its input does, so also when Visual Studio is gone.</summary>
+	public async Task<Connection?> ActivateAsync(CancellationToken token)
+	{
+		await TaskScheduler.Default;
+		if (program is null)
+			return null;
+		var process = server = Process.Start(new ProcessStartInfo(program, "--language-server")
+		{
+			UseShellExecute = false,
+			CreateNoWindow = true,
+			RedirectStandardInput = true,
+			RedirectStandardOutput = true,
+			// Not the folder of the script, which it would keep from being deleted.
+			WorkingDirectory = System.IO.Path.GetDirectoryName(program),
+		});
+		return process is null ? null : new Connection(process.StandardOutput.BaseStream, process.StandardInput.BaseStream);
+	}
+
+	public Task OnServerInitializedAsync() => Task.CompletedTask;
+
+	public async Task<InitializationFailureContext?> OnServerInitializeFailedAsync(ILanguageClientInitializationInfo initializationState)
+	{
+		started = false;
+		await MissingProgramBar.ShowAsync($"{program} did not start as a language server. An old reqq cannot.");
+		return null;
+	}
+}

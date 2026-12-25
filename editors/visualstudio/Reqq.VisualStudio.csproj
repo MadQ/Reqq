@@ -8,11 +8,13 @@
 	-->
 	<Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
 
-	<!-- No code: only files, and one that says what they are. -->
 	<PropertyGroup>
+		<!-- What Visual Studio itself runs on. -->
 		<TargetFramework>net472</TargetFramework>
-		<GeneratePkgDefFile>false</GeneratePkgDefFile>
-		<IncludeAssemblyInVSIXContainer>false</IncludeAssemblyInVSIXContainer>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<UseCodebase>true</UseCodebase>
+		<GeneratePkgDefFile>true</GeneratePkgDefFile>
+		<IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
 		<IncludeDebugSymbolsInVSIXContainer>false</IncludeDebugSymbolsInVSIXContainer>
 		<DeployExtension>false</DeployExtension>
 		<CreateVsixContainer>true</CreateVsixContainer>
@@ -20,6 +22,10 @@
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.VSSDK.BuildTools" PrivateAssets="all" />
+		<Reference Include="System.ComponentModel.Composition" />
+		<!-- Visual Studio has these: none of it goes into the extension. -->
+		<PackageReference Include="Microsoft.VisualStudio.SDK" ExcludeAssets="runtime" />
+		<PackageReference Include="Microsoft.VisualStudio.LanguageServer.Client" ExcludeAssets="runtime" />
 	</ItemGroup>
 
 	<!-- The grammar and the configuration are Visual Studio Code's own files, not copies. -->

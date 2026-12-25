@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
 	<Metadata>
-		<Identity Id="Reqq.VisualStudio" Version="0.1.0" Language="en-US" Publisher="MadQ" />
+		<Identity Id="Reqq.VisualStudio" Version="0.2.0" Language="en-US" Publisher="MadQ" />
 		<DisplayName>Reqq</DisplayName>
-		<Description>Colors, brackets, comments and indenting for Reqq scripts (.reqq).</Description>
+		<Description>Errors as you type, completion, hover, go to definition and colors for Reqq scripts (.reqq).</Description>
 		<MoreInfo>https://github.com/MadQ/Reqq</MoreInfo>
 		<Tags>reqq, language, script</Tags>
 	</Metadata>
@@ -21,5 +21,7 @@
 	</Prerequisites>
 	<Assets>
 		<Asset Type="Microsoft.VisualStudio.VsPackage" Path="reqq.pkgdef" />
+		<Asset Type="Microsoft.VisualStudio.VsPackage" Path="Reqq.VisualStudio.pkgdef" />
+		<Asset Type="Microsoft.VisualStudio.MefComponent" Path="Reqq.VisualStudio.dll" />
 	</Assets>
 </PackageManifest>

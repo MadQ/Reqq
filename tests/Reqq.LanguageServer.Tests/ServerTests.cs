@@ -251,6 +251,25 @@ public class ServerTests
 	}
 
 	/// <summary>
+	/// A hover comes in the format the editor names first of those it takes, as the protocol has it. One that names plain text would show the marks of
+	/// Markdown as they are; Visual Studio and Visual Studio Code name Markdown first, and color what is in it.
+	/// </summary>
+	[Test]
+	[Arguments("plaintext", "markdown", "n as int")]
+	[Arguments("markdown", "plaintext", "```reqq\nn as int\n```")]
+	public async Task A_hover_is_in_the_format_the_editor_likes_best(string first, string second, string expected)
+	{
+		using var editor = new Editor(initialize: false);
+		editor.Request("initialize", new() { ["capabilities"] = new JsonObject { ["textDocument"] = new JsonObject { ["hover"] = new JsonObject { ["contentFormat"] = new JsonArray(first, second) } } } });
+		editor.Open("untitled:One", "n = 1\nsay n");
+		editor.Published();
+
+		var contents = editor.Request("textDocument/hover", At("untitled:One", 1, 4))["result"]!["contents"]!;
+		await Assert.That((string)contents["kind"]!).IsEqualTo(first);
+		await Assert.That((string)contents["value"]!).IsEqualTo(expected);
+	}
+
+	/// <summary>
 	/// Hover and <i>go to definition</i> as an editor asks for them. The hover is a line of Reqq in Markdown, with the range of the word. The
 	/// definition is in the document itself, under the name the editor gave it, or in a module: under its file's name, and once it is
 	/// open, under the editor's own name for it, with its text there, a line further down, counting. A word without a meaning has neither.

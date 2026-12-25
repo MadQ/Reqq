@@ -41,8 +41,8 @@ takes the full path in the setting `reqq.path`.
 
 ## Visual Studio
 
-`visualstudio/` is an extension for Visual Studio 2026. It colors scripts, closes brackets and quotes, comments lines out, and indents.
-It shows no errors and completes nothing yet.
+`visualstudio/` is an extension for Visual Studio 2026. It shows a script's errors as you type, completes names, says what a name is under the mouse, goes
+to definitions (F12), and colors. It also closes brackets and quotes, comments lines out, and indents.
 
 Make it with the .NET SDK, on Windows, and double-click the file it makes:
 
@@ -51,14 +51,22 @@ dotnet build editors/visualstudio -c Release
 artifacts\bin\Reqq.VisualStudio\release\Reqq.VisualStudio.vsix
 ```
 
-*Extensions > Manage Extensions* takes it away again. It should work in Visual Studio 2022 from 17.14 on too, but nobody has tried.
+**After an update,** close Visual Studio and run `devenv /updateconfiguration` once, from a *Developer Command Prompt*. Installing over an older version leaves
+Visual Studio with its old list of what the extension has, and then there are colors but no errors.
+
+The errors come from `reqq --language-server`, as they do in Visual Studio Code, and nothing you open runs. The extension looks for `reqq` on the `PATH`, or takes
+the full path in *Tools > Options > Reqq*. When there is none, a bar at the top says so.
+
+**To replace `reqq`** with a newer one, close Visual Studio first: while the server runs, Windows won't let you.
+
+*Extensions > Manage Extensions* takes the extension away again. It should work in Visual Studio 2022 from 17.14 on too, but nobody has tried.
 
 If you copied the grammar to `%USERPROFILE%\.vs\Extensions\reqq` before there was an extension, delete that folder.
 
 ## Other editors
 
 An editor that speaks the Language Server Protocol can start `reqq --language-server` itself, for files with the language ID `reqq`. Only
-Visual Studio Code's extension is made and kept up here.
+the extensions for Visual Studio Code and Visual Studio are made and kept up here.
 
 ## What the grammar can't do
 
