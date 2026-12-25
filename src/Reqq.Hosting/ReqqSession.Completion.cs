@@ -31,7 +31,8 @@ public sealed partial class ReqqSession
 	/// </para>
 	/// <para>
 	/// Binding the left side of a dot asks the engine's <see cref="ReqqEngine.Modules"/> for the session's modules, as an
-	/// entry does (language design §7, <i>Modules</i>): an exception the resolver throws is thrown to the caller.
+	/// entry does (language design §7, <i>Modules</i>): an exception the resolver throws is thrown to the caller. The engine's
+	/// <see cref="ReqqEngine.Libraries"/> is not asked: a library's types are known once the entry that requires it has run.
 	/// </para>
 	/// <para>
 	/// It may be called while an entry runs (<see cref="RunAsync(string, CancellationToken)"/>): it offers what the entries
@@ -127,7 +128,8 @@ public sealed partial class ReqqSession
 		{
 			isDynamic = false;
 			var caret = new CaretView(target.Tree.Source.Length, target.Index);
-			session.Bind(target.Tree, Scope, echo: true, trace: TraceBinding.Default, session.engine.Modules, out _, out _, caret);
+			// Without the libraries the entry itself requires: to look for one can load it, or tell a user it needs allowing, for an entry not yet entered.
+			session.Bind(target.Tree, Scope.WithLibraryLookup(null), echo: true, trace: TraceBinding.Default, session.engine.Modules, out _, out _, caret);
 			if (caret.Value is { Kind: TypeKind.Clr } known)
 				return known;
 

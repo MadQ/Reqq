@@ -56,6 +56,22 @@ public class CompleteTests
 		await Assert.That(Names(Complete(session, entry))).Contains("Trim").And.DoesNotContain("say");
 	}
 	/// <summary>
+	/// Completing in an entry that requires a library does not ask the host for it, and still offers members: the <c>reqq</c> command
+	/// notes a library it refuses, and would tell the user to allow it at a later entry that has nothing to do with it.
+	/// </summary>
+	[Test]
+	public async Task A_library_an_entry_requires_is_not_looked_for_while_it_is_typed()
+	{
+		var asked = 0;
+		var session = new ReqqSession(new ReqqEngine { Libraries = (_, _) =>
+		{
+			asked++;
+			return null;
+		} });
+		await Assert.That(Names(Complete(session, "requires library \"a.dll\"\n[\"a\"].Where(.|"))).Contains("Trim");
+		await Assert.That(asked).IsEqualTo(0);
+	}
+	/// <summary>
 	/// A line that starts with a dot goes on with the one before it, so completion after that dot offers the members of the
 	/// last value there: a string's <c>Trim</c>, as after <c>"a".</c> on one line, and with a part of the name typed too.
 	/// </summary>

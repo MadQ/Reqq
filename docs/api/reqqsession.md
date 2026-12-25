@@ -80,7 +80,7 @@ After a dot, the members of what is left of it. A value's are those of its type,
 
 Only what a script may use: the members of a type the host did not grant are not offered ([RQ0133](../diagnostics/RQ0133.md)), nor indexers, operators, constructors and events. A variable the entry itself assigns is not offered yet, as the entry has not run; its members are after its dot, when the entry gives it a type. Nothing runs, but for a dot the entry is bound, so call it when the user asks for completion, not for every key.
 
-Binding the left side of a dot asks the engine's [`Modules`](reqqengine.md#modules) for the session's modules, as an entry does ([language design §7](../design/language-design.md#7-control-flow), *Modules*): an exception the resolver throws is thrown to the caller.
+Binding the left side of a dot asks the engine's [`Modules`](reqqengine.md#modules) for the session's modules, as an entry does ([language design §7](../design/language-design.md#7-control-flow), *Modules*): an exception the resolver throws is thrown to the caller. The engine's [`Libraries`](reqqengine.md#libraries) is not asked: a library's types are known once the entry that requires it has run.
 
 It may be called while an entry runs ([`RunAsync`](reqqsession.md#runasync)): it offers what the entries before it kept, and the entry, if it ends meanwhile, keeps what it defined once the completions are made. So a resolver that completing a dot calls delays the end of a running entry until it returns: keep it quick, or cached.
 
