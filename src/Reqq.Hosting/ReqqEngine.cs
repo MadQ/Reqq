@@ -887,7 +887,7 @@ public sealed class ReqqEngine
 			if (program.HasErrors)
 				return new BuildResult(ScriptDiagnostic.From(program), name, image: null, libraries: null);
 			var image = Emit.ScriptCompiler.Build(program, name, out var problems);
-			var libraries = ProgramLibraries.Find(name, program.Types.Libraries.Select(library => files[library]), out var clash);
+			var libraries = ProgramLibraries.Find(name, image, program.Types.Libraries.Select(library => files[library]), out var clash);
 			if (clash is not null)
 				problems = [.. problems, new Diagnostic(DiagnosticCode.CannotBeBuilt, default, clash)];
 			return new BuildResult([.. ScriptDiagnostic.From(program), .. ScriptDiagnostic.From(problems, program.Syntax.Source)], name, problems.Count == 0 ? image : null, libraries);

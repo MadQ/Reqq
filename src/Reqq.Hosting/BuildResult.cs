@@ -103,16 +103,17 @@ static class ProgramLibraries
 	public static readonly System.Reflection.Assembly[] Own = [typeof(ReqqValue).Assembly, typeof(BuiltScript).Assembly];
 
 	/// <summary>
-	/// The files for a program called <paramref name="name"/> with <paramref name="libraries"/>: each library, by its own name, by which .NET
+	/// The files for a program called <paramref name="name"/> with <paramref name="libraries"/>, and with those that
+	/// <paramref name="image"/>, its bytes, refers to besides, as a host can grant a type of any it has loaded: each library, by its own name, by which .NET
 	/// looks for it, and what is beside it that it needs: other libraries, native ones, and its translated texts. By the path in the
 	/// program's folder. <paramref name="clash"/> says why they can't be together, or is null.
 	/// </summary>
-	public static Dictionary<string, string> Find(string name, IEnumerable<string> libraries, out string? clash)
+	public static Dictionary<string, string> Find(string name, byte[]? image, IEnumerable<string> libraries, out string? clash)
 	{
 		var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		clash = null;
 		var open = new Queue<string>(libraries);
-		while (open.TryDequeue(out var file))
+		while (open.TryDequeue(out var file) || AddReferred() && open.TryDequeue(out file))
 		{
 			if (file.Length == 0)
 			{
@@ -163,6 +164,25 @@ static class ProgramLibraries
 		if (Own.Any(own => own.GetName().Name!.Equals(name, StringComparison.OrdinalIgnoreCase)))
 			clash = $"'{name}' is the name of a library that every program needs";
 		return files;
+
+		// Once the script's own libraries are there: what else its code refers to, from where this process has it. False when that was done.
+		bool AddReferred()
+		{
+			if (image is null)
+				return false;
+			using var pe = new PEReader(new MemoryStream(image));
+			image = null;
+			var metadata = pe.GetMetadataReader();
+			foreach (var handle in metadata.AssemblyReferences)
+			{
+				var referred = metadata.GetString(metadata.GetAssemblyReference(handle).Name);
+				if (!IsThere(referred) && !files.ContainsKey(referred + ".dll"))
+					open.Enqueue(AppDomain.CurrentDomain.GetAssemblies()
+						.FirstOrDefault(loaded => !loaded.IsDynamic && loaded.GetName().Name == referred && loaded.Location.Length > 0)?.Location ?? "");
+			}
+
+			return open.Count > 0;
+		}
 	}
 
 	/// <summary>Whether every program has the library <paramref name="name"/> anyway: one of .NET's, or of Reqq's two.</summary>

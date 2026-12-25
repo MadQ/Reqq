@@ -37,7 +37,8 @@ How `reqq` writes a script as a program, a DLL that `dotnet` starts without `req
 - **The .NET it runs on** is `reqq`'s or a later patch of it; for a preview of .NET, that preview or later. There is no `main.deps.json`: .NET finds every DLL beside the program.
 - **Of a library's needs,** these are copied when they are beside it: the libraries it refers to that .NET does not have, theirs in turn, the native ones its methods import, and its translated texts.
 	One it loads by a name made as it runs is not found, and has to be copied by hand. A library with the program's own name, or two of one name, is RQ0227.
-- **An `address` environment of a host's own,** or a name it exposes, is RQ0227 too: the program has `shell` and `capture`, as `reqq` has. This is for hosts that call `ReqqEngine.Build`.
+- **An `address` environment of a host's own,** or a name it exposes, is RQ0227 too: the program has `shell` and `capture`, as `reqq` has. This is for hosts that call `ReqqEngine.Build`. A type such a host grants from a library of its own
+	is no problem: the program refers to the library, so it is copied as well.
 - **What the program does outside its script is what `reqq` does:** the exit code, errors on standard error with their place, `address shell`, Ctrl+C, UTF-8 when redirected.
 - **It starts a little faster:** 0.17 s against 0.23 s for `reqq` with a script of ten lines, five runs each on one machine [tried, with a debug build of the runtime].
 
