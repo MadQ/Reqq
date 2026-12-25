@@ -30,6 +30,9 @@ sealed class DocumentLibraries
 	/// <summary>What each file looked for was then, those that were not there too.</summary>
 	readonly Dictionary<string, (DateTime Written, long Length)> files = new(FileUris.Paths);
 
+	/// <summary>Whether one could not be loaded: a build may have been writing it, and another of its name may have taken its place.</summary>
+	bool failed;
+
 	/// <summary>What <see cref="Load"/> was asked for since the last <see cref="Forget"/>, and since the last <see cref="Refresh"/>, each path once and in order.</summary>
 	readonly List<string> ever = [], now = [];
 
@@ -37,14 +40,14 @@ sealed class DocumentLibraries
 	/// Whether a library loaded for an earlier text of the document may be in the way of one this text requires, or needs: another version of
 	/// it, say, whose path was changed in the script. After a <see cref="Forget"/> the answer is for the text as it is.
 	/// </summary>
-	/// <remarks>Which of two of a name is loaded depends on what was asked for and in which order, and on nothing else.</remarks>
+	/// <remarks>Which of two of a name is loaded depends on what was asked for and in which order, and on what could be read (<see cref="failed"/>).</remarks>
 	public bool IsInTheWay => !ever.SequenceEqual(now, FileUris.Paths);
 
-	/// <summary>Forgets every library when a file of one has changed. To be called before the document is looked at.</summary>
+	/// <summary>Forgets every library when a file of one has changed, or one could not be loaded. To be called before the document is looked at.</summary>
 	public void Refresh()
 	{
 		now.Clear();
-		if (files.Any(file => Stamp(file.Key) != file.Value))
+		if (failed || files.Any(file => Stamp(file.Key) != file.Value))
 			Forget();
 	}
 
@@ -54,6 +57,7 @@ sealed class DocumentLibraries
 		context = null;
 		loaded.Clear();
 		files.Clear();
+		failed = false;
 		ever.Clear();
 		now.Clear();
 	}
@@ -94,9 +98,17 @@ sealed class DocumentLibraries
 		}
 
 		var stamp = Stamp(path);
-		var library = context.LoadFromStream(new MemoryStream(WithoutCode(File.ReadAllBytes(path))));
-		files[path] = stamp;
-		return loaded[path] = library;
+		try
+		{
+			var library = context.LoadFromStream(new MemoryStream(WithoutCode(File.ReadAllBytes(path))));
+			files[path] = stamp;
+			return loaded[path] = library;
+		}
+		catch
+		{
+			failed = true;
+			throw;
+		}
 	}
 
 	/// <summary>The library in <paramref name="image"/> with its types as they were and nothing in its methods, which it changes in place.</summary>

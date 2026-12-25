@@ -178,6 +178,31 @@ public sealed class LibraryTests : IDisposable
 	}
 
 	/// <summary>
+	/// A library that could not be read, as a build was writing it, is there once it can be: the script then has the errors of a
+	/// script opened now.
+	/// </summary>
+	/// <remarks>
+	/// The second library has the first one's name, so it is loaded while the first is half there, and would stay in its way: the
+	/// error belongs to the first then, and to the second once the first is whole.
+	/// </remarks>
+	[Test]
+	public async Task A_library_that_was_half_written_is_loaded_once_it_is_whole()
+	{
+		Write("1/tools.dll", "Hammer");
+		Write("2/tools.dll", "Saw");
+		var file = Path.Combine(folder, "1", "tools.dll");
+		var whole = File.ReadAllBytes(file);
+		File.WriteAllBytes(file, whole[..(whole.Length / 2)]);
+		using var editor = new Editor();
+		editor.Open(Script("a.reqq"), "requires library \"1/tools.dll\"\nrequires library \"2/tools.dll\"");
+		await Assert.That(editor.Published().Problems).IsEquivalentTo(["RQ0055 (0,17)-(0,30)"]);
+
+		File.WriteAllBytes(file, whole);
+		editor.Notify("workspace/didChangeWatchedFiles", new() { ["changes"] = new JsonArray() });
+		await Assert.That(editor.Published().Problems).IsEquivalentTo(["RQ0055 (1,17)-(1,30)"]);
+	}
+
+	/// <summary>
 	/// A script that does not require a library has none of its types, though the process has loaded it for another document: the
 	/// errors are there that <c>reqq</c> would give, whether the <c>use</c> names a type or the namespace.
 	/// </summary>
