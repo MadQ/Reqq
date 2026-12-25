@@ -2,8 +2,9 @@
 	"name": "reqq",
 	"displayName": "Reqq",
 	"description": "Errors as you type, colors, brackets and comments for Reqq scripts (.reqq)",
-	"version": "0.4.1",
+	"version": "0.4.2",
 	"publisher": "madq",
+	"icon": "icon.png",
 	"private": true,
 	"repository": { "type": "git", "url": "https://github.com/MadQ/Reqq.git", "directory": "editors/vscode" },
 	"engines": { "vscode": "^1.91.0" },
@@ -24,7 +25,8 @@
 				"aliases": ["Reqq", "reqq"],
 				"extensions": [".reqq"],
 				"firstLine": "^#!.*\\breqq\\b",
-				"configuration": "./language-configuration.json"
+				"configuration": "./language-configuration.json",
+				"icon": { "light": "./icon.png", "dark": "./icon.png" }
 			}
 		],
 		"grammars": [

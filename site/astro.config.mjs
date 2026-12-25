@@ -12,6 +12,8 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: 'Reqq',
+			logo: { src: '../resources/icons/reqq-64.png', alt: '' },
+			favicon: '/favicon.png',
 			sidebar: read('./src/generated/sidebar.json'),
 			tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 4 },
 			// A long page is not a worse answer: 'throw' is explained on the longest one, and named in the titles of short ones, the diagnostics'.
