@@ -374,6 +374,29 @@ Exactly that namespace: `System.IO` grants none of `System.IO.Compression`. A sn
 
 Without an assembly, it reads the public types of every loaded assembly, a few milliseconds. A type taken away with [`Deny`](reqqengine.md#deny), before or after, stays denied.
 
+### Build
+
+```csharp
+public BuildResult Build(string source, string path, string name)
+```
+
+Compiles `source`, with its modules, into a program that .NET starts without the script and without this engine (docs/design/compiler.md), and does not run it. [`WriteTo`](buildresult.md#writeto) writes its files.
+
+- `source`: The script.
+- `path`: The script's file name, for the diagnostics, the program's run-time errors and to find its modules; empty for none.
+- `name`: The program's name, which its files start with: `main` for `main.dll`.
+
+Returns: The diagnostics, and the program when there is no error among them.
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source`, `path` or `name` is null.
+- [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): `name` can't be a file's name.
+
+The program has no sandbox: what the script may use is decided now, by the engine's grants, and nothing asks when it runs. It has the `address` environments `shell` and `capture` of the `reqq` command where the engine has those, and no others: a script that uses another one of the host's, or a name it exposed ([`Expose`](reqqengine.md#expose)), can't be built. Nor can one, so far, that does something with a `dynamic` value, or has an `interpret` or a `trace ?`. Each is the error [RQ0227](../diagnostics/RQ0227.md).
+
+The program runs on the .NET this process runs on, or a later patch of it. The rest is as for [`Check`](reqqengine.md#check).
+
 ### CancelKeptCalls
 
 ```csharp

@@ -2,6 +2,8 @@
 
 Reqq programs with their expected results. The conformance suite runs every case on
 every execution tier, and a case passes only when each tier gives the expected result.
+A case that can be built into a program (`reqq --build`) is also built, and the program must give that result too
+(`BuiltPrograms.cs`).
 
 It also runs the samples of the documentation: those of the run-time diagnostics' pages
 (`docs/diagnostics/RQ1*.md`), which must fail as the page says, and those of the language

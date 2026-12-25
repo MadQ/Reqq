@@ -79,33 +79,6 @@ public sealed class ReqqEngine
 	public Action<Exception>? AsyncErrorDropped { get; set; }
 
 	/// <summary>
-	/// Runs <paramref name="run"/>, and then tells <paramref name="dropped"/> of the errors the run dropped, but for one that ended it
-	/// after all: that of a call awaited through another task, <c>await Task.WhenAll(…)</c>, which the run throws.
-	/// </summary>
-	internal static T TellingDropped<T>(Action<Exception>? dropped, Func<Action<Exception>?, T> run)
-	{
-		if (dropped is null)
-			return run(null);
-		List<Exception> errors = [];
-		Exception? own = null;
-		try
-		{
-			return run(errors.Add);
-		}
-		catch (Exception error) when ((own = error) is null)
-		{
-			throw; // never: the filter only keeps the error
-		}
-		finally
-		{
-			// Each once: a call that awaits another through a WhenAll fails with the other's own exception.
-			foreach (var error in errors.Distinct<Exception>(ReferenceEqualityComparer.Instance))
-				if (!ReferenceEquals(error, own))
-					dropped(error);
-		}
-	}
-
-	/// <summary>
 	/// What <c>parse pull</c> reads a line from (language design §7, <i>Parsing text</i>), as <see cref="TextReader.ReadLine"/>
 	/// reads it: its line break dropped, and null at the end of the input, which sets every target to null.
 	/// <see langword="null"/>, the default, gives scripts no input: <c>parse pull</c> is then RQ1014 when it runs.
@@ -197,7 +170,7 @@ public sealed class ReqqEngine
 	public static KeptCallScope CancelKeptCalls(CancellationToken cancellationToken) => new(cancellationToken);
 
 	/// <summary>The threads a run's <c>async</c> calls start on, with the run's limit on unfinished calls: the script threads, or none (<see cref="ScriptThreads"/>).</summary>
-	internal static Runtime.ScriptThreadSource? AsyncCallThreads(bool here, int limit) => here ? null : Hosting.ScriptThreads.ForAsyncCallsWith(limit);
+	internal static Runtime.ScriptThreadSource? AsyncCallThreads(bool here, int limit) => here ? null : Programs.ScriptThreads.ForAsyncCallsWith(limit);
 
 	/// <summary>
 	/// How many loop passes, jumps, calls and <c>interpret</c>s make a tiered run hot (language design §11,
@@ -839,7 +812,7 @@ public sealed class ReqqEngine
 
 		// The script's own exception comes back with its stack trace, as if it had run on this thread.
 		RunResult? result = null;
-		Hosting.ScriptThreads.Run(() => result = run());
+		Programs.ScriptThreads.Run(() => result = run());
 		return result!;
 	}
 
@@ -865,6 +838,61 @@ public sealed class ReqqEngine
 	/// <returns>The diagnostics, and what the script needs that was not granted.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
 	public RunResult Check(string source, string path = "", bool grantUses = false) => Compile(source, path, grantUses, names: null, out _);
+
+	/// <summary>
+	/// Compiles <paramref name="source"/>, with its modules, into a program that .NET starts without the script and without this engine
+	/// (docs/design/compiler.md), and does not run it. <see cref="BuildResult.WriteTo"/> writes its files.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The program has no sandbox: what the script may use is decided now, by the engine's grants, and nothing asks when it runs. It
+	/// has the <c>address</c> environments <c>shell</c> and <c>capture</c> of the <c>reqq</c> command where the engine has those, and
+	/// no others: a script that uses another one of the host's, or a name it exposed (<see cref="Expose"/>), can't be built. Nor can one, so far, that
+	/// does something with a <c>dynamic</c> value, or has an <c>interpret</c> or a <c>trace ?</c>. Each is the error RQ0227.
+	/// </para>
+	/// <para>
+	/// The program runs on the .NET this process runs on, or a later patch of it. The rest is as for <see cref="Check"/>.
+	/// </para>
+	/// </remarks>
+	/// <param name="source">The script.</param>
+	/// <param name="path">The script's file name, for the diagnostics, the program's run-time errors and to find its modules; empty for none.</param>
+	/// <param name="name">The program's name, which its files start with: <c>main</c> for <c>main.dll</c>.</param>
+	/// <returns>The diagnostics, and the program when there is no error among them.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="source"/>, <paramref name="path"/> or <paramref name="name"/> is null.</exception>
+	/// <exception cref="ArgumentException"><paramref name="name"/> can't be a file's name.</exception>
+	public BuildResult Build(string source, string path, string name)
+	{
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(path);
+		ArgumentException.ThrowIfNullOrWhiteSpace(name);
+		if (name.AsSpan().ContainsAny(Path.GetInvalidFileNameChars()))
+			throw new ArgumentException($"'{name}' can't be the name of a file.", nameof(name));
+
+		var scope = Volatile.Read(ref types);
+		var modules = Modules;
+		// Where each library's file is, which the program needs a copy of.
+		var files = new Dictionary<System.Reflection.Assembly, string>();
+		if (Libraries is { } resolver)
+			scope = scope.WithLibraryLookup((library, requiredBy) =>
+			{
+				if (resolver(library, requiredBy) is not { } found)
+					return null;
+				if (found.Assembly is { } assembly)
+					files[assembly] = found.File ?? assembly.Location;
+				return new LibraryAnswer(found.Assembly, found.Refused);
+			});
+		return OnScriptThread(() =>
+		{
+			var program = Binder.Bind(ProgramCache.Parse(source, path, modules, out _), scope, built: true);
+			if (program.HasErrors)
+				return new BuildResult(ScriptDiagnostic.From(program), name, image: null, libraries: null);
+			var image = Emit.ScriptCompiler.Build(program, name, out var problems);
+			var libraries = ProgramLibraries.Find(name, program.Types.Libraries.Select(library => files[library]), out var clash);
+			if (clash is not null)
+				problems = [.. problems, new Diagnostic(DiagnosticCode.CannotBeBuilt, default, clash)];
+			return new BuildResult([.. ScriptDiagnostic.From(program), .. ScriptDiagnostic.From(problems, program.Syntax.Source)], name, problems.Count == 0 ? image : null, libraries);
+		});
+	}
 
 	/// <summary>
 	/// What each piece of <paramref name="source"/> is, for an editor to color it, and what <see cref="Check"/> would give, as
@@ -922,7 +950,7 @@ public sealed class ReqqEngine
 			return compile();
 		var (culture, uiCulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
 		T? result = default;
-		Hosting.ScriptThreads.Run(() =>
+		Programs.ScriptThreads.Run(() =>
 		{
 			(CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (culture, uiCulture);
 			result = compile();
@@ -1050,7 +1078,7 @@ public sealed class ReqqEngine
 
 		RunResult? result = null;
 		// Not back to the caller's context: nothing here needs it, and a UI thread may be busy.
-		await Hosting.ScriptThreads.RunAsync(() => result = run()).ConfigureAwait(false);
+		await Programs.ScriptThreads.RunAsync(() => result = run()).ConfigureAwait(false);
 		return result!;
 	}
 
@@ -1114,7 +1142,7 @@ public sealed class ReqqEngine
 		// The run's tracer, which the code of its interprets shares, so their trace goes to the host's writer too;
 		// none for a program that can neither trace nor interpret.
 		var tracer = ScriptTraces.Tracer(program, trace.Output, culture, trace.Setting, trace.Pauses, input);
-		var exit = TellingDropped(dropped, drop => tier switch
+		var exit = Programs.AsyncErrors.Telling(dropped, drop => tier switch
 		{
 			// Compiled once an earlier run got hot; until then interpreted, with heat, unless the process cannot run what a compile makes.
 			ExecutionTier.Tiered when cached.Loaded => cached.RunCompiled(output, errors, input, culture, arguments, interpret, cancellationToken, tracer, threads, drop),

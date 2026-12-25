@@ -15,11 +15,17 @@
 		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Semantics'">
 			<PropertyGroup><ReqqAllowedReferences>Reqq.Syntax;Reqq.Runtime;Reqq.Generators</ReqqAllowedReferences></PropertyGroup>
 		</When>
-		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Interpreter' or '$(MSBuildProjectName)' == 'Reqq.Emit'">
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Program'">
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Runtime</ReqqAllowedReferences></PropertyGroup>
+		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Interpreter'">
 			<PropertyGroup><ReqqAllowedReferences>Reqq.Semantics;Reqq.Runtime</ReqqAllowedReferences></PropertyGroup>
 		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Emit'">
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Semantics;Reqq.Runtime;Reqq.Program</ReqqAllowedReferences></PropertyGroup>
+		</When>
 		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Hosting'">
-			<PropertyGroup><ReqqAllowedReferences>Reqq.Interpreter;Reqq.Emit</ReqqAllowedReferences></PropertyGroup>
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Interpreter;Reqq.Emit;Reqq.Program</ReqqAllowedReferences></PropertyGroup>
 		</When>
 		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Repl' or '$(MSBuildProjectName)' == 'Reqq.LanguageServer'">
 			<PropertyGroup><ReqqAllowedReferences>Reqq.Hosting</ReqqAllowedReferences></PropertyGroup>

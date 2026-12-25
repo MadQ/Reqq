@@ -86,6 +86,8 @@ sealed partial class MethodCompiler
 			Mark(trace);
 			if (trace.Pause is { } pause)
 			{
+				if (pause != TracePause.Off)
+					script.CannotBuild(trace.Syntax, "it has a 'trace ?', whose pauses run code, which a program can't do yet");
 				// In a program that can pause: a setting with ? turns pausing on (RQ1015 with no input), one without turns it off.
 				il.Emit(OpCodes.Ldarg_0);
 				il.Emit(OpCodes.Ldc_I4, (int)trace.Setting);

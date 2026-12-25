@@ -327,7 +327,7 @@ sealed partial class MethodCompiler
 			if (operand.Site is { } receiving && !operand.EmptyRead)
 			{
 				// As the emission receives it (DynamicSite.Receive): a null one is RQ1004 here, before the arguments.
-				EmitSite(receiving);
+				EmitSite(receiving, null);
 				Emit(expression);
 				il.Emit(OpCodes.Call, Members.SiteReceive);
 				KeepValue(expression, type);
@@ -339,7 +339,7 @@ sealed partial class MethodCompiler
 		}
 		else if (operand.Site is { } receiving && !operand.EmptyRead)
 		{
-			EmitSite(receiving);
+			EmitSite(receiving, null);
 			il.Emit(OpCodes.Ldloc, local!);
 			il.Emit(OpCodes.Call, Members.SiteReceive);
 			il.Emit(OpCodes.Pop);

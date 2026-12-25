@@ -17,7 +17,7 @@ namespace Reqq.Cli.Tests;
 /// about the script's run rather than the command line, it runs on both tiers: the command passes
 /// the tier on, and the two must end the same way.
 /// </remarks>
-public class CommandTests
+public partial class CommandTests
 {
 	static readonly string[] Tiers = ["interpreter", "compiled"];
 
@@ -768,8 +768,8 @@ public class CommandTests
 	/// </summary>
 	/// <remarks>
 	/// Ctrl+C cannot be sent to one process alone on Windows, so this test is the exception to the rule of this class: it
-	/// loads the built command and calls the handler behind <c>address capture</c>, found by reflection as the class is
-	/// internal, with a token of its own, which is what the command's Ctrl+C cancels. The child writes its process ID to
+	/// loads the built command and calls the handler behind <c>address capture</c>, found by reflection as
+	/// the tests have no reference to it, with a token of its own, which is what the command's Ctrl+C cancels. The child writes its process ID to
 	/// a file, under another name first so that the test never reads half of it, and loops for ever; the test waits for the file, so the program surely runs when the token is cancelled,
 	/// then for the handler's <see cref="OperationCanceledException"/>, then for the process to be gone. The time limits
 	/// only stop a test that would hang: nothing depends on how long a step takes.
@@ -787,8 +787,8 @@ public class CommandTests
 				nop
 			end
 			""");
-		var capture = System.Reflection.Assembly.LoadFrom(Path.ChangeExtension(Executable, ".dll")).GetType("ShellEnvironment")!
-			.GetMethod("Capture", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+		var capture = System.Reflection.Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(Executable)!, "Reqq.Program.dll")).GetType("Reqq.Programs.ShellEnvironment")!
+			.GetMethod("Capture")!;
 		using var cancel = new CancellationTokenSource();
 		FormattableString command = $"{Executable} --allow System.IO.File --allow System.Environment {child} {started}";
 		// More than a pipe holds, which the child never reads: the write still waiting for it must not keep the command from ending.
@@ -849,7 +849,7 @@ public class CommandTests
 				say "a line, and another, and another"
 			end
 			""");
-		var run = System.Reflection.Assembly.LoadFrom(Path.ChangeExtension(Executable, ".dll")).GetType("ShellEnvironment")!
+		var run = System.Reflection.Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(Executable)!, "Reqq.Program.dll")).GetType("Reqq.Programs.ShellEnvironment")!
 			.GetMethod("Run", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static, [typeof(FormattableString), typeof(string), typeof(Stream), typeof(CancellationToken)])!;
 		using var cancel = new CancellationTokenSource();
 		using var small = new MemoryStream(new byte[100_000]);
@@ -1155,11 +1155,12 @@ public class CommandTests
 
 	/// <summary>
 	/// Runs the built <c>reqq</c> with <paramref name="args"/>, <paramref name="input"/> on its standard input, and
-	/// <paramref name="pathVariable"/> as its <c>PATH</c> when it is not null, the test's own otherwise.
+	/// <paramref name="pathVariable"/> as its <c>PATH</c> when it is not null, the test's own otherwise. Or runs <paramref name="program"/>, in
+	/// place of <c>reqq</c>: a DLL it built, with <c>dotnet</c>.
 	/// </summary>
-	static Run Launch(string input, string? pathVariable, string[] args)
+	static Run Launch(string input, string? pathVariable, string[] args, string? program = null)
 	{
-		var start = new ProcessStartInfo(Executable)
+		var start = new ProcessStartInfo(program is null ? Executable : "dotnet")
 		{
 			RedirectStandardInput = true,
 			StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
@@ -1171,7 +1172,9 @@ public class CommandTests
 			CreateNoWindow = true,
 		};
 		// The machine these run on may have footgun mode on, which they must not depend on. A script here that runs reqq itself says so too.
-		if (!args.Contains("--dangerously-grant-all"))
+		if (program is not null)
+			start.ArgumentList.Add(program);
+		else if (!args.Contains("--dangerously-grant-all") && !args.Contains("--build"))
 			start.ArgumentList.Add("--sandbox");
 		foreach (var arg in args)
 			start.ArgumentList.Add(arg);

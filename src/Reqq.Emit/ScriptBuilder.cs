@@ -89,7 +89,7 @@ sealed class MachineBuilder
 /// a method of its own name, and each top-level variable a procedure exposes a field (§7: shared
 /// storage, not a copy). Every other variable is a local of its method.
 /// </summary>
-sealed class ScriptBuilder
+sealed partial class ScriptBuilder
 {
 	/// <summary>The name of the class a script compiles to.</summary>
 	public const string TypeName = "ReqqScript";
@@ -135,9 +135,9 @@ sealed class ScriptBuilder
 
 	CompiledImage Build()
 	{
-		var name = new AssemblyName(TypeName);
+		var name = programName is null ? new AssemblyName(TypeName) : ProgramAssemblyName(programName);
 		var assembly = new PersistedAssemblyBuilder(name, typeof(object).Assembly);
-		module = assembly.DefineDynamicModule(TypeName);
+		module = assembly.DefineDynamicModule(programName ?? TypeName);
 		type = module.DefineType(TypeName, TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class, typeof(CompiledScript));
 
 		var constructor = type.DefineConstructor(MethodAttributes.Public | MethodAttributes.HideBySig, CallingConventions.Standard, Members.ScriptConstructorParameters);
@@ -225,11 +225,22 @@ sealed class ScriptBuilder
 			lambda.Closure.CreateType();
 		foreach (var machine in machines.Values)
 			machine.Type.CreateType();
-		using var stream = new MemoryStream();
-		assembly.Save(stream);
-		var image = stream.ToArray();
+		if (paths.Count == 0)
+			paths.Add(program.Syntax.Source.Path);
+		byte[] image;
+		if (programName is null)
+		{
+			using var stream = new MemoryStream();
+			assembly.Save(stream);
+			image = stream.ToArray();
+		}
+		else
+		{
+			image = ProgramImage(assembly, constructor);
+		}
+
 		ExceptionTables.Sort(image);
-		return new CompiledImage(image, [.. places], paths.Count == 0 ? [program.Syntax.Source.Path] : [.. paths], [.. sites], program.Environments.Length, program.Culture, program.NeedsTracer);
+		return new CompiledImage(image, [.. places], [.. paths], [.. sites], program.Environments.Length, program.Culture, program.NeedsTracer);
 	}
 
 	/// <summary>

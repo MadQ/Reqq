@@ -1,9 +1,9 @@
 using System.Globalization;
-using System.Numerics;
 using System.Reflection;
 using System.Text;
 using Reqq.Hosting;
 using Reqq.LanguageServer;
+using Reqq.Programs;
 using Reqq.Repl;
 using Reqq.Runtime;
 
@@ -15,9 +15,6 @@ static class Command
 {
 	/// <summary>What a script read from standard input is called in its diagnostics and errors, as compilers call it.</summary>
 	const string StandardInput = "<stdin>";
-
-	/// <summary>The exit code of a script Ctrl+C stopped (RQ1010): 128 plus SIGINT's 2, as a shell reports an interrupted command.</summary>
-	const int Interrupted = 130;
 
 	const string Usage = """
 		Usage: reqq [options] [<script> [arguments]]
@@ -44,6 +41,10 @@ static class Command
 		  --address shell          lets the script run programs: 'address shell "git status"'
 		                           runs one, directly, and gives its exit code, and 'address
 		                           capture "git status"' gives its exit code and its output
+		  --build                  makes a program of the script, which 'dotnet' runs without reqq and
+		                           without a sandbox, and does not run it
+		  --output <folder>        where --build puts the program: a folder 'bin' beside the script,
+		                           unless given
 		  --dangerously-grant-all  runs the script with no sandbox: it may use all of .NET and run
 		                           programs, so it can do anything you can
 		  --footgun-mode on|off    runs every script so from now on, or no longer, and ends; for
@@ -91,12 +92,7 @@ static class Command
 	static extern int getsid(int process);
 	static int RunCommand(string[] args)
 	{
-		// Redirected output is UTF-8 without a BOM, the encoding scripts are read in (language design §12, #22); a
-		// console is left to the platform, as Console.OutputEncoding would change its code page for the shell too.
-		if (Console.IsOutputRedirected)
-			Console.SetOut(Utf8(Console.OpenStandardOutput()));
-		if (Console.IsErrorRedirected)
-			Console.SetError(Utf8(Console.OpenStandardError()));
+		ProgramConsole.UseUtf8();
 
 		string? script = null;
 		var tier = ExecutionTier.Tiered;
@@ -106,6 +102,8 @@ static class Command
 		var ask = true;
 		var grantAll = false;
 		var sandbox = false;
+		var build = false;
+		string? folder = null;
 		List<(string Name, Action<ReqqEngine> Grant)> allowed = [];
 		var libraries = new LibraryGrants();
 		string[] arguments = [];
@@ -113,7 +111,8 @@ static class Command
 		for (var i = 0; i < args.Length; i++)
 		{
 			var arg = args[i];
-			if (script is not null)
+			// A script that is built gets no arguments, so what comes after it is reqq's: 'reqq --build main.reqq --output bin'.
+			if (script is not null && !build)
 			{
 				// The rest is the script's, options and '--' included: 'reqq s.reqq --tier x' passes '--tier x' on.
 				arguments = args[i..];
@@ -128,7 +127,7 @@ static class Command
 				case "--version":
 					Console.Out.WriteLine($"reqq {Version()}");
 					return 0;
-				case "--tier" or "--allow" or "--trace" or "--address" or "--forget" or "--footgun-mode" when i + 1 == args.Length:
+				case "--tier" or "--allow" or "--trace" or "--address" or "--forget" or "--footgun-mode" or "--output" when i + 1 == args.Length:
 					return Fail(BadOption, $"'{arg}' needs a value");
 				case "--tier":
 					if (!TryTier(args[++i], out tier))
@@ -174,6 +173,12 @@ static class Command
 				case "--dangerously-grant-all":
 					grantAll = true;
 					break;
+				case "--build":
+					build = true;
+					break;
+				case "--output":
+					folder = args[++i];
+					break;
 				case "--sandbox":
 					sandbox = true;
 					break;
@@ -208,6 +213,8 @@ static class Command
 				default:
 					if (arg.StartsWith('-'))
 						return Fail(BadOption, $"no option '{arg}'; 'reqq --help' lists them");
+					if (script is not null)
+						return Fail(BadOption, $"'--build' builds one script, and '{arg}' is a second");
 					script = arg;
 					break;
 			}
@@ -215,6 +222,13 @@ static class Command
 
 		if (grantAll && sandbox)
 			return Fail(BadOption, "'--dangerously-grant-all' and '--sandbox' ask for opposite things");
+		if (folder is not null && !build)
+			return Fail(BadOption, "'--output' says where '--build' puts a program, and there is no '--build'");
+		if (build)
+			return sandbox ? Fail(BadOption, "'--build' makes a program, which has no sandbox to keep")
+				: trace != ScriptTrace.Off ? Fail(BadOption, "'--trace' is for a script that runs: to trace a program, write 'trace' in its script")
+				: script is null or "-" ? Fail(BadOption, "'--build' needs a script's file")
+				: Build(script, folder);
 		// Why there is no sandbox, for the warning; null when there is one.
 		var unboxed = sandbox ? null : grantAll ? "--dangerously-grant-all" : FootgunModeReason();
 		shell |= unboxed is not null;
@@ -270,7 +284,7 @@ static class Command
 			Libraries = LibraryResolvers.Files(shares: unboxed is not null, refuse: unboxed is not null ? null : libraries.Refuse),
 			// Before the script starts, so they are there when it fails, and above what it says.
 			Warned = WriteAll,
-			AsyncErrorDropped = WriteDropped,
+			AsyncErrorDropped = ProgramConsole.WriteDropped,
 		};
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
@@ -299,18 +313,7 @@ static class Command
 		}
 
 		if (shell)
-			ShellEnvironment.AddTo(engine);
-
-		// The first Ctrl+C stops the run at its next check (RQ1010, where it stopped); a second one, for a run
-		// that waits in a .NET call and so never gets there, ends reqq as Ctrl+C always does.
-		var cancel = new CancellationTokenSource();
-		ConsoleCancelEventHandler stop = (_, e) =>
-		{
-			if (cancel.IsCancellationRequested)
-				return;
-			e.Cancel = true;
-			cancel.Cancel();
-		};
+			AddShell(engine);
 
 		RunResult result;
 		// Runs once, and again after each question for grants the user says yes to: a script that misses one does not
@@ -318,31 +321,18 @@ static class Command
 		HashSet<string> asked = [];
 	run:
 		libraries.Clear();
-		Console.CancelKeyPress += stop;
 		try
 		{
-			result = engine.Run(source, path, arguments, cancel.Token);
+			using var interrupt = new Interrupt();
+			result = engine.Run(source, path, arguments, interrupt.Token);
 		}
 		catch (Exception e)
 		{
-			// Reqq's own errors by their ID, a .NET exception by its type's name, each where it happened.
-			var (id, message) = e switch
-			{
-				ReqqException reqq => (reqq.Id, reqq.Description),
-				ReqqCanceledException canceled => (canceled.Id, canceled.Description),
-				UnapprovedModuleException unapproved => (NotApproved, unapproved.Message),
-				_ => (e.GetType().Name, e.Message),
-			};
-			Console.Error.WriteLine($"{ScriptPlace.Of(e)?.ToString() ?? path}: error {id}: {message}");
+			var code = ProgramConsole.WriteError(e, path, e is UnapprovedModuleException ? NotApproved : null);
 			// Code an interpret gave is compiled as it runs: what it needs is found then (RQ1009).
 			if (e is ReqqException failed)
 				WriteAllowHint(failed.MissingGrants, failed.MissingNamespaces, failed.Description.Contains(LibraryGrants.NotAllowed) ? libraries.Missing : []);
-			// 130, 128 plus SIGINT's 2, is what a shell reports for a command an interrupt stopped.
-			return e is ReqqCanceledException ? Interrupted : 1;
-		}
-		finally
-		{
-			Console.CancelKeyPress -= stop;
+			return code;
 		}
 
 		if (ask && unboxed is null && !result.Ran && Granted())
@@ -364,7 +354,7 @@ static class Command
 		if (!result.Ran)
 			return 1;
 
-		return ExitCode(result.ExitValue);
+		return ProgramConsole.ExitCode(result.ExitValue);
 
 		// The types the script misses. A name of one no 'use' asks for (RQ0133) may be a type of a library that is not loaded
 		// yet, and the .NET type of that name a wrong guess: then none, until the library is.
@@ -419,7 +409,7 @@ static class Command
 			if (needsShell)
 			{
 				shell = true;
-				ShellEnvironment.AddTo(engine);
+				AddShell(engine);
 			}
 
 			// What was read before the question is what the answer is for: the script compiles again from now on.
@@ -444,6 +434,41 @@ static class Command
 	}
 
 	/// <summary>
+	/// <c>--build</c>: the script at <paramref name="script"/> as a program in <paramref name="folder"/> (docs/design/compiler.md), or in
+	/// a folder <c>bin</c> beside it. It may do anything, as the program has no sandbox, and nothing is asked, as nothing of it runs here:
+	/// its libraries too are only looked at.
+	/// </summary>
+	static int Build(string script, string? folder)
+	{
+		try
+		{
+			string source;
+			try
+			{
+				source = File.ReadAllText(script, Encoding.UTF8);
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+			{
+				return Fail(CannotRead, $"cannot read '{script}': {e.Message}");
+			}
+
+			var engine = new ReqqEngine { Modules = ModuleResolvers.Files(shares: true), Libraries = LibraryResolvers.Files(shares: true, load: new DocumentLibraries().Load) };
+			engine.AllowEverything();
+			AddShell(engine);
+			var result = engine.Build(source, script, Path.GetFileNameWithoutExtension(script));
+			WriteAll(result.Diagnostics);
+			if (!result.Built)
+				return 1;
+			Console.Out.WriteLine(result.WriteTo(folder ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(script))!, "bin")));
+			return 0;
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
+		{
+			return Fail(CannotBuild, $"the program can't be written: {e.Message}");
+		}
+	}
+
+	/// <summary>
 	/// The language server (language design §13, <i>Editors</i>) on standard input and output, until the editor ends it. It has
 	/// no grants of the user's and asks for none: a script's <c>use</c>s count, for its check alone. Programs, which a script can't
 	/// ask for with a <c>use</c>, count as allowed: it runs nothing.
@@ -454,7 +479,7 @@ static class Command
 		// Anything written in passing would garble what the editor reads.
 		Console.SetOut(Console.Error);
 		var engine = new ReqqEngine { Modules = ModuleResolvers.Files() };
-		ShellEnvironment.AddTo(engine);
+		AddShell(engine);
 		return new Server(engine, Version(), Console.OpenStandardInput(), output).Run();
 	}
 
@@ -465,12 +490,11 @@ static class Command
 			Console.Error.WriteLine(diagnostic);
 	}
 
-	/// <summary>Writes a line to standard error for an <c>async</c> call's error that nobody awaited and the script's end drops: the exit code does not show it.</summary>
-	static void WriteDropped(Exception error)
+	/// <summary>Gives <paramref name="engine"/>'s scripts <c>address shell</c> and <c>address capture</c>.</summary>
+	static void AddShell(ReqqEngine engine)
 	{
-		var (id, message) = error is ReqqException reqq ? (reqq.Id, reqq.Description) : (error.GetType().Name, error.Message);
-		var place = ScriptPlace.Of(error) is { } at ? $"{at}: " : "";
-		Console.Error.WriteLine($"{place}warning: an async call that nobody awaited failed: {id}: {message}");
+		engine.Address<Task<int>>(ShellEnvironment.Name, ShellEnvironment.Run);
+		engine.Address<Task<(int code, string output)>>(ShellEnvironment.CaptureName, ShellEnvironment.Capture);
 	}
 
 	/// <summary>Whether <paramref name="diagnostic"/> is RQ0175 for <c>shell</c> or <c>capture</c>, which the command has and was not asked for.</summary>
@@ -616,43 +640,6 @@ static class Command
 		: null;
 
 	/// <summary>
-	/// The process's exit code for a script's <c>exit</c> value: the value, when it is an integer that
-	/// fits an <c>int</c>; otherwise 0, and the value, if any, written out as <c>say</c> writes it.
-	/// </summary>
-	static int ExitCode(object? value)
-	{
-		if (value is null)
-			return 0;
-		if (AsInt(value) is { } code)
-			return code;
-
-		// say's own formatter, in the culture the engine ran in (the current one: the command sets
-		// none). Once #culture lets a script pin its own, the engine has to report it for this to
-		// stay in step with say.
-		Console.Out.WriteLine(ReqqText.Format(ReqqValue.FromObject(value), CultureInfo.CurrentCulture));
-		return 0;
-	}
-
-	/// <summary><paramref name="value"/> as an <c>int</c>, when it is an integer that fits one; otherwise null.</summary>
-	static int? AsInt(object value) => value switch
-	{
-		int v => v,
-		short v => v,
-		sbyte v => v,
-		byte v => v,
-		ushort v => v,
-		long v when v is >= int.MinValue and <= int.MaxValue => (int)v,
-		uint v when v <= int.MaxValue => (int)v,
-		ulong v when v <= int.MaxValue => (int)v,
-		nint v when v is >= int.MinValue and <= int.MaxValue => (int)v,
-		nuint v when v <= int.MaxValue => (int)v,
-		Int128 v when v >= int.MinValue && v <= int.MaxValue => (int)v,
-		UInt128 v when v <= int.MaxValue => (int)v,
-		BigInteger v when v >= int.MinValue && v <= int.MaxValue => (int)v,
-		_ => null,
-	};
-
-	/// <summary>
 	/// The REPL (language design §13), when the command is given no script at a console. Its entries
 	/// have the command line's grants, and run on the interpreter whatever <c>--tier</c> says, as every
 	/// session's do. An entry's <c>exit</c> ends it with that value as the exit code; the end of the input
@@ -666,14 +653,14 @@ static class Command
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
 		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
 		var engine = new ReqqEngine { Output = Console.Out, ErrorOutput = Console.Error, Input = new StandardInputReader(Console.In), Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files(shares: unboxed is not null),
-			InterpretModules = unboxed is not null ? null : ModuleResolvers.FilesWithin("."), AsyncErrorDropped = WriteDropped,
+			InterpretModules = unboxed is not null ? null : ModuleResolvers.FilesWithin("."), AsyncErrorDropped = ProgramConsole.WriteDropped,
 			Libraries = LibraryResolvers.Files(shares: unboxed is not null, refuse: unboxed is not null ? null : libraries.Refuse) };
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 		if (unboxed is not null)
 			engine.AllowEverything();
 		if (shell)
-			ShellEnvironment.AddTo(engine);
+			AddShell(engine);
 		var session = new ReqqSession(engine);
 		// The banner and the prompts go to standard error, as Python's do: 'reqq > log' keeps only what the entries say.
 		Console.Error.WriteLine($"reqq {Version()}, the Reqq REPL: '#help' lists its commands, 'exit' ends it.");
@@ -692,7 +679,7 @@ static class Command
 		{
 			if (name != ShellEnvironment.Name)
 				return $"No address environment '{name}': the reqq command offers '{ShellEnvironment.Name}', which adds '{ShellEnvironment.CaptureName}' too.";
-			ShellEnvironment.AddTo(engine);
+			AddShell(engine);
 			return null;
 		};
 		Action<bool> register = on => Register(on);
@@ -742,7 +729,7 @@ static class Command
 			value = loop.Run();
 		}
 
-		return session.Ended ? ExitCode(value) : 0;
+		return session.Ended ? ProgramConsole.ExitCode(value) : 0;
 	}
 
 	/// <summary>
@@ -918,13 +905,6 @@ static class Command
 		return true;
 	}
 
-	/// <summary>
-	/// A writer of UTF-8 without a BOM to <paramref name="stream"/>, flushed at every write and synchronized, as .NET's own
-	/// redirected console writer is: what the script said is out when it ends or fails, and in order with standard error.
-	/// </summary>
-	static TextWriter Utf8(Stream stream) =>
-		TextWriter.Synchronized(new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)) { AutoFlush = true });
-
 	static string Version() =>
 		typeof(Command).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "(unknown)";
 
@@ -956,56 +936,7 @@ static class Command
 
 	/// <summary><c>--footgun-mode</c> where it cannot be kept.</summary>
 	const string CannotSetMode = "RQ9008";
-}
 
-/// <summary>
-/// Standard input for a script's <c>parse pull</c>, opened at its first read: a script that pulls nothing costs nothing
-/// for it, which matters to the command's cold start. Redirected, it is read as UTF-8, as a script's source is, since
-/// <see cref="Console.In"/> would decode it in the console's code page; typed at a console, it is <see cref="Console.In"/>.
-/// One read at a time, as <see cref="Console.In"/> is: a script's lambdas may pull from other threads, and a
-/// <see cref="StreamReader"/> is not safe to share between them, nor is opening it twice.
-/// </summary>
-/// <param name="shared">The reader to read with, where something else reads the same input too, as the REPL does.</param>
-sealed class StandardInputReader(TextReader? shared = null) : TextReader
-{
-	/// <summary>How long a console's read that ended with nothing waits for a Ctrl+C: it comes within a few milliseconds, and only Ctrl+Z waits this long.</summary>
-	static readonly TimeSpan InterruptTime = TimeSpan.FromMilliseconds(500);
-
-	readonly Lock gate = new();
-	TextReader? reader = shared;
-
-	TextReader Reader => reader ??= Console.IsInputRedirected ? new StreamReader(Console.OpenStandardInput(), Encoding.UTF8) : Console.In;
-
-	/// <summary>
-	/// The next line, or null at the end. At a Windows console Ctrl+C ends the read with null too, often before the handlers of
-	/// <see cref="Console.CancelKeyPress"/> have run: the caller would find its run not cancelled, and take it for the end of
-	/// the input. So a null waits for them. The handler here is the last added, so it is called after the one that cancels the run.
-	/// </summary>
-	public override string? ReadLine()
-	{
-		lock (gate)
-		{
-			if (Console.IsInputRedirected)
-				return Reader.ReadLine();
-			// Not disposed, as the handler may still be running when the wait is over.
-			var interrupted = new ManualResetEventSlim();
-			ConsoleCancelEventHandler signal = (_, _) => interrupted.Set();
-			Console.CancelKeyPress += signal;
-			try
-			{
-				var line = Reader.ReadLine();
-				if (line is null)
-					interrupted.Wait(InterruptTime);
-				return line;
-			}
-			finally
-			{
-				Console.CancelKeyPress -= signal;
-			}
-		}
-	}
-
-	public override int Read() { lock (gate) return Reader.Read(); }
-
-	public override int Peek() { lock (gate) return Reader.Peek(); }
+	/// <summary>A program whose files <c>--build</c> can't write.</summary>
+	const string CannotBuild = "RQ9009";
 }

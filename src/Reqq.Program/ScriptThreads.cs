@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
-namespace Reqq.Hosting;
+namespace Reqq.Programs;
 
 /// <summary>
 /// The threads scripts run on (language design §12): each has a 16 MB stack, room for
@@ -28,7 +28,7 @@ namespace Reqq.Hosting;
 /// Lock order: a worker's own lock, then <see cref="gate"/>, never the other way.
 /// </para>
 /// </remarks>
-static class ScriptThreads
+public static class ScriptThreads
 {
 	const int StackSize = 16 * 1024 * 1024;
 
@@ -71,7 +71,7 @@ static class ScriptThreads
 	/// </summary>
 	public static Runtime.ScriptThreadSource? ForAsyncCalls { get; } = OperatingSystem.IsBrowser() || OperatingSystem.IsWasi() ? null : new AsyncCallThreads();
 
-	/// <summary><see cref="ForAsyncCalls"/> with a host's limit on unfinished calls (<see cref="ReqqEngine.AsyncCallLimit"/>), made for a run whose host set one.</summary>
+	/// <summary><see cref="ForAsyncCalls"/> with a host's limit on unfinished calls (<c>ReqqEngine.AsyncCallLimit</c>), made for a run whose host set one.</summary>
 	public static Runtime.ScriptThreadSource? ForAsyncCallsWith(int limit) =>
 		limit == Runtime.AsyncCalls.Limit || ForAsyncCalls is null ? ForAsyncCalls : new AsyncCallThreads { CallLimit = limit };
 

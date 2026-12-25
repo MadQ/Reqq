@@ -32,6 +32,44 @@ public class ConformanceTests
 	public Task Case_gives_its_expected_result(string name) => ConformanceRunner.CheckCase(name, Tiers);
 
 	/// <summary>
+	/// A case that runs can be built into a program, unless it has what a program can't: something <c>dynamic</c> (an
+	/// <c>object</c> can be one too), an <c>interpret</c>, a <c>trace ?</c>, or an environment or a name of the host's. The built
+	/// way leaves out what can't be built, so without this a build that refused too much would go unseen: the reasons are
+	/// held against what the case's lines say, and most cases, more than 250 of some 400 that run, must be built.
+	/// </summary>
+	[Test]
+	public async Task A_case_is_built_unless_a_program_cannot_have_what_it_has()
+	{
+		var built = 0;
+		var wrong = new System.Collections.Concurrent.ConcurrentBag<string>();
+		Parallel.ForEach(Cases(), name =>
+		{
+			var path = Path.Combine(ConformanceRunner.CasesRoot, name);
+			var source = File.ReadAllText(path);
+			var result = BuiltPrograms.Build(source, path);
+			if (result.Built)
+				Interlocked.Increment(ref built);
+			foreach (var problem in result.Diagnostics.Where(d => d.Id == "RQ0227"))
+			{
+				string[] expected = problem.Message switch
+				{
+					var m when m.Contains("'dynamic'") => ["dynamic", "object"],
+					var m when m.Contains("'interpret'") => ["interpret"],
+					var m when m.Contains("'trace ?'") => ["trace"],
+					var m when m.Contains("environment") => ["-- address:"],
+					var m when m.Contains("a name of the host's") => ["-- expose:", "-- property:"],
+					_ => [],
+				};
+				// What a module has is not in the case's own text.
+				if (!expected.Any(source.Contains) && !source.Contains("requires"))
+					wrong.Add($"{name}: {problem}");
+			}
+		});
+		await Assert.That(string.Join("\n", wrong.Order(StringComparer.Ordinal))).IsEqualTo("");
+		await Assert.That(built).IsGreaterThan(250);
+	}
+
+	/// <summary>
 	/// Every sample of a run-time diagnostic's page runs as the page says on every tier: the invalid one, marked
 	/// <c>-- invalid: RQ1nnn</c>, compiles and ends with exactly that error; the fix the page recommends runs without one. The
 	/// binder's pages are bound by the Semantics tests; these can only be checked by running them.
@@ -53,7 +91,15 @@ public class ConformanceTests
 	[MethodDataSource(nameof(ReferencePages))]
 	public Task Reference_samples_run_as_documented(string page) => ConformanceRunner.CheckReferencePage(page, Tiers);
 
-	/// <summary>Runs <paramref name="source"/> on each tier, as a host that picks one would. A tiered run of a case that gets hot may move.</summary>
-	static List<(string Way, Outcome Outcome)> Tiers(string source, string path) =>
-		[.. Enum.GetValues<ExecutionTier>().Select(tier => (tier.ToString(), ConformanceRunner.Run(source, path, tier)))];
+	/// <summary>
+	/// Runs <paramref name="source"/> on each tier, as a host that picks one would, and as a program built from it, where one can be
+	/// (<see cref="BuiltPrograms"/>). A tiered run of a case that gets hot may move.
+	/// </summary>
+	static List<(string Way, Outcome Outcome)> Tiers(string source, string path)
+	{
+		List<(string, Outcome)> ways = [.. Enum.GetValues<ExecutionTier>().Select(tier => (tier.ToString(), ConformanceRunner.Run(source, path, tier)))];
+		if (BuiltPrograms.Run(source, path) is { } built)
+			ways.Add(("Built", built));
+		return ways;
+	}
 }

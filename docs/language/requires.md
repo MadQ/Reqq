@@ -67,7 +67,7 @@ uses, so that it works with any script. When a module requires the script itself
 [`main`](parsing.md#main) does not join: it is what the file does when it is run itself.
 
 In a module, `script.path` and `script.folder` are the module's own ([script arguments](parsing.md#script-arguments)), so
-a module finds the files that lie beside it.
+a module finds the files that lie beside it. In a [built program](command.md#building-a-program) they are the program's, for the script and its modules alike.
 
 A diagnostic and a run-time error in a module name the module's file and line. A [trace](trace.md) line for a module's
 clause names the module before its line, as in `lib/text.reqq:12 *-* …`. That is its path from the script's folder, made

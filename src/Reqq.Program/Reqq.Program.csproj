@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		What a program that 'reqq' built from a script has around it, and 'reqq' itself uses too: the threads scripts run on,
+		'address shell', standard input, Ctrl+C, the exit code and the errors (docs/design/compiler.md). A built program
+		carries this and Reqq.Runtime, so it refers to nothing else.
+	-->
+	<PropertyGroup>
+		<!-- 'Reqq.Program' as a namespace would hide the class Program of whoever uses it. -->
+		<RootNamespace>Reqq.Programs</RootNamespace>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Reqq.Runtime\Reqq.Runtime.csproj" />
+	</ItemGroup>
+</Project>

@@ -372,6 +372,7 @@ sealed partial class MethodCompiler
 				break;
 			}
 			case BoundInterpret interpret:
+				script.CannotBuild(interpret.Syntax, "it has an 'interpret', which a program can't run yet");
 				// The code runs on the interpreter, through CompiledScript.Interpret, which counts it as a call.
 				// The code waits in a local, not on top of the script on the stack: an expression may open a try, which needs it empty.
 				Mark(interpret);
@@ -934,6 +935,7 @@ sealed partial class MethodCompiler
 				il.Emit(OpCodes.Ldfld, Members.Culture);
 				break;
 			case BoundEnvironment node:
+				script.CheckEnvironment(node);
 				il.Emit(OpCodes.Ldarg_0);
 				il.Emit(OpCodes.Ldfld, Members.Environments);
 				il.Emit(OpCodes.Ldc_I4, node.Index);
@@ -1415,7 +1417,7 @@ sealed partial class MethodCompiler
 		var type = unary.Operand.Type;
 		if (unary.Site is { } site)
 		{
-			EmitSite(site);
+			EmitSite(site, unary.Syntax);
 			Emit(unary.Operand);
 			il.Emit(OpCodes.Callvirt, Members.SiteUnary);
 			return;
@@ -1504,7 +1506,7 @@ sealed partial class MethodCompiler
 
 		if (binary.Site is { } site)
 		{
-			EmitSite(site);
+			EmitSite(site, binary.Syntax);
 			Emit(binary.Left);
 			Emit(binary.Right);
 			il.Emit(OpCodes.Callvirt, Members.SiteBinary);
@@ -1771,7 +1773,7 @@ sealed partial class MethodCompiler
 			il.Emit(isAnd ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
 			il.Emit(OpCodes.Call, Members.Settles);
 			il.Emit(OpCodes.Brtrue, settled);
-			EmitSite(binary.Site!);
+			EmitSite(binary.Site!, binary.Syntax);
 			il.Emit(OpCodes.Ldloc, left);
 			Emit(binary.Right);
 			il.Emit(OpCodes.Callvirt, Members.SiteBinary);
@@ -1890,7 +1892,7 @@ sealed partial class MethodCompiler
 				EmitToDynamic(from);
 				return;
 			case ConversionKind.FromDynamic:
-				EmitSite(conversion.Site!);
+				EmitSite(conversion.Site!, conversion.Syntax);
 				Emit(conversion.Operand);
 				il.Emit(OpCodes.Callvirt, Members.SiteConvert);
 				il.Emit(OpCodes.Call, Members.To.MakeGenericMethod(to.ClrType));

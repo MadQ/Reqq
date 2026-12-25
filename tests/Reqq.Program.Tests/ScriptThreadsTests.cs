@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace Reqq.Hosting.Tests;
+namespace Reqq.Programs.Tests;
 
 /// <summary>
 /// The script threads <see cref="ReqqEngine.Run"/> runs scripts on (language design §12,

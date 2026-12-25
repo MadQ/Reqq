@@ -1,8 +1,8 @@
 # Compiling to disk
 
-**Status:** a plan, agreed 2026-12-25. Nothing of it is built yet.
+**Status:** agreed 2026-12-25. Slice 1 is built: `reqq --build`, for scripts without `dynamic` and `interpret`. The rest is a plan.
 
-What it takes for `reqq` to write a script as a program, a DLL that `dotnet` starts without `reqq`. Reqq projects need it
+How `reqq` writes a script as a program, a DLL that `dotnet` starts without `reqq`. Reqq projects need it
 ([Visual Studio](visual-studio.md#projects)): the .NET SDK does the rest once something makes an assembly.
 
 **[tried]** was run for this note, in a program of a few dozen lines outside the repository. **[guess]** nobody has tried.
@@ -26,13 +26,18 @@ What it takes for `reqq` to write a script as a program, a DLL that `dotnet` sta
 | File | What |
 |---|---|
 | `main.dll` | the script and its modules, with an entry point |
-| `main.pdb` | which instruction is which line |
+| `main.pdb` | which instruction is which line (slice 4) |
 | `main.runtimeconfig.json` | the .NET it runs on: the one that `reqq` runs on |
 | `Reqq.Runtime.dll`, `Reqq.Program.dll` | what every built program needs, about 0.2 MB |
 | the script's libraries | copies, with what is beside them that they need |
 
 - **`main.exe` is the SDK's work,** in a project: `reqq` alone has nothing to make one from.
 - **No sandbox,** as decided for projects: it is built as with `--dangerously-grant-all`, so nothing asks when it runs. Building runs nothing of the script's or a library's.
+- **`script.path` and `script.folder` are the program's own file and folder** ([§7](language-design.md#7-control-flow)), as the script's need not be there.
+- **The .NET it runs on** is `reqq`'s or a later patch of it; for a preview of .NET, that preview or later. There is no `main.deps.json`: .NET finds every DLL beside the program.
+- **Of a library's needs,** these are copied when they are beside it: the libraries it refers to that .NET does not have, theirs in turn, the native ones its methods import, and its translated texts.
+	One it loads by a name made as it runs is not found, and has to be copied by hand. A library with the program's own name, or two of one name, is RQ0227.
+- **An `address` environment of a host's own,** or a name it exposes, is RQ0227 too: the program has `shell` and `capture`, as `reqq` has. This is for hosts that call `ReqqEngine.Build`.
 - **What the program does outside its script is what `reqq` does:** the exit code, errors on standard error with their place, `address shell`, Ctrl+C, UTF-8 when redirected.
 - **It starts a little faster:** 0.17 s against 0.23 s for `reqq` with a script of ten lines, five runs each on one machine [tried, with a debug build of the runtime].
 
@@ -70,7 +75,7 @@ Both run Reqq text as the program runs, so the program carries the whole languag
 
 ## Slices
 
-1. **Programs without `dynamic` and `interpret`:** `reqq --build`, `Reqq.Program`, the four files, libraries. A script that has either gets an error at the place that says it can't be built yet.
+1. **Programs without `dynamic` and `interpret`** (*built 2026-12-25*): `reqq --build`, `Reqq.Program`, the four files, libraries. A script that has either gets an error at the place that says it can't be built yet ([RQ0227](../diagnostics/RQ0227.md)).
 2. **`dynamic`.**
 3. **`interpret` and `trace ?`.**
 4. **Debug information,** and trying breakpoints in both editors.
@@ -78,7 +83,7 @@ Both run Reqq text as the program runs, so the program carries the whole languag
 Then [Visual Studio's slices 5 and 6](visual-studio.md#slices): `Reqq.Sdk`, whose `CoreCompile` calls `reqq --build`, and `.rqproj`. They need slice 1, and a way in for what the project references: a
 `--reference` for each DLL, which `CoreCompile` fills from its `PackageReference`s and `ProjectReference`s, and whose types a `use` then finds. That comes with `Reqq.Sdk`.
 
-**Tests:** every conformance case that can be built is built, loaded from its file, and must say what the other tiers say: a fourth way to run the suite. A few run as real processes, for the exit code, the errors and Ctrl+C.
+**Tests:** every conformance case that can be built is built, loaded from its file, and must say what the other tiers say: a fourth way to run the suite, inside the test's process. A few run as real processes, for the exit code, the errors and Ctrl+C.
 
 ## Decided
 
@@ -89,3 +94,4 @@ a built program may have an `interpret`, from slice 3 on.
 
 - 2026-12-25: first version, a plan.
 - 2026-12-25: agreed as proposed.
+- 2026-12-25: slice 1 built. New here: what `script.path` is in a program, which files of a library are copied, `bin` beside the script without `--output`, and the environments a program has.

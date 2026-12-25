@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
+using Reqq.Syntax.Diagnostics;
 
 namespace Reqq.Emit;
 
@@ -57,6 +58,19 @@ public static class ScriptCompiler
 			throw new PlatformNotSupportedException("The IL tier needs dynamic code, which this process does not support (Native AOT): use the interpreter.");
 
 		return new LoadedScript(Images.GetValue(program, ScriptBuilder.Build), program.Types.Libraries);
+	}
+
+	/// <summary>
+	/// Builds <paramref name="program"/>, which was bound for it (<see cref="Binder.Bind"/>), into the program <paramref name="name"/>: the
+	/// bytes of an assembly with an entry point, which needs <c>Reqq.Runtime</c> and <c>Reqq.Program</c> beside it. Null when it has something
+	/// a program can't have, which <paramref name="problems"/> says, in source order.
+	/// </summary>
+	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
+	public static byte[]? Build(BoundProgram program, string name, out IReadOnlyList<Diagnostic> problems)
+	{
+		var image = ScriptBuilder.BuildProgram(program, name, out var found);
+		problems = found;
+		return found.Count == 0 ? image : null;
 	}
 
 	/// <summary>Compiles <paramref name="program"/> without running it.</summary>

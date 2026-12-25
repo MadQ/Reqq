@@ -195,6 +195,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0224](RQ0224.md) | Comparison after joined text | info |
 | [RQ0225](RQ0225.md) | A library's type that no `use` names | error |
 | [RQ0226](RQ0226.md) | A type of a library that another needs | error |
+| [RQ0227](RQ0227.md) | A script that can't be built into a program | error |
 | [RQ0666](RQ0666.md) | Jump considered harmful | warning |
 
 | ID | Title | Severity |
@@ -233,3 +234,4 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ9006](RQ9006.md) | A module an elevated run was not allowed | error |
 | [RQ9007](RQ9007.md) | `.reqq` files cannot be registered | error |
 | [RQ9008](RQ9008.md) | Footgun mode cannot be changed | error |
+| [RQ9009](RQ9009.md) | A built program can't be written | error |

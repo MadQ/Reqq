@@ -15,6 +15,7 @@
 		<File Path="src/Directory.Build.props" />
 		<Project Path="src/Reqq.Syntax/Reqq.Syntax.csproj" />
 		<Project Path="src/Reqq.Runtime/Reqq.Runtime.csproj" />
+		<Project Path="src/Reqq.Program/Reqq.Program.csproj" />
 		<Project Path="src/Reqq.Semantics/Reqq.Semantics.csproj" />
 		<Project Path="src/Reqq.Interpreter/Reqq.Interpreter.csproj" />
 		<Project Path="src/Reqq.Emit/Reqq.Emit.csproj" />
@@ -29,6 +30,7 @@
 		<File Path="tests/Directory.Build.props" />
 		<Project Path="tests/Reqq.Syntax.Tests/Reqq.Syntax.Tests.csproj" />
 		<Project Path="tests/Reqq.Runtime.Tests/Reqq.Runtime.Tests.csproj" />
+		<Project Path="tests/Reqq.Program.Tests/Reqq.Program.Tests.csproj" />
 		<Project Path="tests/Reqq.Semantics.Tests/Reqq.Semantics.Tests.csproj" />
 		<Project Path="tests/Reqq.Interpreter.Tests/Reqq.Interpreter.Tests.csproj" />
 		<Project Path="tests/Reqq.Emit.Tests/Reqq.Emit.Tests.csproj" />

@@ -21,7 +21,7 @@ page goes into it.
 	and the `ReqqValue` runtime representation.
 - [.NET interop](design/dotnet-interop.md): naming .NET types, making objects, calling
 	members, and what the host grants a script.
-- [Compiling to disk](design/compiler.md): a plan for programs that run without `reqq`.
+- [Compiling to disk](design/compiler.md): programs that run without `reqq`, with `reqq --build`; partly built.
 - [NuGet packages](design/packages.md): a plan for `requires package`.
 - [Visual Studio](design/visual-studio.md): what an extension for it would take, and Reqq projects.
 - [Documentation plan](design/documentation-plan.md): the site, the guides and tutorials, and who writes them.

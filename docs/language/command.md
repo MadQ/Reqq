@@ -17,6 +17,8 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--trace <setting>` | Starts the script with a [trace](trace.md) setting, `off`, `labels`, `all` or `results`, as if its first clause were `trace` with it. The trace lines go to standard error, so `reqq s.reqq > out` keeps only what the script says. With no script, the REPL's entries start with it. |
 | `--allow <name>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`, or the public types of a namespace, when the name is no type, such as `System.IO`. A type outside the core library needs its assembly-qualified name, and a namespace outside it its assembly's name after a comma (`'Acme.Tools, Acme'`). A namespace is that namespace alone, none below it. A name that ends in `.dll` is the file of a [library the script requires](libraries.md#allowing-it). Repeat it for more. |
 | `--address shell` | Lets the script [run programs](#running-programs) with `address shell` and `address capture`. With no script, the REPL's entries may. |
+| `--build` | [Makes a program of the script](#building-a-program), and does not run it. |
+| `--output <folder>` | Where `--build` puts the program: a folder `bin` beside the script, unless given. |
 | `--no-ask` | Fails when the script needs a grant it does not have, where `reqq` would [ask for it](#grants-a-script-asks-for) at a console: for a scheduled task or a build. |
 | `--forget <script>` | Forgets what was [always allowed](#grants-a-script-asks-for) to the script, and ends. |
 | `--register` | Makes Windows [run `.reqq` files by their name](#running-a-script-by-its-name), and ends. |
@@ -26,7 +28,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--version` | Shows the version. |
 | `-h`, `--help` | Shows the usage. |
 
-Options come before the script. Everything after the script's path is the script's, word for
+Options come before the script, except with `--build`. Everything after the script's path is the script's, word for
 word, even a word that looks like an option: in `reqq find.reqq --tier x`, the script gets
 `--tier` and `x`, and the command runs on the default tier. Each word of the command line is one
 argument, so a quoted `"two words"` stays whole for `parse arg a, b`.
@@ -253,6 +255,36 @@ on dev
 - **A program that leaves another one running** with the same output keeps the command waiting until
 	that one ends too, as a shell's `$(…)` does.
 
+## Building a program
+
+`reqq --build` makes a program of a script, which runs where .NET is and `reqq` is not:
+
+```text
+> reqq --build main.reqq --output bin
+C:\Scripts\bin\main.dll
+> dotnet bin\main.dll one two
+```
+
+The folder holds all that the program needs but .NET itself: copy it whole. The .NET it needs is the one `reqq` runs on, or a later patch of it.
+
+| File | What it is |
+|---|---|
+| `main.dll` | the script, with its [modules](requires.md) |
+| `main.runtimeconfig.json` | the version of .NET it needs |
+| `Reqq.Runtime.dll`, `Reqq.Program.dll` | what every such program uses |
+| others | the script's [libraries](libraries.md), and what they need that lies beside them |
+
+> [!IMPORTANT]
+> **A program has no sandbox.** It may do anything the user who starts it may, as any program does, and it doesn't ask.
+> Building asks nothing either: it runs nothing of the script's or of a library's.
+
+The program does what `reqq` does with the script: its arguments, `address shell`, the [exit code](#exit-code), errors with their place, and Ctrl+C.
+One thing is different: [`script.path` and `script.folder`](parsing.md#the-scripts-own-file-script) are the program's own file and folder. So put a file that the script
+finds with them beside the program.
+
+Not every script can be built yet. One that does something with a `dynamic` value, or has an [`interpret`](interpret.md) or a [`trace ?`](trace.md#interactive-tracing), is
+an error at that place ([RQ0227](../diagnostics/RQ0227.md)), and nothing is written.
+
 ## Exit code
 
 | The script… | Exit code |
@@ -301,7 +333,8 @@ its type's name, at the statement that threw it or called the .NET code that did
 The command's own errors, about its command line or the script's file, have IDs too, from RQ9000
 up, which it shares with the REPL: an option written wrong ([RQ9005](../diagnostics/RQ9005.md)), a
 type or namespace `--allow` cannot grant ([RQ9002](../diagnostics/RQ9002.md), as `#allow`'s), and a
-script that cannot be read ([RQ9003](../diagnostics/RQ9003.md), as `#load`'s). Nothing runs, and the
+script that cannot be read ([RQ9003](../diagnostics/RQ9003.md), as `#load`'s), and a program that `--build`
+can't write ([RQ9009](../diagnostics/RQ9009.md)). Nothing runs, and the
 exit code is 1:
 
 ```text
