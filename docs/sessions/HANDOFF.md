@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 20:15 EST (Eastern Standard Time)**
+**2026-12-24 21:09 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `2d59eea`. No task branch is left. All 3,263 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `310db02`. No task branch is left. All 3,330 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -52,6 +52,7 @@ merged into `dev` and pushed. The last merge is `2d59eea`. No task branch is lef
 | `b8148ae` | Exact colors in Visual Studio Code, from the language server; `ReqqEngine.Classify` for hosts, with a constant, a procedure, a method, a member and a namespace told apart. The extension is 0.3.0. Slice 2 of 4 |
 | `ddb0902` | Completion in Visual Studio Code, from the language server; `ReqqEngine.Complete` for hosts. Extension methods and a tuple's element names in the REPL's completion too. The extension is 0.4.0. Slice 3 of 4 |
 | `2d59eea` | Hover, go to definition and an outline in Visual Studio Code, from the language server; `ReqqEngine.Describe` and `ReqqEngine.Outline` for hosts. The extension stays 0.4.0. Slice 4 of 4 |
+| `310db02` | `requires library "lib/Acme.dll"`: a script's own .NET libraries ([page](../language/libraries.md)), which `reqq` asks for; `ReqqEngine.Libraries` for hosts. A design note on [Visual Studio](../design/visual-studio.md), researched, not tried |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -187,6 +188,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
   console, Ctrl+Z and Enter gave the script a line instead of the end of the input, as it did before; not tried in a real window.
 - The REPL writes an entry's warnings after the entry has run, and not at all when it throws; `reqq` writes a script's first.
 - The pages' commands for Task Scheduler, cron, GitHub Actions and Azure Pipelines were checked against the vendors' documentation, not run.
+- The question for a library was answered with "once" in a hidden, elevated console by a script. *Always* for one was not tried at a console.
 - Nobody has followed the pages' steps for `--register`, double-clicking, the context menu and the preview pane.
 - What Visual Studio Code gets for each word was checked, but nobody looked at the colors in a light theme. Whether Visual Studio picks the grammar up was not tried.
 - A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
@@ -199,7 +201,11 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **`.rqproj` files** (idea 9).
+- **`requires library` in the REPL and the language server.** Neither has it yet: both say RQ0053. First find out whether reading a library's
+  types can run its code, as the language server promises to run nothing.
+- **Packages,** `requires package "Dapper" "2.1.35"`, with a plan of its own: downloads, versions, what they bring along.
+- **An extension for Visual Studio,** and `.rqproj` files as SDK-style projects (idea 9): the owner's answers to the open questions of
+  [the note](../design/visual-studio.md), then its experiments by hand.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (ยง16), when the owner wants to return to it.
