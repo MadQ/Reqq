@@ -202,6 +202,57 @@ public class ServerTests
 		await Assert.That(editor.Colors(script, text)).Contains("one variable");
 	}
 
+	/// <summary>
+	/// Completion as an editor asks for it: a string's members after a dot, with the protocol's kinds (2 a method, 10 a property), and at a
+	/// word the script's own names sorted before the keywords and the types. The place is a line and a UTF-16 character, on the second line here,
+	/// after a line that ends as Windows ends one. A place past the line's end is its end, and a document that isn't open has nothing.
+	/// </summary>
+	[Test]
+	public async Task Completion_offers_what_fits_at_the_place()
+	{
+		using var editor = new Editor();
+		await Assert.That((string)editor.Request("initialize", [])["result"]!["capabilities"]!["completionProvider"]!["triggerCharacters"]![0]!).IsEqualTo(".");
+		editor.Open(Untitled, "s = \"🏴\"\r\nsay s.\r\nsay s");
+		editor.Published();
+
+		var members = Complete(Untitled, 1, 6);
+		await Assert.That(members).Contains("2 0ToUpper ToUpper").And.Contains("10 0Length Length");
+		await Assert.That(Complete(Untitled, 1, 99)).IsEquivalentTo(members);
+		await Assert.That(Complete(Untitled, 2, 5)).Contains("6 0s s").And.Contains("14 1say say").And.Contains("7 2string string");
+		await Assert.That(editor.Request("textDocument/completion", At("untitled:Other", 0, 0))["result"]).IsNull();
+
+		string[] Complete(string uri, int line, int character) =>
+			[.. editor.Request("textDocument/completion", At(uri, line, character))["result"]!.AsArray().Select(i => $"{i!["kind"]} {i["sortText"]} {i["label"]}")];
+	}
+
+	/// <summary>
+	/// A request for completion is answered with the text as it was when it was sent, though a change arrives before the answer: people go on
+	/// typing, and an editor narrows the list it gets by itself. A request for colors is given up then (<see cref="An_overtaken_request_for_colors_is_an_error"/>).
+	/// </summary>
+	/// <remarks>Held in a check until all the messages are there, as in that test.</remarks>
+	[Test]
+	public async Task Typing_on_does_not_give_up_completion()
+	{
+		using var held = new ManualResetEventSlim();
+		using var hold = new ManualResetEventSlim();
+		using var editor = new Editor(new ReqqEngine { Modules = (_, _) => { held.Set(); hold.Wait(TimeSpan.FromSeconds(30)); return null; } });
+		editor.Open(Untitled, "requires \"m.reqq\"\nsay script.");
+		await Assert.That(held.Wait(TimeSpan.FromSeconds(30))).IsTrue();
+		editor.Send(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = "a", ["method"] = "textDocument/completion", ["params"] = At(Untitled, 1, 11) }.ToJsonString());
+		editor.Change(Untitled, "say 1");
+		editor.Notify("$/long", new() { ["text"] = new string('x', 1 << 20) });
+		hold.Set();
+
+		editor.Published();
+		var answer = editor.Read()!;
+		while (answer["id"] is null)
+			answer = editor.Read()!;
+		await Assert.That(answer["result"]!.AsArray().Select(i => (string)i!["label"]!)).IsEquivalentTo(["folder", "path"]);
+	}
+
+	static JsonObject At(string uri, int line, int character) =>
+		new() { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["position"] = new JsonObject { ["line"] = line, ["character"] = character } };
+
 	/// <summary>A closed document's errors are taken back, as its editor would list them for a file nobody has open.</summary>
 	[Test]
 	public async Task Closing_a_document_takes_its_errors_back()

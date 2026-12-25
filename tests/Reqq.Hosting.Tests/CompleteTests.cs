@@ -88,8 +88,8 @@ public class CompleteTests
 	/// <c>Value</c> was offered, though <c>Stamp.Limit</c> compiles. A <c>dynamic</c> session variable of that name holding
 	/// a <see cref="Stamp"/> offers only <c>Value</c>: the binder applies the rule to a value of a static type only, and
 	/// on a <c>dynamic</c> one <c>Stamp.Limit</c> is a member the value lacks, so offering it would offer an error. A
-	/// variable called <c>string</c> offers <c>Length</c> but not the static <c>Join</c>: keywords are not reserved, and
-	/// the binder looks the name up among granted types, never as the keyword type, so it refuses <c>string.Join</c>.
+	/// variable called <c>string</c> offers <c>Length</c> but not the static <c>IsNullOrEmpty</c>: keywords are not reserved, and
+	/// the binder looks the name up among granted types, never as the keyword type, so it refuses <c>string.IsNullOrEmpty</c>.
 	/// </summary>
 	[Test]
 	public async Task A_value_named_like_its_type_offers_the_types_static_members_too()
@@ -111,11 +111,11 @@ public class CompleteTests
 		await Assert.That(dynamicMembers).DoesNotContain("Limit");
 
 		// Keywords are not reserved, so a variable may be called string; the binder never takes that name for the keyword
-		// type, so string.Join is refused through it, and completion must not offer it either.
+		// type, so string.IsNullOrEmpty is refused through it, and completion must not offer it either.
 		var named = NewSession("string as string = \"x\"");
 		var stringMembers = Names(Complete(named, "say string.|"));
 		await Assert.That(stringMembers).Contains("Length");
-		await Assert.That(stringMembers).DoesNotContain("Join");
+		await Assert.That(stringMembers).DoesNotContain("IsNullOrEmpty");
 	}
 
 	static ScriptCompletion Item(ScriptCompletions completions, string text) => completions.Items.Single(i => i.Text == text);
@@ -316,6 +316,20 @@ public class CompleteTests
 			await Assert.That(Names(Complete(session, entry))).IsEquivalentTo(["MaxValue"]);
 		// 'same' is a name here, and the 'as' a type's.
 		await Assert.That(Complete(session, "same as int.|").Items).IsEmpty();
+	}
+
+	/// <summary>
+	/// The same at a word, before any dot: after <c>as</c> and <c>of</c>, <c>string</c> and not the variable <c>stock</c> or the keyword
+	/// <c>step</c>. A generic method's name, which an <c>of</c> follows, is no type's place: <c>Cast of int</c>. And a value has its extension methods.
+	/// </summary>
+	[Test]
+	public async Task A_word_after_as_or_of_offers_types_and_a_value_its_extension_methods()
+	{
+		var session = NewSession("stock = 1", "xs as array of int = [1, 2]");
+		foreach (var entry in new[] { "x as st|", "x = List of st|" })
+			await Assert.That(Names(Complete(session, entry))).Contains("string").And.DoesNotContain("stock").And.DoesNotContain("step");
+		await Assert.That(Names(Complete(session, "say st|"))).Contains("stock");
+		await Assert.That(Names(Complete(session, "say xs.Cas|"))).IsEquivalentTo(["Cast"]);
 	}
 
 	/// <summary>

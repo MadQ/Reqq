@@ -1,0 +1,168 @@
+namespace Reqq.Hosting.Tests;
+
+/// <summary>
+/// What <see cref="ReqqEngine.Complete"/> offers in a script, for an editor's completion list (language design §13, <i>Editors</i>). Unlike
+/// a session's completion (<see cref="CompleteTests"/>), it knows the script's own variables, from the binder, where the caret is.
+/// </summary>
+/// <remarks>
+/// The caret is written into each script as <c>|</c>, which <see cref="Names"/> takes out, so a test reads as what the user sees. No mocks:
+/// a real engine, with the safe core granted. The scripts are unfinished on purpose, as they are while somebody types.
+/// </remarks>
+public class FileCompleteTests
+{
+	static ScriptCompletions Complete(string script, bool grantUses = false)
+	{
+		var caret = script.IndexOf('|');
+		return new ReqqEngine().Complete(script.Remove(caret, 1), caret, grantUses: grantUses);
+	}
+
+	static string[] Names(string script, bool grantUses = false) => [.. Complete(script, grantUses).Items.Select(i => i.Text)];
+
+	/// <summary>
+	/// A procedure sees its parameters, what it exposes and its own variables so far, and the script's constants and procedures: not
+	/// <c>hidden</c> of the top level, which it does not expose, nor <c>later</c>, which has no type until its line. The names come first,
+	/// a variable's detail is its type, and the script's own come before the keywords.
+	/// </summary>
+	[Test]
+	public async Task A_procedure_offers_what_it_sees_at_the_caret()
+	{
+		const string script = """
+			constant Top = 10
+			total = 1.5
+			hidden = 2
+			add(1)
+			procedure add(count as int) expose total
+				mine = "x"
+				say |
+				later = 3
+			end
+			""";
+		var items = Complete(script).Items;
+		await Assert.That(items.Take(8).Select(i => $"{i.Kind} {i.Text}")).IsEquivalentTo(
+			["Variable count", "Variable mine", "Variable total", "Constant Top", "Procedure add", "Variable args", "Variable script", "Keyword address"],
+			TUnit.Assertions.Enums.CollectionOrdering.Matching);
+		await Assert.That(items[2].Detail).IsEqualTo("total as double");
+		await Assert.That(items.Select(i => i.Text)).DoesNotContain("hidden").And.DoesNotContain("later");
+	}
+
+	/// <summary>
+	/// After a dot, the members of the value there, whose type the binder found: of a variable; at a line's start, where <c>s.</c> is no
+	/// clause yet; with a next line, whose first word must not be taken for the member; with a member after the caret already; in a hole of
+	/// a string; in a loop, for its variable; and in a lambda, terse or not, unfinished or not, whose parameter gets its type from the call around it.
+	/// </summary>
+	[Test]
+	[Arguments("s = \"hi\"\nsay s.|")]
+	[Arguments("s = \"hi\"\ns.|\nsay 1")]
+	[Arguments("s = \"hi\"\nif s = \"\" then s.|")]
+	[Arguments("s = \"hi\"\nsay s.|Trim()")]
+	[Arguments("s = \"hi\"\nsay $\"a {s.|")]
+	[Arguments("xs as List of string\ndo x over xs\n\tsay x.|\nend")]
+	[Arguments("xs = [\"a\"]\nys = xs.Where(lam x to x.|)")]
+	[Arguments("xs = [\"a\"]\nys = xs.Where(lam x to x.|\nsay 1")]
+	[Arguments("xs = [\"a\"]\nys = xs.Where(.|)")]
+	[Arguments("xs = [\"a\"].ToList()\nxs.ForEach(lam x do\n\tx.|\nend)")]
+	public async Task After_a_dot_the_members_of_the_values_type(string script) =>
+		await Assert.That(Names(script)).Contains("ToUpper").And.Contains("Length").And.DoesNotContain("say");
+
+	/// <summary>
+	/// Extension methods come after the type's own members, and as they are called: <c>First</c> without the sequence it takes. An
+	/// <c>int</c> has none of the sequences'. A <c>dynamic</c> value offers nothing: what it holds is known only when the script runs.
+	/// </summary>
+	[Test]
+	public async Task Extension_methods_are_offered_and_nothing_of_a_dynamic_value()
+	{
+		var first = Complete("xs = [1, 2]\nsay xs.Firs|").Items[0];
+		await Assert.That(first.Kind).IsEqualTo(ScriptCompletionKind.Method);
+		await Assert.That(first.Detail).IsEqualTo("First() as TSource (+1 overload), an extension method");
+		var all = Names("xs = [1, 2]\nsay xs.|");
+		await Assert.That(Array.IndexOf(all, "Length")).IsLessThan(Array.IndexOf(all, "Aggregate"));
+		await Assert.That(Names("n = 1\nsay n.|")).Contains("CompareTo").And.DoesNotContain("First");
+		await Assert.That(Names("d as dynamic = \"x\"\nsay d.|")).IsEmpty();
+	}
+
+	/// <summary>
+	/// Where a type must stand, only types and namespaces, at a word as after a dot: after a variable's, a parameter's and a caught error's
+	/// <c>as</c>, and after an <c>of</c>. Not <c>total</c> or <c>try</c>, which fit the <c>t</c> or nothing typed as well.
+	/// </summary>
+	[Test]
+	[Arguments("total = 1\nx as |")]
+	[Arguments("total = 1\nx as List of |")]
+	[Arguments("total = 1\nprocedure f(a as |")]
+	[Arguments("total = 1\ntry\n\tnop\ncatch e as |\nend")]
+	public async Task Where_a_type_must_stand_only_types_are_offered(string script) =>
+		await Assert.That(Names(script)).Contains("string").And.Contains("StringBuilder").And.Contains("System").And.DoesNotContain("total").And.DoesNotContain("try");
+
+	/// <summary>
+	/// An <c>expose</c> lists variables alone: the top level's; in a nested procedure those of the one around it, whose later lines count,
+	/// as its body runs before the call; and after <c>interpret</c> those used there, without a read-only one, which it can't take (RQ0181).
+	/// </summary>
+	[Test]
+	[Arguments("total = 1\nprocedure f(a as int) expose |\n\tnop\nend", "total")]
+	[Arguments("total = 1\nprocedure f(a as int)\n\tprocedure g() expose |\n\t\tnop\n\tend\n\tb = 2\nend", "a b")]
+	[Arguments("readonly fixed = 1\ntotal = 1\ninterpret \"nop\" expose |", "total")]
+	public async Task An_expose_offers_the_variables_it_can_list(string script, string expected) =>
+		await Assert.That(string.Join(' ', Names(script))).IsEqualTo(expected);
+
+	/// <summary>
+	/// A <c>use</c> that counts as a grant can name any type, so all of .NET's are offered, namespace by namespace; <c>File</c> isn't granted by the
+	/// safe core. Once it is written, the type has its members in the script. Without <c>grantUses</c>, only what the engine grants already.
+	/// </summary>
+	[Test]
+	public async Task A_use_is_offered_every_type_when_it_grants_what_it_names()
+	{
+		await Assert.That(Names("use System.IO.Fil|", grantUses: true)).Contains("File").And.Contains("FileInfo");
+		await Assert.That(Names("use System.|", grantUses: true)).Contains("IO").And.Contains("Environment");
+		await Assert.That(Names("use Sys|", grantUses: true)).IsEquivalentTo(["System"]);
+		await Assert.That(Names("use System.IO.File\nsay File.ReadAllT|", grantUses: true)).Contains("ReadAllText");
+		await Assert.That(Names("use System.IO.Fil|")).IsEmpty();
+		await Assert.That(Names("use System.IO.File\nsay File.ReadAllT|")).IsEmpty();
+	}
+
+	/// <summary>A type the host denied is not offered to a <c>use</c>, which would be refused; its neighbors still are.</summary>
+	[Test]
+	public async Task A_denied_type_is_not_offered_to_a_use()
+	{
+		var engine = new ReqqEngine();
+		engine.Deny(typeof(File));
+		const string script = "use System.IO.Fil";
+		string[] names = [.. engine.Complete(script, script.Length, grantUses: true).Items.Select(i => i.Text)];
+		await Assert.That(names).Contains("FileInfo").And.DoesNotContain("File");
+	}
+
+	/// <summary>
+	/// Nothing where a list would only be in the way: where a new name is written (a procedure's, a parameter's, a constant's, a caught
+	/// error's), in a string or a comment, and at a number's point, though an <c>int</c> has members.
+	/// </summary>
+	[Test]
+	[Arguments("procedure t|")]
+	[Arguments("procedure f(t|")]
+	[Arguments("f = lam t|")]
+	[Arguments("constant T|")]
+	[Arguments("try\n\tnop\ncatch t|\nend")]
+	[Arguments("say \"t|\"")]
+	[Arguments("say $\"t|\"")]
+	[Arguments("-- t|")]
+	[Arguments("x = 1.|")]
+	[Arguments("x = 1.5|")]
+	public async Task Nothing_where_no_name_can_be_picked(string script) => await Assert.That(Names(script)).IsEmpty();
+
+	/// <summary><c>script</c> has a path and a folder, as every script can read them, until the script has a variable of that name, whose members count then.</summary>
+	[Test]
+	public async Task The_script_itself_has_a_path_and_a_folder()
+	{
+		await Assert.That(Names("say script.|")).IsEquivalentTo(["folder", "path"]);
+		await Assert.That(Names("script = \"x\"\nsay script.|")).Contains("Length").And.DoesNotContain("folder");
+	}
+
+	/// <summary>
+	/// The word to replace counts in UTF-16 characters, as the caret does, though the compiler counts bytes: the pirate flag before it has more of
+	/// those. And the name that stands in for the word while the script is compiled, <c>completed</c>, is told from the script's own of that name.
+	/// </summary>
+	[Test]
+	public async Task The_place_counts_characters_and_no_name_gets_in_the_way()
+	{
+		var completions = Complete("completed = 1\nsay \"é🏴\" comp|");
+		await Assert.That((completions.Start, completions.Length)).IsEqualTo((24, 4));
+		await Assert.That(completions.Items.Select(i => i.Text)).Contains("completed").And.DoesNotContain("completed_");
+	}
+}

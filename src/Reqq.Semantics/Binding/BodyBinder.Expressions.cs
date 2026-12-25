@@ -173,6 +173,7 @@ sealed partial class BodyBinder
 
 	BoundExpression BindName(SyntaxNode node)
 	{
+		LookAround(node);
 		var bound = BindNameCore(node);
 		// An error's name is noted in UnknownName, and one that may be an enum's member in ConvertEnumName.
 		if (program.Names is not null && bound is not (BoundError or BoundEnumName))

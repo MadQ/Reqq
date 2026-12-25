@@ -163,6 +163,8 @@ sealed partial class BodyBinder
 	void BindNestedExpose(SyntaxNode expose)
 	{
 		var around = parent!;
+		if (program.Caret is { } caret && caret.IsIn(expose))
+			caret.Exposable = [.. around.scope.Values.Where(v => v.Type is not null)];
 		foreach (var name in expose.Children)
 		{
 			if (name.Kind != NodeKind.Name || name.IsMissing)

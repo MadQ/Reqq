@@ -32,6 +32,8 @@ sealed partial class BodyBinder
 			if (list.Kind is not (NodeKind.Expose or NodeKind.Using))
 				continue;
 			var exposes = list.Kind == NodeKind.Expose;
+			if (exposes && program.Caret is { } caret && caret.IsIn(list))
+				caret.Exposable = [.. caret.Variables.Where(v => !v.IsReadOnly)];
 			foreach (var name in list.Children)
 			{
 				if (name.Kind != NodeKind.Name || name.IsMissing)

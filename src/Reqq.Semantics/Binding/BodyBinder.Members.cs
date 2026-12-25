@@ -40,6 +40,7 @@ sealed partial class BodyBinder
 	Target BindTarget(SyntaxNode node)
 	{
 		var target = BindTargetCore(node);
+		LookLeft(node, target);
 		if (program.Names is not null && node.Kind == NodeKind.Name)
 		{
 			if (target.Type is not null || target.Ungranted is not null)
@@ -831,30 +832,9 @@ sealed partial class BodyBinder
 	{
 		var receiving = new List<MethodInfo>(extensions.Length);
 		foreach (var method in extensions)
-			if (MayReceive(receiver, method.GetParameters()[0].ParameterType))
+			if (TypeScope.MayReceive(receiver, method.GetParameters()[0].ParameterType))
 				receiving.Add(method);
 		return [.. receiving];
-
-		static bool MayReceive(Type receiver, Type parameter)
-		{
-			if (!parameter.ContainsGenericParameters)
-				return parameter.IsAssignableFrom(receiver);
-			if (parameter.IsGenericParameter)
-				return true;
-			if (parameter.IsArray)
-				return receiver.IsArray && receiver.GetArrayRank() == parameter.GetArrayRank();
-			if (!parameter.IsGenericType)
-				return true;
-			// Some construction of the parameter's generic type among the receiver's type, its bases and its interfaces.
-			var definition = parameter.GetGenericTypeDefinition();
-			for (var type = receiver; type is not null; type = type.BaseType)
-				if (type.IsGenericType && type.GetGenericTypeDefinition() == definition)
-					return true;
-			foreach (var face in receiver.GetInterfaces())
-				if (face.IsGenericType && face.GetGenericTypeDefinition() == definition)
-					return true;
-			return false;
-		}
 	}
 
 	/// <summary>

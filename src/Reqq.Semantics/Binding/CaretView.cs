@@ -1,0 +1,66 @@
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Parsing;
+
+namespace Reqq.Semantics.Binding;
+
+/// <summary>
+/// What a program has at one place in its text, for an editor's completion there (language design §13, <i>Editors</i>): the names
+/// that can be used, and the value left of the dot. Whoever asks makes one, and the binder fills it as it comes by
+/// (<see cref="Binder.BindInterpreted"/>).
+/// </summary>
+/// <remarks>
+/// The binder comes by more than once where it tries things out, such as a lambda for each overload of a call. The last time
+/// counts, as what it chose is bound last, but for one that knows less than a time before: with the call still unfinished, the
+/// last try may be of an overload that doesn't fit, with a parameter that has no type.
+/// </remarks>
+/// <param name="position">Where the place is, in UTF-8 bytes from the start of the text.</param>
+/// <param name="left">The index of the node left of the dot, or -1.</param>
+public sealed class CaretView(int position, int left = -1)
+{
+	readonly List<VariableSymbol> variables = [];
+
+	/// <summary>The variables that can be used there: those that have a type by then, a name nearer first.</summary>
+	public IReadOnlyList<VariableSymbol> Variables => variables;
+
+	/// <summary>The constants that can be used there; null when the binder never came by.</summary>
+	public IReadOnlyList<ConstantSymbol>? Constants { get; private set; }
+
+	/// <summary>The procedures that can be called there; null when the binder never came by.</summary>
+	public IReadOnlyList<ProcedureSymbol>? Procedures { get; private set; }
+
+	/// <summary>
+	/// In an <c>expose</c>, the variables it can list: a nested procedure's are those of the procedure around it, an <c>interpret</c>'s those
+	/// used where it is. Null in a procedure's of the script, which are the top level's (<see cref="BoundProgram.Variables"/>).
+	/// </summary>
+	public IReadOnlyList<VariableSymbol>? Exposable { get; internal set; }
+
+	/// <summary>The type of the value left of the dot; null when it is not a value, or an error.</summary>
+	public TypeSymbol? Value { get; private set; }
+
+	/// <summary>The type that is named left of the dot, such as <c>(Comparer of int)</c>; null when none is.</summary>
+	public TypeSymbol? Type { get; private set; }
+
+	internal bool IsIn(SyntaxNode node) => node.Span is var span && span.Start <= position && position < span.Start + span.Length;
+
+	internal bool IsLeft(SyntaxNode node) => node.Index == left;
+
+	internal void Saw(List<VariableSymbol> variables, List<ConstantSymbol> constants, List<ProcedureSymbol> procedures)
+	{
+		if (Constants is not null && Untyped(variables) > Untyped(this.variables))
+			return;
+		this.variables.Clear();
+		this.variables.AddRange(variables);
+		(Constants, Procedures) = (constants, procedures);
+
+		static int Untyped(List<VariableSymbol> variables) => variables.Count(v => v.Type is null or { Kind: TypeKind.Error });
+	}
+
+	internal void SawLeft(TypeSymbol? value, TypeSymbol? type)
+	{
+		if (value is { Kind: TypeKind.Error })
+			value = null;
+		if (value is null && type is null)
+			return;
+		(Value, Type) = (value, type);
+	}
+}

@@ -201,6 +201,7 @@ sealed partial class BodyBinder
 
 		// An async lambda's body is a lambda of its own, which it starts (BindAsyncLambdaBody).
 		var bodyStart = program.Diagnostics.Count;
+		binder.LookAround(syntax);
 		lambda.Body = !shape.IsTerse && syntax.Has(Keyword.Async) ? binder.BindAsyncLambdaBody(shape, syntax) : binder.BindLambdaBody(shape, syntax);
 		if (shape.IsTerse && !binder.usesItem && !HasErrorsIn(syntax, bodyStart))
 		{

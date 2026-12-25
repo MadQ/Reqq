@@ -864,23 +864,9 @@ public sealed class ReqqEngine
 		var modules = Modules;
 		var trace = ScriptTraces.Binding(Trace.ToSetting(), TracePauses);
 		IReadOnlyList<ScriptTextSpan> found = [];
-		if (!ScriptThreads || NoThreadsHere)
-		{
-			var here = Bind();
-			pieces = found;
-			return here;
-		}
-
-		// On a script thread, as a run compiles: its stack decides how deeply a script may nest (RQ0034).
-		var (culture, uiCulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
-		RunResult? result = null;
-		Hosting.ScriptThreads.Run(() =>
-		{
-			(CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (culture, uiCulture);
-			result = Bind();
-		});
+		var result = OnScriptThread(Bind);
 		pieces = found;
-		return result!;
+		return result;
 
 		RunResult Bind()
 		{
@@ -895,6 +881,56 @@ public sealed class ReqqEngine
 
 			return new(ScriptDiagnostic.From(program), program.MissingGrants, ran: false, exitValue: null) { MissingNamespaces = program.MissingNamespaces };
 		}
+	}
+
+	/// <summary>Compiles on a script thread, as a run does, as its stack decides how deeply a script may nest (RQ0034); here where there are none.</summary>
+	T OnScriptThread<T>(Func<T> compile)
+	{
+		if (!ScriptThreads || NoThreadsHere)
+			return compile();
+		var (culture, uiCulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+		T? result = default;
+		Hosting.ScriptThreads.Run(() =>
+		{
+			(CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (culture, uiCulture);
+			result = compile();
+		});
+		return result!;
+	}
+
+	/// <summary>
+	/// What the word before <paramref name="caret"/> in <paramref name="source"/>, a script, may be completed with, for an editor's
+	/// completion list (language design §13, <i>Editors</i>). <see cref="ReqqSession.Complete"/> does the same for an entry of a session.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// After a dot, the members of what is left of it, extension methods included. Where a type must stand, after an <c>as</c>
+	/// or an <c>of</c>, types and namespaces. In an <c>expose</c>, the script's variables. Elsewhere, the variables that have a value or a type by then, with the
+	/// parameters and what the procedure exposes, the constants, the procedures, the keywords, and the types and namespaces the
+	/// script may use. Nothing where a new name is written, such as a procedure's or a parameter's, nor in a string, a comment or a number.
+	/// </para>
+	/// <para>
+	/// The whole script is compiled for it, as <see cref="Check"/> does, with a name in the word's place, and nothing runs. It may
+	/// have errors elsewhere. A <c>dynamic</c> value has no members to offer, as they are known only when the script runs.
+	/// </para>
+	/// </remarks>
+	/// <param name="source">The script.</param>
+	/// <param name="caret">Where the caret is, in UTF-16 characters from the start of <paramref name="source"/>.</param>
+	/// <param name="path">The script's file name, to find its modules; empty for none.</param>
+	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names, as for <see cref="Check"/>. A <c>use</c> is then offered every type there is.</param>
+	/// <returns>The word before the caret, which may be empty, and what may replace it.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="caret"/> is not in <paramref name="source"/>.</exception>
+	public ScriptCompletions Complete(string source, int caret, string path = "", bool grantUses = false)
+	{
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(path);
+		ArgumentOutOfRangeException.ThrowIfNegative(caret);
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(caret, source.Length);
+		var start = ReqqSession.WordStart(source, caret);
+		var scope = Volatile.Read(ref types);
+		var modules = Modules;
+		return new(start, caret - start, OnScriptThread(() => FileCompleter.Complete(source, start, caret, path, modules, scope, grantUses)));
 	}
 
 	/// <summary>

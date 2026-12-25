@@ -2773,7 +2773,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		`say` at a clause's start, `value` after `parse`, and none before a `=` or after a `.`.
 	- *Compared with the parser by a test,* over every sample and conformance case. What still differs is listed, so it can't grow unseen.
 	- **A language server** says what is wrong in a script as it is typed: `reqq --language-server`, which the extension starts. *Decided and
-		built 2026-12-24;* completion, and hover with go to definition follow, in that order.
+		built 2026-12-24;* hover with go to definition follows.
 		- *A project of its own,* `Reqq.LanguageServer`, on the hosting API alone (§14). So any program that embeds Reqq can do what it does:
 			`ReqqEngine.Check` compiles without running, and a diagnostic has an end. A check gives the errors of a run, which the conformance suite
 			compares for every case.
@@ -2791,6 +2791,17 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *A keyword keeps the shade the grammar gives it,* so nothing changes color twice as a script opens.
 			- *A parameter is a variable:* most themes color the two alike, and a script tells them apart nowhere else.
 			- *Not in the REPL,* for the reason under *Highlighting*: its entry would be bound at every key.
+		- *Completion,* built 2026-12-24: opens after a dot and as a word is typed, as the editor does for other languages. `ReqqEngine.Complete`
+			gives it to any host, and shares its lists with the REPL's (*Completion*, below).
+			- *From the binder.* The whole script is compiled with a name in the word's place, and the binder notes what it sees there: the
+				variables with a type by then, parameters and exposed ones among them, and the type of what is left of the dot. So a lambda's
+				parameter has its members too. The errors of an unfinished script don't matter to it.
+			- *Nothing where a new name is written,* such as a procedure's or a parameter's: what is typed there is never in the list.
+			- *A `use` is offered every type there is,* as it grants what it names. Elsewhere, only what the script may use.
+			- *A `dynamic` value has nothing after its dot.* The REPL knows what it holds; here no value exists yet.
+			- *Computed from the text as it was asked for,* and not given up when the user types on, as the editor narrows the list itself.
+			- *Enter picks from the list only where that changes the text,* a setting the extension makes for Reqq. Many lines end in a whole word, `end`
+				or `do`, and Enter must end the line there.
 		- *The extension runs `reqq` from the `PATH`,* or from the setting `reqq.path`, and only in a folder the user trusts: a folder's own settings
 			could name any program. Without `reqq` the grammar's colors stay.
 	- *Not from `reqq --register`,* until the extension has proved itself.
@@ -2802,11 +2813,13 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		typed. After a dot: the members of what is left of it, found by binding that expression as
 		an entry of its own with the session's variables (`s.Trim().` lists a string's members); after a
 		type, its static members and nested types; after a namespace, what it holds.
+	- *Extension methods, since 2026-12-24,* after a value's own members, as they are called: `xs.` lists `Where`. Those whose first
+		parameter can take the value; only the call says whether the rest fits. Not after a `dynamic` value, which has none (.NET interop §2).
 	- *Types, since 2026-12-24.* Parentheses change nothing: `(Comparer of int).` lists the static members of
 		`Comparer of int`, `(Math).` those of `Math`. A generic type without its type arguments, `Dictionary.`,
 		lists the types nested in it, as they are written `Dictionary.KeyCollection of (string, int)` (.NET interop §1).
 		Where only a type can stand, after `as` and `of` and in a `use`, only types and namespaces are listed: `x as int.`
-		has none. *Rejected:* `Default` after `Comparer of int.`: picking it could not add the parentheses it
+		has none, and `x as st` no variable `stock`. *Rejected:* `Default` after `Comparer of int.`: picking it could not add the parentheses it
 		needs, and the error says how to write it.
 	- *A `dynamic` session variable* lists the members of the type of the value it holds now, as
 		Python's REPL does: `d = "hi"`, then `d.` lists a string's. Its static type has none.
@@ -2820,8 +2833,8 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	- *Nothing* in a string, a comment or a number (`1.5`).
 	- *In the hosting API* (`ReqqSession.Complete`), as `Classify` is.
 - Not yet: help with a call's overloads (PrettyPrompt's overload callback); the members of a
-	variable the entry itself assigns, as only the session's are known before it runs; extension
-	methods after a dot; and colors from the binder.
+	variable the REPL's entry itself assigns, as only the session's are known before it runs; and colors from the binder
+	in the REPL.
 
 ## 14. Solution structure
 
@@ -3631,3 +3644,5 @@ Open questions elsewhere:
 	The hosting API has `ReqqEngine.Check`, and `ScriptDiagnostic` an end.
 - 2026-12-24: §13, *Editors*: exact colors in Visual Studio Code, from the language server. The hosting API has `ReqqEngine.Classify`, and
 	`ScriptTextKind` a constant, a procedure, a method, a member and a namespace.
+- 2026-12-24: §13, *Editors*: completion in Visual Studio Code, from the language server. The hosting API has `ReqqEngine.Complete`.
+	*Completion*: extension methods after a dot, and only types at a word after `as` and `of`, in the REPL too.

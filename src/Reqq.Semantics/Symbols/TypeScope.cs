@@ -498,21 +498,67 @@ public sealed class TypeScope
 	/// flat scope as the types are (.NET interop §2, <i>Extension methods</i>). Found once per scope,
 	/// on first use.
 	/// </summary>
-	public ReadOnlySpan<MethodInfo> FindExtensions(string name)
-	{
-		var all = Volatile.Read(ref extensions);
-		if (all is null)
-		{
-			// Two threads may both build it; they build the same thing, and the later one wins.
-			all = granted.Where(t => t is { IsAbstract: true, IsSealed: true, IsGenericType: false, IsNested: false } && t.IsDefined(typeof(ExtensionAttribute), false))
-				.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static))
-				.Where(m => m.IsDefined(typeof(ExtensionAttribute), false) && m.GetParameters().Length > 0)
-				.GroupBy(m => m.Name, StringComparer.Ordinal)
-				.ToFrozenDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
-			Volatile.Write(ref extensions, all);
-		}
+	public ReadOnlySpan<MethodInfo> FindExtensions(string name) => Extensions.TryGetValue(name, out var methods) ? methods : [];
 
-		return all.TryGetValue(name, out var methods) ? methods : [];
+	/// <summary>The extension methods a value of <paramref name="receiver"/> may be given, by name, for completion; whether one can be called with it is overload resolution's to say.</summary>
+	public IEnumerable<(string Name, MethodInfo[] Methods)> ExtensionsFor(Type receiver)
+	{
+		foreach (var (name, all) in Extensions)
+			if (Array.FindAll(all, m => MayReceive(receiver, m.GetParameters()[0].ParameterType)) is { Length: > 0 } methods)
+				yield return (name, methods);
+	}
+
+	/// <summary>Whether a value of <paramref name="receiver"/> may be given for the <c>this</c> parameter of an extension method, <paramref name="parameter"/>, before any type argument is known.</summary>
+	internal static bool MayReceive(Type receiver, Type parameter)
+	{
+		if (!parameter.ContainsGenericParameters)
+			return parameter.IsAssignableFrom(receiver);
+		if (parameter.IsGenericParameter)
+			return true;
+		if (parameter.IsArray)
+			return receiver.IsArray && receiver.GetArrayRank() == parameter.GetArrayRank();
+		if (!parameter.IsGenericType)
+			return true;
+		// Some construction of the parameter's generic type among the receiver's type, its bases and its interfaces.
+		var definition = parameter.GetGenericTypeDefinition();
+		for (var type = receiver; type is not null; type = type.BaseType)
+			if (type.IsGenericType && type.GetGenericTypeDefinition() == definition)
+				return true;
+		foreach (var face in receiver.GetInterfaces())
+			if (face.IsGenericType && face.GetGenericTypeDefinition() == definition)
+				return true;
+		return false;
+	}
+
+	/// <summary>
+	/// What a <c>use</c> could ask for in namespace <paramref name="ns"/>, granted or not, for completion: the names of its types,
+	/// without what the host denied, and of the namespaces right below it. An empty <paramref name="ns"/> is above them all.
+	/// </summary>
+	public (IReadOnlyCollection<string> Types, IReadOnlyCollection<string> Namespaces) Usable(string ns)
+	{
+		var (types, below) = LoadableTypes.NamesIn(ns);
+		types.ExceptWith(denied.Where(t => !t.IsNested && t.Namespace == ns).Select(t => t.Name.IndexOf('`') is var tick and > 0 ? t.Name[..tick] : t.Name));
+		return (types, below);
+	}
+
+	FrozenDictionary<string, MethodInfo[]> Extensions
+	{
+		get
+		{
+			var all = Volatile.Read(ref extensions);
+			if (all is null)
+			{
+				// Two threads may both build it; they build the same thing, and the later one wins.
+				all = granted.Where(t => t is { IsAbstract: true, IsSealed: true, IsGenericType: false, IsNested: false } && t.IsDefined(typeof(ExtensionAttribute), false))
+					.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static))
+					.Where(m => m.IsDefined(typeof(ExtensionAttribute), false) && m.GetParameters().Length > 0)
+					.GroupBy(m => m.Name, StringComparer.Ordinal)
+					.ToFrozenDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+				Volatile.Write(ref extensions, all);
+			}
+
+			return all;
+		}
 	}
 
 	/// <summary>
