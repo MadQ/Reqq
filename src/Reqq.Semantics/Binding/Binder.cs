@@ -337,13 +337,15 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			// What was bound until here may be half made, and an error in it may be the cut's: this is the one that counts.
 			return Nothing([.. Tree.Diagnostics, tooDeep.Value]);
 		}
-		// Reflection over a type whose signatures name a library that is not there.
-		catch (Exception e) when (!Types.Libraries.IsEmpty && e is FileNotFoundException or FileLoadException or BadImageFormatException or TypeLoadException or System.Reflection.ReflectionTypeLoadException)
+		// Reflection over a type whose signatures name a library that is not there. What the host's own lookup throws is the host's.
+		catch (Exception e) when (!IsAskingHost && !Types.Libraries.IsEmpty && e is FileNotFoundException or FileLoadException or BadImageFormatException or TypeLoadException or System.Reflection.ReflectionTypeLoadException)
 		{
 			return Nothing([.. Tree.Diagnostics, LibraryLacks(e)]);
 		}
 	}
 
+	/// <summary>Whether the host's <see cref="TypeScope.LibraryLookup"/> is running, or has thrown: its exceptions go to the caller (<see cref="Bind"/>).</summary>
+	public bool IsAskingHost;
 	/// <summary>What each <c>requires library</c> asked and was answered (<see cref="BoundProgram.LibraryLoads"/>), and the place of its name.</summary>
 	public readonly List<(LibraryLoad Load, Syntax.Text.TextSpan Place)> LibraryLoads = [];
 

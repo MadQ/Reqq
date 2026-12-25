@@ -844,7 +844,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.LibraryNotFound => $"There is no library '{Argument}': its path counts from the folder of the file that requires it.",
 		DiagnosticCode.LibraryRefused => $"The library '{Argument}' is not loaded: {Argument2}.",
 		DiagnosticCode.LibraryTypeNotUsed => $"The type '{Argument}' is in the library '{Argument2}', and no 'use' at the top of the script names it or its namespace.",
-		DiagnosticCode.LibraryNotRequired => $"The type '{Argument}' is in the library '{Argument2}', which a library of the script's needs. To use it here, the script needs a 'requires library' for it too.",
+		DiagnosticCode.LibraryNotRequired => $"'{Argument}' is in the library '{Argument2}', which a library of the script's needs. To use it here, the script needs a 'requires library' for it too.",
 		DiagnosticCode.RawStringLineIndent => "This line of a raw string does not start with the same blanks as the line of its closing quotes.",
 		DiagnosticCode.ObjectComparedWithText => $"This compares a string with a value of type '{Argument}' as objects, not as text, so it can be False for equal text. For text, compare with 'string(…)' of it, or test it with 'is'.",
 		DiagnosticCode.NotBeforeComparison => $"'not' comes before '{Argument}', so it flips the bits of the {Argument2} first. For the opposite of the comparison, put parentheses around it: 'not (… {Argument} …)'.",

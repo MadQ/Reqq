@@ -19,6 +19,8 @@ namespace Acme.Widgets
 		public override string ToString() => $"{Name} ({Size})";
 	}
 
+	/// <summary>A type whose base is in another library, which listing this one's types therefore loads.</summary>
+	public class Cog() : Gear(1);
 	/// <summary>A generic type, for one made of a type of Reqq's.</summary>
 	public class Box<T>(T content)
 	{

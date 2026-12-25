@@ -28,7 +28,9 @@ sealed partial class BodyBinder
 			var tree = program.Tree;
 			var name = Literals.DecodeString(tree.Lex, tree.Lex.Tokens[tree[node.Index].Token]);
 			var from = tree.PathOf(clause.Span.Start);
+			program.IsAskingHost = true;
 			var found = lookup(name, from);
+			program.IsAskingHost = false;
 			program.LibraryLoads.Add((new(name, from, found), node.Span));
 			if (found is not { } answer)
 				Report(DiagnosticCode.LibraryNotFound, node, name);

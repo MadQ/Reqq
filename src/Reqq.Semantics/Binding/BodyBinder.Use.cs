@@ -67,6 +67,13 @@ sealed partial class BodyBinder
 				return;
 			}
 
+			// Of a library the script did not ask for: no grant would do, and one of the namespace would not last, as the library may not be loaded the next time.
+			if (arity == 0 && program.Types.NeededLibraryWith(qualified) is { } library)
+			{
+				if (program.RequestedNamespaces.Add(qualified))
+					Report(DiagnosticCode.LibraryNotRequired, node, qualified, library.GetName().Name);
+				return;
+			}
 			// Then what nothing has loaded yet, a type or a namespace: last, as looking there is slow the first time.
 			if ((arity != 0 || !TypeScope.IsLoadedNamespace(qualified)) && FindNamed(program.Types, qualified, arity, unloaded: true) is { } found)
 				NotePath(name, type = found);

@@ -174,6 +174,11 @@ public sealed class TypeScope
 	/// <summary>Whether <paramref name="type"/> is in a library that one of the <see cref="Libraries"/> needs, which was loaded with it.</summary>
 	public bool IsNeededByLibrary(Type type) => !Libraries.IsEmpty && !Libraries.Contains(type.Assembly) && !LoadableTypes.IsPlatformAssembly(type.Assembly)
 		&& Libraries.Any(library => library.GetReferencedAssemblies().Any(needed => needed.Name == type.Assembly.GetName().Name));
+
+	/// <summary>The loaded library that one of the <see cref="Libraries"/> needs and that has public types in namespace <paramref name="ns"/>, exactly; null for none, or where .NET has that namespace too.</summary>
+	public Assembly? NeededLibraryWith(string ns) => Libraries.IsEmpty || LoadableTypes.IsPlatformNamespace(ns) ? null
+		: AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic).SelectMany(PublicTypes).FirstOrDefault(t => t.Namespace == ns && IsNeededByLibrary(t))?.Assembly;
+
 	/// <summary>A public type of the <see cref="Libraries"/> called <paramref name="name"/> with <paramref name="arity"/> type parameters, in scope or not, for a diagnostic.</summary>
 	public Type? FindInLibraries(string name, int arity)
 	{

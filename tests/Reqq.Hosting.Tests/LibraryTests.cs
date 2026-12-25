@@ -110,6 +110,23 @@ public class LibraryTests
 	}
 
 	/// <summary>
+	/// An exception the host's own resolver throws reaches the caller of <c>Run</c>, for the script's second library as for its first.
+	/// </summary>
+	/// <remarks>
+	/// A <see cref="FileNotFoundException"/>, as .NET throws one too when a library lacks another it needs, which is RQ0055. Only once a
+	/// library is loaded can the two be mixed up, so the second is the one that matters here.
+	/// </remarks>
+	[Test]
+	public async Task What_a_resolver_throws_reaches_the_host()
+	{
+		var files = LibraryResolvers.Files(Folder);
+		var engine = new ReqqEngine { Libraries = (name, from) => name == "broken" ? throw new FileNotFoundException("the host's own") : files(name, from) };
+
+		await Assert.That(() => Run(engine, "requires library \"broken\"")).Throws<FileNotFoundException>().WithMessage("the host's own");
+		await Assert.That(() => Run(engine, "requires library \"Acme.Widgets.dll\"\nrequires library \"broken\"")).Throws<FileNotFoundException>().WithMessage("the host's own");
+	}
+
+	/// <summary>
 	/// A network share is not opened for a script that is not on it, whatever <c>refuse</c> would say, as opening one tells the
 	/// other computer who the user is: the answer is a refusal, before <c>refuse</c> is asked.
 	/// </summary>
