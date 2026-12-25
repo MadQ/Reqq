@@ -1,0 +1,5 @@
+-- What a script gets of such a type it can still hand on, and print: only its members are out of reach.
+requires library "lib/Acme.Widgets.dll"
+use Acme.Widgets
+g = Widget("a", 2).Gear
+say g

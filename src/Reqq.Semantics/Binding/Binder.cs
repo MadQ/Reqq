@@ -337,11 +337,30 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			// What was bound until here may be half made, and an error in it may be the cut's: this is the one that counts.
 			return Nothing([.. Tree.Diagnostics, tooDeep.Value]);
 		}
+		// Reflection over a type whose signatures name a library that is not there. What the host's own lookup throws is the host's.
+		catch (Exception e) when (!IsAskingHost && !Types.Libraries.IsEmpty && e is FileNotFoundException or FileLoadException or BadImageFormatException or TypeLoadException or System.Reflection.ReflectionTypeLoadException)
+		{
+			return Nothing([.. Tree.Diagnostics, LibraryLacks(e)]);
+		}
+	}
+
+	/// <summary>Whether the host's <see cref="TypeScope.LibraryLookup"/> is running, or has thrown: its exceptions go to the caller (<see cref="Bind"/>).</summary>
+	public bool IsAskingHost;
+	/// <summary>What each <c>requires library</c> asked and was answered (<see cref="BoundProgram.LibraryLoads"/>), and the place of its name.</summary>
+	public readonly List<(LibraryLoad Load, Syntax.Text.TextSpan Place)> LibraryLoads = [];
+
+	/// <summary>RQ0055 for a library that something it needs is missing of, at the <c>requires library</c> of the one that refers to it, as far as that can be told.</summary>
+	Diagnostic LibraryLacks(Exception e)
+	{
+		var missing = ((e as FileNotFoundException)?.FileName ?? (e as FileLoadException)?.FileName)?.Split(',')[0];
+		var (load, place) = LibraryLoads.Find(l => l.Load.Found?.Assembly?.GetReferencedAssemblies().Any(r => r.Name == missing) == true) is { Load.Name: not null } found
+			? found : LibraryLoads.FirstOrDefault();
+		return new(DiagnosticCode.LibraryRefused, place, load.Name ?? "", missing is not null ? $"it needs the library '{missing}', which is not beside it" : $"something it needs is missing ({e.Message.TrimEnd('.')})");
 	}
 
 	/// <summary>A program that was not bound, for <paramref name="diagnostics"/>, which has the reason; it never runs.</summary>
 	BoundProgram Nothing(ImmutableArray<Diagnostic> diagnostics) =>
-		new(Tree, new BoundBlock(SyntaxNode.RootOf(Tree), []), [], [], diagnostics, [], []) { Types = Types };
+		new(Tree, new BoundBlock(SyntaxNode.RootOf(Tree), []), [], [], diagnostics, [], []) { Types = Types, LibraryLoads = [.. LibraryLoads.Select(l => l.Load)] };
 
 	Diagnostic? tooDeep;
 
@@ -379,6 +398,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 				i -= nodes[i].SubtreeSize - 1;
 			else if (nodes[i].Kind == NodeKind.ReadOnly)
 				ReadOnlyGlobals.Add(new SyntaxNode(Tree, i).Text);
+		new BodyBinder(this, null).BindLibraries(clauses);
 		new BodyBinder(this, null).BindUses(clauses);
 		foreach (var clause in clauses)
 			if (clause.Kind == NodeKind.Procedure)
@@ -441,6 +461,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 		{
 			MissingNamespaces = [.. missingNamespaces.OrderBy(m => m.Value).Select(m => m.Key)],
 			Types = Types,
+			LibraryLoads = [.. LibraryLoads.Select(l => l.Load)],
 			Interprets = Interprets,
 			MayMove = MayMove,
 			Loops = MayMove ? MovableLoops.Find(main, [.. order]) : [],
@@ -481,7 +502,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 				continue;
 			}
 
-			if (!Tree.InModule(clause.Span.Start) || clause.Kind is NodeKind.Procedure or NodeKind.Constant or NodeKind.Use or NodeKind.Requires
+			if (!Tree.InModule(clause.Span.Start) || clause.Kind is NodeKind.Procedure or NodeKind.Constant or NodeKind.Use or NodeKind.Requires or NodeKind.RequiresLibrary
 				or NodeKind.Directive or NodeKind.Skipped)
 			{
 				kept?.Add(clause);

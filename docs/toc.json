@@ -493,8 +493,12 @@
 			"use": "", "import": "", "using directive": "", "namespace": "namespaces"
 		} },
 		{ "page": "language/requires.md", "words": {
-			"requires": "", "include": "", "module": "", "source": "", "library": "", "Import-Module": "", "dot sourcing": "",
+			"requires": "", "include": "", "module": "", "source": "", "Import-Module": "", "dot sourcing": "",
 			"module not found": "where-the-file-is-found"
+		} },
+		{ "page": "language/libraries.md", "words": {
+			"requires library": "", "library": "", "DLL": "", "assembly": "", "reference": "", "Add-Type": "", "NuGet": "what-does-not-work",
+			"package": "what-does-not-work", "library not found": "where-the-file-is-found"
 		} },
 		{ "page": "language/interpret.md", "words": {
 			"interpret": "", "eval": "", "exec": "", "Invoke-Expression": ""

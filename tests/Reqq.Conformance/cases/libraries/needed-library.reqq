@@ -1,0 +1,5 @@
+-- invalid: RQ0226
+-- What a library needs is loaded with it, but its types are not the script's to use: it did not ask for them.
+requires library "lib/Acme.Widgets.dll"
+use Acme.Widgets
+say Widget("a", 2).Gear.Teeth

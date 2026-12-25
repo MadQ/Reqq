@@ -182,3 +182,14 @@ Reqq.Hosting.ScriptWord.Definition.get -> Reqq.Hosting.ScriptRange?
 Reqq.Hosting.ScriptWord.Detail.get -> string!
 Reqq.Hosting.ScriptWord.Place.get -> Reqq.Hosting.ScriptRange!
 override Reqq.Hosting.ScriptRange.ToString() -> string!
+Reqq.Hosting.LibraryResolver
+virtual Reqq.Hosting.LibraryResolver.Invoke(string! name, string! requiredBy) -> Reqq.Hosting.ScriptLibrary?
+Reqq.Hosting.ScriptLibrary
+Reqq.Hosting.ScriptLibrary.ScriptLibrary(System.Reflection.Assembly! assembly) -> void
+Reqq.Hosting.ScriptLibrary.Assembly.get -> System.Reflection.Assembly?
+Reqq.Hosting.ScriptLibrary.Refused.get -> string?
+static Reqq.Hosting.ScriptLibrary.Refuse(string! reason) -> Reqq.Hosting.ScriptLibrary!
+Reqq.Hosting.LibraryResolvers
+static Reqq.Hosting.LibraryResolvers.Files(string? directory = null, bool shares = false, System.Func<string!, string?>? refuse = null) -> Reqq.Hosting.LibraryResolver!
+Reqq.Hosting.ReqqEngine.Libraries.get -> Reqq.Hosting.LibraryResolver?
+Reqq.Hosting.ReqqEngine.Libraries.set -> void

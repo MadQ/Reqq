@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+	<Import Project="..\Libraries.targets" />
+
 	<!--
 		Runs the built `reqq` command as a process, as a user would. Only the grant question and the answers it
 		remembers are called directly (GrantTests), as a test's process has no console to answer at.

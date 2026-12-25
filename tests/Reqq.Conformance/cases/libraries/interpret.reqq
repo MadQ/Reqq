@@ -1,0 +1,7 @@
+-- The code of an interpret requires its own libraries, counted from the script's folder.
+interpret "requires library \"lib/Acme.Widgets.dll\"; use Acme.Widgets; say Widget(\"made\", 5)"
+try
+	interpret "requires library \"lib/No.Such.dll\"; say 1"
+catch e as ReqqException
+	say e.Id
+end

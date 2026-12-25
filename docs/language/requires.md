@@ -31,7 +31,7 @@ many files require it. A module may require others.
 `requires` comes first, with the [`use`](use.md) clauses. Only comments and directives may come before them. Anywhere else,
 after a constant or a procedure too, it is [RQ0045](../diagnostics/RQ0045.md).
 
-`requires` is the keyword only before a string. Assigned or called, it is a name.
+`requires` is the keyword only before a string, or before `library` and a string ([libraries](libraries.md)). Assigned or called, it is a name.
 
 ## Where the file is found
 
@@ -47,6 +47,7 @@ The `reqq` command refuses a module on a network share, unless the file that req
 
 A module holds procedures, constants, `use`, `requires` and its directives. It is loaded, not run.
 
+- It may [require a library](libraries.md) too. What it requires and uses, the script has.
 - Any other clause is [RQ0197](../diagnostics/RQ0197.md).
 - `expose` on a module's procedure is [RQ0199](../diagnostics/RQ0199.md): the module does not know which script loads it.
 	A [nested procedure](procedures.md#nested-procedures) in one may expose that procedure's variables.
@@ -105,4 +106,5 @@ of the `requires` that loaded it, with `/` on every system. The script's own lin
 
 - [Procedures](procedures.md): what a module is made of.
 - [Stating what a script needs](use.md): `use`, in a script and in a module.
+- [Libraries](libraries.md): `requires library`, for a .NET library.
 - [`parse`: script arguments](parsing.md#main): `main`, for a file that is both a script and a module.

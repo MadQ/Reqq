@@ -56,15 +56,30 @@ sealed partial class BodyBinder
 		NotePath(name, type);
 		if (type is null)
 		{
+			if (arity == 0 && UseLibraryNamespace(qualified))
+				return;
 			// Not a type: a namespace, met only by a grant of the namespace, not by grants of its types one by one.
 			if (arity == 0 && program.Types.IsNamespaceGranted(qualified))
 				return;
+			// The answers from here on would else depend on what the process has loaded. The second time there is nothing left to load.
+			if (program.Types.LoadNeeded())
+			{
+				BindUsedType(node);
+				return;
+			}
 			if (arity == 0 && program.Types.AllowsNamespace(qualified))
 			{
 				program.Types = program.Types.WithNamespace(qualified);
 				return;
 			}
 
+			// Of a library the script did not ask for: no grant would do, and one of the namespace would not last, as the library may not be loaded the next time.
+			if (arity == 0 && program.Types.NeededLibraryWith(qualified) is { } library)
+			{
+				if (program.RequestedNamespaces.Add(qualified))
+					Report(DiagnosticCode.LibraryNotRequired, node, qualified, library.GetName().Name);
+				return;
+			}
 			// Then what nothing has loaded yet, a type or a namespace: last, as looking there is slow the first time.
 			if ((arity != 0 || !TypeScope.IsLoadedNamespace(qualified)) && FindNamed(program.Types, qualified, arity, unloaded: true) is { } found)
 				NotePath(name, type = found);
@@ -98,9 +113,17 @@ sealed partial class BodyBinder
 			return;
 		}
 
-		if (program.GrantsUses && program.Types.MissingGrant(type) is { } asked)
+		// A library's own type needs no grant beyond the library's.
+		if (program.Types.MissingGrant(type) is { } asked && (program.GrantsUses && !program.Types.IsNeededByLibrary(asked) || program.Types.IsFromLibrary(asked)))
 		{
 			program.Types = program.Types.With([asked]);
+			return;
+		}
+
+		if (program.Types.IsNeededByLibrary(type))
+		{
+			Report(DiagnosticCode.LibraryNotRequired, node, Text(node), type.Assembly.GetName().Name);
+			program.Requested.Add(type);
 			return;
 		}
 
@@ -111,8 +134,8 @@ sealed partial class BodyBinder
 		}
 
 		// Nothing to grant for a type the host denied: it knows.
-		if (program.Types.MissingGrant(type) is { } needed)
-			program.NeedGrant(needed, node.Span.Start);
+		if (program.Types.MissingGrant(type) is { } lacking)
+			program.NeedGrant(lacking, node.Span.Start);
 	}
 
 	/// <summary>Notes what the parts of the dotted <paramref name="name"/> are: <paramref name="type"/>, the types it is nested in, and namespaces.</summary>
@@ -133,9 +156,10 @@ sealed partial class BodyBinder
 	/// <summary>
 	/// A public type called <paramref name="name"/> that is not granted, for a diagnostic that says so: one in a
 	/// namespace a <c>use</c> asked for first, as that is the one the script means, then the binder's guess among .NET's
-	/// own (<see cref="LoadableTypes.FindNotGranted"/>). Only for errors: it searches the loaded assemblies, then the names in the others.
+	/// own (<see cref="LoadableTypes.FindNotGranted"/>), but for one of a library the script requires, which comes first. Only for errors: it searches the loaded assemblies, then the names in the others.
 	/// </summary>
-	Type? NotGranted(string name, int arity) => InRequestedNamespace(name, arity) ?? LoadableTypes.FindNotGranted(name, arity);
+	Type? NotGranted(string name, int arity) => InRequestedNamespace(name, arity)
+		?? program.Types.FindInLibraries(name, arity) ?? LoadableTypes.FindNotGranted(name, arity);
 
 	/// <summary>The type <paramref name="name"/> in a namespace a <c>use</c> asked for and the host did not grant.</summary>
 	Type? InRequestedNamespace(string name, int arity)
@@ -223,6 +247,14 @@ sealed partial class BodyBinder
 		// The part that lacks a grant: of a 'List of Item' the Item, as the list is in the safe core. Of a generic type, its
 		// definition: the full name of one with arguments holds their assemblies' names and versions.
 		var lacking = needed ?? type;
+		// Not the host's to grant: the script has the library, or can require it.
+		if (needed is not null && (program.Types.IsFromLibrary(needed) || program.Types.IsNeededByLibrary(needed)))
+		{
+			Report(program.Types.IsFromLibrary(needed) ? DiagnosticCode.LibraryTypeNotUsed : DiagnosticCode.LibraryNotRequired,
+				at, needed.FullName!.Replace('+', '.').Split('`')[0], needed.Assembly.GetName().Name);
+			return;
+		}
+
 		// With dots for a nested type, as the script writes it, where .NET has a '+'.
 		Report(DiagnosticCode.TypeNotGranted, at, (lacking.IsConstructedGenericType ? lacking.GetGenericTypeDefinition() : lacking).FullName?.Replace('+', '.') ?? name ?? lacking.Name);
 		if (needed is not null)

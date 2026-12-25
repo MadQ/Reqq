@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -104,6 +105,8 @@ public sealed class TypeScope
 		AllowsInterpret = from.AllowsInterpret;
 		RegexTimeout = from.RegexTimeout;
 		AllowsEverything = from.AllowsEverything;
+		LibraryLookup = from.LibraryLookup;
+		Libraries = from.Libraries;
 	}
 
 	/// <summary>The exposed names among <paramref name="environments"/>: those with a getter, and whether each has a setter.</summary>
@@ -131,6 +134,110 @@ public sealed class TypeScope
 
 	/// <summary>This scope with every public type allowed (<see cref="AllowsEverything"/>).</summary>
 	public TypeScope WithEverything() => AllowsEverything ? this : new TypeScope(this, environments) { AllowsEverything = true };
+
+	/// <summary>
+	/// Loads the libraries a <c>requires library</c> names (.NET interop §1, <i>Libraries of a script's own</i>); null, unless its
+	/// host says otherwise, for none.
+	/// </summary>
+	public LibraryLookup? LibraryLookup { get; private init; }
+
+	/// <summary>This scope with <paramref name="lookup"/> as its <see cref="LibraryLookup"/>.</summary>
+	public TypeScope WithLibraryLookup(LibraryLookup? lookup) =>
+		lookup == LibraryLookup ? this : new TypeScope(this, environments) { LibraryLookup = lookup };
+
+	/// <summary>The libraries the program required, whose types a <c>use</c> brings into scope without a grant of the host's.</summary>
+	public ImmutableArray<Assembly> Libraries { get; private init; } = [];
+
+	/// <summary>
+	/// This scope with <paramref name="library"/> among its <see cref="Libraries"/>. Its types are not in scope yet, but for
+	/// those in no namespace, which a <c>use</c> cannot name.
+	/// </summary>
+	public TypeScope WithLibrary(Assembly library) => Libraries.Contains(library) ? this
+		: new TypeScope(this, environments) { Libraries = Libraries.Add(library) }.With(PublicTypes(library).Where(t => string.IsNullOrEmpty(t.Namespace)));
+
+	/// <summary>This scope with the public types that its <see cref="Libraries"/> have in namespace <paramref name="ns"/>, exactly; null when they have none.</summary>
+	public TypeScope? WithLibraryNamespace(string ns)
+	{
+		if (Libraries.IsEmpty)
+			return null;
+		Type[] types = [.. Libraries.SelectMany(PublicTypes).Where(t => t.Namespace == ns)];
+		return types.Length == 0 ? null : With(types);
+	}
+
+	/// <summary>This scope with the <see cref="Libraries"/> of <paramref name="other"/>, and the types of theirs in scope there: for a REPL entry, what those before it required and named.</summary>
+	public TypeScope WithLibrariesOf(TypeScope other) => other.Libraries.IsEmpty ? this
+		: other.Libraries.Aggregate(this, (scope, library) => scope.WithLibrary(library)).With(other.granted.Where(other.IsFromLibrary));
+
+	/// <summary>Whether <paramref name="type"/> is one of the <see cref="Libraries"/>' own.</summary>
+	public bool IsFromLibrary(Type type) => !Libraries.IsEmpty && Libraries.Contains(type.Assembly);
+
+	/// <summary>Whether <paramref name="type"/> is in a library that one of the <see cref="Libraries"/> needs, which was loaded with it.</summary>
+	public bool IsNeededByLibrary(Type type) => !Libraries.IsEmpty && !Libraries.Contains(type.Assembly) && !LoadableTypes.IsPlatformAssembly(type.Assembly)
+		&& Libraries.Any(library => library.GetReferencedAssemblies().Any(needed => needed.Name == type.Assembly.GetName().Name));
+
+	/// <summary>
+	/// Loads what the <see cref="Libraries"/> refer to and .NET has not loaded yet, from beside them, so that an error about it does not
+	/// depend on what the process has run before; whether there was any. Only for errors: .NET loads it itself where it is used.
+	/// </summary>
+	public bool LoadNeeded()
+	{
+		if (Libraries.IsEmpty)
+			return false;
+		var any = false;
+		var loaded = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		foreach (var library in Libraries)
+		{
+			// One the host made from bytes has no folder.
+			if (library.IsDynamic || library.Location is not { Length: > 0 } location)
+				continue;
+			foreach (var reference in library.GetReferencedAssemblies())
+			{
+				var path = Path.Combine(Path.GetDirectoryName(location)!, $"{reference.Name}.dll");
+				if (loaded.Contains(reference.Name) || !File.Exists(path))
+					continue;
+				try
+				{
+					// By its own name, which a file can differ from: such a one is new once only.
+					any |= loaded.Add(Assembly.LoadFrom(path).GetName().Name);
+				}
+				catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
+				{
+					// Then its names stay unknown, as they are to the library.
+				}
+			}
+		}
+
+		return any;
+	}
+
+	/// <summary>The loaded library that one of the <see cref="Libraries"/> needs and that has public types in namespace <paramref name="ns"/>, exactly; null for none, or where .NET has that namespace too.</summary>
+	public Assembly? NeededLibraryWith(string ns) => Libraries.IsEmpty || LoadableTypes.IsPlatformNamespace(ns) ? null
+		: AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic).SelectMany(PublicTypes).FirstOrDefault(t => t.Namespace == ns && IsNeededByLibrary(t))?.Assembly;
+
+	/// <summary>A public type of the <see cref="Libraries"/> called <paramref name="name"/> with <paramref name="arity"/> type parameters, in scope or not, for a diagnostic.</summary>
+	public Type? FindInLibraries(string name, int arity)
+	{
+		if (Libraries.IsEmpty)
+			return null;
+		var metadataName = arity == 0 ? name : $"{name}`{arity}";
+		return Libraries.SelectMany(PublicTypes).FirstOrDefault(t => t.Name == metadataName);
+	}
+
+	/// <summary>The public types of <paramref name="library"/> that are not nested. One whose base, say, is in a library that is missing is left out.</summary>
+	static IEnumerable<Type> PublicTypes(Assembly library)
+	{
+		Type?[] types;
+		try
+		{
+			types = library.GetTypes();
+		}
+		catch (ReflectionTypeLoadException e)
+		{
+			types = e.Types;
+		}
+
+		return types.OfType<Type>().Where(t => t.IsPublic);
+	}
 
 	/// <summary>
 	/// The match timeout a <see cref="Regex"/> made or called by a script gets when the call names none (.NET interop §1):
@@ -246,7 +353,7 @@ public sealed class TypeScope
 		foreach (var type in types)
 			more.Add(Grantable(type, nameof(types), "Grant"));
 
-		return more.Count == all.Count ? this : new TypeScope(more, environments, denied, grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything };
+		return more.Count == all.Count ? this : new TypeScope(more, environments, denied, grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, LibraryLookup = LibraryLookup, Libraries = Libraries };
 	}
 
 	/// <summary>
@@ -288,7 +395,7 @@ public sealed class TypeScope
 
 		if (!found)
 			throw new ArgumentException($"No public type is in namespace '{ns}' {(assembly is null ? "in the loaded assemblies" : $"in assembly '{assembly.GetName().Name}'")}: a namespace is granted from where its types are, so name an assembly not loaded yet.", nameof(ns));
-		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything };
+		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, LibraryLookup = LibraryLookup, Libraries = Libraries };
 	}
 
 	/// <summary>
@@ -324,7 +431,7 @@ public sealed class TypeScope
 
 		if (!found)
 			throw new ArgumentException($"Assembly '{name.Name}' has no public type to grant.", nameof(assembly));
-		return new TypeScope(more, environments, denied, namespaces.ToFrozenSet()) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything };
+		return new TypeScope(more, environments, denied, namespaces.ToFrozenSet()) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, LibraryLookup = LibraryLookup, Libraries = Libraries };
 
 		// 7cec85d7bea7798e signs the core library, b03f5f7f11d50a3a the rest of the runtime and the System.* packages built
 		// with it; the runtime's assemblies carry no metadata that says they ship with it (checked 2026-12-19).
@@ -347,7 +454,7 @@ public sealed class TypeScope
 			more.Add(type);
 		}
 
-		return more.Count == denied.Count ? this : new TypeScope(all, environments, more.ToFrozenSet(), grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything };
+		return more.Count == denied.Count ? this : new TypeScope(all, environments, more.ToFrozenSet(), grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, LibraryLookup = LibraryLookup, Libraries = Libraries };
 	}
 
 	/// <summary><paramref name="type"/>, when a host can grant or deny it: not a constructed generic, a generic parameter, a pointer, a by-ref or an array.</summary>

@@ -111,4 +111,5 @@ from `RunResult.MissingGrants` and `RunResult.MissingNamespaces`.
 - [The `reqq` command](command.md#grants-a-script-asks-for): how it asks for grants.
 - [Types](types.md): the types a script has without asking.
 - [Modules](requires.md): `requires`, which loads other scripts.
+- [Libraries](libraries.md): `requires library`, whose types need a `use` and no other grant.
 - [Install, and a first script](../guide/start/first-script.md#read-a-file): a grant in use.

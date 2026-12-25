@@ -1,0 +1,5 @@
+-- 'library' is a keyword only between 'requires' and a string: anywhere else it is a name.
+library = "shelf"
+requires = "needs"
+say requires library
+say library

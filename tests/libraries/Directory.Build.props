@@ -1,0 +1,4 @@
+<Project>
+	<!-- The libraries here are what scripts of the tests require (Libraries.targets), not tests: only the settings of every project count. -->
+	<Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../../'))" />
+</Project>

@@ -1,0 +1,5 @@
+-- invalid: RQ0226
+-- Nor is its namespace: a grant would not do, so none is asked for (RQ0177).
+requires library "lib/Acme.Widgets.dll"
+use Acme.Widgets, Acme.Gears
+say Gear(3).Teeth

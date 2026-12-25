@@ -1,0 +1,14 @@
+<Project>
+	<!--
+		For the test projects that run the conformance cases, and the command's: the libraries of libraries/, built, and put
+		beside the cases as files that no reference leads to, so that only a 'requires library' loads them.
+	-->
+	<ItemGroup>
+		<ProjectReference Include="$(MSBuildThisFileDirectory)libraries\Acme.Widgets\Acme.Widgets.csproj" ReferenceOutputAssembly="false" OutputItemType="ReqqTestLibrary" />
+		<ProjectReference Include="$(MSBuildThisFileDirectory)libraries\Acme.Gears\Acme.Gears.csproj" ReferenceOutputAssembly="false" OutputItemType="ReqqTestLibrary" />
+	</ItemGroup>
+
+	<Target Name="ReqqCopyTestLibraries" AfterTargets="CopyFilesToOutputDirectory">
+		<Copy SourceFiles="@(ReqqTestLibrary)" DestinationFolder="$(OutDir)cases\libraries\lib" SkipUnchangedFiles="true" />
+	</Target>
+</Project>

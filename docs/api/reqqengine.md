@@ -92,6 +92,18 @@ Finds the modules the code of an `interpret` requires, in place of [`Modules`](r
 
 A script writes the names in its own `requires` down, where its reader sees them. An `interpret`'s code can be made as it runs, so its names can be anything, one with the script's data in it included. A host that loads modules from disk for scripts it does not trust sets this to [`FilesWithin`](moduleresolvers.md#fileswithin) the script's folder, as the `reqq` command does.
 
+### Libraries
+
+```csharp
+public LibraryResolver? Libraries { get; set; }
+```
+
+Loads the .NET libraries a script's `requires library` names ([.NET interop §1](../design/dotnet-interop.md#1-decided), *Libraries of a script's own*). `null`, the default, loads none: every one is then the error [RQ0053](../diagnostics/RQ0053.md). [`Files`](libraryresolvers.md#files) loads them from disk.
+
+A library's code is not in the sandbox: to load one is to grant all it can do. A script that requires one names its types, or their namespaces, in a `use`, and needs no other grant for them; [`Deny`](reqqengine.md#deny) still takes one away.
+
+The code of an `interpret` and the entries of a [`ReqqSession`](reqqsession.md) are answered by it too. So is a [`Check`](reqqengine.md#check), which then loads the library but runs nothing of the script.
+
 ### Modules
 
 ```csharp

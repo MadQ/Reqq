@@ -1,0 +1,7 @@
+-- A module that requires a library, by a path from its own folder.
+requires library "Acme.Widgets.dll"
+use Acme.Widgets
+
+procedure widget(name as string) as Widget
+	return Widget(name, 7)
+end widget

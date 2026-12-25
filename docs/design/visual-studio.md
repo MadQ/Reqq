@@ -1,0 +1,169 @@
+# Visual Studio
+
+**Status:** research and a proposal (2026-12-24). Nothing is built, and the slices below are not agreed yet.
+
+What it would take to have Reqq in Visual Studio, the IDE, as it is in Visual Studio Code: colors, errors as you type, completion, hover, go to
+definition, and one day Reqq projects. It is written for somebody who has made extensions for Visual Studio, but not one that adds a language.
+
+Where a fact comes from is marked: **[docs]** is Microsoft's documentation or source, **[local]** was read from the files of Visual Studio 17.14 and 18.12, **[others]** is
+what another project's extension found, and **[guess]** follows from the rest and nobody has tried it. Nothing was run in Visual Studio for this note.
+
+## In short
+
+- **Most of it exists.** Visual Studio reads the TextMate grammar and speaks the Language Server Protocol. What `reqq --language-server` does for Code
+	is what Visual Studio needs too. The extension is a thin one.
+- **Use the classic model,** a VSSDK package in the IDE's process, not the new out-of-process one.
+- **`.rqproj` files will be SDK-style MSBuild projects.** Building one outside Visual Studio looks simple. Opening one in it is the largest unknown.
+
+## What adding a language means
+
+There is no "language" to register as one thing. A language is a set of parts that meet at a *content type*, the editor's name for a kind of text:
+
+| Part | What gives it | Code of ours |
+|---|---|---|
+| `.reqq` is a content type | a MEF export that ties the extension to it, derived from the one for language servers (`CodeRemoteContentTypeName`) | a few lines |
+| Colors by patterns | the TextMate grammar, named in a `.pkgdef` | none: the file we have |
+| Brackets, comments, indenting | a language configuration file | none: nearly the file we have |
+| Errors, completion, hover, definition, outline | an `ILanguageClient`, which starts the server | about one class |
+| Exact colors | the server's semantic tokens | a mapping of names |
+| Projects | a project type, registered in a `.pkgdef` | see [Projects](#projects) |
+
+A *language service* in the old sense (`IVsLanguageInfo`, `LanguageService`) is what these replace. A new language needs none of it.
+
+## Which extension model
+
+| | In process: VSSDK, `ILanguageClient` | Out of process: VisualStudio.Extensibility |
+|---|---|---|
+| Language server | documented, with no preview label [docs][lsp] | `LanguageServerProvider`, still experimental [docs][experimental] |
+| Grammar | `.pkgdef` [docs][lsp] | not offered as of 2024 [docs][vsext366] |
+| Project types | yes | not offered as of 2024 [docs][vsext422] |
+
+**Proposed: in process.** The grammar and a project type need a VSSDK package anyway. For the new model, reports disagree: one project's provider never started
+on 18.9, not even with Microsoft's own sample [others][cerneala], and another one's works, hosted in process and with workarounds [others][reqnroll]. A package can
+[hold both][mixed], so the choice can change later.
+
+## The language server in Visual Studio
+
+The [official table][lsp] lists completion, hover, definition, document symbols and pushed diagnostics as supported: all that Reqq's server has but one thing.
+Semantic tokens, our exact colors, are missing from the table, yet they work: one project traced Visual Studio 18.9 asking for them [others][cerneala], and the
+client's own libraries have the calls [local].
+
+What to expect to differ from Code:
+
+- **Colors.** Our token types may not map to colors of Visual Studio's. One project saw types and functions in one color, and made classifications of its own
+	[others][kpp]; another has its server send Visual Studio's own names for them, such as `method name` [others][rls]. The second way is less work: the server would read
+	which names to send from its `initializationOptions`. The modifiers we send for keywords' shades probably do nothing there [guess].
+- **Hover.** Visual Studio asks for plain text [docs][vsext271]. Our server always sends Markdown, and should look at what the editor says it takes (`contentFormat`).
+- **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
+- **Symbols** fill the navigation bar above the text, but not the Document Outline window [others][reqnroll].
+- **When it starts.** By the content type alone: when a `.reqq` file is opened. Microsoft says the protocol was made for *Open Folder*, and that some of it, settings for
+	one, does not work under a project system of one's own [docs][lsp]. That matters for `.rqproj`.
+- **When it crashes,** Visual Studio starts it again, up to five times in a row, by one project's reading of 18.12 [others][reqnroll].
+
+The path to `reqq` comes from an options page, else from the `PATH`, as in Code. Code starts it only in a folder the user trusts; what Visual Studio's own *Trust Settings*
+give an extension to go by is to be looked up.
+
+## The grammar and the configuration
+
+- **To try the grammar, no extension is needed.** Visual Studio reads grammars from `%USERPROFILE%\.vs\Extensions\<language>\Syntaxes` [docs][grammar]: copy
+	`editors/vscode/syntaxes` there and open a script.
+- **In an extension** it is a `Grammars` folder and a line under `[$RootKey$\TextMate\Repositories]` in the `.pkgdef`. A `.tmTheme` file can map its scopes to Visual Studio's colors [docs][lsp].
+- **The language configuration** is Code's format, `onEnterRules` and `indentationRules` included, for a file whose name ends in `language-configuration.json` [docs][langconfig].
+	Microsoft has a [sample of an extension][sample] with only that, and no code at all.
+
+## Projects
+
+*Decided 2026-12-24:* a `.rqproj` file is a real SDK-style MSBuild project, not a format of Reqq's own, so that Visual Studio, `dotnet build`,
+`PackageReference` and `ProjectReference` can work with it. It comes later. Until then a script names its libraries itself
+([`requires library`](dotnet-interop.md#libraries-of-a-scripts-own-requires-library)), and most scripts will never need a project.
+
+### Building one: likely simple
+
+- MSBuild takes any file whose extension ends in `proj` [docs][msbuild].
+- `Microsoft.NET.Sdk` imports only its common targets for an extension it does not know, and says in a comment that a language can bring its own through an SDK or a package that sets
+	`LanguageTargets` [docs][sdktargets]. So a small MSBuild SDK of ours, `Reqq.Sdk`, on top of it would make `dotnet build tools.rqproj` work [guess].
+- `dotnet sln add` needs to know the project's type, a GUID. It takes it from the project's `DefaultProjectTypeGuid` [docs][slnadd], which `Reqq.Sdk` would set.
+
+What a build does is still to be decided: check the scripts and restore the packages at least, and perhaps make a DLL or a program of them.
+
+### Opening one: the largest unknown
+
+Visual Studio does not open a project whose extension it does not know, and Microsoft says it has no project system for any language [docs][msbuild]. But it has one, for
+`.msbuildproj` files alone: the *Common Project System*, registered by a small `msbuildproj.pkgdef` with the type `{13B669BE-BB05-4DDF-9536-439F39A36129}` [local].
+
+1. **Cheapest:** an entry of the same shape for `.rqproj`, in our `.pkgdef`. Nothing says this is supported. The project system's documentation does speak of
+	"as little as one small .pkgdef file" [docs][cpsnew].
+2. **If that fails:** a project type of our own on the Common Project System (CPS). Its README still says preview [docs][cps], and its newest public package is
+	17.9 [docs][cpssdk], with none for Visual Studio 2026.
+3. **Meanwhile:** a solution can hold the project as an `.msbuildproj`.
+
+Other languages show the range: PeachPie's documentation says Visual Studio opens its projects with no extension [docs][peachpie], and F# is built into the project system that C# uses [docs][fsharp].
+
+### Running and debugging
+
+- **F5** goes through a CPS launch provider. Microsoft's sample does it for Windows Script Host, which is just our case [docs][wsh].
+- **Breakpoints** need a debug adapter, which Reqq does not have. One written for the Debug Adapter Protocol would serve Code and Visual Studio both [docs][dap]. It is a project of its own, and
+	interactive tracing (`trace ?results`) is what there is until then.
+
+## Packaging
+
+- Visual Studio 2026 takes extensions made for 17.x, and looks only at the lower bound of the version they name [docs][compat]. Proposed: build against 17.14's packages and name `[17.14,)`.
+- One package can serve x64 and Arm64, with an `InstallationTarget` for each [docs][arm]. `reqq` itself stays outside the extension, as in Code, so nothing in it depends on the processor.
+- It would live in `editors/visualstudio`, and build with Visual Studio's own MSBuild, not as part of `Reqq.slnx`, which must build with the .NET SDK alone.
+
+## Proposed slices
+
+1. **Colors and brackets,** with no code: the grammar and the configuration in a VSIX, made from the files in `editors/vscode`, not copies of them.
+2. **The language server:** the content type, an `ILanguageClient`, the path to `reqq`, and a clear message when it is not there. In the server, plain text in a hover where the editor asks for it.
+3. **Exact colors,** by the names Visual Studio has.
+4. **Run the script** that is open, in a terminal.
+5. **`Reqq.Sdk`,** for `dotnet build` and `dotnet sln add`, with no Visual Studio in it.
+6. **`.rqproj` in Visual Studio,** then F5.
+7. **A debug adapter,** for both editors.
+
+The first four are useful without the last three, and do not depend on the unknown.
+
+## To try by hand first
+
+Each takes minutes, and can change the plan:
+
+1. The grammar from the loose folder, in 17.14 and in 18.
+2. A `.rqproj` in a `.slnx` with `Type="13B669BE-BB05-4DDF-9536-439F39A36129"` on it, with no extension; then with the `.pkgdef` entry. Does it load, list its files, build, and still open after a restart?
+3. With slice 2: does the server start for a tab that Visual Studio restores, a loose file, a folder, and a `.reqq` file inside a C# project?
+4. The colors, in the light and the dark theme.
+
+## Open questions
+
+- Is the in-process model right, and are the slices in the right order?
+- What does building a `.rqproj` make: checked scripts, a DLL, a program?
+- Try the `.rqproj` experiment (2) now, though its slice is late? It decides whether `.rqproj` in Visual Studio is a day's work or a project system's.
+
+## Change log
+
+- 2026-12-24: first version. `.rqproj` files are SDK-style projects, and come after `requires library`.
+
+[lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
+[experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
+[mixed]: https://learn.microsoft.com/en-us/visualstudio/extensibility/visualstudio-extensibility/how-it-works/models/in-proc-extensions?view=visualstudio
+[vsext366]: https://github.com/microsoft/VSExtensibility/issues/366
+[vsext422]: https://github.com/microsoft/VSExtensibility/issues/422
+[vsext271]: https://github.com/microsoft/VSExtensibility/issues/271
+[cerneala]: https://github.com/Chevalier12/Cerneala/blob/HEAD/docs/archive/visual-studio-community-spike.md
+[reqnroll]: https://github.com/reqnroll/Reqnroll.IdeSupport/blob/HEAD/docs/architecture/client-visualstudio.md
+[kpp]: https://github.com/kovarex/kpp/blob/HEAD/docs/editors.md
+[rls]: https://github.com/HarbourMasters/RandoLogicScript/blob/HEAD/editors/visualstudio/src/RlsLanguageClient.cs
+[grammar]: https://learn.microsoft.com/en-us/visualstudio/ide/adding-visual-studio-editor-support-for-other-languages?view=visualstudio
+[langconfig]: https://learn.microsoft.com/en-us/visualstudio/extensibility/language-configuration?view=visualstudio
+[sample]: https://github.com/microsoft/VSExtensibility/tree/main/New_Extensibility_Model/Samples/LanguageConfigurationSample
+[msbuild]: https://learn.microsoft.com/en-us/visualstudio/msbuild/visual-studio-integration-msbuild?view=visualstudio
+[sdktargets]: https://github.com/dotnet/sdk/blob/main/src/Tasks/Microsoft.NET.Build.Tasks/sdk/Sdk.targets
+[slnadd]: https://github.com/dotnet/sdk/blob/main/src/Cli/dotnet/Commands/Solution/Add/SolutionAddCommand.cs
+[cps]: https://github.com/microsoft/VSProjectSystem
+[cpssdk]: https://www.nuget.org/packages/Microsoft.VisualStudio.ProjectSystem.SDK
+[cpsnew]: https://github.com/microsoft/VSProjectSystem/blob/master/doc/overview/define_a_new_project_type.md
+[wsh]: https://github.com/microsoft/VSProjectSystem/tree/master/samples/WindowsScript
+[dap]: https://github.com/microsoft/VSDebugAdapterHost/wiki/Packaging-a-VS-Code-Debug-Adapter-For-Use-in-VS
+[peachpie]: https://docs.peachpie.io/php/ide/
+[fsharp]: https://github.com/dotnet/project-system/blob/main/src/Microsoft.VisualStudio.ProjectSystem.Managed.VS/Packaging/ProjectTypeRegistration.cs
+[compat]: https://devblogs.microsoft.com/visualstudio/modernizing-visual-studio-extension-compatibility-effortless-migration-for-extension-developers-and-users/
+[arm]: https://learn.microsoft.com/en-us/visualstudio/extensibility/arm64/target-arm64-visual-studio-extension?view=vs-2022

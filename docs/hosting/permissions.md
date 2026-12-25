@@ -214,6 +214,22 @@ The code of an [`interpret`](../language/interpret.md) can make the names in its
 disk, keep that code to one folder: set `InterpretModules = ModuleResolvers.FilesWithin(folder)`. Without it, `Modules` answers for
 that code too.
 
+## Libraries
+
+`requires library` loads a .NET library only through your `Libraries` method, which gets the name in the clause and the path of the
+file that asks, as `Modules` does. It returns a `ScriptLibrary`, or `null` for none ([RQ0054](../diagnostics/RQ0054.md)). Without
+the method, every `requires library` is [RQ0053](../diagnostics/RQ0053.md).
+
+**A library's code is not in the sandbox.** To let a script load one is to let it do all that the library can.
+
+- `LibraryResolvers.Files(folder)` loads any file a script names, so it is for scripts you trust. Pass `refuse`, which gets a library's full path
+	before it is loaded, to decide for each: a reason refuses it ([RQ0055](../diagnostics/RQ0055.md)), and `null` allows it.
+- A library your program has loaded already needs no file: `new ScriptLibrary(typeof(Widget).Assembly)`. The script's
+	[`use`](../language/use.md) then says what it takes of it, where `AllowAssembly` gives every script all of it.
+- `Deny` holds for a library's types too.
+- A library stays loaded for as long as your process runs.
+- `Check` asks for libraries as `Run` does.
+
 ## See also
 
 - [The sandbox](../guide/concepts/sandbox.md): why it works this way.

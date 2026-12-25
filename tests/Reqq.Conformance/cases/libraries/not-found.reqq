@@ -1,0 +1,3 @@
+-- invalid: RQ0054
+requires library "lib/No.Such.dll"
+say "not run"

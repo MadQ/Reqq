@@ -56,7 +56,7 @@ sealed class ProgramCache(int capacity)
 				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && entry.Trace == trace && entry.Program.MayMove == mayMove && Equals(entry.Given, given) && entry.Modules == modules && entry.Path == path && entry.From == from && entry.FromName == fromName && entry.Source == source)
 				{
 					found = entry;
-					if (entry.Loads.Length == 0)
+					if (entry.Loads.Length == 0 && entry.Program.LibraryLoads.IsEmpty)
 					{
 						entries.RemoveAt(i);
 						entries.Add(entry);
@@ -108,7 +108,7 @@ sealed class ProgramCache(int capacity)
 		return from is not null ? Modules.ParseCode(text, abutment, isChecked, from, lookup, out loads, fromName) : Modules.Parse(text, abutment, isChecked, lookup, out loads);
 	}
 
-	/// <summary>Whether <paramref name="modules"/> answers every question <paramref name="entry"/> asked when it was compiled as it did then.</summary>
+	/// <summary>Whether <paramref name="modules"/>, and the scope's libraries, answer every question <paramref name="entry"/> asked when it was compiled as they did then.</summary>
 	static bool StillLoads(CachedProgram entry, ModuleResolver modules)
 	{
 		foreach (var (name, requiredBy, found) in entry.Loads)
@@ -117,6 +117,10 @@ sealed class ProgramCache(int capacity)
 			if (now?.Path != found?.Path || now?.Source != found?.Text || now?.Refused != found?.Refused)
 				return false;
 		}
+
+		foreach (var (name, requiredBy, found) in entry.Program.LibraryLoads)
+			if (entry.Types.LibraryLookup!(name, requiredBy) != found)
+				return false;
 
 		return true;
 	}

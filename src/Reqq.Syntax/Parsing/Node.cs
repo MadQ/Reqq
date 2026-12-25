@@ -356,6 +356,12 @@ public enum NodeKind : byte
 	Requires,
 
 	/// <summary>
+	/// <c>requires library "path"</c>: a .NET library the script uses (.NET interop §1, <i>Libraries of a script's own</i>). Owns
+	/// <c>requires</c>. Children: Token(library), the Literal string that names the library.
+	/// </summary>
+	RequiresLibrary,
+
+	/// <summary>
 	/// Implicit. An expression, or a call, as a clause at the top level of a REPL entry (language design
 	/// §13): the REPL says its value. Anywhere else an expression alone is an <see cref="InvalidClause"/>
 	/// and a call a <see cref="CallClause"/>. Children: the expression.

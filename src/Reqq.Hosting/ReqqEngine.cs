@@ -251,6 +251,37 @@ public sealed class ReqqEngine
 	public ModuleResolver? InterpretModules { get; set; }
 
 	/// <summary>
+	/// Loads the .NET libraries a script's <c>requires library</c> names (.NET interop §1, <i>Libraries of a script's own</i>).
+	/// <see langword="null"/>, the default, loads none: every one is then the error RQ0053. <see cref="LibraryResolvers.Files"/>
+	/// loads them from disk.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// A library's code is not in the sandbox: to load one is to grant all it can do. A script that requires one names its
+	/// types, or their namespaces, in a <c>use</c>, and needs no other grant for them; <see cref="Deny"/> still takes one away.
+	/// </para>
+	/// <para>
+	/// The code of an <c>interpret</c> and the entries of a <see cref="ReqqSession"/> are answered by it too. So is a
+	/// <see cref="Check"/>, which then loads the library but runs nothing of the script.
+	/// </para>
+	/// </remarks>
+	public LibraryResolver? Libraries
+	{
+		get => Volatile.Read(ref libraries);
+		set
+		{
+			lock (grants)
+			{
+				libraries = value;
+				types = types.WithLibraryLookup(value is null ? null
+					: (name, requiredBy) => value(name, requiredBy) is { } found ? new LibraryAnswer(found.Assembly, found.Refused) : null);
+			}
+		}
+	}
+
+	LibraryResolver? libraries;
+
+	/// <summary>
 	/// The trace setting a script's run starts with, as if its first clause were a <c>trace</c> (language design §7,
 	/// <i>Tracing</i>): <see cref="ScriptTrace.Off"/> unless set. The script's own <c>trace</c> changes it for the rest
 	/// of its run. A <see cref="ReqqSession"/> starts with the setting as it is when the session is made.

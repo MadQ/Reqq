@@ -76,7 +76,7 @@ sealed partial class BodyBinder
 			return null;
 
 		var name = main.Declaration.Children[0];
-		if (Array.Exists(clauses, clause => clause.Kind is not (NodeKind.Procedure or NodeKind.Constant or NodeKind.Use or NodeKind.Requires
+		if (Array.Exists(clauses, clause => clause.Kind is not (NodeKind.Procedure or NodeKind.Constant or NodeKind.Use or NodeKind.Requires or NodeKind.RequiresLibrary
 			or NodeKind.Directive or NodeKind.Trace or NodeKind.Skipped)))
 		{
 			if (EntryPointProblem(main) is null && !IsNamedElsewhere(name))

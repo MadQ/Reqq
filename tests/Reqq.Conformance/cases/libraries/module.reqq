@@ -1,0 +1,4 @@
+-- Several scripts share a library through a module that names it. The script has what the module requires and uses, as it
+-- has every 'use' of its modules; the path counts from the module's own folder.
+requires "lib/widgets.reqq"
+say widget("shared")

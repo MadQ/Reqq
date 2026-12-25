@@ -94,6 +94,21 @@ static class LoadableTypes
 
 	static bool IsSystem(string? ns) => ns is not null && (ns == "System" || ns.StartsWith("System.", StringComparison.Ordinal));
 
+	/// <summary>
+	/// Whether <paramref name="assembly"/> is one the process started with, .NET's or the host's own, and not one it loaded from a file later.
+	/// </summary>
+	public static bool IsPlatformAssembly(Assembly assembly) => platform.Value.Contains(assembly.GetName().Name ?? "");
+
+	static readonly Lazy<FrozenSet<string>> platform = new(static () => Files().Select(file => Path.GetFileNameWithoutExtension(file)).ToFrozenSet(StringComparer.OrdinalIgnoreCase));
+
+	static string[] Files() => (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string)?.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries) ?? [];
+
+	/// <summary>
+	/// Whether .NET itself has a public type in namespace <paramref name="ns"/>, exactly. The <see cref="index"/>, which takes time to
+	/// read, is asked only for a name .NET could have.
+	/// </summary>
+	public static bool IsPlatformNamespace(string ns) =>
+		(IsSystem(ns) || ns.StartsWith("Microsoft.", StringComparison.Ordinal)) && index.Value.Namespaces.ContainsKey(ns);
 	/// <summary>Whether a public type is in namespace <paramref name="ns"/>, exactly. Loads the assemblies that have one, for a grant of the namespace to find them.</summary>
 	public static bool LoadNamespace(string ns)
 	{
@@ -144,8 +159,7 @@ static class LoadableTypes
 	{
 		var types = new Dictionary<string, List<(string Namespace, string Assembly)>>(StringComparer.Ordinal);
 		var namespaces = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-		var files = (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string)?.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries) ?? [];
-		foreach (var file in files)
+		foreach (var file in Files())
 		{
 			try
 			{

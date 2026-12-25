@@ -9,7 +9,7 @@ A script starts in a sandbox. In it, it can use the part of .NET that only compu
 regular expressions. It can write output, read its arguments and what you pipe to it.
 
 It cannot open your files, run other programs, or use the network, environment variables or threads. For those it needs a
-**grant**: your yes to one .NET type, to a namespace, or to running programs. There is one exception:
+**grant**: your yes to one .NET type, to a namespace, to a [library](../../language/libraries.md), or to running programs. There is one exception:
 [`requires`](../../language/requires.md) loads other Reqq files without asking, from any folder on your
 computer that you can read. The names are in the script, where you can see them.
 
