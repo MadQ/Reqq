@@ -262,7 +262,8 @@ public sealed class ReqqEngine
 	/// </para>
 	/// <para>
 	/// The code of an <c>interpret</c> and the entries of a <see cref="ReqqSession"/> are answered by it too. So is a
-	/// <see cref="Check"/>, which then loads the library but runs nothing of the script.
+	/// <see cref="Check"/>, which then loads the library but runs nothing of the script. .NET may run some of the library's own
+	/// code even so, such as its module initializer.
 	/// </para>
 	/// </remarks>
 	public LibraryResolver? Libraries

@@ -113,8 +113,9 @@ sealed partial class BodyBinder
 			return;
 		}
 
-		// A library's own type needs no grant beyond the library's.
-		if (program.Types.MissingGrant(type) is { } asked && (program.GrantsUses && !program.Types.IsNeededByLibrary(asked) || program.Types.IsFromLibrary(asked)))
+		// A library's own type needs no grant beyond the library's. What a check takes for a grant does not reach a collectible
+		// assembly, as for a namespace: that is a plug-in's, or a library of another script.
+		if (program.Types.MissingGrant(type) is { } asked && (program.GrantsUses && !program.Types.IsNeededByLibrary(asked) && !asked.Assembly.IsCollectible || program.Types.IsFromLibrary(asked)))
 		{
 			program.Types = program.Types.With([asked]);
 			return;
@@ -201,7 +202,7 @@ sealed partial class BodyBinder
 			// The type the 'of' is on has the arity written; an outer one, any (List.Enumerator is nested in List`1).
 			for (var outer = isLast ? arity : 0; outer <= (isLast ? arity : MaxTypeParameters); outer++)
 			{
-				var type = types.FindQualified(ns, parts[i], outer) ?? (unloaded ? LoadableTypes.Find(ns, outer == 0 ? parts[i] : $"{parts[i]}`{outer}") : TypeScope.FindLoaded($"{ns}.{parts[i]}", outer));
+				var type = types.FindQualified(ns, parts[i], outer) ?? types.FindQualifiedInLibraries($"{ns}.{parts[i]}", outer) ?? (unloaded ? LoadableTypes.Find(ns, outer == 0 ? parts[i] : $"{parts[i]}`{outer}") : TypeScope.FindLoaded($"{ns}.{parts[i]}", outer));
 				for (var j = i + 1; type is not null && j < parts.Length; j++)
 				{
 					if (j < parts.Length - 1)

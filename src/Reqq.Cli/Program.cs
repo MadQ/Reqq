@@ -100,7 +100,6 @@ static class Command
 		var sandbox = false;
 		List<(string Name, Action<ReqqEngine> Grant)> allowed = [];
 		var libraries = new LibraryGrants();
-		string? library = null;
 		string[] arguments = [];
 
 		for (var i = 0; i < args.Length; i++)
@@ -149,10 +148,8 @@ static class Command
 				case "--allow":
 					if (LibraryGrants.IsName(args[i + 1]))
 					{
-						library = args[++i];
-						if (!File.Exists(library))
-							return Fail(CannotGrant, $"no library '{library}'");
-						libraries.Allow(Path.GetFullPath(library));
+						if (libraries.AllowFile(args[++i]) is { } absent)
+							return Fail(CannotGrant, absent);
 						break;
 					}
 
@@ -218,7 +215,7 @@ static class Command
 		{
 			// Typed at a console: the REPL. Piped in: a script, as with '-'.
 			if (!Console.IsInputRedirected)
-				return library is not null ? Fail(CannotGrant, $"the REPL loads no libraries yet, so not '{library}'") : Repl(allowed, trace, pauses, shell, unboxed);
+				return Repl(allowed, libraries, trace, pauses, shell, unboxed);
 			script = "-";
 		}
 
@@ -655,13 +652,14 @@ static class Command
 	/// more <c>--allow</c> options. The entries start with the <c>--trace</c> setting, pausing at the console with a
 	/// <c>?</c>; trace lines go to standard error, dimmed at a console.
 	/// </summary>
-	static int Repl(List<(string Name, Action<ReqqEngine> Grant)> allowed, ScriptTrace trace, bool pauses, bool shell, string? unboxed)
+	static int Repl(List<(string Name, Action<ReqqEngine> Grant)> allowed, LibraryGrants libraries, ScriptTrace trace, bool pauses, bool shell, string? unboxed)
 	{
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
 		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
 		var engine = new ReqqEngine { Output = Console.Out, ErrorOutput = Console.Error, Input = new StandardInputReader(Console.In), Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files(shares: unboxed is not null),
-			InterpretModules = unboxed is not null ? null : ModuleResolvers.FilesWithin("."), AsyncErrorDropped = WriteDropped };
+			InterpretModules = unboxed is not null ? null : ModuleResolvers.FilesWithin("."), AsyncErrorDropped = WriteDropped,
+			Libraries = LibraryResolvers.Files(shares: unboxed is not null, refuse: unboxed is not null ? null : libraries.Refuse) };
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
 		if (unboxed is not null)
@@ -676,6 +674,8 @@ static class Command
 
 		Func<string, string?> allow = name =>
 		{
+			if (LibraryGrants.IsName(name))
+				return libraries.AllowFile(name);
 			var (grant, refusal) = Grantable(name);
 			return grant is null ? refusal : Apply(engine, [(name, grant)]);
 		};
@@ -688,8 +688,20 @@ static class Command
 			return null;
 		};
 		Action<bool> register = on => Register(on);
-		Action<IReadOnlyList<Type>, IReadOnlyList<string>> hint = (types, namespaces) =>
-			Console.Error.WriteLine($"reqq: to grant what the entry needs, type #allow {string.Join(" ", AllowNames(types, namespaces))}");
+		string? types = null;
+		Action<IReadOnlyList<Type>, IReadOnlyList<string>> hint = (missing, namespaces) =>
+			types = $"reqq: to grant what the entry needs, type #allow {string.Join(" ", AllowNames(missing, namespaces))}";
+		Action<string> failed = errors =>
+		{
+			// The library first: a name may be one of its, and the .NET type of that name a wrong guess. Told by the errors, as an entry
+			// before this one may have caught a refusal.
+			if (errors.Contains(LibraryGrants.NotAllowed) && libraries.Missing is { Length: > 0 } missing)
+				Console.Error.WriteLine($"reqq: if you trust it, type #allow {string.Join(" ", missing.Select(path => $"\"{GrantPrompt.Printable(path)}\""))} and then the entry again");
+			else if (types is not null)
+				Console.Error.WriteLine(types);
+			types = null;
+			libraries.Clear();
+		};
 
 		// The editor draws on standard output, so only at a console on both ends; otherwise plain lines.
 		// Ctrl+C while an entry runs stops the entry (RQ1010), and the REPL reads the next one. A second
@@ -697,14 +709,14 @@ static class Command
 		object? value;
 		if (Console.IsOutputRedirected)
 		{
-			var loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, Register = register, MissingGrants = hint };
+			var loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
 			Console.CancelKeyPress += (_, e) => e.Cancel = loop.CancelEntry();
 			value = loop.Run();
 		}
 		else
 		{
 			using var editor = new ReplEditor(session, StatePath("history"));
-			var loop = new ReplLoop(session, editor, Console.Error) { Allow = allow, Address = address, Register = register, MissingGrants = hint };
+			var loop = new ReplLoop(session, editor, Console.Error) { Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
 
 			// Added after the editor's handler (see ReplEditor), so this one decides. Ending reqq gives the
 			// console back as it was first. At the prompt Ctrl+C is a key press, so this never sees it there.

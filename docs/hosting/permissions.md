@@ -226,9 +226,12 @@ the method, every `requires library` is [RQ0053](../diagnostics/RQ0053.md).
 	before it is loaded, to decide for each: a reason refuses it ([RQ0055](../diagnostics/RQ0055.md)), and `null` allows it.
 - A library your program has loaded already needs no file: `new ScriptLibrary(typeof(Widget).Assembly)`. The script's
 	[`use`](../language/use.md) then says what it takes of it, where `AllowAssembly` gives every script all of it.
+- `LibraryResolvers.Files` takes `load` as well, which gets the full path and gives the assembly, in place of .NET's `Assembly.LoadFrom`. An editor
+	can load into a context of its own with it.
 - `Deny` holds for a library's types too.
 - A library stays loaded for as long as your process runs.
-- `Check` asks for libraries as `Run` does.
+- `Check` asks for libraries as `Run` does. It runs nothing of the script, but .NET may run some of a library's own code as it is looked at,
+	such as its module initializer.
 
 ## See also
 

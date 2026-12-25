@@ -1,0 +1,9 @@
+-- A parameter whose default value an attribute of the library computes. As in C#, which knows .NET's own such attributes only, a
+-- call without it passes the type's default; asking the attribute would run the library's code before the script runs. A call by a
+-- 'dynamic' value does the same.
+requires library "lib/Acme.Traps.dll"
+use Acme.Traps
+purse = Purse of int()
+say purse.Take() purse.Take(3)
+loose as dynamic = purse
+say loose.Take() loose.Take(3)

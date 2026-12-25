@@ -87,7 +87,7 @@ give an extension to go by is to be looked up.
 	`PackageReference` included [tried]. It lists the scripts as its `Compile` items, imports `Microsoft.Common.targets`, and has a `CoreCompile` target of its own.
 - `dotnet sln add` needs to know the project's type, a GUID. It takes it from the project's `DefaultProjectTypeGuid` [docs][slnadd], which `Reqq.Sdk` would set [tried].
 
-*Decided 2026-12-24:* **the project says what it makes,** as a C# one does, with `OutputType`:
+*Decided 2026-12-24:* **a console program first,** which is also what a project makes when it does not say. The rest of the table comes later. **The project says what it makes,** as a C# one does, with `OutputType`:
 
 | Project | What a build makes |
 |---|---|
@@ -98,6 +98,10 @@ give an extension to go by is to be looked up.
 
 The last three come out of the .NET SDK's own targets once `CoreCompile` makes an assembly [tried, with a stub for the compiler]. What Reqq lacks for them is a compiler
 that writes a DLL to disk: today the IL tier compiles into memory.
+
+- **The program is `main.reqq`,** unless the project names another script. It starts as any script does: at its first instruction, or with its `main` procedure when it has none
+	([language design §7](language-design.md)).
+- **A program that was built has no sandbox.** Its user starts it like any other program.
 
 ### Opening one
 
@@ -168,10 +172,9 @@ Each takes minutes, and can change the plan:
 
 ## Open questions
 
-- What is a project's `OutputType` when it does not say: checked scripts, or `Exe` as for C#? And what is the first called?
-- In a project with several scripts, which one is the program? One named in the project, or `main.reqq`?
-- What does a `Library` offer to C#: a static class for each script, with its procedures as methods?
-- Does a program built from scripts have the sandbox? It is a program its user starts like any other, so probably not.
+- What is `OutputType` called for checked scripts?
+- What does a `Library` offer to C#? A static class for each script with its procedures as methods, say. But .NET has accessibility for everything: is a procedure `public`, `internal`
+	or `private`, and how does a script say so? Reqq has no words for it. Nothing needs an answer before there are libraries.
 - What can a Windows app do in a language that cannot declare classes? Making forms and handling their events needs none.
 
 ## Change log
@@ -179,6 +182,7 @@ Each takes minutes, and can change the plan:
 - 2026-12-24: first version. `.rqproj` files are SDK-style projects, and come after `requires library`.
 - 2026-12-24: the in-process model and the slices are agreed. A project says what it makes: scripts, a DLL, a console program or a Windows app. `.rqproj` files were
 	tried: `dotnet build` and Visual Studio 2026 build them. F5 works, and Solution Explorer lists the scripts once their item type is declared. Its configurations must be declared too.
+- 2026-12-24: a console program comes first and is the default, the program is `main.reqq`, and it has no sandbox. What a library offers C# waits.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md

@@ -63,7 +63,9 @@ public partial class ReplTranscriptTests
 	/// <c>#load</c> that sends it a command, with <see cref="ReplLoop.CancelEntry"/>, as the command's
 	/// Ctrl+C does: the run stops at its next check. <c>#address echo</c> adds an environment <c>echo</c>, whose
 	/// command gives its own text, as the command's <c>#address shell</c> adds <c>shell</c>; any other name is refused.
-	/// <c>#register</c> and <c>#unregister</c> write that they were called: what the command does for them is its own.
+	/// <c>#register</c> and <c>#unregister</c> write that they were called: what the command does for them is its own. A library is
+	/// refused until <c>#allow</c> names its file; an entry that fails for that has <c>a library is not allowed</c> after its errors, from
+	/// <see cref="ReplLoop.Failed"/>.
 	/// </remarks>
 	[Test]
 	[MethodDataSource(nameof(Transcripts))]
@@ -77,6 +79,9 @@ public partial class ReplTranscriptTests
 		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
 		// An entry's requires count from the transcript's folder, as the reqq command's count from the folder it started in.
 		var engine = new ReqqEngine { Output = output, Culture = CultureInfo.InvariantCulture, Modules = ModuleResolvers.Files(Path.GetDirectoryName(file)) };
+		// A library is refused until '#allow' names its file, as by the reqq command.
+		var libraries = new HashSet<string>();
+		engine.Libraries = LibraryResolvers.Files(Path.GetDirectoryName(file), refuse: path => libraries.Contains(path) ? null : "#allow it");
 		foreach (Match grant in GrantLine().Matches(input))
 			foreach (var granted in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 				if (Type.GetType(granted, throwOnError: false) is { } type)
@@ -94,8 +99,19 @@ public partial class ReplTranscriptTests
 		engine.Input = lines;
 		var loop = new ReplLoop(session, lines, output, prompts: null)
 		{
+			Failed = errors =>
+			{
+				if (errors.Contains("#allow it"))
+					output.Write("a library is not allowed\n");
+			},
 			Allow = name =>
 			{
+				if (name.EndsWith(".dll", StringComparison.Ordinal))
+				{
+					libraries.Add(Path.GetFullPath(name, Path.GetDirectoryName(file)!));
+					return null;
+				}
+
 				// A type, or else a namespace, as the reqq command's #allow takes it.
 				if (Type.GetType(name, throwOnError: false) is { } type)
 				{

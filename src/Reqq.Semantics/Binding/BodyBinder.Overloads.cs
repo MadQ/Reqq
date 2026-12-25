@@ -1210,7 +1210,9 @@ sealed partial class BodyBinder
 	BoundExpression DefaultArgument(SyntaxNode at, ParameterInfo parameter)
 	{
 		var type = TypeSymbol.From(parameter.ParameterType);
-		var value = parameter.HasDefaultValue ? parameter.DefaultValue : null;
+		// Raw, as the metadata has it: DefaultValue, and HasDefaultValue too, would run a library's code for a CustomConstantAttribute of its
+		// own, before the script runs. C# does not know such a one either, and passes the type's default.
+		var value = parameter.RawDefaultValue;
 		if (value is null or DBNull or Missing)
 			return parameter.ParameterType.IsValueType ? new BoundDefault(at, type) : new BoundLiteral(at, null, type);
 

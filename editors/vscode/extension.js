@@ -68,8 +68,8 @@ async function restart() {
 		{
 			documentSelector: [{ language: 'reqq', scheme: 'file' }, { language: 'reqq', scheme: 'untitled' }],
 			outputChannel: log,
-			// A module that another program changed.
-			synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher('**/*.reqq') },
+			// A module or a library that another program changed.
+			synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher('**/*.{reqq,dll}') },
 		});
 	try {
 		await starting.start();

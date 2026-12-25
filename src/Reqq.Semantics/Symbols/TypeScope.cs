@@ -223,6 +223,16 @@ public sealed class TypeScope
 		return Libraries.SelectMany(PublicTypes).FirstOrDefault(t => t.Name == metadataName);
 	}
 
+	/// <summary>The public type <paramref name="fullName"/> of the <see cref="Libraries"/> with <paramref name="arity"/> type parameters, in scope or not.</summary>
+	/// <remarks>To be asked before <see cref="FindLoaded"/>: a process can have several copies of a library loaded, and only this one is the script's.</remarks>
+	public Type? FindQualifiedInLibraries(string fullName, int arity)
+	{
+		foreach (var library in Libraries)
+			if (library.GetType(arity == 0 ? fullName : $"{fullName}`{arity}") is { IsPublic: true } type)
+				return type;
+		return null;
+	}
+
 	/// <summary>The public types of <paramref name="library"/> that are not nested. One whose base, say, is in a library that is missing is left out.</summary>
 	static IEnumerable<Type> PublicTypes(Assembly library)
 	{

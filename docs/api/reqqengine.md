@@ -102,7 +102,7 @@ Loads the .NET libraries a script's `requires library` names ([.NET interop §1]
 
 A library's code is not in the sandbox: to load one is to grant all it can do. A script that requires one names its types, or their namespaces, in a `use`, and needs no other grant for them; [`Deny`](reqqengine.md#deny) still takes one away.
 
-The code of an `interpret` and the entries of a [`ReqqSession`](reqqsession.md) are answered by it too. So is a [`Check`](reqqengine.md#check), which then loads the library but runs nothing of the script.
+The code of an `interpret` and the entries of a [`ReqqSession`](reqqsession.md) are answered by it too. So is a [`Check`](reqqengine.md#check), which then loads the library but runs nothing of the script. .NET may run some of the library's own code even so, such as its module initializer.
 
 ### Modules
 

@@ -52,6 +52,10 @@ public static class LibraryResolvers
 	/// Asked for the full path of each library there is, before it is loaded and again each time the script runs: why the script may
 	/// not load it, as <see cref="ScriptLibrary.Refuse"/> takes it, or null when it may. Null, the default, allows every one.
 	/// </param>
+	/// <param name="load">
+	/// Loads the library at a full path, into a load context of the host's, say. It is asked each time the script runs, and a script is
+	/// compiled again when it gives another assembly than before. Null, the default, for <see cref="Assembly.LoadFrom(string)"/>.
+	/// </param>
 	/// <remarks>
 	/// <para>
 	/// A library's code is not in the sandbox. It can do whatever the process can, so a script that may load one of its choice
@@ -59,10 +63,10 @@ public static class LibraryResolvers
 	/// </para>
 	/// <para>
 	/// The library, and those beside it that it needs, load as <see cref="Assembly.LoadFrom(string)"/> loads them: for as long as
-	/// the process lives. A file that changes after that is not loaded again.
+	/// the process lives. A file that changes after that is not loaded again, unless <paramref name="load"/> does so.
 	/// </para>
 	/// </remarks>
-	public static LibraryResolver Files(string? directory = null, bool shares = false, Func<string, string?>? refuse = null)
+	public static LibraryResolver Files(string? directory = null, bool shares = false, Func<string, string?>? refuse = null, Func<string, Assembly>? load = null)
 	{
 		var root = Path.GetFullPath(directory ?? Directory.GetCurrentDirectory());
 		var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -82,7 +86,7 @@ public static class LibraryResolvers
 					return null;
 				if (refuse?.Invoke(path) is { } reason)
 					return ScriptLibrary.Refuse(reason);
-				return loaded.GetOrAdd(path, static path => new(Assembly.LoadFrom(path)));
+				return load is not null ? new(load(path)) : loaded.GetOrAdd(path, static path => new(Assembly.LoadFrom(path)));
 			}
 			catch (BadImageFormatException)
 			{

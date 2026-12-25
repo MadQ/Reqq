@@ -1,0 +1,15 @@
+-- A library is refused until it is allowed; allowed, it is there for the entries after the one that requires it.
+requires library "../libraries/lib/Acme.Widgets.dll"
+#allow ../libraries/lib/Acme.Widgets.dll
+requires library "../libraries/lib/Acme.Widgets.dll"
+Widget("a", 2)
+use Acme.Widgets
+w = Widget("a", 2)
+w
+w.Name
+-- What it needs is not the session's, until an entry requires it too.
+Widget("a", 2).Gear.Teeth
+requires library "missing.dll"
+-- In code that an entry runs, the refusal is the interpret's error, and helped the same way.
+interpret "requires library \"../libraries/lib/Acme.Traps.dll\""
+w.Size
