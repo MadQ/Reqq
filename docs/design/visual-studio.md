@@ -7,7 +7,7 @@ definition, and one day Reqq projects. It is written for somebody who has made e
 
 Where a fact comes from is marked: **[docs]** is Microsoft's documentation or source, **[local]** was read from the files of Visual Studio 17.14 and 18.12, **[others]** is
 what another project's extension found, and **[guess]** follows from the rest and nobody has tried it.
-**[tried]** was run for this note, in Visual Studio 18.12 from its command line, with nobody looking at its windows.
+**[tried]** was run for this note, in Visual Studio 18.12, from its command line and by the owner in its windows.
 
 ## In short
 
@@ -110,6 +110,10 @@ without it, it does not. The extension that carries the entry has no code. The p
 
 - **`Reqq.Sdk` must import Visual Studio's .NET design-time targets,** `Microsoft.Managed.DesignTime.targets`, as C# and F# do. Without them the project is refused:
 	"it is missing some critical imports" [tried].
+- **It must also declare what a script is,** in an XAML file of a few lines (`PropertyPageSchema`), as each of Visual Studio's languages does: that `Compile` items exist, and that `.reqq`
+	files are such. Without it, scripts are built but Solution Explorer does not show them. With it, they show without a line in the project, and so does a file added on
+	disk [tried].
+- **F5 runs an `Exe`,** with nothing of ours [tried].
 - **A `.slnx` must state the type,** on the project or once for the extension. Visual Studio refuses one that does not, registered or not, and `dotnet sln add` writes it [tried]:
 
 	```xml
@@ -155,8 +159,7 @@ The first four are useful without the last three.
 Each takes minutes, and can change the plan:
 
 1. The grammar from the loose folder, in 17.14 and in 18.
-2. A `.rqproj`, with the windows open: does Solution Explorer list the scripts and the packages, can files be added there, is there a properties page with the output type, does F5
-	run the program?
+2. A `.rqproj`, with the windows open: can files be added, renamed and deleted in Solution Explorer, and is there a properties page with the output type?
 3. With slice 2: does the server start for a tab that Visual Studio restores, a loose file, a folder, and a `.reqq` file inside a C# project?
 4. The colors, in the light and the dark theme.
 
@@ -172,7 +175,7 @@ Each takes minutes, and can change the plan:
 
 - 2026-12-24: first version. `.rqproj` files are SDK-style projects, and come after `requires library`.
 - 2026-12-24: the in-process model and the slices are agreed. A project says what it makes: scripts, a DLL, a console program or a Windows app. `.rqproj` files were
-	tried: `dotnet build` and Visual Studio 2026 build them.
+	tried: `dotnet build` and Visual Studio 2026 build them. F5 works, and Solution Explorer lists the scripts once their item type is declared.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
