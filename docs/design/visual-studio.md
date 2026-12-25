@@ -113,7 +113,10 @@ without it, it does not. The extension that carries the entry has no code. The p
 - **It must also declare what a script is,** in an XAML file of a few lines (`PropertyPageSchema`), as each of Visual Studio's languages does: that `Compile` items exist, and that `.reqq`
 	files are such. Without it, scripts are built but Solution Explorer does not show them. With it, they show without a line in the project, and so does a file added on
 	disk [tried].
-- **F5 runs an `Exe`,** with nothing of ours [tried].
+- **And that its configurations are declared,** with the capability `ProjectConfigurationsDeclaredDimensions`, as C# does. Otherwise Visual Studio infers them from the conditions
+	in the project: adding `x64` makes `AnyCPU`, which nothing mentions, disappear, and the solution then names a configuration that is gone. With it, adding one writes
+	`<Platforms>AnyCPU;x64</Platforms>` [tried].
+- **F5 runs an `Exe`,** files can be added, renamed and deleted in Solution Explorer, and the NuGet package manager works, with nothing of ours [tried].
 - **A `.slnx` must state the type,** on the project or once for the extension. Visual Studio refuses one that does not, registered or not, and `dotnet sln add` writes it [tried]:
 
 	```xml
@@ -159,7 +162,7 @@ The first four are useful without the last three.
 Each takes minutes, and can change the plan:
 
 1. The grammar from the loose folder, in 17.14 and in 18.
-2. A `.rqproj`, with the windows open: can files be added, renamed and deleted in Solution Explorer, and is there a properties page with the output type?
+2. A `.rqproj`, with the windows open: is there a properties page with the output type?
 3. With slice 2: does the server start for a tab that Visual Studio restores, a loose file, a folder, and a `.reqq` file inside a C# project?
 4. The colors, in the light and the dark theme.
 
@@ -175,7 +178,7 @@ Each takes minutes, and can change the plan:
 
 - 2026-12-24: first version. `.rqproj` files are SDK-style projects, and come after `requires library`.
 - 2026-12-24: the in-process model and the slices are agreed. A project says what it makes: scripts, a DLL, a console program or a Windows app. `.rqproj` files were
-	tried: `dotnet build` and Visual Studio 2026 build them. F5 works, and Solution Explorer lists the scripts once their item type is declared.
+	tried: `dotnet build` and Visual Studio 2026 build them. F5 works, and Solution Explorer lists the scripts once their item type is declared. Its configurations must be declared too.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
