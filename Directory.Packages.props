@@ -12,8 +12,11 @@
 		<!-- The REPL's line editor (Reqq.Repl only): multi-line input, history, hooks for highlighting and completion. -->
 		<PackageVersion Include="PrettyPrompt" Version="7.0.0" />
 
-		<!-- Packs the extension for Visual Studio (editors/visualstudio only, which is not in the solution). -->
+		<!-- The extension for Visual Studio (editors/visualstudio only, which is not in the solution). The versions are those of the lowest
+		     Visual Studio it is for. -->
 		<PackageVersion Include="Microsoft.VSSDK.BuildTools" Version="17.14.2094" />
+		<PackageVersion Include="Microsoft.VisualStudio.SDK" Version="17.14.40265" />
+		<PackageVersion Include="Microsoft.VisualStudio.LanguageServer.Client" Version="17.14.60" />
 
 		<!-- Tests and benchmarks -->
 		<PackageVersion Include="TUnit" Version="1.90.6" />

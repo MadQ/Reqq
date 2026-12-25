@@ -2,8 +2,8 @@
 [$RootKey$\TextMate\Repositories]
 "Reqq"="$PackageFolder$\Grammars"
 
-; Brackets, comments and indenting, by the grammar's "scopeName" and by the content type Visual Studio makes of its "name".
+; Brackets, comments and indenting, by the grammar's "scopeName" and by the content type (ReqqContent).
 [$RootKey$\TextMate\LanguageConfiguration\GrammarMapping]
 "source.reqq"="$PackageFolder$\language-configuration.json"
 [$RootKey$\TextMate\LanguageConfiguration\ContentTypeMapping]
-"code++.Reqq"="$PackageFolder$\language-configuration.json"
+"reqq"="$PackageFolder$\language-configuration.json"

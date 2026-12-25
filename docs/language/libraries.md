@@ -81,15 +81,15 @@ Allow it? [o]nce, [a]lways for this script, until the library changes, [N]o:
 - **In an [`interpret`](interpret.md)** the code can load only the libraries you allowed to the script.
 
 - **In the REPL** there is no question. Type `#allow lib/Acme.Widgets.dll`, as the error says, and the entry again. It holds until you leave the REPL.
-- **In Visual Studio Code** a script is checked against a library with no question, as none of its code runs: the extension reads the
-	types from a copy in memory whose methods are empty.
+- **In Visual Studio Code and Visual Studio** a script is checked against a library with no question, as none of its code runs: the language
+	server reads the types from a copy in memory whose methods are empty.
 
 Until it is allowed, a library is [RQ0055](../diagnostics/RQ0055.md). A program that embeds Reqq loads none unless it
 [says how](../hosting/permissions.md#libraries) ([RQ0053](../diagnostics/RQ0053.md)).
 
 ## What does not work
 
-- **A library with native code of its own in the file,** as C++/CLI makes, works in `reqq`, but Visual Studio Code marks it RQ0055: what
+- **A library with native code of its own in the file,** as C++/CLI makes, works in `reqq`, but the editors mark it RQ0055: what
 	runs as such a file loads can't be taken out.
 - **NuGet packages** are not fetched. A package's DLL works when it is one file of plain .NET code: take the one for the newest .NET it has from its
 	`lib` folder, and those of the packages it needs. One with native code in a `runtimes` folder does not.

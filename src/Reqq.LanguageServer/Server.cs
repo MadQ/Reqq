@@ -41,7 +41,7 @@ public sealed partial class Server
 	readonly MessageStream messages;
 	readonly ModuleResolver? files;
 	readonly Dictionary<string, Document> documents = new(StringComparer.Ordinal);
-	bool initialized, shutDown, linksCodes, relates, recolors;
+	bool initialized, shutDown, linksCodes, relates, recolors, plainHover;
 
 	/// <summary>The requests not answered yet, in order. <c>ColorsOf</c> is the document whose colors one asks for; null for one that a change of the document leaves as it was.</summary>
 	readonly List<(JsonNode Id, string? ColorsOf, Func<JsonNode?> Answer)> asked = [];
@@ -266,6 +266,8 @@ public sealed partial class Server
 		linksCodes = publishes?["codeDescriptionSupport"]?.GetValue<bool>() == true;
 		relates = publishes?["relatedInformation"]?.GetValue<bool>() == true;
 		recolors = (parameters["capabilities"] as JsonObject)?["workspace"]?["semanticTokens"]?["refreshSupport"]?.GetValue<bool>() == true;
+		// The formats the editor takes, the one it likes best first. Without a list it gets Markdown, as editors did before there was one.
+		plainHover = (parameters["capabilities"] as JsonObject)?["textDocument"]?["hover"]?["contentFormat"] is JsonArray { Count: > 0 } formats && Text(formats[0]) == "plaintext";
 		return new()
 		{
 			["capabilities"] = new JsonObject
@@ -472,10 +474,12 @@ public sealed partial class Server
 		};
 	}
 
-	/// <summary>What is shown under the mouse: one line of Reqq, which the editor colors as it does a script.</summary>
-	static JsonNode Hover(ScriptWord word, Document document) => new JsonObject
+	/// <summary>What is shown under the mouse: one line of Reqq, which an editor that takes Markdown colors as it does a script.</summary>
+	JsonNode Hover(ScriptWord word, Document document) => new JsonObject
 	{
-		["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = $"```reqq\n{word.Detail}\n```" },
+		["contents"] = plainHover
+			? new JsonObject { ["kind"] = "plaintext", ["value"] = word.Detail }
+			: new JsonObject { ["kind"] = "markdown", ["value"] = $"```reqq\n{word.Detail}\n```" },
 		["range"] = Range(word.Place),
 	};
 

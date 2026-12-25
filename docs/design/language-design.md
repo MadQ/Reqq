@@ -2885,7 +2885,7 @@ Reqq/
 │  └─ Reqq.Benchmarks/        BenchmarkDotNet
 ├─ site/                      the documentation site, made of docs/ (Node.js, not in the solution)
 ├─ samples/                   example scripts and an example host
-└─ editors/                   the grammar, and the extension for Visual Studio Code
+└─ editors/                   the grammar, and the extensions for Visual Studio Code and Visual Studio
 ```
 
 Project references (each project may only reference those listed; `Directory.Build.targets`

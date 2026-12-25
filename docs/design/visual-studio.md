@@ -1,6 +1,6 @@
 # Visual Studio
 
-**Status:** the model and the slices are agreed (2026-12-24). The first is built: colors and brackets, in `editors/visualstudio`
+**Status:** the model and the slices are agreed (2026-12-24). The first two are built: colors and brackets, and the language server, in `editors/visualstudio`
 ([how to install it](../../editors/README.md#visual-studio)). That Visual Studio can open Reqq projects was tried and works.
 
 What it would take to have Reqq in Visual Studio, the IDE, as it is in Visual Studio Code: colors, errors as you type, completion, hover, go to
@@ -56,15 +56,23 @@ What to expect to differ from Code:
 - **Colors.** Our token types may not map to colors of Visual Studio's. One project saw types and functions in one color, and made classifications of its own
 	[others][kpp]; another has its server send Visual Studio's own names for them, such as `method name` [others][rls]. The second way is less work: the server would read
 	which names to send from its `initializationOptions`. The modifiers we send for keywords' shades probably do nothing there [guess].
-- **Hover.** Visual Studio asks for plain text [docs][vsext271]. Our server always sends Markdown, and should look at what the editor says it takes (`contentFormat`).
+- **Hover.** Visual Studio was said to want plain text [docs][vsext271]. 18.12 names Markdown first in its `contentFormat`, and colors the Reqq in it by our grammar [tried]. The server sends plain
+	text to an editor that names that first.
 - **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
 - **Symbols** fill the navigation bar above the text, but not the Document Outline window [others][reqnroll].
 - **When it starts.** By the content type alone: when a `.reqq` file is opened. Microsoft says the protocol was made for *Open Folder*, and that some of it, settings for
 	one, does not work under a project system of one's own [docs][lsp]. That matters for `.rqproj`.
+	It starts for a loose file, a folder, a script in a C# project and a tab that Visual Studio restores [tried].
+- **Files that change on disk** are told to the server through the client's `FilesToWatch`, with a folder open [tried].
+- **When it is no server at all,** Visual Studio shows a notice of a lost connection, not the message a client gives it [tried]. Ours turns the notice off and shows a bar of its own.
+- **When it stops,** the errors it had found stay on the screen [tried].
 - **When it crashes,** Visual Studio starts it again, up to five times in a row, by one project's reading of 18.12 [others][reqnroll].
 
-The path to `reqq` comes from an options page, else from the `PATH`, as in Code. Code starts it only in a folder the user trusts; what Visual Studio's own *Trust Settings*
-give an extension to go by is to be looked up.
+The path to `reqq` comes from an options page, else from the `PATH`, as in Code. **It starts whether a folder is trusted or not** (2026-12-24). Code asks because a folder's
+settings can name the program to start. Here only the user's own options can, and the server runs nothing of a script.
+
+**An update needs a push.** Installing a newer version over an older one leaves Visual Studio 18.12 with its old list of MEF components, so the client is not found: colors, and nothing
+else. `devenv /updateconfiguration` puts that right [tried]. A first installation has no such trouble. Whether an update from the marketplace has it is not known.
 
 ## The grammar and the configuration
 
@@ -73,7 +81,7 @@ give an extension to go by is to be looked up.
 - **In an extension** it is a `Grammars` folder and a line under `[$RootKey$\TextMate\Repositories]` in the `.pkgdef`. A `.tmTheme` file can map its scopes to Visual Studio's colors [docs][lsp].
 - **The language configuration** is Code's format, `onEnterRules` and `indentationRules` included, for a file whose name ends in `language-configuration.json` [docs][langconfig].
 	Microsoft has a [sample of an extension][sample] with only that, and no code at all. The `.pkgdef` names the file twice: for the grammar's scope, `source.reqq`, and for the
-	content type that Visual Studio makes of the grammar's name, `code++.Reqq`, as it does for its own languages [local].
+	content type. That is `reqq`, ours. Without one it is what Visual Studio makes of the grammar's name, `code++.Reqq`, as it does for its own languages [local].
 - **It works in Visual Studio 2026** [tried]: colors, nested comments and the holes in strings among them, *Comment Selection*, and the indent after a `do`. Two
 	shades differ from Code's: `and` and `is not` are gray, as operators are, and a procedure's name has the color of a type. Slice 3 is for that.
 
@@ -157,7 +165,7 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 *Agreed 2026-12-24, in this order.*
 
 1. *Built 2026-12-24.* **Colors and brackets,** with no code: the grammar and the configuration in a VSIX, made from the files in `editors/vscode`, not copies of them.
-2. **The language server:** the content type, an `ILanguageClient`, the path to `reqq`, and a clear message when it is not there. In the server, plain text in a hover where the editor asks for it.
+2. *Built 2026-12-24.* **The language server:** the content type, an `ILanguageClient`, the path to `reqq`, and a clear message when it is not there. In the server, plain text in a hover where the editor asks for it.
 3. **Exact colors,** by the names Visual Studio has.
 4. **Run the script** that is open, in a terminal.
 5. **`Reqq.Sdk`,** for `dotnet build` and `dotnet sln add`, with no Visual Studio in it.
@@ -172,8 +180,7 @@ Each takes minutes, and can change the plan:
 
 1. The extension in 17.14, the lowest version it names. The one here has an evaluation period that ended.
 2. A `.rqproj`, with the windows open: is there a properties page with the output type?
-3. With slice 2: does the server start for a tab that Visual Studio restores, a loose file, a folder, and a `.reqq` file inside a C# project?
-4. The colors in the light theme. The dark one was tried.
+3. The colors in the light theme. The dark one was tried.
 
 ## Open questions
 
@@ -189,6 +196,8 @@ Each takes minutes, and can change the plan:
 	tried: `dotnet build` and Visual Studio 2026 build them. F5 works, and Solution Explorer lists the scripts once their item type is declared. Its configurations must be declared too.
 - 2026-12-24: a console program comes first and is the default, the program is `main.reqq`, and it has no sandbox. What a library offers C# waits.
 - 2026-12-24: slice 1 is built, colors and brackets. `dotnet build` is enough to make the extension.
+- 2026-12-24: slice 2 is built, the language server: errors, completion, hover, go to definition. It needs no trusted folder. Visual Studio 2026 takes Markdown in a hover after all, and an
+	update of the extension needs `devenv /updateconfiguration`.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
