@@ -1,19 +1,21 @@
 # Visual Studio
 
-**Status:** research and a proposal (2026-12-24). Nothing is built, and the slices below are not agreed yet.
+**Status:** the model and the slices are agreed (2026-12-24). Nothing is built. That Visual Studio can open Reqq projects was tried and works.
 
 What it would take to have Reqq in Visual Studio, the IDE, as it is in Visual Studio Code: colors, errors as you type, completion, hover, go to
 definition, and one day Reqq projects. It is written for somebody who has made extensions for Visual Studio, but not one that adds a language.
 
 Where a fact comes from is marked: **[docs]** is Microsoft's documentation or source, **[local]** was read from the files of Visual Studio 17.14 and 18.12, **[others]** is
-what another project's extension found, and **[guess]** follows from the rest and nobody has tried it. Nothing was run in Visual Studio for this note.
+what another project's extension found, and **[guess]** follows from the rest and nobody has tried it.
+**[tried]** was run for this note, in Visual Studio 18.12 from its command line, with nobody looking at its windows.
 
 ## In short
 
 - **Most of it exists.** Visual Studio reads the TextMate grammar and speaks the Language Server Protocol. What `reqq --language-server` does for Code
 	is what Visual Studio needs too. The extension is a thin one.
 - **Use the classic model,** a VSSDK package in the IDE's process, not the new out-of-process one.
-- **`.rqproj` files will be SDK-style MSBuild projects.** Building one outside Visual Studio looks simple. Opening one in it is the largest unknown.
+- **`.rqproj` files will be SDK-style MSBuild projects.** `dotnet build` builds one, and Visual Studio 2026 opens and builds one
+	with a small registration and no code of ours. The largest unknown is now how it looks and feels there.
 
 ## What adding a language means
 
@@ -38,7 +40,7 @@ A *language service* in the old sense (`IVsLanguageInfo`, `LanguageService`) is 
 | Grammar | `.pkgdef` [docs][lsp] | not offered as of 2024 [docs][vsext366] |
 | Project types | yes | not offered as of 2024 [docs][vsext422] |
 
-**Proposed: in process.** The grammar and a project type need a VSSDK package anyway. For the new model, reports disagree: one project's provider never started
+*Agreed 2026-12-24:* **in process.** The grammar and a project type need a VSSDK package anyway. For the new model, reports disagree: one project's provider never started
 on 18.9, not even with Microsoft's own sample [others][cerneala], and another one's works, hosted in process and with workarounds [others][reqnroll]. A package can
 [hold both][mixed], so the choice can change later.
 
@@ -77,25 +79,48 @@ give an extension to go by is to be looked up.
 `PackageReference` and `ProjectReference` can work with it. It comes later. Until then a script names its libraries itself
 ([`requires library`](dotnet-interop.md#libraries-of-a-scripts-own-requires-library)), and most scripts will never need a project.
 
-### Building one: likely simple
+### Building one
 
 - MSBuild takes any file whose extension ends in `proj` [docs][msbuild].
 - `Microsoft.NET.Sdk` imports only its common targets for an extension it does not know, and says in a comment that a language can bring its own through an SDK or a package that sets
-	`LanguageTargets` [docs][sdktargets]. So a small MSBuild SDK of ours, `Reqq.Sdk`, on top of it would make `dotnet build tools.rqproj` work [guess].
-- `dotnet sln add` needs to know the project's type, a GUID. It takes it from the project's `DefaultProjectTypeGuid` [docs][slnadd], which `Reqq.Sdk` would set.
+	`LanguageTargets` [docs][sdktargets]. So a small MSBuild SDK of ours, `Reqq.Sdk`, on top of it makes `dotnet build tools.rqproj` work, a
+	`PackageReference` included [tried]. It lists the scripts as its `Compile` items, imports `Microsoft.Common.targets`, and has a `CoreCompile` target of its own.
+- `dotnet sln add` needs to know the project's type, a GUID. It takes it from the project's `DefaultProjectTypeGuid` [docs][slnadd], which `Reqq.Sdk` would set [tried].
 
-What a build does is still to be decided: check the scripts and restore the packages at least, and perhaps make a DLL or a program of them.
+*Decided 2026-12-24:* **the project says what it makes,** as a C# one does, with `OutputType`:
 
-### Opening one: the largest unknown
+| Project | What a build makes |
+|---|---|
+| Scripts | nothing: it checks them, and restores what they need |
+| `Library` | a DLL |
+| `Exe` | a console program |
+| `WinExe` | a Windows app, which starts with no console window |
+
+The last three come out of the .NET SDK's own targets once `CoreCompile` makes an assembly [tried, with a stub for the compiler]. What Reqq lacks for them is a compiler
+that writes a DLL to disk: today the IL tier compiles into memory.
+
+### Opening one
 
 Visual Studio does not open a project whose extension it does not know, and Microsoft says it has no project system for any language [docs][msbuild]. But it has one, for
 `.msbuildproj` files alone: the *Common Project System*, registered by a small `msbuildproj.pkgdef` with the type `{13B669BE-BB05-4DDF-9536-439F39A36129}` [local].
 
-1. **Cheapest:** an entry of the same shape for `.rqproj`, in our `.pkgdef`. Nothing says this is supported. The project system's documentation does speak of
-	"as little as one small .pkgdef file" [docs][cpsnew].
-2. **If that fails:** a project type of our own on the Common Project System (CPS). Its README still says preview [docs][cps], and its newest public package is
-	17.9 [docs][cpssdk], with none for Visual Studio 2026.
-3. **Meanwhile:** a solution can hold the project as an `.msbuildproj`.
+**An entry of the same shape for `.rqproj`, with a GUID of its own, is enough** [tried]. With it, Visual Studio 2026 opens a `.rqproj`, restores its packages and builds it;
+without it, it does not. The extension that carries the entry has no code. The project system's documentation speaks of "as little as one small .pkgdef file"
+[docs][cpsnew], though nobody promises that using Microsoft's package so stays supported.
+
+- **`Reqq.Sdk` must import Visual Studio's .NET design-time targets,** `Microsoft.Managed.DesignTime.targets`, as C# and F# do. Without them the project is refused:
+	"it is missing some critical imports" [tried].
+- **A `.slnx` must state the type,** on the project or once for the extension. Visual Studio refuses one that does not, registered or not, and `dotnet sln add` writes it [tried]:
+
+	```xml
+	<Project Path="tools/tools.rqproj" Type="13b669be-bb05-4ddf-9536-439f39a36129" />
+	```
+
+- **With the Common Project System's own type,** as above, a solution opens the project with no extension at all [tried]. That suits a `Reqq.Sdk` that is there before the
+	extension is.
+- **Only in 18.12.** 17.14 was not tried.
+- **If it turns out to lack something,** the next step is a project type of our own on the Common Project System (CPS). Its README still says preview [docs][cps], and its
+	newest public package is 17.9 [docs][cpssdk], with none for Visual Studio 2026.
 
 Other languages show the range: PeachPie's documentation says Visual Studio opens its projects with no extension [docs][peachpie], and F# is built into the project system that C# uses [docs][fsharp].
 
@@ -111,7 +136,9 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 - One package can serve x64 and Arm64, with an `InstallationTarget` for each [docs][arm]. `reqq` itself stays outside the extension, as in Code, so nothing in it depends on the processor.
 - It would live in `editors/visualstudio`, and build with Visual Studio's own MSBuild, not as part of `Reqq.slnx`, which must build with the .NET SDK alone.
 
-## Proposed slices
+## Slices
+
+*Agreed 2026-12-24, in this order.*
 
 1. **Colors and brackets,** with no code: the grammar and the configuration in a VSIX, made from the files in `editors/vscode`, not copies of them.
 2. **The language server:** the content type, an `ILanguageClient`, the path to `reqq`, and a clear message when it is not there. In the server, plain text in a hover where the editor asks for it.
@@ -121,26 +148,31 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 6. **`.rqproj` in Visual Studio,** then F5.
 7. **A debug adapter,** for both editors.
 
-The first four are useful without the last three, and do not depend on the unknown.
+The first four are useful without the last three.
 
 ## To try by hand first
 
 Each takes minutes, and can change the plan:
 
 1. The grammar from the loose folder, in 17.14 and in 18.
-2. A `.rqproj` in a `.slnx` with `Type="13B669BE-BB05-4DDF-9536-439F39A36129"` on it, with no extension; then with the `.pkgdef` entry. Does it load, list its files, build, and still open after a restart?
+2. A `.rqproj`, with the windows open: does Solution Explorer list the scripts and the packages, can files be added there, is there a properties page with the output type, does F5
+	run the program?
 3. With slice 2: does the server start for a tab that Visual Studio restores, a loose file, a folder, and a `.reqq` file inside a C# project?
 4. The colors, in the light and the dark theme.
 
 ## Open questions
 
-- Is the in-process model right, and are the slices in the right order?
-- What does building a `.rqproj` make: checked scripts, a DLL, a program?
-- Try the `.rqproj` experiment (2) now, though its slice is late? It decides whether `.rqproj` in Visual Studio is a day's work or a project system's.
+- What is a project's `OutputType` when it does not say: checked scripts, or `Exe` as for C#? And what is the first called?
+- In a project with several scripts, which one is the program? One named in the project, or `main.reqq`?
+- What does a `Library` offer to C#: a static class for each script, with its procedures as methods?
+- Does a program built from scripts have the sandbox? It is a program its user starts like any other, so probably not.
+- What can a Windows app do in a language that cannot declare classes? Making forms and handling their events needs none.
 
 ## Change log
 
 - 2026-12-24: first version. `.rqproj` files are SDK-style projects, and come after `requires library`.
+- 2026-12-24: the in-process model and the slices are agreed. A project says what it makes: scripts, a DLL, a console program or a Windows app. `.rqproj` files were
+	tried: `dotnet build` and Visual Studio 2026 build them.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
