@@ -20,8 +20,12 @@ namespace Reqq.Semantics.Binding;
 /// <param name="LoadsModules">Whether the code may require modules.</param>
 /// <param name="LoadsLibraries">Whether the code may require libraries.</param>
 /// <param name="Required">The libraries the script required itself, by the names of the files it wrote.</param>
-public sealed record ProgramCode(TypeScope Types, ImmutableArray<InterpretSite> Sites, bool CanPause, IReadOnlyList<string> Environments, bool LoadsModules, bool LoadsLibraries, IReadOnlyList<(string File, Assembly Library)> Required)
+/// <param name="MissesDenied">Whether the host denied a type whose library is not beside the program. <paramref name="Types"/> can't deny it, so nothing may load that library.</param>
+public sealed record ProgramCode(TypeScope Types, ImmutableArray<InterpretSite> Sites, bool CanPause, IReadOnlyList<string> Environments, bool LoadsModules, bool LoadsLibraries, IReadOnlyList<(string File, Assembly Library)> Required, bool MissesDenied)
 {
+	/// <summary>Tells apart variables whose types differ in a tuple's names or a nested <c>dynamic</c> only, which the types' own equality does not and code can see.</summary>
+	static readonly IEqualityComparer<GivenVariable> Exactly = EqualityComparer<GivenVariable>.Create((a, b) => a == b && TypeSymbol.Exactly.Equals(a.Type, b.Type), variable => variable.GetHashCode());
+
 	/// <summary>Writes down what the code of <paramref name="program"/> gets, with <paramref name="environments"/> and, with <paramref name="loadsModules"/>, modules.</summary>
 	public static ProgramSites.Written Write(BoundProgram program, IReadOnlyList<string> environments, bool loadsModules)
 	{
@@ -41,8 +45,8 @@ public sealed record ProgramCode(TypeScope Types, ImmutableArray<InterpretSite> 
 		// A script that can pause has a site for each clause, each with every variable in reach: a file or a variable is written once.
 		var script = program.Syntax.Source.Path;
 		var files = program.InterpretSites.Select(site => (site.From, site.FromName)).Distinct().ToList();
-		var variables = program.InterpretSites.SelectMany(site => site.Given?.Variables ?? []).Distinct().ToList();
-		var numbers = variables.Select((variable, i) => (variable, i)).ToDictionary(v => v.variable, v => v.i);
+		var variables = program.InterpretSites.SelectMany(site => site.Given?.Variables ?? []).Distinct(Exactly).ToList();
+		var numbers = variables.Select((variable, i) => (variable, i)).ToDictionary(v => v.variable, v => v.i, Exactly);
 		writer.List(files, file =>
 		{
 			writer.Text(Relative(file.From, script));
@@ -69,7 +73,7 @@ public sealed record ProgramCode(TypeScope Types, ImmutableArray<InterpretSite> 
 	public static ProgramCode Read(byte[] data, Type[] types, Type program)
 	{
 		var reader = new SiteReader(data, types, [], program);
-		var scope = reader.WholeScope();
+		var scope = reader.WholeScope(out var missesDenied);
 		var canPause = reader.Flag();
 		var environments = reader.List(() => reader.Text()!)!;
 		var loadsModules = reader.Flag();
@@ -84,7 +88,7 @@ public sealed record ProgramCode(TypeScope Types, ImmutableArray<InterpretSite> 
 			var given = reader.List(() => variables[reader.Number()]);
 			return new InterpretSite(given is null ? null : new GivenVariables([.. given]), from, isPause, name);
 		})!;
-		return new(scope, [.. sites], canPause, environments, loadsModules, loadsLibraries, [.. required.Where(r => r.Library is not null).Select(r => (r.File, r.Library!))]);
+		return new(scope, [.. sites], canPause, environments, loadsModules, loadsLibraries, [.. required.Where(r => r.Library is not null).Select(r => (r.File, r.Library!))], missesDenied);
 	}
 
 	/// <summary>The file's name in <paramref name="path"/>, as a script writes one: with either separator, on every system.</summary>

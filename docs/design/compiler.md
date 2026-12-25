@@ -83,6 +83,7 @@ As built (`ProgramCode`, `ProgramInterpreter`), the program calls one method of 
 	Building can't copy such files: only the run knows the code. The libraries that the script requires itself are found by their file's name, as they all lie beside the program.
 - **A host's own resolvers can't come along.** Where the script was built with everything allowed, as `reqq` does it, the code may require any file. Else it gets modules from the program's folder only, and no library but the script's own:
 	an engine that grants little must not make a program whose code can load anything.
+	The same holds with everything allowed when the host denied a type of a library that the program lacks: the program can't deny what it can't find, and a file could bring it back.
 - **An environment or a name of the host's own is no RQ0227 here,** as nothing knows it before the code runs: it is RQ1009, as any other name that the code has wrong.
 
 ### Debug information

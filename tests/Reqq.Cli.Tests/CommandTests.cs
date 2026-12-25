@@ -1233,6 +1233,19 @@ public partial class CommandTests
 			return path;
 		}
 
-		public void Dispose() => Directory.Delete(Path, recursive: true);
+		/// <summary>Deletes the folder: again for two seconds, as Windows may hold a file of a built program a moment longer than its process lives.</summary>
+		public void Dispose()
+		{
+			for (var tries = 20; ; tries--)
+				try
+				{
+					Directory.Delete(Path, recursive: true);
+					return;
+				}
+				catch (Exception e) when (tries > 0 && e is IOException or UnauthorizedAccessException)
+				{
+					Thread.Sleep(100);
+				}
+		}
 	}
 }

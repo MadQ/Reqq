@@ -43,11 +43,12 @@ public static class ProgramInterpreter
 
 	/// <summary>
 	/// Finds a library the code requires: the script's own by its file's name, as all are in the program's folder, wherever they were; then
-	/// any file, where the script was allowed everything.
+	/// any file, where the script was allowed everything. Not when a type the host denied is missing here: a file could bring it back,
+	/// itself or as a library it needs.
 	/// </summary>
 	static LibraryLookup Libraries(ProgramCode code, string folder)
 	{
-		var files = code.Types.AllowsEverything ? LibraryResolvers.Files(folder, shares: true) : null;
+		var files = code.Types.AllowsEverything && !code.MissesDenied ? LibraryResolvers.Files(folder, shares: true) : null;
 		return (name, requiredBy) =>
 		{
 			var file = ProgramCode.FileName(name);

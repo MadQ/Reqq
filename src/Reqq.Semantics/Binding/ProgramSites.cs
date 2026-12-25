@@ -356,18 +356,23 @@ sealed class SiteReader(byte[] bytes, Type[] types, MethodBase[] methods, Type p
 		Type?[] Named() => List(() => Find(data.ReadString()))!;
 	}
 
-	public TypeScope WholeScope()
+	/// <summary>What <see cref="SiteWriter.WholeScope"/> wrote. <paramref name="missesDenied"/>: a denied type was not found, so the scope can't deny it.</summary>
+	public TypeScope WholeScope(out bool missesDenied)
 	{
 		var everything = Flag();
 		var interprets = Flag();
 		var timeout = TimeSpan.FromTicks(data.ReadInt64());
-		var scope = TypeScope.SafeCore.With(Named()).WithDenied(Named()).WithNamespacesGranted(List(Text)!).WithRegexTimeout(timeout).WithInterpret(interprets);
+		var granted = Named();
+		var denied = Named();
+		missesDenied = denied.Contains(null);
+		var scope = TypeScope.SafeCore.With(granted.OfType<Type>()).WithDenied(denied.OfType<Type>()).WithNamespacesGranted(List(Text)!).WithRegexTimeout(timeout).WithInterpret(interprets);
 		foreach (var library in List(() => FindAssembly(Text()!))!)
 			if (library is not null)
 				scope = scope.WithLibrary(library);
 		return everything ? scope.WithEverything() : scope;
 
-		IEnumerable<Type> Named() => List(() =>
+		// Read at once, as what follows is behind it in the data.
+		Type?[] Named() => [.. List(() =>
 		{
 			var assembly = FindAssembly(Text()!);
 			return List(() =>
@@ -376,7 +381,7 @@ sealed class SiteReader(byte[] bytes, Type[] types, MethodBase[] methods, Type p
 				var type = Text()!;
 				return assembly?.GetType(type);
 			})!;
-		})!.SelectMany(types => types).OfType<Type>();
+		})!.SelectMany(types => types)];
 	}
 
 	/// <summary>The program's copy of the assembly <paramref name="name"/>, or .NET's own; null when it is not there.</summary>
