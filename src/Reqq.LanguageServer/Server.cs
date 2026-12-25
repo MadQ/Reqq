@@ -268,13 +268,15 @@ public sealed partial class Server
 		recolors = (parameters["capabilities"] as JsonObject)?["workspace"]?["semanticTokens"]?["refreshSupport"]?.GetValue<bool>() == true;
 		// The formats the editor takes, the one it likes best first. Without a list it gets Markdown, as editors did before there was one.
 		plainHover = (parameters["capabilities"] as JsonObject)?["textDocument"]?["hover"]?["contentFormat"] is JsonArray { Count: > 0 } formats && Text(formats[0]) == "plaintext";
+		// Ours, from the extension for Visual Studio: that editor says nowhere what it is.
+		var inVisualStudio = Text((parameters["initializationOptions"] as JsonObject)?["colorNames"]) == "visualStudio";
 		return new()
 		{
 			["capabilities"] = new JsonObject
 			{
 				["positionEncoding"] = "utf-16",
 				["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1 }, // 1: the whole text
-				["semanticTokensProvider"] = new JsonObject { ["legend"] = SemanticTokens.Legend(), ["full"] = true },
+				["semanticTokensProvider"] = new JsonObject { ["legend"] = SemanticTokens.Legend(inVisualStudio), ["full"] = true },
 				["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") },
 				["hoverProvider"] = true,
 				["definitionProvider"] = true,

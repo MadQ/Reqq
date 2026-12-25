@@ -148,6 +148,25 @@ public class ServerTests
 	}
 
 	/// <summary>
+	/// Asked by the extension for Visual Studio, the server names the kinds of words as that editor does, so that they get the colors C#
+	/// has there: a procedure and a method alike, a constant apart from a variable, and <c>if</c> apart from <c>say</c>.
+	/// </summary>
+	/// <remarks>
+	/// The names are Visual Studio's classification types; that they have colors was seen in Visual Studio itself. The modifiers
+	/// (<c>readonly</c>, <c>typeWord</c>) come along, and it passes them over.
+	/// </remarks>
+	[Test]
+	public async Task Visual_Studio_gets_its_own_names_for_the_colors()
+	{
+		const string text = "constant top = 1\nx = System.Math.Max(top, 2)\nif x is 1 then say f(\"a\".Length)\nprocedure f(n as int); return n; end";
+		using var editor = new Editor(options: new() { ["colorNames"] = "visualStudio" });
+		editor.Open(Untitled, text);
+		await Assert.That(string.Join(", ", editor.Colors(Untitled, text))).IsEqualTo(
+			"constant keyword, top constant name readonly, x local name, System namespace name, Math class name, Max method name, top constant name readonly, "
+			+ "if keyword - control, x local name, is keyword wordOperator, then keyword - control, say keyword, f method name, Length property name, "
+			+ "procedure keyword declarator, f method name, n local name, as keyword typeWord, int class name, return keyword - control, n local name, end keyword - control");
+	}
+	/// <summary>
 	/// A request for colors that is overtaken is answered with an error, as the protocol has every request answered: −32801 when the
 	/// text changed after it, since an editor would lay the new text's colors over the old one, and −32800 when the editor took it back.
 	/// </summary>

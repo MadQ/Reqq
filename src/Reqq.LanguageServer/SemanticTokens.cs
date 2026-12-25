@@ -12,15 +12,21 @@ static class SemanticTokens
 	// A token says its type and its modifiers by their places in these. The names are the protocol's own, which every theme knows,
 	// but for the modifiers of keywords: editors/vscode/package.json gives each the color the grammar gives such a word, and to an
 	// editor that does not know them, the word is a keyword.
-	static readonly string[] types = ["keyword", "variable", "type", "function", "method", "property", "namespace"];
+	static readonly string[] types = ["keyword", "variable", "type", "function", "method", "property", "namespace", "variable", "keyword"];
+
+	// The same in Visual Studio's own words, by which it has the colors of C#. It takes the protocol's names too, but shows a variable, a
+	// procedure and a member in the text's color, and nothing for a modifier. So a constant and a keyword that decides what runs next have a
+	// type of their own, the last two, which mean nothing more in the protocol's words.
+	static readonly string[] visualStudioTypes = ["keyword", "local name", "class name", "method name", "method name", "property name", "namespace name", "constant name", "keyword - control"];
+
 	static readonly string[] modifiers = ["readonly", "wordOperator", "declarator", "typeWord", "literal"];
 
 	const int ReadOnly = 1 << 0, WordOperator = 1 << 1, Declarator = 1 << 2, TypeWord = 1 << 3, Literal = 1 << 4;
 
-	/// <summary>What the numbers in <see cref="Of"/> mean, which a server says once.</summary>
-	public static JsonObject Legend() => new()
+	/// <summary>What the numbers in <see cref="Of"/> mean, which a server says once; in Visual Studio's names for them, or in the protocol's.</summary>
+	public static JsonObject Legend(bool forVisualStudio) => new()
 	{
-		["tokenTypes"] = new JsonArray([.. types.Select(t => JsonValue.Create(t))]),
+		["tokenTypes"] = new JsonArray([.. (forVisualStudio ? visualStudioTypes : types).Select(t => JsonValue.Create(t))]),
 		["tokenModifiers"] = new JsonArray([.. modifiers.Select(m => JsonValue.Create(m))]),
 	};
 
@@ -60,6 +66,9 @@ static class SemanticTokens
 
 	static (int Type, int Modifiers)? Meaning(ScriptTextKind kind, ReadOnlySpan<char> word) => kind switch
 	{
+		// Those that C# has, or has another word for, are the ones Visual Studio gives a color of their own.
+		ScriptTextKind.Keyword when word is "if" or "then" or "else" or "do" or "end" or "forever" or "over" or "while" or "until" or "select" or "when" or "otherwise"
+			or "leave" or "iterate" or "jump" or "return" or "exit" or "raise" or "try" or "catch" or "finally" => (8, 0),
 		ScriptTextKind.Keyword => (0, word switch
 		{
 			"and" or "or" or "xor" or "not" or "is" or "same" or "shl" or "shr" or "ushr" or "await" => WordOperator,
@@ -69,7 +78,7 @@ static class SemanticTokens
 			_ => 0,
 		}),
 		ScriptTextKind.Name => (1, 0),
-		ScriptTextKind.Constant => (1, ReadOnly),
+		ScriptTextKind.Constant => (7, ReadOnly),
 		ScriptTextKind.Type => (2, 0),
 		ScriptTextKind.Procedure => (3, 0),
 		ScriptTextKind.Method => (4, 0),

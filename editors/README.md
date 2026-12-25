@@ -42,7 +42,7 @@ takes the full path in the setting `reqq.path`.
 ## Visual Studio
 
 `visualstudio/` is an extension for Visual Studio 2026. It shows a script's errors as you type, completes names, says what a name is under the mouse, goes
-to definitions (F12), and colors. It also closes brackets and quotes, comments lines out, and indents.
+to definitions (F12), and gives the words the colors they have in C#. It also closes brackets and quotes, comments lines out, and indents.
 
 Make it with the .NET SDK, on Windows, and double-click the file it makes:
 
