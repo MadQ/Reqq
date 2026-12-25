@@ -8,6 +8,8 @@
 		<PackAsTool>true</PackAsTool>
 		<ToolCommandName>reqq</ToolCommandName>
 		<PackageId>Reqq.Cli</PackageId>
+		<!-- Explorer shows it for .reqq files too, once this program is registered for them (Registration.cs). -->
+		<ApplicationIcon>$(MSBuildThisFileDirectory)..\..\resources\icons\reqq.ico</ApplicationIcon>
 	</PropertyGroup>
 
 	<!--

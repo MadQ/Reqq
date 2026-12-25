@@ -2914,6 +2914,7 @@ Reqq/
 │  └─ Reqq.Benchmarks/        BenchmarkDotNet
 ├─ site/                      the documentation site, made of docs/ (Node.js, not in the solution)
 ├─ samples/                   example scripts and an example host
+├─ resources/                 the logo and the icons made from it
 └─ editors/                   the grammar, and the extensions for Visual Studio Code and Visual Studio
 ```
 
@@ -3694,3 +3695,4 @@ Open questions elsewhere:
 - 2026-12-25: **Breaking.** §13, the REPL: a session variable that no entry declared has the type of its value, not `dynamic`, and a later entry may give it
 	another. An error in a branch that gives it another type (RQ0102), and in `#load`ed scripts and `ReqqSession` too. An entry that fails before
 	it assigns a variable of a new type, declared or not, leaves the old one. In an entry that has called a procedure sharing it, a variable can't be declared again (RQ0104).
+- 2026-12-25: §14: `resources/`, the logo, and the icon of `reqq.exe` made from it.
