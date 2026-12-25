@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Reqq.Hosting;
 using Reqq.Runtime;
 
@@ -17,7 +18,7 @@ namespace Reqq.Repl;
 /// there too: it is the REPL's own text, not what an entry says. Prompts go to the prompts writer, or
 /// nowhere when it is null, as for input that is not typed; the editor draws its own.
 /// </remarks>
-public sealed class ReplLoop
+public sealed partial class ReplLoop
 {
 	readonly ReqqSession session;
 	readonly TextWriter errors;
@@ -71,6 +72,11 @@ public sealed class ReplLoop
 	/// <summary>The prompt for each line after the first, while the entry is not whole; not used with a <see cref="ReplEditor"/> either.</summary>
 	public string ContinuationPrompt { get; init; } = "  ... ";
 
+	/// <summary>
+	/// Whether an error's ID is written as a link to its page (<see cref="ScriptDiagnostic.HelpLink"/>), with the escape sequence OSC 8:
+	/// for a console alone. A terminal that knows no links shows the ID as it is. False by default.
+	/// </summary>
+	public bool Links { get; init; }
 	/// <summary>
 	/// Called with the .NET types an entry needs that the engine does not grant, and the namespaces its
 	/// <c>use</c> asks for that the engine did not grant as namespaces (<see cref="RunResult.MissingNamespaces"/>),
@@ -204,7 +210,7 @@ public sealed class ReplLoop
 				_ => (e.GetType().Name, e.Message),
 			};
 			var error = ScriptPlace.Of(e) is { } place ? $"{place}: error {id}: {message}" : $"error {id}: {message}";
-			errors.WriteLine(error);
+			WriteError(error);
 			if (e is ReqqException failed && failed.MissingGrants.Count + failed.MissingNamespaces.Count > 0)
 				MissingGrants?.Invoke(failed.MissingGrants, failed.MissingNamespaces);
 			Failed?.Invoke(error);
@@ -216,13 +222,21 @@ public sealed class ReplLoop
 		}
 
 		foreach (var diagnostic in result.Diagnostics)
-			errors.WriteLine(diagnostic);
+			WriteError(diagnostic.ToString());
 		if (result.MissingGrants.Count + result.MissingNamespaces.Count > 0)
 			MissingGrants?.Invoke(result.MissingGrants, result.MissingNamespaces);
 		if (Failed is not null && !result.Ran)
 			Failed(string.Join('\n', result.Diagnostics.Where(d => d.Severity == ScriptSeverity.Error)));
 		return result;
 	}
+
+	/// <summary>An ID where an error has it: <c>error RQ0100:</c>, and <c>(1,5) RQ0100:</c> in the message of an <c>interpret</c>'s, for the errors of its code.</summary>
+	[GeneratedRegex(@"(?<=\b(?:error|warning|info) |\(\d+,\d+\) )RQ\d{4}(?=:)")]
+	private static partial Regex IdPattern();
+
+	/// <summary>Writes <paramref name="text"/>, an error or a warning, to the errors writer, with its IDs as links where the host asks for them.</summary>
+	void WriteError(string text) =>
+		errors.WriteLine(Links ? IdPattern().Replace(text, id => $"\e]8;;{ScriptDiagnostic.HelpLink(id.Value)}\e\\{id.Value}\e]8;;\e\\") : text);
 
 	// ── Meta-commands ───────────────────────────────────────────────────────────
 
@@ -283,7 +297,7 @@ public sealed class ReplLoop
 		}
 	}
 
-	void MetaError(string id, string message) => errors.WriteLine($"error {id}: {message}");
+	void MetaError(string id, string message) => WriteError($"error {id}: {message}");
 
 	void AllowTypes(string argument)
 	{

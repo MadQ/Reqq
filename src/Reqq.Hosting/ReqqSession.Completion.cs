@@ -16,7 +16,7 @@ public sealed partial class ReqqSession
 	/// <remarks>
 	/// <para>
 	/// After a dot, the members of what is left of it. A value's are those of its type, found by binding the
-	/// expression with the session's variables, constants and procedures; for a <c>dynamic</c> variable of the
+	/// entry with the session's variables, constants and procedures: <c>xs.Where(.</c> offers those of an item of <c>xs</c>. For a <c>dynamic</c> variable of the
 	/// session, those of the type of the value it holds now. A type's are its static members and the types nested in
 	/// it, a namespace's the namespaces and types in it. A generic type with its type arguments, <c>(Comparer of int).</c>, has
 	/// its static members, and without them, <c>Dictionary.</c>, the types nested in it, as those take their type arguments last.
@@ -25,13 +25,14 @@ public sealed partial class ReqqSession
 	/// </para>
 	/// <para>
 	/// Only what a script may use: the members of a type the host did not grant are not offered (RQ0133), nor
-	/// indexers, operators, constructors and events. A variable the entry itself assigns is not known yet, as the
-	/// entry has not run, so neither are its members. Nothing runs, but the left side of a dot is bound, so call it
-	/// when the user asks for completion, not for every key.
+	/// indexers, operators, constructors and events. A variable the entry itself assigns is not offered yet, as the
+	/// entry has not run; its members are after its dot, when the entry gives it a type. Nothing runs, but for a dot the entry
+	/// is bound, so call it when the user asks for completion, not for every key.
 	/// </para>
 	/// <para>
 	/// Binding the left side of a dot asks the engine's <see cref="ReqqEngine.Modules"/> for the session's modules, as an
-	/// entry does (language design §7, <i>Modules</i>): an exception the resolver throws is thrown to the caller.
+	/// entry does (language design §7, <i>Modules</i>): an exception the resolver throws is thrown to the caller. The engine's
+	/// <see cref="ReqqEngine.Libraries"/> is not asked: a library's types are known once the entry that requires it has run.
 	/// </para>
 	/// <para>
 	/// It may be called while an entry runs (<see cref="RunAsync(string, CancellationToken)"/>): it offers what the entries
@@ -118,10 +119,20 @@ public sealed partial class ReqqSession
 				items.Add(name, procedure ? ScriptCompletionKind.Procedure : ScriptCompletionKind.Constant, FirstLine(text));
 		}
 
-		/// <summary>Bound as an entry of its own with the session's variables; for a <c>dynamic</c> variable of the session, the type of the value it holds.</summary>
+		/// <summary>
+		/// Its type where it stands in the entry, so that a lambda's parameter and the item of a terse one have the type the call around
+		/// them gives. Else bound as an entry of its own with the session's variables, as it can be a whole one where the entry is not yet;
+		/// for a <c>dynamic</c> variable of the session, the type of the value it holds.
+		/// </summary>
 		protected override TypeSymbol? ValueType(SyntaxNode target, SyntaxNode inner, out bool isDynamic)
 		{
 			isDynamic = false;
+			var caret = new CaretView(target.Tree.Source.Length, target.Index);
+			// Without the libraries the entry itself requires: to look for one can load it, or tell a user it needs allowing, for an entry not yet entered.
+			session.Bind(target.Tree, Scope.WithLibraryLookup(null), echo: true, trace: TraceBinding.Default, session.engine.Modules, out _, out _, caret);
+			if (caret.Value is { Kind: TypeKind.Clr } known)
+				return known;
+
 			var own = Parser.ParseEntry(SourceText.From(target.Tree.Source.ToString(target.Span)), session.abutment, isChecked: session.isChecked);
 			if (own.IsIncomplete || own.Diagnostics.Count > 0)
 				return null;

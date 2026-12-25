@@ -595,7 +595,7 @@ public sealed partial class Server
 			["message"] = message,
 		};
 		if (linksCodes)
-			shown["codeDescription"] = new JsonObject { ["href"] = $"https://github.com/MadQ/Reqq/blob/dev/docs/diagnostics/{diagnostic.Id}.md" };
+			shown["codeDescription"] = new JsonObject { ["href"] = ScriptDiagnostic.HelpLink(diagnostic.Id) };
 		return shown;
 	}
 

@@ -2767,6 +2767,13 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		What is typed while it waits is kept, and a late answer is still taken. Outside Windows it is asked only where `COLORTERM` says 24-bit color.
 	- *In the hosting API* as `ReqqSession.Groups`, for the reason `Classify` is. `NO_COLOR` turns it off too.
 	- *Not in the preview pane or the editors:* an editor's grammar can't, as a theme's rules color a text, not what is behind it.
+- **An error's ID is a link** to its page at a console (*built 2026-12-25*, [idea 15](dumb-ideas.md)), with the escape sequence OSC 8. A terminal
+	that knows no links shows the ID as it is, so nothing is asked first. `NO_COLOR` leaves it: a link is no color. The address is
+	`ScriptDiagnostic.HelpLink`, for the editors too, so there is one place to change when the pages move to a site. A host asks
+	for links with `ReplLoop.Links`.
+- **Completion after a dot binds the whole entry** (*built 2026-12-25*, [idea 16](dumb-ideas.md)), as an editor's does, and not only what is
+	left of the dot: so `xs.Where(.` lists the members of an item. It needs a type: after `xs = ["a"]`, `xs` is `dynamic` in the
+	REPL, and `xs.Where(.Length > 0)` is an error there, so nothing is listed.
 - **Editors** get their colors from a TextMate grammar, `editors/vscode/syntaxes/reqq.tmLanguage.json`, in a small extension for
 	Visual Studio Code ([how to install it](../../editors/README.md)). *Decided and built 2026-12-23.*
 	- *Patterns, not the parser.* Visual Studio reads the same format, and nothing has to run. The price is a wrong color now and
@@ -3660,3 +3667,5 @@ Open questions elsewhere:
 - 2026-12-24: §7, *Modules*, §12: `requires library "path"` for .NET libraries, which `reqq` asks for, and `--allow lib/Acme.dll`
 	([.NET interop §1](dotnet-interop.md#libraries-of-a-scripts-own-requires-library)).
 - 2026-12-24: [Visual Studio](visual-studio.md), a new note: what an extension would take, and `.rqproj` files as SDK-style projects.
+- 2026-12-25: §13, the REPL: an error's ID is a link to its page at a console (`ReplLoop.Links`, `ScriptDiagnostic.HelpLink`), and completion
+	after a dot binds the whole entry, so `xs.Where(.` lists the members of an item.

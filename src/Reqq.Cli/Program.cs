@@ -716,7 +716,7 @@ static class Command
 		else
 		{
 			using var editor = new ReplEditor(session, StatePath("history"));
-			var loop = new ReplLoop(session, editor, Console.Error) { Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
+			var loop = new ReplLoop(session, editor, Console.Error) { Links = !Console.IsErrorRedirected, Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
 
 			// Added after the editor's handler (see ReplEditor), so this one decides. Ending reqq gives the
 			// console back as it was first. At the prompt Ctrl+C is a key press, so this never sees it there.
