@@ -355,6 +355,9 @@ public sealed class TypeScope
 	/// <summary>The types granted by name, less the denied ones: the non-generic types and generic type definitions, nested ones not listed.</summary>
 	public IReadOnlyCollection<Type> Granted => granted;
 
+	/// <summary>The types the host denied (<see cref="WithDenied"/>).</summary>
+	internal IReadOnlyCollection<Type> Denied => denied;
+
 	/// <summary>This scope with <paramref name="types"/> granted as well.</summary>
 	/// <exception cref="ArgumentException">A type is a constructed generic type, an open generic parameter, a pointer, a by-ref or an array: grant its definition or element type.</exception>
 	public TypeScope With(IEnumerable<Type> types)

@@ -1417,7 +1417,7 @@ sealed partial class MethodCompiler
 		var type = unary.Operand.Type;
 		if (unary.Site is { } site)
 		{
-			EmitSite(site, unary.Syntax);
+			EmitSite(site);
 			Emit(unary.Operand);
 			il.Emit(OpCodes.Callvirt, Members.SiteUnary);
 			return;
@@ -1506,7 +1506,7 @@ sealed partial class MethodCompiler
 
 		if (binary.Site is { } site)
 		{
-			EmitSite(site, binary.Syntax);
+			EmitSite(site);
 			Emit(binary.Left);
 			Emit(binary.Right);
 			il.Emit(OpCodes.Callvirt, Members.SiteBinary);
@@ -1773,7 +1773,7 @@ sealed partial class MethodCompiler
 			il.Emit(isAnd ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
 			il.Emit(OpCodes.Call, Members.Settles);
 			il.Emit(OpCodes.Brtrue, settled);
-			EmitSite(binary.Site!, binary.Syntax);
+			EmitSite(binary.Site!);
 			il.Emit(OpCodes.Ldloc, left);
 			Emit(binary.Right);
 			il.Emit(OpCodes.Callvirt, Members.SiteBinary);
@@ -1892,7 +1892,7 @@ sealed partial class MethodCompiler
 				EmitToDynamic(from);
 				return;
 			case ConversionKind.FromDynamic:
-				EmitSite(conversion.Site!, conversion.Syntax);
+				EmitSite(conversion.Site!);
 				Emit(conversion.Operand);
 				il.Emit(OpCodes.Callvirt, Members.SiteConvert);
 				il.Emit(OpCodes.Call, Members.To.MakeGenericMethod(to.ClrType));

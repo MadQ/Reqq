@@ -82,15 +82,17 @@ sealed partial class ScriptBuilder
 		il.Emit(OpCodes.Ldarg_2);
 		il.Emit(OpCodes.Ldarg_3);
 		EmitStrings(il, paths);
-		// The places, as C# keeps an array's constants: data in the file, copied at once.
-		var data = entry.DefineInitializedData("Places", MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(places)).ToArray(), FieldAttributes.Assembly | FieldAttributes.Static);
-		il.Emit(OpCodes.Ldc_I4, places.Count);
-		il.Emit(OpCodes.Newarr, typeof(int));
-		il.Emit(OpCodes.Dup);
-		il.Emit(OpCodes.Ldtoken, data);
-		il.Emit(OpCodes.Call, typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.InitializeArray))!);
-		il.Emit(OpCodes.Ldc_I4_0);
-		il.Emit(OpCodes.Newarr, typeof(DynamicSite));
+		EmitData(il, entry, "Places", typeof(int), places.Count, MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(places)).ToArray());
+		if (sites.Count > 0)
+		{
+			EmitSites(il, entry);
+		}
+		else
+		{
+			il.Emit(OpCodes.Ldc_I4_0);
+			il.Emit(OpCodes.Newarr, typeof(DynamicSite));
+		}
+
 		il.Emit(OpCodes.Ldnull);
 		il.Emit(OpCodes.Newobj, script);
 		il.Emit(OpCodes.Ret);
@@ -125,6 +127,60 @@ sealed partial class ScriptBuilder
 		var image = new BlobBuilder();
 		pe.Serialize(image);
 		return image.ToArray();
+	}
+
+	/// <summary>
+	/// Makes the script's sites, of what <see cref="ProgramSites"/> wrote of them. Only this refers to <c>Reqq.Semantics</c>, so a program
+	/// without a site needs neither it nor what it needs.
+	/// </summary>
+	void EmitSites(ILGenerator il, TypeBuilder entry)
+	{
+		var (data, types, methods) = ProgramSites.Write(sites);
+		EmitData(il, entry, "Sites", typeof(byte), data.Length, data);
+		EmitArray(il, typeof(Type), types, EmitType);
+		EmitArray(il, typeof(MethodBase), methods, method =>
+		{
+			// 'Emit' takes a constructor to call only, so its token is asked for here.
+			if (method is ConstructorInfo constructor)
+				il.Emit(OpCodes.Ldtoken, ((ModuleBuilder)entry.Module).GetMethodMetadataToken(constructor));
+			else
+				il.Emit(OpCodes.Ldtoken, (MethodInfo)method);
+			// With its type, without which a method of a generic one can't be found.
+			il.Emit(OpCodes.Ldtoken, method.DeclaringType!);
+			il.Emit(OpCodes.Call, typeof(MethodBase).GetMethod(nameof(MethodBase.GetMethodFromHandle), [typeof(RuntimeMethodHandle), typeof(RuntimeTypeHandle)])!);
+		});
+		EmitType(entry);
+		il.Emit(OpCodes.Call, typeof(ProgramSites).GetMethod(nameof(ProgramSites.Read))!);
+
+		void EmitType(Type type)
+		{
+			il.Emit(OpCodes.Ldtoken, type);
+			il.Emit(OpCodes.Call, typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!);
+		}
+	}
+
+	/// <summary>Makes an array of <paramref name="count"/> numbers, as C# keeps an array's constants: data in the file, copied at once.</summary>
+	static void EmitData(ILGenerator il, TypeBuilder entry, string name, Type element, int count, byte[] bytes)
+	{
+		var data = entry.DefineInitializedData(name, bytes, FieldAttributes.Assembly | FieldAttributes.Static);
+		il.Emit(OpCodes.Ldc_I4, count);
+		il.Emit(OpCodes.Newarr, element);
+		il.Emit(OpCodes.Dup);
+		il.Emit(OpCodes.Ldtoken, data);
+		il.Emit(OpCodes.Call, typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.InitializeArray))!);
+	}
+
+	static void EmitArray<T>(ILGenerator il, Type element, IReadOnlyList<T> values, Action<T> emit)
+	{
+		il.Emit(OpCodes.Ldc_I4, values.Count);
+		il.Emit(OpCodes.Newarr, element);
+		for (var i = 0; i < values.Count; i++)
+		{
+			il.Emit(OpCodes.Dup);
+			il.Emit(OpCodes.Ldc_I4, i);
+			emit(values[i]);
+			il.Emit(OpCodes.Stelem_Ref);
+		}
 	}
 
 	static void EmitStrings(ILGenerator il, IReadOnlyList<string> values)

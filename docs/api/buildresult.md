@@ -32,7 +32,7 @@ Every diagnostic the compiler reported, each with its place.
 public string WriteTo(string folder)
 ```
 
-Writes the program's files to `folder`, over those of an earlier build: the program and its `.runtimeconfig.json`, the two libraries of Reqq's that it needs, and the script's own libraries, with what they need beside them. `dotnet main.dll` then runs it.
+Writes the program's files to `folder`, over those of an earlier build: the program and its `.runtimeconfig.json`, the libraries of Reqq's that it needs (two, or four when it does something with a `dynamic` value), and the script's own libraries, with what they need beside them. `dotnet main.dll` then runs it.
 
 - `folder`: The folder, which is made if it is missing.
 

@@ -1,6 +1,6 @@
 # Compiling to disk
 
-**Status:** agreed 2026-12-25. Slice 1 is built: `reqq --build`, for scripts without `dynamic` and `interpret`. The rest is a plan.
+**Status:** agreed 2026-12-25. Slices 1 and 2 are built: `reqq --build`, for scripts without `interpret` and `trace ?`. The rest is a plan.
 
 How `reqq` writes a script as a program, a DLL that `dotnet` starts without `reqq`. Reqq projects need it
 ([Visual Studio](visual-studio.md#projects)): the .NET SDK does the rest once something makes an assembly.
@@ -29,6 +29,7 @@ How `reqq` writes a script as a program, a DLL that `dotnet` starts without `req
 | `main.pdb` | which instruction is which line (slice 4) |
 | `main.runtimeconfig.json` | the .NET it runs on: the one that `reqq` runs on |
 | `Reqq.Runtime.dll`, `Reqq.Program.dll` | what every built program needs, about 0.2 MB |
+| `Reqq.Semantics.dll`, `Reqq.Syntax.dll` | what decides a `dynamic` operation, 1.8 MB more, and only for a script that has one |
 | the script's libraries | copies, with what is beside them that they need |
 
 - **`main.exe` is the SDK's work,** in a project: `reqq` alone has nothing to make one from.
@@ -58,6 +59,15 @@ An operation on a `dynamic` value is decided as it runs, by an object the binder
 **the program makes them itself,** with IL that calls a factory with those facts, as C# does for its own `dynamic`. The program then needs `Reqq.Semantics` and `Reqq.Syntax` beside it, 1.8 MB more,
 and only when it has such an operation. *Rejected:* binding the script's text again as it starts. That is less work, but every start would pay for a compile.
 
+As built (`ProgramSites`), one call makes them all, from two things:
+
+- **Data,** a few bytes for each operation: names, flags, and what each argument is. Of an argument only what the choice of an overload looks at is there: its type, with `dynamic` and the names in a tuple, the value of
+	an integer constant, and what a tuple or a literal is made of. The library that reads the data is a copy of the one that wrote it, so the data has no version.
+- **The .NET types and methods in it,** which the program's code refers to as any code does. .NET then finds them, and a library that is needed for them is copied, with nothing more to do.
+
+**The engine's grants and denials go along,** as they decide how a value of a type the script may not use is seen. `reqq --build` allows everything, but a host that calls `ReqqEngine.Build` need not. They are
+written by name, so a library is not copied only because the script might have used it.
+
 ### `interpret` and `trace ?`
 
 Both run Reqq text as the program runs, so the program carries the whole language: Hosting and all below it, 3 MB. It also needs the names and types of the variables that the text may see, which the binder knows. Plain
@@ -76,8 +86,8 @@ Both run Reqq text as the program runs, so the program carries the whole languag
 
 ## Slices
 
-1. **Programs without `dynamic` and `interpret`** (*built 2026-12-25*): `reqq --build`, `Reqq.Program`, the four files, libraries. A script that has either gets an error at the place that says it can't be built yet ([RQ0227](../diagnostics/RQ0227.md)).
-2. **`dynamic`.**
+1. **Programs without `dynamic` and `interpret`** (*built 2026-12-25*): `reqq --build`, `Reqq.Program`, the four files, libraries. A script that had either got an error at the place that says it can't be built yet ([RQ0227](../diagnostics/RQ0227.md)).
+2. **`dynamic`** (*built 2026-12-25*).
 3. **`interpret` and `trace ?`.**
 4. **Debug information,** and trying breakpoints in both editors.
 
@@ -96,3 +106,4 @@ a built program may have an `interpret`, from slice 3 on.
 - 2026-12-25: first version, a plan.
 - 2026-12-25: agreed as proposed.
 - 2026-12-25: slice 1 built. New here: what `script.path` is in a program, which files of a library are copied, `bin` beside the script without `--output`, and the environments a program has.
+- 2026-12-25: slice 2 built: `dynamic`. New here: what is written of each operation, and that the engine's grants go along.

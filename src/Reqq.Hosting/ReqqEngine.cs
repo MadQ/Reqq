@@ -848,7 +848,7 @@ public sealed class ReqqEngine
 	/// The program has no sandbox: what the script may use is decided now, by the engine's grants, and nothing asks when it runs. It
 	/// has the <c>address</c> environments <c>shell</c> and <c>capture</c> of the <c>reqq</c> command where the engine has those, and
 	/// no others: a script that uses another one of the host's, or a name it exposed (<see cref="Expose"/>), can't be built. Nor can one, so far, that
-	/// does something with a <c>dynamic</c> value, or has an <c>interpret</c> or a <c>trace ?</c>. Each is the error RQ0227.
+	/// has an <c>interpret</c> or a <c>trace ?</c>. Each is the error RQ0227.
 	/// </para>
 	/// <para>
 	/// The program runs on the .NET this process runs on, or a later patch of it. The rest is as for <see cref="Check"/>.

@@ -40,6 +40,44 @@ public class BuildTests
 	}
 
 	/// <summary>
+	/// What the engine grants and denies goes into the program for the values whose type only the run knows: a type the host denied is seen as its
+	/// nearest granted base class there too, though everything else is allowed.
+	/// </summary>
+	/// <remarks>
+	/// A <see cref="TimeSpan"/> is at hand by a date's <c>TimeOfDay</c>, with no name for it in the script. Seen as <see cref="ValueType"/>, it has no <c>Days</c>. Without the
+	/// denial the program writes <c>0</c>, so the error is the denial's and not the program's own lack of the type. It runs as a process, where nothing
+	/// of this engine is.
+	/// </remarks>
+	[Test]
+	[Arguments(false, "0\n")]
+	[Arguments(true, "error RQ1005")]
+	public async Task A_denied_type_is_denied_to_a_dynamic_value_in_the_program(bool denied, string expected)
+	{
+		var engine = new ReqqEngine();
+		engine.AllowEverything();
+		if (denied)
+			engine.Deny(typeof(TimeSpan));
+		var folder = Directory.CreateTempSubdirectory("reqq-build-").FullName;
+		try
+		{
+			var result = engine.Build("use System.DateTime\nt as dynamic = DateTime.Today.TimeOfDay\nsay t.Days", "", "main");
+			await Assert.That(string.Join(" ", result.Diagnostics)).IsEqualTo("");
+			using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet", [result.WriteTo(folder)])
+			{
+				RedirectStandardOutput = true,
+				RedirectStandardError = true,
+			})!;
+			var error = process.StandardError.ReadToEndAsync();
+			var output = await process.StandardOutput.ReadToEndAsync();
+			await process.WaitForExitAsync();
+			await Assert.That((output + await error).Replace("\r", "")).Contains(expected);
+		}
+		finally
+		{
+			Directory.Delete(folder, recursive: true);
+		}
+	}
+	/// <summary>
 	/// Two required libraries in folders of their own that each have a third beside them are built when it is one version, and are RQ0227
 	/// when it is two, as the program's folder has room for one: it would otherwise be written with either, and fail as it runs.
 	/// Two releases with one version, as packages often have, differ in their file version: the newer is copied, whichever comes first.

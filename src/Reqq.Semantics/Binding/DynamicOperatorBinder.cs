@@ -107,6 +107,23 @@ sealed class DynamicOperatorBinder : DynamicSite
 	public static DynamicOperatorBinder ForExplicitConversion(TypeScope scope, TypeSymbol type, bool isChecked) =>
 		new(scope, Shape.ExplicitConversion, default, default, isChecked, null, null, type);
 
+	/// <summary>Writes the site down for a built program (<see cref="ProgramSites"/>).</summary>
+	internal void Write(SiteWriter writer)
+	{
+		writer.Scope(scope);
+		writer.Number((int)shape);
+		writer.Number((int)binary);
+		writer.Number((int)unary);
+		writer.Flag(isChecked);
+		writer.Value(left);
+		writer.Value(right);
+		writer.List<TypeSymbol>(target is null ? null : [target], writer.Type);
+	}
+
+	/// <summary>Makes the site that <see cref="Write"/> wrote down.</summary>
+	internal static DynamicOperatorBinder Read(SiteReader reader) =>
+		new(reader.Scope(), (Shape)reader.Number(), (BinaryOperator)reader.Number(), (UnaryOperator)reader.Number(), reader.Flag(), reader.Value(), reader.Value(), reader.List(reader.Type)?[0]);
+
 	static BoundExpression? StaticOrNull(BoundExpression operand) => operand.Type.Kind == TypeKind.Dynamic ? null : operand;
 
 	/// <inheritdoc/>
