@@ -204,8 +204,9 @@ Candidates, none started and in no order:
 - **`requires library` in the REPL and the language server.** Neither has it yet: both say RQ0053. First find out whether reading a library's
   types can run its code, as the language server promises to run nothing.
 - **Packages,** `requires package "Dapper" "2.1.35"`, with a plan of its own: downloads, versions, what they bring along.
-- **An extension for Visual Studio,** and `.rqproj` files as SDK-style projects (idea 9): the owner's answers to the open questions of
-  [the note](../design/visual-studio.md), then its experiments by hand.
+- **An extension for Visual Studio,** and `.rqproj` files as SDK-style projects (idea 9). The model and the slices of
+  [the note](../design/visual-studio.md) are agreed; slice 1 is colors and brackets. Visual Studio 2026 opens and builds a `.rqproj` with a registration alone, tried from its command line.
+  How it looks there is the owner's to try, in `artifacts/rqproj-try` (gitignored, so on this machine only; its README has the steps).
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (§16), when the owner wants to return to it.
