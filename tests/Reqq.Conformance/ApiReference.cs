@@ -9,7 +9,7 @@ using Reqq.Runtime;
 namespace Reqq.Conformance;
 
 /// <summary>
-/// Makes the pages of the API reference, <c>docs/api/</c>, from the XML comments: a page for each public type of
+/// Makes the pages of the API reference, <c>docs/api/</c>, from the XML comments: a page for each public type (but one hidden from editors, which only a built program calls) of
 /// <c>Reqq.Hosting</c>, and for the two exceptions of <c>Reqq.Runtime</c> that a host catches. The signatures come from the assembly,
 /// as the compiler's XML file has none.
 /// </summary>
@@ -24,7 +24,7 @@ static partial class ApiReference
 
 	const BindingFlags Declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-	static readonly Type[] types = [.. typeof(ReqqEngine).Assembly.GetExportedTypes(), typeof(ReqqException), typeof(ReqqCanceledException)];
+	static readonly Type[] types = [.. typeof(ReqqEngine).Assembly.GetExportedTypes().Where(type => !type.IsDefined(typeof(System.ComponentModel.EditorBrowsableAttribute), false)), typeof(ReqqException), typeof(ReqqCanceledException)];
 
 	static readonly NullabilityInfoContext nullability = new();
 

@@ -213,6 +213,28 @@ sealed class SiteWriter
 	}
 
 	/// <summary>
+	/// All that code the program interprets may use, as <see cref="Scope"/> does not have it: every grant, as each gives a simple name its
+	/// meaning, the namespaces granted, and the libraries. By the names of the assemblies, each once, as a namespace can have hundreds of types.
+	/// </summary>
+	public void WholeScope(TypeScope scope)
+	{
+		Flag(scope.AllowsEverything);
+		Flag(scope.AllowsInterpret);
+		data.Write(scope.RegexTimeout.Ticks);
+		var core = TypeScope.SafeCore.Granted.ToHashSet();
+		Named(scope.Granted.Where(t => !core.Contains(t)));
+		Named(scope.Denied);
+		List<string>([.. scope.GrantedNamespaces], Text);
+		List<Assembly>(scope.Libraries, library => Text(library.FullName));
+
+		void Named(IEnumerable<Type> types) => List<IGrouping<Assembly, Type>>([.. types.GroupBy(t => t.Assembly)], group =>
+		{
+			Text(group.Key.FullName);
+			List<Type>([.. group], type => Text(type.FullName));
+		});
+	}
+
+	/// <summary>
 	/// An argument, as the binder's rules look at one; <see langword="null"/> for a <c>dynamic</c> one. In a literal, one that has no type
 	/// of its own, a lambda or an enum member's name, is a value of the type the literal gave it, <paramref name="given"/>: that is
 	/// what the program has there.
@@ -332,6 +354,42 @@ sealed class SiteReader(byte[] bytes, Type[] types, MethodBase[] methods, Type p
 		return scope;
 
 		Type?[] Named() => List(() => Find(data.ReadString()))!;
+	}
+
+	public TypeScope WholeScope()
+	{
+		var everything = Flag();
+		var interprets = Flag();
+		var timeout = TimeSpan.FromTicks(data.ReadInt64());
+		var scope = TypeScope.SafeCore.With(Named()).WithDenied(Named()).WithNamespacesGranted(List(Text)!).WithRegexTimeout(timeout).WithInterpret(interprets);
+		foreach (var library in List(() => FindAssembly(Text()!))!)
+			if (library is not null)
+				scope = scope.WithLibrary(library);
+		return everything ? scope.WithEverything() : scope;
+
+		IEnumerable<Type> Named() => List(() =>
+		{
+			var assembly = FindAssembly(Text()!);
+			return List(() =>
+			{
+				// Read, whether the assembly is there or not.
+				var type = Text()!;
+				return assembly?.GetType(type);
+			})!;
+		})!.SelectMany(types => types).OfType<Type>();
+	}
+
+	/// <summary>The program's copy of the assembly <paramref name="name"/>, or .NET's own; null when it is not there.</summary>
+	public Assembly? FindAssembly(string name)
+	{
+		try
+		{
+			return (AssemblyLoadContext.GetLoadContext(program.Assembly) ?? AssemblyLoadContext.Default).LoadFromAssemblyName(new AssemblyName(name));
+		}
+		catch (Exception e) when (e is IOException or BadImageFormatException)
+		{
+			return null;
+		}
 	}
 
 	/// <summary>The type of an assembly-qualified <paramref name="name"/>, where the program's own references are looked for; null when its library is not there.</summary>

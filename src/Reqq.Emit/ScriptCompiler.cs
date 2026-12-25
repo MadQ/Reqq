@@ -63,12 +63,14 @@ public static class ScriptCompiler
 	/// <summary>
 	/// Builds <paramref name="program"/>, which was bound for it (<see cref="Binder.Bind"/>), into the program <paramref name="name"/>: the
 	/// bytes of an assembly with an entry point, which needs <c>Reqq.Runtime</c> and <c>Reqq.Program</c> beside it. Null when it has something
-	/// a program can't have, which <paramref name="problems"/> says, in source order.
+	/// a program can't have, which <paramref name="problems"/> says, in source order. One that interprets code gets what runs it from
+	/// <paramref name="interpreter"/>, a public static method that makes an <see cref="InterpretCode"/> of what <see cref="ProgramCode.Write"/> wrote and a type of the
+	/// program's, and then needs that method's library too; <paramref name="loadsModules"/> says whether the code may require modules.
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
-	public static byte[]? Build(BoundProgram program, string name, out IReadOnlyList<Diagnostic> problems)
+	public static byte[]? Build(BoundProgram program, string name, MethodInfo interpreter, bool loadsModules, out IReadOnlyList<Diagnostic> problems)
 	{
-		var image = ScriptBuilder.BuildProgram(program, name, out var found);
+		var image = ScriptBuilder.BuildProgram(program, name, interpreter, loadsModules, out var found);
 		problems = found;
 		return found.Count == 0 ? image : null;
 	}

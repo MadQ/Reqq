@@ -847,8 +847,12 @@ public sealed class ReqqEngine
 	/// <para>
 	/// The program has no sandbox: what the script may use is decided now, by the engine's grants, and nothing asks when it runs. It
 	/// has the <c>address</c> environments <c>shell</c> and <c>capture</c> of the <c>reqq</c> command where the engine has those, and
-	/// no others: a script that uses another one of the host's, or a name it exposed (<see cref="Expose"/>), can't be built. Nor can one, so far, that
-	/// has an <c>interpret</c> or a <c>trace ?</c>. Each is the error RQ0227.
+	/// no others: a script that uses another one of the host's, or a name it exposed (<see cref="Expose"/>), can't be built (RQ0227).
+	/// </para>
+	/// <para>
+	/// The code of its <c>interpret</c>s has what the engine grants the script, with the same two environments. It may require modules and libraries
+	/// when the engine has a resolver for them, but the program can't have that one: it reads files, relative to its own folder, and with an engine that
+	/// does not allow everything (<see cref="AllowEverything"/>), only modules in that folder and the libraries that the script requires itself.
 	/// </para>
 	/// <para>
 	/// The program runs on the .NET this process runs on, or a later patch of it. The rest is as for <see cref="Check"/>.
@@ -870,6 +874,7 @@ public sealed class ReqqEngine
 
 		var scope = Volatile.Read(ref types);
 		var modules = Modules;
+		var interpretModules = InterpretModules ?? modules;
 		// Where each library's file is, which the program needs a copy of.
 		var files = new Dictionary<System.Reflection.Assembly, string>();
 		if (Libraries is { } resolver)
@@ -886,7 +891,7 @@ public sealed class ReqqEngine
 			var program = Binder.Bind(ProgramCache.Parse(source, path, modules, out _), scope, built: true);
 			if (program.HasErrors)
 				return new BuildResult(ScriptDiagnostic.From(program), name, image: null, libraries: null);
-			var image = Emit.ScriptCompiler.Build(program, name, out var problems);
+			var image = Emit.ScriptCompiler.Build(program, name, typeof(ProgramInterpreter).GetMethod(nameof(ProgramInterpreter.Create))!, interpretModules is not null, out var problems);
 			var libraries = ProgramLibraries.Find(name, image, program.Types.Libraries.Select(library => files[library]), out var clash);
 			if (clash is not null)
 				problems = [.. problems, new Diagnostic(DiagnosticCode.CannotBeBuilt, default, clash)];
@@ -1138,7 +1143,7 @@ public sealed class ReqqEngine
 			warned?.Invoke(cached.Diagnostics);
 
 		// The code of its interprets is compiled with the scope the script was, so it has the script's grants and environments.
-		var interpret = program.Interprets ? new CodeInterpreter(interpreted, program.Types, program, interpretModules, path, "").Run : (InterpretCode?)null;
+		var interpret = program.Interprets ? new CodeInterpreter(interpreted, program.Types, program.InterpretSites, program.CanPause, program.IsTypedLine, interpretModules, path, "").Run : (InterpretCode?)null;
 		// The run's tracer, which the code of its interprets shares, so their trace goes to the host's writer too;
 		// none for a program that can neither trace nor interpret.
 		var tracer = ScriptTraces.Tracer(program, trace.Output, culture, trace.Setting, trace.Pauses, input);

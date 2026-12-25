@@ -77,6 +77,69 @@ public class BuildTests
 			Directory.Delete(folder, recursive: true);
 		}
 	}
+
+	/// <summary>
+	/// What a script has of its host's, and a program can't have, is RQ0227 at its place, each once, in source order: an <c>address</c> environment and an
+	/// exposed name.
+	/// </summary>
+	/// <remarks>The code of a script that traces is compiled twice, traced and not, so a problem in it could be told twice.</remarks>
+	[Test]
+	public async Task What_is_the_hosts_own_is_an_error_at_its_place()
+	{
+		var engine = new ReqqEngine();
+		engine.Address("db", (FormattableString command) => { });
+		engine.Expose("limit", 5);
+
+		var result = engine.Build("trace all\naddress db \"go\"\nsay limit", "", "main");
+
+		await Assert.That(result.Built).IsFalse();
+		await Assert.That(string.Join(" ", result.Diagnostics.Select(d => $"{d.Id}@{d.Line}"))).IsEqualTo("RQ0227@2 RQ0227@3");
+	}
+
+	/// <summary>
+	/// Interpreted code has in the program what the host granted the script, and no more: a namespace the host granted can be named in a <c>use</c>, a denied type
+	/// is not there, and a library can't be loaded, as the engine had no resolver. An engine that grants little must not make programs whose code may do all.
+	/// </summary>
+	/// <remarks>
+	/// It runs as a process, where nothing of this engine is. Each piece of code is tried in turn, and one that doesn't compile writes the IDs of its errors:
+	/// RQ0133 for <c>Environment</c>, never granted, and for <c>Guid</c>, denied; RQ0053 for the library.
+	/// </remarks>
+	[Test]
+	public async Task Interpreted_code_has_the_engines_grants_in_the_program()
+	{
+		var engine = new ReqqEngine();
+		engine.AllowNamespace("System.IO");
+		engine.Deny(typeof(Guid));
+		var folder = Directory.CreateTempSubdirectory("reqq-build-").FullName;
+		try
+		{
+			var result = engine.Build(""""
+				codes = ["use System.IO; say File.Exists(\"none\")", "say Environment.MachineName", "say Guid.Empty", "requires library \"a.dll\""]
+				do code over codes
+					try
+						interpret code
+					catch e as ReqqException
+						say e.Message
+					end
+				end
+				"""", "", "main");
+			await Assert.That(string.Join(" ", result.Diagnostics)).IsEqualTo("");
+			var program = result.WriteTo(folder);
+			using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet", [program]) { RedirectStandardOutput = true })!;
+			var lines = (await process.StandardOutput.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+			await process.WaitForExitAsync();
+
+			await Assert.That(lines.Length).IsEqualTo(4);
+			await Assert.That(lines[0].Trim()).IsEqualTo("False");
+			await Assert.That(lines[1]).Contains("RQ0133: 'System.Environment'");
+			await Assert.That(lines[2]).Contains("RQ0133: 'System.Guid'");
+			await Assert.That(lines[3]).Contains("RQ0053");
+		}
+		finally
+		{
+			Directory.Delete(folder, recursive: true);
+		}
+	}
 	/// <summary>
 	/// Two required libraries in folders of their own that each have a third beside them are built when it is one version, and are RQ0227
 	/// when it is two, as the program's folder has room for one: it would otherwise be written with either, and fail as it runs.

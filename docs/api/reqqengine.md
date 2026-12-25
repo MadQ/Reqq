@@ -393,7 +393,9 @@ Throws:
 - [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source`, `path` or `name` is null.
 - [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): `name` can't be a file's name.
 
-The program has no sandbox: what the script may use is decided now, by the engine's grants, and nothing asks when it runs. It has the `address` environments `shell` and `capture` of the `reqq` command where the engine has those, and no others: a script that uses another one of the host's, or a name it exposed ([`Expose`](reqqengine.md#expose)), can't be built. Nor can one, so far, that has an `interpret` or a `trace ?`. Each is the error [RQ0227](../diagnostics/RQ0227.md).
+The program has no sandbox: what the script may use is decided now, by the engine's grants, and nothing asks when it runs. It has the `address` environments `shell` and `capture` of the `reqq` command where the engine has those, and no others: a script that uses another one of the host's, or a name it exposed ([`Expose`](reqqengine.md#expose)), can't be built ([RQ0227](../diagnostics/RQ0227.md)).
+
+The code of its `interpret`s has what the engine grants the script, with the same two environments. It may require modules and libraries when the engine has a resolver for them, but the program can't have that one: it reads files, relative to its own folder, and with an engine that does not allow everything ([`AllowEverything`](reqqengine.md#alloweverything)), only modules in that folder and the libraries that the script requires itself.
 
 The program runs on the .NET this process runs on, or a later patch of it. The rest is as for [`Check`](reqqengine.md#check).
 

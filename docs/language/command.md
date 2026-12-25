@@ -273,6 +273,7 @@ The folder holds all that the program needs but .NET itself: copy it whole. The 
 | `main.runtimeconfig.json` | the version of .NET it needs |
 | `Reqq.Runtime.dll`, `Reqq.Program.dll` | what every such program uses |
 | `Reqq.Semantics.dll`, `Reqq.Syntax.dll` | only for a script that does something with a [`dynamic`](types.md#dynamic) value: what decides it as the program runs |
+| `Reqq.Hosting.dll`, `Reqq.Interpreter.dll`, `Reqq.Emit.dll`, and those two | only for a script with an [`interpret`](interpret.md) or a [`trace ?`](trace.md#interactive-tracing): what runs code given as text |
 | others | the script's [libraries](libraries.md), and what they need that lies beside them |
 
 > [!IMPORTANT]
@@ -283,8 +284,9 @@ The program does what `reqq` does with the script: its arguments, `address shell
 One thing is different: [`script.path` and `script.folder`](parsing.md#the-scripts-own-file-script) are the program's own file and folder. So put a file that the script
 finds with them beside the program.
 
-Not every script can be built yet. One that has an [`interpret`](interpret.md) or a [`trace ?`](trace.md#interactive-tracing), is
-an error at that place ([RQ0227](../diagnostics/RQ0227.md)), and nothing is written.
+The same goes for a file that the code of an [`interpret`](interpret.md) requires: building can't know it, so copy it to the program's folder.
+
+A script whose libraries can't lie in one folder can't be built ([RQ0227](../diagnostics/RQ0227.md)), and nothing is written.
 
 ## Exit code
 

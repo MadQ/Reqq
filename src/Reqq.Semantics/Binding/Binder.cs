@@ -47,9 +47,10 @@ public static class Binder
 	/// for a grant of what it asks for, but not of what the host denied: for a check of a script that does not run it.
 	/// <paramref name="names"/>, when there is one, gets what names were found to be, by the index of the node that owns each, for
 	/// <see cref="TextClassifier.Classify"/>, <paramref name="caret"/> what there is at its place, and <paramref name="word"/> what its word means.
+	/// <paramref name="built"/>: a built program interprets it, whose file <c>script</c> is there, as for <see cref="Bind"/>.
 	/// </summary>
-	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, bool code = false, bool grantUses = false, Dictionary<int, TextKind>? names = null, CaretView? caret = null, NameView? word = null) =>
-		new ProgramBinder(tree, types, given, trace) { IsInterpreted = code, GrantsUses = grantUses, Names = names, Caret = caret, Word = word }.Bind();
+	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, bool code = false, bool grantUses = false, Dictionary<int, TextKind>? names = null, CaretView? caret = null, NameView? word = null, bool built = false) =>
+		new ProgramBinder(tree, types, given, trace) { IsBuilt = built, IsInterpreted = code, GrantsUses = grantUses, Names = names, Caret = caret, Word = word }.Bind();
 
 	/// <summary>
 	/// Binds <paramref name="tree"/> as <see cref="Bind"/> does, for a run that may move from the interpreter to the IL tier
