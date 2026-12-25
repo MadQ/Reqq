@@ -3,7 +3,8 @@
 	python -m pip install pillow
 	python resources/make-icons.py
 
-It writes to resources/icons/ (what is what: README.md there) and resources/banner.png.
+It writes to resources/icons/ (what is what: README.md there), resources/banner.png, and the two copies that must be somewhere else:
+editors/vscode/icon.png and site/public/favicon.png.
 """
 import io
 import pathlib
@@ -92,6 +93,11 @@ OUT.mkdir(exist_ok=True)
 (OUT / "reqq.icns").write_bytes(icns([(code, png(icon(size))) for code, size in MAC]))
 for size in LINUX:
 	(OUT / f"reqq-{size}.png").write_bytes(png(icon(size)))
+
+# An extension's icon must be in its folder, and a page's in the folder that the site takes as it is.
+(HERE.parent / "site/public").mkdir(exist_ok=True)
+(HERE.parent / "editors/vscode/icon.png").write_bytes(png(icon(256)))
+(HERE.parent / "site/public/favicon.png").write_bytes(png(icon(32)))
 
 banner = cropped(Image.open(HERE / "reqq_banner.png").convert("RGBA"))
 (HERE / "banner.png").write_bytes(png(banner.resize((960, banner.height * 960 // banner.width), Image.Resampling.LANCZOS)))

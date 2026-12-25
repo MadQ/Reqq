@@ -1,6 +1,14 @@
 <Project>
 	<Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
+	<!-- What NuGet shows of the packages. -->
+	<PropertyGroup>
+		<PackageIcon>icon.png</PackageIcon>
+	</PropertyGroup>
+	<ItemGroup>
+		<None Include="$(MSBuildThisFileDirectory)../resources/icons/reqq-128.png" Pack="true" PackagePath="icon.png" Visible="false" />
+	</ItemGroup>
+
 	<!-- A src project's internals are visible to its own test project only. -->
 	<ItemGroup>
 		<InternalsVisibleTo Include="$(MSBuildProjectName).Tests" />
