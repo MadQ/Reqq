@@ -119,7 +119,7 @@ public sealed partial class ReqqSession
 		}
 
 		/// <summary>Bound as an entry of its own with the session's variables; for a <c>dynamic</c> variable of the session, the type of the value it holds.</summary>
-		protected override Type? ValueType(SyntaxNode target, SyntaxNode inner, out bool isDynamic)
+		protected override TypeSymbol? ValueType(SyntaxNode target, SyntaxNode inner, out bool isDynamic)
 		{
 			isDynamic = false;
 			var own = Parser.ParseEntry(SourceText.From(target.Tree.Source.ToString(target.Span)), session.abutment, isChecked: session.isChecked);
@@ -131,11 +131,11 @@ public sealed partial class ReqqSession
 
 			var type = value.Type;
 			if (type.Kind == TypeKind.Clr)
-				return type.ClrType;
+				return type;
 			if (type.Kind == TypeKind.Dynamic && inner.Kind == NodeKind.Name && session.variables.FindIndex(v => v.Name == inner.Text) is var at and >= 0)
 			{
 				isDynamic = true;
-				return session.cells[at].Load().ToObject()?.GetType();
+				return session.cells[at].Load().ToObject()?.GetType() is { } held ? TypeSymbol.From(held) : null;
 			}
 			return null;
 		}

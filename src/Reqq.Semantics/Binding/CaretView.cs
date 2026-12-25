@@ -10,14 +10,17 @@ namespace Reqq.Semantics.Binding;
 /// </summary>
 /// <remarks>
 /// The binder comes by more than once where it tries things out, such as a lambda for each overload of a call. The last time
-/// counts, as what it chose is bound last, but for one that knows less than a time before: with the call still unfinished, the
-/// last try may be of an overload that doesn't fit, with a parameter that has no type.
+/// counts, as what it chose is bound last, but for one that knows less than a time before at the same node: with the call still
+/// unfinished, the last try may be of an overload that doesn't fit, with a parameter that has no type.
 /// </remarks>
 /// <param name="position">Where the place is, in UTF-8 bytes from the start of the text.</param>
 /// <param name="left">The index of the node left of the dot, or -1.</param>
 public sealed class CaretView(int position, int left = -1)
 {
 	readonly List<VariableSymbol> variables = [];
+
+	/// <summary>For each node the caret was seen in, how many variables had an error for a type there, at the best time.</summary>
+	readonly Dictionary<int, int> untyped = [];
 
 	/// <summary>The variables that can be used there: those that have a type by then, a name nearer first.</summary>
 	public IReadOnlyList<VariableSymbol> Variables => variables;
@@ -44,15 +47,15 @@ public sealed class CaretView(int position, int left = -1)
 
 	internal bool IsLeft(SyntaxNode node) => node.Index == left;
 
-	internal void Saw(List<VariableSymbol> variables, List<ConstantSymbol> constants, List<ProcedureSymbol> procedures)
+	internal void Saw(SyntaxNode node, List<VariableSymbol> variables, List<ConstantSymbol> constants, List<ProcedureSymbol> procedures)
 	{
-		if (Constants is not null && Untyped(variables) > Untyped(this.variables))
+		var unknown = variables.Count(v => v.Type is null or { Kind: TypeKind.Error });
+		if (untyped.TryGetValue(node.Index, out var before) && unknown > before)
 			return;
+		untyped[node.Index] = unknown;
 		this.variables.Clear();
 		this.variables.AddRange(variables);
 		(Constants, Procedures) = (constants, procedures);
-
-		static int Untyped(List<VariableSymbol> variables) => variables.Count(v => v.Type is null or { Kind: TypeKind.Error });
 	}
 
 	internal void SawLeft(TypeSymbol? value, TypeSymbol? type)

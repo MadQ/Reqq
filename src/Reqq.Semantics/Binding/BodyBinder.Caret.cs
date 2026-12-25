@@ -36,7 +36,7 @@ sealed partial class BodyBinder
 		if (owner is not null)
 			constants.AddRange(program.Constants.Values.Where(c => FindConstant(c.Name) == c));
 		procedures.AddRange(program.Procedures.Values.Where(p => FindProcedure(p.Name) == p));
-		caret.Saw(variables, constants, procedures);
+		caret.Saw(node, variables, constants, procedures);
 	}
 
 	/// <summary>Tells the caret's view what <paramref name="node"/> is, when it is what is left of the caret's dot.</summary>

@@ -48,7 +48,7 @@ abstract class Completer
 	/// The type of the value <paramref name="target"/>, whose parentheses are around <paramref name="inner"/>; <see langword="null"/>
 	/// when it is not a value, or has an error: a type or a namespace, say. <paramref name="isDynamic"/> says it is the run-time type.
 	/// </summary>
-	protected abstract Type? ValueType(SyntaxNode target, SyntaxNode inner, out bool isDynamic);
+	protected abstract TypeSymbol? ValueType(SyntaxNode target, SyntaxNode inner, out bool isDynamic);
 
 	/// <summary>The type <paramref name="target"/> names, a generic one with its type arguments, as the binder reads it after an <c>as</c>; <see langword="null"/> when that is an error.</summary>
 	protected abstract Type? ConstructedType(SyntaxNode target);
@@ -240,10 +240,12 @@ abstract class Completer
 		var inner = target;
 		while (inner.Kind == NodeKind.Parenthesized && inner.Children is [_, var grouped, ..])
 			inner = grouped;
-		if (ValueType(target, inner, out var isDynamic) is { } valueType)
+		if (ValueType(target, inner, out var isDynamic) is { } symbol)
 		{
+			var valueType = symbol.ClrType;
 			if (!typesOnly && scope.IsGranted(valueType))
 			{
+				AddElements(symbol, items);
 				AddMembers(valueType, instance: true, items);
 				if (!isDynamic)
 					AddExtensions(valueType, items); // an extension method is found as the script is bound
@@ -285,6 +287,19 @@ abstract class Completer
 		if (target.Kind != NodeKind.Parenthesized)
 			foreach (var definition in GenericTypes(name))
 				AddNestedTypes(definition, items);
+	}
+
+	/// <summary>What a tuple's type alone has no field for: its elements by the names it gives them, <c>(x as int, y as int)</c>, and those past the seventh.</summary>
+	static void AddElements(TypeSymbol type, Completions items)
+	{
+		if (!type.IsTuple)
+			return;
+		const int ownFields = 7; // a longer tuple keeps the others in its Rest
+		var elements = type.TupleElements;
+		for (var i = 0; i < elements.Length; i++)
+			foreach (var name in (ReadOnlySpan<string?>)[type.ElementName(i), i >= ownFields ? $"Item{i + 1}" : null])
+				if (name is not null)
+					items.Add(name, ScriptCompletionKind.Field, $"{name} as {elements[i].Name}");
 	}
 
 	/// <summary>The public types nested in <paramref name="type"/> that the script may use, or that lead to one it may.</summary>

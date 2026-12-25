@@ -105,10 +105,10 @@ sealed class FileCompleter : Completer
 		left is { Kind: NodeKind.Name, IsMissing: false, Text: "script" } && view.Value is null && Scope.FindExposed("script") is null
 		&& !view.Variables.Any(v => v.Name == "script");
 
-	protected override Type? ValueType(SyntaxNode target, SyntaxNode inner, out bool isDynamic)
+	protected override TypeSymbol? ValueType(SyntaxNode target, SyntaxNode inner, out bool isDynamic)
 	{
 		isDynamic = false;
-		return view.Value is { Kind: TypeKind.Clr } type ? type.ClrType : null;
+		return view.Value is { Kind: TypeKind.Clr } type ? type : null;
 	}
 
 	protected override Type? ConstructedType(SyntaxNode target) => view.Type is { Kind: TypeKind.Clr } type ? type.ClrType : null;

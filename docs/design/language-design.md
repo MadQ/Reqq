@@ -2814,7 +2814,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		an entry of its own with the session's variables (`s.Trim().` lists a string's members); after a
 		type, its static members and nested types; after a namespace, what it holds.
 	- *Extension methods, since 2026-12-24,* after a value's own members, as they are called: `xs.` lists `Where`. Those whose first
-		parameter can take the value; only the call says whether the rest fits. Not after a `dynamic` value, which has none (.NET interop §2).
+		parameter can take the value; only the call says whether the rest fits. A tuple's elements by their names come first of all. Not after a `dynamic` value, which has none (.NET interop §2).
 	- *Types, since 2026-12-24.* Parentheses change nothing: `(Comparer of int).` lists the static members of
 		`Comparer of int`, `(Math).` those of `Math`. A generic type without its type arguments, `Dictionary.`,
 		lists the types nested in it, as they are written `Dictionary.KeyCollection of (string, int)` (.NET interop §1).

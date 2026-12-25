@@ -46,6 +46,32 @@ public class FileCompleteTests
 	}
 
 	/// <summary>
+	/// An error before the caret hides nothing after it: <c>wrong</c> has no type, as <c>nowhere</c> is unknown, and <c>mine</c>, assigned after it, is
+	/// still offered, in a procedure and in a block, where the binder looks around at the whole body first, when nothing has an error yet. A script
+	/// being typed has errors most of the time.
+	/// </summary>
+	[Test]
+	[Arguments("procedure f()\n\twrong = nowhere\n\tmine = 5\n\tsay |\nend")]
+	[Arguments("do\n\twrong = nowhere\n\tmine = 5\n\tsay |\nend")]
+	[Arguments("f = lam (x as int) do\n\twrong = nowhere\n\tmine = 5\n\tsay |\nend")]
+	public async Task An_error_before_the_caret_hides_nothing(string script) =>
+		await Assert.That(Names(script)).Contains("mine").And.Contains("wrong");
+
+	/// <summary>
+	/// A tuple offers its elements by the names its type gives them, with their types, which .NET's type does not know; its fields,
+	/// <c>Item1</c>, too, and past the seventh <c>Item8</c>, for which .NET has no field. In a lambda as well, whose parameter is an element of the list.
+	/// </summary>
+	[Test]
+	public async Task A_tuple_offers_its_elements_by_name()
+	{
+		var items = Complete("p = (x: 1, name: \"a\")\nsay p.|").Items;
+		await Assert.That(items.Take(2).Select(i => $"{i.Kind} {i.Detail}")).IsEquivalentTo(["Field x as int", "Field name as string"]);
+		await Assert.That(items.Select(i => i.Text)).Contains("Item1");
+		await Assert.That(Names("t = (1, 2, 3, 4, 5, 6, 7, 8)\nsay t.|")).Contains("Item8").And.DoesNotContain("Item9");
+		await Assert.That(Names("xs = [(x: 1, name: \"a\")]\nys = xs.Where(.na|")).IsEquivalentTo(["name"]);
+	}
+
+	/// <summary>
 	/// After a dot, the members of the value there, whose type the binder found: of a variable; at a line's start, where <c>s.</c> is no
 	/// clause yet; with a next line, whose first word must not be taken for the member; with a member after the caret already; in a hole of
 	/// a string; in a loop, for its variable; and in a lambda, terse or not, unfinished or not, whose parameter gets its type from the call around it.
