@@ -34,13 +34,11 @@ static class ReqqContent
 sealed class ReqqLanguageClient : ILanguageClient
 {
 	string? program;
+	Process? server;
 	bool loaded, started;
 
-	/// <summary>One start or restart after the other: the option may change while the server still starts.</summary>
+	/// <summary>One start or restart after the other: the option may change while the server still starts. A start ends when the server has answered, or failed to.</summary>
 	readonly SemaphoreSlim turn = new(1);
-
-	/// <summary>Whether the last server that was started answered, or failed to. Until then Visual Studio may ignore that it is to stop.</summary>
-	readonly AsyncManualResetEvent settled = new(initialState: true);
 
 	public event AsyncEventHandler<EventArgs>? StartAsync;
 	public event AsyncEventHandler<EventArgs>? StopAsync;
@@ -73,13 +71,17 @@ sealed class ReqqLanguageClient : ILanguageClient
 	/// <summary>Starts the server anew, with the program the options name now. Does nothing before a script was opened.</summary>
 	public async Task RestartAsync()
 	{
-		await turn.WaitAsync();
+		if (!await turn.WaitAsync(TimeSpan.FromSeconds(5)))
+		{
+			// Visual Studio waits for a server that never answers, and cannot stop it. Ended, it has failed.
+			End(server);
+			await turn.WaitAsync();
+		}
+
 		try
 		{
 			if (!loaded)
 				return;
-			// One that never answers is told to stop all the same.
-			await Task.WhenAny(settled.WaitAsync(), Task.Delay(TimeSpan.FromSeconds(15)));
 			if (started && StopAsync is { } stop)
 				await stop.InvokeAsync(this, EventArgs.Empty);
 			started = false;
@@ -88,6 +90,18 @@ sealed class ReqqLanguageClient : ILanguageClient
 		finally
 		{
 			turn.Release();
+		}
+	}
+
+	static void End(Process? process)
+	{
+		try
+		{
+			process?.Kill();
+		}
+		catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+		{
+			// It has ended by itself.
 		}
 	}
 
@@ -103,7 +117,6 @@ sealed class ReqqLanguageClient : ILanguageClient
 
 		await MissingProgramBar.HideAsync();
 		started = true;
-		settled.Reset();
 		if (StartAsync is { } start)
 			await start.InvokeAsync(this, EventArgs.Empty);
 	}
@@ -114,7 +127,7 @@ sealed class ReqqLanguageClient : ILanguageClient
 		await TaskScheduler.Default;
 		if (program is null)
 			return null;
-		var process = Process.Start(new ProcessStartInfo(program, "--language-server")
+		var process = server = Process.Start(new ProcessStartInfo(program, "--language-server")
 		{
 			UseShellExecute = false,
 			CreateNoWindow = true,
@@ -126,16 +139,11 @@ sealed class ReqqLanguageClient : ILanguageClient
 		return process is null ? null : new Connection(process.StandardOutput.BaseStream, process.StandardInput.BaseStream);
 	}
 
-	public Task OnServerInitializedAsync()
-	{
-		settled.Set();
-		return Task.CompletedTask;
-	}
+	public Task OnServerInitializedAsync() => Task.CompletedTask;
 
 	public async Task<InitializationFailureContext?> OnServerInitializeFailedAsync(ILanguageClientInitializationInfo initializationState)
 	{
 		started = false;
-		settled.Set();
 		await MissingProgramBar.ShowAsync($"{program} did not start as a language server. An old reqq cannot.");
 		return null;
 	}
