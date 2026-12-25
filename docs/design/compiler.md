@@ -75,7 +75,8 @@ Both run Reqq text as the program runs, so the program carries the whole languag
 3. **`interpret` and `trace ?`.**
 4. **Debug information,** and trying breakpoints in both editors.
 
-Then [Visual Studio's slices 5 and 6](visual-studio.md#slices): `Reqq.Sdk`, whose `CoreCompile` calls `reqq --build`, and `.rqproj`. They need slice 1 alone.
+Then [Visual Studio's slices 5 and 6](visual-studio.md#slices): `Reqq.Sdk`, whose `CoreCompile` calls `reqq --build`, and `.rqproj`. They need slice 1, and a way in for what the project references: a
+`--reference` for each DLL, which `CoreCompile` fills from its `PackageReference`s and `ProjectReference`s, and whose types a `use` then finds. That comes with `Reqq.Sdk`.
 
 **Tests:** every conformance case that can be built is built, loaded from its file, and must say what the other tiers say: a fourth way to run the suite. A few run as real processes, for the exit code, the errors and Ctrl+C.
 

@@ -53,6 +53,8 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 ```
 
 - **Fetched first, asked then.** Fetching runs nothing, and only then is it known what else comes along.
+- **But a source that isn't the user's own is asked about before anything is fetched from it:** one that only a `nuget.config` beside the script names. *Why:* what is fetched goes into the
+	folder all of .NET shares, and stays there after a no. A stranger's feed could so leave a false `Newtonsoft.Json` for the user's other programs. nuget.org, and what the user's own configuration has, need no such question.
 - **Always holds for these packages in these versions,** by their hashes. A new version in the script asks again.
 - **Known vulnerabilities are said in the question,** from the list NuGet itself uses [docs]. They are a warning, not a refusal.
 - **Without asking:** `--allow package:Dapper@2.1.35`; in the REPL `#allow package:Dapper@2.1.35`.
@@ -82,4 +84,4 @@ and the question names a source other than nuget.org.
 ## Change log
 
 - 2026-12-25: first version, a plan.
-- 2026-12-25: agreed as proposed.
+- 2026-12-25: agreed as proposed. The review added that a source which isn't the user's own is asked about before it is used.
