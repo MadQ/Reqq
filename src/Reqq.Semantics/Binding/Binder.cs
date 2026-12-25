@@ -61,7 +61,7 @@ public static class Binder
 	/// Binds a REPL entry (language design §13), parsed by <see cref="Parser.ParseEntry"/>, with
 	/// <paramref name="given"/>: the session's variables so far, given as an <c>interpret</c>'s list gives
 	/// them. Each top-level variable the entry defines lives in a cell, which the session keeps
-	/// (<see cref="BoundProgram.EntryVariables"/>), and is <c>dynamic</c> unless declared with a type.
+	/// (<see cref="BoundProgram.EntryVariables"/>), and one not declared with a type may change it (<see cref="VariableSymbol.MayChangeType"/>).
 	/// <paramref name="trace"/>: the session traces, or pauses, as a setting an entry makes goes on to the entries after it.
 	/// </summary>
 	public static BoundProgram BindEntry(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, CaretView? caret = null) => new ProgramBinder(tree, types, given, trace) { IsEntry = true, Caret = caret }.Bind();
@@ -380,10 +380,10 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	{
 		// What an interpret gives its code: top-level variables of the code, before any of its own.
 		if (given is not null)
-			foreach (var (name, type, writable, declaredReadOnly) in given.Variables)
+			foreach (var (name, type, writable, declaredReadOnly, mayChangeType) in given.Variables)
 			{
 				var variable = new VariableSymbol(name, type, VariableKind.TopLevel, null, GlobalSlots.Count)
-					{ IsGiven = true, IsCaptured = true, IsHoisted = true, IsReadOnly = !writable || declaredReadOnly, IsDeclaredReadOnly = declaredReadOnly };
+					{ IsGiven = true, IsCaptured = true, IsHoisted = true, IsReadOnly = !writable || declaredReadOnly, IsDeclaredReadOnly = declaredReadOnly, MayChangeType = mayChangeType };
 				Globals.Add(name, variable);
 				GlobalSlots.Add(variable);
 				DefinedAtTopLevel.Add(variable);

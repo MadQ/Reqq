@@ -221,8 +221,9 @@ public static class ScriptInterpreter
 		{
 			// The main closure puts each one in a cell when it starts (ClosureCompiler.Compile).
 			machine.ThisRun.WaitForCalls();
+			// One that was to replace a session variable and was never assigned replaces nothing.
 			foreach (var variable in program.EntryVariables)
-				cells[variable.Slot] = machine.Globals[variable.Slot].AsReference as VariableCell;
+				cells[variable.Slot] = machine.Globals[variable.Slot].AsReference is VariableCell cell and not ReplacingCell { IsAssigned: false } ? cell : null;
 			machine.End();
 		}
 	}

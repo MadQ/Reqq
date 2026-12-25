@@ -268,8 +268,9 @@ sealed partial class BodyBinder
 			return null;
 		if (variable?.Type is null)
 			return Define(name, TypeSymbol.String, variable);
+		variable = Taking(variable, TypeSymbol.String, target);
 
-		if (variable.Type.Kind != TypeKind.Error && Conversions.ClassifyImplicit(TypeSymbol.String, variable.Type, null) == ConversionKind.None)
+		if (variable.Type!.Kind != TypeKind.Error && Conversions.ClassifyImplicit(TypeSymbol.String, variable.Type, null) == ConversionKind.None)
 		{
 			Report(DiagnosticCode.ParseTargetNotString, target, name, variable.Type.Name);
 			return null;

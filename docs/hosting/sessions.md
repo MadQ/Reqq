@@ -30,8 +30,8 @@ An entry that is an expression, or a call with a value, writes the value as `say
 
 What stays between entries:
 
-- Variables assigned at an entry's top level. One assigned without a type is `dynamic`, so a later entry may give it a value of
-	another type. One declared with a type, such as `n as int = 1`, keeps it until it is declared again.
+- Variables assigned at an entry's top level. One assigned without a declaration has the type of its value, and a later entry may give it a
+	value of [another type](../repl/README.md#a-variables-type). One declared with a type, such as `n as int = 1`, keeps it until it is declared again.
 - Procedures and constants. An entry that defines a procedure again replaces it. As in a script, a procedure sees the
 	session's variables [only through `expose`](../language/procedures.md#variables-and-expose).
 - The `#abutment`, `#checked` and `#culture` directives of an entry, until another entry sets them again.

@@ -50,6 +50,7 @@ say count items.Count
 	Three names end with their block: one first assigned in a [lambda's block](lambdas.md#variables-around-a-lambda), the error
 	a `catch` names, and the variable of a `do using`.
 - **In the REPL,** a later entry may declare a name again, with another type or as something else. The new one replaces the old.
+	One that was never declared changes its type [with its value](../repl/README.md#a-variables-type).
 - **A procedure sees a variable of the script** only when it lists it with [`expose`](procedures.md#variables-and-expose).
 
 ### Starting values

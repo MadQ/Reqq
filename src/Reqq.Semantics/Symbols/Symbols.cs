@@ -100,6 +100,18 @@ public class VariableSymbol : Symbol
 	/// interprets it hands over, so the code and that run share it. It starts with no default of its own.
 	/// </summary>
 	public bool IsGiven { get; internal set; }
+
+	/// <summary>
+	/// Whether it is a REPL session's variable that no entry declared with a type: a later entry's assignment may give it a
+	/// value of another type, which makes a new variable (<see cref="Replaces"/>; language design §13).
+	/// </summary>
+	public bool MayChangeType { get; internal set; }
+
+	/// <summary>
+	/// Whether a REPL entry makes it in place of a session variable of its name, of another type (language design §13). An entry
+	/// that never assigns it, as one that fails first, leaves the session the variable it had.
+	/// </summary>
+	public bool Replaces { get; internal set; }
 }
 
 /// <summary>A parameter of a procedure.</summary>

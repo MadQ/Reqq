@@ -16,8 +16,8 @@ namespace Reqq.Hosting;
 /// <remarks>
 /// <para>
 /// A variable an entry assigns at its top level is the session's: the entries after it read and
-/// assign it. One assigned without a declaration is <c>dynamic</c>, so a later entry may give it a
-/// value of another type; one declared with a type (<c>n as int = 1</c>) keeps that type, and a later
+/// assign it. One assigned without a declaration has the type of its value, and a later entry may give it a
+/// value of another type (an <c>object</c> says nothing about what it is, so that one is <c>dynamic</c>); one declared with a type (<c>n as int = 1</c>) keeps that type, and a later
 /// entry may declare it again with another. A procedure an entry defines can be called by the entries
 /// after it, and an entry that defines it again replaces it. A compile-time error in such a procedure,
 /// or a run-time error in it, is placed in it: <c>&lt;procedure q&gt;(2,5)</c>.
@@ -216,9 +216,7 @@ public sealed partial class ReqqSession
 
 	/// <summary>
 	/// Compiles and runs the script <paramref name="text"/> in the session, as a REPL's <c>#load</c> does:
-	/// as an entry, so that its variables and procedures are the session's afterwards: a top-level
-	/// variable it assigns without a declaration is <c>dynamic</c>, as an entry's is, so a type error a
-	/// script would report before it runs is a run-time error here. Otherwise it is a script: an
+	/// as an entry, so that its variables and procedures are the session's afterwards. Otherwise it is a script: an
 	/// expression alone is an error (RQ0022) rather than an echo, its places name
 	/// <paramref name="path"/>, its directives are its own and do not change the session's, and its
 	/// <c>exit</c> ends the script, not the session.
@@ -620,7 +618,7 @@ public sealed partial class ReqqSession
 			if (made[variable.Slot] is { } cell)
 			{
 				// A readonly one stays read-only in later entries (§4), which may declare its name again to replace it.
-				var kept = new GivenVariable(variable.Name, variable.Type!, Writable: !variable.IsDeclaredReadOnly, variable.IsDeclaredReadOnly);
+				var kept = new GivenVariable(variable.Name, variable.Type!, Writable: !variable.IsDeclaredReadOnly, variable.IsDeclaredReadOnly, variable.MayChangeType);
 				var at = variables.FindIndex(v => v.Name == variable.Name);
 				if (at < 0)
 				{

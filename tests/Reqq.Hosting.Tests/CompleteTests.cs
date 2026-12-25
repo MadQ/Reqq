@@ -146,7 +146,7 @@ public class CompleteTests
 		var plain = new ReqqEngine { Output = TextWriter.Null };
 		plain.Allow(typeof(Stamp));
 		var session = new ReqqSession(plain);
-		session.Run("Stamp = Stamp.Zero");
+		session.Run("Stamp as dynamic = Stamp.Zero");
 		var dynamicMembers = Names(Complete(session, "say Stamp.|"));
 		await Assert.That(dynamicMembers).Contains("Value");
 		await Assert.That(dynamicMembers).DoesNotContain("Limit");
@@ -175,7 +175,7 @@ public class CompleteTests
 		await Assert.That(completions.Length).IsEqualTo(2);
 		await Assert.That(Names(completions)).IsEquivalentTo(["total", "to"]);
 		await Assert.That(completions.Items[0].Kind).IsEqualTo(ScriptCompletionKind.Variable);
-		await Assert.That(completions.Items[0].Detail).IsEqualTo("total as dynamic");
+		await Assert.That(completions.Items[0].Detail).IsEqualTo("total as int");
 		await Assert.That(Item(completions, "to").Kind).IsEqualTo(ScriptCompletionKind.Keyword);
 	}
 
@@ -222,7 +222,7 @@ public class CompleteTests
 	}
 
 	/// <summary>
-	/// A <c>dynamic</c> session variable's members are those of the value it holds now, as Python's REPL does: <c>d</c>
+	/// A session variable declared <c>dynamic</c> has the members of the value it holds now, as in Python's REPL: <c>d</c>
 	/// holding a string offers <c>Length</c>; after an entry gives it an int, it offers int's <c>CompareTo</c> and no
 	/// longer <c>Length</c>. Its static type, <c>dynamic</c>, has no members to offer, so this is the only way to
 	/// offer any.
@@ -230,7 +230,7 @@ public class CompleteTests
 	[Test]
 	public async Task After_a_dot_a_dynamic_variable_offers_the_members_of_its_value()
 	{
-		var session = NewSession("d = \"hi\"");
+		var session = NewSession("d as dynamic = \"hi\"");
 		await Assert.That(Names(Complete(session, "d.|"))).Contains("Length");
 
 		session.Run("d = 5");
@@ -239,6 +239,21 @@ public class CompleteTests
 		await Assert.That(members).DoesNotContain("Length");
 	}
 
+	/// <summary>
+	/// A session variable that no entry declared has the type of its value (language design §13), so its dot offers what an editor's
+	/// does: extension methods (<c>Where</c>), and an item's members after a terse lambda's dot (<c>Trim</c>), neither of which a
+	/// <c>dynamic</c> one can have. After an entry gives it an int, it offers int's members and no longer an array's.
+	/// </summary>
+	[Test]
+	public async Task After_a_dot_an_undeclared_variable_offers_the_members_of_its_type()
+	{
+		var session = NewSession("xs = [\"a\"]");
+		await Assert.That(Names(Complete(session, "xs.Whe|"))).Contains("Where");
+		await Assert.That(Names(Complete(session, "xs.Where(.|"))).Contains("Trim");
+
+		session.Run("xs = 5");
+		await Assert.That(Names(Complete(session, "xs.|"))).Contains("CompareTo").And.DoesNotContain("Where");
+	}
 	/// <summary>
 	/// After a type's name, its static members: <c>Math.Ab</c> offers <c>Abs</c>, <c>int.Max</c> the field
 	/// <c>MaxValue</c> (a keyword type is a type too), and <c>DayOfWeek.</c> the enum's values. A type offers no

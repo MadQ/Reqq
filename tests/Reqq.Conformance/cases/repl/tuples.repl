@@ -1,18 +1,20 @@
 -- Tuples across entries (language design §4, §13): a typed top-level variable keeps its tuple
--- type, so a later entry indexes it with 'grid[x, y]' as one script would. An untyped one is
--- dynamic, and its indexer is found when the entry runs: 'cells[x, y]' still makes the arguments
--- into the key's tuple there. A typed one keeps its element names too; an untyped one's value
--- is a dynamic tuple, which has no names when the entry runs, only its ItemN.
+-- type, so a later entry indexes it with 'grid[x, y]' as one script would. So does an
+-- undeclared one, which has its value's type, names included. A dynamic one's indexer is found when
+-- the entry runs: 'cells[x, y]' still makes the arguments into the key's tuple there. Its tuple has
+-- no names then, only its ItemN.
 grid as Dictionary of ((int, int), char) default '.'
 grid[1, 2] = '#'
 say grid[1, 2] grid[2, 1]
-cells = Dictionary of ((int, int), string) default "-"
+cells as dynamic = Dictionary of ((int, int), string) default "-"
 cells[0, 1] = "x"
 say cells[0, 1] cells[1, 0]
 pair = (3, "c")
 say pair.Item2
 point as (x as int, y as int) = (5, 6)
 say point.x point.y
-loose = (x: 7, y: 8)
+named = (x: 7, y: 8)
+say named.x
+loose as dynamic = named
 say loose.Item1
 say loose.x

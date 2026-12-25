@@ -6,7 +6,7 @@ public sealed class ReqqSession
 
 A REPL session ([language design §13](../design/language-design.md#13-repl)): entries, each a piece of Reqq, run one after another and share the variables and procedures they define.
 
-A variable an entry assigns at its top level is the session's: the entries after it read and assign it. One assigned without a declaration is `dynamic`, so a later entry may give it a value of another type; one declared with a type (`n as int = 1`) keeps that type, and a later entry may declare it again with another. A procedure an entry defines can be called by the entries after it, and an entry that defines it again replaces it. A compile-time error in such a procedure, or a run-time error in it, is placed in it: `<procedure q>(2,5)`.
+A variable an entry assigns at its top level is the session's: the entries after it read and assign it. One assigned without a declaration has the type of its value, and a later entry may give it a value of another type (an `object` says nothing about what it is, so that one is `dynamic`); one declared with a type (`n as int = 1`) keeps that type, and a later entry may declare it again with another. A procedure an entry defines can be called by the entries after it, and an entry that defines it again replaces it. A compile-time error in such a procedure, or a run-time error in it, is placed in it: `<procedure q>(2,5)`.
 
 `#abutment`, `#checked` and `#culture`, first in an entry, set the mode for that entry and the ones after it, until another entry sets it again. A procedure keeps the `#abutment` and `#checked` modes of the entry that defined it; the culture is the run's, so it formats in the culture of the entry that calls it.
 
@@ -159,7 +159,7 @@ Await it before the next entry: a session runs one entry at a time, and starting
 public RunResult RunScript(string text, string path, CancellationToken cancellationToken = default)
 ```
 
-Compiles and runs the script `text` in the session, as a REPL's `#load` does: as an entry, so that its variables and procedures are the session's afterwards: a top-level variable it assigns without a declaration is `dynamic`, as an entry's is, so a type error a script would report before it runs is a run-time error here. Otherwise it is a script: an expression alone is an error ([RQ0022](../diagnostics/RQ0022.md)) rather than an echo, its places name `path`, its directives are its own and do not change the session's, and its `exit` ends the script, not the session.
+Compiles and runs the script `text` in the session, as a REPL's `#load` does: as an entry, so that its variables and procedures are the session's afterwards. Otherwise it is a script: an expression alone is an error ([RQ0022](../diagnostics/RQ0022.md)) rather than an echo, its places name `path`, its directives are its own and do not change the session's, and its `exit` ends the script, not the session.
 
 - `text`: The script's text.
 - `path`: The script's path, for its places.
