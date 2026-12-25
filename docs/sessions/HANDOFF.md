@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-25 00:29 EST (Eastern Standard Time)**
+**2026-12-25 14:52 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `4588016`. No task branch is left. All 3,362 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `f6460b5`. No task branch is left. All 3,366 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -59,6 +59,7 @@ merged into `dev` and pushed. The last merge is `4588016`. No task branch is lef
 | `718cb59` | The language server in Visual Studio: errors, completion, hover, go to definition, with an option for the path to `reqq`. The extension is 0.2.0. Slice 2 of 7 |
 | `dcb69c5` | In the REPL, an error's ID is a link to its page (idea 15), and `xs.Where(.` lists members (idea 16), as completion after a dot binds the whole entry; `ReplLoop.Links`, `ScriptDiagnostic.HelpLink` for hosts |
 | `4588016` | Exact colors in Visual Studio, those of C#, by its own names for them. The extension is 0.3.0. Slice 3 of 7 |
+| `f6460b5` | **Breaking.** A REPL variable has the type of its value, not `dynamic`, and a later entry may change it (idea 18); a failed entry leaves the old value. `BodyBinder.Session.cs`. Also a crash of `n = int.TryParse(s, out n)` in scripts |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -186,7 +187,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 - **Nothing of 2026-12-23 and 24 was run on Linux or macOS,** the elevated answers' folders (`/var/lib/reqq`, `/var/db/reqq`) included.
 - An older Windows program reads `with input`'s UTF-8 in the console's code page, and Windows' own `sort` takes
   lines of one character for UTF-16 (in `docs/language/command.md`).
-- The REPL offers members after a terse lambda's dot (`xs.Where(.`) only when `xs` was declared with a type, as such a call needs one there; and outside an argument (`f = .name`) there are
+- Outside an argument (`f = .name`) there are
   no terse lambdas.
 - The preview pane's previewer was tried in Windows' preview process with a small program of the session's, in dark colors. Not
   tried: Explorer itself, light colors, a contrast theme, the keyboard, and Windows on ARM, which has none.
@@ -211,8 +212,8 @@ Candidates, none started and in no order:
 
 - **Packages,** `requires package "Dapper" "2.1.35"`, with a plan of its own: downloads, versions, what they bring along.
 - **Visual Studio, slice 4:** run the open script in a terminal ([the note](../design/visual-studio.md#slices), slices agreed).
-- **Dynamic by default in the REPL** (idea 18), to be talked about: `xs = ["a"]` makes `xs` `dynamic`, so extension methods, and completion for them, don't work on it. Ideas 19 and
-  20 are ways around it. Ideas 14 to 21 are new, from the owner.
+- **Ideas 14 to 21** are new, from the owner, whose lines in `dumb-ideas.md` are uncommitted on one machine. 15, 16 and 18 are built, and 19 and 20 were to be dropped
+  with 18; the file doesn't say so yet.
 - **`.rqproj` files,** slices 5 and 6. Decided: a console program first, its program is `main.reqq`, no sandbox. The experiment is in `artifacts/rqproj-try`
   (gitignored, so on this machine only). It needs a compiler that writes a DLL to disk.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
