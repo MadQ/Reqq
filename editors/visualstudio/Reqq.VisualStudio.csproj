@@ -1,0 +1,36 @@
+<Project>
+
+	<!--
+		The extension for Visual Studio (docs/design/visual-studio.md, editors/README.md). 'dotnet build' makes the .vsix, on Windows. It is not in
+		Reqq.slnx, which builds everywhere.
+
+		The SDK is imported by hand, as the VSSDK's targets must come after its own.
+	-->
+	<Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+	<!-- No code: only files, and one that says what they are. -->
+	<PropertyGroup>
+		<TargetFramework>net472</TargetFramework>
+		<GeneratePkgDefFile>false</GeneratePkgDefFile>
+		<IncludeAssemblyInVSIXContainer>false</IncludeAssemblyInVSIXContainer>
+		<IncludeDebugSymbolsInVSIXContainer>false</IncludeDebugSymbolsInVSIXContainer>
+		<DeployExtension>false</DeployExtension>
+		<CreateVsixContainer>true</CreateVsixContainer>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.VSSDK.BuildTools" PrivateAssets="all" />
+	</ItemGroup>
+
+	<!-- The grammar and the configuration are Visual Studio Code's own files, not copies. -->
+	<ItemGroup>
+		<Content Include="reqq.pkgdef" IncludeInVSIX="true" />
+		<Content Include="../vscode/syntaxes/reqq.tmLanguage.json" Link="Grammars/reqq.tmLanguage.json" IncludeInVSIX="true" VSIXSubPath="Grammars" />
+		<Content Include="../vscode/language-configuration.json" Link="language-configuration.json" IncludeInVSIX="true" />
+	</ItemGroup>
+
+	<Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+	<!-- From the package, which sets the path, so no Visual Studio is needed. -->
+	<Import Project="$(VSToolsPath)/VSSDK/Microsoft.VsSDK.targets" />
+
+</Project>

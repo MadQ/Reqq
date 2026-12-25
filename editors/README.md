@@ -1,7 +1,7 @@
 # Reqq in editors
 
 `vscode/` is an extension for Visual Studio Code that shows the errors in `.reqq` files as you type, completes names, and colors them. Its grammar,
-[`vscode/syntaxes/reqq.tmLanguage.json`](vscode/syntaxes/reqq.tmLanguage.json), is in TextMate's format, which many editors read.
+[`vscode/syntaxes/reqq.tmLanguage.json`](vscode/syntaxes/reqq.tmLanguage.json), is in TextMate's format, which many editors read. `visualstudio/` is one for Visual Studio, with the same grammar.
 
 ## Visual Studio Code
 
@@ -41,15 +41,19 @@ takes the full path in the setting `reqq.path`.
 
 ## Visual Studio
 
-Visual Studio reads TextMate grammars from a folder of the user's. In `editors/vscode`, in PowerShell:
+`visualstudio/` is an extension for Visual Studio 2026. It colors scripts, closes brackets and quotes, comments lines out, and indents.
+It shows no errors and completes nothing yet.
 
-```powershell
-$to = "$env:USERPROFILE\.vs\Extensions\reqq\Syntaxes"
-New-Item -ItemType Directory -Force $to
-Copy-Item syntaxes\reqq.tmLanguage.json $to
+Make it with the .NET SDK, on Windows, and double-click the file it makes:
+
+```
+dotnet build editors/visualstudio -c Release
+artifacts\bin\Reqq.VisualStudio\release\Reqq.VisualStudio.vsix
 ```
 
-Then start Visual Studio again. It gets the colors only.
+*Extensions > Manage Extensions* takes it away again. It should work in Visual Studio 2022 from 17.14 on too, but nobody has tried.
+
+If you copied the grammar to `%USERPROFILE%\.vs\Extensions\reqq` before there was an extension, delete that folder.
 
 ## Other editors
 

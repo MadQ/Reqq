@@ -1,6 +1,7 @@
 # Visual Studio
 
-**Status:** the model and the slices are agreed (2026-12-24). Nothing is built. That Visual Studio can open Reqq projects was tried and works.
+**Status:** the model and the slices are agreed (2026-12-24). The first is built: colors and brackets, in `editors/visualstudio`
+([how to install it](../../editors/README.md#visual-studio)). That Visual Studio can open Reqq projects was tried and works.
 
 What it would take to have Reqq in Visual Studio, the IDE, as it is in Visual Studio Code: colors, errors as you type, completion, hover, go to
 definition, and one day Reqq projects. It is written for somebody who has made extensions for Visual Studio, but not one that adds a language.
@@ -71,7 +72,10 @@ give an extension to go by is to be looked up.
 	`editors/vscode/syntaxes` there and open a script.
 - **In an extension** it is a `Grammars` folder and a line under `[$RootKey$\TextMate\Repositories]` in the `.pkgdef`. A `.tmTheme` file can map its scopes to Visual Studio's colors [docs][lsp].
 - **The language configuration** is Code's format, `onEnterRules` and `indentationRules` included, for a file whose name ends in `language-configuration.json` [docs][langconfig].
-	Microsoft has a [sample of an extension][sample] with only that, and no code at all.
+	Microsoft has a [sample of an extension][sample] with only that, and no code at all. The `.pkgdef` names the file twice: for the grammar's scope, `source.reqq`, and for the
+	content type that Visual Studio makes of the grammar's name, `code++.Reqq`, as it does for its own languages [local].
+- **It works in Visual Studio 2026** [tried]: colors, nested comments and the holes in strings among them, *Comment Selection*, and the indent after a `do`. Two
+	shades differ from Code's: `and` and `is not` are gray, as operators are, and a procedure's name has the color of a type. Slice 3 is for that.
 
 ## Projects
 
@@ -145,13 +149,14 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 
 - Visual Studio 2026 takes extensions made for 17.x, and looks only at the lower bound of the version they name [docs][compat]. Proposed: build against 17.14's packages and name `[17.14,)`.
 - One package can serve x64 and Arm64, with an `InstallationTarget` for each [docs][arm]. `reqq` itself stays outside the extension, as in Code, so nothing in it depends on the processor.
-- It would live in `editors/visualstudio`, and build with Visual Studio's own MSBuild, not as part of `Reqq.slnx`, which must build with the .NET SDK alone.
+- It lives in `editors/visualstudio`. `dotnet build` makes it: the package `Microsoft.VSSDK.BuildTools` brings all it needs [tried]. It is not in `Reqq.slnx`, as that must build
+	everywhere, and this only on Windows [guess].
 
 ## Slices
 
 *Agreed 2026-12-24, in this order.*
 
-1. **Colors and brackets,** with no code: the grammar and the configuration in a VSIX, made from the files in `editors/vscode`, not copies of them.
+1. *Built 2026-12-24.* **Colors and brackets,** with no code: the grammar and the configuration in a VSIX, made from the files in `editors/vscode`, not copies of them.
 2. **The language server:** the content type, an `ILanguageClient`, the path to `reqq`, and a clear message when it is not there. In the server, plain text in a hover where the editor asks for it.
 3. **Exact colors,** by the names Visual Studio has.
 4. **Run the script** that is open, in a terminal.
@@ -165,10 +170,10 @@ The first four are useful without the last three.
 
 Each takes minutes, and can change the plan:
 
-1. The grammar from the loose folder, in 17.14 and in 18.
+1. The extension in 17.14, the lowest version it names. The one here has an evaluation period that ended.
 2. A `.rqproj`, with the windows open: is there a properties page with the output type?
 3. With slice 2: does the server start for a tab that Visual Studio restores, a loose file, a folder, and a `.reqq` file inside a C# project?
-4. The colors, in the light and the dark theme.
+4. The colors in the light theme. The dark one was tried.
 
 ## Open questions
 
@@ -183,6 +188,7 @@ Each takes minutes, and can change the plan:
 - 2026-12-24: the in-process model and the slices are agreed. A project says what it makes: scripts, a DLL, a console program or a Windows app. `.rqproj` files were
 	tried: `dotnet build` and Visual Studio 2026 build them. F5 works, and Solution Explorer lists the scripts once their item type is declared. Its configurations must be declared too.
 - 2026-12-24: a console program comes first and is the default, the program is `main.reqq`, and it has no sandbox. What a library offers C# waits.
+- 2026-12-24: slice 1 is built, colors and brackets. `dotnet build` is enough to make the extension.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
