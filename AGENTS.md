@@ -55,9 +55,10 @@ The full layout and its reasons are in [language design § 14](docs/design/langu
 | `Reqq.Syntax` | (Generators) |
 | `Reqq.Runtime` | (Generators) |
 | `Reqq.Semantics` | Syntax, Runtime, (Generators) |
+| `Reqq.Program` | Runtime |
 | `Reqq.Interpreter` | Semantics, Runtime |
-| `Reqq.Emit` | Semantics, Runtime |
-| `Reqq.Hosting` | Interpreter, Emit |
+| `Reqq.Emit` | Semantics, Runtime, Program |
+| `Reqq.Hosting` | Interpreter, Emit, Program |
 | `Reqq.Repl` | Hosting |
 | `Reqq.LanguageServer` | Hosting |
 | `Reqq.Cli` | Repl, LanguageServer |

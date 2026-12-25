@@ -108,7 +108,7 @@ static partial class ConformanceRunner
 	[GeneratedRegex(@"^-- (expose|property): (\w+) = (.+)$", RegexOptions.Multiline)]
 	private static partial Regex ExposeLine();
 
-	static string CasesRoot => Path.Combine(AppContext.BaseDirectory, "cases");
+	public static string CasesRoot => Path.Combine(AppContext.BaseDirectory, "cases");
 
 	/// <summary>Every case, as its path under <c>cases/</c>; a module in a <c>lib/</c> folder, which cases require, is none.</summary>
 	public static IEnumerable<string> Cases() =>
@@ -304,7 +304,56 @@ static partial class ConformanceRunner
 	/// </summary>
 	public static Outcome Run(string source, string path, ExecutionTier tier, Action<ReqqEngine>? configure = null)
 	{
-		var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+		var engine = Engine(source, tier, configure, out var output, out var cancel);
+		string? place = null;
+		var failed = false;
+		string diagnostics;
+		// An editor checks a script without running it, and must say what a run would (language design §13): so for every case here.
+		var check = engine.Check(source, path).Diagnostics;
+		try
+		{
+			var result = engine.Run(source, path, Arguments(source), cancel.Token);
+			diagnostics = string.Join(" ", result.Diagnostics.Select(d => d.Id));
+			if (!check.Select(d => d.ToString()).SequenceEqual(result.Diagnostics.Select(d => d.ToString())))
+				diagnostics += $" but Check: {string.Join("; ", check)}";
+			WriteExit(output, result.ExitValue);
+		}
+		catch (Exception e)
+		{
+			diagnostics = "";
+			failed = true;
+			place = WriteFailure(output, e);
+			if (check.Any(d => d.Severity == ScriptSeverity.Error))
+				diagnostics = $"it ran, but Check: {string.Join("; ", check)}";
+		}
+
+		return new(output.ToString(), diagnostics, failed, place);
+	}
+
+	/// <summary>The arguments the <c>-- argument:</c> lines of <paramref name="source"/> give, in order.</summary>
+	public static string[] Arguments(string source) => [.. ArgumentLine().Matches(source).Select(argument => argument.Groups[1].Value)];
+
+	/// <summary>Writes the last line of a case that ended with a value, <c>=> 2</c>; nothing for null.</summary>
+	public static void WriteExit(TextWriter output, object? value)
+	{
+		if (value is not null)
+			output.Write($"=> {Convert.ToString(value, CultureInfo.InvariantCulture)}\n");
+	}
+
+	/// <summary>Writes the last line of a case that ended with <paramref name="error"/>, <c>!! RQ1000</c>, and gives its place, null for none.</summary>
+	public static string? WriteFailure(TextWriter output, Exception error)
+	{
+		output.Write($"!! {error switch { ReqqException reqq => reqq.Id, ReqqCanceledException canceled => canceled.Id, _ => error.GetType().Name }}\n");
+		return ScriptPlace.Of(error) is { } at ? $"({at.Line},{at.Column})" : null;
+	}
+
+	/// <summary>
+	/// The engine for <paramref name="source"/>, as its lines ask (<see cref="Run"/>), writing to <paramref name="output"/>, with
+	/// <paramref name="cancel"/> for its run.
+	/// </summary>
+	public static ReqqEngine Engine(string source, ExecutionTier tier, Action<ReqqEngine>? configure, out StringWriter output, out CancellationTokenSource cancel)
+	{
+		var written = output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
 		// A case's modules are files beside it (cases/README.md), found as the reqq command finds them: path is the case's, under cases/.
 		// A page's are its samples marked '-- module:' (CheckPage).
 		// A line '-- modules: off' is a host that loads none.
@@ -312,7 +361,7 @@ static partial class ConformanceRunner
 		var input = InputLine().Matches(source);
 		var engine = new ReqqEngine
 		{
-			Output = output, Culture = CultureInfo.InvariantCulture, Tier = tier, ScriptThreads = !ThreadsOffLine().IsMatch(source),
+			Output = written, Culture = CultureInfo.InvariantCulture, Tier = tier, ScriptThreads = !ThreadsOffLine().IsMatch(source),
 			AsyncCallLimit = CallLimitLine().Match(source) is { Success: true } limit ? int.Parse(limit.Groups[1].Value, CultureInfo.InvariantCulture) : Runtime.AsyncCalls.Limit,
 			Input = input.Count == 0 ? null : new StringReader(string.Concat(input.Select(line => line.Groups[1].Value + "\n"))),
 			Modules = ModulesOffLine().IsMatch(source) ? null
@@ -323,7 +372,7 @@ static partial class ConformanceRunner
 		};
 		configure?.Invoke(engine);
 		// What the halt environment cancels: this run's own token, as a host's Ctrl+C or timeout would.
-		var cancel = new CancellationTokenSource();
+		cancel = new CancellationTokenSource();
 		foreach (Match grant in GrantLine().Matches(source))
 			foreach (var name in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 				if (Type.GetType(name, throwOnError: false) is { } type)
@@ -338,31 +387,7 @@ static partial class ConformanceRunner
 				RegisterEnvironment(engine, name, output, cancel);
 		foreach (Match exposed in ExposeLine().Matches(source))
 			Expose(engine, exposed.Groups[1].Value == "property", exposed.Groups[2].Value, exposed.Groups[3].Value.Trim());
-		string? place = null;
-		var failed = false;
-		string diagnostics;
-		// An editor checks a script without running it, and must say what a run would (language design §13): so for every case here.
-		var check = engine.Check(source, path).Diagnostics;
-		try
-		{
-			var result = engine.Run(source, path, [.. ArgumentLine().Matches(source).Select(argument => argument.Groups[1].Value)], cancel.Token);
-			diagnostics = string.Join(" ", result.Diagnostics.Select(d => d.Id));
-			if (!check.Select(d => d.ToString()).SequenceEqual(result.Diagnostics.Select(d => d.ToString())))
-				diagnostics += $" but Check: {string.Join("; ", check)}";
-			if (result.ExitValue is { } value)
-				output.Write($"=> {Convert.ToString(value, CultureInfo.InvariantCulture)}\n");
-		}
-		catch (Exception e)
-		{
-			diagnostics = "";
-			failed = true;
-			place = ScriptPlace.Of(e) is { } at ? $"({at.Line},{at.Column})" : null;
-			if (check.Any(d => d.Severity == ScriptSeverity.Error))
-				diagnostics = $"it ran, but Check: {string.Join("; ", check)}";
-			output.Write($"!! {e switch { ReqqException reqq => reqq.Id, ReqqCanceledException canceled => canceled.Id, _ => e.GetType().Name }}\n");
-		}
-
-		return new(output.ToString(), diagnostics, failed, place);
+		return engine;
 	}
 
 	/// <summary>

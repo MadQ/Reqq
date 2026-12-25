@@ -27,6 +27,12 @@ public sealed class ScriptLibrary
 	/// <summary>The library's assembly; null for one of <see cref="Refuse"/>.</summary>
 	public Assembly? Assembly { get; }
 
+	/// <summary>
+	/// The library's file, for <see cref="ReqqEngine.Build"/>, which copies it: only where <see cref="Assembly"/> does not know it, as one
+	/// loaded from its bytes doesn't.
+	/// </summary>
+	public string? File { get; init; }
+
 	/// <summary>Why the library is not loaded, for one of <see cref="Refuse"/>; null for a library.</summary>
 	public string? Refused { get; }
 
@@ -86,7 +92,7 @@ public static class LibraryResolvers
 					return null;
 				if (refuse?.Invoke(path) is { } reason)
 					return ScriptLibrary.Refuse(reason);
-				return load is not null ? new(load(path)) : loaded.GetOrAdd(path, static path => new(Assembly.LoadFrom(path)));
+				return load is not null ? new(load(path)) { File = path } : loaded.GetOrAdd(path, static path => new(Assembly.LoadFrom(path)));
 			}
 			catch (BadImageFormatException)
 			{

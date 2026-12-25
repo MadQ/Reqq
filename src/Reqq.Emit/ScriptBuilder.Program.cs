@@ -1,0 +1,142 @@
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using Reqq.Programs;
+using Reqq.Runtime;
+using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
+using Reqq.Syntax.Parsing;
+
+namespace Reqq.Emit;
+
+// A script built into a program (docs/design/compiler.md): the assembly a run compiles, with an entry point, and with what a
+// run hands the script from outside in it: the places of its statements, its files, its culture and its environments' names.
+sealed partial class ScriptBuilder
+{
+	/// <summary>The class of the entry point. No procedure or lambda of a script can have the name.</summary>
+	const string ProgramTypeName = "<Program>";
+
+	/// <summary>The name of the program being built; null for a script to run.</summary>
+	string? programName;
+
+	/// <summary>What the script has that a program can't, each once: code can be compiled twice, traced and not.</summary>
+	readonly List<Diagnostic> problems = [];
+
+	/// <summary>Builds <paramref name="program"/> into the program <paramref name="name"/>, which must not be used when there are <paramref name="problems"/>.</summary>
+	public static byte[] BuildProgram(BoundProgram program, string name, out List<Diagnostic> problems)
+	{
+		if (program.HasErrors)
+			throw new InvalidOperationException("A program with errors cannot be compiled.");
+		var builder = new ScriptBuilder(program) { programName = name };
+		var image = builder.Build().Assembly;
+		problems = builder.problems;
+		problems.Sort((a, b) => a.Span.Start.CompareTo(b.Span.Start));
+		return image;
+	}
+
+	/// <summary>Notes that a program can't have what is at <paramref name="node"/>, and <paramref name="why"/>. Nothing for a script to run.</summary>
+	public void CannotBuild(SyntaxNode node, string why)
+	{
+		var problem = new Diagnostic(DiagnosticCode.CannotBeBuilt, node.Span, why);
+		if (programName is not null && !problems.Contains(problem))
+			problems.Add(problem);
+	}
+
+	/// <summary>Notes a problem when <paramref name="node"/> is not one of the environments a program has, <c>shell</c> and <c>capture</c>, as the host's are not there.</summary>
+	public void CheckEnvironment(BoundEnvironment node)
+	{
+		if (programName is null)
+			return;
+		var name = program.Environments[node.Index];
+		// One of a host's own may have the name, and then be called in another way.
+		if (ShellEnvironment.Find(name) is { } known && program.Types.FindEnvironment(name)?.Type == known.GetType())
+			return;
+		CannotBuild(node.Syntax, name.StartsWith(TypeScope.GetterKey(""), StringComparison.Ordinal) || name.StartsWith(TypeScope.SetterKey(""), StringComparison.Ordinal)
+			? $"'{name[TypeScope.GetterKey("").Length..]}' is a name of the host's, and the program would run without it"
+			: $"the environment '{name}' is the host's, and the program would run without it: it has 'shell' and 'capture'");
+	}
+
+	/// <summary>The assembly's name. Set, not parsed, as a script's name may have a comma, which would mean something.</summary>
+	static AssemblyName ProgramAssemblyName(string name) => new() { Name = name, Version = new Version(1, 0, 0, 0) };
+
+	/// <summary>
+	/// Adds the entry point to <paramref name="assembly"/>, whose other types are made, and gives its bytes: <c>Main</c>, which calls
+	/// <see cref="BuiltScript.Main"/> on what the method <c>Script</c> makes, which knows the script by the method <c>Create</c>.
+	/// </summary>
+	byte[] ProgramImage(PersistedAssemblyBuilder assembly, ConstructorInfo script)
+	{
+		assembly.SetCustomAttribute(new CustomAttributeBuilder(typeof(TargetFrameworkAttribute).GetConstructor([typeof(string)])!, [$".NETCoreApp,Version=v{Environment.Version.ToString(2)}"]));
+		var entry = module.DefineType(ProgramTypeName, TypeAttributes.NotPublic | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.Class);
+
+		var create = entry.DefineMethod("Create", MethodAttributes.Private | MethodAttributes.Static | MethodAttributes.HideBySig, typeof(CompiledScript),
+			[typeof(TextWriter), typeof(System.Globalization.CultureInfo), typeof(string[]), typeof(Delegate[])]);
+		var il = create.GetILGenerator();
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Ldarg_1);
+		il.Emit(OpCodes.Ldarg_2);
+		il.Emit(OpCodes.Ldarg_3);
+		EmitStrings(il, paths);
+		// The places, as C# keeps an array's constants: data in the file, copied at once.
+		var data = entry.DefineInitializedData("Places", MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(places)).ToArray(), FieldAttributes.Assembly | FieldAttributes.Static);
+		il.Emit(OpCodes.Ldc_I4, places.Count);
+		il.Emit(OpCodes.Newarr, typeof(int));
+		il.Emit(OpCodes.Dup);
+		il.Emit(OpCodes.Ldtoken, data);
+		il.Emit(OpCodes.Call, typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.InitializeArray))!);
+		il.Emit(OpCodes.Ldc_I4_0);
+		il.Emit(OpCodes.Newarr, typeof(DynamicSite));
+		il.Emit(OpCodes.Ldnull);
+		il.Emit(OpCodes.Newobj, script);
+		il.Emit(OpCodes.Ret);
+
+		var built = entry.DefineMethod("Script", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, typeof(BuiltScript), Type.EmptyTypes);
+		il = built.GetILGenerator();
+		il.Emit(OpCodes.Ldnull);
+		il.Emit(OpCodes.Ldftn, create);
+		il.Emit(OpCodes.Newobj, typeof(ScriptFactory).GetConstructors()[0]);
+		il.Emit(OpCodes.Ldstr, program.Syntax.Source.Path);
+		if (program.Culture is { } culture)
+			il.Emit(OpCodes.Ldstr, culture.Name);
+		else
+			il.Emit(OpCodes.Ldnull);
+		il.Emit(program.NeedsTracer ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+		EmitStrings(il, program.Environments);
+		il.Emit(OpCodes.Newobj, typeof(BuiltScript).GetConstructors()[0]);
+		il.Emit(OpCodes.Ret);
+
+		var main = entry.DefineMethod("Main", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, typeof(int), [typeof(string[])]);
+		il = main.GetILGenerator();
+		il.Emit(OpCodes.Call, built);
+		il.Emit(OpCodes.Ldarg_0);
+		il.Emit(OpCodes.Call, typeof(BuiltScript).GetMethod(nameof(BuiltScript.Main))!);
+		il.Emit(OpCodes.Ret);
+		entry.CreateType();
+
+		// PersistedAssemblyBuilder.Save writes no entry point: that takes its metadata, and a writer of our own.
+		var metadata = assembly.GenerateMetadata(out var code, out var mapped);
+		var pe = new ManagedPEBuilder(new PEHeaderBuilder(imageCharacteristics: Characteristics.ExecutableImage), new MetadataRootBuilder(metadata), code, mapped,
+			entryPoint: MetadataTokens.MethodDefinitionHandle(main.MetadataToken & 0xFFFFFF));
+		var image = new BlobBuilder();
+		pe.Serialize(image);
+		return image.ToArray();
+	}
+
+	static void EmitStrings(ILGenerator il, IReadOnlyList<string> values)
+	{
+		il.Emit(OpCodes.Ldc_I4, values.Count);
+		il.Emit(OpCodes.Newarr, typeof(string));
+		for (var i = 0; i < values.Count; i++)
+		{
+			il.Emit(OpCodes.Dup);
+			il.Emit(OpCodes.Ldc_I4, i);
+			il.Emit(OpCodes.Ldstr, values[i]);
+			il.Emit(OpCodes.Stelem_Ref);
+		}
+	}
+}

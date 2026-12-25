@@ -7,6 +7,7 @@ The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which
 
 | Type | |
 |---|---|
+| [`BuildResult`](buildresult.md) | What [`Build`](reqqengine.md#build) made of a script. |
 | [`ExecutionTier`](executiontier.md) | Which execution tier runs a script ([language design §11](../design/language-design.md#11-execution-architecture)). |
 | [`KeptCallScope`](keptcallscope.md) | The scope [`CancelKeptCalls`](reqqengine.md#cancelkeptcalls) makes. |
 | [`LibraryResolver`](libraryresolver.md) | Finds the .NET library a script's `requires library` names ([.NET interop §1](../design/dotnet-interop.md#1-decided), *Libraries of a script's own*). |

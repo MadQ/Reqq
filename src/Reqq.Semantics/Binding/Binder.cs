@@ -30,8 +30,9 @@ public static class Binder
 	/// (<see cref="TypeScope.SafeCore"/> when it is <see langword="null"/>). Binds even when the tree
 	/// has errors, so one pass reports as much as it can. <paramref name="trace"/> makes the program able to trace, or
 	/// to pause, though it has no <c>trace</c>, for a host that starts its run with a setting (<see cref="BoundProgram.Traces"/>).
+	/// <paramref name="built"/>: it is bound to be built into a program, whose file the script's own is there (<see cref="Runtime.ProgramFile"/>).
 	/// </summary>
-	public static BoundProgram Bind(ParseResult tree, TypeScope? types = null, TraceBinding trace = TraceBinding.Default) => new ProgramBinder(tree, types ?? TypeScope.SafeCore, null, trace).Bind();
+	public static BoundProgram Bind(ParseResult tree, TypeScope? types = null, TraceBinding trace = TraceBinding.Default, bool built = false) => new ProgramBinder(tree, types ?? TypeScope.SafeCore, null, trace) { IsBuilt = built }.Bind();
 
 	/// <summary>
 	/// Binds the code of an <c>interpret</c> (language design §9), with <paramref name="given"/>: the
@@ -200,6 +201,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 
 	/// <summary>Whether a run of the program may move to the IL tier (<see cref="Binder.BindTiered"/>).</summary>
 	public bool MayMove { get; init; }
+
+	/// <summary>Whether it is bound to be built into a program (<see cref="Binder.Bind"/>).</summary>
+	public bool IsBuilt { get; init; }
 	public readonly List<Diagnostic> Diagnostics = [];
 	public readonly Dictionary<string, ProcedureSymbol> Procedures = new(StringComparer.Ordinal);
 	public readonly Dictionary<string, VariableSymbol> Globals = new(StringComparer.Ordinal);

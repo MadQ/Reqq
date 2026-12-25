@@ -1228,6 +1228,8 @@ say what               -- disk full
 	- *As built:* a constant, known when the script is bound: the path itself when it is full, else the one the module resolver
 		answers for the script (§12). So the `reqq` command shows the path as it was typed in its messages, and the script has the full one,
 		also after it changes the current folder. *Rejected:* a property on the engine, as an engine runs many scripts.
+	- *In a program built from the script* (*decided and built 2026-12-25*), the program's own file, `main.dll`, and its folder, in its modules too: what lies beside
+		the program is what it can find on another machine. *Rejected:* the script's path as it was built, which may not be there, and tells the program's users about its author's folders.
 - **A script may start with `main`** (*decided and built 2026-12-23*), for those who come from C# and like it: a script with no
 	instructions outside its procedures, which did nothing before, calls `main(args)` and ends with the `int` it returns.
 	- *Forms:* no parameters or one `array of string`; nothing or an `int`; `async` too, which is waited for; `main` or
@@ -2457,6 +2459,9 @@ the REPL at a console (§13). With no script and input piped in, it runs the inp
 - **An error that the end of the script drops is a line on standard error** (*decided and built 2026-12-24*): that of an `async` call nobody
 	awaited, when an `exit`, an error of the script's own or an earlier such error ends the run ([.NET interop](dotnet-interop.md)). The exit
 	code stays the script's. A host hears of each with `ReqqEngine.AsyncErrorDropped`.
+- **`reqq --build main.reqq --output bin`** (*decided and built 2026-12-25*) makes a program of a script, which `dotnet` runs without `reqq`: [Compiling to disk](compiler.md). It has no
+	sandbox, and building runs nothing and asks nothing. Without `--output` it goes to `bin` beside the script, whatever folder `reqq` runs in, so that
+	no DLL lands among the scripts. Options may come after the script too, as it gets no arguments here. `--sandbox` and `--trace` are RQ9005 with it rather than ignored.
 - **Input:** a script's `parse pull` reads standard input, as UTF-8 when it is piped in, opened
 	at the first read so a script that reads none pays nothing for it. A script the command read
 	from standard input (`-`) has used it up: its `parse pull` reads the end.
@@ -2901,6 +2906,8 @@ Reqq/
 │  ├─ Reqq.Syntax/            source text, lexer, tokens, parser, syntax tree, diagnostics
 │  ├─ Reqq.Semantics/         symbols, type system, binder, bound tree, lowering
 │  ├─ Reqq.Runtime/           ReqqValue, call-site caches, built-in functions; used by both tiers
+│  ├─ Reqq.Program/           what runs around a script: its threads, `address shell`, exit code, Ctrl+C;
+│  │                          used by `reqq` and by the programs it builds
 │  ├─ Reqq.Interpreter/       interpreter tier (closures over the bound tree)
 │  ├─ Reqq.Emit/              IL tier
 │  ├─ Reqq.Hosting/           public embedding API, sandbox policy, address environments, ALCs
@@ -2930,9 +2937,10 @@ fails the build otherwise). Generators are referenced as analyzers only, never a
 | Syntax | (Generators) |
 | Runtime | (Generators) |
 | Semantics | Syntax, Runtime, (Generators) |
+| Program | Runtime |
 | Interpreter | Semantics, Runtime |
-| Emit | Semantics, Runtime |
-| Hosting | Interpreter, Emit |
+| Emit | Semantics, Runtime, Program |
+| Hosting | Interpreter, Emit, Program |
 | Repl | Hosting |
 | LanguageServer | Hosting |
 | Cli | Repl, LanguageServer |
@@ -3701,3 +3709,5 @@ Open questions elsewhere:
 	it assigns a variable of a new type, declared or not, leaves the old one. In an entry that has called a procedure sharing it, a variable can't be declared again (RQ0104).
 - 2026-12-25: §14: `resources/`, the logo, and the icon of `reqq.exe` made from it.
 - 2026-12-25: §13, *Editors*: Visual Studio Code runs the open script in its terminal. §12: `--pause` works on Linux and macOS too.
+- 2026-12-25: §12, `reqq --build` and `--output`: a script as a program ([compiler.md](compiler.md)). New diagnostics RQ0227 and RQ9009. §7: `script.path` and `script.folder` in one are
+	the program's own. §14: `Reqq.Program`, which Emit and Hosting may reference.

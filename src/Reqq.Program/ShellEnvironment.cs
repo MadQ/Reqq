@@ -3,12 +3,14 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Unicode;
-using Reqq.Hosting;
+
+namespace Reqq.Programs;
 
 /// <summary>
 /// The <c>reqq</c> command's address environments <c>shell</c> and <c>capture</c> (language design §12, #23, #28),
 /// granted together with <c>--address shell</c> or the REPL's <c>#address shell</c>: a command runs a program, directly,
-/// and its value is the program's exit code, with the program's output as text for <c>capture</c>.
+/// and its value is the program's exit code, with the program's output as text for <c>capture</c>. A program built with
+/// <c>--build</c> has both.
 /// </summary>
 /// <remarks>
 /// The command's text is split into words at blanks, a word in double quotes keeping its blanks; the first word is
@@ -18,7 +20,7 @@ using Reqq.Hosting;
 /// shares the command's standard input, output and error, but for the output <c>capture</c> reads and the input a command
 /// gives <c>with input</c>.
 /// </remarks>
-static class ShellEnvironment
+public static class ShellEnvironment
 {
 	/// <summary>The environment's name, as <c>address shell</c> and <c>--address shell</c> write it.</summary>
 	public const string Name = "shell";
@@ -26,12 +28,13 @@ static class ShellEnvironment
 	/// <summary>The name of the environment that gives a program's output too. It runs what <c>shell</c> runs, so the one grant is for both.</summary>
 	public const string CaptureName = "capture";
 
-	/// <summary>Registers both environments with <paramref name="engine"/>.</summary>
-	public static void AddTo(ReqqEngine engine)
+	/// <summary>The handler of the environment <paramref name="name"/>, as a run is given it; null for any other name.</summary>
+	public static Delegate? Find(string name) => name switch
 	{
-		engine.Address<Task<int>>(Name, Run);
-		engine.Address<Task<(int code, string output)>>(CaptureName, Capture);
-	}
+		Name => new Func<FormattableString, string?, CancellationToken, Task<int>>(Run),
+		CaptureName => new Func<FormattableString, string?, CancellationToken, Task<(int code, string output)>>(Capture),
+		_ => null,
+	};
 
 	/// <summary>
 	/// Runs <paramref name="command"/>'s program and gives its exit code when it ends. A program that cannot be started
@@ -43,13 +46,13 @@ static class ShellEnvironment
 	/// the program and everything it started. A synchronous handler could only kill it from a callback on the token,
 	/// where a failure to kill would throw into whoever cancelled it.
 	/// </remarks>
-	static Task<int> Run(FormattableString command, string? input, CancellationToken cancellationToken) => Run(command, input, output: null, cancellationToken);
+	public static Task<int> Run(FormattableString command, string? input, CancellationToken cancellationToken) => Run(command, input, output: null, cancellationToken);
 
 	/// <summary>
 	/// Runs <paramref name="command"/>'s program as <c>shell</c> does, and gives its exit code and what it wrote to its
 	/// standard output, without the line break at the end. The script sees the elements by these names.
 	/// </summary>
-	static async Task<(int code, string output)> Capture(FormattableString command, string? input, CancellationToken cancellationToken)
+	public static async Task<(int code, string output)> Capture(FormattableString command, string? input, CancellationToken cancellationToken)
 	{
 		using var output = new MemoryStream();
 		var code = await Run(command, input, output, cancellationToken).ConfigureAwait(false);

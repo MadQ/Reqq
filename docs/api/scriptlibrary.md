@@ -28,6 +28,14 @@ public Assembly? Assembly { get; }
 
 The library's assembly; null for one of [`Refuse`](scriptlibrary.md#refuse).
 
+### File
+
+```csharp
+public string? File { get; init; }
+```
+
+The library's file, for [`Build`](reqqengine.md#build), which copies it: only where [`Assembly`](scriptlibrary.md#assembly) does not know it, as one loaded from its bytes doesn't.
+
 ### Refused
 
 ```csharp

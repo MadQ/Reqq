@@ -285,7 +285,7 @@ public sealed partial class ReqqSession
 				return run();
 
 			RunResult? result = null;
-			ScriptThreads.Run(() => result = run());
+			Programs.ScriptThreads.Run(() => result = run());
 			return result!;
 		}
 		finally
@@ -424,7 +424,7 @@ public sealed partial class ReqqSession
 			var exitValue = ReqqValue.Null;
 			try
 			{
-				exited = ReqqEngine.TellingDropped(dropped, drop => ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, input, errors, threads, drop, out exitValue));
+				exited = Programs.AsyncErrors.Telling(dropped, drop => ScriptInterpreter.RunEntry(program, output, culture, environments, given, made, interpret, cancellation, tracer, cancellationToken, input, errors, threads, drop, out exitValue));
 			}
 			finally
 			{

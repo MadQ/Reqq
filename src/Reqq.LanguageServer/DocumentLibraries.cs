@@ -19,8 +19,11 @@ namespace Reqq.LanguageServer;
 /// A load context holds one library of a name, so each document has a context of its own: another document may use another version. An
 /// abandoned one is unloaded, once nothing remembers a type of it.
 /// </para>
+/// <para>
+/// <c>reqq --build</c> looks at a script's libraries through one too, as building runs nothing of theirs.
+/// </para>
 /// </remarks>
-sealed class DocumentLibraries
+public sealed class DocumentLibraries
 {
 	AssemblyLoadContext? context;
 

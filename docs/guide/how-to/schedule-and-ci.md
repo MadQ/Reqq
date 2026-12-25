@@ -203,4 +203,5 @@ steps:
 - Every option: [the `reqq` command](../../language/command.md).
 - Errors, `warn` and `exit` in the script: [errors](errors.md).
 - Running a script by its name, with a shebang line or a double-click: [run scripts](../start/run-scripts.md).
+- A script as a program, for a machine without `reqq`: [building a program](../../language/command.md#building-a-program).
 - What grants are for: [the sandbox](../concepts/sandbox.md).

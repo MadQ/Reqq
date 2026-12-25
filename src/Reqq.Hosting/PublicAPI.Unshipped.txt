@@ -194,3 +194,10 @@ Reqq.Hosting.LibraryResolvers
 static Reqq.Hosting.LibraryResolvers.Files(string? directory = null, bool shares = false, System.Func<string!, string?>? refuse = null, System.Func<string!, System.Reflection.Assembly!>? load = null) -> Reqq.Hosting.LibraryResolver!
 Reqq.Hosting.ReqqEngine.Libraries.get -> Reqq.Hosting.LibraryResolver?
 Reqq.Hosting.ReqqEngine.Libraries.set -> void
+Reqq.Hosting.BuildResult
+Reqq.Hosting.BuildResult.Built.get -> bool
+Reqq.Hosting.BuildResult.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptDiagnostic!>!
+Reqq.Hosting.BuildResult.WriteTo(string! folder) -> string!
+Reqq.Hosting.ReqqEngine.Build(string! source, string! path, string! name) -> Reqq.Hosting.BuildResult!
+Reqq.Hosting.ScriptLibrary.File.get -> string?
+Reqq.Hosting.ScriptLibrary.File.init -> void

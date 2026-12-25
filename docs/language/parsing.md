@@ -61,6 +61,7 @@ settings = Path.Join(script.folder, "settings.json")
 ```
 
 - In a [module](requires.md) they are the module's own.
+- In a [built program](command.md#building-a-program) they are the program's file and folder, in its modules too.
 - Both are null where there is no file: a script read from standard input, a REPL entry, or a script a host runs
 	without a full path. Null reads as empty.
 - `script` alone is no value. A variable, constant or name of your own called `script` comes first, as for `args`.

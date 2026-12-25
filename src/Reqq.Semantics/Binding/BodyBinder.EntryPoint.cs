@@ -33,7 +33,8 @@ sealed partial class BodyBinder
 	/// <c>script.path</c> and <c>script.folder</c>: the full path of the file the words are in, a module's own in a module, and
 	/// its folder; null when it is no file (<see cref="ParseResult.FileOf"/>). Null for anything else. Known as the script is bound, so
 	/// it is a constant to both tiers, and stays what it was when the script changes the current folder. A name of the script's own
-	/// comes first, as for <see cref="ReadArguments"/>.
+	/// comes first, as for <see cref="ReadArguments"/>. In a script built into a program they are the program's, read as it runs: a
+	/// constant would be a path of the machine it was built on.
 	/// </summary>
 	BoundExpression? ReadScriptFile(SyntaxNode node)
 	{
@@ -45,6 +46,8 @@ sealed partial class BodyBinder
 			program.ArgumentReads.Add((script, this));
 		MeanNamed(script, TypeSymbol.Error, "its path and its folder");
 		MeanNamed(member, TypeSymbol.String, member.Text == "path" ? "the full path of this script" : "the folder this script is in");
+		if (program.IsBuilt)
+			return new BoundPropertyAccess(node, null, typeof(ProgramFile).GetProperty(member.Text == "folder" ? nameof(ProgramFile.Folder) : nameof(ProgramFile.Path))!, []);
 		var path = program.Tree.FileOf(node.Span.Start);
 		if (member.Text == "folder")
 			path = Path.GetDirectoryName(path);

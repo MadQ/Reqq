@@ -13,6 +13,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Reqq.Interpreter\Reqq.Interpreter.csproj" />
 		<ProjectReference Include="..\Reqq.Emit\Reqq.Emit.csproj" />
+		<ProjectReference Include="..\Reqq.Program\Reqq.Program.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

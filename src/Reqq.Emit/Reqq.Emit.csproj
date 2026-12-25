@@ -3,6 +3,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Reqq.Semantics\Reqq.Semantics.csproj" />
 		<ProjectReference Include="..\Reqq.Runtime\Reqq.Runtime.csproj" />
+		<ProjectReference Include="..\Reqq.Program\Reqq.Program.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
