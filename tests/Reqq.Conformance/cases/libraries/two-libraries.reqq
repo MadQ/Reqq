@@ -1,0 +1,7 @@
+-- A library that another needs can be required too; both have the same types.
+requires library "lib/Acme.Widgets.dll"
+requires library "lib/Acme.Gears.dll"
+use Acme.Widgets, Acme.Gears
+g = Widget("a", 2).Gear
+say g.Teeth
+say g is Gear

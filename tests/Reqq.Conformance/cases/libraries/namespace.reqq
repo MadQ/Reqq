@@ -1,0 +1,8 @@
+-- A 'use' of a library's namespace brings all of its types into scope. Timer is the library's, not the one of .NET's
+-- that the script was not granted.
+requires library "lib/Acme.Widgets.dll"
+use Acme.Widgets
+
+say Widget("a", 2)
+say Timer().Ring()
+say "b".Boxed()

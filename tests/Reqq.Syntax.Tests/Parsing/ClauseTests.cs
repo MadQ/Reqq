@@ -301,6 +301,20 @@ public class ClauseTests
 	}
 
 	/// <summary>
+	/// <c>requires library</c> (.NET interop §1, <i>Libraries of a script's own</i>) is a clause only with a string after it:
+	/// <c>library</c> is no keyword of the lexer's, so each other use of the word, after a variable called <c>requires</c> too,
+	/// is a name. Its place is that of any <c>requires</c> (RQ0045).
+	/// </summary>
+	[Test]
+	public async Task Requires_library_is_a_clause_only_before_a_string_at_the_top()
+	{
+		await Assert.That(Tree("requires library \"a.dll\"")).IsEqualTo("(RequiresLibrary Literal:\"a.dll\")");
+		await Assert.That(DiagnosticIds("library = 1\nsay requires library\nlibrary += 1")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("requires library \"a\"\nrequires \"b\"\nuse A.B\nsay 1")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("say 1\nrequires library \"a\"")).IsEqualTo("RQ0045");
+	}
+
+	/// <summary>
 	/// A <c>use</c> names a type by its qualified name, since a simple name says nothing to a host
 	/// that has not granted the type; and it names the type itself, so a <c>?</c> is an error too.
 	/// Both are RQ0019 (expected), once per clause, with the message saying what to write.

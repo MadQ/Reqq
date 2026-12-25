@@ -18,13 +18,14 @@ namespace Reqq.Emit;
 /// </remarks>
 public sealed class LoadedScript : IDisposable
 {
-	readonly ScriptLoadContext context = new();
+	readonly ScriptLoadContext context;
 	readonly ConstructorInvoker constructor;
 	readonly CompiledImage image;
 	int disposed;
 
-	internal LoadedScript(CompiledImage image)
+	internal LoadedScript(CompiledImage image, System.Collections.Immutable.ImmutableArray<Assembly> libraries)
 	{
+		context = new(libraries);
 		this.image = image;
 		var assembly = context.LoadFromStream(new MemoryStream(image.Assembly));
 		var type = assembly.GetType(ScriptBuilder.TypeName, throwOnError: true)!;

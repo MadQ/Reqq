@@ -318,6 +318,8 @@ static partial class ConformanceRunner
 			Modules = ModulesOffLine().IsMatch(source) ? null
 				: modules is null ? ModuleResolvers.Files(CasesRoot)
 				: (name, _) => modules.TryGetValue(name, out var text) ? new ScriptModule(name, text) : null,
+			// A case's libraries are files beside it too; a page's, which has none, are those of cases/libraries/lib.
+			Libraries = (name, requiredBy) => LibraryResolvers.Files(CasesRoot)(name, requiredBy) ?? LibraryResolvers.Files(Path.Combine(CasesRoot, "libraries"))(name, ""),
 		};
 		configure?.Invoke(engine);
 		// What the halt environment cancels: this run's own token, as a host's Ctrl+C or timeout would.

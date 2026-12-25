@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- A library as a script's own: tests load it by its file, and none refers to it. -->
+	<ItemGroup>
+		<ProjectReference Include="..\Acme.Gears\Acme.Gears.csproj" />
+	</ItemGroup>
+</Project>

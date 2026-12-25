@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+	<Import Project="..\Libraries.targets" />
+
 	<!--
 		Tests of the IL tier that the conformance suite cannot make: that the IL it emits
 		verifies, and that a script's load context unloads. They run over the conformance

@@ -1,0 +1,5 @@
+-- invalid: RQ0177
+-- A library with a type in one of .NET's namespaces does not bring .NET's own types there with it.
+requires library "lib/Acme.Widgets.dll"
+use System.IO
+say Crate().Contents

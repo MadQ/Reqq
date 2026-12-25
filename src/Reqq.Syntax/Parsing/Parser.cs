@@ -755,8 +755,8 @@ public static class Parser
 					return;
 				}
 
-				// 'requires' is a keyword only before a string: 'requires = 1' and 'requires(x)' are a variable's.
-				if (IsLoose(first, Keyword.Requires) && next.Kind == TokenKind.String)
+				// 'requires' is a keyword only before a string, or 'library' and one: 'requires = 1' and 'requires(x)' are a variable's.
+				if (IsLoose(first, Keyword.Requires) && (next.Kind == TokenKind.String || IsLibraryWord(next) && Peek(2).Kind == TokenKind.String))
 				{
 					ParseRequires();
 					ExpectEndOfClause();
@@ -821,7 +821,8 @@ public static class Parser
 
 		/// <summary>
 		/// <c>requires "path"</c> (language design §7, <i>Modules</i>): a module the program loads, which
-		/// <see cref="Modules"/> found before the parse. Only at the top of its file, before the first instruction (RQ0045).
+		/// <see cref="Modules"/> found before the parse; or <c>requires library "path"</c>, a .NET library, which the binder asks
+		/// for. Only at the top of its file, before the first instruction (RQ0045).
 		/// </summary>
 		void ParseRequires()
 		{
@@ -829,9 +830,16 @@ public static class Parser
 			if (sawInstruction)
 				Report(DiagnosticCode.RequiresTooLate, Current.Span);
 			var keyword = TakeKeyword();
+			var library = Current.Kind == TokenKind.Identifier;
+			if (library)
+				Leaf(NodeKind.Token);
 			Leaf(NodeKind.Literal);
-			Close(NodeKind.Requires, start, keyword);
+			Close(library ? NodeKind.RequiresLibrary : NodeKind.Requires, start, keyword);
 		}
+
+		/// <summary>Whether <paramref name="token"/> is the word <c>library</c>, which is a keyword nowhere but after <c>requires</c>.</summary>
+		readonly bool IsLibraryWord(in Token token) =>
+			token.Kind == TokenKind.Identifier && text.Slice(token.Start, token.Length).SequenceEqual("library"u8);
 
 		void ParseUseType()
 		{

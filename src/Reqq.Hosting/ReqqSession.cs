@@ -109,8 +109,8 @@ public sealed partial class ReqqSession
 	readonly Lock state = new();
 
 	/// <summary>
-	/// What the last entry with a <c>use</c> could use, when the engine allows everything (<see cref="ReqqEngine.AllowEverything"/>);
-	/// null before one. What a <c>use</c> settles is the session's, as the grant it stands for would be.
+	/// What the last entry with a <c>use</c> could use, when the engine allows everything (<see cref="ReqqEngine.AllowEverything"/>)
+	/// or the entry named a type of a library; null before one. What a <c>use</c> settles is the session's, as the grant it stands for would be.
 	/// </summary>
 	TypeScope? used;
 
@@ -120,7 +120,9 @@ public sealed partial class ReqqSession
 		get
 		{
 			var scope = engine.Scope;
-			return Volatile.Read(ref used) is { } more && scope.AllowsEverything ? scope.With(more.Granted) : scope;
+			if (Volatile.Read(ref used) is not { } more)
+				return scope;
+			return (scope.AllowsEverything ? scope.With(more.Granted) : scope).WithLibrariesOf(more);
 		}
 	}
 

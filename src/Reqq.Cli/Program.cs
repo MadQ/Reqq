@@ -39,7 +39,8 @@ static class Command
 		  --allow <name>           lets the script use a .NET type beyond the safe core, by its
 		                           full name (assembly-qualified outside the core library), or
 		                           the types of a namespace ('System.IO', or 'Acme.Tools, Acme'
-		                           for those in one assembly); repeat it for more
+		                           for those in one assembly); or a library the script requires,
+		                           by its file ('lib/Acme.dll'); repeat it for more
 		  --address shell          lets the script run programs: 'address shell "git status"'
 		                           runs one, directly, and gives its exit code, and 'address
 		                           capture "git status"' gives its exit code and its output
@@ -98,6 +99,8 @@ static class Command
 		var grantAll = false;
 		var sandbox = false;
 		List<(string Name, Action<ReqqEngine> Grant)> allowed = [];
+		var libraries = new LibraryGrants();
+		string? library = null;
 		string[] arguments = [];
 
 		for (var i = 0; i < args.Length; i++)
@@ -144,6 +147,15 @@ static class Command
 					pauses &= trace != ScriptTrace.Off;
 					break;
 				case "--allow":
+					if (LibraryGrants.IsName(args[i + 1]))
+					{
+						library = args[++i];
+						if (!File.Exists(library))
+							return Fail(CannotGrant, $"no library '{library}'");
+						libraries.Allow(Path.GetFullPath(library));
+						break;
+					}
+
 					var (grant, refusal) = Grantable(args[++i]);
 					if (grant is null)
 						return Fail(CannotGrant, refusal!);
@@ -206,7 +218,7 @@ static class Command
 		{
 			// Typed at a console: the REPL. Piped in: a script, as with '-'.
 			if (!Console.IsInputRedirected)
-				return Repl(allowed, trace, pauses, shell, unboxed);
+				return library is not null ? Fail(CannotGrant, $"the REPL loads no libraries yet, so not '{library}'") : Repl(allowed, trace, pauses, shell, unboxed);
 			script = "-";
 		}
 
@@ -249,6 +261,8 @@ static class Command
 			Output = Console.Out, ErrorOutput = Console.Error, Input = script == "-" ? TextReader.Null : new StandardInputReader(), Tier = tier, Trace = trace,
 			TracePauses = pauses, TraceOutput = Console.Error, Modules = files is null ? modules : files.Resolver(modules),
 			InterpretModules = files is null ? interpretModules : files.Resolver(interpretModules),
+			// An interpret's code too: what the user allowed is all it can load.
+			Libraries = LibraryResolvers.Files(shares: unboxed is not null, refuse: unboxed is not null ? null : libraries.Refuse),
 			// Before the script starts, so they are there when it fails, and above what it says.
 			Warned = WriteAll,
 			AsyncErrorDropped = WriteDropped,
@@ -273,6 +287,8 @@ static class Command
 		{
 			if (name == RememberedGrants.Shell)
 				shell = true;
+			else if (LibraryGrants.IsLine(name))
+				libraries.AllowLine(name);
 			else if (Grantable(name).Grant is { } grant)
 				Apply(engine, [(name, grant)]);
 		}
@@ -296,6 +312,7 @@ static class Command
 		// compile, so nothing of it has run by then. What it needs may show only once other grants are given.
 		HashSet<string> asked = [];
 	run:
+		libraries.Clear();
 		Console.CancelKeyPress += stop;
 		try
 		{
@@ -313,8 +330,8 @@ static class Command
 			};
 			Console.Error.WriteLine($"{ScriptPlace.Of(e)?.ToString() ?? path}: error {id}: {message}");
 			// Code an interpret gave is compiled as it runs: what it needs is found then (RQ1009).
-			if (e is ReqqException failed && failed.MissingGrants.Count + failed.MissingNamespaces.Count > 0)
-				WriteAllowHint(failed.MissingGrants, failed.MissingNamespaces);
+			if (e is ReqqException failed)
+				WriteAllowHint(failed.MissingGrants, failed.MissingNamespaces, failed.Description.Contains(LibraryGrants.NotAllowed) ? libraries.Missing : []);
 			// 130, 128 plus SIGINT's 2, is what a shell reports for a command an interrupt stopped.
 			return e is ReqqCanceledException ? Interrupted : 1;
 		}
@@ -332,8 +349,10 @@ static class Command
 		// Said in the question, when there was one.
 		if (!result.Ran && asked.Count == 0 && changed.Count > 0)
 			Console.Error.WriteLine($"reqq: what was always allowed to the script does not count, as this changed since: {string.Join(", ", changed)}");
-		if (result.MissingGrants.Count + result.MissingNamespaces.Count > 0)
-			WriteAllowHint(result.MissingGrants, result.MissingNamespaces);
+		if (!result.Ran && asked.Count == 0 && libraries.Changed is { Length: > 0 } others)
+			Console.Error.WriteLine($"reqq: a library that was always allowed changed since: {string.Join(", ", others)}");
+		if (!result.Ran)
+			WriteAllowHint(MissingTypes(), result.MissingNamespaces, libraries.Missing);
 		// RQ0175 for 'shell' or 'capture', which the command has and was not asked for.
 		if (!shell && result.Diagnostics.Any(NeedsShell))
 			Console.Error.WriteLine($"reqq: to let the script run programs, run it with --address {ShellEnvironment.Name}");
@@ -342,31 +361,43 @@ static class Command
 
 		return ExitCode(result.ExitValue);
 
+		// The types the script misses. A name of one no 'use' asks for (RQ0133) may be a type of a library that is not loaded
+		// yet, and the .NET type of that name a wrong guess: then none, until the library is.
+		IReadOnlyList<Type> MissingTypes() =>
+			libraries.Missing.Length > 0 && result.Diagnostics.Any(d => d.Id == "RQ0133") ? [] : result.MissingGrants;
+
 		// Whether the user was asked for what the script misses, and gave it. Not asked when a grant would not make the
 		// script run, as it has other errors too; when there is no console to ask on and answer at; or when what it misses
-		// was given already, which would ask for ever.
+		// was given already, which would ask for ever. Without a library, the names of its types are errors, which are no
+		// such others: all the binder's, from RQ0100 on, may be.
 		bool Granted()
 		{
+			var missing = libraries.Missing;
 			if (Console.IsInputRedirected || Console.IsErrorRedirected
-				|| result.Diagnostics.Any(d => d.Severity == ScriptSeverity.Error && d.Id is not ("RQ0133" or "RQ0177") && !NeedsShell(d)))
+				|| result.Diagnostics.Any(d => d.Severity == ScriptSeverity.Error && d.Id is not ("RQ0133" or "RQ0177") && !NeedsShell(d)
+					&& !(missing.Length > 0 && (string.CompareOrdinal(d.Id, "RQ0100") >= 0 || d.Message.Contains(LibraryGrants.NotAllowed)))))
 				return false;
 			// As --allow takes them, without the quotes a shell needs.
-			string[] names = [.. AllowNames(result.MissingGrants, result.MissingNamespaces).Select(name => name.Trim('\'', '"'))];
+			string[] names = [.. AllowNames(MissingTypes(), result.MissingNamespaces).Select(name => name.Trim('\'', '"'))];
 			var needsShell = !shell && result.Diagnostics.Any(NeedsShell);
 			string[] all = needsShell ? [.. names, RememberedGrants.Shell] : names;
 			var before = asked.Count;
 			asked.UnionWith(all);
+			asked.UnionWith(missing);
 			if (asked.Count == before)
 				return false;
 
 			var onlyOnce = file is null ? "the script has no path to remember it for"
 				: remembered is null ? "there is nowhere to remember it"
 				: files?.Paths.Any(path => !RememberedGrants.CanHold(path)) == true ? "a module has no path to remember it for"
+				: missing.Any(path => !RememberedGrants.CanHold(path)) ? "a library has no path to remember it for"
+				// What a library loads is not known before it runs, so there is no telling whether it is still the same.
+				: files is not null && missing.Length > 0 ? "an elevated run asks for a library each time"
 				: null;
 			// Keys typed before the question was there are no answer to it.
 			while (Console.KeyAvailable)
 				Console.ReadKey(intercept: true);
-			var answer = GrantPrompt.Ask(Console.In, Console.Error, file ?? path, names, needsShell, onlyOnce, untilChanged: files is not null, changed);
+			var answer = GrantPrompt.Ask(Console.In, Console.Error, file ?? path, names, needsShell, onlyOnce, untilChanged: files is not null, [.. changed, .. libraries.Changed], missing);
 			if (answer == GrantPrompt.Answer.No)
 				return false;
 
@@ -389,9 +420,10 @@ static class Command
 			// What was read before the question is what the answer is for: the script compiles again from now on.
 			files?.Approve(strict: answer == GrantPrompt.Answer.Always || always.Count > 0);
 			changed = [];
+			var lines = libraries.AllowMissing();
 			if (answer == GrantPrompt.Answer.Always)
 			{
-				always = [.. always.Union(all)];
+				always = [.. LibraryGrants.Without(always, lines).Union(all), .. lines];
 				try
 				{
 					remembered!.Set(file!, [.. always, .. files?.Lines ?? []]);
@@ -720,9 +752,15 @@ static class Command
 		}
 	}
 
-	/// <summary>The line that tells the user which <c>--allow</c> options grant <paramref name="types"/> and <paramref name="namespaces"/>.</summary>
-	static void WriteAllowHint(IReadOnlyList<Type> types, IReadOnlyList<string> namespaces, string what = "what the script needs, run it with") =>
-		Console.Error.WriteLine($"reqq: to grant {what} {string.Join(" ", AllowNames(types, namespaces).Select(n => $"--allow {n}"))}");
+	/// <summary>
+	/// The line that tells the user which <c>--allow</c> options grant <paramref name="types"/>, <paramref name="namespaces"/> and the
+	/// <paramref name="libraries"/> at these paths; none for none of them.
+	/// </summary>
+	static void WriteAllowHint(IReadOnlyList<Type> types, IReadOnlyList<string> namespaces, string[] libraries)
+	{
+		if (types.Count + namespaces.Count + libraries.Length > 0)
+			Console.Error.WriteLine($"reqq: to grant what the script needs, run it with {string.Join(" ", AllowNames(types, namespaces).Concat(libraries.Select(path => $"\"{GrantPrompt.Printable(path)}\"")).Select(n => $"--allow {n}"))}");
+	}
 
 	/// <summary>How <c>--allow</c> and <c>#allow</c> name <paramref name="types"/>, then <paramref name="namespaces"/>.</summary>
 	static IEnumerable<string> AllowNames(IReadOnlyList<Type> types, IReadOnlyList<string> namespaces) =>

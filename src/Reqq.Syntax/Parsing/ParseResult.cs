@@ -92,9 +92,15 @@ public sealed class ParseResult
 	{
 		if (PartFiles is not null && PartFiles.TryGetValue(Source.GetPlace(position).Path, out var file))
 			return file;
-		var path = InModule(position) ? Source.GetPlace(position).Path : scriptFile ?? Source.Path;
+		var path = PathOf(position);
 		return Path.IsPathFullyQualified(path) ? path : null;
 	}
+
+	/// <summary>
+	/// The path of the file that <paramref name="position"/> is in, as the host gave it, full or not, which what the file names
+	/// counts from: for an <c>interpret</c>'s code, the file the <c>interpret</c> is in. Empty for none, as in a REPL entry.
+	/// </summary>
+	public string PathOf(int position) => InModule(position) ? Source.GetPlace(position).Path : scriptFile ?? Source.Path;
 
 	/// <summary>The tokens the tree was parsed from.</summary>
 	public LexResult Lex { get; }

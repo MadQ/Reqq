@@ -159,8 +159,8 @@ first
 - **You cannot declare a class.** So a method that wants a type of your own, or your own implementation of an interface, can't have it
 	from a script. Often there is an overload that takes a lambda: `list.Sort(lam (a, b) to b.CompareTo(a))`. For a few values
 	together, use a [tuple](../../language/tuples.md).
-- **NuGet packages** are not there. The `reqq` command knows the libraries of the .NET runtime itself, so not Windows Forms, WPF or
-	ASP.NET either. A C# program that [runs scripts](../../hosting/permissions.md) can give them its own libraries.
+- **NuGet packages** are not fetched. The `reqq` command knows the libraries of the .NET runtime itself, so not Windows Forms, WPF or
+	ASP.NET. A script names any other library by its file: [`requires library "lib/Acme.dll"`](../../language/libraries.md). A C# program that [runs scripts](../../hosting/permissions.md) can give them its own libraries.
 
 ## See also
 

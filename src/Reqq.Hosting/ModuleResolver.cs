@@ -151,5 +151,5 @@ public static class ModuleResolvers
 	/// Windows has several spellings for them (<c>\\server</c>, <c>\\?\UNC\server</c>, <c>\??\UNC\server</c>). Elsewhere a share is
 	/// a folder like any other.
 	/// </summary>
-	static bool OnShare(string path) => OperatingSystem.IsWindows() && path is not [>= 'A' and <= 'Z' or >= 'a' and <= 'z', ':', '\\', ..];
+	internal static bool OnShare(string path) => OperatingSystem.IsWindows() && path is not [>= 'A' and <= 'Z' or >= 'a' and <= 'z', ':', '\\', ..];
 }

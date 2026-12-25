@@ -190,6 +190,64 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// A library a script requires is not loaded until the user allows it: RQ0055, and at the end the option that allows it,
+	/// which works as it is. With the sandbox off it is loaded without. The command loads it for an <c>interpret</c>'s code on
+	/// the same terms.
+	/// </summary>
+	/// <remarks>
+	/// The library is <c>Acme.Widgets</c> with <c>Acme.Gears</c>, which it needs, beside it, copied to the script's own folder.
+	/// The <c>use</c> of a namespace that no loaded library has is an error as well (RQ0101), which the user need not mind. An
+	/// <c>--allow</c> of a library that is not there fails before the script runs, as a wrong name does.
+	/// </remarks>
+	[Test]
+	public async Task A_library_is_loaded_once_it_is_allowed()
+	{
+		using var folder = new ScriptFolder();
+		var library = CopyLibrary(folder, "Acme.Widgets.dll");
+		CopyLibrary(folder, "Acme.Gears.dll");
+		var script = folder.Write("widgets.reqq", "requires library \"Acme.Widgets.dll\"\nuse Acme.Widgets\nsay Widget(\"a\", 2)");
+		var interprets = folder.Write("interprets.reqq", """"interpret """requires library "Acme.Widgets.dll"; use Acme.Widgets; say Widget("b", 3)""" """");
+
+		var refused = Reqq(script);
+		await Assert.That((refused.Code, refused.Output)).IsEqualTo((1, ""));
+		await Assert.That(refused.Error).StartsWith($"{script}(1,18): error RQ0055: The library 'Acme.Widgets.dll' is not loaded: its code can do anything you can, and it was not allowed to run.\n");
+		await Assert.That(refused.Error).EndsWith($"reqq: to grant what the script needs, run it with --allow \"{library}\"\n");
+		await Assert.That(Reqq(interprets).Error).EndsWith($"reqq: to grant what the script needs, run it with --allow \"{library}\"\n");
+
+		await Assert.That(Reqq("--allow", library, script)).IsEqualTo(new Run(0, "a (2)\n", ""));
+		await Assert.That(Reqq("--allow", library, interprets)).IsEqualTo(new Run(0, "b (3)\n", ""));
+		await Assert.That(Reqq("--dangerously-grant-all", script).Output).IsEqualTo("a (2)\n");
+		await Assert.That(Reqq("--allow", library + ".dll", script).Error).StartsWith("reqq: error RQ9002: no library ");
+	}
+
+	/// <summary>
+	/// A library without one that it needs is RQ0055, which names the missing one, not a .NET error out of the compiler.
+	/// </summary>
+	/// <remarks>
+	/// <c>Widget</c> has a property of a type in <c>Acme.Gears</c>, which is not copied here. A process of its own is needed for
+	/// this, as one that has loaded <c>Acme.Gears</c> has it for good.
+	/// </remarks>
+	[Test]
+	public async Task A_library_that_lacks_another_says_which()
+	{
+		using var folder = new ScriptFolder();
+		var library = CopyLibrary(folder, "Acme.Widgets.dll");
+		var script = folder.Write("widgets.reqq", "requires library \"Acme.Widgets.dll\"\nuse Acme.Widgets\nsay Widget(\"a\", 2).Gear");
+
+		var run = Reqq("--allow", library, script);
+
+		await Assert.That(run).IsEqualTo(new Run(1, "", $"{script}(1,18): error RQ0055: The library 'Acme.Widgets.dll' is not loaded: it needs the library 'Acme.Gears', which is not beside it.\n"));
+	}
+
+	/// <summary>Copies a library of <c>tests/libraries</c> to <paramref name="folder"/>, and gives its full path there.</summary>
+	static string CopyLibrary(ScriptFolder folder, string name)
+	{
+		var path = Path.Combine(folder.Path, name);
+		File.Copy(Path.Combine(AppContext.BaseDirectory, "cases", "libraries", "lib", name), path);
+		return path;
+	}
+
+	/// <summary>
 	/// When the code of an <c>interpret</c> needs a type the command did not grant, the script
 	/// compiles and the code fails as it runs (RQ1009); the command still ends with the option that
 	/// grants the type, and running it with that option works, as for a type the script itself needs.

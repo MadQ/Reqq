@@ -1050,6 +1050,7 @@ end shout
 	named, not a type. It goes at the top, before the first instruction, as `use` does (RQ0045).
 	*Rejected:* `#load`, which in the REPL runs a script in the session, and a module is not run;
 	`use "file"`, which would mix files into what a host grants.
+	`requires library "path"` is for a .NET library ([.NET interop §1](dotnet-interop.md#libraries-of-a-scripts-own-requires-library)).
 - **Names are flat**, as Rexx finds an external routine by its name: a module's procedures and
 	constants join the script's, and the same name in two files is an error that names both
 	(RQ0198). Qualified names (`strings.shout`) or an alias (`requires "x" as x`) can come later
@@ -3656,3 +3657,6 @@ Open questions elsewhere:
 	*Completion*: extension methods after a dot, and only types at a word after `as` and `of`, in the REPL too.
 - 2026-12-24: §13, *Editors*: hover, go to definition and an outline in Visual Studio Code, from the language server. The hosting API has
 	`ReqqEngine.Describe` and `ReqqEngine.Outline`.
+- 2026-12-24: §7, *Modules*, §12: `requires library "path"` for .NET libraries, which `reqq` asks for, and `--allow lib/Acme.dll`
+	([.NET interop §1](dotnet-interop.md#libraries-of-a-scripts-own-requires-library)).
+- 2026-12-24: [Visual Studio](visual-studio.md), a new note: what an extension would take, and `.rqproj` files as SDK-style projects.

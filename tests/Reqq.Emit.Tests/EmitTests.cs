@@ -45,6 +45,10 @@ public partial class EmitTests
 		return File.Exists(path) ? new ModuleText(path, File.ReadAllText(path)) : null;
 	}
 
+	/// <summary>A case's libraries, found the same way and loaded.</summary>
+	static LibraryAnswer? CaseLibrary(string name, string requiredBy) =>
+		new(System.Reflection.Assembly.LoadFrom(Path.GetFullPath(name, Path.GetDirectoryName(Path.GetFullPath(requiredBy, CasesRoot))!)));
+
 	/// <summary>
 	/// The assembly every conformance program compiles to passes ILVerify with no errors: every
 	/// method's stack is balanced and typed at every instruction, every branch stays inside its
@@ -70,7 +74,7 @@ public partial class EmitTests
 	{
 		var source = File.ReadAllText(Path.Combine(CasesRoot, name)).Replace("\r\n", "\n");
 		var tree = Modules.Parse(SourceText.From(source, name), abutment: true, isChecked: true, CaseModule, out _);
-		var program = Binder.Bind(tree, Environments(source, Grants(source)));
+		var program = Binder.Bind(tree, Environments(source, Grants(source)).WithLibraryLookup(CaseLibrary));
 		await Assert.That(program.HasErrors).IsFalse().Because("only a program without errors is compiled");
 
 		var image = ScriptCompiler.Compile(program);
@@ -309,6 +313,8 @@ public partial class EmitTests
 	{
 		readonly Dictionary<string, string> paths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
 			.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+			// The libraries that cases require (Libraries.targets), which are none of the process's own.
+			.Concat(Directory.EnumerateFiles(Path.Combine(CasesRoot, "libraries", "lib"), "*.dll"))
 			.ToDictionary(path => Path.GetFileNameWithoutExtension(path), StringComparer.OrdinalIgnoreCase);
 		readonly Dictionary<string, PEReader> readers = new(StringComparer.OrdinalIgnoreCase);
 		readonly Lock gate = new();

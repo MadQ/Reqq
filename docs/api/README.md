@@ -9,6 +9,8 @@ The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which
 |---|---|
 | [`ExecutionTier`](executiontier.md) | Which execution tier runs a script ([language design §11](../design/language-design.md#11-execution-architecture)). |
 | [`KeptCallScope`](keptcallscope.md) | The scope [`CancelKeptCalls`](reqqengine.md#cancelkeptcalls) makes. |
+| [`LibraryResolver`](libraryresolver.md) | Finds the .NET library a script's `requires library` names ([.NET interop §1](../design/dotnet-interop.md#1-decided), *Libraries of a script's own*). |
+| [`LibraryResolvers`](libraryresolvers.md) | Ready-made [`LibraryResolver`](libraryresolver.md)s. |
 | [`ModuleResolver`](moduleresolver.md) | Finds the module a script's `requires` names ([language design §7](../design/language-design.md#7-control-flow), *Modules*). |
 | [`ModuleResolvers`](moduleresolvers.md) | Ready-made [`ModuleResolver`](moduleresolver.md)s. |
 | [`ReqqCanceledException`](reqqcanceledexception.md) | The end of a run its host cancelled with a [`CancellationToken`](https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken), [RQ1010](../diagnostics/RQ1010.md) ([language design §7](../design/language-design.md#7-control-flow), *Cancellation*), with the place the run had got to when it stopped. |
@@ -20,6 +22,7 @@ The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which
 | [`ScriptCompletionKind`](scriptcompletionkind.md) | What a [`ScriptCompletion`](scriptcompletion.md) names. |
 | [`ScriptCompletions`](scriptcompletions.md) | What [`Complete`](reqqsession.md#complete) offers. |
 | [`ScriptDiagnostic`](scriptdiagnostic.md) | A problem the compiler found in a script, with its place ([language design §12](../design/language-design.md#12-embedding)). |
+| [`ScriptLibrary`](scriptlibrary.md) | A .NET library a [`LibraryResolver`](libraryresolver.md) found. |
 | [`ScriptModule`](scriptmodule.md) | A module a [`ModuleResolver`](moduleresolver.md) found. |
 | [`ScriptOutlineItem`](scriptoutlineitem.md) | A procedure or a constant in the outline of a script ([`Outline`](reqqengine.md#outline)). |
 | [`ScriptPlace`](scriptplace.md) | Where in a script a run-time error happened ([language design §7](../design/language-design.md#7-control-flow), run-time errors). |

@@ -1,0 +1,4 @@
+-- The library's own type in one of .NET's namespaces is the library's, by its name.
+requires library "lib/Acme.Widgets.dll"
+use System.IO.Crate
+say Crate().Contents

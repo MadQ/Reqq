@@ -1,0 +1,4 @@
+-- invalid: RQ0055
+-- A file that is no .NET library.
+requires library "lib/notes.txt"
+say "not run"

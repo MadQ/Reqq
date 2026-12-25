@@ -1,0 +1,23 @@
+-- A script requires a .NET library by its file, relative to its own, and names what it uses of it in a 'use': no grant
+-- beyond the library is needed (.NET interop §1, Libraries of a script's own).
+requires library "lib/Acme.Widgets.dll"
+use Acme.Widgets.Widget, Acme.Widgets.Box of T, Acme.Widgets.Texts
+
+w = Widget("left", 3)
+say w.Name w.Size
+w.Size += 1
+say w
+say Widget.Largest(w, Widget("right", 9))
+say w.Each(lam n to "#" || n)
+b = Box of int(42)
+say b.Content + 1
+say "ahoy".Boxed()
+say total([w, Widget("up")])
+
+procedure total(widgets as array of Widget) as int
+	sum = 0
+	do x over widgets
+		sum += x.Size
+	end
+	return sum
+end total

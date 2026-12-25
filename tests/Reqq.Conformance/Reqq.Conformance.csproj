@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+	<Import Project="..\Libraries.targets" />
+
 	<!--
 		The conformance suite: Reqq programs in cases/ with their expected output or
 		diagnostics, each run on both execution tiers through the hosting API, and REPL

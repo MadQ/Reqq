@@ -323,7 +323,7 @@ engine.AllowAssembly(typeof(Acme.Widgets.Widget).Assembly);   // every public ty
 - *As built:* a host's own type that is denied reads to a script as a name never declared (RQ0100),
 	not as a type it may not use (RQ0133): the binder looks for a type it could name in that error
 	only in `System` namespaces, so a denial does not tell a script which of the host's types exist.
-	The `reqq` command has no assembly grant: loading an assembly from a path is a choice of its own.
+	The `reqq` command has no assembly grant; a script asks for a library with `requires library` (below).
 
 ### Granting everything: `ReqqEngine.AllowEverything`
 
@@ -347,6 +347,41 @@ engine.AllowEverything();   // no sandbox: for scripts trusted as the host's own
 - `Deny` still holds, against an accident: with reflection granted, it stops nobody. `AllowInterpret`, `RegexTimeout` and the
 	`address` environments are not types, and stay as the host sets them.
 - It cannot be taken back; a host that wants both kinds of script makes two engines.
+
+### Libraries of a script's own: `requires library`
+
+*Decided and built 2026-12-24, for scripts the `reqq` command runs and for hosts ([reference](../language/libraries.md)).*
+
+```text
+requires library "lib/Acme.Widgets.dll"
+use Acme.Widgets
+```
+
+- **The script names the file,** next to the `use` that names what it takes from it. *Why not a project file:* the owner wants Reqq projects
+	in Visual Studio one day, and those will be real SDK-style MSBuild projects ([Visual Studio](visual-studio.md)), with its
+	`PackageReference` and `ProjectReference`. A second, smaller format of our own would then be one too many; and a script of one file that needs
+	one library should stay one file. ooRexx has the clause (`::requires "name" library`), and C#'s file-based programs have `#:package`.
+- **A request, not a grant.** Nothing a script writes grants anything to it. The host's `Libraries` resolver answers, and there is none by default (RQ0053).
+- **A library is a grant of everything:** its code runs as the host's own, and no check of names can hold it. So the question `reqq` asks says so, and
+	is asked for each library by its full path.
+- **One question, not two.** The `use` is met by the library, with no grant of the types: whoever lets its code run has nothing left to protect from
+	its names.
+- **Its types still need a `use`** (RQ0225), so that a library's `Timer` or `Path` does not make a name of the script's ambiguous, or
+	change what it means, when the library is updated. The message names the library.
+- **A namespace .NET has too is not met by the library** (RQ0177): a library with one type in `System.IO` would otherwise seem to grant it.
+	The library's own types there are in scope.
+- **What a library needs** is loaded from beside it, but is not the script's (RQ0226). It asked for one library, and which others that one happens
+	to use can change with its version.
+- **Loaded with `Assembly.LoadFrom`,** into .NET's own context, for the life of the process. *Rejected:* a load context for each script, which could be
+	unloaded and could hold two versions. The same type would then be two types, so a value could not go from one script to another or to the host.
+- **Always, until it changes.** `reqq` remembers the answer with the file's SHA-256, in any run and not only an elevated one: the path
+	`bin/Acme.dll` says less about what is in it than a script's own path does. The files the library needs are not watched, as they are known only once it has
+	run. An elevated run therefore offers *once* alone, as an answer kept there must not be one that a program of the user's can change the meaning of.
+- **`Deny` holds** for a library's types.
+- **Found again at each run,** as modules are: the engine asks the resolver whether its answers are the same before it runs a program it kept.
+- Next: the same in the REPL and in the language server. The language server promises to run nothing of a script; whether reading a library's types can run code of
+	the library's (the constructors of its attributes, say) is to be tested first. After that, packages: `requires package "Dapper" "2.1.35"`, with a plan of its own
+	for downloads, versions and what they bring along.
 
 ### Taking a type away: `ReqqEngine.Deny`
 
@@ -2079,3 +2114,4 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-24: §1, *Static members of a generic type* ([#38](https://github.com/MadQ/Reqq/issues/38)): `(Comparer of int).Default`.
 - 2026-12-24: §1, *Static members of a generic type*: **Breaking:** `Dictionary of (string, int).KeyCollection(d)` is RQ0101, as it is with
 	the type in parentheses. Write `Dictionary.KeyCollection of (string, int)(d)`.
+- 2026-12-24: §1, *Libraries of a script's own*: `requires library "path"`, RQ0053 to RQ0055, RQ0225 and RQ0226. The hosting API has `ReqqEngine.Libraries` and `LibraryResolvers`.

@@ -177,6 +177,15 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0052: something named <c>true</c>, <c>false</c>, <c>null</c>, <c>not</c> or <c>lam</c>, which could never be read; the arguments are the name and what an expression reads it as.</summary>
 	NameNeverRead = 52,
 
+	/// <summary>RQ0053: a <c>requires library</c> where the host loads no libraries.</summary>
+	NoLibraryResolver = 53,
+
+	/// <summary>RQ0054: a <c>requires library</c> whose library the host's resolver does not find; the argument is the name.</summary>
+	LibraryNotFound = 54,
+
+	/// <summary>RQ0055: a library that is not loaded, as the host's resolver refuses it or something it needs is missing; the arguments are the name and why.</summary>
+	LibraryRefused = 55,
+
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
 	/// <summary>RQ0100: a variable read before anything declares or assigns it.</summary>
@@ -600,6 +609,12 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0224: a comparison after a joined text that starts with a string, which compares all of it; the argument is the operator. An information.</summary>
 	ComparisonAfterText = 224,
 
+	/// <summary>RQ0225: a type of a library the script requires, which no <c>use</c> names; the arguments are the type, its library and its namespace.</summary>
+	LibraryTypeNotUsed = 225,
+
+	/// <summary>RQ0226: a type of a library that a required one needs, which the script does not require itself; the arguments are the type and its library.</summary>
+	LibraryNotRequired = 226,
+
 	/// <summary>RQ0666: a <c>jump</c> without <c>anyway</c>, where <c>#dijkstra on</c> asks for this warning.</summary>
 	JumpConsideredHarmful = 666,
 }
@@ -825,6 +840,11 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.StepIsZero => "The loop's step ('by') is 0, so the loop would never move on. For a loop that runs until something leaves it, write 'do forever'.",
 		DiagnosticCode.EntryPointShape => $"The script cannot start with '{Argument}': {Argument2}. A 'main' has no parameters, or one 'array of string', and returns nothing or an 'int', the exit code.",
 		DiagnosticCode.ModuleRefused => $"The host does not load the module '{Argument}': {Argument2}.",
+		DiagnosticCode.NoLibraryResolver => "No library can be loaded here: the host loads no libraries (it sets no library resolver).",
+		DiagnosticCode.LibraryNotFound => $"There is no library '{Argument}': its path counts from the folder of the file that requires it.",
+		DiagnosticCode.LibraryRefused => $"The library '{Argument}' is not loaded: {Argument2}.",
+		DiagnosticCode.LibraryTypeNotUsed => $"The type '{Argument}' is in the library '{Argument2}', and no 'use' at the top of the script names it or its namespace.",
+		DiagnosticCode.LibraryNotRequired => $"The type '{Argument}' is in the library '{Argument2}', which a library of the script's needs. To use it here, the script needs a 'requires library' for it too.",
 		DiagnosticCode.RawStringLineIndent => "This line of a raw string does not start with the same blanks as the line of its closing quotes.",
 		DiagnosticCode.ObjectComparedWithText => $"This compares a string with a value of type '{Argument}' as objects, not as text, so it can be False for equal text. For text, compare with 'string(…)' of it, or test it with 'is'.",
 		DiagnosticCode.NotBeforeComparison => $"'not' comes before '{Argument}', so it flips the bits of the {Argument2} first. For the opposite of the comparison, put parentheses around it: 'not (… {Argument} …)'.",

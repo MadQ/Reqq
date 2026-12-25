@@ -56,6 +56,9 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0050](RQ0050.md) | A raw string's line indented less than its closing quotes | error |
 | [RQ0051](RQ0051.md) | Module refused | error |
 | [RQ0052](RQ0052.md) | Name that could never be read | error |
+| [RQ0053](RQ0053.md) | No library can be loaded here | error |
+| [RQ0054](RQ0054.md) | Library not found | error |
+| [RQ0055](RQ0055.md) | Library not loaded | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
 are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the tools'
@@ -190,6 +193,8 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0222](RQ0222.md) | `not` before a comparison | warning |
 | [RQ0223](RQ0223.md) | `otherwise` after joined text | warning |
 | [RQ0224](RQ0224.md) | Comparison after joined text | info |
+| [RQ0225](RQ0225.md) | A library's type that no `use` names | error |
+| [RQ0226](RQ0226.md) | A type of a library that another needs | error |
 | [RQ0666](RQ0666.md) | Jump considered harmful | warning |
 
 | ID | Title | Severity |

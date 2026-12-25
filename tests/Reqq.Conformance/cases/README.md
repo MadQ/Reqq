@@ -78,6 +78,9 @@ what it should do next to it:
 	`-- module: lib/text.reqq`: it is not run, and the page's other samples may require it by that
 	name. A line `-- modules: off`, in a case or a sample, is a host that loads no modules.
 
+- **Libraries** a case names with `requires library` are found the same way. The two there are, `Acme.Widgets` and `Acme.Gears`, are
+	projects in `tests/libraries/`, which the build copies to `cases/libraries/lib/`. A page of `docs/` requires them as `lib/Acme.Widgets.dll`.
+
 - **No script threads:** a line `-- threads: off`, in a case or a sample, is a host that gives the
 	script none (`ReqqEngine.ScriptThreads`), as a browser or WASI has none: it runs on the test's
 	thread, each async body to its end on its caller's, and an `await` of a task that is not done is

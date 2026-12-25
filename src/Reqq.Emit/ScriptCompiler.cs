@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -55,7 +56,7 @@ public static class ScriptCompiler
 		if (!RuntimeFeature.IsDynamicCodeSupported)
 			throw new PlatformNotSupportedException("The IL tier needs dynamic code, which this process does not support (Native AOT): use the interpreter.");
 
-		return new LoadedScript(Images.GetValue(program, ScriptBuilder.Build));
+		return new LoadedScript(Images.GetValue(program, ScriptBuilder.Build), program.Types.Libraries);
 	}
 
 	/// <summary>Compiles <paramref name="program"/> without running it.</summary>
@@ -65,12 +66,26 @@ public static class ScriptCompiler
 /// <summary>
 /// A collectible context for one script's assembly. The assembly refers to Reqq.Runtime, which must
 /// be the host's own copy (its type tags are compared by reference), so that one is handed back
-/// whichever context the host itself runs in.
+/// whichever context the host itself runs in. So are the <paramref name="libraries"/> the script requires, and what they need, which
+/// a host may have loaded in a context of its own.
 /// </summary>
-sealed class ScriptLoadContext() : AssemblyLoadContext("Reqq script", isCollectible: true)
+sealed class ScriptLoadContext(ImmutableArray<Assembly> libraries) : AssemblyLoadContext("Reqq script", isCollectible: true)
 {
 	static readonly Assembly runtime = typeof(ReqqValue).Assembly;
 
-	protected override Assembly? Load(AssemblyName assemblyName) =>
-		AssemblyName.ReferenceMatchesDefinition(assemblyName, runtime.GetName()) ? runtime : null;
+	protected override Assembly? Load(AssemblyName assemblyName)
+	{
+		if (AssemblyName.ReferenceMatchesDefinition(assemblyName, runtime.GetName()))
+			return runtime;
+		foreach (var library in libraries)
+			if (library.GetName().Name == assemblyName.Name)
+				return library;
+		// What a library needs is beside it, in its context; the interpreter found it by the library asking.
+		foreach (var library in libraries)
+			if (Array.Exists(library.GetReferencedAssemblies(), r => r.Name == assemblyName.Name))
+				foreach (var loaded in GetLoadContext(library)?.Assemblies ?? [])
+					if (loaded.GetName().Name == assemblyName.Name)
+						return loaded;
+		return null;
+	}
 }

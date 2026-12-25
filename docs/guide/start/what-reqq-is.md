@@ -80,10 +80,9 @@ with no pipes, redirects or globs: you capture the output of one program and giv
 **When the program is large.** Use C#. A Reqq script can be split into procedures and modules, but it cannot declare classes,
 records or enums of its own.
 
-**When you depend on packages.** Reqq has no packages of its own, and the `reqq` command cannot fetch a NuGet package or
-reference a library: `--allow` finds only the types that come with .NET and `reqq`. A script with
-[no sandbox](../../language/command.md#no-sandbox) can load a DLL by its path, with `Assembly.LoadFrom`, but what it uses of it is
-then not checked before the script runs. A host program can give its scripts the types it has loaded.
+**When you depend on packages.** Reqq has no packages of its own, and the `reqq` command cannot fetch a NuGet package. A script can use
+a .NET library from its file with [`requires library`](../../language/libraries.md), so a package works when you download it yourself and
+it is plain .NET code. One that brings many others along is more work than it is worth.
 
 **When you want the comforts of Windows elsewhere.** Running a script by its name through `--register`, and running it with
 a double-click, are for Windows. So is the colored preview in Explorer, which you

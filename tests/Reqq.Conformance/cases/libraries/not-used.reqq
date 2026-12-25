@@ -1,0 +1,8 @@
+-- invalid: RQ0225 RQ0225 RQ0225
+-- A type of a required library is in scope only where a 'use' names it or its namespace. The message says so, also for
+-- Timer, whose name one of .NET's own types has too.
+requires library "lib/Acme.Widgets.dll"
+say Widget("a")
+say Timer().Ring()
+procedure f(w as Widget)
+end f

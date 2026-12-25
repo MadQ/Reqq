@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+	<Import Project="..\Libraries.targets" />
+
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Reqq.Hosting\Reqq.Hosting.csproj" />
 	</ItemGroup>

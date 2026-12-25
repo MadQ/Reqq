@@ -70,6 +70,70 @@ public class GrantTests
 	}
 
 	/// <summary>
+	/// A library is asked for by its full path, with what loading it means; "always" says that it ends when the library changes.
+	/// </summary>
+	[Test]
+	public async Task The_question_says_what_a_library_can_do()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+
+		var answer = GrantPrompt.Ask(new StringReader("a\n"), output, "/s.reqq", [], shell: false, onlyOnce: null, changed: ["/lib/a.dll"], libraries: ["/lib/a.dll"]);
+
+		await Assert.That(answer).IsEqualTo(GrantPrompt.Answer.Always);
+		await Assert.That(output.ToString()).IsEqualTo("""
+			reqq: /s.reqq asks for more than a script may use by default:
+			  to load the library /lib/a.dll, whose code can do anything you can
+			Changed since it was always allowed: /lib/a.dll
+			Allow it? [o]nce, [a]lways for this script, until the library changes, [N]o: 
+			""".ReplaceLineEndings("\n"));
+	}
+
+	/// <summary>
+	/// A library is allowed as the file it was when the user was asked. The remembered line allows it in later runs, until the
+	/// file changes: then it is refused, and said to have changed; allowed again, its new line takes the old one's place among
+	/// the script's lines and leaves the others.
+	/// </summary>
+	/// <remarks>
+	/// Each <see cref="LibraryGrants"/> stands for a run. What the file holds does not matter here, as nothing loads it. One the
+	/// command line names (<see cref="LibraryGrants.Allow"/>) is allowed whatever it holds: the user names it anew each run.
+	/// </remarks>
+	[Test]
+	public async Task Always_ends_when_the_library_changes()
+	{
+		var folder = Directory.CreateTempSubdirectory("reqq-grants-");
+		try
+		{
+			var path = Path.Combine(folder.FullName, "a b.dll");
+			File.WriteAllText(path, "one");
+			var first = new LibraryGrants();
+			await Assert.That(first.Refuse(path)).IsEqualTo(LibraryGrants.NotAllowed);
+			await Assert.That(first.Missing).IsEquivalentTo([path]);
+			await Assert.That(first.Changed).IsEmpty();
+			var line = first.AllowMissing().Single();
+			await Assert.That(first.Refuse(path)).IsNull();
+
+			var second = new LibraryGrants();
+			second.AllowLine(line);
+			await Assert.That(second.Refuse(path)).IsNull();
+			File.WriteAllText(path, "two");
+			await Assert.That(second.Refuse(path)).IsEqualTo(LibraryGrants.NotAllowed);
+			await Assert.That(second.Changed).IsEquivalentTo([path]);
+			var newer = second.AllowMissing();
+			await Assert.That(LibraryGrants.Without(["System.IO.File", line], newer)).IsEquivalentTo(["System.IO.File"]);
+			await Assert.That(newer.Single()).IsNotEqualTo(line);
+
+			var named = new LibraryGrants();
+			named.Allow(path);
+			File.WriteAllText(path, "three");
+			await Assert.That(named.Refuse(path)).IsNull();
+		}
+		finally
+		{
+			folder.Delete(recursive: true);
+		}
+	}
+
+	/// <summary>
 	/// Footgun mode is off until it is turned on, stays on for the runs after that, and is off again when it is turned off;
 	/// turning on what is on, or off what is off, is no error. The same holds for the file the user's is, in a folder that
 	/// need not be there, and, on Windows, for the registry, where the machine's is.

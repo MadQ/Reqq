@@ -78,7 +78,7 @@ Reqq looks at the first one or two words and symbols of a clause, in this order:
 | Starts with | Clause |
 |---|---|
 | a directive line, `#…` | [directive](source.md#directives) |
-| `use` and a name, `requires` and a string | [`use`](use.md) or [`requires`](requires.md) |
+| `use` and a name, `requires` and a string, `requires library` and a string | [`use`](use.md), [`requires`](requires.md) or [`requires library`](libraries.md) |
 | a name and `:` | [label](#labels) |
 | a name and `as` | [declaration](variables.md#declarations-and-assignments) |
 | a name and `=` (or `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `\|\|=`) | assignment |
