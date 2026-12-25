@@ -43,8 +43,8 @@ static class ReqqProgram
 	{
 		try
 		{
-			// Path.IsPathRooted takes '\x' and 'c:x' too, which .NET Framework has no method to tell apart from full ones.
-			return Path.IsPathRooted(path) && string.Equals(Path.GetFullPath(path), path.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase) && File.Exists(path);
+			// Path.IsPathRooted takes '\x' and 'c:x' too, and .NET Framework has no method that tells them apart from full ones: their roots do.
+			return Path.GetPathRoot(path) is { Length: >= 3 } && File.Exists(path);
 		}
 		catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException)
 		{
