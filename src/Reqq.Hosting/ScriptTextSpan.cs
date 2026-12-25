@@ -49,7 +49,7 @@ public enum ScriptTextKind
 	/// <summary>The name of any other member: a property, a field, an event, a value of an enum.</summary>
 	Member,
 
-	/// <summary>A namespace outside a type's place, <c>System</c> in <c>System.Math.Max(1, 2)</c>.</summary>
+	/// <summary>A namespace, or a part of one: <c>System</c> in <c>System.Math.Max(1, 2)</c>, <c>System.IO</c> in <c>use System.IO</c>.</summary>
 	Namespace,
 }
 

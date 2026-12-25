@@ -100,20 +100,21 @@ public class CheckTests
 	/// named like its own type, which is the type before a static member and the variable before another; a name in a lambda that is
 	/// bound for several overloads; a type before its dot is typed, which is an error and still a type; and a name that is nothing, as an
 	/// argument, where it could have been an enum's value until the call was settled; and a type that is a later part of a pattern,
-	/// where the parser reads a value.
+	/// where the parser reads a value. In a <c>use</c>, a namespace, a type, and a type nested in another.
 	/// </summary>
 	[Test]
 	[Arguments("constant top = 1\nsay top", "Constant:top Constant:top")]
 	[Arguments("say twice(1)\nprocedure twice(n)\n\treturn n\nend", "Procedure:twice Procedure:twice Name:n Name:n")]
 	[Arguments("f as Func of (int, int) = twice\nprocedure twice(n as int)\n\treturn n\nend", "Name:f Type:Func Type:int Type:int Procedure:twice Procedure:twice Name:n Type:int Name:n")]
 	[Arguments("say Math.Max(1, 2) System.Math.PI", "Type:Math Method:Max Namespace:System Type:Math Member:PI")]
-	[Arguments("use System.Text.StringBuilder\nb = StringBuilder(\"x\")\nsay b.Append(\"y\").Length double(3)", "Type:System Type:Text Type:StringBuilder Name:b Type:StringBuilder Name:b Method:Append Member:Length Type:double")]
+	[Arguments("use System.Text.StringBuilder\nb = StringBuilder(\"x\")\nsay b.Append(\"y\").Length double(3)", "Namespace:System Namespace:Text Type:StringBuilder Name:b Type:StringBuilder Name:b Method:Append Member:Length Type:double")]
 	[Arguments("a = [1, 2]\nsay a.Cast of object().Count()", "Name:a Name:a Method:Cast Type:object Method:Count")]
 	[Arguments("day as DayOfWeek = Friday\nif day is Monday then nop", "Name:day Type:DayOfWeek Member:Friday Name:day Member:Monday")]
 	[Arguments("DayOfWeek as DayOfWeek = Friday\nsay DayOfWeek.Monday DayOfWeek.ToString()", "Name:DayOfWeek Type:DayOfWeek Member:Friday Type:DayOfWeek Member:Monday Name:DayOfWeek Method:ToString")]
 	[Arguments("constant top = 1\na = [1, 2]\nsay a.Select(lam x to Math.Max(x, top)).Count()", "Constant:top Name:a Name:a Method:Select Name:x Type:Math Method:Max Name:x Constant:top Method:Count")]
 	[Arguments("say Math", "Type:Math")]
-	[Arguments("x as object = 1\nif x is string or int or not System.DateTime then nop", "Name:x Type:object Name:x Type:string Type:int Type:System Type:DateTime")]
+	[Arguments("x as object = 1\nif x is string or int or not System.DateTime then nop", "Name:x Type:object Name:x Type:string Type:int Namespace:System Type:DateTime")]
+	[Arguments("use System.IO, System.IO.File, System.Environment.SpecialFolder", "Namespace:System Namespace:IO Namespace:System Namespace:IO Type:File Namespace:System Type:Environment Type:SpecialFolder")]
 	[Arguments("say Math.Max(1, totl)", "Type:Math Method:Max Name:totl")]
 	public async Task Names_are_told_apart(string script, string expected)
 	{

@@ -20,4 +20,4 @@ What a piece of a script's text is, for coloring it. The kinds after [`ScriptTex
 - `Procedure` (9): The name of a procedure, where it is declared and used.
 - `Method` (10): The name of a .NET method that is called, `Max` in `Math.Max(1, 2)`.
 - `Member` (11): The name of any other member: a property, a field, an event, a value of an enum.
-- `Namespace` (12): A namespace outside a type's place, `System` in `System.Math.Max(1, 2)`.
+- `Namespace` (12): A namespace, or a part of one: `System` in `System.Math.Max(1, 2)`, `System.IO` in `use System.IO`.

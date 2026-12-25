@@ -53,6 +53,7 @@ sealed partial class BodyBinder
 
 		// Both messages name the type as the script wrote it: dots for a nested type, 'of (K, V)' for a generic one.
 		var type = FindNamed(program.Types, qualified, arity);
+		NoteUsed(name, type);
 		if (type is null)
 		{
 			// Not a type: a namespace, met only by a grant of the namespace, not by grants of its types one by one.
@@ -66,7 +67,7 @@ sealed partial class BodyBinder
 
 			// Then what nothing has loaded yet, a type or a namespace: last, as looking there is slow the first time.
 			if ((arity != 0 || !TypeScope.IsLoadedNamespace(qualified)) && FindNamed(program.Types, qualified, arity, unloaded: true) is { } found)
-				type = found;
+				NoteUsed(name, type = found);
 			else if (arity == 0 && (TypeScope.IsLoadedNamespace(qualified) || LoadableTypes.LoadNamespace(qualified)))
 			{
 				if (program.GrantsUses && LoadableTypes.LoadNamespace(qualified))
@@ -112,6 +113,20 @@ sealed partial class BodyBinder
 		// Nothing to grant for a type the host denied: it knows.
 		if (program.Types.MissingGrant(type) is { } needed)
 			program.NeedGrant(needed, node.Span.Start);
+	}
+
+	/// <summary>Notes what the parts of a <c>use</c>'s <paramref name="name"/> are: <paramref name="type"/>, the types it is nested in, and namespaces.</summary>
+	void NoteUsed(SyntaxNode name, Type? type)
+	{
+		if (program.Names is null)
+			return;
+		for (; ; name = name.Children[0], type = type?.DeclaringType)
+		{
+			var isLast = name.Kind != NodeKind.MemberAccess;
+			Note(isLast ? name : name.Children[^1], type is null ? TextKind.Namespace : TextKind.Type);
+			if (isLast)
+				return;
+		}
 	}
 
 	/// <summary>

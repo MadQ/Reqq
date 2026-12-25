@@ -875,25 +875,16 @@ sealed partial class BodyBinder
 
 	// ── Types and conversions ───────────────────────────────────────────────────────
 
-	/// <summary>
-	/// Notes a type's name, and all of a qualified one, as the classifier has them in a type's place. It cannot see every such
-	/// place: that <c>int</c> in <c>x is string or int</c> is a type and no value takes the value's type to say.
-	/// </summary>
-	void NoteType(SyntaxNode node)
-	{
-		for (; node.Kind == NodeKind.MemberAccess; node = node.Children[0])
-			Note(node.Children[^1], TextKind.Type);
-		Note(node, TextKind.Type);
-	}
-
 	/// <summary>A type written in the source: C#'s keyword types, <c>dynamic</c>, the numeric model's named types, granted .NET types (simple, qualified, nested or generic), and <c>T?</c>.</summary>
 	TypeSymbol BindType(SyntaxNode node)
 	{
 		program.EnsureStack(node);
 		if (node.IsMissing)
 			return TypeSymbol.Error;
+		// The classifier cannot see every type's place: that 'int' in 'x is string or int' is one takes the value's type to say.
+		// What is left of a dot is noted as it is bound.
 		if (program.Names is not null)
-			NoteType(node);
+			Note(node.Kind == NodeKind.MemberAccess ? node.Children[^1] : node, TextKind.Type);
 
 		switch (node.Kind)
 		{
