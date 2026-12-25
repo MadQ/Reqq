@@ -245,7 +245,8 @@ abstract class Completer
 			var valueType = symbol.ClrType;
 			if (!typesOnly && scope.IsGranted(valueType))
 			{
-				AddElements(symbol, items);
+				if (!isDynamic)
+					AddElements(symbol, items); // found as the script is bound, too
 				AddMembers(valueType, instance: true, items);
 				if (!isDynamic)
 					AddExtensions(valueType, items); // an extension method is found as the script is bound

@@ -58,6 +58,22 @@ public class FileCompleteTests
 		await Assert.That(Names(script)).Contains("mine").And.Contains("wrong");
 
 	/// <summary>
+	/// The binder binds a lambda once for each overload of the call it is given to. What it sees at the best try counts, all of it: <c>size</c> has a
+	/// type only where <c>x</c> is a string. At the try with a number, the lambda as a whole looks as good as before, and what is in it doesn't.
+	/// </summary>
+	[Test]
+	[Arguments("First")]
+	[Arguments("Last")]
+	public async Task A_lambda_tried_for_each_overload_offers_what_the_best_try_saw(string method)
+	{
+		var engine = new ReqqEngine();
+		engine.Allow(typeof(Tries));
+		var script = $"Tries.{method}(lam x do\n\tsize = x.Length\n\treturn si";
+		var item = engine.Complete(script, script.Length).Items.Single(i => i.Text == "size");
+		await Assert.That(item.Detail).IsEqualTo("size as int");
+	}
+
+	/// <summary>
 	/// A tuple offers its elements by the names its type gives them, with their types, which .NET's type does not know; its fields,
 	/// <c>Item1</c>, too, and past the seventh <c>Item8</c>, for which .NET has no field. In a lambda as well, whose parameter is an element of the list.
 	/// </summary>
@@ -191,4 +207,20 @@ public class FileCompleteTests
 		await Assert.That((completions.Start, completions.Length)).IsEqualTo((24, 4));
 		await Assert.That(completions.Items.Select(i => i.Text)).Contains("completed").And.DoesNotContain("completed_");
 	}
+}
+
+/// <summary>Methods for <see cref="FileCompleteTests"/> whose two overloads give a lambda's parameter two types. Not nested in it, as a script writes <c>Tries</c> alone.</summary>
+public static class Tries
+{
+	/// <summary>With a string.</summary>
+	public static void First(Func<string, int> f) => f("");
+
+	/// <summary>With a number, which has no <c>Length</c>.</summary>
+	public static void First(Func<int, int> f) => f(0);
+
+	/// <summary>The same two, the other way around: which the binder tries last must not matter.</summary>
+	public static void Last(Func<int, int> f) => f(0);
+
+	/// <summary>With a string.</summary>
+	public static void Last(Func<string, int> f) => f("");
 }

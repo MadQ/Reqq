@@ -333,6 +333,18 @@ public class CompleteTests
 	}
 
 	/// <summary>
+	/// A tuple's eighth element is offered as <c>Item8</c> where the type is known when the entry is compiled, and not of a <c>dynamic</c> variable:
+	/// .NET has no such field, so reading it as the entry runs is an error.
+	/// </summary>
+	[Test]
+	public async Task Elements_past_the_seventh_are_offered_of_a_typed_tuple_only()
+	{
+		var session = NewSession("t = (1, 2, 3, 4, 5, 6, 7, 8)", "d as dynamic = (1, 2, 3, 4, 5, 6, 7, 8)");
+		await Assert.That(Names(Complete(session, "say (1, 2, 3, 4, 5, 6, 7, 8).|"))).Contains("Item8");
+		await Assert.That(Names(Complete(session, "say d.|"))).Contains("Item7").And.DoesNotContain("Item8");
+	}
+
+	/// <summary>
 	/// After a namespace, the namespaces and the granted types in it: <c>System.Collections.</c> offers
 	/// <c>Generic</c>, and <c>System.Collections.Generic.</c> offers <c>List</c>.
 	/// </summary>

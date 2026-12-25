@@ -22,7 +22,8 @@ namespace Reqq.Hosting.Tests;
 /// </remarks>
 public class AsyncMachineTests
 {
-	static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
+	/// <summary>Only a hang takes this long. Ten seconds was not enough on a computer that runs every test project at once.</summary>
+	static readonly TimeSpan Bound = TimeSpan.FromSeconds(60);
 
 	static BoundProgram Bind(string source) =>
 		Binder.Bind(Parser.Parse(SourceText.From(source)), TypeScope.SafeCore.With([typeof(Gate), typeof(Gate.NoFlow), typeof(Gate.NoFlowAwaiter)]));

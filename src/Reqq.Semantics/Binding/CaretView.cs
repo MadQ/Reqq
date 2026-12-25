@@ -17,13 +17,11 @@ namespace Reqq.Semantics.Binding;
 /// <param name="left">The index of the node left of the dot, or -1.</param>
 public sealed class CaretView(int position, int left = -1)
 {
-	readonly List<VariableSymbol> variables = [];
-
-	/// <summary>For each node the caret was seen in, how many variables had an error for a type there, at the best time.</summary>
-	readonly Dictionary<int, int> untyped = [];
+	/// <summary>What there was in each node the caret is in, by its index, at the best time, with how many of the variables had an error for a type.</summary>
+	readonly Dictionary<int, (int Untyped, List<VariableSymbol> Variables)> best = [];
 
 	/// <summary>The variables that can be used there: those that have a type by then, a name nearer first.</summary>
-	public IReadOnlyList<VariableSymbol> Variables => variables;
+	public IReadOnlyList<VariableSymbol> Variables { get; private set; } = [];
 
 	/// <summary>The constants that can be used there; null when the binder never came by.</summary>
 	public IReadOnlyList<ConstantSymbol>? Constants { get; private set; }
@@ -50,12 +48,10 @@ public sealed class CaretView(int position, int left = -1)
 	internal void Saw(SyntaxNode node, List<VariableSymbol> variables, List<ConstantSymbol> constants, List<ProcedureSymbol> procedures)
 	{
 		var unknown = variables.Count(v => v.Type is null or { Kind: TypeKind.Error });
-		if (untyped.TryGetValue(node.Index, out var before) && unknown > before)
-			return;
-		untyped[node.Index] = unknown;
-		this.variables.Clear();
-		this.variables.AddRange(variables);
-		(Constants, Procedures) = (constants, procedures);
+		// The best time's again, not just nothing: a node around this one may have come by since, which knows fewer names.
+		if (!best.TryGetValue(node.Index, out var before) || unknown <= before.Untyped)
+			best[node.Index] = before = (unknown, variables);
+		(Variables, Constants, Procedures) = (before.Variables, constants, procedures);
 	}
 
 	internal void SawLeft(TypeSymbol? value, TypeSymbol? type)
