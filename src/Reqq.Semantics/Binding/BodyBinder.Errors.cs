@@ -128,6 +128,7 @@ sealed partial class BodyBinder
 				Report(DiagnosticCode.AlreadyDeclared, named, named.Text);
 			variable = new VariableSymbol(named.Text, type, owner is null ? VariableKind.TopLevel : VariableKind.Local, owner, slots.Count);
 			slots.Add(variable);
+			Defines(named, variable);
 			store = new BoundAssignment(named, variable, new BoundVariable(named, caught));
 			blockVariables.Add((variable.Name, variable));
 		}

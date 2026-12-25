@@ -934,6 +934,45 @@ public sealed class ReqqEngine
 	}
 
 	/// <summary>
+	/// What the word at <paramref name="position"/> in <paramref name="source"/>, a script, means, and where it is declared, for an
+	/// editor that shows it under the mouse and goes there (language design §13, <i>Editors</i>).
+	/// </summary>
+	/// <remarks>
+	/// The whole script is compiled for it, as <see cref="Check"/> does, and nothing runs. It may have errors. A
+	/// member of a <c>dynamic</c> value is found only when the script runs, so little is said of one.
+	/// </remarks>
+	/// <param name="source">The script.</param>
+	/// <param name="position">A place in the word, or right after it, in UTF-16 characters from the start of <paramref name="source"/>.</param>
+	/// <param name="path">The script's file name, to find its modules; empty for none.</param>
+	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names, as for <see cref="Check"/>.</param>
+	/// <returns>What the word means; <see langword="null"/> for a keyword, for text that is no word, and for a name that means nothing there.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not in <paramref name="source"/>.</exception>
+	public ScriptWord? Describe(string source, int position, string path = "", bool grantUses = false)
+	{
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(path);
+		ArgumentOutOfRangeException.ThrowIfNegative(position);
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(position, source.Length);
+		var scope = Volatile.Read(ref types);
+		var modules = Modules;
+		return OnScriptThread(() => Describer.Describe(source, position, path, modules, scope, grantUses));
+	}
+
+	/// <summary>The procedures and the constants that <paramref name="source"/>, a script, declares, for an editor's outline of it (language design §13, <i>Editors</i>).</summary>
+	/// <remarks>The script is only parsed, so this is fast, and one with errors has an outline too. What its modules declare is not in it.</remarks>
+	/// <param name="source">The script.</param>
+	/// <param name="path">The script's file name, for the places; empty for none.</param>
+	/// <returns>Those at the top level, in the order they are written, each with those in it.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
+	public IReadOnlyList<ScriptOutlineItem> Outline(string source, string path = "")
+	{
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(path);
+		return OnScriptThread(() => Describer.Outline(source, path));
+	}
+
+	/// <summary>
 	/// Compiles and runs <paramref name="source"/> as <see cref="Run"/> does, without blocking the calling thread: the
 	/// task completes when the script has run (language design §12). What <see cref="Run"/> would throw, the task holds
 	/// instead, the script's own exceptions with their places (<see cref="ScriptPlace.Of"/>).

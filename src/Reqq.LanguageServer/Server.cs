@@ -8,7 +8,7 @@ namespace Reqq.LanguageServer;
 
 /// <summary>
 /// A language server for Reqq scripts (language design §13, <i>Editors</i>): an editor tells it what its documents hold as they
-/// are typed, and gets the errors and warnings <c>reqq</c> would give, and what each word is, to color it, over the Language
+/// are typed, and gets the errors and warnings <c>reqq</c> would give, what each word is, to color it, and what it means, over the Language
 /// Server Protocol 3.17. It never runs a script.
 /// </summary>
 /// <remarks>
@@ -211,6 +211,16 @@ public sealed partial class Server
 				var completions = Completions(parameters);
 				asked.Add((id.DeepClone(), null, completions));
 			}
+			else if (method is "textDocument/hover" or "textDocument/definition")
+			{
+				var about = About(parameters, method == "textDocument/hover" ? Hover : Definition);
+				asked.Add((id.DeepClone(), null, about));
+			}
+			else if (method == "textDocument/documentSymbol")
+			{
+				var text = documents.GetValueOrDefault(Text(parameters["textDocument"]?["uri"]) ?? "")?.Text;
+				asked.Add((id.DeepClone(), null, () => text is null ? null : Symbols(engine.Outline(text))));
+			}
 			else
 				Fail(id, MethodNotFound, $"This server has no '{method}'.");
 		}
@@ -255,6 +265,9 @@ public sealed partial class Server
 				["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1 }, // 1: the whole text
 				["semanticTokensProvider"] = new JsonObject { ["legend"] = SemanticTokens.Legend(), ["full"] = true },
 				["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") },
+				["hoverProvider"] = true,
+				["definitionProvider"] = true,
+				["documentSymbolProvider"] = true,
 			},
 			["serverInfo"] = new JsonObject { ["name"] = "reqq", ["version"] = version },
 		};
@@ -417,6 +430,51 @@ public sealed partial class Server
 		};
 	}
 
+	/// <summary>
+	/// What <paramref name="shown"/> makes of the word at a request's place (<see cref="ReqqEngine.Describe"/>), as an answer to it, with the text as it
+	/// is now; null without its document, or where no word means anything.
+	/// </summary>
+	Func<JsonNode?> About(JsonObject parameters, Func<ScriptWord, Document, JsonNode?> shown)
+	{
+		if (!documents.TryGetValue(Text(parameters["textDocument"]?["uri"]) ?? "", out var document) || parameters["position"] is not { } position)
+			return () => null;
+		var text = document.Text;
+		var at = Offset(text, position["line"]!.GetValue<int>(), position["character"]!.GetValue<int>());
+		return () => engine.Describe(text, at, document.Path, grantUses: true) is { } word ? shown(word, document) : null;
+	}
+
+	/// <summary>What is shown under the mouse: one line of Reqq, which the editor colors as it does a script.</summary>
+	static JsonNode Hover(ScriptWord word, Document document) => new JsonObject
+	{
+		["contents"] = new JsonObject { ["kind"] = "markdown", ["value"] = $"```reqq\n{word.Detail}\n```" },
+		["range"] = Range(word.Place),
+	};
+
+	/// <summary>Where the word is declared, in the document or a module of it.</summary>
+	JsonNode? Definition(ScriptWord word, Document document) => word.Definition is not { } place ? null : new JsonObject
+	{
+		["uri"] = place.Path == document.Path ? document.Uri : UriOf(place.Path),
+		["range"] = Range(place),
+	};
+
+	/// <summary>The outline of a document, as the protocol has it: 12 a function, 14 a constant.</summary>
+	static JsonArray Symbols(IReadOnlyList<ScriptOutlineItem> items)
+	{
+		var symbols = new JsonArray();
+		foreach (var item in items)
+			symbols.Add((JsonNode)new JsonObject
+			{
+				["name"] = item.Name,
+				["kind"] = item.Kind == ScriptTextKind.Constant ? 14 : 12,
+				["range"] = Range(item.Place),
+				["selectionRange"] = Range(item.NamePlace),
+				["children"] = Symbols(item.Items),
+			});
+		return symbols;
+	}
+
+	/// <summary>The name an editor has for the file at <paramref name="path"/>: that of its document when it is open.</summary>
+	string UriOf(string path) => documents.Values.FirstOrDefault(d => FileUris.Paths.Equals(d.Path, path))?.Uri ?? FileUris.FromPath(path);
 	/// <summary>Where character <paramref name="character"/> of line <paramref name="line"/> is in <paramref name="text"/>, both from 0; the line's end past it, as the protocol has it.</summary>
 	static int Offset(string text, int line, int character)
 	{
@@ -452,7 +510,7 @@ public sealed partial class Server
 			{
 				["location"] = new JsonObject
 				{
-					["uri"] = documents.Values.FirstOrDefault(d => FileUris.Paths.Equals(d.Path, worst.Path))?.Uri ?? FileUris.FromPath(worst.Path),
+					["uri"] = UriOf(worst.Path),
 					["range"] = Range(worst.Line, worst.Column, worst.EndLine, worst.EndColumn),
 				},
 				["message"] = worst.Message,
@@ -515,6 +573,7 @@ public sealed partial class Server
 		["end"] = new JsonObject { ["line"] = endLine - 1, ["character"] = endColumn - 1 },
 	};
 
+	static JsonObject Range(ScriptRange place) => Range(place.Line, place.Column, place.EndLine, place.EndColumn);
 	// ── Messages ──────────────────────────────────────────────────────────────────
 
 	void Publish(Document document, JsonArray diagnostics)

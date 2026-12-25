@@ -164,6 +164,8 @@ sealed partial class BodyBinder
 		if (EnumMember(e, name.Name) is not { } member)
 			return UnknownName(name.Syntax, e);
 		Note(name.Syntax, TextKind.Member);
+		if (program.Word is not null)
+			Mean(name.Syntax, e.ClrType.GetField(name.Name), e);
 		if (name.IsProcedure)
 			return ReportClash(name.Syntax, e);
 		if (!CheckGranted(e, name.Syntax))

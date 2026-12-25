@@ -82,6 +82,7 @@ sealed partial class BodyBinder
 			var type = declared ?? (usable ? value.Type : TypeSymbol.Error);
 			variable = new VariableSymbol(name, type, owner is null ? VariableKind.TopLevel : VariableKind.Local, owner, slots.Count) { IsReadOnly = true };
 			slots.Add(variable);
+			Defines(named, variable);
 			statements.Add(new BoundAssignment(header, variable, value));
 		}
 

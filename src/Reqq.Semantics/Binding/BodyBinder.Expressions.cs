@@ -175,6 +175,7 @@ sealed partial class BodyBinder
 	{
 		LookAround(node);
 		var bound = BindNameCore(node);
+		MeanValue(node, bound);
 		// An error's name is noted in UnknownName, and one that may be an enum's member in ConvertEnumName.
 		if (program.Names is not null && bound is not (BoundError or BoundEnumName))
 			Note(node, bound is BoundProcedureGroup ? TextKind.Procedure : FindConstant(node.Text) is not null ? TextKind.Constant : TextKind.Name);
@@ -231,6 +232,10 @@ sealed partial class BodyBinder
 			Note(node, TypeSymbol.FromKeyword(name) is not null || program.Types.Find(name, 0).Length > 0 ? TextKind.Type
 				: program.Types.IsNamespace(name) ? TextKind.Namespace
 				: variable is null && FindProcedure(name) is not null ? TextKind.Procedure : TextKind.Name);
+		if (program.Word is not null)
+			Mean(node, TypeSymbol.FromKeyword(name) ?? (program.Types.Find(name, 0) is [var named, ..] ? named
+				: program.Types.IsNamespace(name) ? name
+				: (object?)variable ?? FindProcedure(name)));
 		if (TypeSymbol.FromKeyword(name) is not null || program.Types.Find(name, 0).Length > 0)
 			Report(DiagnosticCode.NotAValue, node, name, program.Tree.Lex[program.Tree[node.Index].Token + 1].Kind == TokenKind.OpenParen ? "a type before a blank" : "a type");
 		else if (program.Types.IsNamespace(name))
@@ -664,20 +669,23 @@ sealed partial class BodyBinder
 		if (Peek(name) is { Type: { } variableType } && (variableType.IsDelegate || variableType.Kind == TypeKind.Dynamic))
 		{
 			var variable = new BoundVariable(callee, Lookup(name)!);
+			Mean(callee, variable.Variable);
 			return variableType.Kind == TypeKind.Dynamic && constantBeingBound is null && FindProcedure(name) is { } beside
 				? BindCallOfEither(call, callee, variable, beside, arguments)
 				: BindDelegateCall(call, callee, variable, arguments);
 		}
 
-		if (FindProcedure(name) is not null)
+		if (FindProcedure(name) is { } called)
 		{
 			Note(callee, TextKind.Procedure);
+			Mean(callee, called);
 			return BindProcedureCall(call, callee, arguments);
 		}
 
 		if (TypeSymbol.FromKeyword(name) is { } keywordType)
 		{
 			Note(callee, TextKind.Type);
+			Mean(callee, keywordType);
 			// BigInteger(1, 2)-like calls of the named numeric types with constructors make objects; one value is a cast.
 			if (arguments.Count != 1 && keywordType.Kind == TypeKind.Clr && keywordType.ClrType.GetConstructors().Length > 0)
 				return BindObjectCreation(call, callee, keywordType, arguments);
@@ -686,7 +694,11 @@ sealed partial class BodyBinder
 
 		var types = program.Types.Find(name, 0);
 		if (types.Length > 0)
+		{
 			Note(callee, TextKind.Type);
+			Mean(callee, types[0]);
+		}
+
 		if (types.Length == 1)
 			return BindObjectCreation(call, callee, TypeSymbol.From(types[0]), arguments);
 		if (types.Length > 1)
@@ -709,6 +721,7 @@ sealed partial class BodyBinder
 		// rather than "no procedure".
 		if (FindExposed(name) is { } notDelegate)
 			return BindDelegateCall(call, callee, ReadExposed(callee, name, notDelegate.Type), arguments);
+		MeanVariable(callee);
 		if (Lookup(name) is { Type: { Kind: not TypeKind.Error } } value)
 			return BindDelegateCall(call, callee, new BoundVariable(callee, value), arguments);
 		return BindProcedureCall(call, callee, arguments);
@@ -891,10 +904,18 @@ sealed partial class BodyBinder
 		{
 			case NodeKind.Name:
 				if (TypeSymbol.FromKeyword(node.Text) is { } type)
+				{
+					Mean(node, type);
 					return type;
-				return ResolveTypeName(node, node.Text, 0) is { } clr ? Holdable(node, TypeSymbol.From(clr)) : TypeSymbol.Error;
+				}
+
+				var simple = ResolveTypeName(node, node.Text, 0);
+				Mean(node, simple);
+				return simple is { } clr ? Holdable(node, TypeSymbol.From(clr)) : TypeSymbol.Error;
 			case NodeKind.MemberAccess:
-				return ResolveQualifiedType(node, 0) is { } qualified ? Holdable(node, TypeSymbol.From(qualified)) : TypeSymbol.Error;
+				var dotted = ResolveQualifiedType(node, 0);
+				MeanMember(node, dotted);
+				return dotted is { } qualified ? Holdable(node, TypeSymbol.From(qualified)) : TypeSymbol.Error;
 			case NodeKind.Nullable:
 				return TypeSymbol.NullableOf(BindType(node.Children[0]));
 			case NodeKind.Generic:

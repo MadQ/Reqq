@@ -120,6 +120,33 @@ Method StartsWith: StartsWith(value as string) as bool (+6 overloads)
 
 A session's [`Complete`](sessions.md#offer-completions) knows the variables of the entries before, and their values.
 
+`Describe` says what the word at a place means and where it is declared, and `Outline` which procedures and constants a script has:
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine();
+const string Script = """
+	total = 2
+	say twice(total)
+	procedure twice(n as int) as int
+		return n * 2
+	end
+	""";
+var word = engine.Describe(Script, Script.IndexOf("twice"), "twice.reqq")!;
+output.WriteLine($"{word.Detail}, at {word.Definition}");
+foreach (var item in engine.Outline(Script))
+	output.WriteLine($"{item.Kind} {item.Name}, lines {item.Place.Line} to {item.Place.EndLine}");
+```
+
+```output
+procedure twice(n as int) as int, at twice.reqq(3,11)
+Procedure twice, lines 3 to 5
+```
+
+- A variable is declared where it first gets a value.
+- `Definition` is null for what no script declares, such as a type or a method of .NET. `Describe` itself is null for a keyword.
+- `Outline` only parses, so it is fast. A procedure's `Items` are the procedures and constants in it.
+
 ## Hear of warnings before the script runs
 
 `result.Diagnostics` comes when the script has ended, and not at all if it throws. Set `Warned` to get the warnings first:

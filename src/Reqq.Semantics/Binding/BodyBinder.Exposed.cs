@@ -23,6 +23,7 @@ sealed partial class BodyBinder
 	BoundExpression ReadExposed(SyntaxNode node, string name, Type type)
 	{
 		var shown = type.IsVisible ? type : Seen(type);
+		MeanNamed(node, TypeSymbol.From(shown), "exposed by the host");
 		return ExposedCall(node, TypeScope.GetterKey(name), typeof(Func<>).MakeGenericType(shown), [], $"read '{name}'");
 	}
 
@@ -46,6 +47,8 @@ sealed partial class BodyBinder
 	/// <summary>Whether the exposed <paramref name="name"/> has a setter; RQ0202 when it has none.</summary>
 	bool Settable(string name, (Type Type, bool Settable) exposed, SyntaxNode at)
 	{
+		if (program.Word is not null)
+			MeanNamed(at, TypeSymbol.From(exposed.Type.IsVisible ? exposed.Type : Seen(exposed.Type)), "exposed by the host");
 		if (exposed.Settable)
 			return true;
 		Report(DiagnosticCode.ExposedNotAssignable, at, name);

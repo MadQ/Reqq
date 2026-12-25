@@ -140,6 +140,7 @@ sealed partial class BodyBinder
 			if (!DeclaresConstant(name, node) && !scope.TryAdd(name, parameter))
 				Report(DiagnosticCode.AlreadyDeclared, node, name);
 			slots.Add(parameter);
+			Defines(node, parameter);
 			parameters.Add(parameter);
 		}
 
@@ -159,6 +160,7 @@ sealed partial class BodyBinder
 		var children = procedure.Declaration.Children;
 		var body = new List<SyntaxNode>();
 		var nested = new List<SyntaxNode>();
+		Mean(children[0], procedure);
 		for (var i = 1; i < children.Length; i++)
 		{
 			var child = children[i];
@@ -177,6 +179,8 @@ sealed partial class BodyBinder
 				else
 					BindExpose(child);
 			}
+			else if (child.Kind == NodeKind.End && program.Word is not null && child.Children is [{ Kind: NodeKind.Name } name, ..])
+				Mean(name, procedure);
 			else if (child.Kind is not (NodeKind.Token or NodeKind.Parameter or NodeKind.End))
 				body.Add(child);
 		}
@@ -245,6 +249,7 @@ sealed partial class BodyBinder
 			}
 
 			variable.IsHoisted = true;
+			Mean(name, variable);
 			if (!scope.TryAdd(variable.Name, variable))
 			{
 				Report(DiagnosticCode.AlreadyDeclared, name, variable.Name);
@@ -482,6 +487,7 @@ sealed partial class BodyBinder
 		else
 			value = Convert(BindValue(valueNode), type, valueNode);
 		var variable = Declare(clause.Text, type, clause);
+		Defines(clause, variable);
 		return new BoundAssignment(clause, variable, value);
 	}
 
@@ -520,6 +526,7 @@ sealed partial class BodyBinder
 		var before = Lookup(name);
 		var fresh = before is null || before.Type is null || program.IsEntry && before.IsGiven && owner is null;
 		var variable = Declare(name, type, clause);
+		Defines(clause, variable);
 		if (fresh)
 			variable.IsReadOnly = variable.IsDeclaredReadOnly = true;
 		return value is null ? null : new BoundAssignment(clause, variable, value);
@@ -547,6 +554,7 @@ sealed partial class BodyBinder
 		if (FindExposed(name) is { } exposed)
 			return BindExposedAssignment(clause, target, valueNode, name, exposed);
 		var variable = Lookup(name);
+		MeanVariable(target);
 		if (AssignsConstant(name, target) || variable is not null && !Writable(variable, target))
 		{
 			BindExpression(valueNode);
@@ -568,6 +576,7 @@ sealed partial class BodyBinder
 				}
 
 				variable = Define(name, type, variable);
+				Defines(target, variable);
 				return new BoundAssignment(clause, variable, ConvertPlain(value, variable.Type!, valueNode));
 			}
 
@@ -972,6 +981,16 @@ sealed partial class BodyBinder
 
 	/// <summary>A loop's control variable: declared (<c>i as long</c>), existing, or new with <paramref name="inferred"/> as its type.</summary>
 	VariableSymbol? BindControlVariable(SyntaxNode node, TypeSymbol inferred)
+	{
+		var variable = BindControlVariableCore(node, inferred);
+		if (variable is not null)
+			Defines(node, variable);
+		else if (!node.IsMissing)
+			MeanVariable(node);
+		return variable;
+	}
+
+	VariableSymbol? BindControlVariableCore(SyntaxNode node, TypeSymbol inferred)
 	{
 		if (node.IsMissing)
 			return null;

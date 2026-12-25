@@ -41,6 +41,14 @@ sealed partial class BodyBinder
 	{
 		var target = BindTargetCore(node);
 		LookLeft(node, target);
+		if (program.Word is not null && node.Kind == NodeKind.Name)
+		{
+			if (target.Value is { } value)
+				MeanValue(node, value);
+			else
+				Mean(node, target.Type ?? (object?)target.Ungranted ?? target.Namespace);
+		}
+
 		if (program.Names is not null && node.Kind == NodeKind.Name)
 		{
 			if (target.Type is not null || target.Ungranted is not null)
@@ -122,6 +130,8 @@ sealed partial class BodyBinder
 	Target BindMemberTarget(SyntaxNode node)
 	{
 		var target = BindMemberTargetCore(node);
+		if (target.Value is null)
+			MeanMember(node, target.Type ?? (object?)target.Ungranted ?? target.Namespace);
 		if (program.Names is not null)
 			Note(node.Children[^1], target.Type is not null || target.Ungranted is not null ? TextKind.Type : target.Namespace is not null ? TextKind.Namespace : TextKind.Member);
 		return target;
@@ -186,6 +196,7 @@ sealed partial class BodyBinder
 		if (members.Length == 0 || !members.All(IsStatic))
 			return target;
 		Note(left, TextKind.Type);
+		Mean(left, type);
 		return Target.Of(type);
 
 		static bool IsStatic(MemberInfo member) => member switch
@@ -410,6 +421,7 @@ sealed partial class BodyBinder
 			NodeKind.MemberAccess => ResolveQualifiedType(nameNode, arguments.Count),
 			_ => null,
 		};
+		MeanMember(nameNode, definition);
 		if (definition is null || arguments.Any(a => a.Kind == TypeKind.Error))
 			return TypeSymbol.Error;
 
@@ -596,6 +608,8 @@ sealed partial class BodyBinder
 		return Target.Of(ReadMember(node, null, type, name, statics));
 	}
 
+	/// <summary>What a member of a <c>dynamic</c> value is, to an editor (<see cref="NameView"/>).</summary>
+	static readonly NamedValue FoundWhenItRuns = new(TypeSymbol.Dynamic, "found when the script runs");
 	/// <summary><c>value.Name</c>: an instance field or property.</summary>
 	BoundExpression BindInstanceMember(SyntaxNode node, BoundExpression receiver, SyntaxNode nameNode)
 	{
@@ -606,6 +620,7 @@ sealed partial class BodyBinder
 			case TypeKind.Error:
 				return new BoundError(node);
 			case TypeKind.Dynamic:
+				Mean(nameNode, FoundWhenItRuns);
 				return BindDynamicMember(node, receiver, name);
 			case TypeKind.Null or TypeKind.Void:
 				Report(DiagnosticCode.UnknownMember, node, type.Name, name);
@@ -618,15 +633,20 @@ sealed partial class BodyBinder
 			switch (name)
 			{
 				case "HasValue":
+					MeanNamed(nameNode, TypeSymbol.Bool, "whether it is not null");
 					return new BoundIsNull(node, receiver, negated: true);
 				case "Value":
+					MeanNamed(nameNode, type.WithoutNullable, "the value; an error when it is null");
 					return new BoundConversion(node, receiver, type.WithoutNullable, ConversionKind.ExplicitNullable, IsChecked);
 			}
 		}
 
 		// A tuple's element by its name or as 'ItemN', past the seventh too, as C# reads them (language design §4).
 		if (type.IsTuple && TupleElementIndex(type, name) is { } element)
+		{
+			MeanNamed(nameNode, type.TupleElements[element], "an element of a tuple");
 			return TupleElement(node, receiver, element);
+		}
 
 		if (!CheckGranted(type, node))
 			return new BoundError(node);
@@ -656,11 +676,22 @@ sealed partial class BodyBinder
 		return ReadMember(node, receiver, type, name, instance);
 	}
 
+	/// <summary>
+	/// Tells the view of a word that the name <paramref name="node"/> ends with is one of <paramref name="methods"/> and
+	/// <paramref name="extensions"/>: the first, until a call chooses (<see cref="MethodCall"/>).
+	/// </summary>
+	void MeanMethods(SyntaxNode node, List<MethodInfo> methods, MethodInfo[] extensions)
+	{
+		if (program.Word is not null && methods.Count + extensions.Length is var count and > 0)
+			MeanMember(node, methods.Count > 0 ? methods[0] : extensions[0], others: count - 1, isExtension: methods.Count == 0);
+	}
 	/// <summary>A read of one of <paramref name="members"/>, which all have one name: a field, a property, or an error for a method group or an event.</summary>
 	BoundExpression ReadMember(SyntaxNode node, BoundExpression? receiver, TypeSymbol type, string name, List<MemberInfo> members)
 	{
 		if (members.Any(m => m is MethodInfo))
 		{
+			if (program.Word is not null)
+				MeanMethods(node, [.. members.OfType<MethodInfo>()], []);
 			if (IsGroupSite(node))
 				return new BoundMethodGroup(node, this, receiver is { Type: var t } && t == TypeSymbol.String ? ReadAsText(receiver) : receiver, name, [.. members.OfType<MethodInfo>()]);
 			ReportNotCalled(node, name);
@@ -669,6 +700,8 @@ sealed partial class BodyBinder
 
 		// An event and a field or property of one name, one hiding the other (new): the most derived, as in C#.
 		var member = MostDerived(members.Where(m => m is EventInfo or FieldInfo or PropertyInfo));
+		if (program.Word is not null)
+			MeanMember(node, member, member is FieldInfo or PropertyInfo && UnusableMember(member) is null ? DeclaredTypes.OfValue(member, type) : null);
 		if (member is EventInfo @event)
 			return ReadEvent(node, receiver, @event);
 		if (UnusableMember(member) is { } why)
@@ -742,11 +775,13 @@ sealed partial class BodyBinder
 			if (generic is null && NestedType(type.ClrType, name, 0) is { } nested)
 			{
 				Note(nameNode, TextKind.Type);
+				Mean(nameNode, nested);
 				return RefuseNestedAfterArguments(callee, nested) ? BindArgumentsOnly(call, argumentNodes) : BindObjectCreation(call, callee, TypeSymbol.From(nested), argumentNodes);
 			}
 
 			var members = FindStaticMembers(type.ClrType, name);
 			var methods = MethodsOf(members, isStatic: true);
+			MeanMethods(callee, methods, []);
 			if (generic is null && methods.Count == 0 && IsDelegateMember(OfStaticness(members, isStatic: true)))
 				return BindDelegateCall(call, callee, ReadMember(callee, null, type, name, OfStaticness(members, isStatic: true)), argumentNodes);
 			if (methods.Count == 0)
@@ -764,6 +799,7 @@ sealed partial class BodyBinder
 				BindArgumentsOnly(call, argumentNodes);
 				return Unsupported(generic.GetValueOrDefault(), "type arguments on a call chosen when it runs");
 			case TypeKind.Dynamic:
+				Mean(nameNode, FoundWhenItRuns);
 				return BindDynamic(call, DynamicKind.Call, name, null, receiver, BindArguments(argumentNodes), $"call .{name}", argumentNodes: argumentNodes);
 			case TypeKind.Null or TypeKind.Void:
 				Report(DiagnosticCode.UnknownMember, callee, receiverType.Name, name);
@@ -771,13 +807,19 @@ sealed partial class BodyBinder
 		}
 
 		if (receiverType.IsNullableValue)
+		{
+			if (program.Word is not null)
+				MeanMethods(callee, MethodsOf(FindMembers(receiverType.ClrType, name), isStatic: false), []);
 			return BindNullableCall(call, callee, receiver, name, argumentNodes);
+		}
+
 		if (!CheckGranted(receiverType, callee))
 			return BindArgumentsOnly(call, argumentNodes);
 
 		var found = FindMembers(receiverType.ClrType, name);
 		var instance = MethodsOf(found, isStatic: false);
 		var extensions = Receiving(program.Types.FindExtensions(name), receiverType.ClrType);
+		MeanMethods(callee, instance, extensions);
 		if (instance.Count == 0 && generic is null && IsDelegateMember(OfStaticness(found, isStatic: false)))
 			return BindDelegateCall(call, callee, ReadMember(callee, receiver, receiverType, name, OfStaticness(found, isStatic: false)), argumentNodes);
 		if (instance.Count == 0 && extensions.Length == 0)
@@ -1158,6 +1200,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression MethodCall(SyntaxNode call, BoundExpression? receiver, MethodInfo method, ImmutableArray<BoundExpression> arguments, TypeSymbol[]? typeArguments, TypeSymbol? type = null)
 	{
+		MeanMember(call, method, others: null, isExtension: method.IsStatic && type is null, named: method.Name);
 		(method, arguments) = RegexTimed(call, method, arguments);
 		var made = new BoundMethodCall(call, receiver, method, arguments);
 		if (arguments is not [.., BoundByReference { Variable: { Kind: VariableKind.Temporary } hidden }])

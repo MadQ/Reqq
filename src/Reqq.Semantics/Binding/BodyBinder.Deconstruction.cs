@@ -211,6 +211,7 @@ sealed partial class BodyBinder
 		if (target.Declared is { } declared)
 		{
 			var declaredVariable = Declare(name, declared, at);
+			Defines(at, declaredVariable);
 			if (value.Type.Kind != TypeKind.Error && declared.Kind != TypeKind.Error)
 				statements.Add(new BoundAssignment(at, declaredVariable, Convert(value, declared, at)));
 			return;
@@ -226,12 +227,14 @@ sealed partial class BodyBinder
 
 		// A name: assigned as 'name = value' assigns it, declared with the value's type the first time.
 		var variable = Lookup(name);
+		MeanVariable(at);
 		if (AssignsConstant(name, at) || variable is not null && !Writable(variable, at))
 			return;
 		if (variable?.Type is null)
 			variable = Define(name, value.Type, variable);
 		else
 			NoteAssigned(variable);
+		Defines(at, variable);
 		if (value.Type.Kind != TypeKind.Error)
 			statements.Add(new BoundAssignment(at, variable, ConvertPlain(value, variable.Type!, at)));
 	}

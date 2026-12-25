@@ -98,8 +98,6 @@ sealed class FileCompleter : Completer
 	IEnumerable<T> Known<T>(IEnumerable<T> symbols) where T : Symbol =>
 		symbols.Where(s => Lexer.IsName(s.Name) && s.Name != standIn).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase);
 
-	static string TextOf(SyntaxNode declaration) => FirstLine(declaration.Tree.Source.ToString(declaration.Span));
-
 	/// <summary>Whether <paramref name="left"/> is <c>script</c>, and nothing the script calls so.</summary>
 	bool IsScriptItself(SyntaxNode left) =>
 		left is { Kind: NodeKind.Name, IsMissing: false, Text: "script" } && view.Value is null && Scope.FindExposed("script") is null

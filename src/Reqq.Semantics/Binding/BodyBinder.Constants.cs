@@ -175,6 +175,7 @@ sealed partial class BodyBinder
 
 		var constant = new ConstantSymbol(name, type, value, node, owner);
 		constants.Add(name, constant);
+		Mean(node, constant);
 		if (owner is null)
 			program.TopLevelConstants.Add(constant);
 	}

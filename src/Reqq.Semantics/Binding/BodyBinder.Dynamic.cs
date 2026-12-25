@@ -62,6 +62,7 @@ sealed partial class BodyBinder
 
 		var name = target.Text;
 		var variable = Lookup(name);
+		MeanVariable(target);
 		if (AssignsConstant(name, target, $"passed with '{node.Text}'") || variable is not null && !Writable(variable, target))
 			return new BoundError(node);
 		if (variable?.Type is { } type)
@@ -146,7 +147,7 @@ sealed partial class BodyBinder
 			// Declared all the same, so that its uses report nothing more.
 			foreach (var argument in arguments)
 				if (argument is BoundByReference { Declares: { } declared } made && Lookup(declared)?.Type is null)
-					Define(declared, TypeSymbol.Error, made.Existing);
+					Defines(made.Syntax.Children[0], Define(declared, TypeSymbol.Error, made.Existing));
 			return new BoundError(node);
 		}
 

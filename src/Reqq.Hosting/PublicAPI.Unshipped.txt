@@ -162,3 +162,23 @@ Reqq.Hosting.ScriptTextKind.Procedure = 9 -> Reqq.Hosting.ScriptTextKind
 Reqq.Hosting.ScriptTextKind.Method = 10 -> Reqq.Hosting.ScriptTextKind
 Reqq.Hosting.ScriptTextKind.Member = 11 -> Reqq.Hosting.ScriptTextKind
 Reqq.Hosting.ScriptTextKind.Namespace = 12 -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ReqqEngine.Describe(string! source, int position, string! path = "", bool grantUses = false) -> Reqq.Hosting.ScriptWord?
+Reqq.Hosting.ReqqEngine.Outline(string! source, string! path = "") -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptOutlineItem!>!
+Reqq.Hosting.ScriptOutlineItem
+Reqq.Hosting.ScriptOutlineItem.Detail.get -> string!
+Reqq.Hosting.ScriptOutlineItem.Items.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptOutlineItem!>!
+Reqq.Hosting.ScriptOutlineItem.Kind.get -> Reqq.Hosting.ScriptTextKind
+Reqq.Hosting.ScriptOutlineItem.Name.get -> string!
+Reqq.Hosting.ScriptOutlineItem.NamePlace.get -> Reqq.Hosting.ScriptRange!
+Reqq.Hosting.ScriptOutlineItem.Place.get -> Reqq.Hosting.ScriptRange!
+Reqq.Hosting.ScriptRange
+Reqq.Hosting.ScriptRange.Column.get -> int
+Reqq.Hosting.ScriptRange.EndColumn.get -> int
+Reqq.Hosting.ScriptRange.EndLine.get -> int
+Reqq.Hosting.ScriptRange.Line.get -> int
+Reqq.Hosting.ScriptRange.Path.get -> string!
+Reqq.Hosting.ScriptWord
+Reqq.Hosting.ScriptWord.Definition.get -> Reqq.Hosting.ScriptRange?
+Reqq.Hosting.ScriptWord.Detail.get -> string!
+Reqq.Hosting.ScriptWord.Place.get -> Reqq.Hosting.ScriptRange!
+override Reqq.Hosting.ScriptRange.ToString() -> string!
