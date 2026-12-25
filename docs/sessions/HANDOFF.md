@@ -1,11 +1,12 @@
 # Session handoff
 
-**2026-12-25 15:32 EST (Eastern Standard Time)**
+**2026-12-25 17:04 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `a2785ad`. No task branch is left. All 3,366 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `4d81da4`. All 3,366 tests passed on its branch, on Windows. One branch waits for
+the owner, `docs/compiler-and-packages`, on this machine only: two plans with questions, `docs/design/compiler.md` and `packages.md`.
 
 | Merge | What |
 |---|---|
@@ -63,6 +64,7 @@ merged into `dev` and pushed. The last merge is `a2785ad`. No task branch is lef
 | `22376c2` | `resources/`: the owner's logo, and `make-icons.py`, which makes the icon of `reqq.exe`, the README's banner, and sets for Linux and macOS that nothing uses yet. |
 | `3bc0ad0` | The crown on both extensions, the NuGet packages and the site |
 | `a2785ad` | Visual Studio: *Run Reqq Script* and Ctrl+F5 run the open script in a console window. The extension is 0.4.0. Slice 4 of 7 |
+| `4d81da4` | Visual Studio Code: a button, a menu and Ctrl+F5 run the open script in the terminal. The extension is 0.5.0. `--pause` waits on Linux and macOS too, tried in WSL; tests no longer depend on footgun mode being off |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -213,7 +215,8 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **Packages,** `requires package "Dapper" "2.1.35"`, with a plan of its own: downloads, versions, what they bring along.
+- **Compiling to disk,** `reqq --build`, planned on the branch `docs/compiler-and-packages`, which waits for the owner's answers. `.rqproj` needs its first slice.
+- **Packages,** `requires package "Dapper" "2.1.35"`, planned on the same branch.
 - **Visual Studio, slices 5 to 7:** `Reqq.Sdk`, `.rqproj` in Visual Studio, a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed). Slice 5 needs a compiler that writes a DLL to disk.
 - **Ideas 14, 17 and 21** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **`.rqproj` files,** slices 5 and 6. Decided: a console program first, its program is `main.reqq`, no sandbox. The experiment is in `artifacts/rqproj-try`
