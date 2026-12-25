@@ -53,6 +53,7 @@ public class DescribeTests
 	[Arguments("parse value \"a b\" with first rest\nsay |rest", "rest as string @1,30")]
 	[Arguments("f = lam (x as int) to |x + 1", "x as int @1,10")]
 	[Arguments("readonly top = 3\nsay |top", "top as int (read-only) @1,10")]
+	[Arguments("Invoke = lam (x as int) to x + 1\nsay |Invoke(3)", "Invoke as Func of (int, int) @1,1")] // called through a method of that name
 	[Arguments("|total = 1", "total as int @1,1")]
 	[Arguments("n = 1\n|n = 2", "n as int @1,1")]
 	[Arguments("n = 1\n|n += 2", "n as int @1,1")]
@@ -68,6 +69,9 @@ public class DescribeTests
 	[Test]
 	[Arguments("total = 1\nprocedure f() expose |total\nend", "total as int @1,1")]
 	[Arguments("total = 1\nprocedure f() expose total\n\tsay |total\nend", "total as int @1,1")]
+	[Arguments("procedure f() expose total\n\t(total, x) = (5, 6)\nend\ntotal = 1\nsay |total", "total as int @4,1")]
+	[Arguments("procedure f() expose total\n\tdo total = 1 to 3; end\nend\ntotal = 1\nf()\nsay |total", "total as int @4,1")]
+	[Arguments("f = lam () do\n\tn = 1\n\tg = lam () do\n\t\treturn |n\n\tend\nend", "n as int @2,2")]
 	[Arguments("total = 1\ninterpret \"say 1\" expose |total", "total as int @1,1")]
 	[Arguments("procedure f()\n\tn = 1\n\tg()\n\tprocedure g() expose |n\n\tend\nend", "n as int @2,2")]
 	public async Task An_exposed_variable_is_the_one_outside(string script, string expected) =>

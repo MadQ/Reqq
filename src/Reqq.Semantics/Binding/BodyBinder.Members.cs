@@ -1200,7 +1200,9 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression MethodCall(SyntaxNode call, BoundExpression? receiver, MethodInfo method, ImmutableArray<BoundExpression> arguments, TypeSymbol[]? typeArguments, TypeSymbol? type = null)
 	{
-		MeanMember(call, method, others: null, isExtension: method.IsStatic && type is null, named: method.Name);
+		// Not a delegate's Invoke: the name called is the delegate's then, which may be 'Invoke' too, and 'f.Invoke()' has been noted.
+		if (program.Word is not null && !typeof(Delegate).IsAssignableFrom(method.DeclaringType))
+			MeanMember(call, method, others: null, isExtension: method.IsStatic && type is null, named: method.Name);
 		(method, arguments) = RegexTimed(call, method, arguments);
 		var made = new BoundMethodCall(call, receiver, method, arguments);
 		if (arguments is not [.., BoundByReference { Variable: { Kind: VariableKind.Temporary } hidden }])
