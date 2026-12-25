@@ -132,6 +132,18 @@ public class DescribeTests
 		await Assert.That(Describe("app.|Changed += lam (s, e) to say(1)", engine)).IsEqualTo("Host.Changed as EventHandler, an event");
 	}
 
+	/// <summary>A delegate's own methods show the overload that was called, as any method does: only its <c>Invoke</c>, which a call of the delegate itself uses, is different.</summary>
+	[Test]
+	public async Task A_delegates_own_method_shows_the_overload_called()
+	{
+		var engine = new ReqqEngine();
+		engine.Allow(typeof(Delegate));
+		const string made = "f = lam (x as int) to x + 1\n";
+		await Assert.That(Describe(made + "g = Delegate.|Combine(f, f)", engine)).StartsWith("Delegate.Combine(a as Delegate, b as Delegate) as Delegate (");
+		await Assert.That(Describe(made + "g = Delegate.|Combine(f, f, f)", engine)).StartsWith("Delegate.Combine(delegates as ");
+		await Assert.That(Describe(made + "say f.|Invoke(1)", engine)).IsEqualTo("Func of (int, int).Invoke(arg as int) as int");
+	}
+
 	/// <summary>A <c>use</c> shows what it names, the namespace and the type in it, and, taken for a grant, so does the rest of the script.</summary>
 	[Test]
 	public async Task A_use_shows_what_it_names()
