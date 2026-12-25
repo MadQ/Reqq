@@ -1,4 +1,4 @@
-# Reqq
+<h1><img src="resources/banner.png" alt="Reqq" width="640"></h1>
 
 *Pronounced "reck", rhymes with "check".*
 
