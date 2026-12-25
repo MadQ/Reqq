@@ -6,7 +6,7 @@ using Task = System.Threading.Tasks.Task;
 
 namespace Reqq.VisualStudio;
 
-/// <summary>The bar in the main window that says why scripts are not checked, and opens the option for it. The colors stay without a <c>reqq</c>.</summary>
+/// <summary>The bar in the main window that says why scripts are not checked, or cannot run, and opens the option for it. The colors stay without a <c>reqq</c>.</summary>
 sealed class MissingProgramBar : IVsInfoBarUIEvents
 {
 	/// <summary>The one that is shown, until the server is started again.</summary>
@@ -14,7 +14,7 @@ sealed class MissingProgramBar : IVsInfoBarUIEvents
 
 	uint cookie;
 
-	public static async Task ShowAsync(string problem)
+	public static async Task ShowAsync(string text)
 	{
 		await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
 		shown?.Close();
@@ -23,7 +23,7 @@ sealed class MissingProgramBar : IVsInfoBarUIEvents
 		if (shell.GetProperty((int)__VSSPROPID7.VSSPROPID_MainWindowInfoBarHost, out var host) != 0 || host is not IVsInfoBarHost bars)
 			return;
 		var bar = factory.CreateInfoBar(new InfoBarModel(
-			[new InfoBarTextSpan($"Reqq scripts are not checked: {problem}")], [new InfoBarHyperlink("Set its path")], KnownMonikers.StatusInformation, isCloseButtonVisible: true));
+			[new InfoBarTextSpan(text)], [new InfoBarHyperlink("Set its path")], KnownMonikers.StatusInformation, isCloseButtonVisible: true));
 		var events = new MissingProgramBar();
 		bar.Advise(events, out events.cookie);
 		bars.AddInfoBar(bar);
