@@ -71,12 +71,9 @@ sealed class ReqqLanguageClient : ILanguageClient
 	/// <summary>Starts the server anew, with the program the options name now. Does nothing before a script was opened.</summary>
 	public async Task RestartAsync()
 	{
-		if (!await turn.WaitAsync(TimeSpan.FromSeconds(5)))
-		{
-			// Visual Studio waits for a server that never answers, and cannot stop it. Ended, it has failed.
+		// Visual Studio waits for a server that never answers, and cannot stop it. Ended, it has failed.
+		while (!await turn.WaitAsync(TimeSpan.FromSeconds(5)))
 			End(server);
-			await turn.WaitAsync();
-		}
 
 		try
 		{
