@@ -126,6 +126,82 @@ public class ServerTests
 		await Assert.That(editor.Published().Problems).HasSingleItem();
 	}
 
+	/// <summary>
+	/// The words of a script get their colors, each at its place, which the numbers give from the word before: two on a line, one
+	/// after an emoji (two UTF-16 characters), lines without a word between, and every kind of line end. What the grammar gets right by
+	/// itself, the string, the number and the comment, is not sent. The kinds of keyword are those the extension has shades for.
+	/// </summary>
+	[Test]
+	[Arguments("\n")]
+	[Arguments("\r\n")]
+	[Arguments("\r")]
+	public async Task Words_get_their_colors(string lineEnd)
+	{
+		var text = "constant top = 1 -- one\n\nsay \"🏴\" top Math.Max(top, 2)\nx as object = null\nif x is null and not false then call f\nsay \"\"\"\n\ta\n\t\"\"\" x\nprocedure f(); end".Replace("\n", lineEnd);
+		using var editor = new Editor();
+		editor.Open(Untitled, text);
+		await Assert.That(string.Join(", ", editor.Colors(Untitled, text))).IsEqualTo(
+			"constant keyword, top variable readonly, say keyword, top variable readonly, Math type, Max method, top variable readonly, "
+			+ "x variable, as keyword typeWord, object type, null keyword literal, if keyword, x variable, is keyword wordOperator, null keyword literal, "
+			+ "and keyword wordOperator, not keyword wordOperator, false keyword literal, then keyword, call keyword, f function, "
+			+ "say keyword, x variable, procedure keyword declarator, f function, end keyword");
+	}
+
+	/// <summary>
+	/// A request for colors that is overtaken is answered with an error, as the protocol has every request answered: −32801 when the
+	/// text changed after it, since an editor would lay the new text's colors over the old one, and −32800 when the editor took it back.
+	/// </summary>
+	/// <remarks>
+	/// The server answers when no message waits, so all of them have to be there before it looks. It is held in a check, by a
+	/// resolver that waits, until it has read them: the last is longer than a pipe holds, so writing it ends only once it is being read.
+	/// </remarks>
+	[Test]
+	public async Task An_overtaken_request_for_colors_is_an_error()
+	{
+		using var held = new ManualResetEventSlim();
+		using var hold = new ManualResetEventSlim();
+		using var editor = new Editor(new ReqqEngine { Modules = (_, _) => { held.Set(); hold.Wait(TimeSpan.FromSeconds(30)); return null; } });
+		editor.Open(Untitled, "requires \"m.reqq\"");
+		await Assert.That(held.Wait(TimeSpan.FromSeconds(30))).IsTrue();
+		Ask("a");
+		editor.Change(Untitled, "say 2");
+		Ask("b");
+		editor.Notify("$/cancelRequest", new() { ["id"] = "b" });
+		editor.Notify("$/long", new() { ["text"] = new string('x', 1 << 20) });
+		hold.Set();
+
+		await Assert.That(editor.Published().Problems).HasSingleItem(); // the module that is not there
+		await Assert.That(new[] { editor.Read()!, editor.Read()! }.Select(a => $"{a["id"]} {a["error"]?["code"]}")).IsEquivalentTo(["a -32801", "b -32800"]);
+		await Assert.That(editor.Published().Problems).IsEmpty();
+
+		void Ask(string id) => editor.Send(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = "textDocument/semanticTokens/full", ["params"] = new JsonObject { ["textDocument"] = new JsonObject { ["uri"] = Untitled } } }.ToJsonString());
+	}
+
+	/// <summary>
+	/// A name that a module gives its meaning changes color with the module, not with the script, so the server tells the editor to
+	/// ask again: here <c>one</c> turns from a constant into nothing known. A change that leaves the colors alone asks for nothing, which
+	/// the messages after it show.
+	/// </summary>
+	[Test]
+	public async Task A_change_of_a_module_has_the_colors_asked_for_again()
+	{
+		using var folder = new Folder();
+		var module = FileUris.FromPath(folder.Write("m.reqq", "constant one = 1"));
+		var script = FileUris.FromPath(folder.Write("script.reqq", ""));
+		const string text = "requires \"m.reqq\"\nsay one";
+		using var editor = new Editor();
+		editor.Open(script, text);
+		await Assert.That(editor.Colors(script, text)).Contains("one variable readonly");
+
+		editor.Open(module, "constant one = 2");
+		await Assert.That(new[] { editor.Published().Uri, editor.Published().Uri }).IsEquivalentTo([script, module]);
+
+		editor.Change(module, "constant two = 2");
+		string[] methods = [.. new[] { editor.Read()!, editor.Read()!, editor.Read()! }.Select(m => (string)m["method"]!)];
+		await Assert.That(methods).Contains("workspace/semanticTokens/refresh");
+		await Assert.That(editor.Colors(script, text)).Contains("one variable");
+	}
+
 	/// <summary>A closed document's errors are taken back, as its editor would list them for a file nobody has open.</summary>
 	[Test]
 	public async Task Closing_a_document_takes_its_errors_back()

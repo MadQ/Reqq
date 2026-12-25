@@ -4,7 +4,7 @@
 public readonly struct ScriptTextSpan
 ```
 
-A piece of a script's text and what it is ([`Classify`](reqqsession.md#classify)).
+A piece of a script's text and what it is ([`Classify`](reqqsession.md#classify), [`Classify`](reqqengine.md#classify)).
 
 [`Start`](scripttextspan.md#start) and [`Length`](scripttextspan.md#length) count UTF-16 characters, as a [`String`](https://learn.microsoft.com/dotnet/api/system.string) and editors do.
 

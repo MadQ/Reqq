@@ -132,7 +132,8 @@ to is a Name
 ```
 
 Reqq's keywords are not reserved, so color by this rather than by a list of words. Here `to` is a variable's name. Blanks and
-punctuation are left out.
+punctuation are left out. It doesn't tell a variable from a procedure or a constant, which takes compiling the text: for a whole script,
+[the engine's `Classify`](errors-and-cancelling.md#check-a-script-without-running-it) does.
 
 `Groups` gives the parts of a condition that `and` joins beside an `or`, each with its place and its `Depth` in others. `reqq` puts a
 [background](../repl/README.md#editing) behind them.

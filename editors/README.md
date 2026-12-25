@@ -13,6 +13,9 @@ npx --yes @vscode/vsce package --skip-license --out reqq.vsix
 code --install-extension reqq.vsix
 ```
 
+When there is no `code` on the `PATH`, it is `bin\code.cmd` in Visual Studio Code's folder, or use *Extensions: Install from VSIX...* in the command
+palette.
+
 `code --uninstall-extension madq.reqq` takes it away again.
 
 The errors come from `reqq --language-server`, which the extension starts when you open a script. It looks for `reqq` on the `PATH`, or
@@ -20,6 +23,8 @@ takes the full path in the setting `reqq.path`.
 
 - **Nothing you open runs.** The script is only checked. What it asks for in a `use` counts as granted there, so you see its real errors; `reqq` still
 	asks before it runs the script.
+- **Colors** come from there too, a moment after a script opens: a procedure, a constant, a type and a member are told from a variable
+	wherever they are named. Until then, and without the server, they come from the grammar.
 - **An error's ID** links to its page, for who has access to the repository.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
 - **In a folder you don't trust**, or without a `reqq`, there are colors and no errors. *Output > Reqq* says why.
@@ -44,9 +49,9 @@ Then start Visual Studio again. It gets the colors only.
 An editor that speaks the Language Server Protocol can start `reqq --language-server` itself, for files with the language ID `reqq`. Only
 Visual Studio Code's extension is made and kept up here.
 
-## What the colors can't do
+## What the grammar can't do
 
 A grammar goes by patterns, one line at a time, while Reqq's keywords aren't reserved: only the parser knows whether `catch` is
-a keyword or somebody's variable. So a word is colored wrongly now and then. The kinds of it found in the samples and
+a keyword or somebody's variable. So a word is colored wrongly now and then where the language server doesn't run. The kinds of it found in the samples and
 the conformance cases are listed in
 [`grammar-differences.txt`](../tests/Reqq.Hosting.Tests/grammar-differences.txt), and a test fails when there is a new one.

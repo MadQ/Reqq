@@ -832,7 +832,30 @@ public sealed class ReqqEngine
 	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names.</param>
 	/// <returns>The diagnostics, and what the script needs that was not granted.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
-	public RunResult Check(string source, string path = "", bool grantUses = false)
+	public RunResult Check(string source, string path = "", bool grantUses = false) => Compile(source, path, grantUses, names: null, out _);
+
+	/// <summary>
+	/// What each piece of <paramref name="source"/> is, for an editor to color it, and what <see cref="Check"/> would give, as
+	/// both take compiling it once.
+	/// </summary>
+	/// <remarks>
+	/// It tells more apart than <see cref="ReqqSession.Classify"/>, which only parses: a constant, a procedure, a type, a namespace
+	/// and a member each have a <see cref="ScriptTextKind"/> of their own wherever they are named. A script with errors has its
+	/// pieces too. The text of its modules is not among them.
+	/// </remarks>
+	/// <param name="source">The script.</param>
+	/// <param name="check">The diagnostics, and what the script needs that was not granted.</param>
+	/// <param name="path">The script's file name, for the diagnostics and to find its modules; empty for none.</param>
+	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names.</param>
+	/// <returns>The pieces of <paramref name="source"/>, in order; blanks and punctuation are left out.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
+	public IReadOnlyList<ScriptTextSpan> Classify(string source, out RunResult check, string path = "", bool grantUses = false)
+	{
+		check = Compile(source, path, grantUses, [], out var pieces);
+		return pieces;
+	}
+
+	RunResult Compile(string source, string path, bool grantUses, Dictionary<int, TextKind>? names, out IReadOnlyList<ScriptTextSpan> pieces)
 	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
@@ -840,8 +863,13 @@ public sealed class ReqqEngine
 		var scope = Volatile.Read(ref types);
 		var modules = Modules;
 		var trace = ScriptTraces.Binding(Trace.ToSetting(), TracePauses);
+		IReadOnlyList<ScriptTextSpan> found = [];
 		if (!ScriptThreads || NoThreadsHere)
-			return Compile();
+		{
+			var here = Bind();
+			pieces = found;
+			return here;
+		}
 
 		// On a script thread, as a run compiles: its stack decides how deeply a script may nest (RQ0034).
 		var (culture, uiCulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
@@ -849,13 +877,22 @@ public sealed class ReqqEngine
 		Hosting.ScriptThreads.Run(() =>
 		{
 			(CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (culture, uiCulture);
-			result = Compile();
+			result = Bind();
 		});
+		pieces = found;
 		return result!;
 
-		RunResult Compile()
+		RunResult Bind()
 		{
-			var program = Binder.BindInterpreted(ProgramCache.Parse(source, path, modules, out _), scope, given: null, trace, grantUses: grantUses);
+			var program = Binder.BindInterpreted(ProgramCache.Parse(source, path, modules, out _), scope, given: null, trace, grantUses: grantUses, names: names);
+			if (names is not null)
+			{
+				// The modules' text comes after the script's own.
+				var all = TextClassifier.Classify(program.Syntax, names);
+				var own = all.FindIndex(piece => piece.Start >= source.Length);
+				found = ScriptTextSpan.From(all, own < 0 ? all.Count : own);
+			}
+
 			return new(ScriptDiagnostic.From(program), program.MissingGrants, ran: false, exitValue: null) { MissingNamespaces = program.MissingNamespaces };
 		}
 	}

@@ -1,6 +1,12 @@
+using Reqq.Syntax.Parsing;
+
 namespace Reqq.Hosting;
 
-/// <summary>What a piece of a script's text is, for coloring it (<see cref="ReqqSession.Classify"/>).</summary>
+/// <summary>
+/// What a piece of a script's text is, for coloring it. The kinds after <see cref="Operator"/> take knowing what the names mean, so
+/// only <see cref="ReqqEngine.Classify"/> gives them; to
+/// <see cref="ReqqSession.Classify"/> all of them are a <see cref="Name"/>.
+/// </summary>
 public enum ScriptTextKind
 {
 	/// <summary>
@@ -10,7 +16,7 @@ public enum ScriptTextKind
 	/// </summary>
 	Keyword,
 
-	/// <summary>A name that is not in a type's place: a variable, a constant, a procedure, a member, a label.</summary>
+	/// <summary>A name that is not in a type's place: a variable, a parameter, a label, and any of which nothing more is known.</summary>
 	Name,
 
 	/// <summary>A name in a type's place: after <c>as</c>, in <c>List of int</c> or <c>int?</c>, after <c>is</c>, in <c>use</c>.</summary>
@@ -30,9 +36,27 @@ public enum ScriptTextKind
 
 	/// <summary>An operator written with symbols, <c>+</c>, <c>||</c>, <c>=</c>, <c>&lt;=</c>.</summary>
 	Operator,
+
+	/// <summary>The name of a constant, where it is declared and used.</summary>
+	Constant,
+
+	/// <summary>The name of a procedure, where it is declared and used.</summary>
+	Procedure,
+
+	/// <summary>The name of a .NET method that is called, <c>Max</c> in <c>Math.Max(1, 2)</c>.</summary>
+	Method,
+
+	/// <summary>The name of any other member: a property, a field, an event, a value of an enum.</summary>
+	Member,
+
+	/// <summary>A namespace outside a type's place, <c>System</c> in <c>System.Math.Max(1, 2)</c>.</summary>
+	Namespace,
 }
 
-/// <summary>A piece of a script's text and what it is (<see cref="ReqqSession.Classify"/>).</summary>
+/// <summary>
+/// A piece of a script's text and what it is (<see cref="ReqqSession.Classify"/>,
+/// <see cref="ReqqEngine.Classify"/>).
+/// </summary>
 /// <remarks>
 /// <see cref="Start"/> and <see cref="Length"/> count UTF-16 characters, as a <see cref="string"/> and editors do.
 /// </remarks>
@@ -55,6 +79,32 @@ public readonly struct ScriptTextSpan
 	/// <summary>What the piece is.</summary>
 	public ScriptTextKind Kind { get; }
 
+	/// <summary>The first <paramref name="count"/> of <paramref name="pieces"/>, as the hosting API has them.</summary>
+	internal static ScriptTextSpan[] From(List<TextPiece> pieces, int count)
+	{
+		var spans = new ScriptTextSpan[count];
+		for (var i = 0; i < spans.Length; i++)
+			spans[i] = new(pieces[i].Start, pieces[i].Length, Of(pieces[i].Kind));
+		return spans;
+
+		static ScriptTextKind Of(TextKind kind) => kind switch
+		{
+			TextKind.Keyword => ScriptTextKind.Keyword,
+			TextKind.Name => ScriptTextKind.Name,
+			TextKind.Type => ScriptTextKind.Type,
+			TextKind.Number => ScriptTextKind.Number,
+			TextKind.String => ScriptTextKind.String,
+			TextKind.Comment => ScriptTextKind.Comment,
+			TextKind.Directive => ScriptTextKind.Directive,
+			TextKind.Operator => ScriptTextKind.Operator,
+			TextKind.Constant => ScriptTextKind.Constant,
+			TextKind.Procedure => ScriptTextKind.Procedure,
+			TextKind.Method => ScriptTextKind.Method,
+			TextKind.Member => ScriptTextKind.Member,
+			TextKind.Namespace => ScriptTextKind.Namespace,
+			_ => throw new InvalidOperationException($"No kind for {kind}."),
+		};
+	}
 	/// <summary>The piece as <c>Keyword 0..3</c>, for a test's message or a debugger.</summary>
 	public override string ToString() => $"{Kind} {Start}..{Start + Length}";
 }

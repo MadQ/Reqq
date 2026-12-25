@@ -401,6 +401,27 @@ Nothing of the script runs, but its modules are asked for ([`Modules`](reqqengin
 
 With `grantUses`, a script's `use` grants what it asks for, for this check alone: who writes a script sees its real errors, and what it uses without saying so, before anyone grants anything. What the host denied ([`Deny`](reqqengine.md#deny)) stays denied. The engine's own grants do not change.
 
+### Classify
+
+```csharp
+public IReadOnlyList<ScriptTextSpan> Classify(string source, RunResult& check, string path = "", bool grantUses = false)
+```
+
+What each piece of `source` is, for an editor to color it, and what [`Check`](reqqengine.md#check) would give, as both take compiling it once.
+
+- `source`: The script.
+- `check`: The diagnostics, and what the script needs that was not granted.
+- `path`: The script's file name, for the diagnostics and to find its modules; empty for none.
+- `grantUses`: Whether a `use` counts as a grant of what it names.
+
+Returns: The pieces of `source`, in order; blanks and punctuation are left out.
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
+
+It tells more apart than [`Classify`](reqqsession.md#classify), which only parses: a constant, a procedure, a type, a namespace and a member each have a [`ScriptTextKind`](scripttextkind.md) of their own wherever they are named. A script with errors has its pieces too. The text of its modules is not among them.
+
 ### Deny
 
 ```csharp
