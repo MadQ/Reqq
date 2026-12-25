@@ -549,14 +549,75 @@ adjusted, by how much contrast there is.
 ### Questions
 
 - **Only patterns, or every `and` in an `or`?** `x > 1 and y > 2 or z` is misread just as easily.
+  - Musing: every `and` in an `or`
 - **Only where there is something to tell apart?** A lone `a and b` needs no background. Proposed: only with both words, unbracketed.
+  - Musing: As proposed.
 - **Groups in groups** (`not (1 or 2 and 3)`): a step further for each, or the outermost alone?
+  - Musing: Let's try that and revisit later.
 - **PrettyPrompt,** the REPL's line editor, takes a color for a piece of text: does it take a background as well, in 24-bit color?
+  - Musing: Let's find out.
 - **High contrast and color blindness:** a change of luminance is seen by more people than one of saturation. `NO_COLOR` turns it off
 	with the rest.
+  - Musing: agreed.
 
 
 ## 13. I actually really like `do i = 1 to 10 while x`. let's do that.
 
 **Status:** adopted (2026-12-23), from the owner, and built: [language design §7](language-design.md#loops). It works after `over` too, and
 `until` stays at the `end`.
+
+
+## 14. Maybe change the multi-dimensional array syntax so the number of dimensions can be a variable?
+
+**Status:** raw, from the owner. Now it is part of the type: `array 2d of int`
+([language design §4](language-design.md#type-syntax)).
+
+
+## 15. Make `RQxxxx` clickable links in the REPL.
+
+**Status:** adopted and built (2026-12-25), from the owner: [language design §13](language-design.md#13-repl), *An error's ID is a link*.
+
+## 16. Hitting `.` in the REPL to start a terse lambda should invoke auto-completion.
+
+**Status:** adopted and built (2026-12-25), from the owner: [language design §13](language-design.md#13-repl), *Completion after a dot binds the whole entry*.
+
+## 17. Add line numbers in multi-line statements?
+
+**Status:** raw, from the owner.
+
+## 18. I think I'm regretting the _default to dynamic in the REPL_ idea. 
+
+**Status:** adopted and built (2026-12-25), from the owner: [language design §13](language-design.md#13-repl), *A variable no entry declared has the type of its
+value*. The first two lines below now work as they are, and a later entry may still give `b` a value of another type.
+
+```reqq
+reqq> b = File.ReadAllLines(@"Reqq.Runtime.xml");
+reqq> b.Count()
+(1,1): error RQ1005: A dynamic value of type array of string has no member 'Count'; the extension method 'Count' needs a value whose type is known when the script is compiled: declare it with 'as Type'.
+reqq> b as IEnumerable of string = File.ReadAllLines(@"Reqq.Runtime.xml");
+reqq> b.Count()
+2466
+```
+
+Using the explicit type is kind of inconvenient. Let's talk about this at some point.
+
+
+## 19. Related to 18.: adding a `(make type explicit)` hint after the end of `b = ` line _might_ help. But this is that idea for "everywhere else".
+
+**Status:** rejected (2026-12-25): with 18 built, a type rarely has to be written in the REPL, so there is little left to hint at.
+
+## 20. Also related to 18.: In the REPL, maybe add macro aliases for types (user configurable): e.g., `reqq> b es = File.ReadAllLines(@"Reqq.Runtime.xml")`, where `es` could expand
+    to `IEnumerable of string`. Or maybe use `#es` for alias? IDK. Let's think about it.
+
+**Status:** rejected (2026-12-25), for the reason 19 was: `b = File.ReadAllLines(…)` has its type without a name for it.
+
+## 21. This is probably a really bad one. The parens in `b.Count()` add nothing (except ceremony). Could/should we _not_ require the parens for methods with no parameters, even without `call`?
+
+**Status:** raw, from the owner.
+
+### I feel it fits Reqq's guiding principles very well, but it gets confusing if an object has both a `Foo` property and a `Foo()` method. But honestly, personally
+    I would rather take the "imperfection" and accept both the benefits and disadvantages too. We could also make it either opt-in or opt-out, so pundits can have their way.
+
+
+
+

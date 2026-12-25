@@ -2794,8 +2794,8 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	`ScriptDiagnostic.HelpLink`, for the editors too, so there is one place to change when the pages move to a site. A host asks
 	for links with `ReplLoop.Links`.
 - **Completion after a dot binds the whole entry** (*built 2026-12-25*, [idea 16](dumb-ideas.md)), as an editor's does, and not only what is
-	left of the dot: so `xs.Where(.` lists the members of an item. It needs a type: after `xs = ["a"]`, `xs` is `dynamic` in the
-	REPL, and `xs.Where(.Length > 0)` is an error there, so nothing is listed.
+	left of the dot: so `xs.Where(.` lists the members of an item. It needs a type, so after
+	`xs as dynamic = ["a"]`, where `xs.Where(.Length > 0)` is an error, nothing is listed.
 - **Editors** get their colors from a TextMate grammar, `editors/vscode/syntaxes/reqq.tmLanguage.json`, in a small extension for
 	Visual Studio Code ([how to install it](../../editors/README.md)). *Decided and built 2026-12-23.*
 	- *Patterns, not the parser.* Visual Studio reads the same format, and nothing has to run. The price is a wrong color now and

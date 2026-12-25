@@ -212,8 +212,7 @@ Candidates, none started and in no order:
 
 - **Packages,** `requires package "Dapper" "2.1.35"`, with a plan of its own: downloads, versions, what they bring along.
 - **Visual Studio, slice 4:** run the open script in a terminal ([the note](../design/visual-studio.md#slices), slices agreed).
-- **Ideas 14 to 21** are new, from the owner, whose lines in `dumb-ideas.md` are uncommitted on one machine. 15, 16 and 18 are built, and 19 and 20 were to be dropped
-  with 18; the file doesn't say so yet.
+- **Ideas 14, 17 and 21** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **`.rqproj` files,** slices 5 and 6. Decided: a console program first, its program is `main.reqq`, no sandbox. The experiment is in `artifacts/rqproj-try`
   (gitignored, so on this machine only). It needs a compiler that writes a DLL to disk.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
