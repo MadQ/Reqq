@@ -490,13 +490,10 @@ sealed partial class MethodCompiler
 	}
 
 	/// <summary>
-	/// Loads <paramref name="site"/>, of the operation at <paramref name="node"/>: the program's sites are an array on the script, and each
-	/// place has its index. No node for a second load for an operation that has loaded it, or will.
+	/// Loads <paramref name="site"/>: the program's sites are an array on the script, and each place has its index.
 	/// </summary>
-	void EmitSite(DynamicSite site, Syntax.Parsing.SyntaxNode? node)
+	void EmitSite(DynamicSite site)
 	{
-		if (node is { } at)
-			script.CannotBuild(at, "what this does with a 'dynamic' or an 'object' is decided as it runs, which a program can't do yet");
 		il.Emit(OpCodes.Ldarg_0);
 		il.Emit(OpCodes.Ldfld, Members.Sites);
 		il.Emit(OpCodes.Ldc_I4, script.SiteOf(site));
@@ -511,7 +508,7 @@ sealed partial class MethodCompiler
 	/// </summary>
 	void EmitDynamicOperation(BoundDynamicOperation operation)
 	{
-		EmitSite(operation.Site, operation.Syntax);
+		EmitSite(operation.Site);
 		Label? end = null;
 		if (operation.Receiver is { } receiver)
 		{

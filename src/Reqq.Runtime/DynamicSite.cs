@@ -46,6 +46,12 @@ public abstract class DynamicSite
 	{
 	}
 
+	/// <summary>The receiver as the script writes it; <see langword="null"/> for a site without one.</summary>
+	protected string? ReceiverText => receiver;
+
+	/// <summary>The type whose default a null receiver reads as; <see langword="null"/> when a null receiver is RQ1004.</summary>
+	protected Type? EmptyOf => emptyOf;
+
 	/// <summary>Whether the site has a receiver, which the tiers evaluate first and pass to <see cref="Receive"/>.</summary>
 	public bool HasReceiver => receiver is not null;
 

@@ -1,0 +1,42 @@
+-- What a call that is decided when it runs knows of its other arguments: that one is a constant, and what a tuple or a
+-- literal is made of. The dynamic argument leaves the call to the run; the other one converts, or takes an overload, by
+-- more than its type says.
+at as dynamic = 0
+separator as dynamic = ";"
+
+-- A constant that fits converts to a smaller type, and to an unsigned one.
+bytes = List of byte()
+bytes.Insert(at, 200)
+say bytes[0] + 1
+large = List of ulong()
+large.Insert(at, 5)
+say large[0]
+levels = List of DayOfWeek()
+levels.Insert(at, 0)
+say levels[0]
+
+-- A tuple converts element by element, its constants too.
+pairs = List of (byte, long)()
+pairs.Insert(at, (1, 2))
+say pairs[0].Item1 pairs[0].Item2
+named = List of (x as long, y as object)()
+named.Insert(at, (x: 1, y: "a"))
+say named[0].x named[0].y
+
+-- A literal is an array or a dictionary of its own type, whatever it is made of.
+more = [4, 5]
+say string.Join(separator, ["a", "b"])
+say string.Join(separator, [1, 2, 3])
+say string.Join(separator, [1, ..more])
+say string.Join(separator, ["a": 1, "b": 2])
+nested = List of object()
+nested.Insert(at, [[], [1]])
+say nested[0] is array of array of int
+
+-- An operator, and a constant beside it.
+b as dynamic = byte(3)
+say b * 2 2 - b (b = 3)
+-- The other argument is dynamic in part.
+both = List of (int, object)()
+both.Insert(at, (1, separator))
+say both[0].Item2

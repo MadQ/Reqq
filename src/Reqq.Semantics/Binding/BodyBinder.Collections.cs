@@ -153,7 +153,7 @@ sealed partial class BodyBinder
 	}
 
 	/// <summary>The types of the key and the value when <paramref name="type"/> is a <c>KeyValuePair</c>.</summary>
-	static (TypeSymbol Key, TypeSymbol Value)? PairOf(TypeSymbol type) =>
+	internal static (TypeSymbol Key, TypeSymbol Value)? PairOf(TypeSymbol type) =>
 		type is { Kind: TypeKind.Clr, ClrType.IsConstructedGenericType: true } && type.ClrType.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)
 			? (type.Arguments[0], type.Arguments[1])
 			: null;
@@ -580,7 +580,7 @@ sealed partial class BodyBinder
 	static MethodInfo LiteralHelper(string name, Type[] typeArguments) => typeof(Runtime.CollectionLiterals).GetMethod(name)!.MakeGenericMethod(typeArguments);
 
 	/// <summary>The elements of an array literal, typed or not; default for any other expression.</summary>
-	static ImmutableArray<BoundExpression> CollectionElements(BoundExpression expression) => expression switch
+	internal static ImmutableArray<BoundExpression> CollectionElements(BoundExpression expression) => expression switch
 	{
 		BoundArrayCreation { CollectionElements: { IsDefault: false } elements } => elements,
 		// One with a spread, and a dictionary literal: the calls that make it.
@@ -593,7 +593,7 @@ sealed partial class BodyBinder
 	/// The element type of a type an array literal can go to (<see cref="CollectionTargetOf"/>);
 	/// <see langword="null"/> for any other type.
 	/// </summary>
-	static TypeSymbol? CollectionElementType(TypeSymbol type) => CollectionTargetOf(type)?.Element;
+	internal static TypeSymbol? CollectionElementType(TypeSymbol type) => CollectionTargetOf(type)?.Element;
 
 	/// <summary>
 	/// Which of two collection types an array literal goes to better, as C# ranks a collection

@@ -109,6 +109,32 @@ sealed class DynamicBinder : DynamicSite
 		this.action = action;
 	}
 
+	/// <summary>Writes the site down for a built program (<see cref="ProgramSites"/>).</summary>
+	internal void Write(SiteWriter writer)
+	{
+		writer.Scope(scope);
+		writer.Number((int)kind);
+		writer.Text(name);
+		writer.List(candidates, writer.Method);
+		writer.List(arguments, a => writer.Value(a));
+		writer.Text(receiverText);
+		writer.Text(action);
+		writer.List<Type>(EmptyOf is { } type ? [type] : null, writer.Clr);
+		writer.Flag(extension);
+		writer.Texts(names);
+		writer.Number(Elements);
+		writer.Flag(handlerWritten);
+	}
+
+	/// <summary>Makes the site that <see cref="Write"/> wrote down.</summary>
+	internal static DynamicBinder Read(SiteReader reader) =>
+		new(reader.Scope(), (DynamicKind)reader.Number(), reader.Text()!, reader.List(reader.Method), [.. reader.List(reader.Value)!], reader.Text(), reader.Text()!,
+			reader.List(reader.Clr)?[0], reader.Flag(), reader.Texts())
+		{
+			Elements = reader.Number(),
+			handlerWritten = reader.Flag(),
+		};
+
 	/// <summary>What the site does.</summary>
 	internal DynamicKind Kind => kind;
 

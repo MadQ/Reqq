@@ -100,6 +100,49 @@ public partial class CommandTests
 	}
 
 	/// <summary>
+	/// A program that does something with a <c>dynamic</c> value has the two libraries of Reqq's that decide it as it runs, and does what the
+	/// script does, with a library's types too: their members, a constructor chosen when it runs, and the error for an extension method.
+	/// A script without one has neither library, as <c>A_program_is_built_beside_its_script_or_where_the_option_says</c> shows.
+	/// </summary>
+	/// <remarks>
+	/// The conformance suite runs such programs in its own process, where Reqq's libraries are loaded anyway. Here they come from the program's folder.
+	/// <c>Boxed</c> is found by the name of its class, which nothing else in the program refers to: the error shows that the name was looked for in
+	/// the program's own libraries. <c>1.5</c> is no <c>int</c>, so no constructor takes it.
+	/// </remarks>
+	[Test]
+	public async Task A_program_with_dynamic_values_has_what_decides_them()
+	{
+		using var folder = new ScriptFolder();
+		CopyLibrary(folder, "Acme.Widgets.dll");
+		CopyLibrary(folder, "Acme.Gears.dll");
+		var script = folder.Write("late.reqq", """
+			requires library "Acme.Widgets.dll"
+			use Acme.Widgets
+			size as dynamic = 2
+			w as dynamic = Widget("a", size)
+			w.Size += 1
+			say w w.Size * 2
+			try
+				say Widget("b", size * 0.75)
+			catch e
+				say e.Message
+			end
+			say w.Name.Boxed()
+			""");
+
+		var program = Build(script);
+		var built = Launch("", null, [], program);
+		var interpreted = Reqq("--dangerously-grant-all", script);
+
+		await Assert.That(built.Output).StartsWith("a (3) 6\n");
+		await Assert.That(built.Output).IsEqualTo(interpreted.Output);
+		await Assert.That(built.Code).IsEqualTo(1);
+		await Assert.That(built.Error).Contains("the extension method 'Boxed' needs a value whose type is known");
+		await Assert.That(interpreted.Error).EndsWith(built.Error);
+		await Assert.That(Directory.GetFiles(Path.GetDirectoryName(program)!, "Reqq.*").Select(file => Path.GetFileName(file)))
+			.IsEquivalentTo(["Reqq.Program.dll", "Reqq.Runtime.dll", "Reqq.Semantics.dll", "Reqq.Syntax.dll"]);
+	}
+	/// <summary>
 	/// Building runs none of a library's code, not even what .NET runs as it loads one: <c>Acme.Traps</c> is full of code that .NET runs unasked, and its
 	/// module initializer runs in the program and nowhere before.
 	/// </summary>
@@ -124,21 +167,21 @@ public partial class CommandTests
 	}
 
 	/// <summary>
-	/// What a program can't have is an error at its place, each once, in source order, and nothing is written: an operation
-	/// on a <c>dynamic</c>, an <c>interpret</c> and a <c>trace ?</c>. A plain <c>trace</c> is none.
+	/// What a program can't have is an error at its place, each once, in source order, and nothing is written: an
+	/// <c>interpret</c> and a <c>trace ?</c>. A plain <c>trace</c> is none.
 	/// </summary>
 	/// <remarks>The code of a script that traces is compiled twice, traced and not, so a problem in it could be told twice.</remarks>
 	[Test]
 	public async Task What_cannot_be_built_is_an_error_at_its_place()
 	{
 		using var folder = new ScriptFolder();
-		var script = folder.Write("late.reqq", "trace off\nd as dynamic = 1\nsay d + 1\ninterpret \"say 1\"\ntrace ?results");
+		var script = folder.Write("late.reqq", "trace off\nsay 1\ninterpret \"say 1\"\ntrace ?results");
 
 		var run = Reqq("--build", script);
 
 		await Assert.That((run.Code, run.Output)).IsEqualTo((1, ""));
 		await Assert.That(run.Error.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line[script.Length..(line.IndexOf("RQ", StringComparison.Ordinal) + 6)]))
-			.IsEquivalentTo(["(3,5): error RQ0227", "(4,1): error RQ0227", "(5,1): error RQ0227"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+			.IsEquivalentTo(["(3,1): error RQ0227", "(4,1): error RQ0227"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 		await Assert.That(Directory.Exists(Path.Combine(folder.Path, "bin"))).IsFalse();
 	}
 

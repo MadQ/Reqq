@@ -18,6 +18,12 @@ sealed class AwaitSite(string receiver) : DynamicSite(receiver, "await it")
 
 	readonly ConcurrentDictionary<Type, Plan> plans = new();
 
+	/// <summary>Writes the site down for a built program (<see cref="ProgramSites"/>).</summary>
+	internal void Write(SiteWriter writer) => writer.Text(ReceiverText);
+
+	/// <summary>Makes the site that <see cref="Write"/> wrote down.</summary>
+	internal static AwaitSite Read(SiteReader reader) => new(reader.Text()!);
+
 	/// <inheritdoc/>
 	public override ReqqValue Invoke(ReqqValue receiver, ReqqValue[] arguments)
 	{
