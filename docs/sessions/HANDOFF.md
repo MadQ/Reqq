@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-24 17:01 EST (Eastern Standard Time)**
+**2026-12-24 19:18 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `b1fc0df`. No task branch is left. All 3,121 tests passed on its branch, on Windows.
+merged into `dev` and pushed. The last merge is `b8148ae`. No task branch is left. All 3,149 tests passed on its branch, on Windows.
 
 | Merge | What |
 |---|---|
@@ -49,6 +49,7 @@ merged into `dev` and pushed. The last merge is `b1fc0df`. No task branch is lef
 | `6c958a7` | **Breaking:** `Dictionary of (string, int).KeyCollection(d)` is RQ0101, which shows the one name the type has |
 | `78fe68f` | REPL completion after `(Comparer of int).` and `Dictionary.`; after `as` and `of` only types and namespaces |
 | `b1fc0df` | A language server, `reqq --language-server`, with errors as you type in Visual Studio Code; `ReqqEngine.Check` and a diagnostic's end for hosts. Slice 1 of 4 |
+| `b8148ae` | Exact colors in Visual Studio Code, from the language server; `ReqqEngine.Classify` for hosts, with a constant, a procedure, a method, a member and a namespace told apart. The extension is 0.3.0. Slice 2 of 4 |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -105,11 +106,12 @@ The reasons are in the [language design](../design/language-design.md), in the s
   only, and an `or` inside one with an `and` outside needs brackets (RQ0211).
 - **§10, terse lambdas:** a name that starts with a dot is of the item of the innermost argument that can be a lambda with one
   parameter; one overload that takes such a lambda is enough. The item itself keeps `lam`.
-- **§13, the editors' grammar is an approximation,** compared with the parser over every sample and case; exact colors in an editor
-  need the language server, whose next slice they are.
+- **§13, the editors' grammar is an approximation,** compared with the parser over every sample and case. The exact colors come from the
+  language server, and the grammar's stay for the time before it answers and where it doesn't run.
 - **§13, the language server** counts a `use` as granted, for its check alone, and runs nothing. It stands on the hosting API only. The extension
-  starts it in trusted folders. It is tested as a process and over pipes, but the extension has not been tried in Visual Studio Code itself:
-  the machine it was made on has no `code` command.
+  starts it in trusted folders. The errors and the kinds of the words were checked in Visual Studio Code itself, in a throwaway profile.
+- **§13, exact colors:** the binder notes what each name was bound to, only when asked. Strings, comments, numbers and operators
+  stay with the grammar, which gets them right.
 - **§12 and §14, the previewer** is native code and references `Reqq.Syntax` alone. An ordinary build doesn't make it:
   `dotnet publish src/Reqq.Preview -r win-x64` from PowerShell, then another build, puts it next to `reqq.exe`. In Git Bash
   Git's own `link` is found in place of the linker, and the SDK remembers it in `artifacts/obj`: delete the project's folder there.
@@ -180,7 +182,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (�
 - The REPL writes an entry's warnings after the entry has run, and not at all when it throws; `reqq` writes a script's first.
 - The pages' commands for Task Scheduler, cron, GitHub Actions and Azure Pipelines were checked against the vendors' documentation, not run.
 - Nobody has followed the pages' steps for `--register`, double-clicking, the context menu and the preview pane.
-- The colors were not looked at in Visual Studio Code, and whether Visual Studio picks the grammar up was not tried.
+- What Visual Studio Code gets for each word was checked, but nobody looked at the colors in a light theme. Whether Visual Studio picks the grammar up was not tried.
 - A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
 - The site was looked at in Chrome only, at one window size. No CI builds it, and it isn't hosted anywhere.
 
@@ -192,7 +194,7 @@ real terminal.
 Candidates, none started and in no order:
 
 - **`.rqproj` files** (idea 9).
-- **The language server's next slices,** in this order, each a branch of its own: exact colors (semantic tokens from `Classify`), completion in files,
+- **The language server's next slices,** in this order, each a branch of its own: completion in files,
   then hover, go to definition and an outline.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (§16), when the owner wants to return to it.
