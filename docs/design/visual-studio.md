@@ -1,6 +1,6 @@
 # Visual Studio
 
-**Status:** the model and the slices are agreed (2026-12-24). The first three are built: colors and brackets, the language server, and exact colors, in `editors/visualstudio`
+**Status:** the model and the slices are agreed (2026-12-24). The first four are built: colors and brackets, the language server, exact colors, and running the open script, in `editors/visualstudio`
 ([how to install it](../../editors/README.md#visual-studio)). That Visual Studio can open Reqq projects was tried and works.
 
 What it would take to have Reqq in Visual Studio, the IDE, as it is in Visual Studio Code: colors, errors as you type, completion, hover, go to
@@ -87,6 +87,19 @@ else. `devenv /updateconfiguration` puts that right [tried]. A first installatio
 - **It works in Visual Studio 2026** [tried]: colors, nested comments and the holes in strings among them, *Comment Selection*, and the indent after a `do`. Until the
 	server answers, two shades are off: `and` and `is not` are gray, as operators are, and a procedure's name has the color of a type.
 
+## Running the open script
+
+*Built 2026-12-25.* *Run Reqq Script* is in the menu of the editor's text and in *Tools*, only while a script is the active document. It saves the script and starts
+`reqq --pause` in the script's folder.
+
+- **In a console window of its own,** as C#'s *Start Without Debugging* does: the terminal that Windows is set to use. `reqq` asks there for what the script needs, and
+	`--pause` waits for a key at the end.
+	*Rejected:* Visual Studio's own terminal pane. An extension has no documented way to run something in it.
+- **Ctrl+F5 runs the script too, but not when a solution is open.** Then it starts the solution's program, as it does from any other file: somebody who edits a script of
+	a C# program expects that. An open folder is no solution. All of this was [tried].
+- **The command is `Reqq.Run`,** for a key of the user's own.
+- **Not F5,** which debugs, until there is a debugger.
+
 ## Projects
 
 *Decided 2026-12-24:* a `.rqproj` file is a real SDK-style MSBuild project, not a format of Reqq's own, so that Visual Studio, `dotnet build`,
@@ -169,7 +182,7 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 1. *Built 2026-12-24.* **Colors and brackets,** with no code: the grammar and the configuration in a VSIX, made from the files in `editors/vscode`, not copies of them.
 2. *Built 2026-12-24.* **The language server:** the content type, an `ILanguageClient`, the path to `reqq`, and a clear message when it is not there. In the server, plain text in a hover where the editor asks for it.
 3. *Built 2026-12-25.* **Exact colors,** by the names Visual Studio has.
-4. **Run the script** that is open, in a terminal.
+4. *Built 2026-12-25.* **Run the script** that is open, in a terminal: see [Running the open script](#running-the-open-script).
 5. **`Reqq.Sdk`,** for `dotnet build` and `dotnet sln add`, with no Visual Studio in it.
 6. **`.rqproj` in Visual Studio,** then F5.
 7. **A debug adapter,** for both editors.
@@ -200,6 +213,7 @@ Each takes minutes, and can change the plan:
 - 2026-12-24: slice 2 is built, the language server: errors, completion, hover, go to definition. It needs no trusted folder. Visual Studio 2026 takes Markdown in a hover after all, and an
 	update of the extension needs `devenv /updateconfiguration`.
 - 2026-12-25: slice 3 is built, exact colors, by Visual Studio's names for them, which the extension asks the server for.
+- 2026-12-25: slice 4 is built: the open script runs in a console window, from a menu or with Ctrl+F5.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md

@@ -1,6 +1,8 @@
 using System;
 using System.ComponentModel;
+using System.ComponentModel.Design;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.ComponentModelHost;
 using Microsoft.VisualStudio.Shell;
@@ -9,13 +11,31 @@ using Task = System.Threading.Tasks.Task;
 
 namespace Reqq.VisualStudio;
 
-/// <summary>The package, which is there for the options page alone.</summary>
+/// <summary>The package, which is there for the options page and the command that runs a script.</summary>
 [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
 [Guid(Id)]
 [ProvideOptionPage(typeof(ReqqOptions), "Reqq", "General", 0, 0, supportsAutomation: true)]
+[ProvideMenuResource("Menus.ctmenu", 1)]
+[ProvideUIContextRule(ScriptIsActive, "A Reqq script is active", "script", ["script"], ["ActiveEditorContentType:" + ReqqContent.Name])]
 sealed class ReqqPackage : AsyncPackage
 {
-	const string Id = "5d0c1f0e-6a4b-4f0b-9d0b-6f1c4e0a7b52";
+	const string Id = "5d0c1f0e-6a4b-4f0b-9d0b-6f1c4e0a7b52", ScriptIsActive = "3c5a7d0e-3f0e-4b8c-8a57-2d1f6b9c4e70";
+
+	protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
+	{
+		await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+		if (await GetServiceAsync(typeof(IMenuCommandService)) is not IMenuCommandService menus)
+			return;
+		// Once the package is loaded, the command itself says whether it shows.
+		var script = UIContext.FromUIContextGuid(new Guid(ScriptIsActive));
+		var run = new OleMenuCommand((_, _) => RunScript.RunAsync().FileAndForget("reqq/run"), new CommandID(RunScript.CommandSet, RunScript.CommandId));
+		run.BeforeQueryStatus += (_, _) =>
+		{
+			ThreadHelper.ThrowIfNotOnUIThread();
+			run.Visible = run.Enabled = script.IsActive;
+		};
+		menus.AddCommand(run);
+	}
 
 	/// <summary>The options as they are now, which loads the package.</summary>
 	public static async Task<ReqqOptions> OptionsAsync()
@@ -46,8 +66,8 @@ sealed class ReqqPackage : AsyncPackage
 [Guid("0b2f3f0f-0f5c-4f5e-8d3b-0d6a5b0c9e11")]
 public sealed class ReqqOptions : DialogPage
 {
-	[Category("Language server"), DisplayName("Path of reqq")]
-	[Description("The full path of the reqq program that checks scripts. When empty, reqq is looked for on the PATH.")]
+	[Category("Program"), DisplayName("Path of reqq")]
+	[Description("The full path of the reqq program that checks and runs scripts. When empty, reqq is looked for on the PATH.")]
 	public string Path { get; set; } = "";
 
 	/// <summary>The server that runs is the old path's.</summary>

@@ -110,7 +110,7 @@ sealed class ReqqLanguageClient : ILanguageClient
 		program = ReqqProgram.Find(options.Path, out var problem);
 		if (program is null)
 		{
-			await MissingProgramBar.ShowAsync(problem!);
+			await MissingProgramBar.ShowAsync($"Reqq scripts are not checked: {problem}");
 			return;
 		}
 
@@ -143,7 +143,7 @@ sealed class ReqqLanguageClient : ILanguageClient
 	public async Task<InitializationFailureContext?> OnServerInitializeFailedAsync(ILanguageClientInitializationInfo initializationState)
 	{
 		started = false;
-		await MissingProgramBar.ShowAsync($"{program} did not start as a language server. An old reqq cannot.");
+		await MissingProgramBar.ShowAsync($"Reqq scripts are not checked: {program} did not start as a language server. An old reqq cannot.");
 		return null;
 	}
 }

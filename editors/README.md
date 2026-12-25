@@ -54,8 +54,12 @@ artifacts\bin\Reqq.VisualStudio\release\Reqq.VisualStudio.vsix
 **After an update,** close Visual Studio and run `devenv /updateconfiguration` once, from a *Developer Command Prompt*. Installing over an older version leaves
 Visual Studio with its old list of what the extension has, and then there are colors but no errors.
 
-The errors come from `reqq --language-server`, as they do in Visual Studio Code, and nothing you open runs. The extension looks for `reqq` on the `PATH`, or takes
+The errors come from `reqq --language-server`, as they do in Visual Studio Code, and nothing runs because you open it. The extension looks for `reqq` on the `PATH`, or takes
 the full path in *Tools > Options > Reqq*. When there is none, a bar at the top says so.
+
+**To run the script** you are in, choose *Run Reqq Script* from the menu of the right mouse button or from *Tools*, or press Ctrl+F5. It is saved first, and runs in a
+console window that waits for a key at the end. `reqq` asks there for what the script needs, as always. With a solution open, Ctrl+F5 starts the solution's program,
+and the menu still runs the script. For a key of its own, look for `Reqq.Run` in *Tools > Options > Keyboard*.
 
 **To replace `reqq`** with a newer one, close Visual Studio first: while the server runs, Windows won't let you.
 

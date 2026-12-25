@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 'Run Reqq Script', in the menu of the editor's text and in Tools. ReqqPackage runs it. -->
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable">
+	<Extern href="stdidcmd.h" />
+	<Extern href="vsshlids.h" />
+	<Include href="KnownImageIds.vsct" />
+
+	<Commands package="Package">
+		<Groups>
+			<Group guid="Reqq" id="EditorGroup" priority="0x0100">
+				<Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_CODEWIN" />
+			</Group>
+			<Group guid="Reqq" id="ToolsGroup" priority="0x0100">
+				<Parent guid="guidSHLMainMenu" id="IDM_VS_MENU_TOOLS" />
+			</Group>
+		</Groups>
+		<Buttons>
+			<Button guid="Reqq" id="Run" priority="0x0100" type="Button">
+				<Parent guid="Reqq" id="EditorGroup" />
+				<Icon guid="ImageCatalogGuid" id="RunOutline" />
+				<CommandFlag>IconIsMoniker</CommandFlag>
+				<CommandFlag>DefaultInvisible</CommandFlag>
+				<CommandFlag>DynamicVisibility</CommandFlag>
+				<Strings>
+					<ButtonText>&amp;Run Reqq Script</ButtonText>
+					<!-- For the keyboard settings. The dot in front: as it is, with no menu's name before it. -->
+					<CanonicalName>.Reqq.Run</CanonicalName>
+					<LocCanonicalName>.Reqq.Run</LocCanonicalName>
+				</Strings>
+			</Button>
+		</Buttons>
+	</Commands>
+
+	<CommandPlacements>
+		<CommandPlacement guid="Reqq" id="Run" priority="0x0100">
+			<Parent guid="Reqq" id="ToolsGroup" />
+		</CommandPlacement>
+	</CommandPlacements>
+
+	<!-- Only where a script is open, which Visual Studio can tell before the package is loaded. -->
+	<VisibilityConstraints>
+		<VisibilityItem guid="Reqq" id="Run" context="ScriptIsActive" />
+	</VisibilityConstraints>
+
+	<Symbols>
+		<GuidSymbol name="Package" value="{5d0c1f0e-6a4b-4f0b-9d0b-6f1c4e0a7b52}" />
+		<GuidSymbol name="ScriptIsActive" value="{3c5a7d0e-3f0e-4b8c-8a57-2d1f6b9c4e70}" />
+		<GuidSymbol name="Reqq" value="{b1f4e6a2-92d3-4c0a-8f6e-7a5d3c1b0e94}">
+			<IDSymbol name="EditorGroup" value="0x1000" />
+			<IDSymbol name="ToolsGroup" value="0x1001" />
+			<IDSymbol name="Run" value="0x0100" />
+		</GuidSymbol>
+	</Symbols>
+</CommandTable>
