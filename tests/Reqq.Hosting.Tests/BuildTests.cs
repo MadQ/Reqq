@@ -46,12 +46,14 @@ public class BuildTests
 	/// </summary>
 	/// <remarks>
 	/// The libraries are made here, empty but for a type and the reference to <c>Third</c>, as no two built ones differ in a version. The script
-	/// names a type of each, by which it needs them.
+	/// names a type of each, by which it needs them. Each <c>Third</c> needs a <c>Fourth</c> of its release's version, so one left over from the older
+	/// release would be a clash. 1.10 is newer than 1.3 as a version, and older as a text.
 	/// </remarks>
 	[Test]
 	[Arguments("1.0.0.0", "1.3", "1.3", "")]
 	[Arguments("1.0.0.0", "1.3", "1.10", "")]
 	[Arguments("1.0.0.0", "1.10", "1.3", "")]
+	[Arguments("1.0.0.0", "1.10.0-beta", "1.3.0", "")]
 	[Arguments("2.0.0.0", "1.3", "1.3", "RQ0227")]
 	public async Task Two_versions_of_a_library_cannot_be_in_one_program(string second, string firstRelease, string secondRelease, string expected)
 	{
@@ -61,7 +63,7 @@ public class BuildTests
 			foreach (var (name, version, release) in new[] { ("First", "1.0.0.0", firstRelease), ("Second", second, secondRelease) })
 			{
 				var own = Directory.CreateDirectory(Path.Combine(folder, name)).FullName;
-				var third = Save(own, "Third", version, release, typeof(object));
+				var third = Save(own, "Third", version, release, Save(own, "Fourth", release.Split('-')[0], "1.0", typeof(object)));
 				Save(own, name, "1.0.0.0", "1.0", third);
 			}
 
@@ -73,7 +75,7 @@ public class BuildTests
 			if (!result.Built)
 				return;
 			var copied = System.Reflection.Assembly.Load(File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(result.WriteTo(Path.Combine(folder, "out")))!, "Third.dll")));
-			await Assert.That(copied.GetCustomAttributesData()[0].ConstructorArguments[0].Value).IsEqualTo(firstRelease == "1.10" ? firstRelease : secondRelease);
+			await Assert.That(copied.GetCustomAttributesData()[0].ConstructorArguments[0].Value).IsEqualTo(firstRelease.StartsWith("1.10", StringComparison.Ordinal) ? firstRelease : secondRelease);
 		}
 		finally
 		{

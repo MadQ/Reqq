@@ -113,6 +113,9 @@ static class ProgramLibraries
 		var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		clash = null;
 		var open = new Queue<string>(libraries);
+		// The newest release seen of each version: it only gets newer, so the search starts again a limited number of times.
+		var newest = new Dictionary<(string Library, Version Version), string>();
+		var referredAdded = false;
 		while (open.TryDequeue(out var file) || AddReferred() && open.TryDequeue(out file))
 		{
 			if (file.Length == 0)
@@ -126,14 +129,25 @@ static class ProgramLibraries
 			var library = metadata.GetString(metadata.GetAssemblyDefinition().Name);
 			var version = metadata.GetAssemblyDefinition().Version;
 			var target = library + ".dll";
+			if (newest.TryGetValue((library, version), out var newer) && newer != file)
+			{
+				open.Enqueue(newer);
+				continue;
+			}
+
 			if (files.TryGetValue(target, out var other))
 			{
 				// Two libraries in folders of their own may each have a copy of a third beside them.
 				// Releases of one often have one version for .NET, and differ in the file's: then the newest, which does what the older do.
+				// The search starts again with it, as what the older one needs must not stay.
 				if (VersionOf(other) == version && FileVersion(metadata) > FileVersionOf(other))
 				{
-					files.Remove(target);
-					open.Enqueue(file);
+					newest[(library, version)] = file;
+					files.Clear();
+					clash = null;
+					open = new(libraries);
+					referredAdded = false;
+					continue;
 				}
 
 				if (VersionOf(other) != version)
@@ -177,10 +191,10 @@ static class ProgramLibraries
 		// Once the script's own libraries are there: what else its code refers to, from where this process has it. False when that was done.
 		bool AddReferred()
 		{
-			if (image is null)
+			if (image is null || referredAdded)
 				return false;
+			referredAdded = true;
 			using var pe = new PEReader(new MemoryStream(image));
-			image = null;
 			var metadata = pe.GetMetadataReader();
 			foreach (var handle in metadata.AssemblyReferences)
 			{
@@ -216,7 +230,8 @@ static class ProgramLibraries
 				continue;
 			var value = metadata.GetBlobReader(attribute.Value);
 			value.ReadUInt16(); // every attribute's value starts with a 1
-			if (Version.TryParse(value.ReadSerializedString(), out var version))
+			// It is any text: '1.10.0-beta' too.
+			if (Version.TryParse(value.ReadSerializedString()?.Split('-', '+', ' ')[0], out var version))
 				return version;
 		}
 
