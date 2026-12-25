@@ -1,6 +1,6 @@
 # Visual Studio
 
-**Status:** the model and the slices are agreed (2026-12-24). The first two are built: colors and brackets, and the language server, in `editors/visualstudio`
+**Status:** the model and the slices are agreed (2026-12-24). The first three are built: colors and brackets, the language server, and exact colors, in `editors/visualstudio`
 ([how to install it](../../editors/README.md#visual-studio)). That Visual Studio can open Reqq projects was tried and works.
 
 What it would take to have Reqq in Visual Studio, the IDE, as it is in Visual Studio Code: colors, errors as you type, completion, hover, go to
@@ -53,9 +53,11 @@ client's own libraries have the calls [local].
 
 What to expect to differ from Code:
 
-- **Colors.** Our token types may not map to colors of Visual Studio's. One project saw types and functions in one color, and made classifications of its own
-	[others][kpp]; another has its server send Visual Studio's own names for them, such as `method name` [others][rls]. The second way is less work: the server would read
-	which names to send from its `initializationOptions`. The modifiers we send for keywords' shades probably do nothing there [guess].
+- **Colors.** 18.12 takes the protocol's names for keywords and types, but shows a variable, a constant, a member and a call of a procedure all in the text's color, and does
+	nothing for a modifier [tried]. So the server calls the kinds by Visual Studio's own names there, such as `method name`, as another project does [others][rls], and they
+	have the colors of C#: `if`, `do` and `return` are purple, `say` and `and` are blue, methods and procedures are yellow. A constant and a member are in the text's color, as
+	C#'s are. The extension asks for the names in its `initializationOptions` (`colorNames`), as Visual Studio doesn't tell a server its name. The numbers the
+	server sends are the same for every editor, and only the list of what they mean differs. Tried in the dark and the light theme.
 - **Hover.** Visual Studio was said to want plain text [docs][vsext271]. 18.12 names Markdown first in its `contentFormat`, and colors the Reqq in it by our grammar [tried]. The server sends plain
 	text to an editor that names that first.
 - **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
@@ -82,8 +84,8 @@ else. `devenv /updateconfiguration` puts that right [tried]. A first installatio
 - **The language configuration** is Code's format, `onEnterRules` and `indentationRules` included, for a file whose name ends in `language-configuration.json` [docs][langconfig].
 	Microsoft has a [sample of an extension][sample] with only that, and no code at all. The `.pkgdef` names the file twice: for the grammar's scope, `source.reqq`, and for the
 	content type. That is `reqq`, ours. Without one it is what Visual Studio makes of the grammar's name, `code++.Reqq`, as it does for its own languages [local].
-- **It works in Visual Studio 2026** [tried]: colors, nested comments and the holes in strings among them, *Comment Selection*, and the indent after a `do`. Two
-	shades differ from Code's: `and` and `is not` are gray, as operators are, and a procedure's name has the color of a type. Slice 3 is for that.
+- **It works in Visual Studio 2026** [tried]: colors, nested comments and the holes in strings among them, *Comment Selection*, and the indent after a `do`. Until the
+	server answers, two shades are off: `and` and `is not` are gray, as operators are, and a procedure's name has the color of a type.
 
 ## Projects
 
@@ -166,7 +168,7 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 
 1. *Built 2026-12-24.* **Colors and brackets,** with no code: the grammar and the configuration in a VSIX, made from the files in `editors/vscode`, not copies of them.
 2. *Built 2026-12-24.* **The language server:** the content type, an `ILanguageClient`, the path to `reqq`, and a clear message when it is not there. In the server, plain text in a hover where the editor asks for it.
-3. **Exact colors,** by the names Visual Studio has.
+3. *Built 2026-12-25.* **Exact colors,** by the names Visual Studio has.
 4. **Run the script** that is open, in a terminal.
 5. **`Reqq.Sdk`,** for `dotnet build` and `dotnet sln add`, with no Visual Studio in it.
 6. **`.rqproj` in Visual Studio,** then F5.
@@ -180,7 +182,6 @@ Each takes minutes, and can change the plan:
 
 1. The extension in 17.14, the lowest version it names. The one here has an evaluation period that ended.
 2. A `.rqproj`, with the windows open: is there a properties page with the output type?
-3. The colors in the light theme. The dark one was tried.
 
 ## Open questions
 
@@ -198,6 +199,7 @@ Each takes minutes, and can change the plan:
 - 2026-12-24: slice 1 is built, colors and brackets. `dotnet build` is enough to make the extension.
 - 2026-12-24: slice 2 is built, the language server: errors, completion, hover, go to definition. It needs no trusted folder. Visual Studio 2026 takes Markdown in a hover after all, and an
 	update of the extension needs `devenv /updateconfiguration`.
+- 2026-12-25: slice 3 is built, exact colors, by Visual Studio's names for them, which the extension asks the server for.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
@@ -207,7 +209,6 @@ Each takes minutes, and can change the plan:
 [vsext271]: https://github.com/microsoft/VSExtensibility/issues/271
 [cerneala]: https://github.com/Chevalier12/Cerneala/blob/HEAD/docs/archive/visual-studio-community-spike.md
 [reqnroll]: https://github.com/reqnroll/Reqnroll.IdeSupport/blob/HEAD/docs/architecture/client-visualstudio.md
-[kpp]: https://github.com/kovarex/kpp/blob/HEAD/docs/editors.md
 [rls]: https://github.com/HarbourMasters/RandoLogicScript/blob/HEAD/editors/visualstudio/src/RlsLanguageClient.cs
 [grammar]: https://learn.microsoft.com/en-us/visualstudio/ide/adding-visual-studio-editor-support-for-other-languages?view=visualstudio
 [langconfig]: https://learn.microsoft.com/en-us/visualstudio/extensibility/language-configuration?view=visualstudio

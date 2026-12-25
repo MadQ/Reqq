@@ -45,7 +45,9 @@ sealed class ReqqLanguageClient : ILanguageClient
 
 	public string Name => "Reqq";
 	public IEnumerable<string>? ConfigurationSections => null;
-	public object? InitializationOptions => null;
+
+	/// <summary>Asks the server to call the colors by Visual Studio's own names. An older one doesn't know the question, and most names then have the text's color.</summary>
+	public object? InitializationOptions => new Dictionary<string, string> { ["colorNames"] = "visualStudio" };
 
 	/// <summary>Modules and libraries that another program changes.</summary>
 	public IEnumerable<string> FilesToWatch => ["**/*.reqq", "**/*.dll"];

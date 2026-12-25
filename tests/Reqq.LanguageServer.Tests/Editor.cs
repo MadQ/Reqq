@@ -23,7 +23,8 @@ sealed class Editor : IDisposable
 	/// <summary>Starts a server for scripts with <paramref name="engine"/>'s grants, by default none and modules from disk, as <c>reqq</c> starts it.</summary>
 	/// <param name="engine">The engine, or null for that default.</param>
 	/// <param name="initialize">Whether to do the handshake too, as an editor that shows links and related places.</param>
-	public Editor(ReqqEngine? engine = null, bool initialize = true)
+	/// <param name="options">The <c>initializationOptions</c> of the handshake, which an extension of ours may send; null for none.</param>
+	public Editor(ReqqEngine? engine = null, bool initialize = true, JsonObject? options = null)
 	{
 		var input = new AnonymousPipeClientStream(PipeDirection.In, toServer.ClientSafePipeHandle);
 		var output = new AnonymousPipeClientStream(PipeDirection.Out, fromServer.ClientSafePipeHandle);
@@ -34,7 +35,7 @@ sealed class Editor : IDisposable
 		}, TaskCreationOptions.LongRunning);
 		if (!initialize)
 			return;
-		Legend = Request("initialize", new() { ["capabilities"] = new JsonObject { ["textDocument"] = new JsonObject { ["publishDiagnostics"] = new JsonObject { ["codeDescriptionSupport"] = true, ["relatedInformation"] = true } }, ["workspace"] = new JsonObject { ["semanticTokens"] = new JsonObject { ["refreshSupport"] = true } } } })["result"]!["capabilities"]!["semanticTokensProvider"]!["legend"];
+		Legend = Request("initialize", new() { ["capabilities"] = new JsonObject { ["textDocument"] = new JsonObject { ["publishDiagnostics"] = new JsonObject { ["codeDescriptionSupport"] = true, ["relatedInformation"] = true } }, ["workspace"] = new JsonObject { ["semanticTokens"] = new JsonObject { ["refreshSupport"] = true } } }, ["initializationOptions"] = options })["result"]!["capabilities"]!["semanticTokensProvider"]!["legend"];
 		Notify("initialized", []);
 	}
 

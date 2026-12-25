@@ -554,16 +554,7 @@ public class SampleTests
 	[MethodDataSource(nameof(Tiers))]
 	public async Task Releases_asks_the_api(ExecutionTier tier)
 	{
-		using var server = new System.Net.HttpListener();
-		string address;
-		using (var probe = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp))
-		{
-			probe.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
-			address = $"http://localhost:{((System.Net.IPEndPoint)probe.LocalEndPoint!).Port}";
-		}
-
-		server.Prefixes.Add(address + "/");
-		server.Start();
+		using var server = Listen(out var address);
 		var serving = Serve();
 		const string GitHub = "https://api.github.com";
 		var source = File.ReadAllText(Path.Combine(SamplesRoot, "releases.reqq"));
@@ -592,6 +583,31 @@ public class SampleTests
 			engine.Allow(typeof(System.Net.HttpStatusCode), typeof(System.Net.Http.Headers.HttpRequestHeaders), typeof(TaskCanceledException));
 			engine.AllowNamespace("System.Text.Json", typeof(System.Text.Json.JsonDocument).Assembly);
 			engine.AllowNamespace("System.Net.Http", typeof(HttpClient).Assembly);
+		}
+
+		// At a port that was free a moment ago. Another tier's test, which runs at the same time, can be given the same one and be first: then the next.
+		static System.Net.HttpListener Listen(out string address)
+		{
+			for (var tries = 1; ; tries++)
+			{
+				using (var probe = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp))
+				{
+					probe.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+					address = $"http://localhost:{((System.Net.IPEndPoint)probe.LocalEndPoint!).Port}";
+				}
+
+				var listener = new System.Net.HttpListener();
+				listener.Prefixes.Add(address + "/");
+				try
+				{
+					listener.Start();
+					return listener;
+				}
+				catch (System.Net.HttpListenerException) when (tries < 10)
+				{
+					listener.Close();
+				}
+			}
 		}
 
 		async Task Serve()
