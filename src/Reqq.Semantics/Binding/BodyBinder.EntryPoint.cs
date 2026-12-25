@@ -43,6 +43,8 @@ sealed partial class BodyBinder
 			return null;
 		if (owner is not null)
 			program.ArgumentReads.Add((script, this));
+		MeanNamed(script, TypeSymbol.Error, "its path and its folder");
+		MeanNamed(member, TypeSymbol.String, member.Text == "path" ? "the full path of this script" : "the folder this script is in");
 		var path = program.Tree.FileOf(node.Span.Start);
 		if (member.Text == "folder")
 			path = Path.GetDirectoryName(path);

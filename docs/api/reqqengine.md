@@ -462,6 +462,28 @@ Throws:
 
 A denied type is then a type that is not granted: a value of it can be held and passed on, but its members cannot be used, and a `dynamic` value of it is seen as its nearest granted base class. The types nested in it go with it. It is not listed in [`MissingGrants`](runresult.md#missinggrants). Types only: to keep a type without one of its members, grant a wrapper of your own. A script compiled before a denial is compiled again on its next run.
 
+### Describe
+
+```csharp
+public ScriptWord? Describe(string source, int position, string path = "", bool grantUses = false)
+```
+
+What the word at `position` in `source`, a script, means, and where it is declared, for an editor that shows it under the mouse and goes there ([language design §13](../design/language-design.md#13-repl), *Editors*).
+
+- `source`: The script.
+- `position`: A place in the word, or right after it, in UTF-16 characters from the start of `source`.
+- `path`: The script's file name, to find its modules; empty for none.
+- `grantUses`: Whether a `use` counts as a grant of what it names, as for [`Check`](reqqengine.md#check).
+
+Returns: What the word means; `null` for a keyword, for text that is no word, and for a name that means nothing there.
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
+- [`ArgumentOutOfRangeException`](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception): `position` is not in `source`.
+
+The whole script is compiled for it, as [`Check`](reqqengine.md#check) does, and nothing runs. It may have errors. A member of a `dynamic` value is found only when the script runs, so little is said of one.
+
 ### Expose
 
 ```csharp
@@ -504,6 +526,25 @@ Throws:
 - [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): `name` is not a name a script can write, or `set` is given for a `T` that is not public, which no script could name a value of.
 
 Each read calls the getter again, so a property may change between two reads, or give each thread or request a value of its own, which the getter finds. A script assigns it with `=`, a compound assignment (which calls the getter, then the setter), a deconstruction or a `parse` template; not as a loop's variable, nor by `ref` or `out`, as a property is not a variable. Both run on the script's thread, and an exception either throws reaches the script as any .NET exception does, at the place of the clause that read or assigned. A getter that returns a task gives the task: it is not waited for, as an `address` handler's is.
+
+### Outline
+
+```csharp
+public IReadOnlyList<ScriptOutlineItem> Outline(string source, string path = "")
+```
+
+The procedures and the constants that `source`, a script, declares, for an editor's outline of it ([language design §13](../design/language-design.md#13-repl), *Editors*).
+
+- `source`: The script.
+- `path`: The script's file name, for the places; empty for none.
+
+Returns: Those at the top level, in the order they are written, each with those in it.
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
+
+The script is only parsed, so this is fast, and one with errors has an outline too. What its modules declare is not in it.
 
 ### Run
 

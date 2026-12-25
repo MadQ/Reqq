@@ -223,6 +223,8 @@ abstract class Completer
 
 	protected static string FirstLine(string text) => text.AsSpan().Trim() is var trimmed && trimmed.IndexOfAny('\r', '\n') is var end and >= 0 ? trimmed[..end].TrimEnd().ToString() : text.Trim();
 
+	/// <summary>The first line of <paramref name="declaration"/>, a procedure's or a constant's.</summary>
+	public static string TextOf(SyntaxNode declaration) => FirstLine(declaration.Tree.Source.ToString(declaration.Span));
 	// ── Members ───────────────────────────────────────────────────────────────────
 
 	/// <summary>The members of what is left of the dot of node <paramref name="access"/>, a member access.</summary>
@@ -471,10 +473,10 @@ abstract class Completer
 			items.Add(name, ScriptCompletionKind.Method, Signature(methods[0], isExtension: true) + Overloads(methods.Length) + ", an extension method");
 	}
 
-	static string Overloads(int count) => count > 1 ? $" (+{count - 1} overload{(count > 2 ? "s" : "")})" : "";
+	public static string Overloads(int count) => count > 1 ? $" (+{count - 1} overload{(count > 2 ? "s" : "")})" : "";
 
 	/// <summary><c>Substring(startIndex as int, length as int) as string</c>: a method as Reqq would declare it.</summary>
-	static string Signature(MethodInfo method, bool isExtension = false)
+	public static string Signature(MethodInfo method, bool isExtension = false)
 	{
 		var text = new StringBuilder(method.Name).Append('(');
 		var parameters = method.GetParameters();
@@ -503,7 +505,7 @@ abstract class Completer
 	static string SimpleName(Type type) => type.Name.IndexOf('`') is var tick and > 0 ? type.Name[..tick] : type.Name;
 
 	/// <summary><c>class System.Text.StringBuilder</c>, <c>enum System.DayOfWeek</c>, <c>class System.Collections.Generic.List of T</c>.</summary>
-	static string TypeTitle(Type type)
+	public static string TypeTitle(Type type)
 	{
 		var kind = type.IsEnum ? "enum"
 			: type.IsInterface ? "interface"

@@ -188,6 +188,8 @@ sealed partial class BodyBinder
 			var parameter = new ParameterSymbol(name, type, lambda, lambda.Variables.Count, null);
 			binder.scope[name] = parameter;
 			lambda.Variables.Add(parameter);
+			if (!shape.IsTerse)
+				Defines(node, parameter);
 			parameters.Add(parameter);
 		}
 

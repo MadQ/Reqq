@@ -250,6 +250,59 @@ public class ServerTests
 		await Assert.That(answer["result"]!.AsArray().Select(i => (string)i!["label"]!)).IsEquivalentTo(["folder", "path"]);
 	}
 
+	/// <summary>
+	/// Hover and <i>go to definition</i> as an editor asks for them. The hover is a line of Reqq in Markdown, with the range of the word. The
+	/// definition is in the document itself, under the name the editor gave it, or in a module: under its file's name, and once it is
+	/// open, under the editor's own name for it, with its text there, a line further down, counting. A word without a meaning has neither.
+	/// </summary>
+	[Test]
+	public async Task Hover_and_definition_say_what_a_word_is()
+	{
+		using var folder = new Folder();
+		var module = folder.Write("m.reqq", "constant one = 1");
+		var script = FileUris.FromPath(folder.Write("script.reqq", ""));
+		using var editor = new Editor();
+		editor.Open(script, "requires \"m.reqq\"\nn = one\nsay n");
+		editor.Published();
+
+		var hover = editor.Request("textDocument/hover", At(script, 2, 4))["result"]!;
+		await Assert.That((string)hover["contents"]!["value"]!).IsEqualTo("```reqq\nn as int\n```");
+		await Assert.That(Place(hover["range"]!)).IsEqualTo("2,4-2,5");
+		await Assert.That(Definition(2, 4)).IsEqualTo($"{script} 1,0-1,1");
+		await Assert.That(Definition(1, 5)).IsEqualTo($"{FileUris.FromPath(module)} 0,9-0,12");
+		await Assert.That(editor.Request("textDocument/hover", At(script, 2, 1))["result"]).IsNull();
+		await Assert.That(editor.Request("textDocument/definition", At("untitled:Other", 0, 0))["result"]).IsNull();
+
+		var opened = FileUris.FromPath(module).Replace("m.reqq", "%6D.reqq"); // the same file, by a name only the editor would give it
+		editor.Open(opened, "\nconstant one = 1");
+		editor.Published();
+		editor.Published();
+		await Assert.That(Definition(1, 5)).IsEqualTo($"{opened} 1,9-1,12");
+
+		string Definition(int line, int character)
+		{
+			var found = editor.Request("textDocument/definition", At(script, line, character))["result"]!;
+			return $"{found["uri"]} {Place(found["range"]!)}";
+		}
+	}
+
+	/// <summary>The outline as the protocol has it, with its kinds (12 a function, 14 a constant), and a nested procedure under the one it is in.</summary>
+	[Test]
+	public async Task The_outline_is_a_tree_of_symbols()
+	{
+		using var editor = new Editor();
+		editor.Open(Untitled, "constant top = 1\nprocedure f()\n\tprocedure g()\n\tend\nend");
+		editor.Published();
+		var symbols = editor.Request("textDocument/documentSymbol", new() { ["textDocument"] = new JsonObject { ["uri"] = Untitled } })["result"]!.AsArray();
+		await Assert.That(symbols.Select(s => Show(s!))).IsEquivalentTo(["14 top 0,0-0,16 0,9-0,12 []", "12 f 1,0-4,3 1,10-1,11 [12 g 2,1-3,4 2,11-2,12 []]"]);
+
+		static string Show(JsonNode symbol) =>
+			$"{symbol["kind"]} {symbol["name"]} {Place(symbol["range"]!)} {Place(symbol["selectionRange"]!)} [{string.Join(", ", symbol["children"]!.AsArray().Select(s => Show(s!)))}]";
+	}
+
+	static string Place(JsonNode range) =>
+		$"{range["start"]!["line"]},{range["start"]!["character"]}-{range["end"]!["line"]},{range["end"]!["character"]}";
+
 	static JsonObject At(string uri, int line, int character) =>
 		new() { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["position"] = new JsonObject { ["line"] = line, ["character"] = character } };
 
@@ -293,7 +346,7 @@ public class ServerTests
 		var hello = editor.Request("initialize", new() { ["capabilities"] = new JsonObject() });
 		await Assert.That((string)hello["result"]!["serverInfo"]!["version"]!).IsEqualTo("1.2.3");
 		editor.Notify("$/setTrace", new() { ["value"] = "off" });
-		await Assert.That(Code(editor.Request("textDocument/hover", []))).IsEqualTo(-32601);
+		await Assert.That(Code(editor.Request("textDocument/rename", []))).IsEqualTo(-32601);
 		editor.Send("{ not json");
 		await Assert.That(Code(editor.Read()!)).IsEqualTo(-32700);
 

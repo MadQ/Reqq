@@ -2773,7 +2773,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		`say` at a clause's start, `value` after `parse`, and none before a `=` or after a `.`.
 	- *Compared with the parser by a test,* over every sample and conformance case. What still differs is listed, so it can't grow unseen.
 	- **A language server** says what is wrong in a script as it is typed: `reqq --language-server`, which the extension starts. *Decided and
-		built 2026-12-24;* hover with go to definition follows.
+		built 2026-12-24.*
 		- *A project of its own,* `Reqq.LanguageServer`, on the hosting API alone (§14). So any program that embeds Reqq can do what it does:
 			`ReqqEngine.Check` compiles without running, and a diagnostic has an end. A check gives the errors of a run, which the conformance suite
 			compares for every case.
@@ -2802,6 +2802,14 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *Computed from the text as it was asked for,* and not given up when the user types on, as the editor narrows the list itself.
 			- *Enter picks from the list only where that changes the text,* a setting the extension makes for Reqq. Many lines end in a whole word, `end`
 				or `do`, and Enter must end the line there.
+		- *Hover, go to definition and an outline,* built 2026-12-24. `ReqqEngine.Describe` says what the word at a place means and where it is
+			declared, and `ReqqEngine.Outline` what a script declares; any host has them.
+			- *A line of Reqq:* a variable with its type, a procedure's or a constant's first line, the overload a call chose, a type's full name.
+			- *A variable is declared where it first gets a value,* as the script has no other place for it. What a procedure exposes is declared outside it.
+			- *Into modules too,* as the editor has them open. What .NET or the host declares leads nowhere, as there is no script to show.
+			- *The outline is the parser's alone:* procedures, those in them, and constants. A script with errors has one too.
+			- *Not shown:* keywords, .NET's own documentation, which a program that runs scripts doesn't have at hand, and comments above a
+				procedure. A label and a module's name in a `requires` lead nowhere yet.
 		- *The extension runs `reqq` from the `PATH`,* or from the setting `reqq.path`, and only in a folder the user trusts: a folder's own settings
 			could name any program. Without `reqq` the grammar's colors stay.
 	- *Not from `reqq --register`,* until the extension has proved itself.
@@ -3646,3 +3654,5 @@ Open questions elsewhere:
 	`ScriptTextKind` a constant, a procedure, a method, a member and a namespace.
 - 2026-12-24: §13, *Editors*: completion in Visual Studio Code, from the language server. The hosting API has `ReqqEngine.Complete`.
 	*Completion*: extension methods after a dot, and only types at a word after `as` and `of`, in the REPL too.
+- 2026-12-24: §13, *Editors*: hover, go to definition and an outline in Visual Studio Code, from the language server. The hosting API has
+	`ReqqEngine.Describe` and `ReqqEngine.Outline`.

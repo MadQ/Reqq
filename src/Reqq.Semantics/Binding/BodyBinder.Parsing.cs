@@ -252,6 +252,16 @@ sealed partial class BodyBinder
 	/// </summary>
 	VariableSymbol? ParseTarget(SyntaxNode target)
 	{
+		var variable = ParseTargetCore(target);
+		if (variable is not null)
+			Defines(target, variable);
+		else
+			MeanVariable(target);
+		return variable;
+	}
+
+	VariableSymbol? ParseTargetCore(SyntaxNode target)
+	{
 		var name = target.Text;
 		var variable = Lookup(name);
 		if (AssignsConstant(name, target) || variable is not null && !Writable(variable, target))
@@ -282,6 +292,7 @@ sealed partial class BodyBinder
 		var typeNode = target.After(Keyword.As);
 		var type = typeNode is { } written ? BindType(written) : TypeSymbol.Error;
 		var variable = Declare(name, type, target);
+		Defines(target, variable);
 		BoundExpression? read = null;
 		if (type.Kind == TypeKind.Error)
 		{

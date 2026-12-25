@@ -21,9 +21,12 @@ The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which
 | [`ScriptCompletions`](scriptcompletions.md) | What [`Complete`](reqqsession.md#complete) offers. |
 | [`ScriptDiagnostic`](scriptdiagnostic.md) | A problem the compiler found in a script, with its place ([language design §12](../design/language-design.md#12-embedding)). |
 | [`ScriptModule`](scriptmodule.md) | A module a [`ModuleResolver`](moduleresolver.md) found. |
+| [`ScriptOutlineItem`](scriptoutlineitem.md) | A procedure or a constant in the outline of a script ([`Outline`](reqqengine.md#outline)). |
 | [`ScriptPlace`](scriptplace.md) | Where in a script a run-time error happened ([language design §7](../design/language-design.md#7-control-flow), run-time errors). |
+| [`ScriptRange`](scriptrange.md) | A piece of a script's text, by its lines and columns, as editors count them. |
 | [`ScriptSeverity`](scriptseverity.md) | How serious a [`ScriptDiagnostic`](scriptdiagnostic.md) is. |
 | [`ScriptTextGroup`](scripttextgroup.md) | A group of a condition in a script's text ([`Groups`](reqqsession.md#groups)). |
 | [`ScriptTextKind`](scripttextkind.md) | What a piece of a script's text is, for coloring it. |
 | [`ScriptTextSpan`](scripttextspan.md) | A piece of a script's text and what it is ([`Classify`](reqqsession.md#classify), [`Classify`](reqqengine.md#classify)). |
 | [`ScriptTrace`](scripttrace.md) | What a script's run traces before its own `trace` says otherwise ([language design §7](../design/language-design.md#7-control-flow), *Tracing*), from least to most. |
+| [`ScriptWord`](scriptword.md) | What a word of a script means ([`Describe`](reqqengine.md#describe)). |

@@ -199,6 +199,7 @@ sealed partial class BodyBinder
 			}
 
 			scope.Add(name.Text, variable);
+			Mean(name, variable);
 			Capture(variable);
 		}
 	}

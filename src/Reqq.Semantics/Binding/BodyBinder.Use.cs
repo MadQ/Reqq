@@ -118,12 +118,13 @@ sealed partial class BodyBinder
 	/// <summary>Notes what the parts of the dotted <paramref name="name"/> are: <paramref name="type"/>, the types it is nested in, and namespaces.</summary>
 	void NotePath(SyntaxNode name, Type? type)
 	{
-		if (program.Names is null)
+		if (program.Names is null && program.Word is null)
 			return;
 		for (; ; name = name.Children[0], type = type?.DeclaringType)
 		{
 			var isLast = name.Kind != NodeKind.MemberAccess;
 			Note(isLast ? name : name.Children[^1], type is null ? TextKind.Namespace : TextKind.Type);
+			Mean(isLast ? name : name.Children[^1], type is null ? Text(name) : type);
 			if (isLast)
 				return;
 		}
