@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-25 17:54 EST (Eastern Standard Time)**
+**2026-12-25 18:10 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `8e3e0d6`. All 3,381 tests passed on its branch, on Windows. No branch waits.
+merged into `dev` and pushed. The last merge is `dcd3a2c`. All 3,387 tests passed on its branch, on Windows. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -66,6 +66,7 @@ merged into `dev` and pushed. The last merge is `8e3e0d6`. All 3,381 tests passe
 | `4d81da4` | Visual Studio Code: a button, a menu and Ctrl+F5 run the open script in the terminal. The extension is 0.5.0. `--pause` waits on Linux and macOS too, tried in WSL; tests no longer depend on footgun mode being off |
 | `eb7a87a` | The plans for [compiling to disk](../design/compiler.md) and for [NuGet packages](../design/packages.md), agreed by the owner as proposed, the compiler first |
 | `8e3e0d6` | `reqq --build main.reqq --output bin`: a script as a program that `dotnet` runs without `reqq` ([page](../language/command.md#building-a-program)); `ReqqEngine.Build` for hosts; the project `Reqq.Program`. Slice 1 of 4: a script with `dynamic`, `interpret` or `trace ?` is RQ0227 |
+| `dcd3a2c` | `dynamic` in a built program, slice 2 of 4: `ProgramSites` writes each operation's facts into the program as data and makes its site again there; `Reqq.Semantics` and `Reqq.Syntax` lie beside such a program only. RQ0227 is left for `interpret`, `trace ?`, a host's own names and clashing libraries |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -217,7 +218,7 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **Compiling to disk, slices 2 to 4:** `dynamic`, then `interpret` and `trace ?`, then debug information ([slices](../design/compiler.md#slices), agreed). Slice 2 is next.
+- **Compiling to disk, slices 3 and 4:** `interpret` and `trace ?`, then debug information ([slices](../design/compiler.md#slices), agreed). Slice 3 is next.
 - **Packages,** `requires package "Dapper" "2.1.35"`, agreed too, four slices ([the note](../design/packages.md)), after the compiler.
 - **Visual Studio, slices 5 to 7:** `Reqq.Sdk`, `.rqproj` in Visual Studio, a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed). Slice 5 can start: the compiler's slice 1, which it needs, is built. It brings `--reference`.
 - **Ideas 14, 17 and 21** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
