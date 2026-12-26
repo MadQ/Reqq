@@ -315,6 +315,21 @@ public class ClauseTests
 	}
 
 	/// <summary>
+	/// <c>requires package</c> (docs/design/packages.md) has a name and a version, both strings. Without the version it is still the clause, with RQ0019 for what is
+	/// missing, and not an error about a name <c>package</c>, which is a name like any other in every other place.
+	/// </summary>
+	[Test]
+	public async Task Requires_package_has_a_name_and_a_version()
+	{
+		await Assert.That(Tree("requires package \"A.B\" \"1.0\"")).IsEqualTo("(RequiresPackage Literal:\"A.B\" Literal:\"1.0\")");
+		await Assert.That(DiagnosticIds("requires package \"A.B\"\nsay 1")).IsEqualTo("RQ0019");
+		await Assert.That(DiagnosticIds("requires package \"A.B\" 2.1\nsay 1")).StartsWith("RQ0019");
+		await Assert.That(DiagnosticIds("package = 1\nsay requires package\npackage += 1")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("requires package \"a\" \"1.0\"; requires \"b\"\nuse A.B\nsay 1")).IsEqualTo("");
+		await Assert.That(DiagnosticIds("say 1\nrequires package \"a\" \"1.0\"")).IsEqualTo("RQ0045");
+	}
+
+	/// <summary>
 	/// A <c>use</c> needs a name, and names the type itself, so a <c>?</c> is an error too. Both are RQ0019 (expected), once per clause,
 	/// with the message saying what to write. A name without a dot parses, as a library's namespace can be one word: that no library
 	/// has it is the binder's to say, and the conformance suite's to test (<c>use/simple-name.reqq</c>).

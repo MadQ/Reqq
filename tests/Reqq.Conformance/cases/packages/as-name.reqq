@@ -1,0 +1,4 @@
+-- 'package' is a keyword only between 'requires' and a string: anywhere else it is a name.
+package = "parcel"
+requires = "needs"
+say requires package

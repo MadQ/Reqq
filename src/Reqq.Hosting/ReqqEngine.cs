@@ -256,6 +256,38 @@ public sealed class ReqqEngine
 	LibraryResolver? libraries;
 
 	/// <summary>
+	/// Finds the NuGet packages a script's <c>requires package</c> clauses name. <see langword="null"/>, the default, loads none: every one is
+	/// then the error RQ0056. The library <c>Reqq.Packages</c> has a resolver that fetches them.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// A package's code is not in the sandbox, as that of <see cref="Libraries"/> is not. A script names a package's types, or their namespaces, in a
+	/// <c>use</c>, and needs no other grant for them; <see cref="Deny"/> still takes one away.
+	/// </para>
+	/// <para>
+	/// The code of an <c>interpret</c> has the packages its script requires, and may require no others, so nothing is asked for while a script runs. The entries
+	/// of a <see cref="ReqqSession"/> have those that the first entry with a <c>requires package</c> required.
+	/// </para>
+	/// </remarks>
+	public PackageResolver? Packages
+	{
+		get => Volatile.Read(ref packages);
+		set
+		{
+			lock (grants)
+			{
+				packages = value;
+				types = types.WithPackageLookup(value is null ? null : asked => Resolve(value, asked).Answer(asked));
+			}
+		}
+	}
+
+	PackageResolver? packages;
+
+	static ScriptPackages Resolve(PackageResolver resolver, System.Collections.Immutable.ImmutableArray<PackageRequest> packages) =>
+		resolver([.. packages.Select(package => new RequiredPackage(package))]) ?? throw new InvalidOperationException("The package resolver answered null.");
+
+	/// <summary>
 	/// The trace setting a script's run starts with, as if its first clause were a <c>trace</c> (language design §7,
 	/// <i>Tracing</i>): <see cref="ScriptTrace.Off"/> unless set. The script's own <c>trace</c> changes it for the rest
 	/// of its run. A <see cref="ReqqSession"/> starts with the setting as it is when the session is made.
@@ -920,6 +952,9 @@ public sealed class ReqqEngine
 				return new LibraryAnswer(found.Assembly, found.Refused);
 			});
 		var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		ScriptPackages? found = null;
+		if (Packages is { } packageResolver)
+			scope = scope.WithPackageLookup(asked => (found = Resolve(packageResolver, asked)).Answer(asked));
 		foreach (var reference in references ?? [])
 		{
 			var assembly = AssemblyOf(reference);
@@ -934,7 +969,10 @@ public sealed class ReqqEngine
 			if (program.HasErrors)
 				return new BuildResult(ScriptDiagnostic.From(program), name, built: null, libraries: null);
 			var built = Emit.ScriptCompiler.Build(program, name, typeof(ProgramInterpreter).GetMethod(nameof(ProgramInterpreter.Create))!, interpretModules is not null, debug, out var problems);
-			var libraries = ProgramLibraries.Find(name, built?.Program, program.Types.Libraries.Select(library => files[library]), referenced, out var clash);
+			// The packages' libraries lie in a folder each, so they are named, those they need too, and none is looked for beside another. What .NET has is not.
+			string[] packaged = [.. found?.Files ?? []];
+			referenced.UnionWith(packaged.Select(file => Path.GetFileNameWithoutExtension(file)));
+			var libraries = ProgramLibraries.Find(name, built?.Program, program.Types.Libraries.Where(files.ContainsKey).Select(library => files[library]).Concat(packaged), referenced, out var clash);
 			if (clash is not null)
 				problems = [.. problems, new Diagnostic(DiagnosticCode.CannotBeBuilt, default, clash)];
 			return new BuildResult([.. ScriptDiagnostic.From(program), .. ScriptDiagnostic.From(problems, program.Syntax.Source)], name, problems.Count == 0 ? built : null, libraries);

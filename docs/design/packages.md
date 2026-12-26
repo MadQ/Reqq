@@ -1,6 +1,6 @@
 # NuGet packages: `requires package`
 
-**Status:** a plan, agreed 2026-12-25. Nothing of it is built yet. It goes on from
+**Status:** agreed 2026-12-25, with four more answers on 2026-12-26. Slice 1 is built. It goes on from
 [`requires library`](dotnet-interop.md#libraries-of-a-scripts-own-requires-library).
 
 ```text
@@ -13,7 +13,7 @@ use Dapper
 ## In short
 
 - **A package is a library that is fetched.** Once its files are there, `use`, the errors RQ0225 and RQ0226, the grant and the editors work as they do for `requires library`.
-- **NuGet's own code finds and fetches it,** inside `reqq`, with no .NET SDK on the machine. Dapper and SQLite, eight packages in all, took 2.7 s the first time and 0.5 s after [tried].
+- **NuGet's own code finds and fetches it,** as part of `reqq`, with no .NET SDK on the machine. Dapper and SQLite, eight packages in all, took 2.7 s the first time and 0.5 s after [tried].
 - **After the first run NuGet isn't started at all.** `reqq` keeps what it found for these packages.
 
 ## What a script writes
@@ -23,6 +23,10 @@ use Dapper
 - **What the package needs comes along,** in the versions NuGet picks: the lowest that suits every package [docs].
 - **Its own types need a `use`,** those of the packages it needs a `requires package` of their own (RQ0226), as for libraries.
 - **A module can require one.** Two versions of one package in a script and its modules are an error that names both places.
+- **A version older than another package needs is an error** that names both packages. NuGet itself only warns, NU1605 [tried]. *Why:* the exact version would not be what the other package was made for, which shows as a missing
+	method somewhere in the run.
+- **The code of an `interpret`** may require only the packages its script requires itself, in the same version. *Why:* the question is asked before the run, so that nothing is fetched, or asked, in the middle of one.
+- **All of a program's packages are found together,** so that one version of each suits all of them.
 
 ## Fetching
 
@@ -31,15 +35,21 @@ use Dapper
 
 - *Rejected: starting `dotnet restore`.* It needs the SDK, and `reqq` is for machines that may not have it.
 - *Rejected: fetching the files ourselves.* Choosing versions is the hard part, and NuGet's answer is the right one by definition.
-- **The price:** 4.6 MB of DLLs, about as much as `reqq` is today, and a library whose API Microsoft doesn't promise to keep [docs]. They are loaded only when something must be fetched.
-- **In a load context of its own.** NuGet brings Newtonsoft.Json 13.0.3. A script that requires 13.0.4 would clash with it in the same process [guess].
+- **The price:** 3.8 MB of DLLs beside the 5.6 MB that `reqq` is [tried], and a library whose API Microsoft doesn't promise to keep [docs]. They are loaded only when something must be fetched.
+- **In a process of its own,** a small program in a folder below `reqq`'s, which ends when it has the files. NuGet brings Newtonsoft.Json 13.0.3. A script's 13.0.4 runs beside it in one process, in a load context of its own [tried],
+	but that is not enough: a DLL beside `reqq` is one of `reqq`'s own to .NET, which prefers it to the copy that a `requires library` names; and a script sees the types of whatever is loaded, so what a name means would depend on
+	whether this run had something to fetch.
+	- *Rejected: a load context for NuGet.* It solves the first half only.
+	- It also makes stopping simple: Ctrl+C ends that process. A feed that doesn't answer took 17.6 s to give up [tried], so `reqq` says that it is fetching.
 - **Kept:** the list of files for these packages on this machine, in `reqq`'s own folder. The next run reads that list. When a file on it is gone, it fetches again.
-- **For hosts it is a package of its own,** `Reqq.Packages`, so that a program that embeds Reqq doesn't get NuGet with it. `ReqqEngine` loads no packages unless the host says how, as for libraries.
+- **From the script's folder a `nuget.config` gives sources, and nothing else that lasts:** where packages are kept is the user's own configuration's to say.
+- **For hosts it is a library of its own,** `Reqq.Packages`, so that a program that embeds Reqq doesn't get NuGet with it. `ReqqEngine` loads no packages unless the host says how, as for libraries.
 
 ### Which files
 
 - NuGet picks the DLLs for this .NET, and native ones for this machine: SQLite's `e_sqlite3.dll` was found so [tried]. To load it, `reqq` must answer .NET's question where native libraries are [guess: an event of the load context].
 - **What .NET has itself wins** when it is as new, as in any .NET program.
+- **The packages of a program share one load context,** apart from `reqq`'s own. A `requires library` DLL is not in it, and doesn't see them: it brings what it needs beside it, as always.
 - **Nothing in a package runs as it is fetched.** Build scripts, analyzers and source files are not used. A package that has only those is an error.
 
 ## Allowing it
@@ -57,7 +67,9 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 	folder all of .NET shares, and stays there after a no. A stranger's feed could so leave a false `Newtonsoft.Json` for the user's other programs. nuget.org, and what the user's own configuration has, need no such question.
 - **Always holds for these packages in these versions,** by their hashes. A new version in the script asks again.
 - **Known vulnerabilities are said in the question,** from the list NuGet itself uses [docs]. They are a warning, not a refusal.
-- **Without asking:** `--allow package:Dapper@2.1.35`; in the REPL `#allow package:Dapper@2.1.35`.
+- **Without asking:** `--allow package:Dapper@2.1.35`; in the REPL `#allow package:Dapper@2.1.35` (slice 3). A source that isn't the user's own is allowed by `--allow feed:https://…`, or a run that can't ask, and
+	`--build`, which never does, would have no way to use one.
+- **Where `reqq` can't ask** (`--no-ask`, or no console) it refuses before it fetches anything, unless the package is allowed already.
 - **An elevated run** asks each time, as for libraries: the shared folder is one that any program of the user's can write to.
 - **Another source than nuget.org is named.** A `nuget.config` beside a script counts, as it does for .NET, and a script from a stranger could bring one.
 
@@ -69,10 +81,9 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 
 ## Slices
 
-1. **`reqq` with packages of .NET code:** the clause, fetching, the question, *always*, `--allow`, `Reqq.Packages`, and hosts.
-2. **Native libraries,** tried with SQLite on Windows and Linux.
-3. **Editors and the REPL.**
-4. **Vulnerabilities in the question.**
+1. **`reqq` with packages of .NET code** (*built 2026-12-26*)**:** the clause, fetching, the question with known vulnerabilities, *always*, `--allow`, `--build`, `Reqq.Packages`, and hosts.
+2. **Native libraries,** tried with SQLite on Windows and Linux. Until then a package that has one, or needs one that has, is RQ0057: it would fail in the middle of a run.
+3. **Editors and the REPL.** Until then both show an error that says so.
 
 **Tests** use a feed in a folder, made of packages the test project builds, so no test needs the network.
 
@@ -81,7 +92,13 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 Agreed 2026-12-25, all as proposed: the version is required and exact; NuGet's own code is part of `reqq`; it fetches first and asks then; a `nuget.config` beside the script counts,
 and the question names a source other than nuget.org.
 
+Agreed 2026-12-26, all as proposed: a version older than another package needs is an error; where `reqq` can't ask, it refuses before fetching; an `interpret` may require only its script's packages; and vulnerabilities are
+in slice 1, as NuGet finds them while it fetches (NU1903) [tried].
+
 ## Change log
 
 - 2026-12-25: first version, a plan.
 - 2026-12-25: agreed as proposed. The review added that a source which isn't the user's own is asked about before it is used.
+- 2026-12-26: four more answers (see *Decided*), what a second trial found, and NuGet in a process of its own instead of a load context, which a trial alone would not have shown to be needed.
+- 2026-12-26: slice 1 built: RQ0056 to RQ0059, `ReqqEngine.Packages`, `Reqq.Packages` and its `reqq-fetch`. New here: `--allow feed:`, native code as an error until slice 2, what a script's own `nuget.config` can't say, and
+	that in a project's build the packages are looked up among its references.

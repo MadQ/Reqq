@@ -30,5 +30,6 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Reqq.Repl\Reqq.Repl.csproj" />
 		<ProjectReference Include="..\Reqq.LanguageServer\Reqq.LanguageServer.csproj" />
+		<ProjectReference Include="..\Reqq.Packages\Reqq.Packages.csproj" />
 	</ItemGroup>
 </Project>

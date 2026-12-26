@@ -30,8 +30,14 @@
 		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Repl' or '$(MSBuildProjectName)' == 'Reqq.LanguageServer'">
 			<PropertyGroup><ReqqAllowedReferences>Reqq.Hosting</ReqqAllowedReferences></PropertyGroup>
 		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Packages'">
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Hosting;Reqq.Packages.Fetcher</ReqqAllowedReferences></PropertyGroup>
+		</When>
+		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Packages.Fetcher'">
+			<PropertyGroup><ReqqAllowedReferences>-</ReqqAllowedReferences></PropertyGroup>
+		</When>
 		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Cli'">
-			<PropertyGroup><ReqqAllowedReferences>Reqq.Repl;Reqq.LanguageServer</ReqqAllowedReferences></PropertyGroup>
+			<PropertyGroup><ReqqAllowedReferences>Reqq.Repl;Reqq.LanguageServer;Reqq.Packages</ReqqAllowedReferences></PropertyGroup>
 		</When>
 		<When Condition="'$(MSBuildProjectName)' == 'Reqq.Sdk'">
 			<PropertyGroup><ReqqAllowedReferences>Reqq.Cli</ReqqAllowedReferences></PropertyGroup>

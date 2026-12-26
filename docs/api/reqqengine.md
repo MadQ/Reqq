@@ -134,6 +134,18 @@ public TextWriter Output { get; set; }
 
 Where `say` writes. [`Console.Out`](https://learn.microsoft.com/dotnet/api/system.console.out) unless set.
 
+### Packages
+
+```csharp
+public PackageResolver? Packages { get; set; }
+```
+
+Finds the NuGet packages a script's `requires package` clauses name. `null`, the default, loads none: every one is then the error [RQ0056](../diagnostics/RQ0056.md). The library `Reqq.Packages` has a resolver that fetches them.
+
+A package's code is not in the sandbox, as that of [`Libraries`](reqqengine.md#libraries) is not. A script names a package's types, or their namespaces, in a `use`, and needs no other grant for them; [`Deny`](reqqengine.md#deny) still takes one away.
+
+The code of an `interpret` has the packages its script requires, and may require no others, so nothing is asked for while a script runs. The entries of a [`ReqqSession`](reqqsession.md) have those that the first entry with a `requires package` required.
+
 ### RegexTimeout
 
 ```csharp

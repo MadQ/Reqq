@@ -83,7 +83,7 @@ sealed partial class BodyBinder
 			if (arity == 0 && program.Types.NeededLibraryWith(qualified) is { } library)
 			{
 				if (program.RequestedNamespaces.Add(qualified))
-					Report(DiagnosticCode.LibraryNotRequired, node, qualified, library.GetName().Name);
+					Report(DiagnosticCode.LibraryNotRequired, node, qualified, program.Types.NeededName(library));
 				return;
 			}
 			// Then what nothing has loaded yet, a type or a namespace: last, as looking there is slow the first time.
@@ -135,7 +135,7 @@ sealed partial class BodyBinder
 
 		if (program.Types.IsNeededByLibrary(type))
 		{
-			Report(DiagnosticCode.LibraryNotRequired, node, Text(node), type.Assembly.GetName().Name);
+			Report(DiagnosticCode.LibraryNotRequired, node, Text(node), program.Types.NeededName(type.Assembly));
 			program.Requested.Add(type);
 			return;
 		}
@@ -167,7 +167,7 @@ sealed partial class BodyBinder
 			if (program.Types.NeededLibraryWith(ns) is { } library)
 			{
 				if (program.RequestedNamespaces.Add(ns))
-					Report(DiagnosticCode.LibraryNotRequired, name, ns, library.GetName().Name);
+					Report(DiagnosticCode.LibraryNotRequired, name, ns, program.Types.NeededName(library));
 				return;
 			}
 		}
@@ -287,8 +287,9 @@ sealed partial class BodyBinder
 		// Not the host's to grant: the script has the library, or can require it.
 		if (needed is not null && (program.Types.IsFromLibrary(needed) || program.Types.IsNeededByLibrary(needed)))
 		{
-			Report(program.Types.IsFromLibrary(needed) ? DiagnosticCode.LibraryTypeNotUsed : DiagnosticCode.LibraryNotRequired,
-				at, needed.FullName!.Replace('+', '.').Split('`')[0], needed.Assembly.GetName().Name);
+			var own = program.Types.IsFromLibrary(needed);
+			Report(own ? DiagnosticCode.LibraryTypeNotUsed : DiagnosticCode.LibraryNotRequired,
+				at, needed.FullName!.Replace('+', '.').Split('`')[0], own ? needed.Assembly.GetName().Name : program.Types.NeededName(needed.Assembly));
 			return;
 		}
 

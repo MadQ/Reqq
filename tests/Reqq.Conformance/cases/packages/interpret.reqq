@@ -1,0 +1,10 @@
+-- The code of an interpret may require what its script requires, in the same version, and no other package: nothing is fetched in the middle of a run.
+requires package "Acme.Widgets" "1.2.0"
+interpret "requires package \"Acme.Widgets\" \"1.2.0\"; use Acme.Widgets; say Widget(\"made\", 5)"
+do code over ["requires package \"Acme.Widgets\" \"1.3.0\"", "requires package \"Acme.Gears\" \"1.0.0\""]
+	try
+		interpret code
+	catch e as ReqqException
+		say e.Id
+	end
+end

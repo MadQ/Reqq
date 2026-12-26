@@ -1,0 +1,5 @@
+-- invalid: RQ0226
+-- Nor is its namespace.
+requires package "Acme.Widgets" "1.2.0"
+use Acme.Gears
+say 1

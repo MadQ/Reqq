@@ -59,7 +59,7 @@ sealed class ProgramCache(int capacity)
 				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && entry.Trace == trace && entry.Program.MayMove == mayMove && entry.Debug == debug && Equals(entry.Given, given) && entry.Modules == modules && entry.Path == path && entry.From == from && entry.FromName == fromName && entry.Source == source)
 				{
 					found = entry;
-					if (entry.Loads.Length == 0 && entry.Program.LibraryLoads.IsEmpty)
+					if (entry.Loads.Length == 0 && entry.Program.LibraryLoads.IsEmpty && entry.Program.PackageLoad is null)
 					{
 						entries.RemoveAt(i);
 						entries.Add(entry);
@@ -125,7 +125,7 @@ sealed class ProgramCache(int capacity)
 			if (entry.Types.LibraryLookup!(name, requiredBy) != found)
 				return false;
 
-		return true;
+		return entry.Program.PackageLoad is not var (packages, answer) || entry.Types.Packages.Lookup!(packages).Source == answer.Source;
 	}
 }
 

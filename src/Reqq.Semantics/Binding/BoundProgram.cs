@@ -62,6 +62,9 @@ public sealed class BoundProgram
 	/// <summary>What the program's <c>requires library</c> clauses asked the scope's <see cref="TypeScope.LibraryLookup"/>, in order, and its answers.</summary>
 	public ImmutableArray<LibraryLoad> LibraryLoads { get; internal init; } = [];
 
+	/// <summary>The packages the program's <c>requires package</c> clauses asked the scope's <see cref="ScopePackages.Lookup"/> for, and its answer; null when it asked nothing.</summary>
+	public (ImmutableArray<PackageRequest> Packages, PackageAnswer Found)? PackageLoad { get; internal init; }
+
 	/// <summary>
 	/// The .NET types the program may use: those it was bound with, and what its <c>use</c>s settled when everything is allowed
 	/// (<see cref="TypeScope.AllowsEverything"/>). The code its <c>interpret</c>s run is bound with it.

@@ -1,0 +1,4 @@
+-- invalid: RQ0225
+-- As a library's, its types need a use.
+requires package "Acme.Widgets" "1.2.0"
+say Widget("a")

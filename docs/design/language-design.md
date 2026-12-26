@@ -2915,6 +2915,8 @@ Reqq/
 │  ├─ Reqq.Hosting/           public embedding API, sandbox policy, address environments, ALCs
 │  ├─ Reqq.Repl/              line editor, highlighting, completion (library)
 │  ├─ Reqq.LanguageServer/    checks scripts for editors, over the Language Server Protocol (library)
+│  ├─ Reqq.Packages/          fetches NuGet packages for `ReqqEngine.Packages`: a library of its own, for hosts that want it
+│  ├─ Reqq.Packages.Fetcher/  `reqq-fetch`, which Reqq.Packages starts: the only process with NuGet's code in it
 │  ├─ Reqq.Cli/               `reqq` executable / dotnet tool: run scripts, start the REPL or the server
 │  ├─ Reqq.Sdk/               the MSBuild SDK for `.rqproj` projects: a package with `reqq` in it, no code of its own
 │  ├─ Reqq.Preview/           Explorer's preview pane: a COM class in native code (Windows)
@@ -2946,9 +2948,13 @@ fails the build otherwise). Generators are referenced as analyzers only, never a
 | Hosting | Interpreter, Emit, Program |
 | Repl | Hosting |
 | LanguageServer | Hosting |
-| Cli | Repl, LanguageServer |
+| Packages.Fetcher | |
+| Packages | Hosting, (Packages.Fetcher) |
+| Cli | Repl, LanguageServer, Packages |
 | Sdk | Cli |
 | Preview | Syntax |
+
+Packages does not refer to Packages.Fetcher's assembly: it has the program's files in a folder `nuget` beside it, and starts it.
 
 Rules:
 
@@ -3717,3 +3723,5 @@ Open questions elsewhere:
 	the program's own. §14: `Reqq.Program`, which Emit and Hosting may reference.
 - 2026-12-25: §14: `Reqq.Sdk`, which may reference Cli. §12: `--name`, `--reference` and `--inputs` for `reqq --build`.
 - 2026-12-25: §13: the language server knows the libraries of a script's project ([Visual Studio](visual-studio.md#how-an-editor-knows-a-project)), and sees changed files without being told.
+- 2026-12-26: `requires package "Name" "version"` ([packages.md](packages.md)), RQ0056 to RQ0059. §12: `--allow package:Name@version` and `--allow feed:source`. §14: `Reqq.Packages` and
+	`Reqq.Packages.Fetcher`.

@@ -1,0 +1,5 @@
+-- A script has the packages of its modules. The same one can be required twice, in other capitals too, as NuGet does not tell them apart.
+requires package "acme.widgets" "1.2"
+requires "lib/gears.reqq"
+use Acme.Widgets
+say teeth(Widget("a", 2).Gear) Gear(3).Teeth

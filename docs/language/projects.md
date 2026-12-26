@@ -67,7 +67,7 @@ say DbString.DefaultLength
 
 - `dotnet add package Dapper` writes the line for a package.
 - A script can use what a package brings along too, as in C#.
-- A `requires library` works in a project as well, for a DLL that is just a file.
+- A `requires library` works in a project as well, for a DLL that is just a file. A [`requires package`](packages.md#in-a-program) must name the version the project has.
 
 ### In an editor
 

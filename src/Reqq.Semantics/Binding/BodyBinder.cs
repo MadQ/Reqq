@@ -445,8 +445,8 @@ sealed partial class BodyBinder
 				return BindBlockCommand(clause);
 			case NodeKind.Use:
 				return null; // Bound before everything else (BindUses); nothing to run.
-			case NodeKind.RequiresLibrary:
-				return null; // Loaded before everything else (BindLibraries).
+			case NodeKind.RequiresLibrary or NodeKind.RequiresPackage:
+				return null; // Loaded before everything else (BindLibraries, BindPackages).
 			case NodeKind.Requires:
 				return null; // Loaded before the parse (Modules.Parse): the module's procedures and constants are the program's.
 			case NodeKind.Address:

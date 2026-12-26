@@ -205,3 +205,28 @@ Reqq.Hosting.BuildResult.WriteTo(string! folder) -> string!
 Reqq.Hosting.ReqqEngine.Build(string! source, string! path, string! name, bool debug = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null) -> Reqq.Hosting.BuildResult!
 Reqq.Hosting.ScriptLibrary.File.get -> string?
 Reqq.Hosting.ScriptLibrary.File.init -> void
+Reqq.Hosting.PackageResolver
+virtual Reqq.Hosting.PackageResolver.Invoke(System.Collections.Generic.IReadOnlyList<Reqq.Hosting.RequiredPackage!>! packages) -> Reqq.Hosting.ScriptPackages!
+Reqq.Hosting.RequiredPackage
+Reqq.Hosting.RequiredPackage.Id.get -> string!
+Reqq.Hosting.RequiredPackage.Version.get -> string!
+Reqq.Hosting.RequiredPackage.RequiredBy.get -> string!
+static Reqq.Hosting.RequiredPackage.NormalVersion(string! version) -> string!
+Reqq.Hosting.PackageFiles
+Reqq.Hosting.PackageFiles.PackageFiles(string! id, string! version, System.Collections.Generic.IEnumerable<string!>! libraries) -> void
+Reqq.Hosting.PackageFiles.Id.get -> string!
+Reqq.Hosting.PackageFiles.Version.get -> string!
+Reqq.Hosting.PackageFiles.Libraries.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Reqq.Hosting.PackageProblem
+static Reqq.Hosting.PackageProblem.NotFound(string! id, string! reason) -> Reqq.Hosting.PackageProblem!
+static Reqq.Hosting.PackageProblem.Refuse(string! id, string! reason) -> Reqq.Hosting.PackageProblem!
+Reqq.Hosting.PackageProblem.Id.get -> string!
+Reqq.Hosting.PackageProblem.Reason.get -> string!
+Reqq.Hosting.PackageProblem.IsRefused.get -> bool
+Reqq.Hosting.ScriptPackages
+Reqq.Hosting.ScriptPackages.ScriptPackages(System.Collections.Generic.IEnumerable<Reqq.Hosting.PackageFiles!>! packages, System.Func<string!, System.Reflection.Assembly!>? load = null) -> void
+Reqq.Hosting.ScriptPackages.ScriptPackages(params System.Collections.Generic.IEnumerable<Reqq.Hosting.PackageProblem!>! problems) -> void
+Reqq.Hosting.ScriptPackages.Packages.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.PackageFiles!>!
+Reqq.Hosting.ScriptPackages.Problems.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.PackageProblem!>!
+Reqq.Hosting.ReqqEngine.Packages.get -> Reqq.Hosting.PackageResolver?
+Reqq.Hosting.ReqqEngine.Packages.set -> void

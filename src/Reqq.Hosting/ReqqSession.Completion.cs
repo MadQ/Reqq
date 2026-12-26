@@ -129,7 +129,7 @@ public sealed partial class ReqqSession
 			isDynamic = false;
 			var caret = new CaretView(target.Tree.Source.Length, target.Index);
 			// Without the libraries the entry itself requires: to look for one can load it, or tell a user it needs allowing, for an entry not yet entered.
-			session.Bind(target.Tree, Scope.WithLibraryLookup(null), echo: true, trace: TraceBinding.Default, session.engine.Modules, out _, out _, caret);
+			session.Bind(target.Tree, Scope.WithLibraryLookup(null).WithPackageLookup(null), echo: true, trace: TraceBinding.Default, session.engine.Modules, out _, out _, caret);
 			if (caret.Value is { Kind: TypeKind.Clr } known)
 				return known;
 

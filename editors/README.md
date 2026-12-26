@@ -39,7 +39,7 @@ takes the full path in the setting `reqq.path`.
 - **An error's ID** links to its page, for who has access to the repository.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
 - **A [library](../docs/language/libraries.md)** a script requires is read, not run: its types are known without a question. Build it again and the
-	script is checked against the new one.
+	script is checked against the new one. A [package](../docs/language/packages.md) that a script requires is still an error here, though `reqq` runs it.
 - **In a [project](../docs/language/projects.md#in-an-editor)** (`.rqproj`), a script has the project's packages and C# projects too, once `dotnet build` has built it.
 - **In a folder you don't trust**, or without a `reqq`, there are colors, but no errors, no completion, nothing under the mouse, and no script runs. *Output > Reqq* says why.
 - **After you replace `reqq`** with a newer one, use *Reqq: Restart Language Server* from the command palette. *Reqq: Stop Language Server* lets go of a

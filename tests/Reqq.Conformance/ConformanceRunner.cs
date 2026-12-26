@@ -369,6 +369,7 @@ static partial class ConformanceRunner
 				: (name, _) => modules.TryGetValue(name, out var text) ? new ScriptModule(name, text) : null,
 			// A case's libraries are files beside it too; a page's, which has none, are those of cases/libraries/lib.
 			Libraries = (name, requiredBy) => LibraryResolvers.Files(CasesRoot)(name, requiredBy) ?? LibraryResolvers.Files(Path.Combine(CasesRoot, "libraries"))(name, ""),
+			Packages = Packages,
 		};
 		configure?.Invoke(engine);
 		// What the halt environment cancels: this run's own token, as a host's Ctrl+C or timeout would.
@@ -389,6 +390,24 @@ static partial class ConformanceRunner
 			Expose(engine, exposed.Groups[1].Value == "property", exposed.Groups[2].Value, exposed.Groups[3].Value.Trim());
 		return engine;
 	}
+
+	/// <summary>
+	/// The packages there are for a case and for a page's sample (cases/README.md): <c>Acme.Widgets</c> 1.2.0, which needs <c>Acme.Gears</c>, and <c>Acme.Gears</c> 1.0.0,
+	/// made of the libraries of <c>cases/libraries/lib</c>. Fetching is what <c>Reqq.Packages.Tests</c> are for.
+	/// </summary>
+	/// <remarks>The same answer for the same packages, as each new one is loaded again and stays.</remarks>
+	static ScriptPackages Packages(IReadOnlyList<RequiredPackage> packages)
+	{
+		var missing = packages.Where(p => $"{p.Id}@{p.Version}".ToLowerInvariant() is not ("acme.widgets@1.2.0" or "acme.gears@1.0.0")).ToArray();
+		if (missing.Length > 0)
+			return new(missing.Select(p => PackageProblem.NotFound(p.Id, "no source has a package of that name")));
+		return foundPackages.GetOrAdd(string.Join(' ', packages.Select(p => p.Id.ToLowerInvariant()).Order()), static _ =>
+			new([new PackageFiles("Acme.Widgets", "1.2.0", [PackageLibrary("Acme.Widgets")]), new PackageFiles("Acme.Gears", "1.0.0", [PackageLibrary("Acme.Gears")])]));
+	}
+
+	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ScriptPackages> foundPackages = new();
+
+	static string PackageLibrary(string name) => Path.Combine(CasesRoot, "libraries", "lib", name + ".dll");
 
 	/// <summary>
 	/// Exposes <paramref name="name"/> to the case as <paramref name="literal"/> says (language design §12): a string in
