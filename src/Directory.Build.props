@@ -4,7 +4,21 @@
 	<!-- What NuGet shows of the packages. -->
 	<PropertyGroup>
 		<PackageIcon>icon.png</PackageIcon>
+		<PackageProjectUrl>https://github.com/MadQ/Reqq</PackageProjectUrl>
+		<PackageTags>reqq;scripting;script;language;rexx;repl</PackageTags>
+		<!-- The address and the commit, which a debugger gets the source from too (Source Link). -->
+		<PublishRepositoryUrl>true</PublishRepositoryUrl>
+		<EmbedUntrackedSources>true</EmbedUntrackedSources>
+		<IncludeSymbols>true</IncludeSymbols>
+		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
 	</PropertyGroup>
+	<!-- The page of a package on nuget.org: README.md beside its project. Its links are whole addresses, and its samples are tested. -->
+	<PropertyGroup Condition="Exists('$(MSBuildProjectDirectory)/README.md')">
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+	</PropertyGroup>
+	<ItemGroup Condition="Exists('$(MSBuildProjectDirectory)/README.md')">
+		<None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="README.md" Visible="false" />
+	</ItemGroup>
 	<ItemGroup>
 		<None Include="$(MSBuildThisFileDirectory)../resources/icons/reqq-128.png" Pack="true" PackagePath="icon.png" Visible="false" />
 	</ItemGroup>

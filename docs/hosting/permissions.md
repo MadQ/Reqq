@@ -242,7 +242,7 @@ returns a `ScriptPackages`: the files of each, and of those they need, or a `Pac
 
 **A package's code is not in the sandbox,** as a library's is not.
 
-The library `Reqq.Packages` has a resolver that fetches them as `reqq` does: `engine.Packages = new PackageFetcher(folder).Resolve`. It fetches any package a
+The library `Reqq.Packages`, a [package](run-a-script.md#add-the-package) of its own, has a resolver that fetches them as `reqq` does: `engine.Packages = new PackageFetcher(folder).Resolve`. It fetches any package a
 script names, so it is for scripts you trust, unless you decide for each:
 
 - `RefuseToFetch` gets a package before anything is fetched, and `Refuse` once it is there, with what it needs and its known vulnerabilities. A reason refuses it.
@@ -250,6 +250,7 @@ script names, so it is for scripts you trust, unless you decide for each:
 - `Cancellation` stops a fetch, which then ends the run with an `OperationCanceledException`. A script's own token doesn't.
 - With a second argument, `new PackageFetcher(folder, kept)`, it keeps what it found in the folder `kept`, so that your program's next start needs no NuGet.
 - Native code in a package is found by itself. A resolver of your own names those files in `PackageFiles.NativeFiles`, for the system it runs on.
+- Reference `Reqq.Packages` from the program itself, not only from a library it uses: the program that runs NuGet has to lie beside yours.
 - NuGet runs in a process of its own, so your program needs an installed .NET: one published as self-contained can't fetch.
 
 Keep one fetcher for each folder of scripts. The packages of a script are loaded apart from your program's own libraries, so the two may have different versions of one, and

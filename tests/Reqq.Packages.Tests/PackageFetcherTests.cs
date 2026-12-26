@@ -208,7 +208,8 @@ public class PackageFetcherTests
 
 	/// <summary>A fetch that waits for a source ends as soon as it is cancelled, with an <see cref="OperationCanceledException"/> to the caller of the run, and so does the process that fetched.</summary>
 	/// <remarks>
-	/// The source is a socket that takes the connection and never answers. NuGet would try for a long time, 17 seconds and more. That the process has ended is seen at the other end of the connection, which only
+	/// The source is a socket that takes the connection and never answers. NuGet would try for a long time, 17 seconds and more, and connect again for each try: that none did
+	/// tells a fetch that was stopped from one that gave up, however busy the computer is. That the process has ended is seen at the other end of the connection, which only
 	/// it had: reading there ends.
 	/// </remarks>
 	[Test]
@@ -225,11 +226,10 @@ public class PackageFetcherTests
 		// A name that no other test fetches, or NuGet would have it already.
 		var run = Task.Run(() => Run(fetcher, "requires package \"Acme.Silent\" \"1.0.0\""));
 		using var connection = await silent.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(30));
-		var clock = Stopwatch.StartNew();
 		stop.Cancel();
 
 		await Assert.That(async () => await run).Throws<OperationCanceledException>();
-		await Assert.That(clock.Elapsed).IsLessThan(TimeSpan.FromSeconds(10));
+		await Assert.That(silent.Pending()).IsFalse();
 		var ended = Task.Run(() =>
 		{
 			try

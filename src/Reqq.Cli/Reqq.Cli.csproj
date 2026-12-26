@@ -8,6 +8,9 @@
 		<PackAsTool>true</PackAsTool>
 		<ToolCommandName>reqq</ToolCommandName>
 		<PackageId>Reqq.Cli</PackageId>
+		<Description>The reqq command: runs scripts in Reqq, a scripting language for .NET inspired by Rexx and ARexx, makes programs of them, and has a REPL.</Description>
+		<!-- They are in the tool itself, for the lines in a stack trace. -->
+		<IncludeSymbols>false</IncludeSymbols>
 		<!-- Explorer shows it for .reqq files too, once this program is registered for them (Registration.cs). -->
 		<ApplicationIcon>$(MSBuildThisFileDirectory)..\..\resources\icons\reqq.ico</ApplicationIcon>
 	</PropertyGroup>

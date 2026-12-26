@@ -191,12 +191,12 @@ static partial class ConformanceRunner
 		}
 	}
 
-	/// <summary>The pages of the language reference (<c>docs/language/</c>), the guides and the README, whose samples are run.</summary>
+	/// <summary>The pages of the language reference (<c>docs/language/</c>), the guides, the README and those of the packages that are for scripts, whose samples are run.</summary>
 	public static IEnumerable<string> ReferencePages() =>
 		new[] { "language", "guide", "hosting", "repl" }.Select(folder => Path.Combine(RepositoryRoot(), "docs", folder)).Where(Directory.Exists)
 			.SelectMany(folder => Directory.EnumerateFiles(folder, "*.md", SearchOption.AllDirectories))
 			.Select(page => Path.GetRelativePath(RepositoryRoot(), page).Replace('\\', '/'))
-			.Append("README.md")
+			.Concat(["README.md", "src/Reqq.Cli/README.md", "src/Reqq.Sdk/README.md"])
 			.Order(StringComparer.Ordinal);
 
 	/// <summary>

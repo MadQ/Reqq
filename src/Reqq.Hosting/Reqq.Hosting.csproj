@@ -8,7 +8,42 @@
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
 		<IsPackable>true</IsPackable>
 		<PackageId>Reqq.Hosting</PackageId>
+		<Description>Runs Reqq scripts in a .NET program: the engine, with a sandbox that you open as far as you like. Reqq is a scripting language inspired by Rexx and ARexx.</Description>
+		<!--
+			One package with all of Reqq's assemblies, as only this one's API is for others (language design § 14). So it names no
+			other package as needed. One that any of them needs some day must be named: then this goes.
+		-->
+		<SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+		<!-- NU5128: no list of what it needs. NU5131: for projects with a packages.config, which can't be for .NET 11. -->
+		<NoWarn>$(NoWarn);NU5128;NU5131</NoWarn>
+		<TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);ReqqPackAssemblies</TargetsForTfmSpecificBuildOutput>
+		<TargetsForTfmSpecificDebugSymbolsInPackage>$(TargetsForTfmSpecificDebugSymbolsInPackage);ReqqPackSymbols</TargetsForTfmSpecificDebugSymbolsInPackage>
+		<TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);ReqqPackReferences</TargetsForTfmSpecificContentInPackage>
 	</PropertyGroup>
+
+	<Target Name="ReqqPackAssemblies" DependsOnTargets="ResolveReferences">
+		<ItemGroup>
+			<_ReqqAssembly Include="@(ReferenceCopyLocalPaths->WithMetadataValue('ReferenceSourceTarget', 'ProjectReference')->WithMetadataValue('Extension', '.dll'))" />
+			<BuildOutputInPackage Include="@(_ReqqAssembly)" />
+		</ItemGroup>
+	</Target>
+
+	<Target Name="ReqqPackSymbols" DependsOnTargets="ReqqPackAssemblies">
+		<ItemGroup>
+			<TfmSpecificDebugSymbolsFile Include="@(_ReqqAssembly->'%(RootDir)%(Directory)%(Filename).pdb')" TargetPath="%(Filename).pdb" TargetFramework="$(TargetFramework)" />
+		</ItemGroup>
+	</Target>
+
+	<!-- What a host compiles against: this assembly and Reqq.Runtime, which has types of its API. The others are there to run only. -->
+	<Target Name="ReqqPackReferences" DependsOnTargets="ReqqPackAssemblies">
+		<ItemGroup>
+			<_ReqqReference Include="@(IntermediateRefAssembly->'%(FullPath)')" />
+			<_ReqqReference Include="@(DocFileItem->'%(FullPath)')" />
+			<_ReqqReference Include="@(ReferencePath->WithMetadataValue('Filename', 'Reqq.Runtime')->'%(ReferenceAssembly)')" />
+			<_ReqqReference Include="@(ReferencePath->WithMetadataValue('Filename', 'Reqq.Runtime')->'%(RootDir)%(Directory)%(Filename).xml')" />
+			<TfmSpecificPackageFile Include="@(_ReqqReference)" PackagePath="ref/$(TargetFramework)" />
+		</ItemGroup>
+	</Target>
 
 	<ItemGroup>
 		<ProjectReference Include="..\Reqq.Interpreter\Reqq.Interpreter.csproj" />

@@ -52,6 +52,17 @@ which options grant it.
 The script's `exit` value is the exit code; `reqq --help` lists the options. See
 [the `reqq` command](docs/language/command.md).
 
+## Packages
+
+They are not on nuget.org yet.
+
+| Package | For |
+|---|---|
+| [Reqq.Cli](src/Reqq.Cli/README.md) | the `reqq` command: `dotnet tool install --global Reqq.Cli` |
+| [Reqq.Hosting](src/Reqq.Hosting/README.md) | running scripts in a .NET program |
+| [Reqq.Packages](src/Reqq.Packages/README.md) | NuGet packages for the scripts of such a program |
+| [Reqq.Sdk](src/Reqq.Sdk/README.md) | projects of scripts (`.rqproj`), built by `dotnet build` |
+
 ## Documentation
 
 - [Documentation map](docs/README.md)
