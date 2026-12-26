@@ -210,29 +210,61 @@ public class PackageTests
 		await Assert.That(IsFound(library)).IsTrue();
 	}
 
-	/// <summary>When a package that an entry adds needs a library that no package has, the error names that package, not one of an earlier entry's, which are asked for with it and come first.</summary>
-	/// <remarks>The library is made here: its one method gives a type of <c>Acme.Lost</c>, which is never written to disk. Any that the suite has as a file, another test may have loaded, and .NET would find it.</remarks>
-	[Test]
-	public async Task A_sessions_error_names_the_package_that_was_added()
+	/// <summary>
+	/// Makes two libraries: <c>Acme.Doors</c>, whose one method, <c>Door.Open()</c>, gives a type of the other, called <paramref name="needed"/>. Any that the suite has as a file, another
+	/// test may have loaded, and .NET would find it.
+	/// </summary>
+	static (PackageFiles Doors, PackageFiles Needed) Doors(string needed)
 	{
 		System.Reflection.Emit.PersistedAssemblyBuilder Library(string name) => new(new(name) { Version = new(1, 0) }, typeof(object).Assembly);
 		const System.Reflection.TypeAttributes shown = System.Reflection.TypeAttributes.Public;
-		var lost = Library("Acme.Lost").DefineDynamicModule("Acme.Lost").DefineType("Acme.Lost.Key", shown);
-		lost.CreateType();
+		var other = Library(needed);
+		var key = other.DefineDynamicModule(needed).DefineType(needed + ".Key", shown);
+		key.CreateType();
 		var door = Library("Acme.Doors");
 		var type = door.DefineDynamicModule("Acme.Doors").DefineType("Acme.Doors.Door", shown);
-		var code = type.DefineMethod("Open", System.Reflection.MethodAttributes.Public | System.Reflection.MethodAttributes.Static, lost, []).GetILGenerator();
+		var code = type.DefineMethod("Open", System.Reflection.MethodAttributes.Public | System.Reflection.MethodAttributes.Static, key, []).GetILGenerator();
 		code.Emit(System.Reflection.Emit.OpCodes.Ldnull);
 		code.Emit(System.Reflection.Emit.OpCodes.Ret);
 		type.CreateType();
-		var file = Path.Combine(Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "alone")).FullName, "Acme.Doors.dll");
-		door.Save(file);
+		PackageFiles Saved(System.Reflection.Emit.PersistedAssemblyBuilder library, string name)
+		{
+			// A folder for each, or .NET could find one beside the other.
+			var file = Path.Combine(Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "alone", needed, name)).FullName, name + ".dll");
+			library.Save(file);
+			return new(name, "1.0.0", [file]);
+		}
+		return (Saved(door, "Acme.Doors"), Saved(other, needed));
+	}
 
-		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Packages = packages => new(packages.Count == 1 ? Widgets : [.. Widgets, new("Acme.Doors", "1.0.0", [file])]) });
+	/// <summary>When a package that an entry adds needs a library that no package has, the error names that package, not one of an earlier entry's, which are asked for with it and come first.</summary>
+	[Test]
+	public async Task A_sessions_error_names_the_package_that_was_added()
+	{
+		var (doors, _) = Doors("Acme.Lost");
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Packages = packages => new(packages.Count == 1 ? Widgets : [.. Widgets, doors]) });
 		session.Run("requires package \"Acme.Widgets\" \"1.2.0\"");
+
 		var error = session.Run("requires package \"Acme.Doors\" \"1.0.0\"\nuse Acme.Doors\nsay Door.Open()").Diagnostics.Single();
 
 		await Assert.That($"{error.Id} {error.Line} {error.Message}").IsEqualTo("RQ0057 1 The package 'Acme.Doors' can't be loaded: the library 'Acme.Lost' is needed, and no package of the script's has it.");
+	}
+
+	/// <summary>A library that a package needs and does not say so can come from a package that a later entry requires: from the entry after that on, the first package's types find it.</summary>
+	/// <remarks>
+	/// Not in the entry that requires it: that may still be refused, and what a refused entry brings must not reach the session. NuGet gets what a package says it needs along with it, so this is for packages
+	/// that leave it out.
+	/// </remarks>
+	[Test]
+	public async Task A_later_entry_can_bring_a_library_that_was_missing()
+	{
+		var (doors, found) = Doors("Acme.Found");
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Packages = packages => new(packages.Count == 1 ? [doors] : [doors, found]) });
+		string Run(string entry) => string.Join(' ', session.Run(entry).Diagnostics.Select(d => d.Id));
+
+		await Assert.That(Run("requires package \"Acme.Doors\" \"1.0.0\"\nuse Acme.Doors")).IsEqualTo("");
+		await Assert.That(Run("requires package \"Acme.Found\" \"1.0.0\"\nuse Acme.Found")).IsEqualTo("");
+		await Assert.That(Run("k = Door.Open()\nk = Key()")).IsEqualTo("");
 	}
 
 	/// <summary>

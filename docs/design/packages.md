@@ -84,6 +84,7 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 - **Packages can be added at any time.** Each entry with new ones asks NuGet about all of the session's packages together. What is loaded stays where it is: a later entry's packages get a load context of their own,
 	which looks in the earlier ones first, so that a type has one identity in the whole session. An earlier one looks in the last of
 	them for what it lacks, native code say, once an entry was accepted. No two sessions share a context, whatever the resolver keeps.
+	So a library that a package needs and does not declare can come from a later entry's package, but the entry that requires that one can't use it for the first one's types yet: it may still be refused.
 - **What can't work** is another version of a package that is loaded: RQ0059 when the entry names it, RQ0057 when its package needs it. The message says to start a new session.
 
 ## In editors
