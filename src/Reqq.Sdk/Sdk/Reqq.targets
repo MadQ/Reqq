@@ -17,6 +17,10 @@
 
 	<Import Project="$(MSBuildToolsPath)\Microsoft.Common.targets" />
 
+	<PropertyGroup>
+		<_ReqqFolder>$(IntermediateOutputPath)reqq\</_ReqqFolder>
+	</PropertyGroup>
+
 	<!-- Those of a language, which the common targets call. -->
 	<Target Name="CreateManifestResourceNames" />
 	<Target Name="CompileDesignTime" />
@@ -33,7 +37,6 @@
 		<Error Condition="!Exists('$(MainScript)')" Code="RQ9010"
 			Text="the project's program is '$(MainScript)', which is not there: write it, or name another script in the project's MainScript" />
 		<PropertyGroup>
-			<_ReqqFolder>$(IntermediateOutputPath)reqq\</_ReqqFolder>
 			<_ReqqReferences>$(IntermediateOutputPath)reqq.references.txt</_ReqqReferences>
 			<_ReqqInputs>$(IntermediateOutputPath)reqq.inputs.txt</_ReqqInputs>
 			<_ReqqOptions>$(IntermediateOutputPath)reqq.options.txt</_ReqqOptions>
@@ -64,6 +67,8 @@
 
 	<Target Name="CoreCompile" DependsOnTargets="$(CoreCompileDependsOn);ReqqPrepare" Inputs="@(_ReqqInput);$(MSBuildAllProjects)" Outputs="@(IntermediateAssembly)">
 		<RemoveDir Directories="$(_ReqqFolder)" />
+		<!-- With the folder: after a compile that failed, one left here would pass for up to date, and its libraries would be gone. -->
+		<Delete Files="@(IntermediateAssembly)" />
 		<!-- MSBuild reads the errors from what reqq writes, and says them with their places. -->
 		<Exec Command="&quot;$(_ReqqDotnet)&quot; exec &quot;$(ReqqCompiler)&quot; $(_ReqqArguments) --reference &quot;@$(_ReqqReferences)&quot; --inputs &quot;$(_ReqqInputs)&quot; --output &quot;$(IntermediateOutputPath)reqq&quot;"
 			StandardOutputImportance="low" IgnoreExitCode="true">
@@ -99,4 +104,7 @@
 			<MSBuildAllProjects>$(MSBuildAllProjects);@(IntermediateAssembly->'%(FullPath)')</MSBuildAllProjects>
 		</PropertyGroup>
 	</Target>
+
+	<!-- A publish that is told not to build has no compile to come after, and the same libraries to publish. -->
+	<Target Name="ReqqAddLibrariesUnbuilt" AfterTargets="ResolveReferences" Condition="'$(NoBuild)' == 'true'" DependsOnTargets="ReqqAddLibraries" />
 </Project>

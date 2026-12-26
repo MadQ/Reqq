@@ -18,7 +18,9 @@ public class ProjectTests
 	/// </summary>
 	/// <remarks>
 	/// Then the script does something with a <c>dynamic</c> value, for which it needs two more libraries of Reqq's: .NET finds them only if the build
-	/// wrote them to <c>kettle.deps.json</c> as well, which it would not do by itself, as no project file changed. Publishing has a file of its own for that.
+	/// wrote them to <c>kettle.deps.json</c> as well, which it would not do by itself, as no project file changed. Publishing has a file of its own for that,
+	/// and <c>--no-build</c> a way of its own there, without the compile that the libraries are otherwise added after. At the end a module goes away and comes back as it was:
+	/// nothing is newer than the last program then, and still the build that failed between them must not count as one that need not be done again.
 	/// </remarks>
 	[Test]
 	public async Task A_project_is_built_when_something_of_it_changed()
@@ -44,6 +46,15 @@ public class ProjectTests
 		await Assert.That(folder.Dotnet("publish", "kettle", "--output", "out").Code).IsEqualTo(0);
 		await Assert.That(folder.Program("out/kettle", "é")).IsEqualTo(new Run(0, "é 63\n"));
 		await Assert.That(IsForDebugger(folder.At("out/kettle.dll"))).IsFalse();
+
+		await Assert.That(folder.Dotnet("publish", "kettle", "--no-build", "--output", "again").Code).IsEqualTo(0);
+		await Assert.That(folder.Program("again/kettle", "é")).IsEqualTo(new Run(0, "é 63\n"));
+
+		File.Move(folder.At("shared/times.reqq"), folder.At("shared/away"));
+		await Assert.That(folder.Dotnet("build", "kettle").Code).IsEqualTo(1);
+		File.Move(folder.At("shared/away"), folder.At("shared/times.reqq"));
+		await Assert.That(folder.Dotnet("build", "kettle").Code).IsEqualTo(0);
+		await Assert.That(folder.Program(Built, "é")).IsEqualTo(new Run(0, "é 63\n"));
 	}
 
 	/// <summary>
