@@ -39,7 +39,9 @@ takes the full path in the setting `reqq.path`.
 - **An error's ID** links to its page, for who has access to the repository.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
 - **A [library](../docs/language/libraries.md)** a script requires is read, not run: its types are known without a question. Build it again and the
-	script is checked against the new one. A [package](../docs/language/packages.md) that a script requires is still an error here, though `reqq` runs it.
+	script is checked against the new one.
+- **A [package](../docs/language/packages.md#in-an-editor)** a script requires is known once it was fetched. Until then it is an error: run the script, or choose *Reqq: Fetch Packages* from the menu of
+	the right mouse button or the command palette, which gets the packages in a terminal and runs nothing of them. The error goes away by itself.
 - **In a [project](../docs/language/projects.md#in-an-editor)** (`.rqproj`), a script has the project's packages and C# projects too, once `dotnet build` has built it.
 - **In a folder you don't trust**, or without a `reqq`, there are colors, but no errors, no completion, nothing under the mouse, and no script runs. *Output > Reqq* says why.
 - **After you replace `reqq`** with a newer one, use *Reqq: Restart Language Server* from the command palette. *Reqq: Stop Language Server* lets go of a
@@ -70,6 +72,9 @@ and the menu still runs the script. For a key of its own, look for `Reqq.Run` in
 
 **To debug the script,** set a breakpoint (F9) and press F5, or choose *Debug Reqq Script* from the same menus. It runs in a console window too, stops at the breakpoint, and you step through it and look at its
 variables. With a solution open, F5 debugs the solution's program, and the menu still the script. Its name for a key of its own is `Reqq.Debug`. [What a debugger can't do](../docs/language/command.md#debugging-a-script) in a script.
+
+**To get the [packages](../docs/language/packages.md#in-an-editor)** that the script requires, choose *Fetch Reqq Packages* from the same menus. Nothing is fetched before you do so or run the script, and until then they are errors.
+Its name for a key is `Reqq.FetchPackages`.
 
 **[Projects](../docs/language/projects.md#in-visual-studio)** (`.rqproj`) open, build and start with F5, by themselves or in a solution. *Create a new project* has a template: look for `reqq`. A
 project needs the package `Reqq.Sdk`, which [isn't on nuget.org yet](../docs/language/projects.md#a-first-project).

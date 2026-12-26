@@ -131,6 +131,25 @@ public sealed class DocumentLibraries
 		return library;
 	}
 
+	/// <summary>The same <paramref name="packages"/>, with their libraries loaded here, where no others are to be: a script's packages are apart from its other libraries.</summary>
+	public ScriptPackages Load(ScriptPackages packages)
+	{
+		string[] all = [.. packages.Packages.SelectMany(package => package.Libraries)];
+		References = all;
+		// All of them now, as an error about one must not depend on what was looked at before.
+		foreach (var file in all)
+			try
+			{
+				Load(file);
+			}
+			catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
+			{
+				// It is an error once the script needs it.
+			}
+
+		return new(packages.Packages, Load);
+	}
+
 	Assembly Read(string path)
 	{
 		if (context is null)

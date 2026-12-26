@@ -265,8 +265,8 @@ public sealed class ReqqEngine
 	/// <c>use</c>, and needs no other grant for them; <see cref="Deny"/> still takes one away.
 	/// </para>
 	/// <para>
-	/// The code of an <c>interpret</c> has the packages its script requires, and may require no others, so nothing is asked for while a script runs. The entries
-	/// of a <see cref="ReqqSession"/> have those that the first entry with a <c>requires package</c> required.
+	/// The code of an <c>interpret</c> has the packages its script requires, and may require no others, so nothing is asked for while a script runs. An entry of a
+	/// <see cref="ReqqSession"/> can add to those of the entries before it: the resolver is then asked for all of them, the new ones last. What is loaded stays.
 	/// </para>
 	/// </remarks>
 	public PackageResolver? Packages
@@ -283,6 +283,9 @@ public sealed class ReqqEngine
 	}
 
 	PackageResolver? packages;
+
+	/// <summary>The packages of an entry of a session that has <paramref name="loaded"/>; null where there is no resolver any more.</summary>
+	internal PackageLookup? PackagesAfter(SessionPackages loaded) => Packages is { } resolver ? asked => Resolve(resolver, asked).Answer(asked, loaded) : null;
 
 	static ScriptPackages Resolve(PackageResolver resolver, System.Collections.Immutable.ImmutableArray<PackageRequest> packages) =>
 		resolver([.. packages.Select(package => new RequiredPackage(package))]) ?? throw new InvalidOperationException("The package resolver answered null.");

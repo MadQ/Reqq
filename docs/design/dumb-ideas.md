@@ -644,3 +644,13 @@ It would speak the Debug Adapter Protocol, as the language server speaks its own
 - **editors that Microsoft's debugger may not be used in,** such as VSCodium and Cursor.
 
 The price is a whole debugger to write and keep: stepping, the calls that led there, variables, threads and `async`. And it would show the interpreter, not the IL tier.
+
+## 25. A light bulb at an error, that fixes it
+
+**Status:** raw (2026-12-26), from the plan for [packages in editors](packages.md#in-editors).
+
+The language server has no quick fixes. These could be the first ones:
+
+- **fetch the package** that an RQ0057 is about;
+- **add the `use`** that an RQ0225 asks for;
+- **write `requires package`** for the package that an RQ0226 names.

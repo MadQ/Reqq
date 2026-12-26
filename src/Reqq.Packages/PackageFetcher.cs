@@ -91,12 +91,26 @@ public sealed class PackageFetcher
 					Keep(key, found);
 				}
 
-				known[key] = result = (found, new(found.Packages.Select(p => new PackageFiles(p.Id, p.Version, packages.Any(own => own.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)) ? LibrariesOf(p, found) : p.Files, p.Natives))));
+				known[key] = result = (found, FilesOf(packages, found));
 			}
 
 			return Problems(packages, Refuse is null ? null : package => Refuse(Describe(package, result.Found))) ?? result.Packages;
 		}
 	}
+
+	/// <summary>
+	/// Finds <paramref name="packages"/> as an earlier <see cref="Resolve"/> did, of another fetcher too, in the folder where they keep that: null when nothing is there. It fetches and asks nothing, <see cref="Refuse"/> neither: for one
+	/// that looks at a script and does not run it, as an editor does.
+	/// </summary>
+	/// <param name="packages">The packages a script requires.</param>
+	public ScriptPackages? Find(IReadOnlyList<RequiredPackage> packages)
+	{
+		ArgumentNullException.ThrowIfNull(packages);
+		return Read(Key(packages)) is { } found ? FilesOf(packages, found) : null;
+	}
+
+	static ScriptPackages FilesOf(IReadOnlyList<RequiredPackage> packages, FetchAnswer found) =>
+		new(found.Packages.Select(p => new PackageFiles(p.Id, p.Version, packages.Any(own => own.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)) ? LibrariesOf(p, found) : p.Files, p.Natives)));
 
 	static ScriptPackages? Problems(IReadOnlyList<RequiredPackage> packages, Func<RequiredPackage, string?>? refuse)
 	{
@@ -121,6 +135,7 @@ public sealed class PackageFetcher
 				open.AddRange(found.Packages.Where(p => open[i].Needs.Contains(p.Id, StringComparer.OrdinalIgnoreCase) && !open.Contains(p)).ToArray()); // it looks into the list it adds to
 		return open.SelectMany(p => p.Files);
 	}
+
 	static FetchedPackage Describe(RequiredPackage package, FetchAnswer found)
 	{
 		var byId = found.Packages.ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);

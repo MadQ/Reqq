@@ -227,17 +227,18 @@ public sealed class TypeScope
 		if (Libraries.IsEmpty)
 			return false;
 		var any = false;
-		var loaded = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		// A package's is not the one that a library of the script's gets.
+		var loaded = AppDomain.CurrentDomain.GetAssemblies().Where(a => AssemblyLoadContext.GetLoadContext(a) is not PackageContext).Select(a => a.GetName().Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		foreach (var library in Libraries)
 		{
 			if (AssemblyLoadContext.GetLoadContext(library) is PackageContext packages)
 			{
 				foreach (var reference in library.GetReferencedAssemblies())
-					if (packages.Has(reference.Name) && !packages.Assemblies.Any(a => a.GetName().Name == reference.Name))
+					if (packages.Has(reference.Name) && !packages.HasLoaded(reference.Name))
 						try
 						{
 							// .NET's own, where that is as new, was no news.
-							any |= AssemblyLoadContext.GetLoadContext(packages.LoadFromAssemblyName(reference)) == packages;
+							any |= AssemblyLoadContext.GetLoadContext(packages.LoadFromAssemblyName(reference)) is PackageContext;
 						}
 						catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
 						{

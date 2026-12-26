@@ -396,7 +396,7 @@ static partial class ConformanceRunner
 	/// made of the libraries of <c>cases/libraries/lib</c>. Fetching is what <c>Reqq.Packages.Tests</c> are for.
 	/// </summary>
 	/// <remarks>The same answer for the same packages, as each new one is loaded again and stays.</remarks>
-	static ScriptPackages Packages(IReadOnlyList<RequiredPackage> packages)
+	internal static ScriptPackages Packages(IReadOnlyList<RequiredPackage> packages)
 	{
 		var missing = packages.Where(p => $"{p.Id}@{p.Version}".ToLowerInvariant() is not ("acme.widgets@1.2.0" or "acme.gears@1.0.0")).ToArray();
 		if (missing.Length > 0)

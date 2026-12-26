@@ -2,7 +2,7 @@
 	"name": "reqq",
 	"displayName": "Reqq",
 	"description": "Errors as you type, a run button, debugging, colors, brackets and comments for Reqq scripts (.reqq)",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"publisher": "madq",
 	"icon": "icon.png",
 	"private": true,
@@ -99,6 +99,7 @@
 		"commands": [
 			{ "command": "reqq.run", "title": "Run Script", "category": "Reqq", "icon": "$(play)", "enablement": "isWorkspaceTrusted" },
 			{ "command": "reqq.debug", "title": "Debug Script", "category": "Reqq", "icon": "$(debug-alt)", "enablement": "isWorkspaceTrusted && !inDebugMode" },
+			{ "command": "reqq.fetchPackages", "title": "Fetch Packages", "category": "Reqq", "enablement": "isWorkspaceTrusted" },
 			{ "command": "reqq.restartServer", "title": "Restart Language Server", "category": "Reqq" },
 			{ "command": "reqq.stopServer", "title": "Stop Language Server", "category": "Reqq" }
 		],
@@ -109,11 +110,13 @@
 			],
 			"editor/context": [
 				{ "command": "reqq.run", "when": "editorLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "1_run@1" },
-				{ "command": "reqq.debug", "when": "editorLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "1_run@2" }
+				{ "command": "reqq.debug", "when": "editorLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "1_run@2" },
+				{ "command": "reqq.fetchPackages", "when": "editorLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "1_run@3" }
 			],
 			"commandPalette": [
 				{ "command": "reqq.run", "when": "editorLangId == reqq" },
-				{ "command": "reqq.debug", "when": "editorLangId == reqq" }
+				{ "command": "reqq.debug", "when": "editorLangId == reqq" },
+				{ "command": "reqq.fetchPackages", "when": "editorLangId == reqq" }
 			]
 		},
 		"keybindings": [

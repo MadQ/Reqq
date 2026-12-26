@@ -124,7 +124,8 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 	or namespace outside the core library, in quotes because of the blank (`#allow 'Acme.Tools, Acme'`).
 	An entry that needs a type or namespace no one granted says which `#allow` grants it.
 	A name that ends in `.dll` is the file of a [library](../language/libraries.md) that an entry requires, from the folder `reqq` was
-	started in: `#allow lib/Acme.Widgets.dll`. Its code can do anything you can.
+	started in: `#allow lib/Acme.Widgets.dll`. Its code can do anything you can. So can that of a [package](../language/packages.md#in-the-repl), which
+	`#allow package:Dapper@2.1.35` allows, and `#allow feed:https://example.com/index.json` a source of packages that only a `nuget.config` in that folder names.
 - **`#load tools.reqq`** runs a script in the session, from the folder `reqq` was started in
 	unless the path says otherwise: its variables and procedures are the session's afterwards. Otherwise it runs as a
 	script: an expression alone is an error rather than a value said, its errors name its

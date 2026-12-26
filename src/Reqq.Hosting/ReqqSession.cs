@@ -122,9 +122,13 @@ public sealed partial class ReqqSession
 			var scope = engine.Scope;
 			if (Volatile.Read(ref used) is not { } more)
 				return scope;
-			return (scope.AllowsEverything ? scope.With(more.Granted) : scope).WithLibrariesOf(more);
+			scope = (scope.AllowsEverything ? scope.With(more.Granted) : scope).WithLibrariesOf(more);
+			return Volatile.Read(ref packages) is { } loaded ? scope.WithPackageLookup(engine.PackagesAfter(loaded)) : scope;
 		}
 	}
+
+	/// <summary>The packages the entries so far required; null for none.</summary>
+	SessionPackages? packages;
 
 	/// <summary>1 while an entry runs (<see cref="Enter"/>).</summary>
 	int running;
@@ -431,6 +435,8 @@ public sealed partial class ReqqSession
 				// Kept after a run-time error too: what the entry assigned and defined before it stays, as in Python's REPL.
 				lock (state)
 					Keep(program, made, length, mode, sessionMode, loads);
+				if (program.PackageLoad is { Found.Source: var source })
+					Volatile.Write(ref packages, source as SessionPackages ?? ((ScriptPackages)source).ForSession);
 				if (program.Types != scope)
 					used = program.Types;
 				if (!script && program.Culture is { } entryCulture)

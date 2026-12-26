@@ -61,11 +61,12 @@ public sealed record ScopePackages(PackageLookup? Lookup, ImmutableArray<Package
 /// </summary>
 /// <param name="files">The full paths of all the packages' libraries, those they need among them.</param>
 /// <param name="natives">The full paths of their files of native code, for this system; null for none.</param>
+/// <param name="before">Where the packages of a session's earlier entries are loaded, for a later entry's: what is there is not loaded again, or its types would be others. Null for none.</param>
 /// <remarks>
 /// What .NET itself has is not loaded again where it is as new, as in every .NET program: a package made for an older .NET brings a copy.
 /// Reqq's own libraries are the host's too, or a value of one would not be a value to the other.
 /// </remarks>
-public sealed class PackageContext(IEnumerable<string> files, IEnumerable<string>? natives = null) : AssemblyLoadContext("Reqq packages")
+public sealed class PackageContext(IEnumerable<string> files, IEnumerable<string>? natives = null, PackageContext? before = null) : AssemblyLoadContext("Reqq packages")
 {
 	readonly Dictionary<string, string> files = files.DistinctBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase)
 		.ToDictionary(file => Path.GetFileNameWithoutExtension(file)!, StringComparer.OrdinalIgnoreCase);
@@ -79,7 +80,10 @@ public sealed class PackageContext(IEnumerable<string> files, IEnumerable<string
 	public static string[] NativeSpellings(string name) => [name, name + ".dll", name + ".so", $"lib{name}.so", name + ".dylib", $"lib{name}.dylib"];
 
 	/// <summary>Whether one of the packages has a library called <paramref name="name"/>.</summary>
-	public bool Has(string? name) => name is not null && files.ContainsKey(name);
+	public bool Has(string? name) => name is not null && files.ContainsKey(name) || before?.Has(name) == true;
+
+	/// <summary>Whether that library is loaded already.</summary>
+	public bool HasLoaded(string? name) => Assemblies.Any(assembly => assembly.GetName().Name == name) || before?.HasLoaded(name) == true;
 
 	/// <summary>The library in <paramref name="file"/>, one of the packages', or .NET's own of that name (see the remarks of the class).</summary>
 	/// <exception cref="BadImageFormatException">It is no library of .NET code.</exception>
@@ -92,7 +96,11 @@ public sealed class PackageContext(IEnumerable<string> files, IEnumerable<string
 	protected override Assembly? Load(AssemblyName assemblyName)
 	{
 		// A translation is beside its library, where .NET looks by itself.
-		if (!string.IsNullOrEmpty(assemblyName.CultureName) || !files.TryGetValue(assemblyName.Name!, out var file))
+		if (!string.IsNullOrEmpty(assemblyName.CultureName))
+			return null;
+		if (before?.Find(assemblyName) is { } there)
+			return there;
+		if (!files.TryGetValue(assemblyName.Name!, out var file))
 			return null;
 		return IsThereAnyway(file) ? null : LoadFromAssemblyPath(file);
 	}

@@ -140,18 +140,57 @@ public class PackageTests
 	}
 
 	/// <summary>
-	/// A session's later entries have an earlier one's packages, and can require them again; another one is RQ0058, as a session has one set of them.
+	/// A session's later entries have an earlier one's packages, can require them again, and can add others, while a value made before keeps its type. The resolver is asked for all of them together, the new
+	/// one last, and not for one the session has. Another version of one of those is RQ0059.
 	/// </summary>
 	[Test]
-	public async Task A_session_has_its_packages_from_one_entry()
+	public async Task A_session_can_add_packages()
 	{
 		var output = new StringWriter { NewLine = "\n" };
-		var session = new ReqqSession(new ReqqEngine { Output = output, Packages = _ => new(Widgets) });
+		List<string> asked = [];
+		var session = new ReqqSession(new ReqqEngine
+		{
+			Output = output,
+			Packages = packages =>
+			{
+				asked.Add(string.Join(' ', packages.Select(p => p.Id)));
+				return new(packages.Count == 1 ? [Widgets[0]] : Widgets);
+			},
+		});
+		string Run(string entry) => string.Join(" ", session.Run(entry).Diagnostics.Select(d => d.Id));
 
-		var ids = new[] { "requires package \"Acme.Widgets\" \"1.2.0\"\nuse Acme.Widgets", "say Widget(\"a\", 2)", "requires package \"Acme.Widgets\" \"1.2.0\"; say 1", "requires package \"Acme.Gears\" \"1.0.0\"" }
-			.Select(entry => string.Join(" ", session.Run(entry).Diagnostics.Select(d => d.Id))).ToArray(); // run now, in order
+		await Assert.That(Run("requires package \"Acme.Widgets\" \"1.2.0\"\nuse Acme.Widgets\nw = Widget(\"a\", 2)")).IsEqualTo("");
+		await Assert.That(Run("requires package \"Acme.Widgets\" \"1.2\"; say w")).IsEqualTo("");
+		await Assert.That(Run("requires package \"Acme.Widgets\" \"1.3\"")).IsEqualTo("RQ0059");
+		// An entry that fails adds nothing.
+		await Assert.That(Run("requires package \"Acme.Gears\" \"1.0.0\"\nsay unknown()")).IsEqualTo("RQ0110");
+		await Assert.That(Run("requires package \"Acme.Gears\" \"1.0.0\"\nuse Acme.Gears\nw = Widget(\"b\", 3)\nsay Gear(4).Teeth")).IsEqualTo("");
+		await Assert.That(Run("say w; say Gear(5).Teeth")).IsEqualTo("");
 
-		await Assert.That(ids).IsEquivalentTo(["", "", "", "RQ0058"]);
-		await Assert.That(output.ToString()).IsEqualTo("a (2)\n1\n");
+		await Assert.That(asked).IsEquivalentTo(["Acme.Widgets", "Acme.Widgets Acme.Gears", "Acme.Widgets Acme.Gears"]);
+		await Assert.That(output.ToString()).IsEqualTo("a (2)\n4\nb (3)\n5\n");
+	}
+
+	/// <summary>
+	/// What a session has loaded stays, so a later package with which one of those would have to be another version is RQ0057, whose message names it, both versions, and what to do. The session
+	/// goes on with what it has.
+	/// </summary>
+	/// <remarks>The resolver gives the two answers NuGet would: <c>Acme.Gears</c> 1.0.0 as what <c>Acme.Widgets</c> needs, and 2.0.0 once another package wants that.</remarks>
+	[Test]
+	public async Task A_session_does_not_change_a_loaded_package()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		var session = new ReqqSession(new ReqqEngine
+		{
+			Output = output,
+			Packages = packages => new(packages.Count == 1 ? Widgets : [Widgets[0], new("Acme.Gears", "2.0.0", Widgets[1].Libraries), new("Acme.Traps", "1.0.0", [Path.Combine(Folder, "Acme.Traps.dll")])]),
+		});
+		session.Run("requires package \"Acme.Widgets\" \"1.2.0\"\nuse Acme.Widgets");
+
+		var added = session.Run("requires package \"Acme.Traps\" \"1.0.0\"").Diagnostics.Single();
+		session.Run("say Widget(\"a\", 2)");
+
+		await Assert.That($"{added.Id} {added.Message}").IsEqualTo("RQ0057 The package 'Acme.Traps' can't be loaded: it needs the package 'Acme.Gears' in version 2.0.0, and this session has loaded 1.0.0, which stays: start a new session, and require it first.");
+		await Assert.That(output.ToString()).IsEqualTo("a (2)\n");
 	}
 }

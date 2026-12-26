@@ -144,7 +144,7 @@ Finds the NuGet packages a script's `requires package` clauses name. `null`, the
 
 A package's code is not in the sandbox, as that of [`Libraries`](reqqengine.md#libraries) is not. A script names a package's types, or their namespaces, in a `use`, and needs no other grant for them; [`Deny`](reqqengine.md#deny) still takes one away.
 
-The code of an `interpret` has the packages its script requires, and may require no others, so nothing is asked for while a script runs. The entries of a [`ReqqSession`](reqqsession.md) have those that the first entry with a `requires package` required.
+The code of an `interpret` has the packages its script requires, and may require no others, so nothing is asked for while a script runs. An entry of a [`ReqqSession`](reqqsession.md) can add to those of the entries before it: the resolver is then asked for all of them, the new ones last. What is loaded stays.
 
 ### RegexTimeout
 

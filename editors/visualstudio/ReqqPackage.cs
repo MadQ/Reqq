@@ -28,17 +28,18 @@ sealed class ReqqPackage : AsyncPackage
 			return;
 		// Once the package is loaded, a command itself says whether it shows.
 		var script = UIContext.FromUIContextGuid(new Guid(ScriptIsActive));
-		Add(RunScript.CommandId, debug: false);
-		Add(RunScript.DebugCommandId, debug: true);
+		Add(RunScript.CommandId);
+		Add(RunScript.DebugCommandId);
+		Add(RunScript.FetchCommandId);
 
-		void Add(int id, bool debug)
+		void Add(int id)
 		{
-			var command = new OleMenuCommand((_, _) => RunScript.RunAsync(debug).FileAndForget("reqq/run"), new CommandID(RunScript.CommandSet, id));
+			var command = new OleMenuCommand((_, _) => RunScript.RunAsync(id).FileAndForget("reqq/run"), new CommandID(RunScript.CommandSet, id));
 			command.BeforeQueryStatus += (_, _) =>
 			{
 				ThreadHelper.ThrowIfNotOnUIThread();
 				command.Visible = script.IsActive;
-				command.Enabled = script.IsActive && !(debug && KnownUIContexts.DebuggingContext.IsActive);
+				command.Enabled = script.IsActive && !(id == RunScript.DebugCommandId && KnownUIContexts.DebuggingContext.IsActive);
 			};
 			menus.AddCommand(command);
 		}

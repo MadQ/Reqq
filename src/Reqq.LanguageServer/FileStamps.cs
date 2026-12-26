@@ -35,12 +35,13 @@ sealed class FileStamps
 
 	public void Clear() => files.Clear();
 
-	/// <summary>When the file at <paramref name="path"/> was written, and its length: nothing for one that is not there.</summary>
+	/// <summary>When the file at <paramref name="path"/> was written, and its length: nothing for one that is not there. For a folder, when a file came into it or left it.</summary>
 	static (DateTime, long) Of(string path)
 	{
 		try
 		{
-			return new FileInfo(path) is { Exists: true } file ? (file.LastWriteTimeUtc, file.Length) : default;
+			return new FileInfo(path) is { Exists: true } file ? (file.LastWriteTimeUtc, file.Length)
+				: new DirectoryInfo(path) is { Exists: true } folder ? (folder.LastWriteTimeUtc, -2) : default;
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 		{

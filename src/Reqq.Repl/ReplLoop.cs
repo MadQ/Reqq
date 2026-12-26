@@ -129,6 +129,9 @@ public sealed partial class ReplLoop
 		return true;
 	}
 
+	/// <summary>What <see cref="CancelEntry"/> cancels while an entry or a <c>#load</c> runs, for what a host does for it before its code starts, such as fetching a package; a token that is never cancelled when none runs.</summary>
+	public CancellationToken EntryCancellation => Volatile.Read(ref running)?.Token ?? CancellationToken.None;
+
 	/// <summary>Runs entries until the input ends or one runs <c>exit</c> (<see cref="ReqqSession.Ended"/>).</summary>
 	/// <returns>The value <c>exit</c> was given; null when there was none, or the input ended.</returns>
 	public object? Run()
@@ -391,8 +394,8 @@ public sealed partial class ReplLoop
 	/// <summary>What <c>#help</c> says.</summary>
 	const string Help = """
 		Type Reqq: an entry runs when it is whole, and an expression says its value.
-		  #allow <type> …   grant .NET types or namespaces by their full names, or a library (.dll) by
-		                    its path, as --allow does
+		  #allow <type> …   grant .NET types or namespaces by their full names, a library (.dll) by its
+		                    path, or a package as package:Dapper@2.1.35, as --allow does
 		  #load <path>      run a script in the session; its variables and procedures stay
 		  #help             this list
 		  exit              end the REPL

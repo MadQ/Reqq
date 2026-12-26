@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 'Run Reqq Script' and 'Debug Reqq Script', in the menu of the editor's text and in Tools. ReqqPackage runs them. -->
+<!-- 'Run Reqq Script', 'Debug Reqq Script' and 'Fetch Reqq Packages', in the menu of the editor's text and in Tools. ReqqPackage runs them. -->
 <CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable">
 	<Extern href="stdidcmd.h" />
 	<Extern href="vsshlids.h" />
@@ -40,6 +40,18 @@
 					<LocCanonicalName>.Reqq.Debug</LocCanonicalName>
 				</Strings>
 			</Button>
+			<Button guid="Reqq" id="Fetch" priority="0x0102" type="Button">
+				<Parent guid="Reqq" id="EditorGroup" />
+				<Icon guid="ImageCatalogGuid" id="NuGet" />
+				<CommandFlag>IconIsMoniker</CommandFlag>
+				<CommandFlag>DefaultInvisible</CommandFlag>
+				<CommandFlag>DynamicVisibility</CommandFlag>
+				<Strings>
+					<ButtonText>&amp;Fetch Reqq Packages</ButtonText>
+					<CanonicalName>.Reqq.FetchPackages</CanonicalName>
+					<LocCanonicalName>.Reqq.FetchPackages</LocCanonicalName>
+				</Strings>
+			</Button>
 		</Buttons>
 	</Commands>
 
@@ -50,12 +62,16 @@
 		<CommandPlacement guid="Reqq" id="Debug" priority="0x0101">
 			<Parent guid="Reqq" id="ToolsGroup" />
 		</CommandPlacement>
+		<CommandPlacement guid="Reqq" id="Fetch" priority="0x0102">
+			<Parent guid="Reqq" id="ToolsGroup" />
+		</CommandPlacement>
 	</CommandPlacements>
 
 	<!-- Only where a script is open, which Visual Studio can tell before the package is loaded. -->
 	<VisibilityConstraints>
 		<VisibilityItem guid="Reqq" id="Run" context="ScriptIsActive" />
 		<VisibilityItem guid="Reqq" id="Debug" context="ScriptIsActive" />
+		<VisibilityItem guid="Reqq" id="Fetch" context="ScriptIsActive" />
 	</VisibilityConstraints>
 
 	<Symbols>
@@ -66,6 +82,7 @@
 			<IDSymbol name="ToolsGroup" value="0x1001" />
 			<IDSymbol name="Run" value="0x0100" />
 			<IDSymbol name="Debug" value="0x0101" />
+			<IDSymbol name="Fetch" value="0x0102" />
 		</GuidSymbol>
 	</Symbols>
 </CommandTable>

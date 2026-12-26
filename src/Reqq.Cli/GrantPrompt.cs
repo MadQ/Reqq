@@ -32,13 +32,7 @@ static class GrantPrompt
 		foreach (var path in libraries ?? [])
 			output.WriteLine($"  to load the library {Printable(path)}, whose code can do anything you can");
 		foreach (var package in packages ?? [])
-		{
-			var from = package.Source.Length == 0 ? "" : $" from {(Uri.TryCreate(package.Source, UriKind.Absolute, out var url) && url.Host == "api.nuget.org" ? "nuget.org" : Printable(package.Source))}";
-			var needs = package.Needs.Count == 0 ? "" : $", and {package.Needs.Count} it needs";
-			output.WriteLine($"  to load the package {Printable(package.Id)} {Printable(package.Version)}{from}{needs}, whose code can do anything you can");
-			foreach (var vulnerability in package.Vulnerabilities)
-				output.WriteLine($"    with a known vulnerability in {Printable(vulnerability)}");
-		}
+			WritePackage(output, package);
 
 		// Said for every type and namespace: which of .NET's reach a file, straight or through another, is no list to keep right.
 		if (names.Count > 0)
@@ -69,6 +63,16 @@ static class GrantPrompt
 					return Answer.Always;
 			}
 		}
+	}
+
+	/// <summary>Writes what loading <paramref name="package"/> would bring: where it is from, how many others come along, and what is known to be wrong with them.</summary>
+	public static void WritePackage(TextWriter output, FetchedPackage package)
+	{
+		var from = package.Source.Length == 0 ? "" : $" from {(Uri.TryCreate(package.Source, UriKind.Absolute, out var url) && url.Host == "api.nuget.org" ? "nuget.org" : Printable(package.Source))}";
+		var needs = package.Needs.Count == 0 ? "" : $", and {package.Needs.Count} it needs";
+		output.WriteLine($"  to load the package {Printable(package.Id)} {Printable(package.Version)}{from}{needs}, whose code can do anything you can");
+		foreach (var vulnerability in package.Vulnerabilities)
+			output.WriteLine($"    with a known vulnerability in {Printable(vulnerability)}");
 	}
 
 	/// <summary>

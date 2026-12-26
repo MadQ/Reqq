@@ -1,0 +1,17 @@
+-- A package is refused until it is allowed; allowed, it is there for the entries after the one that requires it.
+requires package "Acme.Widgets" "1.2.0"
+#allow package:Acme.Widgets
+requires package "Acme.Widgets" "1.2.0"
+use Acme.Widgets
+w = Widget("a", 2)
+w
+-- What it needs is not the session's, until a later entry requires that too. The value made before has its type then.
+w.Gear.Teeth
+requires package "Acme.Gears" "1.0.0"
+#allow package:Acme.Gears
+requires package "Acme.Gears" "1.0.0"
+use Acme.Gears
+w.Gear.Teeth
+-- One version of each, for as long as the session lasts.
+requires package "Acme.Widgets" "1.3.0"
+interpret "requires package \"Acme.Gears\" \"1.0.0\"; use Acme.Gears; say Gear(3).Teeth"

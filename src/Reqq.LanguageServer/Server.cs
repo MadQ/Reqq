@@ -58,6 +58,9 @@ public sealed partial class Server
 	/// <summary>The libraries of the document that is looked at, for its check or a request.</summary>
 	DocumentLibraries? libraries;
 
+	/// <summary>That document.</summary>
+	Document? looked;
+
 	/// <summary>Makes a server that reads from <paramref name="input"/> and answers on <paramref name="output"/>.</summary>
 	/// <param name="engine">
 	/// What scripts are checked with: its grants, modules, libraries and address environments. The server's alone from now on. Without
@@ -87,11 +90,14 @@ public sealed partial class Server
 				current?.IsMissing(name, requiredBy);
 			return library;
 		};
-		engine.Packages ??= asked => new(asked.Select(package => PackageProblem.NotFound(package.Id, "editors know no packages yet; reqq runs the script with them")));
+		engine.Packages ??= PackagesOf;
 		projects.Packages = engine.Packages;
 		projects.Modules = engine.Modules;
 		projects.Libraries = engine.Libraries;
 	}
+
+	/// <summary>What was fetched of the packages that scripts require. Null, the default, when nothing is known of any.</summary>
+	public KeptPackages? Packages { get; init; }
 
 	/// <summary>How long it waits for a message before it looks whether files have changed; <see cref="Timeout.InfiniteTimeSpan"/> for never, which only tests want.</summary>
 	internal TimeSpan LooksEvery { get; init; } = TimeSpan.FromSeconds(2);
@@ -120,6 +126,9 @@ public sealed partial class Server
 
 		public readonly DocumentLibraries Libraries = new();
 
+		/// <summary>Those of its packages, apart as when it runs: another version of one of the others may be among them.</summary>
+		public readonly DocumentLibraries Packages = new();
+
 		/// <summary>The project it is in; null for none.</summary>
 		public ScriptProject? Project;
 
@@ -134,7 +143,7 @@ public sealed partial class Server
 		}
 
 		/// <summary>Whether a file its last check read, or missed, is another now, or it is in another project. See <see cref="FileStamps.HaveChanged"/>.</summary>
-		public bool HasNewFiles(Dictionary<string, (DateTime, long)> now) => Files.HaveChanged(now) || Libraries.HaveChanged(now) || ScriptProject.Of(Path, Project) != Project;
+		public bool HasNewFiles(Dictionary<string, (DateTime, long)> now) => Files.HaveChanged(now) || Libraries.HaveChanged(now) || Packages.HaveChanged(now) || ScriptProject.Of(Path, Project) != Project;
 	}
 
 	/// <summary>Serves until the editor says <c>exit</c> or is gone. The exit code: 0 when it was told to shut down first, as the protocol has it.</summary>
@@ -350,6 +359,7 @@ public sealed partial class Server
 				// What is wrong in a file that is not open is not for its editor to list.
 				Publish(closed, []);
 				closed.Libraries.Forget();
+				closed.Packages.Forget();
 				Affected(closed);
 				break;
 			case "workspace/didChangeWatchedFiles":
@@ -380,6 +390,24 @@ public sealed partial class Server
 			foreach (var document in documents.Values)
 				if (document.Modules.Contains(module.Path))
 					document.Changed = document.AffectedByOther = true;
+	}
+
+	/// <summary>The engine's resolver of packages: those of the project of the document that is looked at, or else what was fetched for the script. It fetches none, as nobody can be asked here.</summary>
+	ScriptPackages PackagesOf(IReadOnlyList<RequiredPackage> packages)
+	{
+		var document = looked!;
+		if (document.Project is { } project)
+			return project.Libraries is { } files ? ProjectPackages.Find(packages, files, project.Packages, document.Libraries.Load)
+				: new(packages.Select(package => PackageProblem.NotFound(package.Id, $"the editor doesn't know the packages of '{Path.GetFileName(project.File)}' yet: build it once, with 'dotnet build'")));
+		if (Packages is not null)
+		{
+			// Before it is asked: what is fetched after that then counts as a change.
+			document.Files.Note(Packages.Folder);
+			if (Packages.Find(document.Path, packages) is { } found)
+				return found.Problems.Count > 0 ? found : document.Packages.Load(found);
+		}
+
+		return new(packages.Select(package => PackageProblem.NotFound(package.Id, "the script's packages are not fetched yet: run it, or choose 'Fetch Packages' in the editor")));
 	}
 
 	/// <summary>The engine's resolver: the module on disk, with the editor's text when it is open there.</summary>
@@ -416,9 +444,10 @@ public sealed partial class Server
 		var project = ScriptProject.Of(document.Path, document.Project);
 		changed = project != document.Project;
 		document.Project = project;
+		looked = document;
 		libraries = document.Libraries;
 		libraries.References = project?.Libraries ?? [];
-		changed |= libraries.Refresh();
+		changed |= libraries.Refresh() | document.Packages.Refresh();
 		return libraries.LoadReferences();
 	}
 
