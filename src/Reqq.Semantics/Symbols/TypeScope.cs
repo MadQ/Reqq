@@ -250,10 +250,17 @@ public sealed class TypeScope
 	/// <remarks>To be asked before <see cref="FindLoaded"/>: a process can have several copies of a library loaded, and only this one is the script's.</remarks>
 	public Type? FindQualifiedInLibraries(string fullName, int arity)
 	{
+		Type? denied = null;
 		foreach (var library in Libraries)
 			if (library.GetType(arity == 0 ? fullName : $"{fullName}`{arity}") is { IsPublic: true } type)
-				return type;
-		return null;
+			{
+				if (!IsDenied(type))
+					return type;
+				// Another library may have one of the name that the script can use.
+				denied ??= type;
+			}
+
+		return denied;
 	}
 
 	/// <summary>The public types of <paramref name="library"/> that are not nested. One whose base, say, is in a library that is missing is left out.</summary>
