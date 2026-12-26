@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using Reqq.Hosting;
 using Reqq.LanguageServer;
 using Reqq.Packages;
@@ -93,6 +94,12 @@ static class Command
 		return code;
 	}
 
+	/// <summary>Forgets the keys typed so far: before a question was there, they are no answer to it.</summary>
+	static void DropTyped()
+	{
+		while (Console.KeyAvailable)
+			Console.ReadKey(intercept: true);
+	}
 	/// <summary>
 	/// Whether a terminal of Linux or macOS runs <c>reqq</c> itself, as an editor's does, and so closes with it: it is then the first process
 	/// of the terminal's session, where otherwise the shell is.
@@ -324,7 +331,11 @@ static class Command
 			Fetching = WriteFetching,
 			Refuse = unboxed is null ? packages.Refuse : null,
 			RefuseToFetch = unboxed is null && !canAsk ? packages.RefuseToFetch : null,
-			AllowSources = sources => unboxed is not null || packages.AllowSources(sources, canAsk ? others => GrantPrompt.AskSources(Console.In, Console.Error, others) : null),
+			AllowSources = sources => unboxed is not null || packages.AllowSources(sources, canAsk ? others =>
+			{
+				DropTyped();
+				return GrantPrompt.AskSources(Console.In, Console.Error, others);
+			} : null),
 		};
 		var engine = new ReqqEngine
 		{
@@ -453,9 +464,7 @@ static class Command
 				// Any program of the user's can write to the folder they are in.
 				: files is not null && unloaded.Length > 0 ? "an elevated run asks for a package each time"
 				: null;
-			// Keys typed before the question was there are no answer to it.
-			while (Console.KeyAvailable)
-				Console.ReadKey(intercept: true);
+			DropTyped();
 			var answer = GrantPrompt.Ask(Console.In, Console.Error, file ?? path, names, needsShell, onlyOnce, untilChanged: files is not null, [.. changed, .. libraries.Changed, .. packages.Changed], missing, unloaded);
 			if (answer == GrantPrompt.Answer.No)
 				return false;
@@ -534,6 +543,22 @@ static class Command
 					return Fail(CannotRead, $"cannot read '{reference.TrimStart('@')}': {e.Message}");
 				}
 
+			// NuGet's list of a project's packages, which its build passes too: a package that only needs others has no library that would tell of it.
+			string[] lists = [.. files.Where(file => Path.GetFileName(file).Equals("project.assets.json", StringComparison.OrdinalIgnoreCase))]; // before they are taken out of it
+			files.RemoveAll(lists.Contains);
+			HashSet<string> resolved = new(StringComparer.OrdinalIgnoreCase);
+			foreach (var list in lists)
+				try
+				{
+					using var assets = JsonDocument.Parse(File.ReadAllBytes(list));
+					// "libraries": { "Dapper/2.1.35": … }
+					resolved.UnionWith(assets.RootElement.GetProperty("libraries").EnumerateObject().Select(library => library.Name));
+				}
+				catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException)
+				{
+					return Fail(CannotRead, $"cannot read '{list}': {e.Message}");
+				}
+
 			var loader = new DocumentLibraries { References = files };
 			List<ScriptLibrary> libraries = [];
 			foreach (var file in files)
@@ -554,7 +579,7 @@ static class Command
 					return Fail(CannotRead, $"cannot read '{file}': {e.Message}");
 				}
 
-			var read = new HashSet<string>(files) { Path.GetFullPath(script) };
+			var read = new HashSet<string>([.. files, .. lists]) { Path.GetFullPath(script) };
 			var modules = ModuleResolvers.Files(shares: true);
 			using var interrupt = new Interrupt();
 			var fetcher = new PackageFetcher(Path.GetDirectoryName(Path.GetFullPath(script)), StatePath("packages"))
@@ -564,7 +589,7 @@ static class Command
 			var engine = new ReqqEngine
 			{
 				// Only a project's build says what was read: its packages are the project's own, and the libraries of those are among the references.
-				Packages = inputs is not null ? asked => OfProject(asked, files, loader.Load) : asked =>
+				Packages = inputs is not null ? asked => OfProject(asked, files, resolved, loader.Load) : asked =>
 				{
 					var found = Packages(fetcher)(asked);
 					// Apart from the script's other libraries, as when it runs; and all, as an error about one must not depend on what was looked at before.
@@ -634,9 +659,9 @@ static class Command
 	};
 
 	/// <summary>
-	/// The packages that a project's script requires, among the <paramref name="files"/> its project references: there NuGet chose the versions already, and the script's must be those.
+	/// The packages that a project's script requires, among the <paramref name="files"/> its project references and the packages NuGet <paramref name="resolved"/> for it, each as <c>Dapper/2.1.35</c>: there NuGet chose the versions already, and the script's must be those.
 	/// </summary>
-	static ScriptPackages OfProject(IReadOnlyList<RequiredPackage> packages, List<string> files, Func<string, Assembly> load)
+	static ScriptPackages OfProject(IReadOnlyList<RequiredPackage> packages, List<string> files, HashSet<string> resolved, Func<string, Assembly> load)
 	{
 		List<PackageFiles> found = [];
 		List<PackageProblem> problems = [];
@@ -644,7 +669,7 @@ static class Command
 		{
 			// As in every folder of packages: <name>/<version>/lib/net11.0/Name.dll
 			string[] own = [.. files.Where(file => file.Replace('\\', '/').Contains($"/{package.Id}/{package.Version}/", StringComparison.OrdinalIgnoreCase))];
-			if (own.Length > 0)
+			if (own.Length > 0 || resolved.Contains($"{package.Id}/{package.Version}"))
 				found.Add(new(package.Id, package.Version, own));
 			else
 				problems.Add(PackageProblem.NotFound(package.Id, $"a project has its own packages, and this one has no PackageReference to version {package.Version} of it"));

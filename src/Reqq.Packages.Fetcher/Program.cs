@@ -150,9 +150,11 @@ static partial class Fetching
 		string[] systems = system switch
 		{
 			"win" => ["win"],
-			"linux-musl" or "linux-bionic" => [system, "linux", "unix"],
 			"unix" => ["unix"],
-			_ => [system, "unix"],
+			"linux" or "osx" or "freebsd" => [system, "unix"],
+			// A .NET that a Linux distribution built itself names the distribution: ubuntu.24.04, alpine.3.22.
+			_ when system.StartsWith("alpine", StringComparison.Ordinal) => [system, "linux-musl", "linux", "unix"],
+			_ => [system, "linux", "unix"],
 		};
 		// Each imports the next broader system for the same processor, and itself for any.
 		var json = new StringBuilder("""{"runtimes":{"base":{},"any":{"#import":["base"]}""");

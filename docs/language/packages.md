@@ -90,7 +90,7 @@ A `nuget.config` beside the script, or in a folder above it, can name more sourc
 from them, because what comes from there stays for your other programs. `--allow feed:https://example.com/index.json` allows one
 without a question.
 
-`reqq` remembers which files a script's packages are, so NuGet isn't started again until the packages or that configuration change.
+`reqq` remembers which files a script's packages are, so NuGet isn't started again until the packages, a `nuget.config` there or .NET itself change.
 
 ## In a program
 

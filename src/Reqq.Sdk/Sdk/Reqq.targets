@@ -75,10 +75,12 @@
 			<_ReqqArguments Condition="'$(Optimize)' != 'true'">$(_ReqqArguments) --debug</_ReqqArguments>
 		</PropertyGroup>
 		<ItemGroup>
-			<_ReqqInput Include="$(MainScript);@(_ReqqReference);$(ReqqCompiler);$(_ReqqReferences);$(_ReqqOptions)" />
+			<!-- And NuGet's list of the packages, for a 'requires package' of one that has no library of its own. -->
+			<_ReqqAssets Include="$(ProjectAssetsFile)" Condition="Exists('$(ProjectAssetsFile)')" />
+			<_ReqqInput Include="$(MainScript);@(_ReqqReference);@(_ReqqAssets);$(ReqqCompiler);$(_ReqqReferences);$(_ReqqOptions)" />
 		</ItemGroup>
 		<!-- Written only when they differ, so that a changed reference or option is a changed file. -->
-		<WriteLinesToFile File="$(_ReqqReferences)" Lines="@(_ReqqReference->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+		<WriteLinesToFile File="$(_ReqqReferences)" Lines="@(_ReqqReference->'%(FullPath)');@(_ReqqAssets->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
 		<WriteLinesToFile File="$(_ReqqOptions)" Lines="$(_ReqqArguments)" Overwrite="true" WriteOnlyWhenDifferent="true" />
 		<!-- What the last compile read: a module can be anywhere, and only the scripts say where. -->
 		<ReadLinesFromFile File="$(_ReqqInputs)" Condition="Exists('$(_ReqqInputs)')">

@@ -23,6 +23,7 @@ public static class Hooks
 			}
 	}
 }
+
 /// <summary>
 /// A temporary folder with a script's place, <see cref="Scripts"/>, and a feed of packages in a folder beside it, which the <c>nuget.config</c> there names as the only source. No test
 /// needs the network.

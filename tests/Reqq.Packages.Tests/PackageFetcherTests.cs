@@ -114,6 +114,33 @@ public class PackageFetcherTests
 		await Assert.That(Run(new(feed.Scripts) { AllowSources = _ => true }, script)).IsEqualTo("RQ0057 " + error);
 	}
 
+	/// <summary>
+	/// The files a package has for Linux are found for a .NET that a distribution built itself, which calls the system by the distribution's name, and Alpine's for musl: else a native library
+	/// would go unnoticed, and the script fail in the middle of a run.
+	/// </summary>
+	/// <remarks>
+	/// The fetcher is started as <see cref="PackageFetcher"/> does, but with the system's name of the test, as this .NET has only its own. <c>Acme.Native</c> has a library for <c>linux</c>, so finding
+	/// that error means the name led there. The last row is a system that no package here knows, to see that the error doesn't come always.
+	/// </remarks>
+	[Test]
+	[Arguments("linux-x64", true)]
+	[Arguments("ubuntu.24.04-x64", true)]
+	[Arguments("alpine.3.22-arm64", true)]
+	[Arguments("freebsd-x64", false)]
+	public async Task A_distributions_own_name_for_the_system_is_Linux(string runtime, bool isLinux)
+	{
+		using var feed = new Feed();
+		var work = Directory.CreateDirectory(Path.Combine(feed.Folder, "work")).FullName;
+		var start = new System.Diagnostics.ProcessStartInfo("dotnet", ["exec", Path.Combine(AppContext.BaseDirectory, "nuget", "reqq-fetch.dll")]) { RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true };
+		using var process = System.Diagnostics.Process.Start(start)!;
+		using (process.StandardInput)
+			process.StandardInput.Write(System.Text.Json.JsonSerializer.Serialize(new FetchRequest("net11.0", runtime, feed.Scripts, work, [new("Acme.Native", "1.0.0")], [feed.Source]), FetchJson.Default.FetchRequest));
+		var answer = await process.StandardOutput.ReadToEndAsync();
+		await process.WaitForExitAsync();
+
+		await Assert.That(answer.Contains("has native code")).IsEqualTo(isLinux);
+		await Assert.That(answer).Contains(isLinux ? "native" : "no library for .NET 11");
+	}
 	/// <summary>A fetch that waits for a source ends as soon as it is cancelled, with an <see cref="OperationCanceledException"/> to the caller of the run, and so does the process that fetched.</summary>
 	/// <remarks>
 	/// The source is a socket that takes the connection and never answers. NuGet would try for a long time, 17 seconds and more. That the process has ended is seen at the other end of the connection, which only

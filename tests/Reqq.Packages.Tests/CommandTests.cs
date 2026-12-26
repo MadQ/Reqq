@@ -103,6 +103,25 @@ public class CommandTests
 		await Assert.That(Directory.Exists(feed.Fetched)).IsFalse();
 	}
 
+	/// <summary>
+	/// A package that only needs others has no library that would tell a project's build of it: NuGet's list of the project's packages does, which the build passes too. A version that is not in
+	/// the list stays an error.
+	/// </summary>
+	/// <remarks>The list is cut down to the part that is read. That a real build passes it is seen in the tests of <c>Reqq.Sdk</c>.</remarks>
+	[Test]
+	[Arguments("1.0", 0)]
+	[Arguments("1.1", 1)]
+	public async Task A_projects_package_may_have_no_library(string version, int code)
+	{
+		using var feed = new Feed();
+		var list = Path.Combine(feed.Folder, "project.assets.json");
+		File.WriteAllText(list, """{"version":3,"libraries":{"Acme.All/1.0.0":{"type":"package"}}}""");
+
+		var built = Reqq(feed, "--build", feed.Script("all.reqq", $"requires package \"acme.all\" \"{version}\"\nsay 1"), "--reference", list, "--output", Path.Combine(feed.Folder, "program"), "--inputs", Path.Combine(feed.Folder, "inputs.txt"));
+
+		await Assert.That(built.Code).IsEqualTo(code);
+		await Assert.That(built.Error.Contains("RQ0057")).IsEqualTo(code != 0);
+	}
 	sealed record Run(int Code, string Output, string Error);
 
 	static Run Reqq(Feed feed, params string[] args) => Launch(feed, Executable, "", args);
