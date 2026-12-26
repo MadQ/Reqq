@@ -27,7 +27,7 @@ public sealed class LoadedScript : IDisposable
 	{
 		context = new(libraries);
 		this.image = image;
-		var assembly = context.LoadFromStream(new MemoryStream(image.Assembly));
+		var assembly = context.LoadFromStream(new MemoryStream(image.Assembly), image.Symbols is { } symbols ? new MemoryStream(symbols) : null);
 		var type = assembly.GetType(ScriptBuilder.TypeName, throwOnError: true)!;
 		constructor = ConstructorInvoker.Create(type.GetConstructor(Members.ScriptConstructorParameters)!);
 	}

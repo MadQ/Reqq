@@ -2429,6 +2429,8 @@ The hosting API is a product surface and is designed alongside the language.
 	`TextReader`; unset, scripts get none, and `parse pull` is RQ1014. Not `Console.In` by default,
 	as `Output` is `Console.Out`: a host with no console would leave a script waiting. The code of
 	a script's `interpret`s and a session's entries read the same input.
+- **`Debug`** (off unless set) compiles scripts for a .NET debugger, whatever `Tier` says, with their debug
+	information in memory; the `reqq` command's `--debug` ([how](visual-studio.md#running-and-debugging)).
 - **`TracePauses`** (off unless set) starts a run pausing after each clause it shows, as `trace ?results`
 	does (§7, *Tracing*), with `Trace` the setting; the `reqq` command's `--trace ?results`. It needs an
 	`Input` (RQ1015 otherwise) and `AllowInterpret` (RQ0178 otherwise), and a run asked for it is bound

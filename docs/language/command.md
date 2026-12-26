@@ -19,7 +19,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--address shell` | Lets the script [run programs](#running-programs) with `address shell` and `address capture`. With no script, the REPL's entries may. |
 | `--build` | [Makes a program of the script](#building-a-program), and does not run it. |
 | `--output <folder>` | Where `--build` puts the program: a folder `bin` beside the script, unless given. |
-| `--debug` | Makes the program of `--build` one [for a debugger](#debugging-a-program). |
+| `--debug` | Runs the script [for a debugger](#debugging-a-script), or, with `--build`, makes the program one [for a debugger](#debugging-a-program). |
 | `--name <name>` | What `--build` calls the program: as the script, unless given. |
 | `--reference <dll>` | Gives the program of `--build` [a library](#libraries-from-the-command-line). |
 | `--inputs <file>` | Writes the paths of the files that `--build` read, one in each line, for a build tool to know when to build again. |
@@ -345,7 +345,36 @@ In Visual Studio, a C# project can start the program, with a profile in its `Pro
 - **Code that an [`interpret`](interpret.md) runs** can't be debugged.
 - **`main.pdb` has the script's full path** on your machine in it. Leave it out when you give the program to somebody who shouldn't see that.
 
-A script that `reqq` runs has no debugger, but it has [interactive tracing](trace.md#interactive-tracing).
+## Debugging a script
+
+A script need not be built to be debugged. `reqq --debug` runs it for a .NET debugger, which can stop at each clause and show each variable:
+
+```text
+> reqq --debug main.reqq
+```
+
+By itself that only runs the script, slower. A debugger has to start `reqq`, or to attach to it. In Visual Studio Code, with the C# extension, put this in
+`.vscode/launch.json`, set a breakpoint in the script and press F5:
+
+```json
+{
+	"version": "0.2.0",
+	"configurations": [
+		{
+			"name": "main.reqq", "type": "coreclr", "request": "launch", "program": "C:\\Tools\\reqq.exe",
+			"args": ["--debug", "${workspaceFolder}/main.reqq"], "console": "integratedTerminal"
+		}
+	]
+}
+```
+
+- **The sandbox stays,** and `reqq` asks in the terminal for [what the script needs](#grants-a-script-asks-for). But whoever debugs can run any code in `reqq`, in a watch say.
+- **Modules** can be debugged too: step into a procedure of one, or set a breakpoint in its file.
+- **An error that nothing catches** stops the script where it happens.
+- **Watches, conditions and the code of an `interpret`** are as for a [program](#debugging-a-program).
+- **It needs a script's file,** and compiles it whatever `--tier` says. `--tier interpreter` is refused, as is a script from standard input ([RQ9005](../diagnostics/RQ9005.md)).
+
+Without a debugger, there is [interactive tracing](trace.md#interactive-tracing).
 
 ## Exit code
 

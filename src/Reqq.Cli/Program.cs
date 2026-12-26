@@ -45,8 +45,8 @@ static class Command
 		                           without a sandbox, and does not run it
 		  --output <folder>        where --build puts the program: a folder 'bin' beside the script,
 		                           unless given
-		  --debug                  makes the program of --build one for a debugger: it can stop at every
-		                           clause and show every variable, and runs slower
+		  --debug                  compiles the script, or the program of --build, for a .NET debugger: it can
+		                           stop at every clause and show every variable, and the script runs slower
 		  --name <name>            what --build calls the program: as the script, unless given
 		  --reference <dll>        gives the program of --build a .NET library that the script can 'use'
 		                           without a 'requires library'; repeat it for more, or give @<file>,
@@ -248,8 +248,10 @@ static class Command
 			return Fail(BadOption, "'--dangerously-grant-all' and '--sandbox' ask for opposite things");
 		if (folder is not null && !build)
 			return Fail(BadOption, "'--output' says where '--build' puts a program, and there is no '--build'");
-		if (debug && !build)
-			return Fail(BadOption, "'--debug' makes '--build' build a program for a debugger, and there is no '--build'");
+		if (debug && !build && script is null or "-")
+			return Fail(BadOption, "'--debug' needs a script's file, where a debugger finds its clauses");
+		if (debug && tier == ExecutionTier.Interpreter)
+			return Fail(BadOption, "'--debug' compiles the script, and '--tier interpreter' does not");
 		if (programName is not null && !build)
 			return Fail(BadOption, "'--name' names the program of '--build', and there is no '--build'");
 		if (references.Count > 0 && !build)
@@ -309,7 +311,7 @@ static class Command
 			files?.Add(file, source);
 		var engine = new ReqqEngine
 		{
-			Output = Console.Out, ErrorOutput = Console.Error, Input = script == "-" ? TextReader.Null : new StandardInputReader(), Tier = tier, Trace = trace,
+			Output = Console.Out, ErrorOutput = Console.Error, Input = script == "-" ? TextReader.Null : new StandardInputReader(), Tier = tier, Debug = debug, Trace = trace,
 			TracePauses = pauses, TraceOutput = Console.Error, Modules = files is null ? modules : files.Resolver(modules),
 			InterpretModules = files is null ? interpretModules : files.Resolver(interpretModules),
 			// An interpret's code too: what the user allowed is all it can load.
