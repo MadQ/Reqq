@@ -4,7 +4,7 @@
 
 Reqq is an interpreted, embeddable .NET scripting language inspired by Rexx and ARexx:
 terse, readable, keyword-driven and brace-free. It uses .NET's own types and libraries, has a
-REPL, and compiles code that runs often to IL.
+REPL, and compiles code that runs often to IL. It is neither Rexx nor ARexx, but [owes a lot to both](#credits).
 
 #### Do we really need yet another programming language?
 No, we absolutely do not. Good-bye.
@@ -79,6 +79,19 @@ They are not on nuget.org yet.
 - [Language design](docs/design/language-design.md)
 - [Numeric model](docs/design/numeric-model.md)
 - [Samples](samples/README.md)
+
+## Credits
+
+Reqq is a language of its own, not a version of Rexx or ARexx, and scripts written for those need rewriting. It is an independent project, not
+affiliated with or endorsed by the [Rexx Language Association](https://www.rexxla.org), IBM or Microsoft. But it wouldn't exist without the work of others:
+
+- **Mike Cowlishaw** created [Rexx](https://speleotrove.com/rexxhist/rexxhistory.html) at IBM, starting in 1979. `say`, `parse`, `do` … `end`, and the idea that a language should be easy on the
+  people who read and write it, come from there.
+- **William S. Hawes** wrote [ARexx](https://en.wikipedia.org/wiki/ARexx) for the Amiga, in 1987. It let a script drive any program that listened, which is what Reqq's `address` and its hosting are after.
+- **[Open Object Rexx](https://www.oorexx.org)**, which began at IBM and is now kept by the Rexx Language Association, has the `--` comment and the `requires` that Reqq took over.
+- **C# and .NET**, by Microsoft and many contributors, gave Reqq its types, its libraries, much of its expressions, and the ground it runs on.
+
+What is wrong with Reqq is its own doing.
 
 ## License
 

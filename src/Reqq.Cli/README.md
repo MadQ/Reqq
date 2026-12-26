@@ -1,6 +1,6 @@
 # reqq
 
-The command for [Reqq](https://github.com/MadQ/Reqq), a scripting language for .NET inspired by Rexx and ARexx: terse, readable and keyword-driven.
+The command for [Reqq](https://github.com/MadQ/Reqq), a scripting language for .NET inspired by Rexx and ARexx: terse, readable and keyword-driven. It is a language of its own: scripts written for Rexx need rewriting.
 
 ```text
 dotnet tool install --global Reqq.Cli

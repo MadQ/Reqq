@@ -92,7 +92,9 @@ a double-click, are for Windows. So is the colored preview in Explorer, which yo
 [build separately](../../language/command.md#running-a-script-by-its-name). On Linux and macOS a script can start with
 `#!/usr/bin/env reqq`, as [the reqq command](../../language/command.md#running-a-script-by-its-name) says.
 
-**When you have Rexx programs to run.** Reqq is inspired by Rexx, not compatible with it.
+**When you have Rexx programs to run.** Reqq is inspired by Rexx, not compatible with it, and not a project of the Rexx community. For Rexx itself there are
+[Open Object Rexx](https://www.oorexx.org) and [Regina](https://regina-rexx.sourceforge.io), and [ooRexx/.NET](https://github.com/JosepMariaBlasco/oorexxnet), a young project too, lets Open Object Rexx and
+.NET programs use each other. [The credits](../../../README.md#credits) say what Reqq owes to whom.
 
 ## Where to go next
 
