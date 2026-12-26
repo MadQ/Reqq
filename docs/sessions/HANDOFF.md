@@ -1,89 +1,92 @@
 # Session handoff
 
-**2026-12-26 14:15 EST (Eastern Standard Time)**
+**2026-12-26 15:48 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `3734ec2`. All 3,534 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
+merged into `dev` and pushed. The last merge is `dd13a76`. All 3,534 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
 
 | Merge | What |
 |---|---|
-| `f8b9e0a` | The sample `fp` ([samples](../../samples/README.md)), run on every tier by the suite; a lambda's own error is reported |
-| `a618383` | The samples `logsummary`, `rename`, `guess`, and `samples/Host`, a C# program that embeds Reqq |
-| `d09a878` | `reqq` asks at a console for the grants a script needs; `--no-ask`, `--forget` |
-| `80e3e09` | *Always* works in an elevated run too, with answers only an administrator can write |
-| `9ab8418` | `reqq --register`: Windows runs `.reqq` files by their name; `--unregister`, `--pause`, `#register` |
-| `dc3c90d` | `.reqq` files show in Explorer's preview pane |
-| `d786088` | A line that starts with `.` goes on with the one before it; an argument that was not passed is null |
-| `7eaedd4` | `warn` writes a line to standard error |
-| `db7f406` | `with input` gives a command a text, such as a program's standard input |
-| `fe2511b` | `--dangerously-grant-all`, `--footgun-mode on\|off` and `--sandbox`; `ReqqEngine.AllowEverything` for hosts |
-| `13cde05` | Patterns after `is`: `n is >= 2 and < 10 or 33`, `day is Saturday or Sunday` |
-| `6cb37c4` | Terse lambdas: `.Where(.age > 3)` for `.Where(lam p to p.age > 3)` |
-| `942b5b3` | Colors in editors: a grammar and an extension for Visual Studio Code ([editors](../../editors/README.md)) |
-| `7d14218` | Colors in Explorer's preview pane, with a previewer of our own, `Reqq.Preview` |
-| `18ab11e` | The documentation pilot: a [site](../../site/README.md) made of `docs/`, four pages, the `docs-writer` agent, and tests of links and of the output a page shows |
-| `29552a6` | Beside every mention of grants, how to do without the questions |
-| `4f18078` | **Breaking:** a loop's step of 0 is an error |
-| `0e334e4` | **Breaking:** `parse`'s positional patterns count from 0 |
-| `220ef66` | A loop to the largest value of its variable's type ends there |
-| `82da03e` | `args`, the arguments as an array, and a script without instructions starts with its `main` |
-| `3dd54f9` | Documentation, phase 2: 14 pages, the samples `largest`, `duplicates` and `sales`; Ctrl+C at a `parse pull` stops the script |
-| `a287721` | `reqq` asks for types in .NET libraries that nothing has loaded yet, such as `HttpClient` |
-| `dd9827c` | `do i = 1 to 10 while x` (idea 13), `script.path` and `script.folder`, a list in a shell command as an argument each, warnings before the run (`ReqqEngine.Warned` for hosts), RQ0049 for `"a""b"`, one error for a missing `then`. **Breaking:** a procedure's name as a value, `say f (2)`, is RQ0140, not RQ0100 |
-| `662fc77` | Documentation, phase 3, the reference: a page per subject, with conversions, null, arguments and delegates new; every page tried against `reqq` by a reviewer |
-| `e2a8198` | Code nested deeper than 1,000 levels is RQ0034 instead of a stack overflow, which ended the host; a cast of a `dynamic` value finds a type's own operators; one message on both tiers for a cast of a nullable without a value |
-| `dc17540` | The faults the reference's writers found, as the owner decided. **Breaking:** `string?` starts null; an exposed variable used before its first assignment is always an error; a module does not see the script that requires it; a raw string's line indented less than its closing quotes is RQ0050. New warnings RQ0221 to RQ0223, and RQ0666 with `#dijkstra on`; `u8` on interpolated strings; some twenty messages |
-| `81169e9` | Documentation, phase 4: 27 pages, tutorials, how-to, concepts and embedding, with the samples `settings`, `backup`, `releases`, `each` and `samples/Embed`. A procedure that returns nothing may call itself; `--allow` options are printed in double quotes, for cmd. **Breaking:** an operator or conversion of a type needs the type's grant |
-| `1d74b6a` | The sandbox's gaps ([#32](https://github.com/MadQ/Reqq/issues/32)). **Breaking:** `ReqqEngine.RegexTimeout` is a limit a script can't raise; in `reqq`, an `interpret` loads modules from the script's folder only, and a module on a network share needs a script on it (RQ0051); `Regex.CacheSize` is read-only |
-| `7ac8f72` | The REPL shows what `and` groups beside an `or`, by a shade of the terminal's background (idea 12); `ReqqSession.Groups` for hosts |
-| `ef8cd86` | The [API reference](../api/README.md), made from the XML comments by a test |
-| `b13f996` | Silent mistakes ([#34](https://github.com/MadQ/Reqq/issues/34)): a line that ends with an operator goes on with the next; a `dynamic` variable no longer hides a procedure when it holds nothing to call; the hint RQ0224; `ReqqEngine.AsyncErrorDropped`. **Breaking:** `true`, `false`, `null`, `not` and `lam` name nothing (RQ0052); `main`'s `return` no longer hides the error of an unawaited `async` call |
-| `fb57022` | In `tiered`, the work of `async` calls and of lambdas on other threads is compiled too ([#35](https://github.com/MadQ/Reqq/issues/35)): each thread counts its own heat |
-| `04ea5c0` | A script can no longer catch its own cancellation, a session's kept lambda can be stopped between entries, and a refusal for lack of stack is not cached ([#33](https://github.com/MadQ/Reqq/issues/33)) |
-| `f08903e` | A nested type granted on its own can be named, `Environment.SpecialFolder`, with nothing else of the type it is in ([#31](https://github.com/MadQ/Reqq/issues/31)) |
-| `a90ff82` | In `tiered`, loops in lambdas and nested procedures move to compiled code while they run, and a lambda made before the move at its next call ([#36](https://github.com/MadQ/Reqq/issues/36)): `BoundProgram.Movable`, `CompiledScript.Lambda`, `LambdaTieringBenchmarks` |
-| `46b529e` | A type nested in a generic type can be named, with all type arguments last: `Dictionary.KeyCollection of (string, int)` ([#37](https://github.com/MadQ/Reqq/issues/37)); `use` takes that form too, and messages write it |
-| `7e3444f` | A static member of a generic type is reached through the type in parentheses, `(Comparer of int).Default` ([#38](https://github.com/MadQ/Reqq/issues/38)); a type in parentheses before a `.` is that type |
-| `6c958a7` | **Breaking:** `Dictionary of (string, int).KeyCollection(d)` is RQ0101, which shows the one name the type has |
-| `78fe68f` | REPL completion after `(Comparer of int).` and `Dictionary.`; after `as` and `of` only types and namespaces |
-| `b1fc0df` | A language server, `reqq --language-server`, with errors as you type in Visual Studio Code; `ReqqEngine.Check` and a diagnostic's end for hosts. Slice 1 of 4 |
-| `b8148ae` | Exact colors in Visual Studio Code, from the language server; `ReqqEngine.Classify` for hosts, with a constant, a procedure, a method, a member and a namespace told apart. The extension is 0.3.0. Slice 2 of 4 |
-| `ddb0902` | Completion in Visual Studio Code, from the language server; `ReqqEngine.Complete` for hosts. Extension methods and a tuple's element names in the REPL's completion too. The extension is 0.4.0. Slice 3 of 4 |
-| `2d59eea` | Hover, go to definition and an outline in Visual Studio Code, from the language server; `ReqqEngine.Describe` and `ReqqEngine.Outline` for hosts. The extension stays 0.4.0. Slice 4 of 4 |
-| `310db02` | `requires library "lib/Acme.dll"`: a script's own .NET libraries ([page](../language/libraries.md)), which `reqq` asks for; `ReqqEngine.Libraries` for hosts. A design note on [Visual Studio](../design/visual-studio.md), researched, not tried |
-| `a7d6ee6` | The note on Visual Studio after a trial: it opens, builds and runs `.rqproj` projects with a registration alone |
-| `a0990b6` | `requires library` in the REPL, where `#allow lib/Acme.dll` allows one, and in editors, where none of a library's code runs; `LibraryResolvers.Files` takes `load`. The extension for Visual Studio Code is 0.4.1 |
-| `6055c9f` | An extension for Visual Studio 2026 ([editors](../../editors/README.md#visual-studio)): colors, brackets, comments, indenting. Slice 1 of 7 |
-| `718cb59` | The language server in Visual Studio: errors, completion, hover, go to definition, with an option for the path to `reqq`. The extension is 0.2.0. Slice 2 of 7 |
-| `dcb69c5` | In the REPL, an error's ID is a link to its page (idea 15), and `xs.Where(.` lists members (idea 16), as completion after a dot binds the whole entry; `ReplLoop.Links`, `ScriptDiagnostic.HelpLink` for hosts |
-| `4588016` | Exact colors in Visual Studio, those of C#, by its own names for them. The extension is 0.3.0. Slice 3 of 7 |
-| `f6460b5` | **Breaking.** A REPL variable has the type of its value, not `dynamic`, and a later entry may change it (idea 18); a failed entry leaves the old value. `BodyBinder.Session.cs`. Also a crash of `n = int.TryParse(s, out n)` in scripts |
-| `22376c2` | `resources/`: the owner's logo, and `make-icons.py`, which makes the icon of `reqq.exe`, the README's banner, and sets for Linux and macOS that nothing uses yet. |
-| `3bc0ad0` | The crown on both extensions, the NuGet packages and the site |
-| `a2785ad` | Visual Studio: *Run Reqq Script* and Ctrl+F5 run the open script in a console window. The extension is 0.4.0. Slice 4 of 7 |
-| `4d81da4` | Visual Studio Code: a button, a menu and Ctrl+F5 run the open script in the terminal. The extension is 0.5.0. `--pause` waits on Linux and macOS too, tried in WSL; tests no longer depend on footgun mode being off |
-| `eb7a87a` | The plans for [compiling to disk](../design/compiler.md) and for [NuGet packages](../design/packages.md), agreed by the owner as proposed, the compiler first |
-| `8e3e0d6` | `reqq --build main.reqq --output bin`: a script as a program that `dotnet` runs without `reqq` ([page](../language/command.md#building-a-program)); `ReqqEngine.Build` for hosts; the project `Reqq.Program`. Slice 1 of 4: a script with `dynamic`, `interpret` or `trace ?` is RQ0227 |
-| `dcd3a2c` | `dynamic` in a built program, slice 2 of 4: `ProgramSites` writes each operation's facts into the program as data and makes its site again there; `Reqq.Semantics` and `Reqq.Syntax` lie beside such a program only. RQ0227 is left for `interpret`, `trace ?`, a host's own names and clashing libraries |
-| `7e2bc5e` | `interpret` and `trace ?` in a built program, slice 3 of 4: `ProgramCode` writes what the code may see and use, `ProgramInterpreter` runs it, and Hosting with all below it lies beside such a program only. The code's `requires` count from the program's folder. RQ0227 is left for a host's own names and clashing libraries |
-| `7360169` | Debug information in a built program, slice 4 of 4, the last: `main.pdb`, and `--debug`, with which breakpoints, stepping and variables work in Visual Studio and Visual Studio Code ([page](../language/command.md#debugging-a-program)); `MethodCompiler.Debug.cs` and `ScriptBuilder.Debug.cs`. The extension for Code is 0.6.0, which lets F9 set a breakpoint in a script. `--debug` is off unless given, confirmed by the owner |
-| `08c07d2` | `Reqq.Sdk`, slice 5 of 7 of Visual Studio: `dotnet build`, `run` and `publish` make a program of a `.rqproj`, with its packages and C# projects ([page](../language/projects.md)). The compiler is in the package. `--reference`, `--name` and `--inputs` for `--build`; `use Dapper`, a namespace of one word, when a library has it; RQ9010. `Reqq.Sdk.Tests` builds real projects, without the network |
-| `37b8788` | `.rqproj` in Visual Studio 2026, slice 6 of 7: it opens, builds and debugs one, with a template that `dotnet new` has too. Editors know a project's libraries, from a list a build leaves in `obj` ([how](../design/visual-studio.md#how-an-editor-knows-a-project)); the language server looks for changed files itself. `references` for `ReqqEngine.Check`, `Classify`, `Complete` and `Describe`. The extension is 0.5.0 |
-| `d39c85b` | In an editor, a project's scripts may use every .NET type with no `use`, as in its build ([why](../design/visual-studio.md#how-an-editor-knows-a-project)). A check sees no other open script's libraries |
-| `433204d` | `reqq --debug` runs a script for a .NET debugger, with its debug information in memory ([page](../language/command.md#debugging-a-script)); `ReqqEngine.Debug` for hosts. No debug adapter of our own is needed, which is idea 24 now |
-| `21a7acf` | F5 in Visual Studio Code debugs the open script, with no `launch.json`, by the C# extension's debugger. The extension is 0.7.0 |
-| `6f3429d` | F5 in Visual Studio debugs the open script when no solution is open, and *Debug Reqq Script* always. The extension is 0.6.0. The last of the seven slices |
-| `a6da0e3` | Two libraries with a type of one full name can be used together; naming the type is RQ0228. Any `use` of its namespace crashed `reqq` before |
-| `73ee947` | NuGet packages in scripts, slice 1 of 3: `requires package "Dapper" "2.1.35"` ([page](../language/packages.md), [why](../design/packages.md)), RQ0056 to RQ0059, `ReqqEngine.Packages` for hosts, the library `Reqq.Packages` with NuGet in a process of its own, `--allow package:` and `--allow feed:`, and `--build`. The clause is an error in the REPL and the editors |
-| `9b6e2de` | Packages with native code, slice 2 of 3: `Microsoft.Data.Sqlite` works, in a run and in a built program. `PackageFiles.NativeFiles` for hosts. A package with no library of its own stands for those it needs |
-| `734fd42` | Packages in the REPL and in editors, slice 3 of 3, the last. An entry can add packages at any time, after `#allow package:Dapper@2.1.35`; what is loaded stays. An editor knows what was fetched before, or what its project has, runs none of it and fetches nothing: *Fetch Packages* runs the new `reqq --fetch main.reqq` in a terminal. `ReplLoop.EntryCancellation` and `PackageFetcher.Find` for hosts. The extensions are 0.8.0 (Code) and 0.7.0 (Visual Studio) |
-| `9c70519` | Reqq is under the [MIT License](../../LICENSE), as the owner chose, with [third-party notices](../../THIRD-PARTY-NOTICES.txt) that go with the command and into the packages; and a contributing guide, a code of conduct, a security policy and templates, for GitHub's community standards. `Reqq.Packages` can be packed. The extensions are 0.8.1 (Code) and 0.7.1 (Visual Studio) |
+| `b23b86c` | The sample `fp` ([samples](../../samples/README.md)), run on every tier by the suite; a lambda's own error is reported |
+| `a6dbce3` | The samples `logsummary`, `rename`, `guess`, and `samples/Host`, a C# program that embeds Reqq |
+| `b573bb8` | `reqq` asks at a console for the grants a script needs; `--no-ask`, `--forget` |
+| `0ddabe5` | *Always* works in an elevated run too, with answers only an administrator can write |
+| `01649ec` | `reqq --register`: Windows runs `.reqq` files by their name; `--unregister`, `--pause`, `#register` |
+| `932b59b` | `.reqq` files show in Explorer's preview pane |
+| `e85a21c` | A line that starts with `.` goes on with the one before it; an argument that was not passed is null |
+| `f18630f` | `warn` writes a line to standard error |
+| `e6ee140` | `with input` gives a command a text, such as a program's standard input |
+| `0279665` | `--dangerously-grant-all`, `--footgun-mode on\|off` and `--sandbox`; `ReqqEngine.AllowEverything` for hosts |
+| `b40b60e` | Patterns after `is`: `n is >= 2 and < 10 or 33`, `day is Saturday or Sunday` |
+| `d749183` | Terse lambdas: `.Where(.age > 3)` for `.Where(lam p to p.age > 3)` |
+| `77082b8` | Colors in editors: a grammar and an extension for Visual Studio Code ([editors](../../editors/README.md)) |
+| `bf7ff89` | Colors in Explorer's preview pane, with a previewer of our own, `Reqq.Preview` |
+| `db71b2f` | The documentation pilot: a [site](../../site/README.md) made of `docs/`, four pages, the `docs-writer` agent, and tests of links and of the output a page shows |
+| `9885719` | Beside every mention of grants, how to do without the questions |
+| `cd7f2f7` | **Breaking:** a loop's step of 0 is an error |
+| `5400f35` | **Breaking:** `parse`'s positional patterns count from 0 |
+| `759644a` | A loop to the largest value of its variable's type ends there |
+| `b7c5656` | `args`, the arguments as an array, and a script without instructions starts with its `main` |
+| `0c3e989` | Documentation, phase 2: 14 pages, the samples `largest`, `duplicates` and `sales`; Ctrl+C at a `parse pull` stops the script |
+| `25afd90` | `reqq` asks for types in .NET libraries that nothing has loaded yet, such as `HttpClient` |
+| `2a56fab` | `do i = 1 to 10 while x` (idea 13), `script.path` and `script.folder`, a list in a shell command as an argument each, warnings before the run (`ReqqEngine.Warned` for hosts), RQ0049 for `"a""b"`, one error for a missing `then`. **Breaking:** a procedure's name as a value, `say f (2)`, is RQ0140, not RQ0100 |
+| `0c638b7` | Documentation, phase 3, the reference: a page per subject, with conversions, null, arguments and delegates new; every page tried against `reqq` by a reviewer |
+| `f3fc747` | Code nested deeper than 1,000 levels is RQ0034 instead of a stack overflow, which ended the host; a cast of a `dynamic` value finds a type's own operators; one message on both tiers for a cast of a nullable without a value |
+| `8538974` | The faults the reference's writers found, as the owner decided. **Breaking:** `string?` starts null; an exposed variable used before its first assignment is always an error; a module does not see the script that requires it; a raw string's line indented less than its closing quotes is RQ0050. New warnings RQ0221 to RQ0223, and RQ0666 with `#dijkstra on`; `u8` on interpolated strings; some twenty messages |
+| `0e74bf2` | Documentation, phase 4: 27 pages, tutorials, how-to, concepts and embedding, with the samples `settings`, `backup`, `releases`, `each` and `samples/Embed`. A procedure that returns nothing may call itself; `--allow` options are printed in double quotes, for cmd. **Breaking:** an operator or conversion of a type needs the type's grant |
+| `114ff16` | The sandbox's gaps ([#32](https://github.com/MadQ/Reqq/issues/32)). **Breaking:** `ReqqEngine.RegexTimeout` is a limit a script can't raise; in `reqq`, an `interpret` loads modules from the script's folder only, and a module on a network share needs a script on it (RQ0051); `Regex.CacheSize` is read-only |
+| `a90c2d1` | The REPL shows what `and` groups beside an `or`, by a shade of the terminal's background (idea 12); `ReqqSession.Groups` for hosts |
+| `6914dd1` | The [API reference](../api/README.md), made from the XML comments by a test |
+| `a68c88d` | Silent mistakes ([#34](https://github.com/MadQ/Reqq/issues/34)): a line that ends with an operator goes on with the next; a `dynamic` variable no longer hides a procedure when it holds nothing to call; the hint RQ0224; `ReqqEngine.AsyncErrorDropped`. **Breaking:** `true`, `false`, `null`, `not` and `lam` name nothing (RQ0052); `main`'s `return` no longer hides the error of an unawaited `async` call |
+| `1ec91a5` | In `tiered`, the work of `async` calls and of lambdas on other threads is compiled too ([#35](https://github.com/MadQ/Reqq/issues/35)): each thread counts its own heat |
+| `1861c79` | A script can no longer catch its own cancellation, a session's kept lambda can be stopped between entries, and a refusal for lack of stack is not cached ([#33](https://github.com/MadQ/Reqq/issues/33)) |
+| `9f46dca` | A nested type granted on its own can be named, `Environment.SpecialFolder`, with nothing else of the type it is in ([#31](https://github.com/MadQ/Reqq/issues/31)) |
+| `6f622a4` | In `tiered`, loops in lambdas and nested procedures move to compiled code while they run, and a lambda made before the move at its next call ([#36](https://github.com/MadQ/Reqq/issues/36)): `BoundProgram.Movable`, `CompiledScript.Lambda`, `LambdaTieringBenchmarks` |
+| `3cbf34b` | A type nested in a generic type can be named, with all type arguments last: `Dictionary.KeyCollection of (string, int)` ([#37](https://github.com/MadQ/Reqq/issues/37)); `use` takes that form too, and messages write it |
+| `3ed47fa` | A static member of a generic type is reached through the type in parentheses, `(Comparer of int).Default` ([#38](https://github.com/MadQ/Reqq/issues/38)); a type in parentheses before a `.` is that type |
+| `df670b5` | **Breaking:** `Dictionary of (string, int).KeyCollection(d)` is RQ0101, which shows the one name the type has |
+| `90ec4c2` | REPL completion after `(Comparer of int).` and `Dictionary.`; after `as` and `of` only types and namespaces |
+| `baa23ea` | A language server, `reqq --language-server`, with errors as you type in Visual Studio Code; `ReqqEngine.Check` and a diagnostic's end for hosts. Slice 1 of 4 |
+| `61d9e1c` | Exact colors in Visual Studio Code, from the language server; `ReqqEngine.Classify` for hosts, with a constant, a procedure, a method, a member and a namespace told apart. The extension is 0.3.0. Slice 2 of 4 |
+| `b6e08d9` | Completion in Visual Studio Code, from the language server; `ReqqEngine.Complete` for hosts. Extension methods and a tuple's element names in the REPL's completion too. The extension is 0.4.0. Slice 3 of 4 |
+| `e9d28bc` | Hover, go to definition and an outline in Visual Studio Code, from the language server; `ReqqEngine.Describe` and `ReqqEngine.Outline` for hosts. The extension stays 0.4.0. Slice 4 of 4 |
+| `06da883` | `requires library "lib/Acme.dll"`: a script's own .NET libraries ([page](../language/libraries.md)), which `reqq` asks for; `ReqqEngine.Libraries` for hosts. A design note on [Visual Studio](../design/visual-studio.md), researched, not tried |
+| `a398f7d` | The note on Visual Studio after a trial: it opens, builds and runs `.rqproj` projects with a registration alone |
+| `7cf351e` | `requires library` in the REPL, where `#allow lib/Acme.dll` allows one, and in editors, where none of a library's code runs; `LibraryResolvers.Files` takes `load`. The extension for Visual Studio Code is 0.4.1 |
+| `233928b` | An extension for Visual Studio 2026 ([editors](../../editors/README.md#visual-studio)): colors, brackets, comments, indenting. Slice 1 of 7 |
+| `1dc16f8` | The language server in Visual Studio: errors, completion, hover, go to definition, with an option for the path to `reqq`. The extension is 0.2.0. Slice 2 of 7 |
+| `f084bf7` | In the REPL, an error's ID is a link to its page (idea 15), and `xs.Where(.` lists members (idea 16), as completion after a dot binds the whole entry; `ReplLoop.Links`, `ScriptDiagnostic.HelpLink` for hosts |
+| `047f934` | Exact colors in Visual Studio, those of C#, by its own names for them. The extension is 0.3.0. Slice 3 of 7 |
+| `536e274` | **Breaking.** A REPL variable has the type of its value, not `dynamic`, and a later entry may change it (idea 18); a failed entry leaves the old value. `BodyBinder.Session.cs`. Also a crash of `n = int.TryParse(s, out n)` in scripts |
+| `c1c2e80` | `resources/`: the owner's logo, and `make-icons.py`, which makes the icon of `reqq.exe`, the README's banner, and sets for Linux and macOS that nothing uses yet. |
+| `99b3739` | The crown on both extensions, the NuGet packages and the site |
+| `4535856` | Visual Studio: *Run Reqq Script* and Ctrl+F5 run the open script in a console window. The extension is 0.4.0. Slice 4 of 7 |
+| `a2993b0` | Visual Studio Code: a button, a menu and Ctrl+F5 run the open script in the terminal. The extension is 0.5.0. `--pause` waits on Linux and macOS too, tried in WSL; tests no longer depend on footgun mode being off |
+| `d3e558e` | The plans for [compiling to disk](../design/compiler.md) and for [NuGet packages](../design/packages.md), agreed by the owner as proposed, the compiler first |
+| `40d9412` | `reqq --build main.reqq --output bin`: a script as a program that `dotnet` runs without `reqq` ([page](../language/command.md#building-a-program)); `ReqqEngine.Build` for hosts; the project `Reqq.Program`. Slice 1 of 4: a script with `dynamic`, `interpret` or `trace ?` is RQ0227 |
+| `e10d21d` | `dynamic` in a built program, slice 2 of 4: `ProgramSites` writes each operation's facts into the program as data and makes its site again there; `Reqq.Semantics` and `Reqq.Syntax` lie beside such a program only. RQ0227 is left for `interpret`, `trace ?`, a host's own names and clashing libraries |
+| `a82b2b0` | `interpret` and `trace ?` in a built program, slice 3 of 4: `ProgramCode` writes what the code may see and use, `ProgramInterpreter` runs it, and Hosting with all below it lies beside such a program only. The code's `requires` count from the program's folder. RQ0227 is left for a host's own names and clashing libraries |
+| `39477b6` | Debug information in a built program, slice 4 of 4, the last: `main.pdb`, and `--debug`, with which breakpoints, stepping and variables work in Visual Studio and Visual Studio Code ([page](../language/command.md#debugging-a-program)); `MethodCompiler.Debug.cs` and `ScriptBuilder.Debug.cs`. The extension for Code is 0.6.0, which lets F9 set a breakpoint in a script. `--debug` is off unless given, confirmed by the owner |
+| `874f147` | `Reqq.Sdk`, slice 5 of 7 of Visual Studio: `dotnet build`, `run` and `publish` make a program of a `.rqproj`, with its packages and C# projects ([page](../language/projects.md)). The compiler is in the package. `--reference`, `--name` and `--inputs` for `--build`; `use Dapper`, a namespace of one word, when a library has it; RQ9010. `Reqq.Sdk.Tests` builds real projects, without the network |
+| `c7e9349` | `.rqproj` in Visual Studio 2026, slice 6 of 7: it opens, builds and debugs one, with a template that `dotnet new` has too. Editors know a project's libraries, from a list a build leaves in `obj` ([how](../design/visual-studio.md#how-an-editor-knows-a-project)); the language server looks for changed files itself. `references` for `ReqqEngine.Check`, `Classify`, `Complete` and `Describe`. The extension is 0.5.0 |
+| `175fda4` | In an editor, a project's scripts may use every .NET type with no `use`, as in its build ([why](../design/visual-studio.md#how-an-editor-knows-a-project)). A check sees no other open script's libraries |
+| `fb95866` | `reqq --debug` runs a script for a .NET debugger, with its debug information in memory ([page](../language/command.md#debugging-a-script)); `ReqqEngine.Debug` for hosts. No debug adapter of our own is needed, which is idea 24 now |
+| `222f787` | F5 in Visual Studio Code debugs the open script, with no `launch.json`, by the C# extension's debugger. The extension is 0.7.0 |
+| `1bc2910` | F5 in Visual Studio debugs the open script when no solution is open, and *Debug Reqq Script* always. The extension is 0.6.0. The last of the seven slices |
+| `96f3da0` | Two libraries with a type of one full name can be used together; naming the type is RQ0228. Any `use` of its namespace crashed `reqq` before |
+| `fc2f075` | NuGet packages in scripts, slice 1 of 3: `requires package "Dapper" "2.1.35"` ([page](../language/packages.md), [why](../design/packages.md)), RQ0056 to RQ0059, `ReqqEngine.Packages` for hosts, the library `Reqq.Packages` with NuGet in a process of its own, `--allow package:` and `--allow feed:`, and `--build`. The clause is an error in the REPL and the editors |
+| `c3d15f1` | Packages with native code, slice 2 of 3: `Microsoft.Data.Sqlite` works, in a run and in a built program. `PackageFiles.NativeFiles` for hosts. A package with no library of its own stands for those it needs |
+| `cd3dbcd` | Packages in the REPL and in editors, slice 3 of 3, the last. An entry can add packages at any time, after `#allow package:Dapper@2.1.35`; what is loaded stays. An editor knows what was fetched before, or what its project has, runs none of it and fetches nothing: *Fetch Packages* runs the new `reqq --fetch main.reqq` in a terminal. `ReplLoop.EntryCancellation` and `PackageFetcher.Find` for hosts. The extensions are 0.8.0 (Code) and 0.7.0 (Visual Studio) |
+| `dd13a76` | Reqq is under the [MIT License](../../LICENSE), as the owner chose, with [third-party notices](../../THIRD-PARTY-NOTICES.txt) that go with the command and into the packages; and a contributing guide, a code of conduct, a security policy and templates, for GitHub's community standards. `Reqq.Packages` can be packed. The extensions are 0.8.1 (Code) and 0.7.1 (Visual Studio) |
 
 What comes next is the owner's choice: see *Next*.
 
 ## Starting on another machine
+
+**The history of `dev` was rewritten on 2026-12-26,** from 2026-12-23 on. A clone made before that has to be replaced by a new one: don't pull into it, and
+never push from it. Commit ids in GitHub issues from those days are the old ones.
 
 The repository has the code, the design notes, AGENTS.md and the `roslynmcp` and `cr-loop` skills
 (`.claude/skills/`; `cr-loop` since 2026-12-23, so that it loads in this repository only: where a
