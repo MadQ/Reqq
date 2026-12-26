@@ -25,6 +25,10 @@ namespace Reqq.LanguageServer;
 /// A script's <c>use</c>s count as grants (<see cref="ReqqEngine.Check"/>). A module that is open in the editor is taken as it
 /// is there, not as it was saved, and the documents that load it are checked again when it changes.
 /// </para>
+/// <para>
+/// Every two seconds in which nothing is asked, it looks whether a file that a check read has changed, or one that was missing is there. An editor may
+/// say so too, but not of every file: Visual Studio says nothing while a project is open, and libraries lie outside the folder.
+/// </para>
 /// </remarks>
 public sealed partial class Server
 {
@@ -69,8 +73,18 @@ public sealed partial class Server
 		files = engine.Modules;
 		if (files is not null)
 			engine.Modules = Module;
-		engine.Libraries ??= LibraryResolvers.Files(load: path => libraries!.Load(path));
+		var find = engine.Libraries ?? LibraryResolvers.Files(load: path => libraries!.Load(path));
+		engine.Libraries = (name, requiredBy) =>
+		{
+			var library = find(name, requiredBy);
+			if (library is null)
+				current?.IsMissing(name, requiredBy);
+			return library;
+		};
 	}
+
+	/// <summary>How long it waits for a message before it looks whether files have changed; <see cref="Timeout.InfiniteTimeSpan"/> for never, which only tests want.</summary>
+	internal TimeSpan LooksEvery { get; init; } = TimeSpan.FromSeconds(2);
 
 	/// <summary>A document open in the editor.</summary>
 	sealed class Document(string uri)
@@ -95,6 +109,22 @@ public sealed partial class Server
 		public readonly HashSet<string> Modules = new(FileUris.Paths);
 
 		public readonly DocumentLibraries Libraries = new();
+
+		/// <summary>The project it is in; null for none.</summary>
+		public ScriptProject? Project;
+
+		/// <summary>The files of its modules, and those its last check found missing.</summary>
+		public readonly FileStamps Files = new();
+
+		/// <summary>Remembers that there is no file <paramref name="name"/>, which <paramref name="requiredBy"/> requires, as it may come.</summary>
+		public void IsMissing(string name, string requiredBy)
+		{
+			if (System.IO.Path.IsPathFullyQualified(requiredBy) && !name.Contains('\0'))
+				Files.Note(System.IO.Path.GetFullPath(name, System.IO.Path.GetDirectoryName(requiredBy) ?? requiredBy));
+		}
+
+		/// <summary>Whether a file its last check read, or missed, is another now, or it is in another project. See <see cref="FileStamps.HaveChanged"/>.</summary>
+		public bool HasNewFiles(Dictionary<string, (DateTime, long)> now) => Files.HaveChanged(now) || Libraries.HaveChanged(now) || ScriptProject.Of(Path, Project) != Project;
 	}
 
 	/// <summary>Serves until the editor says <c>exit</c> or is gone. The exit code: 0 when it was told to shut down first, as the protocol has it.</summary>
@@ -125,13 +155,13 @@ public sealed partial class Server
 
 					if (waiting.IsCompleted)
 						break;
-					try
+					if (!waiting.TryTake(out next, documents.Count == 0 ? Timeout.InfiniteTimeSpan : LooksEvery))
 					{
-						next = waiting.Take();
-					}
-					catch (InvalidOperationException)
-					{
-						break; // completed while it waited
+						var now = new Dictionary<string, (DateTime, long)>(FileUris.Paths);
+						foreach (var document in documents.Values)
+							if (document.HasNewFiles(now))
+								document.Changed = document.AffectedByOther = true;
+						continue; // to check them, or as nothing more comes
 					}
 				}
 
@@ -346,10 +376,19 @@ public sealed partial class Server
 	ScriptModule? Module(string name, string requiredBy)
 	{
 		var module = files!(name, requiredBy);
+		if (module is null)
+			current?.IsMissing(name, requiredBy);
 		// None, a refused one, or the script itself, of which only the path counts.
 		if (module is not { Refused: null } || name == requiredBy)
 			return module;
 		current?.Modules.Add(module.Path);
+		if (current is not null)
+		{
+			// Asked again, which costs a look at the file: as it is from when it is noted, or as it was read before.
+			current.Files.Note(module.Path);
+			module = files(name, requiredBy) ?? module;
+		}
+
 		foreach (var document in documents.Values)
 			if (FileUris.Paths.Equals(document.Path, module.Path))
 				return new(module.Path, document.Text);
@@ -358,35 +397,52 @@ public sealed partial class Server
 
 	// ── Checking ──────────────────────────────────────────────────────────────────
 
-	/// <summary>Has the engine use the libraries of <paramref name="document"/>, as their files are now. To be called before it is given its text.</summary>
-	void LookAt(Document document)
+	/// <summary>
+	/// Has the engine use the libraries of <paramref name="document"/>, as their files are now. To be called before it is given its text. The answer is those of
+	/// its project, and in <paramref name="changed"/> whether any are others than the last time.
+	/// </summary>
+	IReadOnlyList<ScriptLibrary> LookAt(Document document, out bool changed)
 	{
+		var project = ScriptProject.Of(document.Path, document.Project);
+		changed = project != document.Project;
+		document.Project = project;
 		libraries = document.Libraries;
-		libraries.Refresh();
+		libraries.References = project?.Libraries ?? [];
+		changed |= libraries.Refresh();
+		return libraries.LoadReferences();
+	}
+
+	/// <summary>The same for a request about <paramref name="document"/>: when it finds libraries changed, the document's errors are of the old ones.</summary>
+	IReadOnlyList<ScriptLibrary> LookAt(Document document)
+	{
+		var references = LookAt(document, out var changed);
+		if (changed)
+			document.Changed = document.AffectedByOther = true;
+		return references;
 	}
 
 	void Check(Document document)
 	{
 		document.Changed = false;
 		document.Modules.Clear();
+		document.Files.Clear();
 		var before = document.Pieces;
 		document.Pieces = null;
 		current = document;
 		try
 		{
-			LookAt(document);
-			document.Pieces = engine.Classify(document.Text, out var check, document.Path, grantUses: true);
+			document.Pieces = engine.Classify(document.Text, out var check, document.Path, grantUses: true, LookAt(document, out _));
 			if (document.Libraries.IsInTheWay)
 			{
 				document.Libraries.Forget();
-				document.Pieces = engine.Classify(document.Text, out check, document.Path, grantUses: true);
+				document.Pieces = engine.Classify(document.Text, out check, document.Path, grantUses: true, document.Libraries.LoadReferences());
 			}
 
 			var found = check.Diagnostics;
 			var published = new JsonArray();
 			foreach (var diagnostic in found)
 				if (IsOwn(diagnostic))
-					published.Add(Diagnostic(diagnostic, Range(diagnostic.Line, diagnostic.Column, diagnostic.EndLine, diagnostic.EndColumn), diagnostic.Message + Advice(diagnostic)));
+					published.Add(Diagnostic(diagnostic, Range(diagnostic.Line, diagnostic.Column, diagnostic.EndLine, diagnostic.EndColumn), diagnostic.Message + Advice(diagnostic) + Advice(diagnostic, document)));
 			foreach (var module in found.Where(d => !IsOwn(d)).GroupBy(d => d.Path, FileUris.Paths))
 				published.Add(InModule(document, [.. module]));
 			Publish(document, published);
@@ -435,9 +491,8 @@ public sealed partial class Server
 		var caret = Offset(text, position["line"]!.GetValue<int>(), position["character"]!.GetValue<int>());
 		return () =>
 		{
-			LookAt(document);
 			var items = new JsonArray();
-			foreach (var item in engine.Complete(text, caret, path, grantUses: true).Items)
+			foreach (var item in engine.Complete(text, caret, path, grantUses: true, LookAt(document)).Items)
 			{
 				// Of names that fit what is typed as well, the script's own come first and .NET's many types last.
 				var (kind, rank) = item.Kind switch
@@ -469,11 +524,7 @@ public sealed partial class Server
 			return () => null;
 		var text = document.Text;
 		var at = Offset(text, position["line"]!.GetValue<int>(), position["character"]!.GetValue<int>());
-		return () =>
-		{
-			LookAt(document);
-			return engine.Describe(text, at, document.Path, grantUses: true) is { } word ? shown(word, document) : null;
-		};
+		return () => engine.Describe(text, at, document.Path, grantUses: true, LookAt(document)) is { } word ? shown(word, document) : null;
 	}
 
 	/// <summary>What is shown under the mouse: one line of Reqq, which an editor that takes Markdown colors as it does a script.</summary>
@@ -533,6 +584,21 @@ public sealed partial class Server
 	static string Advice(ScriptDiagnostic diagnostic) =>
 		diagnostic.Id == "RQ0133" && diagnostic.Message.Split('\'') is ["", var type, ..] && type.Contains('.') && !type.Contains('`')
 			? $" To ask for it, start the script with 'use {type}'." : "";
+
+	/// <summary>
+	/// What to do about a <c>use</c> of a name nobody knows (RQ0019, RQ0101), or only another document's libraries (RQ0177), in a project whose libraries
+	/// the server does not have, though a build would: build it.
+	/// </summary>
+	static string Advice(ScriptDiagnostic diagnostic, Document document)
+	{
+		if (diagnostic.Id is not ("RQ0019" or "RQ0101" or "RQ0177") || document.Project is not { } project
+			|| document.Text.AsSpan(Offset(document.Text, diagnostic.Line - 1, 0)).TrimStart(" \t") is not ['u', 's', 'e', ' ' or '\t', ..])
+			return "";
+		var name = Path.GetFileName(project.File);
+		return project.Libraries is not { } listed ? $" The editor doesn't know the libraries of '{name}' yet: build it once, with 'dotnet build'."
+			: listed.FirstOrDefault(library => !File.Exists(library)) is { } missing ? $" '{Path.GetFileName(missing)}', a library of '{name}', is not there: build the project."
+			: "";
+	}
 
 	/// <summary>What is wrong in a module, one line for all of it: at the <c>requires</c> of <paramref name="document"/>, which cannot run for it.</summary>
 	JsonObject InModule(Document document, ScriptDiagnostic[] found)

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a script is, for Visual Studio. The names are its own: ContentType, ItemType and FileExtension. -->
+<ProjectSchemaDefinitions xmlns="http://schemas.microsoft.com/build/2009/properties">
+	<ContentType Name="ReqqFile" DisplayName="Reqq script" ItemType="Compile" />
+	<ItemType Name="Compile" DisplayName="Reqq script" />
+	<FileExtension Name=".reqq" ContentType="ReqqFile" />
+</ProjectSchemaDefinitions>

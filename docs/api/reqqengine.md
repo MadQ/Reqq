@@ -421,7 +421,7 @@ using (ReqqEngine.CancelKeptCalls(frame.Token))
 ### Check
 
 ```csharp
-public RunResult Check(string source, string path = "", bool grantUses = false)
+public RunResult Check(string source, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
 ```
 
 Compiles `source` as [`Run`](reqqengine.md#run) does, and does not run it: for an editor, or a build that checks its scripts. The errors and warnings are those [`Run`](reqqengine.md#run) would give, and [`Ran`](runresult.md#ran) is false.
@@ -429,12 +429,14 @@ Compiles `source` as [`Run`](reqqengine.md#run) does, and does not run it: for a
 - `source`: The script.
 - `path`: The script's file name, for the diagnostics and to find its modules; empty for none.
 - `grantUses`: Whether a `use` counts as a grant of what it names.
+- `references`: Libraries that the script has without a `requires library`, as for [`Build`](reqqengine.md#build).
 
 Returns: The diagnostics, and what the script needs that was not granted.
 
 Throws:
 
 - [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
+- [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): One of the `references` is no library, but a [`Refuse`](scriptlibrary.md#refuse).
 
 Nothing of the script runs, but its modules are asked for ([`Modules`](reqqengine.md#modules)), and the assemblies it names types of may be loaded. [`Warned`](reqqengine.md#warned) is not called: the warnings are in the result. What was checked is not kept for a later [`Run`](reqqengine.md#run), so an editor may check at every change.
 
@@ -443,7 +445,7 @@ With `grantUses`, a script's `use` grants what it asks for, for this check alone
 ### Classify
 
 ```csharp
-public IReadOnlyList<ScriptTextSpan> Classify(string source, RunResult& check, string path = "", bool grantUses = false)
+public IReadOnlyList<ScriptTextSpan> Classify(string source, RunResult& check, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
 ```
 
 What each piece of `source` is, for an editor to color it, and what [`Check`](reqqengine.md#check) would give, as both take compiling it once.
@@ -452,19 +454,21 @@ What each piece of `source` is, for an editor to color it, and what [`Check`](re
 - `check`: The diagnostics, and what the script needs that was not granted.
 - `path`: The script's file name, for the diagnostics and to find its modules; empty for none.
 - `grantUses`: Whether a `use` counts as a grant of what it names.
+- `references`: Libraries that the script has without a `requires library`, as for [`Build`](reqqengine.md#build).
 
 Returns: The pieces of `source`, in order; blanks and punctuation are left out.
 
 Throws:
 
 - [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
+- [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): One of the `references` is no library, but a [`Refuse`](scriptlibrary.md#refuse).
 
 It tells more apart than [`Classify`](reqqsession.md#classify), which only parses: a constant, a procedure, a type, a namespace and a member each have a [`ScriptTextKind`](scripttextkind.md) of their own wherever they are named. A script with errors has its pieces too. The text of its modules is not among them.
 
 ### Complete
 
 ```csharp
-public ScriptCompletions Complete(string source, int caret, string path = "", bool grantUses = false)
+public ScriptCompletions Complete(string source, int caret, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
 ```
 
 What the word before `caret` in `source`, a script, may be completed with, for an editor's completion list ([language design §13](../design/language-design.md#13-repl), *Editors*). [`Complete`](reqqsession.md#complete) does the same for an entry of a session.
@@ -473,6 +477,7 @@ What the word before `caret` in `source`, a script, may be completed with, for a
 - `caret`: Where the caret is, in UTF-16 characters from the start of `source`.
 - `path`: The script's file name, to find its modules; empty for none.
 - `grantUses`: Whether a `use` counts as a grant of what it names, as for [`Check`](reqqengine.md#check). A `use` is then offered every type there is.
+- `references`: Libraries that the script has without a `requires library`, as for [`Build`](reqqengine.md#build).
 
 Returns: The word before the caret, which may be empty, and what may replace it.
 
@@ -480,6 +485,7 @@ Throws:
 
 - [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
 - [`ArgumentOutOfRangeException`](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception): `caret` is not in `source`.
+- [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): One of the `references` is no library, but a [`Refuse`](scriptlibrary.md#refuse).
 
 After a dot, the members of what is left of it, extension methods included. Where a type must stand, after an `as` or an `of`, types and namespaces. In an `expose`, the script's variables. Elsewhere, the variables that have a value or a type by then, with the parameters and what the procedure exposes, the constants, the procedures, the keywords, and the types and namespaces the script may use. Nothing where a new name is written, such as a procedure's or a parameter's, nor in a string, a comment or a number.
 
@@ -504,7 +510,7 @@ A denied type is then a type that is not granted: a value of it can be held and 
 ### Describe
 
 ```csharp
-public ScriptWord? Describe(string source, int position, string path = "", bool grantUses = false)
+public ScriptWord? Describe(string source, int position, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
 ```
 
 What the word at `position` in `source`, a script, means, and where it is declared, for an editor that shows it under the mouse and goes there ([language design §13](../design/language-design.md#13-repl), *Editors*).
@@ -513,6 +519,7 @@ What the word at `position` in `source`, a script, means, and where it is declar
 - `position`: A place in the word, or right after it, in UTF-16 characters from the start of `source`.
 - `path`: The script's file name, to find its modules; empty for none.
 - `grantUses`: Whether a `use` counts as a grant of what it names, as for [`Check`](reqqengine.md#check).
+- `references`: Libraries that the script has without a `requires library`, as for [`Build`](reqqengine.md#build).
 
 Returns: What the word means; `null` for a keyword, for text that is no word, and for a name that means nothing there.
 
@@ -520,6 +527,7 @@ Throws:
 
 - [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
 - [`ArgumentOutOfRangeException`](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception): `position` is not in `source`.
+- [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): One of the `references` is no library, but a [`Refuse`](scriptlibrary.md#refuse).
 
 The whole script is compiled for it, as [`Check`](reqqengine.md#check) does, and nothing runs. It may have errors. A member of a `dynamic` value is found only when the script runs, so little is said of one.
 

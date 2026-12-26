@@ -31,7 +31,15 @@ public sealed class LibraryTests : IDisposable
 		library.DefineDynamicModule("Acme.Tools").DefineType($"Acme.Tools.{type}", TypeAttributes.Public | TypeAttributes.Class).CreateType();
 		var path = Path.Combine(folder, file);
 		Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-		library.Save(path);
+		library.Save(path + ".new");
+		File.Move(path + ".new", path, overwrite: true);
+	}
+
+	/// <summary>Writes a file whole at once, as a server that looks at files must not see half of it here: it would answer twice.</summary>
+	static void WriteAtOnce(string path, params string[] lines)
+	{
+		File.WriteAllLines(path + ".new", lines);
+		File.Move(path + ".new", path, overwrite: true);
 	}
 
 	/// <summary>
@@ -217,6 +225,96 @@ public sealed class LibraryTests : IDisposable
 		await Assert.That(editor.Published().Problems).IsEmpty();
 
 		editor.Open(Script("b.reqq"), text);
+		await Assert.That(editor.Published().Problems).IsNotEmpty();
+	}
+
+	/// <summary>
+	/// A script has the libraries that a build of its project listed, with no <c>requires library</c>, for its check, its colors, completion and a hover. Without a list, or with
+	/// one whose library is not built, the error at the <c>use</c> says to build. The server sees by itself that either has come or changed: nothing here tells it.
+	/// </summary>
+	/// <remarks>
+	/// The script is in a folder of the project's, and another project above that one has a list too, with a library the script must not get: the nearest counts, and
+	/// from when it is there, as the script is open before it is.
+	/// The list has a line for a file that is no library, as a package may have one, which must not cost the others. Each <c>Published</c> waits for the server's next look, and the answer to a request comes with nothing before it: that file must not have everything loaded again each time either.
+	/// </remarks>
+	[Test]
+	public async Task A_script_has_its_projects_libraries()
+	{
+		var project = Path.Combine(folder, "kettle");
+		Directory.CreateDirectory(Path.Combine(folder, "obj"));
+		Directory.CreateDirectory(Path.Combine(project, "obj"));
+		File.WriteAllText(Path.Combine(folder, "outer.rqproj"), "");
+		Write("outer.dll", "Saw");
+		File.WriteAllLines(Path.Combine(folder, "obj", "outer.rqproj.references.txt"), [Path.Combine(folder, "outer.dll")]);
+		File.WriteAllText(Path.Combine(project, "native.dll"), "no library");
+		const string text = "use Acme.Tools\nh = Hammer()\nsay h";
+		var uri = Script("kettle/parts/a.reqq");
+		using var editor = new Editor(looksAtFiles: true);
+
+		// A path that no file can have, which every look at the files meets from here on, and must not end the server.
+		editor.Open("file:///c:/a%00b/x.reqq", "say 1");
+		editor.Published();
+
+		editor.Open(uri, text);
+		await Assert.That(editor.Published().Diagnostics.ToJsonString()).DoesNotContain("kettle.rqproj");
+
+		File.WriteAllText(Path.Combine(project, "kettle.rqproj"), "");
+		var (_, problems, diagnostics) = editor.Published();
+		// RQ0101, or RQ0177 when another test has made the process load a library with that namespace.
+		await Assert.That(problems[0]).EndsWith(" (0,4)-(0,14)");
+		await Assert.That((string?)diagnostics[0]!["message"]).EndsWith(" The editor doesn't know the libraries of 'kettle.rqproj' yet: build it once, with 'dotnet build'.");
+
+		WriteAtOnce(Path.Combine(project, "obj", "kettle.rqproj.references.txt"), Path.Combine(project, "native.dll"), Path.Combine(folder, "lib", "tools.dll"));
+		(_, _, diagnostics) = editor.Published();
+		await Assert.That((string?)diagnostics[0]!["message"]).EndsWith(" 'tools.dll', a library of 'kettle.rqproj', is not there: build the project.");
+
+		Write("lib/tools.dll", "Hammer");
+		await Assert.That(editor.Published().Problems).IsEmpty();
+		await Assert.That(editor.Colors(uri, text)).Contains("Hammer type");
+		JsonNode? Ask(string method) => editor.Request(method, new() { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["position"] = new JsonObject { ["line"] = 1, ["character"] = 6 } })["result"];
+		await Assert.That(Ask("textDocument/hover")!.ToJsonString()).Contains("Acme.Tools.Hammer");
+		await Assert.That(Ask("textDocument/completion")!.AsArray().Select(item => (string?)item!["label"])).Contains("Hammer");
+
+		Write("lib/tools.dll", "Chisel");
+		await Assert.That(editor.Published().Problems).IsNotEmpty();
+	}
+
+	/// <summary>
+	/// A project from anywhere can list what it likes, so a library on a network share is not looked at unless the project is on that share: opening a file there tells another
+	/// computer who the user is, and here it would happen when a script is opened.
+	/// </summary>
+	/// <remarks><c>\\?\</c> before a path is another way to write it, which counts as a share too, as some shares are written so. The test then needs no network, and the library would load if it were tried.</remarks>
+	[Test]
+	public async Task A_listed_library_on_a_share_is_left_alone()
+	{
+		if (!OperatingSystem.IsWindows())
+			return; // a share is a folder like any other
+		Directory.CreateDirectory(Path.Combine(folder, "obj"));
+		File.WriteAllText(Path.Combine(folder, "kettle.rqproj"), "");
+		Write("tools.dll", "Hammer");
+		File.WriteAllLines(Path.Combine(folder, "obj", "kettle.rqproj.references.txt"), [@"\\?\" + Path.Combine(folder, "tools.dll")]);
+		using var editor = new Editor();
+		editor.Open(Script("a.reqq"), "use Acme.Tools.Hammer");
+		await Assert.That(editor.Published().Problems).IsNotEmpty();
+	}
+
+	/// <summary>
+	/// A module, or a library a script requires, that comes or changes has the script checked again, though the editor doesn't say that files changed: Visual Studio doesn't while a project is open.
+	/// </summary>
+	[Test]
+	public async Task Files_that_come_and_change_are_noticed()
+	{
+		using var editor = new Editor(looksAtFiles: true);
+		editor.Open(Script("a.reqq"), "requires \"b.reqq\"\nrequires library \"tools.dll\"\nsay twice(2)");
+		await Assert.That(editor.Published().Problems).Contains("RQ0054 (1,17)-(1,28)");
+
+		Write("tools.dll", "Hammer");
+		await Assert.That(editor.Published().Problems).DoesNotContain("RQ0054 (1,17)-(1,28)");
+
+		WriteAtOnce(Path.Combine(folder, "b.reqq"), "procedure twice(n as int) as int", "\treturn n * 2", "end");
+		await Assert.That(editor.Published().Problems).IsEmpty();
+
+		WriteAtOnce(Path.Combine(folder, "b.reqq"), "procedure thrice(n as int) as int", "\treturn n * 3", "end");
 		await Assert.That(editor.Published().Problems).IsNotEmpty();
 	}
 

@@ -835,9 +835,18 @@ public sealed class ReqqEngine
 	/// <param name="source">The script.</param>
 	/// <param name="path">The script's file name, for the diagnostics and to find its modules; empty for none.</param>
 	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names.</param>
+	/// <param name="references">Libraries that the script has without a <c>requires library</c>, as for <see cref="Build"/>.</param>
 	/// <returns>The diagnostics, and what the script needs that was not granted.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
-	public RunResult Check(string source, string path = "", bool grantUses = false) => Compile(source, path, grantUses, names: null, out _);
+	/// <exception cref="ArgumentException">One of the <paramref name="references"/> is no library, but a <see cref="ScriptLibrary.Refuse"/>.</exception>
+	public RunResult Check(string source, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null) => Compile(source, path, grantUses, references, names: null, out _);
+
+	/// <summary>The engine's scope with <paramref name="references"/>, those of one call, among its libraries.</summary>
+	TypeScope ScopeWith(IEnumerable<ScriptLibrary>? references) =>
+		(references ?? []).Aggregate(Volatile.Read(ref types), (scope, reference) => scope.WithLibrary(AssemblyOf(reference)));
+
+	static System.Reflection.Assembly AssemblyOf(ScriptLibrary? reference) =>
+		reference?.Assembly ?? throw new ArgumentException("One of them is not a library.", "references");
 
 	/// <summary>
 	/// Compiles <paramref name="source"/>, with its modules, into a program that .NET starts without the script and without this engine
@@ -897,8 +906,7 @@ public sealed class ReqqEngine
 		var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		foreach (var reference in references ?? [])
 		{
-			if (reference?.Assembly is not { } assembly)
-				throw new ArgumentException("One of them is not a library.", nameof(references));
+			var assembly = AssemblyOf(reference);
 			files[assembly] = reference.File ?? assembly.Location;
 			referenced.Add(assembly.GetName().Name!);
 			scope = scope.WithLibrary(assembly);
@@ -930,20 +938,22 @@ public sealed class ReqqEngine
 	/// <param name="check">The diagnostics, and what the script needs that was not granted.</param>
 	/// <param name="path">The script's file name, for the diagnostics and to find its modules; empty for none.</param>
 	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names.</param>
+	/// <param name="references">Libraries that the script has without a <c>requires library</c>, as for <see cref="Build"/>.</param>
 	/// <returns>The pieces of <paramref name="source"/>, in order; blanks and punctuation are left out.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
-	public IReadOnlyList<ScriptTextSpan> Classify(string source, out RunResult check, string path = "", bool grantUses = false)
+	/// <exception cref="ArgumentException">One of the <paramref name="references"/> is no library, but a <see cref="ScriptLibrary.Refuse"/>.</exception>
+	public IReadOnlyList<ScriptTextSpan> Classify(string source, out RunResult check, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
 	{
-		check = Compile(source, path, grantUses, [], out var pieces);
+		check = Compile(source, path, grantUses, references, [], out var pieces);
 		return pieces;
 	}
 
-	RunResult Compile(string source, string path, bool grantUses, Dictionary<int, TextKind>? names, out IReadOnlyList<ScriptTextSpan> pieces)
+	RunResult Compile(string source, string path, bool grantUses, IEnumerable<ScriptLibrary>? references, Dictionary<int, TextKind>? names, out IReadOnlyList<ScriptTextSpan> pieces)
 	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
 
-		var scope = Volatile.Read(ref types);
+		var scope = ScopeWith(references);
 		var modules = Modules;
 		var trace = ScriptTraces.Binding(Trace.ToSetting(), TracePauses);
 		IReadOnlyList<ScriptTextSpan> found = [];
@@ -1001,17 +1011,19 @@ public sealed class ReqqEngine
 	/// <param name="caret">Where the caret is, in UTF-16 characters from the start of <paramref name="source"/>.</param>
 	/// <param name="path">The script's file name, to find its modules; empty for none.</param>
 	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names, as for <see cref="Check"/>. A <c>use</c> is then offered every type there is.</param>
+	/// <param name="references">Libraries that the script has without a <c>requires library</c>, as for <see cref="Build"/>.</param>
 	/// <returns>The word before the caret, which may be empty, and what may replace it.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="caret"/> is not in <paramref name="source"/>.</exception>
-	public ScriptCompletions Complete(string source, int caret, string path = "", bool grantUses = false)
+	/// <exception cref="ArgumentException">One of the <paramref name="references"/> is no library, but a <see cref="ScriptLibrary.Refuse"/>.</exception>
+	public ScriptCompletions Complete(string source, int caret, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
 	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
 		ArgumentOutOfRangeException.ThrowIfNegative(caret);
 		ArgumentOutOfRangeException.ThrowIfGreaterThan(caret, source.Length);
 		var start = ReqqSession.WordStart(source, caret);
-		var scope = Volatile.Read(ref types);
+		var scope = ScopeWith(references);
 		var modules = Modules;
 		return new(start, caret - start, OnScriptThread(() => FileCompleter.Complete(source, start, caret, path, modules, scope, grantUses)));
 	}
@@ -1028,16 +1040,18 @@ public sealed class ReqqEngine
 	/// <param name="position">A place in the word, or right after it, in UTF-16 characters from the start of <paramref name="source"/>.</param>
 	/// <param name="path">The script's file name, to find its modules; empty for none.</param>
 	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names, as for <see cref="Check"/>.</param>
+	/// <param name="references">Libraries that the script has without a <c>requires library</c>, as for <see cref="Build"/>.</param>
 	/// <returns>What the word means; <see langword="null"/> for a keyword, for text that is no word, and for a name that means nothing there.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not in <paramref name="source"/>.</exception>
-	public ScriptWord? Describe(string source, int position, string path = "", bool grantUses = false)
+	/// <exception cref="ArgumentException">One of the <paramref name="references"/> is no library, but a <see cref="ScriptLibrary.Refuse"/>.</exception>
+	public ScriptWord? Describe(string source, int position, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
 	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
 		ArgumentOutOfRangeException.ThrowIfNegative(position);
 		ArgumentOutOfRangeException.ThrowIfGreaterThan(position, source.Length);
-		var scope = Volatile.Read(ref types);
+		var scope = ScopeWith(references);
 		var modules = Modules;
 		return OnScriptThread(() => Describer.Describe(source, position, path, modules, scope, grantUses));
 	}

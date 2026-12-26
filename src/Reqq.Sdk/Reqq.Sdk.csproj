@@ -2,12 +2,15 @@
 	<!--
 		The MSBuild SDK that makes a .rqproj a project (docs/design/visual-studio.md): <Project Sdk="Reqq.Sdk/0.1.0">. It has no
 		code of its own. The package holds the files of Sdk/, and the compiler: the `reqq` command, so that who builds a project
-		needs none installed, and the project's SDK version says which compiler it is built with.
+		needs none installed, and the project's SDK version says which compiler it is built with. And the template for 'dotnet new', so that
+		one package brings both, and the version a new project names is its own.
 	-->
 	<PropertyGroup>
 		<IsPackable>true</IsPackable>
 		<PackageId>Reqq.Sdk</PackageId>
-		<PackageType>MSBuildSdk</PackageType>
+		<PackageType>MSBuildSdk;Template</PackageType>
+		<!-- Else nothing whose name starts with a dot is packed, as .template.config. -->
+		<NoDefaultExcludes>true</NoDefaultExcludes>
 		<Description>Builds Reqq projects (.rqproj) with dotnet build.</Description>
 		<GeneratePackageOnBuild>true</GeneratePackageOnBuild>
 		<IncludeBuildOutput>false</IncludeBuildOutput>
@@ -20,6 +23,8 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Reqq.Cli\Reqq.Cli.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
 		<None Include="Sdk\**" Pack="true" PackagePath="Sdk" />
+		<None Include="Templates\**" Pack="true" PackagePath="Templates" />
+		<None Include="..\..\resources\icons\reqq-128.png" Pack="true" PackagePath="Templates\console\.template.config\icon.png" />
 	</ItemGroup>
 
 	<!--

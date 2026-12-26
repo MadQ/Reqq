@@ -1,7 +1,7 @@
 # Visual Studio
 
-**Status:** the model and the slices are agreed (2026-12-24). The first four are built: colors and brackets, the language server, exact colors, and running the open script, in `editors/visualstudio`
-([how to install it](../../editors/README.md#visual-studio)). `Reqq.Sdk` is built too, so `dotnet build` builds a `.rqproj`. That Visual Studio can open Reqq projects was tried and works.
+**Status:** the model and the slices are agreed (2026-12-24). The first six are built: colors and brackets, the language server, exact colors, and running the open script, in `editors/visualstudio`
+([how to install it](../../editors/README.md#visual-studio)); `Reqq.Sdk`, so that `dotnet build` builds a `.rqproj`; and such projects in Visual Studio, with F5. A debug adapter is left.
 
 What it would take to have Reqq in Visual Studio, the IDE, as it is in Visual Studio Code: colors, errors as you type, completion, hover, go to
 definition, and one day Reqq projects. It is written for somebody who has made extensions for Visual Studio, but not one that adds a language.
@@ -15,8 +15,8 @@ what another project's extension found, and **[guess]** follows from the rest an
 - **Most of it exists.** Visual Studio reads the TextMate grammar and speaks the Language Server Protocol. What `reqq --language-server` does for Code
 	is what Visual Studio needs too. The extension is a thin one.
 - **Use the classic model,** a VSSDK package in the IDE's process, not the new out-of-process one.
-- **`.rqproj` files will be SDK-style MSBuild projects.** `dotnet build` builds one, and Visual Studio 2026 opens and builds one
-	with a small registration and no code of ours. The largest unknown is now how it looks and feels there.
+- **`.rqproj` files are SDK-style MSBuild projects.** `dotnet build` builds one, and Visual Studio 2026 opens, builds and debugs one
+	with a small registration and no code of ours.
 
 ## What adding a language means
 
@@ -63,9 +63,10 @@ What to expect to differ from Code:
 - **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
 - **Symbols** fill the navigation bar above the text, but not the Document Outline window [others][reqnroll].
 - **When it starts.** By the content type alone: when a `.reqq` file is opened. Microsoft says the protocol was made for *Open Folder*, and that some of it, settings for
-	one, does not work under a project system of one's own [docs][lsp]. That matters for `.rqproj`.
+	one, does not work under a project system of one's own [docs][lsp]. Ours works in a `.rqproj` all the same, exact colors included [tried].
 	It starts for a loose file, a folder, a script in a C# project and a tab that Visual Studio restores [tried].
-- **Files that change on disk** are told to the server through the client's `FilesToWatch`, with a folder open [tried].
+- **Files that change on disk** are told to the server through the client's `FilesToWatch`, with a folder open, and not at all with a project open [tried]. So the server looks itself: see
+	[How an editor knows a project](#how-an-editor-knows-a-project).
 - **When it is no server at all,** Visual Studio shows a notice of a lost connection, not the message a client gives it [tried]. Ours turns the notice off and shows a bar of its own.
 - **When it stops,** the errors it had found stay on the screen [tried].
 - **When it crashes,** Visual Studio starts it again, up to five times in a row, by one project's reading of 18.12 [others][reqnroll].
@@ -175,14 +176,35 @@ without it, it does not. The extension that carries the entry has no code. The p
 - **With the Common Project System's own type,** as above, a solution opens the project with no extension at all [tried]. That suits a `Reqq.Sdk` that is there before the
 	extension is.
 - **Only in 18.12.** 17.14 was not tried.
+- **A project of one's own type,** as the extension registers it (`{6E5AB8AF-FB81-4C50-994A-8F4251BB4EC4}`), is what Visual Studio writes into a solution it makes. That solution needs the
+	extension there; `dotnet build` takes both types [tried].
+- **There is no properties page,** only an old empty dialog. Three sets of capabilities that C# and F# use were tried, and none brings theirs, so it seems to take code. The project's icon is a
+	generic one for the same reason. *Agreed 2026-12-25:* without, as the project file is short.
+- **A template** for *Create a new project* is a package that a `.pkgdef` entry names the folder of (`TemplateEngine\Templates`). A folder of loose files does nothing, and neither does a
+	package without a `.nuspec` [tried]. `Reqq.Sdk` holds the same template for `dotnet new`: one package for both, so the version that a new project names is its own.
 - **If it turns out to lack something,** the next step is a project type of our own on the Common Project System (CPS). Its README still says preview [docs][cps], and its
 	newest public package is 17.9 [docs][cpssdk], with none for Visual Studio 2026.
 
 Other languages show the range: PeachPie's documentation says Visual Studio opens its projects with no extension [docs][peachpie], and F# is built into the project system that C# uses [docs][fsharp].
 
+### How an editor knows a project
+
+*Agreed and built 2026-12-25.* An editor's language server sees a script, not its project, and marked every `use` of a package as an error.
+
+- **A build lists the project's libraries** in `obj/<project's file>.references.txt`, a full path in each line: those that `reqq --build` gets. The target that Visual Studio runs when it opens a
+	project (`CompileDesignTime`) writes it too, so it is there before anything is built, and has the path of a C# project's library that is still to come.
+- **The server reads that list** for the nearest `.rqproj` in or above a script's folder. It reads no project and runs no MSBuild: a project can have MSBuild run any program, and nothing may run
+	because somebody opened a script. A listed library is loaded without its code, as one of a `requires library` is, and one on a network share that the project is not on is left alone.
+	*Rejected:* asking MSBuild, for that reason. Also an extension that tells the server, as each editor would need one that knows projects.
+- **The path has no configuration in it,** as the server can't know which one counts: the last build does.
+- **The server looks for changes itself,** every two seconds in which nothing else happens: at the list, the libraries, the modules, and at those that are missing. *Rejected:* having the system
+	watch them. They lie in many folders, some of which are not there yet, and a burst of changes during a build can overflow a watcher.
+- **What it does not find:** a project whose `obj` lies elsewhere (`UseArtifactsOutput`), and the project of a module that is outside its folder.
+- **For hosts,** `ReqqEngine.Check`, `Classify`, `Complete` and `Describe` take `references`, as `Build` does.
+
 ### Running and debugging
 
-- **F5** goes through a CPS launch provider. Microsoft's sample does it for Windows Script Host, which is just our case [docs][wsh].
+- **F5** works for a project's program with nothing of ours [tried]: it is a .NET program, which the project system knows how to start.
 - **Breakpoints in a program** that `reqq --build --debug` made work with the .NET debugger, and F9 sets one in a `.reqq` file, with nothing in the extension for it [tried]. See
 	[debug information](compiler.md#debug-information).
 - **Breakpoints in a script** that `reqq` runs need a debug adapter, which Reqq does not have. One written for the Debug Adapter Protocol would serve Code and Visual Studio both [docs][dap]. It is a project of its own, and
@@ -204,22 +226,19 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 3. *Built 2026-12-25.* **Exact colors,** by the names Visual Studio has.
 4. *Built 2026-12-25.* **Run the script** that is open, in a terminal: see [Running the open script](#running-the-open-script).
 5. *Built 2026-12-25.* **`Reqq.Sdk`,** for `dotnet build` and `dotnet sln add`, with no Visual Studio in it.
-6. **`.rqproj` in Visual Studio,** then F5.
+6. *Built 2026-12-25.* **`.rqproj` in Visual Studio,** with F5, a template, and a language server that knows the project's libraries.
 7. **A debug adapter,** for both editors: for scripts, as a program needs none.
 
 The first four are useful without the last three.
 
 ## To try by hand first
 
-Each takes minutes, and can change the plan:
-
-1. The extension in 17.14, the lowest version it names. The one here has an evaluation period that ended.
-2. A `.rqproj`, with the windows open: is there a properties page with the output type?
+The extension in 17.14, the lowest version it names. The one here has an evaluation period that ended.
 
 ## Open questions
 
 - What is `OutputType` called for checked scripts?
-- How does the language server know a script's project? Without it, a `use` of a package's namespace is an error in the editor and none in the build.
+- Should a script in a project need a `use` for a type of .NET's? Its build allows every type, as the program has no sandbox, but the editor still reports one without a `use` (RQ0133), as `reqq` would.
 - What does a `Library` offer to C#? A static class for each script with its procedures as methods, say. But .NET has accessibility for everything: is a procedure `public`, `internal`
 	or `private`, and how does a script say so? Reqq has no words for it. Nothing needs an answer before there are libraries.
 - What can a Windows app do in a language that cannot declare classes? Making forms and handling their events needs none.
@@ -236,6 +255,7 @@ Each takes minutes, and can change the plan:
 - 2026-12-25: slice 3 is built, exact colors, by Visual Studio's names for them, which the extension asks the server for.
 - 2026-12-25: slice 4 is built: the open script runs in a console window, from a menu or with Ctrl+F5.
 - 2026-12-25: slice 5 is built, `Reqq.Sdk`: `dotnet build`, `dotnet publish` and `dotnet sln add` take a `.rqproj`. New here: how it is made. New diagnostic RQ9010.
+- 2026-12-25: slice 6 is built: Visual Studio opens, builds and debugs a `.rqproj`, and has a template for one, as `dotnet new` does. New here: how an editor knows a project's libraries. No properties page.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
@@ -255,7 +275,6 @@ Each takes minutes, and can change the plan:
 [cps]: https://github.com/microsoft/VSProjectSystem
 [cpssdk]: https://www.nuget.org/packages/Microsoft.VisualStudio.ProjectSystem.SDK
 [cpsnew]: https://github.com/microsoft/VSProjectSystem/blob/master/doc/overview/define_a_new_project_type.md
-[wsh]: https://github.com/microsoft/VSProjectSystem/tree/master/samples/WindowsScript
 [dap]: https://github.com/microsoft/VSDebugAdapterHost/wiki/Packaging-a-VS-Code-Debug-Adapter-For-Use-in-VS
 [peachpie]: https://docs.peachpie.io/php/ide/
 [fsharp]: https://github.com/dotnet/project-system/blob/main/src/Microsoft.VisualStudio.ProjectSystem.Managed.VS/Packaging/ProjectTypeRegistration.cs

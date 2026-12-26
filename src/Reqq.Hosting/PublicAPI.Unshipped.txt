@@ -18,7 +18,7 @@ Reqq.Hosting.ReqqEngine.AsyncCallLimit.set -> void
 Reqq.Hosting.ReqqEngine.TracePauses.get -> bool
 Reqq.Hosting.ReqqEngine.TracePauses.set -> void
 Reqq.Hosting.ReqqEngine.ReqqEngine() -> void
-Reqq.Hosting.ReqqEngine.Complete(string! source, int caret, string! path = "", bool grantUses = false) -> Reqq.Hosting.ScriptCompletions!
+Reqq.Hosting.ReqqEngine.Complete(string! source, int caret, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null) -> Reqq.Hosting.ScriptCompletions!
 Reqq.Hosting.ReqqEngine.Run(string! source, string! path = "", System.Collections.Generic.IReadOnlyList<string!>? arguments = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Reqq.Hosting.RunResult!
 Reqq.Hosting.ReqqEngine.Tier.get -> Reqq.Hosting.ExecutionTier
 Reqq.Hosting.ReqqEngine.Tier.set -> void
@@ -156,16 +156,16 @@ Reqq.Hosting.ScriptTextGroup.ScriptTextGroup() -> void
 Reqq.Hosting.ScriptTextGroup.ScriptTextGroup(int start, int length, int depth) -> void
 Reqq.Hosting.ScriptTextGroup.Start.get -> int
 override Reqq.Hosting.ScriptTextGroup.ToString() -> string!
-Reqq.Hosting.ReqqEngine.Check(string! source, string! path = "", bool grantUses = false) -> Reqq.Hosting.RunResult!
+Reqq.Hosting.ReqqEngine.Check(string! source, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null) -> Reqq.Hosting.RunResult!
 Reqq.Hosting.ScriptDiagnostic.EndLine.get -> int
 Reqq.Hosting.ScriptDiagnostic.EndColumn.get -> int
-Reqq.Hosting.ReqqEngine.Classify(string! source, out Reqq.Hosting.RunResult! check, string! path = "", bool grantUses = false) -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptTextSpan>!
+Reqq.Hosting.ReqqEngine.Classify(string! source, out Reqq.Hosting.RunResult! check, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null) -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptTextSpan>!
 Reqq.Hosting.ScriptTextKind.Constant = 8 -> Reqq.Hosting.ScriptTextKind
 Reqq.Hosting.ScriptTextKind.Procedure = 9 -> Reqq.Hosting.ScriptTextKind
 Reqq.Hosting.ScriptTextKind.Method = 10 -> Reqq.Hosting.ScriptTextKind
 Reqq.Hosting.ScriptTextKind.Member = 11 -> Reqq.Hosting.ScriptTextKind
 Reqq.Hosting.ScriptTextKind.Namespace = 12 -> Reqq.Hosting.ScriptTextKind
-Reqq.Hosting.ReqqEngine.Describe(string! source, int position, string! path = "", bool grantUses = false) -> Reqq.Hosting.ScriptWord?
+Reqq.Hosting.ReqqEngine.Describe(string! source, int position, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null) -> Reqq.Hosting.ScriptWord?
 Reqq.Hosting.ReqqEngine.Outline(string! source, string! path = "") -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptOutlineItem!>!
 Reqq.Hosting.ScriptOutlineItem
 Reqq.Hosting.ScriptOutlineItem.Detail.get -> string!

@@ -38,6 +38,7 @@ takes the full path in the setting `reqq.path`.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
 - **A [library](../docs/language/libraries.md)** a script requires is read, not run: its types are known without a question. Build it again and the
 	script is checked against the new one.
+- **In a [project](../docs/language/projects.md#in-an-editor)** (`.rqproj`), a script has the project's packages and C# projects too, once `dotnet build` has built it.
 - **In a folder you don't trust**, or without a `reqq`, there are colors, but no errors, no completion, nothing under the mouse, and no script runs. *Output > Reqq* says why.
 - **After you replace `reqq`** with a newer one, use *Reqq: Restart Language Server* from the command palette. *Reqq: Stop Language Server* lets go of a
 	`reqq.exe` that Windows won't let you replace.
@@ -65,7 +66,10 @@ the full path in *Tools > Options > Reqq*. When there is none, a bar at the top 
 console window that waits for a key at the end. `reqq` asks there for what the script needs, as always. With a solution open, Ctrl+F5 starts the solution's program,
 and the menu still runs the script. For a key of its own, look for `Reqq.Run` in *Tools > Options > Keyboard*.
 
-**Breakpoints** (F9) are for a [program built with `--debug`](../docs/language/command.md#debugging-a-program).
+**Breakpoints** (F9) are for a [program built with `--debug`](../docs/language/command.md#debugging-a-program), as a project's is.
+
+**[Projects](../docs/language/projects.md#in-visual-studio)** (`.rqproj`) open, build and start with F5, by themselves or in a solution. *Create a new project* has a template: look for `reqq`. A
+project needs the package `Reqq.Sdk`, which [isn't on nuget.org yet](../docs/language/projects.md#a-first-project).
 
 **To replace `reqq`** with a newer one, close Visual Studio first: while the server runs, Windows won't let you.
 

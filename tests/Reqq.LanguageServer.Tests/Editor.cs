@@ -24,14 +24,18 @@ sealed class Editor : IDisposable
 	/// <param name="engine">The engine, or null for that default.</param>
 	/// <param name="initialize">Whether to do the handshake too, as an editor that shows links and related places.</param>
 	/// <param name="options">The <c>initializationOptions</c> of the handshake, which an extension of ours may send; null for none.</param>
-	public Editor(ReqqEngine? engine = null, bool initialize = true, JsonObject? options = null)
+	/// <param name="looksAtFiles">
+	/// Whether the server looks by itself for files that changed, as it does in use, and here every 50 ms. A test that says what changed does without: it would get the same
+	/// diagnostics once or twice, by chance.
+	/// </param>
+	public Editor(ReqqEngine? engine = null, bool initialize = true, JsonObject? options = null, bool looksAtFiles = false)
 	{
 		var input = new AnonymousPipeClientStream(PipeDirection.In, toServer.ClientSafePipeHandle);
 		var output = new AnonymousPipeClientStream(PipeDirection.Out, fromServer.ClientSafePipeHandle);
 		server = Task.Factory.StartNew(() =>
 		{
 			using (output)
-				return new Server(engine ?? new ReqqEngine { Modules = ModuleResolvers.Files() }, "1.2.3", input, output).Run();
+				return new Server(engine ?? new ReqqEngine { Modules = ModuleResolvers.Files() }, "1.2.3", input, output) { LooksEvery = looksAtFiles ? TimeSpan.FromMilliseconds(50) : Timeout.InfiniteTimeSpan }.Run();
 		}, TaskCreationOptions.LongRunning);
 		if (!initialize)
 			return;

@@ -40,6 +40,29 @@
 		<VSCTCompile Include="Commands.vsct" ResourceName="Menus.ctmenu" />
 	</ItemGroup>
 
+	<!--
+		The template of 'dotnet new reqq', for 'Create a new project': the files the Reqq.Sdk package has, as Visual Studio takes neither a folder of them nor a
+		package without a .nuspec. It is made here, as packing Reqq.Sdk would bring the whole compiler along.
+	-->
+	<Target Name="ReqqPackTemplates" BeforeTargets="BeforeBuild">
+		<PropertyGroup>
+			<_ReqqTemplates>$(IntermediateOutputPath)templates/</_ReqqTemplates>
+			<_ReqqTemplatePackage>$(IntermediateOutputPath)Reqq.Templates.nupkg</_ReqqTemplatePackage>
+			<_ReqqNuspec><![CDATA[<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Reqq.Templates</id><version>0.1.0</version><authors>MadQ</authors><description>The template for a Reqq project.</description></metadata></package>]]></_ReqqNuspec>
+		</PropertyGroup>
+		<ItemGroup>
+			<_ReqqTemplate Include="../../src/Reqq.Sdk/Templates/**" />
+		</ItemGroup>
+		<RemoveDir Directories="$(_ReqqTemplates)" />
+		<Copy SourceFiles="@(_ReqqTemplate)" DestinationFiles="@(_ReqqTemplate->'$(_ReqqTemplates)Templates/%(RecursiveDir)%(Filename)%(Extension)')" />
+		<Copy SourceFiles="../../resources/icons/reqq-128.png" DestinationFiles="$(_ReqqTemplates)Templates/console/.template.config/icon.png" />
+		<WriteLinesToFile File="$(_ReqqTemplates)Reqq.Templates.nuspec" Lines="$([MSBuild]::Escape($(_ReqqNuspec)))" Overwrite="true" />
+		<ZipDirectory SourceDirectory="$(_ReqqTemplates)" DestinationFile="$(_ReqqTemplatePackage)" Overwrite="true" />
+		<ItemGroup>
+			<Content Include="$(_ReqqTemplatePackage)" IncludeInVSIX="true" VSIXSubPath="Templates" />
+		</ItemGroup>
+	</Target>
+
 	<Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 	<!-- From the package, which sets the path, so no Visual Studio is needed. -->
 	<Import Project="$(VSToolsPath)/VSSDK/Microsoft.VsSDK.targets" />

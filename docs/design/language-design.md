@@ -3714,3 +3714,4 @@ Open questions elsewhere:
 - 2026-12-25: §12, `reqq --build` and `--output`: a script as a program ([compiler.md](compiler.md)). New diagnostics RQ0227 and RQ9009. §7: `script.path` and `script.folder` in one are
 	the program's own. §14: `Reqq.Program`, which Emit and Hosting may reference.
 - 2026-12-25: §14: `Reqq.Sdk`, which may reference Cli. §12: `--name`, `--reference` and `--inputs` for `reqq --build`.
+- 2026-12-25: §13: the language server knows the libraries of a script's project ([Visual Studio](visual-studio.md#how-an-editor-knows-a-project)), and sees changed files without being told.
