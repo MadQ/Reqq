@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-25 20:00 EST (Eastern Standard Time)**
+**2026-12-25 20:35 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `7360169`. All 3,405 tests passed on its branch, on Windows. No branch waits.
+merged into `dev` and pushed. The last merge is `08c07d2`. All 3,423 tests passed on its branch, on Windows. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -68,7 +68,8 @@ merged into `dev` and pushed. The last merge is `7360169`. All 3,405 tests passe
 | `8e3e0d6` | `reqq --build main.reqq --output bin`: a script as a program that `dotnet` runs without `reqq` ([page](../language/command.md#building-a-program)); `ReqqEngine.Build` for hosts; the project `Reqq.Program`. Slice 1 of 4: a script with `dynamic`, `interpret` or `trace ?` is RQ0227 |
 | `dcd3a2c` | `dynamic` in a built program, slice 2 of 4: `ProgramSites` writes each operation's facts into the program as data and makes its site again there; `Reqq.Semantics` and `Reqq.Syntax` lie beside such a program only. RQ0227 is left for `interpret`, `trace ?`, a host's own names and clashing libraries |
 | `7e2bc5e` | `interpret` and `trace ?` in a built program, slice 3 of 4: `ProgramCode` writes what the code may see and use, `ProgramInterpreter` runs it, and Hosting with all below it lies beside such a program only. The code's `requires` count from the program's folder. RQ0227 is left for a host's own names and clashing libraries |
-| `7360169` | Debug information in a built program, slice 4 of 4, the last: `main.pdb`, and `--debug`, with which breakpoints, stepping and variables work in Visual Studio and Visual Studio Code ([page](../language/command.md#debugging-a-program)); `MethodCompiler.Debug.cs` and `ScriptBuilder.Debug.cs`. The extension for Code is 0.6.0, which lets F9 set a breakpoint in a script. `--debug` as an option, off unless given, was the agent's choice: to be confirmed by the owner |
+| `7360169` | Debug information in a built program, slice 4 of 4, the last: `main.pdb`, and `--debug`, with which breakpoints, stepping and variables work in Visual Studio and Visual Studio Code ([page](../language/command.md#debugging-a-program)); `MethodCompiler.Debug.cs` and `ScriptBuilder.Debug.cs`. The extension for Code is 0.6.0, which lets F9 set a breakpoint in a script. `--debug` is off unless given, confirmed by the owner |
+| `08c07d2` | `Reqq.Sdk`, slice 5 of 7 of Visual Studio: `dotnet build`, `run` and `publish` make a program of a `.rqproj`, with its packages and C# projects ([page](../language/projects.md)). The compiler is in the package. `--reference`, `--name` and `--inputs` for `--build`; `use Dapper`, a namespace of one word, when a library has it; RQ9010. `Reqq.Sdk.Tests` builds real projects, without the network |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -168,6 +169,9 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 
 ## Known limits
 
+- A program built by a `reqq` that was published for one system runs on that system only. One of a `.rqproj` runs on any.
+- MSBuild and NuGet remember a package by its version: after a change of `Reqq.Sdk` with the same one, delete `~/.nuget/packages/reqq.sdk` and end
+  the build servers (`dotnet build-server shutdown`). The tests avoid both.
 - `--footgun-mode on` was never run for real, only its parts by tests, and the modes of its file on Linux and macOS were never
   tried. In an elevated terminal it is for the whole machine.
 - On Linux and macOS, Ctrl+C doesn't reach a process that a program left running when it ended itself
@@ -222,10 +226,11 @@ real terminal.
 Candidates, none started and in no order:
 
 - **Packages,** `requires package "Dapper" "2.1.35"`, agreed too, four slices ([the note](../design/packages.md)).
-- **Visual Studio, slices 5 to 7:** `Reqq.Sdk`, `.rqproj` in Visual Studio, a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed). Slice 5 can start: the compiler, which it needs, is finished. It brings `--reference`.
+- **Visual Studio, slices 6 and 7:** `.rqproj` in Visual Studio with F5, a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed).
+- **The editors know no project:** a `use` of a package's namespace is an error there and none in the build (an open question in the same note).
+- **`Reqq.Sdk` on nuget.org:** nothing is published. Until then a project needs the package from a folder.
 - **Ideas 14, 17 and 21** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
-- **`.rqproj` files,** slices 5 and 6. Decided: a console program first, its program is `main.reqq`, no sandbox. The experiment is in `artifacts/rqproj-try`
-  (gitignored, so on this machine only).
+- The experiment with `.rqproj` in Visual Studio, for slice 6, is in `artifacts/rqproj-try` (gitignored, so on this machine only).
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (ยง16), when the owner wants to return to it.
