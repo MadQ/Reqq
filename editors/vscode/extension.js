@@ -1,5 +1,6 @@
 // Starts 'reqq --language-server' for the scripts that are open, which says what is wrong in them, and runs a script in the
-// terminal. Plain JavaScript, so that packing the extension needs no build. Without a reqq, or in a folder that is not trusted, the colors remain.
+// terminal, or debugs it there with the C# extension's debugger. Plain JavaScript, so that packing the extension needs no build.
+// Without a reqq, or in a folder that is not trusted, the colors remain.
 'use strict';
 
 const fs = require('fs');
@@ -19,6 +20,8 @@ exports.activate = context => {
 	context.subscriptions.push(
 		log,
 		vscode.commands.registerCommand('reqq.run', run),
+		vscode.commands.registerCommand('reqq.debug', debug),
+		vscode.debug.registerDebugConfigurationProvider('reqq', { resolveDebugConfiguration }),
 		vscode.commands.registerCommand('reqq.restartServer', () => inTurn(restart)),
 		vscode.commands.registerCommand('reqq.stopServer', () => inTurn(stop)),
 		vscode.workspace.onDidGrantWorkspaceTrust(() => inTurn(restart)),
@@ -87,26 +90,11 @@ async function restart() {
  * @param {vscode.Uri | undefined} script
  */
 async function run(script) {
-	script ??= vscode.window.activeTextEditor?.document.uri;
-	if (!script || !vscode.workspace.isTrusted)
+	const file = await savedFile(script);
+	const program = file && programOrWarning();
+	if (!program)
 		return;
 
-	// What runs is the file. No file comes back when the user says no to a question, such as where to save a new one.
-	const open = vscode.workspace.textDocuments.find(d => d.uri.toString() === script.toString());
-	if (open?.isDirty || open?.isUntitled)
-		script = await vscode.workspace.save(script);
-	if (script?.scheme !== 'file')
-		return;
-
-	const { program, problem } = findProgram();
-	if (!program) {
-		const settings = 'Open Settings';
-		if (await vscode.window.showWarningMessage(`The script cannot run: ${problem}`, settings) === settings)
-			vscode.commands.executeCommand('workbench.action.openSettings', 'reqq.path');
-		return;
-	}
-
-	const file = script.fsPath;
 	const terminal = vscode.window.createTerminal({
 		name: path.basename(file),
 		shellPath: program,
@@ -118,6 +106,93 @@ async function run(script) {
 	});
 	// Focused, as reqq may ask there for what the script needs.
 	terminal.show();
+}
+
+/**
+ * Debugs a script: the one a menu is for, else the one in the editor.
+ * @param {vscode.Uri | undefined} script
+ */
+async function debug(script) {
+	const file = await savedFile(script);
+	if (file)
+		await vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)), { type: 'reqq', request: 'launch', name: path.basename(file), program: file });
+}
+
+/**
+ * Makes a 'reqq' configuration, of a launch.json or the empty one of F5 without any, into one for the C# extension's debugger, which
+ * debugs 'reqq --debug' as any .NET program. So there is no debugger here, and this type never starts one.
+ * @param {vscode.WorkspaceFolder | undefined} folder
+ * @param {vscode.DebugConfiguration} config
+ */
+async function resolveDebugConfiguration(folder, config) {
+	if (!vscode.workspace.isTrusted)
+		return undefined;
+	const { program: given = await savedFile(), args = [], reqqArgs = [], ...rest } = config;
+	const program = given && programOrWarning();
+	if (!program || !await hasDebugger())
+		return undefined;
+
+	// One that begins with a variable, such as ${workspaceFolder}, gets its value only after this, and is no relative path.
+	const script = folder && !given.startsWith('${') ? path.resolve(folder.uri.fsPath, given) : given;
+	return {
+		// Where reqq can ask for what the script needs, and the script can read what is typed.
+		console: 'integratedTerminal',
+		internalConsoleOptions: 'neverOpen',
+		// The script's folder. ${workspaceFolder}/a/b.reqq gives ${workspaceFolder}/a, and one that is a variable alone, such as ${input:script}, says none.
+		cwd: script === '${file}' ? '${fileDirname}' : /[\\/]/.test(script) ? path.dirname(script) : folder?.uri.fsPath,
+		...rest,
+		name: rest.name || path.basename(script),
+		type: 'coreclr',
+		request: 'launch',
+		program,
+		args: [...reqqArgs, '--debug', script, ...args],
+	};
+}
+
+/** Whether the debugger is there. When it is not, says so, and offers the page of the extension that has it. */
+async function hasDebugger() {
+	const id = 'ms-dotnettools.csharp';
+	if (vscode.extensions.getExtension(id))
+		return true;
+	const show = 'Show Extension';
+	// Not awaited by who asks: the message may stay for as long as it likes.
+	vscode.window.showWarningMessage("Debugging a Reqq script needs Microsoft's C# extension, which has the debugger for .NET.", show).then(answer => {
+		if (answer === show)
+			vscode.commands.executeCommand('extension.open', id);
+	});
+	return false;
+}
+
+/**
+ * The file of a script, saved, as the file is what runs: of the one given, else of the one in the editor. None when there is no script, when the folder is
+ * not trusted, or when the user says no to a question, such as where to save a new one.
+ * @param {vscode.Uri | undefined} script
+ */
+async function savedFile(script) {
+	if (!script) {
+		const active = vscode.window.activeTextEditor?.document;
+		script = active?.languageId === 'reqq' ? active.uri : undefined;
+	}
+	if (!script || !vscode.workspace.isTrusted)
+		return undefined;
+
+	const open = vscode.workspace.textDocuments.find(d => d.uri.toString() === script.toString());
+	if (open?.isDirty || open?.isUntitled)
+		script = await vscode.workspace.save(script);
+	return script?.scheme === 'file' ? script.fsPath : undefined;
+}
+
+/** The reqq to start. Without one, says what is wrong, and gives none. */
+function programOrWarning() {
+	const { program, problem } = findProgram();
+	if (!program) {
+		const settings = 'Open Settings';
+		vscode.window.showWarningMessage(`The script cannot run: ${problem}`, settings).then(answer => {
+			if (answer === settings)
+				vscode.commands.executeCommand('workbench.action.openSettings', 'reqq.path');
+		});
+	}
+	return program;
 }
 
 /** The reqq to start: the setting's, else the one on the PATH. Without one, what is wrong. */

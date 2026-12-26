@@ -24,7 +24,9 @@ takes the full path in the setting `reqq.path`.
 - **To run the script** you are in, press the button with the triangle at the top right of the editor, or Ctrl+F5, or choose *Reqq: Run Script* from the menu of
 	the right mouse button or the command palette. It is saved first, and runs in the terminal, which waits for a key at the end. `reqq` asks there for what the
 	script needs, as always.
-- **Breakpoints** (F9) are for a [program built with `--debug`](../docs/language/command.md#debugging-a-program), and need the C# extension.
+- **To debug the script,** set a breakpoint (F9) and press F5, or choose *Reqq: Debug Script*. It stops there, and you step through it and look at its variables, in the terminal it runs in
+	as always. This needs Microsoft's [C# extension](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csharp), which has the debugger; nothing else here does. Give the script arguments in a
+	[`launch.json`](../docs/language/command.md#debugging-a-script).
 - **Nothing you only open runs.** The script is only checked. What it asks for in a `use` counts as granted there, so you see its real errors; `reqq` still
 	asks before it runs the script.
 - **Colors** come from there too, a moment after a script opens: a procedure, a constant, a type and a member are told from a variable
