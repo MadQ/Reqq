@@ -91,7 +91,7 @@ public sealed class PackageFetcher
 					Keep(key, found);
 				}
 
-				known[key] = result = (found, new(found.Packages.Select(p => new PackageFiles(p.Id, p.Version, p.Files))));
+				known[key] = result = (found, new(found.Packages.Select(p => new PackageFiles(p.Id, p.Version, packages.Any(own => own.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)) ? LibrariesOf(p, found) : p.Files, p.Natives))));
 			}
 
 			return Problems(packages, Refuse is null ? null : package => Refuse(Describe(package, result.Found))) ?? result.Packages;
@@ -109,6 +109,18 @@ public sealed class PackageFetcher
 		return problems.Count > 0 ? new(problems) : null;
 	}
 
+	/// <summary>
+	/// The libraries a script gets with <paramref name="package"/>, which it requires. One that has none is only a name for those it needs, as <c>Microsoft.Data.Sqlite</c> is for
+	/// <c>Microsoft.Data.Sqlite.Core</c>: then theirs.
+	/// </summary>
+	static IEnumerable<string> LibrariesOf(FetchedFiles package, FetchAnswer found)
+	{
+		List<FetchedFiles> open = [package];
+		for (var i = 0; i < open.Count; i++)
+			if (open[i].Files.Length == 0)
+				open.AddRange(found.Packages.Where(p => open[i].Needs.Contains(p.Id, StringComparer.OrdinalIgnoreCase) && !open.Contains(p)).ToArray()); // it looks into the list it adds to
+		return open.SelectMany(p => p.Files);
+	}
 	static FetchedPackage Describe(RequiredPackage package, FetchAnswer found)
 	{
 		var byId = found.Packages.ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
@@ -134,7 +146,8 @@ public sealed class PackageFetcher
 	/// <summary>What an answer depends on: the packages, this .NET, and the configuration that the scripts' folder has.</summary>
 	string Key(IReadOnlyList<RequiredPackage> packages)
 	{
-		var key = new StringBuilder($"{Framework} {RuntimeInformation.RuntimeIdentifier}\n");
+		// The number is of what a kept answer has: another version of this library must not read one that lacks something.
+		var key = new StringBuilder($"2 {Framework} {RuntimeInformation.RuntimeIdentifier}\n");
 		foreach (var package in packages.Select(p => $"{p.Id}@{p.Version}".ToLowerInvariant()).Order(StringComparer.Ordinal))
 			key.Append(package).Append('\n');
 		for (var at = folder; at is not null; at = Path.GetDirectoryName(at))
@@ -152,7 +165,7 @@ public sealed class PackageFetcher
 		try
 		{
 			using var file = File.OpenRead(Path.Combine(kept, key + ".json"));
-			return JsonSerializer.Deserialize(file, FetchJson.Default.FetchAnswer) is { Packages.Length: > 0 } answer && answer.Packages.All(p => p.Files.All(File.Exists)) ? answer : null;
+			return JsonSerializer.Deserialize(file, FetchJson.Default.FetchAnswer) is { Packages.Length: > 0 } answer && answer.Packages.All(p => p.Files.Concat(p.Natives).All(File.Exists)) ? answer : null;
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
 		{

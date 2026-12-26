@@ -115,6 +115,20 @@ public class PackageTests
 		}
 	}
 
+	/// <summary>A program can't be built when a package's file of native code has the name of a .NET library that the program needs, as both would lie in one folder: RQ0227 names the two.</summary>
+	/// <remarks>The native file need not exist: nothing is copied before <see cref="BuildResult.WriteTo"/>. A run is not affected, as the two are in folders of their own there.</remarks>
+	[Test]
+	public async Task Native_code_with_the_name_of_a_library_is_a_clash()
+	{
+		var native = Path.Combine(Folder, "native", "Acme.Widgets.dll");
+		var engine = new ReqqEngine { Packages = _ => new([new PackageFiles("Acme.Widgets", "1.2.0", [Path.Combine(Folder, "Acme.Widgets.dll")], [native])]) };
+
+		var built = engine.Build("requires package \"Acme.Widgets\" \"1.2.0\"\nuse Acme.Widgets\nsay Widget(\"a\", 2)", "main.reqq", "main");
+
+		await Assert.That(string.Join(' ', built.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0227");
+		await Assert.That(built.Diagnostics[0].Message).Contains($"'{native}' have one name");
+	}
+
 	/// <summary>A file of a package that can't be loaded, and a package that the resolver has no files for, are RQ0057 at the clause, not an exception out of the engine.</summary>
 	[Test]
 	public async Task What_a_resolver_leaves_out_is_an_error_of_the_script()

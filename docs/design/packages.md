@@ -1,6 +1,6 @@
 # NuGet packages: `requires package`
 
-**Status:** agreed 2026-12-25, with four more answers on 2026-12-26. Slice 1 is built. It goes on from
+**Status:** agreed 2026-12-25, with four more answers on 2026-12-26. Slices 1 and 2 are built. It goes on from
 [`requires library`](dotnet-interop.md#libraries-of-a-scripts-own-requires-library).
 
 ```text
@@ -47,7 +47,11 @@ use Dapper
 
 ### Which files
 
-- NuGet picks the DLLs for this .NET, and native ones for this machine: SQLite's `e_sqlite3.dll` was found so [tried]. To load it, `reqq` must answer .NET's question where native libraries are [guess: an event of the load context].
+- NuGet picks the DLLs for this .NET, and native ones for this machine: SQLite's `e_sqlite3.dll` was found so [tried]. The packages' load context
+	finds one by the name its library calls it, and by what .NET would try: `e_sqlite3`, `e_sqlite3.dll`, `libe_sqlite3.so`, `libe_sqlite3.dylib`. A program that is built has them beside it, for the system it was built on, where .NET looks by itself.
+- **A package with no file for this system** is no error when it is fetched, as it may need its native code elsewhere only, or never. Using that code then fails with .NET's own `DllNotFoundException`.
+- **A package with no library of its own stands for those it needs,** and theirs that have none either: the script may use their types without a `requires package` for each. `Microsoft.Data.Sqlite` is such a package, for
+	`Microsoft.Data.Sqlite.Core` [tried]. *Why:* its name is the one everyone knows, and with RQ0226 it would be of no use at all.
 - **What .NET has itself wins** when it is as new, as in any .NET program.
 - **The packages of a program share one load context,** apart from `reqq`'s own. A `requires library` DLL is not in it, and doesn't see them: it brings what it needs beside it, as always.
 - **Nothing in a package runs as it is fetched.** Build scripts, analyzers and source files are not used. A package that has only those is an error.
@@ -82,7 +86,7 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 ## Slices
 
 1. **`reqq` with packages of .NET code** (*built 2026-12-26*)**:** the clause, fetching, the question with known vulnerabilities, *always*, `--allow`, `--build`, `Reqq.Packages`, and hosts.
-2. **Native libraries,** tried with SQLite on Windows and Linux. Until then a package that has one, or needs one that has, is RQ0057: it would fail in the middle of a run.
+2. **Native libraries** (*built 2026-12-26*)**,** tried with SQLite on Windows and Linux.
 3. **Editors and the REPL.** Until then both show an error that says so.
 
 **Tests** use a feed in a folder, made of packages the test project builds, so no test needs the network.
@@ -102,3 +106,5 @@ in slice 1, as NuGet finds them while it fetches (NU1903) [tried].
 - 2026-12-26: four more answers (see *Decided*), what a second trial found, and NuGet in a process of its own instead of a load context, which a trial alone would not have shown to be needed.
 - 2026-12-26: slice 1 built: RQ0056 to RQ0059, `ReqqEngine.Packages`, `Reqq.Packages` and its `reqq-fetch`. New here: `--allow feed:`, native code as an error until slice 2, what a script's own `nuget.config` can't say, and
 	that in a project's build the packages are looked up among its references.
+- 2026-12-26: slice 2 built: native code, in runs and in programs, and `PackageFiles.NativeFiles` for hosts. SQLite works on Windows and on Linux (x64, in a container), on both tiers and built. The trial showed that a package
+	without a library was of no use, so it now stands for those it needs.

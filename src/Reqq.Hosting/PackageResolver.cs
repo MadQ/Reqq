@@ -54,12 +54,13 @@ public sealed class PackageFiles
 	/// <param name="id">The package's name.</param>
 	/// <param name="version">Its version.</param>
 	/// <param name="libraries">The full paths of its libraries: DLLs of .NET code, each called as its library is. A package may have none, and only need others.</param>
-	public PackageFiles(string id, string version, IEnumerable<string> libraries)
+	/// <param name="nativeFiles">The full paths of its files of native code for this system, by whose names its libraries call them. Null, the default, for none.</param>
+	public PackageFiles(string id, string version, IEnumerable<string> libraries, IEnumerable<string>? nativeFiles = null)
 	{
 		ArgumentException.ThrowIfNullOrEmpty(id);
 		ArgumentException.ThrowIfNullOrEmpty(version);
 		ArgumentNullException.ThrowIfNull(libraries);
-		(Id, Version, Libraries) = (id, version, [.. libraries]);
+		(Id, Version, Libraries, NativeFiles) = (id, version, [.. libraries], [.. nativeFiles ?? []]);
 	}
 
 	/// <summary>The package's name.</summary>
@@ -70,6 +71,9 @@ public sealed class PackageFiles
 
 	/// <summary>The full paths of its libraries.</summary>
 	public IReadOnlyList<string> Libraries { get; }
+
+	/// <summary>The full paths of its files of native code.</summary>
+	public IReadOnlyList<string> NativeFiles { get; }
 }
 
 /// <summary>Why a package that a script requires is not loaded.</summary>
@@ -115,7 +119,7 @@ public sealed class ScriptPackages
 	/// <param name="packages">All of them, those needed too. The script may name the types of those it requires.</param>
 	/// <param name="load">
 	/// Loads the library at a full path, into a load context of the host's, say. Null, the default, loads them into one of their own, apart from the
-	/// host's libraries, so that a script can have another version of one that the host has. What .NET has itself in the same version or a newer one is
+	/// host's libraries, so that a script can have another version of one that the host has; only there are the <see cref="PackageFiles.NativeFiles"/> found without the host's help. What .NET has itself in the same version or a newer one is
 	/// never loaded from a package.
 	/// </param>
 	public ScriptPackages(IEnumerable<PackageFiles> packages, Func<string, Assembly>? load = null)
@@ -123,7 +127,7 @@ public sealed class ScriptPackages
 		ArgumentNullException.ThrowIfNull(packages);
 		Packages = [.. packages];
 		this.load = load;
-		context = new(() => new(Files));
+		context = new(() => new(Files, NativeFiles));
 	}
 
 	/// <summary>The answer that nothing is loaded, for these reasons.</summary>
@@ -144,6 +148,9 @@ public sealed class ScriptPackages
 
 	/// <summary>Every library of the packages that a program of this .NET has to bring along.</summary>
 	internal IEnumerable<string> Files => Packages.SelectMany(package => package.Libraries).Where(file => !PackageContext.IsThereAnyway(file));
+
+	/// <summary>Every file of native code in the packages.</summary>
+	internal IEnumerable<string> NativeFiles => Packages.SelectMany(package => package.NativeFiles);
 
 	/// <summary>The answer to a program that requires <paramref name="requests"/>, with their libraries loaded.</summary>
 	internal PackageAnswer Answer(ImmutableArray<PackageRequest> requests)

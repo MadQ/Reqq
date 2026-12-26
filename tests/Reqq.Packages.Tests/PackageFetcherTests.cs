@@ -94,15 +94,55 @@ public class PackageFetcherTests
 		await Assert.That(seen[^1].Fingerprint).IsNotEqualTo(seen[0].Fingerprint);
 	}
 
+	/// <summary>
+	/// A package's library finds its native code, though that lies in the folder of another package, which it needs: on both tiers, and from the list that a fetcher keeps for the next run too. A list whose native
+	/// file is gone counts for nothing.
+	/// </summary>
+	/// <remarks>The number is the CRC-32 of <c>hello</c>, as any other program gives it: only the native code computes it.</remarks>
+	[Test]
+	[Arguments(ExecutionTier.Interpreter)]
+	[Arguments(ExecutionTier.Compiled)]
+	public async Task A_packages_native_code_is_found(ExecutionTier tier)
+	{
+		using var feed = new Feed();
+		var (kept, fetches) = (Path.Combine(feed.Folder, "kept"), 0);
+		string Again()
+		{
+			var output = new StringWriter { NewLine = "\n" };
+			var fetcher = new PackageFetcher(feed.Scripts, kept) { AllowSources = _ => true, Fetching = _ => fetches++ };
+			var result = new ReqqEngine { Output = output, Tier = tier, Packages = fetcher.Resolve }.Run("requires package \"Acme.Native\" \"1.0.0\"\nuse Acme.Native\nsay Checksum.Of(\"hello\")", "main.reqq");
+			return string.Join("\n", result.Diagnostics) + output;
+		}
+
+		await Assert.That(Again()).IsEqualTo("907060870\n");
+		await Assert.That(Again()).IsEqualTo("907060870\n");
+		await Assert.That(fetches).IsEqualTo(1);
+
+		var list = Directory.GetFiles(kept).Single();
+		File.WriteAllText(list, File.ReadAllText(list).Replace("acme_crc", "acme_gone"));
+		await Assert.That(Again()).IsEqualTo("907060870\n");
+		await Assert.That(fetches).IsEqualTo(2);
+	}
+	/// <summary>
+	/// A package with no library of its own is a name for those it needs, so a script that requires it may use their types. It goes no further: what a package with a library needs is still to be
+	/// required (RQ0226), here <c>Acme.Gears</c>.
+	/// </summary>
+	/// <remarks><c>Microsoft.Data.Sqlite</c> is made so: without this, a script that requires it had none of its types.</remarks>
+	[Test]
+	public async Task A_package_without_a_library_stands_for_those_it_needs()
+	{
+		using var feed = new Feed();
+		const string all = "requires package \"Acme.All\" \"1.0.0\"\nuse Acme.Widgets\nsay Widget(\"a\", 2)";
+
+		await Assert.That(Run(new(feed.Scripts) { AllowSources = _ => true }, all)).IsEqualTo("a (2)");
+		await Assert.That(Run(new(feed.Scripts) { AllowSources = _ => true }, all + ".Gear.Teeth")).StartsWith("RQ0226 3 ");
+	}
 	/// <summary>What can't be had is RQ0057 at its own clause, with a reason that a user of a script understands, and none of the packages is loaded.</summary>
 	/// <remarks>
-	/// The first is a pair that NuGet itself lets pass with a warning: the script's exact version is older than what its other package was made for. The next two have native code, in the package itself and in one
-	/// it needs, which later versions of Reqq will load.
+	/// The first is a pair that NuGet itself lets pass with a warning: the script's exact version is older than what its other package was made for.
 	/// </remarks>
 	[Test]
 	[Arguments("Acme.Gears 1.0.0, Acme.Modern 1.0.0", "1 The package 'Acme.Gears' can't be loaded: 1.0.0 is too old for the package 'Acme.Modern' 1.0.0, which needs 2.0.0 or newer.")]
-	[Arguments("Acme.Gears 1.0.0, Acme.Native 1.0.0", "2 The package 'Acme.Native' can't be loaded: it has native code, which Reqq can't load from a package yet.")]
-	[Arguments("Acme.Uses 1.0.0", "1 The package 'Acme.Uses' can't be loaded: the package 'Acme.Native', which is needed, has native code, which Reqq can't load from a package yet.")]
 	[Arguments("Acme.Tools 1.0.0", "1 The package 'Acme.Tools' can't be loaded: it has no library for .NET 11.")]
 	[Arguments("Acme.Gears 1.0.0, Acme.Gears.Extra 1.0.0", "2 The package 'Acme.Gears.Extra' can't be loaded: no source has a package of that name.")]
 	[Arguments("Acme.Gears 3.0.0", "1 The package 'Acme.Gears' can't be loaded: no source has that version of it.")]
@@ -119,32 +159,32 @@ public class PackageFetcherTests
 	/// would go unnoticed, and the script fail in the middle of a run.
 	/// </summary>
 	/// <remarks>
-	/// The fetcher is started as <see cref="PackageFetcher"/> does, but with the system's name of the test, as this .NET has only its own. <c>Acme.Native</c> has a library for <c>linux</c>, so finding
-	/// that error means the name led there. It has one for <c>osx</c> too, which a version in the name must not hide. The last rows are
-	/// systems it has none for, and which are not Linux.
+	/// The fetcher is started as <see cref="PackageFetcher"/> does, but with the system's name of the test, as this .NET has only its own. <c>Acme.Native.Lib</c> has a file for
+	/// <c>linux</c>, and one for <c>osx</c>, which a version in the name must not hide. The last rows are systems it has none for, and which are not Linux: nothing is left of the package then, which is an error.
 	/// </remarks>
 	[Test]
-	[Arguments("linux-x64", true)]
-	[Arguments("ubuntu.24.04-x64", true)]
-	[Arguments("alpine.3.22-arm64", true)]
-	[Arguments("linux-musl-x64", true)]
-	[Arguments("osx.15-arm64", true)]
-	[Arguments("freebsd.14-x64", false)]
-	[Arguments("illumos-x64", false)]
-	public async Task A_systems_longer_name_leads_to_its_files(string runtime, bool hasFiles)
+	[Arguments("linux-x64", "libacme_crc.so")]
+	[Arguments("ubuntu.24.04-x64", "libacme_crc.so")]
+	[Arguments("alpine.3.22-arm64", "libacme_crc.so")]
+	[Arguments("linux-musl-x64", "libacme_crc.so")]
+	[Arguments("osx.15-arm64", "libacme_crc.dylib")]
+	[Arguments("freebsd.14-x64", "")]
+	[Arguments("illumos-x64", "")]
+	public async Task A_systems_longer_name_leads_to_its_files(string runtime, string file)
 	{
 		using var feed = new Feed();
 		var work = Directory.CreateDirectory(Path.Combine(feed.Folder, "work")).FullName;
 		var start = new System.Diagnostics.ProcessStartInfo("dotnet", ["exec", Path.Combine(AppContext.BaseDirectory, "nuget", "reqq-fetch.dll")]) { RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true };
 		using var process = System.Diagnostics.Process.Start(start)!;
 		using (process.StandardInput)
-			process.StandardInput.Write(System.Text.Json.JsonSerializer.Serialize(new FetchRequest("net11.0", runtime, feed.Scripts, work, [new("Acme.Native", "1.0.0")], [feed.Source]), FetchJson.Default.FetchRequest));
-		var answer = await process.StandardOutput.ReadToEndAsync();
+			process.StandardInput.Write(System.Text.Json.JsonSerializer.Serialize(new FetchRequest("net11.0", runtime, feed.Scripts, work, [new("Acme.Native.Lib", "1.0.0")], [feed.Source]), FetchJson.Default.FetchRequest));
+		var answer = System.Text.Json.JsonSerializer.Deserialize(await process.StandardOutput.ReadToEndAsync(), FetchJson.Default.FetchAnswer)!;
 		await process.WaitForExitAsync();
 
-		await Assert.That(answer.Contains("has native code")).IsEqualTo(hasFiles);
-		await Assert.That(answer).Contains(hasFiles ? "native" : "no library for .NET 11");
+		await Assert.That(string.Join(' ', answer.Packages.SelectMany(p => p.Natives).Select(path => Path.GetFileName(path)))).IsEqualTo(file);
+		await Assert.That(string.Join(' ', answer.Errors.Select(e => e.Reason))).IsEqualTo(file.Length > 0 ? "" : "it has no library for .NET 11");
 	}
+
 	/// <summary>A fetch that waits for a source ends as soon as it is cancelled, with an <see cref="OperationCanceledException"/> to the caller of the run, and so does the process that fetched.</summary>
 	/// <remarks>
 	/// The source is a socket that takes the connection and never answers. NuGet would try for a long time, 17 seconds and more. That the process has ended is seen at the other end of the connection, which only

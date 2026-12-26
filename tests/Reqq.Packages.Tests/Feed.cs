@@ -33,7 +33,10 @@ public static class Hooks
 /// <list type="bullet">
 /// <item><c>Acme.Widgets</c> 1.2.0, which needs <c>Acme.Gears</c> 1.0.0 or newer, and <c>Acme.Gears</c> 1.0.0;</item>
 /// <item><c>Acme.Modern</c> 1.0.0, which needs <c>Acme.Gears</c> 2.0.0 or newer, and <c>Acme.Gears</c> 2.0.0;</item>
-/// <item><c>Acme.Native</c>, with a native library for each system the tests run on, and <c>Acme.Uses</c>, which needs that; and <c>Acme.Tools</c>, which has only a build script.</item>
+/// <item><c>Acme.Native</c>, whose library calls native code, and <c>Acme.Native.Lib</c>, which it needs, with that code and nothing else, as SQLite's packages are made. The code is a copy of a library of
+/// .NET's own by another name, so it works on each system the tests run on; the files for the two other systems are none;</item>
+/// <item><c>Acme.All</c>, which has nothing and needs <c>Acme.Widgets</c>, by way of <c>Acme.Most</c>, which has nothing either;</item>
+/// <item><c>Acme.Tools</c>, which has only a build script.</item>
 /// </list>
 /// NuGet keeps what it fetches in <see cref="Fetched"/>, not in the user's own folder: an environment variable of NuGet's says so to the fetcher, which each <c>reqq</c> passes on.
 /// </remarks>
@@ -54,8 +57,10 @@ sealed class Feed : IDisposable
 		Add("Acme.Gears", "2.0.0", [], gears);
 		Add("Acme.Widgets", "1.2.0", [("Acme.Gears", "1.0.0")], ("lib/net10.0/Acme.Widgets.dll", Library("Acme.Widgets")));
 		Add("Acme.Modern", "1.0.0", [("Acme.Gears", "2.0.0")], ("lib/net10.0/Acme.Traps.dll", Library("Acme.Traps")));
-		Add("Acme.Native", "1.0.0", [], ("runtimes/win/native/a.dll", [1]), ("runtimes/linux/native/a.so", [1]), ("runtimes/osx/native/a.dylib", [1]));
-		Add("Acme.Uses", "1.0.0", [("Acme.Native", "1.0.0")], gears);
+		Add("Acme.Native", "1.0.0", [("Acme.Native.Lib", "1.0.0")], ("lib/net10.0/Acme.Native.dll", Library("Acme.Native")));
+		Add("Acme.Native.Lib", "1.0.0", [], ("runtimes/win/native/acme_crc.dll", Native(".dll")), ("runtimes/linux/native/libacme_crc.so", Native(".so")), ("runtimes/osx/native/libacme_crc.dylib", Native(".dylib")));
+		Add("Acme.All", "1.0.0", [("Acme.Most", "1.0.0")], ("lib/net10.0/_._", []));
+		Add("Acme.Most", "1.0.0", [("Acme.Widgets", "1.2.0")]);
 		Add("Acme.Tools", "1.0.0", [], ("build/Acme.Tools.targets", "<Project/>"u8.ToArray()));
 	}
 
@@ -72,6 +77,13 @@ sealed class Feed : IDisposable
 
 	static byte[] Library(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "cases", "libraries", "lib", name + ".dll"));
 
+	/// <summary>A library of .NET's with native code, where it is for this system, whose files end in <paramref name="extension"/>; else a file that is none.</summary>
+	static byte[] Native(string extension)
+	{
+		var name = (extension == ".dll" ? "" : "lib") + "System.IO.Compression.Native" + extension;
+		var file = Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), name);
+		return File.Exists(file) ? File.ReadAllBytes(file) : [1];
+	}
 	void Add(string id, string version, (string Id, string Version)[] needs, params (string Path, byte[] Content)[] files)
 	{
 		using var package = ZipFile.Open(Path.Combine(Source, $"{id}.{version}.nupkg"), ZipArchiveMode.Create);

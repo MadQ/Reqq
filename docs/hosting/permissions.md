@@ -249,6 +249,7 @@ script names, so it is for scripts you trust, unless you decide for each:
 - `AllowSources` says whether packages may come from sources that only a `nuget.config` in the scripts' folder, or above it, names. Without it, none do.
 - `Cancellation` stops a fetch, which then ends the run with an `OperationCanceledException`. A script's own token doesn't.
 - With a second argument, `new PackageFetcher(folder, kept)`, it keeps what it found in the folder `kept`, so that your program's next start needs no NuGet.
+- Native code in a package is found by itself. A resolver of your own names those files in `PackageFiles.NativeFiles`, for the system it runs on.
 - NuGet runs in a process of its own, so your program needs an installed .NET: one published as self-contained can't fetch.
 
 Keep one fetcher for each folder of scripts. The packages of a script are loaded apart from your program's own libraries, so the two may have different versions of one, and

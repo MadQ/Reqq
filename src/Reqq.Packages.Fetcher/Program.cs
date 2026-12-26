@@ -107,15 +107,15 @@ static partial class Fetching
 			var metadata = Path.Combine(folder, PackagingCoreConstants.NupkgMetadataFileExtension);
 			string[] files = [.. Real(library.RuntimeAssemblies).Select(path => Path.GetFullPath(path, folder))];
 			var wanted = Array.Find(request.Packages, p => p.Id.Equals(library.Name, StringComparison.OrdinalIgnoreCase));
-			if (Real(library.NativeLibraries).Any())
-				problems.Add(new(wanted?.Id, $"{(wanted is null ? $"the package '{library.Name}', which is needed," : "it")} has native code, which Reqq can't load from a package yet"));
-			else if (wanted is not null && files.Length == 0 && library.Dependencies.Count == 0)
+			// None for this system is no error: a package may need its native code on another one only.
+			string[] natives = [.. Real(library.NativeLibraries).Select(path => Path.GetFullPath(path, folder))];
+			if (wanted is not null && files.Length == 0 && natives.Length == 0 && library.Dependencies.Count == 0)
 				problems.Add(new(wanted.Id, $"it has no library for .NET {framework.Version.Major}"));
 			// NuGet takes the version a project asks for, and only warns (NU1605).
 			foreach (var needed in library.Dependencies)
 				if (Array.Find(request.Packages, p => p.Id.Equals(needed.Id, StringComparison.OrdinalIgnoreCase)) is { } asked && needed.VersionRange is { HasLowerBound: true } range && NuGetVersion.Parse(asked.Version) < range.MinVersion)
 					problems.Add(new(asked.Id, $"{asked.Version} is too old for the package '{library.Name}' {library.Version}, which needs {range.MinVersion} or newer"));
-			packages.Add(new(library.Name!, library.Version!.ToNormalizedString(), File.Exists(metadata) ? NupkgMetadataFileFormat.Read(metadata).Source ?? "" : "", file.Sha512 ?? "", files,
+			packages.Add(new(library.Name!, library.Version!.ToNormalizedString(), File.Exists(metadata) ? NupkgMetadataFileFormat.Read(metadata).Source ?? "" : "", file.Sha512 ?? "", files, natives,
 				[.. library.Dependencies.Select(needed => needed.Id)],
 				[.. log.All.Where(m => library.Name!.Equals(m.LibraryId, StringComparison.OrdinalIgnoreCase)).Select(m => Vulnerability().Match(m.Message)).Where(found => found.Success)
 					.Select(found => $"{found.Groups[1].Value} severity, {found.Groups[2].Value.TrimEnd('.')}").Distinct()]));
