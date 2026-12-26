@@ -271,6 +271,7 @@ C:\Scripts\bin\main.dll
 ```
 
 The folder holds all that the program needs but .NET itself: copy it whole. The .NET it needs is the one `reqq` runs on, or a later patch of it.
+Reqq's libraries in it are under the [MIT License](https://github.com/MadQ/Reqq/blob/dev/LICENSE): when you give the program to others, put a copy of that beside it.
 
 | File | What it is |
 |---|---|

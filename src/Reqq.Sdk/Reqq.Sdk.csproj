@@ -36,7 +36,7 @@
 			<_ReqqCommand>$(ArtifactsPath)\bin\Reqq.Cli\$(Configuration.ToLowerInvariant())\</_ReqqCommand>
 		</PropertyGroup>
 		<ItemGroup>
-			<_ReqqCommandFile Include="$(_ReqqCommand)*.dll;$(_ReqqCommand)reqq.deps.json;$(_ReqqCommand)reqq.runtimeconfig.json" Exclude="$(_ReqqCommand)reqq-preview.dll" />
+			<_ReqqCommandFile Include="$(_ReqqCommand)*.dll;$(_ReqqCommand)reqq.deps.json;$(_ReqqCommand)reqq.runtimeconfig.json;$(_ReqqCommand)LICENSE.txt;$(_ReqqCommand)THIRD-PARTY-NOTICES.txt" Exclude="$(_ReqqCommand)reqq-preview.dll" />
 			<None Include="@(_ReqqCommandFile)" Pack="true" PackagePath="tools" />
 			<None Include="$(_ReqqCommand)nuget\**" Pack="true" PackagePath="tools\nuget" />
 		</ItemGroup>

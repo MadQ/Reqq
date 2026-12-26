@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
 	<Metadata>
-		<Identity Id="Reqq.VisualStudio" Version="0.7.0" Language="en-US" Publisher="MadQ" />
+		<Identity Id="Reqq.VisualStudio" Version="0.7.1" Language="en-US" Publisher="Quinten Martens" />
 		<DisplayName>Reqq</DisplayName>
 		<Description>Errors as you type, completion, hover, go to definition, debugging and colors for Reqq scripts (.reqq), and Reqq projects (.rqproj).</Description>
 		<MoreInfo>https://github.com/MadQ/Reqq</MoreInfo>
+		<License>LICENSE.txt</License>
 		<Icon>reqq-128.png</Icon>
 		<Tags>reqq, language, script</Tags>
 	</Metadata>

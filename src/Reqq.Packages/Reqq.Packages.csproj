@@ -7,6 +7,8 @@
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
 		<IsPackable>true</IsPackable>
 		<PackageId>Reqq.Packages</PackageId>
+		<!-- NU5100: DLLs outside lib/, which are the fetcher's: a program of its own. -->
+		<NoWarn>$(NoWarn);NU5100</NoWarn>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -26,7 +28,10 @@
 		<ItemGroup>
 			<_ReqqFetcherFile Include="$(_ReqqFetcherFolder)**\*.dll;$(_ReqqFetcherFolder)reqq-fetch.deps.json;$(_ReqqFetcherFolder)reqq-fetch.runtimeconfig.json" />
 			<None Include="@(_ReqqFetcherFile)" Link="nuget\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false"
-				Pack="true" PackagePath="contentFiles\any\any\nuget\%(RecursiveDir)" PackageCopyToOutput="true" />
+				Pack="true" PackagePath="contentFiles\any\any\nuget" PackageCopyToOutput="true" />
+			<!-- The licenses of those libraries go where they go, into a host's own output too. -->
+			<None Include="..\..\THIRD-PARTY-NOTICES.txt" Link="nuget\THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false"
+				Pack="true" PackagePath="contentFiles\any\any\nuget" PackageCopyToOutput="true" />
 		</ItemGroup>
 	</Target>
 </Project>

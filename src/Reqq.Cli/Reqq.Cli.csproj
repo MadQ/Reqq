@@ -27,6 +27,12 @@
 		<None Include="$(ArtifactsPath)\publish\Reqq.Preview\release_win-x64\reqq-preview.dll" Condition="Exists('$(ArtifactsPath)\publish\Reqq.Preview\release_win-x64\reqq-preview.dll')" CopyToOutputDirectory="PreserveNewest" Visible="false" />
 	</ItemGroup>
 
+	<!-- The licenses go wherever the command goes: those of the libraries it brings along ask for it. -->
+	<ItemGroup>
+		<None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="..\..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
 	<ItemGroup>
 		<ProjectReference Include="..\Reqq.Repl\Reqq.Repl.csproj" />
 		<ProjectReference Include="..\Reqq.LanguageServer\Reqq.LanguageServer.csproj" />
