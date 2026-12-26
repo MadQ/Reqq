@@ -1071,24 +1071,12 @@ static class Command
 	/// </summary>
 	static string AllowNamespaceName(string ns)
 	{
-		if (HasNamespace(typeof(object).Assembly, ns))
+		if (Reqq.Runtime.AssemblyTypes.Find(typeof(object).Assembly, ns: ns).Any())
 			return ns;
 		foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-			if (!assembly.IsDynamic && !assembly.IsCollectible && HasNamespace(assembly, ns))
+			if (!assembly.IsDynamic && !assembly.IsCollectible && Reqq.Runtime.AssemblyTypes.Find(assembly, ns: ns).Any())
 				return $"\"{ns}, {assembly.GetName().Name}\"";
 		return ns;
-
-		static bool HasNamespace(Assembly assembly, string ns)
-		{
-			try
-			{
-				return assembly.GetExportedTypes().Any(t => t.Namespace == ns);
-			}
-			catch (Exception e) when (e is NotSupportedException or ReflectionTypeLoadException or FileNotFoundException)
-			{
-				return false;
-			}
-		}
 	}
 
 	/// <summary>

@@ -2133,3 +2133,5 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-25: §1, *Stating what a script needs*: `use` takes a namespace of one word when a library of the script's has it.
 - 2026-12-26: §1, *Libraries of a script's own*: two libraries with a type of one full name can be used together, and naming the type is RQ0228, where
 	any `use` of its namespace stopped `reqq` with an ArgumentException.
+- 2026-12-26: §1: a type that .NET can't load, as its base type is in a missing assembly, say, no longer hides the others of its assembly from a
+	grant of a namespace, a `use` or an error's "not granted". Every loaded assembly is searched by the names in its metadata, and only the types that match are loaded (#39).
