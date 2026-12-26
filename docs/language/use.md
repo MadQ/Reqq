@@ -62,7 +62,9 @@ type of the same simple name in another namespace is reported as usual.
 
 `use System.IO` asks for the whole namespace, but for none below it, such as `System.IO.Compression`. It is met only when
 the host granted the namespace as one, or an assembly with types in it. Types of it granted one by one do not meet it.
-`System` alone, a name without a dot, is [RQ0019](../diagnostics/RQ0019.md).
+
+A name without a dot, such as `use Dapper`, is the namespace of one of the script's [libraries](libraries.md), or of what its
+[project](projects.md) references. Where none of them has it, it is [RQ0019](../diagnostics/RQ0019.md), as `System` alone is.
 
 An unmet namespace is [RQ0177](../diagnostics/RQ0177.md), and the uses of its types report nothing more.
 
@@ -99,7 +101,7 @@ from `RunResult.MissingGrants` and `RunResult.MissingNamespaces`.
 
 | Diagnostic | Cause |
 |---|---|
-| [RQ0019](../diagnostics/RQ0019.md) | a type or namespace named without a dot |
+| [RQ0019](../diagnostics/RQ0019.md) | a name without a dot that is no namespace of a library's |
 | [RQ0021](../diagnostics/RQ0021.md) | `use` written with capitals |
 | [RQ0040](../diagnostics/RQ0040.md) | a `use` that does not come first |
 | [RQ0101](../diagnostics/RQ0101.md) | a type that does not exist |

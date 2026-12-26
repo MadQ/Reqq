@@ -36,6 +36,9 @@ public static class Parser
 	/// </summary>
 	public const int MaxNesting = 1000;
 
+	/// <summary>What a <c>use</c> needs, for <see cref="DiagnosticCode.Expected"/>: the parser reports it, or the binder where a lone name is no library's namespace.</summary>
+	public const string UseNeeds = "a qualified name, of a type or a namespace: 'use System.IO.File' or 'use System.IO'";
+
 	/// <summary>
 	/// Lexes and parses <paramref name="text"/>, with blank concatenation on or off as
 	/// <paramref name="abutment"/> says, and arithmetic checked or not as <paramref name="isChecked"/>
@@ -843,9 +846,9 @@ public static class Parser
 
 		void ParseUseType()
 		{
-			// A simple name would say nothing to a host that has not granted the type: 'File' could be any File.
-			if (Current.Kind != TokenKind.Identifier || Peek(1).Kind != TokenKind.Dot)
-				Report(DiagnosticCode.Expected, Here, "a qualified name, of a type or a namespace: 'use System.IO.File' or 'use System.IO'");
+			// A lone name is one too: of a library's namespace, 'use Dapper'. Whether there is such a library is the binder's to say.
+			if (Current.Kind != TokenKind.Identifier)
+				Report(DiagnosticCode.Expected, Here, UseNeeds);
 			ParseType();
 			// 'A.B? of T' is the binder's to report, where the Generic's name can be seen.
 			if (nodes[count - 1].Kind == NodeKind.Nullable)

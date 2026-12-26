@@ -1,0 +1,5 @@
+-- A namespace of one word is met by a library that has it, as many packages do. Those below it are not brought along.
+requires library "lib/Acme.Gears.dll"
+use Acme
+
+say Bolt(3).Length

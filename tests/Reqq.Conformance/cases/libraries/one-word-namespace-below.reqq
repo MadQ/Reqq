@@ -1,0 +1,5 @@
+-- invalid: RQ0225
+-- 'use Acme' names the types in Acme itself, as C#'s 'using' does, and none in Acme.Gears.
+requires library "lib/Acme.Gears.dll"
+use Acme
+say Gear(3).Teeth
