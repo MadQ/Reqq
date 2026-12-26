@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-26 00:55 EST (Eastern Standard Time)**
+**2026-12-26 02:24 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `6f3429d`. All 3,433 tests passed on `6e270af`, on Windows; only the editors' extensions and docs changed after it. No branch waits.
+merged into `dev` and pushed. The last merge is `73ee947`. All 3,526 tests passed on it, on Windows: one, a sample with a regex, only when its suite ran again by itself, as its time limit had run out with all suites at once. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -75,6 +75,8 @@ merged into `dev` and pushed. The last merge is `6f3429d`. All 3,433 tests passe
 | `433204d` | `reqq --debug` runs a script for a .NET debugger, with its debug information in memory ([page](../language/command.md#debugging-a-script)); `ReqqEngine.Debug` for hosts. No debug adapter of our own is needed, which is idea 24 now |
 | `21a7acf` | F5 in Visual Studio Code debugs the open script, with no `launch.json`, by the C# extension's debugger. The extension is 0.7.0 |
 | `6f3429d` | F5 in Visual Studio debugs the open script when no solution is open, and *Debug Reqq Script* always. The extension is 0.6.0. The last of the seven slices |
+| `a6da0e3` | Two libraries with a type of one full name can be used together; naming the type is RQ0228. Any `use` of its namespace crashed `reqq` before |
+| `73ee947` | NuGet packages in scripts, slice 1 of 3: `requires package "Dapper" "2.1.35"` ([page](../language/packages.md), [why](../design/packages.md)), RQ0056 to RQ0059, `ReqqEngine.Packages` for hosts, the library `Reqq.Packages` with NuGet in a process of its own, `--allow package:` and `--allow feed:`, and `--build`. Packages with native code are an error, and so is the clause in the REPL and the editors |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -174,6 +176,10 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 
 ## Known limits
 
+- **A rare crash:** the Semantics tests died once of a stack overflow in .NET's `GetExportedTypes`, and not in 464 runs afterwards ([#39](https://github.com/MadQ/Reqq/issues/39)). A run that ends like this has no failed test: look at
+  `Test run summary: Passed!`, or the exit code, and not at `failed: 0`.
+- Packages were fetched from nuget.org by hand only; the tests use a folder. Not covered by a test: a known vulnerability in the question (one was seen in what `reqq` keeps), the question at a console (tried by a script, "once" only), and a private feed
+  that needs signing in, which was not tried at all. Nothing of it was run on Linux or macOS; the names of their systems were tried on Windows.
 - A script of a project that `reqq` runs by itself may lack a `use`: the editor goes by the project's build and doesn't say so.
 - A program built by a `reqq` that was published for one system runs on that system only. One of a `.rqproj` runs on any.
 - MSBuild and NuGet remember a package by its version: after a change of `Reqq.Sdk` with the same one, delete `~/.nuget/packages/reqq.sdk` and end
@@ -235,7 +241,8 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **Packages,** `requires package "Dapper" "2.1.35"`, agreed too, four slices ([the note](../design/packages.md)).
+- **Packages, slices 2 and 3:** native code, tried with SQLite, then the REPL and the editors ([the note](../design/packages.md)). Agreed; each waits for the owner's go-ahead.
+- **The rare crash** of [#39](https://github.com/MadQ/Reqq/issues/39): an error that reads names from metadata would avoid it.
 - **`Reqq.Sdk` on nuget.org:** nothing is published. Until then a project needs the package from a folder.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
