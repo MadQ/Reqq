@@ -619,5 +619,28 @@ Using the explicit type is kind of inconvenient. Let's talk about this at some p
     I would rather take the "imperfection" and accept both the benefits and disadvantages too. We could also make it either opt-in or opt-out, so pundits can have their way.
 
 
+## 22. Create custom .net attributes for types, fields, consts, methods, properties, (events?), etc., so that a code generator can create pre-built `ReqqEngine` factories.
+
+**Status:** raw, from the owner.
+
+Also include a supporting infrastructure for this, as necessary. We might need to unseal `ReqqEngine` and related types so 
+that the generator can build the required code.
 
 
+## 23. Exposed properties and methods can run on several threads, so it's on the author of the exposed things handle synchronization. Should we add a way "auto-handle" that for the author?
+
+**Status:** raw, from the owner.
+
+For example, the author could provide either a `Lock` instance (or any other synchronization object?), or `Action<T>`s/`Func<T,TResult>`s for pre and post access to the exposed thing. It is still the author's responsibility to get the syncronization right. I haven't really thought this through yet. Let's discuss.
+
+## 24. A debugger of Reqq's own: a debug adapter in `reqq`
+
+**Status:** set aside (2026-12-26) for the .NET debugger, which can debug a script that `reqq --debug` runs ([how](visual-studio.md#running-and-debugging)). Written down for what that leaves out.
+
+It would speak the Debug Adapter Protocol, as the language server speaks its own, and run the script on the interpreter with a check at each clause, where [interactive tracing](../language/trace.md#interactive-tracing) pauses now. It would give:
+
+- **watches and conditions in Reqq,** where the .NET debugger takes C#, with `total.Value` for a variable that a lambda shares;
+- **the code of an `interpret`,** a step at a time;
+- **editors that Microsoft's debugger may not be used in,** such as VSCodium and Cursor.
+
+The price is a whole debugger to write and keep: stepping, the calls that led there, variables, threads and `async`. And it would show the interpreter, not the IL tier.
