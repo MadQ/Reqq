@@ -48,7 +48,7 @@
 		<PropertyGroup>
 			<_ReqqTemplates>$(IntermediateOutputPath)templates/</_ReqqTemplates>
 			<_ReqqTemplatePackage>$(IntermediateOutputPath)Reqq.Templates.nupkg</_ReqqTemplatePackage>
-			<_ReqqNuspec><![CDATA[<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Reqq.Templates</id><version>0.1.0</version><authors>MadQ</authors><description>The template for a Reqq project.</description></metadata></package>]]></_ReqqNuspec>
+			<_ReqqNuspec><![CDATA[<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Reqq.Templates</id><version>0.1.0</version><authors>Quinten Martens</authors><license type="expression">MIT</license><description>The template for a Reqq project.</description></metadata></package>]]></_ReqqNuspec>
 		</PropertyGroup>
 		<ItemGroup>
 			<_ReqqTemplate Include="../../src/Reqq.Sdk/Templates/**" />
@@ -60,6 +60,14 @@
 		<ZipDirectory SourceDirectory="$(_ReqqTemplates)" DestinationFile="$(_ReqqTemplatePackage)" Overwrite="true" />
 		<ItemGroup>
 			<Content Include="$(_ReqqTemplatePackage)" IncludeInVSIX="true" VSIXSubPath="Templates" />
+		</ItemGroup>
+	</Target>
+
+	<!-- A .vsix takes a license in .txt or .rtf only, and a linked file goes in under its own name. -->
+	<Target Name="ReqqNameLicense" BeforeTargets="BeforeBuild">
+		<Copy SourceFiles="../../LICENSE" DestinationFiles="$(IntermediateOutputPath)LICENSE.txt" />
+		<ItemGroup>
+			<Content Include="$(IntermediateOutputPath)LICENSE.txt" Link="LICENSE.txt" IncludeInVSIX="true" />
 		</ItemGroup>
 	</Target>
 

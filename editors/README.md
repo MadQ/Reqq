@@ -9,7 +9,7 @@ It isn't in the marketplace. Make the package and install it, in `editors/vscode
 
 ```
 npm ci
-npx --yes @vscode/vsce package --skip-license --out reqq.vsix
+npx --yes @vscode/vsce package --out reqq.vsix
 code --install-extension reqq.vsix
 ```
 
