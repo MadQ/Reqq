@@ -27,6 +27,7 @@ The kettle is on.
 The kettle is on.
 ```
 
+- **`dotnet new reqq` writes both files,** in a folder `kettle` with `--output kettle`, once `dotnet new install Reqq.Sdk` has fetched the template.
 - **The program is called as the project is.** An `AssemblyName` in the project gives it another name.
 - **`dotnet run` builds and starts it,** and `dotnet publish` makes a folder to give away: with `--self-contained` it runs where .NET isn't installed, and with `-p:PublishSingleFile=true`
 	it is one file.
@@ -40,6 +41,8 @@ The kettle is on.
 > dotnet pack src/Reqq.Sdk -c Release
 > dotnet nuget add source <the repository's folder>/artifacts/package/release --name reqq
 > ```
+>
+> Without that, a project fails to build, and to open in Visual Studio, as `The SDK 'Reqq.Sdk/0.1.0' specified could not be found`.
 >
 > When you make it again later, delete the folder `.nuget/packages/reqq.sdk` in your home folder: NuGet keeps the first one it saw of a version.
 
@@ -66,8 +69,15 @@ say DbString.DefaultLength
 - A script can use what a package brings along too, as in C#.
 - A `requires library` works in a project as well, for a DLL that is just a file.
 
-> [!NOTE]
-> An editor checks a script by itself, and doesn't know its project yet. It reports the `use` of a package's namespace as an error where the build has none.
+### In an editor
+
+Visual Studio Code and Visual Studio check a script against the libraries of its project: the `.rqproj` in the script's folder, or in the nearest folder above it.
+
+- **Build once, with `dotnet build`.** An editor knows a project's libraries from a list that a build leaves in the project's folder `obj`. Until then a `use` of a package's namespace is an
+	error there, which says so. Visual Studio makes the list itself when it opens the project.
+- **After that it follows.** A few seconds after you add a package and build, or build a C# project again, the script is checked against what is there now.
+- **A project whose `obj` lies elsewhere** is not found, as with .NET's `UseArtifactsOutput`: its scripts have errors in the editor and none in the build.
+- **A module outside the project's folder** is not one of the project's when you open it by itself, as nothing there says so.
 
 ## Which scripts are in it
 
@@ -88,7 +98,17 @@ optimizes.
 
 ## In a solution
 
-`dotnet sln add kettle` adds the project to a solution. Visual Studio can't open it yet.
+`dotnet sln add kettle` adds the project to a solution, with C# projects or without.
+
+## In Visual Studio
+
+Visual Studio 2026 opens a project, by itself or in a solution, with [Reqq's extension](https://github.com/MadQ/Reqq/blob/dev/editors/README.md#visual-studio):
+
+- **To start one,** choose *Create a new project* and look for `reqq`.
+- **F5 builds the program and debugs it,** and F9 sets a breakpoint in a script. Ctrl+F5 starts it without a debugger.
+- **Solution Explorer** shows the scripts in the folder, a new one too. The project needs no line for them.
+- **Packages** come from *Manage NuGet Packages*, as in a C# project.
+- **There is no properties page.** Double-click the project to change what it says.
 
 ## What does not work
 

@@ -64,6 +64,10 @@ public class ProjectTests
 	/// <remarks>
 	/// The package has reference assemblies, which are there to compile against and have no code: a program with a copy of one would fail. The C# project uses
 	/// the package too, and so has a copy of its libraries beside its own, which must not count as a second.
+	/// <para>
+	/// The list for the language server is there before anything is built, by the target Visual Studio runs when it opens a project, and names the C# project's library,
+	/// which is not there then. A build leaves it as it is.
+	/// </para>
 	/// </remarks>
 	[Test]
 	public async Task A_script_uses_what_its_project_references()
@@ -93,8 +97,16 @@ public class ProjectTests
 		folder.Write("parts/other.reqq", "this is no Reqq (");
 
 		await Assert.That(folder.Dotnet("build", "own").Code).IsEqualTo(0);
+		await Assert.That(folder.Dotnet("restore", "parts").Code).IsEqualTo(0);
+		await Assert.That(folder.Dotnet("msbuild", "parts", "-t:CompileDesignTime", "-p:DesignTimeBuild=true", "-p:BuildProjectReferences=false").Code).IsEqualTo(0);
+		var listed = File.ReadAllLines(folder.At("parts/obj/parts.rqproj.references.txt"));
+		await Assert.That(listed.Select(file => Path.GetFileName(file)!)).IsEquivalentTo(["Acme.Widgets.dll", "Acme.Gears.dll", "Tally.dll"]);
+		await Assert.That(listed.Where(File.Exists).Count()).IsEqualTo(2);
+
 		var build = folder.Dotnet("build", "parts");
 
+		await Assert.That(File.ReadAllLines(folder.At("parts/obj/parts.rqproj.references.txt"))).IsEquivalentTo(listed);
+		await Assert.That(listed.All(File.Exists)).IsTrue();
 		await Assert.That(build.Output).Contains(" 0 Warning(s)\n    0 Error(s)");
 		await Assert.That(folder.Program("parts/bin/Debug/net11.0/parts")).IsEqualTo(new Run(0, "16 3 mine\n"));
 	}
@@ -140,6 +152,24 @@ public class ProjectTests
 		await Assert.That(folder.Dotnet("sln", "all.slnx", "add", "kettle").Code).IsEqualTo(0);
 
 		await Assert.That(File.ReadAllText(folder.At("all.slnx"))).Contains("Type=\"13b669be-bb05-4ddf-9536-439f39a36129\"");
+	}
+
+	/// <summary>
+	/// The package is <c>dotnet new</c>'s too: <c>dotnet new reqq</c> makes a project that builds and runs, called as its folder. It fails when the version that the template names is not
+	/// the package's own, which has to be written there by hand.
+	/// </summary>
+	/// <remarks>The templates are installed for this test alone, in a folder of its own (<c>--debug:custom-hive</c>), not for the user.</remarks>
+	[Test]
+	public async Task The_template_makes_a_project_that_runs()
+	{
+		using var folder = new ProjectFolder();
+		string[] own = ["--debug:custom-hive", folder.At("hive")];
+		await Assert.That(folder.Dotnet(["new", "install", "feed/Reqq.Sdk.0.1.0.nupkg", .. own]).Code).IsEqualTo(0);
+
+		await Assert.That(folder.Dotnet(["new", "reqq", "--output", "teapot", .. own]).Code).IsEqualTo(0);
+
+		await Assert.That(folder.Dotnet("build", "teapot").Output).Contains(" 0 Warning(s)\n    0 Error(s)");
+		await Assert.That(folder.Program("teapot/bin/Debug/net11.0/teapot")).IsEqualTo(new Run(0, "Ahoy!\n"));
 	}
 
 	/// <summary>Whether .NET is told not to optimize the library at <paramref name="path"/>: the flag 0x100 of its <c>Debuggable</c> attribute, whose value is a 1 in two bytes, then the flags.</summary>

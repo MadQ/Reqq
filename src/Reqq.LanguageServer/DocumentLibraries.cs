@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
+using Reqq.Hosting;
 
 namespace Reqq.LanguageServer;
 
@@ -29,23 +30,28 @@ public sealed class DocumentLibraries
 
 	/// <summary>
 	/// The files, by their full paths, that a program references, each called as its library is. Where a library needs one of these, it gets that one
-	/// and not a copy beside itself, which can be of another version.
+	/// and not a copy beside itself, which can be of another version. Other files than before make it forget every library.
 	/// </summary>
 	public IReadOnlyList<string> References
 	{
-		init => referenced = value.DistinctBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase).ToDictionary(file => Path.GetFileNameWithoutExtension(file)!, StringComparer.OrdinalIgnoreCase);
-	}
+		get;
+		set
+		{
+			if (field.SequenceEqual(value, FileUris.Paths))
+				return;
+			Forget();
+			field = value;
+			referenced = value.DistinctBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase).ToDictionary(file => Path.GetFileNameWithoutExtension(file)!, StringComparer.OrdinalIgnoreCase);
+		}
+	} = [];
 
-	readonly Dictionary<string, string> referenced = [];
+	Dictionary<string, string> referenced = [];
 
 	/// <summary>The libraries loaded into <see cref="context"/>, those that the script's own need among them, by their full paths.</summary>
 	readonly Dictionary<string, Assembly> loaded = new(FileUris.Paths);
 
 	/// <summary>What each file looked for was then, those that were not there too.</summary>
-	readonly Dictionary<string, (DateTime Written, long Length)> files = new(FileUris.Paths);
-
-	/// <summary>Whether one could not be loaded: a build may have been writing it, and another of its name may have taken its place.</summary>
-	bool failed;
+	readonly FileStamps files = new();
 
 	/// <summary>What <see cref="Load"/> was asked for since the last <see cref="Forget"/>, and since the last <see cref="Refresh"/>, each path once and in order.</summary>
 	readonly List<string> ever = [], now = [];
@@ -54,15 +60,39 @@ public sealed class DocumentLibraries
 	/// Whether a library loaded for an earlier text of the document may be in the way of one this text requires, or needs: another version of
 	/// it, say, whose path was changed in the script. After a <see cref="Forget"/> the answer is for the text as it is.
 	/// </summary>
-	/// <remarks>Which of two of a name is loaded depends on what was asked for and in which order, and on what could be read (<see cref="failed"/>).</remarks>
+	/// <remarks>Which of two of a name is loaded depends on what was asked for and in which order, and on what could be read, which <see cref="files"/> knows.</remarks>
 	public bool IsInTheWay => !ever.SequenceEqual(now, FileUris.Paths);
 
-	/// <summary>Forgets every library when a file of one has changed, or one could not be loaded. To be called before the document is looked at.</summary>
-	public void Refresh()
+	/// <summary>Forgets every library when a file of one has changed, one that could not be loaded too; whether it did. To be called before the document is looked at.</summary>
+	public bool Refresh()
 	{
 		now.Clear();
-		if (failed || files.Any(file => Stamp(file.Key) != file.Value))
-			Forget();
+		if (!HaveChanged([]))
+			return false;
+		Forget();
+		return true;
+	}
+
+	/// <summary>Whether the file of a library is another now, or there. See <see cref="FileStamps.HaveChanged"/>.</summary>
+	internal bool HaveChanged(Dictionary<string, (DateTime, long)> now) => files.HaveChanged(now);
+
+	/// <summary>The libraries of <see cref="References"/>, but for those that are not there, or are none: what is wrong with one, a build says.</summary>
+	internal IReadOnlyList<ScriptLibrary> LoadReferences()
+	{
+		List<ScriptLibrary> libraries = [];
+		foreach (var path in References)
+			try
+			{
+				files.Note(path);
+				if (File.Exists(path))
+					libraries.Add(new(Load(path)) { File = path });
+			}
+			catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
+			{
+				// As if it were not there.
+			}
+
+		return libraries;
 	}
 
 	public void Forget()
@@ -71,7 +101,6 @@ public sealed class DocumentLibraries
 		context = null;
 		loaded.Clear();
 		files.Clear();
-		failed = false;
 		ever.Clear();
 		now.Clear();
 	}
@@ -111,16 +140,15 @@ public sealed class DocumentLibraries
 			context.Resolving += (_, needed) => Needed(needed);
 		}
 
-		var stamp = Stamp(path);
+		files.Note(path);
 		try
 		{
-			var library = context.LoadFromStream(new MemoryStream(WithoutCode(File.ReadAllBytes(path))));
-			files[path] = stamp;
-			return loaded[path] = library;
+			return loaded[path] = context.LoadFromStream(new MemoryStream(WithoutCode(File.ReadAllBytes(path))));
 		}
-		catch
+		catch (IOException e) when (e is not (FileLoadException or FileNotFoundException or DirectoryNotFoundException))
 		{
-			failed = true;
+			// Somebody has it open. What else can go wrong stays so until a file changes: it is no .NET code, or another of its name is loaded.
+			files.Retry(path);
 			throw;
 		}
 	}
@@ -190,7 +218,7 @@ public sealed class DocumentLibraries
 			if (loaded.TryGetValue(path, out var known))
 				return known;
 			// Missing, it may come: .NET does not ask twice, so the others have to be loaded again then.
-			files[path] = Stamp(path);
+			files.Note(path);
 			try
 			{
 				if (File.Exists(path))
@@ -206,7 +234,4 @@ public sealed class DocumentLibraries
 	}
 
 	static string Beside(string path, AssemblyName name) => Path.Combine(Path.GetDirectoryName(path)!, $"{name.Name}.dll");
-
-	/// <summary>When the file at <paramref name="path"/> was written, and its length: nothing for one that is not there.</summary>
-	static (DateTime, long) Stamp(string path) => new FileInfo(path) is { Exists: true } file ? (file.LastWriteTimeUtc, file.Length) : default;
 }

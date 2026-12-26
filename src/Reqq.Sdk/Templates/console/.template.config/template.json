@@ -1,0 +1,23 @@
+{
+	"$schema": "http://json.schemastore.org/template",
+	"author": "MadQ",
+	"classifications": ["Common", "Console"],
+	"identity": "Reqq.Console",
+	"groupIdentity": "Reqq.Console",
+	"name": "Reqq Console App",
+	"description": "A project for a console program in Reqq",
+	"shortName": "reqq",
+	"tags": { "language": "Reqq", "type": "project" },
+	"sourceName": "Kettle",
+	"preferNameDirectory": true,
+	"defaultName": "ReqqApp",
+	"primaryOutputs": [{ "path": "Kettle.rqproj" }],
+	"postActions": [
+		{
+			"description": "Restore the packages the project needs.",
+			"manualInstructions": [{ "text": "Run 'dotnet restore'" }],
+			"actionId": "210D431B-A78B-4D2F-B762-4ED3E3EA9025",
+			"continueOnError": true
+		}
+	]
+}

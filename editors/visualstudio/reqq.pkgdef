@@ -7,3 +7,21 @@
 "source.reqq"="$PackageFolder$\language-configuration.json"
 [$RootKey$\TextMate\LanguageConfiguration\ContentTypeMapping]
 "reqq"="$PackageFolder$\language-configuration.json"
+
+; .rqproj files, in the shape of Visual Studio's own msbuildproj.pkgdef. The package is its Common Project System: there is no code of ours in it.
+[$RootKey$\Projects\{6E5AB8AF-FB81-4C50-994A-8F4251BB4EC4}]
+@="ProjectFactory"
+"DisplayName"="Reqq"
+"DisplayProjectFileExtensions"="Reqq Project Files (*.rqproj);*.rqproj"
+"Package"="{3347BEE8-D7A1-4082-95E4-38A439553CC2}"
+"DefaultProjectExtension"="rqproj"
+"PossibleProjectExtensions"="rqproj"
+"Language(VsTemplate)"="Reqq"
+"DisableAsynchronousSolutionLoad"=dword:00000000
+"DisableAsynchronousProjectTreeLoad"=dword:00000001
+"PrefetchFactory"="{3998970A-AEE1-4216-A54F-0A99D20A1FAB}"
+"Capabilities"="HandlesOwnReload;OpenProjectFile"
+
+; The templates for "Create a new project".
+[$RootKey$\TemplateEngine\Templates\Reqq]
+"InstalledPath"="$PackageFolder$\Templates"

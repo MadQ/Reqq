@@ -74,6 +74,7 @@ foreach (var diagnostic in engine.Check(script, "job.reqq", grantUses: true).Dia
 
 - The errors and warnings are the ones `Run` would give. A diagnostic's end is the place after its last character, so an editor can
 	underline what it is about.
+- `references` gives the script libraries without a [`requires library`](../language/libraries.md), as `Build` does for a project's.
 - `grantUses: true` takes each [`use`](../language/use.md) for a grant, for this check alone: `File` is no error here, though the
 	engine grants it to nobody. `Path` is one, as the script doesn't ask for it. Leave it out to check against what the engine grants.
 - Nothing of the script runs, but its [modules](../language/requires.md) are loaded, through `engine.Modules`.

@@ -15,6 +15,19 @@
 		<GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
 	</PropertyGroup>
 
+	<!--
+		What Visual Studio needs to open the project. Its own part for .NET projects, which is nowhere else and which a build does not use; what a
+		script is, or Solution Explorer shows none; and that the project says which configurations it has, or they are guessed from its conditions.
+	-->
+	<PropertyGroup>
+		<_ReqqVisualStudio>$(MSBuildExtensionsPath)\Microsoft\VisualStudio\Managed\Microsoft.Managed.DesignTime.targets</_ReqqVisualStudio>
+	</PropertyGroup>
+	<Import Project="$(_ReqqVisualStudio)" Condition="Exists('$(_ReqqVisualStudio)')" />
+	<ItemGroup>
+		<ProjectCapability Include="Reqq;ProjectConfigurationsDeclaredDimensions" />
+		<PropertyPageSchema Include="$(MSBuildThisFileDirectory)Reqq.ProjectItems.xaml" />
+	</ItemGroup>
+
 	<Import Project="$(MSBuildToolsPath)\Microsoft.Common.targets" />
 
 	<PropertyGroup>
@@ -23,7 +36,8 @@
 
 	<!-- Those of a language, which the common targets call. -->
 	<Target Name="CreateManifestResourceNames" />
-	<Target Name="CompileDesignTime" />
+	<!-- What Visual Studio runs when it opens the project or its references change: nothing is compiled, and the editor learns the libraries. -->
+	<Target Name="CompileDesignTime" DependsOnTargets="ReqqListReferences" />
 
 	<!-- First of all, a restore too: else the first error would be one about a package. -->
 	<Target Name="ReqqCheckProject">
@@ -33,7 +47,24 @@
 			Text="Reqq builds console programs only, so far: the project's OutputType has to be 'Exe', and is '$(OutputType)'" />
 	</Target>
 
-	<Target Name="ReqqPrepare" DependsOnTargets="ResolveAssemblyReferences">
+	<Target Name="ReqqListReferences" DependsOnTargets="ResolveAssemblyReferences">
+		<ItemGroup>
+			<!--
+				The libraries that go beside the program, and not @(ReferencePath): that has a package's reference assemblies, which have no code to
+				run. Not the native ones and the translated texts among them, nor .NET itself, which a self-contained program has there too.
+			-->
+			<_ReqqReference Include="@(ReferenceCopyLocalPaths)"
+				Condition="'%(Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == '' and ('%(ReferenceCopyLocalPaths.AssetType)' == '' or '%(ReferenceCopyLocalPaths.AssetType)' == 'runtime')" />
+			<_ReqqReference Remove="@(RuntimePackAsset)" />
+		</ItemGroup>
+		<!--
+			For the language server (ScriptProject), which finds it by the project's name alone, whatever is built. Written only when it differs, as each
+			change has the open scripts checked again. A clean leaves it: an editor needs it then too.
+		-->
+		<WriteLinesToFile File="$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).references.txt" Lines="@(_ReqqReference->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+	</Target>
+
+	<Target Name="ReqqPrepare" DependsOnTargets="ReqqListReferences">
 		<Error Condition="!Exists('$(MainScript)')" Code="RQ9010"
 			Text="the project's program is '$(MainScript)', which is not there: write it, or name another script in the project's MainScript" />
 		<PropertyGroup>
@@ -44,13 +75,6 @@
 			<_ReqqArguments Condition="'$(Optimize)' != 'true'">$(_ReqqArguments) --debug</_ReqqArguments>
 		</PropertyGroup>
 		<ItemGroup>
-			<!--
-				The libraries that go beside the program, and not @(ReferencePath): that has a package's reference assemblies, which have no code to
-				run. Not the native ones and the translated texts among them, nor .NET itself, which a self-contained program has there too.
-			-->
-			<_ReqqReference Include="@(ReferenceCopyLocalPaths)"
-				Condition="'%(Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == '' and ('%(ReferenceCopyLocalPaths.AssetType)' == '' or '%(ReferenceCopyLocalPaths.AssetType)' == 'runtime')" />
-			<_ReqqReference Remove="@(RuntimePackAsset)" />
 			<_ReqqInput Include="$(MainScript);@(_ReqqReference);$(ReqqCompiler);$(_ReqqReferences);$(_ReqqOptions)" />
 		</ItemGroup>
 		<!-- Written only when they differ, so that a changed reference or option is a changed file. -->
