@@ -455,7 +455,9 @@ public sealed class TypeScope
 			if (assembly is null && (from.IsDynamic || from.IsCollectible))
 				continue;
 			// A named assembly may be a facade (System.Runtime), whose types are forwarded to where they live, not exported.
-			var types = assembly is null ? AssemblyTypes.Find(from, ns: ns) : [.. from.GetExportedTypes(), .. from.GetForwardedTypes().Where(t => t.IsPublic)];
+			var types = assembly is null ? AssemblyTypes.Find(from, ns: ns)
+				: from.IsDynamic ? from.GetExportedTypes() // which says why it can't, as a dynamic one has no metadata to search
+				: AssemblyTypes.Find(from, ns: ns).Concat(Forwarded(from));
 			// The nested types come with the types they are in, as with a grant by type.
 			foreach (var type in types)
 				if (!type.IsNested && type.Namespace == ns)
@@ -468,6 +470,22 @@ public sealed class TypeScope
 		if (!found)
 			throw new ArgumentException($"No public type is in namespace '{ns}' {(assembly is null ? "in the loaded assemblies" : $"in assembly '{assembly.GetName().Name}'")}: a namespace is granted from where its types are, so name an assembly not loaded yet.", nameof(ns));
 		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries, Packages = Packages };
+
+		// One forwarded to an assembly that is missing is left out, as one that can't be loaded is.
+		static IEnumerable<Type> Forwarded(Assembly from)
+		{
+			Type?[] types;
+			try
+			{
+				types = from.GetForwardedTypes();
+			}
+			catch (ReflectionTypeLoadException e)
+			{
+				types = e.Types;
+			}
+
+			return types.OfType<Type>().Where(t => t.IsPublic);
+		}
 	}
 
 	/// <summary>

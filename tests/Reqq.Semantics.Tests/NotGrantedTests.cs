@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.Loader;
+using Reqq.Semantics.Symbols;
 
 namespace Reqq.Semantics.Tests;
 
@@ -14,6 +15,8 @@ public class NotGrantedTests
 	/// A library is written here with a class <c>System.Acme.Lantern</c>, in <c>System</c> as only such types are suggested, and one whose base
 	/// class is in a library that is missing. Naming <c>Lantern</c> is RQ0133, a type that is not granted. Until #39 the broken class made
 	/// the search skip the whole library, so the script was told that there is no such type (RQ0101), as it still is for a name nothing has.
+	/// Granting the namespace from that assembly, by its name as a collectible one needs, must then work too, or the error would send
+	/// its reader to a grant that throws: with it, the script has no error.
 	/// </summary>
 	[Test]
 	public async Task A_broken_type_does_not_hide_the_others_of_its_assembly()
@@ -34,7 +37,7 @@ public class NotGrantedTests
 			var assembly = context.LoadFromStream(image);
 			await Assert.That(BinderTestHelpers.DiagnosticIds("x as Lantern = null")).IsEqualTo("RQ0133");
 			await Assert.That(BinderTestHelpers.DiagnosticIds("x as NoSuchLantern = null")).IsEqualTo("RQ0101");
-			GC.KeepAlive(assembly);
+			await Assert.That(BinderTestHelpers.DiagnosticIds("x as Lantern = null", TypeScope.SafeCore.WithNamespace("System.Acme", assembly))).IsEqualTo("");
 		}
 		finally
 		{
