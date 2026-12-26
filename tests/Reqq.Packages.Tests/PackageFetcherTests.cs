@@ -120,14 +120,18 @@ public class PackageFetcherTests
 	/// </summary>
 	/// <remarks>
 	/// The fetcher is started as <see cref="PackageFetcher"/> does, but with the system's name of the test, as this .NET has only its own. <c>Acme.Native</c> has a library for <c>linux</c>, so finding
-	/// that error means the name led there. The last row is a system that no package here knows, to see that the error doesn't come always.
+	/// that error means the name led there. It has one for <c>osx</c> too, which a version in the name must not hide. The last rows are
+	/// systems it has none for, and which are not Linux.
 	/// </remarks>
 	[Test]
 	[Arguments("linux-x64", true)]
 	[Arguments("ubuntu.24.04-x64", true)]
 	[Arguments("alpine.3.22-arm64", true)]
-	[Arguments("freebsd-x64", false)]
-	public async Task A_distributions_own_name_for_the_system_is_Linux(string runtime, bool isLinux)
+	[Arguments("linux-musl-x64", true)]
+	[Arguments("osx.15-arm64", true)]
+	[Arguments("freebsd.14-x64", false)]
+	[Arguments("illumos-x64", false)]
+	public async Task A_systems_longer_name_leads_to_its_files(string runtime, bool hasFiles)
 	{
 		using var feed = new Feed();
 		var work = Directory.CreateDirectory(Path.Combine(feed.Folder, "work")).FullName;
@@ -138,8 +142,8 @@ public class PackageFetcherTests
 		var answer = await process.StandardOutput.ReadToEndAsync();
 		await process.WaitForExitAsync();
 
-		await Assert.That(answer.Contains("has native code")).IsEqualTo(isLinux);
-		await Assert.That(answer).Contains(isLinux ? "native" : "no library for .NET 11");
+		await Assert.That(answer.Contains("has native code")).IsEqualTo(hasFiles);
+		await Assert.That(answer).Contains(hasFiles ? "native" : "no library for .NET 11");
 	}
 	/// <summary>A fetch that waits for a source ends as soon as it is cancelled, with an <see cref="OperationCanceledException"/> to the caller of the run, and so does the process that fetched.</summary>
 	/// <remarks>

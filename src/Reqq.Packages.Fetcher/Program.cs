@@ -147,15 +147,17 @@ static partial class Fetching
 	{
 		var dash = runtime.LastIndexOf('-');
 		var (system, processor) = dash < 0 ? (runtime, "") : (runtime[..dash], runtime[dash..]);
-		string[] systems = system switch
+		// A .NET that was not built by Microsoft can name the version too, and a Linux distribution's own names the distribution: freebsd.14, ubuntu.24.04, alpine.3.22.
+		var family = system.Split('.')[0];
+		string[] broaderOnes = family switch
 		{
 			"win" => ["win"],
 			"unix" => ["unix"],
-			"linux" or "osx" or "freebsd" => [system, "unix"],
-			// A .NET that a Linux distribution built itself names the distribution: ubuntu.24.04, alpine.3.22.
-			_ when system.StartsWith("alpine", StringComparison.Ordinal) => [system, "linux-musl", "linux", "unix"],
-			_ => [system, "linux", "unix"],
+			"osx" or "freebsd" or "openbsd" or "netbsd" or "illumos" or "solaris" or "haiku" => [family, "unix"],
+			"alpine" => ["linux-musl", "linux", "unix"],
+			_ => ["linux", "unix"],
 		};
+		string[] systems = [.. broaderOnes.Prepend(system).Distinct()];
 		// Each imports the next broader system for the same processor, and itself for any.
 		var json = new StringBuilder("""{"runtimes":{"base":{},"any":{"#import":["base"]}""");
 		for (var i = 0; i < systems.Length; i++)
