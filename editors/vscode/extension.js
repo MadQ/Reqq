@@ -127,17 +127,19 @@ async function debug(script) {
 async function resolveDebugConfiguration(folder, config) {
 	if (!vscode.workspace.isTrusted)
 		return undefined;
-	const { program: script = await savedFile(), args = [], reqqArgs = [], ...rest } = config;
-	const program = script && programOrWarning();
+	const { program: given = await savedFile(), args = [], reqqArgs = [], ...rest } = config;
+	const program = given && programOrWarning();
 	if (!program || !await hasDebugger())
 		return undefined;
 
+	// One that begins with a variable, such as ${workspaceFolder}, gets its value only after this, and is no relative path.
+	const script = folder && !given.startsWith('${') ? path.resolve(folder.uri.fsPath, given) : given;
 	return {
 		// Where reqq can ask for what the script needs, and the script can read what is typed.
 		console: 'integratedTerminal',
 		internalConsoleOptions: 'neverOpen',
-		// The script's folder. The variables in it get their values only after this, so ${workspaceFolder}/a/b.reqq gives ${workspaceFolder}/a.
-		cwd: script === '${file}' ? '${fileDirname}' : /[\\/]/.test(script) ? path.dirname(script) : folder?.uri.fsPath,
+		// The script's folder. ${workspaceFolder}/a/b.reqq gives ${workspaceFolder}/a.
+		cwd: script === '${file}' ? '${fileDirname}' : path.dirname(script),
 		...rest,
 		name: rest.name || path.basename(script),
 		type: 'coreclr',
