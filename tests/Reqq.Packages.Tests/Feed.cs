@@ -113,8 +113,16 @@ sealed class Feed : IDisposable
 		var kept = OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Reqq", "packages") : Path.Combine(Folder, "state", "reqq", "packages");
 		if (Directory.Exists(kept))
 			foreach (var list in Directory.EnumerateFiles(kept, "*.json"))
-				if (File.ReadAllText(list).Contains(Path.GetFileName(Folder), StringComparison.Ordinal))
-					File.Delete(list);
+				try
+				{
+					if (File.ReadAllText(list).Contains(Path.GetFileName(Folder), StringComparison.Ordinal))
+						File.Delete(list);
+				}
+				catch (IOException)
+				{
+					// Another test's, whose reqq writes it now: this test's have ended.
+				}
+
 		try
 		{
 			Directory.Delete(Folder, recursive: true);

@@ -57,6 +57,8 @@ static class Command
 		                           a text file with the path of one in each line
 		  --inputs <file>          writes the paths of the files that --build read to a text file, one in
 		                           each line, for a build tool to know when to build again
+		  --fetch                  gets the NuGet packages the script requires, for a later run without a
+		                           network or for an editor, and does not run it
 		  --dangerously-grant-all  runs the script with no sandbox: it may use all of .NET and run
 		                           programs, so it can do anything you can
 		  --footgun-mode on|off    runs every script so from now on, or no longer, and ends; for
@@ -121,6 +123,7 @@ static class Command
 		var grantAll = false;
 		var sandbox = false;
 		var build = false;
+		var fetch = false;
 		var debug = false;
 		string? folder = null;
 		string? programName = null;
@@ -135,7 +138,7 @@ static class Command
 		{
 			var arg = args[i];
 			// A script that is built gets no arguments, so what comes after it is reqq's: 'reqq --build main.reqq --output bin'.
-			if (script is not null && !build)
+			if (script is not null && !build && !fetch)
 			{
 				// The rest is the script's, options and '--' included: 'reqq s.reqq --tier x' passes '--tier x' on.
 				arguments = args[i..];
@@ -203,6 +206,9 @@ static class Command
 				case "--build":
 					build = true;
 					break;
+				case "--fetch":
+					fetch = true;
+					break;
 				case "--debug":
 					debug = true;
 					break;
@@ -253,7 +259,7 @@ static class Command
 					if (arg.StartsWith('-'))
 						return Fail(BadOption, $"no option '{arg}'; 'reqq --help' lists them");
 					if (script is not null)
-						return Fail(BadOption, $"'--build' builds one script, and '{arg}' is a second");
+						return Fail(BadOption, $"'{(build ? "--build' builds" : "--fetch' is for")} one script, and '{arg}' is a second");
 					script = arg;
 					break;
 			}
@@ -261,6 +267,10 @@ static class Command
 
 		if (grantAll && sandbox)
 			return Fail(BadOption, "'--dangerously-grant-all' and '--sandbox' ask for opposite things");
+		if (fetch && build)
+			return Fail(BadOption, "'--build' fetches the script's packages itself, without '--fetch'");
+		if (fetch && script is null or "-")
+			return Fail(BadOption, "'--fetch' needs a script's file");
 		if (folder is not null && !build)
 			return Fail(BadOption, "'--output' says where '--build' puts a program, and there is no '--build'");
 		if (debug && !build && script is null or "-")
@@ -281,12 +291,14 @@ static class Command
 		// Why there is no sandbox, for the warning; null when there is one.
 		var unboxed = sandbox ? null : grantAll ? "--dangerously-grant-all" : FootgunModeReason();
 		shell |= unboxed is not null;
+		if (fetch)
+			return Fetch(script!, packages, ask, unboxed is not null);
 
 		if (script is null)
 		{
 			// Typed at a console: the REPL. Piped in: a script, as with '-'.
 			if (!Console.IsInputRedirected)
-				return Repl(allowed, libraries, trace, pauses, shell, unboxed);
+				return Repl(allowed, libraries, packages, trace, pauses, shell, unboxed);
 			script = "-";
 		}
 
@@ -544,17 +556,15 @@ static class Command
 				}
 
 			// NuGet's list of a project's packages, which its build passes too: a package that only needs others has no library that would tell of it.
-			string[] lists = [.. files.Where(file => Path.GetFileName(file).Equals("project.assets.json", StringComparison.OrdinalIgnoreCase))]; // before they are taken out of it
+			string[] lists = [.. files.Where(file => Path.GetFileName(file).Equals(ProjectPackages.List, StringComparison.OrdinalIgnoreCase))]; // before they are taken out of it
 			files.RemoveAll(lists.Contains);
 			HashSet<string> resolved = new(StringComparer.OrdinalIgnoreCase);
 			foreach (var list in lists)
 				try
 				{
-					using var assets = JsonDocument.Parse(File.ReadAllBytes(list));
-					// "libraries": { "Dapper/2.1.35": … }
-					resolved.UnionWith(assets.RootElement.GetProperty("libraries").EnumerateObject().Select(library => library.Name));
+					resolved.UnionWith(ProjectPackages.Read(list));
 				}
-				catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException)
+				catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
 				{
 					return Fail(CannotRead, $"cannot read '{list}': {e.Message}");
 				}
@@ -589,23 +599,11 @@ static class Command
 			var engine = new ReqqEngine
 			{
 				// Only a project's build says what was read: its packages are the project's own, and the libraries of those are among the references.
-				Packages = inputs is not null ? asked => OfProject(asked, files, resolved, loader.Load) : asked =>
+				Packages = inputs is not null ? asked => ProjectPackages.Find(asked, files, resolved, loader.Load) : asked =>
 				{
 					var found = Packages(fetcher)(asked);
-					// Apart from the script's other libraries, as when it runs; and all, as an error about one must not depend on what was looked at before.
-					string[] all = [.. found.Packages.SelectMany(package => package.Libraries)];
-					var apart = new DocumentLibraries { References = all };
-					foreach (var file in all)
-						try
-						{
-							apart.Load(file);
-						}
-						catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
-						{
-							// It is an error once the script needs it.
-						}
-
-					return found.Problems.Count > 0 ? found : new ScriptPackages(found.Packages, apart.Load);
+					// Apart from the script's other libraries, as when it runs.
+					return found.Problems.Count > 0 ? found : new DocumentLibraries().Load(found);
 				},
 				Modules = (module, requiredBy) =>
 				{
@@ -645,6 +643,58 @@ static class Command
 		}
 	}
 
+	/// <summary>
+	/// <c>--fetch</c>: gets the packages that the script at <paramref name="script"/> requires, its modules' among them, and runs nothing. It allows nothing either: a run still asks about them. Only a source that is not the
+	/// user's own is asked about here, when <paramref name="ask"/>, as what comes from it stays.
+	/// </summary>
+	static int Fetch(string script, PackageGrants grants, bool ask, bool unboxed)
+	{
+		string source;
+		try
+		{
+			source = File.ReadAllText(script, Encoding.UTF8);
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+		{
+			return Fail(CannotRead, $"cannot read '{script}': {e.Message}");
+		}
+
+		using var interrupt = new Interrupt();
+		var fetcher = new PackageFetcher(Path.GetDirectoryName(Path.GetFullPath(script)), StatePath("packages"))
+		{
+			Fetching = WriteFetching, Cancellation = interrupt.Token,
+			AllowSources = sources => unboxed || grants.AllowSources(sources, ask && !Console.IsInputRedirected && !Console.IsErrorRedirected ? others =>
+			{
+				DropTyped();
+				return GrantPrompt.AskSources(Console.In, Console.Error, others);
+			} : null),
+		};
+		ScriptPackages? found = null;
+		// Looked at as a build does: nothing of a library runs.
+		var engine = new ReqqEngine
+		{
+			Modules = ModuleResolvers.Files(shares: unboxed), Libraries = LibraryResolvers.Files(shares: unboxed, load: new DocumentLibraries().Load),
+			Packages = asked => (found = Packages(fetcher)(asked)).Problems.Count > 0 ? found : new DocumentLibraries().Load(found),
+		};
+		engine.AllowEverything();
+		try
+		{
+			// Of what else is wrong, only what may hide a package: a syntax error, a module that is not there. The rest a run says.
+			ScriptDiagnostic[] wrong = [.. engine.Check(source, script).Diagnostics.Where(d => d.Severity == ScriptSeverity.Error && string.CompareOrdinal(d.Id, "RQ0100") < 0)];
+			WriteAll(wrong);
+			WriteAllowHint([], [], grants.MissingNames);
+			if (found is { Problems.Count: 0 })
+				Console.Out.WriteLine($"Fetched for {script}: {string.Join(", ", found.Packages.Select(package => $"{package.Id} {package.Version}"))}");
+			else if (wrong.Length == 0)
+				Console.Out.WriteLine($"{script} requires no packages.");
+			return wrong.Length == 0 ? 0 : 1;
+		}
+		catch (FetchStoppedException e)
+		{
+			return WriteStopped(e);
+		}
+	}
+
 	/// <summary>The resolver of <paramref name="fetcher"/>, whose stop by Ctrl+C is told from an error of a script's own.</summary>
 	static PackageResolver Packages(PackageFetcher fetcher) => asked =>
 	{
@@ -657,26 +707,6 @@ static class Command
 			throw new FetchStoppedException();
 		}
 	};
-
-	/// <summary>
-	/// The packages that a project's script requires, among the <paramref name="files"/> its project references and the packages NuGet <paramref name="resolved"/> for it, each as <c>Dapper/2.1.35</c>: there NuGet chose the versions already, and the script's must be those.
-	/// </summary>
-	static ScriptPackages OfProject(IReadOnlyList<RequiredPackage> packages, List<string> files, HashSet<string> resolved, Func<string, Assembly> load)
-	{
-		List<PackageFiles> found = [];
-		List<PackageProblem> problems = [];
-		foreach (var package in packages)
-		{
-			// As in every folder of packages: <name>/<version>/lib/net11.0/Name.dll
-			string[] own = [.. files.Where(file => file.Replace('\\', '/').Contains($"/{package.Id}/{package.Version}/", StringComparison.OrdinalIgnoreCase))];
-			if (own.Length > 0 || resolved.Contains($"{package.Id}/{package.Version}"))
-				found.Add(new(package.Id, package.Version, own));
-			else
-				problems.Add(PackageProblem.NotFound(package.Id, $"a project has its own packages, and this one has no PackageReference to version {package.Version} of it"));
-		}
-
-		return problems.Count > 0 ? new(problems) : new(found, load);
-	}
 
 	/// <summary>Says that packages are fetched, which can take a while: a source that does not answer is given up on after some 20 seconds.</summary>
 	static void WriteFetching(IReadOnlyList<RequiredPackage> packages) =>
@@ -705,7 +735,10 @@ static class Command
 		var projects = new ReqqEngine();
 		projects.AllowEverything();
 		AddShell(projects);
-		return new Server(engine, projects, Version(), Console.OpenStandardInput(), output).Run();
+		// What a run, or --fetch, found for the script. It fetches none itself.
+		var kept = StatePath("packages") is not { } folder ? null
+			: new KeptPackages(folder, (script, asked) => script.Length == 0 ? null : new PackageFetcher(Path.GetDirectoryName(script), folder).Find(asked));
+		return new Server(engine, projects, Version(), Console.OpenStandardInput(), output) { Packages = kept }.Run();
 	}
 
 	/// <summary>Writes <paramref name="diagnostics"/> to standard error, a line each.</summary>
@@ -872,13 +905,30 @@ static class Command
 	/// more <c>--allow</c> options. The entries start with the <c>--trace</c> setting, pausing at the console with a
 	/// <c>?</c>; trace lines go to standard error, dimmed at a console.
 	/// </summary>
-	static int Repl(List<(string Name, Action<ReqqEngine> Grant)> allowed, LibraryGrants libraries, ScriptTrace trace, bool pauses, bool shell, string? unboxed)
+	static int Repl(List<(string Name, Action<ReqqEngine> Grant)> allowed, LibraryGrants libraries, PackageGrants packages, ScriptTrace trace, bool pauses, bool shell, string? unboxed)
 	{
 		var traceOutput = Console.IsErrorRedirected ? Console.Error : new ReplTraceWriter(Console.Error);
+		// Fetched before '#allow', which runs nothing, so that the refusal can say what a package brings.
+		ReplLoop? loop = null;
+		var fetcher = new PackageFetcher(kept: StatePath("packages"))
+		{
+			Fetching = WriteFetching, Refuse = unboxed is null ? packages.Refuse : null, AllowSources = sources => unboxed is not null || packages.AllowSources(sources, ask: null),
+		};
 		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
 		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
 		var engine = new ReqqEngine { Output = Console.Out, ErrorOutput = Console.Error, Input = new StandardInputReader(Console.In), Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files(shares: unboxed is not null),
-			Packages = asked => new(asked.Select(package => PackageProblem.NotFound(package.Id, "the REPL loads no packages yet; a script that reqq runs can"))),
+			Packages = asked =>
+			{
+				fetcher.Cancellation = loop!.EntryCancellation;
+				try
+				{
+					return fetcher.Resolve(asked);
+				}
+				catch (OperationCanceledException)
+				{
+					return new(PackageProblem.NotFound(asked[^1].Id, "fetching it was stopped"));
+				}
+			},
 			InterpretModules = unboxed is not null ? null : ModuleResolvers.FilesWithin("."), AsyncErrorDropped = ProgramConsole.WriteDropped,
 			Libraries = LibraryResolvers.Files(shares: unboxed is not null, refuse: unboxed is not null ? null : libraries.Refuse) };
 		if (Apply(engine, allowed) is { } refused)
@@ -896,7 +946,7 @@ static class Command
 		Func<string, string?> allow = name =>
 		{
 			if (PackageGrants.IsName(name))
-				return "the REPL loads no packages yet";
+				return packages.Allow(name);
 			if (LibraryGrants.IsName(name))
 				return libraries.AllowFile(name);
 			var (grant, refusal) = Grantable(name);
@@ -920,10 +970,19 @@ static class Command
 			// before this one may have caught a refusal.
 			if (errors.Contains(LibraryGrants.NotAllowed) && libraries.Missing is { Length: > 0 } missing)
 				Console.Error.WriteLine($"reqq: if you trust it, type #allow {string.Join(" ", missing.Select(path => $"\"{GrantPrompt.Printable(path)}\""))} and then the entry again");
+			else if (packages.MissingNames.Any())
+			{
+				if (packages.Missing.Length > 0)
+					Console.Error.WriteLine("reqq: the entry asks:");
+				foreach (var package in packages.Missing)
+					GrantPrompt.WritePackage(Console.Error, package);
+				Console.Error.WriteLine($"reqq: if you trust that, type #allow {string.Join(" ", packages.MissingNames)} and then the entry again");
+			}
 			else if (types is not null)
 				Console.Error.WriteLine(types);
 			types = null;
 			libraries.Clear();
+			packages.Clear();
 		};
 
 		// The editor draws on standard output, so only at a console on both ends; otherwise plain lines.
@@ -932,14 +991,14 @@ static class Command
 		object? value;
 		if (Console.IsOutputRedirected)
 		{
-			var loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
+			loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
 			Console.CancelKeyPress += (_, e) => e.Cancel = loop.CancelEntry();
 			value = loop.Run();
 		}
 		else
 		{
 			using var editor = new ReplEditor(session, StatePath("history"));
-			var loop = new ReplLoop(session, editor, Console.Error) { Links = !Console.IsErrorRedirected, Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
+			loop = new ReplLoop(session, editor, Console.Error) { Links = !Console.IsErrorRedirected, Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
 
 			// Added after the editor's handler (see ReplEditor), so this one decides. Ending reqq gives the
 			// console back as it was first. At the prompt Ctrl+C is a key press, so this never sees it there.

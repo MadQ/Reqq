@@ -1,6 +1,6 @@
 # NuGet packages: `requires package`
 
-**Status:** agreed 2026-12-25, with four more answers on 2026-12-26. Slices 1 and 2 are built. It goes on from
+**Status:** agreed 2026-12-25, with four more answers on 2026-12-26. All three slices are built. It goes on from
 [`requires library`](dotnet-interop.md#libraries-of-a-scripts-own-requires-library).
 
 ```text
@@ -71,23 +71,37 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 	folder all of .NET shares, and stays there after a no. A stranger's feed could so leave a false `Newtonsoft.Json` for the user's other programs. nuget.org, and what the user's own configuration has, need no such question.
 - **Always holds for these packages in these versions,** by their hashes. A new version in the script asks again.
 - **Known vulnerabilities are said in the question,** from the list NuGet itself uses [docs]. They are a warning, not a refusal.
-- **Without asking:** `--allow package:Dapper@2.1.35`; in the REPL `#allow package:Dapper@2.1.35` (slice 3). A source that isn't the user's own is allowed by `--allow feed:https://…`, or a run that can't ask, and
+- **Without asking:** `--allow package:Dapper@2.1.35`; in the REPL `#allow package:Dapper@2.1.35`. A source that isn't the user's own is allowed by `--allow feed:https://…`, or a run that can't ask, and
 	`--build`, which never does, would have no way to use one.
 - **Where `reqq` can't ask** (`--no-ask`, or no console) it refuses before it fetches anything, unless the package is allowed already.
 - **An elevated run** asks each time, as for libraries: the shared folder is one that any program of the user's can write to.
 - **Another source than nuget.org is named.** A `nuget.config` beside a script counts, as it does for .NET, and a script from a stranger could bring one.
 
+## In the REPL
+
+- **No question, as for libraries.** The package is fetched first, which runs nothing of it, and the error's hint says what it brings, its known vulnerabilities, and which `#allow` lets it load. A source that isn't
+	the user's own is used only after `#allow feed:…`. Completion never fetches.
+- **Packages can be added at any time.** Each entry with new ones asks NuGet about all of the session's packages together. What is loaded stays where it is: a later entry's packages get a load context of their own,
+	which looks in the earlier ones first, so that a type has one identity in the whole session. An earlier one looks in the last of
+	them for what it lacks, native code say, once an entry was accepted. No two sessions share a context, whatever the resolver keeps.
+	So a library that a package needs and does not declare can come from a later entry's package, but the entry that requires that one can't use it for the first one's types yet: it may still be refused.
+- **What can't work** is another version of a package that is loaded: RQ0059 when the entry names it, RQ0057 when its package needs it. The message says to start a new session.
+
 ## In editors
 
 - **Nothing is fetched as you type.** A package that was fetched before is known, and read as a library is, with none of its code. One that wasn't is an error that says how to get it: run the script, or
 	*Reqq: Fetch Packages*, a command of the extensions.
+- **The command runs `reqq --fetch main.reqq` in a terminal,** where `reqq` can ask about a source and the user sees what happens. The option allows nothing, and is of use by itself, to make a machine ready
+	that has no network. *Rejected: the language server fetches.* Both editors would need a question and a display of progress for it.
+- **The server learns of it from `reqq`'s own folder,** where the list of what was fetched is kept: it looks there every few seconds, as at a script's libraries, and the error goes away by itself.
+- **No quick fix at the error yet,** as the server has none at all: [idea 25](dumb-ideas.md#25-a-light-bulb-at-an-error-that-fixes-it).
 - **In a `.rqproj`** the packages are the project's `PackageReference`s, and NuGet in Visual Studio manages them. A `requires package` there must name the same version, or is an error.
 
 ## Slices
 
 1. **`reqq` with packages of .NET code** (*built 2026-12-26*)**:** the clause, fetching, the question with known vulnerabilities, *always*, `--allow`, `--build`, `Reqq.Packages`, and hosts.
 2. **Native libraries** (*built 2026-12-26*)**,** tried with SQLite on Windows and Linux.
-3. **Editors and the REPL.** Until then both show an error that says so.
+3. **Editors and the REPL** (*built 2026-12-26*)**,** with `reqq --fetch`.
 
 **Tests** use a feed in a folder, made of packages the test project builds, so no test needs the network.
 
@@ -99,6 +113,8 @@ and the question names a source other than nuget.org.
 Agreed 2026-12-26, all as proposed: a version older than another package needs is an error; where `reqq` can't ask, it refuses before fetching; an `interpret` may require only its script's packages; and vulnerabilities are
 in slice 1, as NuGet finds them while it fetches (NU1903) [tried].
 
+And for slice 3, as proposed: the REPL doesn't ask; packages can be added at any time; *Fetch Packages* runs `reqq --fetch` in a terminal; and no quick fix for now.
+
 ## Change log
 
 - 2026-12-25: first version, a plan.
@@ -108,3 +124,4 @@ in slice 1, as NuGet finds them while it fetches (NU1903) [tried].
 	that in a project's build the packages are looked up among its references.
 - 2026-12-26: slice 2 built: native code, in runs and in programs, and `PackageFiles.NativeFiles` for hosts. SQLite works on Windows and on Linux (x64, in a container), on both tiers and built. The trial showed that a package
 	without a library was of no use, so it now stands for those it needs.
+- 2026-12-26: slice 3 built: packages in the REPL and in both editors, `--fetch`, and *Fetch Packages*. In a `.rqproj` an editor takes the packages from the last build's list.

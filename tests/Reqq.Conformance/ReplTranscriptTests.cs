@@ -82,6 +82,9 @@ public partial class ReplTranscriptTests
 		// A library is refused until '#allow' names its file, as by the reqq command.
 		var libraries = new HashSet<string>();
 		engine.Libraries = LibraryResolvers.Files(Path.GetDirectoryName(file), refuse: path => libraries.Contains(path) ? null : "#allow it");
+		// And a package until '#allow package:Acme.Widgets' names it.
+		engine.Packages = asked => asked.Where(package => !libraries.Contains("package:" + package.Id)).Select(package => PackageProblem.Refuse(package.Id, "#allow the package")).ToArray() is { Length: > 0 } refused
+			? new(refused) : ConformanceRunner.Packages(asked);
 		foreach (Match grant in GrantLine().Matches(input))
 			foreach (var granted in grant.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
 				if (Type.GetType(granted, throwOnError: false) is { } type)
@@ -103,12 +106,20 @@ public partial class ReplTranscriptTests
 			{
 				if (errors.Contains("#allow it"))
 					output.Write("a library is not allowed\n");
+				if (errors.Contains("#allow the package"))
+					output.Write("a package is not allowed\n");
 			},
 			Allow = name =>
 			{
 				if (name.EndsWith(".dll", StringComparison.Ordinal))
 				{
 					libraries.Add(Path.GetFullPath(name, Path.GetDirectoryName(file)!));
+					return null;
+				}
+
+				if (name.StartsWith("package:", StringComparison.Ordinal))
+				{
+					libraries.Add(name);
 					return null;
 				}
 

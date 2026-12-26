@@ -120,11 +120,21 @@ public sealed partial class ReqqSession
 		get
 		{
 			var scope = engine.Scope;
-			if (Volatile.Read(ref used) is not { } more)
-				return scope;
-			return (scope.AllowsEverything ? scope.With(more.Granted) : scope).WithLibrariesOf(more);
+			if (Volatile.Read(ref used) is { } more)
+				return (scope.AllowsEverything ? scope.With(more.Granted) : scope).WithLibrariesOf(more).WithPackageLookup(engine.PackagesAfter(Volatile.Read(ref packages)));
+			if (Volatile.Read(ref first) is var (of, known) && of == scope)
+				return known;
+			var own = scope.WithPackageLookup(engine.PackagesAfter(null));
+			Volatile.Write(ref first, Tuple.Create(scope, own));
+			return own;
 		}
 	}
+
+	/// <summary>The engine's scope and the session's of it, while <see cref="used"/> is null: one object for all entries, as it keeps what they look up in it.</summary>
+	Tuple<TypeScope, TypeScope>? first;
+
+	/// <summary>The packages the entries so far required; null for none.</summary>
+	SessionPackages? packages;
 
 	/// <summary>1 while an entry runs (<see cref="Enter"/>).</summary>
 	int running;
@@ -420,6 +430,8 @@ public sealed partial class ReqqSession
 			if (diagnostics.Count > 0)
 				warned?.Invoke(diagnostics);
 
+			var required = (SessionPackages?)program.PackageLoad?.Found.Source;
+			required?.Context.Join();
 			var exited = false;
 			var exitValue = ReqqValue.Null;
 			try
@@ -431,6 +443,8 @@ public sealed partial class ReqqSession
 				// Kept after a run-time error too: what the entry assigned and defined before it stays, as in Python's REPL.
 				lock (state)
 					Keep(program, made, length, mode, sessionMode, loads);
+				if (required is not null)
+					Volatile.Write(ref packages, required);
 				if (program.Types != scope)
 					used = program.Types;
 				if (!script && program.Culture is { } entryCulture)

@@ -3725,3 +3725,4 @@ Open questions elsewhere:
 - 2026-12-25: §13: the language server knows the libraries of a script's project ([Visual Studio](visual-studio.md#how-an-editor-knows-a-project)), and sees changed files without being told.
 - 2026-12-26: `requires package "Name" "version"` ([packages.md](packages.md)), RQ0056 to RQ0059. §12: `--allow package:Name@version` and `--allow feed:source`. §14: `Reqq.Packages` and
 	`Reqq.Packages.Fetcher`.
+- 2026-12-26: §12: `reqq --fetch`, which gets a script's packages and doesn't run it. §13: `requires package` in the REPL and in editors ([packages.md](packages.md#in-the-repl)).

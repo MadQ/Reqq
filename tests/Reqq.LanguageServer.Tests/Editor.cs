@@ -28,7 +28,8 @@ sealed class Editor : IDisposable
 	/// Whether the server looks by itself for files that changed, as it does in use, and here every 50 ms. A test that says what changed does without: it would get the same
 	/// diagnostics once or twice, by chance.
 	/// </param>
-	public Editor(ReqqEngine? engine = null, bool initialize = true, JsonObject? options = null, bool looksAtFiles = false)
+	/// <param name="packages">What was fetched for scripts, which <c>reqq</c> has from <c>Reqq.Packages</c>; null for none.</param>
+	public Editor(ReqqEngine? engine = null, bool initialize = true, JsonObject? options = null, bool looksAtFiles = false, KeptPackages? packages = null)
 	{
 		var input = new AnonymousPipeClientStream(PipeDirection.In, toServer.ClientSafePipeHandle);
 		var output = new AnonymousPipeClientStream(PipeDirection.Out, fromServer.ClientSafePipeHandle);
@@ -37,7 +38,7 @@ sealed class Editor : IDisposable
 		server = Task.Factory.StartNew(() =>
 		{
 			using (output)
-				return new Server(engine ?? new ReqqEngine { Modules = ModuleResolvers.Files() }, projects, "1.2.3", input, output) { LooksEvery = looksAtFiles ? TimeSpan.FromMilliseconds(50) : Timeout.InfiniteTimeSpan }.Run();
+				return new Server(engine ?? new ReqqEngine { Modules = ModuleResolvers.Files() }, projects, "1.2.3", input, output) { LooksEvery = looksAtFiles ? TimeSpan.FromMilliseconds(50) : Timeout.InfiniteTimeSpan, Packages = packages }.Run();
 		}, TaskCreationOptions.LongRunning);
 		if (!initialize)
 			return;

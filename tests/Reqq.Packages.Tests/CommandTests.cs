@@ -145,6 +145,46 @@ public class CommandTests
 		await Assert.That(built.Code).IsEqualTo(code);
 		await Assert.That(built.Error.Contains("RQ0057")).IsEqualTo(code != 0);
 	}
+
+	/// <summary>
+	/// <c>--fetch</c> gets what the script requires, that of its modules too, and what these need, and allows nothing: the next run fetches no more, without the feed, and still refuses. A source beside the script has to be
+	/// allowed here too. The script does not run, and what is wrong in it that hides no package is not its business.
+	/// </summary>
+	[Test]
+	public async Task Fetching_runs_and_allows_nothing()
+	{
+		using var feed = new Feed();
+		feed.Script("parts.reqq", "requires package \"Acme.Widgets\" \"1.2.0\"");
+		var script = feed.Script("main.reqq", "requires \"parts.reqq\"\nuse Acme.Widgets\nsay \"ran\"\nsay unknown()");
+
+		var refused = Reqq(feed, "--sandbox", "--fetch", script);
+		await Assert.That((refused.Code, refused.Output)).IsEqualTo((1, ""));
+		await Assert.That(refused.Error).Contains("parts.reqq(1,18): error RQ0058: ").And.EndsWith($"\nreqq: to grant what the script needs, run it with --allow \"feed:{feed.Source}\"\n");
+
+		var fetched = Reqq(feed, "--sandbox", "--allow", "feed:" + feed.Source, "--fetch", script);
+		await Assert.That(fetched).IsEqualTo(new Run(0, $"Fetched for {script}: Acme.Gears 1.0.0, Acme.Widgets 1.2.0\n", "reqq: getting Acme.Widgets 1.2.0 from NuGet (Ctrl+C stops)\n"));
+
+		Directory.Delete(feed.Source, recursive: true);
+		var plain = feed.Script("plain.reqq", Widgets);
+		await Assert.That(Reqq(feed, "--sandbox", plain).Error).Contains("RQ0058");
+		await Assert.That(Reqq(feed, "--sandbox", "--allow", "package:Acme.Widgets@1.2.0", plain)).IsEqualTo(new Run(0, "a (2)\n", ""));
+	}
+
+	/// <summary>What <c>--fetch</c> says when there is nothing to fetch, when a package is not there, when the script can't be read as one, and when its options make no sense.</summary>
+	[Test]
+	public async Task Fetching_says_what_is_wrong()
+	{
+		using var feed = new Feed();
+		var none = feed.Script("none.reqq", "say 1");
+		await Assert.That(Reqq(feed, "--fetch", none)).IsEqualTo(new Run(0, $"{none} requires no packages.\n", ""));
+		var missing = Reqq(feed, "--fetch", "--allow", "feed:" + feed.Source, feed.Script("missing.reqq", Widgets.Replace("1.2.0", "7.0.0")));
+		await Assert.That((missing.Code, missing.Output)).IsEqualTo((1, ""));
+		await Assert.That(missing.Error).Contains("(1,18): error RQ0057: ").And.DoesNotContain("RQ01");
+		await Assert.That(Reqq(feed, "--fetch", feed.Script("half.reqq", "if 1")).Code).IsEqualTo(1);
+		await Assert.That(Reqq(feed, "--fetch", none, none).Error).IsEqualTo($"reqq: error RQ9005: '--fetch' is for one script, and '{none}' is a second\n");
+		await Assert.That(Reqq(feed, "--fetch").Error).IsEqualTo("reqq: error RQ9005: '--fetch' needs a script's file\n");
+	}
+
 	sealed record Run(int Code, string Output, string Error);
 
 	static Run Reqq(Feed feed, params string[] args) => Launch(feed, Executable, "", args);

@@ -18,7 +18,7 @@ using Task = System.Threading.Tasks.Task;
 
 namespace Reqq.VisualStudio;
 
-/// <summary>Runs or debugs the script that is open in a console window, as Ctrl+F5 and F5 do a console program of C#.</summary>
+/// <summary>Runs or debugs the script that is open in a console window, as Ctrl+F5 and F5 do a console program of C#, or fetches the packages it requires.</summary>
 /// <remarks>
 /// The window is a new one, so <c>reqq</c> can ask there for what the script needs, and <c>--pause</c> keeps it open at the end. Not Visual Studio's own terminal
 /// pane: it has no documented API for an extension.
@@ -27,12 +27,13 @@ static class RunScript
 {
 	/// <summary>The menu commands, by the names of Commands.vsct.</summary>
 	public static readonly Guid CommandSet = new("b1f4e6a2-92d3-4c0a-8f6e-7a5d3c1b0e94");
-	public const int CommandId = 0x0100, DebugCommandId = 0x0101;
+	public const int CommandId = 0x0100, DebugCommandId = 0x0101, FetchCommandId = 0x0102;
 
 	/// <summary>Visual Studio's debugger for .NET, not for .NET Framework, which has another.</summary>
 	static readonly Guid CoreClr = new("2e36f1d4-b23c-435d-ab41-18e608940038");
 
-	public static async Task RunAsync(bool debug)
+	/// <summary>Does what <paramref name="command"/>, one of the menu commands, says.</summary>
+	public static async Task RunAsync(int command)
 	{
 		await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
 		if (await AsyncServiceProvider.GlobalProvider.GetServiceAsync(typeof(DTE)) is not DTE { ActiveDocument: { } document })
@@ -49,7 +50,7 @@ static class RunScript
 			return;
 		}
 
-		if (debug)
+		if (command == DebugCommandId)
 		{
 			Debug(program, script);
 			return;
@@ -58,7 +59,7 @@ static class RunScript
 		try
 		{
 			// The shell gives it a window of its own, in the terminal the user has chosen in Windows.
-			using var process = Process.Start(new ProcessStartInfo(program, $"--pause \"{script}\"") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(script) });
+			using var process = Process.Start(new ProcessStartInfo(program, $"--pause {(command == FetchCommandId ? "--fetch " : "")}\"{script}\"") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(script) });
 		}
 		catch (Win32Exception e)
 		{
@@ -122,7 +123,7 @@ sealed class RunOnF5 : IVsTextViewCreationListener
 			ThreadHelper.ThrowIfNotOnUIThread();
 			if (IsOurs(group, id, out var debug))
 			{
-				RunScript.RunAsync(debug).FileAndForget("reqq/run");
+				RunScript.RunAsync(debug ? RunScript.DebugCommandId : RunScript.CommandId).FileAndForget("reqq/run");
 				return VSConstants.S_OK;
 			}
 			return Next?.Exec(ref group, id, options, input, output) ?? (int)Constants.OLECMDERR_E_NOTSUPPORTED;

@@ -159,8 +159,32 @@ public sealed class ScriptPackages
 		if (answer is var (asked, known) && requests.Length == asked.Length && requests.All(request => asked.Any(other => request.Is(other.Id))))
 			return known;
 		if (Problems.Count > 0)
-			return new(this, [.. Problems.Select(p => new Semantics.Symbols.PackageProblem(p.Id, p.Reason, p.IsRefused))], [], ImmutableDictionary<string, (string, string)>.Empty);
+			return Failed([.. Problems.Select(p => new Semantics.Symbols.PackageProblem(p.Id, p.Reason, p.IsRefused))]);
+		var made = Load(requests, this, () => context.Value);
+		answer = Tuple.Create(requests, made);
+		return made;
+	}
 
+	/// <summary>
+	/// The answer to an entry of a session that has <paramref name="loaded"/> already, null for nothing yet: <paramref name="requests"/> are the session's, and the entry's own last. What is
+	/// loaded stays, so a package that would have to be of another version now is a problem of the last one. A session's contexts are its own, as its later entries add to what the first ones find.
+	/// </summary>
+	internal PackageAnswer Answer(ImmutableArray<PackageRequest> requests, SessionPackages? loaded)
+	{
+		if (Problems.Count > 0)
+			return Answer(requests);
+		foreach (var package in Packages)
+			if (loaded?.Found.Packages.FirstOrDefault(own => own.Id.Equals(package.Id, StringComparison.OrdinalIgnoreCase)) is { } own && !own.Version.Equals(package.Version, StringComparison.OrdinalIgnoreCase)
+				&& own.Libraries.Any(file => !PackageContext.IsThereAnyway(file)))
+				return Failed([new(requests[^1].Id, $"it needs the package '{package.Id}' in version {package.Version}, and this session has loaded {own.Version}, which stays: start a new session, and require it first", Refused: false)]);
+		var next = new PackageContext(Files, NativeFiles, loaded?.Context);
+		return Load(requests, new SessionPackages(this, next), () => next);
+	}
+
+	PackageAnswer Failed(ImmutableArray<Semantics.Symbols.PackageProblem> problems) => new(this, problems, [], ImmutableDictionary<string, (string, string)>.Empty);
+
+	PackageAnswer Load(ImmutableArray<PackageRequest> requests, object source, Func<PackageContext> into)
+	{
 		List<Semantics.Symbols.PackageProblem> problems = [];
 		List<Assembly> libraries = [];
 		foreach (var request in requests)
@@ -175,7 +199,7 @@ public sealed class ScriptPackages
 				try
 				{
 					libraries.Add(PackageContext.IsThereAnyway(file) ? AssemblyLoadContext.Default.LoadFromAssemblyName(new(Path.GetFileNameWithoutExtension(file)))
-						: load is not null ? load(file) : context.Value.Find(file));
+						: load is not null ? load(file) : into().Find(file));
 				}
 				catch (Exception e) when (e is BadImageFormatException or IOException or UnauthorizedAccessException)
 				{
@@ -187,8 +211,11 @@ public sealed class ScriptPackages
 		foreach (var package in Packages)
 			foreach (var file in package.Libraries)
 				owners.TryAdd(Path.GetFileNameWithoutExtension(file), (package.Id, package.Version));
-		var made = new PackageAnswer(this, [.. problems], [.. libraries], owners);
-		answer = Tuple.Create(requests, made);
-		return made;
+		return new(source, [.. problems], [.. libraries], owners);
 	}
 }
+
+/// <summary>The packages that the entries of a session have so far.</summary>
+/// <param name="Found">The last answer to them.</param>
+/// <param name="Context">Where the last of them are loaded, and through which those before are found.</param>
+sealed record SessionPackages(ScriptPackages Found, PackageContext Context);

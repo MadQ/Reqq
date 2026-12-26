@@ -19,7 +19,8 @@ exports.activate = context => {
 	log = vscode.window.createOutputChannel('Reqq', { log: true });
 	context.subscriptions.push(
 		log,
-		vscode.commands.registerCommand('reqq.run', run),
+		vscode.commands.registerCommand('reqq.run', script => start(script)),
+		vscode.commands.registerCommand('reqq.fetchPackages', script => start(script, '--fetch')),
 		vscode.commands.registerCommand('reqq.debug', debug),
 		vscode.debug.registerDebugConfigurationProvider('reqq', { resolveDebugConfiguration }),
 		vscode.commands.registerCommand('reqq.restartServer', () => inTurn(restart)),
@@ -84,12 +85,13 @@ async function restart() {
 }
 
 /**
- * Runs a script in the terminal: the one a menu or a button is for, else the one in the editor. The terminal runs
+ * Runs a script in the terminal, or with '--fetch' only gets the NuGet packages it requires, where reqq can ask about their source: the one a menu or a button is for, else the one in the editor. The terminal runs
  * reqq itself, so there is no shell that reads the path in its own way, and '--pause' keeps it open at the end. Not a task: with no
  * folder open, VS Code starts one in the user's own folder only.
  * @param {vscode.Uri | undefined} script
+ * @param {string[]} options
  */
-async function run(script) {
+async function start(script, ...options) {
 	const file = await savedFile(script);
 	const program = file && programOrWarning();
 	if (!program)
@@ -98,9 +100,9 @@ async function run(script) {
 	const terminal = vscode.window.createTerminal({
 		name: path.basename(file),
 		shellPath: program,
-		shellArgs: ['--pause', file],
+		shellArgs: ['--pause', ...options, file],
 		cwd: path.dirname(file),
-		iconPath: new vscode.ThemeIcon('play'),
+		iconPath: new vscode.ThemeIcon(options.length ? 'cloud-download' : 'play'),
 		// A window that reloads must not run the script again.
 		isTransient: true,
 	});

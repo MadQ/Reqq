@@ -52,6 +52,26 @@ public class PackageFetcherTests
 	}
 
 	/// <summary>
+	/// What an editor asks: <see cref="PackageFetcher.Find"/> gives the libraries of packages that were fetched before, by another fetcher that keeps its answers in the same folder, and null for others. It
+	/// neither fetches nor asks the host anything.
+	/// </summary>
+	/// <remarks>The two hooks throw, so a call of one fails the test: an editor asks while a script is typed, when no question can be put to anybody.</remarks>
+	[Test]
+	public async Task What_was_fetched_is_found_without_a_question()
+	{
+		using var feed = new Feed();
+		var kept = Path.Combine(feed.Folder, "kept");
+		var editor = new PackageFetcher(feed.Scripts, kept) { Fetching = _ => throw new InvalidOperationException("It fetches."), Refuse = _ => throw new InvalidOperationException("It asks.") };
+		string Check(string script) => string.Join('\n', new ReqqEngine { Packages = asked => editor.Find(asked) ?? new(PackageProblem.NotFound(asked[0].Id, "not fetched")) }.Check(script, "main.reqq").Diagnostics
+			.Where(d => d.Id != "RQ0101").Select(d => d.Message).Take(1));
+
+		await Assert.That(Check(Widgets)).IsEqualTo("The package 'Acme.Widgets' can't be loaded: not fetched.");
+		await Assert.That(Run(new(feed.Scripts, kept) { AllowSources = _ => true }, Widgets)).IsEqualTo("a (2)");
+		await Assert.That(Check(Widgets)).IsEqualTo("");
+		await Assert.That(Check(Widgets.Replace("1.2.0", "1.2.1"))).IsEqualTo("The package 'Acme.Widgets' can't be loaded: not fetched.");
+	}
+
+	/// <summary>
 	/// Nothing comes from a source that only the script's folder names unless the host allows it, and the host is asked about that very source. The feed of this test would give the package.
 	/// </summary>
 	/// <remarks>What is fetched lands in a folder that the user's other programs share, so a stranger's <c>nuget.config</c> must not decide alone what goes there.</remarks>
@@ -123,6 +143,7 @@ public class PackageFetcherTests
 		await Assert.That(Again()).IsEqualTo("907060870\n");
 		await Assert.That(fetches).IsEqualTo(2);
 	}
+
 	/// <summary>
 	/// A package with no library of its own is a name for those it needs, so a script that requires it may use their types. It goes no further: what a package with a library needs is still to be
 	/// required (RQ0226), here <c>Acme.Gears</c>.

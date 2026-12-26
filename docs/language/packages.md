@@ -95,6 +95,30 @@ without a question.
 
 `reqq` remembers which files a script's packages are, so NuGet isn't started again until the packages, a `nuget.config` there or .NET itself change.
 
+**To fetch without running,** `reqq --fetch people.reqq` gets the script's packages and ends: for an editor, or to make a machine ready that will have no network.
+It allows nothing: `reqq` still asks when the script runs.
+
+## In the REPL
+
+An entry can require a package at any time, also after others. The REPL doesn't ask. It fetches the package, says what it is, and loads it once you have allowed it:
+
+```text
+reqq> requires package "Dapper" "2.1.35"
+reqq: getting Dapper 2.1.35 from NuGet (Ctrl+C stops)
+(1,18): error RQ0058: The package 'Dapper' is not loaded: its code can do anything you can, and it was not allowed to run.
+reqq: the entry asks:
+  to load the package Dapper 2.1.35 from nuget.org, whose code can do anything you can
+reqq: if you trust that, type #allow package:Dapper@2.1.35 and then the entry again
+```
+
+What is loaded stays until the REPL ends. Another version of a package you required before is [RQ0059](../diagnostics/RQ0059.md), and a new package that needs
+another version of a loaded one is [RQ0057](../diagnostics/RQ0057.md). Start `reqq` again for those.
+
+## In an editor
+
+An [editor](https://github.com/MadQ/Reqq/blob/dev/editors/README.md) knows the types of a package that was fetched before, and runs none of its code. It fetches nothing by itself: until then the clause is
+[RQ0057](../diagnostics/RQ0057.md). Run the script, or choose *Fetch Packages* from the menu of the right mouse button, which runs `reqq --fetch` in a terminal. The error goes away a few seconds later.
+
 ## Packages with native code
 
 Some packages have native code beside their .NET libraries: SQLite's database engine is written in C, for one. They need nothing more
@@ -121,8 +145,6 @@ In a [project](projects.md#packages-and-other-projects) the packages are the pro
 project's `PackageReference`, or it is [RQ0057](../diagnostics/RQ0057.md).
 
 ## What does not work yet
-
-In the REPL and in the editors a `requires package` is [RQ0057](../diagnostics/RQ0057.md), which says so. `reqq` runs the script.
 
 A package that has only build scripts or code analyzers has nothing for a script, and is RQ0057 too.
 

@@ -140,18 +140,153 @@ public class PackageTests
 	}
 
 	/// <summary>
-	/// A session's later entries have an earlier one's packages, and can require them again; another one is RQ0058, as a session has one set of them.
+	/// A session's later entries have an earlier one's packages, can require them again, and can add others, while a value made before keeps its type. The resolver is asked for all of them together, the new
+	/// one last, and not for one the session has. Another version of one of those is RQ0059.
 	/// </summary>
 	[Test]
-	public async Task A_session_has_its_packages_from_one_entry()
+	public async Task A_session_can_add_packages()
 	{
 		var output = new StringWriter { NewLine = "\n" };
-		var session = new ReqqSession(new ReqqEngine { Output = output, Packages = _ => new(Widgets) });
+		List<string> asked = [];
+		var session = new ReqqSession(new ReqqEngine
+		{
+			Output = output,
+			Packages = packages =>
+			{
+				asked.Add(string.Join(' ', packages.Select(p => p.Id)));
+				return new(packages.Count == 1 ? [Widgets[0]] : Widgets);
+			},
+		});
+		string Run(string entry) => string.Join(" ", session.Run(entry).Diagnostics.Select(d => d.Id));
 
-		var ids = new[] { "requires package \"Acme.Widgets\" \"1.2.0\"\nuse Acme.Widgets", "say Widget(\"a\", 2)", "requires package \"Acme.Widgets\" \"1.2.0\"; say 1", "requires package \"Acme.Gears\" \"1.0.0\"" }
-			.Select(entry => string.Join(" ", session.Run(entry).Diagnostics.Select(d => d.Id))).ToArray(); // run now, in order
+		await Assert.That(Run("requires package \"Acme.Widgets\" \"1.2.0\"\nuse Acme.Widgets\nw = Widget(\"a\", 2)")).IsEqualTo("");
+		await Assert.That(Run("requires package \"Acme.Widgets\" \"1.2\"; say w")).IsEqualTo("");
+		await Assert.That(Run("requires package \"Acme.Widgets\" \"1.3\"")).IsEqualTo("RQ0059");
+		// An entry that fails adds nothing.
+		await Assert.That(Run("requires package \"Acme.Gears\" \"1.0.0\"\nsay unknown()")).IsEqualTo("RQ0110");
+		await Assert.That(Run("requires package \"Acme.Gears\" \"1.0.0\"\nuse Acme.Gears\nw = Widget(\"b\", 3)\nsay Gear(4).Teeth")).IsEqualTo("");
+		await Assert.That(Run("say w; say Gear(5).Teeth")).IsEqualTo("");
 
-		await Assert.That(ids).IsEquivalentTo(["", "", "", "RQ0058"]);
-		await Assert.That(output.ToString()).IsEqualTo("a (2)\n1\n");
+		await Assert.That(asked).IsEquivalentTo(["Acme.Widgets", "Acme.Widgets Acme.Gears", "Acme.Widgets Acme.Gears"]);
+		await Assert.That(output.ToString()).IsEqualTo("a (2)\n4\nb (3)\n5\n");
+	}
+
+	/// <summary>
+	/// Native code that a later entry of a session brings is found for the library of an earlier one that calls it, also when that has looked for it in vain before. An entry that is refused brings
+	/// nothing, and neither does another session's.
+	/// </summary>
+	/// <remarks>
+	/// The two sessions get one and the same <see cref="ScriptPackages"/>, as a resolver that keeps its answers gives it, and each still has a copy of the library to itself.
+	/// .NET asks the load context that the library is in, which was made before that code was known. <see cref="System.Runtime.InteropServices.NativeLibrary"/> asks it as a call of the library's would. The file is a
+	/// copy of one of .NET's under a name of this test's own, as Windows finds a loaded DLL by its name for the whole process.
+	/// </remarks>
+	[Test]
+	public async Task A_later_entry_can_bring_the_native_code()
+	{
+		var own = Directory.GetFiles(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "*System.IO.Compression.Native.*").First(file => Path.GetExtension(file) is ".dll" or ".so" or ".dylib");
+		// Not beside the library, where .NET looks by itself.
+		var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "alone", "native")).FullName;
+		var native = Path.Combine(folder, "acme_later" + Path.GetExtension(own));
+		File.Copy(own, native, overwrite: true);
+		// A copy, which only this test loads, to find it again.
+		var copy = Path.Combine(Path.GetDirectoryName(folder)!, "Acme.Widgets.dll");
+		File.Copy(Path.Combine(Folder, "Acme.Widgets.dll"), copy, overwrite: true);
+		PackageFiles widgets = new("Acme.Widgets", "1.2.0", [copy]);
+		ScriptPackages alone = new([widgets]), both = new([widgets, new("Acme.Later", "1.0.0", [], [native])]);
+		var engine = new ReqqEngine { Output = TextWriter.Null, Packages = packages => packages.Count == 1 ? alone : both };
+		ReqqSession session = new(engine), other = new(engine);
+		System.Reflection.Assembly[] Loaded() => [.. AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && a.Location == copy)];
+		session.Run("requires package \"Acme.Widgets\" \"1.2.0\"");
+		var library = Loaded().Single();
+		other.Run("requires package \"Acme.Widgets\" \"1.2.0\"");
+		var others = Loaded().Single(a => a != library);
+		bool IsFound(System.Reflection.Assembly by) => System.Runtime.InteropServices.NativeLibrary.TryLoad("acme_later", by, null, out _);
+
+		session.Run("requires package \"Acme.Later\" \"1.0.0\"\nsay unknown()");
+		await Assert.That(IsFound(library)).IsFalse();
+		session.Run("requires package \"Acme.Later\" \"1.0.0\"");
+		// Before the other, as Windows finds what is loaded already for anyone.
+		await Assert.That(IsFound(others)).IsFalse();
+		await Assert.That(IsFound(library)).IsTrue();
+	}
+
+	/// <summary>
+	/// Makes two libraries: <c>Acme.Doors</c>, whose one method, <c>Door.Open()</c>, gives a type of the other, called <paramref name="needed"/>. Any that the suite has as a file, another
+	/// test may have loaded, and .NET would find it.
+	/// </summary>
+	static (PackageFiles Doors, PackageFiles Needed) Doors(string needed)
+	{
+		System.Reflection.Emit.PersistedAssemblyBuilder Library(string name) => new(new(name) { Version = new(1, 0) }, typeof(object).Assembly);
+		const System.Reflection.TypeAttributes shown = System.Reflection.TypeAttributes.Public;
+		var other = Library(needed);
+		var key = other.DefineDynamicModule(needed).DefineType(needed + ".Key", shown);
+		key.CreateType();
+		var door = Library("Acme.Doors");
+		var type = door.DefineDynamicModule("Acme.Doors").DefineType("Acme.Doors.Door", shown);
+		var code = type.DefineMethod("Open", System.Reflection.MethodAttributes.Public | System.Reflection.MethodAttributes.Static, key, []).GetILGenerator();
+		code.Emit(System.Reflection.Emit.OpCodes.Ldnull);
+		code.Emit(System.Reflection.Emit.OpCodes.Ret);
+		type.CreateType();
+		PackageFiles Saved(System.Reflection.Emit.PersistedAssemblyBuilder library, string name)
+		{
+			// A folder for each, or .NET could find one beside the other.
+			var file = Path.Combine(Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "alone", needed, name)).FullName, name + ".dll");
+			library.Save(file);
+			return new(name, "1.0.0", [file]);
+		}
+		return (Saved(door, "Acme.Doors"), Saved(other, needed));
+	}
+
+	/// <summary>When a package that an entry adds needs a library that no package has, the error names that package, not one of an earlier entry's, which are asked for with it and come first.</summary>
+	[Test]
+	public async Task A_sessions_error_names_the_package_that_was_added()
+	{
+		var (doors, _) = Doors("Acme.Lost");
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Packages = packages => new(packages.Count == 1 ? Widgets : [.. Widgets, doors]) });
+		session.Run("requires package \"Acme.Widgets\" \"1.2.0\"");
+
+		var error = session.Run("requires package \"Acme.Doors\" \"1.0.0\"\nuse Acme.Doors\nsay Door.Open()").Diagnostics.Single();
+
+		await Assert.That($"{error.Id} {error.Line} {error.Message}").IsEqualTo("RQ0057 1 The package 'Acme.Doors' can't be loaded: the library 'Acme.Lost' is needed, and no package of the script's has it.");
+	}
+
+	/// <summary>A library that a package needs and does not say so can come from a package that a later entry requires: from the entry after that on, the first package's types find it.</summary>
+	/// <remarks>
+	/// Not in the entry that requires it: that may still be refused, and what a refused entry brings must not reach the session. NuGet gets what a package says it needs along with it, so this is for packages
+	/// that leave it out.
+	/// </remarks>
+	[Test]
+	public async Task A_later_entry_can_bring_a_library_that_was_missing()
+	{
+		var (doors, found) = Doors("Acme.Found");
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Packages = packages => new(packages.Count == 1 ? [doors] : [doors, found]) });
+		string Run(string entry) => string.Join(' ', session.Run(entry).Diagnostics.Select(d => d.Id));
+
+		await Assert.That(Run("requires package \"Acme.Doors\" \"1.0.0\"\nuse Acme.Doors")).IsEqualTo("");
+		await Assert.That(Run("requires package \"Acme.Found\" \"1.0.0\"\nuse Acme.Found")).IsEqualTo("");
+		await Assert.That(Run("k = Door.Open()\nk = Key()")).IsEqualTo("");
+	}
+
+	/// <summary>
+	/// What a session has loaded stays, so a later package with which one of those would have to be another version is RQ0057, whose message names it, both versions, and what to do. The session
+	/// goes on with what it has.
+	/// </summary>
+	/// <remarks>The resolver gives the two answers NuGet would: <c>Acme.Gears</c> 1.0.0 as what <c>Acme.Widgets</c> needs, and 2.0.0 once another package wants that.</remarks>
+	[Test]
+	public async Task A_session_does_not_change_a_loaded_package()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		var session = new ReqqSession(new ReqqEngine
+		{
+			Output = output,
+			Packages = packages => new(packages.Count == 1 ? Widgets : [Widgets[0], new("Acme.Gears", "2.0.0", Widgets[1].Libraries), new("Acme.Traps", "1.0.0", [Path.Combine(Folder, "Acme.Traps.dll")])]),
+		});
+		session.Run("requires package \"Acme.Widgets\" \"1.2.0\"\nuse Acme.Widgets");
+
+		var added = session.Run("requires package \"Acme.Traps\" \"1.0.0\"").Diagnostics.Single();
+		session.Run("say Widget(\"a\", 2)");
+
+		await Assert.That($"{added.Id} {added.Message}").IsEqualTo("RQ0057 The package 'Acme.Traps' can't be loaded: it needs the package 'Acme.Gears' in version 2.0.0, and this session has loaded 1.0.0, which stays: start a new session, and require it first.");
+		await Assert.That(output.ToString()).IsEqualTo("a (2)\n");
 	}
 }

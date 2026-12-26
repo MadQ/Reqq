@@ -13,6 +13,21 @@ sealed class ScriptProject
 		File = file;
 		var path = ListOf(file);
 		list.Note(path);
+		var packages = Path.Combine(Path.GetDirectoryName(path)!, ProjectPackages.List);
+		list.Note(packages);
+		try
+		{
+			Packages = ProjectPackages.Read(packages);
+		}
+		catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Text.Json.JsonException)
+		{
+			// Not restored yet, or half written, and then it changes once more.
+		}
+		catch (IOException)
+		{
+			list.Retry(packages);
+		}
+
 		try
 		{
 			var folder = Path.GetDirectoryName(file)!;
@@ -36,6 +51,9 @@ sealed class ScriptProject
 
 	/// <summary>The full paths of the libraries, some of which may not be built yet; null when no build has listed them.</summary>
 	public IReadOnlyList<string>? Libraries { get; }
+
+	/// <summary>The packages NuGet has for it (<see cref="ProjectPackages.Read"/>); none before the first restore.</summary>
+	public IReadOnlySet<string> Packages { get; } = new HashSet<string>();
 
 	/// <summary>Where a build of <paramref name="file"/> lists its libraries: <c>Reqq.targets</c> writes it there, whatever is built, a program to debug or one to publish.</summary>
 	static string ListOf(string file) => Path.Combine(Path.GetDirectoryName(file)!, "obj", Path.GetFileName(file) + ".references.txt");

@@ -354,9 +354,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// <summary>What each <c>requires library</c> asked and was answered (<see cref="BoundProgram.LibraryLoads"/>), and the place of its name.</summary>
 	public readonly List<(LibraryLoad Load, Syntax.Text.TextSpan Place)> LibraryLoads = [];
 
-	/// <summary>What the <c>requires package</c>s asked and were answered (<see cref="BoundProgram.PackageLoad"/>), and the place of the first one.</summary>
+	/// <summary>What the <c>requires package</c>s asked and were answered (<see cref="BoundProgram.PackageLoad"/>), and the first one of this code's own, not of a session's earlier entries.</summary>
 	public (ImmutableArray<PackageRequest> Packages, PackageAnswer Found)? PackageLoad;
-	public Syntax.Text.TextSpan PackagePlace;
+	public (string Id, Syntax.Text.TextSpan Place) FirstPackage;
 
 	/// <summary>
 	/// RQ0055 for a library that something it needs is missing of, at the <c>requires library</c> of the one that refers to it, as far as that can be told;
@@ -365,8 +365,8 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	Diagnostic LibraryLacks(Exception e)
 	{
 		var missing = ((e as FileNotFoundException)?.FileName ?? (e as FileLoadException)?.FileName)?.Split(',')[0];
-		if (LibraryLoads.Count == 0 && PackageLoad is { } packages)
-			return new(DiagnosticCode.PackageNotFound, PackagePlace, packages.Packages[0].Id, missing is not null ? $"the library '{missing}' is needed, and no package of the script's has it" : $"something it needs is missing ({e.Message.TrimEnd('.')})");
+		if (LibraryLoads.Count == 0 && PackageLoad is not null)
+			return new(DiagnosticCode.PackageNotFound, FirstPackage.Place, FirstPackage.Id, missing is not null ? $"the library '{missing}' is needed, and no package of the script's has it" : $"something it needs is missing ({e.Message.TrimEnd('.')})");
 		var (load, place) = LibraryLoads.Find(l => l.Load.Found?.Assembly?.GetReferencedAssemblies().Any(r => r.Name == missing) == true) is { Load.Name: not null } found
 			? found : LibraryLoads.FirstOrDefault();
 		return new(DiagnosticCode.LibraryRefused, place, load.Name ?? "", missing is not null ? $"it needs the library '{missing}', which is not beside it" : $"something it needs is missing ({e.Message.TrimEnd('.')})");

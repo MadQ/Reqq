@@ -25,7 +25,7 @@ sealed partial class BodyBinder
 	public void BindPackages(SyntaxNode[] clauses)
 	{
 		var tree = program.Tree;
-		List<(PackageRequest Package, SyntaxNode Name)> asked = [];
+		List<(PackageRequest Package, SyntaxNode Name, SyntaxNode Version)> asked = [];
 		var bad = false;
 		foreach (var clause in clauses)
 		{
@@ -58,25 +58,36 @@ sealed partial class BodyBinder
 				bad = true;
 			}
 			else
-				asked.Add((new(id, PackageRequest.NormalVersion(version), tree.PathOf(clause.Span.Start)), name));
+				asked.Add((new(id, PackageRequest.NormalVersion(version), tree.PathOf(clause.Span.Start)), name, versionNode));
 		}
 
 		if (asked.Count == 0)
 			return;
 
-		// The packages were settled before the run: nothing is fetched, or asked, in the middle of one. In a REPL too, one load context has them all.
-		if (program.IsInterpreted || !program.Types.Packages.Required.IsEmpty)
+		// Those of the script around an interpret, or of a session's entries so far.
+		var had = program.Types.Packages.Required;
+		asked.RemoveAll(a => had.Any(own => own.Is(a.Package.Id) && own.Version.Equals(a.Package.Version, StringComparison.OrdinalIgnoreCase)));
+		// An interpret's were settled before the run: nothing is fetched, or asked, in the middle of one.
+		if (program.IsInterpreted)
 		{
-			foreach (var (package, name) in asked)
-				if (!program.Types.Packages.Required.Any(own => own.Is(package.Id) && own.Version.Equals(package.Version, StringComparison.OrdinalIgnoreCase)))
-					Report(DiagnosticCode.PackageRefused, name, package.Id, program.IsInterpreted ? "the code of an 'interpret' has only the packages that its script requires itself, in the same version"
-						: "the packages of a session have to be required together, in one entry");
+			foreach (var (package, name, _) in asked)
+				Report(DiagnosticCode.PackageRefused, name, package.Id, "the code of an 'interpret' has only the packages that its script requires itself, in the same version");
 			return;
 		}
 
+		foreach (var (package, _, version) in asked)
+			if (had.FirstOrDefault(own => own.Is(package.Id)) is { Id: not null } loaded)
+			{
+				Report(DiagnosticCode.PackageInTwoVersions, version, package.Id, $"{package.Version} here, and {loaded.Version} in an entry before, which stays loaded");
+				bad = true;
+			}
+
+		if (asked.Count == 0)
+			return;
+
 		if (program.Types.Packages.Lookup is not { } lookup)
 		{
-			foreach (var (_, name) in asked)
+			foreach (var (_, name, _) in asked)
 				Report(DiagnosticCode.NoPackageResolver, name);
 			return;
 		}
@@ -84,12 +95,13 @@ sealed partial class BodyBinder
 		// Nothing is fetched for a program that can't run.
 		if (bad)
 			return;
-		ImmutableArray<PackageRequest> packages = [.. asked.Select(a => a.Package)];
+		// With those of the session, as one version of what they need has to suit all; the new ones last.
+		ImmutableArray<PackageRequest> packages = [.. had, .. asked.Select(a => a.Package)];
 		program.IsAskingHost = true;
 		var found = lookup(packages);
 		program.IsAskingHost = false;
 		program.PackageLoad = (packages, found);
-		program.PackagePlace = asked[0].Name.Span;
+		program.FirstPackage = (asked[0].Package.Id, asked[0].Name.Span);
 		foreach (var problem in found.Problems)
 		{
 			var at = asked.Find(a => a.Package.Is(problem.Id));

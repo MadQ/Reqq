@@ -384,17 +384,6 @@ public sealed class LibraryTests : IDisposable
 		await Assert.That(editor.Published().Problems).IsNotEmpty();
 	}
 
-	/// <summary>An editor knows no packages yet, and says so at the clause, with where the script does run, instead of fetching something while it is typed.</summary>
-	[Test]
-	public async Task A_package_is_an_error_that_says_where_it_works()
-	{
-		using var editor = new Editor();
-		editor.Open(Script("a.reqq"), "requires package \"Acme.Widgets\" \"1.2.0\"\nsay 1");
-		var (_, problems, diagnostics) = editor.Published();
-		await Assert.That(problems).IsEquivalentTo(["RQ0057 (0,17)-(0,31)"]);
-		await Assert.That((string?)diagnostics[0]!["message"]).Contains("reqq runs the script with them");
-	}
-
 	/// <summary>
 	/// What a library needs is found beside it: a member whose type is in another library has that type's members. The other library's
 	/// types are not the script's to name, which is RQ0226 as in a run, though nothing used one before.

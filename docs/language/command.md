@@ -24,6 +24,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--reference <dll>` | Gives the program of `--build` [a library](#libraries-from-the-command-line). |
 | `--inputs <file>` | Writes the paths of the files that `--build` read, one in each line, for a build tool to know when to build again. |
 | `--no-ask` | Fails when the script needs a grant it does not have, where `reqq` would [ask for it](#grants-a-script-asks-for) at a console: for a scheduled task or a build. |
+| `--fetch` | Gets the NuGet [packages](packages.md#where-packages-come-from) that the script requires, and does not run it. It allows nothing: `reqq` still asks when the script runs. |
 | `--forget <script>` | Forgets what was [always allowed](#grants-a-script-asks-for) to the script, and ends. |
 | `--register` | Makes Windows [run `.reqq` files by their name](#running-a-script-by-its-name), and ends. |
 | `--unregister` | Takes that back, and ends. |
