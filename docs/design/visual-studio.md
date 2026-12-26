@@ -216,6 +216,7 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 - *Set aside:* a debug adapter of our own, for the Debug Adapter Protocol, which would serve Code and Visual Studio both [docs][dap]. It is a whole debugger to write, and what it would give beyond this is little:
 	watches in Reqq and not C#, the code of an `interpret`, and editors such as VSCodium, where Microsoft's debugger may not be used. It is [idea 24](dumb-ideas.md).
 - **In Code,** F5 debugs the script in the editor with no `launch.json`. Without the C# extension it says so and offers its page: the extension is not required, as all else works without it.
+	A configuration of the type `reqq` becomes one for the C# extension's debugger before it starts, so there is no debugger of ours behind the name. *Built 2026-12-26.*
 - **In Visual Studio,** F5 debugs the open script when no solution is open, as Ctrl+F5 runs it, and *Debug Reqq Script* in the menus does so always. The console window stays open at the end.
 
 ## Packaging
@@ -237,7 +238,7 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 6. *Built 2026-12-25.* **`.rqproj` in Visual Studio,** with F5, a template, and a language server that knows the project's libraries.
 7. **Debugging a script,** in both editors, with the .NET debugger and no adapter of our own (*agreed 2026-12-26*):
 	1. *Built 2026-12-26.* `reqq --debug`.
-	2. F5 in Code.
+	2. *Built 2026-12-26.* F5 in Code.
 	3. F5 in Visual Studio.
 
 The first four are useful without the last three.
@@ -268,6 +269,7 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-25: slice 6 is built: Visual Studio opens, builds and debugs a `.rqproj`, and has a template for one, as `dotnet new` does. New here: how an editor knows a project's libraries. No properties page.
 - 2026-12-25: in an editor, a script of a project may use every type with no `use`, as its build allows. An open question less.
 - 2026-12-26: slice 7 needs no debug adapter: the .NET debugger debugs a script that `reqq --debug` runs. That option is built; the editors come next.
+- 2026-12-26: F5 in Code debugs the open script.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md

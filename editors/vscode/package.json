@@ -1,16 +1,16 @@
 {
 	"name": "reqq",
 	"displayName": "Reqq",
-	"description": "Errors as you type, a run button, colors, brackets and comments for Reqq scripts (.reqq)",
-	"version": "0.6.0",
+	"description": "Errors as you type, a run button, debugging, colors, brackets and comments for Reqq scripts (.reqq)",
+	"version": "0.7.0",
 	"publisher": "madq",
 	"icon": "icon.png",
 	"private": true,
 	"repository": { "type": "git", "url": "https://github.com/MadQ/Reqq.git", "directory": "editors/vscode" },
 	"engines": { "vscode": "^1.91.0" },
-	"categories": ["Programming Languages"],
+	"categories": ["Programming Languages", "Debuggers"],
 	"main": "./extension.js",
-	"activationEvents": ["onLanguage:reqq"],
+	"activationEvents": ["onLanguage:reqq", "onDebugResolve:reqq"],
 	"capabilities": {
 		"untrustedWorkspaces": {
 			"supported": "limited",
@@ -20,6 +20,33 @@
 	},
 	"contributes": {
 		"breakpoints": [{ "language": "reqq" }],
+		"debuggers": [
+			{
+				"type": "reqq",
+				"label": "Reqq",
+				"languages": ["reqq"],
+				"configurationAttributes": {
+					"launch": {
+						"properties": {
+							"program": { "type": "string", "default": "${file}", "description": "The full path of the script. The one in the editor, unless given." },
+							"args": { "type": "array", "items": { "type": "string" }, "default": [], "description": "The script's arguments, for 'parse arg'." },
+							"reqqArgs": { "type": "array", "items": { "type": "string" }, "default": [], "markdownDescription": "Options for `reqq` itself, such as `--address` and `shell`." },
+							"cwd": { "type": "string", "default": "${fileDirname}", "description": "The folder the script runs in. The script's own, unless given." },
+							"env": { "type": "object", "additionalProperties": { "type": "string" }, "default": {}, "description": "Environment variables for the script." },
+							"console": { "enum": ["integratedTerminal", "externalTerminal", "internalConsole"], "default": "integratedTerminal", "description": "Where the script runs. The internal console takes no input, so reqq can't ask there for what the script needs." }
+						}
+					}
+				},
+				"initialConfigurations": [{ "type": "reqq", "request": "launch", "name": "Reqq: this script", "program": "${file}" }],
+				"configurationSnippets": [
+					{
+						"label": "Reqq: Debug a script",
+						"description": "Runs a script with the .NET debugger",
+						"body": { "type": "reqq", "request": "launch", "name": "${1:Reqq: this script}", "program": "^\"\\${${2:file}}\"", "args": [] }
+					}
+				]
+			}
+		],
 		"languages": [
 			{
 				"id": "reqq",
@@ -71,18 +98,22 @@
 		},
 		"commands": [
 			{ "command": "reqq.run", "title": "Run Script", "category": "Reqq", "icon": "$(play)", "enablement": "isWorkspaceTrusted" },
+			{ "command": "reqq.debug", "title": "Debug Script", "category": "Reqq", "icon": "$(debug-alt)", "enablement": "isWorkspaceTrusted && !inDebugMode" },
 			{ "command": "reqq.restartServer", "title": "Restart Language Server", "category": "Reqq" },
 			{ "command": "reqq.stopServer", "title": "Stop Language Server", "category": "Reqq" }
 		],
 		"menus": {
 			"editor/title/run": [
-				{ "command": "reqq.run", "when": "resourceLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "navigation" }
+				{ "command": "reqq.run", "when": "resourceLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "navigation@1" },
+				{ "command": "reqq.debug", "when": "resourceLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "navigation@2" }
 			],
 			"editor/context": [
-				{ "command": "reqq.run", "when": "editorLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "1_run" }
+				{ "command": "reqq.run", "when": "editorLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "1_run@1" },
+				{ "command": "reqq.debug", "when": "editorLangId == reqq && resourceScheme =~ /^(file|untitled)$/", "group": "1_run@2" }
 			],
 			"commandPalette": [
-				{ "command": "reqq.run", "when": "editorLangId == reqq" }
+				{ "command": "reqq.run", "when": "editorLangId == reqq" },
+				{ "command": "reqq.debug", "when": "editorLangId == reqq" }
 			]
 		},
 		"keybindings": [

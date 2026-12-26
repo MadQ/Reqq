@@ -353,20 +353,25 @@ A script need not be built to be debugged. `reqq --debug` runs it for a .NET deb
 > reqq --debug main.reqq
 ```
 
-By itself that only runs the script, slower. A debugger has to start `reqq`, or to attach to it. In Visual Studio Code, with the C# extension, put this in
-`.vscode/launch.json`, set a breakpoint in the script and press F5:
+By itself that only runs the script, slower. A debugger has to start `reqq`, or to attach to it.
+
+In Visual Studio Code, with [Reqq's extension](https://github.com/MadQ/Reqq/tree/dev/editors#readme) and Microsoft's C# extension, set a breakpoint in the script and press F5. That is all, unless
+the script needs arguments, or `reqq` options. Then put them in `.vscode/launch.json`:
 
 ```json
 {
 	"version": "0.2.0",
 	"configurations": [
 		{
-			"name": "main.reqq", "type": "coreclr", "request": "launch", "program": "C:\\Tools\\reqq.exe",
-			"args": ["--debug", "${workspaceFolder}/main.reqq"], "console": "integratedTerminal"
+			"name": "Reqq: this script", "type": "reqq", "request": "launch", "program": "${file}",
+			"args": ["first", "second one"],
+			"reqqArgs": ["--address", "shell"]
 		}
 	]
 }
 ```
+
+A `cwd` there sets the folder the script runs in, which is its own unless given, and an `env` its environment variables.
 
 - **The sandbox stays,** and `reqq` asks in the terminal for [what the script needs](#grants-a-script-asks-for). But whoever debugs can run any code in `reqq`, in a watch say.
 - **Modules** can be debugged too: step into a procedure of one, or set a breakpoint in its file.
