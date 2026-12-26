@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-26 15:52 EST (Eastern Standard Time)**
+**2026-12-26 16:21 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `31ad1d9`. All 3,534 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
+merged into `dev` and pushed. The last merge is `b2c660b`. All 3,538 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -81,6 +81,7 @@ merged into `dev` and pushed. The last merge is `31ad1d9`. All 3,534 tests passe
 | `cd3dbcd` | Packages in the REPL and in editors, slice 3 of 3, the last. An entry can add packages at any time, after `#allow package:Dapper@2.1.35`; what is loaded stays. An editor knows what was fetched before, or what its project has, runs none of it and fetches nothing: *Fetch Packages* runs the new `reqq --fetch main.reqq` in a terminal. `ReplLoop.EntryCancellation` and `PackageFetcher.Find` for hosts. The extensions are 0.8.0 (Code) and 0.7.0 (Visual Studio) |
 | `dd13a76` | Reqq is under the [MIT License](../../LICENSE), as the owner chose, with [third-party notices](../../THIRD-PARTY-NOTICES.txt) that go with the command and into the packages; and a contributing guide, a code of conduct, a security policy and templates, for GitHub's community standards. `Reqq.Packages` can be packed. The extensions are 0.8.1 (Code) and 0.7.1 (Visual Studio) |
 | `31ad1d9` | The site's `css-what` and `domutils` are versions without known vulnerabilities, by an override ([site/README.md](../../site/README.md)) |
+| `b2c660b` | #39: a search of every loaded assembly reads the names in its metadata (`AssemblyTypes` in `Reqq.Runtime`) and loads only the types that match. The crash's cause was never found |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -183,7 +184,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 
 ## Known limits
 
-- **A rare crash:** the Semantics tests died once of a stack overflow in .NET's `GetExportedTypes`, and not in 464 runs afterwards ([#39](https://github.com/MadQ/Reqq/issues/39)). A run that ends like this has no failed test: look at
+- **A rare crash:** the Semantics tests died once of a stack overflow in .NET's `GetExportedTypes`, and not in 464 runs afterwards ([#39](https://github.com/MadQ/Reqq/issues/39)). Reqq no longer makes the call that crashed, but why it did was never found; reopen the issue if a dump shows more (`DOTNET_DbgEnableMiniDump=1` for the suite). A run that ends like this has no failed test: look at
   `Test run summary: Passed!`, or the exit code, and not at `failed: 0`.
 - `libraries/needed-library-namespace` failed once: a check gave RQ0055 for a library, and the run a moment later was fine. Not seen again in some 20 runs, nor in 4,000 rounds of a trial that loads libraries at the
   same time. The cause is not known; perhaps the file, just built, was held for a moment.
@@ -256,7 +257,6 @@ real terminal.
 Candidates, none started and in no order:
 
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
-- **The rare crash** of [#39](https://github.com/MadQ/Reqq/issues/39): an error that reads names from metadata would avoid it.
 - **Packages on nuget.org,** once the repository is public, as proposed to the owner. `Reqq.Hosting` depends on `Reqq.Emit`, `Reqq.Interpreter` and `Reqq.Program`, which are not packed, so it can't be installed yet. Until then a
   `.rqproj` needs `Reqq.Sdk` from a folder. When the repository goes public, switch on GitHub's private vulnerability reporting, which SECURITY.md points to.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
