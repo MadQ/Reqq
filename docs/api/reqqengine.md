@@ -353,7 +353,7 @@ Switches the sandbox off ([.NET interop §1](../design/dotnet-interop.md#1-decid
 
 It answers only what would be a missing grant, as if each had been given when it was asked for, so a script that runs with exact grants means the same with this. A simple name with no granted type is one of .NET's own, the core library's first; another library's type needs its full name, or a `use`. Here a `use` does what granting what it names would: it settles which of two types a name means, and brings the extension methods of a static class.
 
-A type is found in the loaded assemblies and in those the process was started with. A type taken away with [`Deny`](reqqengine.md#deny), before or after, stays denied, but that stops nobody here: reflection reaches it. It registers no `address` environment, and leaves [`AllowInterpret`](reqqengine.md#allowinterpret) and [`RegexTimeout`](reqqengine.md#regextimeout) as they are. It cannot be taken back: make another engine.
+A type is found in the loaded assemblies and in those the process was started with. A type taken away with [`Deny`](reqqengine.md#deny), before or after, stays denied, but that stops nobody here: reflection reaches it. It registers no `address` environment, and leaves [`AllowInterpret`](reqqengine.md#allowinterpret) and [`RegexTimeout`](reqqengine.md#regextimeout) as they are. It cannot be taken back: make another engine. A check with `grantUses` ([`Check`](reqqengine.md#check)) does not look in a collectible assembly, a plug-in's say, but for the script's own libraries.
 
 ### AllowNamespace
 

@@ -5,6 +5,9 @@ namespace Acme.Widgets
 	/// <summary>An ordinary class, for a script to make and to use.</summary>
 	public class Widget(string name, int size = 1)
 	{
+		/// <summary>A type nested in another, which a script names through that one.</summary>
+		public enum Finish { Plain, Painted }
+
 		public string Name => name;
 
 		public int Size { get; set; } = size;

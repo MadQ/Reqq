@@ -50,7 +50,7 @@ public static class Binder
 	/// <paramref name="built"/>: a built program interprets it, whose file <c>script</c> is there, as for <see cref="Bind"/>.
 	/// </summary>
 	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, bool code = false, bool grantUses = false, Dictionary<int, TextKind>? names = null, CaretView? caret = null, NameView? word = null, bool built = false) =>
-		new ProgramBinder(tree, types, given, trace) { IsBuilt = built, IsInterpreted = code, GrantsUses = grantUses, Names = names, Caret = caret, Word = word }.Bind();
+		new ProgramBinder(tree, grantUses ? types.ForCheck() : types, given, trace) { IsBuilt = built, IsInterpreted = code, GrantsUses = grantUses, Names = names, Caret = caret, Word = word }.Bind();
 
 	/// <summary>
 	/// Binds <paramref name="tree"/> as <see cref="Bind"/> does, for a run that may move from the interpreter to the IL tier

@@ -159,7 +159,7 @@ sealed partial class BodyBinder
 			var qualified = $"{ns}.{name}";
 			if (program.Types.IsNamespace(qualified))
 				return new Target(null, null, qualified);
-			if ((program.Types.FindOuter(ns, name) ?? LoadableTypes.Find(ns, name)) is { } notGranted)
+			if ((program.Types.FindOuter(ns, name) ?? LoadableTypes.Find(ns, name, program.Types)) is { } notGranted)
 				return new Target(null, null, null, Ungranted: notGranted);
 
 			// Perhaps a namespace with nothing granted in it: what is in it says.
@@ -343,7 +343,7 @@ sealed partial class BodyBinder
 				return type;
 			if ((arity == 0 ? program.Types.FindOuter(ns, name) : null) is { } path)
 				ReportNotGranted(node, path);
-			else if (LoadableTypes.Find(ns, arity == 0 ? name : $"{name}`{arity}") is { } notGranted)
+			else if (LoadableTypes.Find(ns, arity == 0 ? name : $"{name}`{arity}", program.Types) is { } notGranted)
 				ReportNotGranted(node, notGranted);
 			else
 				Report(DiagnosticCode.UnknownType, node, $"{ns}.{name}");
