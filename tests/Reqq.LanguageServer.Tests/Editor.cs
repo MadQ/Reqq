@@ -20,7 +20,7 @@ sealed class Editor : IDisposable
 	/// <summary>What the numbers of the server's colors mean, as it said when it started.</summary>
 	JsonNode? Legend { get; }
 
-	/// <summary>Starts a server for scripts with <paramref name="engine"/>'s grants, by default none and modules from disk, as <c>reqq</c> starts it.</summary>
+	/// <summary>Starts a server for scripts with <paramref name="engine"/>'s grants, by default none and modules from disk, as <c>reqq</c> starts it. A project's scripts may use everything, as there too.</summary>
 	/// <param name="engine">The engine, or null for that default.</param>
 	/// <param name="initialize">Whether to do the handshake too, as an editor that shows links and related places.</param>
 	/// <param name="options">The <c>initializationOptions</c> of the handshake, which an extension of ours may send; null for none.</param>
@@ -32,10 +32,12 @@ sealed class Editor : IDisposable
 	{
 		var input = new AnonymousPipeClientStream(PipeDirection.In, toServer.ClientSafePipeHandle);
 		var output = new AnonymousPipeClientStream(PipeDirection.Out, fromServer.ClientSafePipeHandle);
+		var projects = new ReqqEngine();
+		projects.AllowEverything();
 		server = Task.Factory.StartNew(() =>
 		{
 			using (output)
-				return new Server(engine ?? new ReqqEngine { Modules = ModuleResolvers.Files() }, "1.2.3", input, output) { LooksEvery = looksAtFiles ? TimeSpan.FromMilliseconds(50) : Timeout.InfiniteTimeSpan }.Run();
+				return new Server(engine ?? new ReqqEngine { Modules = ModuleResolvers.Files() }, projects, "1.2.3", input, output) { LooksEvery = looksAtFiles ? TimeSpan.FromMilliseconds(50) : Timeout.InfiniteTimeSpan }.Run();
 		}, TaskCreationOptions.LongRunning);
 		if (!initialize)
 			return;

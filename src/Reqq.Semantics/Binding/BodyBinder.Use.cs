@@ -232,7 +232,7 @@ sealed partial class BodyBinder
 			// The type the 'of' is on has the arity written; an outer one, any (List.Enumerator is nested in List`1).
 			for (var outer = isLast ? arity : 0; outer <= (isLast ? arity : MaxTypeParameters); outer++)
 			{
-				var type = types.FindQualified(ns, parts[i], outer) ?? types.FindQualifiedInLibraries($"{ns}.{parts[i]}", outer) ?? (unloaded ? LoadableTypes.Find(ns, outer == 0 ? parts[i] : $"{parts[i]}`{outer}") : TypeScope.FindLoaded($"{ns}.{parts[i]}", outer));
+				var type = types.FindQualified(ns, parts[i], outer) ?? types.FindQualifiedInLibraries($"{ns}.{parts[i]}", outer) ?? (unloaded ? LoadableTypes.Find(ns, outer == 0 ? parts[i] : $"{parts[i]}`{outer}", types) : TypeScope.FindLoaded($"{ns}.{parts[i]}", outer, types));
 				for (var j = i + 1; type is not null && j < parts.Length; j++)
 				{
 					if (j < parts.Length - 1)

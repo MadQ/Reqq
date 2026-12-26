@@ -280,6 +280,67 @@ public sealed class LibraryTests : IDisposable
 	}
 
 	/// <summary>
+	/// A script in a project needs no <c>use</c> for a type of .NET's, as its build asks for none: the program has no sandbox. Completion and a hover know the type too. The same
+	/// text in no project is an error that says what to add, as <c>reqq</c> would refuse to run it, and becomes one again when the project goes.
+	/// </summary>
+	/// <remarks>The project is not built: what .NET has doesn't depend on that.</remarks>
+	[Test]
+	public async Task A_projects_script_may_use_every_type()
+	{
+		const string text = "say File.Exists(\"x\")\nsay System.IO.Path.GetTempPath()";
+		var project = Path.Combine(folder, "kettle.rqproj");
+		var uri = Script("a.reqq");
+		using var editor = new Editor(looksAtFiles: true);
+		editor.Open(uri, text);
+		var (_, problems, diagnostics) = editor.Published();
+		await Assert.That(problems.Select(p => p.Split(' ')[0]).Distinct()).IsEquivalentTo(["RQ0133"]);
+		await Assert.That((string?)diagnostics[0]!["message"]).EndsWith("start the script with 'use System.IO.File'.");
+
+		File.WriteAllText(project, "");
+		await Assert.That(editor.Published().Problems).IsEmpty();
+		await Assert.That(editor.Colors(uri, text)).Contains("File type");
+		JsonNode? Ask(string method, int character) => editor.Request(method, new() { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["position"] = new JsonObject { ["line"] = 0, ["character"] = character } })["result"];
+		await Assert.That(Ask("textDocument/hover", 5)!.ToJsonString()).Contains("System.IO.File");
+		await Assert.That(Ask("textDocument/completion", 12)!.AsArray().Select(item => (string?)item!["label"])).Contains("Exists");
+
+		File.Delete(project);
+		await Assert.That(editor.Published().Problems).IsNotEmpty();
+	}
+
+	/// <summary>
+	/// Everything a project's script may use does not include what another open script has: each has a copy of its libraries, all in one process. So a script whose project lacks a
+	/// library gets the error its build would give, whether it names the type in a <c>use</c>, by its full name or by the namespace; and in one project, a
+	/// second script's library is its own copy, so a value of one type of it fits a parameter of another's.
+	/// </summary>
+	/// <remarks>
+	/// The scripts of the project name <c>Gear</c> in full, and get one from a member of <c>Widget</c>, which is their own copy's: were the named one from another script's copy, they would
+	/// be different types, and the assignment an error.
+	/// </remarks>
+	[Test]
+	public async Task A_projects_script_has_its_own_copies_only()
+	{
+		var (with, without) = (Path.Combine(folder, "with"), Path.Combine(folder, "without"));
+		Directory.CreateDirectory(Path.Combine(with, "obj"));
+		Directory.CreateDirectory(without);
+		File.WriteAllText(Path.Combine(with, "with.rqproj"), "");
+		File.WriteAllText(Path.Combine(without, "without.rqproj"), "");
+		Write("tools.dll", "Hammer");
+		File.WriteAllLines(Path.Combine(with, "obj", "with.rqproj.references.txt"), [Path.Combine(folder, "tools.dll"), Path.Combine(Built, "Acme.Widgets.dll")]);
+		using var editor = new Editor();
+		const string text = "use Acme.Tools, Acme.Widgets\nsay Hammer()\ng as Acme.Gears.Gear = Widget(\"a\", 2).Gear\nsay g.Teeth";
+		foreach (var name in (string[])["with/a.reqq", "with/b.reqq", "with/c.reqq"])
+		{
+			editor.Open(Script(name), text);
+			await Assert.That(editor.Published().Problems).IsEmpty();
+		}
+
+		foreach (var lacking in (string[])["use Acme.Tools.Hammer\nsay Hammer()", "say Acme.Tools.Hammer()", "use Acme.Tools\nsay Hammer()"])
+		{
+			editor.Open(Script("without/a.reqq"), lacking);
+			await Assert.That(editor.Published().Problems).IsNotEmpty();
+		}
+	}
+	/// <summary>
 	/// A project from anywhere can list what it likes, so a library on a network share is not looked at unless the project is on that share: opening a file there tells another
 	/// computer who the user is, and here it would happen when a script is opened.
 	/// </summary>

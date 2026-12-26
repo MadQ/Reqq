@@ -30,10 +30,10 @@ static class LoadableTypes
 		.GroupBy(t => t.Name, StringComparer.Ordinal)
 		.ToFrozenDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal));
 
-	/// <summary>The public type <paramref name="name"/>, a metadata name, in namespace <paramref name="ns"/>.</summary>
-	public static Type? Find(string ns, string name)
+	/// <summary>The public type <paramref name="name"/>, a metadata name, in namespace <paramref name="ns"/>. Of the loaded ones only those <paramref name="scope"/> sees; null for any.</summary>
+	public static Type? Find(string ns, string name, TypeScope? scope = null)
 	{
-		if (TypeScope.FindLoaded($"{ns}.{name}", 0) is { } loaded)
+		if (TypeScope.FindLoaded($"{ns}.{name}", 0, scope) is { } loaded)
 			return loaded;
 		foreach (var (at, assembly) in index.Value.Types.GetValueOrDefault(name) ?? [])
 			if (at == ns && Load(assembly)?.GetType($"{ns}.{name}") is { IsPublic: true } type)

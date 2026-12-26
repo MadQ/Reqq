@@ -76,6 +76,8 @@ Visual Studio Code and Visual Studio check a script against the libraries of its
 - **Build once, with `dotnet build`.** An editor knows a project's libraries from a list that a build leaves in the project's folder `obj`. Until then a `use` of a package's namespace is an
 	error there, which says so. Visual Studio makes the list itself when it opens the project.
 - **After that it follows.** A few seconds after you add a package and build, or build a C# project again, the script is checked against what is there now.
+- **No `use` is needed for .NET's own types,** as for the build: `File.Exists(path)` is right as it stands, because [a built program has no sandbox](command.md#building-a-program). A script that
+	you also run with `reqq` itself needs its [`use`](use.md) there, and the editor doesn't remind you.
 - **A project whose `obj` lies elsewhere** is not found, as with .NET's `UseArtifactsOutput`: its scripts have errors in the editor and none in the build.
 - **A module outside the project's folder** is not one of the project's when you open it by itself, as nothing there says so.
 

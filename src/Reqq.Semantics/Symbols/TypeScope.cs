@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using System.Text;
 using System.Text.RegularExpressions;
 using Reqq.Syntax.Lexing;
@@ -105,6 +106,7 @@ public sealed class TypeScope
 		AllowsInterpret = from.AllowsInterpret;
 		RegexTimeout = from.RegexTimeout;
 		AllowsEverything = from.AllowsEverything;
+		SeesOwnLibrariesOnly = from.SeesOwnLibrariesOnly;
 		LibraryLookup = from.LibraryLookup;
 		Libraries = from.Libraries;
 	}
@@ -134,6 +136,19 @@ public sealed class TypeScope
 
 	/// <summary>This scope with every public type allowed (<see cref="AllowsEverything"/>).</summary>
 	public TypeScope WithEverything() => AllowsEverything ? this : new TypeScope(this, environments) { AllowsEverything = true };
+
+	/// <summary>
+	/// Whether <see cref="AllowsEverything"/> stops at a collectible assembly that is neither one of the <see cref="Libraries"/> nor loaded beside one. An
+	/// editor's check has the libraries of every open script in one process, each script's in a load context of its own: another script's are not this one's.
+	/// </summary>
+	public bool SeesOwnLibrariesOnly { get; private init; }
+
+	/// <summary>This scope for a check that takes each <c>use</c> for a grant: see <see cref="SeesOwnLibrariesOnly"/>.</summary>
+	public TypeScope ForCheck() => SeesOwnLibrariesOnly ? this : new TypeScope(this, environments) { SeesOwnLibrariesOnly = true };
+
+	/// <summary>Whether a type of <paramref name="assembly"/> may be found by its full name alone, as far as <see cref="SeesOwnLibrariesOnly"/> goes.</summary>
+	bool Sees(Assembly assembly) => !SeesOwnLibrariesOnly || !AllowsEverything || !assembly.IsCollectible
+		|| Libraries.Any(library => AssemblyLoadContext.GetLoadContext(library) == AssemblyLoadContext.GetLoadContext(assembly));
 
 	/// <summary>
 	/// Loads the libraries a <c>requires library</c> names (.NET interop §1, <i>Libraries of a script's own</i>); null, unless its
@@ -366,7 +381,7 @@ public sealed class TypeScope
 		foreach (var type in types)
 			more.Add(Grantable(type, nameof(types), "Grant"));
 
-		return more.Count == all.Count ? this : new TypeScope(more, environments, denied, grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, LibraryLookup = LibraryLookup, Libraries = Libraries };
+		return more.Count == all.Count ? this : new TypeScope(more, environments, denied, grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries };
 	}
 
 	/// <summary>
@@ -408,7 +423,7 @@ public sealed class TypeScope
 
 		if (!found)
 			throw new ArgumentException($"No public type is in namespace '{ns}' {(assembly is null ? "in the loaded assemblies" : $"in assembly '{assembly.GetName().Name}'")}: a namespace is granted from where its types are, so name an assembly not loaded yet.", nameof(ns));
-		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, LibraryLookup = LibraryLookup, Libraries = Libraries };
+		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries };
 	}
 
 	/// <summary>
@@ -444,7 +459,7 @@ public sealed class TypeScope
 
 		if (!found)
 			throw new ArgumentException($"Assembly '{name.Name}' has no public type to grant.", nameof(assembly));
-		return new TypeScope(more, environments, denied, namespaces.ToFrozenSet()) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, LibraryLookup = LibraryLookup, Libraries = Libraries };
+		return new TypeScope(more, environments, denied, namespaces.ToFrozenSet()) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries };
 
 		// 7cec85d7bea7798e signs the core library, b03f5f7f11d50a3a the rest of the runtime and the System.* packages built
 		// with it; the runtime's assemblies carry no metadata that says they ship with it (checked 2026-12-19).
@@ -467,7 +482,7 @@ public sealed class TypeScope
 			more.Add(type);
 		}
 
-		return more.Count == denied.Count ? this : new TypeScope(all, environments, more.ToFrozenSet(), grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, LibraryLookup = LibraryLookup, Libraries = Libraries };
+		return more.Count == denied.Count ? this : new TypeScope(all, environments, more.ToFrozenSet(), grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries };
 	}
 
 	/// <summary><paramref name="type"/>, when a host can grant or deny it: not a constructed generic, a generic parameter, a pointer, a by-ref or an array.</summary>
@@ -499,7 +514,7 @@ public sealed class TypeScope
 
 	/// <summary>This scope with <paramref name="names"/> granted as namespaces, whose types are granted already: for a built program, which has both written down.</summary>
 	internal TypeScope WithNamespacesGranted(IEnumerable<string?> names) =>
-		new(all, environments, denied, [.. grantedNamespaces, .. names.OfType<string>()]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, LibraryLookup = LibraryLookup, Libraries = Libraries };
+		new(all, environments, denied, [.. grantedNamespaces, .. names.OfType<string>()]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries };
 
 	/// <summary>Whether <paramref name="ns"/> is a namespace a script may name in a <c>use</c> as everything is allowed. Its types are loaded then, for <see cref="WithNamespace"/>.</summary>
 	public bool AllowsNamespace(string ns) => AllowsEverything && LoadableTypes.LoadNamespace(ns);
@@ -585,7 +600,7 @@ public sealed class TypeScope
 		var metadataName = arity == 0 ? name : $"{name}`{arity}";
 		if (byFullName.TryGetValue($"{ns}.{metadataName}", out var type))
 			return type;
-		return AllowsEverything && LoadableTypes.Find(ns, metadataName) is { } found && !IsDenied(found) ? found : null;
+		return AllowsEverything && LoadableTypes.Find(ns, metadataName, this) is { } found && !IsDenied(found) ? found : null;
 	}
 
 	/// <summary>The types that are not granted, but that a type granted on its own is nested in: names on the way to it (.NET interop §1, <i>Granting a type</i>).</summary>
@@ -741,12 +756,12 @@ public sealed class TypeScope
 		return false;
 	}
 
-	/// <summary>The loaded public type <paramref name="fullName"/> (with <paramref name="arity"/> type parameters), granted or not. Only for errors, as <see cref="FindNotGranted"/>.</summary>
-	public static Type? FindLoaded(string fullName, int arity)
+	/// <summary>The loaded public type <paramref name="fullName"/> (with <paramref name="arity"/> type parameters), granted or not, that <paramref name="scope"/> sees (<see cref="SeesOwnLibrariesOnly"/>); null for any.</summary>
+	public static Type? FindLoaded(string fullName, int arity, TypeScope? scope = null)
 	{
 		var metadataName = arity == 0 ? fullName : $"{fullName}`{arity}";
 		foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-			if (!assembly.IsDynamic && assembly.GetType(metadataName) is { IsPublic: true } type)
+			if (!assembly.IsDynamic && assembly.GetType(metadataName) is { IsPublic: true } type && scope?.Sees(assembly) != false)
 				return type;
 		return null;
 	}

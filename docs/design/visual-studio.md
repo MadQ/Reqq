@@ -199,6 +199,9 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 - **The path has no configuration in it,** as the server can't know which one counts: the last build does.
 - **The server looks for changes itself,** every two seconds in which nothing else happens: at the list, the libraries, the modules, and at those that are missing. *Rejected:* having the system
 	watch them. They lie in many folders, some of which are not there yet, and a burst of changes during a build can overflow a watcher.
+- **A project's scripts may use every type,** with no `use`, as its build has it: the program has no sandbox (2026-12-25). The server has a second engine for them, which allows everything. The price: a script of
+	a project that `reqq` runs by itself may lack a `use`, and the editor doesn't say so. *Rejected:* going by whether the script is the project's `main.reqq` or a module of it, which only MSBuild knows.
+- **Each open script sees its own libraries only.** Their copies are all in one process, and "every type" would find another script's: a type its project lacks, or another copy of one it has.
 - **What it does not find:** a project whose `obj` lies elsewhere (`UseArtifactsOutput`), and the project of a module that is outside its folder.
 - **For hosts,** `ReqqEngine.Check`, `Classify`, `Complete` and `Describe` take `references`, as `Build` does.
 
@@ -238,7 +241,6 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 ## Open questions
 
 - What is `OutputType` called for checked scripts?
-- Should a script in a project need a `use` for a type of .NET's? Its build allows every type, as the program has no sandbox, but the editor still reports one without a `use` (RQ0133), as `reqq` would.
 - What does a `Library` offer to C#? A static class for each script with its procedures as methods, say. But .NET has accessibility for everything: is a procedure `public`, `internal`
 	or `private`, and how does a script say so? Reqq has no words for it. Nothing needs an answer before there are libraries.
 - What can a Windows app do in a language that cannot declare classes? Making forms and handling their events needs none.
@@ -256,6 +258,7 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-25: slice 4 is built: the open script runs in a console window, from a menu or with Ctrl+F5.
 - 2026-12-25: slice 5 is built, `Reqq.Sdk`: `dotnet build`, `dotnet publish` and `dotnet sln add` take a `.rqproj`. New here: how it is made. New diagnostic RQ9010.
 - 2026-12-25: slice 6 is built: Visual Studio opens, builds and debugs a `.rqproj`, and has a template for one, as `dotnet new` does. New here: how an editor knows a project's libraries. No properties page.
+- 2026-12-25: in an editor, a script of a project may use every type with no `use`, as its build allows. An open question less.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md

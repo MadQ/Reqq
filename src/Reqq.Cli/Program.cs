@@ -566,7 +566,11 @@ static class Command
 		Console.SetOut(Console.Error);
 		var engine = new ReqqEngine { Modules = ModuleResolvers.Files() };
 		AddShell(engine);
-		return new Server(engine, Version(), Console.OpenStandardInput(), output).Run();
+		// A project's scripts, as Build has them: its program has no sandbox.
+		var projects = new ReqqEngine();
+		projects.AllowEverything();
+		AddShell(projects);
+		return new Server(engine, projects, Version(), Console.OpenStandardInput(), output).Run();
 	}
 
 	/// <summary>Writes <paramref name="diagnostics"/> to standard error, a line each.</summary>

@@ -476,7 +476,8 @@ public sealed class ReqqEngine
 	/// A type is found in the loaded assemblies and in those the process was started with. A type taken away with
 	/// <see cref="Deny"/>, before or after, stays denied, but that stops nobody here: reflection reaches it. It registers no
 	/// <c>address</c> environment, and leaves <see cref="AllowInterpret"/> and <see cref="RegexTimeout"/> as they are. It cannot
-	/// be taken back: make another engine.
+	/// be taken back: make another engine. A check with <c>grantUses</c> (<see cref="Check"/>) does not look in a collectible assembly, a plug-in's say,
+	/// but for the script's own libraries.
 	/// </para>
 	/// </remarks>
 	public void AllowEverything()

@@ -40,7 +40,8 @@ public sealed partial class Server
 	const int RequestCancelled = -32800;
 	const int ContentModified = -32801;
 
-	readonly ReqqEngine engine;
+	/// <summary>What a script in no project is checked with, and what one in a project is (<see cref="EngineFor"/>).</summary>
+	readonly ReqqEngine engine, projects;
 	readonly string version;
 	readonly MessageStream messages;
 	readonly ModuleResolver? files;
@@ -62,12 +63,17 @@ public sealed partial class Server
 	/// What scripts are checked with: its grants, modules, libraries and address environments. The server's alone from now on. Without
 	/// <see cref="ReqqEngine.Libraries"/> the server reads libraries from disk, runs none of their code, and does not lock their files.
 	/// </param>
+	/// <param name="projects">
+	/// What the scripts of a project (<c>.rqproj</c>) are checked with: grants and address environments as its build has them, with everything allowed. It gets the
+	/// modules and libraries of <paramref name="engine"/>, and is the server's alone too.
+	/// </param>
 	/// <param name="version">What it tells the editor its version is.</param>
 	/// <param name="input">The editor's messages.</param>
 	/// <param name="output">Where the server's go.</param>
-	public Server(ReqqEngine engine, string version, Stream input, Stream output)
+	public Server(ReqqEngine engine, ReqqEngine projects, string version, Stream input, Stream output)
 	{
 		this.engine = engine;
+		this.projects = projects;
 		this.version = version;
 		messages = new(input, output);
 		files = engine.Modules;
@@ -81,6 +87,8 @@ public sealed partial class Server
 				current?.IsMissing(name, requiredBy);
 			return library;
 		};
+		projects.Modules = engine.Modules;
+		projects.Libraries = engine.Libraries;
 	}
 
 	/// <summary>How long it waits for a message before it looks whether files have changed; <see cref="Timeout.InfiniteTimeSpan"/> for never, which only tests want.</summary>
@@ -421,6 +429,8 @@ public sealed partial class Server
 		return references;
 	}
 
+	/// <summary>What <paramref name="document"/> is checked with: in a project, what its build allows, where nobody asks for a grant. To be asked after <see cref="LookAt(Document)"/>, which finds the project.</summary>
+	ReqqEngine EngineFor(Document document) => document.Project is null ? engine : projects;
 	void Check(Document document)
 	{
 		document.Changed = false;
@@ -431,11 +441,12 @@ public sealed partial class Server
 		current = document;
 		try
 		{
-			document.Pieces = engine.Classify(document.Text, out var check, document.Path, grantUses: true, LookAt(document, out _));
+			var references = LookAt(document, out _);
+			document.Pieces = EngineFor(document).Classify(document.Text, out var check, document.Path, grantUses: true, references);
 			if (document.Libraries.IsInTheWay)
 			{
 				document.Libraries.Forget();
-				document.Pieces = engine.Classify(document.Text, out check, document.Path, grantUses: true, document.Libraries.LoadReferences());
+				document.Pieces = EngineFor(document).Classify(document.Text, out check, document.Path, grantUses: true, document.Libraries.LoadReferences());
 			}
 
 			var found = check.Diagnostics;
@@ -492,7 +503,8 @@ public sealed partial class Server
 		return () =>
 		{
 			var items = new JsonArray();
-			foreach (var item in engine.Complete(text, caret, path, grantUses: true, LookAt(document)).Items)
+			var references = LookAt(document);
+			foreach (var item in EngineFor(document).Complete(text, caret, path, grantUses: true, references).Items)
 			{
 				// Of names that fit what is typed as well, the script's own come first and .NET's many types last.
 				var (kind, rank) = item.Kind switch
@@ -524,7 +536,11 @@ public sealed partial class Server
 			return () => null;
 		var text = document.Text;
 		var at = Offset(text, position["line"]!.GetValue<int>(), position["character"]!.GetValue<int>());
-		return () => engine.Describe(text, at, document.Path, grantUses: true, LookAt(document)) is { } word ? shown(word, document) : null;
+		return () =>
+		{
+			var references = LookAt(document);
+			return EngineFor(document).Describe(text, at, document.Path, grantUses: true, references) is { } word ? shown(word, document) : null;
+		};
 	}
 
 	/// <summary>What is shown under the mouse: one line of Reqq, which an editor that takes Markdown colors as it does a script.</summary>
