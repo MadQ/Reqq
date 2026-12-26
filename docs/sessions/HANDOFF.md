@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-25 22:31 EST (Eastern Standard Time)**
+**2026-12-26 00:04 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `37b8788`. All 3,427 tests passed on its branch, on Windows. No branch waits.
+merged into `dev` and pushed. The last merge is `d39c85b`. All 3,429 tests passed on its branch, on Windows. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -71,6 +71,7 @@ merged into `dev` and pushed. The last merge is `37b8788`. All 3,427 tests passe
 | `7360169` | Debug information in a built program, slice 4 of 4, the last: `main.pdb`, and `--debug`, with which breakpoints, stepping and variables work in Visual Studio and Visual Studio Code ([page](../language/command.md#debugging-a-program)); `MethodCompiler.Debug.cs` and `ScriptBuilder.Debug.cs`. The extension for Code is 0.6.0, which lets F9 set a breakpoint in a script. `--debug` is off unless given, confirmed by the owner |
 | `08c07d2` | `Reqq.Sdk`, slice 5 of 7 of Visual Studio: `dotnet build`, `run` and `publish` make a program of a `.rqproj`, with its packages and C# projects ([page](../language/projects.md)). The compiler is in the package. `--reference`, `--name` and `--inputs` for `--build`; `use Dapper`, a namespace of one word, when a library has it; RQ9010. `Reqq.Sdk.Tests` builds real projects, without the network |
 | `37b8788` | `.rqproj` in Visual Studio 2026, slice 6 of 7: it opens, builds and debugs one, with a template that `dotnet new` has too. Editors know a project's libraries, from a list a build leaves in `obj` ([how](../design/visual-studio.md#how-an-editor-knows-a-project)); the language server looks for changed files itself. `references` for `ReqqEngine.Check`, `Classify`, `Complete` and `Describe`. The extension is 0.5.0 |
+| `d39c85b` | In an editor, a project's scripts may use every .NET type with no `use`, as in its build ([why](../design/visual-studio.md#how-an-editor-knows-a-project)). A check sees no other open script's libraries |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -170,6 +171,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 
 ## Known limits
 
+- A script of a project that `reqq` runs by itself may lack a `use`: the editor goes by the project's build and doesn't say so.
 - A program built by a `reqq` that was published for one system runs on that system only. One of a `.rqproj` runs on any.
 - MSBuild and NuGet remember a package by its version: after a change of `Reqq.Sdk` with the same one, delete `~/.nuget/packages/reqq.sdk` and end
   the build servers (`dotnet build-server shutdown`). The tests avoid both.
@@ -230,7 +232,6 @@ Candidates, none started and in no order:
 
 - **Packages,** `requires package "Dapper" "2.1.35"`, agreed too, four slices ([the note](../design/packages.md)).
 - **Visual Studio, slice 7:** a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed).
-- **`use` in a project:** its build allows every .NET type, and the editor still asks for a `use` (an open question in the same note, for the owner).
 - **`Reqq.Sdk` on nuget.org:** nothing is published. Until then a project needs the package from a folder.
 - **Ideas 14, 17 and 21** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
