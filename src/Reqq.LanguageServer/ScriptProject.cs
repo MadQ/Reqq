@@ -37,9 +37,6 @@ sealed class ScriptProject
 	/// <summary>The full paths of the libraries, some of which may not be built yet; null when no build has listed them.</summary>
 	public IReadOnlyList<string>? Libraries { get; }
 
-	/// <summary>Whether a build has listed other libraries since. See <see cref="FileStamps.HaveChanged"/>.</summary>
-	public bool HasChanged(Dictionary<string, (DateTime, long)> now) => list.HaveChanged(now);
-
 	/// <summary>Where a build of <paramref name="file"/> lists its libraries: <c>Reqq.targets</c> writes it there, whatever is built, a program to debug or one to publish.</summary>
 	static string ListOf(string file) => Path.Combine(Path.GetDirectoryName(file)!, "obj", Path.GetFileName(file) + ".references.txt");
 
@@ -68,7 +65,7 @@ sealed class ScriptProject
 				continue;
 			Array.Sort(files, FileUris.Paths);
 			var file = files.FirstOrDefault(file => System.IO.File.Exists(ListOf(file))) ?? files[0];
-			return known?.File == file && !known.HasChanged([]) ? known : new(file);
+			return known?.File == file && !known.list.HaveChanged([]) ? known : new(file);
 		}
 
 		return null;

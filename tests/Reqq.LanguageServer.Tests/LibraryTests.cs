@@ -233,7 +233,8 @@ public sealed class LibraryTests : IDisposable
 	/// one whose library is not built, the error at the <c>use</c> says to build. The server sees by itself that either has come or changed: nothing here tells it.
 	/// </summary>
 	/// <remarks>
-	/// The script is in a folder of the project's, and another project above that one has a list too, with a library the script must not get: the nearest counts.
+	/// The script is in a folder of the project's, and another project above that one has a list too, with a library the script must not get: the nearest counts, and
+	/// from when it is there, as the script is open before it is.
 	/// The list has a line for a file that is no library, as a package may have one, which must not cost the others. Each <c>Published</c> waits for the server's next look, and the answer to a request comes with nothing before it: that file must not have everything loaded again each time either.
 	/// </remarks>
 	[Test]
@@ -245,13 +246,15 @@ public sealed class LibraryTests : IDisposable
 		File.WriteAllText(Path.Combine(folder, "outer.rqproj"), "");
 		Write("outer.dll", "Saw");
 		File.WriteAllLines(Path.Combine(folder, "obj", "outer.rqproj.references.txt"), [Path.Combine(folder, "outer.dll")]);
-		File.WriteAllText(Path.Combine(project, "kettle.rqproj"), "");
 		File.WriteAllText(Path.Combine(project, "native.dll"), "no library");
 		const string text = "use Acme.Tools\nh = Hammer()\nsay h";
 		var uri = Script("kettle/parts/a.reqq");
 		using var editor = new Editor(looksAtFiles: true);
 
 		editor.Open(uri, text);
+		await Assert.That(editor.Published().Diagnostics.ToJsonString()).DoesNotContain("kettle.rqproj");
+
+		File.WriteAllText(Path.Combine(project, "kettle.rqproj"), "");
 		var (_, problems, diagnostics) = editor.Published();
 		// RQ0101, or RQ0177 when another test has made the process load a library with that namespace.
 		await Assert.That(problems[0]).EndsWith(" (0,4)-(0,14)");

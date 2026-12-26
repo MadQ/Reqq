@@ -123,8 +123,8 @@ public sealed partial class Server
 				Files.Note(System.IO.Path.GetFullPath(name, System.IO.Path.GetDirectoryName(requiredBy) ?? requiredBy));
 		}
 
-		/// <summary>Whether a file its last check read, or missed, is another now. See <see cref="FileStamps.HaveChanged"/>.</summary>
-		public bool HasNewFiles(Dictionary<string, (DateTime, long)> now) => Files.HaveChanged(now) || Libraries.HaveChanged(now) || Project?.HasChanged(now) == true;
+		/// <summary>Whether a file its last check read, or missed, is another now, or it is in another project. See <see cref="FileStamps.HaveChanged"/>.</summary>
+		public bool HasNewFiles(Dictionary<string, (DateTime, long)> now) => Files.HaveChanged(now) || Libraries.HaveChanged(now) || ScriptProject.Of(Path, Project) != Project;
 	}
 
 	/// <summary>Serves until the editor says <c>exit</c> or is gone. The exit code: 0 when it was told to shut down first, as the protocol has it.</summary>
