@@ -110,6 +110,20 @@ public class LibraryTests
 	}
 
 	/// <summary>
+	/// Of a type that two libraries have by one full name, the host denied one library's: the other's is then the only one, by either name.
+	/// </summary>
+	/// <remarks>Both libraries have <c>Acme.Labels.Label</c>, which is RQ0228 while a script may use both (<c>libraries/same-type-named</c> in the conformance suite).</remarks>
+	[Test]
+	public async Task A_denied_namesake_is_in_nobodys_way()
+	{
+		var engine = new ReqqEngine { Libraries = LibraryResolvers.Files(Folder) };
+		engine.Deny(System.Reflection.Assembly.LoadFrom(Path.Combine(Folder, "Acme.Gears.dll")).GetType("Acme.Labels.Label", throwOnError: true)!);
+		const string Both = "requires library \"Acme.Widgets.dll\"\nrequires library \"Acme.Gears.dll\"\n";
+
+		await Assert.That(Run(engine, Both + "use Acme.Labels\nsay Label() Acme.Labels.Label()")).IsEqualTo("Acme.Labels.Label Acme.Labels.Label");
+		await Assert.That(Run(engine, Both + "use Acme.Labels.Label\nsay Label()")).IsEqualTo("Acme.Labels.Label");
+	}
+	/// <summary>
 	/// An exception the host's own resolver throws reaches the caller of <c>Run</c>, for the script's second library as for its first.
 	/// </summary>
 	/// <remarks>

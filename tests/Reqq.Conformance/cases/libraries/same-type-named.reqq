@@ -1,4 +1,4 @@
--- invalid: RQ0228 RQ0228 RQ0228 RQ0228
+-- invalid: RQ0228 RQ0228 RQ0228 RQ0228 RQ0228 RQ0228
 -- No name tells the two apart: not the simple one, not the qualified one.
 requires library "lib/Acme.Widgets.dll"
 requires library "lib/Acme.Gears.dll"
@@ -6,5 +6,7 @@ use Acme.Labels
 a = Label()
 b = Acme.Labels.Label()
 say a is Label
+c = Case.Lid of int()
+d = Acme.Labels.Case.Lid of int()
 procedure f(l as Acme.Labels.Label)
 end f

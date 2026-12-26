@@ -1,5 +1,8 @@
 using Acme.Gears;
 
+// Code compiled against a version of this library that had the type itself finds it so; it is still the other library's.
+[assembly: System.Runtime.CompilerServices.TypeForwardedTo(typeof(Gear))]
+
 namespace Acme.Widgets
 {
 	/// <summary>An ordinary class, for a script to make and to use.</summary>
@@ -46,6 +49,14 @@ namespace Acme.Labels
 	/// <summary>A type that Acme.Gears has too, by the same full name, as some of Microsoft's libraries do.</summary>
 	public sealed class Label
 	{
+	}
+
+	/// <summary>A generic one that both have, with a type nested in it.</summary>
+	public class Case<T>
+	{
+		public sealed class Lid
+		{
+		}
 	}
 
 	/// <summary>A type beside it that only this library has.</summary>

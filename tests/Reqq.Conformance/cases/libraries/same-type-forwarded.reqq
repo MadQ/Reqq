@@ -1,0 +1,5 @@
+-- A type that one library forwards to the other is one type, not two.
+requires library "lib/Acme.Widgets.dll"
+requires library "lib/Acme.Gears.dll"
+use Acme.Gears.Gear
+say Gear(3).Teeth Acme.Gears.Gear(4).Teeth

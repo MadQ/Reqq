@@ -14,6 +14,14 @@ namespace Acme.Labels
 	{
 	}
 
+	/// <summary>A generic one that both have, with a type nested in it.</summary>
+	public class Case<T>
+	{
+		public sealed class Lid
+		{
+		}
+	}
+
 	/// <summary>A type beside it that only this library has.</summary>
 	public sealed class Tag
 	{

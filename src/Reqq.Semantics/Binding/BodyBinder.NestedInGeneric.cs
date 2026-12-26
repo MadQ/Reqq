@@ -217,8 +217,11 @@ sealed partial class BodyBinder
 			{
 				var ns = string.Join('.', parts, 0, i);
 				var name = parts[i] + suffix;
-				if ((program.Types.FindQualified(ns, parts[i], arity) ?? program.Types.FindOuter(ns, name) ?? (granted ? null : LoadableTypes.Find(ns, name, program.Types))) is { } type)
-					Walk(type, i + 1);
+				if ((program.Types.FindQualified(ns, parts[i], arity) ?? program.Types.FindOuter(ns, name) ?? (granted ? null : LoadableTypes.Find(ns, name, program.Types))) is not { } type)
+					continue;
+				// Those of two libraries, if there are, so that the name is ambiguous.
+				foreach (var each in program.Types.Namesakes(type) is { Length: > 0 } same ? same : [type])
+					Walk(each, i + 1);
 			}
 		}
 

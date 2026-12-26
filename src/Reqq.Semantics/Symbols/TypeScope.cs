@@ -625,7 +625,8 @@ public sealed class TypeScope
 			return types;
 		if (!IsFromLibrary(type))
 			return [];
-		types = [.. Libraries.Select(library => library.GetType(name)).OfType<Type>().Where(t => t.IsPublic)];
+		// One that a library only forwards to another is that one's.
+		types = [.. Libraries.Select(library => library.GetType(name)).OfType<Type>().Where(t => t.IsPublic && !IsDenied(t)).Distinct()];
 		return types.Length > 1 ? types : [];
 	}
 
