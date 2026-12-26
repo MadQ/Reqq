@@ -19,6 +19,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--address shell` | Lets the script [run programs](#running-programs) with `address shell` and `address capture`. With no script, the REPL's entries may. |
 | `--build` | [Makes a program of the script](#building-a-program), and does not run it. |
 | `--output <folder>` | Where `--build` puts the program: a folder `bin` beside the script, unless given. |
+| `--debug` | Makes the program of `--build` one [for a debugger](#debugging-a-program). |
 | `--no-ask` | Fails when the script needs a grant it does not have, where `reqq` would [ask for it](#grants-a-script-asks-for) at a console: for a scheduled task or a build. |
 | `--forget <script>` | Forgets what was [always allowed](#grants-a-script-asks-for) to the script, and ends. |
 | `--register` | Makes Windows [run `.reqq` files by their name](#running-a-script-by-its-name), and ends. |
@@ -270,6 +271,7 @@ The folder holds all that the program needs but .NET itself: copy it whole. The 
 | File | What it is |
 |---|---|
 | `main.dll` | the script, with its [modules](requires.md) |
+| `main.pdb` | what a debugger needs, and .NET to name the script's lines in a stack trace: the program runs without it |
 | `main.runtimeconfig.json` | the version of .NET it needs |
 | `Reqq.Runtime.dll`, `Reqq.Program.dll` | what every such program uses |
 | `Reqq.Semantics.dll`, `Reqq.Syntax.dll` | only for a script that does something with a [`dynamic`](types.md#dynamic) value: what decides it as the program runs |
@@ -287,6 +289,44 @@ finds with them beside the program.
 The same goes for a file that the code of an [`interpret`](interpret.md) requires: building can't know it, so copy it to the program's folder.
 
 A script whose libraries can't lie in one folder can't be built ([RQ0227](../diagnostics/RQ0227.md)), and nothing is written.
+
+### Debugging a program
+
+Built with `--debug`, a program can be debugged as a C# one is: with breakpoints in `main.reqq`, a step at a time, and with a look at its variables.
+
+```text
+> reqq --build main.reqq --debug
+```
+
+Without `--debug`, .NET optimizes the program's code, and debuggers pass over it.
+
+In Visual Studio Code, with the C# extension and [Reqq's](https://github.com/MadQ/Reqq/tree/dev/editors#readme), put this in `.vscode/launch.json`, set a breakpoint in the script and press F5:
+
+```json
+{
+	"version": "0.2.0",
+	"configurations": [
+		{ "name": "main.reqq", "type": "coreclr", "request": "launch", "program": "${workspaceFolder}/bin/main.dll" }
+	]
+}
+```
+
+In Visual Studio, a C# project can start the program, with a profile in its `Properties/launchSettings.json`:
+
+```json
+{
+	"profiles": {
+		"main.reqq": { "commandName": "Executable", "executablePath": "dotnet", "commandLineArgs": "C:\\Scripts\\bin\\main.dll" }
+	}
+}
+```
+
+- **Build again after a change.** The debugger doesn't stop in a script that is not the one the program was made of.
+- **A watch is written in C#.** A variable that a lambda uses too is in a box there: `total.Value`. In the list of variables, one that a procedure exposes is under `this`.
+- **Code that an [`interpret`](interpret.md) runs** can't be debugged.
+- **`main.pdb` has the script's full path** on your machine in it. Leave it out when you give the program to somebody who shouldn't see that.
+
+A script that `reqq` runs has no debugger, but it has [interactive tracing](trace.md#interactive-tracing).
 
 ## Exit code
 

@@ -1,6 +1,6 @@
 # Compiling to disk
 
-**Status:** agreed 2026-12-25. Slices 1 to 3 are built: `reqq --build`, for every script that `reqq` runs. The rest is a plan.
+**Status:** agreed 2026-12-25. All four slices are built: `reqq --build`, for every script that `reqq` runs, with debug information.
 
 How `reqq` writes a script as a program, a DLL that `dotnet` starts without `reqq`. Reqq projects need it
 ([Visual Studio](visual-studio.md#projects)): the .NET SDK does the rest once something makes an assembly.
@@ -26,7 +26,7 @@ How `reqq` writes a script as a program, a DLL that `dotnet` starts without `req
 | File | What |
 |---|---|
 | `main.dll` | the script and its modules, with an entry point |
-| `main.pdb` | which instruction is which line (slice 4) |
+| `main.pdb` | [debug information](#debug-information): which code is which line, and what the variables are called |
 | `main.runtimeconfig.json` | the .NET it runs on: the one that `reqq` runs on |
 | `Reqq.Runtime.dll`, `Reqq.Program.dll` | what every built program needs, about 0.2 MB |
 | `Reqq.Semantics.dll`, `Reqq.Syntax.dll` | what decides a `dynamic` operation, 1.8 MB more, and only for a script that has one |
@@ -88,9 +88,22 @@ As built (`ProgramCode`, `ProgramInterpreter`), the program calls one method of 
 
 ### Debug information
 
-- **With the .NET debugger, breakpoints in `main.reqq` should work** in a built program, in Visual Studio and in Code with the C# extension [guess: only the stack trace was tried]. The
-	[debug adapter](visual-studio.md#running-and-debugging) would then be for scripts alone, and F5 in a project need not wait for it.
-- Variables have their names; those that `expose` or a lambda shares show as the field or box they are kept in. A `dynamic` one shows its value with an attribute on `ReqqValue`.
+*Built 2026-12-25.* `main.pdb` is a portable PDB, as C#'s compiler writes one. **Breakpoints in `main.reqq` work in a built program,** in Visual Studio 2026 and in Code with the C# extension, with stepping (into a
+lambda too, and over an `await`), the variables, and the calls that led there [tried in both, the `await` in Code alone]. So the [debug adapter](visual-studio.md#running-and-debugging) would be for scripts alone, and F5 in a project need not wait for it.
+
+- **`--debug` makes a program for a debugger.** With it the JIT compiles the code as it was written, so each clause can be stopped at and each variable seen, and it runs slower. Without it a debugger takes the program for
+	somebody else's: with *Just My Code* on, as it is by default, breakpoints aren't hit [tried]. The PDB is written either way, for the lines in a stack trace. *Rejected:* `--debug` as the default. A program is mostly built to be
+	used, and one built to be debugged is slower for everybody.
+- **A clause is a place to stop,** and so are the two parts of `when … then …`. A block is one with its header alone. What the compiler adds (the disposing of a `do using`, the code that continues after an `await`) is hidden, and
+	a debugger steps over it.
+- **A loop's header has two points with one place:** what runs before the first pass, and each pass. Debuggers set a breakpoint at every point with the place it is set at, so one on the `do` line stops at each pass [tried]. With a place of its own for
+	`i = 1 to 3`, Visual Studio stopped once, and Code at each pass. The price is a second stop as the loop starts.
+- **Variables have their names.** One that a lambda shares is kept in a box, which shows its value: in an expression it is `kept.Value`. A global that a procedure uses is a field of the script's object, `this`.
+	A `dynamic` one shows its value by an attribute on `ReqqValue`.
+- **The language in the PDB is C#'s.** A debugger picks by it what evaluates expressions, so a watch is written in C#. An ID of our own would need an evaluator of our own.
+- **The script is named by its full path** on the machine that built it, as C# does, with the hash of its bytes: a debugger refuses breakpoints in a file that has changed since. So a PDB tells whoever gets it that path. The program runs without it.
+- **What an `interpret` runs can't be debugged,** as it is compiled in memory as the program runs.
+- **A script to run gets none of this,** so `reqq main.reqq` is as fast as before.
 
 ### What it can't do yet
 
@@ -102,7 +115,7 @@ As built (`ProgramCode`, `ProgramInterpreter`), the program calls one method of 
 1. **Programs without `dynamic` and `interpret`** (*built 2026-12-25*): `reqq --build`, `Reqq.Program`, the four files, libraries. A script that had either got an error at the place that says it can't be built yet ([RQ0227](../diagnostics/RQ0227.md)).
 2. **`dynamic`** (*built 2026-12-25*).
 3. **`interpret` and `trace ?`** (*built 2026-12-25*).
-4. **Debug information,** and trying breakpoints in both editors.
+4. **Debug information,** and trying breakpoints in both editors (*built 2026-12-25*).
 
 Then [Visual Studio's slices 5 and 6](visual-studio.md#slices): `Reqq.Sdk`, whose `CoreCompile` calls `reqq --build`, and `.rqproj`. They need slice 1, and a way in for what the project references: a
 `--reference` for each DLL, which `CoreCompile` fills from its `PackageReference`s and `ProjectReference`s, and whose types a `use` then finds. That comes with `Reqq.Sdk`.
@@ -121,3 +134,4 @@ a built program may have an `interpret`, from slice 3 on.
 - 2026-12-25: slice 1 built. New here: what `script.path` is in a program, which files of a library are copied, `bin` beside the script without `--output`, and the environments a program has.
 - 2026-12-25: slice 2 built: `dynamic`. New here: what is written of each operation, and that the engine's grants go along.
 - 2026-12-25: slice 3 built: `interpret` and `trace ?`. New here: what the code may use, and where it finds modules and libraries.
+- 2026-12-25: slice 4 built: debug information. New here: `--debug`, what a debugger can stop at, and what it shows.

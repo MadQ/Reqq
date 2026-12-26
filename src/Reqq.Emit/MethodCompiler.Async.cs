@@ -87,6 +87,7 @@ sealed partial class MethodCompiler
 	{
 		var m = machine!;
 		var body = procedure!;
+		Hide();
 		save = il.DefineLabel();
 		// Declared directly, not kept (Declare): each step starts them afresh.
 		resuming = il.DeclareLocal(typeof(bool));
@@ -149,6 +150,7 @@ sealed partial class MethodCompiler
 
 		EmitBlock(body.Body);
 		il.Emit(OpCodes.Leave, end);
+		Hide();
 
 		if (locals.Count != declared)
 			throw new InvalidOperationException($"The async body {body.Name} uses a variable that is not among its own.");
@@ -285,6 +287,7 @@ sealed partial class MethodCompiler
 			return il.BeginExceptionBlock();
 		var entry = il.DefineLabel();
 		il.MarkLabel(entry);
+		Hide();
 		var end = il.BeginExceptionBlock();
 		var region = new Region(entry, il.DefineLabel(), end);
 		il.Emit(OpCodes.Ldloc, resuming);
@@ -305,6 +308,7 @@ sealed partial class MethodCompiler
 		regions.RemoveAt(regions.Count - 1);
 		il.Emit(OpCodes.Leave, end);
 		il.MarkLabel(region.Dispatch);
+		Hide();
 		if (region.Inner.Count > 0)
 		{
 			var wrong = il.DefineLabel();

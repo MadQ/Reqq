@@ -31,16 +31,19 @@ sealed partial class ScriptBuilder
 	/// <summary>What the script has that a program can't, each once: code can be compiled twice, traced and not.</summary>
 	readonly List<Diagnostic> problems = [];
 
-	/// <summary>Builds <paramref name="program"/> into the program <paramref name="name"/>, which must not be used when there are <paramref name="problems"/>.</summary>
-	public static byte[] BuildProgram(BoundProgram program, string name, MethodInfo interpreter, bool loadsModules, out List<Diagnostic> problems)
+	/// <summary>The bytes of the program's PDB, once it is built.</summary>
+	byte[] symbols = [];
+
+	/// <summary>Builds <paramref name="program"/> into the program <paramref name="name"/>, and its PDB, which must not be used when there are <paramref name="problems"/>.</summary>
+	public static (byte[] Program, byte[] Symbols) BuildProgram(BoundProgram program, string name, MethodInfo interpreter, bool loadsModules, bool debug, out List<Diagnostic> problems)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot be compiled.");
-		var builder = new ScriptBuilder(program) { programName = name, interpreter = (interpreter, loadsModules) };
+		var builder = new ScriptBuilder(program) { programName = name, interpreter = (interpreter, loadsModules), debug = debug };
 		var image = builder.Build().Assembly;
 		problems = builder.problems;
 		problems.Sort((a, b) => a.Span.Start.CompareTo(b.Span.Start));
-		return image;
+		return (image, builder.symbols);
 	}
 
 	/// <summary>Notes that a program can't have what is at <paramref name="node"/>, and <paramref name="why"/>. Nothing for a script to run.</summary>
@@ -77,6 +80,7 @@ sealed partial class ScriptBuilder
 	byte[] ProgramImage(PersistedAssemblyBuilder assembly, ConstructorInfo script)
 	{
 		assembly.SetCustomAttribute(new CustomAttributeBuilder(typeof(TargetFrameworkAttribute).GetConstructor([typeof(string)])!, [$".NETCoreApp,Version=v{Environment.Version.ToString(2)}"]));
+		assembly.SetCustomAttribute(Debuggable());
 		var entry = module.DefineType(ProgramTypeName, TypeAttributes.NotPublic | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.Class);
 
 		var create = entry.DefineMethod("Create", MethodAttributes.Private | MethodAttributes.Static | MethodAttributes.HideBySig, typeof(CompiledScript),
@@ -129,9 +133,18 @@ sealed partial class ScriptBuilder
 		entry.CreateType();
 
 		// PersistedAssemblyBuilder.Save writes no entry point: that takes its metadata, and a writer of our own.
-		var metadata = assembly.GenerateMetadata(out var code, out var mapped);
+		var metadata = assembly.GenerateMetadata(out var code, out var mapped, out var debugging);
+		var start = MetadataTokens.MethodDefinitionHandle(main.MetadataToken & 0xFFFFFF);
+		var pdb = new PortablePdbBuilder(debugging, metadata.GetRowCounts(), start,
+			content => BlobContentId.FromHash(System.Security.Cryptography.SHA256.HashData(content.SelectMany(blob => blob.GetBytes()).ToArray())));
+		var pdbImage = new BlobBuilder();
+		var pdbId = pdb.Serialize(pdbImage);
+		symbols = pdbImage.ToArray();
+		// By its name alone, as a debugger looks for it beside the program too, and which folder that will be is not known here.
+		var directory = new DebugDirectoryBuilder();
+		directory.AddCodeViewEntry(programName + ".pdb", pdbId, pdb.FormatVersion);
 		var pe = new ManagedPEBuilder(new PEHeaderBuilder(imageCharacteristics: Characteristics.ExecutableImage), new MetadataRootBuilder(metadata), code, mapped,
-			entryPoint: MetadataTokens.MethodDefinitionHandle(main.MetadataToken & 0xFFFFFF));
+			debugDirectoryBuilder: directory, entryPoint: start);
 		var image = new BlobBuilder();
 		pe.Serialize(image);
 		return image.ToArray();

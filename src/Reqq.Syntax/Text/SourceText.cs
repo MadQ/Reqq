@@ -51,6 +51,16 @@ public sealed class SourceText
 	/// <summary>The parts placed as texts of their own (<see cref="GetPlace"/>), in the order of their starts; empty for none.</summary>
 	internal ReadOnlySpan<(int Start, string Path)> Parts => parts;
 
+	/// <summary>The text of the file <paramref name="path"/>, the script's or a module's (<see cref="Parsing.Modules"/>), without the line break that joins it to the next; empty for no such file.</summary>
+	public ReadOnlyMemory<byte> GetText(string path)
+	{
+		if (path == Path)
+			return parts is null ? Utf8 : Utf8[..(parts[0].Start - 1)];
+		for (var i = 0; i < Parts.Length; i++)
+			if (parts![i].Path == path)
+				return Utf8[parts[i].Start..(i + 1 < parts.Length ? parts[i + 1].Start - 1 : Length)];
+		return default;
+	}
 	/// <summary>Creates a source text from UTF-8 bytes, without copying them.</summary>
 	public static SourceText FromUtf8(ReadOnlyMemory<byte> utf8, string path = "") => new(path, utf8);
 

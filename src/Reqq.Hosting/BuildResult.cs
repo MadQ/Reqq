@@ -11,16 +11,16 @@ namespace Reqq.Hosting;
 public sealed class BuildResult
 {
 	readonly string name;
-	readonly byte[]? image;
+	readonly (byte[] Program, byte[] Symbols)? built;
 
 	/// <summary>The files of the script's libraries, by the path each gets in the program's folder.</summary>
 	readonly IReadOnlyDictionary<string, string> libraries;
 
-	internal BuildResult(IReadOnlyList<ScriptDiagnostic> diagnostics, string name, byte[]? image, IReadOnlyDictionary<string, string>? libraries)
+	internal BuildResult(IReadOnlyList<ScriptDiagnostic> diagnostics, string name, (byte[] Program, byte[] Symbols)? built, IReadOnlyDictionary<string, string>? libraries)
 	{
 		Diagnostics = diagnostics;
 		this.name = name;
-		this.image = image;
+		this.built = built;
 		this.libraries = libraries ?? new Dictionary<string, string>();
 	}
 
@@ -28,11 +28,11 @@ public sealed class BuildResult
 	public IReadOnlyList<ScriptDiagnostic> Diagnostics { get; }
 
 	/// <summary>Whether there is a program: <see langword="false"/> when the script has errors.</summary>
-	public bool Built => image is not null;
+	public bool Built => built is not null;
 
 	/// <summary>
-	/// Writes the program's files to <paramref name="folder"/>, over those of an earlier build: the program and its
-	/// <c>.runtimeconfig.json</c>, the libraries of Reqq's that it needs (two; four when it does something with a <c>dynamic</c>
+	/// Writes the program's files to <paramref name="folder"/>, over those of an earlier build: the program, its
+	/// <c>.pdb</c>, by which a debugger finds the script's lines and variables, and its <c>.runtimeconfig.json</c>, the libraries of Reqq's that it needs (two; four when it does something with a <c>dynamic</c>
 	/// value; and seven, all that runs a script, when it has an <c>interpret</c> or a <c>trace ?</c>), and the script's own libraries, with what they need beside them. <c>dotnet main.dll</c> then runs it.
 	/// </summary>
 	/// <param name="folder">The folder, which is made if it is missing.</param>
@@ -44,7 +44,7 @@ public sealed class BuildResult
 	public string WriteTo(string folder)
 	{
 		ArgumentException.ThrowIfNullOrEmpty(folder);
-		if (image is null)
+		if (built is not { } files)
 			throw new InvalidOperationException("The script has errors, so there is no program to write.");
 		folder = Path.GetFullPath(folder);
 		Directory.CreateDirectory(folder);
@@ -59,7 +59,8 @@ public sealed class BuildResult
 			Copy(from, to);
 		File.WriteAllText(Path.Combine(folder, name + ".runtimeconfig.json"), RuntimeConfig());
 		var program = Path.Combine(folder, name + ".dll");
-		File.WriteAllBytes(program, image);
+		File.WriteAllBytes(Path.Combine(folder, name + ".pdb"), files.Symbols);
+		File.WriteAllBytes(program, files.Program);
 		return program;
 
 		void Copy(string from, string to)

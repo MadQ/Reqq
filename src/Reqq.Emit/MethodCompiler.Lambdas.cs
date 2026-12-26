@@ -72,6 +72,7 @@ sealed partial class MethodCompiler
 			}
 
 			var local = Declare(box);
+			Name(local, variable);
 			il.Emit(OpCodes.Stloc, local);
 			boxes[variable] = local;
 		}

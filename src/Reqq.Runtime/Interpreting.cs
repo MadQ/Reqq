@@ -789,6 +789,7 @@ public abstract class VariableCell
 /// <c>VariableCell&lt;ReqqValue&gt;</c>, as compiled code holds <c>dynamic</c> values as the
 /// interpreter does.
 /// </summary>
+[System.Diagnostics.DebuggerDisplay("{Value}")]
 public sealed class VariableCell<T> : VariableCell
 {
 	/// <summary>The value.</summary>

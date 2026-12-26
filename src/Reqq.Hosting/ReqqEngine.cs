@@ -861,10 +861,14 @@ public sealed class ReqqEngine
 	/// <param name="source">The script.</param>
 	/// <param name="path">The script's file name, for the diagnostics, the program's run-time errors and to find its modules; empty for none.</param>
 	/// <param name="name">The program's name, which its files start with: <c>main</c> for <c>main.dll</c>.</param>
+	/// <param name="debug">
+	/// Whether the program is to run in a debugger: .NET then runs its code as it was compiled, slower, so the debugger can stop at each clause and show
+	/// each variable. Without it the program has its debug information too, but a debugger may pass over its code as not the user's own.
+	/// </param>
 	/// <returns>The diagnostics, and the program when there is no error among them.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/>, <paramref name="path"/> or <paramref name="name"/> is null.</exception>
 	/// <exception cref="ArgumentException"><paramref name="name"/> can't be a file's name.</exception>
-	public BuildResult Build(string source, string path, string name)
+	public BuildResult Build(string source, string path, string name, bool debug = false)
 	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
@@ -890,12 +894,12 @@ public sealed class ReqqEngine
 		{
 			var program = Binder.Bind(ProgramCache.Parse(source, path, modules, out _), scope, built: true);
 			if (program.HasErrors)
-				return new BuildResult(ScriptDiagnostic.From(program), name, image: null, libraries: null);
-			var image = Emit.ScriptCompiler.Build(program, name, typeof(ProgramInterpreter).GetMethod(nameof(ProgramInterpreter.Create))!, interpretModules is not null, out var problems);
-			var libraries = ProgramLibraries.Find(name, image, program.Types.Libraries.Select(library => files[library]), out var clash);
+				return new BuildResult(ScriptDiagnostic.From(program), name, built: null, libraries: null);
+			var built = Emit.ScriptCompiler.Build(program, name, typeof(ProgramInterpreter).GetMethod(nameof(ProgramInterpreter.Create))!, interpretModules is not null, debug, out var problems);
+			var libraries = ProgramLibraries.Find(name, built?.Program, program.Types.Libraries.Select(library => files[library]), out var clash);
 			if (clash is not null)
 				problems = [.. problems, new Diagnostic(DiagnosticCode.CannotBeBuilt, default, clash)];
-			return new BuildResult([.. ScriptDiagnostic.From(program), .. ScriptDiagnostic.From(problems, program.Syntax.Source)], name, problems.Count == 0 ? image : null, libraries);
+			return new BuildResult([.. ScriptDiagnostic.From(program), .. ScriptDiagnostic.From(problems, program.Syntax.Source)], name, problems.Count == 0 ? built : null, libraries);
 		});
 	}
 
