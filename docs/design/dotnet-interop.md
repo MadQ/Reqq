@@ -92,7 +92,9 @@ end
 	as a fresh `reqq` may not have loaded that assembly. *As built:* the namespace's types are
 	looked for once the engine is made, still before the run, so a misspelt one fails there.
 - `use` names types by their qualified names, several separated by commas; a simple name is
-	RQ0019. A nested type takes dots, as everywhere in Reqq, and one nested in a generic type is
+	RQ0019. *Decided and built 2026-12-25:* but for the namespace of a library that the script has, `use Dapper`, as many
+	packages have one of a single word. The library says what the name means, so nobody has to guess. `use System`
+	stays an error: .NET's own is far more than it seems to ask for. A nested type takes dots, as everywhere in Reqq, and one nested in a generic type is
 	named without type arguments (`Dictionary.KeyCollection`) or, since 2026-12-24, as code names it,
 	`Dictionary.KeyCollection of (K, V)`. A generic type is named by its
 	definition, `use System.Collections.Concurrent.ConcurrentDictionary of (K, V)`, where only the
@@ -2126,3 +2128,4 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-24: §1, *Libraries of a script's own*: `requires library "path"`, RQ0053 to RQ0055, RQ0225 and RQ0226. The hosting API has `ReqqEngine.Libraries` and `LibraryResolvers`.
 - 2026-12-24: §1, *Libraries of a script's own*: libraries in the REPL (`#allow lib/Acme.dll`) and in the language server, which empties their methods.
 	`LibraryResolvers.Files` takes `load`, and a default value that a library computes is its type's default.
+- 2026-12-25: §1, *Stating what a script needs*: `use` takes a namespace of one word when a library of the script's has it.

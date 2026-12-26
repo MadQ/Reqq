@@ -47,6 +47,12 @@ static class Command
 		                           unless given
 		  --debug                  makes the program of --build one for a debugger: it can stop at every
 		                           clause and show every variable, and runs slower
+		  --name <name>            what --build calls the program: as the script, unless given
+		  --reference <dll>        gives the program of --build a .NET library that the script can 'use'
+		                           without a 'requires library'; repeat it for more, or give @<file>,
+		                           a text file with the path of one in each line
+		  --inputs <file>          writes the paths of the files that --build read to a text file, one in
+		                           each line, for a build tool to know when to build again
 		  --dangerously-grant-all  runs the script with no sandbox: it may use all of .NET and run
 		                           programs, so it can do anything you can
 		  --footgun-mode on|off    runs every script so from now on, or no longer, and ends; for
@@ -107,6 +113,9 @@ static class Command
 		var build = false;
 		var debug = false;
 		string? folder = null;
+		string? programName = null;
+		string? inputs = null;
+		List<string> references = [];
 		List<(string Name, Action<ReqqEngine> Grant)> allowed = [];
 		var libraries = new LibraryGrants();
 		string[] arguments = [];
@@ -130,7 +139,7 @@ static class Command
 				case "--version":
 					Console.Out.WriteLine($"reqq {Version()}");
 					return 0;
-				case "--tier" or "--allow" or "--trace" or "--address" or "--forget" or "--footgun-mode" or "--output" when i + 1 == args.Length:
+				case "--tier" or "--allow" or "--trace" or "--address" or "--forget" or "--footgun-mode" or "--output" or "--name" or "--reference" or "--inputs" when i + 1 == args.Length:
 					return Fail(BadOption, $"'{arg}' needs a value");
 				case "--tier":
 					if (!TryTier(args[++i], out tier))
@@ -185,6 +194,15 @@ static class Command
 				case "--output":
 					folder = args[++i];
 					break;
+				case "--name":
+					programName = args[++i];
+					break;
+				case "--reference":
+					references.Add(args[++i]);
+					break;
+				case "--inputs":
+					inputs = args[++i];
+					break;
 				case "--sandbox":
 					sandbox = true;
 					break;
@@ -232,11 +250,17 @@ static class Command
 			return Fail(BadOption, "'--output' says where '--build' puts a program, and there is no '--build'");
 		if (debug && !build)
 			return Fail(BadOption, "'--debug' makes '--build' build a program for a debugger, and there is no '--build'");
+		if (programName is not null && !build)
+			return Fail(BadOption, "'--name' names the program of '--build', and there is no '--build'");
+		if (references.Count > 0 && !build)
+			return Fail(BadOption, "'--reference' gives the program of '--build' a library, and there is no '--build': a script that runs has 'requires library'");
+		if (inputs is not null && !build)
+			return Fail(BadOption, "'--inputs' writes what '--build' read, and there is no '--build'");
 		if (build)
 			return sandbox ? Fail(BadOption, "'--build' makes a program, which has no sandbox to keep")
 				: trace != ScriptTrace.Off ? Fail(BadOption, "'--trace' is for a script that runs: to trace a program, write 'trace' in its script")
 				: script is null or "-" ? Fail(BadOption, "'--build' needs a script's file")
-				: Build(script, folder, debug);
+				: Build(script, folder, programName, debug, references, inputs);
 		// Why there is no sandbox, for the warning; null when there is one.
 		var unboxed = sandbox ? null : grantAll ? "--dangerously-grant-all" : FootgunModeReason();
 		shell |= unboxed is not null;
@@ -444,9 +468,11 @@ static class Command
 	/// <summary>
 	/// <c>--build</c>: the script at <paramref name="script"/> as a program in <paramref name="folder"/> (docs/design/compiler.md), or in
 	/// a folder <c>bin</c> beside it. It may do anything, as the program has no sandbox, and nothing is asked, as nothing of it runs here:
-	/// its libraries too are only looked at.
+	/// its libraries too are only looked at. It is called <paramref name="name"/>, or as the script, and has the libraries of
+	/// <paramref name="references"/>: files, and <c>@</c> with a file that lists some, as there can be more than a command line holds.
+	/// The files that were read are listed in <paramref name="inputs"/>: only the script says which modules it requires, so a build tool can't know.
 	/// </summary>
-	static int Build(string script, string? folder, bool debug)
+	static int Build(string script, string? folder, string? name, bool debug, List<string> references, string? inputs)
 	{
 		try
 		{
@@ -460,13 +486,65 @@ static class Command
 				return Fail(CannotRead, $"cannot read '{script}': {e.Message}");
 			}
 
-			var engine = new ReqqEngine { Modules = ModuleResolvers.Files(shares: true), Libraries = LibraryResolvers.Files(shares: true, load: new DocumentLibraries().Load) };
+			List<string> files = [];
+			foreach (var reference in references)
+				try
+				{
+					if (reference.StartsWith('@'))
+						files.AddRange(File.ReadLines(reference[1..], Encoding.UTF8).Where(line => !string.IsNullOrWhiteSpace(line)).Select(Path.GetFullPath));
+					else
+						files.Add(Path.GetFullPath(reference));
+				}
+				catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+				{
+					return Fail(CannotRead, $"cannot read '{reference.TrimStart('@')}': {e.Message}");
+				}
+
+			var loader = new DocumentLibraries { References = files };
+			List<ScriptLibrary> libraries = [];
+			foreach (var file in files)
+				try
+				{
+					libraries.Add(new(loader.Load(file)) { File = file });
+				}
+				catch (BadImageFormatException)
+				{
+					return Fail(CannotRead, $"cannot read '{file}': it is not a library of .NET code");
+				}
+				catch (FileLoadException)
+				{
+					return Fail(CannotRead, $"cannot read '{file}': another reference is a library of the same name");
+				}
+				catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+				{
+					return Fail(CannotRead, $"cannot read '{file}': {e.Message}");
+				}
+
+			var read = new HashSet<string>(files) { Path.GetFullPath(script) };
+			var modules = ModuleResolvers.Files(shares: true);
+			var engine = new ReqqEngine
+			{
+				Modules = (module, requiredBy) =>
+				{
+					var found = modules(module, requiredBy);
+					if (found is not null)
+						read.Add(Path.GetFullPath(found.Path));
+					return found;
+				},
+				Libraries = LibraryResolvers.Files(shares: true, load: file =>
+				{
+					read.Add(file);
+					return loader.Load(file);
+				}),
+			};
 			engine.AllowEverything();
 			AddShell(engine);
-			var result = engine.Build(source, script, Path.GetFileNameWithoutExtension(script), debug);
+			var result = engine.Build(source, script, name ?? Path.GetFileNameWithoutExtension(script), debug, libraries);
 			WriteAll(result.Diagnostics);
 			if (!result.Built)
 				return 1;
+			if (inputs is not null)
+				File.WriteAllLines(inputs, read);
 			Console.Out.WriteLine(result.WriteTo(folder ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(script))!, "bin")));
 			return 0;
 		}

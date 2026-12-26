@@ -23,6 +23,7 @@
 		<Project Path="src/Reqq.Repl/Reqq.Repl.csproj" />
 		<Project Path="src/Reqq.LanguageServer/Reqq.LanguageServer.csproj" />
 		<Project Path="src/Reqq.Cli/Reqq.Cli.csproj" />
+		<Project Path="src/Reqq.Sdk/Reqq.Sdk.csproj" />
 		<Project Path="src/Reqq.Preview/Reqq.Preview.csproj" />
 		<Project Path="src/Reqq.Generators/Reqq.Generators.csproj" />
 	</Folder>
@@ -38,6 +39,7 @@
 		<Project Path="tests/Reqq.Repl.Tests/Reqq.Repl.Tests.csproj" />
 		<Project Path="tests/Reqq.LanguageServer.Tests/Reqq.LanguageServer.Tests.csproj" />
 		<Project Path="tests/Reqq.Cli.Tests/Reqq.Cli.Tests.csproj" />
+		<Project Path="tests/Reqq.Sdk.Tests/Reqq.Sdk.Tests.csproj" />
 		<Project Path="tests/Reqq.Preview.Tests/Reqq.Preview.Tests.csproj" />
 		<Project Path="tests/Reqq.Conformance/Reqq.Conformance.csproj" />
 		<File Path="tests/Libraries.targets" />

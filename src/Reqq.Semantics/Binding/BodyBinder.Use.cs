@@ -47,6 +47,12 @@ sealed partial class BodyBinder
 			return;
 		}
 
+		if (name.Kind == NodeKind.Name && !name.IsMissing)
+		{
+			BindUsedName(name, arity);
+			return;
+		}
+
 		// Anything else is not a qualified name, which the parser has reported.
 		if (name.Kind != NodeKind.MemberAccess || QualifiedName(name) is not { } qualified)
 			return;
@@ -137,6 +143,30 @@ sealed partial class BodyBinder
 		// Nothing to grant for a type the host denied: it knows.
 		if (program.Types.MissingGrant(type) is { } lacking)
 			program.NeedGrant(lacking, node.Span.Start);
+	}
+
+	/// <summary>
+	/// A <c>use</c> of a lone name: the namespace of a library, <c>use Dapper</c>, and nothing else. A type's simple name would say nothing
+	/// to a host that has not granted it, as <c>File</c> could be any File, and .NET's own <c>System</c> would ask for far more than it seems to.
+	/// </summary>
+	void BindUsedName(SyntaxNode name, int arity)
+	{
+		var ns = Text(name);
+		if (arity == 0)
+		{
+			NotePath(name, null);
+			if (UseLibraryNamespace(ns))
+				return;
+			program.Types.LoadNeeded();
+			if (program.Types.NeededLibraryWith(ns) is { } library)
+			{
+				if (program.RequestedNamespaces.Add(ns))
+					Report(DiagnosticCode.LibraryNotRequired, name, ns, library.GetName().Name);
+				return;
+			}
+		}
+
+		Report(DiagnosticCode.Expected, name, Parser.UseNeeds);
 	}
 
 	/// <summary>Notes what the parts of the dotted <paramref name="name"/> are: <paramref name="type"/>, the types it is nested in, and namespaces.</summary>

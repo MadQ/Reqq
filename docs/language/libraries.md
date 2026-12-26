@@ -110,4 +110,5 @@ Until it is allowed, a library is [RQ0055](../diagnostics/RQ0055.md). A program 
 
 - [Modules](requires.md): `requires`, for files of Reqq.
 - [Stating what a script needs](use.md): `use`.
+- [Projects](projects.md): NuGet packages, and C# projects, for a program that is built.
 - [.NET interop](../design/dotnet-interop.md#libraries-of-a-scripts-own-requires-library): why it works this way.

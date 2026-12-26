@@ -1,0 +1,5 @@
+-- invalid: RQ0226
+-- The library that has it is there, as another one needs it, but the script did not ask for it.
+requires library "lib/Acme.Widgets.dll"
+use Acme
+say Bolt(3).Length

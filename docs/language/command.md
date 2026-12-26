@@ -20,6 +20,9 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `--build` | [Makes a program of the script](#building-a-program), and does not run it. |
 | `--output <folder>` | Where `--build` puts the program: a folder `bin` beside the script, unless given. |
 | `--debug` | Makes the program of `--build` one [for a debugger](#debugging-a-program). |
+| `--name <name>` | What `--build` calls the program: as the script, unless given. |
+| `--reference <dll>` | Gives the program of `--build` [a library](#libraries-from-the-command-line). |
+| `--inputs <file>` | Writes the paths of the files that `--build` read, one in each line, for a build tool to know when to build again. |
 | `--no-ask` | Fails when the script needs a grant it does not have, where `reqq` would [ask for it](#grants-a-script-asks-for) at a console: for a scheduled task or a build. |
 | `--forget <script>` | Forgets what was [always allowed](#grants-a-script-asks-for) to the script, and ends. |
 | `--register` | Makes Windows [run `.reqq` files by their name](#running-a-script-by-its-name), and ends. |
@@ -289,6 +292,22 @@ finds with them beside the program.
 The same goes for a file that the code of an [`interpret`](interpret.md) requires: building can't know it, so copy it to the program's folder.
 
 A script whose libraries can't lie in one folder can't be built ([RQ0227](../diagnostics/RQ0227.md)), and nothing is written.
+
+A program built by a `reqq` that was [published for one system](../guide/start/first-script.md#build-reqq), such as `win-x64`, runs on that system only: it gets a copy of that `reqq`'s libraries, which
+are compiled for it ahead of time. For a program for another system, make a [project](projects.md).
+
+### Libraries from the command line
+
+`--reference` gives a program a library that its script doesn't name. The script can [`use`](use.md) it as if it had a [`requires library`](libraries.md), and the program gets a copy:
+
+```text
+> reqq --build main.reqq --reference lib\Dapper.dll --reference lib\Tools.dll
+```
+
+- Where one of them needs another, it gets that one, and not a copy that lies beside it.
+- **For many,** `--reference @libraries.txt` reads their paths from a text file, one in each line. Relative ones count from the current folder.
+
+This is how a [project](projects.md) builds, which is easier to keep. A script that runs has `requires library`.
 
 ### Debugging a program
 

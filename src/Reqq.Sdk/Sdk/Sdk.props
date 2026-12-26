@@ -1,0 +1,20 @@
+<Project>
+	<!-- Before the project's own lines, which can change the second group's. -->
+	<PropertyGroup>
+		<!-- The .NET that the compiler in this package runs on, and so the one a program can have: it is compiled against its types. -->
+		<ReqqTargetFramework>net11.0</ReqqTargetFramework>
+		<LanguageTargets>$(MSBuildThisFileDirectory)Reqq.targets</LanguageTargets>
+		<Language>Reqq</Language>
+		<DefaultLanguageSourceExtension>.reqq</DefaultLanguageSourceExtension>
+		<!-- What 'dotnet sln add' writes for a .rqproj: the kind of Visual Studio's projects for .NET languages. -->
+		<DefaultProjectTypeGuid>{13B669BE-BB05-4DDF-9536-439F39A36129}</DefaultProjectTypeGuid>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<TargetFramework>$(ReqqTargetFramework)</TargetFramework>
+		<OutputType>Exe</OutputType>
+		<MainScript>main.reqq</MainScript>
+	</PropertyGroup>
+
+	<Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+</Project>

@@ -315,17 +315,17 @@ public class ClauseTests
 	}
 
 	/// <summary>
-	/// A <c>use</c> names a type by its qualified name, since a simple name says nothing to a host
-	/// that has not granted the type; and it names the type itself, so a <c>?</c> is an error too.
-	/// Both are RQ0019 (expected), once per clause, with the message saying what to write.
+	/// A <c>use</c> needs a name, and names the type itself, so a <c>?</c> is an error too. Both are RQ0019 (expected), once per clause,
+	/// with the message saying what to write. A name without a dot parses, as a library's namespace can be one word: that no library
+	/// has it is the binder's to say, and the conformance suite's to test (<c>use/simple-name.reqq</c>).
 	/// </summary>
 	[Test]
-	public async Task Use_takes_a_qualified_name_and_no_question_mark()
+	public async Task Use_takes_a_name_and_no_question_mark()
 	{
-		var diagnostics = Parse("use File").Diagnostics;
+		var diagnostics = Parse("use A.B, 5").Diagnostics;
 		await Assert.That(string.Join(" ", diagnostics.Select(d => d.Id))).IsEqualTo("RQ0019");
 		await Assert.That(diagnostics[0].Message).Contains("use System.IO.File");
-		await Assert.That(DiagnosticIds("use A.B, C")).IsEqualTo("RQ0019");
+		await Assert.That(DiagnosticIds("use A.B, C")).IsEqualTo("");
 		await Assert.That(DiagnosticIds("use A.B?")).IsEqualTo("RQ0019");
 	}
 

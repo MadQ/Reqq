@@ -522,6 +522,11 @@
 			"exit status": "exit-code", "Ctrl+C": "exit-code", "standard input": "input-and-output",
 			"standard output": "input-and-output", "stderr": "input-and-output", "pipe": "input-and-output",
 			"redirect": "input-and-output", "UTF-8": "input-and-output"
+		} },
+		{ "page": "language/projects.md", "words": {
+			"project": "", ".rqproj": "", "rqproj": "", "csproj": "", "dotnet build": "", "MSBuild": "", "Reqq.Sdk": "", "SDK": "",
+			"PackageReference": "packages-and-other-projects", "NuGet package": "packages-and-other-projects", "ProjectReference": "packages-and-other-projects",
+			"dotnet publish": "a-first-project", "self-contained": "a-first-project", "single file": "a-first-project", "solution": "in-a-solution"
 		} }
 	] },
 	{ "title": "The REPL", "items": [

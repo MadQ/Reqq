@@ -1,7 +1,7 @@
 # Visual Studio
 
 **Status:** the model and the slices are agreed (2026-12-24). The first four are built: colors and brackets, the language server, exact colors, and running the open script, in `editors/visualstudio`
-([how to install it](../../editors/README.md#visual-studio)). That Visual Studio can open Reqq projects was tried and works.
+([how to install it](../../editors/README.md#visual-studio)). `Reqq.Sdk` is built too, so `dotnet build` builds a `.rqproj`. That Visual Studio can open Reqq projects was tried and works.
 
 What it would take to have Reqq in Visual Studio, the IDE, as it is in Visual Studio Code: colors, errors as you type, completion, hover, go to
 definition, and one day Reqq projects. It is written for somebody who has made extensions for Visual Studio, but not one that adds a language.
@@ -130,6 +130,24 @@ that writes a DLL to disk: today the IL tier compiles into memory.
 	([language design §7](language-design.md)).
 - **A program that was built has no sandbox.** Its user starts it like any other program.
 
+### `Reqq.Sdk`, as built
+
+*Agreed and built 2026-12-25.* What a user sees is in [projects](../language/projects.md). `src/Reqq.Sdk` has no code, only MSBuild files:
+
+- **The compiler is in the package,** as portable DLLs, 0.9 MB in all. The version in a project's first line then says which compiler builds it, on every machine alike, and nobody needs `reqq` installed.
+	*Rejected:* the `reqq` on the `PATH`, as two machines can have two. The DLLs must be portable, as a program gets copies of them: those of a `reqq` published for Windows are compiled ahead of time, and don't
+	load on Linux [tried].
+- **`CoreCompile` runs `reqq --build`** into `obj`, and reads the errors from its output, which has MSBuild's form. The build ends with one more error of its own, that the script could not be built: `Exec` can't stop a build
+	without one. A task in C# could, and would be a DLL to build, load and lock for that alone.
+- **What `reqq` wrote there becomes references** like any others: Reqq's own libraries, how many depends on the script, and those of a `requires library`. They must be in `main.deps.json`, or .NET finds none of
+	them. The .NET SDK writes that file again only when a project file changed, so the target counts the compiled program as one.
+- **`--reference` gets the libraries that are copied beside the program,** not MSBuild's `ReferencePath`: that has a package's reference assemblies, which have no code.
+- **`--inputs` says when to compile again.** MSBuild compares the times of files, and only the scripts say which modules they require, which can lie outside the project.
+- **The program is called as the project is,** as in C#, and `--name` tells `reqq` so. `MainScript` names another script than `main.reqq`. `--debug` is given where `Optimize` is not on, so in `Debug`.
+- **Another `TargetFramework` or `OutputType` is RQ9010,** said before a restore could fail on it.
+- **The tests** build projects outside the repository, from a folder with the package as this build packed it, without the network. MSBuild's nodes must not be reused there: one remembers a package's files by their path, and so
+	builds with those of an earlier package of the same version [tried].
+
 ### Opening one
 
 Visual Studio does not open a project whose extension it does not know, and Microsoft says it has no project system for any language [docs][msbuild]. But it has one, for
@@ -185,7 +203,7 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 2. *Built 2026-12-24.* **The language server:** the content type, an `ILanguageClient`, the path to `reqq`, and a clear message when it is not there. In the server, plain text in a hover where the editor asks for it.
 3. *Built 2026-12-25.* **Exact colors,** by the names Visual Studio has.
 4. *Built 2026-12-25.* **Run the script** that is open, in a terminal: see [Running the open script](#running-the-open-script).
-5. **`Reqq.Sdk`,** for `dotnet build` and `dotnet sln add`, with no Visual Studio in it.
+5. *Built 2026-12-25.* **`Reqq.Sdk`,** for `dotnet build` and `dotnet sln add`, with no Visual Studio in it.
 6. **`.rqproj` in Visual Studio,** then F5.
 7. **A debug adapter,** for both editors: for scripts, as a program needs none.
 
@@ -201,6 +219,7 @@ Each takes minutes, and can change the plan:
 ## Open questions
 
 - What is `OutputType` called for checked scripts?
+- How does the language server know a script's project? Without it, a `use` of a package's namespace is an error in the editor and none in the build.
 - What does a `Library` offer to C#? A static class for each script with its procedures as methods, say. But .NET has accessibility for everything: is a procedure `public`, `internal`
 	or `private`, and how does a script say so? Reqq has no words for it. Nothing needs an answer before there are libraries.
 - What can a Windows app do in a language that cannot declare classes? Making forms and handling their events needs none.
@@ -216,6 +235,7 @@ Each takes minutes, and can change the plan:
 	update of the extension needs `devenv /updateconfiguration`.
 - 2026-12-25: slice 3 is built, exact colors, by Visual Studio's names for them, which the extension asks the server for.
 - 2026-12-25: slice 4 is built: the open script runs in a console window, from a menu or with Ctrl+F5.
+- 2026-12-25: slice 5 is built, `Reqq.Sdk`: `dotnet build`, `dotnet publish` and `dotnet sln add` take a `.rqproj`. New here: how it is made. New diagnostic RQ9010.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md

@@ -27,6 +27,17 @@ public sealed class DocumentLibraries
 {
 	AssemblyLoadContext? context;
 
+	/// <summary>
+	/// The files, by their full paths, that a program references, each called as its library is. Where a library needs one of these, it gets that one
+	/// and not a copy beside itself, which can be of another version.
+	/// </summary>
+	public IReadOnlyList<string> References
+	{
+		init => referenced = value.DistinctBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase).ToDictionary(file => Path.GetFileNameWithoutExtension(file)!, StringComparer.OrdinalIgnoreCase);
+	}
+
+	readonly Dictionary<string, string> referenced = [];
+
 	/// <summary>The libraries loaded into <see cref="context"/>, those that the script's own need among them, by their full paths.</summary>
 	readonly Dictionary<string, Assembly> loaded = new(FileUris.Paths);
 
@@ -79,7 +90,7 @@ public sealed class DocumentLibraries
 
 		// Now, though .NET would load them when a type of theirs is met: an error about one must not depend on what was looked at before.
 		foreach (var needed in library.GetReferencedAssemblies())
-			if (File.Exists(Beside(path, needed)))
+			if (!referenced.ContainsKey(needed.Name!) && File.Exists(Beside(path, needed)))
 				try
 				{
 					context!.LoadFromAssemblyName(needed);
@@ -172,7 +183,9 @@ public sealed class DocumentLibraries
 		// Translated texts, which only code asks for.
 		if (!string.IsNullOrEmpty(name.CultureName))
 			return null;
-		foreach (var path in loaded.Keys.Select(path => Beside(path, name)).Distinct(FileUris.Paths).ToArray()) // Read adds to them
+		var places = referenced.TryGetValue(name.Name!, out var reference) ? [reference]
+			: loaded.Keys.Select(path => Beside(path, name)).Distinct(FileUris.Paths).ToArray(); // Read adds to them
+		foreach (var path in places)
 		{
 			if (loaded.TryGetValue(path, out var known))
 				return known;

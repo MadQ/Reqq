@@ -1,0 +1,4 @@
+-- invalid: RQ0019
+-- .NET has a one-word namespace too, but no library of the script's does: what it asks for is still to be written in full.
+requires library "lib/Acme.Gears.dll"
+use System
