@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-26 02:38 EST (Eastern Standard Time)**
+**2026-12-26 13:03 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `9b6e2de`. All 3,529 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
+merged into `dev` and pushed. The last merge is `734fd42`. All 3,539 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -78,6 +78,7 @@ merged into `dev` and pushed. The last merge is `9b6e2de`. All 3,529 tests passe
 | `a6da0e3` | Two libraries with a type of one full name can be used together; naming the type is RQ0228. Any `use` of its namespace crashed `reqq` before |
 | `73ee947` | NuGet packages in scripts, slice 1 of 3: `requires package "Dapper" "2.1.35"` ([page](../language/packages.md), [why](../design/packages.md)), RQ0056 to RQ0059, `ReqqEngine.Packages` for hosts, the library `Reqq.Packages` with NuGet in a process of its own, `--allow package:` and `--allow feed:`, and `--build`. The clause is an error in the REPL and the editors |
 | `9b6e2de` | Packages with native code, slice 2 of 3: `Microsoft.Data.Sqlite` works, in a run and in a built program. `PackageFiles.NativeFiles` for hosts. A package with no library of its own stands for those it needs |
+| `734fd42` | Packages in the REPL and in editors, slice 3 of 3, the last. An entry can add packages at any time, after `#allow package:Dapper@2.1.35`; what is loaded stays. An editor knows what was fetched before, or what its project has, runs none of it and fetches nothing: *Fetch Packages* runs the new `reqq --fetch main.reqq` in a terminal. `ReplLoop.EntryCancellation` and `PackageFetcher.Find` for hosts. The extensions are 0.8.0 (Code) and 0.7.0 (Visual Studio) |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -179,6 +180,11 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 
 - **A rare crash:** the Semantics tests died once of a stack overflow in .NET's `GetExportedTypes`, and not in 464 runs afterwards ([#39](https://github.com/MadQ/Reqq/issues/39)). A run that ends like this has no failed test: look at
   `Test run summary: Passed!`, or the exit code, and not at `failed: 0`.
+- `libraries/needed-library-namespace` failed once: a check gave RQ0055 for a library, and the run a moment later was fine. Not seen again in some 20 runs, nor in 4,000 rounds of a trial that loads libraries at the
+  same time. The cause is not known; perhaps the file, just built, was held for a moment.
+- `Session_completion_while_entries_run_sees_a_consistent_session` timed out once, while the site was built beside the tests. Alone it takes 3 to 4 seconds, of 30.
+- In a session, a package that brings a library which an earlier one needs and doesn't declare has to be required in an entry of its own, before the one that uses it ([why](../design/packages.md#in-the-repl)).
+- A package that isn't fetched yet also gives errors that follow from it in an editor, such as RQ0019 at `use Dapper`. *Fetch Packages* was tried by scripts in Visual Studio Code and Visual Studio 2026, in throwaway profiles.
 - Packages were fetched from nuget.org by hand only; the tests use a folder. Not covered by a test: a known vulnerability in the question (one was seen in what `reqq` keeps), the question at a console (tried by a script, "once" only), and a private feed
   that needs signing in, which was not tried at all. Nothing of it was run on Linux or macOS; the names of their systems were tried on Windows.
 - A script of a project that `reqq` runs by itself may lack a `use`: the editor goes by the project's build and doesn't say so.
@@ -242,7 +248,7 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **Packages, slice 3,** the last: the REPL and the editors ([the note](../design/packages.md)). Agreed; it waits for the owner's go-ahead.
+- **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
 - **The rare crash** of [#39](https://github.com/MadQ/Reqq/issues/39): an error that reads names from metadata would avoid it.
 - **`Reqq.Sdk` on nuget.org:** nothing is published. Until then a project needs the package from a folder.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
