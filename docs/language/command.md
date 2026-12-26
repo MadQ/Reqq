@@ -373,6 +373,9 @@ the script needs arguments, or `reqq` options. Then put them in `.vscode/launch.
 
 A `cwd` there sets the folder the script runs in, which is its own unless given, and an `env` its environment variables.
 
+In Visual Studio, with [Reqq's extension](https://github.com/MadQ/Reqq/tree/dev/editors#readme), F5 debugs the open script when no solution is open. *Debug Reqq Script*, in the menu of the right mouse button and in
+*Tools*, does so always.
+
 - **The sandbox stays,** and `reqq` asks in the terminal for [what the script needs](#grants-a-script-asks-for). But whoever debugs can run any code in `reqq`, in a watch say.
 - **Modules** can be debugged too: step into a procedure of one, or set a breakpoint in its file.
 - **An error that nothing catches** stops the script where it happens.
