@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<!-- Without a test yet, which would be a failure of the whole run (exit code 8). Goes with the first one. -->
+		<TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
+	</PropertyGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Reqq.Interpreter\Reqq.Interpreter.csproj" />
 	</ItemGroup>

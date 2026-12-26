@@ -10,7 +10,7 @@ namespace Reqq.Sdk.Tests;
 /// <remarks>A build takes seconds, so a test here goes through several steps with one project.</remarks>
 public class ProjectTests
 {
-	const string Project = """<Project Sdk="Reqq.Sdk/0.1.0" />""";
+	static readonly string Project = $"""<Project Sdk="Reqq.Sdk/{ProjectFolder.Version}" />""";
 
 	/// <summary>
 	/// The smallest project makes a program called as the project, for a debugger in the configuration <c>Debug</c> alone. A second build compiles nothing; one after a
@@ -83,8 +83,8 @@ public class ProjectTests
 		folder.Write("tally/Count.cs", "namespace Tally; public static class Count { public static int Teeth(Acme.Widgets.Widget w) => w.Gear.Teeth; }");
 		folder.Write("own/Own.csproj", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>""");
 		folder.Write("own/Mine.cs", "namespace Own; public static class Mine { public static string Word => \"mine\"; }");
-		folder.Write("parts/parts.rqproj", """
-			<Project Sdk="Reqq.Sdk/0.1.0">
+		folder.Write("parts/parts.rqproj", $"""
+			<Project Sdk="Reqq.Sdk/{ProjectFolder.Version}">
 				<PropertyGroup><MainScript>count.reqq</MainScript></PropertyGroup>
 				<ItemGroup>
 					<PackageReference Include="Acme.Parts" Version="1.0.0" />
@@ -173,7 +173,7 @@ public class ProjectTests
 	{
 		using var folder = new ProjectFolder();
 		string[] own = ["--debug:custom-hive", folder.At("hive")];
-		await Assert.That(folder.Dotnet(["new", "install", "feed/Reqq.Sdk.0.1.0.nupkg", .. own]).Code).IsEqualTo(0);
+		await Assert.That(folder.Dotnet(["new", "install", $"feed/Reqq.Sdk.{ProjectFolder.Version}.nupkg", .. own]).Code).IsEqualTo(0);
 
 		await Assert.That(folder.Dotnet(["new", "reqq", "--output", "teapot", .. own]).Code).IsEqualTo(0);
 

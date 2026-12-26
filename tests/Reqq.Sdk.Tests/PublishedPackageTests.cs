@@ -15,7 +15,7 @@ public partial class PublishedPackageTests
 	const string Project = """
 		<Project Sdk="Microsoft.NET.Sdk">
 			<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
-			<ItemGroup><PackageReference Include="{0}" Version="0.1.0" /></ItemGroup>
+			<ItemGroup><PackageReference Include="{0}" Version="{1}" /></ItemGroup>
 		</Project>
 		""";
 
@@ -31,7 +31,7 @@ public partial class PublishedPackageTests
 		using var folder = new ProjectFolder();
 		var packed = folder.Pack("Reqq.Hosting");
 		await Assert.That(packed.Code).IsEqualTo(0).Because(packed.Output);
-		folder.Write("app/app.csproj", string.Format(Project, "Reqq.Hosting"));
+		folder.Write("app/app.csproj", string.Format(Project, "Reqq.Hosting", ProjectFolder.Version));
 		var (code, output) = Sample("Reqq.Hosting");
 		folder.Write("app/Program.cs", code);
 		await Assert.That(folder.Dotnet("run", "--project", "app")).IsEqualTo(new Run(0, output));
@@ -72,7 +72,7 @@ public partial class PublishedPackageTests
 			await Assert.That(packed.Code).IsEqualTo(0).Because(packed.Output);
 		}
 
-		folder.Write("app/app.csproj", string.Format(Project, "Reqq.Packages"));
+		folder.Write("app/app.csproj", string.Format(Project, "Reqq.Packages", ProjectFolder.Version));
 		var page = Sample("Reqq.Packages").Code;
 		var code = page.Replace("\"Humanizer.Core\" \"2.14.1\"", "\"Acme.Parts\" \"1.0.0\"").Replace("use Humanizer", "use Acme")
 			.Replace("\"the_kettle_is_on\".Humanize()", "Bolt(4).Length").Replace("new PackageFetcher()", "new PackageFetcher(args[0]) { AllowSources = _ => true }");
@@ -106,7 +106,7 @@ public partial class PublishedPackageTests
 
 	/// <summary>
 	/// What a package's page on nuget.org shows is in each: a description of its own, where NuGet would say <c>Package Description</c>, the page's text, and the
-	/// repository. Every link of the text is a whole address, as nuget.org has no other files of the repository, and one to a file here is to a file there is.
+	/// project's address. (The repository's is that of the clone's <c>origin</c>, so another one in a fork.) Every link of the text is a whole address, as nuget.org has no other files of the repository, and one to a file here is to a file there is.
 	/// </summary>
 	[Test]
 	[Arguments("Reqq.Hosting")]
@@ -118,11 +118,11 @@ public partial class PublishedPackageTests
 		using var folder = new ProjectFolder();
 		if (name != "Reqq.Sdk") // which the folder has already
 			await Assert.That(folder.Pack(name).Code).IsEqualTo(0);
-		using var package = ZipFile.OpenRead(folder.At($"feed/{name}.0.1.0.nupkg"));
+		using var package = ZipFile.OpenRead(folder.At($"feed/{name}.{ProjectFolder.Version}.nupkg"));
 		var about = Text(name + ".nuspec");
 		await Assert.That(about).DoesNotContain("Package Description");
 		await Assert.That(about).Contains("<readme>README.md</readme>");
-		await Assert.That(about).Contains("url=\"https://github.com/MadQ/Reqq");
+		await Assert.That(about).Contains("<projectUrl>https://github.com/MadQ/Reqq</projectUrl>");
 
 		const string Here = "https://github.com/MadQ/Reqq/blob/dev/";
 		foreach (Match link in Link().Matches(Text("README.md")))

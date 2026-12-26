@@ -2981,6 +2981,9 @@ Four projects are NuGet packages, all with one version and published together:
 The version is `0.1.0`, without a `-preview`: below 1.0 a version promises nothing already, and a preview's would have to be asked for by everyone who installs it. The
 symbols go to nuget.org beside the packages, with links to the source on GitHub.
 
+They are published by a workflow on GitHub ([release.yml](../../.github/workflows/release.yml)) that the owner starts by hand. It builds, tests and packs, and publishes only when its box is
+ticked. nuget.org trusts that workflow of this repository (*trusted publishing*), so there is no key to keep, or to lose.
+
 ## 15. Documentation
 
 Documentation is maintained from the start, in the repository, as Markdown.
@@ -3741,3 +3744,4 @@ Open questions elsewhere:
 - 2026-12-26: §12: `reqq --fetch`, which gets a script's packages and doesn't run it. §13: `requires package` in the REPL and in editors ([packages.md](packages.md#in-the-repl)).
 - 2026-12-26: Reqq is under the MIT License, for being embedded: who ships it has only the notice to keep. The licenses go with the `reqq` command and into the packages ([notices](../../THIRD-PARTY-NOTICES.txt)).
 - 2026-12-26: §14, *Packages*: `Reqq.Hosting` is one package with all of Reqq's assemblies, the four packages have one version, and each has a page.
+- 2026-12-26: §14, *Packages*: a workflow on GitHub makes and publishes them, started by hand.
