@@ -135,3 +135,4 @@ a built program may have an `interpret`, from slice 3 on.
 - 2026-12-25: slice 2 built: `dynamic`. New here: what is written of each operation, and that the engine's grants go along.
 - 2026-12-25: slice 3 built: `interpret` and `trace ?`. New here: what the code may use, and where it finds modules and libraries.
 - 2026-12-25: slice 4 built: debug information. New here: `--debug`, what a debugger can stop at, and what it shows.
+- 2026-12-25: `--debug` stays an option, off by default: confirmed by the owner.
