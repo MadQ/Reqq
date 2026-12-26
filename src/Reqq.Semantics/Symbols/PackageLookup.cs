@@ -77,12 +77,11 @@ public sealed class PackageContext(IEnumerable<string> files, IEnumerable<string
 	/// <summary>The context of a later entry's packages, which can have what a library here did without so far, its native code say: .NET asks the context that the library is in. Of several, the last made one: it has the files of all.</summary>
 	volatile PackageContext? after;
 
-	/// <summary>Has the contexts before this one look here for what they lack.</summary>
-	public PackageContext Joined()
+	/// <summary>Has the contexts before this one look here for what they lack: once the entry runs, as one that is refused adds nothing to its session.</summary>
+	public void Join()
 	{
 		for (var earlier = before; earlier is not null; earlier = earlier.Before)
 			earlier.after = this;
-		return this;
 	}
 
 	PackageContext? Before => before;

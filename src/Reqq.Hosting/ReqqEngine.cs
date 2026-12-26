@@ -284,8 +284,8 @@ public sealed class ReqqEngine
 
 	PackageResolver? packages;
 
-	/// <summary>The packages of an entry of a session that has <paramref name="loaded"/>; null where there is no resolver any more.</summary>
-	internal PackageLookup? PackagesAfter(SessionPackages loaded) => Packages is { } resolver ? asked => Resolve(resolver, asked).Answer(asked, loaded) : null;
+	/// <summary>Finds the packages of an entry of a session that has <paramref name="loaded"/>, null for nothing yet; null where there is no resolver.</summary>
+	internal PackageLookup? PackagesAfter(SessionPackages? loaded) => Packages is { } resolver ? asked => Resolve(resolver, asked).Answer(asked, loaded) : null;
 
 	static ScriptPackages Resolve(PackageResolver resolver, System.Collections.Immutable.ImmutableArray<PackageRequest> packages) =>
 		resolver([.. packages.Select(package => new RequiredPackage(package))]) ?? throw new InvalidOperationException("The package resolver answered null.");

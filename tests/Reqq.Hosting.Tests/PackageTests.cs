@@ -171,8 +171,12 @@ public class PackageTests
 		await Assert.That(output.ToString()).IsEqualTo("a (2)\n4\nb (3)\n5\n");
 	}
 
-	/// <summary>Native code that a later entry of a session brings is found for the library of an earlier one that calls it, also when that has looked for it in vain before.</summary>
+	/// <summary>
+	/// Native code that a later entry of a session brings is found for the library of an earlier one that calls it, also when that has looked for it in vain before. An entry that is refused brings
+	/// nothing, and neither does another session's.
+	/// </summary>
 	/// <remarks>
+	/// The two sessions get one and the same <see cref="ScriptPackages"/>, as a resolver that keeps its answers gives it, and each still has a copy of the library to itself.
 	/// .NET asks the load context that the library is in, which was made before that code was known. <see cref="System.Runtime.InteropServices.NativeLibrary"/> asks it as a call of the library's would. The file is a
 	/// copy of one of .NET's under a name of this test's own, as Windows finds a loaded DLL by its name for the whole process.
 	/// </remarks>
@@ -188,14 +192,22 @@ public class PackageTests
 		var copy = Path.Combine(Path.GetDirectoryName(folder)!, "Acme.Widgets.dll");
 		File.Copy(Path.Combine(Folder, "Acme.Widgets.dll"), copy, overwrite: true);
 		PackageFiles widgets = new("Acme.Widgets", "1.2.0", [copy]);
-		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Packages = packages => new(packages.Count == 1 ? [widgets] : [widgets, new("Acme.Later", "1.0.0", [], [native])]) });
+		ScriptPackages alone = new([widgets]), both = new([widgets, new("Acme.Later", "1.0.0", [], [native])]);
+		var engine = new ReqqEngine { Output = TextWriter.Null, Packages = packages => packages.Count == 1 ? alone : both };
+		ReqqSession session = new(engine), other = new(engine);
+		System.Reflection.Assembly[] Loaded() => [.. AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && a.Location == copy)];
 		session.Run("requires package \"Acme.Widgets\" \"1.2.0\"");
-		var library = AppDomain.CurrentDomain.GetAssemblies().Single(a => !a.IsDynamic && a.Location == copy);
-		bool IsFound() => System.Runtime.InteropServices.NativeLibrary.TryLoad("acme_later", library, null, out _);
+		var library = Loaded().Single();
+		other.Run("requires package \"Acme.Widgets\" \"1.2.0\"");
+		var others = Loaded().Single(a => a != library);
+		bool IsFound(System.Reflection.Assembly by) => System.Runtime.InteropServices.NativeLibrary.TryLoad("acme_later", by, null, out _);
 
-		await Assert.That(IsFound()).IsFalse();
+		session.Run("requires package \"Acme.Later\" \"1.0.0\"\nsay unknown()");
+		await Assert.That(IsFound(library)).IsFalse();
 		session.Run("requires package \"Acme.Later\" \"1.0.0\"");
-		await Assert.That(IsFound()).IsTrue();
+		// Before the other, as Windows finds what is loaded already for anyone.
+		await Assert.That(IsFound(others)).IsFalse();
+		await Assert.That(IsFound(library)).IsTrue();
 	}
 
 	/// <summary>When a package that an entry adds needs a library that no package has, the error names that package, not one of an earlier entry's, which are asked for with it and come first.</summary>

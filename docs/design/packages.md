@@ -82,7 +82,8 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 - **No question, as for libraries.** The package is fetched first, which runs nothing of it, and the error's hint says what it brings, its known vulnerabilities, and which `#allow` lets it load. A source that isn't
 	the user's own is used only after `#allow feed:…`. Completion never fetches.
 - **Packages can be added at any time.** Each entry with new ones asks NuGet about all of the session's packages together. What is loaded stays where it is: a later entry's packages get a load context of their own,
-	which looks in the earlier ones first, so that a type has one identity in the whole session.
+	which looks in the earlier ones first, so that a type has one identity in the whole session. An earlier one looks in the last of
+	them for what it lacks, native code say, once an entry was accepted. No two sessions share a context, whatever the resolver keeps.
 - **What can't work** is another version of a package that is loaded: RQ0059 when the entry names it, RQ0057 when its package needs it. The message says to start a new session.
 
 ## In editors

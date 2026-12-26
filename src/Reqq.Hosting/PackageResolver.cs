@@ -166,23 +166,20 @@ public sealed class ScriptPackages
 	}
 
 	/// <summary>
-	/// The answer to an entry of a session that has <paramref name="loaded"/> already, of whose packages these are a later answer: <paramref name="requests"/> are the session's, and the entry's own last. What is
-	/// loaded stays, so a package that would have to be of another version now is a problem of the last one.
+	/// The answer to an entry of a session that has <paramref name="loaded"/> already, null for nothing yet: <paramref name="requests"/> are the session's, and the entry's own last. What is
+	/// loaded stays, so a package that would have to be of another version now is a problem of the last one. A session's contexts are its own, as its later entries add to what the first ones find.
 	/// </summary>
-	internal PackageAnswer Answer(ImmutableArray<PackageRequest> requests, SessionPackages loaded)
+	internal PackageAnswer Answer(ImmutableArray<PackageRequest> requests, SessionPackages? loaded)
 	{
 		if (Problems.Count > 0)
 			return Answer(requests);
 		foreach (var package in Packages)
-			if (loaded.Found.Packages.FirstOrDefault(own => own.Id.Equals(package.Id, StringComparison.OrdinalIgnoreCase)) is { } own && !own.Version.Equals(package.Version, StringComparison.OrdinalIgnoreCase)
+			if (loaded?.Found.Packages.FirstOrDefault(own => own.Id.Equals(package.Id, StringComparison.OrdinalIgnoreCase)) is { } own && !own.Version.Equals(package.Version, StringComparison.OrdinalIgnoreCase)
 				&& own.Libraries.Any(file => !PackageContext.IsThereAnyway(file)))
 				return Failed([new(requests[^1].Id, $"it needs the package '{package.Id}' in version {package.Version}, and this session has loaded {own.Version}, which stays: start a new session, and require it first", Refused: false)]);
-		var next = new PackageContext(Files, NativeFiles, loaded.Context).Joined();
+		var next = new PackageContext(Files, NativeFiles, loaded?.Context);
 		return Load(requests, new SessionPackages(this, next), () => next);
 	}
-
-	/// <summary>What a session has of these packages once an entry with this answer has run.</summary>
-	internal SessionPackages ForSession => new(this, context.Value);
 
 	PackageAnswer Failed(ImmutableArray<Semantics.Symbols.PackageProblem> problems) => new(this, problems, [], ImmutableDictionary<string, (string, string)>.Empty);
 
