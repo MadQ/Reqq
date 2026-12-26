@@ -105,6 +105,15 @@ lambda too, and over an `await`), the variables, and the calls that led there [t
 - **What an `interpret` runs can't be debugged,** as it is compiled in memory as the program runs.
 - **A script to run gets none of this,** so `reqq main.reqq` is as fast as before.
 
+### Libraries given from outside
+
+*Agreed and built 2026-12-25, for [`Reqq.Sdk`](visual-studio.md#reqqsdk-as-built).* `--reference <dll>`, `references` of `ReqqEngine.Build`, gives a script a library that it has no `requires library` for. Everything else is as if it
+had one: a `use` brings its types into scope, and the program gets a copy. It is for a build alone: a script that runs says itself what it needs.
+
+- **Of a library's copies, the one referenced counts,** to look at and to copy. A C# project's folder has copies of the packages it uses, and the project that references it can have newer ones.
+- **`--reference @file`** reads the paths from a file, as a project can have more libraries than a command line holds.
+- **`--name`** names the program, and **`--inputs`** lists the files that were read.
+
 ### What it can't do yet
 
 - **Another .NET than `reqq`'s own.** The binder looks at the types of the .NET it runs on, so a project's `TargetFramework` must be that one: `net11.0` today. Another is an error that says so.
@@ -136,3 +145,4 @@ a built program may have an `interpret`, from slice 3 on.
 - 2026-12-25: slice 3 built: `interpret` and `trace ?`. New here: what the code may use, and where it finds modules and libraries.
 - 2026-12-25: slice 4 built: debug information. New here: `--debug`, what a debugger can stop at, and what it shows.
 - 2026-12-25: `--debug` stays an option, off by default: confirmed by the owner.
+- 2026-12-25: `--reference`, `--name` and `--inputs`, for `Reqq.Sdk`. New here: which copy of a library counts. A program built by a `reqq` that was published for one system runs on that system only.

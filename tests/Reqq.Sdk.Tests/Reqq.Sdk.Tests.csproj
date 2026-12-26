@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- Builds real projects with the packed SDK, by 'dotnet build' as a process: nothing of the SDK is code that a test could call. -->
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\Reqq.Sdk\Reqq.Sdk.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\libraries\Acme.Widgets\Acme.Widgets.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\libraries\Acme.Gears\Acme.Gears.csproj" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+</Project>

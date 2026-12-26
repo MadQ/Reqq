@@ -1,0 +1,154 @@
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+
+namespace Reqq.Sdk.Tests;
+
+/// <summary>
+/// <c>.rqproj</c> projects (docs/design/visual-studio.md), each built by <c>dotnet build</c> with the package as it would be published. What the compiler
+/// makes of a script is tested elsewhere; here is what a build adds: when it compiles, what lies beside the program, and what it says.
+/// </summary>
+/// <remarks>A build takes seconds, so a test here goes through several steps with one project.</remarks>
+public class ProjectTests
+{
+	const string Project = """<Project Sdk="Reqq.Sdk/0.1.0" />""";
+
+	/// <summary>
+	/// The smallest project makes a program called as the project, for a debugger in the configuration <c>Debug</c> alone. A second build compiles nothing; one after a
+	/// change of a module does, though the module is outside the project's folder, where nothing but the script says it is.
+	/// </summary>
+	/// <remarks>
+	/// Then the script does something with a <c>dynamic</c> value, for which it needs two more libraries of Reqq's: .NET finds them only if the build
+	/// wrote them to <c>kettle.deps.json</c> as well, which it would not do by itself, as no project file changed. Publishing has a file of its own for that.
+	/// </remarks>
+	[Test]
+	public async Task A_project_is_built_when_something_of_it_changed()
+	{
+		using var folder = new ProjectFolder();
+		folder.Write("kettle/kettle.rqproj", Project);
+		folder.Write("kettle/main.reqq", "requires \"../shared/times.reqq\"\nparse arg word\nsay word times(21)");
+		folder.Write("shared/times.reqq", "procedure times(n as int) as int\n\treturn n * 2\nend");
+		const string Built = "kettle/bin/Debug/net11.0/kettle";
+
+		await Assert.That(folder.Dotnet("build", "kettle").Output).Contains(" 0 Warning(s)\n    0 Error(s)");
+		await Assert.That(folder.Program(Built, "é")).IsEqualTo(new Run(0, "é 42\n"));
+		await Assert.That(IsForDebugger(folder.At(Built + ".dll"))).IsTrue();
+
+		var compiled = File.GetLastWriteTimeUtc(folder.At("kettle/obj/Debug/net11.0/kettle.dll"));
+		await Assert.That(folder.Dotnet("build", "kettle").Code).IsEqualTo(0);
+		await Assert.That(File.GetLastWriteTimeUtc(folder.At("kettle/obj/Debug/net11.0/kettle.dll"))).IsEqualTo(compiled);
+
+		folder.Write("shared/times.reqq", "procedure times(n as int) as int\n\td as dynamic = n\n\treturn d * 3\nend");
+		await Assert.That(folder.Dotnet("build", "kettle").Code).IsEqualTo(0);
+		await Assert.That(folder.Program(Built, "é")).IsEqualTo(new Run(0, "é 63\n"));
+
+		await Assert.That(folder.Dotnet("publish", "kettle", "--output", "out").Code).IsEqualTo(0);
+		await Assert.That(folder.Program("out/kettle", "é")).IsEqualTo(new Run(0, "é 63\n"));
+		await Assert.That(IsForDebugger(folder.At("out/kettle.dll"))).IsFalse();
+	}
+
+	/// <summary>
+	/// A script can <c>use</c> what its project references, a package and a C# project, with no <c>requires library</c>: here namespaces of one word too. A library that
+	/// the script requires itself is found by the program as well, though no project file names it.
+	/// </summary>
+	/// <remarks>
+	/// The package has reference assemblies, which are there to compile against and have no code: a program with a copy of one would fail. The C# project uses
+	/// the package too, and so has a copy of its libraries beside its own, which must not count as a second.
+	/// </remarks>
+	[Test]
+	public async Task A_script_uses_what_its_project_references()
+	{
+		using var folder = new ProjectFolder();
+		folder.AddPackage();
+		folder.Write("tally/Tally.csproj", """
+			<Project Sdk="Microsoft.NET.Sdk">
+				<PropertyGroup><TargetFramework>net11.0</TargetFramework><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
+				<ItemGroup><PackageReference Include="Acme.Parts" Version="1.0.0" /></ItemGroup>
+			</Project>
+			""");
+		folder.Write("tally/Count.cs", "namespace Tally; public static class Count { public static int Teeth(Acme.Widgets.Widget w) => w.Gear.Teeth; }");
+		folder.Write("own/Own.csproj", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>""");
+		folder.Write("own/Mine.cs", "namespace Own; public static class Mine { public static string Word => \"mine\"; }");
+		folder.Write("parts/parts.rqproj", """
+			<Project Sdk="Reqq.Sdk/0.1.0">
+				<PropertyGroup><MainScript>count.reqq</MainScript></PropertyGroup>
+				<ItemGroup>
+					<PackageReference Include="Acme.Parts" Version="1.0.0" />
+					<ProjectReference Include="../tally/Tally.csproj" />
+				</ItemGroup>
+			</Project>
+			""");
+		folder.Write("parts/count.reqq", "requires library \"../own/bin/Debug/net11.0/Own.dll\"\nuse Tally, Acme, Acme.Widgets, Own\nsay Count.Teeth(Widget(\"a\", 2)) Bolt(3).Length Mine.Word");
+		// One that the program doesn't have: only what MainScript names is compiled.
+		folder.Write("parts/other.reqq", "this is no Reqq (");
+
+		await Assert.That(folder.Dotnet("build", "own").Code).IsEqualTo(0);
+		var build = folder.Dotnet("build", "parts");
+
+		await Assert.That(build.Output).Contains(" 0 Warning(s)\n    0 Error(s)");
+		await Assert.That(folder.Program("parts/bin/Debug/net11.0/parts")).IsEqualTo(new Run(0, "16 3 mine\n"));
+	}
+
+	/// <summary>
+	/// An error in a script is the build's error, with its place. What a project asks for that can't be is RQ9010, before
+	/// anything else is said: another .NET than the compiler's, something other than a console program, and a program that is not there.
+	/// </summary>
+	[Test]
+	public async Task What_is_wrong_is_the_builds_error()
+	{
+		using var folder = new ProjectFolder();
+		folder.Write("wrong/wrong.rqproj", Project);
+		folder.Write("wrong/main.reqq", "say 1\nsay nope");
+		var script = folder.Dotnet("build", "wrong");
+		await Assert.That(script.Code).IsEqualTo(1);
+		await Assert.That(script.Output).Contains("main.reqq(2,5): error RQ0100: ");
+		await Assert.That(script.Output).Contains("'main.reqq' could not be built: reqq's errors above say why");
+
+		foreach (var (property, error) in ((string, string)[])[
+			("-p:TargetFramework=net10.0", "error RQ9010: this version of Reqq builds for 'net11.0', and the project's TargetFramework is 'net10.0'"),
+			("-p:OutputType=Library", "error RQ9010: Reqq builds console programs only, so far: the project's OutputType has to be 'Exe', and is 'Library'"),
+			("-p:MainScript=start.reqq", "error RQ9010: the project's program is 'start.reqq', which is not there"),
+		])
+		{
+			var run = folder.Dotnet("build", "wrong", property);
+			await Assert.That(run.Code).IsEqualTo(1);
+			await Assert.That(run.Output).Contains(error);
+			await Assert.That(run.Output).Contains("\n    1 Error(s)");
+		}
+	}
+
+	/// <summary>
+	/// <c>dotnet sln add</c> takes a project, which it would refuse for an extension it doesn't know: the SDK says which kind of project it is.
+	/// </summary>
+	[Test]
+	public async Task A_solution_takes_a_project()
+	{
+		using var folder = new ProjectFolder();
+		folder.Write("kettle/kettle.rqproj", Project);
+		folder.Write("all.slnx", "<Solution />");
+
+		await Assert.That(folder.Dotnet("sln", "all.slnx", "add", "kettle").Code).IsEqualTo(0);
+
+		await Assert.That(File.ReadAllText(folder.At("all.slnx"))).Contains("Type=\"13b669be-bb05-4ddf-9536-439f39a36129\"");
+	}
+
+	/// <summary>Whether .NET is told not to optimize the library at <paramref name="path"/>: the flag 0x100 of its <c>Debuggable</c> attribute, whose value is a 1 in two bytes, then the flags.</summary>
+	static bool IsForDebugger(string path)
+	{
+		using var pe = new PEReader(File.OpenRead(path));
+		var metadata = pe.GetMetadataReader();
+		foreach (var handle in metadata.GetAssemblyDefinition().GetCustomAttributes())
+		{
+			var attribute = metadata.GetCustomAttribute(handle);
+			if (attribute.Constructor.Kind == HandleKind.MemberReference
+				&& metadata.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent is { Kind: HandleKind.TypeReference } type
+				&& metadata.StringComparer.Equals(metadata.GetTypeReference((TypeReferenceHandle)type).Name, "DebuggableAttribute"))
+			{
+				var value = metadata.GetBlobReader(attribute.Value);
+				value.ReadUInt16();
+				return (value.ReadInt32() & 0x100) != 0;
+			}
+		}
+
+		return false;
+	}
+}

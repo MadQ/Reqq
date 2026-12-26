@@ -107,9 +107,10 @@ static class ProgramLibraries
 	/// The files for a program called <paramref name="name"/> with <paramref name="libraries"/>, and with those that
 	/// <paramref name="image"/>, its bytes, refers to besides, as a host can grant a type of any it has loaded: each library, by its own name, by which .NET
 	/// looks for it, and what is beside it that it needs: other libraries, native ones, and its translated texts. By the path in the
-	/// program's folder. <paramref name="clash"/> says why they can't be together, or is null.
+	/// program's folder. Those called one of <paramref name="referenced"/> are among <paramref name="libraries"/>, and a copy beside another is not used.
+	/// <paramref name="clash"/> says why they can't be together, or is null.
 	/// </summary>
-	public static Dictionary<string, string> Find(string name, byte[]? image, IEnumerable<string> libraries, out string? clash)
+	public static Dictionary<string, string> Find(string name, byte[]? image, IEnumerable<string> libraries, IReadOnlySet<string> referenced, out string? clash)
 	{
 		var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		clash = null;
@@ -165,7 +166,7 @@ static class ProgramLibraries
 			{
 				var needed = metadata.GetString(metadata.GetAssemblyReference(handle).Name);
 				var beside = Path.Combine(folder, needed + ".dll");
-				if (File.Exists(beside) && !IsThere(needed))
+				if (File.Exists(beside) && !IsThere(needed) && !referenced.Contains(needed))
 					open.Enqueue(beside);
 			}
 

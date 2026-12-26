@@ -2914,6 +2914,7 @@ Reqq/
 │  ├─ Reqq.Repl/              line editor, highlighting, completion (library)
 │  ├─ Reqq.LanguageServer/    checks scripts for editors, over the Language Server Protocol (library)
 │  ├─ Reqq.Cli/               `reqq` executable / dotnet tool: run scripts, start the REPL or the server
+│  ├─ Reqq.Sdk/               the MSBuild SDK for `.rqproj` projects: a package with `reqq` in it, no code of its own
 │  ├─ Reqq.Preview/           Explorer's preview pane: a COM class in native code (Windows)
 │  └─ Reqq.Generators/        source generators (syntax nodes, keyword tables); netstandard2.0
 ├─ tests/
@@ -2944,6 +2945,7 @@ fails the build otherwise). Generators are referenced as analyzers only, never a
 | Repl | Hosting |
 | LanguageServer | Hosting |
 | Cli | Repl, LanguageServer |
+| Sdk | Cli |
 | Preview | Syntax |
 
 Rules:
@@ -3711,3 +3713,4 @@ Open questions elsewhere:
 - 2026-12-25: §13, *Editors*: Visual Studio Code runs the open script in its terminal. §12: `--pause` works on Linux and macOS too.
 - 2026-12-25: §12, `reqq --build` and `--output`: a script as a program ([compiler.md](compiler.md)). New diagnostics RQ0227 and RQ9009. §7: `script.path` and `script.folder` in one are
 	the program's own. §14: `Reqq.Program`, which Emit and Hosting may reference.
+- 2026-12-25: §14: `Reqq.Sdk`, which may reference Cli. §12: `--name`, `--reference` and `--inputs` for `reqq --build`.

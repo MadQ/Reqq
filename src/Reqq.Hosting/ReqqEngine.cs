@@ -865,10 +865,14 @@ public sealed class ReqqEngine
 	/// Whether the program is to run in a debugger: .NET then runs its code as it was compiled, slower, so the debugger can stop at each clause and show
 	/// each variable. Without it the program has its debug information too, but a debugger may pass over its code as not the user's own.
 	/// </param>
+	/// <param name="references">
+	/// Libraries that the script has without a <c>requires library</c>, as what a project references: a <c>use</c> brings their types into scope,
+	/// and the program gets a copy of each. Where one needs another of them, it gets that one, and not a copy that lies beside it.
+	/// </param>
 	/// <returns>The diagnostics, and the program when there is no error among them.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/>, <paramref name="path"/> or <paramref name="name"/> is null.</exception>
-	/// <exception cref="ArgumentException"><paramref name="name"/> can't be a file's name.</exception>
-	public BuildResult Build(string source, string path, string name, bool debug = false)
+	/// <exception cref="ArgumentException"><paramref name="name"/> can't be a file's name, or one of the <paramref name="references"/> is no library, but a <see cref="ScriptLibrary.Refuse"/>.</exception>
+	public BuildResult Build(string source, string path, string name, bool debug = false, IEnumerable<ScriptLibrary>? references = null)
 	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
@@ -890,13 +894,23 @@ public sealed class ReqqEngine
 					files[assembly] = found.File ?? assembly.Location;
 				return new LibraryAnswer(found.Assembly, found.Refused);
 			});
+		var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var reference in references ?? [])
+		{
+			if (reference?.Assembly is not { } assembly)
+				throw new ArgumentException("One of them is not a library.", nameof(references));
+			files[assembly] = reference.File ?? assembly.Location;
+			referenced.Add(assembly.GetName().Name!);
+			scope = scope.WithLibrary(assembly);
+		}
+
 		return OnScriptThread(() =>
 		{
 			var program = Binder.Bind(ProgramCache.Parse(source, path, modules, out _), scope, built: true);
 			if (program.HasErrors)
 				return new BuildResult(ScriptDiagnostic.From(program), name, built: null, libraries: null);
 			var built = Emit.ScriptCompiler.Build(program, name, typeof(ProgramInterpreter).GetMethod(nameof(ProgramInterpreter.Create))!, interpretModules is not null, debug, out var problems);
-			var libraries = ProgramLibraries.Find(name, built?.Program, program.Types.Libraries.Select(library => files[library]), out var clash);
+			var libraries = ProgramLibraries.Find(name, built?.Program, program.Types.Libraries.Select(library => files[library]), referenced, out var clash);
 			if (clash is not null)
 				problems = [.. problems, new Diagnostic(DiagnosticCode.CannotBeBuilt, default, clash)];
 			return new BuildResult([.. ScriptDiagnostic.From(program), .. ScriptDiagnostic.From(problems, program.Syntax.Source)], name, problems.Count == 0 ? built : null, libraries);

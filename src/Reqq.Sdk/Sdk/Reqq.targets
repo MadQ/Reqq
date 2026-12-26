@@ -1,0 +1,102 @@
+<Project InitialTargets="ReqqCheckProject">
+	<!--
+		What Microsoft.CSharp.targets is to C#: how scripts are compiled. The rest of a build is .NET's own: packages, references, main.exe,
+		the .json files, publishing.
+	-->
+	<PropertyGroup>
+		<ReqqCompiler Condition="'$(ReqqCompiler)' == ''">$(MSBuildThisFileDirectory)..\tools\reqq.dll</ReqqCompiler>
+		<!-- Not set where Visual Studio's MSBuild builds. -->
+		<_ReqqDotnet>$(DOTNET_HOST_PATH)</_ReqqDotnet>
+		<_ReqqDotnet Condition="'$(_ReqqDotnet)' == ''">$(NetCoreRoot)dotnet</_ReqqDotnet>
+		<TargetExt Condition="'$(TargetExt)' == ''">.dll</TargetExt>
+		<ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+		<!-- Both write a source file with .NET attributes, in C#. -->
+		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+		<GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+	</PropertyGroup>
+
+	<Import Project="$(MSBuildToolsPath)\Microsoft.Common.targets" />
+
+	<!-- Those of a language, which the common targets call. -->
+	<Target Name="CreateManifestResourceNames" />
+	<Target Name="CompileDesignTime" />
+
+	<!-- First of all, a restore too: else the first error would be one about a package. -->
+	<Target Name="ReqqCheckProject">
+		<Error Condition="'$(TargetFramework)' != '' and '$(TargetFramework)' != '$(ReqqTargetFramework)'" Code="RQ9010"
+			Text="this version of Reqq builds for '$(ReqqTargetFramework)', and the project's TargetFramework is '$(TargetFramework)'" />
+		<Error Condition="'$(OutputType)' != 'Exe'" Code="RQ9010"
+			Text="Reqq builds console programs only, so far: the project's OutputType has to be 'Exe', and is '$(OutputType)'" />
+	</Target>
+
+	<Target Name="ReqqPrepare" DependsOnTargets="ResolveAssemblyReferences">
+		<Error Condition="!Exists('$(MainScript)')" Code="RQ9010"
+			Text="the project's program is '$(MainScript)', which is not there: write it, or name another script in the project's MainScript" />
+		<PropertyGroup>
+			<_ReqqFolder>$(IntermediateOutputPath)reqq\</_ReqqFolder>
+			<_ReqqReferences>$(IntermediateOutputPath)reqq.references.txt</_ReqqReferences>
+			<_ReqqInputs>$(IntermediateOutputPath)reqq.inputs.txt</_ReqqInputs>
+			<_ReqqOptions>$(IntermediateOutputPath)reqq.options.txt</_ReqqOptions>
+			<_ReqqArguments>--build "$(MainScript)" --name "$(AssemblyName)"</_ReqqArguments>
+			<_ReqqArguments Condition="'$(Optimize)' != 'true'">$(_ReqqArguments) --debug</_ReqqArguments>
+		</PropertyGroup>
+		<ItemGroup>
+			<!--
+				The libraries that go beside the program, and not @(ReferencePath): that has a package's reference assemblies, which have no code to
+				run. Not the native ones and the translated texts among them, nor .NET itself, which a self-contained program has there too.
+			-->
+			<_ReqqReference Include="@(ReferenceCopyLocalPaths)"
+				Condition="'%(Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == '' and ('%(ReferenceCopyLocalPaths.AssetType)' == '' or '%(ReferenceCopyLocalPaths.AssetType)' == 'runtime')" />
+			<_ReqqReference Remove="@(RuntimePackAsset)" />
+			<_ReqqInput Include="$(MainScript);@(_ReqqReference);$(ReqqCompiler);$(_ReqqReferences);$(_ReqqOptions)" />
+		</ItemGroup>
+		<!-- Written only when they differ, so that a changed reference or option is a changed file. -->
+		<WriteLinesToFile File="$(_ReqqReferences)" Lines="@(_ReqqReference->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+		<WriteLinesToFile File="$(_ReqqOptions)" Lines="$(_ReqqArguments)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+		<!-- What the last compile read: a module can be anywhere, and only the scripts say where. -->
+		<ReadLinesFromFile File="$(_ReqqInputs)" Condition="Exists('$(_ReqqInputs)')">
+			<Output TaskParameter="Lines" ItemName="_ReqqInput" />
+		</ReadLinesFromFile>
+		<ItemGroup>
+			<FileWrites Include="$(_ReqqReferences);$(_ReqqOptions);$(_ReqqInputs)" />
+		</ItemGroup>
+	</Target>
+
+	<Target Name="CoreCompile" DependsOnTargets="$(CoreCompileDependsOn);ReqqPrepare" Inputs="@(_ReqqInput);$(MSBuildAllProjects)" Outputs="@(IntermediateAssembly)">
+		<RemoveDir Directories="$(_ReqqFolder)" />
+		<!-- MSBuild reads the errors from what reqq writes, and says them with their places. -->
+		<Exec Command="&quot;$(_ReqqDotnet)&quot; exec &quot;$(ReqqCompiler)&quot; $(_ReqqArguments) --reference &quot;@$(_ReqqReferences)&quot; --inputs &quot;$(_ReqqInputs)&quot; --output &quot;$(IntermediateOutputPath)reqq&quot;"
+			StandardOutputImportance="low" IgnoreExitCode="true">
+			<Output TaskParameter="ExitCode" PropertyName="_ReqqExitCode" />
+		</Exec>
+		<Error Condition="'$(_ReqqExitCode)' != '0'" Text="'$(MainScript)' could not be built: reqq's errors above say why" />
+		<Copy SourceFiles="$(_ReqqFolder)$(AssemblyName).dll" DestinationFiles="@(IntermediateAssembly)" />
+		<Copy SourceFiles="$(_ReqqFolder)$(AssemblyName).pdb" DestinationFiles="@(_DebugSymbolsIntermediatePath)" Condition="'@(_DebugSymbolsIntermediatePath)' != ''" />
+	</Target>
+
+	<!--
+		What the program needs besides the project's references: Reqq's own libraries, how many depends on the script, and those of a
+		'requires library'. From here on they are references like others: copied, published, and in main.deps.json, without which .NET
+		finds none. It runs when the compile was skipped too.
+	-->
+	<Target Name="ReqqAddLibraries" AfterTargets="CoreCompile">
+		<ItemGroup>
+			<_ReqqBuilt Include="$(_ReqqFolder)**" />
+			<FileWrites Include="@(_ReqqBuilt)" />
+			<_ReqqBuilt Remove="$(_ReqqFolder)$(AssemblyName).dll;$(_ReqqFolder)$(AssemblyName).pdb;$(_ReqqFolder)$(AssemblyName).runtimeconfig.json" />
+			<_ReqqBuilt>
+				<From>%(FullPath)</From>
+				<DestinationSubDirectory>%(RecursiveDir)</DestinationSubDirectory>
+			</_ReqqBuilt>
+			<!-- By their places beside the program: what a reference brought is there already. -->
+			<_ReqqPlace Include="@(_ReqqBuilt->'%(DestinationSubDirectory)%(Filename)%(Extension)')" Exclude="@(ReferenceCopyLocalPaths->'%(DestinationSubDirectory)%(Filename)%(Extension)')" />
+			<_ReqqLibrary Include="@(_ReqqPlace->'%(From)')" CopyLocal="true" IncludeRuntimeDependency="true" />
+			<ReferenceCopyLocalPaths Include="@(_ReqqLibrary)" />
+			<ReferencePath Include="@(_ReqqLibrary)" Condition="'%(Extension)' == '.dll' and '%(_ReqqLibrary.DestinationSubDirectory)' == ''" />
+		</ItemGroup>
+		<!-- The .deps.json files are written again when a project file is newer, and not when a library came: a new program may have brought one. -->
+		<PropertyGroup>
+			<MSBuildAllProjects>$(MSBuildAllProjects);@(IntermediateAssembly->'%(FullPath)')</MSBuildAllProjects>
+		</PropertyGroup>
+	</Target>
+</Project>

@@ -287,6 +287,35 @@ public partial class CommandTests
 	}
 
 	/// <summary>
+	/// <c>--reference</c> gives a script a library that no <c>requires library</c> names: it is found by a <c>use</c>, and copied. <c>--name</c>
+	/// names the program's files, and <c>--inputs</c> lists what was read, the module among it, which only the script names.
+	/// </summary>
+	/// <remarks>
+	/// One library is given by its path and the other by a list, the two ways there are. The first needs the second, and has something of that
+	/// name beside it that is no library: so the program can only be built, and run, if the reference is what counts, both to look at and to copy.
+	/// </remarks>
+	[Test]
+	public async Task A_program_has_the_libraries_that_are_referenced()
+	{
+		using var folder = new ScriptFolder();
+		using var gears = new ScriptFolder();
+		var widgets = CopyLibrary(folder, "Acme.Widgets.dll");
+		var gear = CopyLibrary(gears, "Acme.Gears.dll");
+		folder.Write("Acme.Gears.dll", "an older copy");
+		var list = folder.Write("list.txt", gear + "\n\n");
+		var module = folder.Write("teeth.reqq", "procedure teeth(w as Widget) as int\n\treturn w.Gear.Teeth\nend");
+		var script = folder.Write("main.reqq", "requires \"teeth.reqq\"\nuse Acme.Widgets, Acme.Gears, Acme\nsay teeth(Widget(\"a\", 2)) Bolt(3).Length");
+		var bin = Path.Combine(folder.Path, "bin");
+		var inputs = Path.Combine(folder.Path, "inputs.txt");
+
+		var run = Reqq("--build", script, "--name", "parts", "--reference", widgets, "--reference", "@" + list, "--inputs", inputs);
+
+		await Assert.That(run).IsEqualTo(new Run(0, Path.Combine(bin, "parts.dll") + "\n", ""));
+		await Assert.That(Launch("", null, [], Path.Combine(bin, "parts.dll"))).IsEqualTo(new Run(0, "16 3\n", ""));
+		await Assert.That(File.ReadAllLines(inputs)).IsEquivalentTo([script, module, widgets, gear]);
+	}
+
+	/// <summary>
 	/// An option that means nothing with <c>--build</c>, or without it, is refused (RQ9005) and not ignored, as is a second script;
 	/// a script that is not there is RQ9003, as when it is to run. A folder that can't be made is RQ9009: here a file has its name.
 	/// </summary>
@@ -305,7 +334,14 @@ public partial class CommandTests
 			(["--build", "--trace", "all", script], "RQ9005: '--trace' is for a script that runs: to trace a program, write 'trace' in its script"),
 			(["--output", "x", script], "RQ9005: '--output' says where '--build' puts a program, and there is no '--build'"),
 			(["--debug", script], "RQ9005: '--debug' makes '--build' build a program for a debugger, and there is no '--build'"),
+			(["--name", "x", script], "RQ9005: '--name' names the program of '--build', and there is no '--build'"),
+			(["--reference", "x.dll", script], "RQ9005: '--reference' gives the program of '--build' a library, and there is no '--build'"),
+			(["--inputs", "x.txt", script], "RQ9005: '--inputs' writes what '--build' read, and there is no '--build'"),
 			(["--build", script + "x"], $"RQ9003: cannot read '{script}x'"),
+			(["--build", script, "--reference", script + ".dll"], $"RQ9003: cannot read '{script}.dll'"),
+			(["--build", script, "--reference", script], $"RQ9003: cannot read '{script}': it is not a library of .NET code"),
+			(["--build", script, "--reference", "@" + script + ".txt"], $"RQ9003: cannot read '{script}.txt'"),
+			(["--build", script, "--name", "a/b"], "RQ9009: the program can't be written: 'a/b' can't be the name of a file"),
 			(["--build", script, "--output", script], "RQ9009: the program can't be written: "),
 		])
 		{

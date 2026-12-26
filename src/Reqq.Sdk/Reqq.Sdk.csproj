@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		The MSBuild SDK that makes a .rqproj a project (docs/design/visual-studio.md): <Project Sdk="Reqq.Sdk/0.1.0">. It has no
+		code of its own. The package holds the files of Sdk/, and the compiler: the `reqq` command, so that who builds a project
+		needs none installed, and the project's SDK version says which compiler it is built with.
+	-->
+	<PropertyGroup>
+		<IsPackable>true</IsPackable>
+		<PackageId>Reqq.Sdk</PackageId>
+		<PackageType>MSBuildSdk</PackageType>
+		<Description>Builds Reqq projects (.rqproj) with dotnet build.</Description>
+		<GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+		<IncludeBuildOutput>false</IncludeBuildOutput>
+		<IncludeSymbols>false</IncludeSymbols>
+		<SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+		<!-- NU5100: DLLs outside lib/, which is what an SDK's tools are. NU5128: nothing in lib/. -->
+		<NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Reqq.Cli\Reqq.Cli.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+		<None Include="Sdk\**" Pack="true" PackagePath="Sdk" />
+	</ItemGroup>
+
+	<!--
+		The portable command, as it is built, and never one published for a runtime: that one's DLLs are compiled ahead of time for one
+		system, and a program that gets a copy of them starts on no other. In a target, as the files are not there before a first build.
+	-->
+	<Target Name="ReqqPackCompiler" BeforeTargets="_GetPackageFiles">
+		<PropertyGroup>
+			<_ReqqCommand>$(ArtifactsPath)\bin\Reqq.Cli\$(Configuration.ToLowerInvariant())\</_ReqqCommand>
+		</PropertyGroup>
+		<ItemGroup>
+			<_ReqqCommandFile Include="$(_ReqqCommand)*.dll;$(_ReqqCommand)reqq.deps.json;$(_ReqqCommand)reqq.runtimeconfig.json" Exclude="$(_ReqqCommand)reqq-preview.dll" />
+			<None Include="@(_ReqqCommandFile)" Pack="true" PackagePath="tools" />
+		</ItemGroup>
+		<Error Condition="!Exists('$(_ReqqCommand)reqq.dll')" Text="The reqq command was not built at '$(_ReqqCommand)'." />
+	</Target>
+</Project>

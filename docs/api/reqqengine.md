@@ -377,7 +377,7 @@ Without an assembly, it reads the public types of every loaded assembly, a few m
 ### Build
 
 ```csharp
-public BuildResult Build(string source, string path, string name, bool debug = false)
+public BuildResult Build(string source, string path, string name, bool debug = false, IEnumerable<ScriptLibrary>? references = null)
 ```
 
 Compiles `source`, with its modules, into a program that .NET starts without the script and without this engine (docs/design/compiler.md), and does not run it. [`WriteTo`](buildresult.md#writeto) writes its files.
@@ -386,13 +386,14 @@ Compiles `source`, with its modules, into a program that .NET starts without the
 - `path`: The script's file name, for the diagnostics, the program's run-time errors and to find its modules; empty for none.
 - `name`: The program's name, which its files start with: `main` for `main.dll`.
 - `debug`: Whether the program is to run in a debugger: .NET then runs its code as it was compiled, slower, so the debugger can stop at each clause and show each variable. Without it the program has its debug information too, but a debugger may pass over its code as not the user's own.
+- `references`: Libraries that the script has without a `requires library`, as what a project references: a `use` brings their types into scope, and the program gets a copy of each. Where one needs another of them, it gets that one, and not a copy that lies beside it.
 
 Returns: The diagnostics, and the program when there is no error among them.
 
 Throws:
 
 - [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source`, `path` or `name` is null.
-- [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): `name` can't be a file's name.
+- [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): `name` can't be a file's name, or one of the `references` is no library, but a [`Refuse`](scriptlibrary.md#refuse).
 
 The program has no sandbox: what the script may use is decided now, by the engine's grants, and nothing asks when it runs. It has the `address` environments `shell` and `capture` of the `reqq` command where the engine has those, and no others: a script that uses another one of the host's, or a name it exposed ([`Expose`](reqqengine.md#expose)), can't be built ([RQ0227](../diagnostics/RQ0227.md)).
 

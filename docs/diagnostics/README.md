@@ -235,3 +235,4 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ9007](RQ9007.md) | `.reqq` files cannot be registered | error |
 | [RQ9008](RQ9008.md) | Footgun mode cannot be changed | error |
 | [RQ9009](RQ9009.md) | A built program can't be written | error |
+| [RQ9010](RQ9010.md) | A project that can't be built | error |
