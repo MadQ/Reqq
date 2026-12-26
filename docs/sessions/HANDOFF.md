@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-26 13:48 EST (Eastern Standard Time)**
+**2026-12-26 14:15 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `9c70519`. All 3,539 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
+merged into `dev` and pushed. The last merge is `3734ec2`. All 3,534 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
 
 | Merge | What |
 |---|---|
