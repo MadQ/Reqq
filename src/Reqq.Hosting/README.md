@@ -1,7 +1,7 @@
 # Reqq.Hosting
 
 Runs [Reqq](https://github.com/MadQ/Reqq) scripts in your .NET program. Reqq is a scripting language inspired by Rexx and ARexx: terse, readable and
-keyword-driven, with the types of .NET. Use it for rules, formulas, automation, or whatever your users should be able to change without a build.
+keyword-driven, with the types of .NET. Use it for rules, formulas, automation, or whatever people you trust should be able to change without a build.
 
 ```csharp
 using Reqq.Hosting;
@@ -28,11 +28,11 @@ Console.WriteLine(result.ExitValue);
 ```
 
 - **A script is in a sandbox.** It has text, numbers, dates, collections and the like, but no files, programs or network, until you grant them:
-	`engine.Allow(typeof(File))`.
-- **Fast enough for hot code.** A script starts in an interpreter, and what runs often is compiled to IL.
-- **Errors are specific,** with a line and a column, and found before the script runs where they can be.
+	`engine.Allow(typeof(File))`. It doesn't limit time or memory, and isn't meant to hold hostile code.
+- **Code that runs often is compiled to IL.** A script starts in an interpreter.
+- **Many mistakes are found before the script runs,** with a line and a column.
 
-It needs .NET 11. Reqq is young: until version 1.0, a new version may change the language and this API.
+It needs .NET 11. Reqq is young, and hardly tried outside Windows. Until version 1.0, a new version may break your scripts, and your code that uses this API.
 
 [Run a script from C#](https://github.com/MadQ/Reqq/blob/dev/docs/hosting/run-a-script.md) · [What a script may do](https://github.com/MadQ/Reqq/blob/dev/docs/hosting/permissions.md) ·
 [The language](https://github.com/MadQ/Reqq/blob/dev/docs/guide/start/tour.md) · [API reference](https://github.com/MadQ/Reqq/blob/dev/docs/api/README.md)

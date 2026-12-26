@@ -3,11 +3,23 @@
 *Pronounced "reck", rhymes with "check".*
 
 Reqq is an interpreted, embeddable .NET scripting language inspired by Rexx and ARexx:
-terse, readable, keyword-driven and brace-free, with full access to .NET, a built-in REPL,
-and an execution engine that compiles hot code to IL.
+terse, readable, keyword-driven and brace-free. It uses .NET's own types and libraries, has a
+REPL, and compiles code that runs often to IL.
 
 #### Do we really need yet another programming language?
 No, we absolutely do not. Good-bye.
+
+#### So why, then?
+Because the idea never left me alone. I have wanted a language like this since the very first preview of the
+.NET Framework, before the public had even seen it, and never had the time or the means to build one. Then, in
+December 2026, I started on it with Claude, Anthropic's AI. In about two and a half weeks we got as far as would
+have taken me several years on my own.
+
+> **Status: early, and for the curious.** Reqq works: you can run scripts, use the REPL, and embed it in a .NET
+> program. But so far nobody except its author has used it, and the language will change in ways that break your
+> scripts. It is developed on Windows, and little tried on Linux or macOS. Nobody else has reviewed its sandbox, so
+> don't rely on that against hostile code. Try it and tell us what's wrong with it, but don't build anything
+> important on it yet.
 
 ---
 <!--
@@ -28,9 +40,6 @@ do f over Directory.GetFiles(dir, pattern)
 end
 say "Total:" total
 ```
-
-Status: **design and build, side by side**. The core language runs, on both tiers, but much of it is still to
-come, and the language will change a lot.
 
 ## Running a script
 
@@ -65,6 +74,7 @@ They are not on nuget.org yet.
 
 ## Documentation
 
+- [What Reqq is, and when to use something else](docs/guide/start/what-reqq-is.md)
 - [Documentation map](docs/README.md)
 - [Language design](docs/design/language-design.md)
 - [Numeric model](docs/design/numeric-model.md)

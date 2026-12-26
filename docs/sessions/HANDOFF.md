@@ -259,8 +259,7 @@ real terminal.
 Candidates, none started and in no order:
 
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
-- **Publishing on nuget.org,** once the repository is public. Nothing is published yet, and the workflow has never run on GitHub: its commands were tried in fresh clones on Windows, all but the upload. A first run
-  without the box ticked shows whether it works there. The owner has to set up what the head of `release.yml` lists, and wants the prefix `Reqq.` reserved (a mail to account@nuget.org). Afterwards the notes "not on nuget.org yet" go: in
+- **Publishing on nuget.org,** once the repository is public. Nothing is published yet, and the upload was never tried. The rest of the workflow ran on GitHub on 2026-12-26, with every test passing. The owner has to set up what the head of `release.yml` lists, and wants the prefix `Reqq.` reserved (a mail to account@nuget.org). Afterwards the notes "not on nuget.org yet" go: in
   `README.md`, `run-a-script.md`, `first-script.md` and `projects.md`. When the repository goes public, switch on GitHub's private vulnerability reporting, which SECURITY.md points to.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
