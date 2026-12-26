@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-25 18:35 EST (Eastern Standard Time)**
+**2026-12-25 20:00 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `7e2bc5e`. All 3,397 tests passed on its branch, on Windows. No branch waits.
+merged into `dev` and pushed. The last merge is `7360169`. All 3,405 tests passed on its branch, on Windows. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -68,6 +68,7 @@ merged into `dev` and pushed. The last merge is `7e2bc5e`. All 3,397 tests passe
 | `8e3e0d6` | `reqq --build main.reqq --output bin`: a script as a program that `dotnet` runs without `reqq` ([page](../language/command.md#building-a-program)); `ReqqEngine.Build` for hosts; the project `Reqq.Program`. Slice 1 of 4: a script with `dynamic`, `interpret` or `trace ?` is RQ0227 |
 | `dcd3a2c` | `dynamic` in a built program, slice 2 of 4: `ProgramSites` writes each operation's facts into the program as data and makes its site again there; `Reqq.Semantics` and `Reqq.Syntax` lie beside such a program only. RQ0227 is left for `interpret`, `trace ?`, a host's own names and clashing libraries |
 | `7e2bc5e` | `interpret` and `trace ?` in a built program, slice 3 of 4: `ProgramCode` writes what the code may see and use, `ProgramInterpreter` runs it, and Hosting with all below it lies beside such a program only. The code's `requires` count from the program's folder. RQ0227 is left for a host's own names and clashing libraries |
+| `7360169` | Debug information in a built program, slice 4 of 4, the last: `main.pdb`, and `--debug`, with which breakpoints, stepping and variables work in Visual Studio and Visual Studio Code ([page](../language/command.md#debugging-a-program)); `MethodCompiler.Debug.cs` and `ScriptBuilder.Debug.cs`. The extension for Code is 0.6.0, which lets F9 set a breakpoint in a script. `--debug` as an option, off unless given, was the agent's choice: to be confirmed by the owner |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -199,6 +200,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
   no terse lambdas.
 - The preview pane's previewer was tried in Windows' preview process with a small program of the session's, in dark colors. Not
   tried: Explorer itself, light colors, a contrast theme, the keyboard, and Windows on ARM, which has none.
+- Breakpoints were tried by scripts that drove Visual Studio 2026 and Visual Studio Code in throwaway profiles, on Windows only; no test covers them, only the PDB they read.
 - A program built with `--build` was run on Windows only. Ctrl+C in one was tried by a script, in a hidden console: exit code 130, with the place. No test covers it.
 - Ctrl+C at a `parse pull` was tried in a pseudo console by hand, six times; no test covers it, as the suite has no console. In the same
   console, Ctrl+Z and Enter gave the script a line instead of the end of the input, as it did before; not tried in a real window.
@@ -219,9 +221,8 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **Compiling to disk, slice 4, the last:** debug information, and breakpoints tried in both editors ([slices](../design/compiler.md#slices), agreed).
-- **Packages,** `requires package "Dapper" "2.1.35"`, agreed too, four slices ([the note](../design/packages.md)), after the compiler.
-- **Visual Studio, slices 5 to 7:** `Reqq.Sdk`, `.rqproj` in Visual Studio, a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed). Slice 5 can start: the compiler's slice 1, which it needs, is built. It brings `--reference`.
+- **Packages,** `requires package "Dapper" "2.1.35"`, agreed too, four slices ([the note](../design/packages.md)).
+- **Visual Studio, slices 5 to 7:** `Reqq.Sdk`, `.rqproj` in Visual Studio, a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed). Slice 5 can start: the compiler, which it needs, is finished. It brings `--reference`.
 - **Ideas 14, 17 and 21** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **`.rqproj` files,** slices 5 and 6. Decided: a console program first, its program is `main.reqq`, no sandbox. The experiment is in `artifacts/rqproj-try`
   (gitignored, so on this machine only).
