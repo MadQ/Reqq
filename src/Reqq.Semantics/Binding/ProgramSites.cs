@@ -226,6 +226,11 @@ sealed class SiteWriter
 		Named(scope.Denied);
 		List<string>([.. scope.GrantedNamespaces], Text);
 		List<Assembly>(scope.Libraries, library => Text(library.FullName));
+		List<PackageRequest>(scope.Packages.Required, package =>
+		{
+			Text(package.Id);
+			Text(package.Version);
+		});
 
 		void Named(IEnumerable<Type> types) => List<IGrouping<Assembly, Type>>([.. types.GroupBy(t => t.Assembly)], group =>
 		{
@@ -369,6 +374,9 @@ sealed class SiteReader(byte[] bytes, Type[] types, MethodBase[] methods, Type p
 		foreach (var library in List(() => FindAssembly(Text()!))!)
 			if (library is not null)
 				scope = scope.WithLibrary(library);
+		// Their libraries are among those: which package each is of only an error would say, that the script would have had.
+		if (List(() => new PackageRequest(Text()!, Text()!, "")) is { Length: > 0 } packages)
+			scope = scope.WithPackages([.. packages], [], scope.Packages.Owners);
 		return everything ? scope.WithEverything() : scope;
 
 		// Read at once, as what follows is behind it in the data.

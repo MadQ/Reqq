@@ -1,0 +1,3 @@
+-- invalid: RQ0057
+requires package "No.Such.Package" "1.0.0"
+say 1

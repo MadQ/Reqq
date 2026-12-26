@@ -14,10 +14,14 @@ The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which
 | [`LibraryResolvers`](libraryresolvers.md) | Ready-made [`LibraryResolver`](libraryresolver.md)s. |
 | [`ModuleResolver`](moduleresolver.md) | Finds the module a script's `requires` names ([language design §7](../design/language-design.md#7-control-flow), *Modules*). |
 | [`ModuleResolvers`](moduleresolvers.md) | Ready-made [`ModuleResolver`](moduleresolver.md)s. |
+| [`PackageFiles`](packagefiles.md) | The files of one package. |
+| [`PackageProblem`](packageproblem.md) | Why a package that a script requires is not loaded. |
+| [`PackageResolver`](packageresolver.md) | Finds the NuGet packages that a script's `requires package` clauses name, its modules' among them, all in one call, as one version of what they need has to suit all of them. |
 | [`ReqqCanceledException`](reqqcanceledexception.md) | The end of a run its host cancelled with a [`CancellationToken`](https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken), [RQ1010](../diagnostics/RQ1010.md) ([language design §7](../design/language-design.md#7-control-flow), *Cancellation*), with the place the run had got to when it stopped. |
 | [`ReqqEngine`](reqqengine.md) | Runs Reqq scripts. |
 | [`ReqqException`](reqqexception.md) | One of Reqq's own run-time errors, with an ID like a diagnostic's ([RQ1000](../diagnostics/RQ1000.md) and up) and the place in the script ([language design §7](../design/language-design.md#7-control-flow), run-time errors). |
 | [`ReqqSession`](reqqsession.md) | A REPL session ([language design §13](../design/language-design.md#13-repl)). |
+| [`RequiredPackage`](requiredpackage.md) | A NuGet package that a script requires. |
 | [`RunResult`](runresult.md) | What [`Run`](reqqengine.md#run) made of a script. |
 | [`ScriptCompletion`](scriptcompletion.md) | One thing a REPL can offer to complete a word with ([`Complete`](reqqsession.md#complete)). |
 | [`ScriptCompletionKind`](scriptcompletionkind.md) | What a [`ScriptCompletion`](scriptcompletion.md) names. |
@@ -26,6 +30,7 @@ The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which
 | [`ScriptLibrary`](scriptlibrary.md) | A .NET library a [`LibraryResolver`](libraryresolver.md) found. |
 | [`ScriptModule`](scriptmodule.md) | A module a [`ModuleResolver`](moduleresolver.md) found. |
 | [`ScriptOutlineItem`](scriptoutlineitem.md) | A procedure or a constant in the outline of a script ([`Outline`](reqqengine.md#outline)). |
+| [`ScriptPackages`](scriptpackages.md) | What a [`PackageResolver`](packageresolver.md) found. |
 | [`ScriptPlace`](scriptplace.md) | Where in a script a run-time error happened ([language design §7](../design/language-design.md#7-control-flow), run-time errors). |
 | [`ScriptRange`](scriptrange.md) | A piece of a script's text, by its lines and columns, as editors count them. |
 | [`ScriptSeverity`](scriptseverity.md) | How serious a [`ScriptDiagnostic`](scriptdiagnostic.md) is. |

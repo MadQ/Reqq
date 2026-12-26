@@ -83,6 +83,9 @@ what it should do next to it:
 - **Libraries** a case names with `requires library` are found the same way. The two there are, `Acme.Widgets` and `Acme.Gears`, are
 	projects in `tests/libraries/`, which the build copies to `cases/libraries/lib/`. A page of `docs/` requires them as `lib/Acme.Widgets.dll`.
 
+- **Packages** a case names with `requires package` are `Acme.Widgets` 1.2.0, which needs `Acme.Gears`, and `Acme.Gears` 1.0.0, made of the same
+	libraries (`ConformanceRunner.Packages`). Nothing is fetched: that is what `Reqq.Packages.Tests` are for.
+
 - **No script threads:** a line `-- threads: off`, in a case or a sample, is a host that gives the
 	script none (`ReqqEngine.ScriptThreads`), as a browser or WASI has none: it runs on the test's
 	thread, each async body to its end on its caller's, and an `await` of a task that is not done is

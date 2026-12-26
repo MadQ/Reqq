@@ -1,0 +1,6 @@
+-- invalid: RQ0059
+-- 1.2 and 1.2.0 are one version; 1.2.1 is another.
+requires package "Acme.Widgets" "1.2"
+requires package "Acme.Widgets" "1.2.0"
+requires package "acme.widgets" "1.2.1"
+say 1

@@ -1,0 +1,10 @@
+-- A script requires a NuGet package by its name and version, and names what it uses of it in a 'use' (docs/design/packages.md).
+requires package "Acme.Widgets" "1.2.0"
+use Acme.Widgets
+
+w = Widget("left", 3)
+say w w.Size + 1
+say w.Each(lam n to "#" || n)
+say "b".Boxed()
+loose as dynamic = w
+say loose.Name

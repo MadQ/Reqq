@@ -233,6 +233,27 @@ the method, every `requires library` is [RQ0053](../diagnostics/RQ0053.md).
 - `Check` asks for libraries as `Run` does. It runs nothing of the script, but .NET may run some of a library's own code as it is looked at,
 	such as its module initializer.
 
+## Packages
+
+`requires package` loads a NuGet package only through your `Packages` method. It gets all the packages of a script and its modules in one call, and
+returns a `ScriptPackages`: the files of each, and of those they need, or a `PackageProblem` for one that can't be had
+([RQ0057](../diagnostics/RQ0057.md)) or that you refuse ([RQ0058](../diagnostics/RQ0058.md)). Without the method, every
+`requires package` is [RQ0056](../diagnostics/RQ0056.md).
+
+**A package's code is not in the sandbox,** as a library's is not.
+
+The library `Reqq.Packages` has a resolver that fetches them as `reqq` does: `engine.Packages = new PackageFetcher(folder).Resolve`. It fetches any package a
+script names, so it is for scripts you trust, unless you decide for each:
+
+- `RefuseToFetch` gets a package before anything is fetched, and `Refuse` once it is there, with what it needs and its known vulnerabilities. A reason refuses it.
+- `AllowSources` says whether packages may come from sources that only a `nuget.config` in the scripts' folder, or above it, names. Without it, none do.
+- `Cancellation` stops a fetch, which then ends the run with an `OperationCanceledException`. A script's own token doesn't.
+- With a second argument, `new PackageFetcher(folder, kept)`, it keeps what it found in the folder `kept`, so that your program's next start needs no NuGet.
+- NuGet runs in a process of its own, so your program needs an installed .NET: one published as self-contained can't fetch.
+
+Keep one fetcher for each folder of scripts. The packages of a script are loaded apart from your program's own libraries, so the two may have different versions of one, and
+stay loaded for as long as your process runs.
+
 ## See also
 
 - [The sandbox](../guide/concepts/sandbox.md): why it works this way.

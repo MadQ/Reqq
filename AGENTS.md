@@ -48,7 +48,7 @@ When in doubt: **ask, don't assume.** A thirty-second question beats reverting s
 
 ### Solution layout
 
-The full layout and its reasons are in [language design § 14](docs/design/language-design.md#14-solution-structure). The part every change must respect is the reference direction, which `Directory.Build.targets` enforces (a reference outside the table fails the build with `REQQ0001`). Generators are referenced as analyzers only:
+The full layout and its reasons are in [language design § 14](docs/design/language-design.md#14-solution-structure). The part every change must respect is the reference direction, which `Directory.Build.targets` enforces (a reference outside the table fails the build with `REQQ0001`). Generators are referenced as analyzers only, and the fetcher as files:
 
 | Project | May reference |
 |---|---|
@@ -61,7 +61,9 @@ The full layout and its reasons are in [language design § 14](docs/design/langu
 | `Reqq.Hosting` | Interpreter, Emit, Program |
 | `Reqq.Repl` | Hosting |
 | `Reqq.LanguageServer` | Hosting |
-| `Reqq.Cli` | Repl, LanguageServer |
+| `Reqq.Packages.Fetcher` | |
+| `Reqq.Packages` | Hosting, (Packages.Fetcher) |
+| `Reqq.Cli` | Repl, LanguageServer, Packages |
 | `Reqq.Sdk` | Cli |
 | `Reqq.Preview` | Syntax |
 

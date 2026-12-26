@@ -87,6 +87,8 @@ public sealed partial class Server
 				current?.IsMissing(name, requiredBy);
 			return library;
 		};
+		engine.Packages ??= asked => new(asked.Select(package => PackageProblem.NotFound(package.Id, "editors know no packages yet; reqq runs the script with them")));
+		projects.Packages = engine.Packages;
 		projects.Modules = engine.Modules;
 		projects.Libraries = engine.Libraries;
 	}

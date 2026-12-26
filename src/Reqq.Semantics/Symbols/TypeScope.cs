@@ -117,6 +117,7 @@ public sealed class TypeScope
 		SeesOwnLibrariesOnly = from.SeesOwnLibrariesOnly;
 		LibraryLookup = from.LibraryLookup;
 		Libraries = from.Libraries;
+		Packages = from.Packages;
 	}
 
 	/// <summary>The exposed names among <paramref name="environments"/>: those with a getter, and whether each has a setter.</summary>
@@ -154,8 +155,11 @@ public sealed class TypeScope
 	/// <summary>This scope for a check that takes each <c>use</c> for a grant: see <see cref="SeesOwnLibrariesOnly"/>.</summary>
 	public TypeScope ForCheck() => SeesOwnLibrariesOnly ? this : new TypeScope(this, environments) { SeesOwnLibrariesOnly = true };
 
-	/// <summary>Whether a type of <paramref name="assembly"/> may be found by its full name alone, as far as <see cref="SeesOwnLibrariesOnly"/> goes.</summary>
-	bool Sees(Assembly assembly) => !SeesOwnLibrariesOnly || !AllowsEverything || !assembly.IsCollectible
+	/// <summary>
+	/// Whether a type of <paramref name="assembly"/> may be found by its full name alone, as far as <see cref="SeesOwnLibrariesOnly"/> goes. One of another
+	/// program's packages never may: it can be another version of one of this program's.
+	/// </summary>
+	bool Sees(Assembly assembly) => (!SeesOwnLibrariesOnly || !AllowsEverything || !assembly.IsCollectible) && AssemblyLoadContext.GetLoadContext(assembly) is not PackageContext
 		|| Libraries.Any(library => AssemblyLoadContext.GetLoadContext(library) == AssemblyLoadContext.GetLoadContext(assembly));
 
 	/// <summary>
@@ -178,6 +182,21 @@ public sealed class TypeScope
 	public TypeScope WithLibrary(Assembly library) => Libraries.Contains(library) ? this
 		: new TypeScope(this, environments) { Libraries = Libraries.Add(library) }.With(PublicTypes(library).Where(t => string.IsNullOrEmpty(t.Namespace)));
 
+	/// <summary>The NuGet packages (docs/design/packages.md): what finds them, and those of the program, whose own libraries are among the <see cref="Libraries"/>.</summary>
+	public ScopePackages Packages { get; private init; } = ScopePackages.None;
+
+	/// <summary>This scope with <paramref name="lookup"/> to find packages; null for none.</summary>
+	public TypeScope WithPackageLookup(PackageLookup? lookup) =>
+		lookup == Packages.Lookup ? this : new TypeScope(this, environments) { Packages = Packages with { Lookup = lookup } };
+
+	/// <summary>This scope of a program that required <paramref name="packages"/>, with what was found.</summary>
+	public TypeScope WithPackages(ImmutableArray<PackageRequest> packages, ImmutableArray<Assembly> libraries, IReadOnlyDictionary<string, (string Id, string Version)> owners) =>
+		libraries.Aggregate(new TypeScope(this, environments) { Packages = Packages with { Required = packages, Owners = owners } }, (scope, library) => scope.WithLibrary(library));
+
+	/// <summary>What an error calls <paramref name="library"/>, which one of the <see cref="Libraries"/> needs: its name, or its package and version as a <c>requires package</c> has them.</summary>
+	public string NeededName(Assembly library) =>
+		Packages.Owners.TryGetValue(library.GetName().Name!, out var package) ? $"\"{package.Id}\" \"{package.Version}\"" : library.GetName().Name!;
+
 	/// <summary>This scope with the public types that its <see cref="Libraries"/> have in namespace <paramref name="ns"/>, exactly; null when they have none.</summary>
 	public TypeScope? WithLibraryNamespace(string ns)
 	{
@@ -189,7 +208,8 @@ public sealed class TypeScope
 
 	/// <summary>This scope with the <see cref="Libraries"/> of <paramref name="other"/>, and the types of theirs in scope there: for a REPL entry, what those before it required and named.</summary>
 	public TypeScope WithLibrariesOf(TypeScope other) => other.Libraries.IsEmpty ? this
-		: other.Libraries.Aggregate(this, (scope, library) => scope.WithLibrary(library)).With(other.granted.Where(other.IsFromLibrary));
+		: other.Libraries.Aggregate(other.Packages.Required.IsEmpty ? this : WithPackages(other.Packages.Required, [], other.Packages.Owners), (scope, library) => scope.WithLibrary(library))
+			.With(other.granted.Where(other.IsFromLibrary));
 
 	/// <summary>Whether <paramref name="type"/> is one of the <see cref="Libraries"/>' own.</summary>
 	public bool IsFromLibrary(Type type) => !Libraries.IsEmpty && Libraries.Contains(type.Assembly);
@@ -210,6 +230,23 @@ public sealed class TypeScope
 		var loaded = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		foreach (var library in Libraries)
 		{
+			if (AssemblyLoadContext.GetLoadContext(library) is PackageContext packages)
+			{
+				foreach (var reference in library.GetReferencedAssemblies())
+					if (packages.Has(reference.Name) && !packages.Assemblies.Any(a => a.GetName().Name == reference.Name))
+						try
+						{
+							// .NET's own, where that is as new, was no news.
+							any |= AssemblyLoadContext.GetLoadContext(packages.LoadFromAssemblyName(reference)) == packages;
+						}
+						catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
+						{
+							// As below.
+						}
+
+				continue;
+			}
+
 			// One the host made from bytes has no folder.
 			if (library.IsDynamic || library.Location is not { Length: > 0 } location)
 				continue;
@@ -396,7 +433,7 @@ public sealed class TypeScope
 		foreach (var type in types)
 			more.Add(Grantable(type, nameof(types), "Grant"));
 
-		return more.Count == all.Count ? this : new TypeScope(more, environments, denied, grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries };
+		return more.Count == all.Count ? this : new TypeScope(more, environments, denied, grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries, Packages = Packages };
 	}
 
 	/// <summary>
@@ -438,7 +475,7 @@ public sealed class TypeScope
 
 		if (!found)
 			throw new ArgumentException($"No public type is in namespace '{ns}' {(assembly is null ? "in the loaded assemblies" : $"in assembly '{assembly.GetName().Name}'")}: a namespace is granted from where its types are, so name an assembly not loaded yet.", nameof(ns));
-		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries };
+		return new TypeScope(more, environments, denied, grantedNamespaces.Contains(ns) ? grantedNamespaces : [.. grantedNamespaces, ns]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries, Packages = Packages };
 	}
 
 	/// <summary>
@@ -474,7 +511,7 @@ public sealed class TypeScope
 
 		if (!found)
 			throw new ArgumentException($"Assembly '{name.Name}' has no public type to grant.", nameof(assembly));
-		return new TypeScope(more, environments, denied, namespaces.ToFrozenSet()) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries };
+		return new TypeScope(more, environments, denied, namespaces.ToFrozenSet()) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries, Packages = Packages };
 
 		// 7cec85d7bea7798e signs the core library, b03f5f7f11d50a3a the rest of the runtime and the System.* packages built
 		// with it; the runtime's assemblies carry no metadata that says they ship with it (checked 2026-12-19).
@@ -497,7 +534,7 @@ public sealed class TypeScope
 			more.Add(type);
 		}
 
-		return more.Count == denied.Count ? this : new TypeScope(all, environments, more.ToFrozenSet(), grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries };
+		return more.Count == denied.Count ? this : new TypeScope(all, environments, more.ToFrozenSet(), grantedNamespaces) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries, Packages = Packages };
 	}
 
 	/// <summary><paramref name="type"/>, when a host can grant or deny it: not a constructed generic, a generic parameter, a pointer, a by-ref or an array.</summary>
@@ -529,7 +566,7 @@ public sealed class TypeScope
 
 	/// <summary>This scope with <paramref name="names"/> granted as namespaces, whose types are granted already: for a built program, which has both written down.</summary>
 	internal TypeScope WithNamespacesGranted(IEnumerable<string?> names) =>
-		new(all, environments, denied, [.. grantedNamespaces, .. names.OfType<string>()]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries };
+		new(all, environments, denied, [.. grantedNamespaces, .. names.OfType<string>()]) { AllowsInterpret = AllowsInterpret, RegexTimeout = RegexTimeout, AllowsEverything = AllowsEverything, SeesOwnLibrariesOnly = SeesOwnLibrariesOnly, LibraryLookup = LibraryLookup, Libraries = Libraries, Packages = Packages };
 
 	/// <summary>Whether <paramref name="ns"/> is a namespace a script may name in a <c>use</c> as everything is allowed. Its types are loaded then, for <see cref="WithNamespace"/>.</summary>
 	public bool AllowsNamespace(string ns) => AllowsEverything && LoadableTypes.LoadNamespace(ns);

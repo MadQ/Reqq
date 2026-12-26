@@ -1,3 +1,5 @@
+using Reqq.Packages;
+
 namespace Reqq.Cli.Tests;
 
 /// <summary>
@@ -87,6 +89,88 @@ public class GrantTests
 			Allow it? [o]nce, [a]lways for this script, until the library changes, [N]o: 
 			""".ReplaceLineEndings("\n"));
 	}
+
+	/// <summary>
+	/// A package is asked for with its version, what it brings along, where it came from and what is known to be wrong with it: nuget.org by that name, any other source as it is
+	/// written, with nothing in it that a console would act on.
+	/// </summary>
+	/// <remarks>The second one stands for a stranger's: its source comes from a <c>nuget.config</c> that lay beside the script.</remarks>
+	[Test]
+	public async Task The_question_says_what_a_package_brings()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+
+		var answer = GrantPrompt.Ask(new StringReader("o\n"), output, "/s.reqq", [], shell: false, onlyOnce: null, packages:
+		[
+			Package("Acme.Widgets", "1.2.0", "https://api.nuget.org/v3/index.json", needs: ["Acme.Gears 1.0.0", "Acme.Bolts 2.0.0"], ["Acme.Bolts 2.0.0: high severity, https://github.com/advisories/x"]),
+			Package("Other", "1.0.0", "https://elsewhere/\e[2J"),
+		]);
+
+		await Assert.That(answer).IsEqualTo(GrantPrompt.Answer.Once);
+		await Assert.That(output.ToString()).StartsWith("""
+			reqq: /s.reqq asks for more than a script may use by default:
+			  to load the package Acme.Widgets 1.2.0 from nuget.org, and 2 it needs, whose code can do anything you can
+			    with a known vulnerability in Acme.Bolts 2.0.0: high severity, https://github.com/advisories/x
+			  to load the package Other 1.0.0 from https://elsewhere/?[2J, whose code can do anything you can
+
+			""".ReplaceLineEndings("\n"));
+	}
+
+	/// <summary>A source that only the script's folder names is used after a <c>y</c> alone; nothing, no, and the end of the input are no.</summary>
+	/// <remarks>What comes from there stays for the user's other programs, so nothing unclear may count as a yes.</remarks>
+	[Test]
+	[Arguments("y\n", true)]
+	[Arguments(" Yes \n", true)]
+	[Arguments("\n", false)]
+	[Arguments("a\n", false)]
+	[Arguments("", false)]
+	public async Task Only_yes_allows_a_source(string typed, bool allowed)
+	{
+		var output = new StringWriter();
+
+		await Assert.That(GrantPrompt.AskSources(new StringReader(typed), output, ["https://elsewhere/\e[2J"])).IsEqualTo(allowed);
+
+		await Assert.That(output.ToString()).Contains("may come from https://elsewhere/?[2J, which");
+	}
+
+	/// <summary>
+	/// An allowed package is allowed in its version, with the content it had, by a remembered line; other content asks again and is said to have changed, and another version asks
+	/// again. The new line takes the place of the package's old one and leaves the others. One that the command line names is allowed whatever its content is.
+	/// </summary>
+	/// <remarks>
+	/// Each <see cref="PackageGrants"/> stands for a run. The name is written in other capitals once, as NuGet does not tell them apart, and the command line has <c>1.2</c> for <c>1.2.0</c>, which are one version.
+	/// </remarks>
+	[Test]
+	public async Task A_package_is_allowed_in_one_version_with_its_content()
+	{
+		var package = Package("Acme.Widgets", "1.2.0", "");
+		var first = new PackageGrants();
+		await Assert.That(first.Refuse(package)).IsEqualTo(LibraryGrants.NotAllowed);
+		await Assert.That(first.MissingNames).IsEquivalentTo(["package:Acme.Widgets@1.2.0"]);
+		await Assert.That(first.Changed).IsEmpty();
+		var lines = first.AllowMissing();
+		await Assert.That(first.Refuse(package)).IsNull();
+		await Assert.That(lines).IsEquivalentTo(["package print Acme.Widgets@1.2.0"]);
+
+		var later = new PackageGrants();
+		later.AllowLine(lines[0]);
+		await Assert.That(later.Refuse(Package("acme.widgets", "1.2.0", ""))).IsNull();
+		await Assert.That(later.Refuse(Package("Acme.Widgets", "1.3.0", ""))).IsNotNull();
+		await Assert.That(later.Changed).IsEmpty();
+		var newer = later.AllowMissing();
+		await Assert.That(PackageGrants.Without(["System.IO.File", "package other Acme.Gears@1.0.0", .. lines], newer)).IsEquivalentTo(["System.IO.File", "package other Acme.Gears@1.0.0"]);
+		await Assert.That(later.Refuse(Package("Acme.Widgets", "1.2.0", "", print: "other"))).IsNotNull();
+		await Assert.That(later.Changed).IsEquivalentTo(["the package Acme.Widgets@1.2.0"]);
+
+		var named = new PackageGrants();
+		await Assert.That(named.Allow("package:Acme.Widgets")).IsNotNull();
+		await Assert.That(named.Allow("package:acme.widgets@1.2")).IsNull();
+		await Assert.That(named.Refuse(package)).IsNull();
+	}
+
+	/// <summary>A package as it was fetched; <paramref name="print"/> stands for its content and that of what it needs.</summary>
+	static FetchedPackage Package(string id, string version, string source, string[]? needs = null, string[]? vulnerabilities = null, string print = "print") =>
+		new() { Id = id, Version = version, Source = source, Fingerprint = print, Needs = needs ?? [], Vulnerabilities = vulnerabilities ?? [] };
 
 	/// <summary>
 	/// A library is allowed as the file it was when the user was asked. The remembered line allows it in later runs, until the

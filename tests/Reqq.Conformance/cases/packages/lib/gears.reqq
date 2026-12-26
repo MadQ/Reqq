@@ -1,0 +1,8 @@
+-- A module that requires packages.
+requires package "Acme.Widgets" "1.2.0"
+requires package "Acme.Gears" "1.0.0"
+use Acme.Gears
+
+procedure teeth(g as Gear) as int
+	return g.Teeth
+end teeth

@@ -59,6 +59,10 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0053](RQ0053.md) | No library can be loaded here | error |
 | [RQ0054](RQ0054.md) | Library not found | error |
 | [RQ0055](RQ0055.md) | Library not loaded | error |
+| [RQ0056](RQ0056.md) | No package can be loaded here | error |
+| [RQ0057](RQ0057.md) | Package not found | error |
+| [RQ0058](RQ0058.md) | Package not loaded | error |
+| [RQ0059](RQ0059.md) | A package in two versions | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
 are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the tools'

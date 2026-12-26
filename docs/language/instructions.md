@@ -29,6 +29,7 @@ hello
 | [`use`](use.md) | `use type {, type}` |
 | [`requires`](requires.md) | `requires "path"` |
 | [`requires library`](libraries.md) | `requires library "path"` |
+| [`requires package`](packages.md) | `requires package "name" "version"` |
 | [`interpret`](interpret.md) | `interpret expression [expose names] [using names]` |
 | [`parse`](parsing.md) | `parse [upper \| lower] [caseless] var name [template]`<br>`parse [upper \| lower] [caseless] value [expression] with [template]`<br>`parse [upper \| lower] [caseless] arg [template] {, [template]}`<br>`parse [upper \| lower] [caseless] pull [template]` |
 | [`if`, `select`](conditions.md) | blocks and choices |

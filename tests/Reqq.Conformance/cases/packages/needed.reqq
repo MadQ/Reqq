@@ -1,0 +1,5 @@
+-- invalid: RQ0226
+-- What a package needs is loaded with it, but is not the script's to use.
+requires package "Acme.Widgets" "1.2.0"
+use Acme.Widgets
+say Widget("a", 2).Gear.Teeth

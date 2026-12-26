@@ -1,7 +1,7 @@
 # Libraries: `requires library`
 
 A script can use a .NET library of your own, or one you downloaded, that is not part of .NET. `requires library` names its file, and
-[`use`](use.md) what the script uses of it.
+[`use`](use.md) what the script uses of it. For a NuGet package there is [`requires package`](packages.md).
 
 ```rexx
 requires library "lib/Acme.Widgets.dll"
@@ -92,8 +92,6 @@ Until it is allowed, a library is [RQ0055](../diagnostics/RQ0055.md). A program 
 
 - **A library with native code of its own in the file,** as C++/CLI makes, works in `reqq`, but the editors mark it RQ0055: what
 	runs as such a file loads can't be taken out.
-- **NuGet packages** are not fetched. A package's DLL works when it is one file of plain .NET code: take the one for the newest .NET it has from its
-	`lib` folder, and those of the packages it needs. One with native code in a `runtimes` folder does not.
 - **Two versions** of one library cannot be loaded at once. The second is RQ0055.
 
 ## Errors
@@ -110,6 +108,7 @@ Until it is allowed, a library is [RQ0055](../diagnostics/RQ0055.md). A program 
 
 ## See also
 
+- [Packages](packages.md): `requires package`, for a library from NuGet.
 - [Modules](requires.md): `requires`, for files of Reqq.
 - [Stating what a script needs](use.md): `use`.
 - [Projects](projects.md): NuGet packages, and C# projects, for a program that is built.

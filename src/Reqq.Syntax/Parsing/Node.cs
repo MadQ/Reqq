@@ -362,6 +362,12 @@ public enum NodeKind : byte
 	RequiresLibrary,
 
 	/// <summary>
+	/// <c>requires package "id" "version"</c>: a NuGet package the script uses (docs/design/packages.md). Owns <c>requires</c>. Children:
+	/// Token(package), the Literal string that names the package, the Literal string of its version.
+	/// </summary>
+	RequiresPackage,
+
+	/// <summary>
 	/// Implicit. An expression, or a call, as a clause at the top level of a REPL entry (language design
 	/// §13): the REPL says its value. Anywhere else an expression alone is an <see cref="InvalidClause"/>
 	/// and a call a <see cref="CallClause"/>. Children: the expression.

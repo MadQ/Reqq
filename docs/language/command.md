@@ -15,7 +15,7 @@ it runs the input as a script, as `reqq -` does: `reqq < hello.reqq` runs `hello
 | `[arguments]` | The script's arguments, which it reads with [`parse arg`](parsing.md#script-arguments). |
 | `--tier <tier>` | `tiered` (the default: interpreted, and compiled to IL once a run gets hot: its calls and loops then go on compiled), `interpreter` or `compiled`, the IL tier. All give the same results. |
 | `--trace <setting>` | Starts the script with a [trace](trace.md) setting, `off`, `labels`, `all` or `results`, as if its first clause were `trace` with it. The trace lines go to standard error, so `reqq s.reqq > out` keeps only what the script says. With no script, the REPL's entries start with it. |
-| `--allow <name>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`, or the public types of a namespace, when the name is no type, such as `System.IO`. A type outside the core library needs its assembly-qualified name, and a namespace outside it its assembly's name after a comma (`'Acme.Tools, Acme'`). A namespace is that namespace alone, none below it. A name that ends in `.dll` is the file of a [library the script requires](libraries.md#allowing-it). Repeat it for more. |
+| `--allow <name>` | Lets the script use a .NET type beyond the safe core, by its full name, such as `System.IO.File`, or the public types of a namespace, when the name is no type, such as `System.IO`. A type outside the core library needs its assembly-qualified name, and a namespace outside it its assembly's name after a comma (`'Acme.Tools, Acme'`). A namespace is that namespace alone, none below it. A name that ends in `.dll` is the file of a [library the script requires](libraries.md#allowing-it). `package:Dapper@2.1.35` is a [package it requires](packages.md#allowing-it), and `feed:` with an address or a folder a [source of packages](packages.md#where-packages-come-from) that only the script's `nuget.config` names. Repeat it for more. |
 | `--address shell` | Lets the script [run programs](#running-programs) with `address shell` and `address capture`. With no script, the REPL's entries may. |
 | `--build` | [Makes a program of the script](#building-a-program), and does not run it. |
 | `--output <folder>` | Where `--build` puts the program: a folder `bin` beside the script, unless given. |
@@ -78,7 +78,7 @@ Allow it? [o]nce, [a]lways for this script, [N]o:
 - **A script that may write files may do anything you can:** it could put a program where Windows starts it, or
 	write itself an answer into that file. So a yes to `System.IO` is as much as one to running programs, for
 	this run and for later ones.
-- **For a [library](libraries.md#allowing-it)** `a` holds until the library changes.
+- **For a [library](libraries.md#allowing-it)** `a` holds until the library changes, and for a [package](packages.md#allowing-it) for its version.
 - **It may ask more than once:** what a script needs may show only when it has something else. A
 	script that names every type in its [`use`](use.md) asks for them all at once.
 - **Running as an administrator**, or as root, `reqq` keeps [answers of its own](#elevated-runs).
@@ -102,7 +102,7 @@ again, and keeps the answers where only an administrator can write, in the regis
 	script fails as one that was never allowed does.
 - **A module it had not seen** when you said `a`, as code an `interpret` runs may load one, is
 	[RQ9006](../diagnostics/RQ9006.md).
-- **A [library](libraries.md#allowing-it)** can be allowed for one run only, as `reqq` cannot tell whether a file it needs has changed.
+- **A [library](libraries.md#allowing-it) or a [package](packages.md#allowing-it)** can be allowed for one run only, as `reqq` cannot tell whether a file it needs has changed.
 - **`--forget`** in an elevated run is for these answers.
 - **Only the script and its modules are watched**, not a program it runs or a file it reads. Keep
 	those where only an administrator can write.
@@ -279,11 +279,11 @@ The folder holds all that the program needs but .NET itself: copy it whole. The 
 | `Reqq.Runtime.dll`, `Reqq.Program.dll` | what every such program uses |
 | `Reqq.Semantics.dll`, `Reqq.Syntax.dll` | only for a script that does something with a [`dynamic`](types.md#dynamic) value: what decides it as the program runs |
 | `Reqq.Hosting.dll`, `Reqq.Interpreter.dll`, `Reqq.Emit.dll`, and those two | only for a script with an [`interpret`](interpret.md) or a [`trace ?`](trace.md#interactive-tracing): what runs code given as text |
-| others | the script's [libraries](libraries.md), and what they need that lies beside them |
+| others | the script's [libraries](libraries.md), and what they need that lies beside them; and those of its [packages](packages.md) |
 
 > [!IMPORTANT]
 > **A program has no sandbox.** It may do anything the user who starts it may, as any program does, and it doesn't ask.
-> Building asks nothing either: it runs nothing of the script's or of a library's.
+> Building asks nothing either: it runs nothing of the script's or of a library's. It fetches the script's [packages](packages.md#in-a-program).
 
 The program does what `reqq` does with the script: its arguments, `address shell`, the [exit code](#exit-code), errors with their place, and Ctrl+C.
 One thing is different: [`script.path` and `script.folder`](parsing.md#the-scripts-own-file-script) are the program's own file and folder. So put a file that the script

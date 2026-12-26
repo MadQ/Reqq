@@ -186,6 +186,18 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0055: a library that is not loaded, as the host's resolver refuses it or something it needs is missing; the arguments are the name and why.</summary>
 	LibraryRefused = 55,
 
+	/// <summary>RQ0056: a <c>requires package</c> where the host loads no packages.</summary>
+	NoPackageResolver = 56,
+
+	/// <summary>RQ0057: a <c>requires package</c> whose package can't be had: there is none, say, or its version is not an exact one; the arguments are its name and why.</summary>
+	PackageNotFound = 57,
+
+	/// <summary>RQ0058: a package the host refuses to load; the arguments are its name and why.</summary>
+	PackageRefused = 58,
+
+	/// <summary>RQ0059: a script and its modules require one package in two versions; the arguments are its name, and the versions and the other's place.</summary>
+	PackageInTwoVersions = 59,
+
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
 	/// <summary>RQ0100: a variable read before anything declares or assigns it.</summary>
@@ -612,7 +624,10 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0225: a type of a library the script requires, which no <c>use</c> names; the arguments are the type, its library and its namespace.</summary>
 	LibraryTypeNotUsed = 225,
 
-	/// <summary>RQ0226: a type of a library that a required one needs, which the script does not require itself; the arguments are the type and its library.</summary>
+	/// <summary>
+	/// RQ0226: a type of a library that a required one needs, which the script does not require itself; the arguments are the type and its library, or
+	/// for one of a package the package and its version as a <c>requires package</c> has them, in their quotes.
+	/// </summary>
 	LibraryNotRequired = 226,
 
 	/// <summary>RQ0227: something of a script that a program built from it can't have (docs/design/compiler.md); the argument says what, and why, in a sentence without its period.</summary>
@@ -850,6 +865,11 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.LibraryNotFound => $"There is no library '{Argument}': its path counts from the folder of the file that requires it.",
 		DiagnosticCode.LibraryRefused => $"The library '{Argument}' is not loaded: {Argument2}.",
 		DiagnosticCode.LibraryTypeNotUsed => $"The type '{Argument}' is in the library '{Argument2}', and no 'use' at the top of the script names it or its namespace.",
+		DiagnosticCode.NoPackageResolver => "No package can be loaded here: the host loads no packages (it sets no package resolver).",
+		DiagnosticCode.PackageNotFound => $"The package '{Argument}' can't be loaded: {Argument2}.",
+		DiagnosticCode.PackageRefused => $"The package '{Argument}' is not loaded: {Argument2}.",
+		DiagnosticCode.PackageInTwoVersions => $"A script has one version of a package, and '{Argument}' is required in two: {Argument2}.",
+		DiagnosticCode.LibraryNotRequired when Argument2 is ['"', ..] => $"'{Argument}' is in a package that one of the script's packages needs. To use it here, the script needs a 'requires package {Argument2}' too.",
 		DiagnosticCode.LibraryNotRequired => $"'{Argument}' is in the library '{Argument2}', which a library of the script's needs. To use it here, the script needs a 'requires library' for it too.",
 		DiagnosticCode.CannotBeBuilt => $"The script runs, but it can't be built into a program: {Argument}.",
 		DiagnosticCode.TypeInTwoLibraries => $"The type '{Argument}' is in the libraries {Argument2}, and no name tells which one is meant.",

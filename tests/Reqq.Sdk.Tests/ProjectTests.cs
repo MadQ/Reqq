@@ -109,6 +109,15 @@ public class ProjectTests
 		await Assert.That(listed.All(File.Exists)).IsTrue();
 		await Assert.That(build.Output).Contains(" 0 Warning(s)\n    0 Error(s)");
 		await Assert.That(folder.Program("parts/bin/Debug/net11.0/parts")).IsEqualTo(new Run(0, "16 3 mine\n"));
+
+		// A 'requires package', which reqq needs to run the script, is the project's package here, and has to have its version.
+		folder.Write("parts/count.reqq", "requires package \"Acme.Parts\" \"1.0\"\nuse Acme\nsay Bolt(4).Length");
+		await Assert.That(folder.Dotnet("build", "parts").Output).Contains(" 0 Warning(s)\n    0 Error(s)");
+		await Assert.That(folder.Program("parts/bin/Debug/net11.0/parts")).IsEqualTo(new Run(0, "4\n"));
+		// NuGet's list of them is passed too, as not every package has a library.
+		await Assert.That(File.ReadAllLines(folder.At("parts/obj/Debug/net11.0/reqq.references.txt"))).Contains(Path.GetFullPath(folder.At("parts/obj/project.assets.json")));
+		folder.Write("parts/count.reqq", "requires package \"Acme.Parts\" \"2.0.0\"\nsay 1");
+		await Assert.That(folder.Dotnet("build", "parts").Output).Contains("error RQ0057: The package 'Acme.Parts' can't be loaded: a project has its own packages, and this one has no PackageReference to version 2.0.0 of it.");
 	}
 
 	/// <summary>

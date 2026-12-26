@@ -1,0 +1,126 @@
+# Packages: `requires package`
+
+A script can use a NuGet package. `requires package` names it and its version, and [`use`](use.md) what the script uses of it.
+
+```text
+requires package "Dapper" "2.1.35"
+use Dapper
+```
+
+The first run fetches the package, with what it needs, from where your other .NET programs get theirs. You need no .NET SDK, and
+nothing else to install. After that its types work as .NET's own do ([types](types.md)):
+
+```rexx
+requires package "Acme.Widgets" "1.2.0"
+use Acme.Widgets
+
+w = Widget("left", 3)
+say w.Name "has size" w.Size
+```
+
+```output
+left has size 3
+```
+
+## The version
+
+The version is required, and it is that version and no other: a script does tomorrow what it did today. `*` or a range is
+[RQ0057](../diagnostics/RQ0057.md). To find the newest one, look the package up on [nuget.org](https://www.nuget.org).
+
+`1.2` and `1.2.0` are the same version. The name may be in any capitals.
+
+- **What the package needs** comes along, in the versions NuGet picks.
+- **One version of each.** A script and its [modules](requires.md) can't require two versions of one package
+	([RQ0059](../diagnostics/RQ0059.md)).
+- **Too old for another package.** Suppose you require version 1.0 of a package, and another of your packages needs 2.0 of it. That is
+	[RQ0057](../diagnostics/RQ0057.md), which names both.
+
+## Naming its types
+
+As for a [library](libraries.md#naming-its-types), a type is in scope once a `use` names it or its namespace
+([RQ0225](../diagnostics/RQ0225.md)). It needs no other grant.
+
+The packages that yours needs are not the script's to use: a member of a type in one of them is
+[RQ0226](../diagnostics/RQ0226.md) until the script requires that package too:
+
+```rexx
+requires package "Acme.Widgets" "1.2.0"
+requires package "Acme.Gears" "1.0.0"
+use Acme.Widgets, Acme.Gears
+
+say Widget("left", 2).Gear.Teeth
+```
+
+```output
+16
+```
+
+`requires package` comes first, with `use` and `requires` ([RQ0045](../diagnostics/RQ0045.md)). `package` is a word like any other
+everywhere else.
+
+## Allowing it
+
+A package's code is not in the sandbox: it can do anything you can. So `reqq` asks before it loads one, for each script:
+
+```text
+> reqq people.reqq
+reqq: getting Dapper 2.1.35 from NuGet (Ctrl+C stops)
+reqq: C:\Scripts\people.reqq asks for more than a script may use by default:
+  to load the package Dapper 2.1.35 from nuget.org, whose code can do anything you can
+Allow it? [o]nce, [a]lways for this script, [N]o:
+```
+
+It is fetched first, which runs nothing of it, because only then is it known what else comes along. The question says how many packages
+that is, and names the known vulnerabilities in any of them.
+
+- **`a` holds for this version.** After you change the version in the script, `reqq` asks again.
+- **Without asking:** `reqq --allow package:Dapper@2.1.35 people.reqq`.
+- **Where it can't ask,** in a scheduled task or with `--no-ask`, `reqq` fetches nothing that you have not allowed before
+	([RQ0058](../diagnostics/RQ0058.md)).
+- **As an administrator** you can allow a package for one run only.
+- **With [no sandbox](command.md#no-sandbox)** every package is loaded.
+- **In an [`interpret`](interpret.md)** the code can require only the packages that its script requires itself, in the same version.
+
+## Where packages come from
+
+`reqq` uses NuGet's own configuration, so a private feed that works for `dotnet restore` works here too, if signing in to it needs no question.
+Packages land in the folder all .NET programs share, `.nuget/packages` in your home folder.
+
+A `nuget.config` beside the script, or in a folder above it, can name more sources. You are asked about these first, before anything is fetched
+from them, because what comes from there stays for your other programs. `--allow feed:https://example.com/index.json` allows one
+without a question.
+
+`reqq` remembers which files a script's packages are, so NuGet isn't started again until the packages, a `nuget.config` there or .NET itself change.
+
+## In a program
+
+[`reqq --build`](command.md#building-a-program) copies the packages' libraries beside the program, which needs no NuGet when it runs.
+Building asks nothing, and takes nothing from a source of the script's own unless `--allow feed:` does.
+
+In a [project](projects.md#packages-and-other-projects) the packages are the project's. A script of it that has a `requires package` must name the version of the
+project's `PackageReference`, or it is [RQ0057](../diagnostics/RQ0057.md).
+
+## What does not work yet
+
+- **Packages with native code,** such as `Microsoft.Data.Sqlite`, or that need one, are [RQ0057](../diagnostics/RQ0057.md).
+- **In the REPL and in the editors** a `requires package` is RQ0057, which says so. `reqq` runs the script.
+
+A package that has only build scripts or code analyzers has nothing for a script, and is RQ0057 too.
+
+## Errors
+
+| Diagnostic | Cause |
+|---|---|
+| [RQ0045](../diagnostics/RQ0045.md) | a `requires package` that does not come first |
+| [RQ0056](../diagnostics/RQ0056.md) | a host that loads no packages |
+| [RQ0057](../diagnostics/RQ0057.md) | a package that can't be had, or a version that is not an exact one |
+| [RQ0058](../diagnostics/RQ0058.md) | a package that is not allowed |
+| [RQ0059](../diagnostics/RQ0059.md) | one package in two versions |
+| [RQ0225](../diagnostics/RQ0225.md) | a type of the package that no `use` names |
+| [RQ0226](../diagnostics/RQ0226.md) | a type of a package that this one needs |
+
+## See also
+
+- [Libraries](libraries.md): `requires library`, for a DLL that is a file of yours.
+- [Projects](projects.md): packages for a program that is built.
+- [Packages, the design](../design/packages.md): why it works this way.

@@ -497,8 +497,12 @@
 			"module not found": "where-the-file-is-found"
 		} },
 		{ "page": "language/libraries.md", "words": {
-			"requires library": "", "library": "", "DLL": "", "assembly": "", "reference": "", "Add-Type": "", "NuGet": "what-does-not-work",
-			"package": "what-does-not-work", "library not found": "where-the-file-is-found"
+			"requires library": "", "library": "", "DLL": "", "assembly": "", "reference": "", "Add-Type": "",
+			"library not found": "where-the-file-is-found"
+		} },
+		{ "page": "language/packages.md", "words": {
+			"requires package": "", "package": "", "NuGet": "", "nuget.config": "where-packages-come-from", "feed": "where-packages-come-from",
+			"version": "the-version", "Install-Package": ""
 		} },
 		{ "page": "language/interpret.md", "words": {
 			"interpret": "", "eval": "", "exec": "", "Invoke-Expression": ""

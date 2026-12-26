@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
+using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Diagnostics;
 
 namespace Reqq.Emit;
@@ -98,6 +99,10 @@ sealed class ScriptLoadContext(ImmutableArray<Assembly> libraries) : AssemblyLoa
 		foreach (var library in libraries)
 			if (library.GetName().Name == assemblyName.Name)
 				return library;
+		// The packages of a script have one context, which knows all that they need.
+		foreach (var library in libraries)
+			if (GetLoadContext(library) is PackageContext packages && packages.Find(assemblyName) is { } found)
+				return found;
 		// What a library needs is beside it, in its context; the interpreter found it by the library asking.
 		foreach (var library in libraries)
 			if (Array.Exists(library.GetReferencedAssemblies(), r => r.Name == assemblyName.Name))

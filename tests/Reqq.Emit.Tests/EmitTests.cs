@@ -49,6 +49,12 @@ public partial class EmitTests
 	static LibraryAnswer? CaseLibrary(string name, string requiredBy) =>
 		new(System.Reflection.Assembly.LoadFrom(Path.GetFullPath(name, Path.GetDirectoryName(Path.GetFullPath(requiredBy, CasesRoot))!)));
 
+	/// <summary>A case's packages (<c>cases/README.md</c>): each has the one library of its name, among those of the cases.</summary>
+	static PackageAnswer CasePackages(System.Collections.Immutable.ImmutableArray<PackageRequest> packages) =>
+		new(casePackages, [], [.. packages.Select(p => casePackages.Find(new System.Reflection.AssemblyName(p.Id))!)], new Dictionary<string, (string, string)> { ["Acme.Widgets"] = ("Acme.Widgets", "1.2.0"), ["Acme.Gears"] = ("Acme.Gears", "1.0.0") });
+
+	static readonly PackageContext casePackages = new(Directory.EnumerateFiles(Path.Combine(CasesRoot, "libraries", "lib"), "Acme.*.dll"));
+
 	/// <summary>
 	/// The assembly every conformance program compiles to passes ILVerify with no errors: every
 	/// method's stack is balanced and typed at every instruction, every branch stays inside its
@@ -74,7 +80,7 @@ public partial class EmitTests
 	{
 		var source = File.ReadAllText(Path.Combine(CasesRoot, name)).Replace("\r\n", "\n");
 		var tree = Modules.Parse(SourceText.From(source, name), abutment: true, isChecked: true, CaseModule, out _);
-		var program = Binder.Bind(tree, Environments(source, Grants(source)).WithLibraryLookup(CaseLibrary));
+		var program = Binder.Bind(tree, Environments(source, Grants(source)).WithLibraryLookup(CaseLibrary).WithPackageLookup(CasePackages));
 		await Assert.That(program.HasErrors).IsFalse().Because("only a program without errors is compiled");
 
 		var image = ScriptCompiler.Compile(program);

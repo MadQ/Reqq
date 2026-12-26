@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		The NuGet packages of a 'requires package' (docs/design/packages.md): a resolver for ReqqEngine.Packages that fetches them. Apart from
+		Reqq.Hosting, so that a host gets it only when it wants it.
+	-->
+	<PropertyGroup>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<IsPackable>true</IsPackable>
+		<PackageId>Reqq.Packages</PackageId>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Reqq.Hosting\Reqq.Hosting.csproj" />
+		<ProjectReference Include="..\Reqq.Packages.Fetcher\Reqq.Packages.Fetcher.csproj" ReferenceOutputAssembly="false" OutputItemType="ReqqFetcher" />
+		<Compile Include="..\Reqq.Packages.Fetcher\FetchMessages.cs" Link="FetchMessages.cs" />
+	</ItemGroup>
+
+	<!--
+		The fetcher with all it needs in a folder 'nuget', beside this library in every program that has it. In a target, as its files are
+		not there before a first build.
+	-->
+	<Target Name="ReqqAddFetcher" DependsOnTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths;_GetPackageFiles">
+		<PropertyGroup>
+			<_ReqqFetcherFolder>@(ReqqFetcher->'%(RootDir)%(Directory)')</_ReqqFetcherFolder>
+		</PropertyGroup>
+		<ItemGroup>
+			<_ReqqFetcherFile Include="$(_ReqqFetcherFolder)**\*.dll;$(_ReqqFetcherFolder)reqq-fetch.deps.json;$(_ReqqFetcherFolder)reqq-fetch.runtimeconfig.json" />
+			<None Include="@(_ReqqFetcherFile)" Link="nuget\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false"
+				Pack="true" PackagePath="contentFiles\any\any\nuget\%(RecursiveDir)" PackageCopyToOutput="true" />
+		</ItemGroup>
+	</Target>
+</Project>

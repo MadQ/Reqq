@@ -758,8 +758,8 @@ public static class Parser
 					return;
 				}
 
-				// 'requires' is a keyword only before a string, or 'library' and one: 'requires = 1' and 'requires(x)' are a variable's.
-				if (IsLoose(first, Keyword.Requires) && (next.Kind == TokenKind.String || IsLibraryWord(next) && Peek(2).Kind == TokenKind.String))
+				// 'requires' is a keyword only before a string, or 'library' or 'package' and one: 'requires = 1' and 'requires(x)' are a variable's.
+				if (IsLoose(first, Keyword.Requires) && (next.Kind == TokenKind.String || (IsWord(next, "library"u8) || IsWord(next, "package"u8)) && Peek(2).Kind == TokenKind.String))
 				{
 					ParseRequires();
 					ExpectEndOfClause();
@@ -824,8 +824,8 @@ public static class Parser
 
 		/// <summary>
 		/// <c>requires "path"</c> (language design §7, <i>Modules</i>): a module the program loads, which
-		/// <see cref="Modules"/> found before the parse; or <c>requires library "path"</c>, a .NET library, which the binder asks
-		/// for. Only at the top of its file, before the first instruction (RQ0045).
+		/// <see cref="Modules"/> found before the parse; <c>requires library "path"</c>, a .NET library, or <c>requires package "id" "version"</c>,
+		/// a NuGet package, which the binder asks for. Only at the top of its file, before the first instruction (RQ0045).
 		/// </summary>
 		void ParseRequires()
 		{
@@ -833,16 +833,27 @@ public static class Parser
 			if (sawInstruction)
 				Report(DiagnosticCode.RequiresTooLate, Current.Span);
 			var keyword = TakeKeyword();
-			var library = Current.Kind == TokenKind.Identifier;
-			if (library)
+			var kind = IsWord(Current, "library"u8) ? NodeKind.RequiresLibrary : IsWord(Current, "package"u8) ? NodeKind.RequiresPackage : NodeKind.Requires;
+			if (kind != NodeKind.Requires)
 				Leaf(NodeKind.Token);
 			Leaf(NodeKind.Literal);
-			Close(library ? NodeKind.RequiresLibrary : NodeKind.Requires, start, keyword);
+			if (kind == NodeKind.RequiresPackage)
+			{
+				if (Current.Kind == TokenKind.String)
+					Leaf(NodeKind.Literal);
+				else
+				{
+					Report(DiagnosticCode.Expected, Here, "the package's version, as a string: requires package \"Dapper\" \"2.1.35\"");
+					MissingLeaf(NodeKind.Literal);
+				}
+			}
+
+			Close(kind, start, keyword);
 		}
 
-		/// <summary>Whether <paramref name="token"/> is the word <c>library</c>, which is a keyword nowhere but after <c>requires</c>.</summary>
-		readonly bool IsLibraryWord(in Token token) =>
-			token.Kind == TokenKind.Identifier && text.Slice(token.Start, token.Length).SequenceEqual("library"u8);
+		/// <summary>Whether <paramref name="token"/> is <paramref name="word"/>, <c>library</c> or <c>package</c>, which is a keyword nowhere but after <c>requires</c>.</summary>
+		readonly bool IsWord(in Token token, ReadOnlySpan<byte> word) =>
+			token.Kind == TokenKind.Identifier && text.Slice(token.Start, token.Length).SequenceEqual(word);
 
 		void ParseUseType()
 		{

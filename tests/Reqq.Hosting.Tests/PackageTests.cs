@@ -1,0 +1,143 @@
+namespace Reqq.Hosting.Tests;
+
+/// <summary>
+/// The packages a script requires (docs/design/packages.md), as a host sees them: what its resolver is asked, how often, and what comes of each answer. What the
+/// language makes of them is in the conformance cases (<c>cases/packages</c>), and fetching in <c>Reqq.Packages.Tests</c>.
+/// </summary>
+/// <remarks>The packages are made of the libraries that <c>Libraries.targets</c> puts beside the cases, which nothing here refers to.</remarks>
+public class PackageTests
+{
+	static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "cases", "libraries", "lib");
+
+	const string Uses = "requires package \"Acme.Widgets\" \"1.2\"\nuse Acme.Widgets\nsay Widget(\"a\", 2)";
+
+	static PackageFiles[] Widgets => [new("Acme.Widgets", "1.2.0", [Path.Combine(Folder, "Acme.Widgets.dll")]), new("Acme.Gears", "1.0.0", [Path.Combine(Folder, "Acme.Gears.dll")])];
+
+	/// <summary>Runs <paramref name="source"/> and gives its diagnostics, then what it wrote.</summary>
+	static string Run(ReqqEngine engine, string source)
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		engine.Output = output;
+		var result = engine.Run(source, "main.reqq");
+		return string.Join("\n", [.. result.Diagnostics.Select(d => $"{d.Id} {d.Line} {d.Message}"), output.ToString().TrimEnd()]).Trim();
+	}
+
+	/// <summary>A host that sets no resolver loads no package: RQ0056 at the clause, and the script does not run.</summary>
+	/// <remarks>This is the sandbox's default, as for libraries: a package's code can do anything the process can.</remarks>
+	[Test]
+	public async Task Without_a_resolver_no_package_is_loaded() =>
+		await Assert.That(Run(new ReqqEngine(), "requires package \"Acme.Widgets\" \"1.2.0\"\nsay \"ran\""))
+			.IsEqualTo("RQ0056 1 No package can be loaded here: the host loads no packages (it sets no package resolver).");
+
+	/// <summary>
+	/// The resolver is asked once for all the packages of a script and its modules, each once, with the version in full and the file that has it first.
+	/// </summary>
+	/// <remarks>The module requires the script's package again, in other capitals and with a version written out, which is the same package to NuGet.</remarks>
+	[Test]
+	public async Task All_packages_are_asked_for_together()
+	{
+		List<string> asked = [];
+		var engine = new ReqqEngine
+		{
+			Modules = (name, _) => new ScriptModule(name, "requires package \"ACME.widgets\" \"1.2.0.0\"; requires package \"Acme.Gears\" \"01.0-Beta+5\""),
+			Packages = packages =>
+			{
+				asked.Add(string.Join(" ", packages.Select(p => $"{p.Id}@{p.Version}:{p.RequiredBy}")));
+				return new(PackageProblem.NotFound(packages[1].Id, "it is lost"), PackageProblem.Refuse(packages[0].Id, "nobody likes it"));
+			},
+		};
+
+		var run = Run(engine, "requires package \"Acme.Widgets\" \"1.2\"\nrequires \"m\"");
+
+		await Assert.That(asked[0].Split(' ').Order()).IsEquivalentTo(["Acme.Gears@1.0.0-Beta:m", "Acme.Widgets@1.2.0:main.reqq"]);
+		await Assert.That(run.Split('\n').Order()).IsEquivalentTo(["RQ0057 1 The package 'Acme.Gears' can't be loaded: it is lost.", "RQ0058 1 The package 'Acme.Widgets' is not loaded: nobody likes it."]);
+	}
+
+	/// <summary>
+	/// The engine keeps a compiled script while its resolver gives the same answer: a refusal turns into a run at once when the host changes its mind, and back.
+	/// </summary>
+	/// <remarks>The <c>reqq</c> command depends on it: it asks after a refusal, and then runs the same text again.</remarks>
+	[Test]
+	public async Task An_answer_holds_until_it_changes()
+	{
+		var found = new ScriptPackages(Widgets);
+		var allowed = false;
+		var engine = new ReqqEngine { Packages = _ => allowed ? found : new(PackageProblem.Refuse("Acme.Widgets", "not yet")) };
+
+		await Assert.That(Run(engine, Uses)).StartsWith("RQ0058");
+		allowed = true;
+		await Assert.That(Run(engine, Uses)).IsEqualTo("a (2)");
+		await Assert.That(Run(engine, Uses)).IsEqualTo("a (2)");
+		allowed = false;
+		await Assert.That(Run(engine, Uses)).StartsWith("RQ0058");
+	}
+
+	/// <summary>
+	/// A package's library is apart from one the host has loaded itself, by the same name: the script's types are the package's. With a host's own way to load, they are what that gives.
+	/// </summary>
+	/// <remarks>The host's copy is loaded first, where .NET would find it for anyone who asks by name.</remarks>
+	[Test]
+	public async Task Packages_are_apart_from_the_hosts_libraries()
+	{
+		var own = System.Reflection.Assembly.LoadFrom(Path.Combine(Folder, "Acme.Widgets.dll"));
+		const string script = "requires package \"Acme.Widgets\" \"1.2.0\"\nuse Acme.Widgets\nreturn Widget(\"a\", 2)";
+
+		var apart = new ReqqEngine { Packages = _ => new(Widgets) }.Run(script, "main.reqq").ExitValue!;
+		var shared = new ReqqEngine { Packages = _ => new(Widgets, System.Reflection.Assembly.LoadFrom) }.Run(script, "main.reqq").ExitValue!;
+
+		await Assert.That(apart.GetType().Assembly == own).IsFalse();
+		await Assert.That(apart.GetType().Assembly.FullName).IsEqualTo(own.FullName);
+		await Assert.That(shared.GetType().Assembly == own).IsTrue();
+	}
+
+	/// <summary>
+	/// What .NET has itself is not loaded from a package that brings a copy: the script's types are .NET's, and with them every value that is passed around.
+	/// </summary>
+	/// <remarks>The copy is .NET's own file under a temporary folder, as packages for an older .NET have one. Its own namespace needs the grant that .NET's types need.</remarks>
+	[Test]
+	public async Task What_dotnet_has_is_not_loaded_from_a_package()
+	{
+		var folder = Directory.CreateTempSubdirectory("reqq-").FullName;
+		try
+		{
+			var json = typeof(System.Text.Json.JsonDocument).Assembly.Location;
+			var copy = Path.Combine(folder, Path.GetFileName(json));
+			File.Copy(json, copy);
+			var engine = new ReqqEngine { Packages = _ => new([new PackageFiles("System.Text.Json", "9.0.0", [copy])]) };
+
+			var value = engine.Run("requires package \"System.Text.Json\" \"9.0.0\"\nuse System.Text.Json.JsonDocument\nreturn JsonDocument.Parse(\"1\")", "main.reqq").ExitValue;
+
+			await Assert.That(value is System.Text.Json.JsonDocument).IsTrue();
+		}
+		finally
+		{
+			Directory.Delete(folder, recursive: true);
+		}
+	}
+
+	/// <summary>A file of a package that can't be loaded, and a package that the resolver has no files for, are RQ0057 at the clause, not an exception out of the engine.</summary>
+	[Test]
+	public async Task What_a_resolver_leaves_out_is_an_error_of_the_script()
+	{
+		var engine = new ReqqEngine { Packages = _ => new([new PackageFiles("Acme.Traps", "1.0.0", [Path.Combine(Folder, "no.such.dll")])]) };
+
+		await Assert.That(Run(engine, "requires package \"Acme.Traps\" \"1.0.0\"")).StartsWith("RQ0057 1 The package 'Acme.Traps' can't be loaded: its library 'no.such.dll' can't be loaded (");
+		await Assert.That(Run(engine, "requires package \"Acme.Widgets\" \"1.0.0\"")).IsEqualTo("RQ0057 1 The package 'Acme.Widgets' can't be loaded: the host does not say where its files are.");
+	}
+
+	/// <summary>
+	/// A session's later entries have an earlier one's packages, and can require them again; another one is RQ0058, as a session has one set of them.
+	/// </summary>
+	[Test]
+	public async Task A_session_has_its_packages_from_one_entry()
+	{
+		var output = new StringWriter { NewLine = "\n" };
+		var session = new ReqqSession(new ReqqEngine { Output = output, Packages = _ => new(Widgets) });
+
+		var ids = new[] { "requires package \"Acme.Widgets\" \"1.2.0\"\nuse Acme.Widgets", "say Widget(\"a\", 2)", "requires package \"Acme.Widgets\" \"1.2.0\"; say 1", "requires package \"Acme.Gears\" \"1.0.0\"" }
+			.Select(entry => string.Join(" ", session.Run(entry).Diagnostics.Select(d => d.Id))).ToArray(); // run now, in order
+
+		await Assert.That(ids).IsEquivalentTo(["", "", "", "RQ0058"]);
+		await Assert.That(output.ToString()).IsEqualTo("a (2)\n1\n");
+	}
+}

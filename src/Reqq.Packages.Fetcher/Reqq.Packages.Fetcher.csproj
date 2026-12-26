@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		Fetches NuGet packages, with NuGet's own code, in a process of its own (docs/design/packages.md): Reqq.Packages starts it, and has it in
+		a folder below its own, so that nothing of NuGet's is in a script's process. It references no other project of Reqq's.
+	-->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<AssemblyName>reqq-fetch</AssemblyName>
+		<RootNamespace>Reqq.Packages</RootNamespace>
+		<UseAppHost>false</UseAppHost>
+		<SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="NuGet.Commands" />
+		<PackageReference Include="System.Security.Cryptography.Pkcs" />
+	</ItemGroup>
+</Project>

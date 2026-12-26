@@ -1,0 +1,6 @@
+-- invalid: RQ0057 RQ0057 RQ0057
+-- One exact version, and a name that a package can have. Nothing is asked for then.
+requires package "Acme.Widgets" "1.*"
+requires package "Acme.Gears" "[1.0,2.0)"
+requires package "../Acme" "1.0.0"
+say 1

@@ -38,6 +38,7 @@
 		<ItemGroup>
 			<_ReqqCommandFile Include="$(_ReqqCommand)*.dll;$(_ReqqCommand)reqq.deps.json;$(_ReqqCommand)reqq.runtimeconfig.json" Exclude="$(_ReqqCommand)reqq-preview.dll" />
 			<None Include="@(_ReqqCommandFile)" Pack="true" PackagePath="tools" />
+			<None Include="$(_ReqqCommand)nuget\**" Pack="true" PackagePath="tools\nuget" />
 		</ItemGroup>
 		<Error Condition="!Exists('$(_ReqqCommand)reqq.dll')" Text="The reqq command was not built at '$(_ReqqCommand)'." />
 	</Target>

@@ -1,0 +1,187 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Runtime.Loader;
+using Reqq.Semantics.Symbols;
+
+namespace Reqq.Hosting;
+
+/// <summary>
+/// Finds the NuGet packages that a script's <c>requires package</c> clauses name, its modules' among them, all in one call, as one version of
+/// what they need has to suit all of them.
+/// </summary>
+/// <param name="packages">The packages, each once.</param>
+/// <returns>The files of the packages and of those they need, or why some are not loaded.</returns>
+/// <remarks>
+/// <para>
+/// It is asked when the script is compiled, and again each time it is run again. The same object as before is the same answer; with another one the
+/// script is compiled again, and its packages are loaded again, for as long as the process lives. So a resolver keeps what it answered.
+/// </para>
+/// <para>
+/// An exception it throws is thrown to the caller of <see cref="ReqqEngine.Run"/>.
+/// </para>
+/// </remarks>
+public delegate ScriptPackages PackageResolver(IReadOnlyList<RequiredPackage> packages);
+
+/// <summary>A NuGet package that a script requires.</summary>
+public sealed class RequiredPackage
+{
+	internal RequiredPackage(PackageRequest package) => (Id, Version, RequiredBy) = package;
+
+	/// <summary>The package's name, as the script has it. NuGet does not tell capitals apart.</summary>
+	public string Id { get; }
+
+	/// <summary>Its version: one version, never a range, written as <see cref="NormalVersion"/> does.</summary>
+	public string Version { get; }
+
+	/// <summary>
+	/// <paramref name="version"/> as NuGet writes it, so that two texts for one version are the same: <c>2.1</c> and <c>2.1.0.0</c> are both <c>2.1.0</c>.
+	/// </summary>
+	/// <param name="version">A package's version.</param>
+	public static string NormalVersion(string version)
+	{
+		ArgumentNullException.ThrowIfNull(version);
+		return PackageRequest.NormalVersion(version);
+	}
+
+	/// <summary>The path of the file that requires it, as for a <see cref="LibraryResolver"/>; of several, the first.</summary>
+	public string RequiredBy { get; }
+}
+
+/// <summary>The files of one package.</summary>
+public sealed class PackageFiles
+{
+	/// <summary>The package <paramref name="id"/>, with the libraries in it that are for this .NET.</summary>
+	/// <param name="id">The package's name.</param>
+	/// <param name="version">Its version.</param>
+	/// <param name="libraries">The full paths of its libraries: DLLs of .NET code, each called as its library is. A package may have none, and only need others.</param>
+	public PackageFiles(string id, string version, IEnumerable<string> libraries)
+	{
+		ArgumentException.ThrowIfNullOrEmpty(id);
+		ArgumentException.ThrowIfNullOrEmpty(version);
+		ArgumentNullException.ThrowIfNull(libraries);
+		(Id, Version, Libraries) = (id, version, [.. libraries]);
+	}
+
+	/// <summary>The package's name.</summary>
+	public string Id { get; }
+
+	/// <summary>Its version.</summary>
+	public string Version { get; }
+
+	/// <summary>The full paths of its libraries.</summary>
+	public IReadOnlyList<string> Libraries { get; }
+}
+
+/// <summary>Why a package that a script requires is not loaded.</summary>
+public sealed class PackageProblem
+{
+	PackageProblem(string id, string reason, bool isRefused)
+	{
+		ArgumentException.ThrowIfNullOrEmpty(id);
+		ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+		(Id, Reason, IsRefused) = (id, reason, isRefused);
+	}
+
+	/// <summary>The package <paramref name="id"/> can't be had: the error RQ0057, whose message ends in <paramref name="reason"/>.</summary>
+	/// <param name="id">The name of a package the script requires.</param>
+	/// <param name="reason">Why, as the end of a sentence, without a period.</param>
+	public static PackageProblem NotFound(string id, string reason) => new(id, reason, isRefused: false);
+
+	/// <summary>The script may not load the package <paramref name="id"/>: the error RQ0058, whose message ends in <paramref name="reason"/>.</summary>
+	/// <param name="id">The name of a package the script requires.</param>
+	/// <param name="reason">Why, as the end of a sentence, without a period: <c>it was not allowed</c>.</param>
+	public static PackageProblem Refuse(string id, string reason) => new(id, reason, isRefused: true);
+
+	/// <summary>The package's name.</summary>
+	public string Id { get; }
+
+	/// <summary>Why it is not loaded.</summary>
+	public string Reason { get; }
+
+	/// <summary>Whether the host refuses it, by <see cref="Refuse"/>.</summary>
+	public bool IsRefused { get; }
+}
+
+/// <summary>What a <see cref="PackageResolver"/> found: the packages of one script, or why some are not loaded.</summary>
+public sealed class ScriptPackages
+{
+	readonly Func<string, Assembly>? load;
+	readonly Lazy<PackageContext> context;
+
+	// One object, as an engine's runs may overlap.
+	Tuple<ImmutableArray<PackageRequest>, PackageAnswer>? answer;
+
+	/// <summary>The packages a script requires, and those they need.</summary>
+	/// <param name="packages">All of them, those needed too. The script may name the types of those it requires.</param>
+	/// <param name="load">
+	/// Loads the library at a full path, into a load context of the host's, say. Null, the default, loads them into one of their own, apart from the
+	/// host's libraries, so that a script can have another version of one that the host has. What .NET has itself in the same version or a newer one is
+	/// never loaded from a package.
+	/// </param>
+	public ScriptPackages(IEnumerable<PackageFiles> packages, Func<string, Assembly>? load = null)
+	{
+		ArgumentNullException.ThrowIfNull(packages);
+		Packages = [.. packages];
+		this.load = load;
+		context = new(() => new(Files));
+	}
+
+	/// <summary>The answer that nothing is loaded, for these reasons.</summary>
+	/// <param name="problems">Why: one for each package that has a reason of its own, and at least one.</param>
+	public ScriptPackages(params IEnumerable<PackageProblem> problems) : this([], load: null)
+	{
+		ArgumentNullException.ThrowIfNull(problems);
+		Problems = [.. problems];
+		if (Problems.Count == 0)
+			throw new ArgumentException("There is no reason among them.", nameof(problems));
+	}
+
+	/// <summary>The packages; none when there are <see cref="Problems"/>.</summary>
+	public IReadOnlyList<PackageFiles> Packages { get; }
+
+	/// <summary>Why packages are not loaded; none when all are.</summary>
+	public IReadOnlyList<PackageProblem> Problems { get; } = [];
+
+	/// <summary>Every library of the packages that a program of this .NET has to bring along.</summary>
+	internal IEnumerable<string> Files => Packages.SelectMany(package => package.Libraries).Where(file => !PackageContext.IsThereAnyway(file));
+
+	/// <summary>The answer to a program that requires <paramref name="requests"/>, with their libraries loaded.</summary>
+	internal PackageAnswer Answer(ImmutableArray<PackageRequest> requests)
+	{
+		// Asked for at every run: with the same packages, it is what it was.
+		if (answer is var (asked, known) && requests.Length == asked.Length && requests.All(request => asked.Any(other => request.Is(other.Id))))
+			return known;
+		if (Problems.Count > 0)
+			return new(this, [.. Problems.Select(p => new Semantics.Symbols.PackageProblem(p.Id, p.Reason, p.IsRefused))], [], ImmutableDictionary<string, (string, string)>.Empty);
+
+		List<Semantics.Symbols.PackageProblem> problems = [];
+		List<Assembly> libraries = [];
+		foreach (var request in requests)
+		{
+			if (Packages.FirstOrDefault(package => request.Is(package.Id)) is not { } package)
+			{
+				problems.Add(new(request.Id, "the host does not say where its files are", Refused: false));
+				continue;
+			}
+
+			foreach (var file in package.Libraries)
+				try
+				{
+					libraries.Add(PackageContext.IsThereAnyway(file) ? AssemblyLoadContext.Default.LoadFromAssemblyName(new(Path.GetFileNameWithoutExtension(file)))
+						: load is not null ? load(file) : context.Value.Find(file));
+				}
+				catch (Exception e) when (e is BadImageFormatException or IOException or UnauthorizedAccessException)
+				{
+					problems.Add(new(request.Id, $"its library '{Path.GetFileName(file)}' can't be loaded ({e.Message.TrimEnd('.')})", Refused: false));
+				}
+		}
+
+		var owners = new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase);
+		foreach (var package in Packages)
+			foreach (var file in package.Libraries)
+				owners.TryAdd(Path.GetFileNameWithoutExtension(file), (package.Id, package.Version));
+		var made = new PackageAnswer(this, [.. problems], [.. libraries], owners);
+		answer = Tuple.Create(requests, made);
+		return made;
+	}
+}

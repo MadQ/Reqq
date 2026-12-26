@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- The libraries that the packages of the tests are made of. -->
+	<Import Project="..\Libraries.targets" />
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\Reqq.Packages\Reqq.Packages.csproj" />
+		<!-- As a program beside the tests: they run a script with a package from the command too. -->
+		<ProjectReference Include="..\..\src\Reqq.Cli\Reqq.Cli.csproj" />
+	</ItemGroup>
+</Project>

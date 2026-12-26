@@ -572,7 +572,7 @@
 					}
 				},
 				{
-					"match": "(?:^|(?<=;|\\*/))\\s*(requires)\\s+(library)(?=\\s*[\"'])",
+					"match": "(?:^|(?<=;|\\*/))\\s*(requires)\\s+(library|package)(?=\\s*[\"'])",
 					"captures": {
 						"1": {
 							"name": "keyword.control.reqq"
