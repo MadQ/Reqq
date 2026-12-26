@@ -26,3 +26,6 @@ site's own files change, but not as `docs/` does (run it again for that), and ha
 The grammar that colors Reqq is the editors' own, [`editors/vscode/syntaxes/reqq.tmLanguage.json`](../editors/vscode/syntaxes/reqq.tmLanguage.json).
 
 Set `ASTRO_TELEMETRY_DISABLED=1` to keep Astro from reporting its use.
+
+`overrides` in `package.json` gives `svgo`, which Astro uses, newer versions of `css-select`, `css-what` and `domutils` than it asks for, as the old ones have
+known vulnerabilities. Remove it once `svgo` asks for them itself.
