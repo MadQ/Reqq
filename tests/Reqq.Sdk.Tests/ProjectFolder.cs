@@ -21,13 +21,16 @@ sealed class ProjectFolder : IDisposable
 	static readonly string artifacts = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
 	static readonly string configuration = Path.GetFileName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory));
 
+	/// <summary>The version of the packages, which <c>Directory.Build.props</c> gives this assembly too: so a new one is written there and in the template only.</summary>
+	public static readonly string Version = typeof(ProjectFolder).Assembly.GetName().Version!.ToString(3);
+
 	public string Root { get; } = Directory.CreateTempSubdirectory("reqq-sdk-").FullName;
 
 	public ProjectFolder()
 	{
 		Directory.CreateDirectory(At("feed"));
-		var package = Path.Combine(artifacts, "package", configuration, "Reqq.Sdk.0.1.0.nupkg");
-		File.Copy(package, At("feed/Reqq.Sdk.0.1.0.nupkg"));
+		var package = Path.Combine(artifacts, "package", configuration, $"Reqq.Sdk.{Version}.nupkg");
+		File.Copy(package, At($"feed/Reqq.Sdk.{Version}.nupkg"));
 		Write("nuget.config", """<configuration><packageSources><clear /><add key="here" value="feed" /></packageSources></configuration>""");
 	}
 
