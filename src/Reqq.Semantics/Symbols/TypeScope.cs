@@ -51,6 +51,8 @@ public sealed class TypeScope
 	readonly FrozenSet<Type> granted;
 	readonly FrozenDictionary<string, Type[]> byName;
 	readonly FrozenDictionary<string, Type> byFullName;
+	// The types of one full name in several assemblies, which no name tells apart: two libraries may have them. Nearly always none.
+	readonly FrozenDictionary<string, Type[]> namesakes;
 	readonly FrozenSet<string> namespaces;
 	// The types that are not granted but have a granted type nested in them: names on the way to it, no more. Nearly always none.
 	readonly Type[] outers;
@@ -69,8 +71,13 @@ public sealed class TypeScope
 		byName = granted.Where(t => !t.IsNested)
 			.GroupBy(t => t.Name, StringComparer.Ordinal)
 			.ToFrozenDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
-		byFullName = granted.Where(t => !t.IsNested && t.FullName is not null)
-			.ToFrozenDictionary(t => t.FullName!, StringComparer.Ordinal);
+		var full = new Dictionary<string, Type>(StringComparer.Ordinal);
+		Dictionary<string, Type[]>? twice = null;
+		foreach (var type in granted)
+			if (!type.IsNested && type.FullName is { } fullName && !full.TryAdd(fullName, type))
+				(twice ??= new(StringComparer.Ordinal))[fullName] = [.. twice.GetValueOrDefault(fullName, [full[fullName]]), type];
+		byFullName = full.ToFrozenDictionary(StringComparer.Ordinal);
+		namesakes = twice?.ToFrozenDictionary(StringComparer.Ordinal) ?? FrozenDictionary<string, Type[]>.Empty;
 		var names = new HashSet<string>(StringComparer.Ordinal);
 		foreach (var type in granted)
 		{
@@ -98,6 +105,7 @@ public sealed class TypeScope
 		granted = from.granted;
 		byName = from.byName;
 		byFullName = from.byFullName;
+		namesakes = from.namesakes;
 		namespaces = from.namespaces;
 		outers = from.outers;
 		extensions = Volatile.Read(ref from.extensions);
@@ -601,6 +609,24 @@ public sealed class TypeScope
 		if (byFullName.TryGetValue($"{ns}.{metadataName}", out var type))
 			return type;
 		return AllowsEverything && LoadableTypes.Find(ns, metadataName, this) is { } found && !IsDenied(found) ? found : null;
+	}
+
+	/// <summary>
+	/// The types that share the full name of <paramref name="type"/>, or of the type it is nested in, with that one among them: those
+	/// granted, and those of the <see cref="Libraries"/> when it is one of theirs. None when it is the only one.
+	/// </summary>
+	public Type[] Namesakes(Type type)
+	{
+		while (type.DeclaringType is { } outer)
+			type = outer;
+		if (type.FullName is not { } name)
+			return [];
+		if (namesakes.TryGetValue(name, out var types))
+			return types;
+		if (!IsFromLibrary(type))
+			return [];
+		types = [.. Libraries.Select(library => library.GetType(name)).OfType<Type>().Where(t => t.IsPublic)];
+		return types.Length > 1 ? types : [];
 	}
 
 	/// <summary>The types that are not granted, but that a type granted on its own is nested in: names on the way to it (.NET interop §1, <i>Granting a type</i>).</summary>

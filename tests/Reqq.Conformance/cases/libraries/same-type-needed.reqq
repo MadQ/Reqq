@@ -1,0 +1,5 @@
+-- Only one of the two is the script's: the other library is loaded with it, but its type is not in scope, so the name is clear.
+requires library "lib/Acme.Widgets.dll"
+use Acme.Labels, Acme.Widgets
+say Widget("a", 2).Gear
+say Label().ToString()

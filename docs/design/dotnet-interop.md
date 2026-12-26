@@ -372,6 +372,8 @@ use Acme.Widgets
 	change what it means, when the library is updated. The message names the library.
 - **A namespace .NET has too is not met by the library** (RQ0177): a library with one type in `System.IO` would otherwise seem to grant it.
 	The library's own types there are in scope.
+- **A type that two libraries have** by one full name, as `Microsoft.Extensions.Logging` and its `Abstractions` do, is an error where the script names it
+	(RQ0228). A `use` of the namespace is none: the script may not know of the type.
 - **What a library needs** is loaded from beside it, but is not the script's (RQ0226). It asked for one library, and which others that one happens
 	to use can change with its version.
 - **Loaded with `Assembly.LoadFrom`,** into .NET's own context, for the life of the process. *Rejected:* a load context for each script, which could be
@@ -2129,3 +2131,5 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 - 2026-12-24: §1, *Libraries of a script's own*: libraries in the REPL (`#allow lib/Acme.dll`) and in the language server, which empties their methods.
 	`LibraryResolvers.Files` takes `load`, and a default value that a library computes is its type's default.
 - 2026-12-25: §1, *Stating what a script needs*: `use` takes a namespace of one word when a library of the script's has it.
+- 2026-12-26: §1, *Libraries of a script's own*: two libraries with a type of one full name can be used together, and naming the type is RQ0228, where
+	any `use` of its namespace stopped `reqq` with an ArgumentException.

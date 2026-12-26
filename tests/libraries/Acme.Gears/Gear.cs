@@ -7,6 +7,20 @@ namespace Acme.Gears
 	}
 }
 
+namespace Acme.Labels
+{
+	/// <summary>A type that Acme.Widgets has too, by the same full name, as some of Microsoft's libraries do.</summary>
+	public sealed class Label
+	{
+	}
+
+	/// <summary>A type beside it that only this library has.</summary>
+	public sealed class Tag
+	{
+		public string Text => "tag";
+	}
+}
+
 namespace Acme
 {
 	/// <summary>A type in a namespace of one word, as many packages have.</summary>

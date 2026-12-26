@@ -155,7 +155,7 @@ sealed partial class BodyBinder
 		if (target.Namespace is { } ns)
 		{
 			if (program.Types.FindQualified(ns, name, 0) is { } type)
-				return Target.Of(TypeSymbol.From(type));
+				return IsInTwoLibraries(node, type) ? Target.Of(new BoundError(node)) : Target.Of(TypeSymbol.From(type));
 			var qualified = $"{ns}.{name}";
 			if (program.Types.IsNamespace(qualified))
 				return new Target(null, null, qualified);
@@ -340,7 +340,7 @@ sealed partial class BodyBinder
 		if (target.Namespace is { } ns)
 		{
 			if (program.Types.FindQualified(ns, name, arity) is { } type)
-				return type;
+				return IsInTwoLibraries(node, type) ? null : type;
 			if ((arity == 0 ? program.Types.FindOuter(ns, name) : null) is { } path)
 				ReportNotGranted(node, path);
 			else if (LoadableTypes.Find(ns, arity == 0 ? name : $"{name}`{arity}", program.Types) is { } notGranted)
@@ -447,11 +447,24 @@ sealed partial class BodyBinder
 			&& rank is >= 1 and <= 32;
 	}
 
+	/// <summary>Whether another library, say, has a type of the full name of <paramref name="type"/> too, so that no name tells which is meant; reports it.</summary>
+	bool IsInTwoLibraries(SyntaxNode at, Type type)
+	{
+		if (program.Types.Namesakes(type) is not { Length: > 1 } types)
+			return false;
+		Report(DiagnosticCode.TypeInTwoLibraries, at, types[0].FullName!.Split('`')[0], string.Join(" and ", types.Select(t => $"'{t.Assembly.GetName().Name}'").Order(StringComparer.Ordinal)));
+		return true;
+	}
+
 	void ReportAmbiguousType(SyntaxNode at, string name, ReadOnlySpan<Type> types)
 	{
 		var names = new List<string>(types.Length);
 		foreach (var type in types)
-			names.Add($"'{type.FullName}'");
+			if ($"'{type.FullName}'" is var full && !names.Contains(full))
+				names.Add(full);
+		// All of one name: a qualified name says no more than the simple one.
+		if (names.Count == 1 && IsInTwoLibraries(at, types[0]))
+			return;
 		names.Sort(StringComparer.Ordinal);
 		Report(DiagnosticCode.AmbiguousType, at, name, string.Join(" or ", names));
 	}

@@ -1,0 +1,10 @@
+-- invalid: RQ0228 RQ0228 RQ0228 RQ0228
+-- No name tells the two apart: not the simple one, not the qualified one.
+requires library "lib/Acme.Widgets.dll"
+requires library "lib/Acme.Gears.dll"
+use Acme.Labels
+a = Label()
+b = Acme.Labels.Label()
+say a is Label
+procedure f(l as Acme.Labels.Label)
+end f
