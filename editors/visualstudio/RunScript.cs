@@ -18,18 +18,21 @@ using Task = System.Threading.Tasks.Task;
 
 namespace Reqq.VisualStudio;
 
-/// <summary>Runs the script that is open in a console window, as Ctrl+F5 does a console program of C#.</summary>
+/// <summary>Runs or debugs the script that is open in a console window, as Ctrl+F5 and F5 do a console program of C#.</summary>
 /// <remarks>
 /// The window is a new one, so <c>reqq</c> can ask there for what the script needs, and <c>--pause</c> keeps it open at the end. Not Visual Studio's own terminal
 /// pane: it has no documented API for an extension.
 /// </remarks>
 static class RunScript
 {
-	/// <summary>The menu command, by the names of Commands.vsct.</summary>
+	/// <summary>The menu commands, by the names of Commands.vsct.</summary>
 	public static readonly Guid CommandSet = new("b1f4e6a2-92d3-4c0a-8f6e-7a5d3c1b0e94");
-	public const int CommandId = 0x0100;
+	public const int CommandId = 0x0100, DebugCommandId = 0x0101;
 
-	public static async Task RunAsync()
+	/// <summary>Visual Studio's debugger for .NET, not for .NET Framework, which has another.</summary>
+	static readonly Guid CoreClr = new("2e36f1d4-b23c-435d-ab41-18e608940038");
+
+	public static async Task RunAsync(bool debug)
 	{
 		await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
 		if (await AsyncServiceProvider.GlobalProvider.GetServiceAsync(typeof(DTE)) is not DTE { ActiveDocument: { } document })
@@ -46,6 +49,12 @@ static class RunScript
 			return;
 		}
 
+		if (debug)
+		{
+			Debug(program, script);
+			return;
+		}
+
 		try
 		{
 			// The shell gives it a window of its own, in the terminal the user has chosen in Windows.
@@ -56,11 +65,34 @@ static class RunScript
 			await MissingProgramBar.ShowAsync($"The script cannot run: {program}: {e.Message}");
 		}
 	}
+
+	/// <summary>Has the debugger start <c>reqq --debug</c>, which is a .NET program to it, with the script's code in it.</summary>
+	static void Debug(string program, string script)
+	{
+		ThreadHelper.ThrowIfNotOnUIThread();
+		var target = new VsDebugTargetInfo4
+		{
+			dlo = (uint)DEBUG_LAUNCH_OPERATION.DLO_CreateProcess, guidLaunchDebugEngine = CoreClr,
+			bstrExe = program, bstrArg = $"--pause --debug \"{script}\"", bstrCurDir = Path.GetDirectoryName(script),
+		};
+		try
+		{
+			((IVsDebugger4)Package.GetGlobalService(typeof(SVsShellDebugger))).LaunchDebugTargets4(1, [target], new VsDebugTargetProcessInfo[1]);
+		}
+		catch (Exception e) when (!ErrorHandler.IsCriticalException(e))
+		{
+			// Any exception, as .NET makes other ones than COMException of some results, such as a refused access.
+			// The debugger's own words for what is wrong, in the box that it shows them in.
+			((IVsUIShell)Package.GetGlobalService(typeof(SVsUIShell))).ReportErrorInfo(e.HResult);
+		}
+	}
 }
 
-/// <summary>Has Ctrl+F5, <i>Start Without Debugging</i>, run the script in the editor, unless a solution is open: then it starts the solution's program, as everywhere.</summary>
+/// <summary>
+/// Has Ctrl+F5, <i>Start Without Debugging</i>, run the script in the editor, and F5 debug it, unless a solution is open: then they start the solution's program, as everywhere.
+/// </summary>
 [Export(typeof(IVsTextViewCreationListener)), ContentType(ReqqContent.Name), TextViewRole(PredefinedTextViewRoles.PrimaryDocument)]
-sealed class RunOnCtrlF5 : IVsTextViewCreationListener
+sealed class RunOnF5 : IVsTextViewCreationListener
 {
 	public void VsTextViewCreated(IVsTextView view)
 	{
@@ -77,7 +109,7 @@ sealed class RunOnCtrlF5 : IVsTextViewCreationListener
 		public int QueryStatus(ref Guid group, uint count, OLECMD[] commands, IntPtr text)
 		{
 			ThreadHelper.ThrowIfNotOnUIThread();
-			if (count == 1 && IsOurs(group, commands[0].cmdID))
+			if (count == 1 && IsOurs(group, commands[0].cmdID, out _))
 			{
 				commands[0].cmdf = (uint)(OLECMDF.OLECMDF_SUPPORTED | OLECMDF.OLECMDF_ENABLED);
 				return VSConstants.S_OK;
@@ -88,18 +120,20 @@ sealed class RunOnCtrlF5 : IVsTextViewCreationListener
 		public int Exec(ref Guid group, uint id, uint options, IntPtr input, IntPtr output)
 		{
 			ThreadHelper.ThrowIfNotOnUIThread();
-			if (IsOurs(group, id))
+			if (IsOurs(group, id, out var debug))
 			{
-				RunScript.RunAsync().FileAndForget("reqq/run");
+				RunScript.RunAsync(debug).FileAndForget("reqq/run");
 				return VSConstants.S_OK;
 			}
 			return Next?.Exec(ref group, id, options, input, output) ?? (int)Constants.OLECMDERR_E_NOTSUPPORTED;
 		}
 
-		static bool IsOurs(Guid group, uint id)
+		static bool IsOurs(Guid group, uint id, out bool debug)
 		{
 			ThreadHelper.ThrowIfNotOnUIThread();
-			return group == VSConstants.GUID_VSStandardCommandSet97 && id == (uint)VSConstants.VSStd97CmdID.StartNoDebug && !SolutionIsOpen();
+			// While something is debugged, F5 is Continue.
+			debug = id == (uint)VSConstants.VSStd97CmdID.Start && !KnownUIContexts.DebuggingContext.IsActive;
+			return group == VSConstants.GUID_VSStandardCommandSet97 && (debug || id == (uint)VSConstants.VSStd97CmdID.StartNoDebug) && !SolutionIsOpen();
 		}
 
 		/// <summary>Whether there is a solution or a project. A folder that is open is none, though Visual Studio calls it one.</summary>

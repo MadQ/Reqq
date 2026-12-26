@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 'Run Reqq Script', in the menu of the editor's text and in Tools. ReqqPackage runs it. -->
+<!-- 'Run Reqq Script' and 'Debug Reqq Script', in the menu of the editor's text and in Tools. ReqqPackage runs them. -->
 <CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable">
 	<Extern href="stdidcmd.h" />
 	<Extern href="vsshlids.h" />
@@ -28,6 +28,18 @@
 					<LocCanonicalName>.Reqq.Run</LocCanonicalName>
 				</Strings>
 			</Button>
+			<Button guid="Reqq" id="Debug" priority="0x0101" type="Button">
+				<Parent guid="Reqq" id="EditorGroup" />
+				<Icon guid="ImageCatalogGuid" id="Run" />
+				<CommandFlag>IconIsMoniker</CommandFlag>
+				<CommandFlag>DefaultInvisible</CommandFlag>
+				<CommandFlag>DynamicVisibility</CommandFlag>
+				<Strings>
+					<ButtonText>&amp;Debug Reqq Script</ButtonText>
+					<CanonicalName>.Reqq.Debug</CanonicalName>
+					<LocCanonicalName>.Reqq.Debug</LocCanonicalName>
+				</Strings>
+			</Button>
 		</Buttons>
 	</Commands>
 
@@ -35,11 +47,15 @@
 		<CommandPlacement guid="Reqq" id="Run" priority="0x0100">
 			<Parent guid="Reqq" id="ToolsGroup" />
 		</CommandPlacement>
+		<CommandPlacement guid="Reqq" id="Debug" priority="0x0101">
+			<Parent guid="Reqq" id="ToolsGroup" />
+		</CommandPlacement>
 	</CommandPlacements>
 
 	<!-- Only where a script is open, which Visual Studio can tell before the package is loaded. -->
 	<VisibilityConstraints>
 		<VisibilityItem guid="Reqq" id="Run" context="ScriptIsActive" />
+		<VisibilityItem guid="Reqq" id="Debug" context="ScriptIsActive" />
 	</VisibilityConstraints>
 
 	<Symbols>
@@ -49,6 +65,7 @@
 			<IDSymbol name="EditorGroup" value="0x1000" />
 			<IDSymbol name="ToolsGroup" value="0x1001" />
 			<IDSymbol name="Run" value="0x0100" />
+			<IDSymbol name="Debug" value="0x0101" />
 		</GuidSymbol>
 	</Symbols>
 </CommandTable>

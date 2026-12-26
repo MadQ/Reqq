@@ -1,7 +1,7 @@
 # Visual Studio
 
 **Status:** the model and the slices are agreed (2026-12-24). The first six are built: colors and brackets, the language server, exact colors, and running the open script, in `editors/visualstudio`
-([how to install it](../../editors/README.md#visual-studio)); `Reqq.Sdk`, so that `dotnet build` builds a `.rqproj`; and such projects in Visual Studio, with F5. Debugging a script that `reqq` runs is being built.
+([how to install it](../../editors/README.md#visual-studio)); `Reqq.Sdk`, so that `dotnet build` builds a `.rqproj`; and such projects in Visual Studio, with F5. Both editors debug a script with F5.
 
 What it would take to have Reqq in Visual Studio, the IDE, as it is in Visual Studio Code: colors, errors as you type, completion, hover, go to
 definition, and one day Reqq projects. It is written for somebody who has made extensions for Visual Studio, but not one that adds a language.
@@ -99,7 +99,7 @@ else. `devenv /updateconfiguration` puts that right [tried]. A first installatio
 - **Ctrl+F5 runs the script too, but not when a solution is open.** Then it starts the solution's program, as it does from any other file: somebody who edits a script of
 	a C# program expects that. An open folder is no solution. All of this was [tried].
 - **The command is `Reqq.Run`,** for a key of the user's own.
-- **Not F5,** which debugs, until there is a debugger.
+- **F5 debugs it,** by the same rule, and *Debug Reqq Script* (`Reqq.Debug`) in the same menus: [below](#running-and-debugging).
 
 ## Projects
 
@@ -218,6 +218,7 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 - **In Code,** F5 debugs the script in the editor with no `launch.json`. Without the C# extension it says so and offers its page: the extension is not required, as all else works without it.
 	A configuration of the type `reqq` becomes one for the C# extension's debugger before it starts, so there is no debugger of ours behind the name. *Built 2026-12-26.*
 - **In Visual Studio,** F5 debugs the open script when no solution is open, as Ctrl+F5 runs it, and *Debug Reqq Script* in the menus does so always. The console window stays open at the end.
+	While something is debugged, F5 is *Continue*, as everywhere, and the menu item is off. The debugger is asked to start `reqq` by `IVsDebugger4`, with the engine for .NET. *Built 2026-12-26.*
 
 ## Packaging
 
@@ -239,7 +240,7 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 7. **Debugging a script,** in both editors, with the .NET debugger and no adapter of our own (*agreed 2026-12-26*):
 	1. *Built 2026-12-26.* `reqq --debug`.
 	2. *Built 2026-12-26.* F5 in Code.
-	3. F5 in Visual Studio.
+	3. *Built 2026-12-26.* F5 in Visual Studio.
 
 The first four are useful without the last three.
 
@@ -270,6 +271,7 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-25: in an editor, a script of a project may use every type with no `use`, as its build allows. An open question less.
 - 2026-12-26: slice 7 needs no debug adapter: the .NET debugger debugs a script that `reqq --debug` runs. That option is built; the editors come next.
 - 2026-12-26: F5 in Code debugs the open script.
+- 2026-12-26: F5 in Visual Studio debugs the open script when no solution is open, and *Debug Reqq Script* does always. All seven slices are built.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md

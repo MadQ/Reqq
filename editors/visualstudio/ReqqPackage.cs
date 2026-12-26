@@ -11,7 +11,7 @@ using Task = System.Threading.Tasks.Task;
 
 namespace Reqq.VisualStudio;
 
-/// <summary>The package, which is there for the options page and the command that runs a script.</summary>
+/// <summary>The package, which is there for the options page and the commands that run and debug a script.</summary>
 [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
 [Guid(Id)]
 [ProvideOptionPage(typeof(ReqqOptions), "Reqq", "General", 0, 0, supportsAutomation: true)]
@@ -26,15 +26,22 @@ sealed class ReqqPackage : AsyncPackage
 		await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
 		if (await GetServiceAsync(typeof(IMenuCommandService)) is not IMenuCommandService menus)
 			return;
-		// Once the package is loaded, the command itself says whether it shows.
+		// Once the package is loaded, a command itself says whether it shows.
 		var script = UIContext.FromUIContextGuid(new Guid(ScriptIsActive));
-		var run = new OleMenuCommand((_, _) => RunScript.RunAsync().FileAndForget("reqq/run"), new CommandID(RunScript.CommandSet, RunScript.CommandId));
-		run.BeforeQueryStatus += (_, _) =>
+		Add(RunScript.CommandId, debug: false);
+		Add(RunScript.DebugCommandId, debug: true);
+
+		void Add(int id, bool debug)
 		{
-			ThreadHelper.ThrowIfNotOnUIThread();
-			run.Visible = run.Enabled = script.IsActive;
-		};
-		menus.AddCommand(run);
+			var command = new OleMenuCommand((_, _) => RunScript.RunAsync(debug).FileAndForget("reqq/run"), new CommandID(RunScript.CommandSet, id));
+			command.BeforeQueryStatus += (_, _) =>
+			{
+				ThreadHelper.ThrowIfNotOnUIThread();
+				command.Visible = script.IsActive;
+				command.Enabled = script.IsActive && !(debug && KnownUIContexts.DebuggingContext.IsActive);
+			};
+			menus.AddCommand(command);
+		}
 	}
 
 	/// <summary>The options as they are now, which loads the package.</summary>
