@@ -110,6 +110,12 @@ sealed partial class BodyBinder
 			}
 		}
 
+		if (IsInTwoLibraries(node, type))
+		{
+			program.Requested.Add(type);
+			return;
+		}
+
 		if (program.Types.IsGranted(type))
 		{
 			// Where everything is allowed, a 'use' does what the grant it asks for would: the name is this type's, not another

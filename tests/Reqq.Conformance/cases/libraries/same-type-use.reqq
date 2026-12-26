@@ -1,0 +1,6 @@
+-- invalid: RQ0228
+-- A 'use' of the type itself is where it is said, and its uses add nothing to that.
+requires library "lib/Acme.Widgets.dll"
+requires library "lib/Acme.Gears.dll"
+use Acme.Labels.Label
+a = Label()

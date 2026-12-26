@@ -196,6 +196,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0225](RQ0225.md) | A library's type that no `use` names | error |
 | [RQ0226](RQ0226.md) | A type of a library that another needs | error |
 | [RQ0227](RQ0227.md) | A script that can't be built into a program | error |
+| [RQ0228](RQ0228.md) | A type that two libraries have | error |
 | [RQ0666](RQ0666.md) | Jump considered harmful | warning |
 
 | ID | Title | Severity |

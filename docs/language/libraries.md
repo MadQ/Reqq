@@ -36,6 +36,7 @@ So a library cannot change what a name in your script means by having a type of 
 - A type in no namespace, which a `use` cannot name, is in scope at once.
 - A library may have types in one of .NET's namespaces, such as `System.IO`. A `use` of that namespace asks for .NET's types in it too,
 	as ever ([RQ0177](../diagnostics/RQ0177.md)); name the library's type itself instead.
+- Two libraries may each have a type of the same full name. Naming it is [RQ0228](../diagnostics/RQ0228.md); the rest of both works.
 
 ## Where the file is found
 
@@ -105,6 +106,7 @@ Until it is allowed, a library is [RQ0055](../diagnostics/RQ0055.md). A program 
 | [RQ0055](../diagnostics/RQ0055.md) | a library that is not allowed, or cannot be loaded |
 | [RQ0225](../diagnostics/RQ0225.md) | a type of the library that no `use` names |
 | [RQ0226](../diagnostics/RQ0226.md) | a type of a library that this one needs |
+| [RQ0228](../diagnostics/RQ0228.md) | a type that two of the libraries have |
 
 ## See also
 

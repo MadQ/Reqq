@@ -1,0 +1,5 @@
+-- Two libraries have a type of one full name, Acme.Labels.Label. It is in nobody's way until the script names it.
+requires library "lib/Acme.Widgets.dll"
+requires library "lib/Acme.Gears.dll"
+use Acme.Labels
+say Pin().Text Tag().Text
