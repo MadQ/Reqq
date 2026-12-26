@@ -973,6 +973,18 @@ public sealed class ReqqEngine
 			string[] packaged = [.. found?.Files ?? []];
 			referenced.UnionWith(packaged.Select(file => Path.GetFileNameWithoutExtension(file)));
 			var libraries = ProgramLibraries.Find(name, built?.Program, program.Types.Libraries.Where(files.ContainsKey).Select(library => files[library]).Concat(packaged), referenced, out var clash);
+			// Beside the program, where .NET looks for them by itself.
+			string[] natives = [.. found?.NativeFiles ?? []];
+			foreach (var native in natives)
+			{
+				var file = Path.GetFileName(native);
+				if (file.Equals(name + ".dll", StringComparison.OrdinalIgnoreCase))
+					clash ??= $"the program and the native library '{native}' would have one name";
+				// Of two packages' files of one name the script had the first too.
+				else if (!libraries.TryAdd(file, native) && !natives.Contains(libraries[file]))
+					clash ??= $"the libraries '{libraries[file]}' and '{native}' have one name";
+			}
+
 			if (clash is not null)
 				problems = [.. problems, new Diagnostic(DiagnosticCode.CannotBeBuilt, default, clash)];
 			return new BuildResult([.. ScriptDiagnostic.From(program), .. ScriptDiagnostic.From(problems, program.Syntax.Source)], name, problems.Count == 0 ? built : null, libraries);

@@ -33,9 +33,10 @@ sealed record FetchError(string? Id, string Reason);
 /// <param name="Source">Where it came from, when it was fetched.</param>
 /// <param name="Hash">The hash of what is in it, as NuGet makes it.</param>
 /// <param name="Files">The full paths of its libraries for this .NET and system.</param>
+/// <param name="Natives">The full paths of its native files for this system.</param>
 /// <param name="Needs">The names of the packages it needs itself.</param>
 /// <param name="Vulnerabilities">What is known to be wrong with it: <c>high severity, https://…</c></param>
-sealed record FetchedFiles(string Id, string Version, string Source, string Hash, string[] Files, string[] Needs, string[] Vulnerabilities);
+sealed record FetchedFiles(string Id, string Version, string Source, string Hash, string[] Files, string[] Natives, string[] Needs, string[] Vulnerabilities);
 
 [JsonSerializable(typeof(FetchRequest))]
 [JsonSerializable(typeof(FetchAnswer))]

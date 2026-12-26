@@ -80,8 +80,8 @@ with no pipes, redirects or globs: you capture the output of one program and giv
 **When the program is large.** Use C#. A Reqq script can be split into procedures and modules, but it cannot declare classes,
 records or enums of its own.
 
-**When you depend on packages.** Reqq has no packages of its own. A script can use a NuGet package with [`requires package`](../../language/packages.md), but not yet one
-with native code, as many for databases and graphics have.
+**When you depend on many packages.** Reqq has no packages of its own. A script can use a NuGet package with [`requires package`](../../language/packages.md), but not
+yet in the REPL, and the editors don't know its types.
 
 **When you want the comforts of Windows elsewhere.** Running a script by its name through `--register`, and running it with
 a double-click, are for Windows. So is the colored preview in Explorer, which you

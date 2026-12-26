@@ -60,14 +60,23 @@ public sealed record ScopePackages(PackageLookup? Lookup, ImmutableArray<Package
 /// Where the libraries of a program's packages are loaded, apart from the host's own: the two may have other versions of one library.
 /// </summary>
 /// <param name="files">The full paths of all the packages' libraries, those they need among them.</param>
+/// <param name="natives">The full paths of their files of native code, for this system; null for none.</param>
 /// <remarks>
 /// What .NET itself has is not loaded again where it is as new, as in every .NET program: a package made for an older .NET brings a copy.
 /// Reqq's own libraries are the host's too, or a value of one would not be a value to the other.
 /// </remarks>
-public sealed class PackageContext(IEnumerable<string> files) : AssemblyLoadContext("Reqq packages")
+public sealed class PackageContext(IEnumerable<string> files, IEnumerable<string>? natives = null) : AssemblyLoadContext("Reqq packages")
 {
 	readonly Dictionary<string, string> files = files.DistinctBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase)
 		.ToDictionary(file => Path.GetFileNameWithoutExtension(file)!, StringComparer.OrdinalIgnoreCase);
+
+	// By the file's name, whose capitals count where they do for .NET, or a program built of the script would not find what the script did.
+	readonly Dictionary<string, string> natives = (natives ?? []).DistinctBy(Path.GetFileName, SystemNames).ToDictionary(file => Path.GetFileName(file)!, SystemNames);
+
+	static StringComparer SystemNames => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+	/// <summary>What the file of the native library that .NET code calls <paramref name="name"/> can be called, as .NET tries them on one system or another.</summary>
+	public static string[] NativeSpellings(string name) => [name, name + ".dll", name + ".so", $"lib{name}.so", name + ".dylib", $"lib{name}.dylib"];
 
 	/// <summary>Whether one of the packages has a library called <paramref name="name"/>.</summary>
 	public bool Has(string? name) => name is not null && files.ContainsKey(name);
@@ -86,6 +95,15 @@ public sealed class PackageContext(IEnumerable<string> files) : AssemblyLoadCont
 		if (!string.IsNullOrEmpty(assemblyName.CultureName) || !files.TryGetValue(assemblyName.Name!, out var file))
 			return null;
 		return IsThereAnyway(file) ? null : LoadFromAssemblyPath(file);
+	}
+
+	/// <inheritdoc/>
+	protected override nint LoadUnmanagedDll(string unmanagedDllName)
+	{
+		foreach (var spelling in NativeSpellings(unmanagedDllName))
+			if (natives.TryGetValue(spelling, out var file))
+				return LoadUnmanagedDllFromPath(file);
+		return 0; // .NET looks by itself: beside the library, and in the system.
 	}
 
 	/// <summary>Whether the library in <paramref name="file"/> is not to be loaded from there, as .NET has it, as new, or Reqq does.</summary>

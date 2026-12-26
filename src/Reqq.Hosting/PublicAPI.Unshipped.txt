@@ -213,10 +213,11 @@ Reqq.Hosting.RequiredPackage.Version.get -> string!
 Reqq.Hosting.RequiredPackage.RequiredBy.get -> string!
 static Reqq.Hosting.RequiredPackage.NormalVersion(string! version) -> string!
 Reqq.Hosting.PackageFiles
-Reqq.Hosting.PackageFiles.PackageFiles(string! id, string! version, System.Collections.Generic.IEnumerable<string!>! libraries) -> void
+Reqq.Hosting.PackageFiles.PackageFiles(string! id, string! version, System.Collections.Generic.IEnumerable<string!>! libraries, System.Collections.Generic.IEnumerable<string!>? nativeFiles = null) -> void
 Reqq.Hosting.PackageFiles.Id.get -> string!
 Reqq.Hosting.PackageFiles.Version.get -> string!
 Reqq.Hosting.PackageFiles.Libraries.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Reqq.Hosting.PackageFiles.NativeFiles.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Reqq.Hosting.PackageProblem
 static Reqq.Hosting.PackageProblem.NotFound(string! id, string! reason) -> Reqq.Hosting.PackageProblem!
 static Reqq.Hosting.PackageProblem.Refuse(string! id, string! reason) -> Reqq.Hosting.PackageProblem!

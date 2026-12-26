@@ -3,6 +3,7 @@
 	<Import Project="..\Libraries.targets" />
 
 	<ItemGroup>
+		<ProjectReference Include="..\libraries\Acme.Native\Acme.Native.csproj" ReferenceOutputAssembly="false" OutputItemType="ReqqTestLibrary" />
 		<ProjectReference Include="..\..\src\Reqq.Packages\Reqq.Packages.csproj" />
 		<!-- As a program beside the tests: they run a script with a package from the command too. -->
 		<ProjectReference Include="..\..\src\Reqq.Cli\Reqq.Cli.csproj" />

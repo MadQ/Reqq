@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- A library that calls native code, which the tests bring (Feed.cs of Reqq.Packages.Tests). -->
+</Project>

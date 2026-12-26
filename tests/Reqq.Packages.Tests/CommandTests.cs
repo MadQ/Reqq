@@ -75,6 +75,29 @@ public class CommandTests
 	}
 
 	/// <summary>
+	/// A program has the native code of its packages beside it, where .NET finds it, and runs once what was fetched is gone. A script whose program would have the name of that code's file can't be built, as one
+	/// would overwrite the other.
+	/// </summary>
+	[Test]
+	public async Task A_program_has_the_native_code_of_its_packages()
+	{
+		using var feed = new Feed();
+		var script = feed.Script("check.reqq", "requires package \"Acme.Native\" \"1.0.0\"\nuse Acme.Native\nsay Checksum.Of(\"hello\")");
+		var folder = Path.Combine(feed.Folder, "program");
+
+		var built = Reqq(feed, "--build", "--allow", "feed:" + feed.Source, script, "--output", folder);
+		await Assert.That(built.Code).IsEqualTo(0).Because(built.Error);
+		if (OperatingSystem.IsWindows())
+		{
+			var clash = Reqq(feed, "--build", "--allow", "feed:" + feed.Source, script, "--name", "Acme_CRC", "--output", folder + "2");
+			await Assert.That(clash.Error).Contains("error RQ0227: ").And.Contains("the program and the native library '");
+		}
+
+		Directory.Delete(feed.Fetched, recursive: true);
+		await Assert.That(Launch(feed, "dotnet", Path.Combine(folder, "check.dll"))).IsEqualTo(new Run(0, "907060870\n", ""));
+	}
+
+	/// <summary>
 	/// In the build of a project, which passes its packages' libraries with <c>--reference</c>, a <c>requires package</c> is one of those, in that version, and nothing is fetched; another version is an
 	/// error that names the project's <c>PackageReference</c>.
 	/// </summary>
@@ -104,8 +127,8 @@ public class CommandTests
 	}
 
 	/// <summary>
-	/// A package that only needs others has no library that would tell a project's build of it: NuGet's list of the project's packages does, which the build passes too. A version that is not in
-	/// the list stays an error.
+	/// A package that only needs others has no library that would tell a project's build of it: NuGet's list of the project's packages does, which the build passes too. The types of those it needs
+	/// are the script's to use, as in a run of <c>reqq</c>. A version that is not in the list stays an error.
 	/// </summary>
 	/// <remarks>The list is cut down to the part that is read. That a real build passes it is seen in the tests of <c>Reqq.Sdk</c>.</remarks>
 	[Test]
@@ -117,7 +140,7 @@ public class CommandTests
 		var list = Path.Combine(feed.Folder, "project.assets.json");
 		File.WriteAllText(list, """{"version":3,"libraries":{"Acme.All/1.0.0":{"type":"package"}}}""");
 
-		var built = Reqq(feed, "--build", feed.Script("all.reqq", $"requires package \"acme.all\" \"{version}\"\nsay 1"), "--reference", list, "--output", Path.Combine(feed.Folder, "program"), "--inputs", Path.Combine(feed.Folder, "inputs.txt"));
+		var built = Reqq(feed, "--build", feed.Script("all.reqq", $"requires package \"acme.all\" \"{version}\"\nuse Acme.Widgets\nsay Widget(\"a\", 2)"), "--reference", list, "--reference", Path.Combine(AppContext.BaseDirectory, "cases", "libraries", "lib", "Acme.Widgets.dll"), "--output", Path.Combine(feed.Folder, "program"), "--inputs", Path.Combine(feed.Folder, "inputs.txt"));
 
 		await Assert.That(built.Code).IsEqualTo(code);
 		await Assert.That(built.Error.Contains("RQ0057")).IsEqualTo(code != 0);

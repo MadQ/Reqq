@@ -55,6 +55,9 @@ say Widget("left", 2).Gear.Teeth
 16
 ```
 
+Some packages have no library of their own and only bring others, as `Microsoft.Data.Sqlite` does. The script may use the types of those as if
+they were the package's.
+
 `requires package` comes first, with `use` and `requires` ([RQ0045](../diagnostics/RQ0045.md)). `package` is a word like any other
 everywhere else.
 
@@ -92,9 +95,26 @@ without a question.
 
 `reqq` remembers which files a script's packages are, so NuGet isn't started again until the packages, a `nuget.config` there or .NET itself change.
 
+## Packages with native code
+
+Some packages have native code beside their .NET libraries: SQLite's database engine is written in C, for one. They need nothing more
+in the script:
+
+```text
+requires package "Microsoft.Data.Sqlite" "9.0.0"
+use Microsoft.Data.Sqlite
+
+db = SqliteConnection("Data Source=tea.db")
+db.Open()
+```
+
+NuGet picks the files for your system. A package that has none for it fails when the script first uses that code, with .NET's
+`DllNotFoundException`.
+
 ## In a program
 
 [`reqq --build`](command.md#building-a-program) copies the packages' libraries beside the program, which needs no NuGet when it runs.
+The files of native code are copied too, for the system you build on: build once on each system that the program is for.
 Building asks nothing, and takes nothing from a source of the script's own unless `--allow feed:` does.
 
 In a [project](projects.md#packages-and-other-projects) the packages are the project's. A script of it that has a `requires package` must name the version of the
@@ -102,8 +122,7 @@ project's `PackageReference`, or it is [RQ0057](../diagnostics/RQ0057.md).
 
 ## What does not work yet
 
-- **Packages with native code,** such as `Microsoft.Data.Sqlite`, or that need one, are [RQ0057](../diagnostics/RQ0057.md).
-- **In the REPL and in the editors** a `requires package` is RQ0057, which says so. `reqq` runs the script.
+In the REPL and in the editors a `requires package` is [RQ0057](../diagnostics/RQ0057.md), which says so. `reqq` runs the script.
 
 A package that has only build scripts or code analyzers has nothing for a script, and is RQ0057 too.
 

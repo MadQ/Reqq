@@ -175,7 +175,7 @@ static class ProgramLibraries
 				var native = metadata.GetString(metadata.GetModuleReference(MetadataTokens.ModuleReferenceHandle(row)).Name);
 				// A name, not a path: as .NET looks for it, on each system.
 				if (native.Length > 0 && native == Path.GetFileName(native))
-					foreach (var spelling in (string[])[native, native + ".dll", native + ".so", $"lib{native}.so", native + ".dylib", $"lib{native}.dylib"])
+					foreach (var spelling in Semantics.Symbols.PackageContext.NativeSpellings(native))
 						if (File.Exists(Path.Combine(folder, spelling)))
 							files[spelling] = Path.Combine(folder, spelling);
 			}
