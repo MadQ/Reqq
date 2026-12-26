@@ -71,6 +71,10 @@ can stop it. The [example host](../../../samples/README.md#an-example-host) is a
 **When you need something stable.** Reqq has not reached 1.0. Much of the language is still to come, and what is there can
 change in ways that break your scripts.
 
+**When a script comes from someone you do not trust.** The sandbox keeps honest scripts to what you granted. Nobody but its author has
+reviewed it, and it limits neither time nor memory. Run such a script in a process of its own, with limits set by the operating
+system, or not at all.
+
 **When you cannot build it yourself.** There is no package to download. You build `reqq` from its source with the .NET 11 SDK,
 and the repository is private for now, so you need access to it. [The first script](first-script.md) has the steps.
 
@@ -83,7 +87,7 @@ records or enums of its own.
 **When you depend on many packages.** Reqq has no packages of its own. A script can use a NuGet package with [`requires package`](../../language/packages.md), one
 clause for each, but with many of them a C# project is the better place.
 
-**When you want the comforts of Windows elsewhere.** Running a script by its name through `--register`, and running it with
+**When you work on Linux or macOS.** Reqq is developed on Windows, and little tried elsewhere, so expect rough edges. Running a script by its name through `--register`, and running it with
 a double-click, are for Windows. So is the colored preview in Explorer, which you
 [build separately](../../language/command.md#running-a-script-by-its-name). On Linux and macOS a script can start with
 `#!/usr/bin/env reqq`, as [the reqq command](../../language/command.md#running-a-script-by-its-name) says.
