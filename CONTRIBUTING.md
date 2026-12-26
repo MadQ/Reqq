@@ -26,7 +26,7 @@ The language is still being designed, and every decision is written down with it
 	dotnet test --solution Reqq.slnx --no-build
 	```
 
-	The tests need no network once the packages are restored. `Reqq.Interpreter.Tests` is still empty, and ends with exit code 8.
+	The tests need no network once the packages are restored.
 4. **Write in your own style.** Nobody's formatting is the rule here. The one rule: don't restyle code that you are not otherwise changing.
 5. **Add a test.** The primary ones are Reqq programs with their expected output, in [`tests/Reqq.Conformance/cases`](tests/Reqq.Conformance/cases/README.md), which run on every tier. A new feature has
 	one, and a fix has one that fails without it.

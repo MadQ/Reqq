@@ -106,7 +106,7 @@ public partial class PublishedPackageTests
 
 	/// <summary>
 	/// What a package's page on nuget.org shows is in each: a description of its own, where NuGet would say <c>Package Description</c>, the page's text, and the
-	/// repository. Every link of the text is a whole address, as nuget.org has no other files of the repository, and one to a file here is to a file there is.
+	/// project's address. (The repository's is that of the clone's <c>origin</c>, so another one in a fork.) Every link of the text is a whole address, as nuget.org has no other files of the repository, and one to a file here is to a file there is.
 	/// </summary>
 	[Test]
 	[Arguments("Reqq.Hosting")]
@@ -122,7 +122,7 @@ public partial class PublishedPackageTests
 		var about = Text(name + ".nuspec");
 		await Assert.That(about).DoesNotContain("Package Description");
 		await Assert.That(about).Contains("<readme>README.md</readme>");
-		await Assert.That(about).Contains("url=\"https://github.com/MadQ/Reqq");
+		await Assert.That(about).Contains("<projectUrl>https://github.com/MadQ/Reqq</projectUrl>");
 
 		const string Here = "https://github.com/MadQ/Reqq/blob/dev/";
 		foreach (Match link in Link().Matches(Text("README.md")))

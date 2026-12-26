@@ -1,0 +1,86 @@
+# Makes the four NuGet packages, and publishes them on nuget.org when asked to (docs/design/language-design.md, § 14, Packages).
+#
+# Started by hand: Actions, Release, Run workflow. Without the box ticked it builds, tests and packs, and the packages are there to download from
+# the run's page. Before that, the version is raised in Directory.Build.props: one that is on nuget.org can't be replaced.
+#
+# To publish, once:
+# - on nuget.org, a policy for trusted publishing: owner MadQ, repository Reqq, workflow release.yml, environment nuget. So no key is kept here.
+# - in this repository's settings, the environment `nuget` (for the branch dev only) with the variable NUGET_USER, the name of the account on nuget.org.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the packages on nuget.org
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  pack:
+    # Windows, as the previewer for its Explorer goes into the reqq command.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Before the solution, whose build takes it along when it is there.
+      - name: Build the previewer
+        run: dotnet publish src/Reqq.Preview -r win-x64
+      # The property keeps this machine's folders out of the symbols, so that debuggers get the source from GitHub.
+      - name: Build
+        run: dotnet build Reqq.slnx -c Release -p:ContinuousIntegrationBuild=true
+      - name: Test
+        run: dotnet test --solution Reqq.slnx -c Release --no-build
+      - name: Pack
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in 'Hosting', 'Packages', 'Cli') { dotnet pack "src/Reqq.$name" -c Release --no-build }
+          # Reqq.Sdk is packed by its build.
+          $made = Get-ChildItem artifacts/package/release
+          $made | Format-Table Name, Length
+          if ($made.Count -ne 6) { throw "4 packages and 2 with symbols were expected, and not $($made.Count)" }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/package/release
+          if-no-files-found: error
+
+  # A job of its own: nothing that was built or tested runs where a key can be had.
+  publish:
+    needs: pack
+    if: inputs.publish && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      # The symbols go along with each. A package that is there already is passed over, so that a run that stopped halfway can be repeated.
+      - name: Publish
+        env:
+          KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/*.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
