@@ -45,6 +45,7 @@ sealed partial class MethodCompiler
 
 			// The filter runs while the error is thrown, where nothing may leave: an await in it blocks its thread.
 			il.BeginExceptFilterBlock();
+			Hide();
 			unsuspendable++;
 			il.Emit(OpCodes.Stloc, thrown);
 			il.Emit(OpCodes.Ldarg_0);
@@ -63,11 +64,15 @@ sealed partial class MethodCompiler
 			if (c.Store is { } store)
 				EmitStatement(store);
 			if (c.Filter is { } filter)
+			{
+				Point(filter.Syntax);
 				EmitCondition(filter);
+			}
 			else
 				il.Emit(OpCodes.Ldc_I4_1);
 			il.Emit(OpCodes.Br, done);
 			il.MarkLabel(no);
+			Hide();
 			il.Emit(OpCodes.Ldc_I4_0);
 			il.MarkLabel(done);
 			unsuspendable--;
@@ -174,6 +179,7 @@ sealed partial class MethodCompiler
 		EndRegion(end);
 
 		il.BeginExceptFilterBlock();
+		Hide();
 		il.Emit(OpCodes.Stloc, thrown);
 		il.Emit(OpCodes.Ldarg_0);
 		il.Emit(OpCodes.Ldloc, thrown);

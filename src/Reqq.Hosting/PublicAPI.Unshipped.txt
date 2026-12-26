@@ -200,6 +200,6 @@ Reqq.Hosting.BuildResult
 Reqq.Hosting.BuildResult.Built.get -> bool
 Reqq.Hosting.BuildResult.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptDiagnostic!>!
 Reqq.Hosting.BuildResult.WriteTo(string! folder) -> string!
-Reqq.Hosting.ReqqEngine.Build(string! source, string! path, string! name) -> Reqq.Hosting.BuildResult!
+Reqq.Hosting.ReqqEngine.Build(string! source, string! path, string! name, bool debug = false) -> Reqq.Hosting.BuildResult!
 Reqq.Hosting.ScriptLibrary.File.get -> string?
 Reqq.Hosting.ScriptLibrary.File.init -> void

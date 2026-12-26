@@ -377,7 +377,7 @@ Without an assembly, it reads the public types of every loaded assembly, a few m
 ### Build
 
 ```csharp
-public BuildResult Build(string source, string path, string name)
+public BuildResult Build(string source, string path, string name, bool debug = false)
 ```
 
 Compiles `source`, with its modules, into a program that .NET starts without the script and without this engine (docs/design/compiler.md), and does not run it. [`WriteTo`](buildresult.md#writeto) writes its files.
@@ -385,6 +385,7 @@ Compiles `source`, with its modules, into a program that .NET starts without the
 - `source`: The script.
 - `path`: The script's file name, for the diagnostics, the program's run-time errors and to find its modules; empty for none.
 - `name`: The program's name, which its files start with: `main` for `main.dll`.
+- `debug`: Whether the program is to run in a debugger: .NET then runs its code as it was compiled, slower, so the debugger can stop at each clause and show each variable. Without it the program has its debug information too, but a debugger may pass over its code as not the user's own.
 
 Returns: The diagnostics, and the program when there is no error among them.
 

@@ -165,7 +165,9 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 ### Running and debugging
 
 - **F5** goes through a CPS launch provider. Microsoft's sample does it for Windows Script Host, which is just our case [docs][wsh].
-- **Breakpoints** need a debug adapter, which Reqq does not have. One written for the Debug Adapter Protocol would serve Code and Visual Studio both [docs][dap]. It is a project of its own, and
+- **Breakpoints in a program** that `reqq --build --debug` made work with the .NET debugger, and F9 sets one in a `.reqq` file, with nothing in the extension for it [tried]. See
+	[debug information](compiler.md#debug-information).
+- **Breakpoints in a script** that `reqq` runs need a debug adapter, which Reqq does not have. One written for the Debug Adapter Protocol would serve Code and Visual Studio both [docs][dap]. It is a project of its own, and
 	interactive tracing (`trace ?results`) is what there is until then.
 
 ## Packaging
@@ -185,7 +187,7 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 4. *Built 2026-12-25.* **Run the script** that is open, in a terminal: see [Running the open script](#running-the-open-script).
 5. **`Reqq.Sdk`,** for `dotnet build` and `dotnet sln add`, with no Visual Studio in it.
 6. **`.rqproj` in Visual Studio,** then F5.
-7. **A debug adapter,** for both editors.
+7. **A debug adapter,** for both editors: for scripts, as a program needs none.
 
 The first four are useful without the last three.
 

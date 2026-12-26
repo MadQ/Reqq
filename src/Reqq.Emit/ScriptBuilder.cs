@@ -446,6 +446,8 @@ sealed partial class ScriptBuilder
 		{
 			var traced = type.DefineMethod(machine.Step.Name + "'traced", MethodAttributes.Private | MethodAttributes.HideBySig, typeof(bool), parameters);
 			var il = machine.Step.GetILGenerator();
+			if (HasSymbols)
+				MarkHidden(il);
 			var argument = (short)parameters.Length;
 			var later = il.DefineLabel();
 			var untraced = il.DefineLabel();
@@ -504,6 +506,8 @@ sealed partial class ScriptBuilder
 
 		var twin = type.DefineMethod(method.Name + "'traced", MethodAttributes.Private | MethodAttributes.HideBySig, returnType, parameters);
 		var il = method.GetILGenerator();
+		if (HasSymbols)
+			MarkHidden(il);
 		var untraced = il.DefineLabel();
 		il.Emit(OpCodes.Ldarg_0);
 		il.Emit(OpCodes.Ldfld, Members.Tracer);

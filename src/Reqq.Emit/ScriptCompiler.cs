@@ -62,17 +62,18 @@ public static class ScriptCompiler
 
 	/// <summary>
 	/// Builds <paramref name="program"/>, which was bound for it (<see cref="Binder.Bind"/>), into the program <paramref name="name"/>: the
-	/// bytes of an assembly with an entry point, which needs <c>Reqq.Runtime</c> and <c>Reqq.Program</c> beside it. Null when it has something
+	/// bytes of an assembly with an entry point, which needs <c>Reqq.Runtime</c> and <c>Reqq.Program</c> beside it, and those of its PDB, by which a
+	/// debugger finds the script's clauses and variables; with <paramref name="debug"/> the JIT does not optimize it, as a debugger needs it to stop at each clause. Null when it has something
 	/// a program can't have, which <paramref name="problems"/> says, in source order. One that interprets code gets what runs it from
 	/// <paramref name="interpreter"/>, a public static method that makes an <see cref="InterpretCode"/> of what <see cref="ProgramCode.Write"/> wrote and a type of the
 	/// program's, and then needs that method's library too; <paramref name="loadsModules"/> says whether the code may require modules.
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
-	public static byte[]? Build(BoundProgram program, string name, MethodInfo interpreter, bool loadsModules, out IReadOnlyList<Diagnostic> problems)
+	public static (byte[] Program, byte[] Symbols)? Build(BoundProgram program, string name, MethodInfo interpreter, bool loadsModules, bool debug, out IReadOnlyList<Diagnostic> problems)
 	{
-		var image = ScriptBuilder.BuildProgram(program, name, interpreter, loadsModules, out var found);
+		var built = ScriptBuilder.BuildProgram(program, name, interpreter, loadsModules, debug, out var found);
 		problems = found;
-		return found.Count == 0 ? image : null;
+		return found.Count == 0 ? built : null;
 	}
 
 	/// <summary>Compiles <paramref name="program"/> without running it.</summary>

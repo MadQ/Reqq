@@ -45,6 +45,8 @@ static class Command
 		                           without a sandbox, and does not run it
 		  --output <folder>        where --build puts the program: a folder 'bin' beside the script,
 		                           unless given
+		  --debug                  makes the program of --build one for a debugger: it can stop at every
+		                           clause and show every variable, and runs slower
 		  --dangerously-grant-all  runs the script with no sandbox: it may use all of .NET and run
 		                           programs, so it can do anything you can
 		  --footgun-mode on|off    runs every script so from now on, or no longer, and ends; for
@@ -103,6 +105,7 @@ static class Command
 		var grantAll = false;
 		var sandbox = false;
 		var build = false;
+		var debug = false;
 		string? folder = null;
 		List<(string Name, Action<ReqqEngine> Grant)> allowed = [];
 		var libraries = new LibraryGrants();
@@ -176,6 +179,9 @@ static class Command
 				case "--build":
 					build = true;
 					break;
+				case "--debug":
+					debug = true;
+					break;
 				case "--output":
 					folder = args[++i];
 					break;
@@ -224,11 +230,13 @@ static class Command
 			return Fail(BadOption, "'--dangerously-grant-all' and '--sandbox' ask for opposite things");
 		if (folder is not null && !build)
 			return Fail(BadOption, "'--output' says where '--build' puts a program, and there is no '--build'");
+		if (debug && !build)
+			return Fail(BadOption, "'--debug' makes '--build' build a program for a debugger, and there is no '--build'");
 		if (build)
 			return sandbox ? Fail(BadOption, "'--build' makes a program, which has no sandbox to keep")
 				: trace != ScriptTrace.Off ? Fail(BadOption, "'--trace' is for a script that runs: to trace a program, write 'trace' in its script")
 				: script is null or "-" ? Fail(BadOption, "'--build' needs a script's file")
-				: Build(script, folder);
+				: Build(script, folder, debug);
 		// Why there is no sandbox, for the warning; null when there is one.
 		var unboxed = sandbox ? null : grantAll ? "--dangerously-grant-all" : FootgunModeReason();
 		shell |= unboxed is not null;
@@ -438,7 +446,7 @@ static class Command
 	/// a folder <c>bin</c> beside it. It may do anything, as the program has no sandbox, and nothing is asked, as nothing of it runs here:
 	/// its libraries too are only looked at.
 	/// </summary>
-	static int Build(string script, string? folder)
+	static int Build(string script, string? folder, bool debug)
 	{
 		try
 		{
@@ -455,7 +463,7 @@ static class Command
 			var engine = new ReqqEngine { Modules = ModuleResolvers.Files(shares: true), Libraries = LibraryResolvers.Files(shares: true, load: new DocumentLibraries().Load) };
 			engine.AllowEverything();
 			AddShell(engine);
-			var result = engine.Build(source, script, Path.GetFileNameWithoutExtension(script));
+			var result = engine.Build(source, script, Path.GetFileNameWithoutExtension(script), debug);
 			WriteAll(result.Diagnostics);
 			if (!result.Built)
 				return 1;

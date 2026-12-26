@@ -76,6 +76,7 @@ sealed partial class MethodCompiler
 	/// </summary>
 	void CompileBody(BoundBlock body)
 	{
+		Hide();
 		MakeBoxes();
 		if (procedure is not null)
 		{
@@ -88,6 +89,7 @@ sealed partial class MethodCompiler
 		EmitBlock(body);
 
 		il.BeginExceptFilterBlock();
+		Hide();
 		var error = Declare(typeof(object));
 		il.Emit(OpCodes.Stloc, error);
 		il.Emit(OpCodes.Ldarg_0);
@@ -135,6 +137,10 @@ sealed partial class MethodCompiler
 	int Mark(BoundStatement statement)
 	{
 		var number = script.AddPlace(statement.Syntax);
+		if (IsOfTheBinders(statement))
+			Hide();
+		else
+			Point(statement.Syntax);
 		Mark(number);
 		return number;
 	}
@@ -155,6 +161,8 @@ sealed partial class MethodCompiler
 
 	void EmitBlock(BoundBlock block)
 	{
+		if (IsOneClause(block))
+			Point(block.Syntax);
 		foreach (var statement in block.Statements)
 			EmitStatement(statement);
 	}
@@ -174,8 +182,12 @@ sealed partial class MethodCompiler
 			statement = BoundTraced.Untraced(statement);
 		var start = clearing.Enter();
 		var aheadStart = aheadOrder.Count;
+		var pointOffset = lastPointOffset;
 		LeadAhead(statement);
 		EmitStatementKind(statement);
+		// More than one way leads here, and the last clause inside was not run on each. Not for one the binder made for a part of a clause.
+		if (statement is BoundIf or BoundLoop or BoundForEach or BoundSelect or BoundTryCatch or BoundTryFinally && lastPointOffset != pointOffset)
+			Hide();
 		EndAhead(aheadStart);
 		switch (statement)
 		{
@@ -285,6 +297,7 @@ sealed partial class MethodCompiler
 				EmitBlock(protectedBlock.Body);
 				EndRegion(end);
 				il.BeginFinallyBlock();
+				Hide();
 				var skip = SkipWhenStopping();
 				finallyDepth++;
 				unsuspendable++;
@@ -306,12 +319,14 @@ sealed partial class MethodCompiler
 			// leave may exit (running its finally). Within one block leave is a plain branch, and a
 			// jump never enters a block, since a label is visible only in its own block and inner ones.
 			case BoundLeave leave:
+				Point(leave.Syntax);
 				if (loops.TryGetValue(leave.Loop, out var left))
 					EmitOut(left.Break, new(LoopExitKind.Leave, leave.Loop));
 				else
 					EmitLoopExit(new(LoopExitKind.Leave, leave.Loop));
 				break;
 			case BoundIterate iterate:
+				Point(iterate.Syntax);
 				if (loops.TryGetValue(iterate.Loop, out var iterated))
 					EmitOut(iterated.Continue, new(LoopExitKind.Iterate, iterate.Loop));
 				else
@@ -464,7 +479,9 @@ sealed partial class MethodCompiler
 	/// </summary>
 	void EmitLoop(BoundLoop loop, bool resumed = false)
 	{
-		var number = Mark(loop);
+		var number = script.AddPlace(loop.Syntax);
+		Point(loop.Syntax);
+		Mark(number);
 		var top = il.DefineLabel();
 		var test = il.DefineLabel();
 		var exit = il.DefineLabel();
@@ -479,6 +496,7 @@ sealed partial class MethodCompiler
 		il.MarkLabel(top);
 		// The test runs again after the body: an error in it is the loop's, not the body's last statement's.
 		// So is the check for cancellation, every pass before the test, as the interpreter makes it.
+		Point(loop.Syntax, again: true);
 		Mark(number);
 		EmitCheck();
 		il.MarkLabel(test);
@@ -494,6 +512,7 @@ sealed partial class MethodCompiler
 		// The bottom test before the step, as the interpreter makes it: it sees the pass just run.
 		if (loop.BottomCondition is { } bottom)
 		{
+			PointBottom(loop.Syntax, bottom.Syntax);
 			Mark(number);
 			Ahead(bottom);
 			EmitCondition(bottom);
@@ -501,7 +520,12 @@ sealed partial class MethodCompiler
 		}
 
 		if (loop.Increment is { } increment)
+		{
+			// The step is of the header, where the next pass stops anyway.
+			Hide();
+			lastPoint = increment.Syntax.Span;
 			EmitStatement(increment);
+		}
 
 		il.Emit(OpCodes.Br, top);
 		il.MarkLabel(exit);
@@ -516,7 +540,9 @@ sealed partial class MethodCompiler
 	/// </summary>
 	void EmitForEach(BoundForEach loop, bool resumed = false)
 	{
-		var number = Mark(loop);
+		var number = script.AddPlace(loop.Syntax);
+		Point(loop.Syntax);
+		Mark(number);
 		var top = il.DefineLabel();
 		var exit = il.DefineLabel();
 		var next = il.DefineLabel();
@@ -614,6 +640,7 @@ sealed partial class MethodCompiler
 			}
 
 			il.MarkLabel(top);
+			Point(loop.Syntax, again: true);
 			loadIndex();
 			loadItems();
 			if (clrType == typeof(string))
@@ -652,6 +679,7 @@ sealed partial class MethodCompiler
 		il.MarkLabel(next);
 		if (loop.BottomCondition is { } bottom)
 		{
+			PointBottom(loop.Syntax, bottom.Syntax);
 			Mark(number);
 			EmitCondition(bottom);
 			il.Emit(OpCodes.Brfalse, exit);
@@ -674,6 +702,7 @@ sealed partial class MethodCompiler
 		var protect = disposal != EnumeratorDisposal.None;
 		var end = protect ? BeginRegion() : default;
 		il.MarkLabel(top);
+		Point(loop.Syntax, again: true);
 		Mark(number);
 		CallOn(enumerator, moveNext);
 		il.Emit(OpCodes.Brfalse, done);
@@ -685,6 +714,7 @@ sealed partial class MethodCompiler
 		il.MarkLabel(next);
 		if (loop.BottomCondition is { } bottom)
 		{
+			PointBottom(loop.Syntax, bottom.Syntax);
 			Mark(number);
 			EmitCondition(bottom);
 			il.Emit(OpCodes.Brfalse, done);
@@ -702,6 +732,7 @@ sealed partial class MethodCompiler
 		EndRegion(end);
 
 		il.BeginFinallyBlock();
+		Hide();
 		// A step that stops in the walk leaves it: the enumerator is not done, and the next step goes on with it.
 		var stopped = SkipWhenStopping();
 		var skip = il.DefineLabel();
@@ -776,6 +807,7 @@ sealed partial class MethodCompiler
 			// The condition is the select's, as the interpreter places it, not the last statement of the body before it: an await in
 			// it marks this again when the step goes on (AwaitAhead). At run time the select's number is still current here.
 			lastMark = number;
+			Point(when.Condition.Syntax, again: true);
 			Ahead(when.Condition);
 			EmitCondition(when.Condition);
 			il.Emit(OpCodes.Brfalse, next);
@@ -790,6 +822,7 @@ sealed partial class MethodCompiler
 		}
 		else
 		{
+			Point(select.Syntax, again: true);
 			Mark(number);
 			il.Emit(OpCodes.Call, Members.NoMatchingWhen);
 			il.Emit(OpCodes.Throw);
@@ -851,7 +884,11 @@ sealed partial class MethodCompiler
 	LocalBuilder LocalOf(VariableSymbol variable)
 	{
 		if (!locals.TryGetValue(variable, out var local))
+		{
 			locals[variable] = local = Declare(ClrTypeOf(variable.Type!));
+			Name(local, variable);
+		}
+
 		return local;
 	}
 

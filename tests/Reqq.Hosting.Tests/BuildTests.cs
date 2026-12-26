@@ -10,7 +10,7 @@ public class BuildTests
 	/// Deletes the folder of a program that ran: again for two seconds, as Windows may hold a file of it a moment longer than its process
 	/// lives, and an error here would hide the test's own.
 	/// </summary>
-	static async Task Delete(string folder)
+	internal static async Task Delete(string folder)
 	{
 		for (var tries = 20; ; tries--)
 			try
@@ -49,7 +49,7 @@ public class BuildTests
 			var with = Files("with", "use Reqq.Hosting.ReqqEngine\nsay ReqqEngine().AsyncCallLimit");
 			await Assert.That(with).Contains("Reqq.Hosting.dll");
 			await Assert.That(with).Contains("Reqq.Semantics.dll");
-			await Assert.That(Files("without", "say 1")).IsEquivalentTo(["Reqq.Program.dll", "Reqq.Runtime.dll", "without.dll", "without.runtimeconfig.json"]);
+			await Assert.That(Files("without", "say 1")).IsEquivalentTo(["Reqq.Program.dll", "Reqq.Runtime.dll", "without.dll", "without.pdb", "without.runtimeconfig.json"]);
 		}
 		finally
 		{

@@ -24,6 +24,7 @@ takes the full path in the setting `reqq.path`.
 - **To run the script** you are in, press the button with the triangle at the top right of the editor, or Ctrl+F5, or choose *Reqq: Run Script* from the menu of
 	the right mouse button or the command palette. It is saved first, and runs in the terminal, which waits for a key at the end. `reqq` asks there for what the
 	script needs, as always.
+- **Breakpoints** (F9) are for a [program built with `--debug`](../docs/language/command.md#debugging-a-program), and need the C# extension.
 - **Nothing you only open runs.** The script is only checked. What it asks for in a `use` counts as granted there, so you see its real errors; `reqq` still
 	asks before it runs the script.
 - **Colors** come from there too, a moment after a script opens: a procedure, a constant, a type and a member are told from a variable
@@ -63,6 +64,8 @@ the full path in *Tools > Options > Reqq*. When there is none, a bar at the top 
 **To run the script** you are in, choose *Run Reqq Script* from the menu of the right mouse button or from *Tools*, or press Ctrl+F5. It is saved first, and runs in a
 console window that waits for a key at the end. `reqq` asks there for what the script needs, as always. With a solution open, Ctrl+F5 starts the solution's program,
 and the menu still runs the script. For a key of its own, look for `Reqq.Run` in *Tools > Options > Keyboard*.
+
+**Breakpoints** (F9) are for a [program built with `--debug`](../docs/language/command.md#debugging-a-program).
 
 **To replace `reqq`** with a newer one, close Visual Studio first: while the server runs, Windows won't let you.
 

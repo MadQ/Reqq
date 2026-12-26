@@ -60,7 +60,11 @@ public partial class CommandTests
 		await Assert.That(Reqq("--build", script)).IsEqualTo(new Run(0, Path.Combine(bin, "seven.dll") + "\n", ""));
 		await Assert.That(Reqq("--build", script, "--output", other)).IsEqualTo(new Run(0, Path.Combine(other, "seven.dll") + "\n", ""));
 
-		string[] files = ["Reqq.Program.dll", "Reqq.Runtime.dll", "seven.dll", "seven.runtimeconfig.json"];
+		var optimized = File.ReadAllBytes(Path.Combine(other, "seven.dll"));
+		await Assert.That(Reqq("--build", script, "--debug", "--output", other).Code).IsEqualTo(0);
+		await Assert.That(File.ReadAllBytes(Path.Combine(other, "seven.dll")).SequenceEqual(optimized)).IsFalse();
+
+		string[] files = ["Reqq.Program.dll", "Reqq.Runtime.dll", "seven.dll", "seven.pdb", "seven.runtimeconfig.json"];
 		await Assert.That(Directory.GetFiles(bin).Select(file => Path.GetFileName(file))).IsEquivalentTo(files);
 		await Assert.That(Directory.GetFiles(other).Select(file => Path.GetFileName(file))).IsEquivalentTo(files);
 		await Assert.That(Launch("", null, [], Path.Combine(bin, "seven.dll"))).IsEqualTo(new Run(7, "hi\n", ""));
@@ -300,6 +304,7 @@ public partial class CommandTests
 			(["--build", script, "--sandbox"], "RQ9005: '--build' makes a program, which has no sandbox to keep"),
 			(["--build", "--trace", "all", script], "RQ9005: '--trace' is for a script that runs: to trace a program, write 'trace' in its script"),
 			(["--output", "x", script], "RQ9005: '--output' says where '--build' puts a program, and there is no '--build'"),
+			(["--debug", script], "RQ9005: '--debug' makes '--build' build a program for a debugger, and there is no '--build'"),
 			(["--build", script + "x"], $"RQ9003: cannot read '{script}x'"),
 			(["--build", script, "--output", script], "RQ9009: the program can't be written: "),
 		])

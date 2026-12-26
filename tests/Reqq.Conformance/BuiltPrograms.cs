@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using System.Reflection.Metadata;
 using System.Runtime.Loader;
 using System.Text.RegularExpressions;
 using Reqq.Hosting;
@@ -45,7 +46,9 @@ static partial class BuiltPrograms
 		try
 		{
 			// The entry's own method, which its Main calls too: what it makes knows the script's places, files, culture and environments.
-			var script = (BuiltScript)context.LoadBytes(result.WriteTo(folder.FullName)).GetType("<Program>", throwOnError: true)!
+			var program = result.WriteTo(folder.FullName);
+			CheckPoints(source, Path.ChangeExtension(program, ".pdb"));
+			var script = (BuiltScript)context.LoadBytes(program).GetType("<Program>", throwOnError: true)!
 				.GetMethod("Script")!.Invoke(null, null)!;
 			try
 			{
@@ -70,6 +73,37 @@ static partial class BuiltPrograms
 			context.Unload();
 			folder.Delete(recursive: true);
 		}
+	}
+
+	/// <summary>
+	/// Throws when the PDB <paramref name="file"/> has a point that a debugger could not show, or would show at the wrong place: outside the text of <paramref name="source"/>, or
+	/// one that starts or ends in the space between two clauses. A method starts with hidden code, so a step into it goes on to its first clause.
+	/// </summary>
+	/// <remarks>Of a program with modules it checks nothing, as their texts are not at hand. Which clause has which point, <c>Reqq.Hosting.Tests</c> says, on a few programs.</remarks>
+	static void CheckPoints(string source, string file)
+	{
+		using var provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(file));
+		var pdb = provider.GetMetadataReader();
+		if (pdb.Documents.Count > 1)
+			return;
+		var lines = source.Split('\n');
+		foreach (var handle in pdb.MethodDebugInformation)
+		{
+			var method = pdb.GetMethodDebugInformation(handle);
+			if (method.SequencePointsBlob.IsNil)
+				continue;
+			var first = true;
+			foreach (var point in method.GetSequencePoints())
+			{
+				if (first && (point.Offset != 0 || !point.IsHidden))
+					throw new InvalidDataException($"A method's first point is at line {point.StartLine}, and not hidden.");
+				first = false;
+				if (!point.IsHidden && (point.EndLine > lines.Length || !Holds(point.StartLine, point.StartColumn - 1) || !Holds(point.EndLine, point.EndColumn - 2)))
+					throw new InvalidDataException($"The point ({point.StartLine},{point.StartColumn})-({point.EndLine},{point.EndColumn}) is not the place of a clause.");
+			}
+		}
+
+		bool Holds(int line, int index) => index >= 0 && index < lines[line - 1].Length && !char.IsWhiteSpace(lines[line - 1][index]);
 	}
 
 	[GeneratedRegex(@"\bscript\.(path|folder)\b")]

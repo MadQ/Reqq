@@ -52,7 +52,8 @@ sealed partial class MethodCompiler
 		EmitTracer();
 		il.Emit(OpCodes.Ldfld, Members.TracePauseDue);
 		il.Emit(OpCodes.Brfalse, skip);
-		Mark(pause);
+		// No point of its own: the clause it pauses at has one.
+		Mark(script.AddPlace(pause.Syntax));
 		il.Emit(OpCodes.Ldarg_0);
 		il.Emit(pause.Abutment ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
 		il.Emit(pause.IsChecked ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
