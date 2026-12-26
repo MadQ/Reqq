@@ -545,7 +545,7 @@
 	{ "title": "Embedding Reqq", "items": [
 		{ "page": "hosting/run-a-script.md", "words": {
 			"embed": "", "embedding": "", "host": "", "C#": "", "scripting engine": "", "CSharpScript": "run-a-script", "Jint": "run-a-script",
-			"MoonSharp": "run-a-script", "ReqqEngine": "run-a-script", "ProjectReference": "reference-the-project", "NuGet": "reference-the-project",
+			"MoonSharp": "run-a-script", "ReqqEngine": "run-a-script", "ProjectReference": "add-the-package", "NuGet": "add-the-package", "PackageReference": "add-the-package",
 			"RunResult": "find-out-whether-it-ran", "exit code": "pass-arguments-get-an-answer", "return value": "pass-arguments-get-an-answer",
 			"RunAsync": "run-without-waiting", "async": "run-without-waiting", "modules": "give-scripts-modules", "import": "give-scripts-modules",
 			"cache": "keep-the-engine", "thread safety": "keep-the-engine", "Native AOT": "which-tier-runs-a-script"

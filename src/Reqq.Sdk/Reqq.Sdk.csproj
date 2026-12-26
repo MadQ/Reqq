@@ -11,7 +11,8 @@
 		<PackageType>MSBuildSdk;Template</PackageType>
 		<!-- Else nothing whose name starts with a dot is packed, as .template.config. -->
 		<NoDefaultExcludes>true</NoDefaultExcludes>
-		<Description>Builds Reqq projects (.rqproj) with dotnet build.</Description>
+		<Description>Builds projects of Reqq scripts (.rqproj) with dotnet build, and has the template for dotnet new.</Description>
+		<PackageTags>$(PackageTags);msbuild;sdk;dotnet-new;template</PackageTags>
 		<GeneratePackageOnBuild>true</GeneratePackageOnBuild>
 		<IncludeBuildOutput>false</IncludeBuildOutput>
 		<IncludeSymbols>false</IncludeSymbols>

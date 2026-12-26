@@ -60,6 +60,12 @@ sealed class ProjectFolder : IDisposable
 		}
 	}
 
+	/// <summary>Packs the project <paramref name="name"/> of <c>src/</c> into the source, from what is built already: a build here would wait for the one that runs the tests, or change it.</summary>
+	public Run Pack(string name) => Dotnet("pack", Source(name), "--no-build", "--configuration", configuration, "--output", At("feed"));
+
+	/// <summary>The folder of the project <paramref name="name"/> of <c>src/</c>.</summary>
+	public static string Source(string name) => Path.Combine(artifacts, "..", "src", name);
+
 	public Run Dotnet(params string[] args) => Start("dotnet", args);
 
 	/// <summary>Runs the program a build made: <paramref name="path"/> is without <c>.exe</c>, which only Windows has.</summary>
@@ -83,6 +89,7 @@ sealed class ProjectFolder : IDisposable
 		start.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
 		start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
 		start.Environment["NUGET_PACKAGES"] = At("packages");
+		start.Environment["XDG_STATE_HOME"] = At("state"); // where reqq keeps things, but on Windows: see Dispose
 
 		using var process = Process.Start(start)!;
 		var output = process.StandardOutput.ReadToEndAsync();
@@ -96,9 +103,25 @@ sealed class ProjectFolder : IDisposable
 		return new(process.ExitCode, (output.Result + error.Result).ReplaceLineEndings("\n"));
 	}
 
-	/// <summary>Deletes the folder: again for two seconds, as Windows may hold a file of a program a moment longer than its process lives.</summary>
+	/// <summary>
+	/// Deletes the folder: again for two seconds, as Windows may hold a file of a program a moment longer than its process lives. And the lists of
+	/// packages in it that <c>reqq</c> keeps in the user's own folder on Windows, as the tests of <c>Reqq.Packages</c> do.
+	/// </summary>
 	public void Dispose()
 	{
+		var kept = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Reqq", "packages");
+		if (OperatingSystem.IsWindows() && Directory.Exists(kept))
+			foreach (var list in Directory.EnumerateFiles(kept, "*.json"))
+				try
+				{
+					if (File.ReadAllText(list).Contains(Path.GetFileName(Root), StringComparison.Ordinal))
+						File.Delete(list);
+				}
+				catch (IOException)
+				{
+					// Another test's, whose reqq writes it now: this test's have ended.
+				}
+
 		for (var tries = 20; ; tries--)
 			try
 			{

@@ -2968,6 +2968,19 @@ Rules:
 	in the pinned SDK, or the generator does not load.
 - Tests use TUnit on Microsoft.Testing.Platform; benchmarks use BenchmarkDotNet.
 
+### Packages
+
+Four projects are NuGet packages, all with one version and published together:
+
+- **`Reqq.Hosting`** has every assembly up to Hosting in it: Syntax, Semantics, Runtime, Program, Interpreter and Emit too. A package for each would make their names and
+	their types something others may depend on, and only Hosting's API is meant for that. A host compiles against Hosting and Runtime, whose exceptions
+	are in Hosting's API; the others are there to run, and the compiler doesn't see them. A parser as a package of its own can still be split off, if someone needs one.
+- **`Reqq.Packages`** needs `Reqq.Hosting`, and brings `reqq-fetch`.
+- **`Reqq.Cli`** is the `reqq` command as a .NET tool, and **`Reqq.Sdk`** has it inside.
+
+The version is `0.1.0`, without a `-preview`: below 1.0 a version promises nothing already, and a preview's would have to be asked for by everyone who installs it. The
+symbols go to nuget.org beside the packages, with links to the source on GitHub.
+
 ## 15. Documentation
 
 Documentation is maintained from the start, in the repository, as Markdown.
@@ -3727,3 +3740,4 @@ Open questions elsewhere:
 	`Reqq.Packages.Fetcher`.
 - 2026-12-26: §12: `reqq --fetch`, which gets a script's packages and doesn't run it. §13: `requires package` in the REPL and in editors ([packages.md](packages.md#in-the-repl)).
 - 2026-12-26: Reqq is under the MIT License, for being embedded: who ships it has only the notice to keep. The licenses go with the `reqq` command and into the packages ([notices](../../THIRD-PARTY-NOTICES.txt)).
+- 2026-12-26: §14, *Packages*: `Reqq.Hosting` is one package with all of Reqq's assemblies, the four packages have one version, and each has a page.
