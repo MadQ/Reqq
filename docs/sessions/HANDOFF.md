@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-25 20:35 EST (Eastern Standard Time)**
+**2026-12-25 22:31 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `08c07d2`. All 3,423 tests passed on its branch, on Windows. No branch waits.
+merged into `dev` and pushed. The last merge is `37b8788`. All 3,427 tests passed on its branch, on Windows. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -70,6 +70,7 @@ merged into `dev` and pushed. The last merge is `08c07d2`. All 3,423 tests passe
 | `7e2bc5e` | `interpret` and `trace ?` in a built program, slice 3 of 4: `ProgramCode` writes what the code may see and use, `ProgramInterpreter` runs it, and Hosting with all below it lies beside such a program only. The code's `requires` count from the program's folder. RQ0227 is left for a host's own names and clashing libraries |
 | `7360169` | Debug information in a built program, slice 4 of 4, the last: `main.pdb`, and `--debug`, with which breakpoints, stepping and variables work in Visual Studio and Visual Studio Code ([page](../language/command.md#debugging-a-program)); `MethodCompiler.Debug.cs` and `ScriptBuilder.Debug.cs`. The extension for Code is 0.6.0, which lets F9 set a breakpoint in a script. `--debug` is off unless given, confirmed by the owner |
 | `08c07d2` | `Reqq.Sdk`, slice 5 of 7 of Visual Studio: `dotnet build`, `run` and `publish` make a program of a `.rqproj`, with its packages and C# projects ([page](../language/projects.md)). The compiler is in the package. `--reference`, `--name` and `--inputs` for `--build`; `use Dapper`, a namespace of one word, when a library has it; RQ9010. `Reqq.Sdk.Tests` builds real projects, without the network |
+| `37b8788` | `.rqproj` in Visual Studio 2026, slice 6 of 7: it opens, builds and debugs one, with a template that `dotnet new` has too. Editors know a project's libraries, from a list a build leaves in `obj` ([how](../design/visual-studio.md#how-an-editor-knows-a-project)); the language server looks for changed files itself. `references` for `ReqqEngine.Check`, `Classify`, `Complete` and `Describe`. The extension is 0.5.0 |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -215,6 +216,8 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 - Nobody has followed the pages' steps for `--register`, double-clicking, the context menu and the preview pane.
 - What Visual Studio Code gets for each word was checked, but nobody looked at the colors in a light theme. In Visual Studio 2026 both were looked at, by pictures of its window; 17.14 was not tried.
 - An update of the Visual Studio extension over an older version needs `devenv /updateconfiguration` once ([editors](../../editors/README.md#visual-studio)). Only installing with `VSIXInstaller` was tried.
+- `.rqproj` in Visual Studio was tried by scripts that drove 2026 in a throwaway profile: opening, building, a breakpoint, the template. No test covers it. *Add > New Item* was not tried.
+- An editor doesn't find a project whose `obj` lies elsewhere, nor that of a module outside its folder ([page](../language/projects.md#in-an-editor)). It was not tried in Visual Studio Code's window.
 - A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
 - The site was looked at in Chrome only, at one window size. No CI builds it, and it isn't hosted anywhere.
 
@@ -226,11 +229,10 @@ real terminal.
 Candidates, none started and in no order:
 
 - **Packages,** `requires package "Dapper" "2.1.35"`, agreed too, four slices ([the note](../design/packages.md)).
-- **Visual Studio, slices 6 and 7:** `.rqproj` in Visual Studio with F5, a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed).
-- **The editors know no project:** a `use` of a package's namespace is an error there and none in the build (an open question in the same note).
+- **Visual Studio, slice 7:** a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed).
+- **`use` in a project:** its build allows every .NET type, and the editor still asks for a `use` (an open question in the same note, for the owner).
 - **`Reqq.Sdk` on nuget.org:** nothing is published. Until then a project needs the package from a folder.
 - **Ideas 14, 17 and 21** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
-- The experiment with `.rqproj` in Visual Studio, for slice 6, is in `artifacts/rqproj-try` (gitignored, so on this machine only).
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (ยง16), when the owner wants to return to it.
