@@ -232,6 +232,43 @@ public class DebugInformationTests
 	}
 
 	/// <summary>
+	/// With <see cref="ReqqEngine.Debug"/>, a script that is run gets what a program built for a debugger has: its code is not optimized, and .NET knows its lines,
+	/// those of a module too, though nothing is written to disk. An engine that has run the script without it compiles it again, and the other way around.
+	/// </summary>
+	/// <remarks>
+	/// The script fails, and the exception's own frames say which method, file and line each call was at, and which assembly the code is in. Both tiers' names are
+	/// given as <see cref="ReqqEngine.Tier"/>, as the property counts whatever that says. The module's path is made up: no file is needed for its lines.
+	/// </remarks>
+	[Test]
+	[Arguments(ExecutionTier.Interpreter)]
+	[Arguments(ExecutionTier.Compiled)]
+	public async Task A_script_run_for_a_debugger_has_its_lines(ExecutionTier tier)
+	{
+		var engine = new ReqqEngine { Tier = tier, Modules = (name, _) => name == "main.reqq" ? null : new ScriptModule("numbers.reqq", "procedure number(text as string) as int\n\tsay text\n\treturn int.Parse(text)\nend"), Output = TextWriter.Null };
+
+		await Assert.That(Frames()).IsEqualTo("");
+		engine.Debug = true;
+		await Assert.That(Frames()).IsEqualTo("number numbers.reqq:3, Run main.reqq:2");
+		engine.Debug = false;
+		await Assert.That(Frames()).IsEqualTo("");
+
+		string Frames()
+		{
+			try
+			{
+				return "no error: " + string.Join(", ", engine.Run("requires \"numbers.reqq\"\nx = number(\"no\")", "main.reqq").Diagnostics);
+			}
+			catch (FormatException error)
+			{
+				return string.Join(", ", new System.Diagnostics.StackTrace(error, fNeedFileInfo: true).GetFrames()
+					.Where(frame => frame.GetMethod()!.Module.Assembly.GetCustomAttributes(typeof(System.Diagnostics.DebuggableAttribute), false)
+						.Any(attribute => ((System.Diagnostics.DebuggableAttribute)attribute).IsJITOptimizerDisabled) && frame.GetMethod()!.DeclaringType!.Name == "ReqqScript")
+					.Select(frame => $"{frame.GetMethod()!.Name} {Path.GetFileName(frame.GetFileName())}:{frame.GetFileLineNumber()}"));
+			}
+		}
+	}
+
+	/// <summary>
 	/// .NET finds the PDB beside the program and believes it is the program's: the stack trace of an exception names the script's lines, an <c>if</c>'s that called and
 	/// the procedure's that failed, which is in a module, with its file.
 	/// </summary>

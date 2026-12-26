@@ -293,6 +293,21 @@ public sealed class ReqqEngine
 	/// </remarks>
 	public bool TracePauses { get; set; }
 
+	/// <summary>
+	/// Whether <see cref="Run"/> and <see cref="RunAsync"/> compile a script for a .NET debugger that is attached to the process: it can then stop at each
+	/// clause and show each variable. <see langword="false"/> unless set.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The script is compiled whatever <see cref="Tier"/> says, with its debug information in memory, and .NET does not optimize its code, so it runs slower. The
+	/// debugger finds a script, and a module, by the path that the host gives it. A stack trace of .NET then names their lines too.
+	/// </para>
+	/// <para>
+	/// The debugger can't step into the code of an <c>interpret</c>, nor into the entries of a <see cref="ReqqSession"/>, which run on the interpreter. What the
+	/// script may use stays as it is, but whoever debugs it can run any code in the process. A script compiled before a change is compiled again on its next run.
+	/// </para>
+	/// </remarks>
+	public bool Debug { get; set; }
 	readonly ProgramCache programs = new(16);
 
 	/// <summary>The code of <c>interpret</c>s compiled lately: more than scripts, as one script may interpret several strings in a loop.</summary>
@@ -1142,7 +1157,8 @@ public sealed class ReqqEngine
 		var output = Output;
 		var errors = ErrorOutput;
 		var input = Input;
-		var tier = Tier;
+		var debug = Debug;
+		var tier = debug ? ExecutionTier.Compiled : Tier;
 		var heat = (TieredHeat, TierUpProbe);
 		var scope = Volatile.Read(ref types);
 		var trace = (Trace.ToSetting(), TracePauses, TraceOutput ?? output);
@@ -1154,21 +1170,21 @@ public sealed class ReqqEngine
 
 		here = !ScriptThreads || NoThreadsHere;
 		if (here)
-			return () => RunHere(source, path, copied, output, errors, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, interpretModules, trace, null, warned, dropped, cancellationToken);
+			return () => RunHere(source, path, copied, output, errors, input, culture, tier == ExecutionTier.Tiered ? ExecutionTier.Interpreter : tier, heat, scope, modules, interpretModules, trace, null, warned, dropped, debug, cancellationToken);
 
 		return () =>
 		{
 			CultureInfo.CurrentCulture = callerCulture;
 			CultureInfo.CurrentUICulture = callerUICulture;
-			return RunHere(source, path, copied, output, errors, input, culture, tier, heat, scope, modules, interpretModules, trace, AsyncCallThreads(here: false, limit), warned, dropped, cancellationToken);
+			return RunHere(source, path, copied, output, errors, input, culture, tier, heat, scope, modules, interpretModules, trace, AsyncCallThreads(here: false, limit), warned, dropped, debug, cancellationToken);
 		};
 	}
 
-	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextWriter? errors, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, ModuleResolver? interpretModules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, Runtime.ScriptThreadSource? threads, Action<IReadOnlyList<ScriptDiagnostic>>? warned, Action<Exception>? dropped, CancellationToken cancellationToken)
+	RunResult RunHere(string source, string path, string[] arguments, TextWriter output, TextWriter? errors, TextReader? input, CultureInfo culture, ExecutionTier tier, (int Budget, Func<TierUp, TierUp>? Probe) heat, TypeScope scope, ModuleResolver? modules, ModuleResolver? interpretModules, (TraceSetting Setting, bool Pauses, TextWriter Output) trace, Runtime.ScriptThreadSource? threads, Action<IReadOnlyList<ScriptDiagnostic>>? warned, Action<Exception>? dropped, bool debug, CancellationToken cancellationToken)
 	{
 		// A tiered run may move to the IL tier while it runs, where the process can run what a compile makes.
 		var tiered = tier == ExecutionTier.Tiered && RuntimeFeature.IsDynamicCodeSupported;
-		var cached = programs.Get(source, path, scope, trace: ScriptTraces.Binding(trace.Setting, trace.Pauses), mayMove: tiered, modules: modules);
+		var cached = programs.Get(source, path, scope, trace: ScriptTraces.Binding(trace.Setting, trace.Pauses), mayMove: tiered, modules: modules, debug: debug);
 		var program = cached.Program;
 		if (program.HasErrors)
 			return new RunResult(cached.Diagnostics, program.MissingGrants, ran: false, exitValue: null) { MissingNamespaces = program.MissingNamespaces };

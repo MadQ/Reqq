@@ -1,7 +1,7 @@
 # Visual Studio
 
 **Status:** the model and the slices are agreed (2026-12-24). The first six are built: colors and brackets, the language server, exact colors, and running the open script, in `editors/visualstudio`
-([how to install it](../../editors/README.md#visual-studio)); `Reqq.Sdk`, so that `dotnet build` builds a `.rqproj`; and such projects in Visual Studio, with F5. A debug adapter is left.
+([how to install it](../../editors/README.md#visual-studio)); `Reqq.Sdk`, so that `dotnet build` builds a `.rqproj`; and such projects in Visual Studio, with F5. Debugging a script that `reqq` runs is being built.
 
 What it would take to have Reqq in Visual Studio, the IDE, as it is in Visual Studio Code: colors, errors as you type, completion, hover, go to
 definition, and one day Reqq projects. It is written for somebody who has made extensions for Visual Studio, but not one that adds a language.
@@ -210,8 +210,13 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 - **F5** works for a project's program with nothing of ours [tried]: it is a .NET program, which the project system knows how to start.
 - **Breakpoints in a program** that `reqq --build --debug` made work with the .NET debugger, and F9 sets one in a `.reqq` file, with nothing in the extension for it [tried]. See
 	[debug information](compiler.md#debug-information).
-- **Breakpoints in a script** that `reqq` runs need a debug adapter, which Reqq does not have. One written for the Debug Adapter Protocol would serve Code and Visual Studio both [docs][dap]. It is a project of its own, and
-	interactive tracing (`trace ?results`) is what there is until then.
+- **Breakpoints in a script** that `reqq` runs work with the .NET debugger too, in both editors [tried]: `reqq --debug` compiles the script as `--build --debug` does, and loads the code
+	with its PDB, both from memory. *Agreed 2026-12-26.* It stops in modules and lambdas, steps from one into the other and back, and passes over Reqq's own code when `reqq` is a Release build. The sandbox stays.
+	Runs without `--debug` are as they were.
+- *Set aside:* a debug adapter of our own, for the Debug Adapter Protocol, which would serve Code and Visual Studio both [docs][dap]. It is a whole debugger to write, and what it would give beyond this is little:
+	watches in Reqq and not C#, the code of an `interpret`, and editors such as VSCodium, where Microsoft's debugger may not be used. It is [idea 24](dumb-ideas.md).
+- **In Code,** F5 debugs the script in the editor with no `launch.json`. Without the C# extension it says so and offers its page: the extension is not required, as all else works without it.
+- **In Visual Studio,** F5 debugs the open script when no solution is open, as Ctrl+F5 runs it, and *Debug Reqq Script* in the menus does so always. The console window stays open at the end.
 
 ## Packaging
 
@@ -230,7 +235,10 @@ Other languages show the range: PeachPie's documentation says Visual Studio open
 4. *Built 2026-12-25.* **Run the script** that is open, in a terminal: see [Running the open script](#running-the-open-script).
 5. *Built 2026-12-25.* **`Reqq.Sdk`,** for `dotnet build` and `dotnet sln add`, with no Visual Studio in it.
 6. *Built 2026-12-25.* **`.rqproj` in Visual Studio,** with F5, a template, and a language server that knows the project's libraries.
-7. **A debug adapter,** for both editors: for scripts, as a program needs none.
+7. **Debugging a script,** in both editors, with the .NET debugger and no adapter of our own (*agreed 2026-12-26*):
+	1. *Built 2026-12-26.* `reqq --debug`.
+	2. F5 in Code.
+	3. F5 in Visual Studio.
 
 The first four are useful without the last three.
 
@@ -259,6 +267,7 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-25: slice 5 is built, `Reqq.Sdk`: `dotnet build`, `dotnet publish` and `dotnet sln add` take a `.rqproj`. New here: how it is made. New diagnostic RQ9010.
 - 2026-12-25: slice 6 is built: Visual Studio opens, builds and debugs a `.rqproj`, and has a template for one, as `dotnet new` does. New here: how an editor knows a project's libraries. No properties page.
 - 2026-12-25: in an editor, a script of a project may use every type with no `use`, as its build allows. An open question less.
+- 2026-12-26: slice 7 needs no debug adapter: the .NET debugger debugs a script that `reqq --debug` runs. That option is built; the editors come next.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md

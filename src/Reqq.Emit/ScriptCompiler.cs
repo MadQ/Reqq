@@ -48,16 +48,17 @@ public static class ScriptCompiler
 
 	/// <summary>
 	/// Compiles <paramref name="program"/> (once for as long as the program lives) and loads it, to be
-	/// run any number of times. The caller disposes it to unload the code.
+	/// run any number of times. The caller disposes it to unload the code. With <paramref name="debug"/> it is for a debugger, as a program of
+	/// <see cref="Build"/> is, and its PDB is loaded with it; it is then compiled at each call.
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The program has compile-time errors.</exception>
 	/// <exception cref="PlatformNotSupportedException">The process cannot run generated code (Native AOT).</exception>
-	public static LoadedScript Load(BoundProgram program)
+	public static LoadedScript Load(BoundProgram program, bool debug = false)
 	{
 		if (!RuntimeFeature.IsDynamicCodeSupported)
 			throw new PlatformNotSupportedException("The IL tier needs dynamic code, which this process does not support (Native AOT): use the interpreter.");
 
-		return new LoadedScript(Images.GetValue(program, ScriptBuilder.Build), program.Types.Libraries);
+		return new LoadedScript(debug ? ScriptBuilder.Build(program, debug: true) : Images.GetValue(program, Compile), program.Types.Libraries);
 	}
 
 	/// <summary>
@@ -77,7 +78,7 @@ public static class ScriptCompiler
 	}
 
 	/// <summary>Compiles <paramref name="program"/> without running it.</summary>
-	internal static CompiledImage Compile(BoundProgram program) => ScriptBuilder.Build(program);
+	internal static CompiledImage Compile(BoundProgram program) => ScriptBuilder.Build(program, debug: false);
 }
 
 /// <summary>

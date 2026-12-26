@@ -36,7 +36,7 @@ sealed class ProgramCache(int capacity)
 	/// does, and for the code of an <c>interpret</c> with the variables its lists give it,
 	/// <paramref name="given"/>: the cached one, or a new one, cached. <paramref name="trace"/> says what it is bound for as
 	/// to tracing, beyond what its own <c>trace</c>s ask (<see cref="TraceBinding"/>); with <paramref name="mayMove"/>, a run of it
-	/// can move to the IL tier while it runs (<see cref="BoundProgram.MayMove"/>).
+	/// can move to the IL tier while it runs (<see cref="BoundProgram.MayMove"/>), and with <paramref name="debug"/> the IL tier compiles it for a debugger.
 	/// </summary>
 	/// <remarks>
 	/// A script's <c>requires</c> are resolved by <paramref name="modules"/> (language design §7, <i>Modules</i>). The code of an
@@ -45,7 +45,7 @@ sealed class ProgramCache(int capacity)
 	/// asked again, gives the same answers, so an edited module is compiled again; that asking is done outside the lock.
 	/// </remarks>
 	public CachedProgram Get(string source, string path, TypeScope types, bool abutment = true, GivenVariables? given = null, bool isChecked = true, TraceBinding trace = TraceBinding.Default, bool mayMove = false, ModuleResolver? modules = null,
-		string? from = null, string fromName = "")
+		string? from = null, string fromName = "", bool debug = false)
 	{
 		// An interpret's code stays on the interpreter, so it never moves; the key must say what the program was bound as.
 		mayMove &= given is null;
@@ -56,7 +56,7 @@ sealed class ProgramCache(int capacity)
 			{
 				var entry = entries[i];
 				// A program bound before a grant changed its scope is bound again.
-				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && entry.Trace == trace && entry.Program.MayMove == mayMove && Equals(entry.Given, given) && entry.Modules == modules && entry.Path == path && entry.From == from && entry.FromName == fromName && entry.Source == source)
+				if (entry.Types == types && entry.Abutment == abutment && entry.IsChecked == isChecked && entry.Trace == trace && entry.Program.MayMove == mayMove && entry.Debug == debug && Equals(entry.Given, given) && entry.Modules == modules && entry.Path == path && entry.From == from && entry.FromName == fromName && entry.Source == source)
 				{
 					found = entry;
 					if (entry.Loads.Length == 0 && entry.Program.LibraryLoads.IsEmpty)
@@ -83,7 +83,7 @@ sealed class ProgramCache(int capacity)
 
 		var tree = Parse(source, path, modules, out var loads, abutment, isChecked, from, fromName);
 		var added = new CachedProgram(source, path, types, abutment, isChecked, trace, given,
-			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace, code: from is not null, built: IsBuilt), modules, loads, from, fromName);
+			mayMove ? Binder.BindTiered(tree, types, trace) : Binder.BindInterpreted(tree, types, given, trace, code: from is not null, built: IsBuilt), modules, loads, from, fromName, debug);
 		// It may have been the stack of this thread that had no room (RQ0034), and the next run may have more (#33): not kept. One nested
 		// past the limit itself is refused as soon as it is parsed, so finding that again costs little.
 		if (added.Program.Diagnostics.Any(static diagnostic => diagnostic.Code == Syntax.Diagnostics.DiagnosticCode.NestedTooDeeply))
@@ -138,8 +138,11 @@ sealed class ProgramCache(int capacity)
 /// took the program just before it left the cache is not left holding unloaded code.
 /// </remarks>
 sealed class CachedProgram(string source, string path, TypeScope types, bool abutment, bool isChecked, TraceBinding trace, GivenVariables? given, BoundProgram program,
-	ModuleResolver? modules = null, ModuleLoad[]? loads = null, string? from = null, string fromName = "") : TierUp
+	ModuleResolver? modules = null, ModuleLoad[]? loads = null, string? from = null, string fromName = "", bool debug = false) : TierUp
 {
+	/// <summary>Whether the IL tier compiles it for a debugger (<see cref="ReqqEngine.Debug"/>).</summary>
+	public readonly bool Debug = debug;
+
 	/// <summary>For the code of an <c>interpret</c>, the file its <c>requires</c> count from; null for a script (<see cref="ProgramCache.Get"/>).</summary>
 	public readonly string? From = from;
 
@@ -227,7 +230,7 @@ sealed class CachedProgram(string source, string path, TypeScope types, bool abu
 		var loaded = Volatile.Read(ref script);
 		if (loaded is null)
 		{
-			var fresh = ScriptCompiler.Load(Program);
+			var fresh = ScriptCompiler.Load(Program, Debug);
 			loaded = Interlocked.CompareExchange(ref script, fresh, null) ?? fresh;
 		}
 

@@ -333,7 +333,6 @@ public partial class CommandTests
 			(["--build", script, "--sandbox"], "RQ9005: '--build' makes a program, which has no sandbox to keep"),
 			(["--build", "--trace", "all", script], "RQ9005: '--trace' is for a script that runs: to trace a program, write 'trace' in its script"),
 			(["--output", "x", script], "RQ9005: '--output' says where '--build' puts a program, and there is no '--build'"),
-			(["--debug", script], "RQ9005: '--debug' makes '--build' build a program for a debugger, and there is no '--build'"),
 			(["--name", "x", script], "RQ9005: '--name' names the program of '--build', and there is no '--build'"),
 			(["--reference", "x.dll", script], "RQ9005: '--reference' gives the program of '--build' a library, and there is no '--build'"),
 			(["--inputs", "x.txt", script], "RQ9005: '--inputs' writes what '--build' read, and there is no '--build'"),
@@ -351,6 +350,56 @@ public partial class CommandTests
 		}
 	}
 
+	/// <summary>
+	/// <c>reqq --debug</c> runs a script as <c>reqq</c> does, for a debugger: the same output and exit code, its arguments and its sandbox, and the same error with its
+	/// place. That it is compiled for a debugger shows in a .NET stack trace, which has the script's file and line then, and only then.
+	/// </summary>
+	/// <remarks>
+	/// The sandbox is kept: <c>File</c> is refused, as without the option. No debugger runs here; that one stops in such a script was tried by hand in both editors
+	/// (docs/design/visual-studio.md).
+	/// </remarks>
+	[Test]
+	public async Task A_script_runs_for_a_debugger()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("main.reqq", """
+			parse arg word
+			say word
+			try
+				say int.Parse(word)
+			catch e
+				say (e.StackTrace.Contains("main.reqq:line 4"))
+			end
+			exit 7
+			""");
+		var files = folder.Write("files.reqq", "use System.IO.File\nsay File.Exists(\"x\")");
+
+		await Assert.That(Reqq("--sandbox", "--debug", script, "--tier")).IsEqualTo(new Run(7, "--tier\nTrue\n", ""));
+		await Assert.That(Reqq("--sandbox", "--tier", "compiled", script, "--tier")).IsEqualTo(new Run(7, "--tier\nFalse\n", ""));
+		await Assert.That(Reqq("--sandbox", "--debug", files).Error).Contains("RQ0177");
+	}
+
+	/// <summary>
+	/// A debugger finds the clauses in a file, and only compiled code has them: so <c>--debug</c> without a script, with one from standard input, or with
+	/// the interpreter is refused (RQ9005), and does not start the REPL or run anything.
+	/// </summary>
+	[Test]
+	public async Task What_cannot_be_debugged_says_why()
+	{
+		using var folder = new ScriptFolder();
+		var script = folder.Write("a.reqq", "say 1");
+
+		foreach (var (args, error) in ((string[], string)[])[
+			(["--debug"], "'--debug' needs a script's file"),
+			(["--debug", "-"], "'--debug' needs a script's file"),
+			(["--debug", "--tier", "interpreter", script], "'--debug' compiles the script, and '--tier interpreter' does not"),
+		])
+		{
+			var run = ReqqWithInput("say 2", args);
+			await Assert.That((run.Code, run.Output)).IsEqualTo((1, "")).Because(error);
+			await Assert.That(run.Error).StartsWith("reqq: error RQ9005: " + error);
+		}
+	}
 	/// <summary>Builds <paramref name="script"/> and gives the program's path.</summary>
 	static string Build(string script)
 	{

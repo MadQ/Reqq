@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Diagnostics.SymbolStore;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 using Reqq.Semantics.Symbols;
@@ -10,8 +12,8 @@ using Reqq.Syntax.Parsing;
 
 namespace Reqq.Emit;
 
-// The debug information of a built program (docs/design/compiler.md, slice 4): a portable PDB, which says of the code which
-// clause it is, and which local is which variable. A debugger for .NET reads it, and so does a .NET stack trace. A script to run has none.
+// The debug information of a built program, and of a script that is run for a debugger (docs/design/compiler.md, slice 4): a portable PDB, which says of the code
+// which clause it is, and which local is which variable. A debugger for .NET reads it, and so does a .NET stack trace. Any other script to run has none.
 sealed partial class ScriptBuilder
 {
 	/// <summary>
@@ -21,13 +23,16 @@ sealed partial class ScriptBuilder
 
 	static readonly Guid Sha256 = new("8829d00f-11b8-4213-878b-770e8597ac16");
 
-	/// <summary>Whether the program is for a debugger: the JIT then leaves its code as it is, so each variable is there to see and each clause to stop at.</summary>
+	/// <summary>Whether the program, or the script to run, is for a debugger: the JIT then leaves its code as it is, so each variable is there to see and each clause to stop at.</summary>
 	bool debug;
 
 	readonly Dictionary<string, ISymbolDocumentWriter> documents = new(StringComparer.Ordinal);
 
-	/// <summary>Whether the code gets debug information: a program's does.</summary>
-	public bool HasSymbols => programName is not null;
+	/// <summary>The bytes of the PDB, once the assembly is made; null for code that gets none (<see cref="HasSymbols"/>).</summary>
+	byte[]? symbols;
+
+	/// <summary>Whether the code gets debug information: a program's does, and that of a script to run for a debugger.</summary>
+	public bool HasSymbols => programName is not null || debug;
 
 	/// <summary>
 	/// Marks what <paramref name="il"/> emits next as the clause, or the part of one, at <paramref name="node"/>, up to <paramref name="end"/>
@@ -96,7 +101,7 @@ sealed partial class ScriptBuilder
 		if (documents.TryGetValue(path, out var document))
 			return document;
 		var text = program.Syntax.Source.GetText(path);
-		var name = path.Length > 0 ? path : programName + ".reqq";
+		var name = path.Length > 0 ? path : (programName ?? "script") + ".reqq";
 		byte[]? hash = null;
 		try
 		{
@@ -120,6 +125,30 @@ sealed partial class ScriptBuilder
 		return document;
 	}
 
+	/// <summary>
+	/// The bytes of <paramref name="assembly"/>, whose types are made, with its PDB in <see cref="symbols"/>: a program that starts at <paramref name="main"/>, or a
+	/// library when that is null. <see cref="PersistedAssemblyBuilder.Save(Stream)"/> writes neither an entry point nor a PDB: that takes its metadata, and a writer of our own.
+	/// </summary>
+	byte[] ImageWithSymbols(PersistedAssemblyBuilder assembly, string name, MethodBuilder? main)
+	{
+		var metadata = assembly.GenerateMetadata(out var code, out var mapped, out var debugging);
+		// The method has its token only now.
+		var start = main is null ? default : MetadataTokens.MethodDefinitionHandle(main.MetadataToken & 0xFFFFFF);
+		var pdb = new PortablePdbBuilder(debugging, metadata.GetRowCounts(), start,
+			content => BlobContentId.FromHash(SHA256.HashData(content.SelectMany(blob => blob.GetBytes()).ToArray())));
+		var pdbImage = new BlobBuilder();
+		var pdbId = pdb.Serialize(pdbImage);
+		symbols = pdbImage.ToArray();
+		// By its name alone, as a debugger looks for it beside the program too, and which folder that will be is not known here.
+		var directory = new DebugDirectoryBuilder();
+		directory.AddCodeViewEntry(name + ".pdb", pdbId, pdb.FormatVersion);
+		var characteristics = Characteristics.ExecutableImage | (main is null ? Characteristics.Dll : 0);
+		var pe = new ManagedPEBuilder(new PEHeaderBuilder(imageCharacteristics: characteristics), new MetadataRootBuilder(metadata), code, mapped,
+			debugDirectoryBuilder: directory, entryPoint: start);
+		var image = new BlobBuilder();
+		pe.Serialize(image);
+		return image.ToArray();
+	}
 	/// <summary>What the JIT may do with the program's code: with <see cref="debug"/>, nothing that a debugger would show.</summary>
 	CustomAttributeBuilder Debuggable() =>
 		new(typeof(DebuggableAttribute).GetConstructor([typeof(DebuggableAttribute.DebuggingModes)])!,

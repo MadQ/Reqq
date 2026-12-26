@@ -89,7 +89,7 @@ As built (`ProgramCode`, `ProgramInterpreter`), the program calls one method of 
 ### Debug information
 
 *Built 2026-12-25.* `main.pdb` is a portable PDB, as C#'s compiler writes one. **Breakpoints in `main.reqq` work in a built program,** in Visual Studio 2026 and in Code with the C# extension, with stepping (into a
-lambda too, and over an `await`), the variables, and the calls that led there [tried in both, the `await` in Code alone]. So the [debug adapter](visual-studio.md#running-and-debugging) would be for scripts alone, and F5 in a project need not wait for it.
+lambda too, and over an `await`), the variables, and the calls that led there [tried in both, the `await` in Code alone]. F5 in a project needs nothing more.
 
 - **`--debug` makes a program for a debugger.** With it the JIT compiles the code as it was written, so each clause can be stopped at and each variable seen, and it runs slower. Without it a debugger takes the program for
 	somebody else's: with *Just My Code* on, as it is by default, breakpoints aren't hit [tried]. The PDB is written either way, for the lines in a stack trace. *Rejected:* `--debug` as the default. A program is mostly built to be
@@ -103,7 +103,8 @@ lambda too, and over an `await`), the variables, and the calls that led there [t
 - **The language in the PDB is C#'s.** A debugger picks by it what evaluates expressions, so a watch is written in C#. An ID of our own would need an evaluator of our own.
 - **The script is named by its full path** on the machine that built it, as C# does, with the hash of its bytes: a debugger refuses breakpoints in a file that has changed since. So a PDB tells whoever gets it that path. The program runs without it.
 - **What an `interpret` runs can't be debugged,** as it is compiled in memory as the program runs.
-- **A script to run gets none of this,** so `reqq main.reqq` is as fast as before.
+- **A script to run gets none of this,** so `reqq main.reqq` is as fast as before. With `--debug` it does, in memory, for [debugging it](visual-studio.md#running-and-debugging) without building it (2026-12-26).
+	`ReqqEngine.Debug` is the same for a host.
 
 ### Libraries given from outside
 

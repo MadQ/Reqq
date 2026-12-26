@@ -9,7 +9,7 @@ using Reqq.Syntax.Parsing;
 namespace Reqq.Emit;
 
 /// <summary>A compiled script: the bytes of its assembly, the place of each statement number, and the dynamic sites its code calls by index.</summary>
-sealed record CompiledImage(byte[] Assembly, int[] Places, string[] Paths, DynamicSite[] Sites, int Environments, System.Globalization.CultureInfo? Culture, bool NeedsTracer);
+sealed record CompiledImage(byte[] Assembly, int[] Places, string[] Paths, DynamicSite[] Sites, int Environments, System.Globalization.CultureInfo? Culture, bool NeedsTracer, byte[]? Symbols);
 
 /// <summary>
 /// A lambda's closure class (its constructor, its field for the script, its fields for the boxes of
@@ -125,12 +125,12 @@ sealed partial class ScriptBuilder
 		movableWalks = [.. program.Loops.Select(loop => loop.Loop).OfType<BoundForEach>()];
 	}
 
-	/// <summary>Compiles <paramref name="program"/>, which has no errors, to an assembly.</summary>
-	public static CompiledImage Build(BoundProgram program)
+	/// <summary>Compiles <paramref name="program"/>, which has no errors, to an assembly; with <paramref name="debug"/>, one for a debugger, with its PDB.</summary>
+	public static CompiledImage Build(BoundProgram program, bool debug)
 	{
 		if (program.HasErrors)
 			throw new InvalidOperationException("A program with errors cannot be compiled.");
-		return new ScriptBuilder(program).Build();
+		return new ScriptBuilder(program) { debug = debug }.Build();
 	}
 
 	CompiledImage Build()
@@ -228,19 +228,24 @@ sealed partial class ScriptBuilder
 		if (paths.Count == 0)
 			paths.Add(program.Syntax.Source.Path);
 		byte[] image;
-		if (programName is null)
+		if (programName is not null)
+		{
+			image = ProgramImage(assembly, constructor);
+		}
+		else if (debug)
+		{
+			assembly.SetCustomAttribute(Debuggable());
+			image = ImageWithSymbols(assembly, TypeName, main: null);
+		}
+		else
 		{
 			using var stream = new MemoryStream();
 			assembly.Save(stream);
 			image = stream.ToArray();
 		}
-		else
-		{
-			image = ProgramImage(assembly, constructor);
-		}
 
 		ExceptionTables.Sort(image);
-		return new CompiledImage(image, [.. places], [.. paths], [.. sites], program.Environments.Length, program.Culture, program.NeedsTracer);
+		return new CompiledImage(image, [.. places], [.. paths], [.. sites], program.Environments.Length, program.Culture, program.NeedsTracer, symbols);
 	}
 
 	/// <summary>

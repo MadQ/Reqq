@@ -64,6 +64,18 @@ public CultureInfo? Culture { get; set; }
 
 The culture scripts format and parse numbers in, unless a script pins its own with `#culture` ([numeric model §6](../design/numeric-model.md#6-overflow-division-and-formatting)). `null`, the default, is the current culture of the thread that runs the script.
 
+### Debug
+
+```csharp
+public bool Debug { get; set; }
+```
+
+Whether [`Run`](reqqengine.md#run) and [`RunAsync`](reqqengine.md#runasync) compile a script for a .NET debugger that is attached to the process: it can then stop at each clause and show each variable. `false` unless set.
+
+The script is compiled whatever [`Tier`](reqqengine.md#tier) says, with its debug information in memory, and .NET does not optimize its code, so it runs slower. The debugger finds a script, and a module, by the path that the host gives it. A stack trace of .NET then names their lines too.
+
+The debugger can't step into the code of an `interpret`, nor into the entries of a [`ReqqSession`](reqqsession.md), which run on the interpreter. What the script may use stays as it is, but whoever debugs it can run any code in the process. A script compiled before a change is compiled again on its next run.
+
 ### ErrorOutput
 
 ```csharp
