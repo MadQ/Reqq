@@ -1,6 +1,7 @@
-Reqq is under the MIT License (LICENSE). The reqq command, and the Reqq.Cli and
-Reqq.Sdk packages, bring along these libraries by others, each under a license of its
-own. Their code is unchanged; some builds have them compiled for one system.
+Reqq is under the MIT License. The reqq command, and the packages Reqq.Cli,
+Reqq.Sdk and Reqq.Packages, bring along libraries by others, each under a license
+of its own. Reqq.Packages has all of these but PrettyPrompt and TextCopy. Their code
+is unchanged; some builds have them compiled for one system.
 
 ================================================================================
 
