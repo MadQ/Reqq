@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-26 00:04 EST (Eastern Standard Time)**
+**2026-12-26 00:55 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `d39c85b`. All 3,429 tests passed on its branch, on Windows. No branch waits.
+merged into `dev` and pushed. The last merge is `6f3429d`. All 3,433 tests passed on `6e270af`, on Windows; only the editors' extensions and docs changed after it. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -72,6 +72,9 @@ merged into `dev` and pushed. The last merge is `d39c85b`. All 3,429 tests passe
 | `08c07d2` | `Reqq.Sdk`, slice 5 of 7 of Visual Studio: `dotnet build`, `run` and `publish` make a program of a `.rqproj`, with its packages and C# projects ([page](../language/projects.md)). The compiler is in the package. `--reference`, `--name` and `--inputs` for `--build`; `use Dapper`, a namespace of one word, when a library has it; RQ9010. `Reqq.Sdk.Tests` builds real projects, without the network |
 | `37b8788` | `.rqproj` in Visual Studio 2026, slice 6 of 7: it opens, builds and debugs one, with a template that `dotnet new` has too. Editors know a project's libraries, from a list a build leaves in `obj` ([how](../design/visual-studio.md#how-an-editor-knows-a-project)); the language server looks for changed files itself. `references` for `ReqqEngine.Check`, `Classify`, `Complete` and `Describe`. The extension is 0.5.0 |
 | `d39c85b` | In an editor, a project's scripts may use every .NET type with no `use`, as in its build ([why](../design/visual-studio.md#how-an-editor-knows-a-project)). A check sees no other open script's libraries |
+| `433204d` | `reqq --debug` runs a script for a .NET debugger, with its debug information in memory ([page](../language/command.md#debugging-a-script)); `ReqqEngine.Debug` for hosts. No debug adapter of our own is needed, which is idea 24 now |
+| `21a7acf` | F5 in Visual Studio Code debugs the open script, with no `launch.json`, by the C# extension's debugger. The extension is 0.7.0 |
+| `6f3429d` | F5 in Visual Studio debugs the open script when no solution is open, and *Debug Reqq Script* always. The extension is 0.6.0. The last of the seven slices |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -220,6 +223,8 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (ย
 - An update of the Visual Studio extension over an older version needs `devenv /updateconfiguration` once ([editors](../../editors/README.md#visual-studio)). Only installing with `VSIXInstaller` was tried.
 - `.rqproj` in Visual Studio was tried by scripts that drove 2026 in a throwaway profile: opening, building, a breakpoint, the template. No test covers it. *Add > New Item* was not tried.
 - An editor doesn't find a project whose `obj` lies elsewhere, nor that of a module outside its folder ([page](../language/projects.md#in-an-editor)). It was not tried in Visual Studio Code's window.
+- Debugging a script was tried by hand on Windows, in Visual Studio 2026 and Visual Studio Code, not on Linux or macOS. No test starts a debugger. With a Debug build of `reqq`, stepping also goes into
+  Reqq's own code; a Release build's is passed over. Watches are in C#, and an `interpret`'s code can't be stepped into.
 - A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
 - The site was looked at in Chrome only, at one window size. No CI builds it, and it isn't hosted anywhere.
 
@@ -231,9 +236,8 @@ real terminal.
 Candidates, none started and in no order:
 
 - **Packages,** `requires package "Dapper" "2.1.35"`, agreed too, four slices ([the note](../design/packages.md)).
-- **Visual Studio, slice 7:** a debug adapter ([the note](../design/visual-studio.md#slices), slices agreed).
 - **`Reqq.Sdk` on nuget.org:** nothing is published. Until then a project needs the package from a folder.
-- **Ideas 14, 17 and 21** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
+- **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (ยง16), when the owner wants to return to it.
