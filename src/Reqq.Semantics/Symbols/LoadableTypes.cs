@@ -124,19 +124,8 @@ static class LoadableTypes
 			return true;
 		// One loaded since, from elsewhere: a plug-in's.
 		foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-		{
-			if (assembly.IsDynamic)
-				continue;
-			try
-			{
-				if (assembly.GetExportedTypes().Any(t => t.Namespace is { } ns && IsUnder(ns)))
-					return true;
-			}
-			catch (Exception e) when (e is NotSupportedException or ReflectionTypeLoadException or FileNotFoundException)
-			{
-				// Its types cannot be listed; WithNamespace passes such an assembly over too.
-			}
-		}
+			if (!assembly.IsDynamic && AssemblyTypes.Namespaces(assembly).Any(IsUnder))
+				return true;
 
 		return false;
 

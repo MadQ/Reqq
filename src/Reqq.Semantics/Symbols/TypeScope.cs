@@ -273,7 +273,7 @@ public sealed class TypeScope
 
 	/// <summary>The loaded library that one of the <see cref="Libraries"/> needs and that has public types in namespace <paramref name="ns"/>, exactly; null for none, or where .NET has that namespace too.</summary>
 	public Assembly? NeededLibraryWith(string ns) => Libraries.IsEmpty || LoadableTypes.IsPlatformNamespace(ns) ? null
-		: AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic).SelectMany(PublicTypes).FirstOrDefault(t => t.Namespace == ns && IsNeededByLibrary(t))?.Assembly;
+		: AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => !a.IsDynamic && AssemblyTypes.Find(a, ns: ns).Any(IsNeededByLibrary));
 
 	/// <summary>A public type of the <see cref="Libraries"/> called <paramref name="name"/> with <paramref name="arity"/> type parameters, in scope or not, for a diagnostic.</summary>
 	public Type? FindInLibraries(string name, int arity)
@@ -443,7 +443,7 @@ public sealed class TypeScope
 	/// collectible (a compiled script is both, a plug-in's load context may be the latter: name its assembly). Exactly that
 	/// namespace, none below it. The namespace is remembered, for a script's <c>use</c> of it (<see cref="IsNamespaceGranted"/>).
 	/// </summary>
-	/// <remarks>Reads the exported types of every loaded assembly when none is named: a few milliseconds, once per call.</remarks>
+	/// <remarks>Reads the names of the types in every loaded assembly when none is named: a few milliseconds the first time, then less than one.</remarks>
 	/// <exception cref="ArgumentException">No public type is in <paramref name="ns"/> where the grant looks: a misspelt name, or an assembly not loaded yet.</exception>
 	public TypeScope WithNamespace(string ns, Assembly? assembly = null)
 	{
@@ -454,17 +454,8 @@ public sealed class TypeScope
 		{
 			if (assembly is null && (from.IsDynamic || from.IsCollectible))
 				continue;
-			Type[] types;
-			try
-			{
-				// A named assembly may be a facade (System.Runtime), whose types are forwarded to where they live, not exported.
-				types = assembly is null ? from.GetExportedTypes() : [.. from.GetExportedTypes(), .. from.GetForwardedTypes().Where(t => t.IsPublic)];
-			}
-			catch (Exception e) when (assembly is null && e is NotSupportedException or ReflectionTypeLoadException or FileNotFoundException)
-			{
-				continue;
-			}
-
+			// A named assembly may be a facade (System.Runtime), whose types are forwarded to where they live, not exported.
+			var types = assembly is null ? AssemblyTypes.Find(from, ns: ns) : [.. from.GetExportedTypes(), .. from.GetForwardedTypes().Where(t => t.IsPublic)];
 			// The nested types come with the types they are in, as with a grant by type.
 			foreach (var type in types)
 				if (!type.IsNested && type.Namespace == ns)
@@ -786,18 +777,8 @@ public sealed class TypeScope
 		{
 			if (assembly.IsDynamic)
 				continue;
-			Type[] types;
-			try
-			{
-				types = assembly.GetExportedTypes();
-			}
-			catch (Exception e) when (e is NotSupportedException or ReflectionTypeLoadException or FileNotFoundException)
-			{
-				continue;
-			}
-
-			foreach (var type in types)
-				if (!type.IsNested && type.Name == metadataName && type.Namespace?.StartsWith("System", StringComparison.Ordinal) == true)
+			foreach (var type in AssemblyTypes.Find(assembly, metadataName))
+				if (type.Namespace?.StartsWith("System", StringComparison.Ordinal) == true)
 					return type;
 		}
 
@@ -814,15 +795,8 @@ public sealed class TypeScope
 		{
 			if (assembly.IsDynamic || grantable && assembly.IsCollectible)
 				continue;
-			try
-			{
-				foreach (var type in assembly.GetExportedTypes())
-					if (type.Namespace == ns)
-						return true;
-			}
-			catch (Exception e) when (e is NotSupportedException or ReflectionTypeLoadException or FileNotFoundException)
-			{
-			}
+			if (AssemblyTypes.Find(assembly, ns: ns).Any())
+				return true;
 		}
 
 		return false;
