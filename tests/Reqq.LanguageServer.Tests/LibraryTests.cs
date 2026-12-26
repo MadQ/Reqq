@@ -334,12 +334,17 @@ public sealed class LibraryTests : IDisposable
 			await Assert.That(editor.Published().Problems).IsEmpty();
 		}
 
-		foreach (var lacking in (string[])["use Acme.Tools.Hammer\nsay Hammer()", "say Acme.Tools.Hammer()", "use Acme.Tools\nsay Hammer()"])
+		foreach (var lacking in (string[])["use Acme.Tools.Hammer\nsay Hammer()", "say Acme.Tools.Hammer()", "use Acme.Tools\nsay Hammer()",
+			"say Acme.Widgets.Widget.Finish.Painted", "f as Acme.Widgets.Widget.Finish? = null\nsay f", "b as Acme.Widgets.Box of int? = null\nsay b"])
 		{
 			editor.Open(Script("without/a.reqq"), lacking);
-			await Assert.That(editor.Published().Problems).IsNotEmpty();
+			var problems = editor.Published().Problems;
+			await Assert.That(problems).IsNotEmpty().Because(lacking);
+			// Its advice, a 'use', would be of no help.
+			await Assert.That(string.Join(", ", problems)).DoesNotContain("RQ0133").Because(lacking);
 		}
 	}
+
 	/// <summary>
 	/// A project from anywhere can list what it likes, so a library on a network share is not looked at unless the project is on that share: opening a file there tells another
 	/// computer who the user is, and here it would happen when a script is opened.

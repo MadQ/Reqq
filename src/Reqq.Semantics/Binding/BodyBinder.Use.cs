@@ -196,7 +196,7 @@ sealed partial class BodyBinder
 	Type? InRequestedNamespace(string name, int arity)
 	{
 		foreach (var ns in program.RequestedNamespaces)
-			if (LoadableTypes.Find(ns, arity == 0 ? name : $"{name}`{arity}") is { } type)
+			if (LoadableTypes.Find(ns, arity == 0 ? name : $"{name}`{arity}", program.Types) is { } type)
 				return type;
 		return null;
 	}
