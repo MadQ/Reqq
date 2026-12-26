@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-26 16:21 EST (Eastern Standard Time)**
+**2026-12-26 17:01 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `b2c660b`. All 3,538 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
+merged into `dev` and pushed. The last merge is `bd38d99`. All 3,549 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -82,6 +82,8 @@ merged into `dev` and pushed. The last merge is `b2c660b`. All 3,538 tests passe
 | `dd13a76` | Reqq is under the [MIT License](../../LICENSE), as the owner chose, with [third-party notices](../../THIRD-PARTY-NOTICES.txt) that go with the command and into the packages; and a contributing guide, a code of conduct, a security policy and templates, for GitHub's community standards. `Reqq.Packages` can be packed. The extensions are 0.8.1 (Code) and 0.7.1 (Visual Studio) |
 | `31ad1d9` | The site's `css-what` and `domutils` are versions without known vulnerabilities, by an override ([site/README.md](../../site/README.md)) |
 | `b2c660b` | #39: a search of every loaded assembly reads the names in its metadata (`AssemblyTypes` in `Reqq.Runtime`) and loads only the types that match. The crash's cause was never found |
+| `ff01d73` | The four NuGet packages are ready to be published ([design § 14](../design/language-design.md#packages)): `Reqq.Hosting` has all of Reqq's assemblies in it, each has a page, and tests install them from a folder |
+| `bd38d99` | `.github/workflows/release.yml`, which makes and publishes them, started by hand |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -257,8 +259,9 @@ real terminal.
 Candidates, none started and in no order:
 
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
-- **Packages on nuget.org,** once the repository is public, as proposed to the owner. `Reqq.Hosting` depends on `Reqq.Emit`, `Reqq.Interpreter` and `Reqq.Program`, which are not packed, so it can't be installed yet. Until then a
-  `.rqproj` needs `Reqq.Sdk` from a folder. When the repository goes public, switch on GitHub's private vulnerability reporting, which SECURITY.md points to.
+- **Publishing on nuget.org,** once the repository is public. Nothing is published yet, and the workflow has never run on GitHub: its commands were tried in fresh clones on Windows, all but the upload. A first run
+  without the box ticked shows whether it works there. The owner has to set up what the head of `release.yml` lists, and wants the prefix `Reqq.` reserved (a mail to account@nuget.org). Afterwards the notes "not on nuget.org yet" go: in
+  `README.md`, `run-a-script.md`, `first-script.md` and `projects.md`. When the repository goes public, switch on GitHub's private vulnerability reporting, which SECURITY.md points to.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
