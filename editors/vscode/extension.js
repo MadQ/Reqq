@@ -136,8 +136,8 @@ async function resolveDebugConfiguration(folder, config) {
 		// Where reqq can ask for what the script needs, and the script can read what is typed.
 		console: 'integratedTerminal',
 		internalConsoleOptions: 'neverOpen',
-		// A variable such as ${file} has its value only after this.
-		cwd: path.isAbsolute(script) ? path.dirname(script) : script === '${file}' ? '${fileDirname}' : folder?.uri.fsPath,
+		// The script's folder. The variables in it get their values only after this, so ${workspaceFolder}/a/b.reqq gives ${workspaceFolder}/a.
+		cwd: script === '${file}' ? '${fileDirname}' : /[\\/]/.test(script) ? path.dirname(script) : folder?.uri.fsPath,
 		...rest,
 		name: rest.name || path.basename(script),
 		type: 'coreclr',
