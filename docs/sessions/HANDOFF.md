@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-26 02:24 EST (Eastern Standard Time)**
+**2026-12-26 02:38 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `73ee947`. All 3,526 tests passed on it, on Windows: one, a sample with a regex, only when its suite ran again by itself, as its time limit had run out with all suites at once. No branch waits.
+merged into `dev` and pushed. The last merge is `9b6e2de`. All 3,529 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -76,7 +76,8 @@ merged into `dev` and pushed. The last merge is `73ee947`. All 3,526 tests passe
 | `21a7acf` | F5 in Visual Studio Code debugs the open script, with no `launch.json`, by the C# extension's debugger. The extension is 0.7.0 |
 | `6f3429d` | F5 in Visual Studio debugs the open script when no solution is open, and *Debug Reqq Script* always. The extension is 0.6.0. The last of the seven slices |
 | `a6da0e3` | Two libraries with a type of one full name can be used together; naming the type is RQ0228. Any `use` of its namespace crashed `reqq` before |
-| `73ee947` | NuGet packages in scripts, slice 1 of 3: `requires package "Dapper" "2.1.35"` ([page](../language/packages.md), [why](../design/packages.md)), RQ0056 to RQ0059, `ReqqEngine.Packages` for hosts, the library `Reqq.Packages` with NuGet in a process of its own, `--allow package:` and `--allow feed:`, and `--build`. Packages with native code are an error, and so is the clause in the REPL and the editors |
+| `73ee947` | NuGet packages in scripts, slice 1 of 3: `requires package "Dapper" "2.1.35"` ([page](../language/packages.md), [why](../design/packages.md)), RQ0056 to RQ0059, `ReqqEngine.Packages` for hosts, the library `Reqq.Packages` with NuGet in a process of its own, `--allow package:` and `--allow feed:`, and `--build`. The clause is an error in the REPL and the editors |
+| `9b6e2de` | Packages with native code, slice 2 of 3: `Microsoft.Data.Sqlite` works, in a run and in a built program. `PackageFiles.NativeFiles` for hosts. A package with no library of its own stands for those it needs |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -241,7 +242,7 @@ real terminal.
 
 Candidates, none started and in no order:
 
-- **Packages, slices 2 and 3:** native code, tried with SQLite, then the REPL and the editors ([the note](../design/packages.md)). Agreed; each waits for the owner's go-ahead.
+- **Packages, slice 3,** the last: the REPL and the editors ([the note](../design/packages.md)). Agreed; it waits for the owner's go-ahead.
 - **The rare crash** of [#39](https://github.com/MadQ/Reqq/issues/39): an error that reads names from metadata would avoid it.
 - **`Reqq.Sdk` on nuget.org:** nothing is published. Until then a project needs the package from a folder.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
