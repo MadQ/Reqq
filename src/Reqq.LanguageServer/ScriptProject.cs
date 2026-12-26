@@ -56,9 +56,9 @@ sealed class ScriptProject
 			{
 				files = Directory.GetFiles(folder, "*.rqproj");
 			}
-			catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
 			{
-				continue; // a script that was never saved, in a folder that is not there, or one that may not be listed
+				continue; // a script that was never saved, in a folder that is not there or can't be, or one that may not be listed
 			}
 
 			if (files.Length == 0)

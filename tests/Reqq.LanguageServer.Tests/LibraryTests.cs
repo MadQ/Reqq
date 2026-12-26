@@ -251,6 +251,10 @@ public sealed class LibraryTests : IDisposable
 		var uri = Script("kettle/parts/a.reqq");
 		using var editor = new Editor(looksAtFiles: true);
 
+		// A path that no file can have, which every look at the files meets from here on, and must not end the server.
+		editor.Open("file:///c:/a%00b/x.reqq", "say 1");
+		editor.Published();
+
 		editor.Open(uri, text);
 		await Assert.That(editor.Published().Diagnostics.ToJsonString()).DoesNotContain("kettle.rqproj");
 
