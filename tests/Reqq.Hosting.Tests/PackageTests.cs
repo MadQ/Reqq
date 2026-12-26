@@ -171,6 +171,58 @@ public class PackageTests
 		await Assert.That(output.ToString()).IsEqualTo("a (2)\n4\nb (3)\n5\n");
 	}
 
+	/// <summary>Native code that a later entry of a session brings is found for the library of an earlier one that calls it, also when that has looked for it in vain before.</summary>
+	/// <remarks>
+	/// .NET asks the load context that the library is in, which was made before that code was known. <see cref="System.Runtime.InteropServices.NativeLibrary"/> asks it as a call of the library's would. The file is a
+	/// copy of one of .NET's under a name of this test's own, as Windows finds a loaded DLL by its name for the whole process.
+	/// </remarks>
+	[Test]
+	public async Task A_later_entry_can_bring_the_native_code()
+	{
+		var own = Directory.GetFiles(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "*System.IO.Compression.Native.*").First(file => Path.GetExtension(file) is ".dll" or ".so" or ".dylib");
+		// Not beside the library, where .NET looks by itself.
+		var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "alone", "native")).FullName;
+		var native = Path.Combine(folder, "acme_later" + Path.GetExtension(own));
+		File.Copy(own, native, overwrite: true);
+		// A copy, which only this test loads, to find it again.
+		var copy = Path.Combine(Path.GetDirectoryName(folder)!, "Acme.Widgets.dll");
+		File.Copy(Path.Combine(Folder, "Acme.Widgets.dll"), copy, overwrite: true);
+		PackageFiles widgets = new("Acme.Widgets", "1.2.0", [copy]);
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Packages = packages => new(packages.Count == 1 ? [widgets] : [widgets, new("Acme.Later", "1.0.0", [], [native])]) });
+		session.Run("requires package \"Acme.Widgets\" \"1.2.0\"");
+		var library = AppDomain.CurrentDomain.GetAssemblies().Single(a => !a.IsDynamic && a.Location == copy);
+		bool IsFound() => System.Runtime.InteropServices.NativeLibrary.TryLoad("acme_later", library, null, out _);
+
+		await Assert.That(IsFound()).IsFalse();
+		session.Run("requires package \"Acme.Later\" \"1.0.0\"");
+		await Assert.That(IsFound()).IsTrue();
+	}
+
+	/// <summary>When a package that an entry adds needs a library that no package has, the error names that package, not one of an earlier entry's, which are asked for with it and come first.</summary>
+	/// <remarks>The library is made here: its one method gives a type of <c>Acme.Lost</c>, which is never written to disk. Any that the suite has as a file, another test may have loaded, and .NET would find it.</remarks>
+	[Test]
+	public async Task A_sessions_error_names_the_package_that_was_added()
+	{
+		System.Reflection.Emit.PersistedAssemblyBuilder Library(string name) => new(new(name) { Version = new(1, 0) }, typeof(object).Assembly);
+		const System.Reflection.TypeAttributes shown = System.Reflection.TypeAttributes.Public;
+		var lost = Library("Acme.Lost").DefineDynamicModule("Acme.Lost").DefineType("Acme.Lost.Key", shown);
+		lost.CreateType();
+		var door = Library("Acme.Doors");
+		var type = door.DefineDynamicModule("Acme.Doors").DefineType("Acme.Doors.Door", shown);
+		var code = type.DefineMethod("Open", System.Reflection.MethodAttributes.Public | System.Reflection.MethodAttributes.Static, lost, []).GetILGenerator();
+		code.Emit(System.Reflection.Emit.OpCodes.Ldnull);
+		code.Emit(System.Reflection.Emit.OpCodes.Ret);
+		type.CreateType();
+		var file = Path.Combine(Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "alone")).FullName, "Acme.Doors.dll");
+		door.Save(file);
+
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Packages = packages => new(packages.Count == 1 ? Widgets : [.. Widgets, new("Acme.Doors", "1.0.0", [file])]) });
+		session.Run("requires package \"Acme.Widgets\" \"1.2.0\"");
+		var error = session.Run("requires package \"Acme.Doors\" \"1.0.0\"\nuse Acme.Doors\nsay Door.Open()").Diagnostics.Single();
+
+		await Assert.That($"{error.Id} {error.Line} {error.Message}").IsEqualTo("RQ0057 1 The package 'Acme.Doors' can't be loaded: the library 'Acme.Lost' is needed, and no package of the script's has it.");
+	}
+
 	/// <summary>
 	/// What a session has loaded stays, so a later package with which one of those would have to be another version is RQ0057, whose message names it, both versions, and what to do. The session
 	/// goes on with what it has.

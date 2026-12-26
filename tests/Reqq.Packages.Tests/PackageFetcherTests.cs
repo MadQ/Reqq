@@ -143,6 +143,7 @@ public class PackageFetcherTests
 		await Assert.That(Again()).IsEqualTo("907060870\n");
 		await Assert.That(fetches).IsEqualTo(2);
 	}
+
 	/// <summary>
 	/// A package with no library of its own is a name for those it needs, so a script that requires it may use their types. It goes no further: what a package with a library needs is still to be
 	/// required (RQ0226), here <c>Acme.Gears</c>.

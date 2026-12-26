@@ -74,6 +74,19 @@ public sealed class PackageContext(IEnumerable<string> files, IEnumerable<string
 	// By the file's name, whose capitals count where they do for .NET, or a program built of the script would not find what the script did.
 	readonly Dictionary<string, string> natives = (natives ?? []).DistinctBy(Path.GetFileName, SystemNames).ToDictionary(file => Path.GetFileName(file)!, SystemNames);
 
+	/// <summary>The context of a later entry's packages, which can have what a library here did without so far, its native code say: .NET asks the context that the library is in. Of several, the last made one: it has the files of all.</summary>
+	volatile PackageContext? after;
+
+	/// <summary>Has the contexts before this one look here for what they lack.</summary>
+	public PackageContext Joined()
+	{
+		for (var earlier = before; earlier is not null; earlier = earlier.Before)
+			earlier.after = this;
+		return this;
+	}
+
+	PackageContext? Before => before;
+
 	static StringComparer SystemNames => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
 	/// <summary>What the file of the native library that .NET code calls <paramref name="name"/> can be called, as .NET tries them on one system or another.</summary>
@@ -101,7 +114,7 @@ public sealed class PackageContext(IEnumerable<string> files, IEnumerable<string
 		if (before?.Find(assemblyName) is { } there)
 			return there;
 		if (!files.TryGetValue(assemblyName.Name!, out var file))
-			return null;
+			return after is { } later && later.files.ContainsKey(assemblyName.Name!) ? later.LoadFromAssemblyName(assemblyName) : null;
 		return IsThereAnyway(file) ? null : LoadFromAssemblyPath(file);
 	}
 
@@ -109,7 +122,7 @@ public sealed class PackageContext(IEnumerable<string> files, IEnumerable<string
 	protected override nint LoadUnmanagedDll(string unmanagedDllName)
 	{
 		foreach (var spelling in NativeSpellings(unmanagedDllName))
-			if (natives.TryGetValue(spelling, out var file))
+			if (natives.TryGetValue(spelling, out var file) || after?.natives.TryGetValue(spelling, out file) == true)
 				return LoadUnmanagedDllFromPath(file);
 		return 0; // .NET looks by itself: beside the library, and in the system.
 	}

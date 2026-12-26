@@ -101,7 +101,7 @@ sealed partial class BodyBinder
 		var found = lookup(packages);
 		program.IsAskingHost = false;
 		program.PackageLoad = (packages, found);
-		program.PackagePlace = asked[0].Name.Span;
+		program.FirstPackage = (asked[0].Package.Id, asked[0].Name.Span);
 		foreach (var problem in found.Problems)
 		{
 			var at = asked.Find(a => a.Package.Is(problem.Id));

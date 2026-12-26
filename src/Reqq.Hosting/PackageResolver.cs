@@ -177,7 +177,7 @@ public sealed class ScriptPackages
 			if (loaded.Found.Packages.FirstOrDefault(own => own.Id.Equals(package.Id, StringComparison.OrdinalIgnoreCase)) is { } own && !own.Version.Equals(package.Version, StringComparison.OrdinalIgnoreCase)
 				&& own.Libraries.Any(file => !PackageContext.IsThereAnyway(file)))
 				return Failed([new(requests[^1].Id, $"it needs the package '{package.Id}' in version {package.Version}, and this session has loaded {own.Version}, which stays: start a new session, and require it first", Refused: false)]);
-		var next = new PackageContext(Files, NativeFiles, loaded.Context);
+		var next = new PackageContext(Files, NativeFiles, loaded.Context).Joined();
 		return Load(requests, new SessionPackages(this, next), () => next);
 	}
 
