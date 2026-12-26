@@ -20,7 +20,7 @@ foreach (var diagnostic in result.Diagnostics)
 ```
 
 ```output
-The kettle is on
+the kettle is on
 ```
 
 - **A package's code is not in the sandbox,** and like this, a script may name any package. For scripts you don't trust, decide for each package with `RefuseToFetch` and `Refuse`.
