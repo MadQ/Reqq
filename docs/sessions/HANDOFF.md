@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-26 15:48 EST (Eastern Standard Time)**
+**2026-12-26 15:52 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `dd13a76`. All 3,534 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
+merged into `dev` and pushed. The last merge is `31ad1d9`. All 3,534 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -80,6 +80,7 @@ merged into `dev` and pushed. The last merge is `dd13a76`. All 3,534 tests passe
 | `c3d15f1` | Packages with native code, slice 2 of 3: `Microsoft.Data.Sqlite` works, in a run and in a built program. `PackageFiles.NativeFiles` for hosts. A package with no library of its own stands for those it needs |
 | `cd3dbcd` | Packages in the REPL and in editors, slice 3 of 3, the last. An entry can add packages at any time, after `#allow package:Dapper@2.1.35`; what is loaded stays. An editor knows what was fetched before, or what its project has, runs none of it and fetches nothing: *Fetch Packages* runs the new `reqq --fetch main.reqq` in a terminal. `ReplLoop.EntryCancellation` and `PackageFetcher.Find` for hosts. The extensions are 0.8.0 (Code) and 0.7.0 (Visual Studio) |
 | `dd13a76` | Reqq is under the [MIT License](../../LICENSE), as the owner chose, with [third-party notices](../../THIRD-PARTY-NOTICES.txt) that go with the command and into the packages; and a contributing guide, a code of conduct, a security policy and templates, for GitHub's community standards. `Reqq.Packages` can be packed. The extensions are 0.8.1 (Code) and 0.7.1 (Visual Studio) |
+| `31ad1d9` | The site's `css-what` and `domutils` are versions without known vulnerabilities, by an override ([site/README.md](../../site/README.md)) |
 
 What comes next is the owner's choice: see *Next*.
 
