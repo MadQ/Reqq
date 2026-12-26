@@ -79,11 +79,14 @@ static partial class BuiltPrograms
 	/// Throws when the PDB <paramref name="file"/> has a point that a debugger could not show, or would show at the wrong place: outside the text of <paramref name="source"/>, or
 	/// one that starts or ends in the space between two clauses. A method starts with hidden code, so a step into it goes on to its first clause.
 	/// </summary>
-	/// <remarks>Of a program with modules it checks nothing, as their texts are not at hand. Which clause has which point, <c>Reqq.Hosting.Tests</c> says, on a few programs.</remarks>
+	/// <remarks>Of a program with modules it checks only that each method is of one file, as their texts are not at hand. Which clause has which point, <c>Reqq.Hosting.Tests</c> says, on a few programs.</remarks>
 	static void CheckPoints(string source, string file)
 	{
 		using var provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(file));
 		var pdb = provider.GetMetadataReader();
+		// No debugger finds a method whose points are in two files. Its document is then not in the method's row.
+		if (pdb.MethodDebugInformation.Select(pdb.GetMethodDebugInformation).Any(method => !method.SequencePointsBlob.IsNil && method.Document.IsNil))
+			throw new InvalidDataException("A method has points in two files.");
 		if (pdb.Documents.Count > 1)
 			return;
 		var lines = source.Split('\n');

@@ -4,6 +4,7 @@ using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Security.Cryptography;
 using System.Text;
+using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Lexing;
 using Reqq.Syntax.Parsing;
 
@@ -46,9 +47,17 @@ sealed partial class ScriptBuilder
 		il.MarkSequencePoint(DocumentOf(path), from.Line + 1, startColumn, Math.Max(from.Line, to.Line) + 1, endColumn);
 	}
 
-	/// <summary>Marks what <paramref name="il"/> emits next as no clause's: a debugger steps over it.</summary>
-	public void MarkHidden(ILGenerator il) =>
-		il.MarkSequencePoint(DocumentOf(program.Syntax.Source.Path), SequencePoint.HiddenLine, 0, SequencePoint.HiddenLine, 0);
+	/// <summary>Marks what <paramref name="il"/>, of <paramref name="procedure"/> or of the top level, emits next as no clause's: a debugger steps over it.</summary>
+	/// <remarks>
+	/// The place is in the procedure's own file, a module's too: with points in two files, <see cref="PersistedAssemblyBuilder"/> writes them by file and not in
+	/// the code's order, and neither a debugger nor a stack trace finds a line of the method [tried].
+	/// </remarks>
+	public void MarkHidden(ILGenerator il, ProcedureSymbol? procedure)
+	{
+		var source = program.Syntax.Source;
+		var path = procedure is null ? source.Path : source.GetPlace(procedure.Body.Syntax.Span.Start).Path;
+		il.MarkSequencePoint(DocumentOf(path), SequencePoint.HiddenLine, 0, SequencePoint.HiddenLine, 0);
+	}
 
 	/// <summary>
 	/// Where the clause at <paramref name="node"/> ends for a debugger, a byte offset: a block's, with its header. Null for what is no clause to stop

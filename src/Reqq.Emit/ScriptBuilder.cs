@@ -184,7 +184,7 @@ sealed partial class ScriptBuilder
 
 		var run = type.DefineMethod(nameof(CompiledScript.Run), MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(ReqqValue), Type.EmptyTypes);
 		type.DefineMethodOverride(run, Members.Run);
-		if (TracedTwin(run, program.MainSetsTrace, typeof(ReqqValue), Type.EmptyTypes) is { } tracedRun)
+		if (TracedTwin(run, null, program.MainSetsTrace, typeof(ReqqValue), Type.EmptyTypes) is { } tracedRun)
 			MethodCompiler.CompileTopLevel(this, tracedRun.GetILGenerator(), program.Main);
 		MethodCompiler.CompileTopLevel(this, run.GetILGenerator(), program.Main, tracing: !Twinned(program.MainSetsTrace));
 		foreach (var procedure in program.Procedures)
@@ -392,7 +392,7 @@ sealed partial class ScriptBuilder
 		var method = type.DefineMethod($"<loop>{loop.Index}", MethodAttributes.Private | MethodAttributes.HideBySig, typeof(int), LoopEntryParameters);
 		loopEntries.Add(loop.Index, method);
 		var setsTrace = loop.Owner?.SetsTrace ?? program.MainSetsTrace;
-		if (TracedTwin(method, setsTrace, typeof(int), LoopEntryParameters) is { } traced)
+		if (TracedTwin(method, loop.Owner, setsTrace, typeof(int), LoopEntryParameters) is { } traced)
 			MethodCompiler.CompileLoopEntry(this, traced.GetILGenerator(), loop);
 		MethodCompiler.CompileLoopEntry(this, method.GetILGenerator(), loop, tracing: !Twinned(setsTrace));
 	}
@@ -447,7 +447,7 @@ sealed partial class ScriptBuilder
 			var traced = type.DefineMethod(machine.Step.Name + "'traced", MethodAttributes.Private | MethodAttributes.HideBySig, typeof(bool), parameters);
 			var il = machine.Step.GetILGenerator();
 			if (HasSymbols)
-				MarkHidden(il);
+				MarkHidden(il, machine.Body);
 			var argument = (short)parameters.Length;
 			var later = il.DefineLabel();
 			var untraced = il.DefineLabel();
@@ -480,7 +480,7 @@ sealed partial class ScriptBuilder
 	/// <summary>A procedure's or a lambda's body, into <paramref name="method"/>, of <paramref name="parameters"/>; and its copy with tracing beside it when it has two (<see cref="TracedTwin"/>).</summary>
 	void CompileProcedure(MethodBuilder method, ProcedureSymbol procedure, Type[] parameters)
 	{
-		if (TracedTwin(method, procedure.SetsTrace, ReturnTypeOf(procedure), parameters) is { } traced)
+		if (TracedTwin(method, procedure, procedure.SetsTrace, ReturnTypeOf(procedure), parameters) is { } traced)
 			MethodCompiler.CompileProcedure(this, traced.GetILGenerator(), procedure);
 		MethodCompiler.CompileProcedure(this, method.GetILGenerator(), procedure, tracing: !Twinned(procedure.SetsTrace));
 	}
@@ -499,7 +499,7 @@ sealed partial class ScriptBuilder
 	/// so a traced call takes one frame of the stack, not two. Two methods, not two copies in one: in one method the
 	/// JIT's code for the copy without tracing ran some 30% slower than alone (TraceBenchmarks).
 	/// </summary>
-	MethodBuilder? TracedTwin(MethodBuilder method, bool setsTrace, Type returnType, Type[] parameters)
+	MethodBuilder? TracedTwin(MethodBuilder method, ProcedureSymbol? procedure, bool setsTrace, Type returnType, Type[] parameters)
 	{
 		if (!Twinned(setsTrace))
 			return null;
@@ -507,7 +507,7 @@ sealed partial class ScriptBuilder
 		var twin = type.DefineMethod(method.Name + "'traced", MethodAttributes.Private | MethodAttributes.HideBySig, returnType, parameters);
 		var il = method.GetILGenerator();
 		if (HasSymbols)
-			MarkHidden(il);
+			MarkHidden(il, procedure);
 		var untraced = il.DefineLabel();
 		il.Emit(OpCodes.Ldarg_0);
 		il.Emit(OpCodes.Ldfld, Members.Tracer);

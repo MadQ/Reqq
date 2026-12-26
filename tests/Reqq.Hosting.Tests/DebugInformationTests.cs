@@ -233,7 +233,7 @@ public class DebugInformationTests
 
 	/// <summary>
 	/// .NET finds the PDB beside the program and believes it is the program's: the stack trace of an exception names the script's lines, an <c>if</c>'s that called and
-	/// the procedure's that failed.
+	/// the procedure's that failed, which is in a module, with its file.
 	/// </summary>
 	/// <remarks>It runs as a process of its own, since only there .NET looks for the file itself. The error is in the last line of a procedure that has two, so the first line is no accident.</remarks>
 	[Test]
@@ -242,13 +242,16 @@ public class DebugInformationTests
 		var folder = Directory.CreateTempSubdirectory("reqq-debug-").FullName;
 		try
 		{
-			var engine = new ReqqEngine();
-			engine.AllowEverything();
-			var result = engine.Build("""
+			File.WriteAllText(Path.Combine(folder, "numbers.reqq"), """
 				procedure number(text as string) as int
 					trimmed = text.Trim()
 					return int.Parse(trimmed)
 				end
+				""");
+			var engine = new ReqqEngine { Modules = ModuleResolvers.Files(folder) };
+			engine.AllowEverything();
+			var result = engine.Build("""
+				requires "numbers.reqq"
 				try
 					if number("no") > 1 then
 						say 1
@@ -260,8 +263,8 @@ public class DebugInformationTests
 			var output = await process.StandardOutput.ReadToEndAsync();
 			await process.WaitForExitAsync();
 
+			await Assert.That(output).Contains("numbers.reqq:line 3");
 			await Assert.That(output).Contains("main.reqq:line 3");
-			await Assert.That(output).Contains("main.reqq:line 6");
 		}
 		finally
 		{

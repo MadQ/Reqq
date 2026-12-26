@@ -48,7 +48,7 @@ sealed partial class MethodCompiler
 		if (!script.HasSymbols)
 			return;
 		Separate();
-		script.MarkHidden(il);
+		script.MarkHidden(il, procedure);
 		lastPoint = null;
 	}
 
