@@ -4,6 +4,8 @@
 # the run's page. Before that, the version is raised: one that is on nuget.org can't be replaced. It is in Directory.Build.props, in the template
 # (src/Reqq.Sdk/Templates/console/Kettle.rqproj; a test fails when the two differ), and in docs/language/projects.md and src/Reqq.Sdk/README.md.
 #
+# After it: tag the commit the run built (git tag -a vX.Y.Z <commit>), push the tag, and make a GitHub release of it. Every published version has one.
+#
 # To publish, once:
 # - on nuget.org, a policy for trusted publishing: owner MadQ, repository Reqq, workflow release.yml, environment nuget. So no key is kept here.
 #   It goes by the repository's number, not its name: a repository made anew needs a new policy. The second box tries it.
