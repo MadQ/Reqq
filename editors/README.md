@@ -76,8 +76,8 @@ variables. With a solution open, F5 debugs the solution's program, and the menu 
 **To get the [packages](../docs/language/packages.md#in-an-editor)** that the script requires, choose *Fetch Reqq Packages* from the same menus. Nothing is fetched before you do so or run the script, and until then they are errors.
 Its name for a key is `Reqq.FetchPackages`.
 
-**[Projects](../docs/language/projects.md#in-visual-studio)** (`.rqproj`) open, build and start with F5, by themselves or in a solution. *Create a new project* has a template: look for `reqq`. A
-project needs the package `Reqq.Sdk`, which [isn't on nuget.org yet](../docs/language/projects.md#a-first-project).
+**[Projects](../docs/language/projects.md#in-visual-studio)** (`.rqproj`) open, build and start with F5, by themselves or in a solution. *Create a new project* has a template: look for `reqq`. It
+fetches the package `Reqq.Sdk` from nuget.org the first time.
 
 **To replace `reqq`** with a newer one, close Visual Studio first: while the server runs, Windows won't let you.
 

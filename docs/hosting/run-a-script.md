@@ -11,16 +11,6 @@ Your program targets `net11.0`, and needs one package:
 dotnet add package Reqq.Hosting
 ```
 
-> [!NOTE]
-> `Reqq.Hosting` is not on nuget.org yet. Make the package from Reqq's repository, and tell NuGet where it is:
->
-> ```text
-> dotnet pack src/Reqq.Hosting -c Release
-> dotnet nuget add source <the repository's folder>/artifacts/package/release --name reqq
-> ```
->
-> When you make it again later, delete the folder `.nuget/packages/reqq.hosting` in your home folder: NuGet keeps the first one it saw of a version.
-
 Or reference the source, to work on both together. Clone the repository next to your program and add a project
 reference. Building it needs the .NET SDK that the repository's `global.json` names.
 

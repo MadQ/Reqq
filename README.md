@@ -43,17 +43,18 @@ say "Total:" total
 
 ## Running a script
 
-Build the solution, then run a script with the `reqq` command:
+Install the `reqq` command, which needs the [.NET 11 SDK](https://dotnet.microsoft.com/download), then run a script with it:
 
 ```powershell
-dotnet run --project src\Reqq.Cli -- hello.reqq
+dotnet tool install --global Reqq.Cli
+reqq hello.reqq
 ```
 
 A script gets a safe core of .NET; the host grants the rest. The sample at the top counts lines in
 files, so it needs `Directory` and `File`, as its `use` says:
 
 ```powershell
-dotnet run --project src\Reqq.Cli -- --allow System.IO.Directory --allow System.IO.File count.reqq src "*.cs"
+reqq --allow System.IO.Directory --allow System.IO.File count.reqq src "*.cs"
 ```
 
 Without them, `reqq` asks at a console whether the script may have what it needs, and elsewhere says
@@ -63,7 +64,7 @@ The script's `exit` value is the exit code; `reqq --help` lists the options. See
 
 ## Packages
 
-They are not on nuget.org yet.
+They are on [nuget.org](https://www.nuget.org/packages?q=Reqq).
 
 | Package | For |
 |---|---|

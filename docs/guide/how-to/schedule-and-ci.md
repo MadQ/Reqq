@@ -133,8 +133,7 @@ and the redirection: name the folder in `WorkingDirectory=`, and the journal kee
 
 ## GitHub Actions
 
-Reqq is not published as a package or an action, so the job builds it from its source, as in
-[install it](../start/first-script.md#build-reqq).
+The job installs [`reqq`](../start/first-script.md#install-reqq) and runs the script:
 
 ```yaml
 name: check
@@ -144,57 +143,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        with:
-          repository: MadQ/Reqq
-          path: reqq
       - uses: actions/setup-dotnet@v6
         with:
-          global-json-file: reqq/global.json
-      - name: Build reqq
-        working-directory: reqq
-        run: dotnet publish src/Reqq.Cli -c Release -r linux-x64 --self-contained false -o "$RUNNER_TEMP/reqq"
+          dotnet-version: 11.0.x
+      - name: Install reqq
+        run: dotnet tool install Reqq.Cli --tool-path "$RUNNER_TEMP/reqq"
       - name: Run the script
         run: '"$RUNNER_TEMP/reqq/reqq" --no-ask --allow System.IO.Directory nightly.reqq src'
 ```
 
-The first checkout is your repository, with `nightly.reqq` and the folder to check, here `src`, at its root. An exit code other than
-0 fails the step. On a Windows runner, publish for `win-x64`, run `reqq.exe`, and give both `run` steps `shell: bash`, as PowerShell
-reads `$RUNNER_TEMP` in another way.
+A new version of Reqq may break a script until version 1.0. To keep the one you tried, add `--version` and its number to the line that installs it.
+
+`nightly.reqq` and the folder to check, here `src`, are at the root of your repository. An exit code other than
+0 fails the step. On a Windows runner, give both `run` steps `shell: bash`, as PowerShell reads `$RUNNER_TEMP` in another way.
 
 ## Azure Pipelines
 
-The same, with a [GitHub service connection](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/service-endpoints#github-service-connection),
-here named `github-connection`, that can read Reqq's repository:
+The same:
 
 ```yaml
-resources:
-  repositories:
-  - repository: reqq
-    type: github
-    endpoint: github-connection
-    name: MadQ/Reqq
-    ref: dev
-
 pool:
   vmImage: ubuntu-latest
 
 steps:
-- checkout: self
-  path: s/scripts
-- checkout: reqq
-  path: s/reqq
 - task: UseDotNet@2
   inputs:
-    useGlobalJson: true
-    workingDirectory: $(Pipeline.Workspace)/s/reqq
-- script: dotnet publish src/Reqq.Cli -c Release -r linux-x64 --self-contained false -o $(Agent.TempDirectory)/reqq
-  workingDirectory: $(Pipeline.Workspace)/s/reqq
+    version: 11.0.x
+- script: dotnet tool install Reqq.Cli --tool-path $(Agent.TempDirectory)/reqq
 - script: $(Agent.TempDirectory)/reqq/reqq --no-ask --allow System.IO.Directory nightly.reqq src
-  workingDirectory: $(Pipeline.Workspace)/s/scripts
 ```
-
-`ref` names Reqq's default branch: without it, Azure Pipelines may look for `main`.
 
 ## Not covered here
 

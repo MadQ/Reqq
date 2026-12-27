@@ -34,18 +34,6 @@ The kettle is on.
 - **You need the .NET 11 SDK, and no `reqq`.** The compiler is in the package `Reqq.Sdk`, so the version in the project's first line says which compiler builds it.
 - **A program has no sandbox,** as [any built one](command.md#building-a-program).
 
-> [!NOTE]
-> `Reqq.Sdk` is not on nuget.org yet. Make the package from Reqq's repository, and tell NuGet where it is:
->
-> ```text
-> dotnet pack src/Reqq.Sdk -c Release
-> dotnet nuget add source <the repository's folder>/artifacts/package/release --name reqq
-> ```
->
-> Without that, a project fails to build, and to open in Visual Studio, as `The SDK 'Reqq.Sdk/0.1.0' specified could not be found`.
->
-> When you make it again later, delete the folder `.nuget/packages/reqq.sdk` in your home folder: NuGet keeps the first one it saw of a version.
-
 ## Packages and other projects
 
 What the project references, its scripts can [`use`](use.md), with no [`requires library`](libraries.md):
