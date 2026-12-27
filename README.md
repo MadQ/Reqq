@@ -10,10 +10,10 @@ REPL, and compiles code that runs often to IL. It is neither Rexx nor ARexx, but
 No, we absolutely do not. Good-bye.
 
 #### So why, then?
-Because the idea never left me alone. I have wanted a language like this since the very first preview of the
-.NET Framework, before the public had even seen it, and never had the time or the means to build one. Then, in
-December 2026, I started on it with Claude, Anthropic's AI. In about two and a half weeks we got as far as would
-have taken me several years on my own.
+Because the idea never went away. It dates back to the very first preview of the .NET Framework, before the public
+had even seen it, and in all the years since, there was never the time or the means to build it. Work finally began
+in December 2026, together with Claude, Anthropic's AI. About two and a half weeks later, Reqq was as far along as
+several years of working alone would have brought it.
 
 > **Status: early, and for the curious.** Reqq works: you can run scripts, use the REPL, and embed it in a .NET
 > program. But so far nobody except its author has used it, and the language will change in ways that break your
