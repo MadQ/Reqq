@@ -32,7 +32,7 @@ Console.WriteLine(result.ExitValue);
 - **Code that runs often is compiled to IL.** A script starts in an interpreter.
 - **Many mistakes are found before the script runs,** with a line and a column.
 
-It needs .NET 11. Reqq is young, and hardly tried outside Windows. Until version 1.0, a new version may break your scripts, and your code that uses this API.
+It needs .NET 11. Reqq is young. Its tests pass on Windows, Linux and macOS, but it has hardly been used outside Windows. Until version 1.0, a new version may break your scripts, and your code that uses this API.
 
 [Run a script from C#](https://github.com/MadQ/Reqq/blob/dev/docs/hosting/run-a-script.md) · [What a script may do](https://github.com/MadQ/Reqq/blob/dev/docs/hosting/permissions.md) ·
 [The language](https://github.com/MadQ/Reqq/blob/dev/docs/guide/start/tour.md) · [API reference](https://github.com/MadQ/Reqq/blob/dev/docs/api/README.md)

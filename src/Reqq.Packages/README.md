@@ -27,6 +27,6 @@ the kettle is on
 - **Reference it from the program itself,** and not only from a library the program uses: NuGet's own code is a small program that has to lie beside yours.
 - **It needs an installed .NET 11,** so a program published as self-contained can't fetch.
 
-Reqq is young, and hardly tried outside Windows. Until version 1.0, a new version may break your scripts, and your code that uses this API.
+Reqq is young. Its tests pass on Windows, Linux and macOS, but it has hardly been used outside Windows. Until version 1.0, a new version may break your scripts, and your code that uses this API.
 
 [Packages in a host](https://github.com/MadQ/Reqq/blob/dev/docs/hosting/permissions.md#packages) · [Packages in a script](https://github.com/MadQ/Reqq/blob/dev/docs/language/packages.md)

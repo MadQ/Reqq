@@ -28,6 +28,6 @@ and is there 2 times
 - **NuGet packages** are one line in a script, `requires package "Dapper" "2.1.35"`.
 - **`reqq --build`** makes a program of a script.
 
-It needs the .NET 11 SDK, which `dotnet tool` is part of. Reqq is young, and hardly tried outside Windows. Until version 1.0, a new version may break your scripts.
+It needs the .NET 11 SDK, which `dotnet tool` is part of. Reqq is young. Its tests pass on Windows, Linux and macOS, but it has hardly been used outside Windows. Until version 1.0, a new version may break your scripts.
 
 [A tour in ten minutes](https://github.com/MadQ/Reqq/blob/dev/docs/guide/start/tour.md) · [The command](https://github.com/MadQ/Reqq/blob/dev/docs/language/command.md) · [The REPL](https://github.com/MadQ/Reqq/blob/dev/docs/repl/README.md)

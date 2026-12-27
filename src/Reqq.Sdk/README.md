@@ -26,6 +26,6 @@ say "Ahoy!"
 Ahoy!
 ```
 
-Reqq is young, and hardly tried outside Windows. Until version 1.0, a new version may break your scripts.
+Reqq is young. Its tests pass on Windows, Linux and macOS, but it has hardly been used outside Windows. Until version 1.0, a new version may break your scripts.
 
 [Projects](https://github.com/MadQ/Reqq/blob/dev/docs/language/projects.md) · [A tour of Reqq](https://github.com/MadQ/Reqq/blob/dev/docs/guide/start/tour.md)

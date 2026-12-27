@@ -87,7 +87,9 @@ records or enums of its own.
 **When you depend on many packages.** Reqq has no packages of its own. A script can use a NuGet package with [`requires package`](../../language/packages.md), one
 clause for each, but with many of them a C# project is the better place.
 
-**When you work on Linux or macOS.** Reqq is developed on Windows, and little tried elsewhere, so expect rough edges. Running a script by its name through `--register`, and running it with
+**When you work on Linux or macOS.** Reqq is developed on Windows. Its tests pass on Linux and macOS too, but it has hardly been used there, so
+expect rough edges. On Linux the `reqq` command, the REPL and NuGet packages were tried by hand as well, on macOS nothing was, and the extension for
+Visual Studio Code was tried on neither. Running a script by its name through `--register`, and running it with
 a double-click, are for Windows. So is the colored preview in Explorer, which you
 [build separately](../../language/command.md#running-a-script-by-its-name). On Linux and macOS a script can start with
 `#!/usr/bin/env reqq`, as [the reqq command](../../language/command.md#running-a-script-by-its-name) says.
