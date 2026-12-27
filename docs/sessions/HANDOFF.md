@@ -272,7 +272,7 @@ Candidates, none started and in no order:
 
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
 - **Going public is done** (2026-12-27): repository, site and packages. All four were installed from nuget.org and used on Windows, the command and the SDK on Linux too. Left of it: F1 in Visual Studio's error list, below, and the prefix `Reqq.`, which the owner wants reserved (a mail to account@nuget.org).
-- **The next release:** raise the version first, as the head of `release.yml` lists. 0.1.0 can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); `v0.1.0` has both.
+- **The next release:** raise the version first, as the head of `release.yml` lists. 0.1.0 can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); `v0.1.0` has both, made by hand; the workflow makes the next ones, in a job that has not run for real yet.
 - **The site is published by hand:** after a change to `docs/`, the workflow Site with its box ticked.
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.

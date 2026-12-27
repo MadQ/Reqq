@@ -3749,3 +3749,4 @@ Open questions elsewhere:
 - 2026-12-26: §13: the REPL reads plain lines in a terminal without a size. The tests run on Linux, macOS and Windows on GitHub ([`tests.yml`](../../.github/workflows/tests.yml)).
 - 2026-12-27: §13: an error's ID links to its page on [the site](https://madq.github.io/Reqq/), no longer to the file on GitHub (`ScriptDiagnostic.HelpLink`).
 - 2026-12-27: §14, *Packages*: the four packages are on nuget.org, first as version 0.1.0.
+- 2026-12-27: §14, *Packages*: the workflow that publishes a version also tags its commit, `vX.Y.Z`, and makes a GitHub release of it.
