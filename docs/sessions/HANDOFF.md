@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-26 17:01 EST (Eastern Standard Time)**
+**2026-12-26 19:40 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `bd38d99`. All 3,549 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
+merged into `dev` and pushed. The last merge is `27b8323`. All 3,549 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -84,6 +84,8 @@ merged into `dev` and pushed. The last merge is `bd38d99`. All 3,549 tests passe
 | `b2c660b` | #39: a search of every loaded assembly reads the names in its metadata (`AssemblyTypes` in `Reqq.Runtime`) and loads only the types that match. The crash's cause was never found |
 | `ff01d73` | The four NuGet packages are ready to be published ([design § 14](../design/language-design.md#packages)): `Reqq.Hosting` has all of Reqq's assemblies in it, each has a page, and tests install them from a folder |
 | `bd38d99` | `.github/workflows/release.yml`, which makes and publishes them, started by hand |
+| `0250b2a`, `d823016` | The readme and the package pages say how young Reqq is, why it exists, and to whom it owes what |
+| `27b8323` | `.github/workflows/site.yml`, which publishes the site on GitHub Pages, started by hand. `SITE_ADDRESS` says where the site will be |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -259,6 +261,12 @@ real terminal.
 Candidates, none started and in no order:
 
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
+- **Going public,** in this order, as agreed with the owner:
+  1. Ask GitHub support to purge the commits from before the history was rewritten, then make the repository public.
+  2. Publish the site: Settings, Pages, Source: GitHub Actions, then the workflow Site with its box ticked.
+  3. Point `ScriptDiagnostic.HelpLink` to the site. Its addresses are in lower case and end with a slash: `https://madq.github.io/Reqq/diagnostics/rq0019/`. Before the packages, as a published `reqq` keeps the address.
+  4. Publish the packages, as below.
+  5. F1 on an error in Visual Studio's error list, also below.
 - **Publishing on nuget.org,** once the repository is public. Nothing is published yet, and the upload was never tried. The rest of the workflow ran on GitHub on 2026-12-26, with every test passing. The owner has to set up what the head of `release.yml` lists, and wants the prefix `Reqq.` reserved (a mail to account@nuget.org). Afterwards the notes "not on nuget.org yet" go: in
   `README.md`, `run-a-script.md`, `first-script.md` and `projects.md`. When the repository goes public, switch on GitHub's private vulnerability reporting, which SECURITY.md points to.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
