@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-26 19:40 EST (Eastern Standard Time)**
+**2026-12-26 21:41 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `27b8323`. All 3,549 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
+merged into `dev` and pushed. The last merge is `77afd66`. All 3,549 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
 
 | Merge | What |
 |---|---|
@@ -86,6 +86,7 @@ merged into `dev` and pushed. The last merge is `27b8323`. All 3,549 tests passe
 | `bd38d99` | `.github/workflows/release.yml`, which makes and publishes them, started by hand |
 | `0250b2a`, `d823016` | The readme and the package pages say how young Reqq is, why it exists, and to whom it owes what |
 | `27b8323` | `.github/workflows/site.yml`, which publishes the site on GitHub Pages, started by hand. `SITE_ADDRESS` says where the site will be |
+| `77afd66` | `release.yml` has a second box, which only checks that nuget.org lets the workflow in |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -266,6 +267,7 @@ Candidates, none started and in no order:
   2. Publish the site: Settings, Pages, Source: GitHub Actions, then the workflow Site with its box ticked.
   3. Point `ScriptDiagnostic.HelpLink` to the site. Its addresses are in lower case and end with a slash: `https://madq.github.io/Reqq/diagnostics/rq0019/`. Before the packages, as a published `reqq` keeps the address.
   4. Publish the packages, as below.
+     The policy on nuget.org (`Reqq.*`) and the environment `nuget` with `NUGET_USER` were made on 2026-12-26. The policy is good for 7 days until its first use, and can be started again there. Whether a login alone makes it permanent is what the box *Only check that nuget.org lets this workflow in* finds out; it has not been run yet.
   5. F1 on an error in Visual Studio's error list, also below.
 - **Publishing on nuget.org,** once the repository is public. Nothing is published yet, and the upload was never tried. The rest of the workflow ran on GitHub on 2026-12-26, with every test passing. The owner has to set up what the head of `release.yml` lists, and wants the prefix `Reqq.` reserved (a mail to account@nuget.org). Afterwards the notes "not on nuget.org yet" go: in
   `README.md`, `run-a-script.md`, `first-script.md` and `projects.md`. When the repository goes public, switch on GitHub's private vulnerability reporting, which SECURITY.md points to.
