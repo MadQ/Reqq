@@ -63,7 +63,7 @@ What to expect to differ from Code:
 - **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
 - **An error's page.** Visual Studio keeps the link that comes with an error (`codeDescription`) and opens it for F1 in the error list, but doesn't announce that it takes one [local]. So the server
 	sends it there unasked, by the same option as the colors' names. An error of a build has no link: MSBuild reads it from what `reqq` writes, and that form has no place for one. For an error without a link
-	Visual Studio says that there is no help, and asks no extension's event processor [tried]. So the extension takes the F1 command before the error list does, for an `RQnnnn` without a link (`ErrorHelp.cs`).
+	Visual Studio says that there is no help, and asks no extension's event processor [tried]. So the extension takes the F1 command before the error list does, for an `RQnnnn` without a link (`ErrorHelp.cs`) [tried]. One mistake can still take up to three rows in the list ([#40](https://github.com/MadQ/Reqq/issues/40)).
 	*Rejected:* a task in `Reqq.Sdk` that reports the errors with their links, which Visual Studio would take [local]. It would be a DLL to build, load and lock for that alone.
 - **Symbols** fill the navigation bar above the text, but not the Document Outline window [others][reqnroll].
 - **When it starts.** By the content type alone: when a `.reqq` file is opened. Microsoft says the protocol was made for *Open Folder*, and that some of it, settings for
