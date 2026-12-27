@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-27 15:36 EST (Eastern Standard Time)**
+**2026-12-27 16:52 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `f69f49c`, the release workflow only. All 3,551 tests passed on the code as it is, on Windows, Linux and macOS (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `c3adde7`, the release workflow and docs only. All 3,551 tests passed on the code as it is, on Windows, Linux and macOS (the workflow *Tests*). One branch waits, `feat/vs-error-help`, on the owner's Windows machine only: see *Next*.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.1.0, made from `e5197455`.
 
@@ -95,6 +95,7 @@ merged into `dev` and pushed. The last merge is `f69f49c`, the release workflow 
 | `d4f5a5f` | An error's ID links to its page on the site (`ScriptDiagnostic.HelpLink`), and the guides know the repository is public |
 | `bac27e6` | The readme and the guides install Reqq from nuget.org |
 | `f69f49c` | The workflow *Release* tags what it published, makes a GitHub release, and refuses a version that is on nuget.org |
+| `c3adde7` | The workflow *Release* makes `reqq` for six systems and both editor extensions too, for the GitHub release. The extensions 0.8.1 and 0.7.1 were put on `v0.1.0` by hand |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -273,12 +274,12 @@ Candidates, none started and in no order:
 
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
 - **Going public is done** (2026-12-27): repository, site and packages. All four were installed from nuget.org and used on Windows, the command and the SDK on Linux too. Left of it: F1 in Visual Studio's error list, below, and the prefix `Reqq.`, which the owner wants reserved (a mail to account@nuget.org).
-- **The next release:** raise the version first, as the head of `release.yml` lists. 0.1.0 can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); `v0.1.0` has both, made by hand; the workflow makes the next ones, in a job that has not run for real yet.
+- **The next release:** raise the version first, as the head of `release.yml` lists. 0.1.0 can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); `v0.1.0` has both, made by hand; the workflow makes the next ones, in a job that has not run for real yet. The files for it (eight) were made in a run without publishing; `reqq` from it was started on Windows and Linux x64, not on macOS or Arm.
 - **The site is published by hand:** after a change to `docs/`, the workflow Site with its box ticked.
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
-- **F1 on an error in Visual Studio's error list** opens the page of its `RQnnnn`. Visual Studio Code has the ID as a link already (`codeDescription` from the language server); whether Visual Studio shows that link was not looked at.
+- **F1 on an error in Visual Studio's error list** is built and reviewed on `feat/vs-error-help` (extension 0.7.2), and nobody has pressed F1 yet. To try: on the error of an open script, and on one of a `.rqproj` build. When both open the error's page, mark it [tried] in `visual-studio.md` and merge.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (§16), when the owner wants to return to it.
 - **Older raw ideas:** terminal escapes (2), raising a text (5), `clip` (7).
