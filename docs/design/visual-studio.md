@@ -61,6 +61,8 @@ What to expect to differ from Code:
 - **Hover.** Visual Studio was said to want plain text [docs][vsext271]. 18.12 names Markdown first in its `contentFormat`, and colors the Reqq in it by our grammar [tried]. The server sends plain
 	text to an editor that names that first.
 - **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
+- **An error's page** opens with F1 in the error list for what the server found, as Visual Studio keeps the link that comes with it (`codeDescription`) [local]. An error of a build has none:
+	MSBuild reads it from what `reqq` writes, and that form has no place for a link. So the extension opens the page for an `RQnnnn` without a link (`ErrorHelp.cs`).
 - **Symbols** fill the navigation bar above the text, but not the Document Outline window [others][reqnroll].
 - **When it starts.** By the content type alone: when a `.reqq` file is opened. Microsoft says the protocol was made for *Open Folder*, and that some of it, settings for
 	one, does not work under a project system of one's own [docs][lsp]. Ours works in a `.rqproj` all the same, exact colors included [tried].
@@ -272,6 +274,7 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-26: slice 7 needs no debug adapter: the .NET debugger debugs a script that `reqq --debug` runs. That option is built; the editors come next.
 - 2026-12-26: F5 in Code debugs the open script.
 - 2026-12-26: F5 in Visual Studio debugs the open script when no solution is open, and *Debug Reqq Script* does always. All seven slices are built.
+- 2026-12-27: F1 on an `RQnnnn` in the error list opens its page, after a build too.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
