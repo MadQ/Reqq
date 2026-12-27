@@ -17,8 +17,8 @@ several years of working alone would have brought it.
 
 > **Status: early, and for the curious.** Reqq works: you can run scripts, use the REPL, and embed it in a .NET
 > program. But so far nobody except its author has used it, and the language will change in ways that break your
-> scripts. It is developed on Windows, and little tried on Linux or macOS. Nobody else has reviewed its sandbox, so
-> don't rely on that against hostile code. Try it and [say what's wrong with it](https://github.com/MadQ/Reqq/issues), or
+> scripts. It is developed on Windows. Its tests pass on Linux and macOS too, but it has hardly been used there. Nobody
+> else has reviewed its sandbox, so don't rely on that against hostile code. Try it and [say what's wrong with it](https://github.com/MadQ/Reqq/issues), or
 > fix it and [submit a pull request](CONTRIBUTING.md), but don't build anything important on it yet.
 
 ---
