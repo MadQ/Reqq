@@ -322,7 +322,7 @@ The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub, public si
 | Rebase, amend, reset, force anything | ❌ Never — history is not rewritten |
 | Fetch, `pull --ff-only` | ✅ Free |
 | Push `dev` | ✅ Free after a merge or a trivial commit on `dev`, owner's sessions only |
-| Tag a release version: `vX.Y.Z` on the commit its packages were made from, pushed, with a GitHub release | ✅ Always, once the packages are on nuget.org |
+| Tag a release version: `vX.Y.Z` on the commit its packages were made from, with a GitHub release | ✅ Always. The workflow *Release* does it after publishing; by hand if that fails |
 | Push another branch, add a remote | ❌ Only when the user asks |
 | File an issue for a follow-up, comment on the task's issue | ✅ Free |
 | Close, relabel or edit someone else's issue | ❌ Ask first |

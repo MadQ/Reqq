@@ -4,7 +4,8 @@
 # the run's page. Before that, the version is raised: one that is on nuget.org can't be replaced. It is in Directory.Build.props, in the template
 # (src/Reqq.Sdk/Templates/console/Kettle.rqproj; a test fails when the two differ), and in docs/language/projects.md and src/Reqq.Sdk/README.md.
 #
-# After it: tag the commit the run built (git tag -a vX.Y.Z <commit>), push the tag, and make a GitHub release of it. Every published version has one.
+# After publishing it tags the commit, vX.Y.Z, and makes a GitHub release, whose notes can be edited there. A version
+# that is on nuget.org, or a part of it, is refused: to finish a run that stopped halfway, use 'Re-run failed jobs' on that run.
 #
 # To publish, once:
 # - on nuget.org, a policy for trusted publishing: owner MadQ, repository Reqq, workflow release.yml, environment nuget. So no key is kept here.
@@ -61,6 +62,22 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Version
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          $version = dotnet msbuild src/Reqq.Cli -getProperty:Version
+          "Reqq $version" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          # What is on nuget.org can't be replaced, and would be passed over: the tag would then be on a commit the packages were not made from.
+          if ($env:PUBLISH -eq 'true') {
+            foreach ($name in 'hosting', 'packages', 'cli', 'sdk') {
+              $answer = Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/reqq.$name/$version/reqq.$name.nuspec" -SkipHttpErrorCheck
+              if ($answer.StatusCode -ne 404) {
+                throw "Reqq.$name $version is on nuget.org, or it can't be told (HTTP $($answer.StatusCode)). Raise the version. To finish a run that stopped halfway, use 'Re-run failed jobs' on that run."
+              }
+            }
+          }
+
       # Before the solution, whose build takes it along when it is there.
       - name: Build the previewer
         run: dotnet publish src/Reqq.Preview -r win-x64
@@ -110,3 +127,24 @@ jobs:
         run: |
           dotnet nuget push "packages/*.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
           dotnet nuget push "packages/*.snupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  # Another job of its own, as it is the only one that may write to the repository.
+  tag:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      - name: Tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          file=$(basename packages/Reqq.Cli.*.nupkg .nupkg)
+          version=${file#Reqq.Cli.}
+          gh release create "v$version" --target "$GITHUB_SHA" --title "Reqq $version" --generate-notes --notes "\`dotnet tool update --global Reqq.Cli\` gets it. The packages are on [nuget.org](https://www.nuget.org/packages?q=Reqq)."
