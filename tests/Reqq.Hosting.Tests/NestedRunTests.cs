@@ -144,14 +144,20 @@ public class NestedRunTests
 	/// </summary>
 	/// <remarks>
 	/// <para>
-	/// Each level nests a lambda call and a procedure call, starting with a lambda, so the 1,001st
+	/// <c>deep</c> first calls itself, up to its call with 990, the 992nd call of the run. From there each
+	/// level nests a lambda call and a procedure call, starting with a lambda, so the 1,001st
 	/// call is a lambda's. On the IL tier that call is counted before the lambda's own filter, so no
 	/// statement placed the error; the run gives it the place of the innermost exception around it
 	/// that has one. <see cref="NestedHost.CallTwiceWrapped"/> wraps twice: reflection's
 	/// <see cref="System.Reflection.TargetInvocationException"/>, which went through no statement and has
 	/// no place, then its own <see cref="InvalidOperationException"/>, placed at the <c>return</c> in
-	/// <c>deep</c>, line 5, column 2. Taking the place only from the exception directly around the
+	/// <c>deep</c>, line 6, column 2. Taking the place only from the exception directly around the
 	/// error left it with none on the IL tier, where the interpreter placed it there.
+	/// </para>
+	/// <para>
+	/// Only the last levels go through the host: .NET keeps a <c>catch</c> that throws on the stack until
+	/// the new exception is caught, so wrapping at all 500 levels took up to 16,331 KB of a script thread's
+	/// 16,384 KB on Linux (9,605 KB on Windows), and ended the test program once with a stack overflow.
 	/// </para>
 	/// </remarks>
 	[Test]
@@ -162,11 +168,12 @@ public class NestedRunTests
 			say NestedHost.CallTwiceWrapped(lam (n as int) to deep(n), 0)
 
 			procedure deep(n as int) as int
+				if n < 990 then return deep(n + 1)
 				return NestedHost.CallTwiceWrapped(lam (k as int) to deep(k + 1), n)
 			end
 			""";
 
-		await Assert.That(Errors(script)).IsEqualTo(Both("start", "RQ1003 places.reqq(5,2)"));
+		await Assert.That(Errors(script)).IsEqualTo(Both("start", "RQ1003 places.reqq(6,2)"));
 	}
 
 	/// <summary>
