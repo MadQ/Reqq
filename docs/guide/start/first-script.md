@@ -6,8 +6,7 @@ script reaches your files. The commands are for PowerShell on Windows, with note
 ## Build `reqq`
 
 Reqq isn't on NuGet yet, so you build it from its source. Once it is, `dotnet tool install --global Reqq.Cli` will do, and you can skip this part. You need [Git](https://git-scm.com) and the
-[.NET SDK](https://dotnet.microsoft.com/download) that the repository's `global.json` names: 11.0.100 or a later 11.0 one. The
-repository is private for now, so you need access to it.
+[.NET SDK](https://dotnet.microsoft.com/download) that the repository's `global.json` names: 11.0.100 or a later 11.0 one.
 
 ```powershell
 git clone https://github.com/MadQ/Reqq

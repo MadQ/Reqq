@@ -14,7 +14,7 @@ public class LinkTests
 	{
 		var errors = new StringWriter { NewLine = "\n" };
 		new ReplLoop(new ReqqSession(new ReqqEngine { Output = TextWriter.Null }), new StringReader(line), errors, prompts: null) { Links = links }.Run();
-		return errors.ToString().Replace('\e', '^').Replace(ScriptDiagnostic.HelpLink("").Replace(".md", ""), "~");
+		return errors.ToString().Replace('\e', '^').Replace("https://madq.github.io/Reqq/diagnostics/", "~");
 	}
 
 	/// <summary>
@@ -24,10 +24,10 @@ public class LinkTests
 	/// </summary>
 	/// <remarks>A link starts with <c>Esc ] 8 ; ; address Esc \</c> and ends with the same without an address.</remarks>
 	[Test]
-	[Arguments("say missing", "(1,5): error ^]8;;~RQ0100.md^\\RQ0100^]8;;^\\: ")]
-	[Arguments("#allow", "error ^]8;;~RQ9001.md^\\RQ9001^]8;;^\\: ")]
-	[Arguments("interpret \"say missing\"", "error ^]8;;~RQ1009.md^\\RQ1009^]8;;^\\: ")]
-	[Arguments("interpret \"say missing\"", "(1,5) ^]8;;~RQ0100.md^\\RQ0100^]8;;^\\: ")]
+	[Arguments("say missing", "(1,5): error ^]8;;~rq0100/^\\RQ0100^]8;;^\\: ")]
+	[Arguments("#allow", "error ^]8;;~rq9001/^\\RQ9001^]8;;^\\: ")]
+	[Arguments("interpret \"say missing\"", "error ^]8;;~rq1009/^\\RQ1009^]8;;^\\: ")]
+	[Arguments("interpret \"say missing\"", "(1,5) ^]8;;~rq0100/^\\RQ0100^]8;;^\\: ")]
 	public async Task An_errors_ID_is_a_link_to_its_page(string line, string expected) =>
 		await Assert.That(Errors(line, links: true)).Contains(expected);
 
