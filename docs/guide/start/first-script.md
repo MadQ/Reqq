@@ -20,6 +20,20 @@ reqq --version
 It prints `reqq`, a version number and the commit it was built from. `dotnet tool update --global Reqq.Cli` gets a newer one. Until version 1.0,
 that may break your scripts.
 
+## Without the SDK
+
+Where you only run scripts, the [.NET 11 runtime](https://dotnet.microsoft.com/download) is enough. Each [release](https://github.com/MadQ/Reqq/releases) after 0.1.0
+has `reqq` as a file for it. Unpack the one for your machine, and put the folder `reqq` that is in it on the `PATH`:
+
+| | x64 | Arm |
+|---|---|---|
+| Windows | `reqq-win-x64.zip` | `reqq-win-arm64.zip` |
+| Linux | `reqq-linux-x64.tar.gz` | `reqq-linux-arm64.tar.gz` |
+| macOS | `reqq-osx-x64.tar.gz` | `reqq-osx-arm64.tar.gz` |
+
+They are not signed, so Windows and macOS may stop one that a browser downloaded. `curl -LO https://github.com/MadQ/Reqq/releases/latest/download/reqq-osx-arm64.tar.gz`
+gets the newest without that mark. Projects (`.rqproj`) are built by the SDK, so they need it all the same.
+
 ## Build `reqq`
 
 Skip this part, unless you want what is newer than the last version, or to change Reqq itself. You need [Git](https://git-scm.com) and the
