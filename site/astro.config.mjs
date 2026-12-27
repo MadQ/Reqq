@@ -1,12 +1,15 @@
 import fs from 'node:fs';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
+import { base, origin } from './src/address.mjs';
 import { codeThemes } from './src/code-themes.mjs';
 import { keywordLinks } from './src/keyword-links.mjs';
 
 const read = file => JSON.parse(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
 
 export default defineConfig({
+	site: origin,
+	base: base || '/',
 	// As GitHub shows them: '--allow' keeps its two hyphens.
 	markdown: { smartypants: false },
 	integrations: [

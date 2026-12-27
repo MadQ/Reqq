@@ -1,6 +1,7 @@
 // In a Reqq sample, the first of each keyword links to its page and says in a tooltip what it does. Only the first, so that a reader who
 // goes from link to link with the keyboard isn't held up by each 'say'.
 import fs from 'node:fs';
+import { base } from './address.mjs';
 import { keywordColors } from './code-themes.mjs';
 
 const keywords = JSON.parse(fs.readFileSync(new URL('./keywords.json', import.meta.url), 'utf8'));
@@ -28,7 +29,7 @@ export function keywordLinks() {
 							const text = value => ({ type: 'text', value });
 							node.children = [text(before), {
 								type: 'element', tagName: 'a', children: [text(word)],
-								properties: { className: ['keyword'], href: entry.href, title: entry.text },
+								properties: { className: ['keyword'], href: base + entry.href, title: entry.text },
 							}, text(after)].filter(child => child.value !== '');
 						}
 						return;

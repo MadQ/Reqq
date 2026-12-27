@@ -22,6 +22,9 @@ site's own files change, but not as `docs/` does (run it again for that), and ha
 | `src/keywords.json` | What a keyword in a sample says in its tooltip, and where it leads |
 | `src/code-themes.mjs` | The colors of code in the three themes |
 | `src/styles/parchment.css` | The Parchment theme |
+| `src/address.mjs` | Where the site will be, from the environment variable `SITE_ADDRESS`, such as `https://madq.github.io/Reqq`: every link has to start with its folder |
+
+A workflow on GitHub, [`site.yml`](../.github/workflows/site.yml), builds the site and publishes it on GitHub Pages. It is started by hand.
 
 The grammar that colors Reqq is the editors' own, [`editors/vscode/syntaxes/reqq.tmLanguage.json`](../editors/vscode/syntaxes/reqq.tmLanguage.json).
 
