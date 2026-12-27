@@ -263,6 +263,7 @@ Candidates, none started and in no order:
   `README.md`, `run-a-script.md`, `first-script.md` and `projects.md`. When the repository goes public, switch on GitHub's private vulnerability reporting, which SECURITY.md points to.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
+- **F1 on an error in Visual Studio's error list** opens the page of its `RQnnnn`. Visual Studio Code has the ID as a link already (`codeDescription` from the language server); whether Visual Studio shows that link was not looked at.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (§16), when the owner wants to return to it.
 - **Older raw ideas:** terminal escapes (2), raising a text (5), `clip` (7).

@@ -72,6 +72,12 @@ They are not on nuget.org yet.
 | [Reqq.Packages](src/Reqq.Packages/README.md) | NuGet packages for the scripts of such a program |
 | [Reqq.Sdk](src/Reqq.Sdk/README.md) | projects of scripts (`.rqproj`), built by `dotnet build` |
 
+## In your editor
+
+[Extensions for Visual Studio Code and Visual Studio](editors/README.md) color scripts, show their errors as you type, and complete names
+(IntelliSense), those of .NET's types included. Hold the mouse over a name to see what it is, press F12 to go to where the script declares it,
+and F5 to debug. Visual Studio also opens and builds `.rqproj` projects. Neither extension is in a marketplace yet.
+
 ## Documentation
 
 - [What Reqq is, and when to use something else](docs/guide/start/what-reqq-is.md)
