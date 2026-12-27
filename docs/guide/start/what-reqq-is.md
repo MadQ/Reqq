@@ -75,9 +75,6 @@ change in ways that break your scripts.
 reviewed it, and it limits neither time nor memory. Run such a script in a process of its own, with limits set by the operating
 system, or not at all.
 
-**When you cannot build it yourself.** There is no package to download. You build `reqq` from its source with the .NET 11 SDK.
-[The first script](first-script.md) has the steps.
-
 **When the job is one pipeline of programs.** `git log --oneline | head` is shorter in a shell. Reqq starts a program directly,
 with no pipes, redirects or globs: you capture the output of one program and give it to the next.
 

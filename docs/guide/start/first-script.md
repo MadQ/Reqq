@@ -3,10 +3,27 @@
 At the end you will have the `reqq` command and a script of your own that takes an argument, and know how Reqq asks before a
 script reaches your files. The commands are for PowerShell on Windows, with notes for Linux and macOS.
 
+## Install `reqq`
+
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download). Then one command gets `reqq` from nuget.org:
+
+```powershell
+dotnet tool install --global Reqq.Cli
+```
+
+Open a new window if this one doesn't know `reqq` yet, and ask for the version:
+
+```powershell
+reqq --version
+```
+
+It prints `reqq`, a version number and the commit it was built from. `dotnet tool update --global Reqq.Cli` gets a newer one. Until version 1.0,
+that may break your scripts.
+
 ## Build `reqq`
 
-Reqq isn't on NuGet yet, so you build it from its source. Once it is, `dotnet tool install --global Reqq.Cli` will do, and you can skip this part. You need [Git](https://git-scm.com) and the
-[.NET SDK](https://dotnet.microsoft.com/download) that the repository's `global.json` names: 11.0.100 or a later 11.0 one.
+Skip this part, unless you want what is newer than the last version, or to change Reqq itself. You need [Git](https://git-scm.com) and the
+.NET SDK that the repository's `global.json` names: 11.0.100 or a later 11.0 one.
 
 ```powershell
 git clone https://github.com/MadQ/Reqq
@@ -15,22 +32,20 @@ dotnet publish src/Reqq.Cli -c Release -r win-x64 --self-contained false -o $HOM
 ```
 
 The publish ends with a line that names the folder it filled, with `reqq.exe` in it. Put that folder on the `PATH` of the window you
-have open, and ask for the version:
+have open:
 
 ```powershell
 $env:PATH = "$HOME\reqq;$env:PATH"
-reqq --version
 ```
 
-It prints `reqq`, a version number and the commit it was built from. A new window doesn't have the folder on its `PATH`. Run the first
-line again there, or add the folder in Windows' settings for environment variables.
+A new window doesn't have the folder on its `PATH`. Run the line again there, or add the folder in Windows' settings for environment variables.
 
 On Linux and macOS, publish for your machine (`linux-x64`, `linux-arm64`, `osx-arm64` or `osx-x64`) with `-o ~/reqq`, then run
 `export PATH="$HOME/reqq:$PATH"`.
 
 ## Write a script
 
-Make a folder for your scripts, outside the repository. In it, save this as `hello.reqq`:
+Make a folder for your scripts. In it, save this as `hello.reqq`:
 
 <!--
 -- argument: Ada
