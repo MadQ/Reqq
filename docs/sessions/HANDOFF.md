@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-26 22:24 EST (Eastern Standard Time)**
+**2026-12-27 00:01 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `77afd66`. All 3,549 tests passed on it, on Windows. Packages with native code were tried on Linux too, in a container. No branch waits.
+merged into `dev` and pushed. The last merge is `28c6c7d`, text only. All 3,551 tests passed on `fb5861f`, the one before it, on Windows, Linux and macOS (the workflow *Tests*). No branch waits.
 
 | Merge | What |
 |---|---|
@@ -87,6 +87,9 @@ merged into `dev` and pushed. The last merge is `77afd66`. All 3,549 tests passe
 | `0250b2a`, `d823016` | The readme and the package pages say how young Reqq is, why it exists, and to whom it owes what |
 | `27b8323` | `.github/workflows/site.yml`, which publishes the site on GitHub Pages, started by hand. `SITE_ADDRESS` says where the site will be |
 | `77afd66` | `release.yml` has a second box, which only checks that nuget.org lets the workflow in |
+| `032b9dc` | Linux: the REPL in a terminal without a size, and libraries compiled ahead of time in editors; `.github/workflows/tests.yml`, which builds and tests on Linux, macOS and Windows |
+| `fb5861f` | Tests that expected too much of macOS and of a busy computer: `tests/PoolThreads.cs`, and a minute before a wait counts as a hang |
+| `28c6c7d` | The readme and the package pages say what was tested on which system |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -199,13 +202,15 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 - In a session, a package that brings a library which an earlier one needs and doesn't declare has to be required in an entry of its own, before the one that uses it ([why](../design/packages.md#in-the-repl)).
 - A package that isn't fetched yet also gives errors that follow from it in an editor, such as RQ0019 at `use Dapper`. *Fetch Packages* was tried by scripts in Visual Studio Code and Visual Studio 2026, in throwaway profiles.
 - Packages were fetched from nuget.org by hand only; the tests use a folder. Not covered by a test: a known vulnerability in the question (one was seen in what `reqq` keeps), the question at a console (tried by a script, "once" only), and a private feed
-  that needs signing in, which was not tried at all. Nothing of it was run on Linux or macOS; the names of their systems were tried on Windows.
+  that needs signing in, which was not tried at all. On Linux a package was used by hand in a container, on macOS by the tests only.
 - A script of a project that `reqq` runs by itself may lack a `use`: the editor goes by the project's build and doesn't say so.
 - A program built by a `reqq` that was published for one system runs on that system only. One of a `.rqproj` runs on any.
 - MSBuild and NuGet remember a package by its version: after a change of `Reqq.Sdk` with the same one, delete `~/.nuget/packages/reqq.sdk` and end
   the build servers (`dotnet build-server shutdown`). The tests avoid both.
 - `--footgun-mode on` was never run for real, only its parts by tests, and the modes of its file on Linux and macOS were never
   tried. In an elevated terminal it is for the whole machine.
+- **Linux was tried by hand in a container only, on 2026-12-26:** the tool, scripts, grants, `address shell`, a package from nuget.org and the REPL in tmux. macOS was tried by the tests alone. Not tried on
+  either: the extension for Visual Studio Code, a debugger, a desktop's terminal.
 - On Linux and macOS, Ctrl+C doesn't reach a process that a program left running when it ended itself
   (#28). From how .NET works; not run on either.
 - An uncaught RQ1016 from an `async` nested procedure or a `lam async` names its declaration, not the call (#29; on its page).
@@ -229,7 +234,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
   (1.59 to 1.70 ms per MB), lexing and parsing together and calls the same within the error.
 - The groups' background was tried in a pseudo console with a scripted answer, and Windows Terminal's own answer was read, but nobody
   looked at the colors in a window, on a light background, in another terminal or over SSH.
-- **Nothing of 2026-12-23 and 24, and no program built by `reqq --build`, was run on Linux or macOS,** the elevated answers' folders (`/var/lib/reqq`, `/var/db/reqq`) included.
+- The elevated answers' folders on Linux and macOS (`/var/lib/reqq`, `/var/db/reqq`) were never tried.
 - An older Windows program reads `with input`'s UTF-8 in the console's code page, and Windows' own `sort` takes
   lines of one character for UTF-16 (in `docs/language/command.md`).
 - Outside an argument (`f = .name`) there are
@@ -252,7 +257,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 - Debugging a script was tried by hand on Windows, in Visual Studio 2026 and Visual Studio Code, not on Linux or macOS. No test starts a debugger. With a Debug build of `reqq`, stepping also goes into
   Reqq's own code; a Release build's is passed over. Watches are in C#, and an `interpret`'s code can't be stepped into.
 - A sample's output is compared with the page only where an `output` fence shows it; prose is checked by nobody but a reviewer.
-- The site was looked at in Chrome only, at one window size. No CI builds it, and it isn't hosted anywhere.
+- The site was looked at in Chrome only, at one window size. The workflow *Site* builds it when started by hand, and it isn't hosted anywhere.
 
 ## Next
 
@@ -263,7 +268,7 @@ Candidates, none started and in no order:
 
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
 - **Going public,** in this order, as agreed with the owner:
-  1. Make the repository public. It was made anew on 2026-12-26, with `dev` and the issues, which kept their numbers; nothing from before the rewrite is in it.
+  1. Make the repository public. From then on the workflow *Tests* runs by itself, for a push to `dev` and for a pull request. It was made anew on 2026-12-26, with `dev` and the issues, which kept their numbers; nothing from before the rewrite is in it.
   2. Publish the site: Settings, Pages, Source: GitHub Actions, then the workflow Site with its box ticked.
   3. Point `ScriptDiagnostic.HelpLink` to the site. Its addresses are in lower case and end with a slash: `https://madq.github.io/Reqq/diagnostics/rq0019/`. Before the packages, as a published `reqq` keeps the address.
   4. Publish the packages, as below.
