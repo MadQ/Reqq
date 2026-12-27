@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-27 18:29 EST (Eastern Standard Time)**
+**2026-12-27 18:38 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `6d78b01`, F1 in Visual Studio's error list. All 3,552 tests passed on Windows before it; the push of `dev` runs them on Linux and macOS too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `5f28260`, a test that could run out of stack on Linux. All 3,552 tests passed on Windows before it; the push of `dev` runs them on Linux and macOS too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.1.0, made from `e5197455`.
 
@@ -97,6 +97,7 @@ merged into `dev` and pushed. The last merge is `6d78b01`, F1 in Visual Studio's
 | `f69f49c` | The workflow *Release* tags what it published, makes a GitHub release, and refuses a version that is on nuget.org |
 | `c3adde7` | The workflow *Release* makes `reqq` for six systems and both editor extensions too, for the GitHub release. The extensions 0.8.1 and 0.7.1 were put on `v0.1.0` by hand |
 | `6d78b01` | F1 on an `RQnnnn` in Visual Studio's error list opens its page, for a script's live errors and a build's (extension 0.7.2, tried by the owner) |
+| `5f28260` | The test of a call limit error wrapped twice no longer fills the script thread's stack on Linux, where the workflow *Tests* died of it once |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -131,7 +132,7 @@ First: `git pull --ff-only` on `dev`, `roslyn_build_project`, then
 	calls of a host's own delegate types. The owner confirmed it.
 - **§7, once a run is cancelled, any `OperationCanceledException` is its cancellation,** whatever token it carries, and a plain `exit` at the top level checks too.
 - **§11, heat is per thread,** not summed over a run, and lambdas that .NET calls on other threads are not kept out.
-- **§12, what the sandbox does not do:** a script can end the process with a stack overflow in .NET code, and an interface does not
+- **§12, what the sandbox does not do:** a script can end the process with a stack overflow in .NET code (.NET code that catches and wraps an error at each of some 500 levels does it: about 15 KB a wrap on Linux, 8 KB on Windows, of 16 MB), and an interface does not
   hide the object behind it. Both are stated, not closed. `say` writes terminal escapes as given; idea 2 is the place to design that.
 - **§13, groups:** every `and` that is a side of an `or` without brackets, in conditions and patterns alike; a group in a group is a
   step further, to be looked at again once used. No groups where the terminal doesn't tell its background, as Windows' console window.
