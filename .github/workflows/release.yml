@@ -1,6 +1,6 @@
 # Makes the four NuGet packages, and publishes them on nuget.org when asked to (docs/design/language-design.md, § 14, Packages).
 #
-# Started by hand: Actions, Release, Run workflow. Without the box ticked it builds, tests and packs, and the packages are there to download from
+# Started by hand: Actions, Release, Run workflow. Without a box ticked it builds, tests and packs, and the packages are there to download from
 # the run's page. Before that, the version is raised: one that is on nuget.org can't be replaced. It is in Directory.Build.props, in the template
 # (src/Reqq.Sdk/Templates/console/Kettle.rqproj; a test fails when the two differ), and in docs/language/projects.md and src/Reqq.Sdk/README.md.
 #
@@ -16,6 +16,10 @@ on:
         description: Publish the packages on nuget.org
         type: boolean
         default: false
+      login:
+        description: Only check that nuget.org lets this workflow in (builds and publishes nothing)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,7 +27,21 @@ permissions:
 concurrency: release
 
 jobs:
+  # Fails when the policy on nuget.org or the environment here is not right, before a release needs them.
+  login:
+    if: inputs.login && !inputs.publish && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+
   pack:
+    if: inputs.publish || !inputs.login
     # Windows, as the previewer for its Explorer goes into the reqq command.
     runs-on: windows-latest
     timeout-minutes: 45
