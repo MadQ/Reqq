@@ -274,7 +274,7 @@ public class AsyncMachineTests
 	/// <remarks>
 	/// The main body is no async body: on both tiers its <c>await</c> blocks in <see cref="Awaiting.Wait{TAwaiter}"/>, which is
 	/// where the rule is checked for it (and for the interpreter's bodies, and the compiled ones' awaits that do not suspend).
-	/// <see cref="Gate.Later"/> gives a task done after 50 ms: on another thread, as the test host has a thread pool, so before
+	/// <see cref="Gate.Later"/> gives a task done after 5 seconds, long after the <c>await</c> on a slow machine too: on another thread, as the test host has a thread pool, so before
 	/// this rule the run waited and said "done". A browser or WASI runtime has nobody to complete it; Reqq does not try to tell
 	/// the two apart, so the rule is the same whatever completes the task, and line 2's <c>say</c> is never reached.
 	/// </remarks>
@@ -282,7 +282,7 @@ public class AsyncMachineTests
 	public async Task Without_script_threads_the_main_body_awaiting_a_task_not_done_is_RQ1017_on_both_tiers()
 	{
 		const string source = """
-			await Gate.Later(50)
+			await Gate.Later(5000)
 			say "done"
 			""";
 		var program = Bind(source);
@@ -417,7 +417,8 @@ public class AsyncMachineTests
 	/// <remarks>
 	/// <para>
 	/// <see cref="ClosingThreads"/> gives the call its first thread and throws for the next, which the state machine asks for
-	/// when the wait for <see cref="Gate.Later"/> ends. That request is made in the awaiter's continuation, on the thread pool,
+	/// when the wait for <see cref="Gate.Unflowed"/> ends. (Not <see cref="Gate.Later"/>: on a slow machine its task was done
+	/// before the body awaited it, so the body never gave up its thread and reached its end.) That request is made in the awaiter's continuation, on the thread pool,
 	/// where nothing would catch the error: before the review of slice 5c1 only <see cref="OutOfMemoryException"/> and
 	/// <see cref="ThreadStartException"/> were handled there, and anything else escaped and left the call unfinished, so the run
 	/// waited for it until the bound failed the test.
@@ -438,7 +439,7 @@ public class AsyncMachineTests
 			end
 
 			async procedure waits()
-				await Gate.Later(20)
+				await Gate.Unflowed(20)
 				return "not reached"
 			end
 			""";
