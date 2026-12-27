@@ -312,13 +312,14 @@ public sealed partial class Server
 	{
 		initialized = true;
 		var publishes = (parameters["capabilities"] as JsonObject)?["textDocument"]?["publishDiagnostics"];
-		linksCodes = publishes?["codeDescriptionSupport"]?.GetValue<bool>() == true;
 		relates = publishes?["relatedInformation"]?.GetValue<bool>() == true;
 		recolors = (parameters["capabilities"] as JsonObject)?["workspace"]?["semanticTokens"]?["refreshSupport"]?.GetValue<bool>() == true;
 		// The formats the editor takes, the one it likes best first. Without a list it gets Markdown, as editors did before there was one.
 		plainHover = (parameters["capabilities"] as JsonObject)?["textDocument"]?["hover"]?["contentFormat"] is JsonArray { Count: > 0 } formats && Text(formats[0]) == "plaintext";
 		// Ours, from the extension for Visual Studio: that editor says nowhere what it is.
 		var inVisualStudio = Text((parameters["initializationOptions"] as JsonObject)?["colorNames"]) == "visualStudio";
+		// Visual Studio takes links, and doesn't say so.
+		linksCodes = inVisualStudio || publishes?["codeDescriptionSupport"]?.GetValue<bool>() == true;
 		return new()
 		{
 			["capabilities"] = new JsonObject

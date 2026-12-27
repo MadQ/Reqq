@@ -34,6 +34,25 @@ public class ServerTests
 	}
 
 	/// <summary>
+	/// Visual Studio opens the page of an error for F1 when the error has a link, but doesn't announce that it takes links, and by the protocol it then gets none. So the
+	/// server goes by what the extension for it says in the handshake. The second editor says neither, and must get no link: that shows the first one's comes from there.
+	/// </summary>
+	[Test]
+	public async Task Visual_Studio_gets_links_though_it_does_not_ask_for_them()
+	{
+		await Assert.That((string?)Link("visualStudio")?["href"]).IsEqualTo("https://madq.github.io/Reqq/diagnostics/rq0100/");
+		await Assert.That(Link("others")).IsNull();
+
+		static JsonNode? Link(string names)
+		{
+			using var editor = new Editor(initialize: false);
+			editor.Request("initialize", new() { ["capabilities"] = new JsonObject { ["textDocument"] = new JsonObject { ["publishDiagnostics"] = new JsonObject() } }, ["initializationOptions"] = new JsonObject { ["colorNames"] = names } });
+			editor.Notify("initialized", []);
+			editor.Open(Untitled, "say totl");
+			return editor.Published().Diagnostics[0]!["codeDescription"];
+		}
+	}
+	/// <summary>
 	/// Columns count UTF-16 characters, as the protocol does, not the UTF-8 bytes the compiler counts: the pirate flag is
 	/// four UTF-16 characters and more bytes, so the name after it shows a mix-up. The second line shows that lines are from 0.
 	/// </summary>
