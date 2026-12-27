@@ -1,11 +1,13 @@
 # Session handoff
 
-**2026-12-27 00:01 EST (Eastern Standard Time)**
+**2026-12-27 02:56 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `28c6c7d`, text only. All 3,551 tests passed on `fb5861f`, the one before it, on Windows, Linux and macOS (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `d4f5a5f`; all 3,551 tests passed on it on Windows, and on the commit before it on Linux and macOS too (the workflow *Tests*). No branch waits.
+
+**The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). Nothing is on nuget.org yet: that is next.
 
 | Merge | What |
 |---|---|
@@ -90,6 +92,7 @@ merged into `dev` and pushed. The last merge is `28c6c7d`, text only. All 3,551 
 | `032b9dc` | Linux: the REPL in a terminal without a size, and libraries compiled ahead of time in editors; `.github/workflows/tests.yml`, which builds and tests on Linux, macOS and Windows |
 | `fb5861f` | Tests that expected too much of macOS and of a busy computer: `tests/PoolThreads.cs`, and a minute before a wait counts as a hang |
 | `28c6c7d` | The readme and the package pages say what was tested on which system |
+| `d4f5a5f` | An error's ID links to its page on the site (`ScriptDiagnostic.HelpLink`), and the guides know the repository is public |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -108,7 +111,7 @@ these, which the way of working relies on and which live in the user's own setup
   `.github/hooks/roslynmcp.json` runs.
 - **The owner's global rules** (`~/.claude/rules/`), among them where tool friction is logged.
 - **The .NET SDK** 11.0.100 or a later feature band (`global.json`), and `gh` signed in to an account
-  that can reach the private repository.
+  that can push to the repository.
 
 The review ledgers stay behind too, but no loop is in progress, so nothing depends on them.
 
@@ -267,15 +270,12 @@ real terminal.
 Candidates, none started and in no order:
 
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
-- **Going public,** in this order, as agreed with the owner:
-  1. Make the repository public. From then on the workflow *Tests* runs by itself, for a push to `dev` and for a pull request. It was made anew on 2026-12-26, with `dev` and the issues, which kept their numbers; nothing from before the rewrite is in it.
-  2. Publish the site: Settings, Pages, Source: GitHub Actions, then the workflow Site with its box ticked.
-  3. Point `ScriptDiagnostic.HelpLink` to the site. Its addresses are in lower case and end with a slash: `https://madq.github.io/Reqq/diagnostics/rq0019/`. Before the packages, as a published `reqq` keeps the address.
-  4. Publish the packages, as below.
-     The environment `nuget` with `NUGET_USER` is there. The policy on nuget.org (`Reqq.*`) is tied to a repository's number on GitHub, so the owner has to make it again for the new repository, and then try it with the workflow's second box: the first login makes it permanent.
-  5. F1 on an error in Visual Studio's error list, also below.
-- **Publishing on nuget.org,** once the repository is public. Nothing is published yet, and the upload was never tried. The rest of the workflow ran on GitHub on 2026-12-26, with every test passing. The owner has to set up what the head of `release.yml` lists, and wants the prefix `Reqq.` reserved (a mail to account@nuget.org). Afterwards the notes "not on nuget.org yet" go: in
-  `README.md`, `run-a-script.md`, `first-script.md` and `projects.md`. When the repository goes public, switch on GitHub's private vulnerability reporting, which SECURITY.md points to.
+- **Going public,** in the order agreed with the owner. Done on 2026-12-27: the repository is public, with private vulnerability reporting on; the workflow *Tests* runs by itself; the site is published; `ScriptDiagnostic.HelpLink` points to it. What is left:
+  1. Publish the packages on nuget.org: the workflow Release with its first box ticked. The owner checked the login of the new repository with the second box on 2026-12-27. The upload itself was never tried. What is published can be unlisted, but not replaced or removed. The owner wants the prefix `Reqq.` reserved (a mail to account@nuget.org).
+  2. Then the notes "not on nuget.org yet" go: in `README.md`, `run-a-script.md`, `first-script.md`, `projects.md`, `what-reqq-is.md` and `schedule-and-ci.md`.
+  3. F1 on an error in Visual Studio's error list, also below.
+- **The site is published by hand:** after a change to `docs/`, the workflow Site with its box ticked.
+- **To decide:** whether branches and pull requests are used now that the repository is public. Until then AGENTS.md keeps what was done so far: the owner's sessions merge into `dev` themselves.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
 - **F1 on an error in Visual Studio's error list** opens the page of its `RQnnnn`. Visual Studio Code has the ID as a link already (`codeDescription` from the language server); whether Visual Studio shows that link was not looked at.
