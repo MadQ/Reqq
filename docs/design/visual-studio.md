@@ -61,8 +61,10 @@ What to expect to differ from Code:
 - **Hover.** Visual Studio was said to want plain text [docs][vsext271]. 18.12 names Markdown first in its `contentFormat`, and colors the Reqq in it by our grammar [tried]. The server sends plain
 	text to an editor that names that first.
 - **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
-- **An error's page** opens with F1 in the error list for what the server found, as Visual Studio keeps the link that comes with it (`codeDescription`) [local]. An error of a build has none:
-	MSBuild reads it from what `reqq` writes, and that form has no place for a link. So the extension opens the page for an `RQnnnn` without a link (`ErrorHelp.cs`).
+- **An error's page.** Visual Studio keeps the link that comes with an error (`codeDescription`) and opens it for F1 in the error list, but doesn't announce that it takes one [local]. So the server
+	sends it there unasked, by the same option as the colors' names. An error of a build has no link: MSBuild reads it from what `reqq` writes, and that form has no place for one. For an error without a link
+	Visual Studio says that there is no help, and asks no extension's event processor [tried]. So the extension takes the F1 command before the error list does, for an `RQnnnn` without a link (`ErrorHelp.cs`).
+	*Rejected:* a task in `Reqq.Sdk` that reports the errors with their links, which Visual Studio would take [local]. It would be a DLL to build, load and lock for that alone.
 - **Symbols** fill the navigation bar above the text, but not the Document Outline window [others][reqnroll].
 - **When it starts.** By the content type alone: when a `.reqq` file is opened. Microsoft says the protocol was made for *Open Folder*, and that some of it, settings for
 	one, does not work under a project system of one's own [docs][lsp]. Ours works in a `.rqproj` all the same, exact colors included [tried].

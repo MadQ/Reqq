@@ -74,8 +74,8 @@ Visual Studio with its old list of what the extension has, and then there are co
 The errors come from `reqq --language-server`, as they do in Visual Studio Code, and nothing runs because you open it. The extension looks for `reqq` on the `PATH`, or takes
 the full path in *Tools > Options > Reqq*. When there is none, a bar at the top says so.
 
-**An error's page** opens with F1 on the error in the error list, with *Show Error Help* from its menu, or with a click on its code (`RQ0100`): for a script you have open and for a
-project's build alike.
+**An error's page** opens with F1 on the error in the error list, or with *Show Error Help* from its menu: for a script you have open and for a project's build alike. For a script you have
+open, a click on the code (`RQ0100`) does it too, from the version of `reqq` after 0.1.0 on.
 
 **To run the script** you are in, choose *Run Reqq Script* from the menu of the right mouse button or from *Tools*, or press Ctrl+F5. It is saved first, and runs in a
 console window that waits for a key at the end. `reqq` asks there for what the script needs, as always. With a solution open, Ctrl+F5 starts the solution's program,
