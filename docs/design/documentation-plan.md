@@ -8,7 +8,8 @@ by an agent on a cheaper model, and a site to read it on: a tree of pages, secti
 ## Agreed
 
 - **The site is made with [Starlight](https://starlight.astro.build),** not DocFX.
-- **It is local for now.** The repository is private; hosting it is a decision for later.
+- **It is local until the repository is public,** then on GitHub Pages, at `madq.github.io/Reqq` until it has a domain of its own (*2026-12-26*). A workflow publishes it, started by hand
+	([`site.yml`](../../.github/workflows/site.yml)). An error's ID links to the site then, and not to the file on GitHub any more, so that files can be moved: a `reqq` that was published keeps the address it was built with.
 - **American spelling,** as the code and .NET have: color, not colour.
 - **It is for people who know some scripting.** Short pages help those who come from PowerShell, C#, Rexx, cmd.exe and bash.
 
@@ -234,5 +235,3 @@ Each is a branch of its own, with its review, and ends with a look by the owner.
 	`Reqq.Hosting` and for the two exceptions a host catches. They are in Git, so GitHub shows them and the link tests cover them, and
 	the test fails when a comment changes and its page doesn't. A public comment can't name what is internal: that fails too.
 - Running a sample in the page needs Reqq in the browser: an idea for much later.
-- 2026-12-26: the site can be published on GitHub Pages, by a workflow started by hand ([`site.yml`](../../.github/workflows/site.yml)). It is to be public with the repository, at `madq.github.io/Reqq` until
-	it has a domain of its own. An error's ID will link to it then, instead of to the file on GitHub, so that files can be moved: what was published keeps the address it was built with.
