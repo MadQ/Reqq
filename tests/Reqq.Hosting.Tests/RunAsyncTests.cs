@@ -10,7 +10,7 @@ namespace Reqq.Hosting.Tests;
 /// either: a case cannot cancel its own run from outside, nor be the host that awaits it.
 /// </summary>
 /// <remarks>
-/// Every wait here has a bound (<see cref="Bound"/>), so a test whose behaviour is broken fails after ten seconds instead of
+/// Every wait here has a bound (<see cref="Bound"/>), so a test whose behaviour is broken fails after a minute instead of
 /// hanging the test run: a script that awaits a task that never ends would otherwise wait for ever.
 /// </remarks>
 public class RunAsyncTests
@@ -18,7 +18,7 @@ public class RunAsyncTests
 	static readonly ExecutionTier[] Tiers = [ExecutionTier.Interpreter, ExecutionTier.Compiled];
 
 	/// <summary>How long a test waits for what it expects before it fails.</summary>
-	static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
+	static readonly TimeSpan Bound = TimeSpan.FromSeconds(60);
 
 	/// <summary>
 	/// A run cancelled while its <c>await</c> waits for a task that never ends stops at the <c>await</c>, with

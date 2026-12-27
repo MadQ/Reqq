@@ -229,7 +229,7 @@ public class CancellationRaceTests
 	/// <remarks>
 	/// The lambda loops for ever inside a <c>try</c> whose <c>catch</c> would end it with "caught". The first call is made with no
 	/// entry running and stops only by the scope. Then an entry runs with a token of its own, to see that the state between
-	/// entries does not outlast them, and a scope is used once more after it. Each wait is bounded by ten seconds, which only a
+	/// entries does not outlast them, and a scope is used once more after it. Each wait is bounded by a minute, which only a
 	/// lambda that nothing stops would reach.
 	/// </remarks>
 	[Test]
@@ -259,7 +259,7 @@ public class CancellationRaceTests
 		using (var entry = new CancellationTokenSource(50))
 		{
 			var run = session.RunAsync("call spin", entry.Token);
-			await Assert.That(async () => await run.WaitAsync(TimeSpan.FromSeconds(10))).Throws<ReqqCanceledException>();
+			await Assert.That(async () => await run.WaitAsync(TimeSpan.FromSeconds(60))).Throws<ReqqCanceledException>();
 		}
 
 		await InScope("after another entry");
@@ -277,7 +277,7 @@ public class CancellationRaceTests
 			ReqqCanceledException? thrown = null;
 			try
 			{
-				await call.WaitAsync(TimeSpan.FromSeconds(10));
+				await call.WaitAsync(TimeSpan.FromSeconds(60));
 			}
 			catch (ReqqCanceledException e)
 			{

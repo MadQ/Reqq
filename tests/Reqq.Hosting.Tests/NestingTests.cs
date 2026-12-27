@@ -110,10 +110,13 @@ public class NestingTests
 
 	/// <summary>
 	/// The same for the code of an <c>interpret</c>: a recursion that runs out of stack interprets the same code at every
-	/// twentieth level on its way back. Deep down there is no room to compile it, and nearer the top there is, so it must
+	/// level on its way back. Deep down there is no room to compile it, and nearer the top there is, so it must
 	/// fail at first and work in the end; kept, the first failure was every later one's.
 	/// </summary>
-	/// <remarks>512 KB, so that the stack runs out long before the 1,000 calls of RQ1003. The exit value is what each level said, the deepest first.</remarks>
+	/// <remarks>
+	/// 512 KB, so that the stack runs out long before the 1,000 calls of RQ1003. The exit value is what each level said, the deepest first. At
+	/// every level, as the deepest is the one that is sure to have no room: a few up there may be enough again, as on macOS.
+	/// </remarks>
 	[Test]
 	public async Task Interpreted_code_refused_for_lack_of_stack_is_not_kept()
 	{
@@ -128,13 +131,11 @@ public class NestingTests
 				catch e
 					nop
 				end
-				if n % 20 = 0 then do
-					try
-						interpret "x = 1"
-						said = said || "+"
-					catch e
-						said = said || "-"
-					end
+				try
+					interpret "x = 1"
+					said = said || "+"
+				catch e
+					said = said || "-"
 				end
 			end
 			""");

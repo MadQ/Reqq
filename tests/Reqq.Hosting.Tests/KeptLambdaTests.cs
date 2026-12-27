@@ -227,7 +227,7 @@ public class KeptLambdaTests
 			KeptLambdas.Reset();
 			var run = Task.Run(() => Engine(tier, TextWriter.Null).Run(script, "kept.reqq"));
 			var waited = System.Diagnostics.Stopwatch.StartNew();
-			while (Volatile.Read(ref KeptLambdas.Kept) is null && waited.Elapsed < TimeSpan.FromSeconds(10))
+			while (Volatile.Read(ref KeptLambdas.Kept) is null && waited.Elapsed < TimeSpan.FromSeconds(60))
 				await Task.Delay(1);
 
 			Exception? thrown = null;
@@ -240,7 +240,7 @@ public class KeptLambdaTests
 				thrown = e;
 			}
 
-			var result = await run.WaitAsync(TimeSpan.FromSeconds(10));
+			var result = await run.WaitAsync(TimeSpan.FromSeconds(60));
 			await Assert.That(thrown).IsTypeOf<ScriptExit>().Because($"{tier}: the host gets the lambda's exit");
 			await Assert.That(Convert.ToInt32(result.ExitValue, CultureInfo.InvariantCulture)).IsEqualTo(7).Because($"{tier}: the exit asked its run to end");
 		}

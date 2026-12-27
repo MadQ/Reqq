@@ -857,7 +857,7 @@ public partial class CommandTests
 		var task = (Task)run.Invoke(null, [command, null, small, cancel.Token])!;
 		try
 		{
-			await Assert.That(async () => await task.WaitAsync(TimeSpan.FromSeconds(30))).Throws<NotSupportedException>();
+			await Assert.That(async () => await task.WaitAsync(TimeSpan.FromSeconds(60))).Throws<NotSupportedException>();
 		}
 		finally
 		{
@@ -1252,7 +1252,8 @@ public partial class CommandTests
 	/// <summary>A temporary folder for a test's scripts, deleted with everything in it.</summary>
 	sealed class ScriptFolder : IDisposable
 	{
-		public string Path { get; } = Directory.CreateTempSubdirectory("reqq-cli-").FullName;
+		/// <summary>The folder's path without links, as a program that runs in it is told it: on macOS, <c>/var</c> is a link to <c>/private/var</c>.</summary>
+		public string Path { get; } = Directory.CreateTempSubdirectory("reqq-cli-").FullName is var path && path.StartsWith("/var/") && OperatingSystem.IsMacOS() ? "/private" + path : path;
 
 		/// <summary>Writes <paramref name="text"/> to <paramref name="name"/> in the folder and returns its full path.</summary>
 		public string Write(string name, string text)

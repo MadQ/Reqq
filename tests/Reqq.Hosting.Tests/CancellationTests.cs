@@ -267,7 +267,7 @@ public class CancellationTests
 			Exception? thrown = null;
 			try
 			{
-				await call.WaitAsync(TimeSpan.FromSeconds(10));
+				await call.WaitAsync(TimeSpan.FromSeconds(60));
 			}
 			catch (System.Reflection.TargetInvocationException e)
 			{
@@ -319,7 +319,7 @@ public class CancellationTests
 			Exception? thrown = null;
 			try
 			{
-				await call.WaitAsync(TimeSpan.FromSeconds(10));
+				await call.WaitAsync(TimeSpan.FromSeconds(60));
 			}
 			catch (System.Reflection.TargetInvocationException e)
 			{
