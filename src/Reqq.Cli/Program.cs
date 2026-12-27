@@ -985,11 +985,12 @@ static class Command
 			packages.Clear();
 		};
 
-		// The editor draws on standard output, so only at a console on both ends; otherwise plain lines.
+		// The editor draws on standard output, so only at a console on both ends; otherwise plain lines. So too in a terminal that says
+		// it has no lines or columns, as one does that a build or a container made and nobody looks at: the editor can't draw there, and fails.
 		// Ctrl+C while an entry runs stops the entry (RQ1010), and the REPL reads the next one. A second
 		// Ctrl+C, for an entry that waits in a .NET call and so never stops, ends reqq.
 		object? value;
-		if (Console.IsOutputRedirected)
+		if (Console.IsOutputRedirected || Console.WindowWidth == 0 || Console.WindowHeight == 0)
 		{
 			loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
 			Console.CancelKeyPress += (_, e) => e.Cancel = loop.CancelEntry();

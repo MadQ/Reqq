@@ -148,10 +148,15 @@ public class LibraryTests
 	/// A network share is not opened for a script that is not on it, whatever <c>refuse</c> would say, as opening one tells the
 	/// other computer who the user is: the answer is a refusal, before <c>refuse</c> is asked.
 	/// </summary>
-	/// <remarks>The share's name is one that cannot exist (RFC 2606), so a resolver that did open it would find nothing (null).</remarks>
+	/// <remarks>
+	/// The share's name is one that cannot exist (RFC 2606), so a resolver that did open it would find nothing (null). On Windows only:
+	/// elsewhere a path that starts with two slashes is one on this computer.
+	/// </remarks>
 	[Test]
 	public async Task A_share_is_not_opened_for_a_script_elsewhere()
 	{
+		if (!OperatingSystem.IsWindows())
+			return;
 		var asked = false;
 		var resolver = LibraryResolvers.Files(Folder, refuse: _ => { asked = true; return null; });
 

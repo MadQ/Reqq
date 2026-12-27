@@ -114,6 +114,30 @@ public sealed class LibraryTests : IDisposable
 	}
 
 	/// <summary>
+	/// So does one compiled ahead of time for another system: its .NET code is the same, and a package may have been made on any.
+	/// </summary>
+	/// <remarks>
+	/// Such a file has its processor's number mixed with one for the system (on Linux with 0x7B79, on Windows with nothing). The test turns the
+	/// copy of .NET's own library from the one into the other, so it is Linux's on Windows and Windows' on Linux. The first of the two was RQ0055
+	/// on every system, on Linux for its own libraries, as .NET takes such a number only for a file that has the native code.
+	/// </remarks>
+	[Test]
+	public async Task A_library_compiled_ahead_of_time_for_another_system_loads()
+	{
+		var image = File.ReadAllBytes(typeof(System.Text.RegularExpressions.Regex).Assembly.Location);
+		using (var pe = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(image)))
+		{
+			var machine = pe.PEHeaders.CoffHeaderStartOffset;
+			image[machine] ^= 0x79;
+			image[machine + 1] ^= 0x7B;
+		}
+		File.WriteAllBytes(Path.Combine(folder, "elsewhere.dll"), image);
+		using var editor = new Editor();
+		editor.Open(Script("a.reqq"), "requires library \"elsewhere.dll\"\nsay 1");
+		await Assert.That(editor.Published().Problems).IsEmpty();
+	}
+
+	/// <summary>
 	/// A library can be built again while a script that requires it is open, as its file is not locked; and once the editor says that files
 	/// changed, the script is checked against the new one.
 	/// </summary>

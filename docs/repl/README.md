@@ -51,7 +51,8 @@ background, so you see what belongs together: in `a is >= 2 and < 10 or > 22 and
 Windows doesn't.
 
 When standard input or standard output is redirected, the REPL reads plain lines instead, with
-the `...` prompt for each line after the first of an entry.
+the `...` prompt for each line after the first of an entry. So it does in a terminal that says it has no size, as some build
+servers and containers make.
 
 ## Entries
 
