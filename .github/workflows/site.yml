@@ -3,7 +3,7 @@
 # Started by hand: Actions, Site, Run workflow. Without the box ticked it builds the site and checks its links, and the site is there to download
 # from the run's page.
 #
-# To publish, once: Settings, Pages, and under Source choose GitHub Actions. What is published is public, whoever can see the repository.
+# To publish, once: Settings, Pages, and under Source choose GitHub Actions. Without that, a run with the box ticked fails at configure-pages. What is published is public, whoever can see the repository.
 name: Site
 
 on:

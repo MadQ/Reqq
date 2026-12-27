@@ -6,6 +6,7 @@
 #
 # To publish, once:
 # - on nuget.org, a policy for trusted publishing: owner MadQ, repository Reqq, workflow release.yml, environment nuget. So no key is kept here.
+#   It goes by the repository's number, not its name: a repository made anew needs a new policy. The second box tries it.
 # - in this repository's settings, the environment `nuget` (for the branch dev only) with the variable NUGET_USER, the name of the account on nuget.org.
 name: Release
 

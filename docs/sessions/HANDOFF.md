@@ -93,7 +93,7 @@ What comes next is the owner's choice: see *Next*.
 ## Starting on another machine
 
 **The history of `dev` was rewritten on 2026-12-26,** from 2026-12-23 on. A clone made before that has to be replaced by a new one: don't pull into it, and
-never push from it. Commit ids in GitHub issues from those days are the old ones.
+never push from it.
 
 The repository has the code, the design notes, AGENTS.md and the `roslynmcp` and `cr-loop` skills
 (`.claude/skills/`; `cr-loop` since 2026-12-23, so that it loads in this repository only: where a
