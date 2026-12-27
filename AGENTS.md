@@ -310,7 +310,7 @@ Nothing yet: Reqq is pre-1.0 and in design, and breaking changes are expected. W
 
 ## Git Rules
 
-The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub, public since 2026-12-27, with `origin` as its remote. The owner's work goes straight into `dev`: an agent in the owner's session merges its own task branches locally and pushes `dev`, with no pull requests. The owner may also edit on GitHub directly, so `git pull --ff-only` on `dev` before branching off it and again before merging into it.
+The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub, public since 2026-12-27, with `origin` as its remote. The owner's work goes straight into `dev`: an agent in the owner's session merges its own task branches locally and pushes `dev`, with no pull requests. That changes to pull requests once someone else takes an interest in contributing (decided 2026-12-27); the owner says when. The owner may also edit on GitHub directly, so `git pull --ff-only` on `dev` before branching off it and again before merging into it.
 
 | Operation | Rule |
 |-----------|------|

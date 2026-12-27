@@ -275,7 +275,7 @@ Candidates, none started and in no order:
   2. Then the notes "not on nuget.org yet" go: in `README.md`, `run-a-script.md`, `first-script.md`, `projects.md`, `what-reqq-is.md` and `schedule-and-ci.md`.
   3. F1 on an error in Visual Studio's error list, also below.
 - **The site is published by hand:** after a change to `docs/`, the workflow Site with its box ticked.
-- **To decide:** whether branches and pull requests are used now that the repository is public. Until then AGENTS.md keeps what was done so far: the owner's sessions merge into `dev` themselves.
+- **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
 - **F1 on an error in Visual Studio's error list** opens the page of its `RQnnnn`. Visual Studio Code has the ID as a link already (`codeDescription` from the language server); whether Visual Studio shows that link was not looked at.
