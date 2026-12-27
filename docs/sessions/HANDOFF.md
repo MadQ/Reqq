@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-27 03:19 EST (Eastern Standard Time)**
+**2026-12-27 15:36 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `bac27e6`, text only. All 3,551 tests passed on the code as it is, on Windows, Linux and macOS (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `f69f49c`, the release workflow only. All 3,551 tests passed on the code as it is, on Windows, Linux and macOS (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.1.0, made from `e5197455`.
 
@@ -94,6 +94,7 @@ merged into `dev` and pushed. The last merge is `bac27e6`, text only. All 3,551 
 | `28c6c7d` | The readme and the package pages say what was tested on which system |
 | `d4f5a5f` | An error's ID links to its page on the site (`ScriptDiagnostic.HelpLink`), and the guides know the repository is public |
 | `bac27e6` | The readme and the guides install Reqq from nuget.org |
+| `f69f49c` | The workflow *Release* tags what it published, makes a GitHub release, and refuses a version that is on nuget.org |
 
 What comes next is the owner's choice: see *Next*.
 
