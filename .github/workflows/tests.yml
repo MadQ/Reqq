@@ -13,9 +13,9 @@ on:
 permissions:
   contents: read
 
-# A newer push makes the run before it pointless.
+# A newer push makes the run before it pointless, but not one started by hand.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

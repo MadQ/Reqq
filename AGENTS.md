@@ -371,6 +371,7 @@ Exit code 0 is a pass. Exit code **8** means no tests ran, which is a failure: a
 - **Unit tests** (`tests/Reqq.<Project>.Tests/`) — for internals that the conformance suite cannot reach well (the lexer's edge cases, the `ReqqValue` layout, the sandbox policy). The *Unit Tests* rules above apply in full.
 - **Benchmarks** (`bench/Reqq.Benchmarks/`, BenchmarkDotNet) — for every performance claim. Run them in Release, never under a debugger, and report the before and after numbers: `dotnet run -c Release --project bench\Reqq.Benchmarks -- --filter *Lexer* --inProcess`. (`--inProcess` because BenchmarkDotNet 0.15.8 does not recognize `net11.0` for its out-of-process toolchain; drop it once a release does.)
 - **Build** with `roslyn_build_project`, one call for the solution.
+- **Other systems:** the *Tests* workflow ([tests.yml](.github/workflows/tests.yml)) builds and tests on Linux, macOS and Windows: started by hand while the repository is private (`gh workflow run tests.yml`), and by every push to `dev` and pull request once it is public. A test of what only one system has returns at once on the others, and its comment says why.
 
 ---
 
