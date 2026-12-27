@@ -1,0 +1,68 @@
+# Builds the documentation site from docs/ (site/README.md), and publishes it on GitHub Pages when asked to.
+#
+# Started by hand: Actions, Site, Run workflow. Without the box ticked it builds the site and checks its links, and the site is there to download
+# from the run's page.
+#
+# To publish, once: Settings, Pages, and under Source choose GitHub Actions. What is published is public, whoever can see the repository.
+name: Site
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the site on GitHub Pages
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: site
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # Says where the site will be: another address once it has a domain of its own. It fails while Pages is off, so only when publishing.
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        id: pages
+        if: inputs.publish
+
+      - name: Install
+        run: npm ci --ignore-scripts
+        working-directory: site
+      - name: Build, and check the links
+        run: npm run build
+        working-directory: site
+        env:
+          ASTRO_TELEMETRY_DISABLED: 1
+          SITE_ADDRESS: ${{ steps.pages.outputs.base_url || 'https://madq.github.io/Reqq' }}
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/dist
+
+  publish:
+    needs: build
+    if: inputs.publish && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deploy

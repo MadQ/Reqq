@@ -234,3 +234,5 @@ Each is a branch of its own, with its review, and ends with a look by the owner.
 	`Reqq.Hosting` and for the two exceptions a host catches. They are in Git, so GitHub shows them and the link tests cover them, and
 	the test fails when a comment changes and its page doesn't. A public comment can't name what is internal: that fails too.
 - Running a sample in the page needs Reqq in the browser: an idea for much later.
+- 2026-12-26: the site can be published on GitHub Pages, by a workflow started by hand ([`site.yml`](../../.github/workflows/site.yml)). It is to be public with the repository, at `madq.github.io/Reqq` until
+	it has a domain of its own. An error's ID will link to it then, instead of to the file on GitHub, so that files can be moved: what was published keeps the address it was built with.

@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { base } from '../src/address.mjs';
 
 const site = fileURLToPath(new URL('..', import.meta.url));
 const docs = path.join(site, '../docs');
@@ -38,7 +39,7 @@ function build(entry, inherited) {
 	const { page, words = {} } = entry;
 	listed.add(page);
 	for (const [word, anchor] of Object.entries(words))
-		index.push({ word, title: plain(titleOf(page)), href: `/${slug(page)}/${anchor ? '#' + anchor : ''}` });
+		index.push({ word, title: plain(titleOf(page)), href: `${base}/${slug(page)}/${anchor ? '#' + anchor : ''}` });
 	const title = plain(titleOf(page));
 	return { label: entry.title ?? title, slug: slug(page), words: Object.keys(words), page, ...settings };
 }
@@ -73,9 +74,9 @@ function convert(text, page) {
 				const target = path.posix.normalize(path.posix.join('docs', path.posix.dirname(page), file));
 				const inDocs = target.startsWith('docs/') ? target.slice(5) : null;
 				if (inDocs && listed.has(inDocs))
-					return `](/${slug(inDocs)}/${anchor})`;
+					return `](${base}/${slug(inDocs)}/${anchor})`;
 				if (inDocs && listed.has(path.posix.join(inDocs, 'README.md')))
-					return `](/${slug(path.posix.join(inDocs, 'README.md'))}/${anchor})`;
+					return `](${base}/${slug(path.posix.join(inDocs, 'README.md'))}/${anchor})`;
 				return `](${repository}${target}${anchor})`;
 			}).replace(/^> \[!(\w+)\]\n((?:>.*\n?)+)/gm, callOut)).join('');
 }
@@ -108,6 +109,6 @@ if (index.length > 0) {
 	indexPage();
 	items.push({ label: 'Index', slug: 'word-index' });
 }
-fs.copyFileSync(path.join(site, 'src/home.md'), path.join(pages, 'index.md'));
+fs.writeFileSync(path.join(pages, 'index.md'), fs.readFileSync(path.join(site, 'src/home.md'), 'utf8').replaceAll('](/', `](${base}/`));
 fs.writeFileSync(path.join(generated, 'sidebar.json'), JSON.stringify(items, null, '\t'));
 console.log(`${listed.size} pages from docs/, ${index.length} index entries`);
