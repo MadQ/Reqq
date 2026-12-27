@@ -4,7 +4,8 @@
 # the run's page. Before that, the version is raised: one that is on nuget.org can't be replaced. It is in Directory.Build.props, in the template
 # (src/Reqq.Sdk/Templates/console/Kettle.rqproj; a test fails when the two differ), and in docs/language/projects.md and src/Reqq.Sdk/README.md.
 #
-# After publishing it tags the commit, vX.Y.Z, and makes a GitHub release, whose notes can be edited there. A version that has its tag is not published again.
+# After publishing it tags the commit, vX.Y.Z, and makes a GitHub release, whose notes can be edited there. A version
+# that is on nuget.org, or a part of it, is refused: to finish a run that stopped halfway, use 'Re-run failed jobs' on that run.
 #
 # To publish, once:
 # - on nuget.org, a policy for trusted publishing: owner MadQ, repository Reqq, workflow release.yml, environment nuget. So no key is kept here.
@@ -67,8 +68,15 @@ jobs:
         run: |
           $version = dotnet msbuild src/Reqq.Cli -getProperty:Version
           "Reqq $version" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
-          # The tag is made last, so a version that has one is complete on nuget.org, where nothing can be replaced.
-          if ($env:PUBLISH -eq 'true' -and (git ls-remote --tags origin "refs/tags/v$version")) { throw "$version is published already: raise the version first" }
+          # What is on nuget.org can't be replaced, and would be passed over: the tag would then be on a commit the packages were not made from.
+          if ($env:PUBLISH -eq 'true') {
+            foreach ($name in 'hosting', 'packages', 'cli', 'sdk') {
+              $answer = Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/reqq.$name/$version/reqq.$name.nuspec" -SkipHttpErrorCheck
+              if ($answer.StatusCode -ne 404) {
+                throw "Reqq.$name $version is on nuget.org, or it can't be told (HTTP $($answer.StatusCode)). Raise the version. To finish a run that stopped halfway, use 'Re-run failed jobs' on that run."
+              }
+            }
+          }
 
       # Before the solution, whose build takes it along when it is there.
       - name: Build the previewer
