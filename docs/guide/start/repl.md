@@ -16,7 +16,7 @@ reqq
 It greets you and waits at its prompt. Your version number differs:
 
 ```text
-reqq 0.1.0+82da03e33b64fed3661dda1c2a3223ff051d4c16, the Reqq REPL: '#help' lists its commands, 'exit' ends it.
+reqq 0.1.0+b7c56565c634046db8cad6ebadd7e7adbe34ed74, the Reqq REPL: '#help' lists its commands, 'exit' ends it.
 reqq>
 ```
 
