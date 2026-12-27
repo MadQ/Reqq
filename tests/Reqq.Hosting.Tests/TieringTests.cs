@@ -121,8 +121,9 @@ public class TieringTests
 	/// <remarks>
 	/// The script has no procedures, so only a loop can move it. Each pass counts itself in a variable and asks the host,
 	/// as above, whether it runs compiled (<c>ReqqScript</c> on the stack), and leaves the loop when it does; the exit value,
-	/// made after the loop, is the pass and the count. With a heat of 10 the compile starts at the tenth check and takes
-	/// some thousands of passes; a run that never moves ends its 1,000,000 passes, far more than that and few enough to fail
+	/// made after the loop, is the pass and the count. With a heat of 10 the compile starts at the tenth check, which is the ninth
+	/// pass's as the run's start makes one too: so the loop leaves at the ninth when the compile is done at once, which it is only on
+	/// a busy computer. Otherwise it takes some thousands of passes; a run that never moves ends its 1,000,000 passes, far more than that and few enough to fail
 	/// in seconds although each asks for a stack trace, and fails on the pass it reports. The
 	/// count is checked against the pass: a count that compiled code did not take from the interpreter (it would start
 	/// again at 0), or did not give back, fails, and so does a loop variable that did not cross either way.
@@ -145,7 +146,7 @@ public class TieringTests
 		await Assert.That(string.Join("; ", result.Diagnostics)).IsEqualTo("").Because("the script compiles");
 		var parts = ((string)result.ExitValue!).Split(' ');
 		var pass = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
-		await Assert.That(pass).IsGreaterThan(10).Because("the run moves only once it is hot, and the compile is done");
+		await Assert.That(pass).IsGreaterThan(8).Because("the run moves only once it is hot, and the compile is done");
 		await Assert.That(pass).IsLessThan(1_000_000).Because("the loop left at a pass that ran compiled");
 		await Assert.That(parts[1]).IsEqualTo(parts[0]).Because("every pass counted, before the move and after, and the loop gave its variables back");
 	}
@@ -177,7 +178,7 @@ public class TieringTests
 		await Assert.That(string.Join("; ", result.Diagnostics)).IsEqualTo("").Because("the script compiles");
 		var parts = ((string)result.ExitValue!).Split(' ');
 		var element = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
-		await Assert.That(element).IsGreaterThan(10).Because("the run moves only once it is hot, and the compile is done");
+		await Assert.That(element).IsGreaterThan(8).Because("the run moves only once it is hot, and the compile is done");
 		await Assert.That(element).IsLessThan(1_000_000).Because("the walk left at a pass that ran compiled");
 		await Assert.That(parts[1]).IsEqualTo(parts[0]).Because("every element walked once, before the move and after, in order");
 	}

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using Reqq.Hosting;
 
@@ -193,11 +194,16 @@ public sealed class DocumentLibraries
 			// ECMA-335 II.25.3.3: the flags are at 16, and where the native code is at 64.
 			BinaryPrimitives.WriteInt32LittleEndian(cor[16..], (int)(header.Flags & ~aheadOfTime | CorFlags.ILOnly));
 			cor.Slice(64, 8).Clear();
+			// Native code is for one processor and one system, which the file names: Linux's is not even a processor's number as it stands. .NET code
+			// alone is for any, which a 32-bit file says as I386, and a 64-bit one can only say with the number of the processor it is loaded on.
+			BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(pe.PEHeaders.CoffHeaderStartOffset), (ushort)(
+				pe.PEHeaders.PEHeader!.Magic != PEMagic.PE32Plus ? Machine.I386 :
+				RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? Machine.Arm64 : Machine.Amd64));
 			// .NET refuses a library without native code that has what only such code needs: its entry point, at 16 of the PE header, and
 			// the directories (imports, exceptions, relocations, …), of which only the resources, the debug data and .NET's own stay.
 			var optional = image.AsSpan(pe.PEHeaders.PEHeaderStartOffset);
 			optional.Slice(16, 4).Clear();
-			var directories = optional[(pe.PEHeaders.PEHeader!.Magic == PEMagic.PE32Plus ? 112 : 96)..];
+			var directories = optional[(pe.PEHeaders.PEHeader.Magic == PEMagic.PE32Plus ? 112 : 96)..];
 			for (var i = 0; i < pe.PEHeaders.PEHeader.NumberOfRvaAndSizes; i++)
 				if (i is not (2 or 6 or 14))
 					directories.Slice(i * 8, 8).Clear();

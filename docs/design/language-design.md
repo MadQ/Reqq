@@ -2720,7 +2720,8 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	inside an open block.
 - **The banner and the prompts go to standard error**, as Python's do, so `reqq > log` keeps only
 	what the entries say. The line editor draws on the console only when neither standard input nor
-	standard output is redirected; otherwise the REPL reads plain lines.
+	standard output is redirected; otherwise the REPL reads plain lines. So it does in a terminal without a size (0 lines or
+	columns), as a build or a container may make, where the editor fails.
 - **The line editor is PrettyPrompt** (a NuGet package, MPL-2.0, in `Reqq.Repl` alone), decided
 	2026-12-15: a `Console.ReadLine` replacement with multi-line input, history, and callbacks for
 	highlighting, completion and overloads, so slices to come feed it Reqq's lexer and binder
@@ -3745,3 +3746,4 @@ Open questions elsewhere:
 - 2026-12-26: Reqq is under the MIT License, for being embedded: who ships it has only the notice to keep. The licenses go with the `reqq` command and into the packages ([notices](../../THIRD-PARTY-NOTICES.txt)).
 - 2026-12-26: §14, *Packages*: `Reqq.Hosting` is one package with all of Reqq's assemblies, the four packages have one version, and each has a page.
 - 2026-12-26: §14, *Packages*: a workflow on GitHub makes and publishes them, started by hand.
+- 2026-12-26: §13: the REPL reads plain lines in a terminal without a size. The tests run on Linux, macOS and Windows on GitHub ([`tests.yml`](../../.github/workflows/tests.yml)).

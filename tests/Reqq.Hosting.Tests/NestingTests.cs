@@ -90,8 +90,9 @@ public class NestingTests
 	/// the thread, not the script, so the engine does not keep it (<see href="https://github.com/MadQ/Reqq/issues/33">#33</see>).
 	/// </summary>
 	/// <remarks>
-	/// A 128 KB stack has too little even for <c>say 1</c>, as .NET wants about that much left; 4 MB has plenty. Without script
-	/// threads, as only then does a script run on the caller's stack.
+	/// A thread that has gone down until .NET says that its stack is short (about 128 KB left) has too little even for <c>say 1</c>; 4 MB has
+	/// plenty. Going down, rather than asking for a small stack: Linux may give a new thread the larger stack of one that has ended. Without
+	/// script threads, as only then does a script run on the caller's stack.
 	/// </remarks>
 	[Test]
 	public async Task A_refusal_for_lack_of_stack_is_not_kept()
@@ -99,9 +100,10 @@ public class NestingTests
 		foreach (var tier in Enum.GetValues<ExecutionTier>())
 		{
 			var engine = new ReqqEngine { Output = TextWriter.Null, ScriptThreads = false, Tier = tier };
-			var small = RunOn(128, engine, "say 1");
+			RunResult? small = null;
+			OnStack(256, () => AtTheEnd(() => small = engine.Run("say 1")));
 			var large = RunOn(4096, engine, "say 1");
-			await Assert.That(string.Join(" ", small.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0034").Because($"{tier}: no room");
+			await Assert.That(string.Join(" ", small!.Diagnostics.Select(d => d.Id))).IsEqualTo("RQ0034").Because($"{tier}: no room");
 			await Assert.That(large.Ran).IsTrue().Because($"{tier}: room");
 		}
 	}
@@ -140,6 +142,15 @@ public class NestingTests
 		await Assert.That((string)result.ExitValue!).StartsWith("-").And.EndsWith("+");
 	}
 
+	/// <summary>Runs <paramref name="work"/> as deep in this thread's stack as .NET still calls enough.</summary>
+	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	static int AtTheEnd(Action work)
+	{
+		if (System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+			return AtTheEnd(work) + 1; // the addition keeps this a call, not a jump
+		work();
+		return 0;
+	}
 	static RunResult RunOn(int kilobytes, ReqqEngine engine, string script)
 	{
 		RunResult? result = null;

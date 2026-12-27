@@ -1143,6 +1143,35 @@ public partial class CommandTests
 		await Assert.That(Regex.Count(run.Output, "Content-Length: ")).IsEqualTo(2);
 	}
 
+	/// <summary>
+	/// The REPL works in a terminal that says it has no size, as one does that a build or a container made: it reads plain lines there, as from a
+	/// pipe, since the editor has nowhere to draw. It ended with an exception of the editor's, before the first entry.
+	/// </summary>
+	/// <remarks>
+	/// <c>script</c>, which every Linux has, makes such a terminal when its own input is none. The terminal repeats what is typed, so the entry's
+	/// text is in the output whatever happens, and the test looks for its result, 42, which isn't in it. On Linux only: a console window on
+	/// Windows always has a size, and macOS has another <c>script</c>.
+	/// </remarks>
+	[Test]
+	public async Task The_REPL_reads_plain_lines_in_a_terminal_without_a_size()
+	{
+		if (!OperatingSystem.IsLinux())
+			return;
+
+		var start = new ProcessStartInfo("script", ["-qec", $"stty rows 0 cols 0; '{Executable}' --sandbox", "/dev/null"]) { RedirectStandardInput = true, RedirectStandardOutput = true };
+		using var process = Process.Start(start)!;
+		process.StandardInput.Write("say 6 * 7\nexit 5\n");
+		process.StandardInput.Close();
+		var output = process.StandardOutput.ReadToEndAsync();
+		if (!process.WaitForExit(TimeSpan.FromMinutes(1)))
+		{
+			process.Kill(entireProcessTree: true);
+			throw new TimeoutException("The REPL did not end within a minute.");
+		}
+
+		await Assert.That(await output).Contains("42");
+		await Assert.That(process.ExitCode).IsEqualTo(5);
+	}
 	sealed record Run(int Code, string Output, string Error);
 
 	static Run Reqq(params string[] args) => ReqqWithInput("", args);
