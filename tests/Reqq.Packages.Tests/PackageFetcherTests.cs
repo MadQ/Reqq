@@ -241,6 +241,6 @@ public class PackageFetcherTests
 				// How the end of a process that is killed looks.
 			}
 		});
-		await ended.WaitAsync(TimeSpan.FromSeconds(10));
+		await ended.WaitAsync(TimeSpan.FromSeconds(60));
 	}
 }

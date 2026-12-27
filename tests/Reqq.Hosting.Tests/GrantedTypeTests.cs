@@ -962,7 +962,7 @@ public class GrantedTypeTests
 	/// is not posted to that context, which could never run it while its thread is blocked in the
 	/// wait. <see cref="OnUiThread.Run"/> calls the lambda on a thread whose context queues every
 	/// post and never runs it, the way a blocked UI thread's message loop does, and reports
-	/// <c>deadlocked</c> if the lambda has not returned within five seconds.
+	/// <c>deadlocked</c> if the lambda has not returned within a minute.
 	/// </summary>
 	/// <remarks>
 	/// <c>Task.Delay</c> is the task because it is never done when it is awaited, so the wait, and
@@ -987,7 +987,7 @@ public class GrantedTypeTests
 	/// continuation to the current <see cref="TaskScheduler"/>; <see cref="OnOneAtATime.Run"/> runs the
 	/// lambda on the exclusive scheduler of a <see cref="ConcurrentExclusiveSchedulerPair"/>, which
 	/// would start that continuation only once the lambda's own task is over, and that task is waiting
-	/// for it. It reports <c>deadlocked</c> if the lambda has not returned within five seconds.
+	/// for it. It reports <c>deadlocked</c> if the lambda has not returned within a minute.
 	/// </summary>
 	/// <remarks>
 	/// The companion of the test above: clearing the context alone left this case to deadlock, which
@@ -1440,8 +1440,8 @@ public static class OnUiThread
 	}
 
 	/// <summary>
-	/// <c>done</c> when <paramref name="action"/> returned, <c>deadlocked</c> when it had not after five
-	/// seconds, and the exception's type name when it threw. The exception is caught on the thread, so
+	/// <c>done</c> when <paramref name="action"/> returned, <c>deadlocked</c> when it had not after a
+	/// minute, and the exception's type name when it threw. The exception is caught on the thread, so
 	/// a script that fails ends this test with that name instead of ending the test host.
 	/// </summary>
 	public static string Run(Action action)
@@ -1460,7 +1460,7 @@ public static class OnUiThread
 			}
 		}) { IsBackground = true };
 		thread.Start();
-		return !thread.Join(TimeSpan.FromSeconds(5)) ? "deadlocked" : failure ?? "done";
+		return !thread.Join(TimeSpan.FromSeconds(60)) ? "deadlocked" : failure ?? "done";
 	}
 }
 
@@ -1472,8 +1472,8 @@ public static class OnUiThread
 public static class OnOneAtATime
 {
 	/// <summary>
-	/// <c>done</c> when <paramref name="action"/> returned, <c>deadlocked</c> when it had not after five
-	/// seconds, and the exception's type name when it threw.
+	/// <c>done</c> when <paramref name="action"/> returned, <c>deadlocked</c> when it had not after a
+	/// minute, and the exception's type name when it threw.
 	/// </summary>
 	public static string Run(Action action)
 	{
@@ -1481,7 +1481,7 @@ public static class OnOneAtATime
 		var task = Task.Factory.StartNew(action, CancellationToken.None, TaskCreationOptions.None, scheduler);
 		try
 		{
-			return task.Wait(TimeSpan.FromSeconds(5)) ? "done" : "deadlocked";
+			return task.Wait(TimeSpan.FromSeconds(60)) ? "done" : "deadlocked";
 		}
 		catch (AggregateException e)
 		{

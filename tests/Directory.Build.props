@@ -9,5 +9,6 @@
 
 	<ItemGroup>
 		<PackageReference Include="TUnit" />
+		<Compile Include="$(MSBuildThisFileDirectory)PoolThreads.cs" Link="PoolThreads.cs" />
 	</ItemGroup>
 </Project>

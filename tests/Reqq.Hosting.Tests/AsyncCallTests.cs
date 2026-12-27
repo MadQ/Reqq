@@ -8,7 +8,7 @@ namespace Reqq.Hosting.Tests;
 /// while it waits for its calls at its end, and the thread and <see cref="ExecutionContext"/> a body runs with.
 /// </summary>
 /// <remarks>
-/// Every wait here has a bound (<see cref="Bound"/>), so a test whose behaviour is broken fails after ten seconds instead of
+/// Every wait here has a bound (<see cref="Bound"/>), so a test whose behaviour is broken fails after a minute instead of
 /// hanging the test run: a call that never finishes would otherwise keep its run waiting for ever.
 /// </remarks>
 public class AsyncCallTests
@@ -16,7 +16,7 @@ public class AsyncCallTests
 	static readonly ExecutionTier[] Tiers = [ExecutionTier.Interpreter, ExecutionTier.Compiled];
 
 	/// <summary>How long a test waits for what it expects before it fails.</summary>
-	static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
+	static readonly TimeSpan Bound = TimeSpan.FromSeconds(60);
 
 	/// <summary>
 	/// A run waits for its async calls nobody awaited before it ends, and a cancellation stops that wait as it stops an

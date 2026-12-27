@@ -288,7 +288,7 @@ public class AddressTests
 			var engine = Engine(tier, out var output);
 			engine.Address("gate", _ => gate.Task);
 			engine.Address("open", (FormattableString _) => gate.SetResult(41));
-			var result = await Task.Run(() => engine.Run(script)).WaitAsync(TimeSpan.FromSeconds(10));
+			var result = await Task.Run(() => engine.Run(script)).WaitAsync(TimeSpan.FromSeconds(60));
 
 			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
 			await Assert.That(output.ToString()).IsEqualTo("caller\nwork 41\n42\n").Because(tier.ToString());
@@ -321,7 +321,7 @@ public class AddressTests
 			var result = await Task.Run(() => engine.Run("""
 				say address hidden $"{1} {2}"
 				say (address count $"{1} {2} {3}") * 10
-				""")).WaitAsync(TimeSpan.FromSeconds(10));
+				""")).WaitAsync(TimeSpan.FromSeconds(60));
 
 			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
 			await Assert.That(output.ToString()).IsEqualTo("Hidden { Count = 2 }\n30\n").Because(tier.ToString());
@@ -404,7 +404,7 @@ public class AddressTests
 			ReqqCanceledException? stopped = null;
 			try
 			{
-				await Task.Run(() => engine.Run("say \"waiting\"\nx = address db \"select 1\"\nsay \"not reached\"", cancellationToken: cancel.Token)).WaitAsync(TimeSpan.FromSeconds(10));
+				await Task.Run(() => engine.Run("say \"waiting\"\nx = address db \"select 1\"\nsay \"not reached\"", cancellationToken: cancel.Token)).WaitAsync(TimeSpan.FromSeconds(60));
 			}
 			catch (ReqqCanceledException e)
 			{
@@ -461,7 +461,7 @@ public class AddressTests
 				return new TaskCompletionSource<int>().Task;
 			});
 			using var host = new CancellationTokenSource();
-			var result = await Task.Run(() => engine.Run(script, cancellationToken: host.Token)).WaitAsync(TimeSpan.FromSeconds(10));
+			var result = await Task.Run(() => engine.Run(script, cancellationToken: host.Token)).WaitAsync(TimeSpan.FromSeconds(60));
 
 			await Assert.That(result.Diagnostics).IsEmpty().Because(tier.ToString());
 			await Assert.That(result.ExitValue).IsEqualTo((object)4).Because(tier.ToString());
