@@ -1,6 +1,6 @@
 # Session handoff
 
-**2026-12-26 21:41 EST (Eastern Standard Time)**
+**2026-12-26 21:43 EST (Eastern Standard Time)**
 
 ## Summary
 
@@ -267,7 +267,7 @@ Candidates, none started and in no order:
   2. Publish the site: Settings, Pages, Source: GitHub Actions, then the workflow Site with its box ticked.
   3. Point `ScriptDiagnostic.HelpLink` to the site. Its addresses are in lower case and end with a slash: `https://madq.github.io/Reqq/diagnostics/rq0019/`. Before the packages, as a published `reqq` keeps the address.
   4. Publish the packages, as below.
-     The policy on nuget.org (`Reqq.*`) and the environment `nuget` with `NUGET_USER` were made on 2026-12-26. The policy is good for 7 days until its first use, and can be started again there. Whether a login alone makes it permanent is what the box *Only check that nuget.org lets this workflow in* finds out; it has not been run yet.
+     The policy on nuget.org (`Reqq.*`) and the environment `nuget` with `NUGET_USER` were made on 2026-12-26. The login was tried the same day, with the workflow's second box, and made the policy permanent. It is tied to this repository's number on GitHub: a new repository of the same name needs a new policy.
   5. F1 on an error in Visual Studio's error list, also below.
 - **Publishing on nuget.org,** once the repository is public. Nothing is published yet, and the upload was never tried. The rest of the workflow ran on GitHub on 2026-12-26, with every test passing. The owner has to set up what the head of `release.yml` lists, and wants the prefix `Reqq.` reserved (a mail to account@nuget.org). Afterwards the notes "not on nuget.org yet" go: in
   `README.md`, `run-a-script.md`, `first-script.md` and `projects.md`. When the repository goes public, switch on GitHub's private vulnerability reporting, which SECURITY.md points to.
