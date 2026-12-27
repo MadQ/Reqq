@@ -1,7 +1,7 @@
 # Makes the four NuGet packages, and publishes them on nuget.org when asked to (docs/design/language-design.md, § 14, Packages).
 #
-# Started by hand: Actions, Release, Run workflow. Without a box ticked it builds, tests and packs, and the packages are there to download from
-# the run's page. Before that, the version is raised: one that is on nuget.org can't be replaced. It is in Directory.Build.props, in the template
+# Started by hand: Actions, Release, Run workflow. Without a box ticked it builds, tests and packs, and the packages and the files for the GitHub
+# release (reqq for each system, the extensions for the editors) are there to download from the run's page. Before that, the version is raised: one that is on nuget.org can't be replaced. It is in Directory.Build.props, in the template
 # (src/Reqq.Sdk/Templates/console/Kettle.rqproj; a test fails when the two differ), and in docs/language/projects.md and src/Reqq.Sdk/README.md.
 #
 # After publishing it tags the commit, vX.Y.Z, and makes a GitHub release, whose notes can be edited there. A version
@@ -101,9 +101,86 @@ jobs:
           path: artifacts/package/release
           if-no-files-found: error
 
+      # For the GitHub release. Here, as the extension for Visual Studio is only built on Windows; the job `files` packs them.
+      - name: Publish reqq for each system
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ErrorActionPreference = 'Stop'
+          foreach ($system in 'win-x64', 'win-arm64', 'linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64') {
+            dotnet publish src/Reqq.Cli -c Release -r $system --self-contained false -o "programs/$system/reqq"
+            # It is for the Explorer of Windows on x64, and the build takes it along for every system.
+            if ($system -ne 'win-x64') { Remove-Item "programs/$system/reqq/reqq-preview.dll" -ErrorAction Ignore }
+          }
+      - name: Build the extension for Visual Studio
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ErrorActionPreference = 'Stop'
+          dotnet build editors/visualstudio -c Release
+          $version = ([xml](Get-Content editors/visualstudio/source.extension.vsixmanifest)).PackageManifest.Metadata.Identity.Version
+          Copy-Item artifacts/bin/Reqq.VisualStudio/release/Reqq.VisualStudio.vsix "programs/reqq-visualstudio-$version.vsix"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs
+          path: programs
+          if-no-files-found: error
+
+  # What goes on the GitHub release. On Linux, as Windows can't mark a file as a program in an archive.
+  files:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: programs
+          path: programs
+      # No version in these names: so releases/latest/download/reqq-win-x64.zip is always the newest. An extension has a version of its own.
+      - name: Pack reqq
+        run: |
+          mkdir files
+          mv programs/*.vsix files/
+          for folder in programs/*/; do
+            system=$(basename "$folder")
+            case $system in
+              win-*) (cd "$folder" && zip -qr "$GITHUB_WORKSPACE/files/reqq-$system.zip" reqq) ;;
+              *) chmod +x "$folder/reqq/reqq"; tar -czf "files/reqq-$system.tar.gz" -C "$folder" reqq ;;
+            esac
+          done
+      - name: Pack the extension for Visual Studio Code
+        working-directory: editors/vscode
+        run: |
+          npm ci
+          npx --yes @vscode/vsce@4.1.1 package --out "$GITHUB_WORKSPACE/files/reqq-vscode-$(node -p 'require("./package.json").version').vsix"
+      - name: Try the one for this system
+        run: |
+          mkdir "$RUNNER_TEMP/try"
+          tar -xzf files/reqq-linux-x64.tar.gz -C "$RUNNER_TEMP/try"
+          cd "$RUNNER_TEMP/try"
+          echo 'say "It runs."' > try.reqq
+          reqq/reqq --version
+          test "$(reqq/reqq try.reqq)" = 'It runs.'
+      - name: Count them
+        run: |
+          ls -l files
+          test "$(ls files | wc -l)" -eq 8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: files
+          path: files
+          if-no-files-found: error
+
   # A job of its own: nothing that was built or tested runs where a key can be had.
   publish:
-    needs: pack
+    needs: [pack, files]
     if: inputs.publish && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -140,6 +217,10 @@ jobs:
         with:
           name: packages
           path: packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: files
+          path: files
       - name: Tag and release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,4 +228,10 @@ jobs:
         run: |
           file=$(basename packages/Reqq.Cli.*.nupkg .nupkg)
           version=${file#Reqq.Cli.}
-          gh release create "v$version" --target "$GITHUB_SHA" --title "Reqq $version" --generate-notes --notes "\`dotnet tool update --global Reqq.Cli\` gets it. The packages are on [nuget.org](https://www.nuget.org/packages?q=Reqq)."
+          cat > notes.md <<'END'
+          `dotnet tool update --global Reqq.Cli` gets it. The packages are on [nuget.org](https://www.nuget.org/packages?q=Reqq).
+
+          The files below are `reqq` [without the .NET SDK](https://madq.github.io/Reqq/guide/start/first-script/#without-the-sdk), and the
+          [extensions for Visual Studio Code and Visual Studio](https://github.com/MadQ/Reqq/blob/dev/editors/README.md) (`.vsix`). They are not signed.
+          END
+          gh release create "v$version" files/* --target "$GITHUB_SHA" --title "Reqq $version" --generate-notes --notes-file notes.md

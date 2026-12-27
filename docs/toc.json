@@ -6,7 +6,7 @@
 			"limitations": "when-to-use-something-else", "alternatives": "when-to-use-something-else", "NuGet": "when-to-use-something-else", "class": "when-to-use-something-else", "Linux": "when-to-use-something-else", "macOS": "when-to-use-something-else"
 		} },
 		{ "page": "guide/start/first-script.md", "title": "Install, and a first script", "words": {
-			"install": "install-reqq", "setup": "install-reqq", "download": "install-reqq", "PATH": "build-reqq",
+			"install": "install-reqq", "setup": "install-reqq", "download": "without-the-sdk", "runtime only": "without-the-sdk", "PATH": "build-reqq",
 			"hello world": "write-a-script", "script arguments": "write-a-script", "argv": "write-a-script", "$args": "write-a-script", "print": "write-a-script", "echo": "write-a-script",
 			"usage message": "leave-the-argument-out",
 			"error message": "make-a-mistake",

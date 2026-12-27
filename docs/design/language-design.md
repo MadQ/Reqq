@@ -2985,6 +2985,10 @@ symbols go to nuget.org beside the packages, with links to the source on GitHub.
 They are published by a workflow on GitHub ([release.yml](../../.github/workflows/release.yml)) that the owner starts by hand. It builds, tests and packs, and publishes only when its box is
 ticked. nuget.org trusts that workflow of this repository (*trusted publishing*), so there is no key to keep, or to lose.
 
+The GitHub release that the workflow makes has files too: the extensions for both editors, and `reqq` for Windows, Linux and macOS, on x64 and Arm, for a machine with only the .NET runtime. They
+bring no runtime along, which would make them 43 MB each and not 5, and are not signed. *Rejected:* the packages on GitHub Packages as well, which wants an access token even for
+a public one.
+
 ## 15. Documentation
 
 Documentation is maintained from the start, in the repository, as Markdown.
@@ -3750,3 +3754,4 @@ Open questions elsewhere:
 - 2026-12-27: §13: an error's ID links to its page on [the site](https://madq.github.io/Reqq/), no longer to the file on GitHub (`ScriptDiagnostic.HelpLink`).
 - 2026-12-27: §14, *Packages*: the four packages are on nuget.org, first as version 0.1.0.
 - 2026-12-27: §14, *Packages*: the workflow that publishes a version also tags its commit, `vX.Y.Z`, and makes a GitHub release of it.
+- 2026-12-27: §14, *Packages*: that release has the extensions for the editors and `reqq` for each system.

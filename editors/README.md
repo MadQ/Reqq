@@ -5,7 +5,13 @@
 
 ## Visual Studio Code
 
-It isn't in the marketplace. Make the package and install it, in `editors/vscode`, with Node.js on the machine:
+It isn't in the marketplace. Download `reqq-vscode-….vsix` from the [newest release](https://github.com/MadQ/Reqq/releases/latest) and install it:
+
+```
+code --install-extension reqq-vscode-0.8.1.vsix
+```
+
+Or make the package yourself, in `editors/vscode`, with Node.js on the machine:
 
 ```
 npm ci
@@ -53,7 +59,9 @@ takes the full path in the setting `reqq.path`.
 `visualstudio/` is an extension for Visual Studio 2026. It shows a script's errors as you type, completes names, says what a name is under the mouse, goes
 to definitions (F12), and gives the words the colors they have in C#. It also closes brackets and quotes, comments lines out, and indents.
 
-Make it with the .NET SDK, on Windows, and double-click the file it makes:
+Download `reqq-visualstudio-….vsix` from the [newest release](https://github.com/MadQ/Reqq/releases/latest) and double-click it. It isn't signed, and the installer says so.
+
+Or make it with the .NET SDK, on Windows, and double-click the file it makes:
 
 ```
 dotnet build editors/visualstudio -c Release
