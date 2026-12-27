@@ -1,13 +1,13 @@
 # Session handoff
 
-**2026-12-27 02:56 EST (Eastern Standard Time)**
+**2026-12-27 03:19 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `d4f5a5f`; all 3,551 tests passed on it on Windows, and on the commit before it on Linux and macOS too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `bac27e6`, text only. All 3,551 tests passed on the code as it is, on Windows, Linux and macOS (the workflow *Tests*). No branch waits.
 
-**The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). Nothing is on nuget.org yet: that is next.
+**The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.1.0, made from `e5197455`.
 
 | Merge | What |
 |---|---|
@@ -93,6 +93,7 @@ merged into `dev` and pushed. The last merge is `d4f5a5f`; all 3,551 tests passe
 | `fb5861f` | Tests that expected too much of macOS and of a busy computer: `tests/PoolThreads.cs`, and a minute before a wait counts as a hang |
 | `28c6c7d` | The readme and the package pages say what was tested on which system |
 | `d4f5a5f` | An error's ID links to its page on the site (`ScriptDiagnostic.HelpLink`), and the guides know the repository is public |
+| `bac27e6` | The readme and the guides install Reqq from nuget.org |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -270,10 +271,8 @@ real terminal.
 Candidates, none started and in no order:
 
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
-- **Going public,** in the order agreed with the owner. Done on 2026-12-27: the repository is public, with private vulnerability reporting on; the workflow *Tests* runs by itself; the site is published; `ScriptDiagnostic.HelpLink` points to it. What is left:
-  1. Publish the packages on nuget.org: the workflow Release with its first box ticked. The owner checked the login of the new repository with the second box on 2026-12-27. The upload itself was never tried. What is published can be unlisted, but not replaced or removed. The owner wants the prefix `Reqq.` reserved (a mail to account@nuget.org).
-  2. Then the notes "not on nuget.org yet" go: in `README.md`, `run-a-script.md`, `first-script.md`, `projects.md`, `what-reqq-is.md` and `schedule-and-ci.md`.
-  3. F1 on an error in Visual Studio's error list, also below.
+- **Going public is done** (2026-12-27): repository, site and packages. All four were installed from nuget.org and used on Windows, the command and the SDK on Linux too. Left of it: F1 in Visual Studio's error list, below, and the prefix `Reqq.`, which the owner wants reserved (a mail to account@nuget.org).
+- **The next release:** raise the version first, as the head of `release.yml` lists. 0.1.0 can't be replaced.
 - **The site is published by hand:** after a change to `docs/`, the workflow Site with its box ticked.
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
