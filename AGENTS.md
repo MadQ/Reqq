@@ -43,7 +43,7 @@ When in doubt: **ask, don't assume.** A thirty-second question beats reverting s
 | **Runtime** | `net11.0`, with the SDK pinned in `global.json` (11.0.100). Moves to the next .NET preview once one is installed |
 | **Language** | The latest C# preview (`<LangVersion>preview</LangVersion>`) |
 | **Solution** | `Reqq.slnx`; build output goes to `artifacts/`; packages come from nuget.org only (`nuget.config`), versions in `Directory.Packages.props` |
-| **Repository** | [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private), remote `origin`. Default branch: `dev` |
+| **Repository** | [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (public), remote `origin`. Default branch: `dev` |
 | **Documentation** | [docs/](docs/README.md) — design notes in [docs/design/](docs/design/), made into a site by [site/](site/README.md) |
 
 ### Solution layout
@@ -310,7 +310,7 @@ Nothing yet: Reqq is pre-1.0 and in design, and breaking changes are expected. W
 
 ## Git Rules
 
-The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (private), with `origin` as its remote. While it is private, work goes straight into `dev`: an agent in the owner's session merges its own task branches locally and pushes `dev`, with no pull requests. The owner may also edit on GitHub directly, so `git pull --ff-only` on `dev` before branching off it and again before merging into it.
+The repository is [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub, public since 2026-12-27, with `origin` as its remote. The owner's work goes straight into `dev`: an agent in the owner's session merges its own task branches locally and pushes `dev`, with no pull requests. The owner may also edit on GitHub directly, so `git pull --ff-only` on `dev` before branching off it and again before merging into it.
 
 | Operation | Rule |
 |-----------|------|
@@ -371,7 +371,7 @@ Exit code 0 is a pass. Exit code **8** means no tests ran, which is a failure: a
 - **Unit tests** (`tests/Reqq.<Project>.Tests/`) — for internals that the conformance suite cannot reach well (the lexer's edge cases, the `ReqqValue` layout, the sandbox policy). The *Unit Tests* rules above apply in full.
 - **Benchmarks** (`bench/Reqq.Benchmarks/`, BenchmarkDotNet) — for every performance claim. Run them in Release, never under a debugger, and report the before and after numbers: `dotnet run -c Release --project bench\Reqq.Benchmarks -- --filter *Lexer* --inProcess`. (`--inProcess` because BenchmarkDotNet 0.15.8 does not recognize `net11.0` for its out-of-process toolchain; drop it once a release does.)
 - **Build** with `roslyn_build_project`, one call for the solution.
-- **Other systems:** the *Tests* workflow ([tests.yml](.github/workflows/tests.yml)) builds and tests on Linux, macOS and Windows: started by hand while the repository is private (`gh workflow run tests.yml`), and by every push to `dev` and pull request once it is public. A test of what only one system has returns at once on the others, and its comment says why.
+- **Other systems:** the *Tests* workflow ([tests.yml](.github/workflows/tests.yml)) builds and tests on Linux, macOS and Windows: by every push to `dev` and every pull request, and by hand (`gh workflow run tests.yml`). A test of what only one system has returns at once on the others, and its comment says why.
 
 ---
 

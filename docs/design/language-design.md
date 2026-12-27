@@ -2800,7 +2800,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	- *Not in the preview pane or the editors:* an editor's grammar can't, as a theme's rules color a text, not what is behind it.
 - **An error's ID is a link** to its page at a console (*built 2026-12-25*, [idea 15](dumb-ideas.md)), with the escape sequence OSC 8. A terminal
 	that knows no links shows the ID as it is, so nothing is asked first. `NO_COLOR` leaves it: a link is no color. The address is
-	`ScriptDiagnostic.HelpLink`, for the editors too, so there is one place to change when the pages move to a site. A host asks
+	`ScriptDiagnostic.HelpLink`, for the editors too, so there is one place to change if the pages move: they are on the site, `https://madq.github.io/Reqq/diagnostics/rq0100/` (*2026-12-27*). A host asks
 	for links with `ReplLoop.Links`.
 - **Completion after a dot binds the whole entry** (*built 2026-12-25*, [idea 16](dumb-ideas.md)), as an editor's does, and not only what is
 	left of the dot: so `xs.Where(.` lists the members of an item. It needs a type, so after
@@ -3747,3 +3747,4 @@ Open questions elsewhere:
 - 2026-12-26: §14, *Packages*: `Reqq.Hosting` is one package with all of Reqq's assemblies, the four packages have one version, and each has a page.
 - 2026-12-26: §14, *Packages*: a workflow on GitHub makes and publishes them, started by hand.
 - 2026-12-26: §13: the REPL reads plain lines in a terminal without a size. The tests run on Linux, macOS and Windows on GitHub ([`tests.yml`](../../.github/workflows/tests.yml)).
+- 2026-12-27: §13: an error's ID links to its page on [the site](https://madq.github.io/Reqq/), no longer to the file on GitHub (`ScriptDiagnostic.HelpLink`).

@@ -36,7 +36,7 @@ takes the full path in the setting `reqq.path`.
 - **Hold the mouse over a name** to see what it is: a variable's type, a procedure's first line, the overload a call uses. Ctrl+click, or F12, goes to
 	where the script or a module declares it. What .NET declares has no place to go to.
 - **The outline** and *Go to Symbol in Editor* (Ctrl+Shift+O) list the procedures and constants.
-- **An error's ID** links to its page, for who has access to the repository.
+- **An error's ID** links to its page.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
 - **A [library](../docs/language/libraries.md)** a script requires is read, not run: its types are known without a question. Build it again and the
 	script is checked against the new one.

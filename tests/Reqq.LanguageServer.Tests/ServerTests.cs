@@ -27,7 +27,7 @@ public class ServerTests
 		await Assert.That(uri).IsEqualTo(Untitled);
 		await Assert.That(problems).IsEquivalentTo(["RQ0100 (0,4)-(0,8)"]);
 		await Assert.That((int)diagnostics[0]!["severity"]!).IsEqualTo(1);
-		await Assert.That((string)diagnostics[0]!["codeDescription"]!["href"]!).EndsWith("docs/diagnostics/RQ0100.md");
+		await Assert.That((string)diagnostics[0]!["codeDescription"]!["href"]!).IsEqualTo("https://madq.github.io/Reqq/diagnostics/rq0100/");
 
 		editor.Change(Untitled, "say \"total\"");
 		await Assert.That(editor.Published().Problems).IsEmpty();

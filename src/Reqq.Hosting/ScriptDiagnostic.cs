@@ -33,8 +33,10 @@ public sealed class ScriptDiagnostic
 	public static string HelpLink(string id)
 	{
 		ArgumentNullException.ThrowIfNull(id);
-		return $"https://github.com/MadQ/Reqq/blob/dev/docs/diagnostics/{id}.md";
+		// The site's addresses are in lower case, and GitHub Pages tells the cases apart.
+		return $"https://madq.github.io/Reqq/diagnostics/{id.ToLowerInvariant()}/";
 	}
+
 	/// <summary>Whether it is an error, which stops the script from running, or a warning.</summary>
 	public ScriptSeverity Severity { get; }
 

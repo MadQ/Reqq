@@ -134,8 +134,7 @@ and the redirection: name the folder in `WorkingDirectory=`, and the journal kee
 ## GitHub Actions
 
 Reqq is not published as a package or an action, so the job builds it from its source, as in
-[install it](../start/first-script.md#build-reqq). The repository is private for now: store a token that can read it as the
-secret `REQQ_TOKEN`.
+[install it](../start/first-script.md#build-reqq).
 
 ```yaml
 name: check
@@ -148,7 +147,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: MadQ/Reqq
-          token: ${{ secrets.REQQ_TOKEN }}
           path: reqq
       - uses: actions/setup-dotnet@v6
         with:

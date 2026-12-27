@@ -8,8 +8,8 @@ by an agent on a cheaper model, and a site to read it on: a tree of pages, secti
 ## Agreed
 
 - **The site is made with [Starlight](https://starlight.astro.build),** not DocFX.
-- **It is local until the repository is public,** then on GitHub Pages, at `madq.github.io/Reqq` until it has a domain of its own (*2026-12-26*). A workflow publishes it, started by hand
-	([`site.yml`](../../.github/workflows/site.yml)). An error's ID links to the site then, and not to the file on GitHub any more, so that files can be moved: a `reqq` that was published keeps the address it was built with.
+- **It is on GitHub Pages,** at [madq.github.io/Reqq](https://madq.github.io/Reqq/) until it has a domain of its own (*decided 2026-12-26, published 2026-12-27*). A workflow publishes it, started by hand
+	([`site.yml`](../../.github/workflows/site.yml)). An error's ID links to the site, and not to the file on GitHub, so that files can be moved: a `reqq` that was published keeps the address it was built with.
 - **American spelling,** as the code and .NET have: color, not colour.
 - **It is for people who know some scripting.** Short pages help those who come from PowerShell, C#, Rexx, cmd.exe and bash.
 
