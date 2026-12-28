@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-27 19:19 EST (Eastern Standard Time)**
+**2026-12-27 19:44 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `c7388ea`, the version 0.1.1, which is not published yet. All 3,553 tests passed on Windows before it; the push of `dev` runs them on Linux and macOS too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `c7388ea`, the version 0.1.1. All 3,553 tests passed on Windows before it; the push of `dev` runs them on Linux and macOS too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.1.0, made from `e5197455`.
 
@@ -100,7 +100,7 @@ merged into `dev` and pushed. The last merge is `c7388ea`, the version 0.1.1, wh
 | `5f28260` | The test of a call limit error wrapped twice no longer fills the script thread's stack on Linux, where the workflow *Tests* died of it once |
 | `afe0c2a` | Two async tests no longer depend on a short delay, which was over too early on a slow runner |
 | `5cf39a4` | Naming a type passes over a loaded assembly that can't load it, as one being unloaded can't; it was RQ0055 for a library that had no part in it, or an exception to the host ([#41](https://github.com/MadQ/Reqq/issues/41)) |
-| `c7388ea` | The version is 0.1.1, and the Visual Studio extension 0.7.3. Not published yet: the owner starts *Release* with its first box ticked |
+| `c7388ea` | The version is 0.1.1, and the Visual Studio extension 0.7.3. Published on 2026-12-27, tag `v0.1.1`, from `68c88e1d` |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -277,9 +277,10 @@ Candidates, none started and in no order:
 
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
 - **Going public is done** (2026-12-27): repository, site and packages. All four were installed from nuget.org and used on Windows, the command and the SDK on Linux too. Left of it: the prefix `Reqq.`, which the owner wants reserved (a mail to account@nuget.org).
-- **The next release:** raise the version first, as the head of `release.yml` lists. 0.1.0 can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); `v0.1.0` has both, made by hand; the workflow makes the next ones, in a job that has not run for real yet. The files for it (eight) were made in a run without publishing; `reqq` from it was started on Windows and Linux x64, not on macOS or Arm.
+- **The next release:** raise the version first, as the head of `release.yml` lists. A published one (0.1.0, 0.1.1) can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); the workflow makes both, since 0.1.1. `reqq` from its files was started on Windows and Linux x64, not on macOS or Arm.
 - **The site is published by hand:** after a change to `docs/`, the workflow Site with its box ticked.
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
+- **Idea 26** in `dumb-ideas.md`: `or` in templates, `change x when … to …`, and `select` as a value. Talked through with the owner on 2026-12-27; `or` comes first, and needs a plan.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
 - **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
 - **Visual Studio's error list shows one mistake up to three times** ([#40](https://github.com/MadQ/Reqq/issues/40)): live, from the build, and `Reqq.targets`' own line. No hurry, says the owner.
