@@ -98,14 +98,14 @@ sealed partial class BodyBinder
 		if (type.Kind == TypeKind.Error)
 			return new BoundError(lambda.Syntax);
 		if (type.IsDelegate)
-			return binder.BindLambda(lambda.Syntax, type);
+			return lambda.Bind(type);
 		if (!AllParametersTyped(lambda.Syntax))
 		{
 			binder.Report(DiagnosticCode.LambdaNotDelegate, where, type.Name);
 			return new BoundError(lambda.Syntax);
 		}
 
-		var natural = binder.BindLambda(lambda.Syntax, null);
+		var natural = lambda.Bind(null);
 		return natural is BoundError ? natural : binder.Convert(natural, type, where);
 	}
 
@@ -557,6 +557,8 @@ sealed class BoundUnboundLambda(SyntaxNode syntax, BodyBinder binder) : BoundUnb
 {
 	// By the type and its element names, which the body may read ('lam p to p.x').
 	readonly Dictionary<TypeSymbol, (bool Converts, TypeSymbol? Returns)> probes = new(TypeSymbol.Exactly);
+	// The value of a select is converted, and a lambda in it bound, only once the select is done with what it tests.
+	readonly VariableSymbol? held = binder.HeldValue;
 	TypeSymbol[]? explicitTypes;
 	bool explicitTypesKnown;
 
@@ -588,12 +590,15 @@ sealed class BoundUnboundLambda(SyntaxNode syntax, BodyBinder binder) : BoundUnb
 	public override BoundExpression ConvertTo(TypeSymbol type, SyntaxNode where) => BodyBinder.ConvertLambda(this, type, where);
 
 	/// <inheritdoc/>
-	public override BoundExpression Natural() => Binder.BindLambda(Syntax, null);
+	public override BoundExpression Natural() => Bind(null);
+
+	/// <summary>The lambda bound (<see cref="BodyBinder.BindLambda"/>), with its dots of what they were where it is written.</summary>
+	internal BoundExpression Bind(TypeSymbol? target, bool inferReturn = false) => Binder.WithHeld(held, () => Binder.BindLambda(Syntax, target, inferReturn));
 
 	(bool Converts, TypeSymbol? Returns) Probe(TypeSymbol type)
 	{
 		if (!probes.TryGetValue(type, out var probe))
-			probes[type] = probe = Binder.CachedProbe(Syntax, type);
+			probes[type] = probe = Binder.WithHeld(held, () => Binder.CachedProbe(Syntax, type));
 		return probe;
 	}
 }

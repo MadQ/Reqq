@@ -556,8 +556,11 @@ public sealed class BoundSelectValue(SyntaxNode syntax, BoundAssignment? held, I
 	/// <summary>The value when no condition is true; <see langword="null"/> when there is no <c>otherwise</c>.</summary>
 	public BoundExpression? Otherwise { get; } = otherwise;
 
-	/// <summary>What it was made of, with which a conversion makes it again, so that each value is converted itself (<c>x as byte = select …</c>).</summary>
-	internal SelectParts? Parts { get; init; }
+	/// <summary>
+	/// What it was made of, with which a conversion makes it again, so that each value is converted itself (<c>x as byte = select …</c>). Null once
+	/// it is an argument of a call that is resolved when it runs (<see cref="BodyBinder.AtRunTime"/>).
+	/// </summary>
+	internal SelectParts? Parts { get; set; }
 }
 /// <summary>
 /// The parts of a lowered <c>await</c> (<see cref="BoundSequence.Await"/>), past the stores of <see cref="BoundSequence.Assignments"/>:

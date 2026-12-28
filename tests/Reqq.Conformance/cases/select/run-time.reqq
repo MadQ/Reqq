@@ -1,0 +1,10 @@
+-- An argument of a call that is resolved when it runs is a value of the select's type, an int here, in a tuple or an array too: nothing tells then
+-- that it was the constant 1, which a byte would take. A long takes any int.
+n = 5
+d as dynamic = List of (long, string)()
+d.Add((select n when 5 to 1; otherwise 2; end, "a"))
+say d[0]
+b as dynamic = List of (byte, string)()
+b.Add((1, "constant"))
+say b[0]
+b.Add((select n when 5 to 1; otherwise 2; end, "a"))

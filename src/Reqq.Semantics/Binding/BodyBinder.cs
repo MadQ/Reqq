@@ -375,7 +375,8 @@ sealed partial class BodyBinder
 			clears.Add(pause);
 		clears.Add(statement!);
 		foreach (var variable in clear)
-			clears.Add(new BoundAssignment(clause, variable, DefaultValue(clause, variable.Type!)));
+			if (!variable.IsCaptured && !variable.IsHoisted)
+				clears.Add(new BoundAssignment(clause, variable, DefaultValue(clause, variable.Type!)));
 		return new BoundBlock(clause, clears.ToImmutable());
 	}
 

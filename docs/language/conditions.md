@@ -126,7 +126,8 @@ two digits
 	with `and` and `or`. A whole comparison does not go there: `when n = 0` is [RQ0019](../diagnostics/RQ0019.md). Write `when 0`.
 - **The dot is the value,** in the clauses too: `then say .ToString()`. In an argument of a call it may be a
 	[terse lambda](lambdas.md#terse-lambdas)'s item instead.
-- **The value is read once,** before the first test.
+- **The value is read once,** before the first test. A lambda that uses the dot shares it, as it does [a loop's variable](do.md#over-a-collection): called after
+	a loop, it sees the last pass's value.
 
 ### When no `when` holds
 

@@ -33,11 +33,29 @@ sealed partial class BodyBinder
 		return new BoundAssignment(subject, held, value);
 	}
 
+	/// <summary>What a <c>change</c> or a <c>select</c> of this body tests here; null outside one.</summary>
+	internal VariableSymbol? HeldValue => BlockVariable(ItemName);
+
+	/// <summary>What <paramref name="bind"/> binds, with <paramref name="held"/> what a dot with nothing before it is of, unless it is null.</summary>
+	internal T WithHeld<T>(VariableSymbol? held, Func<T> bind)
+	{
+		if (held is null || HeldValue == held)
+			return bind();
+		blockVariables.Add((ItemName, held));
+		try
+		{
+			return bind();
+		}
+		finally
+		{
+			blockVariables.RemoveAt(blockVariables.Count - 1);
+		}
+	}
 	/// <summary>Ends the reach of what <see cref="Hold"/> held.</summary>
 	void Release(VariableSymbol held)
 	{
 		blockVariables.RemoveAt(blockVariables.Count - 1);
-		// As a temporary is, when no lambda has it.
+		// As a temporary is, when no lambda has it. One in a value of the select may only be bound later: BindStatement looks again.
 		if (!held.IsCaptured && !held.IsHoisted && HoldsReference(held.Type!))
 			clearing.Use(held);
 	}
@@ -121,11 +139,32 @@ sealed partial class BodyBinder
 	};
 
 	/// <summary>
-	/// <paramref name="argument"/> as a call that is resolved when it runs sees it. A select is a value of its type there: which of its values it
-	/// gave, and whether that one was a constant, nothing tells then.
+	/// <paramref name="argument"/> as a call that is resolved when it runs sees it. A select in it, or in a tuple or a collection literal in it, is a
+	/// value of its type there: which of its values it gave, and whether that one was a constant, nothing tells then.
 	/// </summary>
-	internal static BoundExpression AtRunTime(BoundExpression argument) =>
-		argument is BoundSelectValue select ? new BoundSelectValue(select.Syntax, select.Held, select.Cases, select.Otherwise, select.Type) : argument;
+	internal static BoundExpression AtRunTime(BoundExpression argument)
+	{
+		switch (argument)
+		{
+			case BoundSelectValue select:
+				select.Parts = null;
+				break;
+			case BoundEntry entry:
+				AtRunTime(entry.Key);
+				AtRunTime(entry.Value);
+				break;
+			case BoundObjectCreation { TupleElements: { IsDefault: false } elements }:
+				foreach (var element in elements)
+					AtRunTime(element);
+				break;
+			case var _ when CollectionElements(argument) is { IsDefault: false } elements:
+				foreach (var element in elements)
+					AtRunTime(element);
+				break;
+		}
+
+		return argument;
+	}
 
 	/// <summary>RQ0229 for a select nothing gives a type, or what is wrong with the enum members' names in it.</summary>
 	internal static BoundExpression SelectNatural(BoundUnboundSelect select)

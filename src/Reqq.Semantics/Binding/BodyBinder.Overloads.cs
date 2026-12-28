@@ -331,7 +331,7 @@ sealed partial class BodyBinder
 
 			var lambda = (BoundUnboundLambda)arguments[i];
 			var start = program.Diagnostics.Count;
-			lambda.Binder.BindLambda(lambda.Syntax, target, inferReturn);
+			lambda.Bind(target, inferReturn);
 			// A result of null says nothing of its type, so inferring it fails (RQ0119), and its hint, 'as Type', is not one a
 			// lambda's result can take. That is the trial's doing, not the lambda's error: the candidates' result types decide it.
 			// Only at the lambda's own result, by its node: a variable or a nested lambda in it that infers nothing from null is still an error.

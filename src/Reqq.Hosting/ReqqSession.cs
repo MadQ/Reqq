@@ -174,8 +174,15 @@ public sealed partial class ReqqSession
 		var last = tokens.Length - 1;
 		while (last > 0 && tokens[last].Kind is TokenKind.EndOfFile or TokenKind.EndOfClause)
 			last--;
-		return last < 1 || tokens[last].Keyword != Keyword.Select || (tokens[last].Flags & TokenFlags.KeywordCaseMismatch) != 0 || tokens[last - 1].Kind == TokenKind.Dot
-			|| variables.Exists(v => v.Name == "select");
+		if (last < 1 || tokens[last].Keyword != Keyword.Select || (tokens[last].Flags & TokenFlags.KeywordCaseMismatch) != 0)
+			return true;
+		// Only where a value starts, so not in 'end select' or 'parse pull select'.
+		if (tokens[last - 1] is not ({ Kind: TokenKind.Equals } or { Keyword: Keyword.Say or Keyword.Return or Keyword.Exit or Keyword.To }))
+			return true;
+		for (var i = 0; i < last; i++)
+			if (tokens[i].Keyword == Keyword.Select && tokens[i + 1].Kind == TokenKind.Equals)
+				return true;
+		return variables.Exists(v => v.Name == "select");
 	}
 
 	/// <summary>
