@@ -2953,7 +2953,7 @@ one way only; nothing references "upward".
 ```
 Reqq/
 ├─ Reqq.slnx
-├─ global.json                pins the SDK (11.0.100); tests run on Microsoft.Testing.Platform
+├─ global.json                pins the SDK (11.0.101); tests run on Microsoft.Testing.Platform
 ├─ nuget.config               nuget.org only; feeds configured on the machine are cleared
 ├─ Directory.Build.props      net11.0, LangVersion=preview, Nullable, warnings-as-errors,
 │                             artifacts output in artifacts/

@@ -37,7 +37,7 @@ gets the newest without that mark. Projects (`.rqproj`) are built by the SDK, so
 ## Build `reqq`
 
 Skip this part, unless you want what is newer than the last version, or to change Reqq itself. You need [Git](https://git-scm.com) and the
-.NET SDK that the repository's `global.json` names: 11.0.100 or a later 11.0 one.
+.NET SDK that the repository's `global.json` names: 11.0.101 or a later 11.0 one.
 
 ```powershell
 git clone https://github.com/MadQ/Reqq

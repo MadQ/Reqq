@@ -40,7 +40,7 @@ When in doubt: **ask, don't assume.** A thirty-second question beats reverting s
 |---|---|
 | **Type** | Interpreted, embeddable .NET scripting language with a REPL and an IL-compiling tier |
 | **Status** | **Design and build, side by side.** The core language runs on both tiers, with the REPL and the `reqq` command; much of the language is still to come. Pre-1.0; breaking changes are expected and welcome |
-| **Runtime** | `net11.0`, with the SDK pinned in `global.json` (11.0.100). Moves to the next .NET preview once one is installed |
+| **Runtime** | `net11.0`, with the SDK pinned in `global.json` (11.0.101). Moves to the next .NET preview once one is installed |
 | **Language** | The latest C# preview (`<LangVersion>preview</LangVersion>`) |
 | **Solution** | `Reqq.slnx`; build output goes to `artifacts/`; packages come from nuget.org only (`nuget.config`), versions in `Directory.Packages.props` |
 | **Repository** | [MadQ/Reqq](https://github.com/MadQ/Reqq) on GitHub (public), remote `origin`. Default branch: `dev` |
