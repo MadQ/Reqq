@@ -24,7 +24,8 @@ site's own files change, but not as `docs/` does (run it again for that), and ha
 | `src/styles/parchment.css` | The Parchment theme |
 | `src/address.mjs` | Where the site will be, from the environment variable `SITE_ADDRESS`, such as `https://madq.github.io/Reqq`: every link has to start with its folder |
 
-A workflow on GitHub, [`site.yml`](../.github/workflows/site.yml), builds the site and publishes it on GitHub Pages. It is started by hand.
+A workflow on GitHub, [`site.yml`](../.github/workflows/site.yml), builds the site and publishes it on GitHub Pages. It is started by hand, right after a release, so that the site
+shows what the published version has.
 
 The grammar that colors Reqq is the editors' own, [`editors/vscode/syntaxes/reqq.tmLanguage.json`](../editors/vscode/syntaxes/reqq.tmLanguage.json).
 
