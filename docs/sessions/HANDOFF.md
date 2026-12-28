@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-27 19:02 EST (Eastern Standard Time)**
+**2026-12-27 19:19 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `5cf39a4`, the fix of [#41](https://github.com/MadQ/Reqq/issues/41). All 3,553 tests passed on Windows before it; the push of `dev` runs them on Linux and macOS too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `c7388ea`, the version 0.1.1, which is not published yet. All 3,553 tests passed on Windows before it; the push of `dev` runs them on Linux and macOS too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.1.0, made from `e5197455`.
 
@@ -100,6 +100,7 @@ merged into `dev` and pushed. The last merge is `5cf39a4`, the fix of [#41](http
 | `5f28260` | The test of a call limit error wrapped twice no longer fills the script thread's stack on Linux, where the workflow *Tests* died of it once |
 | `afe0c2a` | Two async tests no longer depend on a short delay, which was over too early on a slow runner |
 | `5cf39a4` | Naming a type passes over a loaded assembly that can't load it, as one being unloaded can't; it was RQ0055 for a library that had no part in it, or an exception to the host ([#41](https://github.com/MadQ/Reqq/issues/41)) |
+| `c7388ea` | The version is 0.1.1, and the Visual Studio extension 0.7.3. Not published yet: the owner starts *Release* with its first box ticked |
 
 What comes next is the owner's choice: see *Next*.
 
