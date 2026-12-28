@@ -2135,3 +2135,5 @@ taking types away are built (`Allow`, `AllowNamespace`, `Deny`, §1), a whole as
 	any `use` of its namespace stopped `reqq` with an ArgumentException.
 - 2026-12-26: §1: a type that .NET can't load, as its base type is in a missing assembly, say, no longer hides the others of its assembly from a
 	grant of a namespace, a `use` or an error's "not granted". Every loaded assembly is searched by the names in its metadata, and only the types that match are loaded (#39).
+- 2026-12-27: §1: naming a type by its full name passes over a loaded assembly that has it but can't load it, as one of a load context being unloaded can't.
+	It was RQ0055 for a library of the script's that had no part in it, or, without one, an exception thrown to the host ([#41](https://github.com/MadQ/Reqq/issues/41)).

@@ -152,7 +152,9 @@ static partial class ConformanceRunner
 				await Assert.That(place).IsEqualTo(firstPlace).Because($"{way}: the place of the run-time error, as {results[0].Way} gave it");
 			if (marker.Success)
 			{
-				await Assert.That(diagnostics).IsEqualTo(marker.Groups[1].Value.Trim()).Because($"{way}: the diagnostics the marker lists");
+				await Assert.That(diagnostics).IsEqualTo(marker.Groups[1].Value.Trim())
+					// Whole, as the assertion's own text cuts a long one short (#41).
+					.Because($"{way}: the diagnostics the marker lists, not [{diagnostics}]");
 				await Assert.That(actual).IsEqualTo("").Because($"{way}: a case with errors must not run");
 			}
 			else
