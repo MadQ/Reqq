@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-28 13:01 EST (Eastern Standard Time)**
+**2026-12-28 13:17 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `20eaa6e`, the tests on Arm. All 3,697 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `311caf0`, find references. All 3,729 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -110,6 +110,7 @@ merged into `dev` and pushed. The last merge is `20eaa6e`, the tests on Arm. All
 | `8c1bdf1` | The extension for Visual Studio Code is packed as one file, by `editors/vscode/bundle.js`, with its libraries' licenses. MessagePack, which only building the Visual Studio extension uses, is raised for its known vulnerabilities. Not in a published version yet |
 | `ac686bc` | `size = if n < 10 to "small" else "big"` (idea 27): bound as a `select` with one `when` (`BindIfValue`), so neither tier changed. The `else` is required. **Breaking:** a variable named `if` no longer joins with a value after it. Not in a published version yet, nor on the site |
 | `20eaa6e` | The workflow *Tests* runs on `ubuntu-26.04-arm` and `windows-11-arm` too |
+| `311caf0` | Find all references in both editors, and marks at the other uses of a name; `ReqqEngine.FindReferences` for hosts. Hover and go to definition know labels and the names of arguments. Slice 1 of 3. Not in a published version yet |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -292,7 +293,8 @@ Candidates, none started and in no order:
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
 - **Idea 26** in `dumb-ideas.md`: all built: `or` in templates, `change`, and `select` as a value. Idea 27, `if` as a value, is built too. The site is to be published with the next release, as its pages now show what 0.2.0 does not have.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
-- **More from the language server:** rename, find references, formatting, help with a call's arguments. Each needs a plan.
+- **Rename in editors,** agreed 2026-12-28 with four decisions ([design § 13](../design/language-design.md), *Find references and rename*): slice 2 renames in a script and its modules, slice 3 takes in the other scripts of the open folder. A module's own `main` is not bound when a script requires it, so its names are found only from the module itself: slice 3 has to look there.
+- **More from the language server:** formatting, help with a call's arguments. Each needs a plan.
 - **Visual Studio's error list shows one mistake up to three times** ([#40](https://github.com/MadQ/Reqq/issues/40)): live, from the build, and `Reqq.targets`' own line. No hurry, says the owner.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (§16), when the owner wants to return to it.
