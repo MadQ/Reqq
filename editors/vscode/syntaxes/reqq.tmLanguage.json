@@ -422,6 +422,25 @@
 					}
 				},
 				{
+					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(when)\\s+(?:(not)\\s+)?(?!(?:not|null|true|false)\\b)((?:[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{Nd}\\p{Mn}\\p{Mc}\\p{Pc}\\p{Cf}]*\\.)*[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{Nd}\\p{Mn}\\p{Mc}\\p{Pc}\\p{Cf}]*)(?=(?:\\s+(?:or|and)\\s+[^;]*?)?\\s+to\\b)",
+					"captures": {
+						"1": {
+							"name": "keyword.control.reqq"
+						},
+						"2": {
+							"name": "keyword.operator.word.reqq"
+						},
+						"3": {
+							"patterns": [
+								{
+									"name": "entity.name.type.reqq",
+									"match": "[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{Nd}\\p{Mn}\\p{Mc}\\p{Pc}\\p{Cf}]*"
+								}
+							]
+						}
+					}
+				},
+				{
 					"begin": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(use)\\s+(?=\\p{L})",
 					"end": "$|(?=;|//|--|/\\*)",
 					"beginCaptures": {
@@ -583,7 +602,7 @@
 					}
 				},
 				{
-					"match": "(?:^|(?<=;|\\*/))\\s*(?:[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{Nd}\\p{Mn}\\p{Mc}\\p{Pc}\\p{Cf}]*\\s*:\\s*)?(say|warn|call|trace|raise|return|exit|interpret|nop|leave|iterate|jump|use|requires|constant|readonly|expose|address|procedure|async|do|if|select|try)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})",
+					"match": "(?:^|(?<=;|\\*/))\\s*(?:[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{Nd}\\p{Mn}\\p{Mc}\\p{Pc}\\p{Cf}]*\\s*:\\s*)?(say|warn|call|trace|raise|return|exit|interpret|nop|leave|iterate|jump|use|requires|constant|readonly|expose|address|procedure|async|do|if|select|try|change(?=\\s+(?!(?:is|and|or|xor|not|shl|shr|ushr|otherwise|when|to|as|then|with|by|over|of)\\b)[\\p{L}\\p{Nl}_]))\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})",
 					"captures": {
 						"1": {
 							"name": "keyword.control.reqq"
@@ -591,7 +610,7 @@
 					}
 				},
 				{
-					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(then|else|otherwise|do|finally)\\s+(say|warn|call|trace|raise|return|exit|interpret|nop|leave|iterate|jump|use|requires|constant|readonly|expose|address|procedure|async|do|if|select|try)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})",
+					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(then|else|otherwise|do|finally)\\s+(say|warn|call|trace|raise|return|exit|interpret|nop|leave|iterate|jump|use|requires|constant|readonly|expose|address|procedure|async|do|if|select|try|change(?=\\s+(?!(?:is|and|or|xor|not|shl|shr|ushr|otherwise|when|to|as|then|with|by|over|of)\\b)[\\p{L}\\p{Nl}_]))\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})",
 					"captures": {
 						"1": {
 							"name": "keyword.control.reqq"

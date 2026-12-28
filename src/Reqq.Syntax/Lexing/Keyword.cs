@@ -29,7 +29,7 @@ public enum Keyword : byte
 	When, While, With,
 	Xor,
 	// After Xor, out of order: the parser's keyword sets are a ulong, and When is bit 63 (Parser.Bit).
-	Same, Warn, Input,
+	Same, Warn, Input, Change,
 #pragma warning restore CS1591
 }
 
@@ -64,6 +64,7 @@ public static class Keywords
 			(byte)'c' => text.SequenceEqual("call"u8) ? Keyword.Call
 				: text.SequenceEqual("caseless"u8) ? Keyword.Caseless
 				: text.SequenceEqual("catch"u8) ? Keyword.Catch
+				: text.SequenceEqual("change"u8) ? Keyword.Change
 				: text.SequenceEqual("constant"u8) ? Keyword.Constant
 				: Keyword.None,
 			(byte)'d' => text.SequenceEqual("default"u8) ? Keyword.Default

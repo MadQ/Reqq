@@ -1,0 +1,16 @@
+-- grant: System.Text.StringBuilder
+-- A trace shows a 'change' to its 'when', or its first line, each test down to the one that is true, 'otherwise' when none is, and as a result
+-- what is assigned.
+n = 5
+trace results
+change n when > 3 to n + 1
+change n
+	when 1 to 2
+	when 2
+		to 3
+	otherwise 7
+end
+b = StringBuilder("hey")
+change b.Length when 3 to 1
+trace off
+say n b

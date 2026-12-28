@@ -418,4 +418,24 @@ public enum NodeKind : byte
 	/// text</i>). Owns <c>or</c>. Children: the target, then the value: a literal, a Unary sign and a number, a Name or a Parenthesized expression.
 	/// </summary>
 	TargetDefault,
+
+	/// <summary>
+	/// <c>change target when test to value</c>, or <c>change target</c>, a line for each <c>when</c>, and <c>end</c> (language design §7,
+	/// <i>Changing a value</i>). Owns <c>change</c>. Children: the target (a Name, a MemberAccess or an Index), then a <see cref="ChangeWhen"/>;
+	/// or in a block any number of them, a <see cref="ChangeOtherwise"/>, if there is one, and the End.
+	/// </summary>
+	Change,
+
+	/// <summary>
+	/// <c>when test to value</c> in a <see cref="Change"/>. Owns <c>when</c>. Children: the test, Token(to), the value. A test that is a
+	/// pattern is an <see cref="Is"/> whose left operand is a <see cref="Changed"/>; one that starts with a dot is an expression with an
+	/// <see cref="Item"/> in it. After RQ0019, Skipped tokens may be before the test.
+	/// </summary>
+	ChangeWhen,
+
+	/// <summary><c>otherwise value</c> in a <see cref="Change"/>. Owns <c>otherwise</c>. Children: the value.</summary>
+	ChangeOtherwise,
+
+	/// <summary>Implicit. The value a <see cref="Change"/> tests, which a pattern after its <c>when</c> leaves out. No children.</summary>
+	Changed,
 }

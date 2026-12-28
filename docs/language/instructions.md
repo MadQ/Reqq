@@ -32,6 +32,7 @@ hello
 | [`requires package`](packages.md) | `requires package "name" "version"` |
 | [`interpret`](interpret.md) | `interpret expression [expose names] [using names]` |
 | [`parse`](parsing.md) | `parse [upper \| lower] [caseless] var name [template]`<br>`parse [upper \| lower] [caseless] value [expression] with [template]`<br>`parse [upper \| lower] [caseless] arg [template] {, [template]}`<br>`parse [upper \| lower] [caseless] pull [template]` |
+| [`change`](change.md) | `change target when test to value`, or a block of `when test to value` |
 | [`if`, `select`](conditions.md) | blocks and choices |
 | [`do`](do.md) | blocks and loops |
 | [`try`](try.md) | errors |

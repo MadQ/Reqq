@@ -1,0 +1,61 @@
+-- A test that starts with a dot is a condition, whose dot is the value; it mixes with patterns. In an argument the dot is a terse lambda's item,
+-- as anywhere, and a lambda may use the value, also after the clause: it is the one that was tested.
+do word over ["", "ab", "about", "a very long text"]
+	w = word
+	change w
+		when "" or .Length > 10 to "?"
+		when .StartsWith("a") and .Length > 2 to .Substring(0, 3) || "."
+	end
+	say w
+end
+name = "bb"
+names = ["a", "bb", "cc"]
+change name when "bb" to names.First(.Length = 1) || .Length
+say name
+xs = [3, 1, 2]
+change xs when .Length = 3 to [9, 8]
+say xs.Length
+f as (Func of int)? = null
+text = "four"
+change text when "four" to Keep(lam () to .Length)
+say text
+-- Each 'change' in a loop has a value of its own for its lambda.
+made = List of (Func of string)()
+do t over ["x", "yy"]
+	later = lam () to "none"
+	u = t
+	change later when not null to Reader(u)
+	made.Add(later)
+end
+do g over made
+	say g()
+end
+-- One in a lambda is that lambda's own, and doesn't make the argument around it a terse lambda.
+words = List of string()
+words.Add("one")
+words.Add("three")
+words.ForEach(lam v do
+	change v when .Length > 3 to .ToUpper()
+	say v
+end)
+say string.Join(" ", words.Select(lam v do
+	change v when .EndsWith("e") to .TrimEnd('e') || words.Count(.Length = 5)
+	return v
+end))
+-- The inner one's dot is the inner value.
+a = "abc"
+change a when .Length = 3 to Changed(.ToUpper())
+say a
+
+procedure Keep(read as Func of int) as string
+	return $"{read()}!"
+end
+
+procedure Reader(text as string) as Func of string
+	return lam () to text || text.Length
+end
+
+procedure Changed(text as string) as string
+	change text when "ABC" to .ToLower() || .Length
+	return text
+end

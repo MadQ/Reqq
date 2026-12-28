@@ -1,0 +1,62 @@
+-- grant: System.Threading.Tasks.Task
+-- 'change' (language design §7, Changing a value): the one-line form, and the block, whose first test that is true gives the value. When none
+-- is, the value stays. A new value is of the target's type, as in an assignment, and may use the old one, by its name or by a dot.
+pattern = ""
+change pattern when "" to "*.cs"
+change pattern when "" to "no"
+say pattern
+do n over [0, 5, 6, 7, 40]
+	m = n
+	change m
+		when < 1 to -1
+		when 5 or 6 to m * 10
+		when > 9 and not 41 to 9; otherwise 1
+	end
+	say m
+end
+big as long = 5
+change big when 5 to 6
+say big (big is long)
+s as string? = null
+change s when null to "none"
+say s
+day = DayOfWeek.Monday
+change day when Monday or Tuesday to Friday
+say day
+o as object = 5
+change o when int to "a number"
+say o
+change o when not null to null
+say (o is null)
+-- 'to' may start the next line, and so may what follows it.
+change big when 6
+	to 7
+change big when 7 to
+	8
+say big
+if big = 8 then change big when 8 to 9
+else say "no"
+say big
+say Shorten(pattern)
+await Slow()
+
+procedure Shorten(text as string) as string
+	change text when .Length > 2 to .Substring(0, 2)
+	return text
+end
+
+async procedure Later(value as int) as int
+	await Task.Delay(1)
+	return value
+end
+
+-- The value held over an 'await' is still there after it.
+async procedure Slow()
+	n = 3
+	change n when 1 to 2; change n when > 2 to await Later(n) * 2 + n
+	t = "abc"
+	change t
+		when .Length = await Later(3) to (await Later(5)).ToString() || .ToUpper()
+	end
+	say n t
+end

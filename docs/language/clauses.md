@@ -83,6 +83,7 @@ Reqq looks at the first one or two words and symbols of a clause, in this order:
 | a name and `as` | [declaration](variables.md#declarations-and-assignments) |
 | a name and `=` (or `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `\|\|=`) | assignment |
 | `constant` or `readonly`, a name, and `=` or `as` | [constant or read-only variable](variables.md) |
+| `change` and a name on the same line | [`change`](change.md) |
 | a keyword that starts an instruction, or `async procedure` | that [instruction](instructions.md) |
 | anything else | an expression: an assignment to a member or an indexer, or a [call](#calls-and-commands) |
 

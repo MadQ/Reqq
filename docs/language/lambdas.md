@@ -143,7 +143,8 @@ b.txt: 20
 `.Where(.size > 10)` is `.Where(lam f to f.size > 10)`.
 
 - **Where:** in an argument that the call can take a lambda with one parameter for, be it of a .NET method or of a procedure of the
-	script. The first argument of `call` needs its parentheses then: `call pick(.size)`. Elsewhere, a dot with nothing before it is an error ([RQ0216](../diagnostics/RQ0216.md)).
+	script. The first argument of `call` needs its parentheses then: `call pick(.size)`. In a [`change`](change.md#the-dot), a dot outside such an argument is the value
+	that is changed. Elsewhere, a dot with nothing before it is an error ([RQ0216](../diagnostics/RQ0216.md)).
 - **Whose item:** the innermost lambda's. A call that takes no lambda there makes none: in
 	`paths.Select(Path.GetFileName(.path))`, the `.path` is of the item of `Select`. When a method has several
 	overloads, one that takes a lambda is enough.

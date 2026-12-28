@@ -131,6 +131,7 @@ sealed partial class BodyBinder
 		NodeKind.If when clause.Children is [var condition, ..] => condition.Span.End,
 		NodeKind.Do when clause.Children is [var header, ..] && header.Kind is NodeKind.Forever or NodeKind.While or NodeKind.Until
 			or NodeKind.Iteration or NodeKind.Over or NodeKind.Address or NodeKind.UsingResource => LastResource(clause, header).Span.End,
+		NodeKind.Change when clause.Children is [var target, .., { Kind: NodeKind.End }] => target.Span.End,
 		NodeKind.Do or NodeKind.Select or NodeKind.Try or NodeKind.Otherwise => clause.Token.End,
 		_ => clause.Span.End,
 	};
@@ -231,6 +232,8 @@ sealed partial class BodyBinder
 			reach[name] = variable;
 		foreach (var (name, variable) in blockVariables)
 			reach[name] = variable;
+		// The value of a 'change' around the clause, which has no name.
+		reach.Remove(ItemName);
 
 		var variables = ImmutableArray.CreateBuilder<VariableSymbol>(reach.Count);
 		var writable = ImmutableArray.CreateBuilder<bool>(reach.Count);

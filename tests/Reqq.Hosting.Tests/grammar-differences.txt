@@ -2,3 +2,4 @@
 # the word, what it is, and what it is colored as.
 catch: plain, colored as keyword
 or: plain, colored as keyword
+to: keyword, colored as plain

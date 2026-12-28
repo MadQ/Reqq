@@ -156,6 +156,8 @@ public static class Parser
 	static bool IsStringStart(TokenKind kind) => kind is TokenKind.String or TokenKind.Utf8String or TokenKind.HexString
 		or TokenKind.BinaryString or TokenKind.InterpolatedStringStart;
 
+	/// <summary>The binding power of <c>is</c> and of the comparisons.</summary>
+	const int isPrecedence = 5;
 	/// <summary>
 	/// The binding power of a binary operator, higher binding tighter; 0 when the token is not one.
 	/// The levels are those of the numeric model, § 5. Concatenation (6) has no token when it is a
@@ -180,7 +182,7 @@ public static class Parser
 				return token.Keyword switch
 				{
 					Keyword.Shl or Keyword.Shr or Keyword.Ushr => 7,
-					Keyword.Is => 5,
+					Keyword.Is => isPrecedence,
 					Keyword.And => 4,
 					Keyword.Xor => 3,
 					Keyword.Or => 2,
@@ -784,6 +786,9 @@ public static class Parser
 				// 'readonly' too: 'readonly = 1' and 'say readonly x' are a variable's.
 				else if (IsLoose(first, Keyword.Readonly) && next.Kind == TokenKind.Identifier && (Peek(2).Kind == TokenKind.Equals || Is(Peek(2), Keyword.As)))
 					ParseConstant(NodeKind.ReadOnly);
+				// 'change' only before a name on its line: 'change = 1', 'change(x)', 'change.Name' and 'change is 1' are a variable's.
+				else if (IsLoose(first, Keyword.Change) && next.Kind == TokenKind.Identifier && StartsConcatenationTerm(next) && (next.Flags & TokenFlags.FirstOnLine) == 0)
+					ParseChange();
 				// 'async' is a keyword only before 'procedure': 'async = 1' and 'say async' are a variable's.
 				else if (IsLoose(first, Keyword.Async) && IsLoose(next, Keyword.Procedure))
 					ParseProcedure(async: true);
@@ -1713,6 +1718,149 @@ public static class Parser
 			Close(NodeKind.Otherwise, start, keyword);
 		}
 
+		/// <summary>The <c>when</c> of a <c>change</c> being parsed, after which a comparison may leave out its left side (<see cref="AfterPatternWord"/>); -1 elsewhere.</summary>
+		int changeWhen = -1;
+
+		/// <summary><c>change target when test to value</c>, or a block with a line for each <c>when</c> (<see cref="NodeKind.Change"/>).</summary>
+		void ParseChange()
+		{
+			var start = count;
+			var keyword = TakeKeyword();
+			var target = pos;
+			CheckName(target);
+			ParsePostfix();
+			if (nodes[count - 1].Kind is not (NodeKind.Name or NodeKind.MemberAccess or NodeKind.Index))
+				Report(DiagnosticCode.InvalidAssignmentTarget, TextSpan.FromBounds(tokens[target].Start, tokens[pos - 1].End));
+
+			if (AtLoose(Keyword.When) && !AtLineBreak())
+			{
+				ParseChangeWhen();
+				Close(NodeKind.Change, start, keyword);
+				return;
+			}
+
+			if (!AtClauseEnd())
+			{
+				Report(DiagnosticCode.Expected, Current.Span, "'when', here or on the next line");
+				SkipRest();
+				Close(NodeKind.Change, start, keyword);
+				return;
+			}
+
+			// As a select's, its 'when' clauses are no try's own.
+			var outerTry = tryBlock;
+			tryBlock = false;
+			var whens = 0;
+			var otherwise = false;
+			while (true)
+			{
+				SkipClauseEnds();
+				if (Current.Kind == TokenKind.EndOfFile || IsTerminator(Bit(Keyword.End)))
+					break;
+
+				reported = false;
+				var before = pos;
+				var isWhen = IsTerminator(Bit(Keyword.When));
+				if (!isWhen && !IsTerminator(Bit(Keyword.Otherwise)))
+				{
+					Report(DiagnosticCode.Expected, Current.Span, "'when', 'otherwise' or 'end'");
+					SkipRest();
+				}
+				else if (otherwise)
+				{
+					// 'otherwise' comes last, and once.
+					Report(DiagnosticCode.MisplacedKeyword, Current.Span, Keywords.GetText(Current.Keyword));
+					SkipRest();
+				}
+				else if (isWhen)
+				{
+					whens++;
+					ParseChangeWhen();
+					ExpectEndOfClause();
+				}
+				else
+				{
+					otherwise = true;
+					var clause = count;
+					var word = TakeKeyword();
+					ParseExpression();
+					Close(NodeKind.ChangeOtherwise, clause, word);
+					ExpectEndOfClause();
+				}
+
+				if (pos == before)
+					Leaf(NodeKind.Skipped);
+			}
+
+			tryBlock = outerTry;
+			reported = false;
+			if (whens == 0 && Current.Kind != TokenKind.EndOfFile)
+				Report(DiagnosticCode.Expected, Current.Span, "'when'");
+			ParseEnd(keyword, -1, -1, allowCondition: false);
+			Close(NodeKind.Change, start, keyword);
+		}
+
+		/// <summary>
+		/// <c>when test to value</c> in a <c>change</c>. The test starts with a dot, <c>.Length &gt; 20</c>, or it is what may follow <c>is</c>,
+		/// parsed as if the value and an <c>is</c> were before it; either may go on with <c>and</c> and <c>or</c>.
+		/// </summary>
+		void ParseChangeWhen()
+		{
+			const string Test = "a pattern, as after 'is', or a condition that starts with a dot";
+			var start = count;
+			var keyword = TakeKeyword();
+			var (test, first, found, before) = (count, pos, diagnostics.Count, reported);
+			if (AtClauseEnd() || AtLoose(Keyword.To) || AtLoose(Keyword.Then))
+			{
+				Report(DiagnosticCode.Expected, Here, Test);
+				MissingLeaf(NodeKind.Name);
+			}
+			else if (Current.Kind == TokenKind.Dot)
+				ParseExpression();
+			else
+			{
+				var outer = changeWhen;
+				changeWhen = keyword;
+				Add(new Node(pos, 1, NodeKind.Changed, NodeFlags.Implicit));
+				CloseImplicit(ParsePattern(isPrecedence), test, first);
+				changeWhen = outer;
+				if (IsComparison(Current.Kind) && !tooDeep)
+				{
+					// 'when name = ""': the whole comparison, where only its right side belongs.
+					(count, pos, reported, touching) = (test, first, before, -1);
+					diagnostics.RemoveRange(found, diagnostics.Count - found);
+					Report(DiagnosticCode.Expected, Current.Span, Test);
+					while (!AtClauseEnd() && !AtLoose(Keyword.To) && !AtLoose(Keyword.Then))
+						Leaf(NodeKind.Skipped);
+					MissingLeaf(NodeKind.Name);
+				}
+				else
+					ParseBinaryRest(1, test, first);
+			}
+
+			SkipClauseEndsBefore(Keyword.To);
+			if (AtLoose(Keyword.Then))
+			{
+				Report(DiagnosticCode.Expected, Current.Span, "'to' and the new value; 'then' is for a clause, in a 'select'");
+				KeywordLeaf();
+				SkipRest();
+			}
+			else if (AtLoose(Keyword.To))
+			{
+				KeywordLeaf();
+				GoOnAfterOperator();
+				ParseExpression();
+			}
+			else
+			{
+				// No value then: what the next line has is not it.
+				ExpectKeyword(Keyword.To);
+				MissingLeaf(NodeKind.Name);
+			}
+
+			Close(NodeKind.ChangeWhen, start, keyword);
+		}
+
 		void ParseCallInstruction()
 		{
 			var start = count;
@@ -2192,35 +2340,7 @@ public static class Parser
 				GoOnAfterOperator();
 				if (Is(token, Keyword.Is))
 				{
-					if (At(Keyword.Not))
-					{
-						Leaf(NodeKind.Token);
-						GoOnAfterOperator();
-					}
-
-					// 'same as' after 'is': whether two values are one object (numeric model §5). No type test reads so, as
-					// 'as' never follows a type there: 'x is same' alone still tests for a type named 'same'.
-					if (At(Keyword.Same) && Is(Peek(1), Keyword.As))
-					{
-						KeywordLeaf();
-						KeywordLeaf();
-						GoOnAfterOperator();
-						ParseBinary(precedence + 1);
-						Close(NodeKind.SameAs, start, op);
-						continue;
-					}
-
-					if (At(Keyword.Null))
-						Leaf(NodeKind.Literal);
-					else if (Current.Kind == TokenKind.OpenParen && !AtTupleType())
-						ParsePrimary();
-					else if (IsComparison(Current.Kind))
-						ParseComparison();
-					else if (AtPatternValue())
-						ParseBinary(concatenationPrecedence); // as the right side of '='
-					else
-						ParseType();
-					Close(NodeKind.Is, start, op);
+					Close(ParsePattern(precedence), start, op);
 					continue;
 				}
 
@@ -2233,6 +2353,38 @@ public static class Parser
 			}
 		}
 
+		/// <summary>What follows an <c>is</c> of <paramref name="precedence"/>, up to an <c>and</c> or <c>or</c>; gives back the kind of node it makes of it, <see cref="NodeKind.Is"/> or <see cref="NodeKind.SameAs"/>.</summary>
+		NodeKind ParsePattern(int precedence)
+		{
+			if (At(Keyword.Not))
+			{
+				Leaf(NodeKind.Token);
+				GoOnAfterOperator();
+			}
+
+			// 'same as' after 'is': whether two values are one object (numeric model §5). No type test reads so, as
+			// 'as' never follows a type there: 'x is same' alone still tests for a type named 'same'.
+			if (At(Keyword.Same) && Is(Peek(1), Keyword.As))
+			{
+				KeywordLeaf();
+				KeywordLeaf();
+				GoOnAfterOperator();
+				ParseBinary(precedence + 1);
+				return NodeKind.SameAs;
+			}
+
+			if (At(Keyword.Null))
+				Leaf(NodeKind.Literal);
+			else if (Current.Kind == TokenKind.OpenParen && !AtTupleType())
+				ParsePrimary();
+			else if (IsComparison(Current.Kind))
+				ParseComparison();
+			else if (AtPatternValue())
+				ParseBinary(concatenationPrecedence); // as the right side of '='
+			else
+				ParseType();
+			return NodeKind.Is;
+		}
 		static bool IsComparison(TokenKind kind) =>
 			kind is TokenKind.Less or TokenKind.LessEquals or TokenKind.Greater or TokenKind.GreaterEquals or TokenKind.Equals or TokenKind.LessGreater;
 
@@ -2262,7 +2414,7 @@ public static class Parser
 			// The end of a line too, which an operator goes on past (GoOnAfterOperator).
 			while (before >= 0 && tokens[before].Kind is TokenKind.OpenParen or TokenKind.EndOfClause)
 				before--;
-			return before >= 0 && (Is(tokens[before], Keyword.And) || Is(tokens[before], Keyword.Or) || Is(tokens[before], Keyword.Not) || Is(tokens[before], Keyword.Is));
+			return before >= 0 && (before == changeWhen || Is(tokens[before], Keyword.And) || Is(tokens[before], Keyword.Or) || Is(tokens[before], Keyword.Not) || Is(tokens[before], Keyword.Is));
 		}
 
 		/// <summary>Whether a value that no type starts like is next, after <c>is</c>: a number, a text, a sign, <c>true</c> or <c>false</c>.</summary>

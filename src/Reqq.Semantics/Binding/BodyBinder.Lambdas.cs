@@ -456,7 +456,7 @@ sealed partial class BodyBinder
 	static bool TakesOneValue(Type type) =>
 		type.IsSubclassOf(typeof(MulticastDelegate)) && type.GetMethod("Invoke")!.GetParameters().Length == 1;
 
-	/// <summary>The item a <c>.name</c> is of: that of the innermost terse lambda around it, or RQ0216.</summary>
+	/// <summary>The item a <c>.name</c> is of: that of the innermost terse lambda around it, or the value of the innermost <c>change</c>, or RQ0216.</summary>
 	BoundExpression BindItem(SyntaxNode node)
 	{
 		if (Lookup(ItemName) is not { } item)
@@ -466,7 +466,8 @@ sealed partial class BodyBinder
 			return new BoundError(node);
 		}
 
-		for (var binder = this; binder is not null; binder = binder.parent)
+		// The value of a 'change' is found first, which is no lambda's.
+		for (var binder = this; binder is not null && binder.BlockVariable(ItemName) is null; binder = binder.parent)
 			if (binder.scope.ContainsKey(ItemName))
 			{
 				binder.usesItem = true;

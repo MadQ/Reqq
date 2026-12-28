@@ -99,6 +99,8 @@ sealed partial class BodyBinder
 				return ValueOf(Target.Of(BindType(node)), node);
 			case NodeKind.Item:
 				return BindItem(node);
+			case NodeKind.Changed:
+				return BindChanged(node);
 			case NodeKind.Lambda:
 				// Where nothing gives it a delegate type: its natural type (BindValue leaves it for a conversion).
 				return BindLambda(node, null);
