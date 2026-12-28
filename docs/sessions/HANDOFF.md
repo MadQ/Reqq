@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-28 12:20 EST (Eastern Standard Time)**
+**2026-12-28 12:43 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `ac686bc`, `if` as a value. All 3,697 tests passed on Windows before it; the push of `dev` runs them on Linux and macOS too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `20eaa6e`, the tests on Arm. All 3,697 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -109,6 +109,7 @@ merged into `dev` and pushed. The last merge is `ac686bc`, `if` as a value. All 
 | `ec0b2e1` | One version for the packages and both extensions, which go to 0.2.0 from 0.8.1 and 0.7.3; the test `Every_place_names_the_same_version` lists the places. Published as 0.2.0 on 2026-12-28, from `2f9b53ad` |
 | `8c1bdf1` | The extension for Visual Studio Code is packed as one file, by `editors/vscode/bundle.js`, with its libraries' licenses. MessagePack, which only building the Visual Studio extension uses, is raised for its known vulnerabilities. Not in a published version yet |
 | `ac686bc` | `size = if n < 10 to "small" else "big"` (idea 27): bound as a `select` with one `when` (`BindIfValue`), so neither tier changed. The `else` is required. **Breaking:** a variable named `if` no longer joins with a value after it. Not in a published version yet, nor on the site |
+| `20eaa6e` | The workflow *Tests* runs on `ubuntu-26.04-arm` and `windows-11-arm` too |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -286,7 +287,7 @@ Candidates, none started and in no order:
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
 - **Going public is done** (2026-12-27): repository, site and packages. All four were installed from nuget.org and used on Windows, the command and the SDK on Linux too. Left of it: the prefix `Reqq.`, which the owner wants reserved (a mail to account@nuget.org).
 - **The next release:** raise the version first, in `Directory.Build.props`; the test `Every_place_names_the_same_version` then says where else. A published one (0.1.0, 0.1.1, 0.2.0) can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); the workflow makes both, since 0.1.1. `reqq` from its files was started on Windows and Linux x64, not on macOS or Arm.
-- **Arm:** the owner runs the REPL on a Raspberry Pi 5, and it works well (2026-12-27). Nothing else has been tried there, and no workflow runs the tests on Arm.
+- **Arm:** the owner runs the REPL on a Raspberry Pi 5, and it works well (2026-12-27). The workflow *Tests* runs on Linux and Windows on Arm since 2026-12-28, and on macOS on Arm all along; all 3,697 pass. The owner is about to run them on the Pi itself.
 - **The site is published by hand:** after a change to `docs/`, the workflow Site with its box ticked.
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
 - **Idea 26** in `dumb-ideas.md`: all built: `or` in templates, `change`, and `select` as a value. Idea 27, `if` as a value, is built too. The site is to be published with the next release, as its pages now show what 0.2.0 does not have.
