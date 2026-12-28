@@ -1,0 +1,3 @@
+-- A default is for a word that is not there. One the type can't read is RQ1012 all the same, or a typing mistake would quietly be 10.
+parse value "abc" with count as int or 10
+say count

@@ -1,0 +1,13 @@
+-- invalid: RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0021
+-- What the parser rejects in a default: none at all; one for '.', which drops what it takes; a member or a call without brackets, where the
+-- '(x)' of 'f(x)' could be a pattern; a sign without a number; and 'OR', which is a keyword there.
+name = "x"
+parse value "" with a or
+parse value "" with . or "x"
+parse value "" with b as int or name.Length
+parse value "" with c as int or f(1)
+parse value "" with d as int or -(1)
+parse value "" with e OR "x"
+procedure f(n as int) as int
+	return n
+end

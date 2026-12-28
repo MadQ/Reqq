@@ -1,0 +1,7 @@
+-- invalid: RQ0102 RQ0102 RQ0100 RQ0195
+-- A default must fit its target, as an assigned value must: a text is no int, and an int no text. A target can't be its own default, as it
+-- is not there yet. A type that can't be parsed is as wrong with a default as without.
+parse value "" with a as int or "ten"
+parse value "" with b or 5
+parse value "" with c or c
+parse value "" with d as Exception or null

@@ -257,6 +257,21 @@ public struct TemplateCursor
 	/// <summary>Skips the next word of the segment, for a <c>.</c> that is not its last target.</summary>
 	public void SkipWord() => NextWord();
 
+	/// <summary>As <see cref="Word()"/>, for a target with a default (<c>dir or "."</c>), which is used for null: null when no word is left.</summary>
+	public string? WordOrNull()
+	{
+		var (start, end) = NextWord();
+		return start == end ? null : text[start..end];
+	}
+
+	/// <summary>As <see cref="Rest()"/>, for a last target with a default: null when only blanks are left, and else blanks and all.</summary>
+	public string? RestOrNull()
+	{
+		var rest = text.AsSpan(word, segmentEnd - word);
+		word = segmentEnd;
+		return rest.IndexOfAnyExcept(' ', '\t') < 0 ? null : rest.ToString();
+	}
+
 	/// <summary>What is left of the segment, for its last target, blanks and all; null when the input ended (<see cref="Pulled"/>).</summary>
 	public string? Rest()
 	{

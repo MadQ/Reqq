@@ -22,6 +22,8 @@ sealed partial class BodyBinder
 	static readonly MethodInfo CursorWord = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Word), Type.EmptyTypes)!;
 	static readonly MethodInfo CursorSkipWord = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.SkipWord))!;
 	static readonly MethodInfo CursorRest = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.Rest), Type.EmptyTypes)!;
+	static readonly MethodInfo CursorTextOrNull = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.WordOrNull), Type.EmptyTypes)!;
+	static readonly MethodInfo CursorRestTextOrNull = typeof(TemplateCursor).GetMethod(nameof(TemplateCursor.RestOrNull), Type.EmptyTypes)!;
 	static readonly MethodInfo CursorTypedWord = GenericCursorMethod(nameof(TemplateCursor.Word));
 	static readonly MethodInfo CursorTypedRest = GenericCursorMethod(nameof(TemplateCursor.Rest));
 	static readonly MethodInfo CursorWordOrNull = GenericCursorMethod(nameof(TemplateCursor.WordOrNull));
@@ -196,16 +198,28 @@ sealed partial class BodyBinder
 		}
 	}
 
-	/// <summary>The targets of one segment: each but the last takes a word, the last the rest; a <c>.</c> takes its share and drops it.</summary>
+	/// <summary>
+	/// The targets of one segment: each but the last takes a word, the last the rest; a <c>.</c> takes its share and drops it. One with a
+	/// default (<c>dir or "."</c>) is read as null when nothing is left for it, and then <c>otherwise</c> gives it the default.
+	/// </summary>
 	void AssignTargets(List<SyntaxNode> targets, VariableSymbol cursor, ImmutableArray<BoundStatement>.Builder statements)
 	{
 		for (var k = 0; k < targets.Count; k++)
 		{
 			var target = targets[k];
 			var last = k == targets.Count - 1;
+			BoundExpression? fallback = null;
+			if (target.Kind == NodeKind.TargetDefault)
+			{
+				// Bound before the target is declared, which it can't read. A missing one is reported by the parser.
+				var written = target.Children[1];
+				fallback = written.IsMissing ? new BoundError(written) : BindMember(written);
+				target = target.Children[0];
+			}
+
 			if (target.Kind == NodeKind.Declaration)
 			{
-				AssignTypedTarget(target, last, cursor, statements);
+				AssignTypedTarget(target, last, cursor, fallback, statements);
 				continue;
 			}
 
@@ -217,8 +231,7 @@ sealed partial class BodyBinder
 				{
 					if (Conversions.ClassifyImplicit(TypeSymbol.String, type, null) != ConversionKind.None)
 					{
-						var text = new BoundMethodCall(target, new BoundVariable(target, cursor), last ? CursorRest : CursorWord, []);
-						statements.Add(SetExposed(target, target.Text, exposed.Type, Convert(text, type, target)));
+						statements.Add(SetExposed(target, target.Text, exposed.Type, ReadText(target, type, last, cursor, fallback)));
 						continue;
 					}
 
@@ -239,11 +252,23 @@ sealed partial class BodyBinder
 				continue;
 			}
 
-			var read = new BoundMethodCall(target, new BoundVariable(target, cursor), last ? CursorRest : CursorWord, []);
-			statements.Add(new BoundAssignment(target, variable, Convert(read, variable.Type!, target)));
+			statements.Add(new BoundAssignment(target, variable, ReadText(target, variable.Type!, last, cursor, fallback)));
 		}
 
 		targets.Clear();
+	}
+
+	/// <summary>A target's word, or the rest for the last one, as text converted to <paramref name="type"/>; or <paramref name="fallback"/>, if it has one, when nothing is left.</summary>
+	BoundExpression ReadText(SyntaxNode target, TypeSymbol type, bool last, VariableSymbol cursor, BoundExpression? fallback)
+	{
+		var receiver = new BoundVariable(target, cursor);
+		if (fallback is null)
+			return Convert(new BoundMethodCall(target, receiver, last ? CursorRest : CursorWord, []), type, target);
+		var text = new BoundMethodCall(target, receiver, last ? CursorRestTextOrNull : CursorTextOrNull, []);
+		// As the target's type, which the default must fit: an object takes a number too. A type that can't be null gets it as text.
+		return type.CanBeNull
+			? BindCoalesce(target, Convert(text, type, target), fallback)
+			: Convert(BindCoalesce(target, text, fallback), type, target);
 	}
 
 	/// <summary>
@@ -285,9 +310,9 @@ sealed partial class BodyBinder
 	/// name the scope has), given its word read by the type's own parser in the run's culture. A type a string
 	/// converts to (<c>string</c>, <c>object</c>, <c>dynamic</c>) takes the word as it is; any other must be an enum,
 	/// read by a member's name, or one .NET parses from text, <c>ISpanParsable</c>; or a nullable one of those,
-	/// which takes null when no word is left (RQ0195 otherwise).
+	/// which takes null when no word is left (RQ0195 otherwise). With a default, <paramref name="fallback"/>, it is read as a nullable one.
 	/// </summary>
-	void AssignTypedTarget(SyntaxNode target, bool last, VariableSymbol cursor, ImmutableArray<BoundStatement>.Builder statements)
+	void AssignTypedTarget(SyntaxNode target, bool last, VariableSymbol cursor, BoundExpression? fallback, ImmutableArray<BoundStatement>.Builder statements)
 	{
 		var name = target.Text;
 		var typeNode = target.After(Keyword.As);
@@ -299,11 +324,11 @@ sealed partial class BodyBinder
 		{
 		}
 		else if (Conversions.ClassifyImplicit(TypeSymbol.String, type, null) != ConversionKind.None)
-			read = new BoundMethodCall(target, new BoundVariable(target, cursor), last ? CursorRest : CursorWord, []);
+			read = ReadText(target, type, last, cursor, fallback);
 		else
 		{
 			// A reference type's '?' is not in its TypeSymbol, so it is read from what is written: 'address as IPAddress?'.
-			var nullable = type.IsNullableValue || typeNode!.Value.Kind == NodeKind.Nullable;
+			var nullable = type.IsNullableValue || typeNode!.Value.Kind == NodeKind.Nullable || fallback is not null;
 			var clr = type.WithoutNullable.ClrType;
 			MethodInfo? method = null;
 			if (EnumOf(type) is not null)
@@ -314,8 +339,13 @@ sealed partial class BodyBinder
 					: last ? CursorRestOrNullReference : CursorWordOrNullReference;
 
 			if (method is not null)
+			{
 				read = new BoundMethodCall(target, new BoundVariable(target, cursor), method.MakeGenericMethod(clr),
 					[new BoundScriptCulture(target), new BoundLiteral(target, name, TypeSymbol.String), new BoundLiteral(target, type.Name, TypeSymbol.String)]);
+				// Converted to the type that is written: an error about a default for an 'int' names int, and not the 'int?' it is read as.
+				if (fallback is not null)
+					read = type.IsNullableValue ? BindCoalesce(target, read, fallback) : new BoundCoalesce(target, read, Convert(fallback, type, fallback.Syntax), type);
+			}
 			else
 				Report(DiagnosticCode.ParseTargetNotParsable, typeNode!.Value, type.Name);
 		}

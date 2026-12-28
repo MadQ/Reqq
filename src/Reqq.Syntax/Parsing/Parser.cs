@@ -1989,11 +1989,25 @@ public static class Parser
 				switch (Current.Kind)
 				{
 					case TokenKind.Identifier:
+					{
+						var target = count;
 						ParseTemplateTarget();
+						if (AtLoose(Keyword.Or) && !AtLineBreak())
+							ParseTargetDefault(target);
 						break;
+					}
 					case TokenKind.Dot when !AtChainedLine():
+					{
+						var target = count;
 						Leaf(NodeKind.Token);
+						if (AtLoose(Keyword.Or) && !AtLineBreak())
+						{
+							Report(DiagnosticCode.Expected, Current.Span, "a target or a pattern: '.' drops what it takes, so it has no use for a default");
+							ParseTargetDefault(target);
+						}
+
 						break;
+					}
 					case TokenKind.String or TokenKind.Number:
 						Leaf(NodeKind.Literal);
 						break;
@@ -2062,6 +2076,51 @@ public static class Parser
 			Leaf(NodeKind.Name);
 		}
 
+		/// <summary>
+		/// <c>or value</c> after the target that starts at <paramref name="start"/>. One literal, a signed number, a name or an expression in
+		/// brackets, so that it is plain where the next target or pattern starts: <c>dir or "." "," rest</c>. A member or a call without
+		/// brackets is parsed whole and reported, as its <c>(x)</c> would otherwise be taken for a pattern.
+		/// </summary>
+		void ParseTargetDefault(int start)
+		{
+			const string Expected = "a value after 'or': a literal, a name or '(expression)'";
+			CheckKeywordCase();
+			var or = pos++;
+			GoOnAfterOperator();
+			switch (Current.Kind)
+			{
+				case TokenKind.Identifier when !AtClauseEnd():
+				{
+					ref readonly var next = ref Peek(1);
+					if (next.Kind is TokenKind.Dot or TokenKind.OpenParen or TokenKind.OpenBracket && (next.Flags & TokenFlags.PrecededByBlank) == 0)
+					{
+						Report(DiagnosticCode.Expected, Current.Span, Expected + ". Write this one in brackets");
+						ParsePostfix();
+					}
+					else
+						ParsePrimary();
+					break;
+				}
+				case TokenKind.Minus or TokenKind.Plus when Peek(1).Kind == TokenKind.Number:
+				{
+					var signed = count;
+					var sign = pos++;
+					Leaf(NodeKind.Literal);
+					Close(NodeKind.Unary, signed, sign);
+					break;
+				}
+				case TokenKind.String or TokenKind.InterpolatedStringStart or TokenKind.Number or TokenKind.Char or TokenKind.HexString or TokenKind.BinaryString
+					or TokenKind.Utf8String or TokenKind.OpenParen or TokenKind.Bad:
+					ParsePrimary();
+					break;
+				default:
+					Report(DiagnosticCode.Expected, Here, Expected);
+					MissingLeaf(NodeKind.Name);
+					break;
+			}
+
+			Close(NodeKind.TargetDefault, start, or);
+		}
 		// ── Expressions ─────────────────────────────────────────────────────────────
 
 		void ParseExpression() => ParseBinary(1);

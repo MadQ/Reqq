@@ -1,0 +1,57 @@
+-- argument: src
+-- argument:
+-- argument:   
+-- A target's default, 'or value' (language design §7, Parsing text): its value when nothing is left for it. Nothing is an argument that was
+-- not passed, an empty one, and one of blanks only, which would otherwise hide the default from a line that ends in a blank.
+parse arg dir or ".", empty or "e", blank or "b", missing or "m"
+say dir empty blank missing
+-- With one template the arguments are "src" and four blanks: the last target finds only those.
+parse arg one or "1" two or "2"
+say one two
+-- What is there is taken as it always was, blanks and all.
+parse value "a  b c " with first or "x" rest or "y"
+say "[" || first || "][" || rest || "]"
+parse value "" with first or "x" . rest or "y"
+say first rest
+
+-- One thing follows 'or', so a pattern or the next target comes right after it.
+fallback = "f"
+parse value "=1" with key or "k" "=" number or fallback "," tail or ("t" || 1)
+say key number tail
+parse value "" with n as int or -1 5 m as int or +2 =0 letter as char or 'w'
+say n m letter
+name = "Ann"
+parse value "" with text or $"for {name}"
+say text
+
+-- An earlier target can be the default of a later one, and of the same line's next argument.
+parse value "in.txt" with source target or source
+say source target
+
+-- Text that is upper-cased is what is parsed, not the default.
+parse upper value "a" with up other or "stays"
+say up other
+
+-- An existing variable, one that takes any object, and null, which says that nothing was there.
+existing = "old"
+box as object = 1
+parse value "" with existing or "new" box or 42 none or null
+say existing (box is int) box (none is null)
+
+-- In a procedure, a lambda and an 'interpret' too.
+procedure P()
+	parse arg , second or "p"
+	return second
+end
+f = lam (s as string) do
+	parse var s a b or "l"
+	return a || b
+end
+say P() f("x") f("x y")
+interpret """parse value "" with inner or "i"; say inner"""
+
+-- 'or' is a name where no target is before it.
+parse value "1 2" with or
+say or
+parse value "a,b" with "," or
+say or

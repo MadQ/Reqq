@@ -90,7 +90,7 @@ is over 40. For the item itself, write [`lam x to x > 1`](../../language/lambdas
 | Function | `function greet([string]$who, $punct = "!") { "hi $who$punct" }` | `procedure greet(who as string, punct = "!") as string; return "hi" who \|\| punct; end` |
 | Call it | `greet Bo "?"` | `say greet("Bo", "?")` |
 | Name a parameter | `greet -who Bo` | `say greet(who: "Bo")` |
-| Script parameters | `param($Path, [int]$Depth = 2)` | `parse arg path, depth as int?`, then `(depth otherwise 2)` |
+| Script parameters | `param($Path, [int]$Depth = 2)` | `parse arg path, depth as int or 2` |
 | All arguments | `$args`, `$args.Count` | `args`, `args.Length` |
 | Use another file | `. .\lib.ps1`, `Import-Module` | `requires "lib.reqq"` |
 | End with an exit code | `exit 3` | `exit 3` |

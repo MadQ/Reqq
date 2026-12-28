@@ -99,7 +99,7 @@ parameters are its parameters.
 	blanks stays whole. An empty template skips its argument, and every target of a
 	template past the last argument is null.
 - **An argument that was not passed is null**, which reads as empty, so `if dir = ""` finds it as it finds
-	an empty one. `dir is null` tells the two apart, and `dir otherwise "."` gives it a value. With one
+	an empty one. `dir is null` tells the two apart, and [`parse arg dir or "."`](#defaults) gives either a value. With one
 	template, that is when there are no arguments at all. A typed target takes null when its type is nullable
 	(`count as int?`), and is [RQ1012](../diagnostics/RQ1012.md) otherwise.
 - The options apply as to any source: `parse upper arg` is what Rexx's `arg` did. Rexx's short
@@ -111,8 +111,8 @@ parse arg dir pattern .
 say dir pattern        -- src *.cs
 parse arg , , phrase
 say phrase             -- two words
-parse arg , , , missing
-say missing otherwise "none"   -- none
+parse arg , , , missing or "none"
+say missing            -- none
 ```
 
 ## Input lines
@@ -224,6 +224,40 @@ say day                     -- Friday
 
 `as` after a target's name is the keyword, so `parse var x a as b` declares `a` as a `b`.
 
+## Defaults
+
+`or` after a target gives the value to use when nothing is left for it:
+
+```rexx
+parse value "src" with dir or "." pattern or "*.cs" count as int or 10
+say dir pattern count
+```
+
+```output
+src *.cs 10
+```
+
+- **Nothing** is a word that isn't there, an argument that wasn't passed or is empty, the end of the input, or blanks alone. Without a
+	default, a last target keeps those blanks.
+- **After `or` comes one thing:** a string, a number (`-1` too) or another literal, a name, or anything in brackets. The next target or
+	pattern starts right after it. A member or a call needs the brackets: `or (script.folder)`.
+- **It must fit the target,** as an assigned value must: `count as int or "ten"` is [RQ0102](../diagnostics/RQ0102.md). An enum's member
+	needs no enum name: `day as DayOfWeek or Friday`.
+- **A word that is there but can't be read is an error,** default or not: `abc` for that `count` is
+	[RQ1012](../diagnostics/RQ1012.md), and not 10.
+- **It is evaluated only when it is used,** and the targets are assigned from left to right, so an earlier one can be the default of a
+	later one. `upper` and `lower` leave it as it is.
+- **[`otherwise`](null.md#otherwise) is for null alone.** `or` in a template is for an empty text too. In an expression, `or` joins conditions.
+
+```rexx
+parse value "notes.txt" with source target or source
+say source target
+```
+
+```output
+notes.txt notes.txt
+```
+
 ## What the parser takes
 
 `parse` splits text into variables by a template, as Rexx's does: [parsing](parsing.md) says how
@@ -237,6 +271,7 @@ a template splits. Here is what the parser takes.
 - A template is a list of targets and patterns:
 	- a target is a name, or `.` to drop what it takes. A member, an element or a call is not a
 		target ([RQ0037](../diagnostics/RQ0037.md));
+	- after a target, `or` and a value are its [default](#defaults). `.` takes none, and where no target is before it, `or` is a name;
 	- a string literal is a literal pattern, and `(expression)` a variable pattern;
 	- a number, or `=` before a number or `(expression)`, is an absolute column; `+` or `-` before
 		one is a relative move.

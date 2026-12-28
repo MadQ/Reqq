@@ -7,8 +7,7 @@
 --
 --   2026-12-15 10:32:07 ERROR Payments: card declined for order 1234
 
-parse arg given as int? .
-most = given otherwise 5
+parse arg most as int or 5 .
 
 levels = Dictionary of (string, int) default 0
 hours = Dictionary of (string, int) default 0
