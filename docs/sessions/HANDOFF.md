@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-28 11:19 EST (Eastern Standard Time)**
+**2026-12-28 11:28 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `ec0b2e1`, one version for everything. All 3,669 tests passed on Windows before it; the push of `dev` runs them on Linux and macOS too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `8c1bdf1`, the bundled extension. All 3,669 tests passed on Windows before it; the push of `dev` runs them on Linux and macOS too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -107,6 +107,7 @@ merged into `dev` and pushed. The last merge is `ec0b2e1`, one version for every
 | `f4efe04`, `c1be3bb`, `3d188d8` | TextMateSharp 3.0.2, TUnit 1.95.10, the analyzers 5.13.0 and the SDK 11.0.101, which every machine that builds needs. Dependabot leaves `Microsoft.CodeAnalysis.CSharp` alone |
 | `31fef9a` | The version is 0.2.0. It has defaults in templates, `change`, and `select` as a value |
 | `ec0b2e1` | One version for the packages and both extensions, which go to 0.2.0 from 0.8.1 and 0.7.3; the test `Every_place_names_the_same_version` lists the places. Published as 0.2.0 on 2026-12-28, from `2f9b53ad` |
+| `8c1bdf1` | The extension for Visual Studio Code is packed as one file, by `editors/vscode/bundle.js`, with its libraries' licenses. MessagePack, which only building the Visual Studio extension uses, is raised for its known vulnerabilities. Not in a published version yet |
 
 What comes next is the owner's choice: see *Next*.
 
