@@ -58,17 +58,11 @@ static class Describer
 		var places = view.SameAs(word.Start);
 		if (places.Count == 0)
 			return null;
-		var definition = view.At(word.Start)!.Meaning switch
-		{
-			ConstantSymbol constant => constant.Declaration.Token.Span,
-			ProcedureSymbol procedure => procedure.Declaration.Children[0].Token.Span,
-			var declared => view.DefinitionOf((Symbol)declared),
-		};
-		return new(places.Select(place => ScriptRange.Of(tree.Source, place)), definition is { } at ? ScriptRange.Of(tree.Source, at) : null);
+		return new(places.Select(found => ScriptRange.Of(tree.Source, found.Place)), view.DeclaredAt(view.At(word.Start)!.Meaning) is { } at ? ScriptRange.Of(tree.Source, at) : null);
 	}
 
 	/// <summary>The word <paramref name="offset"/>, in UTF-8 bytes, is in, or right after, as a caret is after the word just typed.</summary>
-	static TextSpan? WordAt(ParseResult tree, int offset)
+	internal static TextSpan? WordAt(ParseResult tree, int offset)
 	{
 		TextSpan? before = null;
 		foreach (var token in tree.Lex.Tokens)

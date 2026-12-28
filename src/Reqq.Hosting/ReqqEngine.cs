@@ -1156,6 +1156,43 @@ public sealed class ReqqEngine
 		return OnScriptThread(() => Describer.References(source, position, path, modules, scope, grantUses));
 	}
 
+	/// <summary>
+	/// Gives what the word at <paramref name="position"/> in <paramref name="source"/>, a script, names another name, wherever the script names it
+	/// (<see cref="FindReferences"/>; language design §13, <i>Editors</i>), or says why it can't.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The script it makes is compiled and compared with the one it was. Where a word would mean something else, or there would be an error that was not
+	/// there, nothing is changed. The script may have errors already.
+	/// </para>
+	/// <para>
+	/// What other files may name is not renamed: a procedure or a constant of a module, or a parameter of such a procedure. Nor is a variable that an
+	/// <c>interpret</c> gives its code, as that is text. An element of a tuple that has its name from a variable keeps it: <c>(total, 2)</c> becomes
+	/// <c>(total: sum, 2)</c>.
+	/// </para>
+	/// <para>Nothing runs, and no file is written: the changes are the answer.</para>
+	/// </remarks>
+	/// <param name="source">The script.</param>
+	/// <param name="position">A place in the word, or right after it, in UTF-16 characters from the start of <paramref name="source"/>.</param>
+	/// <param name="newName">The new name; <see langword="null"/> to ask only whether the word can be renamed, before somebody types one.</param>
+	/// <param name="path">The script's file name, to find its modules; empty for none.</param>
+	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names, as for <see cref="Check"/>.</param>
+	/// <param name="references">Libraries that the script has without a <c>requires library</c>, as for <see cref="Build"/>.</param>
+	/// <returns>The changes, or the reason there are none (<see cref="ScriptRename.Refusal"/>).</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not in <paramref name="source"/>.</exception>
+	/// <exception cref="ArgumentException">One of the <paramref name="references"/> is no library, but a <see cref="ScriptLibrary.Refuse"/>.</exception>
+	public ScriptRename Rename(string source, int position, string? newName, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
+	{
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(path);
+		ArgumentOutOfRangeException.ThrowIfNegative(position);
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(position, source.Length);
+		var scope = ScopeWith(references);
+		var modules = Modules;
+		return OnScriptThread(() => Renamer.Rename(source, position, newName, path, modules, scope, grantUses));
+	}
+
 	/// <summary>The procedures and the constants that <paramref name="source"/>, a script, declares, for an editor's outline of it (language design §13, <i>Editors</i>).</summary>
 	/// <remarks>The script is only parsed, so this is fast, and one with errors has an outline too. What its modules declare is not in it.</remarks>
 	/// <param name="source">The script.</param>

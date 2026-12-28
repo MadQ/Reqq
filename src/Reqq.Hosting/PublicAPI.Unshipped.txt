@@ -235,3 +235,12 @@ Reqq.Hosting.ScriptPackages.Packages.get -> System.Collections.Generic.IReadOnly
 Reqq.Hosting.ScriptPackages.Problems.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.PackageProblem!>!
 Reqq.Hosting.ReqqEngine.Packages.get -> Reqq.Hosting.PackageResolver?
 Reqq.Hosting.ReqqEngine.Packages.set -> void
+Reqq.Hosting.ReqqEngine.Rename(string! source, int position, string? newName, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null) -> Reqq.Hosting.ScriptRename!
+Reqq.Hosting.ScriptEdit
+Reqq.Hosting.ScriptEdit.NewText.get -> string!
+Reqq.Hosting.ScriptEdit.Place.get -> Reqq.Hosting.ScriptRange!
+Reqq.Hosting.ScriptRename
+Reqq.Hosting.ScriptRename.Edits.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptEdit!>!
+Reqq.Hosting.ScriptRename.Place.get -> Reqq.Hosting.ScriptRange?
+Reqq.Hosting.ScriptRename.Refusal.get -> string?
+Reqq.Hosting.ScriptRename.Text.get -> string!

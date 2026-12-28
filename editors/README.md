@@ -43,6 +43,9 @@ takes the full path in the setting `reqq.path`.
 	where the script or a module declares it. What .NET declares has no place to go to.
 - **Find all references** (Shift+F12) to a variable, a constant, a procedure, a parameter or a label lists every place that names it, in the script and the modules
 	it requires. Scripts that require this one aren't searched. The editor marks the other uses of the name the caret is on.
+- **Rename Symbol** (F2) gives any of them another name, wherever the script names it. The script it would make is compiled first: with a new error, or a word
+	that would mean something else, nothing changes and the editor shows why. What other scripts may use, a module's procedures and constants, can't be
+	renamed yet.
 - **The outline** and *Go to Symbol in Editor* (Ctrl+Shift+O) list the procedures and constants.
 - **An error's ID** links to its page.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
@@ -59,7 +62,7 @@ takes the full path in the setting `reqq.path`.
 ## Visual Studio
 
 `visualstudio/` is an extension for Visual Studio 2026. It shows a script's errors as you type, completes names, says what a name is under the mouse, goes
-to definitions (F12), finds references (Shift+F12), and gives the words the colors they have in C#. It also closes brackets and quotes, comments lines out, and indents.
+to definitions (F12), finds references (Shift+F12), renames (Ctrl+R, Ctrl+R), and gives the words the colors they have in C#. It also closes brackets and quotes, comments lines out, and indents.
 
 Download `reqq-visualstudio-….vsix` from the [newest release](https://github.com/MadQ/Reqq/releases/latest) and double-click it. It isn't signed, and the installer says so.
 

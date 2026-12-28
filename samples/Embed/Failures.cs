@@ -14,6 +14,7 @@ static class Failures
 		Completed(output);
 		Described(output);
 		Referenced(output);
+		Renamed(output);
 		Warned(output);
 		Dropped(output);
 		await StoppedAsync(output);
@@ -105,6 +106,18 @@ static class Failures
 		output.WriteLine($"declared at {found.Definition}, named at {string.Join(", ", found.Places)}");
 	}
 
+	static void Renamed(TextWriter output)
+	{
+		var engine = new ReqqEngine();
+		const string Script = """
+			total = 3
+			pair = (total, 2)
+			say pair.total
+			""";
+		var rename = engine.Rename(Script, Script.IndexOf("total"), "sum");
+		output.WriteLine(rename.Refusal ?? rename.Text);
+		output.WriteLine(engine.Rename(Script, Script.IndexOf("total"), "pair").Refusal);
+	}
 	static void Warned(TextWriter output)
 	{
 		var engine = new ReqqEngine

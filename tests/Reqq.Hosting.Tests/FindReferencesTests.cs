@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace Reqq.Hosting.Tests;
 
 /// <summary>
@@ -8,7 +6,8 @@ namespace Reqq.Hosting.Tests;
 /// </summary>
 /// <remarks>
 /// The places expected are written into each script, each as <c>«</c> before the name, and taken out by <see cref="Marked"/>. So a test says both what is
-/// to be found and, by what is not marked, what is not. No mocks: a real engine, with the safe core granted.
+/// to be found and, by what is not marked, what is not. That none is missed anywhere is seen by renaming (<see cref="RenameTests"/>). No mocks: a real
+/// engine, with the safe core granted.
 /// </remarks>
 public class FindReferencesTests
 {
@@ -108,58 +107,5 @@ public class FindReferencesTests
 		var found = engine.FindReferences(script, script.IndexOf("one"), "a.reqq")!;
 		await Assert.That(string.Join(" ", found.Places)).IsEqualTo("a.reqq(2,11) m.reqq(1,10) m.reqq(3,17)");
 		await Assert.That(found.Definition!.ToString()).IsEqualTo("m.reqq(1,10)");
-	}
-
-	/// <summary>
-	/// The places are all there are: with each name of a script changed at its places alone, for every sample and every conformance case without errors, the
-	/// script still compiles. A place that was missed would name nothing, and one too many would change what something else means. So this finds the
-	/// kinds of place nobody thought of for a test of their own.
-	/// </summary>
-	/// <remarks>
-	/// Left out are names a rename does not keep: a tuple's element that is named after the variable (<c>pair = (total, count)</c>), looked for as a member of
-	/// that name, and <c>main</c>, which is what the script starts with. So are the cases of a variable and a procedure with one name, whose calls mean something
-	/// else once one of the two has another. Names in the text an <c>interpret</c> runs are no matter here, as nothing runs. Only the first few names in a file,
-	/// to be done in seconds.
-	/// </remarks>
-	[Test]
-	public async Task Changing_every_place_keeps_the_script_whole()
-	{
-		var root = EditorGrammarTests.RepositoryRoot();
-		var files = new[] { "samples", "tests/Reqq.Conformance/cases" }.SelectMany(folder => Directory.EnumerateFiles(Path.Combine(root, folder), "*.reqq", SearchOption.AllDirectories))
-			.Where(file => !Path.GetFileName(file).StartsWith("variable-beside-procedure"));
-		var changed = 0;
-		var broken = new System.Collections.Concurrent.ConcurrentBag<string>();
-		Parallel.ForEach(files, file =>
-		{
-			var engine = new ReqqEngine { Modules = ModuleResolvers.Files() };
-			engine.AllowEverything();
-			var source = File.ReadAllText(file);
-			var pieces = engine.Classify(source, out var check, file, grantUses: true);
-			if (check.Diagnostics.Any(d => d.Severity == ScriptSeverity.Error))
-				return;
-			var seen = new HashSet<int>();
-			var left = 5;
-			foreach (var piece in pieces.Where(p => p.Kind is ScriptTextKind.Name or ScriptTextKind.Constant or ScriptTextKind.Procedure))
-			{
-				var name = source.Substring(piece.Start, piece.Length);
-				if (seen.Contains(piece.Start) || name is "main" or "Main" || Regex.IsMatch(source, $@"\.{Regex.Escape(name)}\b"))
-					continue;
-				if (engine.FindReferences(source, piece.Start, file, grantUses: true) is not { } found || found.Places.Any(place => place.Path != file))
-					continue;
-				if (left-- == 0)
-					break;
-				var places = found.Places.Select(place => Offset(source, place)).ToArray(); // walked twice, and the second time backwards
-				seen.UnionWith(places);
-				var renamed = source;
-				foreach (var at in places.Reverse())
-					renamed = renamed.Remove(at, name.Length).Insert(at, "zzRenamed");
-				Interlocked.Increment(ref changed);
-				if (engine.Check(renamed, file, grantUses: true).Diagnostics.FirstOrDefault(d => d.Severity == ScriptSeverity.Error) is { } error)
-					broken.Add($"{Path.GetFileName(file)}: {name}: {error}");
-			}
-		});
-		await Assert.That(changed).IsGreaterThan(500); // were the files not found, nothing would be broken either
-		if (!broken.IsEmpty)
-			Assert.Fail(string.Join("\n", broken.Order())); // all of them, which IsEmpty would cut short
 	}
 }

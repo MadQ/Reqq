@@ -643,6 +643,35 @@ Throws:
 
 The script is only parsed, so this is fast, and one with errors has an outline too. What its modules declare is not in it.
 
+### Rename
+
+```csharp
+public ScriptRename Rename(string source, int position, string? newName, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
+```
+
+Gives what the word at `position` in `source`, a script, names another name, wherever the script names it ([`FindReferences`](reqqengine.md#findreferences); [language design §13](../design/language-design.md#13-repl), *Editors*), or says why it can't.
+
+- `source`: The script.
+- `position`: A place in the word, or right after it, in UTF-16 characters from the start of `source`.
+- `newName`: The new name; `null` to ask only whether the word can be renamed, before somebody types one.
+- `path`: The script's file name, to find its modules; empty for none.
+- `grantUses`: Whether a `use` counts as a grant of what it names, as for [`Check`](reqqengine.md#check).
+- `references`: Libraries that the script has without a `requires library`, as for [`Build`](reqqengine.md#build).
+
+Returns: The changes, or the reason there are none ([`Refusal`](scriptrename.md#refusal)).
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
+- [`ArgumentOutOfRangeException`](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception): `position` is not in `source`.
+- [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): One of the `references` is no library, but a [`Refuse`](scriptlibrary.md#refuse).
+
+The script it makes is compiled and compared with the one it was. Where a word would mean something else, or there would be an error that was not there, nothing is changed. The script may have errors already.
+
+What other files may name is not renamed: a procedure or a constant of a module, or a parameter of such a procedure. Nor is a variable that an `interpret` gives its code, as that is text. An element of a tuple that has its name from a variable keeps it: `(total, 2)` becomes `(total: sum, 2)`.
+
+Nothing runs, and no file is written: the changes are the answer.
+
 ### Run
 
 ```csharp

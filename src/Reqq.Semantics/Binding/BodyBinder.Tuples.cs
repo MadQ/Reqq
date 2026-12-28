@@ -49,6 +49,14 @@ sealed partial class BodyBinder
 		}
 
 		var elementNames = ElementNames(names);
+		if (program.Word is { } word && elementNames is not null)
+		{
+			var i = 0;
+			foreach (var child in node.Children)
+				if (child.Kind != NodeKind.Token && elementNames[i++] is not null && child.Kind == NodeKind.Name)
+					word.ElementNamed(child);
+		}
+
 		return failed ? new BoundError(node) : MakeTuple(node, elements, [.. elements.Select(e => e.Type)], elementNames);
 	}
 

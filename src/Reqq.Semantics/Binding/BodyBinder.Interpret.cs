@@ -39,6 +39,7 @@ sealed partial class BodyBinder
 				if (name.Kind != NodeKind.Name || name.IsMissing)
 					continue;
 				MeanVariable(name);
+				program.Word?.GivenToCode(name);
 				if (FindConstant(name.Text) is { } constant)
 				{
 					GiveConstant(name, constant, exposes, variables, writable, ref setup);
