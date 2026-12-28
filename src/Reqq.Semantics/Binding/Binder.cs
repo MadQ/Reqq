@@ -46,7 +46,7 @@ public static class Binder
 	/// says which it is, the code of an <c>interpret</c> or a script. With <paramref name="grantUses"/>, each <c>use</c> is taken
 	/// for a grant of what it asks for, but not of what the host denied: for a check of a script that does not run it.
 	/// <paramref name="names"/>, when there is one, gets what names were found to be, by the index of the node that owns each, for
-	/// <see cref="TextClassifier.Classify"/>, <paramref name="caret"/> what there is at its place, and <paramref name="word"/> what its word means.
+	/// <see cref="TextClassifier.Classify"/>, <paramref name="caret"/> what there is at its place, and <paramref name="word"/> what its words mean.
 	/// <paramref name="built"/>: a built program interprets it, whose file <c>script</c> is there, as for <see cref="Bind"/>.
 	/// </summary>
 	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, bool code = false, bool grantUses = false, Dictionary<int, TextKind>? names = null, CaretView? caret = null, NameView? word = null, bool built = false) =>
@@ -114,7 +114,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// <summary>The place whose names are asked for (<see cref="BodyBinder.LookAround"/>); null when nobody asked, as for every run.</summary>
 	public CaretView? Caret { get; init; }
 
-	/// <summary>The word whose meaning is asked for (<see cref="BodyBinder.Mean"/>); null when nobody asked, as for every run.</summary>
+	/// <summary>The word whose meaning is asked for, or every word (<see cref="BodyBinder.Mean"/>); null when nobody asked, as for every run.</summary>
 	public NameView? Word { get; init; }
 
 	/// <summary>

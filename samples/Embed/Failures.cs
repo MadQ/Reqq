@@ -13,6 +13,7 @@ static class Failures
 		Colored(output);
 		Completed(output);
 		Described(output);
+		Referenced(output);
 		Warned(output);
 		Dropped(output);
 		await StoppedAsync(output);
@@ -89,6 +90,21 @@ static class Failures
 		foreach (var item in engine.Outline(Script))
 			output.WriteLine($"{item.Kind} {item.Name}, lines {item.Place.Line} to {item.Place.EndLine}");
 	}
+
+	static void Referenced(TextWriter output)
+	{
+		var engine = new ReqqEngine();
+		const string Script = """
+			n = 2
+			say twice(n: n)
+			procedure twice(n as int) as int
+				return n * 2
+			end
+			""";
+		var found = engine.FindReferences(Script, Script.IndexOf("n: n"), "twice.reqq")!;
+		output.WriteLine($"declared at {found.Definition}, named at {string.Join(", ", found.Places)}");
+	}
+
 	static void Warned(TextWriter output)
 	{
 		var engine = new ReqqEngine

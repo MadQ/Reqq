@@ -1125,6 +1125,37 @@ public sealed class ReqqEngine
 		return OnScriptThread(() => Describer.Describe(source, position, path, modules, scope, grantUses));
 	}
 
+	/// <summary>
+	/// Every place that names what the word at <paramref name="position"/> in <paramref name="source"/>, a script, names: the same variable, constant,
+	/// procedure, parameter or label, not another one that is called the same (language design §13, <i>Editors</i>).
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The places are in the script and in the modules it loads. A script that requires this one is not looked at, nor is the text
+	/// an <c>interpret</c> runs, which is not known before it does.
+	/// </para>
+	/// <para>The whole script is compiled for it, once, as <see cref="Check"/> does, and nothing runs. It may have errors, and a clause that has one may lack a place.</para>
+	/// </remarks>
+	/// <param name="source">The script.</param>
+	/// <param name="position">A place in the word, or right after it, in UTF-16 characters from the start of <paramref name="source"/>.</param>
+	/// <param name="path">The script's file name, to find its modules; empty for none.</param>
+	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names, as for <see cref="Check"/>.</param>
+	/// <param name="references">Libraries that the script has without a <c>requires library</c>, as for <see cref="Build"/>.</param>
+	/// <returns>The places; <see langword="null"/> for what no script declares, such as a type, a member or a name the host exposes, and for text that is no name.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not in <paramref name="source"/>.</exception>
+	/// <exception cref="ArgumentException">One of the <paramref name="references"/> is no library, but a <see cref="ScriptLibrary.Refuse"/>.</exception>
+	public ScriptReferences? FindReferences(string source, int position, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
+	{
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(path);
+		ArgumentOutOfRangeException.ThrowIfNegative(position);
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(position, source.Length);
+		var scope = ScopeWith(references);
+		var modules = Modules;
+		return OnScriptThread(() => Describer.References(source, position, path, modules, scope, grantUses));
+	}
+
 	/// <summary>The procedures and the constants that <paramref name="source"/>, a script, declares, for an editor's outline of it (language design §13, <i>Editors</i>).</summary>
 	/// <remarks>The script is only parsed, so this is fast, and one with errors has an outline too. What its modules declare is not in it.</remarks>
 	/// <param name="source">The script.</param>

@@ -41,6 +41,8 @@ takes the full path in the setting `reqq.path`.
 	every type .NET has. Tab picks what is marked. Enter does too, but not when the word is whole already, so it ends a line after `end`.
 - **Hold the mouse over a name** to see what it is: a variable's type, a procedure's first line, the overload a call uses. Ctrl+click, or F12, goes to
 	where the script or a module declares it. What .NET declares has no place to go to.
+- **Find all references** (Shift+F12) to a variable, a constant, a procedure, a parameter or a label lists every place that names it, in the script and the modules
+	it requires. Scripts that require this one aren't searched. The editor marks the other uses of the name the caret is on.
 - **The outline** and *Go to Symbol in Editor* (Ctrl+Shift+O) list the procedures and constants.
 - **An error's ID** links to its page.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.
@@ -57,7 +59,7 @@ takes the full path in the setting `reqq.path`.
 ## Visual Studio
 
 `visualstudio/` is an extension for Visual Studio 2026. It shows a script's errors as you type, completes names, says what a name is under the mouse, goes
-to definitions (F12), and gives the words the colors they have in C#. It also closes brackets and quotes, comments lines out, and indents.
+to definitions (F12), finds references (Shift+F12), and gives the words the colors they have in C#. It also closes brackets and quotes, comments lines out, and indents.
 
 Download `reqq-visualstudio-….vsix` from the [newest release](https://github.com/MadQ/Reqq/releases/latest) and double-click it. It isn't signed, and the installer says so.
 

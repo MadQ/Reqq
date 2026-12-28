@@ -10,7 +10,10 @@ using Binder = Reqq.Semantics.Binding.Binder;
 
 namespace Reqq.Hosting;
 
-/// <summary>What a word of a script means, and what the script declares, for an editor (<see cref="ReqqEngine.Describe"/>, <see cref="ReqqEngine.Outline"/>).</summary>
+/// <summary>
+/// What a word of a script means, where else it is, and what the script declares, for an editor (<see cref="ReqqEngine.Describe"/>,
+/// <see cref="ReqqEngine.FindReferences"/>, <see cref="ReqqEngine.Outline"/>).
+/// </summary>
 static class Describer
 {
 	/// <summary>What the word at <paramref name="position"/> means, from the binder, which binds the whole script for it; null for what is no name, or a name of nothing.</summary>
@@ -21,26 +24,47 @@ static class Describer
 			return null;
 		var view = new NameView(word.Start);
 		Binder.BindInterpreted(tree, scope, given: null, grantUses: grantUses, word: view);
-		if (view.Meaning is not { } meaning)
+		if (view.At(word.Start) is not { } found)
 			return null;
 
 		var name = tree.Source.ToString(word);
-		var (detail, definition) = meaning switch
+		var (detail, definition) = found.Meaning switch
 		{
 			VariableSymbol variable => (Value(name, variable.Type, variable.IsReadOnly), view.DefinitionOf(variable)),
 			ConstantSymbol constant => (Completer.TextOf(constant.Declaration), constant.Declaration.Token.Span),
 			ProcedureSymbol { Declaration: var declaration } => (Completer.TextOf(declaration), declaration.Children[0].Token.Span),
+			LabelSymbol label => ($"{name}: a label", view.DefinitionOf(label)),
 			TypeSymbol { Kind: TypeKind.Dynamic } => ("dynamic: any value", null),
 			TypeSymbol { Kind: TypeKind.Clr } type => (TitleOf(type.ClrType), null),
 			Type type => (TitleOf(type), null),
-			MethodInfo method => (Method(method, view), null),
-			MemberInfo member => (Member(member, view.Type), null),
+			MethodInfo method => (Method(method, found), null),
+			MemberInfo member => (Member(member, found.Type), null),
 			NamedValue { Type.Kind: TypeKind.Error } value => ($"{name}: {value.About}", null),
 			NamedValue value => ($"{Value(name, value.Type, isReadOnly: false)}, {value.About}", null),
 			string ns => ("namespace " + ns, null),
 			_ => ("", (TextSpan?)null),
 		};
 		return detail.Length == 0 ? null : new(ScriptRange.Of(tree.Source, word), detail, definition is { } span ? ScriptRange.Of(tree.Source, span) : null);
+	}
+
+	/// <summary>Every word that means what the one at <paramref name="position"/> does, from one binding of the whole script; null where that is nothing a script declares.</summary>
+	public static ScriptReferences? References(string source, int position, string path, ModuleResolver? modules, TypeScope scope, bool grantUses)
+	{
+		var tree = ProgramCache.Parse(source, path, modules, out _);
+		if (tree.IsTooDeep || WordAt(tree, Encoding.UTF8.GetByteCount(source.AsSpan(0, position))) is not { } word)
+			return null;
+		var view = new NameView();
+		Binder.BindInterpreted(tree, scope, given: null, grantUses: grantUses, word: view);
+		var places = view.SameAs(word.Start);
+		if (places.Count == 0)
+			return null;
+		var definition = view.At(word.Start)!.Meaning switch
+		{
+			ConstantSymbol constant => constant.Declaration.Token.Span,
+			ProcedureSymbol procedure => procedure.Declaration.Children[0].Token.Span,
+			var declared => view.DefinitionOf((Symbol)declared),
+		};
+		return new(places.Select(place => ScriptRange.Of(tree.Source, place)), definition is { } at ? ScriptRange.Of(tree.Source, at) : null);
 	}
 
 	/// <summary>The word <paramref name="offset"/>, in UTF-8 bytes, is in, or right after, as a caret is after the word just typed.</summary>
@@ -67,10 +91,10 @@ static class Describer
 	/// <summary>A generic type by its own names for its type arguments, as completion shows it: what it is, not what it is used with here.</summary>
 	static string TitleOf(Type type) => Completer.TypeTitle(type.IsConstructedGenericType ? type.GetGenericTypeDefinition() : type);
 
-	static string Method(MethodInfo method, NameView view)
+	static string Method(MethodInfo method, WordMeaning found)
 	{
-		var overloads = Completer.Overloads(view.Others + 1);
-		return view.IsExtension
+		var overloads = Completer.Overloads(found.Others + 1);
+		return found.IsExtension
 			? $"{Completer.Signature(method, isExtension: true)}{overloads}, an extension method of {ReqqText.TypeName(method.DeclaringType)}"
 			: $"{ReqqText.TypeName(method.DeclaringType)}.{Completer.Signature(method)}{overloads}";
 	}

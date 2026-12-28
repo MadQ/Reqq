@@ -598,6 +598,32 @@ Throws:
 
 Each read calls the getter again, so a property may change between two reads, or give each thread or request a value of its own, which the getter finds. A script assigns it with `=`, a compound assignment (which calls the getter, then the setter), a deconstruction or a `parse` template; not as a loop's variable, nor by `ref` or `out`, as a property is not a variable. Both run on the script's thread, and an exception either throws reaches the script as any .NET exception does, at the place of the clause that read or assigned. A getter that returns a task gives the task: it is not waited for, as an `address` handler's is.
 
+### FindReferences
+
+```csharp
+public ScriptReferences? FindReferences(string source, int position, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
+```
+
+Every place that names what the word at `position` in `source`, a script, names: the same variable, constant, procedure, parameter or label, not another one that is called the same ([language design §13](../design/language-design.md#13-repl), *Editors*).
+
+- `source`: The script.
+- `position`: A place in the word, or right after it, in UTF-16 characters from the start of `source`.
+- `path`: The script's file name, to find its modules; empty for none.
+- `grantUses`: Whether a `use` counts as a grant of what it names, as for [`Check`](reqqengine.md#check).
+- `references`: Libraries that the script has without a `requires library`, as for [`Build`](reqqengine.md#build).
+
+Returns: The places; `null` for what no script declares, such as a type, a member or a name the host exposes, and for text that is no name.
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
+- [`ArgumentOutOfRangeException`](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception): `position` is not in `source`.
+- [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): One of the `references` is no library, but a [`Refuse`](scriptlibrary.md#refuse).
+
+The places are in the script and in the modules it loads. A script that requires this one is not looked at, nor is the text an `interpret` runs, which is not known before it does.
+
+The whole script is compiled for it, once, as [`Check`](reqqengine.md#check) does, and nothing runs. It may have errors, and a clause that has one may lack a place.
+
 ### Outline
 
 ```csharp

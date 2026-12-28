@@ -749,11 +749,17 @@ sealed partial class BodyBinder
 		var names = ArgumentNames(arguments);
 		if (arguments.Exists(a => Unparenthesized(a).Kind == NodeKind.Lambda)
 			|| !names.IsDefault && names.All(name => name is null || procedure.Parameters.Any(p => p.Name == name)))
+		{
+			Mean(callee, procedure);
 			return BindProcedureCall(call, callee, arguments);
+		}
+
 		// With arguments the procedure does not take, the value is all there is to call.
 		if (arguments.Count < procedure.RequiredParameters || arguments.Count > procedure.Parameters.Length)
 			return BindDelegateCall(call, callee, variable, arguments);
 
+		if (program.Word is { } word && word.Asks(callee))
+			word.MayMean(callee, procedure);
 		var other = new BoundProcedureGroup(callee, this, procedure) { Taking = arguments.Count }.Natural();
 		if (other is BoundError)
 			return BindArgumentsOnly(call, arguments);
@@ -783,6 +789,7 @@ sealed partial class BodyBinder
 			return new BoundError(syntax);
 		}
 
+		MeanArguments(argumentNodes, procedure);
 		var parameters = procedure.Parameters;
 		var required = procedure.RequiredParameters;
 		if (arguments.Count > parameters.Length || arguments.Count < required)

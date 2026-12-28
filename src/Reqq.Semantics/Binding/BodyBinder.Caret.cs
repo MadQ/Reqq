@@ -39,11 +39,11 @@ sealed partial class BodyBinder
 		caret.Saw(node, variables, constants, procedures);
 	}
 
-	/// <summary>Tells the view of a word what <paramref name="node"/>, which has a name for its token, means, when it is that word. The rest is as in <see cref="NameView"/>.</summary>
+	/// <summary>Tells the view of the words what <paramref name="node"/>, which has a name for its token, means, when it asks for that word. The rest is as in <see cref="NameView"/>.</summary>
 	void Mean(SyntaxNode node, object? meaning, TypeSymbol? type = null, int? others = 0, bool isExtension = false)
 	{
-		if (meaning is not null && program.Word is { } word && word.IsAt(node))
-			word.Means(meaning, type, others, isExtension);
+		if (meaning is not null && program.Word is { } word && word.Asks(node))
+			word.Means(node, meaning, type, others, isExtension);
 	}
 
 	/// <summary>As <see cref="Mean"/> for a <see cref="NamedValue"/>, which is made only when somebody asked.</summary>
@@ -92,6 +92,31 @@ sealed partial class BodyBinder
 		word.Defines(variable, node);
 		Mean(node, variable);
 	}
+
+	/// <summary>Tells the view what the name in <c>name: value</c> is, a parameter of <paramref name="procedure"/>, also in a call that is wrong otherwise.</summary>
+	void MeanArguments(List<SyntaxNode> arguments, ProcedureSymbol procedure)
+	{
+		if (program.Word is null)
+			return;
+		foreach (var argument in arguments)
+			if (argument.Kind == NodeKind.NamedArgument)
+				Mean(argument, procedure.Parameters.FirstOrDefault(p => p.Name == argument.Text));
+	}
+
+	/// <summary>Tells the view what the name after a <c>leave</c> or an <c>iterate</c> is: the label of <paramref name="loop"/>, or its control variable.</summary>
+	void MeanLoop(SyntaxNode node, LoopSymbol loop)
+	{
+		if (program.Word is null)
+			return;
+		if (node.Text == loop.Label)
+			Mean(node, labelBlocks.FirstOrDefault(labels => labels.ContainsKey(node.Text))?[node.Text]);
+		else
+			MeanVariable(node);
+	}
+
+	/// <summary>The name after the <c>end</c> of <paramref name="block"/> when it is <paramref name="name"/> and somebody asked what words mean; else null.</summary>
+	SyntaxNode? EndNamed(SyntaxNode block, string? name) =>
+		program.Word is not null && name is not null && block.Children is [.., { Kind: NodeKind.End, Children: [{ Kind: NodeKind.Name } end, ..] }] && end.Text == name ? end : null;
 	/// <summary>Tells the caret's view what <paramref name="node"/> is, when it is what is left of the caret's dot.</summary>
 	void LookLeft(SyntaxNode node, Target target)
 	{

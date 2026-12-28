@@ -33,6 +33,7 @@ The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which
 | [`ScriptPackages`](scriptpackages.md) | What a [`PackageResolver`](packageresolver.md) found. |
 | [`ScriptPlace`](scriptplace.md) | Where in a script a run-time error happened ([language design §7](../design/language-design.md#7-control-flow), run-time errors). |
 | [`ScriptRange`](scriptrange.md) | A piece of a script's text, by its lines and columns, as editors count them. |
+| [`ScriptReferences`](scriptreferences.md) | Every place a script and its modules name one variable, constant, procedure, parameter or label ([`FindReferences`](reqqengine.md#findreferences)). |
 | [`ScriptSeverity`](scriptseverity.md) | How serious a [`ScriptDiagnostic`](scriptdiagnostic.md) is. |
 | [`ScriptTextGroup`](scripttextgroup.md) | A group of a condition in a script's text ([`Groups`](reqqsession.md#groups)). |
 | [`ScriptTextKind`](scripttextkind.md) | What a piece of a script's text is, for coloring it. |

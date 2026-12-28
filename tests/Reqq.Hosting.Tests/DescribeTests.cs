@@ -93,6 +93,20 @@ public class DescribeTests
 		await Assert.That(Describe(script)).IsEqualTo(expected);
 
 	/// <summary>
+	/// The name of a block and that of an argument lead to what they name: a label, a loop's control variable, a parameter. A label wins where a loop has
+	/// both, as the name it was given.
+	/// </summary>
+	[Test]
+	[Arguments("a: do i = 1 to 2\n\tleave |a\nend a", "a: a label @1,1")]
+	[Arguments("a: do i = 1 to 2\nend |a", "a: a label @1,1")]
+	[Arguments("jump |b\nb:", "b: a label @2,1")]
+	[Arguments("do i = 1 to 2\n\titerate |i\nend i", "i as int @1,4")]
+	[Arguments("do i = 1 to 2\nend |i", "i as int @1,4")]
+	[Arguments("f(|n: 1)\nprocedure f(n as int)\nend", "n as int @2,13")]
+	public async Task The_name_of_a_block_or_an_argument_leads_to_it(string script, string expected) =>
+		await Assert.That(Describe(script)).IsEqualTo(expected);
+
+	/// <summary>
 	/// What .NET declares is shown and leads nowhere. Of a method's overloads, the one the call chose is shown, here not the first, with the
 	/// number of others; an extension method as it is called. A tuple's element has the name the script gave it, and an enum's member stands alone where
 	/// its type is known. A type is shown in full, in every place one may stand, a generic one by its own type arguments.
@@ -218,7 +232,7 @@ public class DescribeTests
 	/// part of the language, so also what nobody thought of for a test of its own.
 	/// </summary>
 	/// <remarks>
-	/// Left out is what has no meaning to show: labels, trace settings, address environments, the names of arguments and of a tuple's
+	/// Left out is what has no meaning to show: trace settings, address environments, the names of a .NET method's arguments and of a tuple's
 	/// elements where they are given, <c>array</c>, which is a keyword, and the letters in <c>use … of (K, V)</c>. Each question compiles
 	/// the script, so a word that comes again after the same word in the same script is asked for once.
 	/// </remarks>
@@ -259,7 +273,7 @@ public class DescribeTests
 				};
 				var isLeftOut = detail is null && piece.Kind switch
 				{
-					ScriptTextKind.Name => Regex.IsMatch(source[..piece.Start], @"\b(end|leave|iterate|jump|anyway|trace|address)[ \t]+\??$") || Regex.IsMatch(source[(piece.Start + piece.Length)..], @"\A[ \t]*(:|as\b)"),
+					ScriptTextKind.Name => Regex.IsMatch(source[..piece.Start], @"\b(trace|address)[ \t]+\??$") || Regex.IsMatch(source[(piece.Start + piece.Length)..], @"\A[ \t]*(:|as\b)"),
 					ScriptTextKind.Type => name is "array" or "K" or "V" or "T",
 					_ => false,
 				};

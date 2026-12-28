@@ -148,6 +148,30 @@ Procedure twice, lines 3 to 5
 - `Definition` is null for what no script declares, such as a type or a method of .NET. `Describe` itself is null for a keyword.
 - `Outline` only parses, so it is fast. A procedure's `Items` are the procedures and constants in it.
 
+`FindReferences` gives every place that names the same variable, constant, procedure, parameter or label:
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine();
+const string Script = """
+	n = 2
+	say twice(n: n)
+	procedure twice(n as int) as int
+		return n * 2
+	end
+	""";
+var found = engine.FindReferences(Script, Script.IndexOf("n: n"), "twice.reqq")!;
+output.WriteLine($"declared at {found.Definition}, named at {string.Join(", ", found.Places)}");
+```
+
+```output
+declared at twice.reqq(3,17), named at twice.reqq(2,11), twice.reqq(3,17), twice.reqq(4,9)
+```
+
+- The script's variable `n` is another one, so it isn't among them.
+- Places in the modules the script requires come after its own, with the module's path. Scripts that require this one aren't looked at.
+- It is null for what no script declares, and for a keyword.
+
 ## Hear of warnings before the script runs
 
 `result.Diagnostics` comes when the script has ended, and not at all if it throws. Set `Warned` to get the warnings first:

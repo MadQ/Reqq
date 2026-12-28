@@ -2931,7 +2931,20 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *Into modules too,* as the editor has them open. What .NET or the host declares leads nowhere, as there is no script to show.
 			- *The outline is the parser's alone:* procedures, those in them, and constants. A script with errors has one too.
 			- *Not shown:* keywords, .NET's own documentation, which a program that runs scripts doesn't have at hand, and comments above a
-				procedure. A label and a module's name in a `requires` lead nowhere yet.
+				procedure. A module's name in a `requires` leads nowhere yet.
+		- *Find references and rename,* agreed 2026-12-28, in three slices: references in a script and its modules (built the same day), rename there, and
+			the other scripts of the open folder.
+			- *What a script declares:* variables, constants, parameters, procedures and labels. Not .NET's names, nor those a host exposes.
+			- *The binder notes every word at once* (`NameView`), so all the places of a name take one compile. `ReqqEngine.FindReferences` gives them to any
+				host, and the editor marks the other uses of the name at the caret with them.
+			- *A call of either is a place of both,* where a `dynamic` variable and a procedure have one name and the run decides.
+			- *A rename checks itself,* by compiling the text it makes. With a new error, or a word that means something else, it changes nothing and says why. A
+				script that has errors already can be renamed in, as long as there are no new ones.
+			- *A variable given to an `interpret`* is not renamed, as the code it runs is text. *Rejected:* renaming it anyway, and leaving the text to the user.
+			- *A tuple's element keeps its name:* `pair = (total, count)` becomes `(total: sum, count)`. A tuple taken apart at once, as in `(a, b) = (b, a)`, stays
+				plain.
+			- *The other scripts* are every `.reqq` file in the open folder, but for `bin`, `obj`, `.git` and `node_modules`. Until that slice, and without a folder, a
+				module's names are not renamed, as nobody can say who uses them.
 		- *The extension runs `reqq` from the `PATH`,* or from the setting `reqq.path`, and only in a folder the user trusts: a folder's own settings
 			could name any program. Without `reqq` the grammar's colors stay.
 	- *Not from `reqq --register`,* until the extension has proved itself.
@@ -3844,3 +3857,5 @@ Open questions elsewhere:
 - 2026-12-28: §14, *Packages*: the extensions for the editors have the packages' version.
 - 2026-12-28: §7, *Blocks*: `size = if n < 10 to "small" else "big"`. **Breaking:** a variable named `if` no longer joins with a value after it.
 - 2026-12-28: §13: the tests run on Arm too, on Linux and Windows; on macOS they did already.
+- 2026-12-28: §13, *Editors*: finding references and renaming are agreed, and the first of three slices is built: find references. The hosting API has
+	`ReqqEngine.FindReferences`. Hover knows labels and the names of arguments.
