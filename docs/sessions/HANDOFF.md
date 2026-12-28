@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-28 13:49 EST (Eastern Standard Time)**
+**2026-12-28 15:04 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `c809736`, rename. All 3,761 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `f6e3bd5`, low priority for the tests. All 3,762 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -112,6 +112,7 @@ merged into `dev` and pushed. The last merge is `c809736`, rename. All 3,761 tes
 | `20eaa6e` | The workflow *Tests* runs on `ubuntu-26.04-arm` and `windows-11-arm` too |
 | `311caf0` | Find all references in both editors, and marks at the other uses of a name; `ReqqEngine.FindReferences` for hosts. Hover and go to definition know labels and the names of arguments. Slice 1 of 3. Not in a published version yet |
 | `c809736` | Rename in both editors (F2; Ctrl+R, Ctrl+R in Visual Studio) and `ReqqEngine.Rename` for hosts. It compiles what it makes and refuses, with the reason, when a word would mean something else. Slice 2 of 3. Not in a published version yet |
+| `f6e3bd5` | Visual Studio is sent the reason a name can't be changed as a message, as it doesn't show the error. The test programs run at the lowest priority |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -294,7 +295,7 @@ Candidates, none started and in no order:
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
 - **Idea 26** in `dumb-ideas.md`: all built: `or` in templates, `change`, and `select` as a value. Idea 27, `if` as a value, is built too. The site is to be published with the next release, as its pages now show what 0.2.0 does not have.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
-- **Rename in editors,** agreed 2026-12-28 with four decisions ([design § 13](../design/language-design.md), *Find references and rename*): slices 1 and 2 are built, for a script and its modules; slice 3 takes in the other scripts of the open folder. Until then a module's procedures and constants can't be renamed, nor those of any file with nothing but declarations, such as a `main.reqq` with only procedures. Neither slice has been tried in the editors' windows yet. A module's own `main` is not bound when a script requires it, so its names are found only from the module itself: slice 3 has to look there.
+- **Rename in editors,** agreed 2026-12-28 with four decisions ([design § 13](../design/language-design.md), *Find references and rename*): slices 1 and 2 are built, for a script and its modules; slice 3 takes in the other scripts of the open folder. Until then a module's procedures and constants can't be renamed, nor those of any file with nothing but declarations, such as a `main.reqq` with only procedures. The owner tried both slices in both editors: all worked, but Visual Studio didn't show why a name was refused. It is now sent the reason as a message, which is still to be tried there. A module's own `main` is not bound when a script requires it, so its names are found only from the module itself: slice 3 has to look there.
 - **More from the language server:** formatting, help with a call's arguments. Each needs a plan.
 - **Visual Studio's error list shows one mistake up to three times** ([#40](https://github.com/MadQ/Reqq/issues/40)): live, from the build, and `Reqq.targets`' own line. No hurry, says the owner.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
