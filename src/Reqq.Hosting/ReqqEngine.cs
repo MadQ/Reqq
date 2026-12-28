@@ -1163,7 +1163,7 @@ public sealed class ReqqEngine
 	/// <remarks>
 	/// <para>
 	/// The script it makes is compiled and compared with the one it was. Where a word would mean something else, or there would be an error that was not
-	/// there, nothing is changed. The script may have errors already.
+	/// there, nothing is changed. The script may have errors already, but a clause that can't be read for one keeps the old name.
 	/// </para>
 	/// <para>
 	/// What other files may name is not renamed: a procedure or a constant of a module, or a parameter of such a procedure. Nor is a variable that an

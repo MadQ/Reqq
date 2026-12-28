@@ -666,7 +666,7 @@ Throws:
 - [`ArgumentOutOfRangeException`](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception): `position` is not in `source`.
 - [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): One of the `references` is no library, but a [`Refuse`](scriptlibrary.md#refuse).
 
-The script it makes is compiled and compared with the one it was. Where a word would mean something else, or there would be an error that was not there, nothing is changed. The script may have errors already.
+The script it makes is compiled and compared with the one it was. Where a word would mean something else, or there would be an error that was not there, nothing is changed. The script may have errors already, but a clause that can't be read for one keeps the old name.
 
 What other files may name is not renamed: a procedure or a constant of a module, or a parameter of such a procedure. Nor is a variable that an `interpret` gives its code, as that is text. An element of a tuple that has its name from a variable keeps it: `(total, 2)` becomes `(total: sum, 2)`.
 

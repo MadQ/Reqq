@@ -1183,6 +1183,8 @@ sealed partial class BodyBinder
 			if (ArgumentValue(argument) is { Kind: not NodeKind.ByReference } value && !program.HasItem(value))
 				BindValue(value);
 		}
+
+		MeanSkipped(argumentNodes);
 		return new BoundError(call);
 	}
 

@@ -2939,8 +2939,9 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 				host, and the editor marks the other uses of the name at the caret with them.
 			- *A call of either is a place of both,* where a `dynamic` variable and a procedure have one name and the run decides.
 			- *A rename checks itself,* by compiling the text it makes (`ReqqEngine.Rename`). With another tree, a new error, or a word that means something else, it
-				changes nothing and says why. A script that has errors already can be renamed in, as long as there are no new ones. A word that named nothing
-				may name what is renamed: that puts a slip right.
+				changes nothing and says why. A script that has errors already can be renamed in, as long as there are no new ones: what a call
+				with an error is given has the new name too, and a clause that can't be read keeps the old one. A word that named nothing may name what is
+				renamed: that puts a slip right.
 			- *Some names stay:* `main`, what a call chooses between when it runs (above), and what a module's users may name, which is its procedures, its constants,
 				and those procedures' parameters. A file with nothing but declarations is taken for a module, with a `main` too, as it may be both.
 			- *A variable given to an `interpret`* is not renamed, as the code it runs is text. *Rejected:* renaming it anyway, and leaving the text to the user.

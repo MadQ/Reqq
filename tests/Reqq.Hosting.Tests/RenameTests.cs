@@ -92,14 +92,34 @@ public class RenameTests
 		await Assert.That(Rename(marked, null).Refusal).IsNull();
 	}
 
-	/// <summary>A script may have errors, which are no reason to keep a name: only one more is. Here a type that is not there stays the one error.</summary>
+	/// <summary>
+	/// A script may have errors, which are no reason to keep a name: only one more is. Here a call is the one error, of a type that is not there, a procedure
+	/// that is not, too many arguments, a wrong name of one, or in a constant. What the compiler has no use for in such a call has the name all the same:
+	/// a lambda, which gets no types from it, a <c>.name</c>, an <c>out</c>. Were a place missed there, nobody would hear of it before the call is put right.
+	/// </summary>
 	[Test]
-	public async Task An_error_that_was_there_does_not_matter()
+	[Arguments("say Nothing.Here(«n)")]
+	[Arguments("say Nothing.Here(lam x to x + «n)")]
+	[Arguments("say Nothing.Here((lam x to lam y to x + «n))")]
+	[Arguments("say Nothing.Here(.Length > «n)")]
+	[Arguments("say Nothing.Here(out «n)")]
+	[Arguments("say nothing(lam x to x + «n)")]
+	[Arguments("say f(lam x to x + «n, 2, 3)\nprocedure f(a)\nend")]
+	[Arguments("say f(b: lam x to x + «n)\nprocedure f(a = 1)\nend")]
+	public async Task An_error_that_was_there_does_not_matter(string call)
 	{
-		var rename = Rename("«n = 1\nsay n\nsay Nothing.Here(n)", "count");
+		var script = "«n = 1\n" + call.Replace("«", "");
+		await Assert.That(new ReqqEngine().Check(script.Replace("«", "")).Diagnostics).IsNotEmpty();
+		var rename = Rename(script, "count");
 		await Assert.That(rename.Refusal).IsNull();
-		await Assert.That(rename.Text).IsEqualTo("count = 1\nsay count\nsay Nothing.Here(count)");
+		await Assert.That(rename.Text).IsEqualTo("count = 1\n" + call.Replace("«n", "count"));
 	}
+
+	/// <summary>As above, for a constant whose value is a call, which no constant can have: what the call is given is a constant that has the new name too.</summary>
+	[Test]
+	public async Task A_call_in_a_constants_value_has_the_new_name() => await Assert.That(
+		Rename("constant «Top = 1\nconstant Next = f(Top)\nsay Next\nprocedure f(a = 1)\n\treturn a\nend", "First").Text)
+		.IsEqualTo("constant First = 1\nconstant Next = f(First)\nsay Next\nprocedure f(a = 1)\n\treturn a\nend");
 
 	/// <summary>
 	/// What scripts that nobody looks at may name stays: a procedure or a constant of a module, and a parameter of such a procedure, which a call can name.
