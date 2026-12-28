@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-28 16:53 EST (Eastern Standard Time)**
+**2026-12-28 17:40 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `1f5d5bd`, the reason of a refused rename in the status bar. All 3,762 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `50d7416`, `default` in the place of `otherwise`. All 3,790 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -114,6 +114,7 @@ merged into `dev` and pushed. The last merge is `1f5d5bd`, the reason of a refus
 | `c809736` | Rename in both editors (F2; Ctrl+R, Ctrl+R in Visual Studio) and `ReqqEngine.Rename` for hosts. It compiles what it makes and refuses, with the reason, when a word would mean something else. Slice 2 of 3. Not in a published version yet |
 | `f6e3bd5` | Visual Studio is sent the reason a name can't be changed as a message, as it doesn't show the error. The test programs run at the lowest priority |
 | `1f5d5bd` | Visual Studio says why a name can't be changed in its status bar, instead of a bar over the editor. The extension changed: both it and `reqq` have to be new |
+| `50d7416` | **Breaking:** `default` takes the place of `otherwise`, as the operator (`int.TryParse(text) default 8080`) and in `select` and `change`; the old word is an error that says so ([why](../design/language-design.md#5-null-and-absence)). Completion offers `default` only where it fits, and `when`, `default` and `end` where a block goes on |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -241,7 +242,7 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 - The RQ0208 check is made on the overload that was chosen, so a new string variable `Monday` can still
   change which overload a call takes (#30).
 - `frozen["a"]` on a `FrozenDictionary`, or any type whose indexer returns a
-  reference is RQ0030; `frozen.TryGetValue("a") otherwise 0` works.
+  reference is RQ0030; `frozen.TryGetValue("a") default 0` works.
 - The element names a .NET class gives in its own base type (`class Points : List<(int X, int Y)>`)
   are not read (#26).
 - Not built, each noted where it belongs in the design notes: an
