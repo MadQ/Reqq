@@ -271,7 +271,13 @@ public sealed partial class Server
 			}
 			else if (method is "textDocument/hover" or "textDocument/definition")
 			{
-				var about = About(parameters, method == "textDocument/hover" ? Hover : Definition);
+				var about = About(parameters, Describe, method == "textDocument/hover" ? Hover : Definition);
+				asked.Add((id.DeepClone(), null, about));
+			}
+			else if (method is "textDocument/references" or "textDocument/documentHighlight")
+			{
+				var withDefinition = parameters["context"]?["includeDeclaration"]?.GetValue<bool>() != false;
+				var about = About(parameters, FindReferences, method == "textDocument/references" ? (found, document) => References(found, document, withDefinition) : Highlights);
 				asked.Add((id.DeepClone(), null, about));
 			}
 			else if (method == "textDocument/documentSymbol")
@@ -330,6 +336,8 @@ public sealed partial class Server
 				["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") },
 				["hoverProvider"] = true,
 				["definitionProvider"] = true,
+				["referencesProvider"] = true,
+				["documentHighlightProvider"] = true,
 				["documentSymbolProvider"] = true,
 			},
 			["serverInfo"] = new JsonObject { ["name"] = "reqq", ["version"] = version },
@@ -559,20 +567,48 @@ public sealed partial class Server
 	}
 
 	/// <summary>
-	/// What <paramref name="shown"/> makes of the word at a request's place (<see cref="ReqqEngine.Describe"/>), as an answer to it, with the text as it
+	/// What <paramref name="shown"/> makes of what <paramref name="ask"/> says of the word at a request's place, as an answer to it, with the text as it
 	/// is now; null without its document, or where no word means anything.
 	/// </summary>
-	Func<JsonNode?> About(JsonObject parameters, Func<ScriptWord, Document, JsonNode?> shown)
+	Func<JsonNode?> About<T>(JsonObject parameters, Func<Document, string, int, T?> ask, Func<T, Document, JsonNode?> shown) where T : class
 	{
 		if (!documents.TryGetValue(Text(parameters["textDocument"]?["uri"]) ?? "", out var document) || parameters["position"] is not { } position)
 			return () => null;
 		var text = document.Text;
 		var at = Offset(text, position["line"]!.GetValue<int>(), position["character"]!.GetValue<int>());
-		return () =>
-		{
-			var references = LookAt(document);
-			return EngineFor(document).Describe(text, at, document.Path, grantUses: true, references) is { } word ? shown(word, document) : null;
-		};
+		return () => ask(document, text, at) is { } found ? shown(found, document) : null;
+	}
+
+	ScriptWord? Describe(Document document, string text, int at)
+	{
+		var references = LookAt(document);
+		return EngineFor(document).Describe(text, at, document.Path, grantUses: true, references);
+	}
+
+	ScriptReferences? FindReferences(Document document, string text, int at)
+	{
+		var references = LookAt(document);
+		return EngineFor(document).FindReferences(text, at, document.Path, grantUses: true, references);
+	}
+
+	/// <summary>Every place that names the same, in the document and its modules, without the one that declares it when the editor wants it so.</summary>
+	JsonArray References(ScriptReferences found, Document document, bool withDefinition)
+	{
+		var places = new JsonArray();
+		foreach (var place in found.Places)
+			if (withDefinition || place.ToString() != found.Definition?.ToString())
+				places.Add((JsonNode)Location(place, document));
+		return places;
+	}
+
+	/// <summary>Those in the document alone, which the editor marks while the caret is on one.</summary>
+	static JsonArray Highlights(ScriptReferences found, Document document)
+	{
+		var marks = new JsonArray();
+		foreach (var place in found.Places)
+			if (place.Path == document.Path)
+				marks.Add((JsonNode)new JsonObject { ["range"] = Range(place) });
+		return marks;
 	}
 
 	/// <summary>What is shown under the mouse: one line of Reqq, which an editor that takes Markdown colors as it does a script.</summary>
@@ -585,7 +621,9 @@ public sealed partial class Server
 	};
 
 	/// <summary>Where the word is declared, in the document or a module of it.</summary>
-	JsonNode? Definition(ScriptWord word, Document document) => word.Definition is not { } place ? null : new JsonObject
+	JsonNode? Definition(ScriptWord word, Document document) => word.Definition is { } place ? Location(place, document) : null;
+
+	JsonObject Location(ScriptRange place, Document document) => new()
 	{
 		["uri"] = place.Path == document.Path ? document.Uri : UriOf(place.Path),
 		["range"] = Range(place),

@@ -146,6 +146,7 @@ Reqq.Hosting.ReqqEngine.ErrorOutput.set -> void
 Reqq.Hosting.RunResult.MissingNamespaces.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Reqq.Hosting.ReqqEngine.Expose<T>(string! name, T value) -> void
 Reqq.Hosting.ReqqEngine.ExposeProperty<T>(string! name, System.Func<T>! get, System.Action<T>? set = null) -> void
+Reqq.Hosting.ReqqEngine.FindReferences(string! source, int position, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null) -> Reqq.Hosting.ScriptReferences?
 Reqq.Hosting.ReqqEngine.AsyncErrorDropped.get -> System.Action<System.Exception!>?
 Reqq.Hosting.ReqqEngine.AsyncErrorDropped.set -> void
 Reqq.Hosting.ReqqEngine.Warned.get -> System.Action<System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptDiagnostic!>!>?
@@ -182,6 +183,9 @@ Reqq.Hosting.ScriptRange.EndColumn.get -> int
 Reqq.Hosting.ScriptRange.EndLine.get -> int
 Reqq.Hosting.ScriptRange.Line.get -> int
 Reqq.Hosting.ScriptRange.Path.get -> string!
+Reqq.Hosting.ScriptReferences
+Reqq.Hosting.ScriptReferences.Definition.get -> Reqq.Hosting.ScriptRange?
+Reqq.Hosting.ScriptReferences.Places.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptRange!>!
 Reqq.Hosting.ScriptWord
 Reqq.Hosting.ScriptWord.Definition.get -> Reqq.Hosting.ScriptRange?
 Reqq.Hosting.ScriptWord.Detail.get -> string!

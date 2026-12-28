@@ -360,6 +360,40 @@ public class ServerTests
 	static string Place(JsonNode range) =>
 		$"{range["start"]!["line"]},{range["start"]!["character"]}-{range["end"]!["line"]},{range["end"]!["character"]}";
 
+	/// <summary>
+	/// <i>Find references</i> gives places in the document and in its module, each under its file's name, and leaves out the declaration when the editor
+	/// says so; an editor that says nothing of it gets all. The marks at the other uses are the document's alone, as the protocol's have no file. Where a word
+	/// is declared by no script, both are null. The server says that it has the two, or no editor would ask.
+	/// </summary>
+	[Test]
+	public async Task References_and_highlights_are_the_places_of_a_name()
+	{
+		using var folder = new Folder();
+		var module = FileUris.FromPath(folder.Write("m.reqq", "constant one = 1\nconstant two = one + 1"));
+		var script = FileUris.FromPath(folder.Write("script.reqq", ""));
+		using var editor = new Editor(initialize: false);
+		var can = editor.Request("initialize", new() { ["capabilities"] = new JsonObject() })["result"]!["capabilities"]!;
+		await Assert.That((bool)can["referencesProvider"]! && (bool)can["documentHighlightProvider"]!).IsTrue();
+		editor.Open(script, "requires \"m.reqq\"\nn = one\nsay n one");
+		editor.Published();
+
+		await Assert.That(References(true)).IsEqualTo($"{script} 1,4-1,7; {script} 2,6-2,9; {module} 0,9-0,12; {module} 1,15-1,18");
+		await Assert.That(References(null)).IsEqualTo(References(true));
+		await Assert.That(References(false)).IsEqualTo($"{script} 1,4-1,7; {script} 2,6-2,9; {module} 1,15-1,18");
+		var marks = editor.Request("textDocument/documentHighlight", At(script, 1, 5))["result"]!.AsArray();
+		await Assert.That(string.Join("; ", marks.Select(mark => Place(mark!["range"]!)))).IsEqualTo("1,4-1,7; 2,6-2,9");
+		await Assert.That(editor.Request("textDocument/references", At(script, 2, 1))["result"]).IsNull();
+		await Assert.That(editor.Request("textDocument/documentHighlight", At(script, 2, 1))["result"]).IsNull();
+
+		string References(bool? withDeclaration)
+		{
+			var asked = At(script, 1, 5);
+			if (withDeclaration is { } with)
+				asked["context"] = new JsonObject { ["includeDeclaration"] = with };
+			return string.Join("; ", editor.Request("textDocument/references", asked)["result"]!.AsArray().Select(found => $"{found!["uri"]} {Place(found["range"]!)}"));
+		}
+	}
+
 	static JsonObject At(string uri, int line, int character) =>
 		new() { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["position"] = new JsonObject { ["line"] = line, ["character"] = character } };
 

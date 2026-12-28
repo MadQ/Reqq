@@ -67,6 +67,25 @@ public sealed class ScriptWord
 	public ScriptRange? Definition { get; }
 }
 
+/// <summary>Every place a script and its modules name one variable, constant, procedure, parameter or label (<see cref="ReqqEngine.FindReferences"/>).</summary>
+public sealed class ScriptReferences
+{
+	internal ScriptReferences(IEnumerable<ScriptRange> places, ScriptRange? definition)
+	{
+		Places = [.. places];
+		Definition = definition;
+	}
+
+	/// <summary>Where the name is, the one that declares it included: those in the script first, then those in each module, each in the order of its text.</summary>
+	public IReadOnlyList<ScriptRange> Places { get; }
+
+	/// <summary>
+	/// The place that declares it, as <see cref="ScriptWord.Definition"/>. <see langword="null"/> for a variable that is exposed and that nothing gives a
+	/// value, which is an error.
+	/// </summary>
+	public ScriptRange? Definition { get; }
+}
+
 /// <summary>A procedure or a constant in the outline of a script (<see cref="ReqqEngine.Outline"/>).</summary>
 public sealed class ScriptOutlineItem
 {

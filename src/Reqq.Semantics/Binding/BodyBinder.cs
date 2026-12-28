@@ -281,6 +281,8 @@ sealed partial class BodyBinder
 			}
 
 			labels[name.Text] = new LabelSymbol(name.Text) { NamesBlock = i + 1 < clauses.Count && clauses[i + 1].Kind is NodeKind.Do or NodeKind.Try or NodeKind.Select };
+			program.Word?.Defines(labels[name.Text], name);
+			Mean(name, labels[name.Text]);
 		}
 
 		labelBlocks.Add(labels);
@@ -305,6 +307,8 @@ sealed partial class BodyBinder
 
 			if (BindStatement(clause, label) is { } statement)
 				statements.Add(statement);
+			if (EndNamed(clause, label) is { } end)
+				Mean(end, labels.GetValueOrDefault(end.Text));
 			label = null;
 		}
 
@@ -754,6 +758,8 @@ sealed partial class BodyBinder
 		if (fits is not null)
 			bottom = bottom is null ? fits : BindBinary(header!.Value, BinaryOperator.BitwiseAnd, bottom, fits);
 
+		if (EndNamed(clause, control) is { } endName)
+			MeanVariable(endName);
 		loops.RemoveAt(loops.Count - 1);
 		if (collection is not null)
 			return new BoundForEach(clause, loop, element!, collection, loopBody, bottom, enumerator, items, index);
@@ -1079,6 +1085,8 @@ sealed partial class BodyBinder
 				Report(DiagnosticCode.UnknownLoop, name, name.Text);
 				return null;
 			}
+
+			MeanLoop(name, loops[index]);
 		}
 
 		if (LeavesFinally(index, clause, verb))
@@ -1096,6 +1104,7 @@ sealed partial class BodyBinder
 		{
 			if (!labelBlocks[i].TryGetValue(name.Text, out var label))
 				continue;
+			Mean(name, label);
 			if (label.NamesBlock)
 			{
 				Report(DiagnosticCode.JumpToBlockLabel, name, name.Text);
