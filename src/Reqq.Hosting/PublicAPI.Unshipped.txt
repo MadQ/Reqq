@@ -146,7 +146,7 @@ Reqq.Hosting.ReqqEngine.ErrorOutput.set -> void
 Reqq.Hosting.RunResult.MissingNamespaces.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Reqq.Hosting.ReqqEngine.Expose<T>(string! name, T value) -> void
 Reqq.Hosting.ReqqEngine.ExposeProperty<T>(string! name, System.Func<T>! get, System.Action<T>? set = null) -> void
-Reqq.Hosting.ReqqEngine.FindReferences(string! source, int position, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null) -> Reqq.Hosting.ScriptReferences?
+Reqq.Hosting.ReqqEngine.FindReferences(string! source, int position, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptFile!>? others = null) -> Reqq.Hosting.ScriptReferences?
 Reqq.Hosting.ReqqEngine.AsyncErrorDropped.get -> System.Action<System.Exception!>?
 Reqq.Hosting.ReqqEngine.AsyncErrorDropped.set -> void
 Reqq.Hosting.ReqqEngine.Warned.get -> System.Action<System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptDiagnostic!>!>?
@@ -235,12 +235,19 @@ Reqq.Hosting.ScriptPackages.Packages.get -> System.Collections.Generic.IReadOnly
 Reqq.Hosting.ScriptPackages.Problems.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.PackageProblem!>!
 Reqq.Hosting.ReqqEngine.Packages.get -> Reqq.Hosting.PackageResolver?
 Reqq.Hosting.ReqqEngine.Packages.set -> void
-Reqq.Hosting.ReqqEngine.Rename(string! source, int position, string? newName, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null) -> Reqq.Hosting.ScriptRename!
+Reqq.Hosting.ReqqEngine.Rename(string! source, int position, string? newName, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptFile!>? others = null) -> Reqq.Hosting.ScriptRename!
 Reqq.Hosting.ScriptEdit
 Reqq.Hosting.ScriptEdit.NewText.get -> string!
 Reqq.Hosting.ScriptEdit.Place.get -> Reqq.Hosting.ScriptRange!
+Reqq.Hosting.ScriptFile
+Reqq.Hosting.ScriptFile.Path.get -> string!
+Reqq.Hosting.ScriptFile.References.get -> System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>?
+Reqq.Hosting.ScriptFile.References.init -> void
+Reqq.Hosting.ScriptFile.ScriptFile(string! path, string! source) -> void
+Reqq.Hosting.ScriptFile.Source.get -> string!
 Reqq.Hosting.ScriptRename
 Reqq.Hosting.ScriptRename.Edits.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptEdit!>!
+Reqq.Hosting.ScriptRename.Files.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptFile!>!
 Reqq.Hosting.ScriptRename.Place.get -> Reqq.Hosting.ScriptRange?
 Reqq.Hosting.ScriptRename.Refusal.get -> string?
 Reqq.Hosting.ScriptRename.Text.get -> string!

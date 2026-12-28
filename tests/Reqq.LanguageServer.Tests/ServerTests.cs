@@ -450,6 +450,74 @@ public class ServerTests
 		await Assert.That((int)answer["id"]!).IsEqualTo(7);
 		await Assert.That((int)answer["error"]!["code"]!).IsEqualTo(-32803);
 	}
+
+	/// <summary>
+	/// With a folder open, a module's name is found and renamed in every script of it, at any depth: in one that is open, by its text there and not on disk, and in one that
+	/// is not. Not in <c>bin</c>, nor outside the folder. The module that a script outside it requires keeps its name, since nobody knows who else uses that, and so it does
+	/// once the folder is closed; without one, only what is open is looked through. A script that can't be read is a reason not to rename. An editor says which folders it has as
+	/// it starts, in one of three ways, and when they change.
+	/// </summary>
+	[Test]
+	[Arguments("workspaceFolders")]
+	[Arguments("rootUri")]
+	[Arguments("rootPath")]
+	public async Task A_modules_name_is_that_of_every_script_in_the_folder(string named)
+	{
+		using var folder = new Folder();
+		using var elsewhere = new Folder();
+		foreach (var inside in new[] { "lib", "bin" })
+			Directory.CreateDirectory(Path.Combine(folder.Path, inside));
+		var module = FileUris.FromPath(folder.Write(Path.Combine("lib", "m.reqq"), "constant one = 1\nprocedure main()\n\tsay one\nend"));
+		var script = FileUris.FromPath(folder.Write("script.reqq", ""));
+		var closedPath = folder.Write("closed.reqq", "requires \"lib/m.reqq\"\nsay one");
+		var closed = FileUris.FromPath(closedPath);
+		folder.Write(Path.Combine("bin", "built.reqq"), "requires \"../lib/m.reqq\"\nsay one");
+		var outside = FileUris.FromPath(elsewhere.Write("o.reqq", "constant far = 1"));
+		var inUri = FileUris.FromPath(folder.Path);
+
+		using var editor = new Editor(initialize: false);
+		var can = editor.Request("initialize", new()
+		{
+			["capabilities"] = new JsonObject(),
+			[named] = named switch { "workspaceFolders" => new JsonArray(new JsonObject { ["uri"] = inUri, ["name"] = "x" }), "rootUri" => inUri, _ => folder.Path },
+		});
+		await Assert.That((bool)can["result"]!["capabilities"]!["workspace"]!["workspaceFolders"]!["changeNotifications"]!).IsTrue();
+		editor.Open(script, "requires \"lib/m.reqq\"\nn = 1\nsay one n");
+		editor.Published();
+
+		const string InModule = "0,9-0,12; {m} 2,5-2,8";
+		var everywhere = new[] { $"{script} 2,4-2,7", $"{module} {InModule.Replace("{m}", module)}", $"{closed} 1,4-1,7" }.SelectMany(places => places.Split("; ")).ToArray();
+		await Assert.That(References()).IsEquivalentTo(everywhere);
+		await Assert.That(Renamed()).IsEquivalentTo(everywhere);
+
+		// Exclusively open elsewhere, on Windows; other systems let anybody read it.
+		if (OperatingSystem.IsWindows())
+			using (File.Open(closedPath, FileMode.Open, FileAccess.Read, FileShare.None))
+				await Assert.That(Refusal(script)).StartsWith($"{closedPath} may have the name too, and can't be read");
+
+		editor.Open(outside, "constant one = 1");
+		editor.Published();
+		await Assert.That(Refusal(outside, 0, 10)).StartsWith("This file is a module");
+
+		editor.Notify("workspace/didChangeWorkspaceFolders", new() { ["event"] = new JsonObject { ["added"] = new JsonArray(), ["removed"] = new JsonArray(new JsonObject { ["uri"] = inUri }) } });
+		await Assert.That(Refusal(script)).Contains("which other scripts may use");
+		editor.Open(closed, "requires \"lib/m.reqq\"\n\nsay one");
+		editor.Published();
+		await Assert.That(References()).IsEquivalentTo([$"{script} 2,4-2,7", $"{module} 0,9-0,12", $"{closed} 2,4-2,7"]);
+
+		string[] References() => [.. editor.Request("textDocument/references", At(script, 2, 5))["result"]!.AsArray().Select(found => $"{found!["uri"]} {Place(found["range"]!)}")];
+
+		string[] Renamed() => [.. Rename(script, 2, 5)["result"]!["changes"]!.AsObject().SelectMany(file => file.Value!.AsArray().Select(edit => $"{file.Key} {Place(edit!["range"]!)}"))];
+
+		string Refusal(string uri, int line = 2, int character = 5) => (string)Rename(uri, line, character)["error"]!["message"]!;
+
+		JsonNode Rename(string uri, int line, int character)
+		{
+			var asked = At(uri, line, character);
+			asked["newName"] = "first";
+			return editor.Request("textDocument/rename", asked);
+		}
+	}
 	static JsonObject At(string uri, int line, int character) =>
 		new() { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["position"] = new JsonObject { ["line"] = line, ["character"] = character } };
 

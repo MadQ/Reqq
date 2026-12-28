@@ -15,6 +15,7 @@ static class Failures
 		Described(output);
 		Referenced(output);
 		Renamed(output);
+		RenamedEverywhere(output);
 		Warned(output);
 		Dropped(output);
 		await StoppedAsync(output);
@@ -106,6 +107,24 @@ static class Failures
 		output.WriteLine($"declared at {found.Definition}, named at {string.Join(", ", found.Places)}");
 	}
 
+	static void RenamedEverywhere(TextWriter output)
+	{
+		ScriptFile[] files =
+		[
+			new("rates.reqq", "constant vat = 0.21"),
+			new("bill.reqq", "requires \"rates.reqq\"\nsay 100 * vat"),
+			new("offer.reqq", "requires \"rates.reqq\"\nsay vat"),
+		];
+		var engine = new ReqqEngine
+		{
+			Modules = (name, _) => files.FirstOrDefault(file => file.Path == name) is { } file ? new(file.Path, file.Source) : null,
+		};
+		var bill = files[1];
+		var rename = engine.Rename(bill.Source, bill.Source.IndexOf("vat"), "tax", bill.Path, others: files);
+		output.WriteLine(rename.Text);
+		foreach (var file in rename.Files)
+			output.WriteLine($"{file.Path}: {file.Source.ReplaceLineEndings(" / ")}");
+	}
 	static void Renamed(TextWriter output)
 	{
 		var engine = new ReqqEngine();

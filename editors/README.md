@@ -41,11 +41,11 @@ takes the full path in the setting `reqq.path`.
 	every type .NET has. Tab picks what is marked. Enter does too, but not when the word is whole already, so it ends a line after `end`.
 - **Hold the mouse over a name** to see what it is: a variable's type, a procedure's first line, the overload a call uses. Ctrl+click, or F12, goes to
 	where the script or a module declares it. What .NET declares has no place to go to.
-- **Find all references** (Shift+F12) to a variable, a constant, a procedure, a parameter or a label lists every place that names it, in the script and the modules
-	it requires. Scripts that require this one aren't searched. The editor marks the other uses of the name the caret is on.
-- **Rename Symbol** (F2) gives any of them another name, wherever the script names it. The script it would make is compiled first: with a new error, or a word
-	that would mean something else, nothing changes and the editor shows why. What other scripts may use, a module's procedures and constants, can't be
-	renamed yet.
+- **Find all references** (Shift+F12) to a variable, a constant, a procedure, a parameter or a label lists every place that names it, in the script, the modules
+	it requires, and every other script of the open folder that can use the name. Without a folder, the scripts you have open are searched. The editor marks the other uses of the name the caret is on.
+- **Rename Symbol** (F2) gives any of them another name, wherever it is named, in the other scripts of the open folder too. Every script it would change is compiled first: with a new
+	error, or a word that would mean something else, nothing changes and the editor shows why. A module's procedures and constants can only be renamed with a folder open
+	that the module is in, as other scripts may use them. Scripts in `bin`, `obj`, `.git` and `node_modules` are left out.
 - **The outline** and *Go to Symbol in Editor* (Ctrl+Shift+O) list the procedures and constants.
 - **An error's ID** links to its page.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.

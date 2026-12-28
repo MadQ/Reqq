@@ -47,6 +47,7 @@ public sealed partial class Server
 	readonly MessageStream messages;
 	readonly ModuleResolver? files;
 	readonly Dictionary<string, Document> documents = new(StringComparer.Ordinal);
+	readonly OpenFolders folders = new();
 	bool initialized, shutDown, linksCodes, relates, recolors, plainHover, hasStatusBar;
 
 	/// <summary>The requests not answered yet, in order. <c>ColorsOf</c> is the document whose text the answer is only good for: one whose colors are asked for, or a name of which is to change; null for one that a change of the document leaves as it was.</summary>
@@ -278,7 +279,8 @@ public sealed partial class Server
 			else if (method is "textDocument/references" or "textDocument/documentHighlight")
 			{
 				var withDefinition = parameters["context"]?["includeDeclaration"]?.GetValue<bool>() != false;
-				var about = About(parameters, FindReferences, method == "textDocument/references" ? (found, document) => References(found, document, withDefinition) : Highlights);
+				var everywhere = method == "textDocument/references";
+				var about = About(parameters, (document, text, at) => FindReferences(document, text, at, everywhere), everywhere ? (found, document) => References(found, document, withDefinition) : Highlights);
 				asked.Add((id.DeepClone(), null, about));
 			}
 			else if (method is "textDocument/rename" or "textDocument/prepareRename")
@@ -332,6 +334,7 @@ public sealed partial class Server
 	JsonObject Initialize(JsonObject parameters)
 	{
 		initialized = true;
+		folders.Start(parameters);
 		var publishes = (parameters["capabilities"] as JsonObject)?["textDocument"]?["publishDiagnostics"];
 		relates = publishes?["relatedInformation"]?.GetValue<bool>() == true;
 		recolors = (parameters["capabilities"] as JsonObject)?["workspace"]?["semanticTokens"]?["refreshSupport"]?.GetValue<bool>() == true;
@@ -359,6 +362,7 @@ public sealed partial class Server
 				["documentHighlightProvider"] = true,
 				["renameProvider"] = asksFirst ? new JsonObject { ["prepareProvider"] = true } : true,
 				["documentSymbolProvider"] = true,
+				["workspace"] = new JsonObject { ["workspaceFolders"] = new JsonObject { ["supported"] = true, ["changeNotifications"] = true } },
 			},
 			["serverInfo"] = new JsonObject { ["name"] = "reqq", ["version"] = version },
 		};
@@ -395,6 +399,9 @@ public sealed partial class Server
 				// A module or a library may be there now that was missing, so any of them.
 				foreach (var document in documents.Values)
 					document.Changed = document.AffectedByOther = true;
+				break;
+			case "workspace/didChangeWorkspaceFolders":
+				folders.Change(parameters["event"]?["added"] as JsonArray, parameters["event"]?["removed"] as JsonArray);
 				break;
 			case "$/cancelRequest":
 				GiveUp(request => JsonNode.DeepEquals(request.Id, parameters["id"]), RequestCancelled, "The request was cancelled.");
@@ -605,27 +612,105 @@ public sealed partial class Server
 		return EngineFor(document).Describe(text, at, document.Path, grantUses: true, references);
 	}
 
-	ScriptReferences? FindReferences(Document document, string text, int at)
+	/// <summary>Every place of the name, with <paramref name="everywhere"/> in the scripts of the open folders and those that are open too.</summary>
+	ScriptReferences? FindReferences(Document document, string text, int at, bool everywhere)
 	{
-		var references = LookAt(document);
-		return EngineFor(document).FindReferences(text, at, document.Path, grantUses: true, references);
+		LookAt(document); // finds its project, which says which engine
+		using var others = everywhere ? new OtherScripts(this, andOpened: true) : null;
+		return EngineFor(document).FindReferences(text, at, document.Path, grantUses: true, LibrariesOf(new(document)), others?.All());
 	}
 
+	/// <summary>The changes, in the document and in the open folders. For a file that is in none of these nobody knows which scripts use it.</summary>
 	/// <exception cref="RefusedException">The name can't be changed, or not to this one.</exception>
 	ScriptRename Rename(Document document, string text, int at, string? newName)
 	{
-		var references = LookAt(document);
-		var rename = EngineFor(document).Rename(text, at, newName, document.Path, grantUses: true, references);
-		return rename.Refusal is { } why ? throw new RefusedException(why) : rename;
+		LookAt(document); // finds its project, which says which engine
+		// One that was never saved, with no path, no script can require: what it names may still be a module's.
+		using var others = folders.Any && (document.Path.Length == 0 || folders.Hold(document.Path)) ? new OtherScripts(this, andOpened: false) : null;
+		var rename = EngineFor(document).Rename(text, at, newName, document.Path, grantUses: true, LibrariesOf(new(document)), others?.All());
+		if ((rename.Refusal ?? others?.Unread) is { } why)
+			throw new RefusedException(why);
+		return rename;
 	}
 
-	/// <summary>The changes of a rename, which are all in the document.</summary>
-	static JsonObject Edits(ScriptRename rename, Document document)
+	/// <summary>The libraries that <paramref name="document"/> has by its project, after the engine is told to use those it requires itself: every time they are asked for, as that is before a script is compiled (<see cref="ScriptFile.References"/>).</summary>
+	IEnumerable<ScriptLibrary> LibrariesOf(Lazy<Document> document)
 	{
-		var edits = new JsonArray();
-		foreach (var edit in rename.Edits)
-			edits.Add((JsonNode)new JsonObject { ["range"] = Range(edit.Place), ["newText"] = edit.NewText });
-		return new() { ["changes"] = new JsonObject { [document.Uri] = edits } };
+		foreach (var library in LookAt(document.Value))
+			yield return library;
+	}
+
+	/// <summary>The scripts of the open folders, for one request: as the editor has them where they are open, and else from disk.</summary>
+	/// <param name="server">The server.</param>
+	/// <param name="andOpened">Whether those that are open but in no such folder are among them.</param>
+	sealed class OtherScripts(Server server, bool andOpened) : IDisposable
+	{
+		/// <summary>Those that are not open and were compiled, whose libraries are let go of at the end.</summary>
+		readonly List<Document> compiled = [];
+
+		/// <summary>That a script could not be read, so that nobody knows whether it has the name, in a sentence to show; null when all could.</summary>
+		public string? Unread { get; private set; }
+
+		public IEnumerable<ScriptFile> All()
+		{
+			var opened = new Dictionary<string, Document>(FileUris.Paths);
+			foreach (var document in server.documents.Values)
+				if (document.Path.Length > 0)
+					opened[document.Path] = document;
+			foreach (var path in server.folders.Scripts())
+			{
+				if (opened.Remove(path, out var document))
+					yield return new(path, document.Text) { References = server.LibrariesOf(new(document)) };
+				else if (Read(path) is { } text)
+					yield return new(path, text) { References = server.LibrariesOf(new(() => Compiled(path))) };
+			}
+
+			if (andOpened)
+				foreach (var (path, document) in opened)
+					yield return new(path, document.Text) { References = server.LibrariesOf(new(document)) };
+		}
+
+		Document Compiled(string path)
+		{
+			var document = new Document(FileUris.FromPath(path));
+			compiled.Add(document);
+			return document;
+		}
+
+		string? Read(string path)
+		{
+			try
+			{
+				return File.ReadAllText(path);
+			}
+			catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+			{
+				return null; // deleted a moment ago
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+			{
+				Unread ??= $"{path} may have the name too, and can't be read: {e.Message}";
+				return null;
+			}
+		}
+
+		public void Dispose()
+		{
+			foreach (var document in compiled)
+			{
+				document.Libraries.Forget();
+				document.Packages.Forget();
+			}
+		}
+	}
+
+	/// <summary>The changes of a rename, by the file each is in.</summary>
+	JsonObject Edits(ScriptRename rename, Document document)
+	{
+		var changes = new JsonObject();
+		foreach (var file in rename.Edits.GroupBy(edit => edit.Place.Path == document.Path ? document.Uri : UriOf(edit.Place.Path)))
+			changes[file.Key] = new JsonArray([.. file.Select(edit => new JsonObject { ["range"] = Range(edit.Place), ["newText"] = edit.NewText })]);
+		return new() { ["changes"] = changes };
 	}
 
 	/// <summary>What was asked for can't be done, for a reason the editor shows.</summary>
