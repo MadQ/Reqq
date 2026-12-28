@@ -825,9 +825,23 @@ public sealed class TypeScope
 	{
 		var metadataName = arity == 0 ? fullName : $"{fullName}`{arity}";
 		foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-			if (!assembly.IsDynamic && assembly.GetType(metadataName) is { IsPublic: true } type && scope?.Sees(assembly) != false)
+			if (!assembly.IsDynamic && Get(assembly) is { IsPublic: true } type && scope?.Sees(assembly) != false)
 				return type;
 		return null;
+
+		// One that can't be loaded is passed over, as AssemblyTypes does. GetType throws for it where its assembly's context fails to load
+		// what it needs, as one does that is being unloaded, a plug-in's or a program's, whose assemblies are listed until they are collected (#41).
+		Type? Get(Assembly assembly)
+		{
+			try
+			{
+				return assembly.GetType(metadataName);
+			}
+			catch (Exception e) when (e is IOException or BadImageFormatException or TypeLoadException)
+			{
+				return null;
+			}
+		}
 	}
 
 	/// <summary><c>Action</c> with <paramref name="parameters"/> type parameters, 1 to 16.</summary>
