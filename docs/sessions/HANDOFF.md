@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-28 17:40 EST (Eastern Standard Time)**
+**2026-12-28 18:16 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `50d7416`, `default` in the place of `otherwise`. All 3,790 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `0402472`, rename and find references across the open folder. All 3,806 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -115,6 +115,7 @@ merged into `dev` and pushed. The last merge is `50d7416`, `default` in the plac
 | `f6e3bd5` | Visual Studio is sent the reason a name can't be changed as a message, as it doesn't show the error. The test programs run at the lowest priority |
 | `1f5d5bd` | Visual Studio says why a name can't be changed in its status bar, instead of a bar over the editor. The extension changed: both it and `reqq` have to be new |
 | `50d7416` | **Breaking:** `default` takes the place of `otherwise`, as the operator (`int.TryParse(text) default 8080`) and in `select` and `change`; the old word is an error that says so ([why](../design/language-design.md#5-null-and-absence)). Completion offers `default` only where it fits, and `when`, `default` and `end` where a block goes on |
+| `0402472` | Find references and rename look in the other scripts of the open folder, so a module's names can be renamed; every script that loads a changed file is checked first. Slice 3 of 3. For hosts: `others` of `ReqqEngine.Rename` and `FindReferences`, with `ScriptFile`. Not in a published version yet |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -297,7 +298,7 @@ Candidates, none started and in no order:
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
 - **Idea 26** in `dumb-ideas.md`: all built: `or` in templates, `change`, and `select` as a value. Idea 27, `if` as a value, is built too. The site is to be published with the next release, as its pages now show what 0.2.0 does not have.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
-- **Rename in editors,** agreed 2026-12-28 with four decisions ([design § 13](../design/language-design.md), *Find references and rename*): slices 1 and 2 are built, for a script and its modules; slice 3 takes in the other scripts of the open folder. Until then a module's procedures and constants can't be renamed, nor those of any file with nothing but declarations, such as a `main.reqq` with only procedures. The owner tried both slices in both editors: all worked, but Visual Studio didn't show why a name was refused. Its status bar does now, tried too. A module's own `main` is not bound when a script requires it, so its names are found only from the module itself: slice 3 has to look there.
+- **Rename in editors** is built, all three slices ([design § 13](../design/language-design.md), *Find references and rename*). The owner tried slices 1 and 2 in both editors, slice 3 not yet. Not verified: that Visual Studio tells the server which folder is open; without it, a module's names are refused there. The test `A_folder_that_cant_be_read_keeps_the_name` checks nothing when run from an administrator's Git Bash, which can list every folder: run it from PowerShell.
 - **More from the language server:** formatting, help with a call's arguments. Each needs a plan.
 - **Visual Studio's error list shows one mistake up to three times** ([#40](https://github.com/MadQ/Reqq/issues/40)): live, from the build, and `Reqq.targets`' own line. No hurry, says the owner.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
