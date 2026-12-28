@@ -60,6 +60,9 @@ What to expect to differ from Code:
 	server sends are the same for every editor, and only the list of what they mean differs. Tried in the dark and the light theme.
 - **Hover.** Visual Studio was said to want plain text [docs][vsext271]. 18.12 names Markdown first in its `contentFormat`, and colors the Reqq in it by our grammar [tried]. The server sends plain
 	text to an editor that names that first.
+- **A refused rename.** Visual Studio doesn't show the error [tried], and shows the protocol's `window/showMessage` in a bar over the editor, which has to be closed [tried].
+	So the server sends the reason in a message of its own, `reqq/status`, and the extension puts it in the status bar (`StatusMessages.cs`). It asks for that with the option
+	`statusBar`, so an extension that doesn't know the message never gets it.
 - **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
 - **An error's page.** Visual Studio keeps the link that comes with an error (`codeDescription`) and opens it for F1 in the error list, but doesn't announce that it takes one [local]. So the server
 	sends it there unasked, by the same option as the colors' names. An error of a build has no link: MSBuild reads it from what `reqq` writes, and that form has no place for one. For an error without a link
@@ -277,6 +280,7 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-26: F5 in Code debugs the open script.
 - 2026-12-26: F5 in Visual Studio debugs the open script when no solution is open, and *Debug Reqq Script* does always. All seven slices are built.
 - 2026-12-27: F1 on an `RQnnnn` in the error list opens its page, after a build too.
+- 2026-12-28: the status bar says why a name can't be changed.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md

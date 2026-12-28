@@ -47,7 +47,7 @@ public sealed partial class Server
 	readonly MessageStream messages;
 	readonly ModuleResolver? files;
 	readonly Dictionary<string, Document> documents = new(StringComparer.Ordinal);
-	bool initialized, shutDown, linksCodes, relates, recolors, plainHover, saysRefusals;
+	bool initialized, shutDown, linksCodes, relates, recolors, plainHover, hasStatusBar;
 
 	/// <summary>The requests not answered yet, in order. <c>ColorsOf</c> is the document whose text the answer is only good for: one whose colors are asked for, or a name of which is to change; null for one that a change of the document leaves as it was.</summary>
 	readonly List<(JsonNode Id, string? ColorsOf, Func<JsonNode?> Answer)> asked = [];
@@ -315,8 +315,8 @@ public sealed partial class Server
 		}
 		catch (RefusedException e)
 		{
-			if (saysRefusals)
-				Notify("window/showMessage", new() { ["type"] = 2, ["message"] = e.Message }); // 2: a warning
+			if (hasStatusBar)
+				Notify("reqq/status", new() { ["message"] = e.Message });
 			Fail(id, RequestFailed, e.Message);
 			return;
 		}
@@ -343,8 +343,8 @@ public sealed partial class Server
 		var inVisualStudio = Text((parameters["initializationOptions"] as JsonObject)?["colorNames"]) == "visualStudio";
 		// Visual Studio takes links, and doesn't say so.
 		linksCodes = inVisualStudio || publishes?["codeDescriptionSupport"]?.GetValue<bool>() == true;
-		// It doesn't show the error a request is refused with, either. Others do, and would show the reason twice.
-		saysRefusals = inVisualStudio;
+		// It doesn't show the error a request is refused with, either, so the extension puts the reason in the status bar. Others show the error.
+		hasStatusBar = Text((parameters["initializationOptions"] as JsonObject)?["statusBar"]) == "true";
 		return new()
 		{
 			["capabilities"] = new JsonObject

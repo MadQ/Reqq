@@ -31,7 +31,7 @@ static class ReqqContent
 /// user can (<see cref="ReqqOptions"/>), and the server runs nothing of a script.
 /// </remarks>
 [Export(typeof(ILanguageClient)), Export(typeof(ReqqLanguageClient)), ContentType(ReqqContent.Name)]
-sealed class ReqqLanguageClient : ILanguageClient
+sealed class ReqqLanguageClient : ILanguageClient, ILanguageClientCustomMessage2
 {
 	string? program;
 	Process? server;
@@ -46,8 +46,15 @@ sealed class ReqqLanguageClient : ILanguageClient
 	public string Name => "Reqq";
 	public IEnumerable<string>? ConfigurationSections => null;
 
-	/// <summary>Asks the server to call the colors by Visual Studio's own names. An older one doesn't know the question, and most names then have the text's color.</summary>
-	public object? InitializationOptions => new Dictionary<string, string> { ["colorNames"] = "visualStudio" };
+	/// <summary>
+	/// Asks the server to call the colors by Visual Studio's own names, and to send what the status bar should show. An older one doesn't know the questions:
+	/// most names then have the text's color, and nothing is sent.
+	/// </summary>
+	public object? InitializationOptions => new Dictionary<string, string> { ["colorNames"] = "visualStudio", ["statusBar"] = "true" };
+
+	public object? MiddleLayer => null;
+	public object? CustomMessageTarget { get; } = new StatusMessages();
+	public Task AttachForCustomMessageAsync(StreamJsonRpc.JsonRpc rpc) => Task.CompletedTask;
 
 	/// <summary>Modules and libraries that another program changes.</summary>
 	public IEnumerable<string> FilesToWatch => ["**/*.reqq", "**/*.dll"];
