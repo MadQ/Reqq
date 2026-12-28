@@ -654,3 +654,84 @@ The language server has no quick fixes. These could be the first ones:
 - **fetch the package** that an RQ0057 is about;
 - **add the `use`** that an RQ0225 asks for;
 - **write `requires package`** for the package that an RQ0226 names.
+
+## 26. In `parse arg dir pattern . ; if pattern = "" then pattern = "*.cs"`, the `if...` is tedious. Let's tersify that to something more C#-like.
+
+For example, like so: `pattern "" to "*.cs"`. And even
+
+```rexx
+pattern do 	-- or maybe 'switch' instead of `do`?
+	""  to "*.cs"
+	when .Length > 2 to [.Length..2]
+	otherwise "*.*"
+end
+```
+
+In the above form, the new value is assigned directly to `pattern`. To assign it to another variable:
+
+```rexx
+new_pattern = pattern do
+	""  to "*.cs"
+	is > "abc" to "something"
+	when .Length > 2 to .[..2]
+	otherwise "*.*"
+end
+```
+
+We should also be able to extend `parse ...`, e.g. `parse arg dir pattern .Length is 0 to "*.cs"` . 
+
+...and probably other related things I haven't even thought of yet.
+
+### What came of it
+
+**Status:** promising (2026-12-27), talked through with the owner; nothing is built. Three forms, in the order to build them:
+
+```rexx
+-- proposed: none of this is valid yet
+parse arg dir or "." pattern or "*.cs" count as int or 10 .
+
+change pattern when "" to "*.cs"
+
+change pattern
+	when "" to "*.cs"
+	when "src" or "lib" to "*.reqq"
+	when .Length > 20 to "*.*"
+end
+
+new_pattern = select pattern
+	when "" to "*.cs"
+	when .Length > 20 to "*.*"
+	otherwise pattern
+end
+```
+
+**`or` in a template** gives a target its value when there is none: the word is null or empty.
+
+- Not `otherwise`: it is long to type, and means null alone everywhere else, where a word that a template doesn't find is mostly `""`.
+- Not `else`: in `if x then parse arg dir else …` it could belong to either.
+- In templates only. In an expression `or` is taken, for `bool`s and for the bits of numbers: `int.TryParse("x") or 80` runs today, and doesn't give 80. For the same reason
+	there is no `pattern or= "*.cs"`.
+- It does what `parse arg dir pattern .Length is 0 to "*.cs"` above is after. There, the `.` is a word to skip today.
+- **Breaking,** a little: a target of a template can be named `or` today.
+
+**`change`** gives a variable a new value, and names it once.
+
+- The verb says that the variable changes, which `pattern do` doesn't. `pattern "" to …` starts like two texts side by side, which joins them.
+- When nothing matches, the value stays as it is, so it needs no `otherwise`.
+- It takes whatever can be assigned to, so a property and an element too: `change options.Pattern when "" to "*.cs"`. The object and the index are evaluated once, as with `+=`.
+- It breaks nothing: `change pattern` is an error today (RQ0022), and `change` can still be a variable's name.
+
+**`select` as a value** is for another variable, or for any place that takes a value. When nothing matches and there is no `otherwise`, it is RQ1000, as for the `select` there is.
+
+**`to`, and not `then`:** `then` does something, and `to` gives a value. `then` is followed by a clause everywhere, so the first `when` shows which of the two a `select` is. The wrong word gets an
+error that names the right one.
+
+**After `when`** comes a pattern, as after `is`, or a condition that starts with a dot, which stands for the value.
+
+**A range in a pattern** can't be `1 to 9` then, as in `when 1 to 9 to "digit"`. `>= 1 and <= 9` says it now, and `1 thru 9` could one day (the owner's idea, and clearer than `to`).
+
+Open:
+
+- **The dot:** `.Length > 20` is a terse lambda elsewhere, so `when` needs a rule of its own. And is `.` alone the value, as in `to .Trim()` or `.[..2]` above?
+- **`select n` with `when … then`:** the `select` of clauses could take a value to test as well, which would save the `n is` in each `when`.
+- **`or` in a template:** what may follow it? A constant is enough for most, but a call or a variable is handy, and then something has to end it before the next target.
