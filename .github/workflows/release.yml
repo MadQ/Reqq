@@ -1,8 +1,8 @@
 # Makes the four NuGet packages, and publishes them on nuget.org when asked to (docs/design/language-design.md, § 14, Packages).
 #
 # Started by hand: Actions, Release, Run workflow. Without a box ticked it builds, tests and packs, and the packages and the files for the GitHub
-# release (reqq for each system, the extensions for the editors) are there to download from the run's page. Before that, the version is raised: one that is on nuget.org can't be replaced. It is in Directory.Build.props, in the template
-# (src/Reqq.Sdk/Templates/console/Kettle.rqproj; a test fails when the two differ), and in docs/language/projects.md and src/Reqq.Sdk/README.md.
+# release (reqq for each system, the extensions for the editors) are there to download from the run's page. Before that, the version is raised: one that is on nuget.org can't be replaced. It is one for all of it, in
+# Directory.Build.props; the test Every_place_names_the_same_version lists the other files that name it, and fails until they say the same.
 #
 # After publishing it tags the commit, vX.Y.Z, and makes a GitHub release, whose notes can be edited there. A version
 # that is on nuget.org, or a part of it, is refused: to finish a run that stopped halfway, use 'Re-run failed jobs' on that run.
@@ -143,7 +143,7 @@ jobs:
         with:
           name: programs
           path: programs
-      # No version in these names: so releases/latest/download/reqq-win-x64.zip is always the newest. An extension has a version of its own.
+      # No version in these names: so releases/latest/download/reqq-win-x64.zip is always the newest. An extension's has it.
       - name: Pack reqq
         run: |
           mkdir files

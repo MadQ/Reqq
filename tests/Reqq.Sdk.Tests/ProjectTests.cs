@@ -1,5 +1,6 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Text.RegularExpressions;
 
 namespace Reqq.Sdk.Tests;
 
@@ -179,6 +180,34 @@ public class ProjectTests
 
 		await Assert.That(folder.Dotnet("build", "teapot").Output).Contains(" 0 Warning(s)\n    0 Error(s)");
 		await Assert.That(folder.Program("teapot/bin/Debug/net11.0/teapot")).IsEqualTo(new Run(0, "Ahoy!\n"));
+	}
+
+	/// <summary>
+	/// Reqq has one version, for the packages and the extensions for the editors alike (docs/design/language-design.md, § 14, <i>Packages</i>). <c>Directory.Build.props</c> has it, and gives it to every
+	/// assembly, this one's included. The files here can't take it from there, so it is written in them by hand, and forgetting one is easy: an extension that kept its old number would go
+	/// on the release beside packages of another, and a page would tell people to use a version that is not the newest.
+	/// </summary>
+	/// <param name="file">The file, from the repository's folder.</param>
+	/// <param name="place">What stands around the version there, with <c>#</c> for the version: so that another number in the file, such as that of a library, doesn't count.</param>
+	/// <param name="times">How often the file names it. Without this, a place that is written another way one day would no longer be looked at, and nothing would say so.</param>
+	[Test]
+	[Arguments("src/Reqq.Sdk/Templates/console/Kettle.rqproj", "\"Reqq.Sdk/#\"", 1)]
+	[Arguments("src/Reqq.Sdk/Reqq.Sdk.csproj", "\"Reqq.Sdk/#\"", 1)]
+	[Arguments("src/Reqq.Sdk/README.md", "\"Reqq.Sdk/#\"", 1)]
+	[Arguments("docs/language/projects.md", "\"Reqq.Sdk/#\"", 3)]
+	[Arguments("docs/repl/README.md", "reqq #, the Reqq REPL", 1)]
+	[Arguments("editors/README.md", "reqq-vscode-#.vsix", 1)]
+	[Arguments("editors/vscode/package.json", "\n\t\"version\": \"#\"", 1)]
+	[Arguments("editors/vscode/package-lock.json", "\"name\": \"reqq\",\n\t\"version\": \"#\"", 1)]
+	[Arguments("editors/vscode/package-lock.json", "\"name\": \"reqq\",\n\t\t\t\"version\": \"#\"", 1)]
+	[Arguments("editors/visualstudio/source.extension.vsixmanifest", "Id=\"Reqq.VisualStudio\" Version=\"#\"", 1)]
+	public async Task Every_place_names_the_same_version(string file, string place, int times)
+	{
+		var text = File.ReadAllText(Path.Combine(ProjectFolder.Source(".."), file)).ReplaceLineEndings("\n");
+
+		var named = Regex.Matches(text, Regex.Escape(place).Replace("\\#", "([0-9][^\" ,]*?)")).Select(match => match.Groups[1].Value);
+
+		await Assert.That(string.Join(' ', named)).IsEqualTo(string.Join(' ', Enumerable.Repeat(ProjectFolder.Version, times)));
 	}
 
 	/// <summary>Whether .NET is told not to optimize the library at <paramref name="path"/>: the flag 0x100 of its <c>Debuggable</c> attribute, whose value is a 1 in two bytes, then the flags.</summary>
