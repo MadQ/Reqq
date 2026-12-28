@@ -81,6 +81,8 @@ sealed partial class MethodCompiler
 
 	/// <summary>Whether <paramref name="block"/> is one clause that the binder made several statements of, and not a block of the script's.</summary>
 	static bool IsOneClause(BoundBlock block) =>
-		!block.Statements.IsEmpty && block.Syntax.Kind is not (NodeKind.CompilationUnit or NodeKind.Procedure or NodeKind.Do or NodeKind.If or NodeKind.Select
+		// A select that tests a value, which is held before it (BindSelect).
+		block.Syntax.Kind == NodeKind.Select && block.Statements is [BoundAssignment, BoundSelect]
+		|| !block.Statements.IsEmpty && block.Syntax.Kind is not (NodeKind.CompilationUnit or NodeKind.Procedure or NodeKind.Do or NodeKind.If or NodeKind.Select
 			or NodeKind.When or NodeKind.Otherwise or NodeKind.Try or NodeKind.Catch or NodeKind.Finally or NodeKind.Lambda);
 }

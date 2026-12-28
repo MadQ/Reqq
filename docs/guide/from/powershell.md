@@ -43,7 +43,7 @@ and it runs programs when you allow it to. To install it and run a script, see [
 | And, or, not | `-and`, `-or`, `-not` | `and`, `or`, `not` |
 | `if` | `if ($n -gt 3) { "many" } else { "few" }` | `if n > 3 then say "many"; else say "few"` |
 | `if` with several statements | `if (…) { … }` | `if … then do` … `end` |
-| `switch` | `switch ($w) { "start" { … } default { … } }` | `select; when w is "start" then …; otherwise …; end` |
+| `switch` | `switch ($w) { "start" { … } default { … } }` | `select w; when "start" then …; otherwise …; end` |
 | `foreach` | `foreach ($f in $files) { … }` | `do f over files` … `end` |
 | Count | `for ($i = 1; $i -le 3; $i++) { … }` | `do i = 1 to 3` … `end` |
 | `while` | `while ($n -lt 3) { … }` | `do while n < 3` … `end` |

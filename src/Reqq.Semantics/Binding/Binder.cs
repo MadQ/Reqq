@@ -266,10 +266,15 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 			Array.Fill(itemChanges, -1);
 			// In postorder an inner one comes first, and keeps what it has.
 			for (var i = 0; i < nodes.Length && items.Length > 0; i++)
-				if (nodes[i].Kind == NodeKind.Change)
-					for (var at = FirstItem(i); at < items.Length && items[at] < i; at++)
-						if (itemChanges[at] < 0)
-							itemChanges[at] = i;
+			{
+				if (nodes[i].Kind is not (NodeKind.Change or NodeKind.Select or NodeKind.SelectValue))
+					continue;
+				// The value a select tests is outside it, and a select without one gives its dots nothing.
+				var outside = nodes[i].Kind == NodeKind.Change ? -1 : BodyBinder.SubjectOf(new SyntaxNode(Tree, i))?.Index ?? i;
+				for (var at = FirstItem(i); at < items.Length && items[at] < i; at++)
+					if (itemChanges[at] < 0 && items[at] > outside)
+						itemChanges[at] = i;
+			}
 		}
 
 		if (items.Length == 0)

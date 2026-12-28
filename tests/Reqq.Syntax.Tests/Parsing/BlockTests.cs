@@ -193,6 +193,19 @@ public class BlockTests
 			.IsEqualTo("(Select (When Name:a (Say Literal:1)) (When Name:b (Say Literal:2)) (Otherwise (Say Literal:3) (Say Literal:4)) End:end)");
 
 	/// <summary>
+	/// The trees of a <c>select</c> that is a value and of one that tests a value: the value tested is the first child, a pattern is an <c>is</c>
+	/// of an implicit node that stands for it, and what follows the <c>end</c> goes on with the value. The binder and the item dots tell the forms
+	/// apart by that first child alone, so its place matters. The last is the name, which <c>select</c> stays with nothing to select after it.
+	/// </summary>
+	[Test]
+	[Arguments("x = select n when 1 to 2; otherwise 3; end", "(Assignment:= Name:x (SelectValue Name:n (ChangeWhen (Is (Changed) Literal:1) Literal:2) (ChangeOtherwise Literal:3) End:end))")]
+	[Arguments("x = select\n\twhen a to 2\nend + 1", "(Assignment:= Name:x (Binary:+ (SelectValue (ChangeWhen Name:a Literal:2) End:end) Literal:1))")]
+	[Arguments("select n\n\twhen 1 then nop\nend", "(Select Name:n (When (Is (Changed) Literal:1) Nop:nop) End:end)")]
+	[Arguments("x = select", "(Assignment:= Name:x Name:select)")]
+	public async Task Select_as_a_value_and_of_a_value(string source, string tree) =>
+		await Assert.That(Tree(source)).IsEqualTo(tree);
+
+	/// <summary>
 	/// A procedure's header (language design § 7): typed and inferred parameters with defaults, a
 	/// return type and an <c>expose</c> list, then its clauses and its <c>end</c>.
 	/// </summary>

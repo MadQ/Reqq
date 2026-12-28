@@ -56,6 +56,8 @@ sealed partial class BodyBinder
 				return node.Children is [_, var inner, ..] ? BindExpressionCore(inner) : new BoundError(node);
 			case NodeKind.Collection:
 				return Natural(BindCollection(node));
+			case NodeKind.SelectValue:
+				return Natural(BindSelectValue(node));
 			case NodeKind.Unary:
 				return BindUnary(node);
 			case NodeKind.Await:
@@ -967,6 +969,8 @@ sealed partial class BodyBinder
 		// An array literal that has the type already: made again, its elements are converted, and so checked.
 		if (expression.Type == type && HoldsClash(expression, type) && ConvertCollection(expression, type) is { } collection)
 			return collection;
+		if (expression.Type == type && PartsOf(expression) is { } select && HoldsClash(expression, type))
+			return select.Binder.MakeSelect(select, type);
 		return ConvertPlain(expression, type, where);
 	}
 
@@ -984,6 +988,10 @@ sealed partial class BodyBinder
 			return tuple;
 		if (ConvertCollection(expression, type) is { } collection)
 			return collection;
+
+		// Each value by itself, unless only their common type converts, by a conversion of its own.
+		if (PartsOf(expression) is { } select && (select.Values.All(v => Converts(v, type)) || Conversions.ClassifyImplicit(expression.Type, type) == ConversionKind.None))
+			return select.Binder.MakeSelect(select, type);
 
 		var literal = expression as BoundLiteral;
 		var kind = Conversions.ClassifyImplicit(expression.Type, type, literal);

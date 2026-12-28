@@ -36,13 +36,8 @@ sealed partial class BodyBinder
 		{
 			if (child.Kind == NodeKind.ChangeWhen)
 			{
-				var parts = child.Children;
-				var to = Array.FindIndex(parts, p => p.Kind == NodeKind.Token);
-				var testNode = parts[to < 0 ? ^1 : to - 1];
-				var test = testNode.IsMissing ? new BoundError(testNode) : BindCondition(testNode);
-				if (Traces)
-					test = TraceTest(test, child.Span.Start, testNode);
-				if (NewValue(child, parts[^1]) is { } assignment)
+				var test = BindWhenTest(child);
+				if (NewValue(child, child.Children[^1]) is { } assignment)
 					cases.Add(new BoundWhen(test, assignment));
 			}
 			else if (child.Kind == NodeKind.ChangeOtherwise)
@@ -130,7 +125,7 @@ sealed partial class BodyBinder
 		BoundExpression Result(BoundExpression value) => Traces ? new BoundTraced(value.Syntax, value, null) : value;
 	}
 
-	/// <summary>The value a <c>change</c> tests, where a pattern after its <c>when</c> leaves it out.</summary>
+	/// <summary>The value a <c>change</c> or a <c>select</c> tests, where a pattern after its <c>when</c> leaves it out.</summary>
 	BoundExpression BindChanged(SyntaxNode node) =>
 		BlockVariable(ItemName) is { Type.Kind: not TypeKind.Error } held ? new BoundVariable(node, held) : new BoundError(node);
 }

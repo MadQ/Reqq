@@ -73,6 +73,9 @@ public sealed class TypeSymbol
 	/// <summary>An enum member named without its enum (.NET interop §2, <i>Enums</i>), before its place says which enum. Of the error kind, as <see cref="Lambda"/> is.</summary>
 	public static readonly TypeSymbol UntypedMember = new(TypeKind.Error, typeof(object), "an enum member's name");
 
+	/// <summary>A <c>select</c> whose values have no common type, on its way to a conversion, which gives each the declared one (language design §7). Of the error kind, as <see cref="Lambda"/> is.</summary>
+	public static readonly TypeSymbol UntypedSelect = new(TypeKind.Error, typeof(object), "a 'select'");
+
 	/// <summary><c>bool</c>.</summary>
 	public static readonly TypeSymbol Bool = From(typeof(bool));
 

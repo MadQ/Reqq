@@ -791,8 +791,37 @@ select
 end
 ```
 
-A `select` expression, if Reqq gets one, raises the same way. The error's ID comes with the
-interpreter's run-time diagnostics.
+A `select` that is a value raises the same way (RQ1000).
+
+*Agreed and built 2026-12-27* ([dumb idea 26](dumb-ideas.md#what-came-of-it)): **a value after `select`,** which each `when` tests, and
+**`select` as a value**. The reference is [Conditions](../language/conditions.md#testing-one-value).
+
+```rexx
+n = 5
+select n
+	when 1 or 2 then say "low"
+	otherwise say "high"
+end
+size = select n
+	when < 10 to "small"
+	otherwise "big"
+end
+```
+
+- **A `when` of a value is that of a [`change`](#changing-a-value-change):** a pattern, a condition that starts with a dot, or both. With no value each `when` has a
+	whole condition, as before. The value is read once, and the dot is the value in the clauses and the new values too.
+- **`then` runs a clause, and `to` gives a value.** The wrong one is an error that names the right one, and what follows it is skipped.
+- **The type is found as an array literal's:** the common type of the values, else RQ0229. Where a type is expected, each value converts to it by itself, so a
+	`byte` takes `200`, and names of an enum's members and lambdas work.
+- **A call resolved when it runs sees a value of the select's type,** not which constant it was: nothing tells then.
+- **There is no form for one line.** `;` between the parts makes one. *The trap:* `otherwise` after a value on its line is the operator, as everywhere, so
+	`to name otherwise "none"` is one value. A rule by place would have it mean two things in one expression.
+- **`otherwise raise …` is left out:** with no `otherwise`, RQ1000 says that a case was missed. A procedure that raises does for the rest.
+- **It is part of its clause,** to a debugger and in a trace: a debugger stops at the clause. A trace shows each test made below it.
+- **`select` starts a value only before a `when`, or after a blank and before a value on its line.** **Breaking,** a little: a variable called `select` no longer joins with a
+	value after it, `say select n`. In the REPL, `x = select` asks for more unless there is such a variable.
+- **The tiers** have an expression of their own for it. In an async procedure the IL tier runs it into a local ahead of the rest of its clause when something in it
+	awaits, as it does an `otherwise`.
 
 ### Changing a value: `change`
 
@@ -3787,3 +3816,4 @@ Open questions elsewhere:
 - 2026-12-27: §14, *Packages*: that release has the extensions for the editors and `reqq` for each system.
 - 2026-12-27: §7, *Parsing text*: a target of a template can have a default, `parse arg dir or "."`. **Breaking:** `or` after a target is a keyword; `parse var x a or b` had three targets.
 - 2026-12-27: §7, *Changing a value*: `change pattern when "" to "*.cs"`, and a block of `when … to …`. **Breaking:** in the REPL, `change x` joined two variables.
+- 2026-12-27: §7, *Blocks*: `select n` tests a value, `when 1 or 2 then …`, and `x = select n when 1 to "one"; otherwise "many"; end` gives one. **Breaking:** a variable named `select` no longer joins with a value after it.

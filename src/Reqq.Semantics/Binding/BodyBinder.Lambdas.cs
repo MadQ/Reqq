@@ -79,6 +79,7 @@ sealed partial class BodyBinder
 	{
 		{ Kind: NodeKind.Lambda, IsMissing: false } lambda => new BoundUnboundLambda(lambda, this),
 		{ Kind: NodeKind.Collection } collection => BindCollection(collection),
+		{ Kind: NodeKind.SelectValue } select => BindSelectValue(select),
 		{ Kind: NodeKind.MemberAccess or NodeKind.Name } inner => BindPossibleGroup(node, inner, allowVoid),
 		_ => BindMember(node, allowVoid),
 	};
@@ -456,7 +457,7 @@ sealed partial class BodyBinder
 	static bool TakesOneValue(Type type) =>
 		type.IsSubclassOf(typeof(MulticastDelegate)) && type.GetMethod("Invoke")!.GetParameters().Length == 1;
 
-	/// <summary>The item a <c>.name</c> is of: that of the innermost terse lambda around it, or the value of the innermost <c>change</c>, or RQ0216.</summary>
+	/// <summary>The item a <c>.name</c> is of: that of the innermost terse lambda around it, or the value the innermost <c>change</c> or <c>select</c> tests, or RQ0216.</summary>
 	BoundExpression BindItem(SyntaxNode node)
 	{
 		if (Lookup(ItemName) is not { } item)

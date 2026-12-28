@@ -1,0 +1,5 @@
+-- With no 'when' that is true and no 'otherwise', a select that is a value is RQ1000, at its clause.
+n = 5
+say "before"
+x = select n when 1 to "a"; when .CompareTo(1) < 0 to "b"; end
+say "not reached"

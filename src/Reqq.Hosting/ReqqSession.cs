@@ -4,6 +4,7 @@ using Reqq.Interpreter;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Lexing;
 using Reqq.Syntax.Parsing;
 using Reqq.Syntax.Text;
 
@@ -165,7 +166,16 @@ public sealed partial class ReqqSession
 	public bool IsComplete(string text)
 	{
 		ArgumentNullException.ThrowIfNull(text);
-		return !Parser.ParseEntry(SourceText.From(text), abutment).IsIncomplete;
+		var entry = Parser.ParseEntry(SourceText.From(text), abutment);
+		if (entry.IsIncomplete)
+			return false;
+		// 'x = select': its 'when's come on the next lines. The parser takes the word alone for a name, which it is only where a variable has it.
+		var tokens = entry.Lex.Tokens;
+		var last = tokens.Length - 1;
+		while (last > 0 && tokens[last].Kind is TokenKind.EndOfFile or TokenKind.EndOfClause)
+			last--;
+		return last < 1 || tokens[last].Keyword != Keyword.Select || (tokens[last].Flags & TokenFlags.KeywordCaseMismatch) != 0 || tokens[last - 1].Kind == TokenKind.Dot
+			|| variables.Exists(v => v.Name == "select");
 	}
 
 	/// <summary>

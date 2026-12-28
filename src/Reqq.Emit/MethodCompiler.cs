@@ -951,6 +951,9 @@ sealed partial class MethodCompiler
 			case BoundCoalesce coalesce:
 				EmitCoalesce(coalesce);
 				break;
+			case BoundSelectValue select:
+				EmitSelectValue(select);
+				break;
 			case BoundDefault node:
 				EmitDefault(ClrTypeOf(node.Type));
 				break;
@@ -1139,6 +1142,61 @@ sealed partial class MethodCompiler
 			EmitNot();
 	}
 
+	void EmitSelectValue(BoundSelectValue select)
+	{
+		var result = Rent(ClrTypeOf(select.Type));
+		StoreSelectValue(select, result);
+		il.Emit(OpCodes.Ldloc, result);
+		Free(result);
+	}
+
+	/// <summary>
+	/// The value of <paramref name="select"/> in <paramref name="result"/>: a local, not the stack, where the verifier would merge values of two
+	/// classes to their common base class rather than to the select's type. What waits runs ahead where the step can stop, which is only when
+	/// this does (<see cref="RunSelectAhead"/>).
+	/// </summary>
+	void StoreSelectValue(BoundSelectValue select, LocalBuilder result, bool isAhead = false)
+	{
+		var done = il.DefineLabel();
+		if (select.Held is { } held)
+		{
+			if (isAhead)
+				RunAhead(held.Value);
+			EmitStore(held.Variable, () => Emit(held.Value));
+		}
+
+		foreach (var (condition, value) in select.Cases)
+		{
+			var next = il.DefineLabel();
+			if (isAhead)
+				RunAhead(condition);
+			EmitCondition(condition);
+			il.Emit(OpCodes.Brfalse, next);
+			Store(value);
+			il.MarkLabel(next);
+		}
+
+		if (select.Otherwise is { } otherwise)
+		{
+			Store(otherwise);
+		}
+		else
+		{
+			il.Emit(OpCodes.Call, Members.NoMatchingWhen);
+			il.Emit(OpCodes.Throw);
+		}
+
+		il.MarkLabel(done);
+
+		void Store(BoundExpression value)
+		{
+			if (isAhead)
+				RunAhead(value);
+			Emit(value);
+			il.Emit(OpCodes.Stloc, result);
+			il.Emit(OpCodes.Br, done);
+		}
+	}
 	void EmitCoalesce(BoundCoalesce coalesce)
 	{
 		var left = coalesce.Left;

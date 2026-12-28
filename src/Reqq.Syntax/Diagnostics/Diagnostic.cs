@@ -636,6 +636,9 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0228: the script names a type that two of its libraries have, both by the same full name.</summary>
 	TypeInTwoLibraries = 228,
 
+	/// <summary>RQ0229: a <c>select</c> that is a value, whose values have no type that all of them convert to (language design §7); the argument is their types, or null when none has one.</summary>
+	UntypedSelect = 229,
+
 	/// <summary>RQ0666: a <c>jump</c> without <c>anyway</c>, where <c>#dijkstra on</c> asks for this warning.</summary>
 	JumpConsideredHarmful = 666,
 }
@@ -873,6 +876,8 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.LibraryNotRequired => $"'{Argument}' is in the library '{Argument2}', which a library of the script's needs. To use it here, the script needs a 'requires library' for it too.",
 		DiagnosticCode.CannotBeBuilt => $"The script runs, but it can't be built into a program: {Argument}.",
 		DiagnosticCode.TypeInTwoLibraries => $"The type '{Argument}' is in the libraries {Argument2}, and no name tells which one is meant.",
+		DiagnosticCode.UntypedSelect when Argument is not null => $"The values of this 'select' have no type that all of them convert to: they are {Argument}. Declare one, as in 'x as object = select …'.",
+		DiagnosticCode.UntypedSelect => "No value of this 'select' has a type of its own to give it one; declare one, as in 'x as string? = select …'.",
 		DiagnosticCode.RawStringLineIndent => "This line of a raw string does not start with the same blanks as the line of its closing quotes.",
 		DiagnosticCode.ObjectComparedWithText => $"This compares a string with a value of type '{Argument}' as objects, not as text, so it can be False for equal text. For text, compare with 'string(…)' of it, or test it with 'is'.",
 		DiagnosticCode.NotBeforeComparison => $"'not' comes before '{Argument}', so it flips the bits of the {Argument2} first. For the opposite of the comparison, put parentheses around it: 'not (… {Argument} …)'.",

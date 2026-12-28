@@ -1,0 +1,25 @@
+-- The dot is the value that is tested, in the tests and in the values; what it is made from is read once. With no value to test, a dot is that of
+-- the lambda around, whose item a select may test too.
+procedure Read(what as string) as string
+	say "read" what
+	return what
+end
+say select Read("word") when "" to "nothing"; when .Length = 4 to .ToUpper() || .Length; end
+words = ["a", "bbb", "cc"]
+say string.Join(" ", words.Select(select .Length when 1 to "one"; otherwise $"{.CompareTo(2)}"; end))
+say string.Join(" ", words.Select(select when .Length = 1 to "one"; otherwise .ToUpper(); end))
+say string.Join(" ", words.Select(lam w to select w when .StartsWith("b") to .Length; otherwise words.Count(.Length > 1); end))
+-- A lambda may keep the value.
+made = List of (Func of string)()
+do w over words
+	made.Add(select w when .Length > 1 to Of(lam () to .ToUpper()); otherwise lam () to "short"; end)
+end
+do g over made
+	say g()
+end
+-- Only the value that is given is evaluated, and no test after the one that is true.
+say select 2 when 1 to Read("one"); when 2 to Read("two"); when .ToString() = Read("2") to Read("three"); otherwise Read("other"); end
+
+procedure Of(f as Func of string) as Func of string
+	return f
+end

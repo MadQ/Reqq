@@ -1030,6 +1030,7 @@ sealed partial class BodyBinder
 	{
 		var cases = ImmutableArray.CreateBuilder<BoundWhen>();
 		BoundStatement? otherwise = null;
+		var held = SubjectOf(clause) is { } subject ? Hold(subject) : null;
 		// Its whens and otherwise are traced inside it, as a block's clauses are, and the clauses of an otherwise inside that.
 		traceDepth++;
 		foreach (var child in clause.Children)
@@ -1050,7 +1051,11 @@ sealed partial class BodyBinder
 		}
 
 		traceDepth--;
-		return new BoundSelect(clause, cases.ToImmutable(), otherwise);
+		var select = new BoundSelect(clause, cases.ToImmutable(), otherwise);
+		if (held is null)
+			return select;
+		Release(held.Variable);
+		return new BoundBlock(clause, [held, select]);
 	}
 
 	BoundStatement? BindLeaveOrIterate(SyntaxNode clause)

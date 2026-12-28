@@ -850,6 +850,7 @@ sealed partial class BodyBinder
 		// An array literal goes to an array type element by element (language design §4), as a tuple value does.
 		BoundArrayCreation or BoundConversion when CollectionElements(argument) is { IsDefault: false } elements && CollectionElementType(type) is { } element
 			=> elements.All(e => Converts(e, element)),
+		BoundSelectValue { Parts: { } select } when select.Values.All(v => Converts(v, type)) => true,
 		_ => Conversions.ClassifyImplicit(argument.Type, type, argument as BoundLiteral) != ConversionKind.None,
 	};
 
@@ -859,6 +860,7 @@ sealed partial class BodyBinder
 		BoundObjectCreation { TupleElements: { IsDefault: false } elements } => elements.Any(HoldsFunction),
 		BoundEntry entry => HoldsFunction(entry.Key) || HoldsFunction(entry.Value),
 		BoundSpread => false,
+		_ when PartsOf(argument) is { } select => select.Values.Any(HoldsFunction),
 		BoundUnboundFunction => true,
 		_ when CollectionElements(argument) is { IsDefault: false } elements => elements.Any(HoldsFunction),
 		_ => false,
@@ -1024,6 +1026,13 @@ sealed partial class BodyBinder
 		// A reference goes to its variable's type exactly; one that declares its variable has no type to prefer one by (C#'s 'out var').
 		if (argument is BoundByReference)
 			return 0;
+		// Better for one of its values, and worse for none, as for C#'s 'switch' expression.
+		if (argument is BoundUnboundSelect { Parts: var select })
+		{
+			var results = select.Values.Select(v => BetterConversion(v, t1, t2)).Where(r => r != 0).Distinct();
+			return results.Take(2).ToArray() is [var only] ? only : 0; // an array: a list pattern needs one
+		}
+
 		if (CollectionElements(argument) is { IsDefault: false } items)
 		{
 			// A literal's own array type is no better a target than another (C#), or '[1]' would pick

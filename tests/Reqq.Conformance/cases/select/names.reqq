@@ -1,0 +1,14 @@
+-- 'select' gives a value only before a 'when' or, on its line and after a blank, a value; else it is still a name.
+select = 3
+x = select
+say x (select) (select + 1) -select || [select].Length
+select += 1
+say select.ToString() (select is int)
+say twice(select)
+say select (select) when 4 to "four"; end
+y = select
+say y
+
+procedure twice(select as int) as int
+	return select * 2
+end
