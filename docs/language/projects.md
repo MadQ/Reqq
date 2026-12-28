@@ -8,7 +8,7 @@ of a C# project. A script that needs none of that needs no project: [`reqq` runs
 A project is a folder with a file `kettle.rqproj`:
 
 ```xml
-<Project Sdk="Reqq.Sdk/0.1.1" />
+<Project Sdk="Reqq.Sdk/0.2.0" />
 ```
 
 and a script `main.reqq`:
@@ -39,7 +39,7 @@ The kettle is on.
 What the project references, its scripts can [`use`](use.md), with no [`requires library`](libraries.md):
 
 ```xml
-<Project Sdk="Reqq.Sdk/0.1.1">
+<Project Sdk="Reqq.Sdk/0.2.0">
 	<ItemGroup>
 		<PackageReference Include="Dapper" Version="2.1.66" />
 		<ProjectReference Include="../Tools/Tools.csproj" />
@@ -74,7 +74,7 @@ Visual Studio Code and Visual Studio check a script against the libraries of its
 The program is `main.reqq`, with the [modules](requires.md) it requires, wherever they are. Other `.reqq` files in the folder are not compiled. For another script than `main.reqq`, name it:
 
 ```xml
-<Project Sdk="Reqq.Sdk/0.1.1">
+<Project Sdk="Reqq.Sdk/0.2.0">
 	<PropertyGroup>
 		<MainScript>start.reqq</MainScript>
 	</PropertyGroup>
