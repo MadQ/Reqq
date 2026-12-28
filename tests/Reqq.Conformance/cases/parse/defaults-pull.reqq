@@ -1,0 +1,7 @@
+-- input: one
+-- input:
+-- The end of the input is nothing left too, as an empty line is; without a default, the target is null there.
+parse pull a or "x"
+parse pull b or "y"
+parse pull c or "z" d as int or 4 e
+say a b c d (e is null)

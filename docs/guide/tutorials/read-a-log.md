@@ -285,15 +285,14 @@ The key of a dictionary can be any string, here the whole message.
 
 ## Choose how many errors to list
 
-The script lists five errors unless its argument says otherwise. `parse arg given as int? .` reads the first word of the
+The script lists five errors unless its argument says otherwise. `parse arg most as int or 5 .` reads the first word of the
 arguments as a number.
 
 <!--
 -- argument: 2
 -->
 ```rexx
-parse arg given as int? .
-most = given otherwise 5
+parse arg most as int or 5 .
 say "Listing" most "errors."
 ```
 
@@ -304,9 +303,8 @@ Listing 2 errors.
 Run this step as `reqq step.reqq 2`.
 
 - [`parse arg`](../../language/parsing.md#script-arguments) parses the script's arguments.
-- `as int?` is a [typed target](../../language/parsing.md#targets-are-strings-unless-typed): the word is read as an integer. The
-	`?` lets it be `null`, which it is when there is no argument.
-- `given otherwise 5` is `given`, or `5` when `given` is `null`.
+- `as int` makes `most` a [typed target](../../language/parsing.md#targets-are-strings-unless-typed): the word is read as an integer.
+- `or 5` is its [default](../../language/parsing.md#defaults), for when there is no argument.
 - The `.` takes the words after the first, so they are ignored.
 
 A word that is no number, such as `reqq logsummary.reqq abc`, ends the script with an error that says so,
@@ -325,8 +323,7 @@ A word that is no number, such as `reqq logsummary.reqq abc`, ends the script wi
 --
 --   2026-12-15 10:32:07 ERROR Payments: card declined for order 1234
 
-parse arg given as int? .
-most = given otherwise 5
+parse arg most as int or 5 .
 
 levels = Dictionary of (string, int) default 0
 hours = Dictionary of (string, int) default 0

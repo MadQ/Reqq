@@ -49,6 +49,7 @@ programs when you allow it to. To install it and run a script, see [the first sc
 | Function with a result | `greet() { echo "hi $1"; }` | `procedure greet(who as string) as string; return "hi" who; end` |
 | Use the result | `msg=$(greet Bo)` | `msg = greet("Bo")` |
 | Script arguments by name | `first=$1 second=$2` | `parse arg first, second` |
+| With a default | `dir=${1:-.}` | `parse arg dir or "."` |
 | One argument, how many | `$1`, `$#` | `args[0]`, `args.Length` |
 | Each argument | `for a in "$@"; do …; done` | `do a over args; say a; end` |
 | All arguments as one string | `"$*"` | `parse arg all` |

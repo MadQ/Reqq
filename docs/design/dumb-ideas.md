@@ -684,10 +684,11 @@ We should also be able to extend `parse ...`, e.g. `parse arg dir pattern .Lengt
 
 ### What came of it
 
-**Status:** promising (2026-12-27), talked through with the owner; nothing is built. Three forms, in the order to build them:
+**Status:** `or` in a template is adopted and built (2026-12-27): [language design §7](language-design.md#parsing-text-parse). `change` and `select` as a value are promising,
+talked through with the owner. The three forms, in the order to build them:
 
 ```rexx
--- proposed: none of this is valid yet
+-- the last three are not valid yet
 parse arg dir or "." pattern or "*.cs" count as int or 10 .
 
 change pattern when "" to "*.cs"
@@ -709,10 +710,10 @@ end
 
 - Not `otherwise`: it is long to type, and means null alone everywhere else, where a word that a template doesn't find is mostly `""`.
 - Not `else`: in `if x then parse arg dir else …` it could belong to either.
-- In templates only. In an expression `or` is taken, for `bool`s and for the bits of numbers: `int.TryParse("x") or 80` runs today, and doesn't give 80. For the same reason
+- In templates only. In an expression `or` is taken, for `bool`s and for the bits of numbers: `int.TryParse("x") or 80` runs, and doesn't give 80. For the same reason
 	there is no `pattern or= "*.cs"`.
-- It does what `parse arg dir pattern .Length is 0 to "*.cs"` above is after. There, the `.` is a word to skip today.
-- **Breaking,** a little: a target of a template can be named `or` today.
+- It does what `parse arg dir pattern .Length is 0 to "*.cs"` above is after. There, the `.` is a word to skip.
+- **Breaking,** a little: after a target, `or` could be the name of another one.
 
 **`change`** gives a variable a new value, and names it once.
 
@@ -734,4 +735,3 @@ Open:
 
 - **The dot:** `.Length > 20` is a terse lambda elsewhere, so `when` needs a rule of its own. And is `.` alone the value, as in `to .Trim()` or `.[..2]` above?
 - **`select n` with `when … then`:** the `select` of clauses could take a value to test as well, which would save the `n is` in each `when`.
-- **`or` in a template:** what may follow it? A constant is enough for most, but a call or a variable is handy, and then something has to end it before the next target.

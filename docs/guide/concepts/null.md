@@ -47,6 +47,7 @@ True False True
 ```
 
 A word that is missing from a line is another matter: `parse value "one" with a b` sets `b` to `""`, not to null.
+[`or` in the template](../../language/parsing.md#defaults) gives a value for both: `parse arg folder or "."`.
 
 **A try-call.** Leave out the last argument of a .NET method such as `TryParse`, and the call gives the result, or null when it
 failed.

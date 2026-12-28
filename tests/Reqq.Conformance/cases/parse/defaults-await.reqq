@@ -1,0 +1,13 @@
+-- grant: System.Threading.Tasks.Task
+-- A default may wait for an async call: what the template has read before it is kept, and the targets after it are read then.
+async procedure Later(text as string) as string
+	await Task.Delay(1)
+	return text
+end
+async procedure Read(line as string)
+	parse var line first or (await Later("f")) second or (await Later("s")) "," third as int or (int((await Later("3")).Length)) fourth
+	say first second third "[" || fourth || "]"
+end
+await Read("a,")
+await Read("a b,7 c")
+await Read("")

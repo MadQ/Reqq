@@ -1192,6 +1192,18 @@ say what               -- disk full
 		with `TryParse`, without making a string of it; both tiers call them.
 	- `as` after a target name is the keyword, so a target named `as` is no longer written so:
 		`parse var x a as b` declares `a` of type `b`.
+- **A target can have a default,** `or value` after it: `parse arg dir or "." count as int or 10 .` It is used when nothing is left for the
+	target. *Decided and built 2026-12-27*, from [dumb idea 26](dumb-ideas.md#what-came-of-it).
+	- *Why `or`, not `otherwise`:* it is short, and `otherwise` means null alone, where a missing word is mostly `""`. `else` could belong to an `if` before
+		the `parse`. In an expression `or` is taken, for `bool`s and for bits, so it means this in a template only.
+	- *Nothing* is no word, null (an argument that was not passed, the end of the input), or blanks alone: `"src  "` leaves a blank for the last of
+		two targets, which would hide the default. A typed target trims its blanks anyway.
+	- *A word the type cannot read* stays RQ1012, or a typing mistake would quietly be the default.
+	- *One term follows:* a literal, a signed number, a name or brackets, so that the next target or pattern is plain to see. `f(x)` without
+		brackets is RQ0019, as its `(x)` could be a pattern.
+	- *Evaluated when it is used,* in the order of the targets, so an earlier one can be a later one's default.
+	- *`or` is a keyword after a target only:* `parse arg or` still names a variable. `. or x` is an error, as `.` drops what it takes.
+	- *As built:* the target is read as null when nothing is left, and the bound tree has the `otherwise` there is, so neither tier knows of it.
 - **Absence reads as empty** (§5): a null source of `parse var` or `parse value` parses as `""`, and a target that
 	nothing is left for gets `""`, never null, as in Rexx.
 - **Both tiers run one plan.** The binder turns a template into a fixed list of steps, and a
@@ -3755,3 +3767,4 @@ Open questions elsewhere:
 - 2026-12-27: §14, *Packages*: the four packages are on nuget.org, first as version 0.1.0.
 - 2026-12-27: §14, *Packages*: the workflow that publishes a version also tags its commit, `vX.Y.Z`, and makes a GitHub release of it.
 - 2026-12-27: §14, *Packages*: that release has the extensions for the editors and `reqq` for each system.
+- 2026-12-27: §7, *Parsing text*: a target of a template can have a default, `parse arg dir or "."`. **Breaking:** `or` after a target is a keyword; `parse var x a or b` had three targets.

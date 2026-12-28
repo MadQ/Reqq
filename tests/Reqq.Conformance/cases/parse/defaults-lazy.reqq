@@ -1,0 +1,7 @@
+-- A default is evaluated only when it is used, once, and from left to right among the targets.
+procedure Say(what as string) as string
+	say "asked for" what
+	return what
+end
+parse value "a" with one or (Say("one")) two or (Say("two")) three or (Say("three"))
+say one two three

@@ -1,0 +1,16 @@
+-- grant: System.Net.IPAddress,System.Net.Primitives
+-- A typed target's default (language design §7): used when no word is left, for a number, a nullable one, an enum, whose member needs no
+-- enum name, a reference type and a text. It converts to the type as an assigned value does. A word that is there is read.
+parse value "" with count as int or 10 price as decimal or 2 day as DayOfWeek or Friday title as string or "none"
+say count price day title
+parse value "3 4.5 Monday x y" with count2 as int or 10 price2 as decimal or 2 day2 as DayOfWeek or Friday title2 as string or "none"
+say count2 price2 day2 title2
+parse value " " with maybe as int? or 7
+parse value "" with still as int? or null
+say maybe (still is null)
+parse value "" with big as long or count box as object or 5
+say big (box is int)
+parse caseless value "sunday" with last as DayOfWeek or Friday
+say last
+parse value "" with host as IPAddress or (IPAddress.Loopback)
+say host

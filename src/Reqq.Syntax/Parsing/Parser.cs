@@ -1989,11 +1989,25 @@ public static class Parser
 				switch (Current.Kind)
 				{
 					case TokenKind.Identifier:
+					{
+						var target = count;
 						ParseTemplateTarget();
+						if (AtLoose(Keyword.Or) && !AtLineBreak())
+							ParseTargetDefault(target);
 						break;
+					}
 					case TokenKind.Dot when !AtChainedLine():
+					{
+						var target = count;
 						Leaf(NodeKind.Token);
+						if (AtLoose(Keyword.Or) && !AtLineBreak())
+						{
+							Report(DiagnosticCode.Expected, Current.Span, "a target or a pattern: '.' drops what it takes, so it has no use for a default");
+							ParseTargetDefault(target);
+						}
+
 						break;
+					}
 					case TokenKind.String or TokenKind.Number:
 						Leaf(NodeKind.Literal);
 						break;
@@ -2061,6 +2075,72 @@ public static class Parser
 			CheckName(pos);
 			Leaf(NodeKind.Name);
 		}
+
+		/// <summary>
+		/// <c>or value</c> after the target that starts at <paramref name="start"/>. One literal, a signed number, a name or an expression in
+		/// brackets, so that it is plain where the next target or pattern starts: <c>dir or "." "," rest</c>. A member or a call without
+		/// brackets is parsed whole and reported, as its <c>(x)</c> would otherwise be taken for a pattern.
+		/// </summary>
+		void ParseTargetDefault(int start)
+		{
+			const string Expected = "a value after 'or': a literal, a name or '(expression)'";
+			CheckKeywordCase();
+			var or = pos++;
+			// An assignment on the next line is a clause of its own, not the default that is missing here, though 'or' goes on to 'x = 1' elsewhere.
+			if (!(Current.Kind == TokenKind.EndOfClause && Peek(1).Kind == TokenKind.Identifier && Peek(2).Kind == TokenKind.Equals))
+				GoOnAfterOperator();
+			var value = count;
+			var valueToken = pos;
+			switch (Current.Kind)
+			{
+				case TokenKind.Identifier when !AtClauseEnd():
+					ParsePrimary();
+					break;
+				case TokenKind.Minus or TokenKind.Plus when Peek(1).Kind == TokenKind.Number:
+				{
+					var signed = count;
+					var sign = pos++;
+					Leaf(NodeKind.Literal);
+					Close(NodeKind.Unary, signed, sign);
+					break;
+				}
+				case TokenKind.String or TokenKind.InterpolatedStringStart or TokenKind.Number or TokenKind.Char or TokenKind.HexString or TokenKind.BinaryString
+					or TokenKind.Utf8String or TokenKind.OpenParen or TokenKind.Bad:
+					ParsePrimary();
+					break;
+				default:
+					Report(DiagnosticCode.Expected, Here, Expected);
+					MissingLeaf(NodeKind.Name);
+					break;
+			}
+
+			if (AtMember())
+			{
+				Report(DiagnosticCode.Expected, tokens[valueToken].Span, Expected + ". Write this one in brackets");
+				do
+				{
+					if (Current.Kind == TokenKind.Dot)
+					{
+						var dot = pos++;
+						ExpectName();
+						Close(NodeKind.MemberAccess, value, dot);
+					}
+					else
+					{
+						var call = Current.Kind == TokenKind.OpenParen;
+						ParseArgumentList(call ? TokenKind.CloseParen : TokenKind.CloseBracket, call ? "')'" : "']'");
+						CloseImplicit(call ? NodeKind.Call : NodeKind.Index, value, valueToken);
+					}
+				} while (AtMember());
+			}
+
+			Close(NodeKind.TargetDefault, start, or);
+		}
+
+		/// <summary>Whether a member, a call or an index goes on, without a blank, from the value just parsed.</summary>
+		bool AtMember() =>
+			!AtLineBreak() && (Current.Flags & TokenFlags.PrecededByBlank) == 0
+			&& (Current.Kind is TokenKind.Dot or TokenKind.OpenBracket || Current.Kind == TokenKind.OpenParen && IsCallable(nodes[count - 1].Kind));
 
 		// ── Expressions ─────────────────────────────────────────────────────────────
 

@@ -334,7 +334,7 @@ public enum NodeKind : byte
 
 	/// <summary>
 	/// Implicit. One template of a <see cref="Parse"/>. Children, in order: targets (Name, a Declaration for
-	/// a typed one, <c>count as int</c>, or Token(.) for the placeholder) and patterns: a string (literal), a number (an absolute column), a
+	/// a typed one, <c>count as int</c>, or Token(.) for the placeholder; a <see cref="TargetDefault"/> around one with a default) and patterns: a string (literal), a number (an absolute column), a
 	/// TemplatePosition, or a Parenthesized expression (a variable pattern).
 	/// </summary>
 	Template,
@@ -412,4 +412,10 @@ public enum NodeKind : byte
 	/// Owns the <c>:</c>. Children: the key, the value, both expressions.
 	/// </summary>
 	Entry,
+
+	/// <summary>
+	/// <c>dir or "."</c> in a <see cref="Template"/>: a target, and its value when nothing is left for it (language design §7, <i>Parsing
+	/// text</i>). Owns <c>or</c>. Children: the target, then the value: a literal, a Unary sign and a number, a Name or a Parenthesized expression.
+	/// </summary>
+	TargetDefault,
 }
