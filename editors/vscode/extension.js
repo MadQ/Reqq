@@ -1,5 +1,6 @@
 // Starts 'reqq --language-server' for the scripts that are open, which says what is wrong in them, and runs a script in the
-// terminal, or debugs it there with the C# extension's debugger. Plain JavaScript, so that packing the extension needs no build.
+// terminal, or debugs it there with the C# extension's debugger. Plain JavaScript; bundle.js puts it and its libraries into one file
+// when the extension is packed.
 // Without a reqq, or in a folder that is not trusted, the colors remain.
 'use strict';
 

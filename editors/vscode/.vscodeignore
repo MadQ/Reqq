@@ -1,3 +1,6 @@
 *.vsix
 package-lock.json
 .gitignore
+node_modules/**
+extension.js
+bundle.js
