@@ -3843,3 +3843,4 @@ Open questions elsewhere:
 - 2026-12-27: §7, *Blocks*: `select n` tests a value, `when 1 or 2 then …`, and `x = select n when 1 to "one"; otherwise "many"; end` gives one. **Breaking:** a variable named `select` no longer joins with a value after it.
 - 2026-12-28: §14, *Packages*: the extensions for the editors have the packages' version.
 - 2026-12-28: §7, *Blocks*: `size = if n < 10 to "small" else "big"`. **Breaking:** a variable named `if` no longer joins with a value after it.
+- 2026-12-28: §13: the tests run on Arm too, on Linux and Windows; on macOS they did already.
