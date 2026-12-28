@@ -32,6 +32,9 @@ public sealed class ScriptRange
 	/// <summary>The form compilers use, which editors and build logs link to the place: <c>hello.reqq(3,5)</c>.</summary>
 	public override string ToString() => $"{Path}({Line},{Column})";
 
+	/// <summary>The same place, with the file's path spelled as <paramref name="path"/>.</summary>
+	internal ScriptRange In(string path) => path == Path ? this : new(path, new(Line - 1, Column - 1), new(EndLine - 1, EndColumn - 1));
+
 	internal static ScriptRange Of(SourceText source, TextSpan span)
 	{
 		var (path, start) = source.GetPlace(span.Start);

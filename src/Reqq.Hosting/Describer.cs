@@ -70,7 +70,7 @@ static class Describer
 			places = places.Concat(group.ProgramsThatName(asked, declared).Skip(1).SelectMany(program => program.PlacesOf(file, start)));
 		}
 
-		return new(GroupedPlace.Together(places).Select(place => place.Range), ScriptRange.Of(tree.Source, declared));
+		return new(group.Together(places).Select(place => place.Range), group.Shown(ScriptRange.Of(tree.Source, declared), asked.InFile(declared.Start).File));
 	}
 
 	/// <summary>Whether a script that requires this one can name <paramref name="meaning"/>: a procedure or a constant of the top level, this file's or a module's, or a parameter of such a procedure, in <c>f(x: 1)</c>.</summary>

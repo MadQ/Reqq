@@ -518,6 +518,104 @@ public class ServerTests
 			return editor.Request("textDocument/rename", asked);
 		}
 	}
+	/// <summary>
+	/// Where capitals don't tell files apart, a module that is required as <c>LIB/M.reqq</c> is still the folder's <c>lib/m.reqq</c>: its places, one found through the script and
+	/// one in its own <c>main</c>, are under one address, as the folder spells it. With two, an editor could make half of the changes.
+	/// </summary>
+	[Test]
+	public async Task A_file_has_one_address_however_it_is_required()
+	{
+		if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+			return; // two files there
+		using var folder = new Folder();
+		Directory.CreateDirectory(Path.Combine(folder.Path, "lib"));
+		var module = FileUris.FromPath(folder.Write(Path.Combine("lib", "m.reqq"), "constant one = 1\nprocedure main()\n\tsay one\nend"));
+		var script = FileUris.FromPath(folder.Write("script.reqq", ""));
+		using var editor = InFolder(folder);
+		editor.Open(script, "requires \"LIB/M.reqq\"\nsay one");
+		editor.Published();
+
+		var asked = At(script, 1, 5);
+		asked["context"] = new JsonObject { ["includeDeclaration"] = true };
+		var found = editor.Request("textDocument/references", asked)["result"]!.AsArray().Select(place => (string)place!["uri"]!);
+		await Assert.That(found).IsEquivalentTo([script, module, module]);
+		asked = At(script, 1, 5);
+		asked["newName"] = "first";
+		var changes = editor.Request("textDocument/rename", asked)["result"]!["changes"]!.AsObject();
+		await Assert.That(changes.Select(file => (file.Key, file.Value!.AsArray().Count))).IsEquivalentTo([(script, 1), (module, 2)]);
+	}
+
+	/// <summary>
+	/// A folder that can't be listed may have scripts with the name, so a rename says so instead of leaving them behind. A variable is no other script's, and is renamed.
+	/// The folder is closed to this user for the test, and opened again to be deleted.
+	/// </summary>
+	[Test]
+	public async Task A_folder_that_cant_be_read_keeps_the_name()
+	{
+		using var folder = new Folder();
+		var closed = Directory.CreateDirectory(Path.Combine(folder.Path, "closed")).FullName;
+		folder.Write("m.reqq", "constant one = 1");
+		var script = FileUris.FromPath(folder.Write("script.reqq", ""));
+		using var editor = InFolder(folder);
+		editor.Open(script, "requires \"m.reqq\"\nn = one");
+		editor.Published();
+		Close(closed, true);
+		try
+		{
+			if (IsListed(closed))
+				return; // root lists everything, and so does what an administrator's Git Bash starts, with the right to make backups
+			var asked = At(script, 1, 5);
+			asked["newName"] = "first";
+			await Assert.That((string)editor.Request("textDocument/rename", asked)["error"]!["message"]!).StartsWith($"{closed} may have the name too, and can't be read");
+			asked = At(script, 1, 0);
+			asked["newName"] = "count";
+			await Assert.That(editor.Request("textDocument/rename", asked)["result"]).IsNotNull();
+		}
+		finally
+		{
+			Close(closed, false);
+		}
+
+		static bool IsListed(string path)
+		{
+			try
+			{
+				return Directory.GetFiles(path).Length == 0;
+			}
+			catch (UnauthorizedAccessException)
+			{
+				return false;
+			}
+		}
+
+		static void Close(string path, bool closed)
+		{
+			if (!OperatingSystem.IsWindows())
+			{
+				File.SetUnixFileMode(path, closed ? UnixFileMode.None : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+				return;
+			}
+
+			var info = new DirectoryInfo(path);
+			var rights = info.GetAccessControl();
+			var rule = new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+				System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+			if (closed)
+				rights.AddAccessRule(rule);
+			else
+				rights.RemoveAccessRule(rule);
+			info.SetAccessControl(rights);
+		}
+	}
+
+	/// <summary>An editor that has <paramref name="folder"/> open.</summary>
+	static Editor InFolder(Folder folder)
+	{
+		var editor = new Editor(initialize: false);
+		editor.Request("initialize", new() { ["capabilities"] = new JsonObject(), ["rootUri"] = FileUris.FromPath(folder.Path) });
+		return editor;
+	}
+
 	static JsonObject At(string uri, int line, int character) =>
 		new() { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["position"] = new JsonObject { ["line"] = line, ["character"] = character } };
 

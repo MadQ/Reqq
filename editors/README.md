@@ -45,7 +45,7 @@ takes the full path in the setting `reqq.path`.
 	it requires, and every other script of the open folder that can use the name. Without a folder, the scripts you have open are searched. The editor marks the other uses of the name the caret is on.
 - **Rename Symbol** (F2) gives any of them another name, wherever it is named, in the other scripts of the open folder too. Every script it would change is compiled first: with a new
 	error, or a word that would mean something else, nothing changes and the editor shows why. A module's procedures and constants can only be renamed with a folder open
-	that the module is in, as other scripts may use them. Scripts in `bin`, `obj`, `.git` and `node_modules` are left out.
+	that the module is in, as other scripts may use them. Scripts in `bin`, `obj`, `.git`, `node_modules` and linked folders are left out.
 - **The outline** and *Go to Symbol in Editor* (Ctrl+Shift+O) list the procedures and constants.
 - **An error's ID** links to its page.
 - **An error in a module** shows at the `requires` that loads it, too. A module you have open counts as you see it, saved or not.

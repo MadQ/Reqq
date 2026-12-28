@@ -59,7 +59,7 @@ static class Renamer
 		if (isProcedure && newName is "main" or "Main")
 			return Refuse($"A procedure called '{newName}' is what runs the script.");
 
-		var places = GroupedPlace.Together(asked.Places(here).Concat(programs.Skip(1).SelectMany(program => program.PlacesOf(declared!.Value.File, declared.Value.Start))));
+		var places = group.Together(asked.Places(here).Concat(programs.Skip(1).SelectMany(program => program.PlacesOf(declared!.Value.File, declared.Value.Start))));
 		var changed = places.Select(place => place.File).ToHashSet(ModuleResolvers.Paths);
 
 		// First with the names alone, which leave the tree as it is unless the new one is a keyword there, or grows together with what is next to it.
@@ -71,7 +71,7 @@ static class Renamer
 
 		var own = asked.InFile(0).File;
 		return new(ScriptRange.Of(text, word), null, [.. places.Select(place => new ScriptEdit(place.Range, Prefix(place) + newName))], result[own],
-			[.. places.DistinctBy(place => place.File, ModuleResolvers.Paths).Where(place => !ModuleResolvers.Paths.Equals(place.File, own)).Select(place => new ScriptFile(place.File, result[place.File]))]);
+			[.. places.DistinctBy(place => place.File, ModuleResolvers.Paths).Where(place => !ModuleResolvers.Paths.Equals(place.File, own)).Select(place => new ScriptFile(place.Range.Path, result[place.File]))]);
 
 		ScriptRename Refuse(string why) => new(ScriptRange.Of(text, word), why, [], source, []);
 

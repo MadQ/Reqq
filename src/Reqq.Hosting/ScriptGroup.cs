@@ -30,6 +30,9 @@ sealed class ScriptGroup(ModuleResolver? modules, Func<IEnumerable<ScriptLibrary
 	/// <summary>The texts by their files: that of the script, and once <see cref="ProgramsThatName"/> has looked, the others.</summary>
 	public Dictionary<string, string> Texts { get; } = new(ModuleResolvers.Paths) { [FileOf(path, modules)] = source };
 
+	/// <summary>How the other scripts spell the paths of <see cref="Texts"/>: the engine's modules may give a file the path that a <c>requires</c> has.</summary>
+	readonly Dictionary<string, string> spelled = new(ModuleResolvers.Paths);
+
 	public bool KnowsOthers => others is not null;
 
 	/// <summary>The script asked about, not bound yet.</summary>
@@ -71,8 +74,12 @@ sealed class ScriptGroup(ModuleResolver? modules, Func<IEnumerable<ScriptLibrary
 		var (declaring, start) = asked.InFile(declared.Start);
 		List<ScriptFile> files = [];
 		foreach (var other in others ?? [])
-			if (Texts.TryAdd(FileOf(other.Path, modules), other.Source))
+			if (FileOf(other.Path, modules) is var file && Texts.TryAdd(file, other.Source))
+			{
+				spelled[file] = other.Path;
 				files.Add(other);
+			}
+
 		foreach (var other in files)
 		{
 			// Most scripts load nothing, and need not even be parsed to know it.
@@ -89,6 +96,20 @@ sealed class ScriptGroup(ModuleResolver? modules, Func<IEnumerable<ScriptLibrary
 
 		return found;
 	}
+
+	/// <summary>
+	/// The places of several programs, each once, file by file in the order these come, and in the order of its text in each: programs that load one module all find its
+	/// places. Each file's path is spelled in one way, also where a <c>requires</c> has other capitals than the file: as the other scripts have it, or else as it was found first.
+	/// </summary>
+	public GroupedPlace[] Together(IEnumerable<GroupedPlace> places) =>
+		[.. places.GroupBy(place => place.File, ModuleResolvers.Paths).SelectMany(file =>
+		{
+			return file.GroupBy(place => place.Start).OrderBy(same => same.Key)
+				.Select(same => same.First() with { Range = Shown(same.First().Range, file.Key), NamesElement = same.Any(place => place.NamesElement) });
+		})];
+
+	/// <summary>A <paramref name="place"/> in <paramref name="file"/>, with the path that <see cref="Together"/> gives it.</summary>
+	public ScriptRange Shown(ScriptRange place, string file) => place.In(ModuleResolvers.Paths.Equals(file, FileOf(path, modules)) ? path : spelled.GetValueOrDefault(file, file));
 
 	/// <summary>Of the other scripts, those that <see cref="ProgramsThatName"/> didn't find, but that load one of <paramref name="files"/>. Bound, each when it is asked for.</summary>
 	public IEnumerable<GroupedProgram> OthersThatLoad(IReadOnlySet<string> files) =>
@@ -145,10 +166,4 @@ sealed class GroupedProgram(string path, string file, IEnumerable<ScriptLibrary>
 /// <param name="Length">How long it is.</param>
 /// <param name="Range">The same as an editor counts.</param>
 /// <param name="NamesElement">As <see cref="NameView.NamesElement"/>.</param>
-sealed record GroupedPlace(string File, int Start, int Length, ScriptRange Range, bool NamesElement)
-{
-	/// <summary>Those of several programs, each once, file by file in the order these come, and in the order of its text in each: programs that load one module all find its places.</summary>
-	public static GroupedPlace[] Together(IEnumerable<GroupedPlace> places) =>
-		[.. places.GroupBy(place => place.File, ModuleResolvers.Paths).SelectMany(file => file.GroupBy(place => place.Start).OrderBy(same => same.Key)
-			.Select(same => same.First() with { NamesElement = same.Any(place => place.NamesElement) }))];
-}
+sealed record GroupedPlace(string File, int Start, int Length, ScriptRange Range, bool NamesElement);

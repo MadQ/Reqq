@@ -2955,13 +2955,13 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *A variable given to an `interpret`* is not renamed, as the code it runs is text. *Rejected:* renaming it anyway, and leaving the text to the user.
 			- *A tuple's element keeps its name:* `pair = (total, count)` becomes `(total: sum, count)`. A tuple taken apart at once, as in `(a, b) = (b, a)`, stays
 				plain.
-			- *The other scripts* are every `.reqq` file in the open folder, but for `bin`, `obj`, `.git` and `node_modules`. Without a folder, or for
+			- *The other scripts* are every `.reqq` file in the open folder, but for `bin`, `obj`, `.git`, `node_modules` and linked folders. Without a folder, or for
 				a file outside it, a module's names are not renamed, as nobody can say who uses them. References then come from the open scripts.
 				- *Each is compiled with its modules, as for a run,* and the places are put together (`ScriptGroup`): a module by itself means nothing, as it may name what
 					the script that loads it has. The module is one of the scripts too, since its `main` is bound only there.
 				- *Only for a name others can see,* and only the scripts that load its file: a variable is renamed without reading the folder.
 				- *Every script that loads a changed file is checked,* also one that doesn't load the name. What is in the way there is a refusal that names the file.
-				- *As the editor has them,* where they are open, and else from disk. One that can't be read is a refusal, as it may have the name.
+				- *As the editor has them,* where they are open, and else from disk. One that can't be read is a refusal, as it may have the name; so is a folder.
 				- *Any host can do it:* `ReqqEngine.Rename` and `FindReferences` take the others as `ScriptFile`s.
 			- *The changes are the answer,* never written to a file: the editor makes them, and can undo them. A refusal is an error to the editor, which shows it.
 				Visual Studio doesn't (tried 2026-12-28), so there the extension shows the reason in the status bar

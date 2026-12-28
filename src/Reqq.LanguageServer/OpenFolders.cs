@@ -8,8 +8,11 @@ sealed class OpenFolders
 	/// <summary>What a build makes or somebody else wrote, by the folder's name at any depth.</summary>
 	static readonly string[] skipped = ["bin", "obj", ".git", "node_modules"];
 
+	/// <summary>Hidden ones too. What can't be read throws, as somebody has to know of it.</summary>
+	static readonly EnumerationOptions all = new() { AttributesToSkip = 0, IgnoreInaccessible = false };
+
 	/// <summary>Not through a link, which may lead back to where it is.</summary>
-	static readonly EnumerationOptions options = new() { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+	static readonly EnumerationOptions unlinked = new() { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
 
 	/// <summary>Their full paths, without a separator at the end.</summary>
 	readonly List<string> folders = [];
@@ -61,10 +64,10 @@ sealed class OpenFolders
 
 	static bool IsSkipped(string folder) => skipped.Contains(Path.GetFileName(folder), StringComparer.OrdinalIgnoreCase);
 
-	/// <summary>The full paths of all scripts in them, each once. A folder that can't be read has none.</summary>
-	public IEnumerable<string> Scripts() => folders.SelectMany(ScriptsIn).Distinct(FileUris.Paths);
+	/// <summary>The full paths of all scripts in them, each once. A folder that can't be read goes to <paramref name="unread"/>, with why.</summary>
+	public IEnumerable<string> Scripts(Action<string, Exception> unread) => folders.SelectMany(folder => ScriptsIn(folder, unread)).Distinct(FileUris.Paths);
 
-	static IEnumerable<string> ScriptsIn(string folder)
+	static IEnumerable<string> ScriptsIn(string folder, Action<string, Exception> unread)
 	{
 		var waiting = new Stack<string>([folder]);
 		while (waiting.TryPop(out var next))
@@ -72,12 +75,17 @@ sealed class OpenFolders
 			string[] scripts, inside;
 			try
 			{
-				scripts = Directory.GetFiles(next, "*.reqq", options);
-				inside = Directory.GetDirectories(next, "*", options);
+				scripts = Directory.GetFiles(next, "*.reqq", all);
+				inside = Directory.GetDirectories(next, "*", unlinked);
+			}
+			catch (DirectoryNotFoundException)
+			{
+				continue; // deleted a moment ago
 			}
 			catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 			{
-				continue; // it was there a moment ago, or it is on a drive that isn't
+				unread(next, e);
+				continue;
 			}
 
 			foreach (var script in scripts)

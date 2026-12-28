@@ -648,7 +648,7 @@ public sealed partial class Server
 		/// <summary>Those that are not open and were compiled, whose libraries are let go of at the end.</summary>
 		readonly List<Document> compiled = [];
 
-		/// <summary>That a script could not be read, so that nobody knows whether it has the name, in a sentence to show; null when all could.</summary>
+		/// <summary>That a script or a folder could not be read, so that nobody knows whether it has the name, in a sentence to show; null when all could.</summary>
 		public string? Unread { get; private set; }
 
 		public IEnumerable<ScriptFile> All()
@@ -657,7 +657,7 @@ public sealed partial class Server
 			foreach (var document in server.documents.Values)
 				if (document.Path.Length > 0)
 					opened[document.Path] = document;
-			foreach (var path in server.folders.Scripts())
+			foreach (var path in server.folders.Scripts(IsUnread))
 			{
 				if (opened.Remove(path, out var document))
 					yield return new(path, document.Text) { References = server.LibrariesOf(new(document)) };
@@ -677,6 +677,8 @@ public sealed partial class Server
 			return document;
 		}
 
+		void IsUnread(string path, Exception why) => Unread ??= $"{path} may have the name too, and can't be read: {why.Message}";
+
 		string? Read(string path)
 		{
 			try
@@ -689,7 +691,7 @@ public sealed partial class Server
 			}
 			catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 			{
-				Unread ??= $"{path} may have the name too, and can't be read: {e.Message}";
+				IsUnread(path, e);
 				return null;
 			}
 		}
