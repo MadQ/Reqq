@@ -3038,6 +3038,9 @@ Four projects are NuGet packages, all with one version and published together:
 - **`Reqq.Packages`** needs `Reqq.Hosting`, and brings `reqq-fetch`.
 - **`Reqq.Cli`** is the `reqq` command as a .NET tool, and **`Reqq.Sdk`** has it inside.
 
+**The extensions for the editors have that version too** (2026-12-28), changed or not. *Why:* one number says what belongs together, and nobody has to look up which
+extension goes with which `reqq`. They had their own before, up to 0.8.1, and went down to 0.2.0, as they were in no marketplace yet. A test compares every place that names the version.
+
 The version has no `-preview`: below 1.0 a version promises nothing already, and a preview's would have to be asked for by everyone who installs it. The
 symbols go to nuget.org beside the packages, with links to the source on GitHub.
 
@@ -3817,3 +3820,4 @@ Open questions elsewhere:
 - 2026-12-27: §7, *Parsing text*: a target of a template can have a default, `parse arg dir or "."`. **Breaking:** `or` after a target is a keyword; `parse var x a or b` had three targets.
 - 2026-12-27: §7, *Changing a value*: `change pattern when "" to "*.cs"`, and a block of `when … to …`. **Breaking:** in the REPL, `change x` joined two variables.
 - 2026-12-27: §7, *Blocks*: `select n` tests a value, `when 1 or 2 then …`, and `x = select n when 1 to "one"; otherwise "many"; end` gives one. **Breaking:** a variable named `select` no longer joins with a value after it.
+- 2026-12-28: §14, *Packages*: the extensions for the editors have the packages' version.

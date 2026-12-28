@@ -21,7 +21,7 @@ sealed class ProjectFolder : IDisposable
 	static readonly string artifacts = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
 	static readonly string configuration = Path.GetFileName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory));
 
-	/// <summary>The version of the packages, which <c>Directory.Build.props</c> gives this assembly too: so a new one is written there and in the template only.</summary>
+	/// <summary>The version of the packages, which <c>Directory.Build.props</c> gives this assembly too: <see cref="ProjectTests.Every_place_names_the_same_version"/> has the other places that a new one is written in.</summary>
 	public static readonly string Version = typeof(ProjectFolder).Assembly.GetName().Version!.ToString(3);
 
 	public string Root { get; } = Directory.CreateTempSubdirectory("reqq-sdk-").FullName is var path && path.StartsWith("/var/") && OperatingSystem.IsMacOS() ? "/private" + path : path; // where macOS's /var leads, as a program in it is told
