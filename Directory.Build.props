@@ -16,7 +16,7 @@
 		<Authors>Quinten Martens</Authors>
 		<Copyright>Copyright (c) 2026 Quinten Martens. MIT License.</Copyright>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
-		<VersionPrefix>0.1.1</VersionPrefix>
+		<VersionPrefix>0.2.0</VersionPrefix>
 		<IsPackable>false</IsPackable>
 	</PropertyGroup>
 </Project>

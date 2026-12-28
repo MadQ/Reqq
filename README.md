@@ -29,8 +29,7 @@ several years of working alone would have brought it.
 ```rexx
 use System.IO.Directory, System.IO.File
 
-parse arg dir pattern .
-if pattern = "" then pattern = "*.cs"
+parse arg dir or "." pattern or "*.cs" .
 
 total = 0
 do f over Directory.GetFiles(dir, pattern)

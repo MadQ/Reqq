@@ -4,7 +4,7 @@
 is whole. Why it behaves as it does: [language design §13](../design/language-design.md#13-repl).
 
 ```text
-reqq 0.1.1, the Reqq REPL: '#help' lists its commands, 'exit' ends it.
+reqq 0.2.0, the Reqq REPL: '#help' lists its commands, 'exit' ends it.
 reqq> total = 0
 reqq> do i = 1 to 3
           total += i
