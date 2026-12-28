@@ -1,6 +1,6 @@
 # Session handoff
 
-**2026-12-28 12:43 EST (Eastern Standard Time)**
+**2026-12-28 12:54 EST (Eastern Standard Time)**
 
 ## Summary
 
@@ -287,7 +287,7 @@ Candidates, none started and in no order:
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
 - **Going public is done** (2026-12-27): repository, site and packages. All four were installed from nuget.org and used on Windows, the command and the SDK on Linux too. Left of it: the prefix `Reqq.`, which the owner wants reserved (a mail to account@nuget.org).
 - **The next release:** raise the version first, in `Directory.Build.props`; the test `Every_place_names_the_same_version` then says where else. A published one (0.1.0, 0.1.1, 0.2.0) can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); the workflow makes both, since 0.1.1. `reqq` from its files was started on Windows and Linux x64, not on macOS or Arm.
-- **Arm:** the owner runs the REPL on a Raspberry Pi 5, and it works well (2026-12-27). The workflow *Tests* runs on Linux and Windows on Arm since 2026-12-28, and on macOS on Arm all along; all 3,697 pass. The owner is about to run them on the Pi itself.
+- **Arm:** the owner runs the REPL on a Raspberry Pi 5, and it works well (2026-12-27). The workflow *Tests* runs on Linux and Windows on Arm since 2026-12-28, and on macOS on Arm all along; all 3,697 pass. On the Pi itself all tests passed too, in 6 minutes (the owner, 2026-12-28).
 - **The site is published by hand:** after a change to `docs/`, the workflow Site with its box ticked.
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
 - **Idea 26** in `dumb-ideas.md`: all built: `or` in templates, `change`, and `select` as a value. Idea 27, `if` as a value, is built too. The site is to be published with the next release, as its pages now show what 0.2.0 does not have.
