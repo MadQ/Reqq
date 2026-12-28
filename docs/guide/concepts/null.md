@@ -55,7 +55,7 @@ failed.
 ```rexx
 port = int.TryParse("80x")
 say (port is null)
-say port otherwise 8080
+say port default 8080
 ```
 
 ```output
@@ -113,12 +113,12 @@ Reading does not change the value. `name` above is still null, and a .NET method
 
 ## Give a value instead
 
-`a otherwise b` is `a`, or `b` when `a` is null. An empty text is not null, so `otherwise` leaves it alone.
+`a default b` is `a`, or `b` when `a` is null. An empty text is not null, so `default` leaves it alone.
 
 ```rexx
 name as string? = null
-say name otherwise "stranger"
-say "Hello," (name otherwise "stranger")
+say name default "stranger"
+say "Hello," (name default "stranger")
 ```
 
 ```output
@@ -126,7 +126,7 @@ stranger
 Hello, stranger
 ```
 
-Keep the parentheses in the last line. `otherwise` binds loosest of all, so without them it would apply to the whole of
+Keep the parentheses in the last line. `default` binds loosest of all, so without them it would apply to the whole of
 `"Hello," name`, which is never null. Reqq [warns about that](../../diagnostics/RQ0223.md).
 
 ## `?` in a type
@@ -135,7 +135,7 @@ A number, a `bool` or a date cannot be null. Put `?` after the type to allow it.
 
 ```rexx
 limit as int? = null
-say (limit is null) (limit otherwise 10)
+say (limit is null) (limit default 10)
 limit = 3
 say limit + 1
 ```
@@ -145,7 +145,7 @@ True 10
 4
 ```
 
-A plain `int` does not take an `int?` without `otherwise` or a cast, so a missing number cannot slip into a sum's variable.
+A plain `int` does not take an `int?` without `default` or a cast, so a missing number cannot slip into a sum's variable.
 Arithmetic on a null number gives null, and `<` or `>` with it is `False`.
 
 A `string`, a list and other classes can hold null with or without the `?`. For a string or a collection, the `?` changes what a

@@ -27,7 +27,7 @@
     14 *-* select
     15 *-*   when i = 0
        >>>   False
-    16 *-*   otherwise
+    16 *-*   default
     16 *-*     say "other"
        >>>   other
 other

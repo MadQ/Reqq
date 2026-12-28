@@ -5,7 +5,7 @@ do pattern over ["", "lib", "a pattern that is far too long", "*.txt"]
 		when "" to "*.cs"
 		when "src" or "lib" to "*.reqq"
 		when .Length > 20 to .Substring(0, 9) || "…"
-		otherwise pattern
+		default pattern
 	end
 	say used
 end
@@ -14,26 +14,26 @@ size = select
 	when n < 5 to "small"
 	when n = 5
 		to "just right"
-	otherwise "big"
+	default "big"
 end
 say size
 -- On one line, with a ';' between its parts, anywhere a value goes; what follows the 'end' goes on with it.
-say select when n > 3 to "big"; otherwise "small"; end
-say (select n when = 5 to 1; otherwise 2; end) + 1 [1, select when n = 5 to 2; end].Length
+say select when n > 3 to "big"; default "small"; end
+say (select n when = 5 to 1; default 2; end) + 1 [1, select when n = 5 to 2; end].Length
 say select n when 5 to "five"; end.Length
-if select n when 5 to true; otherwise false; end then say "yes"
+if select n when 5 to true; default false; end then say "yes"
 else say "no"
 if select n when 5 to 6; end = 6 and n = 5 then say "six"
 say Describe(select n
 		when < 0 to "negative"
-		otherwise "positive"
+		default "positive"
 	end, 2)
 say $"{select n when 5 to "in a hole"; end}"
-say select select n when 5 to "in"; end when "in" to select when n = 4 to "no"; otherwise "nested"; end; end
+say select select n when 5 to "in"; end when "in" to select when n = 4 to "no"; default "nested"; end; end
 do i = select n when 5 to 1; end to 2
 	say i
 end
 
 procedure Describe(what as string, times as int) as string
-	return select times when 1 to what; otherwise what "×" || times; end
+	return select times when 1 to what; default what "×" || times; end
 end

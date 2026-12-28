@@ -602,7 +602,7 @@
 					}
 				},
 				{
-					"match": "(?:^|(?<=;|\\*/))\\s*(?:[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{Nd}\\p{Mn}\\p{Mc}\\p{Pc}\\p{Cf}]*\\s*:\\s*)?(say|warn|call|trace|raise|return|exit|interpret|nop|leave|iterate|jump|use|requires|constant|readonly|expose|address|procedure|async|do|if|select|try|change(?=\\s+(?!(?:is|and|or|xor|not|shl|shr|ushr|otherwise|when|to|as|then|with|by|over|of)\\b)[\\p{L}\\p{Nl}_]))\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})",
+					"match": "(?:^|(?<=;|\\*/))\\s*(?:[\\p{L}\\p{Nl}_][\\p{L}\\p{Nl}\\p{Nd}\\p{Mn}\\p{Mc}\\p{Pc}\\p{Cf}]*\\s*:\\s*)?(say|warn|call|trace|raise|return|exit|interpret|nop|leave|iterate|jump|use|requires|constant|readonly|expose|address|procedure|async|do|if|select|try|change(?=\\s+(?!(?:is|and|or|xor|not|shl|shr|ushr|default|when|to|as|then|with|by|over|of)\\b)[\\p{L}\\p{Nl}_]))\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})",
 					"captures": {
 						"1": {
 							"name": "keyword.control.reqq"
@@ -610,7 +610,7 @@
 					}
 				},
 				{
-					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(then|else|otherwise|do|finally)\\s+(say|warn|call|trace|raise|return|exit|interpret|nop|leave|iterate|jump|use|requires|constant|readonly|expose|address|procedure|async|do|if|select|try|change(?=\\s+(?!(?:is|and|or|xor|not|shl|shr|ushr|otherwise|when|to|as|then|with|by|over|of)\\b)[\\p{L}\\p{Nl}_]))\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})",
+					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(then|else|default|do|finally)\\s+(say|warn|call|trace|raise|return|exit|interpret|nop|leave|iterate|jump|use|requires|constant|readonly|expose|address|procedure|async|do|if|select|try|change(?=\\s+(?!(?:is|and|or|xor|not|shl|shr|ushr|default|when|to|as|then|with|by|over|of)\\b)[\\p{L}\\p{Nl}_]))\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})",
 					"captures": {
 						"1": {
 							"name": "keyword.control.reqq"
@@ -630,7 +630,7 @@
 				},
 				{
 					"name": "keyword.operator.word.reqq",
-					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(?:and|or|xor|not|is|shl|shr|ushr|otherwise)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})"
+					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(?:and|or|xor|not|is|shl|shr|ushr|default)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})"
 				},
 				{
 					"name": "keyword.operator.word.reqq",
@@ -646,7 +646,7 @@
 				},
 				{
 					"name": "keyword.control.reqq",
-					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(?:to|by|over|with|as|of|default|(?:out|ref)(?=\\s+(?!(?:to|do|as)\\b)[\\p{L}\\p{Nl}_])|using)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})(?!\\s*(?:$|[)\\],;]))"
+					"match": "(?<![\\p{L}\\p{Nd}_])(?:(?<!\\.)|(?<=\\.\\.))(?:to|by|over|with|as|of|(?:out|ref)(?=\\s+(?!(?:to|do|as)\\b)[\\p{L}\\p{Nl}_])|using)\\b(?!\\s*(?:[-+*/%]|\\*\\*|\\|\\|)?=(?!=))(?!\\s*:)(?!\\.\\p{L})(?!\\s*(?:$|[)\\],;]))"
 				}
 			]
 		},

@@ -1,17 +1,17 @@
      4 *-* x = select n
        *,* when 1 to "one"
        *,* when > 4 to "many"
-       *,* otherwise "some"
+       *,* default "some"
        *,* end
      5 *-*   when 1
        >>>   False
      6 *-*   when > 4
        >>>   True
        >>>   many
-     9 *-* y = select n when 1 to 1; otherwise 2; end
+     9 *-* y = select n when 1 to 1; default 2; end
      9 *-*   when 1
        >>>   False
-     9 *-*   otherwise 2
+     9 *-*   default 2
        >>>   2
        >>>   2
     10 *-* select n

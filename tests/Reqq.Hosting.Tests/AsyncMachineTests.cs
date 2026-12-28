@@ -192,7 +192,7 @@ public class AsyncMachineTests
 						finally
 							Gate.Finish(n + await Gate.Value(1))
 						end
-					otherwise
+					default
 						items = List of int()
 						items.Add(n)
 						try

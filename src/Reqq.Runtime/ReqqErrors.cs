@@ -10,9 +10,9 @@ namespace Reqq.Runtime;
 /// </remarks>
 public static class ReqqErrors
 {
-	/// <summary>RQ1000: a <c>select</c> with no matching <c>when</c> and no <c>otherwise</c>.</summary>
+	/// <summary>RQ1000: a <c>select</c> with no matching <c>when</c> and no <c>default</c>.</summary>
 	public static ReqqException NoMatchingWhen() =>
-		new(1000, "No 'when' matched and the 'select' has no 'otherwise'. Add an 'otherwise' for every other case: an empty one does nothing, where the 'select' gives no value.");
+		new(1000, "No 'when' matched and the 'select' has no 'default'. Add a 'default' for every other case: an empty one does nothing, where the 'select' gives no value.");
 
 	/// <summary>RQ1001: a power the numeric type cannot give.</summary>
 	public static ReqqException PowerNotDefined(string why) => new(1001, why);

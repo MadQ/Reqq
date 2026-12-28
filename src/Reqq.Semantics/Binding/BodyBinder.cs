@@ -1050,7 +1050,7 @@ sealed partial class BodyBinder
 					test = TraceTest(test, child.Span.Start, condition);
 				cases.Add(new BoundWhen(test, BindClause(child.After(Keyword.Then))));
 			}
-			else if (child.Kind == NodeKind.Otherwise)
+			else if (child.Kind == NodeKind.Default)
 			{
 				otherwise = BindStatements(child.Children, child);
 				if (Traces)

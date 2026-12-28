@@ -22,7 +22,7 @@ and it runs programs when you allow it to. To install it and run a script, see [
 | Substring, replace | `$name.Substring(1, 2)`, `$name.Replace("A", "4")` | `name.Substring(1, 2)`, `name.Replace("A", "4")` |
 | Split | `$parts = "a:b:c" -split ":"` | `parts = "a:b:c".Split(':')` |
 | Split into variables | `$user, $rest = "root:x:0" -split ":", 2` | `parse var line user ":" rest` |
-| Default for null | `$name ?? "nobody"` (PowerShell 7) | `name otherwise "nobody"` |
+| Default for null | `$name ?? "nobody"` (PowerShell 7) | `name default "nobody"` |
 | Date and time | `Get-Date -Format "yyyy-MM-dd HH:mm"` | `$"{DateTime.Now:yyyy-MM-dd HH:mm}"` |
 | Environment variable | `$env:PATH` | `Environment.GetEnvironmentVariable("PATH")` (needs a grant) |
 | The script's own folder | `$PSScriptRoot` | `script.folder` |
@@ -43,7 +43,7 @@ and it runs programs when you allow it to. To install it and run a script, see [
 | And, or, not | `-and`, `-or`, `-not` | `and`, `or`, `not` |
 | `if` | `if ($n -gt 3) { "many" } else { "few" }` | `if n > 3 then say "many"; else say "few"` |
 | `if` with several statements | `if (…) { … }` | `if … then do` … `end` |
-| `switch` | `switch ($w) { "start" { … } default { … } }` | `select w; when "start" then …; otherwise …; end` |
+| `switch` | `switch ($w) { "start" { … } default { … } }` | `select w; when "start" then …; default …; end` |
 | `foreach` | `foreach ($f in $files) { … }` | `do f over files` … `end` |
 | Count | `for ($i = 1; $i -le 3; $i++) { … }` | `do i = 1 to 3` … `end` |
 | `while` | `while ($n -lt 3) { … }` | `do while n < 3` … `end` |

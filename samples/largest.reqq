@@ -13,7 +13,7 @@ end
 
 folder = args[0]
 most = 10
-if args.Length > 1 then most = int.TryParse(args[1]) otherwise 0
+if args.Length > 1 then most = int.TryParse(args[1]) default 0
 if most < 1 then do
 	warn "How many to list is a number from 1."
 	exit 2

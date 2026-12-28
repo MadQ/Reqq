@@ -84,5 +84,5 @@ sealed partial class MethodCompiler
 		// A select that tests a value, which is held before it (BindSelect).
 		block.Syntax.Kind == NodeKind.Select && block.Statements is [BoundAssignment, BoundSelect]
 		|| !block.Statements.IsEmpty && block.Syntax.Kind is not (NodeKind.CompilationUnit or NodeKind.Procedure or NodeKind.Do or NodeKind.If or NodeKind.Select
-			or NodeKind.When or NodeKind.Otherwise or NodeKind.Try or NodeKind.Catch or NodeKind.Finally or NodeKind.Lambda);
+			or NodeKind.When or NodeKind.Default or NodeKind.Try or NodeKind.Catch or NodeKind.Finally or NodeKind.Lambda);
 }

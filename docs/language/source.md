@@ -109,7 +109,7 @@ Keywords are lowercase and not reserved: whether an identifier is used as a keyw
 
 `address and anyway arg as async await by call caseless catch change constant default do dynamic else end exit
 expose false finally forever if input interpret is iterate jump lam leave lower nop not null of or
-otherwise out over parse procedure pull raise readonly ref requires return same say select shl shr then to trace true
+out over parse procedure pull raise readonly ref requires return same say select shl shr then to trace true
 try until upper use using ushr value var warn when while with xor`
 
 ```rexx

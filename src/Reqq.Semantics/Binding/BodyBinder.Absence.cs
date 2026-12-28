@@ -16,7 +16,7 @@ namespace Reqq.Semantics.Binding;
 sealed partial class BodyBinder
 {
 	/// <summary>
-	/// <paramref name="text"/> read as text: <c>text otherwise ""</c>, so that a null string reads
+	/// <paramref name="text"/> read as text: <c>text default ""</c>, so that a null string reads
 	/// as <c>""</c>. What is never null is left as it is: a non-null literal, a concatenation and an
 	/// interpolated string.
 	/// </summary>
@@ -132,8 +132,8 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// The default dictionary of what <paramref name="node"/>'s <c>default</c> follows, which must be
-	/// a <c>Dictionary of (K, V)</c> type, without <c>?</c>; otherwise RQ0182 and <see langword="null"/>. A variable that
-	/// holds a dictionary is not one: <c>default</c> makes the dictionary.
+	/// a <c>Dictionary of (K, V)</c> type, without <c>?</c>; otherwise RQ0182 and <see langword="null"/>. After a value,
+	/// a variable that holds a dictionary too, <c>default</c> is the operator, and never comes here.
 	/// </summary>
 	TypeSymbol? DefaultDictionaryType(SyntaxNode node)
 	{

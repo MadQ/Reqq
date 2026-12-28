@@ -56,6 +56,54 @@ public class CompleteTests
 		await Assert.That(Names(Complete(session, entry))).Contains("Trim").And.DoesNotContain("say");
 	}
 	/// <summary>
+	/// <c>default</c> is offered only where it can stand, in the REPL as in an editor's script: after a value, whatever is around it; after a dictionary
+	/// type; and as the next part of a <c>select</c> or a <c>change</c>, where a name can't be and only <c>when</c>, <c>default</c> and <c>end</c> can.
+	/// </summary>
+	/// <remarks>
+	/// Each entry ends at the caret, after the <c>d</c> just typed. The expected text is every keyword offered, so that a case with <c>do</c> alone shows
+	/// that the rest of the list is as it was. It isn't offered where a value or a clause starts, after a type that is no dictionary, or after a <c>then</c>,
+	/// whose clause is still to come on the next line; nor a second time in a block. Names of a variable's own are in the next test.
+	/// </remarks>
+	[Test]
+	[Arguments("say name d|", "default do dynamic")]
+	[Arguments("say (name d|", "default do dynamic")]
+	[Arguments("x = int.TryParse(\"1\") d|", "default do dynamic")]
+	[Arguments("x = Dictionary of (string, int) d|", "default do dynamic")]
+	[Arguments("x as Dictionary of (string, int) d|", "default")]
+	[Arguments("select\n\twhen name = \"a\" then say 1\n\td|", "default")]
+	[Arguments("select name\n\twhen \"a\" then do\n\t\tsay 1\n\tend\n\td|", "default")]
+	[Arguments("x = select name\n\twhen \"a\" to 1\n\td|", "default")]
+	[Arguments("change name\n\twhen \"a\" to \"b\"\n\td|", "default")]
+	[Arguments("d|", "do dynamic")]
+	[Arguments("say d|", "do dynamic")]
+	[Arguments("say name\nd|", "do dynamic")]
+	[Arguments("x = List of int d|", "do dynamic")]
+	[Arguments("x as int d|", "")]
+	[Arguments("select\n\twhen name = \"a\" then\n\td|", "do dynamic")]
+	[Arguments("select\n\twhen name = \"a\" then say 1\n\tdefault say 2\n\td|", "do dynamic")]
+	[Arguments("change name\n\twhen \"a\" to \"b\"\n\tdefault \"c\"\n\td|", "")]
+	[Arguments("say \"d|", "")]
+	public async Task Default_is_offered_only_where_it_can_stand(string entry, string keywords)
+	{
+		var session = NewSession("name as string? = null");
+		var caret = entry.IndexOf('|');
+		foreach (var completions in new[] { Complete(session, entry), new ReqqEngine().Complete(entry.Remove(caret, 1), caret) })
+			await Assert.That(string.Join(" ", completions.Items.Where(i => i.Kind == ScriptCompletionKind.Keyword).Select(i => i.Text))).IsEqualTo(keywords);
+	}
+
+	/// <summary>
+	/// The session's own name comes before <c>default</c>, as <c>say name day</c> joins two values, and <c>default</c> comes right after it, before every
+	/// other keyword and type. At the next part of a <c>select</c> no name can stand, so <c>day</c> is not offered there, and with nothing typed the list has the block's three words.
+	/// </summary>
+	[Test]
+	public async Task A_variable_comes_before_default()
+	{
+		var session = NewSession("name as string? = null", "day = 1");
+		await Assert.That(string.Join(" ", Names(Complete(session, "say name d|")).Take(2))).IsEqualTo("day default");
+		await Assert.That(string.Join(" ", Names(Complete(session, "select day\n\twhen 1 then nop\n\t|")))).IsEqualTo("when default end");
+	}
+
+	/// <summary>
 	/// Completing in an entry that requires a library does not ask the host for it, and still offers members: the <c>reqq</c> command
 	/// notes a library it refuses, and would tell the user to allow it at a later entry that has nothing to do with it.
 	/// </summary>

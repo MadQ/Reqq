@@ -97,7 +97,7 @@ line after its `end`.
 ## Higher or lower
 
 Now there are three cases: too low, too high, and right. [`select`](../../language/conditions.md#select) runs the first `when` whose
-condition is true, and `otherwise` when none is. Type `50`, `25` and `42` again:
+condition is true, and `default` when none is. Type `50`, `25` and `42` again:
 
 <!--
 -- input: 50
@@ -114,7 +114,7 @@ do forever
 	select
 		when guess < secret then say "Higher."
 		when guess > secret then say "Lower."
-		otherwise
+		default
 			say "Yes!"
 			leave
 	end
@@ -128,7 +128,7 @@ Higher.
 Yes!
 ```
 
-A `then` takes one instruction, and `otherwise` takes all the lines up to the `end` of the `select`. The `leave` leaves the loop,
+A `then` takes one instruction, and `default` takes all the lines up to the `end` of the `select`. The `leave` leaves the loop,
 not only the `select`.
 
 ## Cope with an answer that is no number
@@ -159,7 +159,7 @@ do forever
 		when guess is null then say "That is not a number I know."
 		when guess < secret then say "Higher."
 		when guess > secret then say "Lower."
-		otherwise
+		default
 			say "Yes!"
 			leave
 	end
@@ -174,7 +174,7 @@ Yes!
 ```
 
 Test for it with `is null`, and do that **first**. A `null` is neither lower nor higher than 42, so without that line it would
-fall through to `otherwise`, and `fifty` would win the game.
+fall through to `default`, and `fifty` would win the game.
 
 ## Let the player give up
 
@@ -201,7 +201,7 @@ do forever
 		when guess is null then say "That is not a number I know."
 		when guess < secret then say "Higher."
 		when guess > secret then say "Lower."
-		otherwise
+		default
 			say "Yes!"
 			leave
 	end
@@ -247,7 +247,7 @@ do tries = 1 by 1
 		when guess is null then say "That is not a number I know."
 		when guess < secret then say "Higher."
 		when guess > secret then say "Lower."
-		otherwise
+		default
 			say "Yes! Tries:" tries
 			leave
 	end
@@ -336,7 +336,7 @@ do tries = 1 by 1
 		when guess is null then say "That is not a number I know."
 		when guess < secret then say "Higher."
 		when guess > secret then say "Lower."
-		otherwise
+		default
 			say "Yes! Tries:" tries
 			leave
 	end

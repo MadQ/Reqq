@@ -149,12 +149,12 @@ public class StatementBindingTests
 
 	/// <summary>
 	/// <c>select</c>: each <c>when</c> condition is a <c>bool</c>, tested in order, with
-	/// <c>otherwise</c> as the default.
+	/// <c>default</c> for the rest.
 	/// </summary>
 	[Test]
 	public async Task Select() =>
-		await Assert.That(TopLevel("n = 1\nselect\nwhen n < 0 then say \"neg\"\nwhen n = 0 then say \"zero\"\notherwise\nsay \"pos\"\nend"))
-			.IsEqualTo("(= n int:1) | (select (when (< int n int:0) (say string:\"neg\")) (when (= int n int:0) (say string:\"zero\")) (otherwise (block (say string:\"pos\"))))");
+		await Assert.That(TopLevel("n = 1\nselect\nwhen n < 0 then say \"neg\"\nwhen n = 0 then say \"zero\"\ndefault\nsay \"pos\"\nend"))
+			.IsEqualTo("(= n int:1) | (select (when (< int n int:0) (say string:\"neg\")) (when (= int n int:0) (say string:\"zero\")) (default (block (say string:\"pos\"))))");
 
 	/// <summary>
 	/// What this slice does not bind yet says so, rather than binding to something wrong: a

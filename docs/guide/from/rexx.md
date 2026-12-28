@@ -29,7 +29,7 @@ Take 1 off every absolute column. Relative moves (`+10`, `-3`) stay as they are.
 ### The same
 
 `say`, `nop`, `exit`, `if` … `then` … `else`, `do` … `end`, `do forever`, `do while`, `do i = 1 to 10 by 2`, `do i = 1 to 10 while x`, `leave`, `iterate`,
-`end i`, `select` with `when` and `otherwise`, `parse` with `var`, `value` and `upper`, nesting `/* */` comments, `||`,
+`end i`, `select` with `when`, `parse` with `var`, `value` and `upper`, nesting `/* */` comments, `||`,
 and joining by a blank or by abutting all work much as you know them.
 
 ### Spelled differently
@@ -42,6 +42,7 @@ and joining by a blank or by abutting all work much as you know them.
 | True, false | `1`, `0` | `true`, `false`; `say 1 = 1` writes `True` |
 | Integer division, remainder | `7 % 2`, `7 // 2` | `7 / 2` (integers), `7 % 2` |
 | Test at the bottom | `do until x` at the top | `do` … `end until x` (written where it is tested) |
+| No `when` holds | `otherwise` | `default` |
 | Count only | `do 5` | `do i = 1 to 5` |
 | Loop over items | `do i = 1 to items.0` | `do item over items` |
 | Procedure | `name: procedure` … `return` | `procedure name` … `end` |

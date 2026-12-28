@@ -1,6 +1,6 @@
 -- invalid: RQ0100 RQ0192 RQ0203 RQ0102 RQ0105 RQ0102 RQ0101 RQ0123 RQ0137
 -- What the binder rejects: a name that is not there, a constant, a read-only variable, a new value and a pattern of another type, a dotted test that is
--- no condition, a variable as a pattern, an 'otherwise' operator after a value that is never null, and a member that can't be written.
+-- no condition, a variable as a pattern, a 'default' operator after a value that is never null, and a member that can't be written.
 constant C = 1
 readonly R = 2
 x = 1
@@ -12,5 +12,5 @@ change x when 1 to "one"
 change x when "a" to 2
 change s when .Length to "b"
 change x when x to 2
-change x when 1 to 2 otherwise 3
+change x when 1 to 2 default 3
 change s.Length when 1 to 2

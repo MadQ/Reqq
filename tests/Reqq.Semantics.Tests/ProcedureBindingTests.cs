@@ -86,20 +86,20 @@ public class ProcedureBindingTests
 	/// and returns (§7); in a procedure that returns a value it is an error, as is a value returned
 	/// from a procedure declared to return nothing... which Reqq cannot declare, so the case is a
 	/// bare <c>return</c> where a value is due. The tree's comparison reads <c>p</c> as text,
-	/// <c>p otherwise ""</c>, since a null string compares as <c>""</c> (language design §5).
+	/// <c>p default ""</c>, since a null string compares as <c>""</c> (language design §5).
 	/// </summary>
 	[Test]
 	public async Task Returning_a_void_call()
 	{
 		await Assert.That(Body("procedure save(p as string)\nif p = \"\" then return warn(\"no path\")\nend\nprocedure warn(m as string)\nsay m\nend", "save"))
-			.IsEqualTo("(if (= string (otherwise string p string:\"\") string:\"\") (block (call warn string:\"no path\") (return)))");
+			.IsEqualTo("(if (= string (default string p string:\"\") string:\"\") (block (call warn string:\"no path\") (return)))");
 		await Assert.That(DiagnosticIds("procedure f as int\nreturn\nend")).IsEqualTo("RQ0113");
 		await Assert.That(DiagnosticIds("procedure f(c as bool)\nif c then return\nreturn 1\nend")).IsEqualTo("RQ0113");
 	}
 
 	/// <summary>
 	/// A procedure that returns a value must not reach its <c>end</c>; the check is conservative
-	/// (both branches of an <c>if</c>, every case and an <c>otherwise</c> of a <c>select</c>, a
+	/// (both branches of an <c>if</c>, every case and a <c>default</c> of a <c>select</c>, a
 	/// <c>do forever</c> with no <c>leave</c>).
 	/// </summary>
 	[Test]

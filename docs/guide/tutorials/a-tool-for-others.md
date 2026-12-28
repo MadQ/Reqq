@@ -125,7 +125,7 @@ do while name.StartsWith('-')
 	parse var name option name
 	select
 		when option = "-q" then quiet = true
-		otherwise
+		default
 			warn "usage: fp [-q] [name]"
 			exit 2
 	end
@@ -169,7 +169,7 @@ do while name.StartsWith('-')
 	parse var name option name
 	select
 		when option = "-q" then quiet = true
-		otherwise
+		default
 			warn "usage: fp [-q] [name]"
 			exit 2
 	end
@@ -269,7 +269,7 @@ do while name.StartsWith('-')
 	parse var name option name
 	select
 		when option = "-q" then quiet = true
-		otherwise
+		default
 			warn "usage: fp [-q] [name]"
 			exit 2
 	end
@@ -412,7 +412,7 @@ do while name.StartsWith('-')
 	select
 		when option = "-a" then everywhere = true
 		when option = "-q" then quiet = true
-		otherwise
+		default
 			warn "usage: fp [-a] [-q] [name]"
 			exit 2
 	end

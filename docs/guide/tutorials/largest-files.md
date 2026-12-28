@@ -33,7 +33,7 @@ end
 
 folder = args[0]
 most = 10
-if args.Length > 1 then most = int.TryParse(args[1]) otherwise 0
+if args.Length > 1 then most = int.TryParse(args[1]) default 0
 if most < 1 then do
 	warn "How many to list is a number from 1."
 	exit 2
@@ -52,7 +52,7 @@ To list: 10
 	first one. Asking for one that was not passed is an error, so the script looks at `args.Length` first.
 - `most = 10` is the default. A second argument replaces it.
 - `int.TryParse` is .NET's. In Reqq, with the text alone, it gives the number, or `null` when the text is not one.
-- [`otherwise`](../../language/expressions.md) gives the value to use instead of a `null`. Here that is `0`, so one
+- [`default`](../../language/expressions.md) gives the value to use instead of a `null`. Here that is `0`, so one
 	test, `most < 1`, catches `lots`, `2.5`, `0` and `-3`.
 - [`warn`](../../language/instructions.md#warn) writes to the error output, and `exit 2` ends the script with that
 	[exit code](../../language/command.md#exit-code).
@@ -250,7 +250,7 @@ end
 
 folder = args[0]
 most = 10
-if args.Length > 1 then most = int.TryParse(args[1]) otherwise 0
+if args.Length > 1 then most = int.TryParse(args[1]) default 0
 if most < 1 then do
 	warn "How many to list is a number from 1."
 	exit 2

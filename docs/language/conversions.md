@@ -96,7 +96,7 @@ itself. So `level += 5` works on a `byte`. `level += n` with an `int` variable `
 
 `null` goes to a type that may be null: a `string`, another class, or a type with `?`. It does not go to an `int`. A value goes
 to its `?` type by itself, and an `int?` to a `long?` as an `int` to a `long`; the way back needs [a cast or
-`otherwise`](#nullable-values). See [null and absence](null.md).
+`default`](#nullable-values). See [null and absence](null.md).
 
 ### Tuples and literals
 
@@ -199,12 +199,12 @@ type, and `NaN` gives 0. Under `#checked off`, `byte(300.7)` with the number in 
 ### Nullable values
 
 A cast takes the value out of a nullable one. A null has no value to take: that is an `InvalidOperationException`. Where null is
-possible, give a value for it with [`otherwise`](null.md#otherwise).
+possible, give a value for it with [`default`](null.md#default).
 
 ```rexx
 age as int? = 41
 missing as int? = null
-say long(age) int(missing otherwise 0)
+say long(age) int(missing default 0)
 ```
 
 ```output
@@ -275,7 +275,7 @@ n = int("10")
 
 ```rexx
 say int.Parse("10") + 1
-say int.TryParse("ten") otherwise 0
+say int.TryParse("ten") default 0
 ```
 
 ```output
@@ -285,7 +285,7 @@ say int.TryParse("ten") otherwise 0
 
 - **`Parse` raises a `FormatException`** when the text is not a number, an `OverflowException` when the number does not fit, and an
 	`ArgumentNullException` when the text is null.
-- **`TryParse` without its last argument** gives the number, or null in each of those cases. `otherwise` then gives a value for
+- **`TryParse` without its last argument** gives the number, or null in each of those cases. `default` then gives a value for
 	null. This is a [try-call](arguments.md#try-calls), which works for other .NET methods shaped like it too.
 - **With `out`,** `int.TryParse(text, out n)` returns `True` or `False` and puts the number in `n`
 	([arguments](arguments.md)).

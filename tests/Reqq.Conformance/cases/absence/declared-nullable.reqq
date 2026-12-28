@@ -12,4 +12,4 @@ say maybes.Count
 name as string
 say "[" || name || "]" (name is null)
 maybe as string?
-say "[" || maybe || "]" (maybe is null) (maybe otherwise "none")
+say "[" || maybe || "]" (maybe is null) (maybe default "none")

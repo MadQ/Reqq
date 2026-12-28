@@ -6,7 +6,7 @@ procedure attempt(what as int)
 		select
 			when what = 1 then say int.Parse("nope")
 			when what = 2 then raise InvalidOperationException("bad state")
-			otherwise raise NotSupportedException("not this")
+			default raise NotSupportedException("not this")
 		end
 	catch e as InvalidOperationException
 		say "invalid:" e.Message

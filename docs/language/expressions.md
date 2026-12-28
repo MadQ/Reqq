@@ -35,7 +35,7 @@ Operators from tightest to loosest. An operator on a higher row is applied first
 | 9 | `and` |
 | 10 | `xor` |
 | 11 | `or` |
-| 12 | `otherwise` |
+| 12 | `default` |
 
 All binary operators but `**` are left-associative: `10 - 4 - 3` is `3`, and `2 ** 3 ** 2` is `2 ** 9`.
 
@@ -209,16 +209,16 @@ count: 3
 	`as`, `catch`, `finally`, `end`, `anyway`), that is an operator, or `lam`, never starts a concatenated term, so it ends the
 	expression before it. Where a word that separates starts an expression, it is an ordinary name.
 
-## `otherwise`
+## `default`
 
-`a otherwise b` is `a`, unless `a` is null: then it is `b`. It is C#'s `??`: `b` is evaluated only when `a` is null. An
+`a default b` is `a`, unless `a` is null: then it is `b`. It is C#'s `??`: `b` is evaluated only when `a` is null. An
 empty string is not null.
 
 ```rexx
 -- warning: RQ0223
 name as string? = null
-say "name:" (name otherwise "none")
-say "name:" name otherwise "none"
+say "name:" (name default "none")
+say "name:" name default "none"
 ```
 
 ```output
@@ -229,6 +229,9 @@ name:
 **It binds loosest of all,** so the second line above joins `"name:"` and `name` first, and that is never null: the warning
 [RQ0223](../diagnostics/RQ0223.md). Put parentheses around it inside a longer expression. A left side that can never be null, such as an `int`, is
 [RQ0123](../diagnostics/RQ0123.md). See [null and absence](null.md).
+
+Right after the type `Dictionary of (K, V)`, `default` is the [dictionary's](collections.md#dictionaries-with-a-default) instead, and takes one operand.
+A type is never null, so the two never meet.
 
 ## `await`
 
@@ -293,14 +296,14 @@ ordinary name.
 | [RQ0108](../diagnostics/RQ0108.md) | A constant result that does not fit its type. |
 | [RQ0109](../diagnostics/RQ0109.md) | Division by a constant zero. |
 | [RQ0118](../diagnostics/RQ0118.md) | The value of an `await` that gives none. |
-| [RQ0123](../diagnostics/RQ0123.md) | `otherwise` after a value that is never null. |
+| [RQ0123](../diagnostics/RQ0123.md) | `default` after a value that is never null. |
 | [RQ0127](../diagnostics/RQ0127.md) | Several operators fit, none better than the rest, as for `ulong + int`. |
 | [RQ0168](../diagnostics/RQ0168.md) | `await` of a value that cannot be awaited. |
 | [RQ0204](../diagnostics/RQ0204.md), [RQ1018](../diagnostics/RQ1018.md) | `is same as` with a value type or a string. |
 | [RQ0205](../diagnostics/RQ0205.md) | A blank before `[` after a value that can be indexed (a warning). |
 | [RQ0221](../diagnostics/RQ0221.md) | An `object` compared with a string (a warning). |
 | [RQ0222](../diagnostics/RQ0222.md) | `not` before a comparison of whole numbers (a warning). |
-| [RQ0223](../diagnostics/RQ0223.md) | `otherwise` after joined text (a warning). |
+| [RQ0223](../diagnostics/RQ0223.md) | `default` after joined text (a warning). |
 | [RQ0224](../diagnostics/RQ0224.md) | A comparison after joined text that starts with a string (a hint). |
 | [RQ1001](../diagnostics/RQ1001.md) | A power with no result of the type. |
 | [RQ1002](../diagnostics/RQ1002.md) | An operator is not defined for the types `dynamic` values have at run time. |
@@ -312,7 +315,7 @@ ordinary name.
 
 - [Patterns after `is`](patterns.md), to compare one value with several.
 - [`if` as a value](conditions.md#if-as-a-value), for one of two values, and [`select`](conditions.md#select-as-a-value), for one of several.
-- [Null and absence](null.md), for `otherwise` and what null does.
+- [Null and absence](null.md), for `default` and what null does.
 - [Conversions and casts](conversions.md), when two types do not mix.
 - [Conditions](conditions.md), where comparisons are used.
 - [A tour in ten minutes](../guide/start/tour.md), with operators in use.

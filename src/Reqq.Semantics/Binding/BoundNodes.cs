@@ -184,7 +184,7 @@ public sealed class BoundIsType(SyntaxNode syntax, BoundExpression operand, Type
 	public bool Negated { get; } = negated;
 }
 
-/// <summary><c>a otherwise b</c>, C#'s <c>??</c>: <c>a</c> unless it is null; <c>b</c> is evaluated only then.</summary>
+/// <summary><c>a default b</c>, C#'s <c>??</c>: <c>a</c> unless it is null; <c>b</c> is evaluated only then.</summary>
 public sealed class BoundCoalesce(SyntaxNode syntax, BoundExpression left, BoundExpression right, TypeSymbol type) : BoundExpression(syntax, type)
 {
 	/// <summary>The value used when it is not null. For a <c>T?</c> whose result is <c>T</c>, the tier unwraps it.</summary>
@@ -553,7 +553,7 @@ public sealed class BoundSelectValue(SyntaxNode syntax, BoundAssignment? held, I
 	/// <summary>The cases, in order.</summary>
 	public ImmutableArray<BoundSelectCase> Cases { get; } = cases;
 
-	/// <summary>The value when no condition is true; <see langword="null"/> when there is no <c>otherwise</c>.</summary>
+	/// <summary>The value when no condition is true; <see langword="null"/> when there is no <c>default</c>.</summary>
 	public BoundExpression? Otherwise { get; } = otherwise;
 
 	/// <summary>
@@ -922,13 +922,13 @@ public sealed class BoundRaise(SyntaxNode syntax, BoundExpression? value, Variab
 /// <summary>One <c>when condition then clause</c> of a <c>select</c>.</summary>
 public readonly record struct BoundWhen(BoundExpression Condition, BoundStatement Body);
 
-/// <summary><c>select … end</c>: the first <c>when</c> whose condition is true runs, else <c>otherwise</c>.</summary>
+/// <summary><c>select … end</c>: the first <c>when</c> whose condition is true runs, else <c>default</c>.</summary>
 public sealed class BoundSelect(SyntaxNode syntax, ImmutableArray<BoundWhen> cases, BoundStatement? otherwise) : BoundStatement(syntax)
 {
 	/// <summary>The cases, in order.</summary>
 	public ImmutableArray<BoundWhen> Cases { get; } = cases;
 
-	/// <summary>What runs when no case does; <see langword="null"/> when there is no <c>otherwise</c>.</summary>
+	/// <summary>What runs when no case does; <see langword="null"/> when there is no <c>default</c>.</summary>
 	public BoundStatement? Otherwise { get; } = otherwise;
 }
 

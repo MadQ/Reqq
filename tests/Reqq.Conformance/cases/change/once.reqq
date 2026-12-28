@@ -10,7 +10,7 @@ change xs[Say("index", 1)]
 	when 5 to Say("not this", 1)
 	when 6 to Say("this", 60)
 	when 60 to Say("nor this", 0)
-	otherwise Say("nor that", 0)
+	default Say("nor that", 0)
 end
 say string.Join(" ", xs)
 change xs[Say("index", 0)] when 1 to Say("no", 2)

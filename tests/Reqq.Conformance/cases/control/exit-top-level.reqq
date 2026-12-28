@@ -4,7 +4,7 @@ do i = 1 to 3
 	do j = 1 to 3
 		select
 			when i = 2 and j = 2 then exit
-			otherwise say i j
+			default say i j
 		end
 	end
 	say "row" i

@@ -24,7 +24,7 @@ programs when you allow it to. To install it and run a script, see [the first sc
 | Upper case | `${name^^}` | `name.ToUpper()` |
 | Split at a character | `IFS=: read -ra parts <<<"a:b:c"` | `parts = "a:b:c".Split(':')` |
 | Split into variables | `IFS=: read -r user _ uid <<<"$line"` | `parse var line user ":" . ":" uid` |
-| Default for a missing value | `${1:-nobody}` | `name otherwise "nobody"` (not for an empty one) |
+| Default for a missing value | `${1:-nobody}` | `name default "nobody"` (not for an empty one) |
 | Environment variable | `$PATH` | `Environment.GetEnvironmentVariable("PATH")` (needs a grant) |
 | Array | `items+=(c); echo ${#items[@]}` | `items = List of string(["a", "b"]); items.Add("c"); say items.Count` |
 | Associative array | `declare -A ages; ((ages[ada]+=36))` | `ages = Dictionary of (string, int) default 0; ages["ada"] += 36` |
@@ -40,7 +40,7 @@ programs when you allow it to. To install it and run a script, see [the first sc
 | Empty string | `[[ -z $name ]]` | `name = ""` |
 | And, not | `[[ -d . && ! -f nope ]]` | `Directory.Exists(".") and not File.Exists("nope")` |
 | Match a pattern | `[[ $f =~ \.log$ ]]` | `Regex.IsMatch(f, @"\.log$")` |
-| `case` | `case $w in start\|run) …;; esac` | `select; when w is "start" or "run" then say "go"; otherwise nop; end` |
+| `case` | `case $w in start\|run) …;; esac` | `select; when w is "start" or "run" then say "go"; default nop; end` |
 | `for … in` | `for f in apple pear; do …; done` | `do f over ["apple", "pear"]; say f; end` |
 | Count | `for ((i=1; i<=3; i++))` | `do i = 1 to 3` … `end` |
 | `while` | `while ((n < 3)); do …; done` | `do while n < 3` … `end` |
@@ -281,7 +281,7 @@ An argument that was not passed is different. It is null, which reads as empty:
 ```rexx
 parse arg name
 say "[" || name || "]"
-say name otherwise "nobody"
+say name default "nobody"
 ```
 
 ```output

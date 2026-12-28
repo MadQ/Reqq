@@ -270,10 +270,14 @@ sealed partial class BodyBinder
 	/// <summary><c>Environment.SpecialFolder</c>: a nested type as a script names it, without its namespace.</summary>
 	static string NestedName(Type type) => type.DeclaringType is { } outer ? $"{NestedName(outer)}.{type.Name}" : type.Name;
 
-	/// <summary>The hint for <c>lam x to say x</c>: an instruction's word where a value is; and for <c>x = if(a) to 1 else 2</c>, which calls <c>if</c>.</summary>
+	/// <summary>
+	/// The hint for <c>lam x to say x</c>: an instruction's word where a value is; for <c>x = if(a) to 1 else 2</c>, which calls <c>if</c>;
+	/// and for <c>x otherwise 0</c>, which joins <c>x</c>, a variable and <c>0</c> since the operator is <c>default</c>.
+	/// </summary>
 	static string? InstructionHint(string name) => name is "say" or "call" or "raise"
 		? $"'{name}' is an instruction, not a value: for instructions in a lambda, write them between 'do' and 'end' instead of after 'to'."
-		: name == "if" ? "An 'if' that gives a value has a blank after it and a condition on its line: 'if (a > b) to a else b'." : null;
+		: name == "if" ? "An 'if' that gives a value has a blank after it and a condition on its line: 'if (a > b) to a else b'."
+		: name == "otherwise" ? "Reqq's word for 'otherwise' is 'default': 'name default \"none\"'." : null;
 
 	// ── Operators ───────────────────────────────────────────────────────────────────
 
@@ -354,14 +358,14 @@ sealed partial class BodyBinder
 		var members = node.TokenKind is TokenKind.Equals or TokenKind.EqualsEquals or TokenKind.LessGreater or TokenKind.Less or TokenKind.LessEquals
 			or TokenKind.Greater or TokenKind.GreaterEquals || node.Keyword is Keyword.And or Keyword.Or or Keyword.Xor;
 		var left = delegates ? BindValue(children[0]) : members ? BindMember(children[0]) : BindExpression(children[0]);
-		var right = delegates ? BindValue(children[1]) : members || node.Keyword == Keyword.Otherwise ? BindMember(children[1]) : BindExpression(children[1]);
+		var right = delegates ? BindValue(children[1]) : members || node.Keyword == Keyword.Default ? BindMember(children[1]) : BindExpression(children[1]);
 		if (node.TokenKind == TokenKind.BarBar)
 			return Concatenate(node, left, right, "");
-		if (node.Keyword == Keyword.Otherwise)
+		if (node.Keyword == Keyword.Default)
 		{
-			// '"name:" name otherwise "none"': 'otherwise' binds looser than the blank, so it asks whether the joined text is null.
+			// '"name:" name default "none"': 'default' binds looser than the blank, so it asks whether the joined text is null.
 			if (left is BoundConcatenation or BoundInterpolatedString)
-				Report(DiagnosticCode.OtherwiseAfterText, node);
+				Report(DiagnosticCode.DefaultAfterText, node);
 			return BindCoalesce(node, left, right);
 		}
 
@@ -557,7 +561,7 @@ sealed partial class BodyBinder
 		return new BoundConcatenation(node, left, right, separator);
 	}
 
-	/// <summary><c>a otherwise b</c>: C#'s <c>??</c>, with its result type (<c>T</c> for a <c>T?</c> left side when <c>b</c> converts to <c>T</c>).</summary>
+	/// <summary><c>a default b</c>: C#'s <c>??</c>, with its result type (<c>T</c> for a <c>T?</c> left side when <c>b</c> converts to <c>T</c>).</summary>
 	BoundExpression BindCoalesce(SyntaxNode node, BoundExpression left, BoundExpression right)
 	{
 		var type = left.Type;

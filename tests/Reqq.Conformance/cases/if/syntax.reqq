@@ -13,8 +13,8 @@ if n = 5 to 1
 else 2
 if n > 1 if n > 2 then say "x"; else say "y"
 if n = if n = 5 to 5 else 2 say "x"
-if n = select n when 5 to 5; otherwise 6; end say "x"
+if n = select n when 5 to 5; default 6; end say "x"
 if if n = 5 to true else false say "x"
-if select n when 5 to true; otherwise false; end do
+if select n when 5 to true; default false; end do
 	say "x"
 end

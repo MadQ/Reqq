@@ -131,17 +131,17 @@ False
 gone: True
 ```
 
-## `otherwise`
+## `default`
 
-`a otherwise b` is `a`, unless `a` is null: then it is `b`. It is C#'s `??`. An empty string is not null. It binds loosest of all,
+`a default b` is `a`, unless `a` is null: then it is `b`. It is C#'s `??`. An empty string is not null. It binds loosest of all,
 so it takes parentheses inside a longer expression too.
 
 ```rexx
 name as string? = null
 count as int? = null
-say name otherwise "anonymous"
-say "count:" (count otherwise 0)
-say (count otherwise 5) + 1
+say name default "anonymous"
+say "count:" (count default 0)
+say (count default 5) + 1
 ```
 
 ```output
@@ -150,7 +150,7 @@ count: 0
 6
 ```
 
-The rules are with the other [operators](expressions.md#otherwise).
+The rules are with the other [operators](expressions.md#default).
 
 ## Nullable types
 
@@ -169,7 +169,7 @@ Operators on a nullable value work as C#'s do:
 - **`<`, `>`, `<=` and `>=` with a null number are `False`.**
 - **Two nulls are equal.** A null number is not equal to any number.
 - **Null strings compare as `""`,** in order too.
-- **A `bool?` is not a condition** ([RQ0102](../diagnostics/RQ0102.md)). Write `ready otherwise false`.
+- **A `bool?` is not a condition** ([RQ0102](../diagnostics/RQ0102.md)). Write `ready default false`.
 	What `and` and `or` make of a null is with the [operators](expressions.md#and-or-xor-not).
 
 ```rexx
@@ -179,7 +179,7 @@ say a + 1
 say "[" || b + 1 || "]"
 say (b < 1) (b >= 1) (a = b)
 ready as bool? = null
-if ready otherwise false then say "go"
+if ready default false then say "go"
 else say "wait"
 ```
 
@@ -251,7 +251,7 @@ A typed target takes null only when its type may be null, as `count as int?`; wi
 
 ```rexx
 parse arg folder
-say (folder is null) (folder otherwise ".")
+say (folder is null) (folder default ".")
 ```
 
 ```output
@@ -307,7 +307,7 @@ end
 | [RQ0102](../diagnostics/RQ0102.md) | A null or a nullable value goes to a type that cannot be null, or a `bool?` is a condition. |
 | [RQ0107](../diagnostics/RQ0107.md) | `= null` or `<> null` is written for a null test. |
 | [RQ0119](../diagnostics/RQ0119.md) | A first value of `null` gives a variable no type. |
-| [RQ0123](../diagnostics/RQ0123.md) | `is null` or `otherwise` is used on a value that is never null. |
+| [RQ0123](../diagnostics/RQ0123.md) | `is null` or `default` is used on a value that is never null. |
 | [RQ0129](../diagnostics/RQ0129.md) | A member of the value is used on the nullable one, without `Value`. |
 | [RQ1002](../diagnostics/RQ1002.md) | An operator does not fit a null `dynamic` value. |
 | [RQ1004](../diagnostics/RQ1004.md) | A member of a null value is used, or a null collection is written to. |
@@ -317,7 +317,7 @@ end
 ## See also
 
 - [Types](types.md#nullable-types-)
-- [Expressions and operators](expressions.md#otherwise)
+- [Expressions and operators](expressions.md#default)
 - [Conversions and casts](conversions.md)
 - [Arrays, lists and dictionaries](collections.md)
 - [Coming from C#](../guide/from/csharp.md#null-reads-as-empty-for-strings-and-collections)

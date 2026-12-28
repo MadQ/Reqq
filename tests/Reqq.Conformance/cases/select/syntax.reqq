@@ -1,6 +1,6 @@
 -- invalid: RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0025
 -- What the parser rejects: 'then' where 'to' goes, and 'to' where 'then' does; a whole comparison after a value to test; no 'when'; a 'when' with no
--- test, with a value to test and without; a clause that is none of the block's; a 'when' after 'otherwise'.
+-- test, with a value to test and without; a clause that is none of the block's; a 'when' after 'default'.
 n = 5
 a = select n when 1 then 2; end
 b = select when n = 1 then 2; end
@@ -9,7 +9,7 @@ select n
 end
 select
 	when n = 1 to 5
-	otherwise
+	default
 end
 c = select n when n = 1 to 2; end
 d = select n
@@ -19,6 +19,6 @@ f = select when to 1; end
 g = select n
 	say 1
 	when 1 to 2
-	otherwise 3
+	default 3
 	when 4 to 5
 end

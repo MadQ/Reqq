@@ -12,7 +12,7 @@ sealed partial class BodyBinder
 {
 	/// <summary>
 	/// A <c>change</c>. The object and the index of the target are evaluated once, as for <c>+=</c>, then its value is read, which the
-	/// tests and the new values see as <c>.name</c>. The first test that is true assigns its value, else <c>otherwise</c> does; when
+	/// tests and the new values see as <c>.name</c>. The first test that is true assigns its value, else <c>default</c> does; when
 	/// there is none, nothing is assigned.
 	/// </summary>
 	BoundStatement? BindChange(SyntaxNode clause)
@@ -40,7 +40,7 @@ sealed partial class BodyBinder
 				if (NewValue(child, child.Children[^1]) is { } assignment)
 					cases.Add(new BoundWhen(test, assignment));
 			}
-			else if (child.Kind == NodeKind.ChangeOtherwise)
+			else if (child.Kind == NodeKind.ChangeDefault)
 			{
 				otherwise = NewValue(child, child.Children[^1]);
 				if (Traces && otherwise is not null)

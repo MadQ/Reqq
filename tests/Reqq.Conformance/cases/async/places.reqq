@@ -21,7 +21,7 @@ async procedure sums(n as int)
 	if await later(1) = 1 then say "tested"
 	select
 		when total > 5 then say await later(total)
-		otherwise say "small"
+		default say "small"
 	end
 	try
 		x = await later(7)

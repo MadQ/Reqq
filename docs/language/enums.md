@@ -36,7 +36,7 @@ An enum is expected in these places:
 	`return` in a procedure declared with `as`, or an element of a literal whose type is declared.
 - **Beside an enum in a literal:** `[DayOfWeek.Monday, Friday]`.
 - **Beside an enum,** with `=`, `<>`, `<` and the like, `and`, `or`, `xor` and `-`.
-- **After `otherwise`.**
+- **After `default`.**
 - **After `is`,** in a [pattern](patterns.md): `day is Saturday or Sunday`.
 
 `and`, `or`, `xor`, `not` and parentheses pass it on to the names inside them.

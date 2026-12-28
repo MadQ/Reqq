@@ -1154,7 +1154,7 @@ sealed partial class BodyBinder
 			if (fallback is BoundLiteral or BoundDefault or BoundVariable or BoundError)
 				return new BoundCoalesce(call, receiver, fallback, underlying);
 
-			// The argument of a .NET call runs whether or not the value is null, as in C#: 'otherwise' alone would skip it.
+			// The argument of a .NET call runs whether or not the value is null, as in C#: 'default' alone would skip it.
 			// Spilled after the receiver, so their effects come in the order they are written.
 			var spilled = ImmutableArray.CreateBuilder<BoundAssignment>(2);
 			if (receiver is not BoundVariable)
@@ -1667,7 +1667,7 @@ sealed partial class BodyBinder
 		if (Unretyped(ReceiverOf(place)) is not BoundFieldAccess { Type.ClrType.IsValueType: true })
 		{
 			// A compound assignment reads the same place first, and so does a 'change', so a null receiver is found by that.
-			if (Unretyped(place) is IWrittenPlace written && !(at.Kind == NodeKind.Assignment && at.TokenKind != TokenKind.Equals) && at.Kind is not (NodeKind.ChangeWhen or NodeKind.ChangeOtherwise))
+			if (Unretyped(place) is IWrittenPlace written && !(at.Kind == NodeKind.Assignment && at.TokenKind != TokenKind.Equals) && at.Kind is not (NodeKind.ChangeWhen or NodeKind.ChangeDefault))
 				written.IsWritten = true;
 			return new BoundMemberAssignment(at, place, value);
 		}

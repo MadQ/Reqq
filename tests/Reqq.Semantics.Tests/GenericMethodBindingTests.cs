@@ -110,7 +110,7 @@ public class GenericMethodBindingTests
 	/// <summary>
 	/// A null receiver reads as empty for an extension method only where its <c>this</c>
 	/// parameter is a sequence (language design §5): <c>Count</c>'s takes an
-	/// <c>IEnumerable of TSource</c>, so the receiver is passed as <c>items otherwise &lt;an empty
+	/// <c>IEnumerable of TSource</c>, so the receiver is passed as <c>items default &lt;an empty
 	/// array&gt;</c>; <c>GetValueOrDefault</c>'s takes an <c>IReadOnlyDictionary</c>, which an
 	/// empty array is not, so the receiver is passed as it is and the method throws on a null, as
 	/// in C#. The output of the second only shows the exception, not that the binder chose not to

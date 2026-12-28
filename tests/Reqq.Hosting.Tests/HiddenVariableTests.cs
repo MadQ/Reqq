@@ -90,9 +90,9 @@ public class HiddenVariableTests
 	public async Task What_a_select_tests_is_let_go_unless_a_lambda_has_it_on_both_tiers()
 	{
 		const string script = """
-			x = select Held.Fresh() when null to 1; otherwise 2; end
+			x = select Held.Fresh() when null to 1; default 2; end
 			say Held.Collected()
-			select Held.Fresh() when null then nop; otherwise nop; end
+			select Held.Fresh() when null then nop; default nop; end
 			say Held.Collected()
 			f as Func of string = select Held.Fresh() when not null to lam () to .Name; end
 			say Held.Collected() f()

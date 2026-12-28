@@ -295,7 +295,7 @@ narrowing cast C# applies to `b += 1` on a `byte`).
 | 9 | `and` |
 | 10 | `xor` |
 | 11 | `or` |
-| 12 | `otherwise` |
+| 12 | `default` |
 
 Concatenation sits below arithmetic and above comparison, as in Rexx, so
 `say "Total:" a + b` prints the sum and `if name || suffix = expected` compares the

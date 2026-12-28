@@ -10,7 +10,7 @@ words = List of string()       -- a generic type, made by calling it
 words.Add("ahoy")
 limit as int? = null           -- an int that may be missing
 
-say count total words.Count (limit otherwise 10)
+say count total words.Count (limit default 10)
 ```
 
 ```output
@@ -72,7 +72,7 @@ A `?` after a type's name lets a value of it be `null`, as in C#. An `int` is ne
 
 ```rexx
 age as int? = null
-say (age is null) (age otherwise 30)
+say (age is null) (age default 30)
 age = 41
 say age + 1
 ```
@@ -87,7 +87,7 @@ True 30
 - **A nullable tuple** is `(int, string)?`, and a nullable array `array? of int`.
 - **A reference type,** such as `string` or a list, can hold `null` with or without the `?`. The `?` changes what a list or
 	another collection [starts as](variables.md#starting-values).
-- **Getting a plain value back** takes `otherwise`, or a cast: a variable of type `int` does not take an `int?` as it is
+- **Getting a plain value back** takes `default`, or a cast: a variable of type `int` does not take an `int?` as it is
 	([RQ0102](../diagnostics/RQ0102.md)).
 
 [Null and absence](null.md) says what a `null` does when a script reads it.

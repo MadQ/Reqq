@@ -9,7 +9,7 @@ do n over [1, 2, 5, 7, 40]
 		end
 		when > 9 and not 41
 			then say .ToString().Length "digits"
-		otherwise
+		default
 			say .GetType()
 			say "other"
 	end

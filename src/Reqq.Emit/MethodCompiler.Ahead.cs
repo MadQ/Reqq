@@ -14,7 +14,7 @@ namespace Reqq.Emit;
 //
 // What runs ahead does exactly what the emission would at that point, so the order of evaluation, and with it every side effect,
 // trace line and error, is the interpreter's: a receiver is checked for null (RQ1004) when it is evaluated, before the arguments; the
-// right operand of 'and', 'or' and 'otherwise', and the arguments of a read whose null receiver reads as empty, run ahead only when
+// right operand of 'and', 'or' and 'default', and the arguments of a read whose null receiver reads as empty, run ahead only when
 // the emission would evaluate them. Constants and a value-type variable a member is used on by address are not moved: the first
 // cannot change, the second is the variable itself, as in C#. An await this does not reach (one in a kind of expression it does
 // not know) is emitted where it is and blocks the step's thread, as in slice 5b, with the same results.
@@ -76,7 +76,7 @@ sealed partial class MethodCompiler
 	/// <summary>
 	/// The operands of <paramref name="expression"/>, in the order its emission evaluates them; none for an expression
 	/// <see cref="RunAhead"/> does not look into, whose awaits then block. Those it handles itself (an await, <c>and</c>,
-	/// <c>or</c>, <c>otherwise</c>, a <c>select</c>) are listed too, for <see cref="Waits"/>.
+	/// <c>or</c>, <c>default</c>, a <c>select</c>) are listed too, for <see cref="Waits"/>.
 	/// </summary>
 	static List<Operand> Operands(BoundExpression expression)
 	{
@@ -462,7 +462,7 @@ sealed partial class MethodCompiler
 		il.MarkLabel(skip);
 	}
 
-	/// <summary><c>otherwise</c>: the left operand kept, then the right one run ahead only when the left is null, as the emission does.</summary>
+	/// <summary><c>default</c>: the left operand kept, then the right one run ahead only when the left is null, as the emission does.</summary>
 	void RunCoalesceAhead(BoundCoalesce coalesce)
 	{
 		if (!Waits(coalesce.Right))

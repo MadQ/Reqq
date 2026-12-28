@@ -1,39 +1,39 @@
 -- Its type is the one all its values convert to, as an array literal's is that of its elements; where a type is expected, each value converts to it.
 n = 5
-m = select n when 5 to 1; otherwise 2.5; end
+m = select n when 5 to 1; default 2.5; end
 say m (m is double)
-b as byte = select n when 5 to 200; otherwise 1; end
+b as byte = select n when 5 to 200; default 1; end
 say b (b is byte)
-o as object = select n when 4 to 1; otherwise "a"; end
+o as object = select n when 4 to 1; default "a"; end
 say o
 big as long = select n when 5 to n; end
 say big (big is long)
-maybe as int? = select n when 1 to 1; otherwise null; end
+maybe as int? = select n when 1 to 1; default null; end
 say (maybe is null)
-s = select n when 5 to null; otherwise "a"; end
+s = select n when 5 to null; default "a"; end
 say (s is null)
-day as DayOfWeek = select n when 5 to Friday; otherwise Monday; end
+day as DayOfWeek = select n when 5 to Friday; default Monday; end
 say day
-say day = select n when 5 to DayOfWeek.Friday; otherwise DayOfWeek.Monday; end
-f as Func of (int, int) = select n when 5 to lam x to x * 2; otherwise lam x to x; end
+say day = select n when 5 to DayOfWeek.Friday; default DayOfWeek.Monday; end
+f as Func of (int, int) = select n when 5 to lam x to x * 2; default lam x to x; end
 say f(4)
-items as IEnumerable of int = select n when 5 to [1, 2]; otherwise List of int(); end
+items as IEnumerable of int = select n when 5 to [1, 2]; default List of int(); end
 say items.Count()
-wide as array of long = select n when 5 to [1, 2]; otherwise [3]; end
+wide as array of long = select n when 5 to [1, 2]; default [3]; end
 say wide[1] (wide[1] is long)
-pair as (long, string) = select n when 5 to (1, "a"); otherwise (2, "b"); end
+pair as (long, string) = select n when 5 to (1, "a"); default (2, "b"); end
 say pair
 -- An argument: each value goes to the parameter.
 say Math.Max(select n when 5 to 7; end, 3) Narrow(select n when 5 to 9; end)
 text = string.Join(" ", "ab".PadLeft(select n when 5 to 4; end, select n when 5 to '-'; end))
 say text
 -- Of 'dynamic', or passed to it, which .NET resolves as the line runs.
-q as dynamic = select n when 5 to 1; otherwise "x"; end
+q as dynamic = select n when 5 to 1; default "x"; end
 say q + 1
-r = select n when 5 to q; otherwise 2; end
+r = select n when 5 to q; default 2; end
 say r + 1
 t = dynamic("abcdef")
-say t.Substring(select n when 5 to 2; otherwise 3; end)
+say t.Substring(select n when 5 to 2; default 3; end)
 
 procedure Narrow(value as byte) as string
 	return $"{value}" (value is byte)

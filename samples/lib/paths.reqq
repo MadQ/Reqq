@@ -49,7 +49,7 @@ procedure withoutScheme(text as string) as string
 	select
 		when startsWithDrive(body) then return body.Substring(0, 1) || ":" || body.Substring(2)
 		when slashes = 2 or slashes > 3 then return "//" || body
-		otherwise return "/" || body
+		default return "/" || body
 	end
 end withoutScheme
 
@@ -113,7 +113,7 @@ end findAll
 
 -- The items of an environment variable that holds a list; none when it is not set.
 procedure listed(variable as string) as array of string
-	value = Environment.GetEnvironmentVariable(variable) otherwise ""
+	value = Environment.GetEnvironmentVariable(variable) default ""
 	return value.Replace("\"", "").Split(Path.PathSeparator, RemoveEmptyEntries or TrimEntries)
 end listed
 
@@ -133,7 +133,7 @@ end onDrive
 procedure spelledAsOnDisk(path as string) as (path as string, problem as string)
 	if path = "" then return ("", "There is no path in an empty text.")
 	full = Path.GetFullPath(path)
-	spelled = Path.GetPathRoot(full) otherwise ""
+	spelled = Path.GetPathRoot(full) default ""
 	if not spelled.StartsWith(@"\\", Ordinal) then spelled = spelled.ToUpperInvariant()
 
 	-- 'spelled' grows by a part a pass, and 'rest' is what is not looked up yet: together, always the whole path.

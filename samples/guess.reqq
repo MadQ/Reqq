@@ -19,7 +19,7 @@ do tries = 1 by 1
 		when guess is null then say "That is not a number I know."
 		when guess < secret then say "Higher."
 		when guess > secret then say "Lower."
-		otherwise
+		default
 			say "Yes! Tries:" tries
 			leave
 	end

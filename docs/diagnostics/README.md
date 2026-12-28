@@ -195,7 +195,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0220](RQ0220.md) | A `main` that is not run | warning |
 | [RQ0221](RQ0221.md) | An object compared with a string | warning |
 | [RQ0222](RQ0222.md) | `not` before a comparison | warning |
-| [RQ0223](RQ0223.md) | `otherwise` after joined text | warning |
+| [RQ0223](RQ0223.md) | `default` after joined text | warning |
 | [RQ0224](RQ0224.md) | Comparison after joined text | info |
 | [RQ0225](RQ0225.md) | A library's type that no `use` names | error |
 | [RQ0226](RQ0226.md) | A type of a library that another needs | error |

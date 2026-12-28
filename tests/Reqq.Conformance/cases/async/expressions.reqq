@@ -3,7 +3,7 @@
 -- interpreter evaluates it, so the lines below come out the same on every tier. 'noted' says when it is
 -- evaluated and waits 1 ms, so every await of it is a real wait; 'note' says when it is evaluated and does
 -- not wait. 'adding' adds to the list when it is called, before its wait: the count read before it is 1.
--- The right side of 'and', 'or' and 'otherwise' runs only when the left one does not settle it.
+-- The right side of 'and', 'or' and 'default' runs only when the left one does not settle it.
 -- grant: System.Threading.Tasks.Task
 async procedure noted(text as string, v as int)
 	say "  " text
@@ -40,13 +40,13 @@ async procedure run()
 	if note("true", 1) = 1 or await noted("never", 1) = 1 then say "or skipped"
 	if note("true", 1) = 1 and await noted("and right", 1) = 1 then say "and ran"
 	maybe as int? = null
-	say "otherwise" (maybe otherwise await noted("otherwise right", 7))
+	say "default" (maybe default await noted("default right", 7))
 	given as int? = 3
-	say "otherwise" (given otherwise await noted("never", 7))
+	say "default" (given default await noted("never", 7))
 	select
 		when await noted("when 1", 0) = 1 then say "one"
 		when await noted("when 2", 2) = 2 then say "two"
-		otherwise say "neither"
+		default say "neither"
 	end
 	n = 0
 	do while await noted("while", n) < 2

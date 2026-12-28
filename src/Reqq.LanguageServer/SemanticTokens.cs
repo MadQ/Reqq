@@ -67,7 +67,7 @@ static class SemanticTokens
 	static (int Type, int Modifiers)? Meaning(ScriptTextKind kind, ReadOnlySpan<char> word) => kind switch
 	{
 		// Those that C# has, or has another word for, are the ones Visual Studio gives a color of their own.
-		ScriptTextKind.Keyword when word is "if" or "then" or "else" or "do" or "end" or "forever" or "over" or "while" or "until" or "select" or "when" or "otherwise"
+		ScriptTextKind.Keyword when word is "if" or "then" or "else" or "do" or "end" or "forever" or "over" or "while" or "until" or "select" or "when" or "default"
 			or "leave" or "iterate" or "jump" or "return" or "exit" or "raise" or "try" or "catch" or "finally" => (8, 0),
 		ScriptTextKind.Keyword => (0, word switch
 		{

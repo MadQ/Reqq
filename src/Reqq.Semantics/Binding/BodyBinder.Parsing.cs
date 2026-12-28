@@ -200,7 +200,7 @@ sealed partial class BodyBinder
 
 	/// <summary>
 	/// The targets of one segment: each but the last takes a word, the last the rest; a <c>.</c> takes its share and drops it. One with a
-	/// default (<c>dir or "."</c>) is read as null when nothing is left for it, and then <c>otherwise</c> gives it the default.
+	/// default (<c>dir or "."</c>) is read as null when nothing is left for it, and then <c>default</c> gives it the default.
 	/// </summary>
 	void AssignTargets(List<SyntaxNode> targets, VariableSymbol cursor, ImmutableArray<BoundStatement>.Builder statements)
 	{

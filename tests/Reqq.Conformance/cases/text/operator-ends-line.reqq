@@ -16,7 +16,7 @@ say name is not
 	null or not
 	false
 say "name:" ||
-	(name otherwise
+	(name default
 		"none")
 say 2 *
 	-

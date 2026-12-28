@@ -19,7 +19,7 @@ public enum Keyword : byte
 	Jump,
 	Lam, Leave, Lower,
 	Nop, Not, Null,
-	Of, Or, Otherwise, Out, Over,
+	Of, Or, Out, Over,
 	Parse, Procedure, Pull,
 	Raise, Readonly, Ref, Requires, Return,
 	Say, Select, Shl, Shr,
@@ -97,7 +97,6 @@ public static class Keywords
 				: Keyword.None,
 			(byte)'o' => text.SequenceEqual("of"u8) ? Keyword.Of
 				: text.SequenceEqual("or"u8) ? Keyword.Or
-				: text.SequenceEqual("otherwise"u8) ? Keyword.Otherwise
 				: text.SequenceEqual("out"u8) ? Keyword.Out
 				: text.SequenceEqual("over"u8) ? Keyword.Over
 				: Keyword.None,

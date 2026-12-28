@@ -1,12 +1,12 @@
--- A trace shows the clause a select is in, each test down to the one that is true, 'otherwise' when none is, and the clause's result.
+-- A trace shows the clause a select is in, each test down to the one that is true, 'default' when none is, and the clause's result.
 n = 5
 trace results
 x = select n
 	when 1 to "one"
 	when > 4 to "many"
-	otherwise "some"
+	default "some"
 end
-y = select n when 1 to 1; otherwise 2; end
+y = select n when 1 to 1; default 2; end
 select n
 	when 1 then nop
 	when 5 then say x
