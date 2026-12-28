@@ -176,9 +176,13 @@ public sealed partial class ReqqSession
 			last--;
 		if (last < 1 || tokens[last].Keyword != Keyword.Select || (tokens[last].Flags & TokenFlags.KeywordCaseMismatch) != 0)
 			return true;
-		// Only where a value starts, so not in 'end select' or 'parse pull select'.
-		if (tokens[last - 1] is not ({ Kind: TokenKind.Equals } or { Keyword: Keyword.Say or Keyword.Return or Keyword.Exit or Keyword.To }))
+		// Not where it can only be a name: 'end select', 'leave select', 'parse pull select'.
+		if (tokens[last - 1] is { Kind: TokenKind.Dot } or { Keyword: Keyword.End or Keyword.Leave or Keyword.Iterate or Keyword.Jump or Keyword.Call or Keyword.As })
 			return true;
+		for (var i = last - 1; i >= 0 && tokens[i].Kind != TokenKind.EndOfClause; i--)
+			if (tokens[i].Keyword is Keyword.Parse or Keyword.Expose or Keyword.Using)
+				return true;
+		// Nor where the entry itself makes the variable.
 		for (var i = 0; i < last; i++)
 			if (tokens[i].Keyword == Keyword.Select && tokens[i + 1].Kind == TokenKind.Equals)
 				return true;

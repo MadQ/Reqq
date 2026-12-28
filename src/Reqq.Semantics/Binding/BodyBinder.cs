@@ -375,7 +375,8 @@ sealed partial class BodyBinder
 			clears.Add(pause);
 		clears.Add(statement!);
 		foreach (var variable in clear)
-			if (!variable.IsCaptured && !variable.IsHoisted)
+			// What a select tests stays when a lambda has it (Release); a temporary goes even then, as an async call's arguments do.
+			if (variable.Kind == VariableKind.Temporary || !variable.IsCaptured && !variable.IsHoisted)
 				clears.Add(new BoundAssignment(clause, variable, DefaultValue(clause, variable.Type!)));
 		return new BoundBlock(clause, clears.ToImmutable());
 	}

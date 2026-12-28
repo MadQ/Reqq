@@ -17,6 +17,9 @@ public class SessionEntryTests
 		await Assert.That(session.IsComplete("x = select\n\twhen true to 1")).IsFalse();
 		await Assert.That(session.IsComplete("x = select\n\twhen true to 1\nend")).IsTrue();
 		await Assert.That(session.IsComplete("say select")).IsFalse();
+		await Assert.That(session.IsComplete("total += select")).IsFalse();
+		await Assert.That(session.IsComplete("x = 1 + select")).IsFalse();
+		await Assert.That(session.IsComplete("warn select")).IsFalse();
 		await Assert.That(session.IsComplete("x = y.select")).IsTrue();
 		await Assert.That(session.IsComplete("select\n\twhen true then nop\nend select")).IsTrue();
 		await Assert.That(session.IsComplete("parse pull select")).IsTrue();
