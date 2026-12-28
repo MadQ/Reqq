@@ -1760,7 +1760,8 @@ public static class Parser
 
 				reported = false;
 				var before = pos;
-				var isWhen = IsTerminator(Bit(Keyword.When));
+				// No clause of the script's is in the block, so 'when = 5 to 6' assigns nothing: it is the pattern '= 5'.
+				var isWhen = AtLoose(Keyword.When);
 				if (!isWhen && !IsTerminator(Bit(Keyword.Otherwise)))
 				{
 					Report(DiagnosticCode.Expected, Current.Span, "'when', 'otherwise' or 'end'");

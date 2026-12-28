@@ -3,3 +3,4 @@
 catch: plain, colored as keyword
 or: plain, colored as keyword
 to: keyword, colored as plain
+when: keyword, colored as plain

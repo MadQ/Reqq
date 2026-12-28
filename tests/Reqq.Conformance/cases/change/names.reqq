@@ -9,6 +9,14 @@ value = "to"
 change value when "to" to "when"
 say value
 say twice(4)
+-- 'when =' starts a pattern in the block, as on one line, and assigns no variable called 'when'.
+n = 5
+change n when = 5 to 6
+change n
+	when = 5 to 0
+	when > 5 and < 7 to 8
+end
+say n
 
 procedure twice(change as int) as int
 	change change when > 3 to change * 2
