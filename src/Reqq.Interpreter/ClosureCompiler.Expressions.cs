@@ -78,6 +78,7 @@ sealed partial class ClosureCompiler
 		BoundByReference reference => ByReference(reference),
 		BoundOrNull node => OrNull(node),
 		BoundSequence sequence => Sequence(sequence),
+		BoundSelectValue select => SelectValue(select),
 		BoundTraced traced => Traced(traced),
 		BoundTraceSetting => static m => ReqqValue.From(m.Tracer!.Keep()),
 		_ => throw new InvalidOperationException($"Not an expression the interpreter knows: {expression.GetType().Name}."),
@@ -424,6 +425,28 @@ sealed partial class ClosureCompiler
 		return m => ReqqValue.From(ReqqValue.IsOfType(operand(m), type) != negated);
 	}
 
+	Eval<ReqqValue> SelectValue(BoundSelectValue select)
+	{
+		var held = select.Held is { } h ? (Store: Store(h.Variable), Value: Expression(h.Value)) : default;
+		var conditions = new Eval<bool>[select.Cases.Length];
+		var values = new Eval<ReqqValue>[select.Cases.Length];
+		for (var i = 0; i < conditions.Length; i++)
+		{
+			conditions[i] = Condition(select.Cases[i].Condition);
+			values[i] = Expression(select.Cases[i].Value);
+		}
+
+		var otherwise = select.Otherwise is { } o ? Expression(o) : static _ => throw ReqqErrors.NoMatchingWhen();
+		return m =>
+		{
+			if (held.Store is not null)
+				held.Store(m, held.Value(m));
+			for (var i = 0; i < conditions.Length; i++)
+				if (conditions[i](m))
+					return values[i](m);
+			return otherwise(m);
+		};
+	}
 	Eval<ReqqValue> Coalesce(BoundCoalesce coalesce)
 	{
 		var left = Expression(coalesce.Left);

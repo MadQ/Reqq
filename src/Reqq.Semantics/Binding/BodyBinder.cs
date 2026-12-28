@@ -375,7 +375,9 @@ sealed partial class BodyBinder
 			clears.Add(pause);
 		clears.Add(statement!);
 		foreach (var variable in clear)
-			clears.Add(new BoundAssignment(clause, variable, DefaultValue(clause, variable.Type!)));
+			// What a select tests stays when a lambda has it (Release); a temporary goes even then, as an async call's arguments do.
+			if (variable.Kind == VariableKind.Temporary || !variable.IsCaptured && !variable.IsHoisted)
+				clears.Add(new BoundAssignment(clause, variable, DefaultValue(clause, variable.Type!)));
 		return new BoundBlock(clause, clears.ToImmutable());
 	}
 
@@ -1030,6 +1032,7 @@ sealed partial class BodyBinder
 	{
 		var cases = ImmutableArray.CreateBuilder<BoundWhen>();
 		BoundStatement? otherwise = null;
+		var held = SubjectOf(clause) is { } subject ? Hold(subject) : null;
 		// Its whens and otherwise are traced inside it, as a block's clauses are, and the clauses of an otherwise inside that.
 		traceDepth++;
 		foreach (var child in clause.Children)
@@ -1050,7 +1053,11 @@ sealed partial class BodyBinder
 		}
 
 		traceDepth--;
-		return new BoundSelect(clause, cases.ToImmutable(), otherwise);
+		var select = new BoundSelect(clause, cases.ToImmutable(), otherwise);
+		if (held is null)
+			return select;
+		Release(held.Variable);
+		return new BoundBlock(clause, [held, select]);
 	}
 
 	BoundStatement? BindLeaveOrIterate(SyntaxNode clause)

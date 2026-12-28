@@ -29,7 +29,7 @@ end
 | `x is not …` | the pattern after `not` is false |
 | `x is … and …`, `x is … or …` | both patterns match, or at least one |
 
-The same patterns follow the `when` of a [`change`](change.md), which leaves out the `is` too.
+The same patterns follow the `when` of a [`change`](change.md) and of a [`select`](conditions.md#testing-one-value) that tests a value, which leave out the `is` too.
 
 For whether two values are one object, there is [`is same as`](expressions.md#same-object).
 

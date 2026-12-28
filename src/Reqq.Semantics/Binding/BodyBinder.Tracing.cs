@@ -132,6 +132,7 @@ sealed partial class BodyBinder
 		NodeKind.Do when clause.Children is [var header, ..] && header.Kind is NodeKind.Forever or NodeKind.While or NodeKind.Until
 			or NodeKind.Iteration or NodeKind.Over or NodeKind.Address or NodeKind.UsingResource => LastResource(clause, header).Span.End,
 		NodeKind.Change when clause.Children is [var target, .., { Kind: NodeKind.End }] => target.Span.End,
+		NodeKind.Select when SubjectOf(clause) is { } subject => subject.Span.End,
 		NodeKind.Do or NodeKind.Select or NodeKind.Try or NodeKind.Otherwise => clause.Token.End,
 		_ => clause.Span.End,
 	};

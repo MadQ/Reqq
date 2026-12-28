@@ -685,10 +685,9 @@ We should also be able to extend `parse ...`, e.g. `parse arg dir pattern .Lengt
 ### What came of it
 
 **Status:** `or` in a template is adopted and built (2026-12-27): [language design §7](language-design.md#parsing-text-parse).
-So is `change` (2026-12-27): [Changing a value](language-design.md#changing-a-value-change). `select` as a value is promising, talked through with the owner. The three forms, in the order to build them:
+So are `change`, [Changing a value](language-design.md#changing-a-value-change), and `select` as a value, [Blocks](language-design.md#blocks) (both 2026-12-27). The three forms, in the order they were built:
 
 ```rexx
--- the last is not valid yet
 parse arg dir or "." pattern or "*.cs" count as int or 10 .
 
 change pattern when "" to "*.cs"
@@ -734,4 +733,19 @@ error that names the right one.
 Open:
 
 - **The dot alone,** and `.[..2]` above. `change` has the dot before a name, `to .Trim()`, and leaves these two out for now.
-- **`select n` with `when … then`:** the `select` of clauses could take a value to test as well, which would save the `n is` in each `when`.
+
+**`select n` with `when … then`** came along: the `select` of clauses takes a value to test as well, which saves the `n is` in each `when`.
+
+## 27. `if` as a value
+
+**Status:** raw (2026-12-27, from the plan of `select` as a value).
+
+```rexx
+-- not valid yet
+size = if n < 10 to "small" else "big"
+```
+
+C#'s `n < 10 ? "small" : "big"`, in words. A `select` says it now, with more to type: `select when n < 10 to "small"; otherwise "big"; end`.
+
+- For it: it needs no `end`, no `;`, and no `otherwise`, which reads as the operator without a `;` before it. `to` gives a value here too.
+- Against it: a second way to say one thing, and `else` in an `if … then x = if … to … else …` needs a rule for which `if` it belongs to.

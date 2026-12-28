@@ -662,6 +662,20 @@ sealed partial class BodyBinder
 		return names.Count > 0;
 	}
 
+	/// <summary>The types of <paramref name="values"/>, each once: 'int and string', 'int, long and string', not '(int, string)', which reads as a tuple type.</summary>
+	static string TypeNames(ImmutableArray<BoundExpression> values)
+	{
+		var types = new List<string>();
+		foreach (var element in values)
+		{
+			var type = element is BoundSpread spread ? spread.Item : element.Type;
+			if (element is BoundEntry or not BoundSpread and BoundUnboundFunction || type.Kind == TypeKind.Error || types.Contains(type.Name))
+				continue;
+			types.Add(type.Name);
+		}
+
+		return types.Count < 2 ? string.Join("", types) : string.Join(", ", types[..^1]) + " and " + types[^1];
+	}
 	/// <summary>An array literal that has no type of its own, where one is needed: why it has none.</summary>
 	internal static BoundExpression CollectionNatural(BoundUnboundCollection collection)
 	{
@@ -674,18 +688,7 @@ sealed partial class BodyBinder
 				binder.Report(DiagnosticCode.NotAnEntry, collection.Syntax, "a dynamic value does not say what its keys and values are, so declare the dictionary's type");
 				break;
 			case UntypedReason.NoCommonType:
-				// 'int and string', 'int, long and string': not '(int, string)', which reads as a tuple type.
-				var types = new List<string>();
-				foreach (var element in collection.Untyped)
-				{
-					var type = element is BoundSpread spread ? spread.Item : element.Type;
-					if (element is BoundEntry or not BoundSpread and BoundUnboundFunction || type.Kind == TypeKind.Error || types.Contains(type.Name))
-						continue;
-					types.Add(type.Name);
-				}
-
-				var named = types.Count < 2 ? string.Join("", types) : string.Join(", ", types[..^1]) + " and " + types[^1];
-				binder.Report(DiagnosticCode.NoCommonElementType, collection.Syntax, named, collection.Part);
+				binder.Report(DiagnosticCode.NoCommonElementType, collection.Syntax, TypeNames(collection.Untyped), collection.Part);
 				break;
 			default:
 				binder.Report(DiagnosticCode.UntypedCollection, collection.Syntax, collection.Part);

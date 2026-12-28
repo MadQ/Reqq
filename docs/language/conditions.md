@@ -1,6 +1,7 @@
 # Conditions: `if` and `select`
 
-`if` runs a clause when a condition is true. `select` picks the first of several conditions that is true.
+`if` runs a clause when a condition is true. `select` picks the first of several conditions that is true, and runs a clause or
+[gives a value](#select-as-a-value).
 
 ```rexx
 temperature = 31
@@ -73,8 +74,8 @@ positive
 ## `select`
 
 ```text
-select
-	when condition then clause
+select [value]
+	when test then clause
 	…
 	[otherwise
 		clauses]
@@ -100,21 +101,33 @@ positive
 	through to the next.
 - A `when` takes one clause, as `if` does. `otherwise` takes any number, up to the `end`, and comes last: a `when`
 	after it is [RQ0025](../diagnostics/RQ0025.md).
-- **A `select` has no value of its own to test.** Each `when` holds a whole condition: `when n = 0`. A pattern keeps that short:
+- **Without a value after `select`,** each `when` holds a whole condition, as above.
+
+### Testing one value
+
+With a value after `select`, each `when` tests that value:
 
 ```rexx
 n = 42
-select
-	when n is < 0 then say "negative"
-	when n is 0 then say "zero"
-	when n is > 0 and < 10 then say "one digit"
+select n
+	when < 0 then say "negative"
+	when 0 then say "zero"
+	when > 0 and < 10 then say "one digit"
+	when .ToString().Length = 2 then say "two digits"
 	otherwise say "more"
 end
 ```
 
 ```output
-more
+two digits
 ```
+
+- **A test is what it is in a [`change`](change.md#the-test):** a [pattern](patterns.md), as after `is`, a condition that starts with a dot, or both, joined
+	with `and` and `or`. A whole comparison does not go there: `when n = 0` is [RQ0019](../diagnostics/RQ0019.md). Write `when 0`.
+- **The dot is the value,** in the clauses too: `then say .ToString()`. In an argument of a call it may be a
+	[terse lambda](lambdas.md#terse-lambdas)'s item instead.
+- **The value is read once,** before the first test. A lambda that uses the dot shares it, as it does [a loop's variable](do.md#over-a-collection): called after
+	a loop, it sees the last pass's value.
 
 ### When no `when` holds
 
@@ -134,14 +147,74 @@ say "done"
 done
 ```
 
+## `select` as a value
+
+Where a value goes, `select` gives one. `to` takes the place of `then`, and a value that of the clause:
+
+```rexx
+do pattern over ["", "lib", "a pattern that is far too long", "*.txt"]
+	used = select pattern
+		when "" to "*.cs"
+		when "src" or "lib" to "*.reqq"
+		when .Length > 20 to .Substring(0, 9) || "…"
+		otherwise pattern
+	end
+	say used
+end
+
+n = 7
+size = select
+	when n < 10 to "small"
+	otherwise "big"
+end
+say size
+```
+
+```output
+*.cs
+*.reqq
+a pattern…
+*.txt
+small
+```
+
+- **It goes anywhere a value does:** after `=`, `say` or `return`, in an argument, or in another `select`. What follows the `end` goes on with
+	the value: `end || "!"`.
+- **Only the value that is given is evaluated.**
+- **When no `when` holds** and there is no `otherwise`, it is [RQ1000](../diagnostics/RQ1000.md), as above.
+- **Its type** is the one that all its values convert to, as for an [array literal](collections.md): `1` and `2.5` give a `double`, and `1`
+	and `"a"` are [RQ0229](../diagnostics/RQ0229.md). Where a type is expected, each value converts to that instead:
+	`x as object = select …`.
+- **The wrong word is an error** that names the right one: `then` does something, and `to` gives a value ([RQ0019](../diagnostics/RQ0019.md)).
+- **`select` is still a name** with nothing to select after it: `x = select` reads a variable. Before a `when`, or a blank and a value, it is the keyword.
+
+### On one line
+
+A `;` between the parts puts it on one line. The first `when` needs none before it:
+
+```rexx
+n = 7
+say select when n < 10 to "small"; otherwise "big"; end
+say select n when 1 or 7 to "lucky"; otherwise "plain"; end
+```
+
+```output
+small
+lucky
+```
+
+**Mind the `;` before `otherwise`.** After a value on the same line, `otherwise` is [the operator](expressions.md#otherwise) that takes the place of null:
+`when n < 10 to name otherwise "none"` gives `name`, or `"none"` where that is null, and leaves the `select` without an `otherwise`.
+
 ## Errors
 
 | Diagnostic | What causes it |
 |---|---|
-| [RQ0019](../diagnostics/RQ0019.md) | A missing `then`. |
+| [RQ0019](../diagnostics/RQ0019.md) | A missing `then`, `then` in place of `to` or the reverse, or a whole comparison after the `when` of a `select` with a value. |
 | [RQ0025](../diagnostics/RQ0025.md) | An `else` with no `if` before it, or a `when` outside a `select` or after its `otherwise`. |
 | [RQ0102](../diagnostics/RQ0102.md) | A condition that is not a `bool`. |
 | [RQ0026](../diagnostics/RQ0026.md) | A `select` or a `do` without its `end`. |
+| [RQ0229](../diagnostics/RQ0229.md) | A `select` as a value, whose values have no common type. |
 | [RQ1000](../diagnostics/RQ1000.md) | No `when` is true and there is no `otherwise`. |
 
 ## See also

@@ -537,6 +537,31 @@ public sealed class BoundSequence(SyntaxNode syntax, ImmutableArray<BoundAssignm
 	public BoundAwaitParts? Await { get; init; }
 }
 
+/// <summary>A <c>when test to value</c> of a <see cref="BoundSelectValue"/>: a <c>bool</c>, and a value of the select's type.</summary>
+public readonly record struct BoundSelectCase(BoundExpression Condition, BoundExpression Value);
+
+/// <summary>
+/// A <c>select</c> that is a value (language design §7): the value of the first case whose condition is true, else <see cref="Otherwise"/>, else
+/// RQ1000. The conditions after that one, and the other values, are not evaluated.
+/// </summary>
+public sealed class BoundSelectValue(SyntaxNode syntax, BoundAssignment? held, ImmutableArray<BoundSelectCase> cases, BoundExpression? otherwise, TypeSymbol type)
+	: BoundExpression(syntax, type)
+{
+	/// <summary>What keeps the value the conditions test, before them; <see langword="null"/> when each is a condition of its own.</summary>
+	public BoundAssignment? Held { get; } = held;
+
+	/// <summary>The cases, in order.</summary>
+	public ImmutableArray<BoundSelectCase> Cases { get; } = cases;
+
+	/// <summary>The value when no condition is true; <see langword="null"/> when there is no <c>otherwise</c>.</summary>
+	public BoundExpression? Otherwise { get; } = otherwise;
+
+	/// <summary>
+	/// What it was made of, with which a conversion makes it again, so that each value is converted itself (<c>x as byte = select …</c>). Null once
+	/// it is an argument of a call that is resolved when it runs (<see cref="BodyBinder.AtRunTime"/>).
+	/// </summary>
+	internal SelectParts? Parts { get; set; }
+}
 /// <summary>
 /// The parts of a lowered <c>await</c> (<see cref="BoundSequence.Await"/>), past the stores of <see cref="BoundSequence.Assignments"/>:
 /// the awaiter is in <see cref="Awaiter"/> by then.

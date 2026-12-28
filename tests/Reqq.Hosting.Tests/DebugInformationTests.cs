@@ -63,6 +63,24 @@ public class DebugInformationTests
 			""");
 
 	/// <summary>
+	/// A <c>select</c> that tests a value is a stop, where the value is read, and so are its tests and clauses, as those of any <c>select</c>. One
+	/// that is a value is part of its clause's stop: the runtime takes a stop only where nothing is on the evaluation stack, which within an
+	/// expression it seldom is.
+	/// </summary>
+	[Test]
+	public async Task A_select_of_a_value_has_points_and_one_that_is_a_value_is_in_its_clauses() =>
+		await Assert.That(Points("""
+			n = 6
+			select n
+				when 6 then nop
+				otherwise say 1
+			end
+			say select n when 6 to 7; end
+			""")).IsEqualTo("""
+			Run: - | 1 n = 6 | 2 select n | 3 6 | 4 say 1 | - | 6 say select n when 6 to 7; end | -
+			""");
+
+	/// <summary>
 	/// The points of <paramref name="source"/>'s methods, each the line and the text it covers. Code that is no clause's, which a debugger steps over, is a
 	/// <c>-</c>, however many points in a row say so.
 	/// </summary>

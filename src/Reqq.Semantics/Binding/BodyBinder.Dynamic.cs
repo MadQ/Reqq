@@ -170,7 +170,7 @@ sealed partial class BodyBinder
 			return false;
 		}
 
-		var site = new DynamicBinder(program.Types, kind, name, candidates, [.. arguments.Select(a => a.Type.Kind == TypeKind.Dynamic ? null : a)],
+		var site = new DynamicBinder(program.Types, kind, name, candidates, [.. arguments.Select(a => a.Type.Kind == TypeKind.Dynamic ? null : AtRunTime(a))],
 			receiver is null ? null : Text(receiver.Syntax), action, emptyOf, extension, names);
 		return new BoundDynamicOperation(node, site,
 			receiver is null ? null : Convert(receiver, TypeSymbol.Dynamic, receiver.Syntax),

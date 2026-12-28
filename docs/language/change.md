@@ -131,5 +131,6 @@ say string.Join(" ", sizes)
 ## See also
 
 - [Patterns after `is`](patterns.md).
+- [`select` as a value](conditions.md#select-as-a-value), for a new value that goes somewhere else.
 - [Conditions: `if` and `select`](conditions.md), for doing something rather than changing a value.
 - [Variables](variables.md).

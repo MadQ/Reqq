@@ -1267,7 +1267,6 @@ public static class Parser
 			var start = count;
 			var keyword = pos++;
 			ParseConditionThen();
-			ParseClauseAfterKeyword();
 
 			var i = pos;
 			while (tokens[i].Kind == TokenKind.EndOfClause)
@@ -1312,7 +1311,7 @@ public static class Parser
 				conditionEnd = around;
 			}
 
-			ExpectKeyword(Keyword.Then);
+			ParseThen();
 		}
 
 		/// <summary>The first token from <paramref name="start"/> to <paramref name="end"/>, outside brackets and after a blank, that would start an instruction; -1 for none.</summary>
@@ -1619,7 +1618,7 @@ public static class Parser
 		/// (<paramref name="notLoop"/>, its keyword) has it parsed and refused (RQ0043), and the word with no condition
 		/// after it is RQ0044.
 		/// </summary>
-		void ParseEnd(int opener, int label, int control, bool allowCondition, string? notLoop = null)
+		void ParseEnd(int opener, int label, int control, bool allowCondition, string? notLoop = null, bool isValue = false)
 		{
 			if (!AtLoose(Keyword.End))
 			{
@@ -1652,7 +1651,8 @@ public static class Parser
 					ParseExpression();
 				Close(kind, conditionStart, condition);
 			}
-			else if (Current.Kind == TokenKind.Identifier && !AtClauseEnd())
+			// A value goes on after its 'end' ('end then', 'end and x', 'end name'), which can name no label; 'end select' is what another language would have.
+			else if (Current.Kind == TokenKind.Identifier && !AtClauseEnd() && (!isValue || At(Keyword.Select) && !AtSelectValue()))
 			{
 				var name = pos;
 				Leaf(NodeKind.Name);
@@ -1670,7 +1670,7 @@ public static class Parser
 		{
 			var start = count;
 			var keyword = pos++;
-			ExpectEndOfClause();
+			var held = ParseSubject();
 			// Its 'when' clauses are no try's own, though the select may be in one.
 			var outerTry = tryBlock;
 			tryBlock = false;
@@ -1682,8 +1682,9 @@ public static class Parser
 
 				reported = false;
 				var before = pos;
-				if (IsTerminator(Bit(Keyword.When)))
-					ParseWhen();
+				// With a value to test, 'when = 5 then' is the pattern '= 5', as in a 'change'.
+				if (held ? AtLoose(Keyword.When) : IsTerminator(Bit(Keyword.When)))
+					ParseWhen(held);
 				else if (IsTerminator(Bit(Keyword.Otherwise)))
 					ParseOtherwise();
 				else
@@ -1701,13 +1702,80 @@ public static class Parser
 			Close(NodeKind.Select, start, keyword);
 		}
 
-		void ParseWhen()
+		/// <summary>The value after a <c>select</c> that its <c>when</c>s test; false when there is none. The first <c>when</c> may follow on the line.</summary>
+		bool ParseSubject()
+		{
+			if (AtClauseEnd() || AtLoose(Keyword.When))
+				return false;
+			ParseExpression();
+			if (!AtLoose(Keyword.When))
+				ExpectEndOfClause();
+			return true;
+		}
+
+		/// <summary>
+		/// Whether the <c>select</c> here, where a value starts, gives a value: a <c>when</c> follows, on this line or a later one, or on this line a
+		/// value to test. Else it is a name: <c>x = select</c>, <c>select + 1</c>, <c>select(x)</c>.
+		/// </summary>
+		readonly bool AtSelectValue()
+		{
+			var i = pos + 1;
+			while (tokens[i].Kind == TokenKind.EndOfClause)
+				i++;
+			if (IsLoose(tokens[i], Keyword.When) && !StartsDefinition(tokens[Math.Min(i + 1, tokens.Length - 1)]))
+				return true;
+			ref readonly var next = ref tokens[pos + 1];
+			if ((next.Flags & TokenFlags.PrecededByBlank) == 0 || (next.Flags & TokenFlags.FirstOnLine) != 0)
+				return false;
+			// 'select .Length', of a lambda's item: a name's own dot has no blank before it.
+			return next.Kind == TokenKind.Dot ? (Peek(2).Flags & TokenFlags.PrecededByBlank) == 0 : StartsConcatenationTerm(next) && !IsLoose(next, Keyword.With);
+		}
+
+		/// <summary><c>select</c> as a value (<see cref="NodeKind.SelectValue"/>), whose block goes over lines in brackets too, as a block lambda's does.</summary>
+		void ParseSelectValue()
+		{
+			var start = count;
+			var keyword = pos++;
+			var (outerReported, outerLineBreakDepth) = (reported, lineBreakDepth);
+			lineBreakDepth = bracketDepth > 0 ? bracketDepth : -1;
+			ParseWhenValues(keyword, ParseSubject(), isValue: true);
+			lineBreakDepth = outerLineBreakDepth;
+			reported = outerReported;
+			Close(NodeKind.SelectValue, start, keyword);
+		}
+
+		void ParseWhen(bool held)
 		{
 			var start = count;
 			var keyword = TakeKeyword();
-			ParseConditionThen();
-			ParseClauseAfterKeyword();
+			if (held)
+			{
+				ParseWhenTest(keyword, held);
+				SkipClauseEndsBefore(Keyword.Then);
+				ParseThen();
+			}
+			else
+				ParseConditionThen();
 			Close(NodeKind.When, start, keyword);
+		}
+
+		/// <summary>
+		/// The <c>then</c> after a condition, and its clause. A <c>to</c> in its place is an error that names the right word, and what follows it is no
+		/// clause, nor is the next line.
+		/// </summary>
+		void ParseThen()
+		{
+			if (!AtLoose(Keyword.To))
+			{
+				ExpectKeyword(Keyword.Then);
+				ParseClauseAfterKeyword();
+				return;
+			}
+
+			Report(DiagnosticCode.Expected, Current.Span, "'then' and an instruction; 'to' gives a value, in a 'change' or after '= select'");
+			SkipRest();
+			MissingLeaf(NodeKind.Token);
+			MissingLeaf(NodeKind.Nop);
 		}
 
 		void ParseOtherwise()
@@ -1747,6 +1815,16 @@ public static class Parser
 				return;
 			}
 
+			ParseWhenValues(keyword, held: true, isValue: false);
+			Close(NodeKind.Change, start, keyword);
+		}
+
+		/// <summary>The block of a <c>change</c>, or of a <c>select</c> that is a value: <c>when test to value</c>s, an <c>otherwise</c> and the <c>end</c>.</summary>
+		/// <param name="keyword">The word that opens it.</param>
+		/// <param name="held">Whether the tests are of one value (<see cref="ParseWhenTest"/>).</param>
+		/// <param name="isValue">Whether it is a value, which may go on after the <c>end</c>.</param>
+		void ParseWhenValues(int keyword, bool held, bool isValue)
+		{
 			// As a select's, its 'when' clauses are no try's own.
 			var outerTry = tryBlock;
 			tryBlock = false;
@@ -1755,7 +1833,8 @@ public static class Parser
 			while (true)
 			{
 				SkipClauseEnds();
-				if (Current.Kind == TokenKind.EndOfFile || IsTerminator(Bit(Keyword.End)))
+				// 'if select … end = 6': the value goes on, and there is no variable 'end' to assign here.
+				if (Current.Kind == TokenKind.EndOfFile || (isValue ? AtLoose(Keyword.End) : IsTerminator(Bit(Keyword.End))))
 					break;
 
 				reported = false;
@@ -1776,7 +1855,7 @@ public static class Parser
 				else if (isWhen)
 				{
 					whens++;
-					ParseChangeWhen();
+					ParseChangeWhen(held);
 					ExpectEndOfClause();
 				}
 				else
@@ -1797,48 +1876,18 @@ public static class Parser
 			reported = false;
 			if (whens == 0 && Current.Kind != TokenKind.EndOfFile)
 				Report(DiagnosticCode.Expected, Current.Span, "'when'");
-			ParseEnd(keyword, -1, -1, allowCondition: false);
-			Close(NodeKind.Change, start, keyword);
+			ParseEnd(keyword, -1, -1, allowCondition: false, isValue: isValue);
 		}
 
 		/// <summary>
 		/// <c>when test to value</c> in a <c>change</c>. The test starts with a dot, <c>.Length &gt; 20</c>, or it is what may follow <c>is</c>,
 		/// parsed as if the value and an <c>is</c> were before it; either may go on with <c>and</c> and <c>or</c>.
 		/// </summary>
-		void ParseChangeWhen()
+		void ParseChangeWhen(bool held = true)
 		{
-			const string Test = "a pattern, as after 'is', or a condition that starts with a dot";
 			var start = count;
 			var keyword = TakeKeyword();
-			var (test, first, found, before) = (count, pos, diagnostics.Count, reported);
-			if (AtClauseEnd() || AtLoose(Keyword.To) || AtLoose(Keyword.Then))
-			{
-				Report(DiagnosticCode.Expected, Here, Test);
-				MissingLeaf(NodeKind.Name);
-			}
-			else if (Current.Kind == TokenKind.Dot)
-				ParseExpression();
-			else
-			{
-				var outer = changeWhen;
-				changeWhen = keyword;
-				Add(new Node(pos, 1, NodeKind.Changed, NodeFlags.Implicit));
-				CloseImplicit(ParsePattern(isPrecedence), test, first);
-				changeWhen = outer;
-				if (IsComparison(Current.Kind) && !tooDeep)
-				{
-					// 'when name = ""': the whole comparison, where only its right side belongs.
-					(count, pos, reported, touching) = (test, first, before, -1);
-					diagnostics.RemoveRange(found, diagnostics.Count - found);
-					Report(DiagnosticCode.Expected, Current.Span, Test);
-					while (!AtClauseEnd() && !AtLoose(Keyword.To) && !AtLoose(Keyword.Then))
-						Leaf(NodeKind.Skipped);
-					MissingLeaf(NodeKind.Name);
-				}
-				else
-					ParseBinaryRest(1, test, first);
-			}
-
+			ParseWhenTest(keyword, held);
 			SkipClauseEndsBefore(Keyword.To);
 			if (AtLoose(Keyword.Then))
 			{
@@ -1860,6 +1909,43 @@ public static class Parser
 			}
 
 			Close(NodeKind.ChangeWhen, start, keyword);
+		}
+
+		/// <summary>
+		/// The test after the <c>when</c> at <paramref name="keyword"/>. Of a value that is <paramref name="held"/>, it is a pattern, a condition that
+		/// starts with a dot, or both, joined; else a whole condition.
+		/// </summary>
+		void ParseWhenTest(int keyword, bool held)
+		{
+			const string Test = "a pattern, as after 'is', or a condition that starts with a dot";
+			var (test, first, found, before) = (count, pos, diagnostics.Count, reported);
+			if (AtClauseEnd() || AtLoose(Keyword.To) || AtLoose(Keyword.Then))
+			{
+				Report(DiagnosticCode.Expected, Here, held ? Test : "a condition");
+				MissingLeaf(NodeKind.Name);
+			}
+			else if (!held || Current.Kind == TokenKind.Dot)
+				ParseExpression();
+			else
+			{
+				var outer = changeWhen;
+				changeWhen = keyword;
+				Add(new Node(pos, 1, NodeKind.Changed, NodeFlags.Implicit));
+				CloseImplicit(ParsePattern(isPrecedence), test, first);
+				changeWhen = outer;
+				if (IsComparison(Current.Kind) && !tooDeep)
+				{
+					// 'when name = ""': the whole comparison, where only its right side belongs.
+					(count, pos, reported, touching) = (test, first, before, -1);
+					diagnostics.RemoveRange(found, diagnostics.Count - found);
+					Report(DiagnosticCode.Expected, Current.Span, Test);
+					while (!AtClauseEnd() && !AtLoose(Keyword.To) && !AtLoose(Keyword.Then))
+						Leaf(NodeKind.Skipped);
+					MissingLeaf(NodeKind.Name);
+				}
+				else
+					ParseBinaryRest(1, test, first);
+			}
 		}
 
 		void ParseCallInstruction()
@@ -2554,6 +2640,12 @@ public static class Parser
 						if (token.Keyword == Keyword.Lam)
 						{
 							ParseLambda();
+							return;
+						}
+
+						if (token.Keyword == Keyword.Select && AtSelectValue())
+						{
+							ParseSelectValue();
 							return;
 						}
 

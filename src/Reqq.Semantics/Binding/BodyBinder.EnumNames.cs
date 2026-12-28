@@ -144,6 +144,8 @@ sealed partial class BodyBinder
 			return PairOf(type) is var (keyType, valueType) && (HoldsClash(entry.Key, keyType) || HoldsClash(entry.Value, valueType));
 		if (CollectionElements(value) is { IsDefault: false } elements)
 			return CollectionElementType(type) is { } element && elements.Any(e => HoldsClash(e, element));
+		if (PartsOf(value) is { } select)
+			return select.Values.Any(v => HoldsClash(v, type));
 		return ClashIn(value, EnumOf(type)) is not null;
 	}
 
@@ -287,6 +289,11 @@ sealed partial class BodyBinder
 		{
 			CollectNames(entry.Key, names);
 			CollectNames(entry.Value, names);
+		}
+		else if (PartsOf(value) is { } select)
+		{
+			foreach (var one in select.Values)
+				CollectNames(one, names);
 		}
 		else if (CollectionElements(value) is { IsDefault: false } elements)
 		{

@@ -1,0 +1,12 @@
+-- invalid: RQ0229 RQ0229 RQ0102 RQ0105 RQ0102 RQ0101 RQ0100 RQ0100
+-- What the binder rejects: values with no common type, and with no type at all; a value of another type than the one expected, at that value; a
+-- pattern of another type; a test that is no condition; a variable as a pattern; names that are not there.
+n = 5
+a = select n when 1 to 1; otherwise "a"; end
+b = select n when 1 to null; end
+c as int = select n when 1 to 1; otherwise "a"; end
+d = select n when "a" to 1; end
+e = select when n to 1; end
+f = select n when n to 1; end
+g = select missing when 1 to 1; end
+h = select n when 1 to absent; end

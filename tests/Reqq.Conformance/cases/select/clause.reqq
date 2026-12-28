@@ -1,0 +1,27 @@
+-- The 'select' of clauses may take a value to test too: each 'when' is a pattern, or a condition that starts with a dot, and the dot is the value
+-- in its clauses as well.
+do n over [1, 2, 5, 7, 40]
+	select n
+		when 1 or 2 then say n "low"
+		when = 5 then do
+			say "five" n
+			if n = 5 then iterate
+		end
+		when > 9 and not 41
+			then say .ToString().Length "digits"
+		otherwise
+			say .GetType()
+			say "other"
+	end
+	say "after" n
+end
+name = "word"
+select name when "" then say "empty"; when .Length = 4 then name = .ToUpper(); end
+say name
+select name.Length
+	when 4 then select "inner"
+		when .Length = 5 then say .Length
+	end
+end
+n = 4
+select when n > 3 then say "no value to test"; end

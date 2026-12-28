@@ -1,0 +1,25 @@
+-- grant: System.Threading.Tasks.Task
+-- An 'await' in any part of a select that is a value: the value tested is still there after it, and only what is evaluated waits.
+await Slow(3)
+await Slow(8)
+
+async procedure Later(value as int, what as string) as int
+	await Task.Delay(1)
+	say "later" what
+	return value
+end
+
+async procedure Slow(n as int)
+	a = 10 + select await Later(n, "tested")
+		when 1 to 0
+		when 3 to await Later(n, "value") * 2 + .CompareTo(0)
+		when .CompareTo(await Later(5, "test")) > 0 to .CompareTo(9)
+		otherwise await Later(1, "otherwise")
+	end * 2
+	say n a
+	say "x" select when await Later(n, "condition") = 3 to "three"; otherwise "other"; end await Later(0, "after")
+	select await Later(n, "clause")
+		when 3 then say await Later(3, "then")
+		otherwise say .ToString()
+	end
+end

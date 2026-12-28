@@ -76,7 +76,7 @@ sealed partial class MethodCompiler
 	/// <summary>
 	/// The operands of <paramref name="expression"/>, in the order its emission evaluates them; none for an expression
 	/// <see cref="RunAhead"/> does not look into, whose awaits then block. Those it handles itself (an await, <c>and</c>,
-	/// <c>or</c>, <c>otherwise</c>) are listed too, for <see cref="Waits"/>.
+	/// <c>or</c>, <c>otherwise</c>, a <c>select</c>) are listed too, for <see cref="Waits"/>.
 	/// </summary>
 	static List<Operand> Operands(BoundExpression expression)
 	{
@@ -115,6 +115,18 @@ sealed partial class MethodCompiler
 			case BoundCoalesce node:
 				list.Add(new(node.Left));
 				list.Add(new(node.Right));
+				break;
+			case BoundSelectValue node:
+				if (node.Held is { } held)
+					list.Add(new(held.Value));
+				foreach (var (condition, value) in node.Cases)
+				{
+					list.Add(new(condition));
+					list.Add(new(value));
+				}
+
+				if (node.Otherwise is { } otherwise)
+					list.Add(new(otherwise));
 				break;
 			case BoundFieldAccess { Receiver: { } receiver } node:
 				list.Add(new(receiver, node));
@@ -279,6 +291,9 @@ sealed partial class MethodCompiler
 				return;
 			case BoundCoalesce coalesce:
 				RunCoalesceAhead(coalesce);
+				return;
+			case BoundSelectValue select:
+				RunSelectAhead(select);
 				return;
 			default:
 				RunAhead(Operands(expression));
@@ -481,6 +496,13 @@ sealed partial class MethodCompiler
 		il.MarkLabel(skip);
 	}
 
+	/// <summary>A <c>select</c> that is a value, whole: which of its values is evaluated is known only once its conditions are.</summary>
+	void RunSelectAhead(BoundSelectValue select)
+	{
+		var result = Rent(ClrTypeOf(select.Type));
+		StoreSelectValue(select, result, isAhead: true);
+		Ahead(select, result);
+	}
 	/// <summary>
 	/// <paramref name="wait"/>, its operands already run: when what it awaits is not done, the step stops here, and the next goes
 	/// on from here, at the statement last marked. Its value is kept for the emission.

@@ -4,6 +4,7 @@ using Reqq.Interpreter;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Lexing;
 using Reqq.Syntax.Parsing;
 using Reqq.Syntax.Text;
 
@@ -165,7 +166,27 @@ public sealed partial class ReqqSession
 	public bool IsComplete(string text)
 	{
 		ArgumentNullException.ThrowIfNull(text);
-		return !Parser.ParseEntry(SourceText.From(text), abutment).IsIncomplete;
+		var entry = Parser.ParseEntry(SourceText.From(text), abutment);
+		if (entry.IsIncomplete)
+			return false;
+		// 'x = select': its 'when's come on the next lines. The parser takes the word alone for a name, which it is only where a variable has it.
+		var tokens = entry.Lex.Tokens;
+		var last = tokens.Length - 1;
+		while (last > 0 && tokens[last].Kind is TokenKind.EndOfFile or TokenKind.EndOfClause)
+			last--;
+		if (last < 1 || tokens[last].Keyword != Keyword.Select || (tokens[last].Flags & TokenFlags.KeywordCaseMismatch) != 0)
+			return true;
+		// Not where it can only be a name: 'end select', 'leave select', 'parse pull select'.
+		if (tokens[last - 1] is { Kind: TokenKind.Dot } or { Keyword: Keyword.End or Keyword.Leave or Keyword.Iterate or Keyword.Jump or Keyword.Call or Keyword.As })
+			return true;
+		for (var i = last - 1; i >= 0 && tokens[i].Kind != TokenKind.EndOfClause; i--)
+			if (tokens[i].Keyword is Keyword.Parse or Keyword.Expose or Keyword.Using)
+				return true;
+		// Nor where the entry itself makes the variable.
+		for (var i = 0; i < last; i++)
+			if (tokens[i].Keyword == Keyword.Select && tokens[i + 1].Kind == TokenKind.Equals)
+				return true;
+		return variables.Exists(v => v.Name == "select");
 	}
 
 	/// <summary>

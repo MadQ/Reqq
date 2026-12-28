@@ -427,15 +427,22 @@ public enum NodeKind : byte
 	Change,
 
 	/// <summary>
-	/// <c>when test to value</c> in a <see cref="Change"/>. Owns <c>when</c>. Children: the test, Token(to), the value. A test that is a
+	/// <c>when test to value</c> in a <see cref="Change"/> or a <see cref="SelectValue"/>. Owns <c>when</c>. Children: the test, Token(to), the value. A test that is a
 	/// pattern is an <see cref="Is"/> whose left operand is a <see cref="Changed"/>; one that starts with a dot is an expression with an
 	/// <see cref="Item"/> in it. After RQ0019, Skipped tokens may be before the test.
 	/// </summary>
 	ChangeWhen,
 
-	/// <summary><c>otherwise value</c> in a <see cref="Change"/>. Owns <c>otherwise</c>. Children: the value.</summary>
+	/// <summary><c>otherwise value</c> in a <see cref="Change"/> or a <see cref="SelectValue"/>. Owns <c>otherwise</c>. Children: the value.</summary>
 	ChangeOtherwise,
 
-	/// <summary>Implicit. The value a <see cref="Change"/> tests, which a pattern after its <c>when</c> leaves out. No children.</summary>
+	/// <summary>Implicit. The value a <see cref="Change"/>, a <see cref="SelectValue"/> or a <see cref="Select"/> tests, which a pattern after its <c>when</c> leaves out. No children.</summary>
 	Changed,
+
+	/// <summary>
+	/// <c>select value</c> or <c>select</c>, a <see cref="ChangeWhen"/> for each value it may give, and <c>end</c>, where a value goes (language
+	/// design §7, <i>`select` as a value</i>). Owns <c>select</c>. Children: the value tested, if there is one, any number of ChangeWhens, a
+	/// <see cref="ChangeOtherwise"/>, if there is one, and the End. With no value tested, each test is a whole condition.
+	/// </summary>
+	SelectValue,
 }

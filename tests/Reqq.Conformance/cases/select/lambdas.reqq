@@ -1,0 +1,31 @@
+-- A lambda that is a value of a select is bound once its type is known, after the select: the dot in it is still the value tested, the innermost
+-- select's, and the value is kept for as long as the lambda is.
+w = "word"
+f as Func of string = select w when .Length > 1 to lam () to .ToUpper(); otherwise lam () to "short"; end
+w = "changed"
+say f() f()
+n = 12345
+g as Func of string = select n
+	when > 9 to select w when .Length > 1 to lam () to .ToString(); end
+	otherwise lam () to .ToString()
+end
+say g()
+g = select n
+	when > 9 to select when w = "" to lam () to "none"; otherwise lam () to .ToString(); end
+end
+say g()
+say Twice(select w when "changed" to lam x to x + .Length; end)
+all as array of Func of int = select w when .Length > 1 to [lam () to .Length, lam () to 0]; end
+say all[0]() all[1]()
+-- In a loop the dot is one variable, as the loop's own is: both lambdas see the last pass's value.
+made = List of (Func of string)()
+do c over ["a", "bb"]
+	made.Add(select c when "a" to lam () to .ToUpper(); otherwise lam () to .ToUpper() || .Length; end)
+end
+do h over made
+	say h()
+end
+
+procedure Twice(f as Func of (int, int)) as int
+	return f(f(1))
+end

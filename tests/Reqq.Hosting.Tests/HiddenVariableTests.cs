@@ -64,6 +64,43 @@ public class HiddenVariableTests
 	}
 
 	/// <summary>
+	/// An argument of a call to an async procedure goes through a hidden variable that the procedure's own code reads, so it is shared
+	/// with that code as a captured variable is. It is cleared after the statement all the same: the call has the value by then.
+	/// </summary>
+	[Test]
+	public async Task An_async_calls_argument_is_let_go_after_its_statement_on_both_tiers()
+	{
+		const string script = """
+			await Look(Held.Fresh())
+			say Held.Collected()
+
+			async procedure Look(p as Payload)
+				nop
+			end
+			""";
+
+		await Assert.That(RunOnBothTiers(script)).IsEqualTo(Twice("True"));
+	}
+
+	/// <summary>
+	/// What a <c>select</c> tests is in a hidden variable, in one that is a value and in one of clauses, and is let go after it. A lambda that
+	/// has the dot keeps it: the last payload is still there then, for the lambda to read after a collection.
+	/// </summary>
+	[Test]
+	public async Task What_a_select_tests_is_let_go_unless_a_lambda_has_it_on_both_tiers()
+	{
+		const string script = """
+			x = select Held.Fresh() when null to 1; otherwise 2; end
+			say Held.Collected()
+			select Held.Fresh() when null then nop; otherwise nop; end
+			say Held.Collected()
+			f as Func of string = select Held.Fresh() when not null to lam () to .Name; end
+			say Held.Collected() f()
+			""";
+
+		await Assert.That(RunOnBothTiers(script)).IsEqualTo(Twice("True\nTrue\nFalse payload"));
+	}
+	/// <summary>
 	/// A <c>leave</c> skips what would run after the statement it is in, so the <c>if</c> that awaited
 	/// in its condition never clears the awaiter itself. The loop clears the hidden variables of
 	/// everything inside it, where the <c>leave</c> goes, so the payload is let go all the same.

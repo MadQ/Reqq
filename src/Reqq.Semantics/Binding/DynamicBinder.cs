@@ -155,8 +155,8 @@ sealed class DynamicBinder : DynamicSite
 	/// </summary>
 	internal DynamicBinder ForWrite(BoundExpression? value) => kind switch
 	{
-		DynamicKind.GetMember => new(scope, DynamicKind.SetMember, name, candidates, arguments.Add(value), receiverText, $"write .{name}"),
-		DynamicKind.GetIndex => new(scope, DynamicKind.SetIndex, name, candidates, arguments.Add(value), receiverText, action, names: names),
+		DynamicKind.GetMember => new(scope, DynamicKind.SetMember, name, candidates, arguments.Add(value is null ? null : BodyBinder.AtRunTime(value)), receiverText, $"write .{name}"),
+		DynamicKind.GetIndex => new(scope, DynamicKind.SetIndex, name, candidates, arguments.Add(value is null ? null : BodyBinder.AtRunTime(value)), receiverText, action, names: names),
 		_ => throw new InvalidOperationException($"A {kind} site writes nothing."),
 	};
 
