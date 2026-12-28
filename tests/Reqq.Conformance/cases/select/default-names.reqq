@@ -1,0 +1,14 @@
+-- 'default' is a keyword only where it can be one, so it is still a name where a value starts or gets one, also in a 'select' (language design
+-- §7, Blocks). After a value it is the operator, which takes the rest of the expression; after a dictionary type, the dictionary's, with one operand.
+default = 3
+none as int? = null
+say default
+say none default default
+select
+	when default = 4 then say "four"
+	default
+		default = 4
+		say (default) "now"
+end
+say (Dictionary of (string, int) default 7)["x"] + 1
+say none default 7 + 1

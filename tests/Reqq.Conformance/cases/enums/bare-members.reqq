@@ -40,9 +40,9 @@ if day = Saturday then say "equal"
 if Sunday <> day then say "not equal"
 if day > Friday and day <= Saturday then say "ordered"
 say day - Monday
-say (maybe otherwise Monday)
+say (maybe default Monday)
 none as DayOfWeek? = null
-say (none otherwise Monday) none.GetValueOrDefault(Thursday)
+say (none default Monday) none.GetValueOrDefault(Thursday)
 
 -- The enum goes down through 'and', 'or', 'xor', 'not' and parentheses.
 attributes as FileAttributes = (Hidden or System) and not System

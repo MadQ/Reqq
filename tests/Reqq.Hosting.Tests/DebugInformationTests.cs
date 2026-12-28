@@ -55,11 +55,11 @@ public class DebugInformationTests
 			change n when 6 to 7
 			change n
 				when > 8 to 2
-				otherwise 9
+				default 9
 			end
 			say n
 			""")).IsEqualTo("""
-			Run: - | 1 n = 6 | 2 change n when 6 to 7 | 2 6 | 2 when 6 to 7 | - | 3 change n | 4 > 8 | 4 when > 8 to 2 | 5 otherwise 9 | - | 7 say n | -
+			Run: - | 1 n = 6 | 2 change n when 6 to 7 | 2 6 | 2 when 6 to 7 | - | 3 change n | 4 > 8 | 4 when > 8 to 2 | 5 default 9 | - | 7 say n | -
 			""");
 
 	/// <summary>
@@ -73,7 +73,7 @@ public class DebugInformationTests
 			n = 6
 			select n
 				when 6 then nop
-				otherwise say 1
+				default say 1
 			end
 			say select n when 6 to 7; end
 			""")).IsEqualTo("""
@@ -134,7 +134,7 @@ public class DebugInformationTests
 			select
 				when total = 1 then say 1
 				when total = 5 then say 5
-				otherwise
+				default
 					say 0
 			end
 			try

@@ -64,7 +64,7 @@ new = read(args[2])
 select
 	when holder is JsonObject then holder[last] = new
 	when has(holder, last) then holder[int.Parse(last)] = new
-	otherwise refuse(last)
+	default refuse(last)
 end
 
 -- The new text goes to a file beside it first, so that a full disk leaves the old one whole.
@@ -103,7 +103,7 @@ procedure list(node as JsonNode?, path as string)
 		when node is JsonArray and node.AsArray().Count > 0 then do i = 0 to node.AsArray().Count - 1
 			list(node[i], join(path, $"{i}"))
 		end
-		otherwise say path "=" text(node)
+		default say path "=" text(node)
 	end
 end list
 

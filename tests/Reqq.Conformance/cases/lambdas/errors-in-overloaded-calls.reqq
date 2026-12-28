@@ -9,7 +9,7 @@ a = items.Where(lam n to n.Foo)
 -- ConvertAll: one generic candidate; its delegate's parameter is the list's int, its result unknown.
 b = items.ConvertAll(lam n to n.Foo)
 -- Max: a dozen candidates that all give n the type int, and differ in the result they want.
-c = items.Max(lam n to n otherwise 0)
+c = items.Max(lam n to n default 0)
 -- Sort: Comparison of int and IComparer of int both take one argument; only one is a delegate.
 items.Sort(lam (x, y) to x.Foo)
 -- Select: two parameters, so the overload that also passes the index.

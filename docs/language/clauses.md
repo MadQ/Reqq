@@ -44,7 +44,7 @@ A CHAIN HAS A LINE FOR EACH CALL
 ```
 
 A line that ends with an operator goes on with the next one: a symbol such as `+`, `||` or `<`, or a word such as `and`, `or`, `not`, `is`
-or `otherwise`. An empty line or a comment may come between.
+or `default`. An empty line or a comment may come between.
 
 ```rexx
 total = 1 +

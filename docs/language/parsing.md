@@ -247,7 +247,7 @@ src *.cs 10
 	[RQ1012](../diagnostics/RQ1012.md), and not 10.
 - **It is evaluated only when it is used,** and the targets are assigned from left to right, so an earlier one can be the default of a
 	later one. `upper` and `lower` leave it as it is.
-- **[`otherwise`](null.md#otherwise) is for null alone.** `or` in a template is for an empty text too. In an expression, `or` joins conditions.
+- **[`default`](null.md#default) is for null alone.** `or` in a template is for an empty text too. In an expression, `or` joins conditions.
 
 ```rexx
 parse value "notes.txt" with source target or source

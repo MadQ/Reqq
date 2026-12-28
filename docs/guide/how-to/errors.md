@@ -140,7 +140,7 @@ not a port: 80x
 port 8080
 ```
 
-A null string is equal to `""`, so the first test catches both. For a plain default, write `int.TryParse(text) otherwise 8080`.
+A null string is equal to `""`, so the first test catches both. For a plain default, write `int.TryParse(text) default 8080`.
 
 ## Raise an error
 

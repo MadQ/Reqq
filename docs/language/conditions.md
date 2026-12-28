@@ -21,7 +21,7 @@ A condition is a value of type `bool`. The same rule holds for `if`, for `when`,
 - **A number or a string is not true or false:** `if 1 then …` is [RQ0102](../diagnostics/RQ0102.md). Write the comparison:
 	`if count <> 0`.
 - **A value that may be null is not a condition either:** a `bool?` is the same error. Say what null means:
-	`if ready otherwise false`, or `if ready = true`.
+	`if ready default false`, or `if ready = true`.
 - **A `dynamic` value** is checked as the line runs. Anything but a `bool`, null included, is an `InvalidCastException`. In
 	a `catch … when`, where [an error in the condition](try.md) counts as false, that `catch` is passed over.
 - **`=` compares** in a condition: in `if x = 5 then x = 6`, the first `=` asks and the second assigns.
@@ -123,7 +123,7 @@ For more than two values, or several tests of one value, a [`select`](#select-as
 select [value]
 	when test then clause
 	…
-	[otherwise
+	[default
 		clauses]
 end
 ```
@@ -134,7 +134,7 @@ select
 	when n < 0 then say "negative"
 	when n = 0
 	then say "zero"
-	otherwise
+	default
 		say "positive"
 end
 ```
@@ -145,7 +145,7 @@ positive
 
 - **The `when`s are tested in order,** and the first true one runs its clause. The others are not tested, and nothing falls
 	through to the next.
-- A `when` takes one clause, as `if` does. `otherwise` takes any number, up to the `end`, and comes last: a `when`
+- A `when` takes one clause, as `if` does. `default` takes any number, up to the `end`, and comes last: a `when`
 	after it is [RQ0025](../diagnostics/RQ0025.md).
 - **Without a value after `select`,** each `when` holds a whole condition, as above.
 
@@ -160,7 +160,7 @@ select n
 	when 0 then say "zero"
 	when > 0 and < 10 then say "one digit"
 	when .ToString().Length = 2 then say "two digits"
-	otherwise say "more"
+	default say "more"
 end
 ```
 
@@ -177,14 +177,14 @@ two digits
 
 ### When no `when` holds
 
-With no `otherwise`, a `select` in which no condition is true is an error, [RQ1000](../diagnostics/RQ1000.md), as a case nobody
-handled is most often a bug. Where nothing is to be done, say so with an empty `otherwise`:
+With no `default`, a `select` in which no condition is true is an error, [RQ1000](../diagnostics/RQ1000.md), as a case nobody
+handled is most often a bug. Where nothing is to be done, say so with an empty `default`:
 
 ```rexx
 n = 0
 select
 	when n > 0 then say "positive"
-	otherwise
+	default
 end
 say "done"
 ```
@@ -203,7 +203,7 @@ do pattern over ["", "lib", "a pattern that is far too long", "*.txt"]
 		when "" to "*.cs"
 		when "src" or "lib" to "*.reqq"
 		when .Length > 20 to .Substring(0, 9) || "…"
-		otherwise pattern
+		default pattern
 	end
 	say used
 end
@@ -211,7 +211,7 @@ end
 n = 7
 size = select
 	when n < 10 to "small"
-	otherwise "big"
+	default "big"
 end
 say size
 ```
@@ -227,7 +227,7 @@ small
 - **It goes anywhere a value does:** after `=`, `say` or `return`, in an argument, or in another `select`. What follows the `end` goes on with
 	the value: `end || "!"`.
 - **Only the value that is given is evaluated.**
-- **When no `when` holds** and there is no `otherwise`, it is [RQ1000](../diagnostics/RQ1000.md), as above.
+- **When no `when` holds** and there is no `default`, it is [RQ1000](../diagnostics/RQ1000.md), as above.
 - **Its type** is the one that all its values convert to, as for an [array literal](collections.md): `1` and `2.5` give a `double`, and `1`
 	and `"a"` are [RQ0229](../diagnostics/RQ0229.md). Where a type is expected, each value converts to that instead:
 	`x as object = select …`.
@@ -241,8 +241,8 @@ A `;` between the parts puts it on one line. The first `when` needs none before 
 
 ```rexx
 n = 7
-say select when n < 10 to "small"; otherwise "big"; end
-say select n when 1 or 7 to "lucky"; otherwise "plain"; end
+say select when n < 10 to "small"; default "big"; end
+say select n when 1 or 7 to "lucky"; default "plain"; end
 ```
 
 ```output
@@ -250,19 +250,19 @@ small
 lucky
 ```
 
-**Mind the `;` before `otherwise`.** After a value on the same line, `otherwise` is [the operator](expressions.md#otherwise) that takes the place of null:
-`when n < 10 to name otherwise "none"` gives `name`, or `"none"` where that is null, and leaves the `select` without an `otherwise`.
+**Mind the `;` before `default`.** After a value on the same line, `default` is [the operator](expressions.md#default) that takes the place of null:
+`when n < 10 to name default "none"` gives `name`, or `"none"` where that is null, and leaves the `select` without a `default`.
 
 ## Errors
 
 | Diagnostic | What causes it |
 |---|---|
 | [RQ0019](../diagnostics/RQ0019.md) | A missing `then`, `then` in place of `to` or the reverse, an `if` as a value without its `else`, or a whole comparison after the `when` of a `select` with a value. |
-| [RQ0025](../diagnostics/RQ0025.md) | An `else` with no `if` before it, or a `when` outside a `select` or after its `otherwise`. |
+| [RQ0025](../diagnostics/RQ0025.md) | An `else` with no `if` before it, or a `when` outside a `select` or after its `default`. |
 | [RQ0102](../diagnostics/RQ0102.md) | A condition that is not a `bool`. |
 | [RQ0026](../diagnostics/RQ0026.md) | A `select` or a `do` without its `end`. |
 | [RQ0229](../diagnostics/RQ0229.md) | An `if` or a `select` as a value, whose values have no common type. |
-| [RQ1000](../diagnostics/RQ1000.md) | No `when` is true and there is no `otherwise`. |
+| [RQ1000](../diagnostics/RQ1000.md) | No `when` is true and there is no `default`. |
 
 ## See also
 

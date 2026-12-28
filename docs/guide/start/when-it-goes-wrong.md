@@ -94,7 +94,7 @@ does.
 What stands where the ID was tells you who raised the error:
 
 - **An ID**, such as `RQ1000`, is one of Reqq's own errors. It has a page: [RQ1000](../../diagnostics/RQ1000.md) is a `select`
-	in which no `when` matched and that has no `otherwise`.
+	in which no `when` matched and that has no `default`.
 - **A name**, such as `FormatException`, is a .NET exception. The .NET documentation has a page for it.
 
 A script can [`catch`](../../language/try.md) an error it expects, and carry on:

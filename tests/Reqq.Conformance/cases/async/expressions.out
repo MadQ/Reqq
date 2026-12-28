@@ -26,9 +26,9 @@ or skipped
    true
    and right
 and ran
-   otherwise right
-otherwise 7
-otherwise 3
+   default right
+default 7
+default 3
    when 1
    when 2
 two

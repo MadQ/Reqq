@@ -10,7 +10,7 @@ do n over [0, 5, 6, 7, 40]
 	change m
 		when < 1 to -1
 		when 5 or 6 to m * 10
-		when > 9 and not 41 to 9; otherwise 1
+		when > 9 and not 41 to 9; default 1
 	end
 	say m
 end

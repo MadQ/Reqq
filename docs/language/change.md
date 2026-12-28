@@ -22,7 +22,7 @@ change target when test to value
 change target
 	when test to value
 	…
-	[otherwise value]
+	[default value]
 end
 ```
 
@@ -47,8 +47,8 @@ end
 
 - **The first test that is true gives the value.** The tests after it are not made, and only its value is evaluated.
 - **When no test is true, nothing is assigned** and the value stays as it is. That is no error, unlike in a
-	[`select`](conditions.md#when-no-when-holds). With an `otherwise`, which comes last, its value is assigned instead.
-- **The one-line form has one `when`.** For more, or for an `otherwise`, use the block.
+	[`select`](conditions.md#when-no-when-holds). With a `default`, which comes last, its value is assigned instead.
+- **The one-line form has one `when`.** For more, or for a `default`, use the block.
 - **It is `to`, not `then`:** `then` is followed by a clause, and `to` by a value ([RQ0019](../diagnostics/RQ0019.md)).
 - `to` may start the next line, and so may the value after it.
 
@@ -123,7 +123,7 @@ say string.Join(" ", sizes)
 |---|---|
 | [RQ0019](../diagnostics/RQ0019.md) | No `when`, `then` in place of `to`, or a whole comparison after `when`. |
 | [RQ0023](../diagnostics/RQ0023.md) | A target that cannot be assigned to, such as a call. |
-| [RQ0025](../diagnostics/RQ0025.md) | A `when` or a second `otherwise` after the `otherwise`. |
+| [RQ0025](../diagnostics/RQ0025.md) | A `when` or a second `default` after the `default`. |
 | [RQ0100](../diagnostics/RQ0100.md) | A variable that is not there yet. |
 | [RQ0102](../diagnostics/RQ0102.md) | A new value of another type, or a test that is not a `bool`. |
 | [RQ0192](../diagnostics/RQ0192.md), [RQ0203](../diagnostics/RQ0203.md), [RQ0137](../diagnostics/RQ0137.md) | A constant, a `readonly` variable, or a member that is read-only. |

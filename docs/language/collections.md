@@ -90,7 +90,7 @@ is a literal for a type that none of these fits, such as `ISet of T`, or `Linked
 variable declared with the type you mean.
 
 The immutable and frozen types need a grant. At a console `reqq` asks, and `a` allows it for the script from then on; you can also
-[turn the sandbox off](command.md#no-sandbox). Read a `FrozenDictionary` with `TryGetValue(key) otherwise value`, as it cannot be
+[turn the sandbox off](command.md#no-sandbox). Read a `FrozenDictionary` with `TryGetValue(key) default value`, as it cannot be
 indexed ([RQ0030](../diagnostics/RQ0030.md)).
 
 ## Spreads
@@ -168,7 +168,8 @@ False 0
 - **A declaration says the same,** and starts empty: `seen` above.
 - **The value is worked out once,** when the dictionary is made. Every missing key reads as that one value, so an object given as
 	the default, such as a list, is shared by all of them.
-- **`default` takes one operand,** as a unary operator does: write `default (limit + 1)` for more.
+- **`default` takes one operand,** as a unary operator does: write `default (limit + 1)` for more. After a value it is
+	[the operator](expressions.md#default) that takes the place of null, with the whole expression on its right.
 - **It follows `Dictionary of (K, V)` alone:** not another dictionary type, nor one with a `?` ([RQ0182](../diagnostics/RQ0182.md)).
 - **A declaration with `default` takes no value** ([RQ0183](../diagnostics/RQ0183.md)).
 - **The dictionary is a `Reqq.Runtime.DefaultDictionary`,** which derives from `Dictionary`. Seen as a plain `Dictionary`, by a

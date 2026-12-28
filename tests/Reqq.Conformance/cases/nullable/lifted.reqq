@@ -1,5 +1,5 @@
 -- Operators on T? are C#'s lifted operators: arithmetic with a null gives null (which reads
--- as empty in text), an ordered comparison with a null is false. 'otherwise' supplies a value
+-- as empty in text), an ordered comparison with a null is false. 'default' supplies a value
 -- for null. 'and' on bool? is three-valued: false and null is false, true and null is null.
 a as int? = 5
 b as int? = null
@@ -7,8 +7,8 @@ say a + 1
 say "[" || b + 1 || "]"
 say b < 1
 say b is null
-say b otherwise 0
-say a otherwise 0
+say b default 0
+say a default 0
 t as bool? = null
 say (t and false)
 say "[" || (t and true) || "]"

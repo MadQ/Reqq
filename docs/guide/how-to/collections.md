@@ -103,14 +103,14 @@ end
 ## Look up a value in a dictionary
 
 A dictionary literal has a `key: value` for each entry. Reading a key that isn't there with `[…]` is a `KeyNotFoundException`, so
-ask with `TryGetValue` and `otherwise`, or make a dictionary whose missing keys read as a value.
+ask with `TryGetValue` and `default`, or make a dictionary whose missing keys read as a value.
 
 ```rexx
 ages = ["Ann": 41, "Bob": 7]
 ages["Cy"] = 30
 say ages["Ann"] ages.Count ages.ContainsKey("Dan")
 
-say ages.TryGetValue("Dan") otherwise -1
+say ages.TryGetValue("Dan") default -1
 say ages.GetValueOrDefault("Bob") ages.GetValueOrDefault("Dan")
 
 hits = Dictionary of (string, int) default 0
@@ -136,7 +136,7 @@ Cy is 30
 
 - `do over` a dictionary has no order you can rely on: after a removal, a new entry may come first. Sort it where the order matters:
 	`ages.OrderBy(.Key)`.
-- `TryGetValue(key) otherwise value` gives your value. `GetValueOrDefault` gives the type's own default, `0` here.
+- `TryGetValue(key) default value` gives your value. `GetValueOrDefault` gives the type's own default, `0` here.
 - `default 0` is for counting and adding up. Reading a missing key does not add it
 	([dictionaries with a default](../../language/collections.md#dictionaries-with-a-default)).
 
@@ -309,7 +309,7 @@ say string.Join(" ", front.Except(back))
 
 phones = ["ann": "555-1", "cy": "555-3"]
 do name over back
-	say name (phones.TryGetValue(name) otherwise "no number")
+	say name (phones.TryGetValue(name) default "no number")
 end
 ```
 

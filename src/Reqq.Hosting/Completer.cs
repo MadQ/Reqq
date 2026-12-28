@@ -26,6 +26,12 @@ enum CaretPlace
 
 	/// <summary>A variable of the script, in an <c>expose</c>.</summary>
 	Expose,
+
+	/// <summary>The next part of a <c>select</c> or a <c>change</c>: a <c>when</c>, a <c>default</c> or the <c>end</c>.</summary>
+	Case,
+
+	/// <summary>Only a <c>default</c>: after the dictionary type of a declaration.</summary>
+	Default,
 }
 
 /// <summary>
@@ -119,6 +125,39 @@ abstract class Completer
 		return IsTypePlace(tree, n) ? CaretPlace.Type : CaretPlace.Any;
 	}
 
+	/// <summary>
+	/// What can stand at <paramref name="at"/>, which is <paramref name="place"/> for a name, now that <c>default</c> is tried there: <paramref name="tried"/>
+	/// is the text with that word and a value in the place of the word to complete. A name can't follow a declaration's type, nor start a clause
+	/// between the <c>when</c>s of a <c>select</c>, but <c>default</c> can. <paramref name="takesDefault"/> says whether it can.
+	/// </summary>
+	public static CaretPlace TryDefault(CaretPlace place, ParseResult tried, int at, out bool takesDefault)
+	{
+		takesDefault = false;
+		if (place is not (CaretPlace.Any or CaretPlace.None) || tried.IsTooDeep)
+			return place;
+		var nodes = tried.Nodes;
+		var n = 0;
+		while (n < nodes.Length && !(nodes[n].OwnsToken && tried.Lex.Tokens[nodes[n].Token].Start == at))
+			n++;
+		if (n == nodes.Length)
+			return place;
+		switch (nodes[n].Kind)
+		{
+			// Where a name can stand, a clause is still missing: 'when n > 1 then', and the next line.
+			case NodeKind.Default or NodeKind.ChangeDefault when place == CaretPlace.None:
+				takesDefault = true;
+				return CaretPlace.Case;
+			case NodeKind.Binary:
+				takesDefault = true;
+				return place;
+			case NodeKind.DefaultValue when new SyntaxNode(tried, n).Children[0] is { Kind: NodeKind.Generic } type && DottedName(type.Children[0]) is { } name
+				&& (name == "Dictionary" || name.EndsWith(".Dictionary", StringComparison.Ordinal)):
+				takesDefault = true;
+				return place == CaretPlace.None ? CaretPlace.Default : place;
+			default:
+				return place;
+		}
+	}
 	/// <summary>Whether the name <paramref name="at"/> is not one the script has: a procedure's, a label's, a caught error's, or the label of a <c>leave</c>.</summary>
 	static bool IsNew(ParseResult tree, int at)
 	{
@@ -179,16 +218,26 @@ abstract class Completer
 
 	static readonly string[] keywords = [.. Enum.GetValues<Keyword>().Where(k => k != Keyword.None).Select(Keywords.GetText).Order(StringComparer.Ordinal)];
 
-	/// <summary>What can stand at the start of a word in <paramref name="place"/>.</summary>
-	public void Words(CaretPlace place, Completions items)
+	/// <summary>What can stand at the start of a word in <paramref name="place"/>; <c>default</c> only with <paramref name="takesDefault"/> (<see cref="TryDefault"/>).</summary>
+	public void Words(CaretPlace place, bool takesDefault, Completions items)
 	{
+		if (place is CaretPlace.Case or CaretPlace.Default)
+		{
+			foreach (var keyword in (ReadOnlySpan<string>)(place == CaretPlace.Case ? ["when", "default", "end"] : ["default"]))
+				items.Add(keyword, ScriptCompletionKind.Keyword, "keyword");
+			return;
+		}
+
 		if (place is CaretPlace.Any or CaretPlace.Expose)
 			OwnNames(place, items);
 		if (place == CaretPlace.Expose)
 			return;
 		if (place == CaretPlace.Any)
+		{
 			foreach (var keyword in keywords)
-				items.Add(keyword, ScriptCompletionKind.Keyword, "keyword");
+				if (takesDefault || keyword != "default")
+					items.Add(keyword, ScriptCompletionKind.Keyword, "keyword");
+		}
 		else if (place == CaretPlace.Type)
 			items.Add("array", ScriptCompletionKind.Keyword, "keyword"); // 'array of int'
 

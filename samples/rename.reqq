@@ -57,7 +57,7 @@ select
 		exit 1
 	end
 	when not go then say renames.Length "to rename: -go does it."
-	otherwise
+	default
 		done = 0
 		try
 			do (old, new) over renames

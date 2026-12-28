@@ -31,7 +31,7 @@ end
 if if n = 3 to true else false then say "yes"
 if n = if n = 3 to 3 else 4 then say "same"
 say $"{if -n < 0 to "above" else "below"} {if not (n = 3) to "other" else "three"}"
-say select n when 3 to if n = 3 to "in" else "out"; otherwise "none"; end
+say select n when 3 to if n = 3 to "in" else "out"; default "none"; end
 change n when 3 to if .CompareTo(2) > 0 to 30 else 0
 say n
 say if select n when 30 to true; end to "both" else "neither"

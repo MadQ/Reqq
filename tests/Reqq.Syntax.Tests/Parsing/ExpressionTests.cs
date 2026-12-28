@@ -35,14 +35,14 @@ public class ExpressionTests
 
 	/// <summary>
 	/// The word operators keep their levels: <c>and</c> above <c>xor</c> above <c>or</c> above
-	/// <c>otherwise</c>, and comparison above all of them. <c>a or b and c = d</c> must group as
+	/// <c>default</c>, and comparison above all of them. <c>a or b and c = d</c> must group as
 	/// <c>a or (b and (c = d))</c>.
 	/// </summary>
 	[Test]
 	public async Task Word_operators_keep_their_levels()
 	{
 		await Assert.That(Tree("x = a or b and c = d")).IsEqualTo("(Assignment:= Name:x (Binary:or Name:a (Binary:and Name:b (Binary:= Name:c Name:d))))");
-		await Assert.That(Tree("x = a otherwise b or c")).IsEqualTo("(Assignment:= Name:x (Binary:otherwise Name:a (Binary:or Name:b Name:c)))");
+		await Assert.That(Tree("x = a default b or c")).IsEqualTo("(Assignment:= Name:x (Binary:default Name:a (Binary:or Name:b Name:c)))");
 		await Assert.That(Tree("x = a shl 2 + 1")).IsEqualTo("(Assignment:= Name:x (Binary:shl Name:a (Binary:+ Literal:2 Literal:1)))");
 	}
 

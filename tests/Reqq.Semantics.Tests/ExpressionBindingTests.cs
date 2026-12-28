@@ -285,19 +285,34 @@ public class ExpressionBindingTests
 	}
 
 	/// <summary>
-	/// Nullable value types: <c>otherwise</c> unwraps (<c>int? otherwise int</c> is an <c>int</c>,
+	/// Nullable value types: <c>default</c> unwraps (<c>int? default int</c> is an <c>int</c>,
 	/// C#'s <c>??</c>), operators lift (<c>int? + int</c> is an <c>int?</c>), and <c>is null</c>
 	/// on a type that can never be null is an error rather than C#'s warning.
 	/// </summary>
 	[Test]
 	public async Task Nullable_values()
 	{
-		await Assert.That(TypeOf("a as int?\nx = a otherwise 0")).IsEqualTo("int");
+		await Assert.That(TypeOf("a as int?\nx = a default 0")).IsEqualTo("int");
 		await Assert.That(TypeOf("a as int?\nx = a + 1")).IsEqualTo("int?");
 		await Assert.That(Value("a as int?\nx = a is not null")).IsEqualTo("(is-not-null a)");
 		await Assert.That(DiagnosticIds("a = 1\nx = a is null")).IsEqualTo("RQ0123");
-		await Assert.That(DiagnosticIds("a = 1\nx = a otherwise 2")).IsEqualTo("RQ0123");
+		await Assert.That(DiagnosticIds("a = 1\nx = a default 2")).IsEqualTo("RQ0123");
 	}
+
+	/// <summary>
+	/// <c>otherwise</c>, Rexx's word for <c>default</c> and Reqq's own at first, is one error, whose message says what to write (language design §5).
+	/// </summary>
+	/// <remarks>
+	/// After a value it is a name, joined to what is around it, so the binder reports it as one nothing declares; with <c>#abutment off</c> nothing
+	/// joins, and in a <c>select</c> no name can stand, so there the parser does. A script that has a variable of that name may go on using it: no error.
+	/// </remarks>
+	[Test]
+	[Arguments("a as int?\nx = a otherwise 0", "RQ0100: 'otherwise' has not been declared or assigned before this. Reqq's word for 'otherwise' is 'default': 'name default \"none\"'.")]
+	[Arguments("#abutment off\na as int?\nx = a otherwise 0", "RQ0019: Expected 'default', which is Reqq's word for 'otherwise'.")]
+	[Arguments("select\n\twhen 1 = 2 then nop\n\totherwise nop\nend", "RQ0019: Expected 'default', which is Reqq's word for 'otherwise'.")]
+	[Arguments("otherwise = 1\nx = 2 otherwise", "")]
+	public async Task Otherwise_is_an_error_that_names_default(string source, string message) =>
+		await Assert.That(Messages(source)).IsEqualTo(message);
 
 	/// <summary>
 	/// <c>dynamic</c> takes any value, and operations on it are resolved at run time: the operator

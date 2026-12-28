@@ -1,0 +1,8 @@
+-- warning: RQ0223 RQ0223
+-- 'default' binds loosest, so it comes after the whole concatenation, which is never null: what
+-- follows it is never used. No warning for a value that may be null, a joined one in parentheses included.
+name as string?
+say "name:" name default "none"
+say $"name: {name}" default "none"
+say "name:" (name default "none")
+say name default "no" "name"

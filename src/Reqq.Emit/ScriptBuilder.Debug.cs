@@ -77,7 +77,7 @@ sealed partial class ScriptBuilder
 				return null;
 			case NodeKind.If or NodeKind.When:
 				return node.Children[0].Span.End;
-			case NodeKind.Do or NodeKind.Select or NodeKind.Change or NodeKind.Otherwise or NodeKind.Try or NodeKind.Catch or NodeKind.Finally:
+			case NodeKind.Do or NodeKind.Select or NodeKind.Change or NodeKind.Default or NodeKind.Try or NodeKind.Catch or NodeKind.Finally:
 				var last = end;
 				for (var i = node.Tree[node.Index].Token; node.Tree.Lex[i] is var token && token.Start < end; i++)
 				{

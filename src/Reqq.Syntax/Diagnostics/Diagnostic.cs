@@ -615,8 +615,8 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0222: <c>not x &gt; 3</c> with a number <c>x</c>, whose bits the <c>not</c> flips before the comparison; the arguments are the operator and the number's type. A warning.</summary>
 	NotBeforeComparison = 222,
 
-	/// <summary>RQ0223: an <c>otherwise</c> after a concatenation or an interpolated string, which is never null. A warning.</summary>
-	OtherwiseAfterText = 223,
+	/// <summary>RQ0223: a <c>default</c> after a concatenation or an interpolated string, which is never null. A warning.</summary>
+	DefaultAfterText = 223,
 
 	/// <summary>RQ0224: a comparison after a joined text that starts with a string, which compares all of it; the argument is the operator. An information.</summary>
 	ComparisonAfterText = 224,
@@ -659,7 +659,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.BlankBeforeIndex => DiagnosticSeverity.Warning,
 		DiagnosticCode.PatternPartUseless or DiagnosticCode.PatternAlwaysSame => DiagnosticSeverity.Warning,
 		DiagnosticCode.EntryPointIgnored or DiagnosticCode.StringsTouch => DiagnosticSeverity.Warning,
-		DiagnosticCode.ObjectComparedWithText or DiagnosticCode.NotBeforeComparison or DiagnosticCode.OtherwiseAfterText => DiagnosticSeverity.Warning,
+		DiagnosticCode.ObjectComparedWithText or DiagnosticCode.NotBeforeComparison or DiagnosticCode.DefaultAfterText => DiagnosticSeverity.Warning,
 		DiagnosticCode.JumpConsideredHarmful => DiagnosticSeverity.Warning,
 		// It can be meant: 'if "Dr. " name = title'.
 		DiagnosticCode.ComparisonAfterText => DiagnosticSeverity.Info,
@@ -881,7 +881,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.RawStringLineIndent => "This line of a raw string does not start with the same blanks as the line of its closing quotes.",
 		DiagnosticCode.ObjectComparedWithText => $"This compares a string with a value of type '{Argument}' as objects, not as text, so it can be False for equal text. For text, compare with 'string(…)' of it, or test it with 'is'.",
 		DiagnosticCode.NotBeforeComparison => $"'not' comes before '{Argument}', so it flips the bits of the {Argument2} first. For the opposite of the comparison, put parentheses around it: 'not (… {Argument} …)'.",
-		DiagnosticCode.OtherwiseAfterText => "The text before 'otherwise' is never null, so what follows is never used. Put parentheses around the value that may be null: '\"…\" (x otherwise \"none\")'.",
+		DiagnosticCode.DefaultAfterText => "The text before 'default' is never null, so what follows is never used. Put parentheses around the value that may be null: '\"…\" (x default \"none\")'.",
 		DiagnosticCode.JumpConsideredHarmful => "jump considered harmful (Dijkstra, 1968). To do it regardless, write 'jump anyway'.",
 		DiagnosticCode.EntryPointIgnored => $"'{Argument}' is not run: the script has instructions outside its procedures, and it starts with those. Call it from them, as in 'call {Argument}({Argument2})', or move them into it.",
 		DiagnosticCode.StringsTouch => "Two strings touch here and are joined, without a quote between them. For a quote in a string, write '\\\"'; to join two strings, put '||' between them.",

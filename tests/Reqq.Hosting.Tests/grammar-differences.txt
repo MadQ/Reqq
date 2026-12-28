@@ -1,6 +1,7 @@
 # Where the editors' grammar colors a piece otherwise than the parser reads it (EditorGrammarTests), as a line each:
 # the word, what it is, and what it is colored as.
 catch: plain, colored as keyword
+default: plain, colored as keyword
 end: keyword, colored as plain
 if: plain, colored as keyword
 or: plain, colored as keyword

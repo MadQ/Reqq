@@ -320,7 +320,7 @@ select
 		exit 1
 	end
 	when not go then say renames.Length "to rename: -go does it."
-	otherwise
+	default
 		done = 0
 		try
 			do (old, new) over renames
@@ -336,7 +336,7 @@ select
 end
 ```
 
-[`select`](../../language/conditions.md#select) runs the first `when` whose condition is true, and `otherwise` when none is. So
+[`select`](../../language/conditions.md#select) runs the first `when` whose condition is true, and `default` when none is. So
 without `-go`, and only when everything can be done, the script shows the count and changes nothing.
 
 `File.Move` renames a file, and never overwrites one: it fails if the new name exists, for example because another program
@@ -457,7 +457,7 @@ select
 		exit 1
 	end
 	when not go then say renames.Length "to rename: -go does it."
-	otherwise
+	default
 		done = 0
 		try
 			do (old, new) over renames

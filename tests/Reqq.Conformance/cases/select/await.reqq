@@ -14,12 +14,12 @@ async procedure Slow(n as int)
 		when 1 to 0
 		when 3 to await Later(n, "value") * 2 + .CompareTo(0)
 		when .CompareTo(await Later(5, "test")) > 0 to .CompareTo(9)
-		otherwise await Later(1, "otherwise")
+		default await Later(1, "default")
 	end * 2
 	say n a
-	say "x" select when await Later(n, "condition") = 3 to "three"; otherwise "other"; end await Later(0, "after")
+	say "x" select when await Later(n, "condition") = 3 to "three"; default "other"; end await Later(0, "after")
 	select await Later(n, "clause")
 		when 3 then say await Later(3, "then")
-		otherwise say .ToString()
+		default say .ToString()
 	end
 end

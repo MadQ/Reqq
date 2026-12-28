@@ -47,7 +47,7 @@ for that script; or [turn the sandbox off](../../language/command.md#no-sandbox)
 | `Math.PI`, `string.Join(",", xs)` | the same | static members |
 | `xs[0]` | the same | with no blank before the `[` |
 | `int.TryParse(s, out var n)` | `int.TryParse(s, out n)` | no `var` |
-| `d.TryGetValue(k, out var v) ? v : 0` | `d.TryGetValue(k) otherwise 0` | a try-call |
+| `d.TryGetValue(k, out var v) ? v : 0` | `d.TryGetValue(k) default 0` | a try-call |
 | `x => x * 2` | `lam x to x * 2` | a lambda |
 | `(a, b) => a + b` | `lam (a, b) to a + b` | |
 | `f => f.Length` | `.Length` | in an argument |
@@ -81,7 +81,7 @@ Line by line in Reqq:
 text = "to be or not to be or to go"
 counts = Dictionary of (string, int)()
 do word over text.Split(' ', RemoveEmptyEntries)
-	counts[word] = (counts.TryGetValue(word) otherwise 0) + 1
+	counts[word] = (counts.TryGetValue(word) default 0) + 1
 end
 do pair over counts.OrderByDescending(.Value)
 	say $"{pair.Key}: {pair.Value}"
@@ -118,7 +118,7 @@ public bool TryGetValue (TKey key, out TValue value);
 
 ```rexx
 if int.TryParse("42", out n) then say n + 1
-say int.TryParse("x") otherwise -1
+say int.TryParse("x") default -1
 say Regex.Replace("a1b22", "\\d+", lam m to $"<{m.Value}>")
 ```
 

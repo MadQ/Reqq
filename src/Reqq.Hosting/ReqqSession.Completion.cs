@@ -21,7 +21,8 @@ public sealed partial class ReqqSession
 	/// it, a namespace's the namespaces and types in it. A generic type with its type arguments, <c>(Comparer of int).</c>, has
 	/// its static members, and without them, <c>Dictionary.</c>, the types nested in it, as those take their type arguments last.
 	/// Where a type must stand, after an <c>as</c>, an <c>of</c> or a <c>use</c>, only types and namespaces are offered.
-	/// Elsewhere, the session's variables, constants and procedures, then the keywords, then the types and namespaces the script may use.
+	/// Elsewhere, the session's variables, constants and procedures, then the keywords, then the types and namespaces the script may use;
+	/// <c>default</c> is among them only where it fits, after a value. Where a <c>select</c> or a <c>change</c> goes on, <c>when</c>, <c>default</c> and <c>end</c>.
 	/// </para>
 	/// <para>
 	/// Only what a script may use: the members of a type the host did not grant are not offered (RQ0133), nor
@@ -60,7 +61,11 @@ public sealed partial class ReqqSession
 		// The entry up to the word, with a name in the word's place: whether there is one to complete, the parser says.
 		var before = text.AsSpan(0, start);
 		var tree = Parser.ParseEntry(SourceText.From(string.Concat(before, "x")), abutment);
-		var place = Completer.PlaceOf(tree, Encoding.UTF8.GetByteCount(before), out var access);
+		var at = Encoding.UTF8.GetByteCount(before);
+		var place = Completer.PlaceOf(tree, at, out var access);
+		var takesDefault = false;
+		if (access < 0)
+			place = Completer.TryDefault(place, Parser.ParseEntry(SourceText.From(string.Concat(before, "default x")), abutment), at, out takesDefault);
 		if (place == CaretPlace.None)
 			return new(start, word.Length, []);
 
@@ -72,7 +77,7 @@ public sealed partial class ReqqSession
 			if (access >= 0)
 				completer.Members(tree, access, place, items);
 			else
-				completer.Words(place, items);
+				completer.Words(place, takesDefault, items);
 		}
 		return new(start, word.Length, items.List);
 	}

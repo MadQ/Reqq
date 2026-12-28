@@ -1,0 +1,20 @@
+-- invalid: RQ0019 RQ0019 RQ0019 RQ0100 RQ0100
+-- 'otherwise', Rexx's word for 'default', is an error that names the right one (language design §7, Blocks): once in each block, whose other
+-- clauses are read as they are meant, and once as an operator, where it is a name nothing declares.
+n = 5
+select n
+	when 1 then say "one"
+	otherwise
+		say "many"
+		say "more"
+end
+a = select n
+	when 1 to "one"
+	otherwise "many"
+end
+change n
+	when 1 to 2
+	otherwise 3
+end
+b = int.TryParse("80x") otherwise 8080
+c = select n when 1 to 2 otherwise 3; end

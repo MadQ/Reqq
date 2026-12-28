@@ -95,7 +95,7 @@ public static class Parser
 	/// The set of the one keyword <paramref name="keyword"/>. A set is a ulong, and there are more than 64 keywords: one
 	/// that could not be in a set is a mistake in the parser, which a shift (counted modulo 64) would turn into another
 	/// keyword's bit without a word, so it throws. Sets hold block ends and select's words, which are all below 64
-	/// (RecoveryAndInvariantTests). The highest, <see cref="Keyword.When"/>, is 63 since <c>readonly</c> came: a keyword
+	/// (RecoveryAndInvariantTests). The highest, <see cref="Keyword.When"/>, is 62: a second keyword
 	/// added before it in <see cref="Keyword"/> needs wider sets, or its member placed after <c>Xor</c>.
 	/// </summary>
 	static ulong Bit(Keyword keyword) =>
@@ -125,11 +125,11 @@ public static class Parser
 		or Keyword.Procedure or Keyword.Raise or Keyword.Address or Keyword.Interpret or Keyword.Trace
 		or Keyword.Parse or Keyword.Arg or Keyword.Pull
 		// Not instructions, but a clause that starts with one is misplaced, which deserves its own message.
-		or Keyword.End or Keyword.Then or Keyword.Else or Keyword.When or Keyword.Otherwise or Keyword.Catch or Keyword.Finally;
+		or Keyword.End or Keyword.Then or Keyword.Else or Keyword.When or Keyword.Default or Keyword.Catch or Keyword.Finally;
 
 	/// <summary>Keywords that never start a term of a blank concatenation, so an expression ends before them: <c>if x then</c>, <c>do i = 1 to n</c>.</summary>
 	static bool EndsExpression(Keyword keyword) => keyword is Keyword.And or Keyword.Or or Keyword.Xor or Keyword.Not
-		or Keyword.Shl or Keyword.Shr or Keyword.Ushr or Keyword.Is or Keyword.Of or Keyword.Otherwise or Keyword.Default
+		or Keyword.Shl or Keyword.Shr or Keyword.Ushr or Keyword.Is or Keyword.Of or Keyword.Default
 		or Keyword.As or Keyword.Then or Keyword.Else or Keyword.To or Keyword.By or Keyword.Over or Keyword.While
 		or Keyword.Until or Keyword.When or Keyword.Expose or Keyword.Using or Keyword.Catch or Keyword.Finally
 		or Keyword.Anyway or Keyword.Lam or Keyword.End;
@@ -186,7 +186,7 @@ public static class Parser
 					Keyword.And => 4,
 					Keyword.Xor => 3,
 					Keyword.Or => 2,
-					Keyword.Otherwise => 1,
+					Keyword.Default => 1,
 					_ => 0,
 				};
 			default:
@@ -606,7 +606,9 @@ public static class Parser
 			if (AtClauseEnd())
 				return;
 			// A token the lexer could not make sense of was reported already.
-			if (Current.Kind != TokenKind.Bad)
+			if (AtOtherwise())
+				Report(DiagnosticCode.Expected, Current.Span, otherwiseHint);
+			else if (Current.Kind != TokenKind.Bad)
 				Report(DiagnosticCode.UnexpectedToken, Current.Span, Describe(Current), Current.Keyword != Keyword.None ? lex.GetString(Current) : null);
 			SkipRest();
 		}
@@ -1345,7 +1347,7 @@ public static class Parser
 					ref readonly var last = ref tokens[i - 1];
 					if (token.Keyword is Keyword.If or Keyword.Select && (BinaryPrecedence(last) > 0 || Is(last, last.Keyword) && EndsExpression(last.Keyword)))
 						inValue = true;
-					else if (!inValue || token.Keyword is not (Keyword.Else or Keyword.When or Keyword.Otherwise or Keyword.End))
+					else if (!inValue || token.Keyword is not (Keyword.Else or Keyword.When or Keyword.Default or Keyword.End))
 						return i;
 				}
 			}
@@ -1363,7 +1365,7 @@ public static class Parser
 			// Nothing after 'then': the text ends, or the 'end' (or the next 'when') of the enclosing
 			// block follows, and belongs to that block. The clause ends stay for the caller.
 			var atEnd = tokens[i].Kind == TokenKind.EndOfFile;
-			if (atEnd || IsTerminatorAt(i, blockEnds | Bit(Keyword.When) | Bit(Keyword.Otherwise)))
+			if (atEnd || IsTerminatorAt(i, blockEnds | Bit(Keyword.When) | Bit(Keyword.Default)))
 			{
 				if (!tooDeep)
 				{
@@ -1705,11 +1707,11 @@ public static class Parser
 				// With a value to test, 'when = 5 then' is the pattern '= 5', as in a 'change'.
 				if (held ? AtLoose(Keyword.When) : IsTerminator(Bit(Keyword.When)))
 					ParseWhen(held);
-				else if (IsTerminator(Bit(Keyword.Otherwise)))
-					ParseOtherwise();
+				else if (IsTerminator(Bit(Keyword.Default)) || AtOtherwise())
+					ParseSelectDefault();
 				else
 				{
-					Report(DiagnosticCode.Expected, Current.Span, "'when', 'otherwise' or 'end'");
+					Report(DiagnosticCode.Expected, Current.Span, "'when', 'default' or 'end'");
 					SkipRest();
 				}
 
@@ -1874,13 +1876,27 @@ public static class Parser
 			return false;
 		}
 
-		void ParseOtherwise()
+		void ParseSelectDefault()
 		{
 			var start = count;
-			var keyword = TakeKeyword();
+			var keyword = TakeDefault();
 			ParseStatements(Bit(Keyword.End));
-			Close(NodeKind.Otherwise, start, keyword);
+			Close(NodeKind.Default, start, keyword);
 		}
+
+		/// <summary>Whether <c>otherwise</c> is here, Rexx's word for <c>default</c> and Reqq's own until 0.3, and not a name being defined.</summary>
+		readonly bool AtOtherwise() =>
+			Current.Kind == TokenKind.Identifier && text.Slice(Current.Start, Current.Length).SequenceEqual("otherwise"u8) && !StartsDefinition(Peek(1));
+
+		/// <summary>Takes the <c>default</c> here, or an <c>otherwise</c> in its place, which is an error that names the right word; what follows is read all the same.</summary>
+		int TakeDefault()
+		{
+			if (AtOtherwise())
+				Report(DiagnosticCode.Expected, Current.Span, otherwiseHint);
+			return TakeKeyword();
+		}
+
+		const string otherwiseHint = "'default', which is Reqq's word for 'otherwise'";
 
 		/// <summary>The <c>when</c> of a <c>change</c> being parsed, after which a comparison may leave out its left side (<see cref="AfterPatternWord"/>); -1 elsewhere.</summary>
 		int changeWhen = -1;
@@ -1915,7 +1931,7 @@ public static class Parser
 			Close(NodeKind.Change, start, keyword);
 		}
 
-		/// <summary>The block of a <c>change</c>, or of a <c>select</c> that is a value: <c>when test to value</c>s, an <c>otherwise</c> and the <c>end</c>.</summary>
+		/// <summary>The block of a <c>change</c>, or of a <c>select</c> that is a value: <c>when test to value</c>s, a <c>default</c> and the <c>end</c>.</summary>
 		/// <param name="keyword">The word that opens it.</param>
 		/// <param name="held">Whether the tests are of one value (<see cref="ParseWhenTest"/>).</param>
 		/// <param name="isValue">Whether it is a value, which may go on after the <c>end</c>.</param>
@@ -1937,14 +1953,14 @@ public static class Parser
 				var before = pos;
 				// No clause of the script's is in the block, so 'when = 5 to 6' assigns nothing: it is the pattern '= 5'.
 				var isWhen = AtLoose(Keyword.When);
-				if (!isWhen && !IsTerminator(Bit(Keyword.Otherwise)))
+				if (!isWhen && !IsTerminator(Bit(Keyword.Default)) && !AtOtherwise())
 				{
-					Report(DiagnosticCode.Expected, Current.Span, "'when', 'otherwise' or 'end'");
+					Report(DiagnosticCode.Expected, Current.Span, "'when', 'default' or 'end'");
 					SkipRest();
 				}
 				else if (otherwise)
 				{
-					// 'otherwise' comes last, and once.
+					// 'default' comes last, and once.
 					Report(DiagnosticCode.MisplacedKeyword, Current.Span, Keywords.GetText(Current.Keyword));
 					SkipRest();
 				}
@@ -1958,9 +1974,9 @@ public static class Parser
 				{
 					otherwise = true;
 					var clause = count;
-					var word = TakeKeyword();
+					var word = TakeDefault();
 					ParseExpression();
-					Close(NodeKind.ChangeOtherwise, clause, word);
+					Close(NodeKind.ChangeDefault, clause, word);
 					ExpectEndOfClause();
 				}
 
@@ -2708,7 +2724,8 @@ public static class Parser
 					ParseType();
 					Close(NodeKind.Generic, start, of);
 				}
-				else if (Is(token, Keyword.Default))
+				// 'Dictionary of (K, V) default v'. After anything but a type it is the operator, 'x default 0' (BinaryPrecedence).
+				else if (Is(token, Keyword.Default) && last == NodeKind.Generic)
 				{
 					var keyword = pos++;
 					ParseUnary();

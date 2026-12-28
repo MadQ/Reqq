@@ -397,7 +397,7 @@
 			"xor": "and-or-xor-not", "&&": "and-or-xor-not", "!": "and-or-xor-not", "short-circuit": "and-or-xor-not",
 			"bitwise": "and-or-xor-not", "shl": "shifts", "shr": "shifts", "ushr": "shifts", "<<": "shifts", ">>": "shifts",
 			"concatenation": "concatenation", "||": "concatenation", "join strings": "concatenation", "abuttal": "concatenation",
-			"otherwise": "otherwise", "null-coalescing": "otherwise", "??": "otherwise", "await": "await",
+			"default": "default", "otherwise": "default", "null-coalescing": "default", "??": "default", "await": "await",
 			"ReferenceEquals": "same-object", "is same as": "same-object", "identity": "same-object"
 		} },
 		{ "page": "language/conversions.md", "words": {
@@ -410,8 +410,8 @@
 		} },
 		{ "page": "language/null.md", "words": {
 			"null": "", "nothing": "", "none": "", "nil": "", "absence": "", "NullReferenceException": "reading-a-null-value",
-			"is null": "testing-for-null", "isnull": "testing-for-null", "coalesce": "otherwise", "??": "otherwise",
-			"default value": "otherwise", "nullable": "nullable-types", "?.": "a-member-of-a-value-that-may-be-null",
+			"is null": "testing-for-null", "isnull": "testing-for-null", "coalesce": "default", "??": "default",
+			"default value": "default", "nullable": "nullable-types", "?.": "a-member-of-a-value-that-may-be-null",
 			"null-conditional": "a-member-of-a-value-that-may-be-null"
 		} },
 		{ "page": "language/patterns.md", "words": {
@@ -448,7 +448,7 @@
 		{ "page": "language/conditions.md", "words": {
 			"if": "if", "else": "if", "then": "if", "else if": "if", "elif": "if", "condition": "what-may-be-a-condition",
 			"truthy": "what-may-be-a-condition", "boolean": "what-may-be-a-condition", "select": "select", "when": "select",
-			"switch": "select", "case": "select", "match": "select", "default case": "when-no-when-holds",
+			"switch": "select", "case": "select", "match": "select", "default": "when-no-when-holds", "default case": "when-no-when-holds",
 			"switch expression": "select-as-a-value", "conditional expression": "if-as-a-value", "ternary": "if-as-a-value",
 			"inline if": "if-as-a-value"
 		} },

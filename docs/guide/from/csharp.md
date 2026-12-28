@@ -46,8 +46,8 @@ and procedures. To install it and run a script, see [the first script](../start/
 | `if` with a block | `if (c) { … } else { … }` | `if c then do` … `end` `else do` … `end` |
 | Else-if | `else if (n > 1)` | `else if n > 1 then` … |
 | Conditional expression | `var s = n > 3 ? "big" : "small";` | `s = if n > 3 to "big" else "small"` |
-| `switch` | `switch (n) { case 1 or 2: …; default: … }` | `select n; when 1 or 2 then say "low"; otherwise say "high"; end` |
-| `switch` expression | `var s = n switch { 1 or 2 => "low", _ => "high" };` | `s = select n; when 1 or 2 to "low"; otherwise "high"; end` |
+| `switch` | `switch (n) { case 1 or 2: …; default: … }` | `select n; when 1 or 2 then say "low"; default say "high"; end` |
+| `switch` expression | `var s = n switch { 1 or 2 => "low", _ => "high" };` | `s = select n; when 1 or 2 to "low"; default "high"; end` |
 | Pattern | `x is > 3 and < 10`, `x is not null` | the same, for types, constants and comparisons; no property or list patterns |
 | Type pattern | `if (o is string s)` | `if o is string then s = string(o)` |
 | `for` | `for (var i = 0; i < n; i++)` | `do i = 0 to n - 1` … `end` |
@@ -60,7 +60,7 @@ and procedures. To install it and run a script, see [the first script](../start/
 The limit of a counted loop is worked out once, before the first pass. [Loops](../../language/do.md) has the rest, such as leaving
 an outer loop by name.
 
-A `select` where nothing matches is an error ([RQ1000](../../diagnostics/RQ1000.md)), so end it with an `otherwise`, which may be
+A `select` where nothing matches is an error ([RQ1000](../../diagnostics/RQ1000.md)), so end it with a `default`, which may be
 empty.
 
 ### Methods and lambdas
@@ -79,7 +79,7 @@ A method is a `procedure`. It can be called before the line that declares it.
 | Lambda with a block | `x => { … }` | `lam x do` … `end` |
 | LINQ | `words.Where(w => w.Length < 5)` | `words.Where(.Length < 5)` |
 | Try pattern | `int.TryParse(s, out var n)` | `int.TryParse(s, out n)` |
-| Try pattern with a fallback | `int.TryParse(s, out var p) ? p : 8080` | `int.TryParse(s) otherwise 8080` |
+| Try pattern with a fallback | `int.TryParse(s, out var p) ? p : 8080` | `int.TryParse(s) default 8080` |
 
 A procedure's parameters need a type or a default value. The result type can be left out when Reqq can infer it
 ([RQ0114](../../diagnostics/RQ0114.md) says when it can't). There is no overloading: two procedures can't share a name.
@@ -112,7 +112,7 @@ value, the call makes a new object: `List of int(xs)` is a copy. For an interfac
 
 | Task | C# | Reqq |
 |---|---|---|
-| Coalesce | `a ?? b` | `a otherwise b` |
+| Coalesce | `a ?? b` | `a default b` |
 | Member of a maybe-null | `a?.Name` | `if a is not null then` … (see [below](#null-reads-as-empty-for-strings-and-collections)) |
 | Catch | `catch (FormatException e) when (…)` | `catch e as FormatException when …` |
 | Throw, rethrow | `throw new ArgumentException("x");`, `throw;` | `raise ArgumentException("x")`, `raise` |

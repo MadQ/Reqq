@@ -537,7 +537,7 @@ Enums work as in C#, on both tiers.
 	the script waits for the enum its place expects, as a lambda waits for its delegate type.
 	- *Places:* any conversion to a known type (a declaration, an assignment, an argument, a typed
 		`return`, a default, a constant with `as`, an element of a typed literal), the other operand of
-		a comparison, `and`, `or`, `xor` or `-` with an enum, and the right side of `otherwise`.
+		a comparison, `and`, `or`, `xor` or `-` with an enum, and the right side of `default`.
 		`and`, `or`, `xor`, `not` and parentheses pass the enum down. A tuple value has no
 		target type (language design §4), so its elements take the full name, but a
 		deconstruction's targets do give theirs.
@@ -643,7 +643,7 @@ among them does not run.
 Slice 2b. A receiver that §5 reads as empty is not an error:
 
 - **A `string`** that a method is called on, or that is compared with another, reads as `""`:
-	the binder rewrites it to `s otherwise ""`.
+	the binder rewrites it to `s default ""`.
 - **A collection** (an array, a string, anything `IEnumerable`, `IAsyncEnumerable<T>` included)
 	gives `0` for `Count` and `Length`, and the element default for an indexer or an array
 	element. The bound read carries a flag rather than a rewrite, so the receiver is evaluated
@@ -920,7 +920,7 @@ end
 - **A null receiver reads as empty** when the `this` parameter is `IEnumerable`,
 	`IEnumerable of T` or an array (`Reverse` has an overload for arrays;
 	[language design §5](language-design.md#5-null-and-absence)): the binder
-	passes `receiver otherwise <an empty array>`, so `items.Where(…)` on a null `items` is empty.
+	passes `receiver default <an empty array>`, so `items.Where(…)` on a null `items` is empty.
 	Any other `this` parameter is given the null, as in C#, and the method says what it makes of it.
 	The run-time binder applies the same rule to the method it chooses, so a `dynamic` argument
 	does not change what a null receiver means.
@@ -1238,22 +1238,22 @@ say words.Length
 ### Try-calls
 
 Slice 4c (done, 2026-12-13;
-[dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise)).
+[dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-default)).
 A call to a method shaped `bool M(…, out T value)` may leave out the last argument:
 
 ```rexx
-port = int.TryParse("80x") otherwise 8080
+port = int.TryParse("80x") default 8080
 say port
 ages = Dictionary of (string, int)()
 ages["ann"] = 42
-say ages.TryGetValue("ann") otherwise 0
+say ages.TryGetValue("ann") default 0
 ```
 
 - **Its value is a `T?`:** the `out` value when the method returns `true`, absent when it returns
 	`false`. So `int.TryParse(s)` is an `int?`; for a reference type it is the type itself, null
 	when absent.
-- **`otherwise` handles a failed try-call** as it handles any absent value, with no rule of its
-	own. Without `otherwise` the `T?` is simply the value: not an error, and not a throw (making
+- **`default` handles a failed try-call** as it handles any absent value, with no rule of its
+	own. Without `default` the `T?` is simply the value: not an error, and not a throw (making
 	every `TryX` an `X` that throws was considered and rejected as surprising).
 - **A real overload wins:** a method that takes the arguments as written is chosen by overload
 	resolution as usual, and leaving out the `out` argument is tried only when none does.
@@ -1262,7 +1262,7 @@ say ages.TryGetValue("ann") otherwise 0
 - **A null that the method gives on success** (a dictionary entry that holds null) reads as absent,
 	like a failure. A script that needs the difference writes the `out` argument.
 - **Deferred:** binding and testing at once in a condition (`if int.TryParse(s) gives n then`), a
-	tuple for several `out` parameters, and control flow after `otherwise` (`otherwise leave`).
+	tuple for several `out` parameters, and control flow after `default` (`default leave`).
 	They are dumb idea 1's remaining questions.
 
 ### Named arguments
@@ -1328,9 +1328,9 @@ say ok n
 - **A .NET exception** reaches the script as itself: the interpreter unwraps
 	`TargetInvocationException`, so `catch e as FormatException` works the same on both tiers.
 - **Members of `T?`** are lowered by the binder: `HasValue` is a null test, `Value` the explicit
-	conversion to `T`, `GetValueOrDefault` an `otherwise`. Both tiers then share one path.
+	conversion to `T`, `GetValueOrDefault` a `default`. Both tiers then share one path.
 	`GetValueOrDefault(value)` is still a .NET call, so its argument runs whether or not the value
-	is null, after the receiver, as in C#; the `otherwise` takes it from a hidden variable (a
+	is null, after the receiver, as in C#; the `default` takes it from a hidden variable (a
 	constant or a variable needs none). A receiver that is a variable is read when the call is
 	made, after the argument, as C# reads a struct variable. It may
 	be named `defaultValue:`, its .NET parameter's name; another name is RQ0163. A
@@ -1374,7 +1374,7 @@ say ok n
 	- **4b** (done, 2026-12-12): generic methods with type inference (from lambdas too), method
 		groups, extension methods, and with them LINQ;
 	- **4c** (done, 2026-12-13): `ref` and `out` parameters, and try-calls
-		([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-otherwise));
+		([dumb idea 1](dumb-ideas.md#1-try-calls-drop-the-out-parameter-handle-failure-with-default));
 	- **4d**, in four parts:
 		- **4d1** (done, 2026-12-13): events, and `+` and `-` on delegates;
 		- **4d2** (done, 2026-12-13): `using`, as a `do using r = expr … end` header that disposes
@@ -1570,7 +1570,7 @@ say ok n
 					first thing it runs is split, the IL tier's own rewrite: what is evaluated before the
 					`await` goes to hidden variables in order, the `await` becomes a hidden variable's
 					assignment (a place 5c1 suspends at), and the statement reads the hidden variables. The
-					right operand of `and`, `or` and `otherwise` with an `await` in it becomes an `if` that
+					right operand of `and`, `or` and `default` with an `await` in it becomes an `if` that
 					assigns a hidden variable. A constant is not moved; a variable a .NET method is called on
 					by reference (a struct's) stays that variable, as in C#. The statement keeps its one trace
 					point and its place. *Why:* the order of evaluation, and so every trace line, error and

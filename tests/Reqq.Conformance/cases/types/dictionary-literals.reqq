@@ -38,7 +38,7 @@ open["b"] = 2
 say face["a"] open.Count
 fixed as ImmutableDictionary of (string, int) = ["a": 1, "a": 2]
 frozen as FrozenDictionary of (string, int) = ["a": 1, ..defaults, "a": 3]
-say fixed["a"] (frozen.TryGetValue("a") otherwise 0) frozen.Count
+say fixed["a"] (frozen.TryGetValue("a") default 0) frozen.Count
 empty as Dictionary of (string, int) = []
 say empty.Count
 copy as Dictionary of (string, int) = [..defaults]

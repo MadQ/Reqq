@@ -10,5 +10,5 @@ if (n + 1) * 2 > 1
 	say n
 select
 	when n = 2 say "two"
-	otherwise nop
+	default nop
 end

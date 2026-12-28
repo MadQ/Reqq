@@ -3,6 +3,7 @@ using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Lexing;
 using Reqq.Syntax.Parsing;
+using Reqq.Syntax.Text;
 
 namespace Reqq.Hosting;
 
@@ -43,6 +44,10 @@ sealed class FileCompleter : Completer
 			return [];
 		var at = Encoding.UTF8.GetByteCount(before);
 		var place = PlaceOf(tree, at, out var access);
+		var takesDefault = false;
+		// The modules say nothing of where a word can stand, so they are left out here.
+		if (access < 0)
+			place = TryDefault(place, Parser.Parse(SourceText.From(string.Concat(before, "default x", source.AsSpan(end)))), at, out takesDefault);
 		if (place == CaretPlace.None)
 			return [];
 
@@ -51,7 +56,7 @@ sealed class FileCompleter : Completer
 		var completer = new FileCompleter(program, view, name, grantUses);
 		var items = new Completions(word);
 		if (access < 0)
-			completer.Words(place, items);
+			completer.Words(place, takesDefault, items);
 		else if (completer.IsScriptItself(new SyntaxNode(tree, access).Children[0]))
 			foreach (var member in (ReadOnlySpan<string>)["folder", "path"])
 				items.Add(member, ScriptCompletionKind.Property, $"{member} as string (read-only)");

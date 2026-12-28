@@ -249,8 +249,8 @@ public enum NodeKind : byte
 	/// <summary><c>when condition then clause</c>. Children: condition, Token(then), clause.</summary>
 	When,
 
-	/// <summary><c>otherwise</c> and its clauses, in a <c>select</c>. Children: clauses.</summary>
-	Otherwise,
+	/// <summary><c>default</c> and its clauses, in a <c>select</c>. Children: clauses.</summary>
+	Default,
 
 	/// <summary><c>leave [name]</c>. Children: [Name].</summary>
 	Leave,
@@ -422,7 +422,7 @@ public enum NodeKind : byte
 	/// <summary>
 	/// <c>change target when test to value</c>, or <c>change target</c>, a line for each <c>when</c>, and <c>end</c> (language design §7,
 	/// <i>Changing a value</i>). Owns <c>change</c>. Children: the target (a Name, a MemberAccess or an Index), then a <see cref="ChangeWhen"/>;
-	/// or in a block any number of them, a <see cref="ChangeOtherwise"/>, if there is one, and the End.
+	/// or in a block any number of them, a <see cref="ChangeDefault"/>, if there is one, and the End.
 	/// </summary>
 	Change,
 
@@ -433,8 +433,8 @@ public enum NodeKind : byte
 	/// </summary>
 	ChangeWhen,
 
-	/// <summary><c>otherwise value</c> in a <see cref="Change"/> or a <see cref="SelectValue"/>. Owns <c>otherwise</c>. Children: the value.</summary>
-	ChangeOtherwise,
+	/// <summary><c>default value</c> in a <see cref="Change"/> or a <see cref="SelectValue"/>. Owns <c>default</c>. Children: the value.</summary>
+	ChangeDefault,
 
 	/// <summary>Implicit. The value a <see cref="Change"/>, a <see cref="SelectValue"/> or a <see cref="Select"/> tests, which a pattern after its <c>when</c> leaves out. No children.</summary>
 	Changed,
@@ -442,7 +442,7 @@ public enum NodeKind : byte
 	/// <summary>
 	/// <c>select value</c> or <c>select</c>, a <see cref="ChangeWhen"/> for each value it may give, and <c>end</c>, where a value goes (language
 	/// design §7, <i>`select` as a value</i>). Owns <c>select</c>. Children: the value tested, if there is one, any number of ChangeWhens, a
-	/// <see cref="ChangeOtherwise"/>, if there is one, and the End. With no value tested, each test is a whole condition.
+	/// <see cref="ChangeDefault"/>, if there is one, and the End. With no value tested, each test is a whole condition.
 	/// </summary>
 	SelectValue,
 

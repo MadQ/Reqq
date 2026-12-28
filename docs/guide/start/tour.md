@@ -83,7 +83,7 @@ do word over ["start", "halt", "dance"]
 	select
 		when word is "start" or "run" then say word "-> go"
 		when word = "halt" then say word "-> stop"
-		otherwise say word "-> what?"
+		default say word "-> what?"
 	end
 end
 ```
@@ -201,7 +201,7 @@ parse arg first, second
 say first
 say "[" || second || "]"
 say second is null
-say second otherwise "nobody"
+say second default "nobody"
 
 items as List? of string = null
 say items.Count
@@ -216,7 +216,7 @@ nobody
 ```
 
 An argument that was not passed is null. A null string reads as empty, and a null list counts 0.
-`is null` tells a missing value from an empty one, and `otherwise` gives it a value. See
+`is null` tells a missing value from an empty one, and `default` gives it a value. See
 [script arguments](../../language/parsing.md#script-arguments).
 
 ## Errors

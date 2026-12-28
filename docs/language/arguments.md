@@ -233,13 +233,13 @@ Many .NET methods answer `true` or `false` and give their result through a last 
 leave that argument out. The call then gives the result, or no value when the method answers `false`. This is a try-call.
 
 ```rexx
-port = int.TryParse("80x") otherwise 8080
+port = int.TryParse("80x") default 8080
 say port
 
 ages = Dictionary of (string, int)()
 ages["ann"] = 42
-say ages.TryGetValue("ann") otherwise 0
-say ages.TryGetValue("bob") otherwise 0
+say ages.TryGetValue("ann") default 0
+say ages.TryGetValue("bob") default 0
 ```
 
 ```output
@@ -248,7 +248,7 @@ say ages.TryGetValue("bob") otherwise 0
 0
 ```
 
-[`otherwise`](null.md) gives the value to use when the call failed. Its value must fit the result's type.
+[`default`](null.md) gives the value to use when the call failed. Its value must fit the result's type.
 
 A call is a try-call when all of these hold:
 
@@ -258,7 +258,7 @@ A call is a try-call when all of these hold:
   removed the entry.
 
 The result's type is the `out` parameter's type, made nullable. `int.TryParse` gives an `int?`. A reference type, such as
-`string`, gives that type, which is null when the call failed. Without `otherwise`, that is the call's value: a failed call is
+`string`, gives that type, which is null when the call failed. Without `default`, that is the call's value: a failed call is
 not an error.
 
 ```rexx
@@ -273,7 +273,7 @@ True 13
 True
 ```
 
-- An `int?` does not go where an `int` is needed ([RQ0102](../diagnostics/RQ0102.md)). Use `otherwise`, or `Value`.
+- An `int?` does not go where an `int` is needed ([RQ0102](../diagnostics/RQ0102.md)). Use `default`, or `Value`.
 - A method that succeeds and gives null, such as a dictionary entry that holds null, reads like a failure. Write the `out`
   argument when you need to tell them apart.
 - Only the last parameter is left out. Other `out` and `ref` parameters are written as above.
@@ -310,7 +310,7 @@ A [lambda](lambdas.md) or a [method's name](delegates.md) can be an argument too
 |---|---|
 | [RQ0030](../diagnostics/RQ0030.md) | `out` or `ref` in a call that is chosen when it runs. |
 | [RQ0100](../diagnostics/RQ0100.md) | `ref` with a variable that does not exist yet. |
-| [RQ0102](../diagnostics/RQ0102.md) | An argument, a try-call's result or its `otherwise` value has a type that does not convert. |
+| [RQ0102](../diagnostics/RQ0102.md) | An argument, a try-call's result or its `default` value has a type that does not convert. |
 | [RQ0111](../diagnostics/RQ0111.md) | A procedure gets too many or too few arguments. |
 | [RQ0130](../diagnostics/RQ0130.md) | No overload takes the arguments. |
 | [RQ0131](../diagnostics/RQ0131.md) | Two overloads take the arguments equally well. |
@@ -331,5 +331,5 @@ A [lambda](lambdas.md) or a [method's name](delegates.md) can be an argument too
 
 - [Procedures](procedures.md): declaring parameters and their defaults.
 - [Delegates and events](delegates.md): passing a procedure or a method by name.
-- [Null and absence](null.md): `otherwise` and values that are not there.
+- [Null and absence](null.md): `default` and values that are not there.
 - [Conversions](conversions.md): which types convert on their own.

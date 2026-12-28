@@ -9,12 +9,12 @@ Status values: **raw** (just written down), **promising**, **adopted**, **reject
 
 ---
 
-## 1. Try-calls: drop the `out` parameter, handle failure with `otherwise`
+## 1. Try-calls: drop the `out` parameter, handle failure with `default`
 
 **Status:** adopted for slice 4c (2026-12-13), as
 [.NET interop §2, *Try-calls*](dotnet-interop.md#try-calls) describes. Decided: a try-call is a
-`T?` without `otherwise`, neither an error nor a throw, and a real overload wins. Binding in a
-condition, several `out` parameters and `otherwise leave` are still open, below.
+`T?` without `default`, neither an error nor a throw, and a real overload wins. Binding in a
+condition, several `out` parameters and `default leave` are still open, below.
 
 C# today:
 
@@ -25,7 +25,7 @@ var num = int.TryParse("123", out var n) ? n : otherNumber;
 Idea:
 
 ```rexx
-num = int.TryParse("123") otherwise otherNum
+num = int.TryParse("123") default otherNum
 ```
 
 ### How it could work
@@ -33,19 +33,19 @@ num = int.TryParse("123") otherwise otherNum
 - A **try-call** is a call to a method shaped `bool M(…, out T value)` that leaves out the
 	trailing `out` argument.
 - It evaluates to "a `T`, or absent": `true` gives the `out` value, `false` gives absence.
-- `otherwise` already handles absence for null ([language design §5](language-design.md#5-null-and-absence)),
+- `default` already handles absence for null ([language design §5](language-design.md#5-null-and-absence)),
 	so it handles a failed try-call the same way. One operator, one concept.
 - It works for the whole BCL Try-pattern without any changes to .NET:
 
 	```rexx
-	port  = int.TryParse(text) otherwise 8080
-	user  = cache.TryGetValue(id) otherwise loadUser(id)
-	item  = queue.TryDequeue() otherwise leave
+	port  = int.TryParse(text) default 8080
+	user  = cache.TryGetValue(id) default loadUser(id)
+	item  = queue.TryDequeue() default leave
 	```
 
 ### Questions
 
-- **Without `otherwise`**: should `num = int.TryParse(s)` be an error, or throw on failure
+- **Without `default`**: should `num = int.TryParse(s)` be an error, or throw on failure
 	(turning every `TryX` into an `X` for free)? Throwing is tempting but surprising.
 - **In conditions**: something to bind and test at once, e.g.
 	`if int.TryParse(s) gives n then …`.
@@ -55,7 +55,7 @@ num = int.TryParse("123") otherwise otherNum
 	wins, and leaving out the `out` argument is never considered.
 - **Why not `else`**: `num = M(x) else other` would be ambiguous inside a one-line
 	`if … then … else …`.
-- **`otherwise leave`/`otherwise iterate`**: allowing control flow on the right side is
+- **`default leave`/`default iterate`**: allowing control flow on the right side is
 	powerful and a little scary.
 
 ---
@@ -663,7 +663,7 @@ For example, like so: `pattern "" to "*.cs"`. And even
 pattern do 	-- or maybe 'switch' instead of `do`?
 	""  to "*.cs"
 	when .Length > 2 to [.Length..2]
-	otherwise "*.*"
+	default "*.*"
 end
 ```
 
@@ -674,7 +674,7 @@ new_pattern = pattern do
 	""  to "*.cs"
 	is > "abc" to "something"
 	when .Length > 2 to .[..2]
-	otherwise "*.*"
+	default "*.*"
 end
 ```
 
@@ -701,13 +701,13 @@ end
 new_pattern = select pattern
 	when "" to "*.cs"
 	when .Length > 20 to "*.*"
-	otherwise pattern
+	default pattern
 end
 ```
 
 **`or` in a template** gives a target its value when there is none: the word is null or empty.
 
-- Not `otherwise`: it is long to type, and means null alone everywhere else, where a word that a template doesn't find is mostly `""`.
+- Not `default` (`otherwise` then): it means null alone everywhere else, where a word that a template doesn't find is mostly `""`.
 - Not `else`: in `if x then parse arg dir else …` it could belong to either.
 - In templates only. In an expression `or` is taken, for `bool`s and for the bits of numbers: `int.TryParse("x") or 80` runs, and doesn't give 80. For the same reason
 	there is no `pattern or= "*.cs"`.
@@ -717,11 +717,11 @@ end
 **`change`** gives a variable a new value, and names it once.
 
 - The verb says that the variable changes, which `pattern do` doesn't. `pattern "" to …` starts like two texts side by side, which joins them.
-- When nothing matches, the value stays as it is, so it needs no `otherwise`.
+- When nothing matches, the value stays as it is, so it needs no `default`.
 - It takes whatever can be assigned to, so a property and an element too: `change options.Pattern when "" to "*.cs"`. The object and the index are evaluated once, as with `+=`.
 - It breaks next to nothing: `change pattern` was an error (RQ0022) but in the REPL, and `change` can still be a variable's name.
 
-**`select` as a value** is for another variable, or for any place that takes a value. When nothing matches and there is no `otherwise`, it is RQ1000, as for the `select` there is.
+**`select` as a value** is for another variable, or for any place that takes a value. When nothing matches and there is no `default`, it is RQ1000, as for the `select` there is.
 
 **`to`, and not `then`:** `then` does something, and `to` gives a value. `then` is followed by a clause everywhere, so the first `when` shows which of the two a `select` is. The wrong word gets an
 error that names the right one.
@@ -744,8 +744,8 @@ Open:
 size = if n < 10 to "small" else "big"
 ```
 
-C#'s `n < 10 ? "small" : "big"`, in words. A `select` said it already, with more to type: `select when n < 10 to "small"; otherwise "big"; end`.
+C#'s `n < 10 ? "small" : "big"`, in words. A `select` said it already, with more to type: `select when n < 10 to "small"; default "big"; end`.
 
-- For it: it needs no `end`, no `;`, and no `otherwise`, which reads as the operator without a `;` before it. `to` gives a value here too.
+- For it: it needs no `end`, no `;`, and no `default`, which reads as the operator without a `;` before it. `to` gives a value here too.
 - Against it: a second way to say one thing, and `else` in an `if … then x = if … to … else …` needs a rule for which `if` it belongs to. The `else` of a
 	value is required, which is the rule: the first one completes the value.

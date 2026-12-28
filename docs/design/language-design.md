@@ -624,7 +624,7 @@ only where the script asked for one.**
 	the read. *Why not read every missing key as the default:* it changes what .NET code does, which
 	"C# semantics where .NET is involved" rules out, it turns a mistyped key into a quiet default,
 	and a dictionary's own indexer may mean something. A one-off read has
-	`d.TryGetValue(k) otherwise v` (.NET interop, *Try-calls*).
+	`d.TryGetValue(k) default v` (.NET interop, *Try-calls*).
 - **`grid[x, y]` on a tuple key is `grid[(x, y)]`** (*decided 2026-12-15*): where no indexer
 	takes the arguments as written and some take a single tuple of that many elements, they are
 	made into a tuple value, which overload resolution passes to one of those indexers as for
@@ -668,7 +668,7 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 	`0`, is what an empty collection answers; any other member's default is not (`IsEmpty` would
 	read `false`), so a null collection's other members are RQ1004, as a plain object's are.
 - Implementation (.NET interop slice 2b): in statically typed code the binder rewrites each
-	read, so both tiers run the same tree. A string read as text becomes `s otherwise ""`. A
+	read, so both tiers run the same tree. A string read as text becomes `s default ""`. A
 	`Count`, `Length`, indexer or array element read on a null receiver gives the element default
 	where it would otherwise be RQ1004, its arguments not evaluated, as with RQ1004. Writing,
 	assigning and passing the value stay exact. A comparison with a `dynamic` operand reads a null
@@ -682,7 +682,7 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 	works even on fully dynamic values. A member of a null `dynamic` value is RQ1004, `Count` and
 	`Length` included, since a null has no run-time type to say it is a collection (interop slice
 	3a). An extension method on a receiver whose static type is a sequence gets the receiver as
-	`receiver otherwise <an empty array>` when its `this` parameter is `IEnumerable`,
+	`receiver default <an empty array>` when its `this` parameter is `IEnumerable`,
 	`IEnumerable<T>` or an array (`Reverse` has an overload for arrays), so `items.Where(…)` and
 	`items.Count()` on a null `items` are empty and `0`;
 	any other `this` parameter is given the null, as in C# (interop slice 4b). A `dynamic` value,
@@ -693,7 +693,15 @@ Statically typed code uses .NET types directly. Dynamic values use a 16-byte tag
 	some methods treat null and `""` apart on purpose (`"a b".Split(null)` splits on white space,
 	`string.IsNullOrEmpty(s)` must see the null). The same goes for `s.Equals(t)`, which is false
 	for two null strings; `s = t` compares as text and is true.
-- `a otherwise b` is the null-coalescing operator (C# `??`). This spelling is provisional.
+- `a default b` is the null-coalescing operator (C# `??`), of the lowest precedence. *Decided 2026-12-28:* `default` is the word, here, in `select` and
+	`change` (§7) and after a dictionary type (§4). Until then `otherwise` was, from Rexx, except after the type.
+	- *Why:* `otherwise` is long to type for something written so often. All three uses say one thing: the value or the clause for when there is nothing
+		else. C#'s `switch` has the word already.
+	- *Not mixed up with the dictionary's:* that one comes right after a type, `Dictionary of (K, V) default v`, and a type is never null. The parser tells
+		by the `of`. It takes one operand, where the operator takes the rest of the expression.
+	- *One spelling.* Not `def`, which defines a function in Python, Ruby, Scala and Groovy; not `ow`, which nobody can guess; not `else`, which could be
+		that of an `if`; not `or`, which is taken. Two words for one thing would only have to be explained. Typing less is completion's job (§13).
+	- *`otherwise` is an error that names `default`:* RQ0019 in a block, and RQ0100 after a value, where it is a name like any other.
 - There is no `?.`: null member access is a targeted error instead.
 - Null tests are written `x is null` / `x is not null`. `x = null` is an error, because
 	`=` may call an overloaded `operator ==` (see the [numeric model](numeric-model.md#null-tests-is-null-never--null)).
@@ -775,19 +783,19 @@ where the long form names `n` seven times and has to be worked out.
 
 ### Blocks
 
-`do … end`, `try … end`, `if … then … else …`, `select / when / otherwise / end`. No braces.
+`do … end`, `try … end`, `if … then … else …`, `select / when / default / end`. No braces.
 
-A `select` runs the first `when` whose condition is true, else its `otherwise`. When no `when`
-matches and there is no `otherwise`, it **raises** a run-time error, as in Rexx and as C#'s
+A `select` runs the first `when` whose condition is true, else its `default`. When no `when`
+matches and there is no `default`, it **raises** a run-time error, as in Rexx and as C#'s
 `switch` expression throws: an unhandled case is usually a bug, and doing nothing would hide it.
-To do nothing on purpose, say so with an empty `otherwise`:
+To do nothing on purpose, say so with an empty `default`:
 
 ```rexx
 n = 0
 select
 	when n < 0 then say "negative"
 	when n > 0 then say "positive"
-	otherwise
+	default
 end
 ```
 
@@ -800,11 +808,11 @@ A `select` that is a value raises the same way (RQ1000).
 n = 5
 select n
 	when 1 or 2 then say "low"
-	otherwise say "high"
+	default say "high"
 end
 size = select n
 	when < 10 to "small"
-	otherwise "big"
+	default "big"
 end
 ```
 
@@ -814,14 +822,14 @@ end
 - **The type is found as an array literal's:** the common type of the values, else RQ0229. Where a type is expected, each value converts to it by itself, so a
 	`byte` takes `200`, and names of an enum's members and lambdas work.
 - **A call resolved when it runs sees a value of the select's type,** not which constant it was: nothing tells then.
-- **There is no form for one line.** `;` between the parts makes one. *The trap:* `otherwise` after a value on its line is the operator, as everywhere, so
-	`to name otherwise "none"` is one value. A rule by place would have it mean two things in one expression.
-- **`otherwise raise …` is left out:** with no `otherwise`, RQ1000 says that a case was missed. A procedure that raises does for the rest.
+- **There is no form for one line.** `;` between the parts makes one. *The trap:* `default` after a value on its line is the operator, as everywhere, so
+	`to name default "none"` is one value. A rule by place would have it mean two things in one expression.
+- **`default raise …` is left out:** with no `default`, RQ1000 says that a case was missed. A procedure that raises does for the rest.
 - **It is part of its clause,** to a debugger and in a trace: a debugger stops at the clause. A trace shows each test made below it.
 - **`select` starts a value only before a `when`, or after a blank and before a value on its line.** **Breaking,** a little: a variable called `select` no longer joins with a
 	value after it, `say select n`. In the REPL, `x = select` asks for more unless there is such a variable.
 - **The tiers** have an expression of their own for it. In an async procedure the IL tier runs it into a local ahead of the rest of its clause when something in it
-	awaits, as it does an `otherwise`.
+	awaits, as it does a `default`.
 
 *Agreed and built 2026-12-28* ([dumb idea 27](dumb-ideas.md#27-if-as-a-value)): **`if` as a value**, C#'s `a ? b : c`. The reference is
 [Conditions](../language/conditions.md#if-as-a-value).
@@ -855,7 +863,7 @@ and a spelling put right are most of what a script does with its input, and each
 - **After `when` comes a pattern, as after `is`, or a condition that starts with a dot.** The two mix: `when "" or .Length > 20`. The parser puts the value
 	and the `is` before a pattern, so the rules and the errors are those of `is`.
 - **No match assigns nothing,** so a property's setter doesn't run, and it is no error: leaving a value alone is the usual case, where a `select` that finds
-	nothing is a bug. So `otherwise` is allowed in the block and not required.
+	nothing is a bug. So `default` is allowed in the block and not required.
 - **The target is whatever can be assigned to.** Its object and its index are evaluated once, before the tests, as for `+=`. Its type stays.
 - **The dot is the value,** after `to` too. In an argument that can be a terse lambda it is the lambda's item, the innermost, as everywhere. *Left out for
 	now:* a dot alone, and `.[..2]`; the variable's own name says it.
@@ -1262,7 +1270,7 @@ say what               -- disk full
 		`parse var x a as b` declares `a` of type `b`.
 - **A target can have a default,** `or value` after it: `parse arg dir or "." count as int or 10 .` It is used when nothing is left for the
 	target. *Decided and built 2026-12-27*, from [dumb idea 26](dumb-ideas.md#what-came-of-it).
-	- *Why `or`, not `otherwise`:* it is short, and `otherwise` means null alone, where a missing word is mostly `""`. `else` could belong to an `if` before
+	- *Why `or`, not `default`:* `default` means null alone, where a missing word is mostly `""`. `else` could belong to an `if` before
 		the `parse`. In an expression `or` is taken, for `bool`s and for bits, so it means this in a template only.
 	- *Nothing* is no word, null (an argument that was not passed, the end of the input), or blanks alone: `"src  "` leaves a blank for the last of
 		two targets, which would hide the default. A typed target trims its blanks anyway.
@@ -1271,7 +1279,7 @@ say what               -- disk full
 		brackets is RQ0019, as its `(x)` could be a pattern.
 	- *Evaluated when it is used,* in the order of the targets, so an earlier one can be a later one's default.
 	- *`or` is a keyword after a target only:* `parse arg or` still names a variable. `. or x` is an error, as `.` drops what it takes.
-	- *As built:* the target is read as null when nothing is left, and the bound tree has the `otherwise` there is, so neither tier knows of it.
+	- *As built:* the target is read as null when nothing is left, and the bound tree has the `default` there is, so neither tier knows of it.
 - **Absence reads as empty** (§5): a null source of `parse var` or `parse value` parses as `""`, and a target that
 	nothing is left for gets `""`, never null, as in Rexx.
 - **Both tiers run one plan.** The binder turns a template into a fixed list of steps, and a
@@ -1286,7 +1294,7 @@ say what               -- disk full
 		Rexx's `parse arg` in a routine called with several arguments, so an argument that holds
 		blanks stays whole. Every target of a template past the last argument is null.
 	- **An argument that was not passed is null** (*decided and built 2026-12-23*), as a line past the end of the input
-		is: it reads as empty (§5), so a script that does not look sees `""`, and `is null` and `otherwise` tell a
+		is: it reads as empty (§5), so a script that does not look sees `""`, and `is null` and `default` tell a
 		forgotten one from an empty one. *Rejected:* a count, as Rexx's `arg()`, which says the same with more words.
 	- In a procedure or a lambda, `parse arg` still reads the script's arguments ([Procedures](#procedures)),
 		even a lambda the host calls after the run: they are part of the run, copied when it starts.
@@ -1516,7 +1524,7 @@ end
 	and the place in the script. Run-time IDs start at **RQ1000**, so the compile-time ranges
 	(RQ0001–RQ0099 lexer and parser, RQ0100–RQ0999 binder) can grow without colliding. Each has
 	a page in `docs/diagnostics/`. The first ones:
-	- RQ1000: a `select` with no matching `when` and no `otherwise`.
+	- RQ1000: a `select` with no matching `when` and no `default`.
 	- RQ1001: a power the numeric type cannot give (an integer to a negative power).
 	- RQ1002: an operator not defined for the run-time types of `dynamic` values.
 	- RQ1003: a procedure call more than 1,000 deep.
@@ -1759,7 +1767,7 @@ say total
 	setting now makes a flow, an object and a change of the execution context, which only such bodies
 	pay (`cases/trace/async-own.reqq`, `parallel-own.reqq`; `async-steps.reqq` now goes on traced).
 - **Indentation:** the clauses in a block are indented two blanks under it, as Rexx indents them;
-	so are a `select`'s `when` and `otherwise`. The clause after `then` or `else` is not: it is on
+	so are a `select`'s `when` and `default`. The clause after `then` or `else` is not: it is on
 	the same level as its `if`, as in Rexx.
 - **What it costs while off: nothing.** A program can trace only when it has a `trace` that can
 	turn tracing on (`trace off` and a bare `trace` cannot, so a program whose only `trace` is one
@@ -2971,6 +2979,10 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		Where only a type can stand, after `as` and `of` and in a `use`, only types and namespaces are listed: `x as int.`
 		has none, and `x as st` no variable `stock`. *Rejected:* `Default` after `Comparer of int.`: picking it could not add the parentheses it
 		needs, and the error says how to write it.
+	- *`default` only where it fits, since 2026-12-28:* after a value or a dictionary type, where it is the first keyword for a `d`. A name of the script's
+		comes before it, as `say name day` joins two values. Where a `select` or a `change` goes on, no name can stand: `when`, `default` and `end` are all
+		there is, and nothing was listed there before. The parser decides, given the text with a `default` at the caret, so completion has no
+		rules of its own to keep in step.
 	- *A `dynamic` session variable* lists the members of the type of the value it holds now, as
 		Python's REPL does: `d as dynamic = "hi"`, then `d.` lists a string's. Its static type has none.
 	- *Only what the script may use*: no member of a type the host did not grant (RQ0133), no
@@ -3868,3 +3880,5 @@ Open questions elsewhere:
 	`ReqqEngine.FindReferences`. Hover knows labels and the names of arguments.
 - 2026-12-28: §13, *Editors*: the second slice, renaming in a script, is built: `ReqqEngine.Rename`.
 - 2026-12-28: §13, *Editors*: Visual Studio shows the reason a name can't be changed in the status bar, as it doesn't show the error.
+- 2026-12-28: §5, §7: **Breaking:** `default` takes the place of `otherwise`, as the operator and in `select` and `change`. `otherwise` is an error that says so.
+- 2026-12-28: §13, *Completion*: `default` only where it fits, and `when`, `default` and `end` where a `select` or a `change` goes on.

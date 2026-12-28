@@ -13,7 +13,7 @@ sealed partial class BodyBinder
 {
 	/// <summary>The value that the select at <paramref name="select"/>, an instruction or a value, tests; null when each <c>when</c> is a condition of its own.</summary>
 	internal static SyntaxNode? SubjectOf(SyntaxNode select) =>
-		select.Children is [var first, ..] && first.Kind is not (NodeKind.When or NodeKind.Otherwise or NodeKind.ChangeWhen or NodeKind.ChangeOtherwise or NodeKind.End or NodeKind.Skipped)
+		select.Children is [var first, ..] && first.Kind is not (NodeKind.When or NodeKind.Default or NodeKind.ChangeWhen or NodeKind.ChangeDefault or NodeKind.End or NodeKind.Skipped)
 			? first
 			: null;
 
@@ -78,7 +78,7 @@ sealed partial class BodyBinder
 				failed |= test.Type.Kind == TypeKind.Error;
 				tests.Add(test);
 			}
-			else if (child.Kind == NodeKind.ChangeOtherwise)
+			else if (child.Kind == NodeKind.ChangeDefault)
 			{
 				hasOtherwise = true;
 				if (Traces)
@@ -103,7 +103,7 @@ sealed partial class BodyBinder
 		return OfParts(new SelectParts(node, this, held, tests.ToImmutable(), values.ToImmutable(), hasOtherwise, otherwiseTrace));
 	}
 
-	/// <summary>An <c>if</c> where a value goes: a select with one <c>when</c>, and the <c>else</c> for its <c>otherwise</c>.</summary>
+	/// <summary>An <c>if</c> where a value goes: a select with one <c>when</c>, and the <c>else</c> for its <c>default</c>.</summary>
 	BoundExpression BindIfValue(SyntaxNode node)
 	{
 		if (node.Children is not [var testNode, var to, var valueNode, var other, var otherNode])
@@ -206,9 +206,9 @@ sealed partial class BodyBinder
 /// <param name="Binder">The binder of the body it is written in.</param>
 /// <param name="Held">What keeps the value it tests, if there is one.</param>
 /// <param name="Tests">The test of each <c>when</c>.</param>
-/// <param name="Values">The value of each <c>when</c>, then that of the <c>otherwise</c>.</param>
-/// <param name="HasOtherwise">Whether the last value is an <c>otherwise</c>'s.</param>
-/// <param name="OtherwiseTrace">The lines a trace shows for the <c>otherwise</c>; null when the program can't trace.</param>
+/// <param name="Values">The value of each <c>when</c>, then that of the <c>default</c>.</param>
+/// <param name="HasOtherwise">Whether the last value is a <c>default</c>'s.</param>
+/// <param name="OtherwiseTrace">The lines a trace shows for the <c>default</c>; null when the program can't trace.</param>
 sealed record SelectParts(SyntaxNode Syntax, BodyBinder Binder, BoundAssignment? Held, ImmutableArray<BoundExpression> Tests, ImmutableArray<BoundExpression> Values,
 	bool HasOtherwise, string? OtherwiseTrace);
 
