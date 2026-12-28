@@ -15,6 +15,10 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # Must not be newer than the compiler in the SDK of global.json, or the source generator does not load
+      # (CS9057): raised by hand, together with the SDK
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
 
   # 2. .NET SDK version (global.json)
   - package-ecosystem: "dotnet-sdk"
