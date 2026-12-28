@@ -265,11 +265,17 @@ sealed partial class BodyBinder
 		if (fallback is null)
 			return Convert(new BoundMethodCall(target, receiver, last ? CursorRest : CursorWord, []), type, target);
 		var text = new BoundMethodCall(target, receiver, last ? CursorRestTextOrNull : CursorTextOrNull, []);
-		// As the target's type, which the default must fit: an object takes a number too. A type's own conversion gets the text with the
-		// default applied: given null, it could throw, or make a value of it that would hide the default.
-		return Conversions.ClassifyImplicit(TypeSymbol.String, type, null) != ConversionKind.UserDefined
-			? BindCoalesce(target, Convert(text, type, target), fallback)
-			: Convert(BindCoalesce(target, text, fallback), type, target);
+		// As the target's type, which the default must fit: an object takes a number too.
+		if (Conversions.ClassifyImplicit(TypeSymbol.String, type, null) != ConversionKind.UserDefined)
+			return BindCoalesce(target, Convert(text, type, target), fallback);
+		// A type's own conversion runs only for a text that is there: given null, it could throw, or make a value of it that hides the default.
+		var held = Temporary(TypeSymbol.String);
+		var value = Convert(new BoundVariable(target, held), type, target);
+		if (!type.CanBeNull)
+			value = Convert(value, TypeSymbol.NullableOf(type), target);
+		var read = new BoundSequence(target, [new BoundAssignment(target, held, text)],
+			new BoundOrNull(target, new BoundIsNull(target, new BoundVariable(target, held), negated: true), value));
+		return type.IsNullableValue ? BindCoalesce(target, read, fallback) : new BoundCoalesce(target, read, Convert(fallback, type, fallback.Syntax), type);
 	}
 
 	/// <summary>

@@ -179,6 +179,8 @@ public class GrantedTypeTests
 	/// <remarks>
 	/// <see cref="Tag"/> makes a value of null, so as a <c>Tag?</c> it once hid the default, and the script wrote <c>[]</c>.
 	/// <see cref="Slug"/> rejects null, so its script once ended in an exception. The words that are there show that they still win.
+	/// The defaults after them are null, a value that has the target's type already (a first fix made a text of every default, which
+	/// refused it), and one that is awaited, which splits the script between the read and its use.
 	/// </remarks>
 	[Test]
 	public async Task A_default_of_a_parse_target_reaches_the_types_own_conversion()
@@ -188,11 +190,17 @@ public class GrantedTypeTests
 			say "[" || a.Value.Text || "]" b.Text
 			parse value "p q" with c as Tag? or "x" d as Slug or "y"
 			say "[" || c.Value.Text || "]" d.Text
+			parse value "" with e as Tag? or null f as Slug or null g as Tag or "z" h as Slug or b
+			say (e is null) (f is null) g.Text h.Text
+			parse value "" with i as Tag or g j as Slug or (await Task.FromResult("late"))
+			say i.Text j.Text
 			""";
 
-		await Assert.That(RunOnBothTiers(script, typeof(Tag), typeof(Slug))).IsEqualTo(Twice("""
+		await Assert.That(RunOnBothTiers(script, typeof(Tag), typeof(Slug), typeof(Task), typeof(Task<>))).IsEqualTo(Twice("""
 			[x] y
 			[p] q
+			True True z y
+			z late
 			"""));
 	}
 	/// <summary>
