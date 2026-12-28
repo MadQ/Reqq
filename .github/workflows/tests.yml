@@ -1,4 +1,4 @@
-# Builds Reqq and runs every test on Linux, macOS and Windows.
+# Builds Reqq and runs every test on Linux, macOS and Windows, on x64 and Arm.
 #
 # By itself, for a push to dev and for a pull request, and by hand: Actions, Tests, Run workflow. In a private copy of the repository only by hand:
 # minutes are counted there, on macOS many times over, so the other runs skip their jobs.
@@ -25,7 +25,8 @@ jobs:
       # What fails on one system says nothing about the others.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macos-latest is Arm. The Arm machines have no "latest" of their own: ubuntu-26.04-arm is the version that ubuntu-latest is.
+        os: [ubuntu-latest, ubuntu-26.04-arm, macos-latest, windows-latest, windows-11-arm]
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
