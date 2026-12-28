@@ -426,6 +426,30 @@ public class ServerTests
 
 		static string Error(JsonNode answer) => $"{answer["error"]!["code"]} {answer["error"]!["message"]}";
 	}
+
+	/// <summary>
+	/// Visual Studio does not show the error a rename is refused with (tried 2026-12-28): nothing changes, and nobody hears why. There the reason is a message
+	/// to show as well, before the error, which still ends the request. Other editors show the error, and must not get the reason twice: there the next
+	/// message is the answer, as in the test above.
+	/// </summary>
+	[Test]
+	public async Task Visual_Studio_is_told_why_a_name_stays()
+	{
+		using var editor = new Editor(initialize: false);
+		editor.Request("initialize", new() { ["capabilities"] = new JsonObject(), ["initializationOptions"] = new JsonObject { ["colorNames"] = "visualStudio" } });
+		editor.Open(Untitled, "total = 1\npair = 2");
+		editor.Published();
+
+		var asked = At(Untitled, 0, 0);
+		asked["newName"] = "2x";
+		editor.Send(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 7, ["method"] = "textDocument/rename", ["params"] = asked }.ToJsonString());
+		var shown = editor.Read()!;
+		await Assert.That((string?)shown["method"]).IsEqualTo("window/showMessage");
+		await Assert.That((string)shown["params"]!["message"]!).StartsWith("'2x' is not a name");
+		var answer = editor.Read()!;
+		await Assert.That((int)answer["id"]!).IsEqualTo(7);
+		await Assert.That((int)answer["error"]!["code"]!).IsEqualTo(-32803);
+	}
 	static JsonObject At(string uri, int line, int character) =>
 		new() { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["position"] = new JsonObject { ["line"] = line, ["character"] = character } };
 

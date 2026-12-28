@@ -2950,6 +2950,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *The other scripts* are every `.reqq` file in the open folder, but for `bin`, `obj`, `.git` and `node_modules`. Until that slice, and without a folder, a
 				module's names are not renamed, as nobody can say who uses them.
 			- *The changes are the answer,* never written to a file: the editor makes them, and can undo them. A refusal is an error to the editor, which shows it.
+				Visual Studio doesn't (tried 2026-12-28), so there the server sends the reason as a message to show too.
 		- *The extension runs `reqq` from the `PATH`,* or from the setting `reqq.path`, and only in a folder the user trusts: a folder's own settings
 			could name any program. Without `reqq` the grammar's colors stay.
 	- *Not from `reqq --register`,* until the extension has proved itself.
@@ -3865,3 +3866,4 @@ Open questions elsewhere:
 - 2026-12-28: §13, *Editors*: finding references and renaming are agreed, and the first of three slices is built: find references. The hosting API has
 	`ReqqEngine.FindReferences`. Hover knows labels and the names of arguments.
 - 2026-12-28: §13, *Editors*: the second slice, renaming in a script, is built: `ReqqEngine.Rename`.
+- 2026-12-28: §13, *Editors*: Visual Studio is sent the reason a name can't be changed as a message, as it doesn't show the error.

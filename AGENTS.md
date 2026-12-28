@@ -368,6 +368,8 @@ One project, or a filter:
 dotnet test --project tests\Reqq.Syntax.Tests --no-build
 dotnet test --solution Reqq.slnx --no-build --treenode-filter "/*/*/LexerTests/*"
 ```
+The test programs run at the lowest priority, with whatever they start, so that the computer stays usable meanwhile ([LowPriority.cs](tests/LowPriority.cs)); not on GitHub, nor under a debugger.
+
 Exit code 0 is a pass. Exit code **8** means no tests ran, which is a failure: a project that is still empty says in its project file that it isn't.
 
 - **Conformance suite** (`tests/Reqq.Conformance/`) — the primary test. Reqq programs with their expected output (or expected diagnostics), run on all three tiers as a host would (`Interpreter`, `Compiled` and `Tiered`); a result that differs between the tiers is a failure in itself. A language feature is not done until it has conformance tests. The samples of the language reference, the README and the run-time diagnostics' pages are extracted and run by the same suite.
