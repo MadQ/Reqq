@@ -1266,12 +1266,21 @@ public static class Parser
 		{
 			var start = count;
 			var keyword = pos++;
-			ParseConditionThen();
+			var hasClause = ParseConditionThen();
 
 			var i = pos;
 			while (tokens[i].Kind == TokenKind.EndOfClause)
 				i++;
-			if (IsLoose(tokens[i], Keyword.Else) && !StartsDefinition(tokens[i + 1]))
+			// 'if a to 1 else 2' where a clause starts: after its 'else' is no clause either.
+			if (!hasClause)
+			{
+				for (SkipClauseEndsBefore(Keyword.Else); AtLoose(Keyword.Else) && !StartsDefinition(Peek(1)); SkipClauseEndsBefore(Keyword.Else))
+				{
+					Leaf(NodeKind.Skipped);
+					SkipRest();
+				}
+			}
+			else if (IsLoose(tokens[i], Keyword.Else) && !StartsDefinition(tokens[i + 1]))
 			{
 				pos = i;
 				KeywordLeaf();
@@ -1285,8 +1294,10 @@ public static class Parser
 		/// The condition of an <c>if</c> or a <c>when</c>, and its <c>then</c>. Without one, <c>if n > 1 say n</c> reads as
 		/// <c>1 say n</c>, three values joined, as no keyword is reserved. The condition is then parsed again up to the
 		/// instruction, so the missing <c>then</c> is the one error, and the instruction, a <c>do</c> with its <c>end</c> say, is still read as one.
+		/// So is <c>if a if b then say n</c>, whose second <c>if</c> starts like a value.
 		/// </summary>
-		void ParseConditionThen()
+		/// <returns>Whether a clause may follow (<see cref="ParseThen"/>).</returns>
+		bool ParseConditionThen()
 		{
 			var (start, first, found, before) = (count, pos, diagnostics.Count, (reported, incomplete));
 			// Known when a condition around this one, whose lambda this is in, is parsed again: parsed twice each time too, every level would double the work.
@@ -1295,7 +1306,7 @@ public static class Parser
 			{
 				ParseExpression();
 				SkipClauseEndsBefore(Keyword.Then);
-				if (!AtLoose(Keyword.Then) && !tooDeep && InstructionIn(first, pos) is var at and > 0)
+				if ((!AtLoose(Keyword.Then) || ifValueThen >= first) && !tooDeep && InstructionIn(first, pos) is var at and > 0)
 				{
 					(count, pos, (reported, incomplete), touching) = (start, first, before, -1);
 					diagnostics.RemoveRange(found, diagnostics.Count - found);
@@ -1311,13 +1322,15 @@ public static class Parser
 				conditionEnd = around;
 			}
 
-			ParseThen();
+			return ParseThen();
 		}
 
 		/// <summary>The first token from <paramref name="start"/> to <paramref name="end"/>, outside brackets and after a blank, that would start an instruction; -1 for none.</summary>
 		readonly int InstructionIn(int start, int end)
 		{
 			var depth = 0;
+			// Whether an 'if' or a 'select' that is a value came by; the condition itself may start with one.
+			var inValue = Is(tokens[start], tokens[start].Keyword) && tokens[start].Keyword is Keyword.If or Keyword.Select;
 			for (var i = start + 1; i < end; i++)
 			{
 				ref readonly var token = ref tokens[i];
@@ -1327,7 +1340,14 @@ public static class Parser
 					depth--;
 				else if (depth == 0 && (token.Flags & TokenFlags.PrecededByBlank) != 0 && Is(token, token.Keyword) && IsInstruction(token.Keyword)
 					&& !StartsDefinition(tokens[i + 1]))
-					return i;
+				{
+					// 'if x = if a to 1 else 2 say x': an 'if' or a 'select' after an operator can only be a value, and the 'else' is its own.
+					ref readonly var last = ref tokens[i - 1];
+					if (token.Keyword is Keyword.If or Keyword.Select && (BinaryPrecedence(last) > 0 || Is(last, last.Keyword) && EndsExpression(last.Keyword)))
+						inValue = true;
+					else if (!inValue || token.Keyword is not (Keyword.Else or Keyword.When or Keyword.Otherwise or Keyword.End))
+						return i;
+				}
 			}
 
 			return -1;
@@ -1744,6 +1764,80 @@ public static class Parser
 			Close(NodeKind.SelectValue, start, keyword);
 		}
 
+		/// <summary>
+		/// Whether the <c>if</c> here, where a value starts, gives a value: on its line, after a blank, a value follows. Else it is a name:
+		/// <c>x = if</c>, <c>if + 1</c>, <c>if(x)</c>.
+		/// </summary>
+		readonly bool AtIfValue()
+		{
+			ref readonly var next = ref tokens[pos + 1];
+			if ((next.Flags & TokenFlags.PrecededByBlank) == 0 || (next.Flags & TokenFlags.FirstOnLine) != 0)
+				return false;
+			// 'if .Length > 1' and 'if -n > 1', where 'if - n' is a subtraction.
+			if (next.Kind is TokenKind.Dot or TokenKind.Minus)
+				return (Peek(2).Flags & TokenFlags.PrecededByBlank) == 0;
+			return Is(next, Keyword.Not) || StartsConcatenationTerm(next) && !IsLoose(next, Keyword.With);
+		}
+
+		/// <summary>The last <c>if</c> read as a value that had a <c>then</c>, outside brackets or in them; -1 for none.</summary>
+		int ifValueThen = -1;
+
+		/// <summary>
+		/// <c>if test to value else value</c> (<see cref="NodeKind.IfValue"/>). Each value goes as far as an expression does. The <c>to</c>, the
+		/// <c>else</c> and what follows either may be on a line of its own, but not after a <c>;</c>, which ends the clause.
+		/// </summary>
+		void ParseIfValue()
+		{
+			var start = count;
+			var keyword = pos++;
+			ParseExpression();
+			GoOnBefore(Keyword.To);
+			if (AtLoose(Keyword.Then))
+			{
+				Report(DiagnosticCode.Expected, Current.Span, "'to' and a value; 'then' is for a clause, in an 'if' that starts one");
+				ifValueThen = keyword;
+			}
+
+			// After a 'then' too: what follows it is most likely the value.
+			ParseIfPart(Keyword.To);
+			GoOnBefore(Keyword.Else);
+			ParseIfPart(Keyword.Else);
+			Close(NodeKind.IfValue, start, keyword);
+		}
+
+		/// <summary>The <c>to</c> or the <c>else</c> of an <c>if</c> that is a value, and the value after it.</summary>
+		void ParseIfPart(Keyword keyword)
+		{
+			if (!AtLoose(keyword) && !(keyword == Keyword.To && AtLoose(Keyword.Then)))
+			{
+				// 'x = if a to 1' as the last line: the 'else' may still be typed.
+				incomplete |= !tooDeep && (Current.Kind == TokenKind.EndOfFile || AtNewLine() && Peek(1).Kind == TokenKind.EndOfFile);
+				Report(DiagnosticCode.Expected, Here, keyword == Keyword.To ? "'to' and a value" : "'else' and a value, for when the condition is false");
+				MissingLeaf(NodeKind.Token);
+				MissingLeaf(NodeKind.Name);
+				return;
+			}
+
+			KeywordLeaf();
+			// An instruction on the next line is not the value, but one of these is: here 'if' and 'select' give one.
+			if (AtNewLine() && (IsLoose(Peek(1), Keyword.If) || IsLoose(Peek(1), Keyword.Select)) && !StartsDefinition(Peek(2)))
+				pos++;
+			else
+				GoOnAfterOperator();
+			ParseExpression();
+		}
+
+		/// <summary>Whether a clause ends here by the end of its line, not by a <c>;</c>.</summary>
+		readonly bool AtNewLine() =>
+			Current.Kind == TokenKind.EndOfClause && !(Current.End > Current.Start && text[Current.Start] == ';');
+
+		/// <summary>Moves on to <paramref name="keyword"/> when the next line starts with it.</summary>
+		void GoOnBefore(Keyword keyword)
+		{
+			if (AtNewLine() && IsLoose(Peek(1), keyword) && !StartsDefinition(Peek(2)))
+				pos++;
+		}
+
 		void ParseWhen(bool held)
 		{
 			var start = count;
@@ -1763,19 +1857,21 @@ public static class Parser
 		/// The <c>then</c> after a condition, and its clause. A <c>to</c> in its place is an error that names the right word, and what follows it is no
 		/// clause, nor is the next line.
 		/// </summary>
-		void ParseThen()
+		/// <returns>False after a <c>to</c>.</returns>
+		bool ParseThen()
 		{
 			if (!AtLoose(Keyword.To))
 			{
 				ExpectKeyword(Keyword.Then);
 				ParseClauseAfterKeyword();
-				return;
+				return true;
 			}
 
-			Report(DiagnosticCode.Expected, Current.Span, "'then' and an instruction; 'to' gives a value, in a 'change' or after '= select'");
+			Report(DiagnosticCode.Expected, Current.Span, "'then' and an instruction; 'to' gives a value, in a 'change' or where a value goes, as in 'x = if …'");
 			SkipRest();
 			MissingLeaf(NodeKind.Token);
 			MissingLeaf(NodeKind.Nop);
+			return false;
 		}
 
 		void ParseOtherwise()
@@ -2646,6 +2742,12 @@ public static class Parser
 						if (token.Keyword == Keyword.Select && AtSelectValue())
 						{
 							ParseSelectValue();
+							return;
+						}
+
+						if (token.Keyword == Keyword.If && AtIfValue())
+						{
+							ParseIfValue();
 							return;
 						}
 

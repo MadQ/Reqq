@@ -45,7 +45,7 @@ and procedures. To install it and run a script, see [the first script](../start/
 | `if` | `if (n > 3) Say();` | `if n > 3 then say "many"` |
 | `if` with a block | `if (c) { … } else { … }` | `if c then do` … `end` `else do` … `end` |
 | Else-if | `else if (n > 1)` | `else if n > 1 then` … |
-| Conditional expression | `var s = n > 3 ? "big" : "small";` | `s = select when n > 3 to "big"; otherwise "small"; end` |
+| Conditional expression | `var s = n > 3 ? "big" : "small";` | `s = if n > 3 to "big" else "small"` |
 | `switch` | `switch (n) { case 1 or 2: …; default: … }` | `select n; when 1 or 2 then say "low"; otherwise say "high"; end` |
 | `switch` expression | `var s = n switch { 1 or 2 => "low", _ => "high" };` | `s = select n; when 1 or 2 to "low"; otherwise "high"; end` |
 | Pattern | `x is > 3 and < 10`, `x is not null` | the same, for types, constants and comparisons; no property or list patterns |

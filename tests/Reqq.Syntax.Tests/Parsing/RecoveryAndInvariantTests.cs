@@ -99,6 +99,11 @@ public class RecoveryAndInvariantTests
 		await Assert.That(Parse("x = select a").IsIncomplete).IsTrue();
 		await Assert.That(Parse("x = select\n\twhen a to 1").IsIncomplete).IsTrue();
 		await Assert.That(Parse("x = select a when 1 to 2; end").IsIncomplete).IsFalse();
+		await Assert.That(Parse("x = if a").IsIncomplete).IsTrue();
+		await Assert.That(Parse("x = if a to 1\n").IsIncomplete).IsTrue();
+		await Assert.That(Parse("x = if a to 1 else").IsIncomplete).IsTrue();
+		await Assert.That(Parse("x = if a to 1;").IsIncomplete).IsFalse();
+		await Assert.That(Parse("x = if a to 1 else 2").IsIncomplete).IsFalse();
 		await Assert.That(Parse("change a").IsIncomplete).IsTrue();
 		await Assert.That(Parse("change a\n\twhen 1 to 2").IsIncomplete).IsTrue();
 		await Assert.That(Parse("change a when 1 to\n").IsIncomplete).IsTrue();

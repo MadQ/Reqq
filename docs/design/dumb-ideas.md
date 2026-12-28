@@ -738,14 +738,14 @@ Open:
 
 ## 27. `if` as a value
 
-**Status:** raw (2026-12-27, from the plan of `select` as a value).
+**Status:** adopted and built (2026-12-28): [language design §7](language-design.md#blocks). From the plan of `select` as a value, 2026-12-27.
 
 ```rexx
--- not valid yet
 size = if n < 10 to "small" else "big"
 ```
 
-C#'s `n < 10 ? "small" : "big"`, in words. A `select` says it now, with more to type: `select when n < 10 to "small"; otherwise "big"; end`.
+C#'s `n < 10 ? "small" : "big"`, in words. A `select` said it already, with more to type: `select when n < 10 to "small"; otherwise "big"; end`.
 
 - For it: it needs no `end`, no `;`, and no `otherwise`, which reads as the operator without a `;` before it. `to` gives a value here too.
-- Against it: a second way to say one thing, and `else` in an `if … then x = if … to … else …` needs a rule for which `if` it belongs to.
+- Against it: a second way to say one thing, and `else` in an `if … then x = if … to … else …` needs a rule for which `if` it belongs to. The `else` of a
+	value is required, which is the rule: the first one completes the value.

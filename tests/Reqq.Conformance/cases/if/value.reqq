@@ -1,0 +1,47 @@
+-- 'if' as a value (language design §7): 'to' gives the value when the condition is true, and 'else' the other; only that one is evaluated.
+n = 3
+size = if n < 10 to "small" else "big"
+say size
+say n if n = 1 to "file" else "files"
+say if n >= 9 to "A" else if n >= 3 to "B" else "C"
+-- The last value goes as far as an expression does; brackets end it.
+say if n = 1 to "file" else "files" "found"
+say (if n = 1 to "file" else "files") "found"
+say 1 + if n = 3 to 10 else 20 + 5
+say (if n = 3 to 10 else 20) + 5
+-- 'to' and 'else' may start a line, in brackets too, and so may what follows them.
+size = if n < 2
+	to "small"
+	else
+		if n < 5
+			to "middling"
+			else "big"
+say size
+say Twice(if n = 3
+	to 4
+	else 5)
+-- The first 'else' completes the value, so the next is that of the 'if' around it.
+if n = 4 then say if n = 3 to 1 else 2
+else say "not 4"
+if n = 3 then say if n = 4 to 1 else 2 else say "not 3"
+-- In a header, a condition, a hole, a 'select' and a 'change', and with a sign or a 'not' first.
+do i = if n = 3 to 1 else 5 to if n = 3 to 2 else 9
+	say i
+end
+if if n = 3 to true else false then say "yes"
+if n = if n = 3 to 3 else 4 then say "same"
+say $"{if -n < 0 to "above" else "below"} {if not (n = 3) to "other" else "three"}"
+say select n when 3 to if n = 3 to "in" else "out"; otherwise "none"; end
+change n when 3 to if .CompareTo(2) > 0 to 30 else 0
+say n
+say if select n when 30 to true; end to "both" else "neither"
+say if n = 30 to Loud("chosen") else Loud("other")
+
+procedure Twice(x as int) as int
+	return if x > 0 to x * 2 else 0
+end
+
+procedure Loud(text as string) as string
+	say "evaluated" text
+	return text
+end

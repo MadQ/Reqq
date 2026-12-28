@@ -58,6 +58,8 @@ sealed partial class BodyBinder
 				return Natural(BindCollection(node));
 			case NodeKind.SelectValue:
 				return Natural(BindSelectValue(node));
+			case NodeKind.IfValue:
+				return Natural(BindIfValue(node));
 			case NodeKind.Unary:
 				return BindUnary(node);
 			case NodeKind.Await:
@@ -268,9 +270,10 @@ sealed partial class BodyBinder
 	/// <summary><c>Environment.SpecialFolder</c>: a nested type as a script names it, without its namespace.</summary>
 	static string NestedName(Type type) => type.DeclaringType is { } outer ? $"{NestedName(outer)}.{type.Name}" : type.Name;
 
-	/// <summary>The hint for <c>lam x to say x</c>: an instruction's word where a value is.</summary>
+	/// <summary>The hint for <c>lam x to say x</c>: an instruction's word where a value is; and for <c>x = if(a) to 1 else 2</c>, which calls <c>if</c>.</summary>
 	static string? InstructionHint(string name) => name is "say" or "call" or "raise"
-		? $"'{name}' is an instruction, not a value: for instructions in a lambda, write them between 'do' and 'end' instead of after 'to'." : null;
+		? $"'{name}' is an instruction, not a value: for instructions in a lambda, write them between 'do' and 'end' instead of after 'to'."
+		: name == "if" ? "An 'if' that gives a value has a blank after it and a condition on its line: 'if (a > b) to a else b'." : null;
 
 	// ── Operators ───────────────────────────────────────────────────────────────────
 

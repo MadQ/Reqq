@@ -100,11 +100,31 @@ sealed partial class BodyBinder
 		if (failed || tests.Count == 0)
 			return new BoundError(node); // with no 'when', the parser has reported it
 
-		var parts = new SelectParts(node, this, held, tests.ToImmutable(), values.ToImmutable(), hasOtherwise, otherwiseTrace);
-		return CommonType(parts.Values).Type is { } type
+		return OfParts(new SelectParts(node, this, held, tests.ToImmutable(), values.ToImmutable(), hasOtherwise, otherwiseTrace));
+	}
+
+	/// <summary>An <c>if</c> where a value goes: a select with one <c>when</c>, and the <c>else</c> for its <c>otherwise</c>.</summary>
+	BoundExpression BindIfValue(SyntaxNode node)
+	{
+		if (node.Children is not [var testNode, var to, var valueNode, var other, var otherNode])
+			return new BoundError(node);
+		traceDepth++;
+		var test = testNode.IsMissing ? new BoundError(testNode) : BindCondition(testNode);
+		if (Traces && test.Type.Kind != TypeKind.Error)
+			test = TraceTest(test, node.Token.Start, testNode);
+		var otherTrace = Traces ? TraceText(other.Span.Start, otherNode.Span.End) : null;
+		BoundExpression[] values = [BindValue(valueNode), BindValue(otherNode)];
+		traceDepth--;
+		if (test.Type.Kind == TypeKind.Error || Array.Exists(values, Failed) || to.IsMissing || other.IsMissing)
+			return new BoundError(node);
+		return OfParts(new SelectParts(node, this, null, [test], [.. values], true, otherTrace));
+	}
+
+	/// <summary>The select of <paramref name="parts"/>, of its values' common type, or a <see cref="BoundUnboundSelect"/> when they have none.</summary>
+	BoundExpression OfParts(SelectParts parts) =>
+		CommonType(parts.Values).Type is { } type
 			? OfOwnType(parts.Values, () => MakeSelect(parts, type))
 			: new BoundUnboundSelect(parts);
-	}
 
 	/// <summary>The test of a <c>when</c> whose value follows a <c>to</c>, traced.</summary>
 	BoundExpression BindWhenTest(SyntaxNode when)
@@ -175,7 +195,8 @@ sealed partial class BodyBinder
 		foreach (var name in names)
 			name.Natural();
 		if (names.Count == 0)
-			parts.Binder.Report(DiagnosticCode.UntypedSelect, parts.Syntax, parts.Values.All(v => v is BoundUnboundFunction || v.Type.Kind == TypeKind.Null) ? null : TypeNames(parts.Values));
+			parts.Binder.Report(DiagnosticCode.UntypedSelect, parts.Syntax, parts.Values.All(v => v is BoundUnboundFunction || v.Type.Kind == TypeKind.Null) ? null : TypeNames(parts.Values),
+				parts.Syntax.Kind == NodeKind.IfValue ? "if" : "select");
 		return new BoundError(parts.Syntax);
 	}
 }
@@ -195,7 +216,7 @@ sealed record SelectParts(SyntaxNode Syntax, BodyBinder Binder, BoundAssignment?
 /// A <c>select</c> whose values have no common type (<c>1</c> and <c>"a"</c>, only <c>null</c>, lambdas, or names of an enum's members), before a
 /// conversion gives each the type expected. Gone from the bound tree once one has; where none does, RQ0229.
 /// </summary>
-sealed class BoundUnboundSelect(SelectParts parts) : BoundUnboundFunction(parts.Syntax, TypeSymbol.UntypedSelect)
+sealed class BoundUnboundSelect(SelectParts parts) : BoundUnboundFunction(parts.Syntax, parts.Syntax.Kind == NodeKind.IfValue ? TypeSymbol.UntypedIf : TypeSymbol.UntypedSelect)
 {
 	/// <summary>What it is made of.</summary>
 	public SelectParts Parts { get; } = parts;
