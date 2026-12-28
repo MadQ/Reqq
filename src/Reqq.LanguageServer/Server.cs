@@ -39,6 +39,7 @@ public sealed partial class Server
 	const int NotInitialized = -32002;
 	const int RequestCancelled = -32800;
 	const int ContentModified = -32801;
+	const int RequestFailed = -32803;
 
 	/// <summary>What a script in no project is checked with, and what one in a project is (<see cref="EngineFor"/>).</summary>
 	readonly ReqqEngine engine, projects;
@@ -48,7 +49,7 @@ public sealed partial class Server
 	readonly Dictionary<string, Document> documents = new(StringComparer.Ordinal);
 	bool initialized, shutDown, linksCodes, relates, recolors, plainHover;
 
-	/// <summary>The requests not answered yet, in order. <c>ColorsOf</c> is the document whose colors one asks for; null for one that a change of the document leaves as it was.</summary>
+	/// <summary>The requests not answered yet, in order. <c>ColorsOf</c> is the document whose text the answer is only good for: one whose colors are asked for, or a name of which is to change; null for one that a change of the document leaves as it was.</summary>
 	readonly List<(JsonNode Id, string? ColorsOf, Func<JsonNode?> Answer)> asked = [];
 	int requests;
 
@@ -280,6 +281,13 @@ public sealed partial class Server
 				var about = About(parameters, FindReferences, method == "textDocument/references" ? (found, document) => References(found, document, withDefinition) : Highlights);
 				asked.Add((id.DeepClone(), null, about));
 			}
+			else if (method is "textDocument/rename" or "textDocument/prepareRename")
+			{
+				var renames = method == "textDocument/rename";
+				var newName = renames ? Text(parameters["newName"]) ?? "" : null;
+				var about = About(parameters, (document, text, at) => Rename(document, text, at, newName), renames ? Edits : (found, _) => Range(found.Place!));
+				asked.Add((id.DeepClone(), Text(parameters["textDocument"]?["uri"]), about));
+			}
 			else if (method == "textDocument/documentSymbol")
 			{
 				var text = documents.GetValueOrDefault(Text(parameters["textDocument"]?["uri"]) ?? "")?.Text;
@@ -305,6 +313,11 @@ public sealed partial class Server
 		{
 			given = answer();
 		}
+		catch (RefusedException e)
+		{
+			Fail(id, RequestFailed, e.Message);
+			return;
+		}
 		catch (Exception e) when (e is not EditorGoneException)
 		{
 			Fail(id, InternalError, e.Message);
@@ -322,6 +335,8 @@ public sealed partial class Server
 		recolors = (parameters["capabilities"] as JsonObject)?["workspace"]?["semanticTokens"]?["refreshSupport"]?.GetValue<bool>() == true;
 		// The formats the editor takes, the one it likes best first. Without a list it gets Markdown, as editors did before there was one.
 		plainHover = (parameters["capabilities"] as JsonObject)?["textDocument"]?["hover"]?["contentFormat"] is JsonArray { Count: > 0 } formats && Text(formats[0]) == "plaintext";
+		// The protocol wants the longer answer only for an editor that says it asks first whether there can be another name.
+		var asksFirst = (parameters["capabilities"] as JsonObject)?["textDocument"]?["rename"]?["prepareSupport"]?.GetValue<bool>() == true;
 		// Ours, from the extension for Visual Studio: that editor says nowhere what it is.
 		var inVisualStudio = Text((parameters["initializationOptions"] as JsonObject)?["colorNames"]) == "visualStudio";
 		// Visual Studio takes links, and doesn't say so.
@@ -338,6 +353,7 @@ public sealed partial class Server
 				["definitionProvider"] = true,
 				["referencesProvider"] = true,
 				["documentHighlightProvider"] = true,
+				["renameProvider"] = asksFirst ? new JsonObject { ["prepareProvider"] = true } : true,
 				["documentSymbolProvider"] = true,
 			},
 			["serverInfo"] = new JsonObject { ["name"] = "reqq", ["version"] = version },
@@ -591,6 +607,25 @@ public sealed partial class Server
 		return EngineFor(document).FindReferences(text, at, document.Path, grantUses: true, references);
 	}
 
+	/// <exception cref="RefusedException">The name can't be changed, or not to this one.</exception>
+	ScriptRename Rename(Document document, string text, int at, string? newName)
+	{
+		var references = LookAt(document);
+		var rename = EngineFor(document).Rename(text, at, newName, document.Path, grantUses: true, references);
+		return rename.Refusal is { } why ? throw new RefusedException(why) : rename;
+	}
+
+	/// <summary>The changes of a rename, which are all in the document.</summary>
+	static JsonObject Edits(ScriptRename rename, Document document)
+	{
+		var edits = new JsonArray();
+		foreach (var edit in rename.Edits)
+			edits.Add((JsonNode)new JsonObject { ["range"] = Range(edit.Place), ["newText"] = edit.NewText });
+		return new() { ["changes"] = new JsonObject { [document.Uri] = edits } };
+	}
+
+	/// <summary>What was asked for can't be done, for a reason the editor shows.</summary>
+	sealed class RefusedException(string why) : Exception(why);
 	/// <summary>Every place that names the same, in the document and its modules, without the one that declares it when the editor wants it so.</summary>
 	JsonArray References(ScriptReferences found, Document document, bool withDefinition)
 	{

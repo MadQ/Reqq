@@ -16,6 +16,7 @@ public sealed class NameView(int? position = null)
 {
 	readonly Dictionary<Symbol, TextSpan> definitions = [];
 	readonly Dictionary<int, WordMeaning> words = [];
+	readonly HashSet<int> given = [], elements = [];
 
 	/// <summary>What the word that starts at <paramref name="start"/> means; null when it means nothing, or was not asked for.</summary>
 	public WordMeaning? At(int start) => words.GetValueOrDefault(start);
@@ -30,9 +31,52 @@ public sealed class NameView(int? position = null)
 	/// Every word that means what the one at <paramref name="start"/> does, itself among them, in the order of the text; none when that is nothing the
 	/// program declares. Only a view of every word has them all.
 	/// </summary>
-	public IReadOnlyList<TextSpan> SameAs(int start) => At(start) is { } word && Declared(word.Meaning) is { } declared
-		? [.. words.Values.Where(w => declared.Equals(Declared(w.Meaning)) || w.Or is { } or && declared.Equals(Declared(or))).Select(w => w.Place).OrderBy(place => place.Start)]
+	public IReadOnlyList<WordMeaning> SameAs(int start) => At(start) is { } word && Declared(word.Meaning) is { } declared
+		? [.. words.Values.Where(w => declared.Equals(Declared(w.Meaning)) || w.Or is { } or && declared.Equals(Declared(or))).OrderBy(w => w.Place.Start)]
 		: [];
+
+	/// <summary>Where <paramref name="meaning"/>, a <see cref="WordMeaning.Meaning"/>, is declared; null for what no script declares, and as in <see cref="DefinitionOf"/>.</summary>
+	public TextSpan? DeclaredAt(object meaning) => Declared(meaning) as TextSpan?;
+
+	/// <summary>Whether the word that starts at <paramref name="start"/> is one an <c>interpret</c> gives its code, which knows it by that name.</summary>
+	public bool IsGivenToCode(int start) => given.Contains(start);
+
+	/// <summary>Whether the word that starts at <paramref name="start"/> is an element of a tuple and names it, as <c>(total, 2)</c> has a <c>total</c>.</summary>
+	public bool NamesElement(int start) => elements.Contains(start);
+
+	/// <summary>
+	/// Where the first word starts, in the text of <paramref name="other"/>, the view of the same program after a change of its text, that has another
+	/// meaning there than here, or none; null when there is no such word.
+	/// </summary>
+	/// <param name="other">The other view. Both are of every word.</param>
+	/// <param name="moved">Where the word that starts at a place of this program's text starts in the other's.</param>
+	/// <param name="declaration">Where the thing is declared, in the other's text, that a word may name there though it meant nothing here: a slip the change puts right.</param>
+	public int? FirstChanged(NameView other, Func<int, int> moved, int? declaration)
+	{
+		var known = new HashSet<int>();
+		int? first = null;
+		foreach (var word in words.Values)
+		{
+			var start = moved(word.Place.Start);
+			known.Add(start);
+			if (other.At(start) is not { } now || !Same(word.Meaning, now.Meaning) || !(word.Or is null ? now.Or is null : now.Or is not null && Same(word.Or, now.Or)))
+				Note(start);
+		}
+
+		foreach (var word in other.words.Values)
+			if (!known.Contains(word.Place.Start) && (declaration is null || other.DeclaredAt(word.Meaning)?.Start != declaration))
+				Note(word.Place.Start);
+		return first;
+
+		void Note(int start) => first = first < start ? first : start;
+
+		bool Same(object before, object after) => Declared(before) switch
+		{
+			TextSpan span => other.Declared(after) is TextSpan now && now.Start == moved(span.Start),
+			null => before.Equals(after),
+			_ => other.Declared(after) is Symbol,
+		};
+	}
 
 	/// <summary>
 	/// What tells one declared thing from another: its place, not its symbol, as a lambda is bound once per overload that could take it, with new symbols
@@ -69,6 +113,10 @@ public sealed class NameView(int? position = null)
 		if (At(node.Token.Start) is { } word)
 			words[node.Token.Start] = word with { Or = procedure };
 	}
+
+	internal void GivenToCode(SyntaxNode node) => given.Add(node.Token.Start);
+
+	internal void ElementNamed(SyntaxNode node) => elements.Add(node.Token.Start);
 
 	internal void Defines(Symbol symbol, SyntaxNode at) => definitions.TryAdd(symbol, at.Token.Span);
 }

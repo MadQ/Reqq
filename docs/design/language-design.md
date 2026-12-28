@@ -2932,19 +2932,24 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *The outline is the parser's alone:* procedures, those in them, and constants. A script with errors has one too.
 			- *Not shown:* keywords, .NET's own documentation, which a program that runs scripts doesn't have at hand, and comments above a
 				procedure. A module's name in a `requires` leads nowhere yet.
-		- *Find references and rename,* agreed 2026-12-28, in three slices: references in a script and its modules (built the same day), rename there, and
-			the other scripts of the open folder.
+		- *Find references and rename,* agreed 2026-12-28, in three slices: references in a script and its modules, rename there (both built the same day),
+			and the other scripts of the open folder.
 			- *What a script declares:* variables, constants, parameters, procedures and labels. Not .NET's names, nor those a host exposes.
 			- *The binder notes every word at once* (`NameView`), so all the places of a name take one compile. `ReqqEngine.FindReferences` gives them to any
 				host, and the editor marks the other uses of the name at the caret with them.
 			- *A call of either is a place of both,* where a `dynamic` variable and a procedure have one name and the run decides.
-			- *A rename checks itself,* by compiling the text it makes. With a new error, or a word that means something else, it changes nothing and says why. A
-				script that has errors already can be renamed in, as long as there are no new ones.
+			- *A rename checks itself,* by compiling the text it makes (`ReqqEngine.Rename`). With another tree, a new error, or a word that means something else, it
+				changes nothing and says why. A script that has errors already can be renamed in, as long as there are no new ones: what a call
+				with an error is given has the new name too, and a clause that can't be read keeps the old one. A word that named nothing may name what is
+				renamed: that puts a slip right.
+			- *Some names stay:* `main`, what a call chooses between when it runs (above), and what a module's users may name, which is its procedures, its constants,
+				and those procedures' parameters. A file with nothing but declarations is taken for a module, with a `main` too, as it may be both.
 			- *A variable given to an `interpret`* is not renamed, as the code it runs is text. *Rejected:* renaming it anyway, and leaving the text to the user.
 			- *A tuple's element keeps its name:* `pair = (total, count)` becomes `(total: sum, count)`. A tuple taken apart at once, as in `(a, b) = (b, a)`, stays
 				plain.
 			- *The other scripts* are every `.reqq` file in the open folder, but for `bin`, `obj`, `.git` and `node_modules`. Until that slice, and without a folder, a
 				module's names are not renamed, as nobody can say who uses them.
+			- *The changes are the answer,* never written to a file: the editor makes them, and can undo them. A refusal is an error to the editor, which shows it.
 		- *The extension runs `reqq` from the `PATH`,* or from the setting `reqq.path`, and only in a folder the user trusts: a folder's own settings
 			could name any program. Without `reqq` the grammar's colors stay.
 	- *Not from `reqq --register`,* until the extension has proved itself.
@@ -3859,3 +3864,4 @@ Open questions elsewhere:
 - 2026-12-28: §13: the tests run on Arm too, on Linux and Windows; on macOS they did already.
 - 2026-12-28: §13, *Editors*: finding references and renaming are agreed, and the first of three slices is built: find references. The hosting API has
 	`ReqqEngine.FindReferences`. Hover knows labels and the names of arguments.
+- 2026-12-28: §13, *Editors*: the second slice, renaming in a script, is built: `ReqqEngine.Rename`.

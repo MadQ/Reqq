@@ -103,6 +103,37 @@ sealed partial class BodyBinder
 				Mean(argument, procedure.Parameters.FirstOrDefault(p => p.Name == argument.Text));
 	}
 
+	/// <summary>
+	/// Tells the view what the words mean in those of <paramref name="arguments"/> that a call with an error in it leaves unbound: a lambda, which gets no
+	/// types from it, an expression with a <c>.name</c>, and an <c>out</c> or <c>ref</c>. What is wrong in them is not said, as before. With <paramref name="all"/>, in every argument.
+	/// </summary>
+	void MeanSkipped(List<SyntaxNode> arguments, bool all = false)
+	{
+		if (program.Word is null)
+			return;
+		foreach (var argument in arguments)
+		{
+			var value = ArgumentValue(argument);
+			if (value.Kind == NodeKind.ByReference)
+			{
+				if (value.Children is [.., { Kind: NodeKind.Name } name])
+					MeanVariable(name);
+				continue;
+			}
+
+			var start = program.Diagnostics.Count;
+			if (Unparenthesized(value) is { Kind: NodeKind.Lambda } lambda)
+				BindLambda(lambda, null);
+			else if (program.HasItem(value))
+				BindLambda(value, null);
+			else if (all)
+				BindValue(value);
+			// Only what lies in the argument, as in ProbeLambda.
+			for (var i = program.Diagnostics.Count - 1; i >= start; i--)
+				if (Within(program.Diagnostics[i], value))
+					program.Diagnostics.RemoveAt(i);
+		}
+	}
 	/// <summary>Tells the view what the name after a <c>leave</c> or an <c>iterate</c> is: the label of <paramref name="loop"/>, or its control variable.</summary>
 	void MeanLoop(SyntaxNode node, LoopSymbol loop)
 	{

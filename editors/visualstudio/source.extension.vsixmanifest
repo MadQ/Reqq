@@ -3,7 +3,7 @@
 	<Metadata>
 		<Identity Id="Reqq.VisualStudio" Version="0.2.0" Language="en-US" Publisher="Quinten Martens" />
 		<DisplayName>Reqq</DisplayName>
-		<Description>Errors as you type, completion, hover, go to definition, find references, debugging and colors for Reqq scripts (.reqq), and Reqq projects (.rqproj).</Description>
+		<Description>Errors as you type, completion, hover, go to definition, find references, rename, debugging and colors for Reqq scripts (.reqq), and Reqq projects (.rqproj).</Description>
 		<MoreInfo>https://github.com/MadQ/Reqq</MoreInfo>
 		<License>LICENSE.txt</License>
 		<Icon>reqq-128.png</Icon>

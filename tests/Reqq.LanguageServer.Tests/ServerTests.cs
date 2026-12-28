@@ -394,6 +394,38 @@ public class ServerTests
 		}
 	}
 
+	/// <summary>
+	/// Another name for a variable is an edit of each place, for the document's own address. An editor that asks first gets the word's place, to put its box
+	/// there. What can't be renamed is an error with the reason, which editors show: an empty answer would look as if it had been done. The longer form of
+	/// the capability is only for an editor that knows it.
+	/// </summary>
+	[Test]
+	public async Task A_rename_is_edits_or_a_reason()
+	{
+		using var editor = new Editor(initialize: false);
+		var can = editor.Request("initialize", new() { ["capabilities"] = new JsonObject { ["textDocument"] = new JsonObject { ["rename"] = new JsonObject { ["prepareSupport"] = true } } } });
+		await Assert.That((bool)can["result"]!["capabilities"]!["renameProvider"]!["prepareProvider"]!).IsTrue();
+		editor.Open(Untitled, "total = 1\npair = (total, 2)\nsay pair.total Math.PI");
+		editor.Published();
+
+		await Assert.That(Place(editor.Request("textDocument/prepareRename", At(Untitled, 1, 9))["result"]!)).IsEqualTo("1,8-1,13");
+		var edits = Rename(1, 9, "sum")["result"]!["changes"]![Untitled]!.AsArray();
+		await Assert.That(string.Join("; ", edits.Select(edit => $"{Place(edit!["range"]!)} {edit["newText"]}"))).IsEqualTo("0,0-0,5 sum; 1,8-1,13 total: sum");
+		await Assert.That(Error(editor.Request("textDocument/prepareRename", At(Untitled, 2, 17)))).IsEqualTo("-32803 The script does not declare 'Math', so it can't be renamed.");
+		await Assert.That(Error(Rename(0, 0, "pair"))).StartsWith("-32803 'pair' has a meaning already");
+
+		using var plain = new Editor(initialize: false);
+		await Assert.That((bool)plain.Request("initialize", new() { ["capabilities"] = new JsonObject() })["result"]!["capabilities"]!["renameProvider"]!).IsTrue();
+
+		JsonNode Rename(int line, int character, string newName)
+		{
+			var asked = At(Untitled, line, character);
+			asked["newName"] = newName;
+			return editor.Request("textDocument/rename", asked);
+		}
+
+		static string Error(JsonNode answer) => $"{answer["error"]!["code"]} {answer["error"]!["message"]}";
+	}
 	static JsonObject At(string uri, int line, int character) =>
 		new() { ["textDocument"] = new JsonObject { ["uri"] = uri }, ["position"] = new JsonObject { ["line"] = line, ["character"] = character } };
 
@@ -437,7 +469,7 @@ public class ServerTests
 		var hello = editor.Request("initialize", new() { ["capabilities"] = new JsonObject() });
 		await Assert.That((string)hello["result"]!["serverInfo"]!["version"]!).IsEqualTo("1.2.3");
 		editor.Notify("$/setTrace", new() { ["value"] = "off" });
-		await Assert.That(Code(editor.Request("textDocument/rename", []))).IsEqualTo(-32601);
+		await Assert.That(Code(editor.Request("textDocument/formatting", []))).IsEqualTo(-32601);
 		editor.Send("{ not json");
 		await Assert.That(Code(editor.Read()!)).IsEqualTo(-32700);
 

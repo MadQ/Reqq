@@ -776,6 +776,7 @@ sealed partial class BodyBinder
 		if (constantBeingBound is { } constantName && FindProcedure(callee.Text) is not null)
 		{
 			Report(DiagnosticCode.NotConstant, syntax, constantName, callee.Text);
+			MeanSkipped(argumentNodes, all: true);
 			return new BoundError(syntax);
 		}
 
@@ -786,6 +787,7 @@ sealed partial class BodyBinder
 		if (FindProcedure(callee.Text) is not { } procedure)
 		{
 			Report(DiagnosticCode.UnknownProcedure, callee, callee.Text, HiddenHint(callee.Text) ?? InstructionHint(callee.Text) ?? NestedHint(callee.Text));
+			MeanSkipped(argumentNodes);
 			return new BoundError(syntax);
 		}
 
@@ -798,6 +800,7 @@ sealed partial class BodyBinder
 				? parameters.Length switch { 0 => "no arguments", 1 => "1 argument", var n => $"{n} arguments" }
 				: $"{required} to {parameters.Length} arguments";
 			Report(DiagnosticCode.ArgumentCount, callee, procedure.Name, count);
+			MeanSkipped(argumentNodes);
 			return new BoundError(syntax);
 		}
 
@@ -810,6 +813,7 @@ sealed partial class BodyBinder
 		{
 			// The count was checked above and a procedure has no 'params', so the failure is always about names.
 			ReportMapFailure(failure, at, names, argumentNodes, $"'{procedure.Name}'");
+			MeanSkipped(argumentNodes);
 			return new BoundError(syntax);
 		}
 

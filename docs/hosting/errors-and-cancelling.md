@@ -172,6 +172,34 @@ declared at twice.reqq(3,17), named at twice.reqq(2,11), twice.reqq(3,17), twice
 - Places in the modules the script requires come after its own, with the module's path. Scripts that require this one aren't looked at.
 - It is null for what no script declares, and for a keyword.
 
+`Rename` gives it another name at all of them, or says why it can't:
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine();
+const string Script = """
+	total = 3
+	pair = (total, 2)
+	say pair.total
+	""";
+var rename = engine.Rename(Script, Script.IndexOf("total"), "sum");
+output.WriteLine(rename.Refusal ?? rename.Text);
+output.WriteLine(engine.Rename(Script, Script.IndexOf("total"), "pair").Refusal);
+```
+
+```output
+sum = 3
+pair = (total: sum, 2)
+say pair.total
+'pair' has a meaning already: with that name, line 2 would mean something else.
+```
+
+- It compiles the script it makes. If a word would mean something else, or there would be a new error, it changes nothing.
+- An element of a tuple keeps the name it had from the variable, as `pair.total` may be anywhere.
+- `Edits` has the changes one by one, for an editor. Nothing is written to a file.
+- Without a new name (`null`) it says only whether the word can be renamed.
+- It refuses what other text may name: a module's procedures and constants, and a variable an `interpret` is given.
+
 ## Hear of warnings before the script runs
 
 `result.Diagnostics` comes when the script has ended, and not at all if it throws. Set `Warned` to get the warnings first:
