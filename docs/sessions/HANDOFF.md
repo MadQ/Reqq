@@ -279,6 +279,7 @@ Candidates, none started and in no order:
 - **A light bulb for *Fetch Packages*** at the error (idea 25 in `dumb-ideas.md`), left out of slice 3 on purpose.
 - **Going public is done** (2026-12-27): repository, site and packages. All four were installed from nuget.org and used on Windows, the command and the SDK on Linux too. Left of it: the prefix `Reqq.`, which the owner wants reserved (a mail to account@nuget.org).
 - **The next release:** raise the version first, as the head of `release.yml` lists. A published one (0.1.0, 0.1.1) can't be replaced. Every published version gets a tag, `vX.Y.Z`, on the commit it was made from, and a GitHub release (decided 2026-12-27); the workflow makes both, since 0.1.1. `reqq` from its files was started on Windows and Linux x64, not on macOS or Arm.
+- **Arm:** the owner runs the REPL on a Raspberry Pi 5, and it works well (2026-12-27). Nothing else has been tried there, and no workflow runs the tests on Arm.
 - **The site is published by hand:** after a change to `docs/`, the workflow Site with its box ticked.
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
 - **Idea 26** in `dumb-ideas.md`: `change x when … to …`, and `select` as a value. Talked through with the owner on 2026-12-27; each needs a plan. Its first part, `or` in templates, is built.
