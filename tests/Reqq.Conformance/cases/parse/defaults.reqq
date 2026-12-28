@@ -55,3 +55,12 @@ parse value "1 2" with or
 say or
 parse value "a,b" with "," or
 say or
+
+-- After a default, a pattern in brackets needs a blank before it only where the default is a name.
+comma = ","
+parse value ",b" with a or "x" (comma) b
+say a b
+-- A line that ends in 'or' goes on.
+parse value "" with a or
+	"next"
+say a

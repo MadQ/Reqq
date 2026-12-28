@@ -1,6 +1,6 @@
--- invalid: RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0021
+-- invalid: RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0021 RQ0019 RQ0019 RQ0019 RQ0019
 -- What the parser rejects in a default: none at all; one for '.', which drops what it takes; a member or a call without brackets, where the
--- '(x)' of 'f(x)' could be a pattern; a sign without a number; and 'OR', which is a keyword there.
+-- '(x)' of 'f(x)' could be a pattern, nor one of a text or of brackets; a sign without a number; and 'OR', which is a keyword there.
 name = "x"
 parse value "" with a or
 parse value "" with . or "x"
@@ -8,6 +8,13 @@ parse value "" with b as int or name.Length
 parse value "" with c as int or f(1)
 parse value "" with d as int or -(1)
 parse value "" with e OR "x"
+parse value "" with g as int or "abc".Length
+parse value "" with h as int or ("a" || "b").Trim().Length
+parse value "" with i or name[0].ToString()
+-- An assignment on the next line is no default, though a line that ends in 'or' goes on elsewhere.
+count = 1
+parse value "" with j or
+count = 5
 procedure f(n as int) as int
 	return n
 end

@@ -2086,21 +2086,16 @@ public static class Parser
 			const string Expected = "a value after 'or': a literal, a name or '(expression)'";
 			CheckKeywordCase();
 			var or = pos++;
-			GoOnAfterOperator();
+			// An assignment on the next line is a clause of its own, not the default that is missing here, though 'or' goes on to 'x = 1' elsewhere.
+			if (!(Current.Kind == TokenKind.EndOfClause && Peek(1).Kind == TokenKind.Identifier && Peek(2).Kind == TokenKind.Equals))
+				GoOnAfterOperator();
+			var value = count;
+			var valueToken = pos;
 			switch (Current.Kind)
 			{
 				case TokenKind.Identifier when !AtClauseEnd():
-				{
-					ref readonly var next = ref Peek(1);
-					if (next.Kind is TokenKind.Dot or TokenKind.OpenParen or TokenKind.OpenBracket && (next.Flags & TokenFlags.PrecededByBlank) == 0)
-					{
-						Report(DiagnosticCode.Expected, Current.Span, Expected + ". Write this one in brackets");
-						ParsePostfix();
-					}
-					else
-						ParsePrimary();
+					ParsePrimary();
 					break;
-				}
 				case TokenKind.Minus or TokenKind.Plus when Peek(1).Kind == TokenKind.Number:
 				{
 					var signed = count;
@@ -2119,8 +2114,34 @@ public static class Parser
 					break;
 			}
 
+			if (AtMember())
+			{
+				Report(DiagnosticCode.Expected, tokens[valueToken].Span, Expected + ". Write this one in brackets");
+				do
+				{
+					if (Current.Kind == TokenKind.Dot)
+					{
+						var dot = pos++;
+						ExpectName();
+						Close(NodeKind.MemberAccess, value, dot);
+					}
+					else
+					{
+						var call = Current.Kind == TokenKind.OpenParen;
+						ParseArgumentList(call ? TokenKind.CloseParen : TokenKind.CloseBracket, call ? "')'" : "']'");
+						CloseImplicit(call ? NodeKind.Call : NodeKind.Index, value, valueToken);
+					}
+				} while (AtMember());
+			}
+
 			Close(NodeKind.TargetDefault, start, or);
 		}
+
+		/// <summary>Whether a member, a call or an index goes on, without a blank, from the value just parsed.</summary>
+		bool AtMember() =>
+			!AtLineBreak() && (Current.Flags & TokenFlags.PrecededByBlank) == 0
+			&& (Current.Kind is TokenKind.Dot or TokenKind.OpenBracket || Current.Kind == TokenKind.OpenParen && IsCallable(nodes[count - 1].Kind));
+
 		// ── Expressions ─────────────────────────────────────────────────────────────
 
 		void ParseExpression() => ParseBinary(1);

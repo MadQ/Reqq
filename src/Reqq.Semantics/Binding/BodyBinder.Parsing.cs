@@ -265,8 +265,9 @@ sealed partial class BodyBinder
 		if (fallback is null)
 			return Convert(new BoundMethodCall(target, receiver, last ? CursorRest : CursorWord, []), type, target);
 		var text = new BoundMethodCall(target, receiver, last ? CursorRestTextOrNull : CursorTextOrNull, []);
-		// As the target's type, which the default must fit: an object takes a number too. A type that can't be null gets it as text.
-		return type.CanBeNull
+		// As the target's type, which the default must fit: an object takes a number too. A type's own conversion gets the text with the
+		// default applied: given null, it could throw, or make a value of it that would hide the default.
+		return Conversions.ClassifyImplicit(TypeSymbol.String, type, null) != ConversionKind.UserDefined
 			? BindCoalesce(target, Convert(text, type, target), fallback)
 			: Convert(BindCoalesce(target, text, fallback), type, target);
 	}

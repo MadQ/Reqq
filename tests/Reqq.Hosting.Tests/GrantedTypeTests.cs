@@ -173,6 +173,29 @@ public class GrantedTypeTests
 	}
 
 	/// <summary>
+	/// The default of a <c>parse</c> target (language design §7) is used when no word is left, also for a type a string converts to by
+	/// the type's own operator: the operator gets the default, and never the null that says that nothing was there.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="Tag"/> makes a value of null, so as a <c>Tag?</c> it once hid the default, and the script wrote <c>[]</c>.
+	/// <see cref="Slug"/> rejects null, so its script once ended in an exception. The words that are there show that they still win.
+	/// </remarks>
+	[Test]
+	public async Task A_default_of_a_parse_target_reaches_the_types_own_conversion()
+	{
+		const string script = """
+			parse value "" with a as Tag? or "x" b as Slug or "y"
+			say "[" || a.Value.Text || "]" b.Text
+			parse value "p q" with c as Tag? or "x" d as Slug or "y"
+			say "[" || c.Value.Text || "]" d.Text
+			""";
+
+		await Assert.That(RunOnBothTiers(script, typeof(Tag), typeof(Slug))).IsEqualTo(Twice("""
+			[x] y
+			[p] q
+			"""));
+	}
+	/// <summary>
 	/// A variable named like a member of an enum is RQ0208 only where that enum is expected (.NET
 	/// interop §2, <i>Enums</i>). Where a <see cref="Weekday"/> is, whose implicit operator takes a
 	/// <see cref="DayOfWeek"/>, the enum is only a step of the conversion: a bare member would not do
@@ -1236,6 +1259,27 @@ public sealed class Weekday(DayOfWeek day)
 	public static implicit operator Weekday(DayOfWeek day) => new(day);
 }
 
+/// <summary>A text a string converts to, null as well, which gives one without text.</summary>
+/// <param name="text">The text.</param>
+public readonly struct Tag(string? text)
+{
+	/// <summary>The text.</summary>
+	public string? Text => text;
+
+	/// <summary>The string as a Tag.</summary>
+	public static implicit operator Tag(string? text) => new(text);
+}
+
+/// <summary>A text a string converts to, but not null, which throws.</summary>
+/// <param name="text">The text.</param>
+public sealed class Slug(string text)
+{
+	/// <summary>The text.</summary>
+	public string Text { get; } = text ?? throw new ArgumentNullException(nameof(text));
+
+	/// <summary>The string as a Slug.</summary>
+	public static implicit operator Slug(string text) => new(text);
+}
 /// <summary>
 /// Null arrays, which a script cannot declare itself, and an index that counts its uses.
 /// </summary>
