@@ -1,7 +1,7 @@
 # Conditions: `if` and `select`
 
-`if` runs a clause when a condition is true. `select` picks the first of several conditions that is true, and runs a clause or
-[gives a value](#select-as-a-value).
+`if` runs a clause when a condition is true. `select` picks the first of several conditions that is true, and runs a clause. Both can
+also [give a value](#if-as-a-value).
 
 ```rexx
 temperature = 31
@@ -70,6 +70,51 @@ positive
 - `then` and `else` take one clause. For several, use a [`do` block](do.md#plain-blocks): indentation alone does not
 	group them, and the second clause would run whatever the condition is.
 - A missing `then` is [RQ0019](../diagnostics/RQ0019.md).
+
+## `if` as a value
+
+`if condition to value else value`
+
+Where a value goes, `if` gives one of two. `to` takes the place of `then`:
+
+```rexx
+n = 3
+size = if n < 10 to "small" else "big"
+say size
+say n if n = 1 to "file" else "files"
+say if n >= 9 to "A" else if n >= 3 to "B" else "C"
+```
+
+```output
+small
+3 files
+B
+```
+
+- **It goes anywhere a value does:** after `=`, `say` or `return`, in an argument, or in a [lambda](lambdas.md). Where a clause starts, `if` is
+	the instruction, with a `then`.
+- **The `else` is required,** as there is no value without it when the condition is false. That also settles which `if` an `else` belongs to: in
+	`if a then x = if b to 1 else 2 else x = 3`, the first completes the value, and the second is that of the first `if`.
+- **Only the value that is given is evaluated.**
+- **`to` and `else` may each start a new line,** and the value after them may too. A `;` ends the clause, so none goes before the `else`.
+- **Its type** is found as [that of a `select`](#select-as-a-value) is: what both values convert to, or else [RQ0229](../diagnostics/RQ0229.md).
+- **The wrong word is an error** that names the right one: `then` does something, and `to` gives a value ([RQ0019](../diagnostics/RQ0019.md)).
+- **`if` is still a name** where no value follows it on its line after a blank: `x = if` reads a variable.
+
+**The last value goes on to the end of the expression.** Nothing closes an `if`, so what follows belongs to the `else`. Brackets end it:
+
+```rexx
+n = 1
+say if n = 1 to "file" else "files" "found"
+say (if n = 1 to "file" else "files") "found"
+```
+
+```output
+file
+file found
+```
+
+For more than two values, or several tests of one value, a [`select`](#select-as-a-value) is easier to read.
 
 ## `select`
 
@@ -187,6 +232,7 @@ small
 	`x as object = select …`.
 - **The wrong word is an error** that names the right one: `then` does something, and `to` gives a value ([RQ0019](../diagnostics/RQ0019.md)).
 - **`select` is still a name** with nothing to select after it: `x = select` reads a variable. Before a `when`, or a blank and a value, it is the keyword.
+- **For one of two values,** [`if`](#if-as-a-value) is shorter.
 
 ### On one line
 
@@ -210,11 +256,11 @@ lucky
 
 | Diagnostic | What causes it |
 |---|---|
-| [RQ0019](../diagnostics/RQ0019.md) | A missing `then`, `then` in place of `to` or the reverse, or a whole comparison after the `when` of a `select` with a value. |
+| [RQ0019](../diagnostics/RQ0019.md) | A missing `then`, `then` in place of `to` or the reverse, an `if` as a value without its `else`, or a whole comparison after the `when` of a `select` with a value. |
 | [RQ0025](../diagnostics/RQ0025.md) | An `else` with no `if` before it, or a `when` outside a `select` or after its `otherwise`. |
 | [RQ0102](../diagnostics/RQ0102.md) | A condition that is not a `bool`. |
 | [RQ0026](../diagnostics/RQ0026.md) | A `select` or a `do` without its `end`. |
-| [RQ0229](../diagnostics/RQ0229.md) | A `select` as a value, whose values have no common type. |
+| [RQ0229](../diagnostics/RQ0229.md) | An `if` or a `select` as a value, whose values have no common type. |
 | [RQ1000](../diagnostics/RQ1000.md) | No `when` is true and there is no `otherwise`. |
 
 ## See also

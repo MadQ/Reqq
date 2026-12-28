@@ -449,7 +449,8 @@
 			"if": "if", "else": "if", "then": "if", "else if": "if", "elif": "if", "condition": "what-may-be-a-condition",
 			"truthy": "what-may-be-a-condition", "boolean": "what-may-be-a-condition", "select": "select", "when": "select",
 			"switch": "select", "case": "select", "match": "select", "default case": "when-no-when-holds",
-			"switch expression": "select-as-a-value", "conditional expression": "select-as-a-value", "ternary": "select-as-a-value"
+			"switch expression": "select-as-a-value", "conditional expression": "if-as-a-value", "ternary": "if-as-a-value",
+			"inline if": "if-as-a-value"
 		} },
 		{ "page": "language/change.md", "title": "Changing a value: change", "words": {
 			"change": "", "replace a value": "", "default value": "", "clamp": "the-test"

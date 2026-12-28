@@ -58,6 +58,8 @@ sealed partial class BodyBinder
 				return Natural(BindCollection(node));
 			case NodeKind.SelectValue:
 				return Natural(BindSelectValue(node));
+			case NodeKind.IfValue:
+				return Natural(BindIfValue(node));
 			case NodeKind.Unary:
 				return BindUnary(node);
 			case NodeKind.Await:

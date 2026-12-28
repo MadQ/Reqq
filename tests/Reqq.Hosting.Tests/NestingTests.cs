@@ -29,6 +29,7 @@ public class NestingTests
 		"else if" => "x = 1\n" + string.Concat(Enumerable.Range(0, n).Select(i => $"if x = {i + 5} then nop\nelse ")) + "nop",
 		"select" => Repeat("select\nwhen true then ", n) + "nop\n" + Repeat("end\n", n),
 		"select values" => "x = " + Repeat("select when true to ", n) + "1" + Repeat("; end", n),
+		"if values" => "x = " + Repeat("if true to 1 else ", n) + "1",
 		"types" => "x as " + Repeat("List of ", n) + "int = null",
 		_ => throw new ArgumentException(kind),
 	};
@@ -43,7 +44,7 @@ public class NestingTests
 	/// </remarks>
 	[Test]
 	[Arguments("parentheses"), Arguments("unary"), Arguments("binary"), Arguments("calls"), Arguments("chain"), Arguments("dynamic"), Arguments("lambdas")]
-	[Arguments("block lambdas"), Arguments("blocks"), Arguments("loops"), Arguments("if"), Arguments("else if"), Arguments("select"), Arguments("select values"), Arguments("types")]
+	[Arguments("block lambdas"), Arguments("blocks"), Arguments("loops"), Arguments("if"), Arguments("else if"), Arguments("select"), Arguments("select values"), Arguments("if values"), Arguments("types")]
 	public async Task Code_nested_past_the_limit_is_an_error_not_a_crash(string kind)
 	{
 		var result = new ReqqEngine { Output = TextWriter.Null }.Run(Nested(kind, 5000));

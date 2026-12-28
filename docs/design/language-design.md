@@ -823,6 +823,27 @@ end
 - **The tiers** have an expression of their own for it. In an async procedure the IL tier runs it into a local ahead of the rest of its clause when something in it
 	awaits, as it does an `otherwise`.
 
+*Agreed and built 2026-12-28* ([dumb idea 27](dumb-ideas.md#27-if-as-a-value)): **`if` as a value**, C#'s `a ? b : c`. The reference is
+[Conditions](../language/conditions.md#if-as-a-value).
+
+```rexx
+n = 5
+size = if n < 10 to "small" else "big"
+grade = if n >= 9 to "A" else if n >= 5 to "B" else "C"
+```
+
+- **`to`, not `then`,** by the rule above. After a `then` the parser reports it and reads on as after a `to`, so that the mistake is the only error.
+- **The `else` is required.** Without it a false condition gives nothing, and a silent null would only show up later. It is also what says which `if` an
+	`else` belongs to: the first completes the value.
+- **It has no `end`, so the last value goes on to the end of the expression,** as in C#. *The trap:* `say if n = 1 to "file" else "files" "found"` joins
+	`"found"` to the second value only. Brackets end it. No message says so, as both can be meant.
+- **`to` and `else` may start a line,** as `then` and `else` may. A `;` ends the clause.
+- **`if` starts a value only after a blank and before a value on its line.** **Breaking,** a little: a variable called `if` no longer joins with a value after it. Where a
+	clause starts, it is the instruction.
+- **A missing `then`** in `if a if b then …` is still the one error, though the second `if` starts like a value: when that one has a `then` and no operator before it, it is
+	read again as an instruction.
+- **It is bound as a `select` with one `when`,** so its type, the tiers, `await`, traces and debuggers are those of a `select`.
+
 ### Changing a value: `change`
 
 *Agreed and built 2026-12-27* ([dumb idea 26](dumb-ideas.md#what-came-of-it)). The reference is [Changing a value](../language/change.md).
@@ -3821,3 +3842,4 @@ Open questions elsewhere:
 - 2026-12-27: §7, *Changing a value*: `change pattern when "" to "*.cs"`, and a block of `when … to …`. **Breaking:** in the REPL, `change x` joined two variables.
 - 2026-12-27: §7, *Blocks*: `select n` tests a value, `when 1 or 2 then …`, and `x = select n when 1 to "one"; otherwise "many"; end` gives one. **Breaking:** a variable named `select` no longer joins with a value after it.
 - 2026-12-28: §14, *Packages*: the extensions for the editors have the packages' version.
+- 2026-12-28: §7, *Blocks*: `size = if n < 10 to "small" else "big"`. **Breaking:** a variable named `if` no longer joins with a value after it.

@@ -80,6 +80,7 @@ sealed partial class BodyBinder
 		{ Kind: NodeKind.Lambda, IsMissing: false } lambda => new BoundUnboundLambda(lambda, this),
 		{ Kind: NodeKind.Collection } collection => BindCollection(collection),
 		{ Kind: NodeKind.SelectValue } select => BindSelectValue(select),
+		{ Kind: NodeKind.IfValue } choice => BindIfValue(choice),
 		{ Kind: NodeKind.MemberAccess or NodeKind.Name } inner => BindPossibleGroup(node, inner, allowVoid),
 		_ => BindMember(node, allowVoid),
 	};

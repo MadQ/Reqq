@@ -1,0 +1,28 @@
+-- The type is found as a select's: the common type of the two values, or the one expected, to which each converts by itself.
+n = 5
+m = if n = 5 to 1 else 2.5
+say m (m is double)
+b as byte = if n = 5 to 200 else 1
+say b (b is byte)
+o as object = if n = 4 to 1 else "a"
+say o
+maybe as int? = if n = 1 to 1 else null
+say (maybe is null)
+s = if n = 5 to null else "a"
+say (s is null)
+day as DayOfWeek = if n = 5 to Friday else Monday
+say day
+f as Func of (int, int) = if n = 5 to lam x to x * 2 else lam x to x
+say f(4)
+wide as array of long = if n = 5 to [1, 2] else [3]
+say wide[1] (wide[1] is long)
+nested as byte = if n = 4 to 1 else if n = 5 to 2 else 3
+say nested
+say Math.Max(if n = 5 to 7 else 1, 3) "ab".PadLeft(if n = 5 to 4 else 0, if n = 5 to '-' else '+')
+words = ["pear", "fig"].Select(lam w to if w.Length > 3 to w.ToUpper() else w)
+say string.Join(" ", words)
+say string.Join(" ", ["pear", "fig"].Select(if .Length > 3 to "long" else "short"))
+q as dynamic = if n = 5 to 1 else "x"
+say q + 1
+t = dynamic("abcdef")
+say t.Substring(if n = 5 to 2 else 3)

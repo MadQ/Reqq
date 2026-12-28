@@ -201,7 +201,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0226](RQ0226.md) | A type of a library that another needs | error |
 | [RQ0227](RQ0227.md) | A script that can't be built into a program | error |
 | [RQ0228](RQ0228.md) | A type that two libraries have | error |
-| [RQ0229](RQ0229.md) | A `select` whose values have no common type | error |
+| [RQ0229](RQ0229.md) | An `if` or a `select` whose values have no common type | error |
 | [RQ0666](RQ0666.md) | Jump considered harmful | warning |
 
 | ID | Title | Severity |

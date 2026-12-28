@@ -76,6 +76,9 @@ public sealed class TypeSymbol
 	/// <summary>A <c>select</c> whose values have no common type, on its way to a conversion, which gives each the declared one (language design §7). Of the error kind, as <see cref="Lambda"/> is.</summary>
 	public static readonly TypeSymbol UntypedSelect = new(TypeKind.Error, typeof(object), "a 'select'");
 
+	/// <summary>As <see cref="UntypedSelect"/>, of an <c>if</c> that is a value.</summary>
+	public static readonly TypeSymbol UntypedIf = new(TypeKind.Error, typeof(object), "an 'if'");
+
 	/// <summary><c>bool</c>.</summary>
 	public static readonly TypeSymbol Bool = From(typeof(bool));
 

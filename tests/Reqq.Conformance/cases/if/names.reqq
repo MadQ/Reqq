@@ -1,0 +1,14 @@
+-- 'if' gives a value only before a value on its line, after a blank; else it is still a name.
+if = 3
+x = if
+say x (if) (if + 1) -if || [if].Length
+if += 1
+say if.ToString() (if is int) if - 1
+say twice(if)
+say if (if) = 4 to "four" else "more"
+y = if
+say y
+
+procedure twice(if as int) as int
+	return if * 2
+end

@@ -1,0 +1,9 @@
+-- A trace shows the clause an 'if' is in, the condition below it, the 'else' when that is the one, and the clause's result.
+n = 5
+trace results
+x = if n > 4 to "many" else "few"
+y = if n = 1 to 1
+	else if n = 5 to 2
+	else 3
+trace off
+say x y

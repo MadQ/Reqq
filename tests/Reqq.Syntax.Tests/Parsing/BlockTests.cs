@@ -206,6 +206,23 @@ public class BlockTests
 		await Assert.That(Tree(source)).IsEqualTo(tree);
 
 	/// <summary>
+	/// The trees of an <c>if</c> that is a value: its parts in order, each value as far as an expression goes, so that a <c>+</c> after it is the
+	/// <c>else</c>'s. The first <c>else</c> completes the value and the second is the <c>if</c>'s around it, on the same line and on the next: were
+	/// they swapped, a script would do the wrong thing without a word. <c>to</c> and <c>else</c> may start a line, and so may an <c>if</c> after
+	/// them, which elsewhere starts a clause. The last ones are names, which <c>if</c> stays with no value after a blank.
+	/// </summary>
+	[Test]
+	[Arguments("x = if a to 1 else 2 + 3", "(Assignment:= Name:x (IfValue Name:a Literal:1 (Binary:+ Literal:2 Literal:3)))")]
+	[Arguments("x = if a\n\tto 1\n\telse\n\tif b to 2 else 3", "(Assignment:= Name:x (IfValue Name:a Literal:1 (IfValue Name:b Literal:2 Literal:3)))")]
+	[Arguments("if a then x = if b to 1 else 2 else x = 3", "(If Name:a (Assignment:= Name:x (IfValue Name:b Literal:1 Literal:2)) (Assignment:= Name:x Literal:3))")]
+	[Arguments("if a then x = if b to 1 else 2\nelse x = 3", "(If Name:a (Assignment:= Name:x (IfValue Name:b Literal:1 Literal:2)) (Assignment:= Name:x Literal:3))")]
+	[Arguments("x = if -n to 1 else 2", "(Assignment:= Name:x (IfValue (Unary:- Name:n) Literal:1 Literal:2))")]
+	[Arguments("x = if - n", "(Assignment:= Name:x (Binary:- Name:if Name:n))")]
+	[Arguments("x = if", "(Assignment:= Name:x Name:if)")]
+	public async Task If_as_a_value(string source, string tree) =>
+		await Assert.That(Tree(source)).IsEqualTo(tree);
+
+	/// <summary>
 	/// A procedure's header (language design § 7): typed and inferred parameters with defaults, a
 	/// return type and an <c>expose</c> list, then its clauses and its <c>end</c>.
 	/// </summary>

@@ -445,4 +445,10 @@ public enum NodeKind : byte
 	/// <see cref="ChangeOtherwise"/>, if there is one, and the End. With no value tested, each test is a whole condition.
 	/// </summary>
 	SelectValue,
+
+	/// <summary>
+	/// <c>if test to value else value</c>, where a value goes (language design §7, <i>`if` as a value</i>). Owns <c>if</c>. Children: the test,
+	/// Token(to), the value, Token(else), the other value. After RQ0019, any of the last four may be missing, and the first Token may be a <c>then</c>.
+	/// </summary>
+	IfValue,
 }

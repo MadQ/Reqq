@@ -1,0 +1,11 @@
+-- invalid: RQ0229 RQ0229 RQ0102 RQ0102 RQ0100 RQ0100 RQ0100
+-- What the binder rejects: values with no common type, and with no type at all; a value of another type than the one expected, at that value; a
+-- condition that is none; names that are not there.
+n = 5
+a = if n = 5 to 1 else "a"
+b = if n = 5 to null else null
+c as int = if n = 5 to 1 else "a"
+d = if n to 1 else 2
+e = if missing = 1 to 1 else 2
+f = if n = 5 to absent else 2
+g = if n = 5 to 1 else gone

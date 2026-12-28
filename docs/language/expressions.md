@@ -311,7 +311,7 @@ ordinary name.
 ## See also
 
 - [Patterns after `is`](patterns.md), to compare one value with several.
-- [`select` as a value](conditions.md#select-as-a-value), for one of several values.
+- [`if` as a value](conditions.md#if-as-a-value), for one of two values, and [`select`](conditions.md#select-as-a-value), for one of several.
 - [Null and absence](null.md), for `otherwise` and what null does.
 - [Conversions and casts](conversions.md), when two types do not mix.
 - [Conditions](conditions.md), where comparisons are used.
