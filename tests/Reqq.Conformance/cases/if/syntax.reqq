@@ -1,7 +1,7 @@
--- invalid: RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019
+-- invalid: RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019
 -- What the parser rejects, each with one error: 'then' in place of 'to'; no 'else'; no 'to'; a ';' before the 'else', which the 'if' around it
 -- takes; 'to' in an 'if' that starts a clause, whose 'else' is then no clause either; and a missing 'then', before an 'if', which is an
--- instruction and no value, and after one that is a value.
+-- instruction and no value, and after one that is a value, which the condition may start with.
 n = 5
 a = if n = 5 then 1 else 2
 say (if n = 5 then "a" else "b")
@@ -14,3 +14,7 @@ else 2
 if n > 1 if n > 2 then say "x"; else say "y"
 if n = if n = 5 to 5 else 2 say "x"
 if n = select n when 5 to 5; otherwise 6; end say "x"
+if if n = 5 to true else false say "x"
+if select n when 5 to true; otherwise false; end do
+	say "x"
+end

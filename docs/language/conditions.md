@@ -99,7 +99,8 @@ B
 - **`to` and `else` may each start a new line,** and the value after them may too. A `;` ends the clause, so none goes before the `else`.
 - **Its type** is found as [that of a `select`](#select-as-a-value) is: what both values convert to, or else [RQ0229](../diagnostics/RQ0229.md).
 - **The wrong word is an error** that names the right one: `then` does something, and `to` gives a value ([RQ0019](../diagnostics/RQ0019.md)).
-- **`if` is still a name** where no value follows it on its line after a blank: `x = if` reads a variable.
+- **`if` is still a name** where no value follows it on its line after a blank: `x = if` reads a variable, and `if(a)` calls a procedure. Write the blank:
+	`if (a > b) to a else b`.
 
 **The last value goes on to the end of the expression.** Nothing closes an `if`, so what follows belongs to the `else`. Brackets end it:
 

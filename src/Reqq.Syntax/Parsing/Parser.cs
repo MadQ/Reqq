@@ -1329,7 +1329,8 @@ public static class Parser
 		readonly int InstructionIn(int start, int end)
 		{
 			var depth = 0;
-			var inValue = false;
+			// Whether an 'if' or a 'select' that is a value came by; the condition itself may start with one.
+			var inValue = Is(tokens[start], tokens[start].Keyword) && tokens[start].Keyword is Keyword.If or Keyword.Select;
 			for (var i = start + 1; i < end; i++)
 			{
 				ref readonly var token = ref tokens[i];
@@ -1836,6 +1837,7 @@ public static class Parser
 			if (AtNewLine() && IsLoose(Peek(1), keyword) && !StartsDefinition(Peek(2)))
 				pos++;
 		}
+
 		void ParseWhen(bool held)
 		{
 			var start = count;
