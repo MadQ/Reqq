@@ -1,0 +1,61 @@
+version: 2
+updates:
+  # 1. NuGet packages (Directory.Packages.props, *.csproj, etc.)
+  - package-ecosystem: "nuget"
+    directory: "/"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+    open-pull-requests-limit: 10
+    groups:
+      nuget-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # 2. .NET SDK version (global.json)
+  - package-ecosystem: "dotnet-sdk"
+    directory: "/"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+
+  # 3. GitHub Actions workflows (.github/workflows)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+
+  # 4. VS Code extension (editors/vscode/package.json)
+  - package-ecosystem: "npm"
+    directory: "/editors/vscode"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+    ignore:
+      # Prevent major bumps that could require a newer engines.vscode baseline
+      - dependency-name: "vscode-languageclient"
+        update-types:
+          - "version-update:semver-major"
+
+  # 5. Astro docs site (site/package.json)
+  - package-ecosystem: "npm"
+    directory: "/site"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+    groups:
+      astro-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
