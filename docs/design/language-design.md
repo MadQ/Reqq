@@ -2979,7 +2979,7 @@ Four projects are NuGet packages, all with one version and published together:
 - **`Reqq.Packages`** needs `Reqq.Hosting`, and brings `reqq-fetch`.
 - **`Reqq.Cli`** is the `reqq` command as a .NET tool, and **`Reqq.Sdk`** has it inside.
 
-The version is `0.1.0`, without a `-preview`: below 1.0 a version promises nothing already, and a preview's would have to be asked for by everyone who installs it. The
+The version has no `-preview`: below 1.0 a version promises nothing already, and a preview's would have to be asked for by everyone who installs it. The
 symbols go to nuget.org beside the packages, with links to the source on GitHub.
 
 They are published by a workflow on GitHub ([release.yml](../../.github/workflows/release.yml)) that the owner starts by hand. It builds, tests and packs, and publishes only when its box is
