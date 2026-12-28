@@ -428,15 +428,15 @@ public class ServerTests
 	}
 
 	/// <summary>
-	/// Visual Studio does not show the error a rename is refused with (tried 2026-12-28): nothing changes, and nobody hears why. There the reason is a message
-	/// to show as well, before the error, which still ends the request. Other editors show the error, and must not get the reason twice: there the next
-	/// message is the answer, as in the test above.
+	/// Visual Studio does not show the error a rename is refused with (tried 2026-12-28): nothing changes, and nobody hears why. Its extension
+	/// has a status bar for the reason, says so, and gets it in a message of ours, before the error, which still ends the request. Other editors show the
+	/// error and don't know that message: there the next one is the answer, as in the test above.
 	/// </summary>
 	[Test]
 	public async Task Visual_Studio_is_told_why_a_name_stays()
 	{
 		using var editor = new Editor(initialize: false);
-		editor.Request("initialize", new() { ["capabilities"] = new JsonObject(), ["initializationOptions"] = new JsonObject { ["colorNames"] = "visualStudio" } });
+		editor.Request("initialize", new() { ["capabilities"] = new JsonObject(), ["initializationOptions"] = new JsonObject { ["statusBar"] = "true" } });
 		editor.Open(Untitled, "total = 1\npair = 2");
 		editor.Published();
 
@@ -444,7 +444,7 @@ public class ServerTests
 		asked["newName"] = "2x";
 		editor.Send(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 7, ["method"] = "textDocument/rename", ["params"] = asked }.ToJsonString());
 		var shown = editor.Read()!;
-		await Assert.That((string?)shown["method"]).IsEqualTo("window/showMessage");
+		await Assert.That((string?)shown["method"]).IsEqualTo("reqq/status");
 		await Assert.That((string)shown["params"]!["message"]!).StartsWith("'2x' is not a name");
 		var answer = editor.Read()!;
 		await Assert.That((int)answer["id"]!).IsEqualTo(7);
