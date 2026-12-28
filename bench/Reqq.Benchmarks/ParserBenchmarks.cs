@@ -30,7 +30,7 @@ public class ParserBenchmarks
 				select
 					when values[i] < 0 then iterate rows
 					when values[i] = 0 then leave rows
-					otherwise call log "value", values[i]
+					default call log "value", values[i]
 				end
 			end rows
 			try
