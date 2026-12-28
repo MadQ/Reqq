@@ -17,7 +17,7 @@ sealed partial class BodyBinder
 		for (var binder = this; binder is not null; binder = binder.IsNestedBody ? null : binder.parent)
 		{
 			for (var i = binder.blockVariables.Count - 1; i >= 0; i--)
-				if (names.Add(binder.blockVariables[i].Name))
+				if (binder.blockVariables[i].Name != ItemName && names.Add(binder.blockVariables[i].Name))
 					variables.Add(binder.blockVariables[i].Variable);
 			foreach (var (name, variable) in binder.scope)
 				if (variable.Type is not null && name != ItemName && names.Add(name))

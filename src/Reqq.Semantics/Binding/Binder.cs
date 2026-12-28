@@ -241,10 +241,17 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 	/// </summary>
 	public readonly Dictionary<LambdaProbe, (bool Converts, TypeSymbol? Returns)> LambdaProbes = [];
 
-	/// <summary>Where the text has a <see cref="NodeKind.Item"/>, in order: most texts nowhere, so that asking costs nothing.</summary>
+	/// <summary>
+	/// Where the text has a <see cref="NodeKind.Item"/>, in order: most texts nowhere, so that asking costs nothing. And where the
+	/// innermost <see cref="NodeKind.Change"/> around each is, whose value it is within that, or -1.
+	/// </summary>
 	int[]? items;
+	int[] itemChanges = [];
 
-	/// <summary>Whether <paramref name="node"/> has a <c>.name</c> in it that starts with its dot, the mark of a terse lambda.</summary>
+	/// <summary>
+	/// Whether <paramref name="node"/> has a <c>.name</c> in it that starts with its dot, the mark of a terse lambda; not one in a
+	/// <c>change</c> in it, <c>f(lam x do change x when .Length &gt; 3 to "" end)</c>, which is that clause's own.
+	/// </summary>
 	public bool HasItem(SyntaxNode node)
 	{
 		if (items is null)
@@ -255,13 +262,29 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 				if (nodes[i].Kind == NodeKind.Item)
 					found.Add(i);
 			items = [.. found];
+			itemChanges = new int[items.Length];
+			Array.Fill(itemChanges, -1);
+			// In postorder an inner one comes first, and keeps what it has.
+			for (var i = 0; i < nodes.Length && items.Length > 0; i++)
+				if (nodes[i].Kind == NodeKind.Change)
+					for (var at = FirstItem(i); at < items.Length && items[at] < i; at++)
+						if (itemChanges[at] < 0)
+							itemChanges[at] = i;
 		}
 
 		if (items.Length == 0)
 			return false;
-		var first = Array.BinarySearch(items, node.Index - Tree[node.Index].SubtreeSize + 1);
-		first = first < 0 ? ~first : first;
-		return first < items.Length && items[first] <= node.Index;
+		for (var at = FirstItem(node.Index); at < items.Length && items[at] <= node.Index; at++)
+			if (itemChanges[at] < 0 || itemChanges[at] > node.Index)
+				return true;
+		return false;
+
+		// The first item in the node at 'index' or after it.
+		int FirstItem(int index)
+		{
+			var first = Array.BinarySearch(items, index - Tree[index].SubtreeSize + 1);
+			return first < 0 ? ~first : first;
+		}
 	}
 
 	/// <summary>

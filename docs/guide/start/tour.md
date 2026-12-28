@@ -96,7 +96,8 @@ dance -> what?
 
 `=` compares, and the words are `and`, `or` and `not`. `if condition then … else …` handles one test, and
 [`select`](../../language/conditions.md#select) several. After `is` you can put
-[a pattern](../../language/patterns.md).
+[a pattern](../../language/patterns.md). To change the value itself, there is [`change`](../../language/change.md):
+`change word when "run" to "start"`.
 
 ## Loops
 

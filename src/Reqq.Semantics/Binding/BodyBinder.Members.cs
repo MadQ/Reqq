@@ -1664,8 +1664,8 @@ sealed partial class BodyBinder
 	{
 		if (Unretyped(ReceiverOf(place)) is not BoundFieldAccess { Type.ClrType.IsValueType: true })
 		{
-			// A compound assignment reads the same place first, so a null receiver is found by that.
-			if (Unretyped(place) is IWrittenPlace written && !(at.Kind == NodeKind.Assignment && at.TokenKind != TokenKind.Equals))
+			// A compound assignment reads the same place first, and so does a 'change', so a null receiver is found by that.
+			if (Unretyped(place) is IWrittenPlace written && !(at.Kind == NodeKind.Assignment && at.TokenKind != TokenKind.Equals) && at.Kind is not (NodeKind.ChangeWhen or NodeKind.ChangeOtherwise))
 				written.IsWritten = true;
 			return new BoundMemberAssignment(at, place, value);
 		}

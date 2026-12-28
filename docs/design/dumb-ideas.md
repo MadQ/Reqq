@@ -684,11 +684,11 @@ We should also be able to extend `parse ...`, e.g. `parse arg dir pattern .Lengt
 
 ### What came of it
 
-**Status:** `or` in a template is adopted and built (2026-12-27): [language design §7](language-design.md#parsing-text-parse). `change` and `select` as a value are promising,
-talked through with the owner. The three forms, in the order to build them:
+**Status:** `or` in a template is adopted and built (2026-12-27): [language design §7](language-design.md#parsing-text-parse).
+So is `change` (2026-12-27): [Changing a value](language-design.md#changing-a-value-change). `select` as a value is promising, talked through with the owner. The three forms, in the order to build them:
 
 ```rexx
--- the last three are not valid yet
+-- the last is not valid yet
 parse arg dir or "." pattern or "*.cs" count as int or 10 .
 
 change pattern when "" to "*.cs"
@@ -720,7 +720,7 @@ end
 - The verb says that the variable changes, which `pattern do` doesn't. `pattern "" to …` starts like two texts side by side, which joins them.
 - When nothing matches, the value stays as it is, so it needs no `otherwise`.
 - It takes whatever can be assigned to, so a property and an element too: `change options.Pattern when "" to "*.cs"`. The object and the index are evaluated once, as with `+=`.
-- It breaks nothing: `change pattern` is an error today (RQ0022), and `change` can still be a variable's name.
+- It breaks next to nothing: `change pattern` was an error (RQ0022) but in the REPL, and `change` can still be a variable's name.
 
 **`select` as a value** is for another variable, or for any place that takes a value. When nothing matches and there is no `otherwise`, it is RQ1000, as for the `select` there is.
 
@@ -733,5 +733,5 @@ error that names the right one.
 
 Open:
 
-- **The dot:** `.Length > 20` is a terse lambda elsewhere, so `when` needs a rule of its own. And is `.` alone the value, as in `to .Trim()` or `.[..2]` above?
+- **The dot alone,** and `.[..2]` above. `change` has the dot before a name, `to .Trim()`, and leaves these two out for now.
 - **`select n` with `when … then`:** the `select` of clauses could take a value to test as well, which would save the `n is` in each `when`.

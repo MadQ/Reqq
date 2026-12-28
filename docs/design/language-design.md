@@ -794,6 +794,24 @@ end
 A `select` expression, if Reqq gets one, raises the same way. The error's ID comes with the
 interpreter's run-time diagnostics.
 
+### Changing a value: `change`
+
+*Agreed and built 2026-12-27* ([dumb idea 26](dumb-ideas.md#what-came-of-it)). The reference is [Changing a value](../language/change.md).
+
+`change pattern when "" to "*.cs"` is `if pattern = "" then pattern = "*.cs"`, and a block takes a line for each `when … to …`. *Why:* a default, a limit
+and a spelling put right are most of what a script does with its input, and each named its variable twice or more.
+
+- **`to` gives a value, and `then` does something.** The wrong one is an error that names the right one.
+- **After `when` comes a pattern, as after `is`, or a condition that starts with a dot.** The two mix: `when "" or .Length > 20`. The parser puts the value
+	and the `is` before a pattern, so the rules and the errors are those of `is`.
+- **No match assigns nothing,** so a property's setter doesn't run, and it is no error: leaving a value alone is the usual case, where a `select` that finds
+	nothing is a bug. So `otherwise` is allowed in the block and not required.
+- **The target is whatever can be assigned to.** Its object and its index are evaluated once, before the tests, as for `+=`. Its type stays.
+- **The dot is the value,** after `to` too. In an argument that can be a terse lambda it is the lambda's item, the innermost, as everywhere. *Left out for
+	now:* a dot alone, and `.[..2]`; the variable's own name says it.
+- **`change` is a keyword only before a name on its line.** **Breaking,** a little: `change x` in the REPL joined two variables.
+- **The tiers see nothing new:** the value goes to a hidden variable, and a `select` tests it. A lambda in a new value may keep that variable.
+
 ### Loops
 
 ```rexx
@@ -3768,3 +3786,4 @@ Open questions elsewhere:
 - 2026-12-27: §14, *Packages*: the workflow that publishes a version also tags its commit, `vX.Y.Z`, and makes a GitHub release of it.
 - 2026-12-27: §14, *Packages*: that release has the extensions for the editors and `reqq` for each system.
 - 2026-12-27: §7, *Parsing text*: a target of a template can have a default, `parse arg dir or "."`. **Breaking:** `or` after a target is a keyword; `parse var x a or b` had three targets.
+- 2026-12-27: §7, *Changing a value*: `change pattern when "" to "*.cs"`, and a block of `when … to …`. **Breaking:** in the REPL, `change x` joined two variables.

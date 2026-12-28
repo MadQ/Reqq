@@ -95,6 +95,10 @@ public class RecoveryAndInvariantTests
 		await Assert.That(Parse("do i = 1 to 3\n\tsay i\nend").IsIncomplete).IsFalse();
 		await Assert.That(Parse("if a then").IsIncomplete).IsTrue();
 		await Assert.That(Parse("select\n\twhen a then say 1").IsIncomplete).IsTrue();
+		await Assert.That(Parse("change a").IsIncomplete).IsTrue();
+		await Assert.That(Parse("change a\n\twhen 1 to 2").IsIncomplete).IsTrue();
+		await Assert.That(Parse("change a when 1 to\n").IsIncomplete).IsTrue();
+		await Assert.That(Parse("change a when 1 to 2").IsIncomplete).IsFalse();
 		await Assert.That(Parse("procedure p()").IsIncomplete).IsTrue();
 		await Assert.That(Parse("x = 1 +").IsIncomplete).IsTrue();
 		await Assert.That(Parse("x = a and not\n").IsIncomplete).IsTrue();

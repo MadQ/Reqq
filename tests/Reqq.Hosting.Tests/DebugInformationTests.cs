@@ -44,6 +44,25 @@ public class DebugInformationTests
 			.Select(method => $"{metadata.GetString(metadata.GetMethodDefinition(method).Name)}: {string.Join(" | ", describe(pdb, method))}")));
 
 	/// <summary>
+	/// A <c>change</c> is several statements of the binder's: the value is read into a hidden variable, and a <c>select</c> tests it. A debugger is to
+	/// see the clause: first the whole of a short one, or the first line of a block, then each test and each assignment where the script has them,
+	/// and nothing between, as the hidden variable is none of its business.
+	/// </summary>
+	[Test]
+	public async Task A_change_has_a_point_for_itself_and_for_each_test_and_value() =>
+		await Assert.That(Points("""
+			n = 6
+			change n when 6 to 7
+			change n
+				when > 8 to 2
+				otherwise 9
+			end
+			say n
+			""")).IsEqualTo("""
+			Run: - | 1 n = 6 | 2 change n when 6 to 7 | 2 6 | 2 when 6 to 7 | - | 3 change n | 4 > 8 | 4 when > 8 to 2 | 5 otherwise 9 | - | 7 say n | -
+			""");
+
+	/// <summary>
 	/// The points of <paramref name="source"/>'s methods, each the line and the text it covers. Code that is no clause's, which a debugger steps over, is a
 	/// <c>-</c>, however many points in a row say so.
 	/// </summary>

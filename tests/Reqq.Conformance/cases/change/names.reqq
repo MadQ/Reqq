@@ -1,0 +1,24 @@
+-- 'change' is an instruction only before a name on its line, so it is still a name for anything else, a variable called 'change' included.
+change = 3
+change += 1
+say change (change is int)
+change change when 4 to change + 1
+say change
+-- Nor are the words of a 'change' reserved in it.
+value = "to"
+change value when "to" to "when"
+say value
+say twice(4)
+-- 'when =' starts a pattern in the block, as on one line, and assigns no variable called 'when'.
+n = 5
+change n when = 5 to 6
+change n
+	when = 5 to 0
+	when > 5 and < 7 to 8
+end
+say n
+
+procedure twice(change as int) as int
+	change change when > 3 to change * 2
+	return change
+end

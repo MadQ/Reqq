@@ -147,6 +147,7 @@ done
 ## See also
 
 - [Patterns after `is`](patterns.md).
+- [Changing a value: `change`](change.md), for `if x = "" then x = …`.
 - [Expressions and operators](expressions.md), for comparisons, `and`, `or` and `not`.
 - [Loops and blocks: `do`](do.md).
 - [A tour in ten minutes](../guide/start/tour.md#conditions).

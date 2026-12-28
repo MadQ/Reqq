@@ -1,0 +1,30 @@
+-- grant: System.Text.StringBuilder
+-- The object and the index are evaluated once, before the test, as for '+='. Tests stop at the first that is true, only its value is evaluated,
+-- and with no match nothing is assigned.
+procedure Say(what as string, value as int) as int
+	say what
+	return value
+end
+xs = [5, 6, 7]
+change xs[Say("index", 1)]
+	when 5 to Say("not this", 1)
+	when 6 to Say("this", 60)
+	when 60 to Say("nor this", 0)
+	otherwise Say("nor that", 0)
+end
+say string.Join(" ", xs)
+change xs[Say("index", 0)] when 1 to Say("no", 2)
+b = StringBuilder("hey")
+change b.Length when > 2 to 2
+say b
+counts = Dictionary of (string, int) default 0
+change counts["a"] when 1 to 2
+say counts.Count
+change counts["a"] when 0 to 2
+say counts["a"] counts.Count
+d = dynamic("abc")
+change d when "abc" to 5
+say d
+e = dynamic([1, 2])
+change e[Say("index", 1)] when 2 to "x".Length
+say e[1]

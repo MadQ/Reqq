@@ -450,6 +450,9 @@
 			"truthy": "what-may-be-a-condition", "boolean": "what-may-be-a-condition", "select": "select", "when": "select",
 			"switch": "select", "case": "select", "match": "select", "default case": "when-no-when-holds"
 		} },
+		{ "page": "language/change.md", "title": "Changing a value: change", "words": {
+			"change": "", "replace a value": "", "default value": "", "clamp": "the-test", "switch expression": "forms"
+		} },
 		{ "page": "language/do.md", "title": "Loops: do", "words": {
 			"do": "", "loop": "", "for": "", "foreach": "", "for each": "", "while": "", "until": "", "repeat": "", "break": "",
 			"continue": "", "leave": "", "iterate": ""

@@ -1,0 +1,20 @@
+-- invalid: RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0019 RQ0025 RQ0025 RQ0019 RQ0021 RQ0023
+-- What the parser rejects: 'then' for 'to'; a whole comparison, a lone 'to' and nothing at all where the pattern is; no 'when'; a clause that is
+-- none of the block's; a 'when' and an 'otherwise' after 'otherwise'; a block with no 'when'; 'Change'; a target that is a call.
+x = 1
+change x when 1 then 2
+change x when x = 1 to 2
+change x when to 2
+change x when
+change x to 5
+change x
+	say 1
+	when 1 to 2
+	otherwise 3
+	when 4 to 5
+	otherwise 6
+end
+change x
+end
+Change x when 1 to 2
+change x.ToString() when "1" to "2"

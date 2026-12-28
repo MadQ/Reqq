@@ -1,0 +1,7 @@
+-- property: total = 0
+-- property: title = "x"
+-- A property of the host's is changed as a variable is: read once, and its setter runs only when a test is true.
+change total when 1 to 5
+change total when 0 to 7
+change title when .Length = 1 to .ToUpper() || total
+say total title

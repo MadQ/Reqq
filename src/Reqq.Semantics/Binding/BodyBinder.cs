@@ -423,6 +423,8 @@ sealed partial class BodyBinder
 				return BindRaise(clause);
 			case NodeKind.Select:
 				return BindSelect(clause);
+			case NodeKind.Change:
+				return BindChange(clause);
 			case NodeKind.Leave or NodeKind.Iterate:
 				return BindLeaveOrIterate(clause);
 			case NodeKind.Jump:
