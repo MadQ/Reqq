@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-27 18:46 EST (Eastern Standard Time)**
+**2026-12-27 19:02 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `afe0c2a`, two tests that depended on a short delay. All 3,552 tests passed on Windows before it; the push of `dev` runs them on Linux and macOS too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `5cf39a4`, the fix of [#41](https://github.com/MadQ/Reqq/issues/41). All 3,553 tests passed on Windows before it; the push of `dev` runs them on Linux and macOS too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.1.0, made from `e5197455`.
 
@@ -99,6 +99,7 @@ merged into `dev` and pushed. The last merge is `afe0c2a`, two tests that depend
 | `6d78b01` | F1 on an `RQnnnn` in Visual Studio's error list opens its page, for a script's live errors and a build's (extension 0.7.2, tried by the owner) |
 | `5f28260` | The test of a call limit error wrapped twice no longer fills the script thread's stack on Linux, where the workflow *Tests* died of it once |
 | `afe0c2a` | Two async tests no longer depend on a short delay, which was over too early on a slow runner |
+| `5cf39a4` | Naming a type passes over a loaded assembly that can't load it, as one being unloaded can't; it was RQ0055 for a library that had no part in it, or an exception to the host ([#41](https://github.com/MadQ/Reqq/issues/41)) |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -203,7 +204,6 @@ From the session before (#26 to #30), still open: the spread's spelling, `..` (Â
 
 - **A rare crash:** the Semantics tests died once of a stack overflow in .NET's `GetExportedTypes`, and not in 464 runs afterwards ([#39](https://github.com/MadQ/Reqq/issues/39)). Reqq no longer makes the call that crashed, but why it did was never found; reopen the issue if a dump shows more (`DOTNET_DbgEnableMiniDump=1` for the suite). A run that ends like this has no failed test: look at
   `Test run summary: Passed!`, or the exit code, and not at `failed: 0`.
-- `libraries/needed-library-namespace` failed twice, on Windows and on Linux: a check gave RQ0055 for a library, and the run a moment later was fine. The cause is not known ([#41](https://github.com/MadQ/Reqq/issues/41)).
 - `Session_completion_while_entries_run_sees_a_consistent_session` timed out once, while the site was built beside the tests. Alone it takes 3 to 4 seconds, of 30.
 - Three more tests of `Reqq.Hosting.Tests` failed once each on a busy computer, and not when run again: two that wait 5 and 10 seconds or so, and `A_hot_run_moves_to_compiled_code_at_a_loops_pass`, which expects a pass after 10 and saw 9. They depend on
   time; whether the last one's limit is one too high was not looked into.
