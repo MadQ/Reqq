@@ -14,7 +14,15 @@ What gives a name of a script another one, or why nothing does ([`Rename`](reqqe
 public IReadOnlyList<ScriptEdit> Edits { get; }
 ```
 
-The changes, all in the script, in the order of its text. None when there is a [`Refusal`](scriptrename.md#refusal), or the name is the one it has.
+The changes: those in the script, then those in each other file, whose path their [`Place`](scriptedit.md#place) has, each in the order of its text. None when there is a [`Refusal`](scriptrename.md#refusal), or the name is the one it has.
+
+### Files
+
+```csharp
+public IReadOnlyList<ScriptFile> Files { get; }
+```
+
+The other files that change, a module or a script that requires one, with the changes made. Nothing writes them.
 
 ### Place
 

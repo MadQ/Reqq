@@ -601,7 +601,7 @@ Each read calls the getter again, so a property may change between two reads, or
 ### FindReferences
 
 ```csharp
-public ScriptReferences? FindReferences(string source, int position, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
+public ScriptReferences? FindReferences(string source, int position, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null, IEnumerable<ScriptFile>? others = null)
 ```
 
 Every place that names what the word at `position` in `source`, a script, names: the same variable, constant, procedure, parameter or label, not another one that is called the same ([language design §13](../design/language-design.md#13-repl), *Editors*).
@@ -611,6 +611,7 @@ Every place that names what the word at `position` in `source`, a script, names:
 - `path`: The script's file name, to find its modules; empty for none.
 - `grantUses`: Whether a `use` counts as a grant of what it names, as for [`Check`](reqqengine.md#check).
 - `references`: Libraries that the script has without a `requires library`, as for [`Build`](reqqengine.md#build).
+- `others`: Other scripts to look in, its modules among them; null for none. They are read only for a name that they can use, and compiled only when they load its file.
 
 Returns: The places; `null` for what no script declares, such as a type, a member or a name the host exposes, and for text that is no name.
 
@@ -620,7 +621,7 @@ Throws:
 - [`ArgumentOutOfRangeException`](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception): `position` is not in `source`.
 - [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): One of the `references` is no library, but a [`Refuse`](scriptlibrary.md#refuse).
 
-The places are in the script and in the modules it loads. A script that requires this one is not looked at, nor is the text an `interpret` runs, which is not known before it does.
+The places are in the script and in the modules it loads, and with `others` in each of those that loads the file that declares the name. The text an `interpret` runs is not looked at, as it is not known before it does.
 
 The whole script is compiled for it, once, as [`Check`](reqqengine.md#check) does, and nothing runs. It may have errors, and a clause that has one may lack a place.
 
@@ -646,7 +647,7 @@ The script is only parsed, so this is fast, and one with errors has an outline t
 ### Rename
 
 ```csharp
-public ScriptRename Rename(string source, int position, string? newName, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
+public ScriptRename Rename(string source, int position, string? newName, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null, IEnumerable<ScriptFile>? others = null)
 ```
 
 Gives what the word at `position` in `source`, a script, names another name, wherever the script names it ([`FindReferences`](reqqengine.md#findreferences); [language design §13](../design/language-design.md#13-repl), *Editors*), or says why it can't.
@@ -657,6 +658,7 @@ Gives what the word at `position` in `source`, a script, names another name, whe
 - `path`: The script's file name, to find its modules; empty for none.
 - `grantUses`: Whether a `use` counts as a grant of what it names, as for [`Check`](reqqengine.md#check).
 - `references`: Libraries that the script has without a `requires library`, as for [`Build`](reqqengine.md#build).
+- `others`: Every other file that may be changed, or may use what is: the script's modules, and the scripts that require them or this one. Null, the default, when they are not known. They are read only for a name that they can use.
 
 Returns: The changes, or the reason there are none ([`Refusal`](scriptrename.md#refusal)).
 
@@ -668,7 +670,7 @@ Throws:
 
 The script it makes is compiled and compared with the one it was. Where a word would mean something else, or there would be an error that was not there, nothing is changed. The script may have errors already, but a clause that can't be read for one keeps the old name.
 
-What other files may name is not renamed: a procedure or a constant of a module, or a parameter of such a procedure. Nor is a variable that an `interpret` gives its code, as that is text. An element of a tuple that has its name from a variable keeps it: `(total, 2)` becomes `(total: sum, 2)`.
+What other files may name, a procedure or a constant of a module, or a parameter of such a procedure, is renamed only with `others`, in all of them: every script that loads a file that changes is compared as the script itself is. It stays when a module that has it is not among them. So does a variable that an `interpret` gives its code, as that is text. An element of a tuple that has its name from a variable keeps it: `(total, 2)` becomes `(total: sum, 2)`.
 
 Nothing runs, and no file is written: the changes are the answer.
 

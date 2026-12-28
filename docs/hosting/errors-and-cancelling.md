@@ -169,7 +169,7 @@ declared at twice.reqq(3,17), named at twice.reqq(2,11), twice.reqq(3,17), twice
 ```
 
 - The script's variable `n` is another one, so it isn't among them.
-- Places in the modules the script requires come after its own, with the module's path. Scripts that require this one aren't looked at.
+- Places in the modules the script requires come after its own, with the module's path. For the scripts that require this one, pass them as `others`, as for `Rename` below.
 - It is null for what no script declares, and for a keyword.
 
 `Rename` gives it another name at all of them, or says why it can't:
@@ -198,7 +198,40 @@ say pair.total
 - An element of a tuple keeps the name it had from the variable, as `pair.total` may be anywhere.
 - `Edits` has the changes one by one, for an editor. Nothing is written to a file.
 - Without a new name (`null`) it says only whether the word can be renamed.
-- It refuses what other text may name: a module's procedures and constants, and a variable an `interpret` is given.
+- It refuses a variable an `interpret` is given, whose code may name it too, and a module's procedures and constants, which other scripts may name.
+
+If you know those other scripts, pass them as `others`. The name then changes in all of them:
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+ScriptFile[] files =
+[
+	new("rates.reqq", "constant vat = 0.21"),
+	new("bill.reqq", "requires \"rates.reqq\"\nsay 100 * vat"),
+	new("offer.reqq", "requires \"rates.reqq\"\nsay vat"),
+];
+var engine = new ReqqEngine
+{
+	Modules = (name, _) => files.FirstOrDefault(file => file.Path == name) is { } file ? new(file.Path, file.Source) : null,
+};
+var bill = files[1];
+var rename = engine.Rename(bill.Source, bill.Source.IndexOf("vat"), "tax", bill.Path, others: files);
+output.WriteLine(rename.Text);
+foreach (var file in rename.Files)
+	output.WriteLine($"{file.Path}: {file.Source.ReplaceLineEndings(" / ")}");
+```
+
+```output
+requires "rates.reqq"
+say 100 * tax
+rates.reqq: constant tax = 0.21
+offer.reqq: requires "rates.reqq" / say tax
+```
+
+- Pass every script that may use the name, the modules too. A module that isn't among them keeps its names.
+- Every script that loads a changed file is compiled again, and what is in the way in one of them is a refusal that names it.
+- They are read only for a name that others can use, so a script's own variable costs nothing more.
+- A script with libraries of its own has them in its `References`.
 
 ## Hear of warnings before the script runs
 

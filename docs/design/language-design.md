@@ -2940,7 +2940,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *The outline is the parser's alone:* procedures, those in them, and constants. A script with errors has one too.
 			- *Not shown:* keywords, .NET's own documentation, which a program that runs scripts doesn't have at hand, and comments above a
 				procedure. A module's name in a `requires` leads nowhere yet.
-		- *Find references and rename,* agreed 2026-12-28, in three slices: references in a script and its modules, rename there (both built the same day),
+		- *Find references and rename,* agreed 2026-12-28, in three slices, all built the same day: references in a script and its modules, rename there,
 			and the other scripts of the open folder.
 			- *What a script declares:* variables, constants, parameters, procedures and labels. Not .NET's names, nor those a host exposes.
 			- *The binder notes every word at once* (`NameView`), so all the places of a name take one compile. `ReqqEngine.FindReferences` gives them to any
@@ -2950,13 +2950,19 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 				changes nothing and says why. A script that has errors already can be renamed in, as long as there are no new ones: what a call
 				with an error is given has the new name too, and a clause that can't be read keeps the old one. A word that named nothing may name what is
 				renamed: that puts a slip right.
-			- *Some names stay:* `main`, what a call chooses between when it runs (above), and what a module's users may name, which is its procedures, its constants,
-				and those procedures' parameters. A file with nothing but declarations is taken for a module, with a `main` too, as it may be both.
+			- *Some names stay:* `main`, what a call chooses between when it runs (above), and without a folder what a module's users may name, which is its procedures, its
+				constants, and those procedures' parameters. A file with nothing but declarations is taken for a module, with a `main` too, as it may be both.
 			- *A variable given to an `interpret`* is not renamed, as the code it runs is text. *Rejected:* renaming it anyway, and leaving the text to the user.
 			- *A tuple's element keeps its name:* `pair = (total, count)` becomes `(total: sum, count)`. A tuple taken apart at once, as in `(a, b) = (b, a)`, stays
 				plain.
-			- *The other scripts* are every `.reqq` file in the open folder, but for `bin`, `obj`, `.git` and `node_modules`. Until that slice, and without a folder, a
-				module's names are not renamed, as nobody can say who uses them.
+			- *The other scripts* are every `.reqq` file in the open folder, but for `bin`, `obj`, `.git`, `node_modules` and linked folders. Without a folder, or for
+				a file outside it, a module's names are not renamed, as nobody can say who uses them. References then come from the open scripts.
+				- *Each is compiled with its modules, as for a run,* and the places are put together (`ScriptGroup`): a module by itself means nothing, as it may name what
+					the script that loads it has. The module is one of the scripts too, since its `main` is bound only there.
+				- *Only for a name others can see,* and only the scripts that load its file: a variable is renamed without reading the folder.
+				- *Every script that loads a changed file is checked,* also one that doesn't load the name. What is in the way there is a refusal that names the file.
+				- *As the editor has them,* where they are open, and else from disk. One that can't be read is a refusal, as it may have the name; so is a folder.
+				- *Any host can do it:* `ReqqEngine.Rename` and `FindReferences` take the others as `ScriptFile`s.
 			- *The changes are the answer,* never written to a file: the editor makes them, and can undo them. A refusal is an error to the editor, which shows it.
 				Visual Studio doesn't (tried 2026-12-28), so there the extension shows the reason in the status bar
 				([Visual Studio](visual-studio.md)).
@@ -3882,3 +3888,4 @@ Open questions elsewhere:
 - 2026-12-28: §13, *Editors*: Visual Studio shows the reason a name can't be changed in the status bar, as it doesn't show the error.
 - 2026-12-28: §5, §7: **Breaking:** `default` takes the place of `otherwise`, as the operator and in `select` and `change`. `otherwise` is an error that says so.
 - 2026-12-28: §13, *Completion*: `default` only where it fits, and `when`, `default` and `end` where a `select` or a `change` goes on.
+- 2026-12-28: §13, *Editors*: the third slice, finding and renaming a name in the other scripts of the open folder, is built.

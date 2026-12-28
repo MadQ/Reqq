@@ -61,6 +61,18 @@ public sealed class SourceText
 				return Utf8[parts[i].Start..(i + 1 < parts.Length ? parts[i + 1].Start - 1 : Length)];
 		return default;
 	}
+
+	/// <summary>Where the text of the file <paramref name="path"/> starts, the script's or a module's, as <see cref="GetText"/> finds it, in bytes; -1 for no such file.</summary>
+	public int StartOf(string path)
+	{
+		if (path == Path)
+			return 0;
+		foreach (var part in Parts)
+			if (part.Path == path)
+				return part.Start;
+		return -1;
+	}
+
 	/// <summary>Creates a source text from UTF-8 bytes, without copying them.</summary>
 	public static SourceText FromUtf8(ReadOnlyMemory<byte> utf8, string path = "") => new(path, utf8);
 

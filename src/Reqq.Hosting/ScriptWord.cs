@@ -32,6 +32,9 @@ public sealed class ScriptRange
 	/// <summary>The form compilers use, which editors and build logs link to the place: <c>hello.reqq(3,5)</c>.</summary>
 	public override string ToString() => $"{Path}({Line},{Column})";
 
+	/// <summary>The same place, with the file's path spelled as <paramref name="path"/>.</summary>
+	internal ScriptRange In(string path) => path == Path ? this : new(path, new(Line - 1, Column - 1), new(EndLine - 1, EndColumn - 1));
+
 	internal static ScriptRange Of(SourceText source, TextSpan span)
 	{
 		var (path, start) = source.GetPlace(span.Start);
@@ -67,7 +70,7 @@ public sealed class ScriptWord
 	public ScriptRange? Definition { get; }
 }
 
-/// <summary>Every place a script and its modules name one variable, constant, procedure, parameter or label (<see cref="ReqqEngine.FindReferences"/>).</summary>
+/// <summary>Every place a script, its modules and the others given with it name one variable, constant, procedure, parameter or label (<see cref="ReqqEngine.FindReferences"/>).</summary>
 public sealed class ScriptReferences
 {
 	internal ScriptReferences(IEnumerable<ScriptRange> places, ScriptRange? definition)
@@ -76,7 +79,7 @@ public sealed class ScriptReferences
 		Definition = definition;
 	}
 
-	/// <summary>Where the name is, the one that declares it included: those in the script first, then those in each module, each in the order of its text.</summary>
+	/// <summary>Where the name is, the one that declares it included: those in the script first, then those in each other file, each in the order of its text.</summary>
 	public IReadOnlyList<ScriptRange> Places { get; }
 
 	/// <summary>

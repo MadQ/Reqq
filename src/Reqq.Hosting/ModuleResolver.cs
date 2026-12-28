@@ -102,11 +102,13 @@ public static class ModuleResolvers
 		return Reader(directory, shares: true, Path.EndsInDirectorySeparator(full) ? full : full + Path.DirectorySeparatorChar);
 	}
 
+	/// <summary>How this system tells whether two paths are one file.</summary>
+	internal static readonly StringComparer Paths = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 	/// <summary>The resolver of both; <paramref name="within"/> is the folder's full path with a separator at its end, or null for any.</summary>
 	static ModuleResolver Reader(string? directory, bool shares, string? within)
 	{
 		var root = Path.GetFullPath(directory ?? Directory.GetCurrentDirectory());
-		var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+		var comparer = Paths;
 		// The spelling of each file found, by its full path: the first, so it never changes under a run.
 		var spellings = new ConcurrentDictionary<string, string>(comparer);
 		var texts = new ConcurrentDictionary<string, (DateTime Written, long Length, string Text)>(comparer);

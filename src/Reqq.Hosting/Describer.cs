@@ -47,18 +47,43 @@ static class Describer
 		return detail.Length == 0 ? null : new(ScriptRange.Of(tree.Source, word), detail, definition is { } span ? ScriptRange.Of(tree.Source, span) : null);
 	}
 
-	/// <summary>Every word that means what the one at <paramref name="position"/> does, from one binding of the whole script; null where that is nothing a script declares.</summary>
-	public static ScriptReferences? References(string source, int position, string path, ModuleResolver? modules, TypeScope scope, bool grantUses)
+	/// <summary>
+	/// Every word that means what the one at <paramref name="position"/> does, from one binding of the whole script, and one of each other that loads the file that declares
+	/// it; null where that is nothing a script declares.
+	/// </summary>
+	public static ScriptReferences? References(ScriptGroup group, string source, int position)
 	{
-		var tree = ProgramCache.Parse(source, path, modules, out _);
+		var asked = group.Asked;
+		var tree = asked.Tree;
 		if (tree.IsTooDeep || WordAt(tree, Encoding.UTF8.GetByteCount(source.AsSpan(0, position))) is not { } word)
 			return null;
-		var view = new NameView();
-		Binder.BindInterpreted(tree, scope, given: null, grantUses: grantUses, word: view);
-		var places = view.SameAs(word.Start);
-		if (places.Count == 0)
+		var here = group.Bind(asked).View.SameAs(word.Start);
+		if (here.Count == 0)
 			return null;
-		return new(places.Select(found => ScriptRange.Of(tree.Source, found.Place)), view.DeclaredAt(view.At(word.Start)!.Meaning) is { } at ? ScriptRange.Of(tree.Source, at) : null);
+		var places = asked.Places(here);
+		var meaning = asked.View.At(word.Start)!.Meaning;
+		if (asked.View.DeclaredAt(meaning) is not { } declared)
+			return new(places.Select(place => place.Range), null);
+		if (IsSeenByOthers(tree, meaning))
+		{
+			var (file, start) = asked.InFile(declared.Start);
+			places = places.Concat(group.ProgramsThatName(asked, declared).Skip(1).SelectMany(program => program.PlacesOf(file, start)));
+		}
+
+		return new(group.Together(places).Select(place => place.Range), group.Shown(ScriptRange.Of(tree.Source, declared), asked.InFile(declared.Start).File));
+	}
+
+	/// <summary>Whether a script that requires this one can name <paramref name="meaning"/>: a procedure or a constant of the top level, this file's or a module's, or a parameter of such a procedure, in <c>f(x: 1)</c>.</summary>
+	internal static bool IsSeenByOthers(ParseResult tree, object meaning)
+	{
+		var declaration = meaning switch
+		{
+			ProcedureSymbol procedure => procedure.Declaration,
+			ConstantSymbol constant => constant.Declaration,
+			ParameterSymbol { Owner: { } owner } => owner.Declaration,
+			_ => (SyntaxNode?)null,
+		};
+		return declaration is { } found && SyntaxNode.RootOf(tree).Children.Contains(found);
 	}
 
 	/// <summary>The word <paramref name="offset"/>, in UTF-8 bytes, is in, or right after, as a caret is after the word just typed.</summary>

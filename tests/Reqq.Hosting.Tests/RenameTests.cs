@@ -142,17 +142,100 @@ public class RenameTests
 		await Assert.That(Rename(Module.Insert(Module.IndexOf("double"), "«"), "d").Text).IsEqualTo(Module.Replace("double", "d"));
 		await Assert.That(Rename(Module.Insert(Module.IndexOf("twice"), "«") + "\nsay twice(1)", "double2").Refusal).IsNull();
 	}
+
+	/// <summary>Several files by their paths, the first of which is asked about: <paramref name="files"/> has <c>path: text</c>, with <c>«</c> before the name.</summary>
+	static ScriptRename RenameIn(string[] files, string? newName, Func<string, bool>? isKnown = null)
+	{
+		var texts = files.ToDictionary(file => file[..file.IndexOf(':')], file => file[(file.IndexOf(':') + 2)..].Replace("«", ""));
+		var engine = new ReqqEngine { Modules = (name, _) => texts.TryGetValue(name, out var text) ? new(name, text) : null };
+		var asked = files[0][..files[0].IndexOf(':')];
+		var others = texts.Where(file => isKnown?.Invoke(file.Key) != false).Select(file => new ScriptFile(file.Key, file.Value));
+		return engine.Rename(texts[asked], files[0].IndexOf('«') - asked.Length - 2, newName, asked, others: others);
+	}
+
+	const string Twice = "m: requires \"n\"\nconstant one = 1\nprocedure twice(n as int) as int\n\treturn n * 2 * one\nend twice\nprocedure main()\n\tsay twice(n: one)\nend";
+	const string Uses = "a: requires \"m\"\nsay twice(one) twice(n: 2)";
+	const string UsesToo = "b: requires \"m\"\npair = (one, twice(1))\nsay pair.one";
+	const string ModuleUses = "n: requires \"m\"\nprocedure four() as int\n\treturn twice(twice(one))\nend";
+	const string Another = "c: twice = 1\none = twice\nsay one";
+
+	/// <summary>
+	/// With the other scripts given, a module's procedure, constant and parameter are renamed in all of them, asked in a script, the module, or another module:
+	/// in the module's own <c>main</c>, which no script that requires it binds; in a script that names it in a tuple, which keeps the element's name; and in a
+	/// module that requires the first back. Each file changes once, though three programs load <c>m</c>. A script that only has a name of its own like it does not change.
+	/// </summary>
+	[Test]
+	[Arguments(new[] { "a: requires \"m\"\nsay «twice(one) twice(n: 2)", Twice, UsesToo, ModuleUses, Another }, "twice(", "double(", "end twice", "end double")]
+	[Arguments(new[] { "m: requires \"n\"\nconstant one = 1\nprocedure «twice(n as int) as int\n\treturn n * 2 * one\nend twice\nprocedure main()\n\tsay twice(n: one)\nend", Uses, UsesToo, ModuleUses, Another }, "twice(", "double(", "end twice", "end double")]
+	[Arguments(new[] { "n: requires \"m\"\nprocedure four() as int\n\treturn twice(«twice(one))\nend", Uses, UsesToo, Twice, Another }, "twice(", "double(", "end twice", "end double")]
+	[Arguments(new[] { "a: requires \"m\"\nsay twice(one) twice(«n: 2)", Twice, UsesToo, ModuleUses, Another }, "n: ", "double: ", "(n as int) as int\n\treturn n ", "(double as int) as int\n\treturn double ")]
+	public async Task A_modules_name_changes_in_every_script(string[] files, string from, string to, string alsoFrom, string alsoTo)
+	{
+		var rename = RenameIn(files, "double");
+		await Assert.That(rename.Refusal).IsNull();
+		var changed = rename.Files.ToDictionary(file => file.Path, file => file.Source);
+		foreach (var file in files)
+		{
+			var (path, text) = (file[..1], file[3..].Replace("«", ""));
+			var expected = path == "c" ? text : text.Replace(from, to).Replace(alsoFrom, alsoTo);
+			await Assert.That(path == files[0][..1] ? rename.Text : changed.GetValueOrDefault(path, text)).IsEqualTo(expected);
+			await Assert.That(changed.ContainsKey(path)).IsEqualTo(path != files[0][..1] && expected != text);
+		}
+
+		await Assert.That(rename.Edits.Select(edit => edit.Place.ToString()).Distinct().Count()).IsEqualTo(rename.Edits.Count);
+	}
+
+	/// <summary>As above for the constant, whose name is that of an element in a tuple of another file: there it is written out, as in the script itself.</summary>
+	[Test]
+	public async Task An_element_keeps_its_name_in_another_script()
+	{
+		var rename = RenameIn(["a: requires \"m\"\nsay twice(«one) twice(n: 2)", Twice, UsesToo], "first");
+		await Assert.That(rename.Refusal).IsNull();
+		await Assert.That(rename.Files.Single(file => file.Path == "b").Source).IsEqualTo("requires \"m\"\npair = (one: first, twice(1))\nsay pair.one");
+	}
+
+	/// <summary>
+	/// What is in the way in another script is found there, and the reason names the file: a variable of the new name, a procedure of it, a call that is
+	/// chosen when it runs. So is a module that uses the name without requiring its file, in a script that takes it from yet another module: that script doesn't load what is renamed, but
+	/// a file that changes. A module that nobody gave stays as it is, as other scripts may use it.
+	/// </summary>
+	[Test]
+	[Arguments(new[] { "a: requires \"m\"\nsay «one", "m: constant one = 1", "b: requires \"m\"\ntop = 2\nsay one top" }, "line 2 of b would")]
+	[Arguments(new[] { "a: requires \"m\"\nsay «f()", "m: procedure f()\n\treturn 1\nend", "b: requires \"m\"\nsay f()\nprocedure top()\n\treturn 2\nend" }, " of b would")]
+	[Arguments(new[] { "a: requires \"m\"\nsay «f(1)", "m: procedure f(a)\n\treturn a\nend", "b: requires \"m\"\nf as dynamic = 5\nsay f(1)" }, "Line 3 of b calls the variable or the procedure 'f'")]
+	[Arguments(new[] { "a: requires \"m\"\nrequires \"n\"\nsay «f() g()", "m: procedure f()\n\treturn 1\nend", "n: procedure g()\n\treturn f()\nend", "o: procedure f()\n\treturn 2\nend", "b: requires \"n\"\nrequires \"o\"\nsay g()" }, "line 2 of n would")]
+	[Arguments(new[] { "a: requires \"far\"\nsay «one", "far: constant one = 1" }, "'one' is also in the module far, which other scripts may use, so it can't be renamed.")]
+	public async Task What_is_in_the_way_in_another_script_is_named(string[] files, string expected)
+	{
+		var rename = RenameIn(files, "top", isKnown: path => path != "far");
+		await Assert.That(rename.Refusal).Contains(expected);
+		await Assert.That(rename.Edits).IsEmpty();
+		await Assert.That(rename.Files).IsEmpty();
+	}
+
+	/// <summary>A variable is the script's own: the others are not even read for it, which takes a moment in a big folder.</summary>
+	[Test]
+	public async Task The_others_are_not_read_for_a_variable()
+	{
+		var rename = new ReqqEngine().Rename("n = 1\nsay n", 0, "count", "a.reqq", others: Enumerable.Range(0, 1).Select<int, ScriptFile>(_ => throw new InvalidOperationException()));
+		await Assert.That(rename.Text).IsEqualTo("count = 1\nsay count");
+	}
+
 	/// <summary>
 	/// The first few names of every sample and every conformance case without errors can be renamed, but for those that stay for a reason. As a rename that
 	/// leaves an error or another meaning is refused, a place that is missed, or one too many, shows as a refusal here. So this finds the kinds of place
 	/// nobody thought of for a test of their own, and refusals nobody meant.
 	/// </summary>
-	/// <remarks>Only the first few, to be done in seconds: a rename compiles the script three or four times.</remarks>
+	/// <remarks>
+	/// Only the first few, to be done in seconds: a rename compiles the script three or four times. The samples know of each other, so there a module's names can
+	/// be changed too.
+	/// </remarks>
 	[Test]
 	public async Task Names_in_every_script_can_be_changed()
 	{
 		var root = EditorGrammarTests.RepositoryRoot();
 		var files = new[] { "samples", "tests/Reqq.Conformance/cases" }.SelectMany(folder => Directory.EnumerateFiles(Path.Combine(root, folder), "*.reqq", SearchOption.AllDirectories));
+		var samples = files.Where(file => file.StartsWith(Path.Combine(root, "samples"))).Select(file => new ScriptFile(Path.GetFullPath(file), File.ReadAllText(file))).ToArray(); // read once
 		var changed = 0;
 		var refused = new ConcurrentBag<string>();
 		Parallel.ForEach(files, file =>
@@ -163,16 +246,17 @@ public class RenameTests
 			var pieces = engine.Classify(source, out var check, file, grantUses: true);
 			if (check.Diagnostics.Any(d => d.Severity == ScriptSeverity.Error))
 				return;
+			var isSample = samples.Any(sample => sample.Path == Path.GetFullPath(file));
 			var seen = new HashSet<string>();
 			foreach (var piece in pieces.Where(p => p.Kind is ScriptTextKind.Name or ScriptTextKind.Constant or ScriptTextKind.Procedure))
 			{
 				var name = source.Substring(piece.Start, piece.Length);
 				if (!seen.Add(name))
 					continue;
-				var rename = engine.Rename(source, piece.Start, "zzRenamed", file, grantUses: true);
+				var rename = engine.Rename(source, piece.Start, "zzRenamed", file, grantUses: true, others: isSample ? samples : null);
 				if (rename.Refusal is null)
 					Interlocked.Increment(ref changed);
-				else if (!Regex.IsMatch(rename.Refusal, "does not declare|other scripts may use|Other scripts may use|whichever fits|to the code of an|has to be called that"))
+				else if (!Regex.IsMatch(rename.Refusal, "does not declare|whichever fits|to the code of an|has to be called that" + (isSample ? "" : "|[Oo]ther scripts may use")))
 					refused.Add($"{Path.GetFileName(file)}: {name}: {rename.Refusal}");
 				if (seen.Count == 5)
 					break;

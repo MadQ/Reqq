@@ -1131,8 +1131,8 @@ public sealed class ReqqEngine
 	/// </summary>
 	/// <remarks>
 	/// <para>
-	/// The places are in the script and in the modules it loads. A script that requires this one is not looked at, nor is the text
-	/// an <c>interpret</c> runs, which is not known before it does.
+	/// The places are in the script and in the modules it loads, and with <paramref name="others"/> in each of those that loads the file that declares the name.
+	/// The text an <c>interpret</c> runs is not looked at, as it is not known before it does.
 	/// </para>
 	/// <para>The whole script is compiled for it, once, as <see cref="Check"/> does, and nothing runs. It may have errors, and a clause that has one may lack a place.</para>
 	/// </remarks>
@@ -1141,19 +1141,20 @@ public sealed class ReqqEngine
 	/// <param name="path">The script's file name, to find its modules; empty for none.</param>
 	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names, as for <see cref="Check"/>.</param>
 	/// <param name="references">Libraries that the script has without a <c>requires library</c>, as for <see cref="Build"/>.</param>
+	/// <param name="others">Other scripts to look in, its modules among them; null for none. They are read only for a name that they can use, and compiled only when they load its file.</param>
 	/// <returns>The places; <see langword="null"/> for what no script declares, such as a type, a member or a name the host exposes, and for text that is no name.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not in <paramref name="source"/>.</exception>
 	/// <exception cref="ArgumentException">One of the <paramref name="references"/> is no library, but a <see cref="ScriptLibrary.Refuse"/>.</exception>
-	public ScriptReferences? FindReferences(string source, int position, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
+	public ScriptReferences? FindReferences(string source, int position, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null,
+		IEnumerable<ScriptFile>? others = null)
 	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
 		ArgumentOutOfRangeException.ThrowIfNegative(position);
 		ArgumentOutOfRangeException.ThrowIfGreaterThan(position, source.Length);
-		var scope = ScopeWith(references);
-		var modules = Modules;
-		return OnScriptThread(() => Describer.References(source, position, path, modules, scope, grantUses));
+		var group = new ScriptGroup(Modules, ScopeWith, grantUses, source, path, references, others);
+		return OnScriptThread(() => Describer.References(group, source, position));
 	}
 
 	/// <summary>
@@ -1166,7 +1167,8 @@ public sealed class ReqqEngine
 	/// there, nothing is changed. The script may have errors already, but a clause that can't be read for one keeps the old name.
 	/// </para>
 	/// <para>
-	/// What other files may name is not renamed: a procedure or a constant of a module, or a parameter of such a procedure. Nor is a variable that an
+	/// What other files may name, a procedure or a constant of a module, or a parameter of such a procedure, is renamed only with <paramref name="others"/>, in all of
+	/// them: every script that loads a file that changes is compared as the script itself is. It stays when a module that has it is not among them. So does a variable that an
 	/// <c>interpret</c> gives its code, as that is text. An element of a tuple that has its name from a variable keeps it: <c>(total, 2)</c> becomes
 	/// <c>(total: sum, 2)</c>.
 	/// </para>
@@ -1178,19 +1180,23 @@ public sealed class ReqqEngine
 	/// <param name="path">The script's file name, to find its modules; empty for none.</param>
 	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names, as for <see cref="Check"/>.</param>
 	/// <param name="references">Libraries that the script has without a <c>requires library</c>, as for <see cref="Build"/>.</param>
+	/// <param name="others">
+	/// Every other file that may be changed, or may use what is: the script's modules, and the scripts that require them or this one. Null, the default, when they are not
+	/// known. They are read only for a name that they can use.
+	/// </param>
 	/// <returns>The changes, or the reason there are none (<see cref="ScriptRename.Refusal"/>).</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not in <paramref name="source"/>.</exception>
 	/// <exception cref="ArgumentException">One of the <paramref name="references"/> is no library, but a <see cref="ScriptLibrary.Refuse"/>.</exception>
-	public ScriptRename Rename(string source, int position, string? newName, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
+	public ScriptRename Rename(string source, int position, string? newName, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null,
+		IEnumerable<ScriptFile>? others = null)
 	{
 		ArgumentNullException.ThrowIfNull(source);
 		ArgumentNullException.ThrowIfNull(path);
 		ArgumentOutOfRangeException.ThrowIfNegative(position);
 		ArgumentOutOfRangeException.ThrowIfGreaterThan(position, source.Length);
-		var scope = ScopeWith(references);
-		var modules = Modules;
-		return OnScriptThread(() => Renamer.Rename(source, position, newName, path, modules, scope, grantUses));
+		var group = new ScriptGroup(Modules, ScopeWith, grantUses, source, path, references, others);
+		return OnScriptThread(() => Renamer.Rename(group, source, position, newName));
 	}
 
 	/// <summary>The procedures and the constants that <paramref name="source"/>, a script, declares, for an editor's outline of it (language design §13, <i>Editors</i>).</summary>

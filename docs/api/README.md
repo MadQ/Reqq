@@ -28,13 +28,14 @@ The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which
 | [`ScriptCompletions`](scriptcompletions.md) | What [`Complete`](reqqsession.md#complete) offers. |
 | [`ScriptDiagnostic`](scriptdiagnostic.md) | A problem the compiler found in a script, with its place ([language design §12](../design/language-design.md#12-embedding)). |
 | [`ScriptEdit`](scriptedit.md) | A piece of a script to put another text in place of ([`ScriptRename`](scriptrename.md)). |
+| [`ScriptFile`](scriptfile.md) | A script or a module beside the one an editor asks about, which may name what that one declares ([`FindReferences`](reqqengine.md#findreferences), [`Rename`](reqqengine.md#rename)). |
 | [`ScriptLibrary`](scriptlibrary.md) | A .NET library a [`LibraryResolver`](libraryresolver.md) found. |
 | [`ScriptModule`](scriptmodule.md) | A module a [`ModuleResolver`](moduleresolver.md) found. |
 | [`ScriptOutlineItem`](scriptoutlineitem.md) | A procedure or a constant in the outline of a script ([`Outline`](reqqengine.md#outline)). |
 | [`ScriptPackages`](scriptpackages.md) | What a [`PackageResolver`](packageresolver.md) found. |
 | [`ScriptPlace`](scriptplace.md) | Where in a script a run-time error happened ([language design §7](../design/language-design.md#7-control-flow), run-time errors). |
 | [`ScriptRange`](scriptrange.md) | A piece of a script's text, by its lines and columns, as editors count them. |
-| [`ScriptReferences`](scriptreferences.md) | Every place a script and its modules name one variable, constant, procedure, parameter or label ([`FindReferences`](reqqengine.md#findreferences)). |
+| [`ScriptReferences`](scriptreferences.md) | Every place a script, its modules and the others given with it name one variable, constant, procedure, parameter or label ([`FindReferences`](reqqengine.md#findreferences)). |
 | [`ScriptRename`](scriptrename.md) | What gives a name of a script another one, or why nothing does ([`Rename`](reqqengine.md#rename)). |
 | [`ScriptSeverity`](scriptseverity.md) | How serious a [`ScriptDiagnostic`](scriptdiagnostic.md) is. |
 | [`ScriptTextGroup`](scripttextgroup.md) | A group of a condition in a script's text ([`Groups`](reqqsession.md#groups)). |
