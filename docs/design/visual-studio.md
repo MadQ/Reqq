@@ -280,6 +280,7 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-26: F5 in Code debugs the open script.
 - 2026-12-26: F5 in Visual Studio debugs the open script when no solution is open, and *Debug Reqq Script* does always. All seven slices are built.
 - 2026-12-27: F1 on an `RQnnnn` in the error list opens its page, after a build too.
+- 2026-12-28: the status bar says why a name can't be changed.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
