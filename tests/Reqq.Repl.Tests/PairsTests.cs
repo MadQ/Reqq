@@ -42,6 +42,8 @@ public class PairsTests
 	[Arguments("say |", "\"\" 'a' \"it's (\"", "say \"\" 'a' \"it's (\"|")]
 	[Arguments("say |", "\"a\\\"b\"", "say \"a\\\"b\"|")]
 	[Arguments("say |", "@\"C:\\\"", "say @\"C:\\\"|")]
+	[Arguments("say |", "$\"{x}\"", "say $\"{x}\"|")]
+	[Arguments("say |", "$\"{f(\"a\")}\"", "say $\"{f(\"a\")}\"|")]
 	[Arguments("say |", "\"\"\"a \"b\" c\"\"\"", "say \"\"\"a \"b\" c\"\"\"|")]
 	public async Task A_pair_is_closed_and_the_closing_one_typed_over(string entry, string keys, string expected) =>
 		await Assert.That(Type(entry, keys)).IsEqualTo(expected);
@@ -63,6 +65,15 @@ public class PairsTests
 	public async Task Elsewhere_only_what_is_typed_goes_in(string entry, string keys, string expected) =>
 		await Assert.That(Type(entry, keys)).IsEqualTo(expected);
 
+	/// <summary>Enter in the empty brackets of a list adds a line, for a list written over several, though <c>[]</c> is a whole entry. As text in a string they are no list, and Enter runs the entry.</summary>
+	[Test]
+	[Arguments("x = [|]", true)]
+	[Arguments("x = []|", false)]
+	[Arguments("x = |[]", false)]
+	[Arguments("say \"[|]\"", false)]
+	[Arguments("say 1 -- [|]", false)]
+	public async Task Only_a_lists_empty_brackets_are_one(string entry, bool expected) =>
+		await Assert.That(pairs.IsInEmptyList(entry.Remove(entry.IndexOf('|'), 1), entry.IndexOf('|'))).IsEqualTo(expected);
 	/// <summary>Backspace in an empty pair takes both, so that a bracket typed by mistake costs one key. With something in it, or as text in a string, it takes the one character.</summary>
 	[Test]
 	[Arguments("say f(|)", "say f|")]

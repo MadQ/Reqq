@@ -197,7 +197,7 @@ public sealed class ReplEditor : IDisposable
 				return Task.FromResult(keyPress);
 			// Unparsable to the point of throwing: Enter submits, and running the entry reports what is wrong.
 			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Enter, Modifiers: 0 }
-				&& (caret > 0 && caret < text.Length && text[caret - 1] == '[' && text[caret] == ']' || Guarded(() => !session.IsComplete(text), false)))
+				&& Guarded(() => pairs.IsInEmptyList(text, caret) || !session.IsComplete(text), false))
 				keyPress = new(new ConsoleKeyInfo('\r', ConsoleKey.Enter, shift: true, alt: false, control: false), null);
 			else if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Tab, Modifiers: 0 } && ReqqSession.WordStart(text, caret) < caret
 				// Complete binds, but only on Tab; it says where nothing is to be completed better than a look at the text.

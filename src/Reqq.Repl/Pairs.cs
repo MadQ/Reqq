@@ -59,8 +59,12 @@ sealed class Pairs(ReqqSession session)
 	/// <summary>Whether what is typed at <paramref name="at"/> goes into a string, a character or a comment.</summary>
 	bool IsText(string text, int at) => KindAt(text[..at] + "+", at) is ScriptTextKind.String or ScriptTextKind.Comment;
 
+	/// <summary>Whether <paramref name="caret"/> is in the empty brackets of a list, where Enter adds a line though the entry is whole.</summary>
+	public bool IsInEmptyList(string text, int caret) => caret > 0 && caret < text.Length && text[caret - 1] == '[' && text[caret] == ']' && !IsText(text, caret - 1);
+
 	/// <summary>Whether the quote at <paramref name="at"/> ends the string that is there.</summary>
-	bool EndsText(string text, int at) => at > 0 && KindAt(text, at - 1) == ScriptTextKind.String && !IsText(text, at + 1);
+	/// <remarks>Two ways to be in one: after a <c>}</c>, which has no kind, only what would come next is text; after the one character of a <c>char</c>, only what is there.</remarks>
+	bool EndsText(string text, int at) => at > 0 && (KindAt(text, at - 1) == ScriptTextKind.String || IsText(text, at)) && !IsText(text, at + 1);
 
 	ScriptTextKind? KindAt(string text, int at)
 	{
