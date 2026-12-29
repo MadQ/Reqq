@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-29 17:06 EST (Eastern Standard Time)**
+**2026-12-29 18:27 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `1022935`, a cast that reads text. All 4,101 tests passed on Linux on Arm before it was merged with `f81bf88`; the push of `dev` runs them on Linux, macOS and Windows (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `749d6d3`, the warning for a digit in single quotes. All 4,131 tests passed on Linux on Arm before it was merged; the push of `dev` runs them on Linux, macOS and Windows (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -129,7 +129,9 @@ merged into `dev` and pushed. The last merge is `1022935`, a cast that reads tex
 | `c333c50` | A `!` command that Ctrl+C ended says no exit code (it was -1073741510 on Windows, 130 elsewhere). Not in a published version yet |
 | `4f87b77` | `#cd` in the REPL goes to another folder (RQ9012), and `requires`, `#load` and `!` count from it; what is loaded keeps its own folder ([why](../design/language-design.md#13-repl)). `ReqqSession.Folder`, `ReplLoop.Folder` and `ChangeFolder` for hosts. Tried with real keys on Linux only. Not in a published version yet |
 | `f81bf88` | Visual Studio's error list shows a mistake once: the extension lists a project's build errors itself, but not those the language server says too ([why](../design/visual-studio.md)). F1 is Visual Studio's own now. Tried by the owner. Not in a published version yet |
-| `1022935` | **Breaking:** `int("42")` reads a number from text, as a typed `parse` target does, and so does a cast to any type one takes ([why](../design/numeric-model.md#cast-syntax-the-functional-cast)); `int('5')` is an error (RQ0230). A guiding principle more: stay close to Rexx and ARexx, within reason. Not in a published version yet |
+| `1022935` | **Breaking:** `int("42")` reads a number from text, as a typed `parse` target does, and so does a cast to any type one takes ([why](../design/numeric-model.md#cast-syntax-the-functional-cast)). A guiding principle more: stay close to Rexx and ARexx, within reason. Not in a published version yet |
+| `b7ded4a` | `#warn off RQ0205` turns a warning or hint off from its line on, and `#warn on` turns it on again, in a script, a module, the REPL's session and the editors ([why](../design/language-design.md#directives)); RQ0060 and RQ0061. `#dijkstra on` is short for `#warn on RQ0666`. A `//` comment may follow a directive. Not in a published version yet |
+| `749d6d3` | A digit in single quotes that becomes a number, `n as int = '5'`, `int('5')` or `'5' * 2`, is the warning RQ0230 ([why](../design/numeric-model.md#cast-syntax-the-functional-cast)). Not in a published version yet |
 
 What comes next is the owner's choice: see *Next*.
 
