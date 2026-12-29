@@ -84,6 +84,13 @@ public class DescribeCallTests
 	public async Task The_missing_bracket_goes_after_the_arguments(string script, string expected) =>
 		await Assert.That(Describe(script + Add)).IsEqualTo(expected);
 
+	/// <summary>A comment after the arguments does not end an unclosed call: the next argument may come after it, on the line or on the one below. At the end of the script, where nothing else follows.</summary>
+	[Test]
+	[Arguments("say Math.Max(1, -- first\n\t|")]
+	[Arguments("say Math.Max(1, /* b */ |")]
+	public async Task A_comment_does_not_end_an_unclosed_call(string script) =>
+		await Assert.That(Describe(script)).IsNotEqualTo("nothing");
+
 	/// <summary>An unclosed call is not the caret's any more once something came after it that can't be an argument, such as the <c>then</c> of its <c>if</c>, or a new clause.</summary>
 	[Test]
 	[Arguments("if add(1 then say |2")]

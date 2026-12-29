@@ -152,9 +152,22 @@ static class CallDescriber
 		return text.Append(Encoding.UTF8.GetString(bytes, done, bytes.Length - done)).ToString();
 	}
 
-	/// <summary>Whether something else is between the end of <paramref name="node"/>, which lacks its bracket, and <paramref name="at"/>.</summary>
-	static bool IsPast(SyntaxNode node, int at) =>
-		at > node.Span.End && !string.IsNullOrWhiteSpace(node.Tree.Source.ToString(TextSpan.FromBounds(node.Span.End, at)));
+	/// <summary>Whether something else is between the end of <paramref name="node"/>, which lacks its bracket, and <paramref name="at"/>: a token, so not a comment or a line break.</summary>
+	static bool IsPast(SyntaxNode node, int at)
+	{
+		var end = node.Span.End;
+		if (at <= end)
+			return false;
+		foreach (var token in node.Tree.Lex.Tokens)
+		{
+			if (token.Start >= at)
+				break;
+			if (token.Start >= end && !string.IsNullOrWhiteSpace(node.Tree.Source.ToString(TextSpan.FromBounds(token.Start, token.End))))
+				return true;
+		}
+
+		return false;
+	}
 
 	static ScriptCall? Show(CallAt call, CallView view)
 	{
