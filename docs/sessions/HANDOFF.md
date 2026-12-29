@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-28 19:43 EST (Eastern Standard Time)**
+**2026-12-28 20:38 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `5ca9db0`, a `{` in an empty string that brings the `$`. All 3,915 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `1722c5b`, the REPL's completion list that opens as a word is typed. All 3,948 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -121,6 +121,7 @@ merged into `dev` and pushed. The last merge is `5ca9db0`, a `{` in an empty str
 | `e83187c` | Completion puts in the brackets of a call, with the caret between them if there is something to pass; none where a function is wanted. REPL and both editors |
 | `be45be3` | The REPL closes brackets and quotes, types over the closing one, and Backspace takes an empty pair (`Pairs.cs`); `(` picks a method in the list |
 | `5ca9db0` | A `{` typed in a string that is still empty brings the `$`, in the REPL and the editors (`onTypeFormatting`). None of these four is in a published version yet |
+| `1722c5b` | The REPL's completion list opens as a word is typed; Enter runs the entry unless the user moved in the list; `#complete off` ([why](../design/language-design.md#13-repl)). Not in a published version yet |
 
 What comes next is the owner's choice: see *Next*.
 
