@@ -786,3 +786,17 @@ C#'s `n < 10 ? "small" : "big"`, in words. A `select` said it already, with more
 - **In the REPL only,** at the start of an entry: `!git status`. IPython has it too.
 - **Not in a script:** there `address shell` says it in words, and words go over symbols ([§2](language-design.md#2-guiding-principles)).
 - **It needs what `address shell` needs,** `#address shell` or `--address shell`, or it would be a way around that. Without it, the error says what to type.
+
+
+## 30. A status line in the REPL, that shows the current folder and more
+
+**Status:** raw (2026-12-29).
+
+One the user can customize. Best would be if it stayed at the bottom, but how does that go with the terminal's scrolling?
+
+- **Pinned to the bottom** takes a scroll region (`DECSTBM`), which everything that writes must respect: PrettyPrompt, which counts on the whole window, and each program an
+	entry or a `!` ([29](#29-consider-using--to-run-shell-commands-it-could-probably-be-shortcut-for-address-shell)) starts, which may reset it. Whether the lines that scroll
+	out still reach the scrollback is the terminal's choice.
+- **A dim line above each prompt** needs none of that. It scrolls away with the entry, and so says later in which folder each one ran. The better start.
+- **Customized how?** By a procedure that gives the text, rather than by a format language of its own. There is no file yet that the REPL runs at its start, to define it in.
+- **The folder never changes** in the REPL today, and a `!cd` changes only its own shell's. So it goes with a `#cd`, and then with what `#load` and `requires` are relative to.
