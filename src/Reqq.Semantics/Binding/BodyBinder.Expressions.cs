@@ -430,6 +430,23 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression BindBinary(SyntaxNode node, BinaryOperator op, BoundExpression left, BoundExpression right)
 	{
+		var outer = digitsAreCodes;
+		digitsAreCodes = op is not (BinaryOperator.Multiply or BinaryOperator.Divide or BinaryOperator.Remainder or BinaryOperator.Power
+			or BinaryOperator.ShiftLeft or BinaryOperator.ShiftRight or BinaryOperator.UnsignedShiftRight);
+		var bound = BindOperator(node, op, left, right);
+		digitsAreCodes = outer;
+		return bound;
+	}
+
+	/// <summary>
+	/// Whether the operands of the binary operator being bound may be digits in single quotes without a RQ0230: <c>c - '0'</c>, <c>'0' + n</c> and
+	/// <c>c >= '0'</c> mean the codes, and bits do too, of a built-in type and of one with operators of its own. Nobody multiplies by a character.
+	/// </summary>
+	bool digitsAreCodes;
+
+	/// <summary><see cref="BindBinary"/> itself.</summary>
+	BoundExpression BindOperator(SyntaxNode node, BinaryOperator op, BoundExpression left, BoundExpression right)
+	{
 		// Before the error check: an unbound lambda's type is of the error kind until a delegate gives it one.
 		if (BindDelegateBinary(node, op, left, right) is { } delegates)
 			return delegates;
@@ -505,15 +522,6 @@ sealed partial class BodyBinder
 			Report(DiagnosticCode.NotBeforeComparison, node, Operators.Spelling(op), left.Type.Name);
 
 		var shift = op is BinaryOperator.ShiftLeft or BinaryOperator.ShiftRight or BinaryOperator.UnsignedShiftRight;
-		// 'c - '0'', ''0' + n' and 'c >= '0'' mean the codes, bits too: as a number already, a digit there is no RQ0230. Nobody multiplies by a character.
-		if (operandType.WithoutNullable.IsNumeric && !shift && op is not (BinaryOperator.Multiply or BinaryOperator.Divide or BinaryOperator.Remainder or BinaryOperator.Power))
-		{
-			if (WrittenDigit(left) is { } first)
-				left = new BoundLiteral(left.Syntax, (int)first, TypeSymbol.Int);
-			if (WrittenDigit(right) is { } second)
-				right = new BoundLiteral(right.Syntax, (int)second, TypeSymbol.Int);
-		}
-
 		var l = Convert(left, operandType, left.Syntax);
 		var r = Convert(right, shift && !operandType.IsDynamicOrError
 			? right.Type.IsNullableValue ? TypeSymbol.NullableOf(TypeSymbol.Int) : TypeSymbol.Int
@@ -1087,17 +1095,14 @@ sealed partial class BodyBinder
 			: new BoundConversion(call, converted, converted.Type, ConversionKind.Identity, false);
 	}
 
-	/// <summary>The digit that <paramref name="expression"/> is, when it is one written in single quotes, <c>'5'</c>; null for a constant's name, which was given on purpose.</summary>
-	static char? WrittenDigit(BoundExpression expression) =>
-		expression is BoundLiteral { Value: char digit, Syntax.Kind: NodeKind.Literal } && char.IsAsciiDigit(digit) ? digit : null;
-
 	/// <summary>
 	/// RQ0230 for a digit in single quotes that becomes a number (numeric model §4): both quotes make a string in Rexx, where <c>n = '5'</c> can be
 	/// counted with, and here <c>n</c> would be 53 without a word. A letter's code, and a variable's, is asked for on purpose.
 	/// </summary>
 	void WarnOfDigit(BoundExpression expression, TypeSymbol type, SyntaxNode where)
 	{
-		if (WrittenDigit(expression) is { } digit && type.Kind == TypeKind.Clr && type.WithoutNullable.ClrType is var number && number != typeof(char) && IsNumber(number))
+		// Written there: a constant's name was given on purpose.
+		if (!digitsAreCodes && expression is BoundLiteral { Value: char digit, Syntax.Kind: NodeKind.Literal } && char.IsAsciiDigit(digit) && type.Kind == TypeKind.Clr && type.WithoutNullable.ClrType is var number && number != typeof(char) && IsNumber(number))
 			Report(DiagnosticCode.DigitAsNumber, where, digit.ToString());
 
 		static bool IsNumber(Type type) =>
@@ -1203,7 +1208,10 @@ sealed partial class BodyBinder
 			return ConvertExplicitly(new BoundConversion(expression.Syntax, expression, underlying, ConversionKind.ExplicitNullable, IsChecked), type, where);
 
 		if (Conversions.FindUserDefined(expression.Type, type, literal, isExplicit: true, IsChecked) is { } user)
+		{
+			WarnOfDigit(expression, type, where);
 			return UserConversion(expression, type, user, where, isExplicit: true);
+		}
 
 		return null;
 	}
