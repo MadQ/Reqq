@@ -6,7 +6,10 @@ namespace Reqq.Cli.Tests;
 /// </summary>
 public class StoreTests
 {
-	/// <summary>What the old folder has is in the new one, folders in it too, and the old one is gone. A second run finds nothing to move.</summary>
+	/// <summary>
+	/// What the old folder has is in the new one, folders in it too, and a second run changes nothing. The old one is left, empty: a REPL that was started before the move saves its
+	/// history there, and ended with an exception, its variables lost, when the folder was gone.
+	/// </summary>
 	[Test]
 	public async Task The_old_folder_becomes_the_new_one()
 	{
@@ -18,7 +21,7 @@ public class StoreTests
 		await Assert.That(Store.Moved(root.Before, root.Now)).IsEqualTo(root.Now);
 		await Assert.That(File.ReadAllText(Path.Combine(root.Now, "history"))).IsEqualTo("old");
 		await Assert.That(File.Exists(Path.Combine(root.Now, "packages", "a.json"))).IsTrue();
-		await Assert.That(Directory.Exists(root.Before)).IsFalse();
+		await Assert.That(Directory.EnumerateFileSystemEntries(root.Before)).IsEmpty();
 	}
 
 	/// <summary>With a new folder there, an old one is another version's, still in use: neither is touched, and nothing of the new one is written over.</summary>

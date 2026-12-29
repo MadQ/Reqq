@@ -3917,5 +3917,6 @@ Open questions elsewhere:
 - 2026-12-28: §13: a `{` typed in an empty string brings the `$` before it.
 - 2026-12-28: §13, *Completion*: the REPL's list opens as a word is typed, Enter runs the entry unless the user moved in the list, and `#complete off` turns it off.
 - 2026-12-29: §13, *Completion*: `#complete on 400ms` opens the list after a pause, and what `#complete` sets is kept between sessions.
-- 2026-12-29: §13: on Windows the command keeps its files in `%LOCALAPPDATA%\.reqq`, not `%LOCALAPPDATA%\Reqq`. The first run moves the old folder. Elsewhere it stays `$XDG_STATE_HOME/reqq`,
+- 2026-12-29: §13: on Windows the command keeps its files in `%LOCALAPPDATA%\.reqq`, not `%LOCALAPPDATA%\Reqq`. The first run moves what is in the old folder, and leaves
+	that empty, for a REPL that still runs with it. Elsewhere it stays `$XDG_STATE_HOME/reqq`,
 	in a folder that is hidden already.

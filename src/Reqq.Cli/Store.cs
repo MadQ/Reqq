@@ -43,6 +43,8 @@ static class Store
 		try
 		{
 			Directory.Move(before, now);
+			// Empty, for a REPL that still runs with the old one: its history could not be saved without the folder, which would end it.
+			Directory.CreateDirectory(before);
 			return now;
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException)
