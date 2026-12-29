@@ -26,6 +26,7 @@
 		<!-- Visual Studio has these: none of it goes into the extension. -->
 		<PackageReference Include="Microsoft.VisualStudio.SDK" ExcludeAssets="runtime" />
 		<PackageReference Include="Microsoft.VisualStudio.LanguageServer.Client" ExcludeAssets="runtime" />
+		<PackageReference Include="Microsoft.VisualStudio.ProjectSystem.VS" ExcludeAssets="runtime" />
 		<!-- Not used here, only raised: see Directory.Packages.props. -->
 		<PackageReference Include="MessagePack" ExcludeAssets="runtime" />
 	</ItemGroup>
