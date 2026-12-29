@@ -3038,7 +3038,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	- *The pane takes no say in which overload it marks:* it opens at its first, and keeps the index. So the REPL gives it the overloads in their order but from another start, so
 		that the right one is at that index.
 	- *Up and Down are the help's while it is open,* also when there is one overload: the pane has it so. Esc gives them back.
-	- *`#complete off` leaves it:* that is for the list. Whether the help needs a switch of its own is open.
+	- *`#complete off` leaves it:* that is for the list. Decided 2026-12-29, for now: if the help gets annoying, it changes.
 - Not yet: the members of a
 	variable the REPL's entry itself assigns, as only the session's are known before it runs; and colors from the binder
 	in the REPL.
