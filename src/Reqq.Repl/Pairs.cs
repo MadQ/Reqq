@@ -35,8 +35,8 @@ sealed class Pairs(ReqqSession session)
 			case ')' or ']':
 				return (next == typed && !IsText(before, at) && IsClosed(before, typed == ')' ? '(' : '[', typed) ? text.Remove(caret, 1) : text, caret);
 			case '}':
-				// Counted in strings too, where most of them are, so that the second one of a '{{ }}' goes in.
-				return (next == typed && before.AsSpan().Count('}') >= before.AsSpan().Count('{') ? text.Remove(caret, 1) : text, caret);
+				// Over the one that ends a value or its format, which is no text. In the text of a string with a '$' two are typed, and one is there: over it goes the second.
+				return (next == typed && (KindAt(before, at) is not (ScriptTextKind.String or ScriptTextKind.Comment) || before[at - 1] == '}' && OpensHole(before, at)) ? text.Remove(caret, 1) : text, caret);
 			default:
 				// Over the quote that ends the string, which one after a '\' doesn't.
 				if (next == typed && EndsText(before, at))
