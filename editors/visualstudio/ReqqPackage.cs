@@ -11,23 +11,19 @@ using Task = System.Threading.Tasks.Task;
 
 namespace Reqq.VisualStudio;
 
-/// <summary>The package, which is there for the options page, the commands that run and debug a script, and F1 in the error list.</summary>
+/// <summary>The package, which is there for the options page and the commands that run and debug a script.</summary>
 [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
 [Guid(Id)]
 [ProvideOptionPage(typeof(ReqqOptions), "Reqq", "General", 0, 0, supportsAutomation: true)]
 [ProvideMenuResource("Menus.ctmenu", 1)]
 [ProvideUIContextRule(ScriptIsActive, "A Reqq script is active", "script", ["script"], ["ActiveEditorContentType:" + ReqqContent.Name])]
-// For F1, which has no command of ours that would load the package. The capability is from Reqq.targets.
-[ProvideUIContextRule(HasReqq, "A Reqq script or project is open", "script | project", ["script", "project"], ["ActiveEditorContentType:" + ReqqContent.Name, "SolutionHasProjectCapability:Reqq"])]
-[ProvideAutoLoad(HasReqq, PackageAutoLoadFlags.BackgroundLoad)]
 sealed class ReqqPackage : AsyncPackage
 {
-	const string Id = "5d0c1f0e-6a4b-4f0b-9d0b-6f1c4e0a7b52", ScriptIsActive = "3c5a7d0e-3f0e-4b8c-8a57-2d1f6b9c4e70", HasReqq = "8e1b6f52-94c7-4d0a-b3a6-71f0c2d85e19";
+	const string Id = "5d0c1f0e-6a4b-4f0b-9d0b-6f1c4e0a7b52", ScriptIsActive = "3c5a7d0e-3f0e-4b8c-8a57-2d1f6b9c4e70";
 
 	protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
 	{
 		await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
-		await ErrorHelp.RegisterAsync(this);
 		if (await GetServiceAsync(typeof(IMenuCommandService)) is not IMenuCommandService menus)
 			return;
 		// Once the package is loaded, a command itself says whether it shows.

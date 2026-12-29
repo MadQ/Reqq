@@ -31,7 +31,8 @@ static class ReqqContent
 /// user can (<see cref="ReqqOptions"/>), and the server runs nothing of a script.
 /// </remarks>
 [Export(typeof(ILanguageClient)), Export(typeof(ReqqLanguageClient)), ContentType(ReqqContent.Name)]
-sealed class ReqqLanguageClient : ILanguageClient, ILanguageClientCustomMessage2
+[method: ImportingConstructor]
+sealed class ReqqLanguageClient(ErrorRows rows) : ILanguageClient, ILanguageClientCustomMessage2
 {
 	string? program;
 	Process? server;
@@ -52,7 +53,8 @@ sealed class ReqqLanguageClient : ILanguageClient, ILanguageClientCustomMessage2
 	/// </summary>
 	public object? InitializationOptions => new Dictionary<string, string> { ["colorNames"] = "visualStudio", ["statusBar"] = "true" };
 
-	public object? MiddleLayer => null;
+	/// <summary>So that a build's errors aren't listed twice.</summary>
+	public object? MiddleLayer { get; } = new LiveErrors(rows);
 	public object? CustomMessageTarget { get; } = new StatusMessages();
 	public Task AttachForCustomMessageAsync(StreamJsonRpc.JsonRpc rpc) => Task.CompletedTask;
 
@@ -90,6 +92,7 @@ sealed class ReqqLanguageClient : ILanguageClient, ILanguageClientCustomMessage2
 				return;
 			if (started && StopAsync is { } stop)
 				await stop.InvokeAsync(this, EventArgs.Empty);
+			rows.Errors.NothingLive();
 			started = false;
 			await StartServerAsync();
 		}
@@ -133,6 +136,8 @@ sealed class ReqqLanguageClient : ILanguageClient, ILanguageClientCustomMessage2
 		await TaskScheduler.Default;
 		if (program is null)
 			return null;
+		// One that crashed took its errors with it.
+		rows.Errors.NothingLive();
 		var process = server = Process.Start(new ProcessStartInfo(program, "--language-server")
 		{
 			UseShellExecute = false,

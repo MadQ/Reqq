@@ -5,4 +5,9 @@
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Reqq.LanguageServer\Reqq.LanguageServer.csproj" />
 	</ItemGroup>
+
+	<!-- The part of the extension for Visual Studio that needs no Visual Studio: which of the build's errors to list beside the server's. -->
+	<ItemGroup>
+		<Compile Include="..\..\editors\visualstudio\BuildErrors.cs" Link="BuildErrors.cs" />
+	</ItemGroup>
 </Project>

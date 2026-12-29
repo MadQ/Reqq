@@ -22,6 +22,8 @@
 		<PackageVersion Include="Microsoft.VSSDK.BuildTools" Version="17.14.2094" />
 		<PackageVersion Include="Microsoft.VisualStudio.SDK" Version="17.14.40265" />
 		<PackageVersion Include="Microsoft.VisualStudio.LanguageServer.Client" Version="17.14.60" />
+		<!-- Where a project's build errors go. The newest there is, and older than the Visual Studio. -->
+		<PackageVersion Include="Microsoft.VisualStudio.ProjectSystem.VS" Version="17.9.380" />
 		<!-- Visual Studio's own packages ask for 2.5.192, which has known vulnerabilities. It is not in the extension: Visual Studio has its own. -->
 		<PackageVersion Include="MessagePack" Version="2.5.315" />
 

@@ -65,9 +65,18 @@ What to expect to differ from Code:
 	`statusBar`, so an extension that doesn't know the message never gets it.
 - **Errors.** A server that offers them both pushed and pulled gets each twice [others][cerneala]. Ours only pushes: keep it so.
 - **An error's page.** Visual Studio keeps the link that comes with an error (`codeDescription`) and opens it for F1 in the error list, but doesn't announce that it takes one [local]. So the server
-	sends it there unasked, by the same option as the colors' names. An error of a build has no link: MSBuild reads it from what `reqq` writes, and that form has no place for one. For an error without a link
-	Visual Studio says that there is no help, and asks no extension's event processor [tried]. So the extension takes the F1 command before the error list does, for an `RQnnnn` without a link (`ErrorHelp.cs`) [tried]. One mistake can still take up to three rows in the list ([#40](https://github.com/MadQ/Reqq/issues/40)).
-	*Rejected:* a task in `Reqq.Sdk` that reports the errors with their links, which Visual Studio would take [local]. It would be a DLL to build, load and lock for that alone.
+	sends it there unasked, by the same option as the colors' names. An error of a build has no link: MSBuild reads it from what `reqq` writes, and that form has no place for one. So the
+	extension lists those itself, with the link (below).
+- **One mistake, one row.** Visual Studio lists what a build says and what the language server says each by itself, and `Reqq.targets` adds that the script could not be built: three rows for one mistake
+	([#40](https://github.com/MadQ/Reqq/issues/40)). So the extension takes a Reqq project's errors before the error list gets them, through the project system's `IVsErrorListProvider`, as C#'s did (`ErrorRows.cs`)
+	[tried]. Which ones it lists is decided in `BuildErrors.cs`, which the solution's tests have too:
+	- An error of the build is hidden while the server says the same: file, line, column and code. It is back when the script is closed, unless it was
+		corrected and saved, which the time of the file tells: the server isn't told of saves.
+	- That the script could not be built is left out when `reqq` said why. When it said nothing, it has crashed, and the row stays. The command line and the Output window always have it.
+	- The extension sees what the server says through the protocol client's middle layer. That can't be an export: Visual Studio fails to compose a part with a `JToken` in its type, and the whole language client with it [tried].
+
+	*Rejected:* a task in `Reqq.Sdk` that reports the errors with their links, which Visual Studio would take [local]. It would be a DLL to build, load and lock for that alone. *Also rejected:* no last error in
+	`Reqq.targets`. A build that fails without one passes, or gets a worse line from MSBuild [tried].
 - **Symbols** fill the navigation bar above the text, but not the Document Outline window [others][reqnroll].
 - **When it starts.** By the content type alone: when a `.reqq` file is opened. Microsoft says the protocol was made for *Open Folder*, and that some of it, settings for
 	one, does not work under a project system of one's own [docs][lsp]. Ours works in a `.rqproj` all the same, exact colors included [tried].
@@ -281,6 +290,7 @@ The extension in 17.14, the lowest version it names. The one here has an evaluat
 - 2026-12-26: F5 in Visual Studio debugs the open script when no solution is open, and *Debug Reqq Script* does always. All seven slices are built.
 - 2026-12-27: F1 on an `RQnnnn` in the error list opens its page, after a build too.
 - 2026-12-28: the status bar says why a name can't be changed.
+- 2026-12-29: a mistake is one row in Visual Studio's error list, after a build too, and its F1 is Visual Studio's own.
 
 [lsp]: https://learn.microsoft.com/en-us/visualstudio/extensibility/adding-an-lsp-extension?view=visualstudio
 [experimental]: https://github.com/microsoft/VSExtensibility/blob/main/docs/experimental_apis.md
