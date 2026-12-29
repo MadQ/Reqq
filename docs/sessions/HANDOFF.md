@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-29 16:07 EST (Eastern Standard Time)**
+**2026-12-29 16:50 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merges are `4f87b77`, `#cd` in the REPL, and `bd51aee`, which makes its transcript test pass on Windows. All 4,087 tests passed on Linux on Arm before the first; the push of `dev` runs them on Linux, macOS and Windows too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `f81bf88`, one row for a mistake in Visual Studio's error list. All 4,095 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -128,6 +128,7 @@ merged into `dev` and pushed. The last merges are `4f87b77`, `#cd` in the REPL, 
 | `2b0c824` | `!git status` in the REPL runs a command in the platform's shell, once `#address shell` allows it (RQ9011); `ReplLoop.Shell` and `IsInCommand` for hosts. Tried with real keys on Linux and at a Windows console, Ctrl+C included. Not in a published version yet |
 | `c333c50` | A `!` command that Ctrl+C ended says no exit code (it was -1073741510 on Windows, 130 elsewhere). Not in a published version yet |
 | `4f87b77` | `#cd` in the REPL goes to another folder (RQ9012), and `requires`, `#load` and `!` count from it; what is loaded keeps its own folder ([why](../design/language-design.md#13-repl)). `ReqqSession.Folder`, `ReplLoop.Folder` and `ChangeFolder` for hosts. Tried with real keys on Linux only. Not in a published version yet |
+| `f81bf88` | Visual Studio's error list shows a mistake once: the extension lists a project's build errors itself, but not those the language server says too ([why](../design/visual-studio.md)). F1 is Visual Studio's own now. Tried by the owner. Not in a published version yet |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -314,7 +315,6 @@ Candidates, none started and in no order:
 - **A crash of the REPL seen once** (2026-12-28), in `ReplEditor.ReadEntry`, with three REPLs started by a script in one pseudo console each, on one history file. The exception itself was not caught, and about 90 more sessions did not repeat it.
 - **Rename in editors** is built, all three slices ([design § 13](../design/language-design.md), *Find references and rename*). The owner tried slices 1 and 2 in both editors, slice 3 not yet. Not verified: that Visual Studio tells the server which folder is open; without it, a module's names are refused there. The test `A_folder_that_cant_be_read_keeps_the_name` checks nothing when run from an administrator's Git Bash, which can list every folder: run it from PowerShell.
 - **More from the language server:** formatting, help with a call's arguments. Each needs a plan.
-- **Visual Studio's error list shows one mistake up to three times** ([#40](https://github.com/MadQ/Reqq/issues/40)): live, from the build, and `Reqq.targets`' own line. No hurry, says the owner.
 - **`--register` offers the Visual Studio Code extension,** put off when the extension was made.
 - **The spread's spelling** (§16), when the owner wants to return to it.
 - **Older raw ideas:** terminal escapes (2), raising a text (5), `clip` (7).
