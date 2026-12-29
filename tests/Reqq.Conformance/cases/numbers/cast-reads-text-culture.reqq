@@ -3,3 +3,8 @@
 -- comma. A dynamic value's text is read in it too.
 d as dynamic = "2,5"
 say double("1,5") * 2 decimal(d) * 2
+-- In a lambda, also one that captures a variable
+say string.Join(" ", ["1,5", "2,5"].Select(lam s to double(s) + 1))
+factor = 2
+scale = lam (x as dynamic) to double(x) * factor
+say scale(d) scale(4)

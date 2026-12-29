@@ -24,3 +24,14 @@ d = "Sunday"
 say DayOfWeek(d)
 d = 'A'
 say int(d)
+
+-- A plain number is a Complex too, beside .NET's own form, also in a 'parse'
+parse value "5" with c as Complex
+say (Complex("5") = Complex(5, 0)) (Complex("<1; 2>") = Complex(1, 2)) (c = Complex(5, 0))
+
+-- A string is text already: its cast changes nothing, blanks and all, and no text is no error, in a dynamic value too
+d = "  x "
+say "[" || string(" ahoy ") || "][" || string("") || "][" || string(d) || "]"
+d = ""
+none2 as string? = null
+say string(d).Length (string(none2) is null)

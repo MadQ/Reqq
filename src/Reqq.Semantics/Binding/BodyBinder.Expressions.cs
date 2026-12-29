@@ -1068,8 +1068,8 @@ sealed partial class BodyBinder
 			return new BoundConversion(call, operand, type, ConversionKind.FromDynamic, IsChecked, DynamicOperatorBinder.ForExplicitConversion(program.Types, type, IsChecked)) { ReadsText = true };
 
 		// Both quotes make a string in Rexx, where int('5') is 5: here it would silently be 53. A char variable, or a letter, is cast.
-		if (operand is BoundLiteral { Value: char digit } && char.IsAsciiDigit(digit) && arguments[0].Kind == NodeKind.Literal && type.Kind == TypeKind.Clr && !type.ClrType.IsEnum
-			&& type.ClrType != typeof(char) && type != TypeSymbol.Bool && Parsable(type.ClrType))
+		if (operand is BoundLiteral { Value: char digit } && char.IsAsciiDigit(digit) && arguments[0].Kind == NodeKind.Literal && ReadsText(type) && !type.ClrType.IsEnum
+			&& type.ClrType != typeof(char) && type != TypeSymbol.Bool)
 		{
 			Report(DiagnosticCode.CastOfDigit, call, type.Name, digit.ToString());
 			return new BoundError(call);
@@ -1089,8 +1089,8 @@ sealed partial class BodyBinder
 	static readonly System.Reflection.MethodInfo TextReadEnum = typeof(TextReading).GetMethod(nameof(TextReading.ReadEnum))!;
 	static readonly System.Reflection.MethodInfo TextReadEnumOrNull = typeof(TextReading).GetMethod(nameof(TextReading.ReadEnumOrNull))!;
 
-	/// <summary>Whether a cast to <paramref name="type"/> reads text: an enum, by a member's name, or a type .NET parses from text, or a nullable one of those, as a typed <c>parse</c> target does.</summary>
-	static bool ReadsText(TypeSymbol type) => type.Kind == TypeKind.Clr && (EnumOf(type) is not null || Parsable(type.WithoutNullable.ClrType));
+	/// <summary>Whether a cast to <paramref name="type"/> reads text: an enum, by a member's name, or a type .NET parses from text, or a nullable one of those, as a typed <c>parse</c> target does. Not <c>string</c>, which .NET has parse itself: text is one already, blanks and all.</summary>
+	static bool ReadsText(TypeSymbol type) => type.Kind == TypeKind.Clr && type != TypeSymbol.String && (EnumOf(type) is not null || Parsable(type.WithoutNullable.ClrType));
 
 	/// <summary>
 	/// <c>int(s)</c> of a string (numeric model §4): read in the script's culture by the reader of a typed <c>parse</c> target, <see cref="TextReading"/>.

@@ -129,6 +129,8 @@ reads the number (*decided and built 2026-12-29*).
 	([language design §7](language-design.md#parsing-text-parse)), by the same code (`TextReading`): a type that is
 	`ISpanParsable`, or an enum by a member's name; blanks around it left out; in the script's culture, where `int.Parse` takes the
 	thread's. Text that can't be read, or none, is RQ1012, whatever `#checked` says: a misread text is no overflow.
+- A plain number is read as a `Complex` too, as its real part; .NET's own parser takes only `<5; 0>`. A `string` is text already:
+	its cast changes nothing.
 - `Nullable of int(text)` is null for no text, as `x as int?` is.
 - A constructor that takes the text wins, and so does a type's own explicit operator from `string`. A type that is not
 	`ISpanParsable` but has a `Parse(string)` is still RQ0145.

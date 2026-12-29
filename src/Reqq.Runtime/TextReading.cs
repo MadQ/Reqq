@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Reflection;
 
 namespace Reqq.Runtime;
@@ -58,7 +59,17 @@ public static class TextReading
 	internal static bool TryRead<T>(ReadOnlySpan<char> word, CultureInfo culture, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T value) where T : ISpanParsable<T>
 	{
 		value = default;
-		return !word.IsEmpty && !char.IsWhiteSpace(word[0]) && T.TryParse(word.TrimEnd(), culture, out value);
+		if (word.IsEmpty || char.IsWhiteSpace(word[0]))
+			return false;
+		word = word.TrimEnd();
+		// Complex reads only '<5; 0>' itself. A plain number is one too, as it is when it converts to a Complex.
+		if (typeof(T) == typeof(Complex) && double.TryParse(word, culture, out var real))
+		{
+			value = (T)(object)new Complex(real, 0);
+			return true;
+		}
+
+		return T.TryParse(word, culture, out value);
 	}
 
 	/// <summary>
