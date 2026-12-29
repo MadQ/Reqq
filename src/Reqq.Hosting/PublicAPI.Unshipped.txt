@@ -70,6 +70,8 @@ Reqq.Hosting.ReqqEngine.Address<TResult>(string! name, System.Func<System.Format
 Reqq.Hosting.ReqqSession
 Reqq.Hosting.ReqqSession.ReqqSession(Reqq.Hosting.ReqqEngine! engine) -> void
 Reqq.Hosting.ReqqSession.Ended.get -> bool
+Reqq.Hosting.ReqqSession.Folder.get -> string!
+Reqq.Hosting.ReqqSession.Folder.set -> void
 Reqq.Hosting.ReqqSession.IsComplete(string! text) -> bool
 Reqq.Hosting.ReqqSession.Run(string! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Reqq.Hosting.RunResult!
 Reqq.Hosting.ReqqSession.RunScript(string! text, string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Reqq.Hosting.RunResult!

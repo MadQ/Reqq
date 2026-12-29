@@ -914,7 +914,38 @@ static class Command
 		{
 			Fetching = WriteFetching, Refuse = unboxed is null ? packages.Refuse : null, AllowSources = sources => unboxed is not null || packages.AllowSources(sources, ask: null),
 		};
-		// An entry's requires count from the folder the REPL started in, as it has no file of its own.
+		// The code of an interpret may load modules of the folders its user has been in, the one the REPL started in first, and of no others: a script loaded in one
+		// still finds its own after a '#cd'.
+		var start = Directory.GetCurrentDirectory();
+		var visited = new System.Collections.Concurrent.ConcurrentDictionary<string, ModuleResolver>();
+		Func<string> folder = () =>
+		{
+			var now = Directory.GetCurrentDirectory();
+			visited.GetOrAdd(now, now => ModuleResolvers.FilesWithin(now, start));
+			return now;
+		};
+		folder();
+		ModuleResolver interpretModules = (name, requiredBy) =>
+		{
+			ScriptModule? found = null;
+			foreach (var within in visited.Values)
+				if ((found = within(name, requiredBy)) is not { Refused: not null })
+					break;
+			return found;
+		};
+		Func<string, string?> changeFolder = path =>
+		{
+			try
+			{
+				Directory.SetCurrentDirectory(path);
+				return null;
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException)
+			{
+				return e.Message;
+			}
+		};
+		// An entry's requires count from the folder the REPL started in, or the one its user went to, which the loop tells the session, as it has no file of its own.
 		// An entry's 'parse pull' reads the console, as the REPL does: at a console only, so typed by its user.
 		var engine = new ReqqEngine { Output = Console.Out, ErrorOutput = Console.Error, Input = new StandardInputReader(Console.In), Trace = trace, TracePauses = pauses, TraceOutput = traceOutput, Modules = ModuleResolvers.Files(shares: unboxed is not null),
 			Packages = asked =>
@@ -929,7 +960,7 @@ static class Command
 					return new(PackageProblem.NotFound(asked[^1].Id, "fetching it was stopped"));
 				}
 			},
-			InterpretModules = unboxed is not null ? null : ModuleResolvers.FilesWithin("."), AsyncErrorDropped = ProgramConsole.WriteDropped,
+			InterpretModules = unboxed is not null ? null : interpretModules, AsyncErrorDropped = ProgramConsole.WriteDropped,
 			Libraries = LibraryResolvers.Files(shares: unboxed is not null, refuse: unboxed is not null ? null : libraries.Refuse) };
 		if (Apply(engine, allowed) is { } refused)
 			return Fail(CannotGrant, refused);
@@ -995,14 +1026,14 @@ static class Command
 		object? value;
 		if (Console.IsOutputRedirected || Console.WindowWidth == 0 || Console.WindowHeight == 0)
 		{
-			loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, Shell = command, Register = register, MissingGrants = hint, Failed = failed };
+			loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, Folder = folder, ChangeFolder = changeFolder, Shell = command, Register = register, MissingGrants = hint, Failed = failed };
 			Console.CancelKeyPress += (_, e) => e.Cancel = loop.IsInCommand || loop.CancelEntry();
 			value = loop.Run();
 		}
 		else
 		{
 			using var editor = new ReplEditor(session, StatePath("history"), settingsPath: StatePath("settings"));
-			loop = new ReplLoop(session, editor, Console.Error) { Links = !Console.IsErrorRedirected, Allow = allow, Address = address, Shell = command, Register = register, MissingGrants = hint, Failed = failed };
+			loop = new ReplLoop(session, editor, Console.Error) { Links = !Console.IsErrorRedirected, Allow = allow, Address = address, Folder = folder, ChangeFolder = changeFolder, Shell = command, Register = register, MissingGrants = hint, Failed = failed };
 
 			// Added after the editor's handler (see ReplEditor), so this one decides. Ending reqq gives the
 			// console back as it was first. At the prompt Ctrl+C is a key press, so this never sees it there.

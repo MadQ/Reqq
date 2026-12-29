@@ -75,7 +75,8 @@ of the `requires` that loaded it, with `/` on every system. The script's own lin
 
 ## In the REPL and in `interpret`
 
-- In the [REPL](../repl/README.md), an entry may `requires` a module, relative to the folder `reqq` started in.
+- In the [REPL](../repl/README.md), an entry may `requires` a module, relative to the folder you are in: the one `reqq` started in, until a
+	[`#cd`](../repl/README.md#the-folder-you-are-in). It stays the one of that folder when you leave.
 - The module stays for the entries after it, and is read again with each. So an edit to it is in the next entry. A
 	module that is not found is left out of that entry only.
 - It replaces what earlier entries defined of its names. An entry that defines one of them is
@@ -85,7 +86,7 @@ of the `requires` that loaded it, with `/` on every system. The script's own lin
 - A script that `#load` runs keeps its modules in the session too.
 - The code of an [`interpret`](interpret.md) may `requires` its own modules, relative to the file the `interpret` is in.
 	It sees only those, not the script's. The `reqq` command loads them from the script's folder and the folders in it only
-	([RQ0051](../diagnostics/RQ0051.md)); in the REPL, that is the folder `reqq` started in.
+	([RQ0051](../diagnostics/RQ0051.md)); in the REPL, from those you have been in.
 
 ## Errors
 

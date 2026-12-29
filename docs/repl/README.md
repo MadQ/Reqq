@@ -102,7 +102,7 @@ not apply, as entries run on the interpreter. `--trace results` starts the entri
 after it. The trace lines, what `warn` says, the banner and the prompts go to standard error, so `reqq > log` keeps
 only what the entries say; at a console the trace lines are dimmed (unless `NO_COLOR` is set).
 
-An entry may `requires "lib/tools.reqq"` a module, relative to the folder `reqq` was started in:
+An entry may `requires "lib/tools.reqq"` a module, relative to [the folder you are in](#the-folder-you-are-in):
 its procedures and constants stay for the entries after it, and an edit to the file is in the next
 entry ([`requires`](../language/requires.md)).
 
@@ -136,10 +136,10 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 	`--allow` does, by the same names: the full name, with the assembly's after a comma for a type
 	or namespace outside the core library, in quotes because of the blank (`#allow 'Acme.Tools, Acme'`).
 	An entry that needs a type or namespace no one granted says which `#allow` grants it.
-	A name that ends in `.dll` is the file of a [library](../language/libraries.md) that an entry requires, from the folder `reqq` was
-	started in: `#allow lib/Acme.Widgets.dll`. Its code can do anything you can. So can that of a [package](../language/packages.md#in-the-repl), which
-	`#allow package:Dapper@2.1.35` allows, and `#allow feed:https://example.com/index.json` a source of packages that only a `nuget.config` in that folder names.
-- **`#load tools.reqq`** runs a script in the session, from the folder `reqq` was started in
+	A name that ends in `.dll` is the file of a [library](../language/libraries.md) that an entry requires, from the folder you are
+	in: `#allow lib/Acme.Widgets.dll`. Its code can do anything you can. So can that of a [package](../language/packages.md#in-the-repl), which
+	`#allow package:Dapper@2.1.35` allows, and `#allow feed:https://example.com/index.json` a source of packages that only a `nuget.config` in the folder `reqq` was started in names.
+- **`#load tools.reqq`** runs a script in the session, from the folder you are in
 	unless the path says otherwise: its variables and procedures are the session's afterwards. Otherwise it runs as a
 	script: an expression alone is an error rather than a value said, its errors name its
 	path, its `#abutment` is its own, and its `exit` ends the script, not the REPL.
@@ -147,6 +147,7 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 	starting `reqq` with `--address shell` does ([running programs](../language/command.md#running-programs)).
 	It takes one name, and `shell` is the only one the `reqq` command has. A REPL another host
 	embeds has `#address` only when that host offers environments (`ReplLoop.Address`).
+- **`#cd scripts`** goes to another [folder](#the-folder-you-are-in), and `#cd` alone says which one you are in.
 - **`#register`** makes Windows run `.reqq` files by their name, and **`#unregister`** takes it back, as
 	`--register` and `--unregister` do ([running a script by its name](../language/command.md#running-a-script-by-its-name)).
 	An embedded REPL has them only when its host offers them (`ReplLoop.Register`).
@@ -160,6 +161,30 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 `#abutment` is not a meta-command but Reqq's own directive, so it goes to the session as an entry.
 A `use` lasts only for its entry, and needs no more: it states what code needs, and a granted type
 is there for every entry with or without one.
+
+## The folder you are in
+
+You start in the folder `reqq` was started in. `#cd` goes to another, and says which that is. Alone it only says it:
+
+```text
+reqq> #cd scripts
+/home/matey/scripts
+reqq> #cd "../two words"
+/home/matey/two words
+reqq> #cd ~
+/home/matey
+```
+
+- **It needs no grant,** as it runs nothing. A folder it can't go to is [RQ9012](../diagnostics/RQ9012.md).
+- **What comes after counts from there:** `requires` and `requires library`, `#load`, the library an `#allow` names, `File` and the like, and the programs that `!` and
+	`address shell` start.
+- **What you loaded stays.** A module you required, or a script you loaded, is still the one of its own folder.
+- **Packages** go on as the `nuget.config` of the folder `reqq` was started in says.
+- **The code of an [`interpret`](../language/interpret.md)** may load modules from every folder you have been in, and the folders in it.
+- **An entry may go too,** with `Directory.SetCurrentDirectory`, once you grant `System.IO.Directory`. It is the same folder.
+- **`~` at the start** is your own folder.
+
+A REPL another host embeds has `#cd` only when that host lets it (`ReplLoop.ChangeFolder`).
 
 ## Commands for your shell
 
@@ -179,7 +204,8 @@ reqq> !ls | wc -l
 	program a value of yours, use [`address shell`](../language/command.md#running-programs), which starts it without a shell: `address shell $"git add {file}"`.
 - **The command has the console,** so an editor or another REPL works in it. Ctrl+C goes to the command, and `reqq` waits for it to end.
 - **An exit code** is said when it is not 0: `exit code 1`. None is when you ended the command with Ctrl+C.
-- **`!cd` changes nothing here:** each command has a shell of its own, which ends with it. `!cd src && git log` does what you want.
+- **`!cd` changes nothing here:** each command has a shell of its own, which ends with it. [`#cd src`](#the-folder-you-are-in) goes to a folder for all that
+	comes after, and `!cd src && git log` for one command.
 - **Only in the REPL,** as an entry of its own. A script has `address shell`. A REPL another host embeds has `!` only when that host runs commands
 	(`ReplLoop.Shell`).
 

@@ -83,7 +83,7 @@ public static class LibraryResolvers
 			ArgumentNullException.ThrowIfNull(requiredBy);
 			try
 			{
-				var from = requiredBy.Length == 0 ? root : Path.GetDirectoryName(Path.GetFullPath(requiredBy, root)) ?? root;
+				var from = requiredBy.Length == 0 ? root : ModuleResolvers.FolderOf(Path.GetFullPath(requiredBy, root));
 				var path = Path.GetFullPath(name, from);
 				// Before the disk is asked anything, as for a module.
 				if (!shares && ModuleResolvers.OnShare(path) && !comparer.Equals(Path.GetPathRoot(path), Path.GetPathRoot(from)))

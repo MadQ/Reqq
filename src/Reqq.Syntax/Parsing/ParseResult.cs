@@ -102,6 +102,16 @@ public sealed class ParseResult
 	/// </summary>
 	public string PathOf(int position) => InModule(position) ? Source.GetPlace(position).Path : scriptFile ?? Source.Path;
 
+	/// <summary>
+	/// The file that the code of an <c>interpret</c> at <paramref name="position"/> counts its <c>requires</c> from: the module's, that of the script a procedure was loaded
+	/// from by an earlier REPL entry (<see cref="PartFiles"/>), or the program's own, empty for an entry's.
+	/// </summary>
+	public string InterpretedFrom(int position)
+	{
+		var part = Source.GetPlace(position).Path;
+		return InModule(position) ? part : PartFiles?.GetValueOrDefault(part) ?? Source.Path;
+	}
+
 	/// <summary>The tokens the tree was parsed from.</summary>
 	public LexResult Lex { get; }
 

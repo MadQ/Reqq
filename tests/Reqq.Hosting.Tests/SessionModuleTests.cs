@@ -199,7 +199,7 @@ public class SessionModuleTests
 	}
 
 	/// <summary>
-	/// An entry's <c>requires</c> is asked from no file, as an entry has none, and a script's that <c>#load</c> runs
+	/// An entry's <c>requires</c> is asked from no file, as an entry has none, while the session has no <see cref="ReqqSession.Folder"/>, and a script's that <c>#load</c> runs
 	/// (<see cref="ReqqSession.RunScript"/>) from the script's path; both stay in the session and are asked again, from
 	/// the same file, with the next entry.
 	/// </summary>
@@ -222,6 +222,108 @@ public class SessionModuleTests
 		session.Run("More");
 
 		await Assert.That(asked).IsEquivalentTo([("text.reqq", ""), ("more.reqq", "scripts/main.reqq")]);
+	}
+
+	/// <summary>
+	/// With <see cref="ReqqSession.Folder"/> set, as a REPL's <c>#cd</c> does, an entry's <c>requires</c> counts from that folder, of a module and of a library,
+	/// also in the code it interprets; and a module required before is asked for from the folder it was required in, so that leaving the folder neither
+	/// loses it nor puts another of its name in its place.
+	/// </summary>
+	/// <remarks>
+	/// The record of the questions says it all. The same name is required before the first folder is set, in it and in a second one, as each may have its own:
+	/// so the last entry, which requires nothing, must ask for it from all three, and only once each. The kept question from no folder is the one to
+	/// get wrong: it looks like an entry's own, and was asked from the folder of the moment. The library's resolver finds none, as only its question counts.
+	/// </remarks>
+	[Test]
+	public async Task Entries_require_from_the_sessions_folder_and_keep_what_they_required_in_another()
+	{
+		var asked = new List<(string Name, string RequiredBy)>();
+		var libraries = new List<string>();
+		var engine = new ReqqEngine
+		{
+			Output = TextWriter.Null, Modules = Resolver(new() { ["text.reqq"] = Shout("s"), ["more.reqq"] = "constant More = 1\n" }, asked),
+			Libraries = (_, requiredBy) =>
+			{
+				libraries.Add(requiredBy);
+				return null;
+			},
+		};
+		var session = new ReqqSession(engine);
+		var root = Path.GetPathRoot(Path.GetTempPath())!;
+		var (one, two) = (Path.Combine(root, "one"), Path.Combine(root, "two") + Path.DirectorySeparatorChar);
+
+		session.Run("""requires "text.reqq" """);
+		session.Folder = one;
+		session.Run("shout(\"a\")");
+		session.Run("""requires "text.reqq" """);
+		session.Folder = two;
+		session.Run("""requires "text.reqq" """);
+		session.Run("""requires library "none.dll" """);
+		asked.Clear();
+		session.Run("1");
+		await Assert.That(asked).IsEquivalentTo([("text.reqq", ""), ("text.reqq", one + Path.DirectorySeparatorChar), ("text.reqq", two)]);
+		await Assert.That(libraries).IsEquivalentTo([two]);
+
+		asked.Clear();
+		session.Run("""interpret "requires \"more.reqq\"" """);
+		await Assert.That(asked).Contains(("more.reqq", two));
+		await Assert.That(() => session.Folder = "relative").Throws<ArgumentException>();
+	}
+
+	/// <summary>
+	/// The code that a loaded script's procedure interprets requires from that script's file, also when an entry calls the procedure later, from another folder:
+	/// the file the <c>interpret</c> is in, as in any script. It was asked from the entry, so beside a <c>#cd</c> the module was gone.
+	/// </summary>
+	/// <remarks>The same procedure typed at the prompt has no file, so its code counts from the session's folder: that is the second question.</remarks>
+	[Test]
+	public async Task Code_a_loaded_procedure_interprets_requires_from_its_script()
+	{
+		const string Interprets = """
+			procedure run()
+				interpret "requires \"text.reqq\""
+			end
+			""";
+		var asked = new List<(string Name, string RequiredBy)>();
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Modules = Resolver(new() { ["text.reqq"] = Shout("s") }, asked) });
+		var root = Path.GetPathRoot(Path.GetTempPath())!;
+		var script = Path.Combine(root, "one", "tools.reqq");
+		var two = Path.Combine(root, "two") + Path.DirectorySeparatorChar;
+
+		session.RunScript(Interprets, script);
+		session.Folder = two;
+		session.Run("run()");
+		session.Run(Interprets);
+		session.Run("run()");
+
+		await Assert.That(asked.Where(question => question.Name == "text.reqq").Distinct()).IsEquivalentTo([("text.reqq", script), ("text.reqq", two)]);
+	}
+
+	/// <summary>
+	/// The file resolvers take a session's folder that is a drive's root, <c>/</c> or <c>C:\</c>, for that: it has no folder above it, and they fell back to the
+	/// one they were made for.
+	/// </summary>
+	/// <remarks>
+	/// No file can be made in the root itself, so the module is named by its whole way from there, and the resolver is made for another folder, where that
+	/// way leads nowhere.
+	/// </remarks>
+	[Test]
+	public async Task A_file_resolver_counts_from_a_root()
+	{
+		var folder = Directory.CreateTempSubdirectory("reqq").FullName;
+		try
+		{
+			var file = Path.Combine(folder, "m.reqq");
+			File.WriteAllText(file, "constant M = 1\n");
+			var root = Path.GetPathRoot(file)!;
+
+			var found = ModuleResolvers.Files(folder)(Path.GetRelativePath(root, file), root);
+
+			await Assert.That(found?.Path).IsEqualTo(file);
+		}
+		finally
+		{
+			Directory.Delete(folder, recursive: true);
+		}
 	}
 
 	/// <summary>

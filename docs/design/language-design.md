@@ -2777,8 +2777,8 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 - **`trace ?results` pauses at the console** (§7, *Tracing*): an entry's pauses read the engine's
 	`Input`, the console in the `reqq` REPL, and pausing goes on to the entries after it, as the setting
 	does. *Decided 2026-12-18.*
-- **Modules stay** (§7, *Modules*): an entry may `requires` one, relative to the folder the REPL
-	started in, and the session asks for it again with each entry after it, so an edit to the file
+- **Modules stay** (§7, *Modules*): an entry may `requires` one, relative to the folder its user
+	is in (`#cd`), and the session asks for it again with each entry after it, so an edit to the file
 	is in the next entry. *Decided 2026-12-17.*
 - **`parse pull` reads the REPL's input** (§7, [Parsing text](#parsing-text-parse)): the session's
 	entries read the engine's `Input`, and the `reqq` REPL gives it the console, so an entry's pull
@@ -2850,6 +2850,16 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		name, two names, or one the host does not offer is RQ9001. *Why not a grant ID of its own,
 		as `#allow`'s RQ9002:* the `reqq` command has one name to offer, so a refused one is a
 		meta-command written wrong, as `--address frob` is an option written wrong (RQ9005).
+	- `#cd path` goes to a folder, and says which that is; alone it only says it (*decided and built 2026-12-29*).
+		- *No grant:* it runs and reads nothing, and its user could have started `reqq` there. One that can't be gone to is RQ9012.
+		- *One folder, the process's.* The loop asks for it before each entry (`ReplLoop.Folder`), so an entry's own `SetCurrentDirectory` counts too, and tells the session
+			(`ReqqSession.Folder`).
+		- *A module stays the one it was:* the session asks for it again with each entry, by its name and the folder it was required in. Asked from the folder
+			the user is in now, it would be gone, or silently another of that name.
+		- *A script `#load`ed after a `#cd`* is known by its full path, as its `requires` go by that. Before one it is as typed, as ever.
+		- *Packages stay the first folder's,* as its `nuget.config` says where those the session has come from.
+		- *The code of an `interpret`* may load modules from every folder the user has been in (§9), or a loaded script would lose its own.
+		- *Only when the host lets it* (`ReplLoop.ChangeFolder`): the folder is all of a process's, not the REPL's alone.
 	- `#help` lists the meta-commands, and the editor's keys when there is an editor.
 - **`!git status` runs a command in the platform's shell** (*decided and built 2026-12-29*, [dumb idea 29](dumb-ideas.md)): `cmd /d /s /c` on Windows, `/bin/sh -c`
 	elsewhere, once `#address shell` or `--address shell` allows it (RQ9011 before).
@@ -3950,3 +3960,5 @@ Open questions elsewhere:
 - 2026-12-29: §13: help with a call's arguments in the REPL too. The hosting API has `ReqqSession.DescribeCall`.
 - 2026-12-29: §13: `!git status` in the REPL runs a command in the platform's shell (`ReplLoop.Shell`). New diagnostic RQ9011.
 - 2026-12-29: §13: the exit code of a `!` command that Ctrl+C ended is not said.
+- 2026-12-29: §13: `#cd` goes to another folder (RQ9012), and `requires`, `#load` and an `interpret`'s modules count from it. An entry that changes the current folder itself now moves its `requires` too. The hosting API has `ReqqSession.Folder`.
+- 2026-12-29: §9 and §13, a fix: the code that a `#load`ed script's procedure interprets counts its `requires` from that script's file, also when an entry calls it, not from the entry's folder.
