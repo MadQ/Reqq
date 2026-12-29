@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using PrettyPrompt;
 using PrettyPrompt.Consoles;
 using PrettyPrompt.Completion;
@@ -15,7 +16,7 @@ namespace Reqq.Repl;
 /// (<see cref="ReqqSession.Classify"/>), with a shade of the terminal's background behind the groups of a condition
 /// (<see cref="ReqqSession.Groups"/>) where the terminal says what that is, unless the <c>NO_COLOR</c> environment variable is set to anything.
 /// A completion list (<see cref="ReqqSession.Complete"/>) opens after a dot, on Ctrl+Space, and on Tab after part
-/// of a word; Tab elsewhere indents.
+/// of a word; Tab elsewhere indents. A bracket or a quote is closed as it is typed (<see cref="Pairs"/>).
 /// </summary>
 /// <remarks>
 /// For a console whose standard input and output are not redirected: PrettyPrompt draws on standard
@@ -167,17 +168,36 @@ public sealed class ReplEditor : IDisposable
 		static Task<KeyPressCallbackResult?> End(string text, int caret, CancellationToken cancellationToken) =>
 			Task.FromResult<KeyPressCallbackResult?>(text.Length == 0 ? new EndOfInput() : null);
 
+		readonly Pairs pairs = new(session);
+
+		/// <summary>The entry before the key that is being handled, for Backspace: what it took is not in the text any more.</summary>
+		(string Text, int Caret) before = ("", 0);
+
+		/// <summary>Closes a bracket or a quote that was typed, types over the closing one, and takes the closing one of an empty pair with the other. Nothing of a paste.</summary>
+		protected override Task<(string Text, int Caret)> FormatInput(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
+		{
+			var key = keyPress.ConsoleKeyInfo;
+			var formatted = text;
+			if (key is { Key: ConsoleKey.Backspace, Modifiers: 0 })
+				formatted = Guarded(() => pairs.Erased(before.Text, before.Caret, text), text);
+			else if (keyPress.PastedText is null && caret > 0 && !char.IsControl(key.KeyChar) && text[caret - 1] == key.KeyChar)
+				formatted = Guarded(() => pairs.Typed(text, caret), text);
+			return Task.FromResult((formatted, caret));
+		}
+
 		/// <summary>
-		/// Enter on an entry that is not whole adds a line, as Shift+Enter does. Tab after part of a word that something
+		/// Enter on an entry that is not whole adds a line, as Shift+Enter does, and so does one in the empty brackets of a list. Tab after part of a word that something
 		/// can complete opens the completion list, as Ctrl+Space does; elsewhere, in a string, a comment or a number
 		/// included, it indents. Neither while the list is open: there both pick the item.
 		/// </summary>
 		protected override Task<KeyPress> TransformKeyPressAsync(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
 		{
+			before = (text, caret);
 			if (CompletionOpen)
 				return Task.FromResult(keyPress);
 			// Unparsable to the point of throwing: Enter submits, and running the entry reports what is wrong.
-			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Enter, Modifiers: 0 } && Guarded(() => !session.IsComplete(text), false))
+			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Enter, Modifiers: 0 }
+				&& Guarded(() => pairs.IsInEmptyList(text, caret) || !session.IsComplete(text), false))
 				keyPress = new(new ConsoleKeyInfo('\r', ConsoleKey.Enter, shift: true, alt: false, control: false), null);
 			else if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Tab, Modifiers: 0 } && ReqqSession.WordStart(text, caret) < caret
 				// Complete binds, but only on Tab; it says where nothing is to be completed better than a look at the text.
@@ -231,21 +251,39 @@ public sealed class ReplEditor : IDisposable
 		protected override Task<TextSpan> GetSpanToReplaceByCompletionAsync(string text, int caret, CancellationToken cancellationToken) =>
 			Task.FromResult(TextSpan.FromBounds(ReqqSession.WordStart(text, caret), caret));
 
+		/// <summary>What the list was opened with.</summary>
+		IReadOnlyList<ScriptCompletion> offered = [];
+
+		/// <summary>Whether a typed <c>(</c> picks the item: the editor puts it in after the name, so the name comes without its brackets.</summary>
+		bool pickedByBracket;
+
+		/// <summary>Tab and Enter always pick the marked item. A <c>(</c> does when what is typed is the start of a name offered; after a whole name, or one the list doesn't have, it is only the bracket.</summary>
+		protected override Task<bool> ConfirmCompletionCommit(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
+		{
+			pickedByBracket = keyPress.ConsoleKeyInfo.KeyChar == '(';
+			var word = text[ReqqSession.WordStart(text, caret)..caret];
+			return Task.FromResult(!pickedByBracket || word.Length > 0 && offered.Any(i => i.Text.StartsWith(word, StringComparison.OrdinalIgnoreCase)) && !offered.Any(i => i.Text == word));
+		}
+
+		static readonly ImmutableArray<CharacterSetModificationRule> bracketPicks = [new(CharacterSetModificationKind.Add, ['('])];
+
 		/// <summary>What can complete the word; nothing when completion throws (see <see cref="Guarded"/>).</summary>
 		protected override Task<IReadOnlyList<CompletionItem>> GetCompletionItemsAsync(string text, int caret, TextSpan spanToBeReplaced, CancellationToken cancellationToken) =>
 			Task.FromResult(Guarded<IReadOnlyList<CompletionItem>>(() =>
 			{
 				var items = new List<CompletionItem>();
-				foreach (var item in session.Complete(text, caret).Items)
+				offered = session.Complete(text, caret).Items;
+				foreach (var item in offered)
 				{
 					FormattedString detail = item.Detail;
 					items.Add(new CompletionItem(item.Text, item.Text, getExtendedDescription: _ => Task.FromResult(detail),
 						getComplexTextEdit: (now, at, _) =>
 						{
 							var start = ReqqSession.WordStart(now, at);
-							var (inserted, caretIn) = item.TextAt(now, at);
+							var (inserted, caretIn) = pickedByBracket ? (item.Text, item.Text.Length) : item.TextAt(now, at);
 							return Task.FromResult(new CompletionEdit(TextSpan.FromBounds(start, at), inserted, newCaret: start + caretIn));
-						}));
+						},
+						commitCharacterRules: item.Kind is ScriptCompletionKind.Method or ScriptCompletionKind.Procedure ? bracketPicks : default));
 				}
 				return items;
 			}, []));

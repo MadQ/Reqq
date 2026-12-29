@@ -3005,6 +3005,10 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		there is nothing to pass. Not where they are there already, after `call`, before an `of`, or for a method that needs one (`OfType`). Nor where the place takes a function,
 		`words.Select(int.Parse)`: the binder says so, when every overload that fits takes a delegate there. `ScriptCompletion.TextAt` gives any host the text and the caret.
 		An editor gets a snippet, as nothing else in the protocol can place the caret; one without snippets gets the name alone.
+	- *The REPL closes brackets and quotes, since 2026-12-28,* as the editors do: `(` gives `(|)`, a typed `)` or `"` goes over the one that is there, and Backspace in an
+		empty pair takes both. Nothing is remembered: what is a pair is read from the text, so an entry from the history works too, and a `)` that would leave another bracket
+		open is put in. Typing both gives what it always did. Enter runs an entry whose closing bracket is still to the right of the caret, and adds a line inside `[|]` or a block.
+		In the REPL a typed `(` picks the marked method or procedure; an editor would put a second bracket in.
 	- *An unfinished entry is closed before it is bound:* its open brackets and blocks would take in the session's procedures, which are bound below it, and hide them.
 	- *Nothing* in a string, a comment or a number (`1.5`).
 	- *In the hosting API* (`ReqqSession.Complete`), as `Classify` is.
@@ -3899,3 +3903,4 @@ Open questions elsewhere:
 - 2026-12-28: §13, *Editors*: the third slice, finding and renaming a name in the other scripts of the open folder, is built.
 - 2026-12-28: §13, *Completion*: a keyword that something follows is put in with a blank.
 - 2026-12-28: §13, *Completion*: a method or a procedure is put in with the brackets of its call.
+- 2026-12-28: §13: the REPL closes brackets and quotes as they are typed.
