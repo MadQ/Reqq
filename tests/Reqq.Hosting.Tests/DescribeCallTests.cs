@@ -74,6 +74,24 @@ public class DescribeCallTests
 		await Assert.That(Describe(script + Add)).IsEqualTo(expected);
 
 	/// <summary>
+	/// Where the missing bracket goes: after the string or the number the caret is in, not into it, and after the arguments that follow on the line, which say which overload it is.
+	/// </summary>
+	[Test]
+	[Arguments("say add(\"hello wor|ld\".Length", "add(«a as int», b as int = 2) as int")]
+	[Arguments("say add(\"hello wor|ld\"", "add(«a as int», b as int = 2) as int")]
+	[Arguments("say add(1|.5", "add(«a as int», b as int = 2) as int")]
+	[Arguments("say \"abc\".Substring(|1, 2", "Substring(«startIndex as int», length as int) as string")]
+	public async Task The_missing_bracket_goes_after_the_arguments(string script, string expected) =>
+		await Assert.That(Describe(script + Add)).IsEqualTo(expected);
+
+	/// <summary>An unclosed call is not the caret's any more once something came after it that can't be an argument, such as the <c>then</c> of its <c>if</c>, or a new clause.</summary>
+	[Test]
+	[Arguments("if add(1 then say |2")]
+	[Arguments("say add(1; say |2")]
+	public async Task An_unclosed_call_ends_where_its_arguments_do(string script) =>
+		await Assert.That(Describe(script + Add)).IsEqualTo("nothing");
+
+	/// <summary>
 	/// <c>call</c> without brackets: its arguments start after a blank and end with the line. With a blank before it, a bracket belongs to the first argument.
 	/// </summary>
 	[Test]
@@ -162,6 +180,9 @@ public class DescribeCallTests
 	{
 		var engine = new ReqqEngine { Modules = (name, _) => name == "m" ? new ScriptModule("m.reqq", "procedure greet(name as string)\nend") : null };
 		await Assert.That(Describe("requires \"m\"\ngreet(|", engine)).IsEqualTo("greet(«name as string»)");
+		// On the last line, with no line break after it: the module's text, which follows the script's, has brackets and strings that are not the line's.
+		var strings = new ReqqEngine { Modules = (_, _) => new ScriptModule("m.reqq", "procedure greet(name as string)\n\tsay $\"{name.Trim()} {name}\"\nend") };
+		await Assert.That(Describe("requires \"m\"\ngreet($\"{greet(|}\"", strings)).IsEqualTo("greet(«name as string»)");
 		await Assert.That(() => new ReqqEngine().DescribeCall("f()", 4)).Throws<ArgumentOutOfRangeException>();
 	}
 }

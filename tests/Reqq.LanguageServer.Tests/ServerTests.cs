@@ -419,6 +419,38 @@ public class ServerTests
 			return editor.Request("textDocument/signatureHelp", asked)["result"]!;
 		}
 	}
+	/// <summary>
+	/// The user's overload stays also when an argument says what the types of a generic method are, which changes the text of one: <c>Take(range as Range)</c> is picked, then
+	/// a <c>1</c> makes the other a <c>Take(count as int) as IEnumerable of int</c>.
+	/// </summary>
+	[Test]
+	public async Task The_overload_the_user_went_to_stays_when_types_become_known()
+	{
+		using var editor = new Editor();
+		editor.Open(Untitled, "xs = [1, 2]\nsay xs.Take()");
+		editor.Published();
+		var shown = Ask(null);
+		var before = Labels(shown);
+		var other = 1 - (int)shown["activeSignature"]!;
+		shown = shown.DeepClone();
+		shown["activeSignature"] = other;
+
+		editor.Change(Untitled, "xs = [1, 2]\nsay xs.Take(1)");
+		editor.Published();
+		var typed = Ask(shown);
+		await Assert.That(Labels(typed)).IsNotEqualTo(before);
+		await Assert.That((int)typed["activeSignature"]!).IsEqualTo(other);
+
+		static string Labels(JsonNode help) => string.Join("; ", help["signatures"]!.AsArray().Select(s => (string)s!["label"]!));
+
+		JsonNode Ask(JsonNode? shown)
+		{
+			var asked = At(Untitled, 1, 12);
+			asked["context"] = new JsonObject { ["triggerKind"] = 3, ["isRetrigger"] = shown is not null, ["activeSignatureHelp"] = shown };
+			return editor.Request("textDocument/signatureHelp", asked)["result"]!;
+		}
+	}
+
 	/// <summary>The outline as the protocol has it, with its kinds (12 a function, 14 a constant), and a nested procedure under the one it is in.</summary>
 	[Test]
 	public async Task The_outline_is_a_tree_of_symbols()

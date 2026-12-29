@@ -346,7 +346,8 @@ public sealed partial class Server
 	/// <summary>Whether the editor takes a parameter's place in its signature, and not only its text.</summary>
 	bool marksByPlace;
 
-	/// <summary>The overload that was marked last in the help with a call, and whether it was the user who went to it.</summary>
+	/// <summary>The names of the overloads and their parameters in the last help with a call, the one that was marked, and whether it was the user who went to it.</summary>
+	string helpedNames = "";
 	int markedSignature;
 	bool hasPicked;
 	JsonObject Initialize(JsonObject parameters)
@@ -816,12 +817,13 @@ public sealed partial class Server
 		var signatures = call.Signatures;
 		var current = call.Current;
 		var isPicked = false;
-		if (context?["isRetrigger"]?.GetValue<bool>() == true && context["activeSignatureHelp"] is JsonObject shown
-			&& shown["signatures"] is JsonArray before && before.Select(s => Text(s?["label"])).SequenceEqual(signatures.Select(s => s.Text))
+		// By the names, as a generic method's types are known only once an argument is there.
+		var names = string.Join('\n', signatures.Select(s => $"{s.Text.AsSpan(0, s.Text.IndexOf('('))}({string.Join(", ", s.Parameters.Select(p => p.Name))})"));
+		if (context?["isRetrigger"]?.GetValue<bool>() == true && context["activeSignatureHelp"] is JsonObject shown && names == helpedNames
 			&& shown["activeSignature"]?.GetValue<int>() is { } marked && marked >= 0 && marked < signatures.Count
 			&& (hasPicked || marked != markedSignature) && signatures[marked].Current is not null)
 			(current, isPicked) = (marked, true);
-		(markedSignature, hasPicked) = (current, isPicked);
+		(helpedNames, markedSignature, hasPicked) = (names, current, isPicked);
 
 		return new()
 		{
