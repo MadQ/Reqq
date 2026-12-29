@@ -21,9 +21,24 @@ namespace Reqq.VisualStudio;
 /// </summary>
 /// <remarks>C# had its two kinds of errors made one in the same way, until its language server took that over.</remarks>
 [Export(typeof(IVsErrorListProvider)), AppliesTo("Reqq"), Order(1000)]
-[method: ImportingConstructor]
-sealed class ProjectErrors(UnconfiguredProject project, ErrorRows rows) : IVsErrorListProvider
+sealed class ProjectErrors : IVsErrorListProvider
 {
+	readonly UnconfiguredProject project;
+	readonly ErrorRows rows;
+
+	[ImportingConstructor]
+	public ProjectErrors(UnconfiguredProject project, ErrorRows rows)
+	{
+		(this.project, this.rows) = (project, rows);
+		// The rows outlive the project, and Visual Studio says nothing to clear them when it is closed.
+		project.ProjectUnloading += (_, _) => ClearAllAsync();
+		project.ProjectRenamed += (_, e) =>
+		{
+			rows.Errors.Clear(e.OldFullPath);
+			return Task.CompletedTask;
+		};
+	}
+
 	/// <summary>Those that Visual Studio lists itself: what isn't Reqq's, and a build that failed without a word from <c>reqq</c>, which has crashed then.</summary>
 	public Task<AddMessageResult> AddMessageAsync(TargetGeneratedError error)
 	{
@@ -163,14 +178,20 @@ sealed class ErrorRows : ITableDataSource
 /// <remarks>No export: Visual Studio cannot compose a part whose type has a <see cref="JToken"/> in it, which is a list of itself, nor one that imports it.</remarks>
 sealed class LiveErrors(ErrorRows rows) : ILanguageClientMiddleLayer2<JToken>
 {
-	const string Published = "textDocument/publishDiagnostics", Closed = "textDocument/didClose";
+	const string Published = "textDocument/publishDiagnostics", Opened = "textDocument/didOpen", Closed = "textDocument/didClose";
 
-	public bool CanHandle(string methodName) => methodName is Published or Closed;
+	public bool CanHandle(string methodName) => methodName is Published or Opened or Closed;
 
 	public async Task HandleNotificationAsync(string methodName, JToken methodParam, Func<JToken, Task> sendNotification)
 	{
-		if (methodName == Closed && BuildErrors.PathOf((string?)methodParam["textDocument"]?["uri"]) is { } closed)
-			rows.Errors.Closed(closed);
+		if (methodName is Opened or Closed && BuildErrors.PathOf((string?)methodParam["textDocument"]?["uri"]) is { } script)
+		{
+			if (methodName == Opened)
+				rows.Errors.Opened(script);
+			else
+				rows.Errors.Closed(script);
+		}
+
 		await sendNotification(methodParam);
 		if (methodName == Published && BuildErrors.PathOf((string?)methodParam["uri"]) is { } file && methodParam["diagnostics"] is JArray diagnostics)
 			rows.Errors.Live(file, diagnostics.Select(PlaceOf));

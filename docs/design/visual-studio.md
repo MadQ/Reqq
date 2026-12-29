@@ -70,7 +70,8 @@ What to expect to differ from Code:
 - **One mistake, one row.** Visual Studio lists what a build says and what the language server says each by itself, and `Reqq.targets` adds that the script could not be built: three rows for one mistake
 	([#40](https://github.com/MadQ/Reqq/issues/40)). So the extension takes a Reqq project's errors before the error list gets them, through the project system's `IVsErrorListProvider`, as C#'s did (`ErrorRows.cs`)
 	[tried]. Which ones it lists is decided in `BuildErrors.cs`, which the solution's tests have too:
-	- An error of the build is hidden while the server says the same: file, line, column and code. It is back when the script is closed, and gone for good when it was corrected there.
+	- An error of the build is hidden while the server says the same: file, line, column and code. It is back when the script is closed, unless it was
+		corrected and saved, which the time of the file tells: the server isn't told of saves.
 	- That the script could not be built is left out when `reqq` said why. When it said nothing, it has crashed, and the row stays. The command line and the Output window always have it.
 	- The extension sees what the server says through the protocol client's middle layer. That can't be an export: Visual Studio fails to compose a part with a `JToken` in its type, and the whole language client with it [tried].
 

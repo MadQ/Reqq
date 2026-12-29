@@ -25,48 +25,81 @@ public class BuildErrorsTests
 	public async Task A_mistake_is_listed_once_in_either_order()
 	{
 		var errors = new BuildErrors();
+		errors.Opened(Main);
 		errors.Live(Main, [(2, 5, "RQ0100")]);
 		errors.Add(Error(Main.ToUpperInvariant(), 2));
 		errors.Add(Error(Main, 2, "RQ0227"));
 		errors.Add(Error(Parts, 7));
 		await Assert.That(string.Join(" ", errors.Listed.Select(error => error.Code))).IsEqualTo("RQ0227 RQ0100");
 
+		errors.Opened(Parts);
 		errors.Live(Parts, [(7, 5, "RQ0100")]);
 		await Assert.That(Listed(errors)).IsEqualTo("main.reqq:2");
 	}
 
 	/// <summary>
-	/// Once the open script is corrected, the build's error is not to appear again, neither at once nor when the script is closed: it was about a text that is gone. The same when
-	/// lines above it moved the mistake, which the server then says at another place.
+	/// Once the open script is corrected, the build's error is not to appear while it is open. After it is closed it depends on whether the correction was saved: if so, the error was about
+	/// a text that is gone, and if not, it still stands on the disk and is listed again. The same when a line above it moved the mistake, which the server then says at another place. An
+	/// undo brings the mistake back, and it is one row still. Real files, as the time they were written is what tells.
 	/// </summary>
 	[Test]
-	public async Task A_corrected_mistake_does_not_come_back()
+	[Arguments(true, "")]
+	[Arguments(false, "main.reqq:2 parts.reqq:7")]
+	public async Task A_corrected_mistake_comes_back_only_when_it_was_not_saved(bool saved, string listed)
 	{
-		var errors = new BuildErrors();
-		errors.Add(Error(Main, 2));
-		errors.Add(Error(Parts, 7));
-		errors.Live(Main, [(2, 5, "RQ0100")]);
-		errors.Live(Parts, [(7, 5, "RQ0100")]);
-		errors.Live(Main, []);
-		errors.Live(Parts, [(8, 5, "RQ0100")]);
-		errors.Closed(Main);
-		errors.Closed(Parts);
-		await Assert.That(Listed(errors)).IsEqualTo("");
+		var folder = Directory.CreateTempSubdirectory("reqq-rows-");
+		try
+		{
+			string main = Path.Combine(folder.FullName, "main.reqq"), parts = Path.Combine(folder.FullName, "parts.reqq");
+			var errors = new BuildErrors();
+			foreach (var (file, line) in new[] { (main, 2), (parts, 7) })
+			{
+				File.WriteAllText(file, "say nothere");
+				File.SetLastWriteTimeUtc(file, new(2026, 1, 1));
+				errors.Add(Error(file, line));
+				errors.Opened(file);
+				errors.Live(file, [(line, 5, "RQ0100")]);
+			}
+
+			errors.Live(main, []);
+			errors.Live(main, [(2, 5, "RQ0100")]);
+			errors.Live(main, []);
+			errors.Live(parts, [(8, 5, "RQ0100")]);
+			await Assert.That(Listed(errors)).IsEqualTo("");
+
+			if (saved)
+			{
+				File.WriteAllText(main, "say 1");
+				File.WriteAllText(parts, "\nsay nothere");
+			}
+
+			errors.Closed(main);
+			errors.Closed(parts);
+			await Assert.That(Listed(errors)).IsEqualTo(listed);
+		}
+		finally
+		{
+			folder.Delete(recursive: true);
+		}
 	}
 
 	/// <summary>
-	/// A script that is closed with its mistake takes the server's row along, as the server then says that it has no errors. Nothing was corrected, so the build's row is listed again,
-	/// and stays when that last message comes. Opened once more, the mistake is still one row.
+	/// A script that is closed with its mistake takes the server's row along, and the build's is listed again. The server's last words come after that: what it was about to say, and that
+	/// the script has no errors. Neither may hide the row or take it away. Opened once more, the mistake is still one row.
 	/// </summary>
 	[Test]
 	public async Task A_closed_script_has_the_builds_error_again()
 	{
 		var errors = new BuildErrors();
+		errors.Opened(Main);
 		errors.Live(Main, [(2, 5, "RQ0100")]);
 		errors.Add(Error(Main, 2));
 		errors.Closed(Main);
+		errors.Live(Main, [(2, 5, "RQ0100")]);
+		await Assert.That(Listed(errors)).IsEqualTo("main.reqq:2");
 		errors.Live(Main, []);
 		await Assert.That(Listed(errors)).IsEqualTo("main.reqq:2");
+		errors.Opened(Main);
 		errors.Live(Main, [(2, 5, "RQ0100")]);
 		await Assert.That(Listed(errors)).IsEqualTo("");
 	}
@@ -79,10 +112,12 @@ public class BuildErrorsTests
 	public async Task A_server_that_is_gone_hides_nothing()
 	{
 		var errors = new BuildErrors();
+		errors.Opened(Main);
 		errors.Live(Main, [(2, 5, "RQ0100")]);
 		errors.Add(Error(Main, 2));
 		errors.NothingLive();
 		await Assert.That(Listed(errors)).IsEqualTo("main.reqq:2");
+		errors.Opened(Main);
 		errors.Live(Main, [(2, 5, "RQ0100")]);
 		await Assert.That(Listed(errors)).IsEqualTo("");
 	}
@@ -97,6 +132,7 @@ public class BuildErrorsTests
 		var errors = new BuildErrors();
 		errors.Add(Error(Main, 1, isWarning: true));
 		await Assert.That(errors.HasFailed(Project, "CoreCompile")).IsFalse();
+		errors.Opened(Main);
 		errors.Live(Main, [(2, 5, "RQ0100")]);
 		errors.Add(Error(Main, 2));
 		await Assert.That(errors.HasFailed(Project, "CoreCompile")).IsTrue();

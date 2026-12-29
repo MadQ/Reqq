@@ -40,14 +40,17 @@ sealed class BuildErrors
 	{
 		public BuildError Error => error;
 
-		/// <summary>Whether the server says it too, so that it isn't listed.</summary>
+		/// <summary>When the script it is about was written, which tells whether it still is about what is on the disk.</summary>
+		public DateTime Written { get; } = File.GetLastWriteTimeUtc(error.File);
+
+		/// <summary>Whether the server has said it too since the script was opened. It isn't listed then: either the server's is, or it is corrected in the editor.</summary>
 		public bool IsLive;
 	}
 
 	readonly object gate = new();
 	readonly List<Row> rows = [];
 
-	/// <summary>What the server last said of each open script.</summary>
+	/// <summary>The open scripts, with what the server last said of each.</summary>
 	readonly Dictionary<string, HashSet<(int Line, int Column, string Code)>> live = new(StringComparer.OrdinalIgnoreCase);
 
 	/// <summary>The targets that said an error since they were last cleared.</summary>
@@ -86,7 +89,7 @@ sealed class BuildErrors
 			return failed.Contains((project, target));
 	}
 
-	/// <summary>Forgets what the last build of <paramref name="project"/> said, or one target of it, as a new one starts.</summary>
+	/// <summary>Forgets what the last build of <paramref name="project"/> said, or one target of it, as a new one starts or the project is closed.</summary>
 	public void Clear(string project, string? target = null)
 	{
 		lock (gate)
@@ -98,49 +101,60 @@ sealed class BuildErrors
 		Changed?.Invoke();
 	}
 
+	/// <summary>The script is opened, and the server will say what is wrong in it.</summary>
+	public void Opened(string file)
+	{
+		lock (gate)
+			live[file] = [];
+	}
+
 	/// <summary>
-	/// The server says that these are the errors of <paramref name="file"/> now, which is open. One it said before and doesn't any more was corrected, or stands elsewhere now:
-	/// so the build's is of a text that is gone, and is forgotten.
+	/// The server says that these are the errors of <paramref name="file"/> now. Of a script that is closed it says that it has none, and may have been about to say something else before:
+	/// neither counts.
 	/// </summary>
 	public void Live(string file, IEnumerable<(int Line, int Column, string Code)> errors)
 	{
 		lock (gate)
 		{
+			if (!live.ContainsKey(file))
+				return;
 			var said = live[file] = [.. errors];
-			rows.RemoveAll(row => row.IsLive && IsOf(row, file) && !said.Contains(PlaceOf(row.Error)));
 			foreach (var row in rows)
-				if (IsOf(row, file))
-					row.IsLive = said.Contains(PlaceOf(row.Error));
+				if (IsOf(row, file) && said.Contains(PlaceOf(row.Error)))
+					row.IsLive = true;
 		}
 
 		Changed?.Invoke();
 	}
 
-	/// <summary>The script is closed: the server's errors go from the list, though nothing was corrected, and so the build's come back. Called before the server says that it has none.</summary>
+	/// <summary>The script is closed, and the server's errors go from the list. So the build's come back.</summary>
 	public void Closed(string file)
 	{
 		lock (gate)
-		{
-			live.Remove(file);
-			foreach (var row in rows)
-				if (IsOf(row, file))
-					row.IsLive = false;
-		}
-
+			Close(file);
 		Changed?.Invoke();
 	}
 
-	/// <summary>The server is gone, and with it all that it said. A new one says it again.</summary>
+	/// <summary>The server is gone, and with it all that it said. A new one is told anew which scripts are open.</summary>
 	public void NothingLive()
 	{
 		lock (gate)
-		{
-			live.Clear();
-			foreach (var row in rows)
-				row.IsLive = false;
-		}
-
+			foreach (var file in live.Keys.ToArray()) // Close takes them away.
+				Close(file);
 		Changed?.Invoke();
+	}
+
+	/// <summary>Lists the build's errors of the script again, but for those that were corrected, or moved, and saved: those are about a text that is gone.</summary>
+	void Close(string file)
+	{
+		if (!live.TryGetValue(file, out var said))
+			return;
+		live.Remove(file);
+		var written = File.GetLastWriteTimeUtc(file);
+		rows.RemoveAll(row => row.IsLive && IsOf(row, file) && !said.Contains(PlaceOf(row.Error)) && row.Written != written);
+		foreach (var row in rows)
+			if (IsOf(row, file))
+				row.IsLive = false;
 	}
 
 	static bool IsOf(Row row, string file) => string.Equals(row.Error.File, file, StringComparison.OrdinalIgnoreCase);
