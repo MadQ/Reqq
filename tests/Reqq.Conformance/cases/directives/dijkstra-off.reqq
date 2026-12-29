@@ -1,5 +1,5 @@
 -- Without '#dijkstra on', or with 'off', no 'jump' is worth a warning, and 'anyway' may still be there.
-#dijkstra off
+#dijkstra off // as it is without
 n = 0
 again:
 n += 1

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
 using Reqq.Syntax.Text;
@@ -195,6 +196,15 @@ public sealed class ParseResult
 		}
 		return mode;
 	}
+
+	/// <summary>The warnings that are off from each place on, as the parser read them; null for the default throughout.</summary>
+	internal IReadOnlyList<(int Start, ImmutableHashSet<DiagnosticCode> Off)>? warnings;
+
+	/// <summary>The warnings and hints that are off at <paramref name="position"/> (<c>#warn</c>, language design §3).</summary>
+	public ImmutableHashSet<DiagnosticCode> WarningsOffAt(int position) => WarningSettings.At(warnings, position);
+
+	/// <summary>Whether <paramref name="diagnostic"/> is one to report: an error, or a warning that no <c>#warn</c> turned off where it is. <see cref="Diagnostics"/> has those alone.</summary>
+	public bool Reports(Diagnostic diagnostic) => WarningSettings.Reports(warnings, diagnostic);
 
 	/// <summary>The name the file's <c>#culture</c> gives, <c>""</c> when it gives none; <see langword="null"/> without a <c>#culture</c>.</summary>
 	public string? Culture { get; }

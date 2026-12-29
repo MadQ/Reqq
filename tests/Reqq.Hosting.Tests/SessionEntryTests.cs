@@ -46,4 +46,32 @@ public class SessionEntryTests
 		await Assert.That(session.Run("select = 3").Diagnostics.Count).IsEqualTo(0);
 		await Assert.That(session.IsComplete("x = select")).IsTrue();
 	}
+
+	/// <summary>
+	/// A <c>#warn</c> holds for the entries after it, as <c>#checked</c> does, and a procedure keeps the setting it was defined under: <c>quiet</c>, defined
+	/// with the warning off, stays quiet when each later entry binds it again with the warning on. An entry with an error sets nothing, and a loaded
+	/// script's setting is its own. Transcripts show errors alone, not warnings, so the conformance suite can't check this.
+	/// </summary>
+	[Test]
+	public async Task A_warning_turned_off_stays_off_for_the_session()
+	{
+		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null });
+		const string joined = "say \"a\"\"b\"";
+		await Assert.That(Ids(session.Run(joined))).IsEqualTo("RQ0049");
+		await Assert.That(Ids(session.Run("#warn off RQ0049\n" + joined + "\nsay nobody"))).IsEqualTo("RQ0100");
+		await Assert.That(Ids(session.Run(joined))).IsEqualTo("RQ0049");
+
+		await Assert.That(Ids(session.RunScript("#warn off RQ0049\n" + joined, "quiet.reqq"))).IsEqualTo("");
+		await Assert.That(Ids(session.Run(joined))).IsEqualTo("RQ0049");
+
+		await Assert.That(Ids(session.Run("#warn off RQ0049"))).IsEqualTo("");
+		await Assert.That(Ids(session.Run(joined))).IsEqualTo("");
+		await Assert.That(Ids(session.RunScript(joined, "loud.reqq"))).IsEqualTo("RQ0049");
+		await Assert.That(Ids(session.Run("procedure quiet()\n" + joined + "\nend"))).IsEqualTo("");
+		await Assert.That(Ids(session.Run("#warn on RQ0049"))).IsEqualTo("");
+		await Assert.That(Ids(session.Run("quiet()"))).IsEqualTo("");
+		await Assert.That(Ids(session.Run(joined))).IsEqualTo("RQ0049");
+
+		static string Ids(RunResult result) => string.Join(" ", result.Diagnostics.Select(d => d.Id));
+	}
 }

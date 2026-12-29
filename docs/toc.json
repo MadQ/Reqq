@@ -329,7 +329,7 @@
 			"--": "whitespace-and-comments", "nested comment": "whitespace-and-comments", "doc comment": "whitespace-and-comments",
 			"///": "whitespace-and-comments", "whitespace": "whitespace-and-comments", "blank": "whitespace-and-comments",
 			"shebang": "", "#!": "", "encoding": "", "byte order mark": "", "BOM": "", "UTF-8": "", "directive": "directives",
-			"pragma": "directives", "#checked": "directives", "#culture": "directives", "#abutment": "directives", "#dijkstra": "directives",
+			"pragma": "directives", "#checked": "directives", "#culture": "directives", "#abutment": "directives", "#dijkstra": "directives", "#warn": "turning-a-warning-off", "suppress a warning": "turning-a-warning-off", "NoWarn": "turning-a-warning-off",
 			"locale": "directives", "identifier": "identifiers-and-keywords", "keyword": "identifiers-and-keywords",
 			"reserved words": "identifiers-and-keywords", "case-sensitive": "identifiers-and-keywords",
 			"variable names": "identifiers-and-keywords", "punctuation": "operators-and-punctuation",

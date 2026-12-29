@@ -49,8 +49,8 @@ hello
 A `#` that is the first thing on its line, outside brackets, starts a **directive**, which runs to the end of the line. A
 `#` anywhere else is [RQ0001](../diagnostics/RQ0001.md).
 
-A directive sets something for the whole file, its procedures and lambdas included. So it comes before the first clause, a `use`
-or `requires` too ([RQ0031](../diagnostics/RQ0031.md)); comments may come before it. Reqq has four, and any other is
+Every directive but `#warn` sets something for the whole file, its procedures and lambdas included. So it comes before the first clause, a `use`
+or `requires` too ([RQ0031](../diagnostics/RQ0031.md)); comments may come before it. Reqq has five, and any other is
 [RQ0041](../diagnostics/RQ0041.md):
 
 | Directive | What it sets |
@@ -59,6 +59,7 @@ or `requires` too ([RQ0031](../diagnostics/RQ0031.md)); comments may come before
 | `#checked on` or `off` | Whether integer arithmetic and numeric conversions throw `OverflowException` or wrap ([overflow](numbers.md#overflow)). `on` is the default. |
 | `#culture invariant` or `#culture nl-BE` | The culture `say`, concatenation and interpolation write values in, in place of the host's. |
 | `#dijkstra on` or `off` | Whether a [`jump`](instructions.md#jump) without `anyway` is a warning ([RQ0666](../diagnostics/RQ0666.md)). `off` is the default. |
+| `#warn off` or `on`, and IDs | Whether those [warnings](#turning-a-warning-off) are reported, from its line on. |
 
 ```rexx
 #checked off
@@ -89,11 +90,45 @@ say price.ToString()
 - A culture name that .NET does not know is [RQ0190](../diagnostics/RQ0190.md).
 - `#culture` does not reach .NET's own methods: `price.ToString()` keeps the host's culture, which is the invariant one for the
 	output shown here.
-- A [module](requires.md) has its own `#abutment`, `#checked` and `#dijkstra`, and no `#culture` ([RQ0048](../diagnostics/RQ0048.md)).
+- A [module](requires.md) has its own `#abutment`, `#checked`, `#dijkstra` and `#warn`, and no `#culture` ([RQ0048](../diagnostics/RQ0048.md)).
 - The code of an [`interpret`](interpret.md) takes its script's `#abutment`, `#checked` and `#culture`, unless it has its own.
-- In the [REPL](../repl/README.md), a directive holds for its entry and the entries after it, `#dijkstra` for its entry alone. A procedure an earlier entry
-	defined keeps that entry's `#abutment` and `#checked`. The culture is the run's, so the procedure writes in the culture of the
+- In the [REPL](../repl/README.md), a directive holds for its entry and the entries after it. A procedure an earlier entry
+	defined keeps that entry's `#abutment` and `#checked`, and the warnings that were off there. The culture is the run's, so the procedure writes in the culture of the
 	entry that calls it.
+
+### Turning a warning off
+
+A warning says that code may not do what it seems to. When it does what you mean, `#warn off` and the warning's ID say so:
+
+```rexx
+#warn off RQ0049
+say "ab""cd"
+```
+
+```output
+abcd
+```
+
+- `#warn off` counts from its line to the end of the file, or to a `#warn on` with the same ID. So it may be anywhere a clause may start, in a
+	procedure or a loop too, and it can be put around the one place it is for:
+
+```rexx
+xs as array of int = [10, 20]
+#warn off RQ0205
+say "values" xs [1].Length
+#warn on RQ0205
+say xs[1]
+```
+
+- It goes by lines and not by what runs: one in the branch of an `if` counts for the lines below it, whichever branch is taken.
+- Several IDs have a blank between them, `#warn off RQ0205 RQ0224`. With none, or without `on` or `off` first, it is
+	[RQ0060](../diagnostics/RQ0060.md). A comment may follow, to say why.
+- Hints, whose severity is info, are turned off in the same way. An error is not, and its ID is [RQ0061](../diagnostics/RQ0061.md), as is one that does not exist.
+- It can't be between a `then` or an `else` and its clause, nor between that clause and the `else`, nor between the `when`s of a `select`. Put it before the
+	whole instruction, or inside a `do`.
+- An editor shows no more of a warning that is off than the `reqq` command does.
+- `#dijkstra on` is short for `#warn on RQ0666`, the one warning that is off by default, but goes at the top of the file.
+- The warnings of the REPL's own, `RQ9004`, can't be turned off.
 
 ## Identifiers and keywords
 

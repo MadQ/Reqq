@@ -1,6 +1,6 @@
 # Diagnostics
 
-Every diagnostic Reqq reports has an ID and a page here.
+Every diagnostic Reqq reports has an ID and a page here. A warning or an info can be [turned off](../language/source.md#turning-a-warning-off).
 
 | ID | Title | Severity |
 |---|---|---|
@@ -63,6 +63,8 @@ Every diagnostic Reqq reports has an ID and a page here.
 | [RQ0057](RQ0057.md) | Package not found | error |
 | [RQ0058](RQ0058.md) | Package not loaded | error |
 | [RQ0059](RQ0059.md) | A package in two versions | error |
+| [RQ0060](RQ0060.md) | A `#warn` that is not whole | error |
+| [RQ0061](RQ0061.md) | Not the ID of a warning | error |
 
 RQ0001–RQ0099 come from the lexer and the parser; RQ0100–RQ0999 from the binder; RQ1000–RQ8999
 are run-time errors, thrown as `ReqqException` while a script runs; RQ9000 and up are the tools'

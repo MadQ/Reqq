@@ -1,0 +1,9 @@
+-- invalid: RQ0060 RQ0060 RQ0061 RQ0061 RQ0061
+-- A '#warn' that would quietly do nothing is an error: without its setting first, without an ID, with a misspelt ID, with
+-- an ID before a comma, and with the ID of an error, which can't be turned off.
+#warn RQ0049 off
+#warn off
+#warn off rq0049
+#warn off RQ0222, RQ0049
+#warn off RQ0102
+say 1

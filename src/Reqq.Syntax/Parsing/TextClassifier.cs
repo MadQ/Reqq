@@ -285,9 +285,13 @@ public static class TextClassifier
 		{
 			var token = tokens[t];
 			Comment(utf8, gapStart, token.Start, chars, spans);
+			var end = token.End;
+			// A directive's token is its whole line. A comment after it, '#warn off RQ0049 -- why', is colored as any other: as the gap that follows.
+			if (token.Kind == TokenKind.Directive)
+				end = token.Start + Parser.DirectiveLength(utf8.Slice(token.Start, token.Length));
 			if (kinds[t] != 0 && token.Length > 0)
-				Add(spans, Span(token.Start, token.End, (TextKind)(kinds[t] - 1), chars));
-			gapStart = Math.Max(gapStart, token.End);
+				Add(spans, Span(token.Start, end, (TextKind)(kinds[t] - 1), chars));
+			gapStart = Math.Max(gapStart, end);
 		}
 		Comment(utf8, gapStart, utf8.Length, chars, spans);
 		return spans;

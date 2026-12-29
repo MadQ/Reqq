@@ -31,7 +31,7 @@ public enum ScriptTextKind
 	/// <summary>A comment, <c>--</c> to the end of the line or <c>/* … */</c>.</summary>
 	Comment,
 
-	/// <summary>A directive line, <c>#abutment</c>, <c>#checked</c>, <c>#culture</c> or <c>#dijkstra</c>.</summary>
+	/// <summary>A directive line, <c>#abutment</c>, <c>#checked</c>, <c>#culture</c>, <c>#dijkstra</c> or <c>#warn</c>.</summary>
 	Directive,
 
 	/// <summary>An operator written with symbols, <c>+</c>, <c>||</c>, <c>=</c>, <c>&lt;=</c>.</summary>

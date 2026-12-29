@@ -159,6 +159,7 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 - **`#help`** lists these, and the keys when the REPL has its editor.
 
 `#abutment` is not a meta-command but Reqq's own directive, so it goes to the session as an entry.
+[`#warn off RQ0049`](../language/source.md#turning-a-warning-off) is one too, and turns that warning off for the rest of the session.
 A `use` lasts only for its entry, and needs no more: it states what code needs, and a granted type
 is there for every entry with or without one.
 

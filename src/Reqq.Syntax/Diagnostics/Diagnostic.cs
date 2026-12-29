@@ -111,7 +111,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0030: an instruction that is planned but not designed yet; the argument is its keyword.</summary>
 	NotSupportedYet = 30,
 
-	/// <summary>RQ0031: a directive (<c>#abutment</c>, <c>#checked</c>, <c>#culture</c>, <c>#dijkstra</c>) after the first clause.</summary>
+	/// <summary>RQ0031: a directive (<c>#abutment</c>, <c>#checked</c>, <c>#culture</c>, <c>#dijkstra</c>) after the first clause. <c>#warn</c> may be there.</summary>
 	DirectiveTooLate = 31,
 
 	/// <summary>RQ0032: <c>#abutment</c> or <c>#checked</c> with something other than <c>on</c> or <c>off</c>.</summary>
@@ -141,7 +141,7 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0040: a <c>use</c> after the script's first instruction, or inside a block or a procedure.</summary>
 	UseTooLate = 40,
 
-	/// <summary>RQ0041: a directive Reqq does not have: its directives are <c>#abutment</c>, <c>#checked</c>, <c>#culture</c> and <c>#dijkstra</c>.</summary>
+	/// <summary>RQ0041: a directive Reqq does not have: its directives are <c>#abutment</c>, <c>#checked</c>, <c>#culture</c>, <c>#dijkstra</c> and <c>#warn</c>.</summary>
 	UnknownDirective = 41,
 
 	/// <summary>RQ0042: <c>constant Name as Type</c> or <c>readonly Name as Type</c> with no value; the argument is the keyword and the name.</summary>
@@ -197,6 +197,12 @@ public enum DiagnosticCode : ushort
 
 	/// <summary>RQ0059: a script and its modules require one package in two versions; the arguments are its name, and the versions and the other's place.</summary>
 	PackageInTwoVersions = 59,
+
+	/// <summary>RQ0060: a <c>#warn</c> without its <c>on</c> or <c>off</c> first, or with no ID after it.</summary>
+	InvalidWarnDirective = 60,
+
+	/// <summary>RQ0061: a <c>#warn</c> for something that is not the ID of a warning or a hint, an error's among them; the argument is what it says.</summary>
+	NotAWarning = 61,
 
 	// ── The binder: RQ0100 and up ───────────────────────────────────────────────────
 
@@ -716,7 +722,9 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.NotSupportedYet => $"Not supported yet: {Argument}.",
 		DiagnosticCode.DirectiveTooLate => $"'#{Argument}' must come before the first clause: it applies to the whole file.",
 		DiagnosticCode.InvalidSwitchDirective => $"'#{Argument}' takes 'on' or 'off', and nothing after it but a comment.",
-		DiagnosticCode.UnknownDirective => $"'#{Argument}' is not a directive: Reqq's are '#abutment', '#checked', '#culture' and '#dijkstra'.",
+		DiagnosticCode.UnknownDirective => $"'#{Argument}' is not a directive: Reqq's are '#abutment', '#checked', '#culture', '#dijkstra' and '#warn'.",
+		DiagnosticCode.InvalidWarnDirective => "'#warn' takes 'on' or 'off', and then the IDs of the warnings, with blanks between them: '#warn off RQ0205'.",
+		DiagnosticCode.NotAWarning => $"'{Argument}' is not the ID of a warning. '#warn' turns warnings and hints on and off; an error is always one.",
 		DiagnosticCode.ConstantWithoutValue => $"'{Argument}' needs a value: {Argument} = value.",
 		DiagnosticCode.UnknownCulture => Argument is ""
 			? "'#culture' takes a culture's name, as in '#culture nl-BE', or 'invariant'."
