@@ -505,6 +505,15 @@ sealed partial class BodyBinder
 			Report(DiagnosticCode.NotBeforeComparison, node, Operators.Spelling(op), left.Type.Name);
 
 		var shift = op is BinaryOperator.ShiftLeft or BinaryOperator.ShiftRight or BinaryOperator.UnsignedShiftRight;
+		// 'c - '0'', ''0' + n' and 'c >= '0'' mean the codes, bits too: as a number already, a digit there is no RQ0230. Nobody multiplies by a character.
+		if (operandType.WithoutNullable.IsNumeric && !shift && op is not (BinaryOperator.Multiply or BinaryOperator.Divide or BinaryOperator.Remainder or BinaryOperator.Power))
+		{
+			if (WrittenDigit(left) is { } first)
+				left = new BoundLiteral(left.Syntax, (int)first, TypeSymbol.Int);
+			if (WrittenDigit(right) is { } second)
+				right = new BoundLiteral(right.Syntax, (int)second, TypeSymbol.Int);
+		}
+
 		var l = Convert(left, operandType, left.Syntax);
 		var r = Convert(right, shift && !operandType.IsDynamicOrError
 			? right.Type.IsNullableValue ? TypeSymbol.NullableOf(TypeSymbol.Int) : TypeSymbol.Int
@@ -1019,6 +1028,8 @@ sealed partial class BodyBinder
 
 		var literal = expression as BoundLiteral;
 		var kind = Conversions.ClassifyImplicit(expression.Type, type, literal);
+		if (kind != ConversionKind.None)
+			WarnOfDigit(expression, type, where);
 		switch (kind)
 		{
 			case ConversionKind.None:
@@ -1067,14 +1078,6 @@ sealed partial class BodyBinder
 		if (operand.Type.Kind == TypeKind.Dynamic && ReadsText(type))
 			return new BoundConversion(call, operand, type, ConversionKind.FromDynamic, IsChecked, DynamicOperatorBinder.ForExplicitConversion(program.Types, type, IsChecked)) { ReadsText = true };
 
-		// Both quotes make a string in Rexx, where int('5') is 5: here it would silently be 53. A char variable, or a letter, is cast.
-		if (operand is BoundLiteral { Value: char digit } && char.IsAsciiDigit(digit) && arguments[0].Kind == NodeKind.Literal && ReadsText(type) && !type.ClrType.IsEnum
-			&& type.ClrType != typeof(char) && type != TypeSymbol.Bool)
-		{
-			Report(DiagnosticCode.CastOfDigit, call, type.Name, digit.ToString());
-			return new BoundError(call);
-		}
-
 		var converted = ConvertExplicitly(operand, type, call);
 		// 'DayOfWeek(Monday)' says which Monday is meant, so what expects the enum takes the cast's value, not the name (ClashIn).
 		if (EnumOf(converted.Type) is null)
@@ -1082,6 +1085,23 @@ sealed partial class BodyBinder
 		return converted is BoundLiteral { Value: var value }
 			? new BoundLiteral(call, value, converted.Type)
 			: new BoundConversion(call, converted, converted.Type, ConversionKind.Identity, false);
+	}
+
+	/// <summary>The digit that <paramref name="expression"/> is, when it is one written in single quotes, <c>'5'</c>; null for a constant's name, which was given on purpose.</summary>
+	static char? WrittenDigit(BoundExpression expression) =>
+		expression is BoundLiteral { Value: char digit, Syntax.Kind: NodeKind.Literal } && char.IsAsciiDigit(digit) ? digit : null;
+
+	/// <summary>
+	/// RQ0230 for a digit in single quotes that becomes a number (numeric model §4): both quotes make a string in Rexx, where <c>n = '5'</c> can be
+	/// counted with, and here <c>n</c> would be 53 without a word. A letter's code, and a variable's, is asked for on purpose.
+	/// </summary>
+	void WarnOfDigit(BoundExpression expression, TypeSymbol type, SyntaxNode where)
+	{
+		if (WrittenDigit(expression) is { } digit && type.Kind == TypeKind.Clr && type.WithoutNullable.ClrType is var number && number != typeof(char) && IsNumber(number))
+			Report(DiagnosticCode.DigitAsNumber, where, digit.ToString());
+
+		static bool IsNumber(Type type) =>
+			type.GetInterfaces().Any(face => face.IsGenericType && face.GetGenericTypeDefinition() == typeof(System.Numerics.INumberBase<>));
 	}
 
 	static readonly System.Reflection.MethodInfo TextRead = typeof(TextReading).GetMethod(nameof(TextReading.Read))!;
@@ -1155,6 +1175,7 @@ sealed partial class BodyBinder
 		var kind = Conversions.ClassifyExplicit(expression.Type, type);
 		if (kind != ConversionKind.None)
 		{
+			WarnOfDigit(expression, type, where);
 			if (literal?.Value is { } value && Conversions.FoldsExplicitly(kind) && !type.IsNullableValue)
 			{
 				var converted = kind == ConversionKind.ExplicitEnum

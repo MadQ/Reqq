@@ -135,8 +135,11 @@ reads the number (*decided and built 2026-12-29*).
 - A constructor that takes the text wins, and so does a type's own explicit operator from `string`. A type that is not
 	`ISpanParsable` but has a `Parse(string)` is still RQ0145.
 - A `dynamic` value that holds text is read by a cast to a keyword type or an enum. An `object`'s cast is unboxing, and stays it.
-- **`int('5')` is RQ0230.** Both quotes make a string in Rexx, and here it would silently be 53. Only for a digit written in the
-	cast: a `char` variable's code, and a letter's, are asked for on purpose.
+- **A digit in single quotes that becomes a number is the warning RQ0230.** Both quotes make a string in Rexx, and here `n as int = '5'`, `int('5')`
+	and `'5' * 2` would silently count with 53. The conversion stays C#'s, so it is a warning and not an error (*decided 2026-12-29*; for a few
+	hours it was an error, for the cast alone), which `#warn off` answers. It is reported wherever the digit is converted to a number, but not for the
+	operands of `+`, `-`, a comparison or the bit operators, as `c - '0'`, `'0' + n` and `c >= '0'` mean the codes. Only for a digit written
+	there: a `char` variable's code, a constant's and a letter's are asked for on purpose.
 
 - It works for every keyword type, the named numeric types of §3 (`Half`, `Int128`, `UInt128`,
 	`BigInteger`, `Complex`) included, and a user-defined `explicit` operator counts:
@@ -514,3 +517,5 @@ Decided (2026-12-11): the functional cast for keyword types and enums (§4).
 - 2026-12-29: §4 a cast of a string reads it, by the rule and the code of a typed `parse` target, for every type one takes;
 	RQ0145 is left for a type with only a `Parse` of its own, and RQ0230 is new: `int('5')`. **Breaking:** `int('5')` was 53, and a
 	`dynamic` value that holds text threw `InvalidCastException` in a cast to a number.
+- 2026-12-29: §4 RQ0230 is a warning, and for every digit in single quotes that becomes a number, `n as int = '5'` and `'5' * 2` too, not for a cast
+	alone. `int('5')` is 53 again, so nothing breaks.

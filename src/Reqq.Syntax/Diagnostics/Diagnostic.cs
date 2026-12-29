@@ -645,8 +645,8 @@ public enum DiagnosticCode : ushort
 	/// <summary>RQ0229: a <c>select</c> that is a value, whose values have no type that all of them convert to (language design §7); the argument is their types, or null when none has one.</summary>
 	UntypedSelect = 229,
 
-	/// <summary>RQ0230: a cast of a digit in single quotes to a number, <c>int('5')</c>, which would be the character's code and not the digit; the arguments are the type and the digit.</summary>
-	CastOfDigit = 230,
+	/// <summary>RQ0230: a digit in single quotes that becomes a number, <c>n as int = '5'</c>: the character's code, and not the digit. A warning; the argument is the digit.</summary>
+	DigitAsNumber = 230,
 
 	/// <summary>RQ0666: a <c>jump</c> without <c>anyway</c>, where <c>#dijkstra on</c> asks for this warning.</summary>
 	JumpConsideredHarmful = 666,
@@ -669,7 +669,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.PatternPartUseless or DiagnosticCode.PatternAlwaysSame => DiagnosticSeverity.Warning,
 		DiagnosticCode.EntryPointIgnored or DiagnosticCode.StringsTouch => DiagnosticSeverity.Warning,
 		DiagnosticCode.ObjectComparedWithText or DiagnosticCode.NotBeforeComparison or DiagnosticCode.DefaultAfterText => DiagnosticSeverity.Warning,
-		DiagnosticCode.JumpConsideredHarmful => DiagnosticSeverity.Warning,
+		DiagnosticCode.DigitAsNumber or DiagnosticCode.JumpConsideredHarmful => DiagnosticSeverity.Warning,
 		// It can be meant: 'if "Dr. " name = title'.
 		DiagnosticCode.ComparisonAfterText => DiagnosticSeverity.Info,
 		_ => DiagnosticSeverity.Error,
@@ -860,7 +860,7 @@ public readonly record struct Diagnostic(DiagnosticCode Code, TextSpan Span, str
 		DiagnosticCode.CommandInputType => $"A command's input is a string, or a sequence of values, a line for each (not of bytes), and this is {Argument}. For a value's text, write $\"{{value}}\".",
 		DiagnosticCode.LeavesFinally => $"'{Argument}' cannot leave a 'finally', which runs while its block is already being left: move it after the 'try'.",
 		DiagnosticCode.CastIsNotParse => $"A cast cannot read this type from text: no conversion from string to {Argument}. Did you mean '{Argument}.Parse(…)'?",
-		DiagnosticCode.CastOfDigit => $"'{Argument2}' in single quotes is a character, and its cast is its code, {(int)Argument2![0]}. For the number, use double quotes: '{Argument}(\"{Argument2}\")'.",
+		DiagnosticCode.DigitAsNumber => $"'{Argument}' in single quotes is a character, and as a number it is its code, {(int)Argument![0]}. For the number {Argument}, leave the quotes out.",
 		DiagnosticCode.AsyncNotTask => $"{Argument} is async, so it gives a Task, which '{Argument2}' does not return: nothing could await it, and an error in it would surface only when the run ends.",
 		DiagnosticCode.ExposedNotAssignable => Argument2 is null
 			? $"'{Argument}' is exposed by the host to be read: it gave no setter, so a script cannot assign it."

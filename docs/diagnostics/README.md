@@ -204,7 +204,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0227](RQ0227.md) | A script that can't be built into a program | error |
 | [RQ0228](RQ0228.md) | A type that two libraries have | error |
 | [RQ0229](RQ0229.md) | An `if` or a `select` whose values have no common type | error |
-| [RQ0230](RQ0230.md) | A cast of a digit in single quotes | error |
+| [RQ0230](RQ0230.md) | A digit in single quotes becomes a number | warning |
 | [RQ0666](RQ0666.md) | Jump considered harmful | warning |
 
 | ID | Title | Severity |
