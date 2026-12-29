@@ -29,6 +29,7 @@
 		<PackageReference Include="Microsoft.VisualStudio.ProjectSystem.VS" ExcludeAssets="runtime" />
 		<!-- Not used here, only raised: see Directory.Packages.props. -->
 		<PackageReference Include="MessagePack" ExcludeAssets="runtime" />
+		<PackageReference Include="Microsoft.Build.Tasks.Core" ExcludeAssets="runtime" />
 	</ItemGroup>
 
 	<!-- The grammar and the configuration are Visual Studio Code's own files, not copies. -->

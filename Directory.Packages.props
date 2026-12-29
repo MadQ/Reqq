@@ -26,6 +26,8 @@
 		<PackageVersion Include="Microsoft.VisualStudio.ProjectSystem.VS" Version="17.9.380" />
 		<!-- Visual Studio's own packages ask for 2.5.192, which has known vulnerabilities. It is not in the extension: Visual Studio has its own. -->
 		<PackageVersion Include="MessagePack" Version="2.5.315" />
+		<!-- ProjectSystem.VS asks for 17.6.3, which has a known vulnerability. Not in the extension either. -->
+		<PackageVersion Include="Microsoft.Build.Tasks.Core" Version="17.8.43" />
 
 		<!-- Tests and benchmarks -->
 		<PackageVersion Include="TUnit" Version="1.95.10" />
