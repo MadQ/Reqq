@@ -417,8 +417,8 @@ public class AsyncMachineTests
 	/// <remarks>
 	/// <para>
 	/// <see cref="ClosingThreads"/> gives the call its first thread and throws for the next, which the state machine asks for
-	/// when the wait for <see cref="Gate.Unflowed"/> ends. (Not <see cref="Gate.Later"/>: on a slow machine its task was done
-	/// before the body awaited it, so the body never gave up its thread and reached its end.) That request is made in the awaiter's continuation, on the thread pool,
+	/// when the wait for <see cref="Gate.Left"/> ends. (Not a wait of some milliseconds: on a slow machine it was over
+	/// before the body had given up its thread, so the body went on there and reached its end.) That request is made in the awaiter's continuation, on the thread pool,
 	/// where nothing would catch the error: before the review of slice 5c1 only <see cref="OutOfMemoryException"/> and
 	/// <see cref="ThreadStartException"/> were handled there, and anything else escaped and left the call unfinished, so the run
 	/// waited for it until the bound failed the test.
@@ -439,7 +439,7 @@ public class AsyncMachineTests
 			end
 
 			async procedure waits()
-				await Gate.Unflowed(20)
+				await Gate.Left()
 				return "not reached"
 			end
 			""";
@@ -562,6 +562,9 @@ public static class Gate
 	/// <summary>Something to await that is done after <paramref name="delay"/> milliseconds, and that does not flow the context.</summary>
 	public static NoFlow Unflowed(int delay) => new(delay);
 
+	/// <summary>As <see cref="Unflowed"/>, but done once the thread that awaits it has ended: for a body that gives up a thread nothing else runs on.</summary>
+	public static NoFlow Left() => new(-1);
+
 	/// <summary>
 	/// An awaitable whose continuation runs on the thread pool without the <see cref="ExecutionContext"/> of whoever awaited
 	/// it (<see cref="ThreadPool.UnsafeQueueUserWorkItem(WaitCallback, object?)"/>): what a state machine must make up for by
@@ -579,13 +582,17 @@ public static class Gate
 		/// <summary>Never: every await of it is a real wait.</summary>
 		public bool IsCompleted => false;
 
-		/// <summary>Runs <paramref name="continuation"/> on the pool after the delay, in the pool's own empty context.</summary>
+		/// <summary>Runs <paramref name="continuation"/> on the pool after the delay, or once this thread has ended when that is negative, in the pool's own empty context.</summary>
 		public void OnCompleted(Action continuation)
 		{
 			var wait = delay;
+			var awaiting = Thread.CurrentThread;
 			ThreadPool.UnsafeQueueUserWorkItem(_ =>
 			{
-				Thread.Sleep(wait);
+				if (wait < 0)
+					awaiting.Join();
+				else
+					Thread.Sleep(wait);
 				continuation();
 			}, null);
 		}
