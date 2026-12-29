@@ -139,7 +139,9 @@ static class CallDescriber
 						(left, place) = (open.Count, token.End);
 					break;
 				case TokenKind.InterpolationEnd:
-					CloseLeft();
+					// Only at the end of a hole the caret is in, not of one that starts after it.
+					if (open.SkipWhile(bracket => bracket != hole).Count() <= left)
+						CloseLeft();
 					while (open.TryPop(out var bracket) && bracket != hole) { }
 					if (open.Count < left)
 						(left, isPastHole) = (open.Count, true);

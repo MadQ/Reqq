@@ -68,6 +68,7 @@ public class DescribeCallTests
 	[Arguments("call add (1), (|2", "add(a as int, «b as int = 2») as int")]
 	[Arguments("say Math.Abs($\"{add(1, |2)}\"", "add(a as int, «b as int = 2») as int")]
 	[Arguments("[1].ToList().ForEach(lam w do\n\tadd(w, |\nend)", "add(a as int, «b as int = 2») as int")]
+	[Arguments("say Math.Abs(add(|1, $\"{2}{3}\".Length", "add(«a as int», b as int = 2) as int")]
 	[Arguments("say add(\n\t1,\n\t|2\n)", "add(a as int, «b as int = 2») as int")]
 	public async Task An_unfinished_call_has_help(string script, string expected) =>
 		await Assert.That(Describe(script + Add)).IsEqualTo(expected);
