@@ -263,7 +263,7 @@ public sealed class ReplEditor : IDisposable
 				{ Key: ConsoleKey.DownArrow, Modifiers: 0 } or { Key: ConsoleKey.N, Modifiers: ConsoleModifiers.Control } => 1,
 				{ Key: ConsoleKey.UpArrow, Modifiers: 0 } or { Key: ConsoleKey.P, Modifiers: ConsoleModifiers.Control } => -1,
 				_ => 0,
-			}, closes: !CompletionOpen && keyPress.ConsoleKeyInfo.Key == ConsoleKey.Escape);
+			}, closes: !CompletionOpen && keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Escape, Modifiers: 0 });
 			if (CompletionOpen)
 			{
 				var key = keyPress.ConsoleKeyInfo;
