@@ -167,6 +167,9 @@ Method ToUpperOrdinal
 - It does more work than `Classify`: call it when the user asks for completion, such as on Tab. To find only where the word
 	starts, use the static `ReqqSession.WordStart`.
 
+`DescribeCall` takes the same two, and says what the call around the caret takes and which argument is there, as
+[the engine's](errors-and-cancelling.md) does for a script. It knows the session's variables and procedures, and is null outside a call.
+
 ## See also
 
 - [The REPL](../repl/README.md): how the `reqq` command's prompt behaves.

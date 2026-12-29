@@ -103,6 +103,9 @@ You don't have to know the members by heart: the list after the dot has them. **
 **Esc** closes the list, and **Ctrl+Space** opens it again. If you would rather have it only when you ask, and after a dot, type `#complete off`. For a list that waits until you
 pause, type `#complete on 400ms`. The next session remembers either.
 
+Nor what a method takes: after the `(` you see its parameters, with the one underlined that you are typing. `DateTime(` can be called in several ways, so **Up** and
+**Down** go through them, and **Esc** closes the help.
+
 ## When an entry is wrong
 
 The error names the place in your entry, and an ID. An entry with a mistake like this one runs nothing, and your variables are as

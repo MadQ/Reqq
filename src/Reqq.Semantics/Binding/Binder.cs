@@ -66,7 +66,7 @@ public static class Binder
 	/// (<see cref="BoundProgram.EntryVariables"/>), and one not declared with a type may change it (<see cref="VariableSymbol.MayChangeType"/>).
 	/// <paramref name="trace"/>: the session traces, or pauses, as a setting an entry makes goes on to the entries after it.
 	/// </summary>
-	public static BoundProgram BindEntry(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, CaretView? caret = null) => new ProgramBinder(tree, types, given, trace) { IsEntry = true, Caret = caret }.Bind();
+	public static BoundProgram BindEntry(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, CaretView? caret = null, CallView? call = null) => new ProgramBinder(tree, types, given, trace) { IsEntry = true, Caret = caret, Call = call }.Bind();
 
 	/// <summary>
 	/// Whether the top-level <paramref name="clause"/> of <paramref name="tree"/> is a module's <c>main</c>, or <c>Main</c>: what the

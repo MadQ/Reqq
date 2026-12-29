@@ -38,6 +38,32 @@ static class CallDescriber
 		}
 	}
 
+	/// <summary>The same for an entry of a session, which is bound with what the entries before it defined below its own text.</summary>
+	/// <param name="text">The entry.</param>
+	/// <param name="caret">Where the caret is, in UTF-16 characters.</param>
+	/// <param name="parse">Parses an entry.</param>
+	/// <param name="close">Closes the brackets and blocks an entry has open at its end, so that they don't take in what is below it.</param>
+	/// <param name="bind">Binds an entry with a view of its call.</param>
+	public static ScriptCall? DescribeEntry(string text, int caret, Func<string, ParseResult> parse, Func<ParseResult, ParseResult> close, Action<ParseResult, CallView> bind)
+	{
+		var at = Encoding.UTF8.GetByteCount(text.AsSpan(0, caret));
+		var tree = parse(text);
+		if (tree.IsTooDeep || Find(tree, at) is null)
+			return null;
+		// Where a block lambda has no 'end' yet, a bracket after it hides it from what closes the entry. Without what is after the caret, there is no such bracket.
+		return Bound(Closed(text, tree, at) ?? text) ?? Bound(text[..caret]);
+
+		ScriptCall? Bound(string text)
+		{
+			var tree = close(parse(text));
+			if (tree.IsTooDeep || Find(tree, at) is not { } call)
+				return null;
+			var view = new CallView(call.Node.Index);
+			bind(tree, view);
+			return Show(call, view);
+		}
+	}
+
 	/// <summary>The innermost call whose arguments <paramref name="at"/>, in UTF-8 bytes, is among; null for none, and in the lines of a block lambda that is an argument, as those are code of their own.</summary>
 	static CallAt? Find(ParseResult tree, int at)
 	{

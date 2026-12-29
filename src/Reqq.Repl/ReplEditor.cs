@@ -16,7 +16,8 @@ namespace Reqq.Repl;
 /// (<see cref="ReqqSession.Classify"/>), with a shade of the terminal's background behind the groups of a condition
 /// (<see cref="ReqqSession.Groups"/>) where the terminal says what that is, unless the <c>NO_COLOR</c> environment variable is set to anything.
 /// A completion list (<see cref="ReqqSession.Complete"/>) opens as a word is typed (<see cref="CompletesAsYouType"/>), after a dot, on Ctrl+Space, and on Tab after part
-/// of a word; Tab elsewhere indents. A bracket or a quote is closed as it is typed (<see cref="Pairs"/>).
+/// of a word; Tab elsewhere indents. A bracket or a quote is closed as it is typed (<see cref="Pairs"/>). A call's <c>(</c> and <c>,</c> open help with its arguments
+/// (<see cref="ReqqSession.DescribeCall"/>).
 /// </summary>
 /// <remarks>
 /// For a console whose standard input and output are not redirected: PrettyPrompt draws on standard
@@ -57,7 +58,7 @@ public sealed class ReplEditor : IDisposable
 
 		prompt = new Prompt(historyPath, callbacks, console, new PromptConfiguration(
 			// Not Enter, which would then never be asked about: see TransformKeyPressAsync.
-			keyBindings: new KeyBindings(commitCompletion: new([new(ConsoleKey.Tab)])), prompt: promptText));
+			keyBindings: new KeyBindings(commitCompletion: new([new(ConsoleKey.Tab)]), triggerOverloadList: new([new('('), new(',')])), prompt: promptText));
 		// After PrettyPrompt has set the console up, and before it reads a key.
 		if (colors)
 			console.Ask();
@@ -117,6 +118,7 @@ public sealed class ReplEditor : IDisposable
 		// No list is open when a read starts, whether or not PrettyPrompt said the last one closed (Ctrl+C with it open).
 		callbacks.CompletionOpen = false;
 		callbacks.Menu.Reset();
+		callbacks.Help.Reset();
 		var result = prompt.ReadLineAsync().GetAwaiter().GetResult();
 		if (result is EndOfInput)
 			return null;
@@ -255,6 +257,13 @@ public sealed class ReplEditor : IDisposable
 			before = (text, caret);
 			seen = before;
 			Menu.BeforeKey(text, caret);
+			// The open list has these keys before the help does.
+			Help.BeforeKey(CompletionOpen ? 0 : keyPress.ConsoleKeyInfo switch
+			{
+				{ Key: ConsoleKey.DownArrow, Modifiers: 0 } or { Key: ConsoleKey.N, Modifiers: ConsoleModifiers.Control } => 1,
+				{ Key: ConsoleKey.UpArrow, Modifiers: 0 } or { Key: ConsoleKey.P, Modifiers: ConsoleModifiers.Control } => -1,
+				_ => 0,
+			}, closes: !CompletionOpen && keyPress.ConsoleKeyInfo.Key == ConsoleKey.Escape);
 			if (CompletionOpen)
 			{
 				var key = keyPress.ConsoleKeyInfo;
@@ -279,6 +288,24 @@ public sealed class ReplEditor : IDisposable
 				&& Guarded(() => Menu.Items(text, caret).Count > 0, false))
 				keyPress = new(new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, shift: false, alt: false, control: true), null);
 			return Task.FromResult(keyPress);
+		}
+
+		// ── Help with a call ─────────────────────────────────────────────────────────
+
+		/// <summary>Which overloads the help shows.</summary>
+		public CallHelp Help { get; } = new(session);
+
+		/// <summary>What the call at the caret takes, with the parameter marked that the argument is for; nothing when that throws (see <see cref="Guarded"/>).</summary>
+		protected override Task<(IReadOnlyList<OverloadItem>, int ArgumentIndex)> GetOverloadsAsync(string text, int caret, CancellationToken cancellationToken) =>
+			Task.FromResult(Guarded<(IReadOnlyList<OverloadItem>, int)>(() => ([.. Help.Items(text, caret).Select(Shown)], 0), ([], 0)));
+
+		/// <summary>Bold and underlined, which is no color, so <c>NO_COLOR</c> keeps it.</summary>
+		static OverloadItem Shown(ScriptSignature signature)
+		{
+			var text = signature.Current is { } current && signature.Parameters[current] is var parameter
+				? new FormattedString(signature.Text, new FormatSpan(parameter.Start, parameter.Length, new ConsoleFormat(Bold: true, Underline: true)))
+				: new FormattedString(signature.Text);
+			return new(text, FormattedString.Empty, FormattedString.Empty, []);
 		}
 
 		// ── Completion ───────────────────────────────────────────────────────────────
