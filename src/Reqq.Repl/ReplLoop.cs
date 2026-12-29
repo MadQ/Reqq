@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Reqq.Hosting;
 using Reqq.Runtime;
@@ -9,7 +10,8 @@ namespace Reqq.Repl;
 /// or a line at a time until it is whole (<see cref="ReqqSession.IsComplete"/>), runs it in a
 /// <see cref="ReqqSession"/> and reports its errors, until the input ends or an entry runs <c>exit</c>.
 /// A line that starts with <c>#</c> and a meta-command's name (<c>#allow</c>, <c>#load</c>,
-/// <c>#help</c>, and <c>#address</c> when the host offers it) is run by the loop, not the session.
+/// <c>#help</c>, and <c>#address</c> when the host offers it) is run by the loop, not the session, and so is one that starts with <c>!</c>, a command
+/// for the platform's shell, when the host runs those (<see cref="Shell"/>).
 /// </summary>
 /// <remarks>
 /// What the entries say goes to the session's engine's <see cref="ReqqEngine.Output"/>. Errors go to the
@@ -106,6 +108,26 @@ public sealed partial class ReplLoop
 	public Func<string, string?>? Address { get; init; }
 
 	/// <summary>
+	/// Runs the command after a <c>!</c> (<c>!git status</c>), the rest of the line as typed, in the platform's shell, and gives its exit code when it has ended; or gives
+	/// null and runs nothing while the user has not allowed commands, an error RQ9011. The token is cancelled by <see cref="CancelEntry"/>. Null, the default, when the
+	/// host runs none: <c>!</c> then means nothing, and <c>#help</c> does not list it.
+	/// </summary>
+	public Func<string, CancellationToken, int?>? Shell { get; init; }
+
+	/// <summary>
+	/// Whether a Ctrl+C that comes now is for a command of a <c>!</c>. A console gives the key to the command as well, which may go on after it, as an interpreter or an editor
+	/// does: so a host's Ctrl+C handler leaves it to the command then, and does not call <see cref="CancelEntry"/>, which would end it. True for a moment after the command
+	/// has ended too, until something else runs: the key may have ended it before the host hears of the key.
+	/// </summary>
+	public bool IsInCommand =>
+		Volatile.Read(ref isInCommand) || Volatile.Read(ref running) is null && Volatile.Read(ref commandEnded) is not 0 and var ended && Stopwatch.GetElapsedTime(ended) < TimeSpan.FromSeconds(1);
+
+	bool isInCommand;
+
+	/// <summary>When the last command ended, as <see cref="Stopwatch"/> counts; 0 for none.</summary>
+	long commandEnded;
+
+	/// <summary>
 	/// Runs <c>#register</c>, given true, and <c>#unregister</c>, given false: whether the platform runs script files with
 	/// the host, which says how it went. Null, the default, when the host is no program that could: they are then no
 	/// meta-commands, and <c>#help</c> does not list them.
@@ -136,6 +158,8 @@ public sealed partial class ReplLoop
 	/// <returns>The value <c>exit</c> was given; null when there was none, or the input ended.</returns>
 	public object? Run()
 	{
+		if (editor is not null)
+			editor.IsCommand = text => ShellCommand(text) is not null;
 		while (true)
 		{
 			var text = editor is not null ? editor.ReadEntry() : ReadLines();
@@ -168,8 +192,8 @@ public sealed partial class ReplLoop
 			if (string.IsNullOrWhiteSpace(text))
 				return text;
 
-			// A meta-command is a line of its own, whole as it is.
-			if ((entry.Count == 1 && MetaCommand(text) is not null) || session.IsComplete(text))
+			// A meta-command is a line of its own, whole as it is, and so is a command for the shell.
+			if ((entry.Count == 1 && (MetaCommand(text) is not null || ShellCommand(text) is not null)) || session.IsComplete(text))
 				return text;
 		}
 	}
@@ -181,6 +205,12 @@ public sealed partial class ReplLoop
 		if (MetaCommand(text) is { } meta)
 		{
 			RunMetaCommand(meta.Name, meta.Argument, text);
+			return false;
+		}
+
+		if (ShellCommand(text) is { } command)
+		{
+			RunShell(command);
 			return false;
 		}
 
@@ -266,6 +296,54 @@ public sealed partial class ReplLoop
 		return (name, (newline < 0 ? rest : rest[..newline]).Trim().ToString());
 	}
 
+	/// <summary>What <paramref name="text"/> has after its <c>!</c>, all its lines; null when it starts with none, or the host runs no commands (<see cref="Shell"/>). No entry of Reqq starts so.</summary>
+	string? ShellCommand(string text)
+	{
+		var line = text.AsSpan().Trim();
+		return Shell is not null && line is ['!', .. var command] ? command.Trim().ToString() : null;
+	}
+
+	void RunShell(string command)
+	{
+		if (command.Length == 0)
+		{
+			MetaError("RQ9001", "'!' takes the command to run: '!git status'.");
+			return;
+		}
+
+		if (command.AsSpan().IndexOfAny('\n', '\r') >= 0)
+		{
+			MetaError("RQ9001", "'!' takes a command of one line: type what follows on a line of its own.");
+			return;
+		}
+
+		var cancel = new CancellationTokenSource();
+		Volatile.Write(ref running, cancel);
+		Volatile.Write(ref isInCommand, true);
+		try
+		{
+			if (Shell!(command, cancel.Token) is not { } code)
+				MetaError("RQ9011", "'!' runs a command as you, which is not allowed yet: type '#address shell', and then the command again.");
+			else if (code != 0)
+				errors.WriteLine($"exit code {code}");
+		}
+		catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+		{
+			MetaError("RQ1010", "The command was stopped.");
+		}
+		catch (Exception e)
+		{
+			// Such as a shell that can't be started. The session goes on.
+			MetaError(e.GetType().Name, e.Message);
+		}
+		finally
+		{
+			Volatile.Write(ref commandEnded, Stopwatch.GetTimestamp());
+			Volatile.Write(ref isInCommand, false);
+			Volatile.Write(ref running, null);
+		}
+	}
+
 	void RunMetaCommand(string name, string argument, string text)
 	{
 		// Only the first line is the command: what follows it would be run by no one.
@@ -298,6 +376,8 @@ public sealed partial class ReplLoop
 				break;
 			default:
 				var help = Address is null ? Help : Help.Replace("  #load", AddressHelp + "  #load");
+				if (Shell is not null)
+					help = help.Replace("  exit  ", ShellHelp + "  exit  ");
 				errors.WriteLine((Register is null ? help : help.Replace("  #help", RegisterHelp + "  #help")) + (editor is null ? "" : EditorKeys));
 				break;
 		}
@@ -425,6 +505,9 @@ public sealed partial class ReplLoop
 
 	/// <summary>The line <c>#help</c> adds for <c>#address</c>, when the host offers environments.</summary>
 	const string AddressHelp = "  #address <name>   add an address environment, as --address does\n";
+
+	/// <summary>The line <c>#help</c> adds for <c>!</c>, when the host runs commands.</summary>
+	const string ShellHelp = "  !<command>        run a command in the system's shell, once '#address shell' allows it\n";
 
 	/// <summary>The line <c>#help</c> adds for <c>#register</c>, when the host registers.</summary>
 	const string RegisterHelp = "  #register         run .reqq files by their name, on Windows; #unregister takes it back\n";

@@ -134,6 +134,7 @@ Type Reqq: an entry runs when it is whole, and an expression says its value.
   #load <path>      run a script in the session; its variables and procedures stay
   #register         run .reqq files by their name, on Windows; #unregister takes it back
   #help             this list
+  !<command>        run a command in the system's shell, once '#address shell' allows it
   exit              end the REPL
 ```
 
@@ -151,7 +152,8 @@ reqq> File.Exists("tools.reqq")
 False
 ```
 
-It is `False` as there is no such file yet: the next section makes it. To run programs, type `#address shell` instead.
+It is `False` as there is no such file yet: the next section makes it. To run programs, type `#address shell` instead. Then a line such as
+`!git status` goes to [your system's shell](../../repl/README.md#commands-for-your-shell).
 
 The grant lasts until you leave. (A script file is different: there `reqq` asks, and `a` settles it for that script.) If you want
 no grants at all, start the REPL [without the sandbox](../../language/command.md#no-sandbox); then it can do anything you can.

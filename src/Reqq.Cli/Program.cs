@@ -958,8 +958,11 @@ static class Command
 			if (name != ShellEnvironment.Name)
 				return $"No address environment '{name}': the reqq command offers '{ShellEnvironment.Name}', which adds '{ShellEnvironment.CaptureName}' too.";
 			AddShell(engine);
+			shell = true;
 			return null;
 		};
+		// '!git status': what 'address shell' may run could be the shell itself, so the same yes is for both.
+		Func<string, CancellationToken, int?> command = (line, cancellationToken) => shell ? ShellEnvironment.RunLine(line, cancellationToken).GetAwaiter().GetResult() : null;
 		Action<bool> register = on => Register(on);
 		string? types = null;
 		Action<IReadOnlyList<Type>, IReadOnlyList<string>> hint = (missing, namespaces) =>
@@ -992,20 +995,21 @@ static class Command
 		object? value;
 		if (Console.IsOutputRedirected || Console.WindowWidth == 0 || Console.WindowHeight == 0)
 		{
-			loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
-			Console.CancelKeyPress += (_, e) => e.Cancel = loop.CancelEntry();
+			loop = new ReplLoop(session, Console.In, Console.Error, Console.Error) { Allow = allow, Address = address, Shell = command, Register = register, MissingGrants = hint, Failed = failed };
+			Console.CancelKeyPress += (_, e) => e.Cancel = loop.IsInCommand || loop.CancelEntry();
 			value = loop.Run();
 		}
 		else
 		{
 			using var editor = new ReplEditor(session, StatePath("history"), settingsPath: StatePath("settings"));
-			loop = new ReplLoop(session, editor, Console.Error) { Links = !Console.IsErrorRedirected, Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
+			loop = new ReplLoop(session, editor, Console.Error) { Links = !Console.IsErrorRedirected, Allow = allow, Address = address, Shell = command, Register = register, MissingGrants = hint, Failed = failed };
 
 			// Added after the editor's handler (see ReplEditor), so this one decides. Ending reqq gives the
 			// console back as it was first. At the prompt Ctrl+C is a key press, so this never sees it there.
 			Console.CancelKeyPress += (_, e) =>
 			{
-				if (loop.CancelEntry())
+				// A command of a '!' got the key too, and does with it what it does.
+				if (loop.IsInCommand || loop.CancelEntry())
 				{
 					e.Cancel = true;
 					return;
