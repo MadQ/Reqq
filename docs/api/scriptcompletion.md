@@ -61,13 +61,17 @@ The word that replaces the one typed: a name, without the brackets of a call.
 ### TextAt
 
 ```csharp
-public string TextAt(string text, int caret)
+public ValueTuple<string, int> TextAt(string text, int caret)
 ```
 
-What to put in place of the word typed before `caret` in `text`: the word, with its blank ([`TakesBlank`](scriptcompletion.md#takesblank)) where none is there yet.
+What to put in place of the word typed before `caret` in `text`, and where the caret goes in it: the word, with its blank ([`TakesBlank`](scriptcompletion.md#takesblank)) or the brackets of its call where none are there yet. The caret goes between the brackets, as in `TryParse(|)`, or after them when there is nothing to pass, as in `ToArray()|`.
 
 - `text`: The text it is picked in.
 - `caret`: Where the caret is, in UTF-16 characters.
+
+Returns: The text, and the caret's place in it, in UTF-16 characters from its start.
+
+There are no brackets where a method is named and not called: after `call`, before an `of`, for a method that needs one, such as `OfType`, and where a function is wanted, as in `words.Select(int.Parse)`.
 
 ### ToString
 

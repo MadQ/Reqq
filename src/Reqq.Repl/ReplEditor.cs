@@ -240,8 +240,12 @@ public sealed class ReplEditor : IDisposable
 				{
 					FormattedString detail = item.Detail;
 					items.Add(new CompletionItem(item.Text, item.Text, getExtendedDescription: _ => Task.FromResult(detail),
-						getComplexTextEdit: !item.TakesBlank ? null : (now, at, _) => Task.FromResult(
-							new CompletionEdit(TextSpan.FromBounds(ReqqSession.WordStart(now, at), at), item.TextAt(now, at), newCaret: null))));
+						getComplexTextEdit: (now, at, _) =>
+						{
+							var start = ReqqSession.WordStart(now, at);
+							var (inserted, caretIn) = item.TextAt(now, at);
+							return Task.FromResult(new CompletionEdit(TextSpan.FromBounds(start, at), inserted, newCaret: start + caretIn));
+						}));
 				}
 				return items;
 			}, []));

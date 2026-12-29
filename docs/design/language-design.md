@@ -3001,6 +3001,11 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	- *A keyword brings its blank, since 2026-12-28:* `d`, Tab gives `default ` in the REPL and both editors. Not one that can end its line (`end`, `do`, `return`):
 		Visual Studio Code's list is open while one types, and Enter would put the blank in instead of starting a line. Nor a value or a type (`null`, `dynamic`), nor where a blank follows already. Only Tab and Enter pick it, as a typed blank
 		would be a second one. `ScriptCompletion.TakesBlank` tells any host.
+	- *A call brings its brackets, since 2026-12-28:* `int.TryPa`, Tab gives `int.TryParse(|)`, with the caret between them, and `xs.ToArr` gives `xs.ToArray()|`, as
+		there is nothing to pass. Not where they are there already, after `call`, before an `of`, or for a method that needs one (`OfType`). Nor where the place takes a function,
+		`words.Select(int.Parse)`: the binder says so, when every overload that fits takes a delegate there. `ScriptCompletion.TextAt` gives any host the text and the caret.
+		An editor gets a snippet, as nothing else in the protocol can place the caret; one without snippets gets the name alone.
+	- *An unfinished entry is closed before it is bound:* its open brackets and blocks would take in the session's procedures, which are bound below it, and hide them.
 	- *Nothing* in a string, a comment or a number (`1.5`).
 	- *In the hosting API* (`ReqqSession.Complete`), as `Classify` is.
 - Not yet: help with a call's overloads (PrettyPrompt's overload callback); the members of a
@@ -3893,3 +3898,4 @@ Open questions elsewhere:
 - 2026-12-28: §13, *Completion*: `default` only where it fits, and `when`, `default` and `end` where a `select` or a `change` goes on.
 - 2026-12-28: §13, *Editors*: the third slice, finding and renaming a name in the other scripts of the open folder, is built.
 - 2026-12-28: §13, *Completion*: a keyword that something follows is put in with a blank.
+- 2026-12-28: §13, *Completion*: a method or a procedure is put in with the brackets of its call.

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
@@ -66,10 +67,20 @@ abstract class Completer
 
 		public List<ScriptCompletion> List { get; } = [];
 
-		public void Add(string name, ScriptCompletionKind kind, string detail, bool endsLine = false)
+		public void Add(string name, ScriptCompletionKind kind, string detail, bool endsLine = false, CallBrackets brackets = CallBrackets.None)
 		{
 			if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && names.Add(name))
-				List.Add(new(name, kind, detail) { EndsLine = endsLine });
+				List.Add(new(name, kind, detail) { EndsLine = endsLine, Brackets = brackets });
+		}
+
+		/// <summary>Whether anything offered brings the brackets of a call.</summary>
+		public bool HasCalls => List.Exists(item => item.Brackets != CallBrackets.None);
+
+		/// <summary>Takes the brackets away again, where what is offered is named and not called.</summary>
+		public void NameOnly()
+		{
+			foreach (ref var item in CollectionsMarshal.AsSpan(List))
+				item = item with { Brackets = CallBrackets.None };
 		}
 
 		/// <summary>Whether <paramref name="name"/> could be offered: whether it starts with the word typed.</summary>
@@ -158,6 +169,23 @@ abstract class Completer
 				return place;
 		}
 	}
+
+	/// <summary>Whether the name at <paramref name="at"/>, in UTF-8 bytes, or the member access <paramref name="access"/> it ends, is what a <c>call</c> calls: its arguments need no brackets.</summary>
+	public static bool IsCallee(ParseResult tree, int at, int access)
+	{
+		var nodes = tree.Nodes;
+		var n = access >= 0 ? access : 0;
+		while (n < nodes.Length && access < 0 && !(nodes[n].Kind == NodeKind.Name && nodes[n].OwnsToken && tree.Lex.Tokens[nodes[n].Token].Start == at))
+			n++;
+		if (n == nodes.Length)
+			return false;
+		var start = n - nodes[n].SubtreeSize + 1;
+		for (var parent = n + 1; parent < nodes.Length; parent++)
+			if (parent - nodes[parent].SubtreeSize + 1 <= start)
+				return nodes[parent].Kind == NodeKind.CallInstruction && parent - nodes[parent].SubtreeSize + 1 == start;
+		return false;
+	}
+
 	/// <summary>Whether the name <paramref name="at"/> is not one the script has: a procedure's, a label's, a caught error's, or the label of a <c>leave</c>.</summary>
 	static bool IsNew(ParseResult tree, int at)
 	{
@@ -473,7 +501,7 @@ abstract class Completer
 	static void AddMembers(Type type, bool instance, Completions items)
 	{
 		var flags = BindingFlags.Public | BindingFlags.FlattenHierarchy | (instance ? BindingFlags.Instance : BindingFlags.Static);
-		var found = new Dictionary<string, (MemberInfo First, int Count)>(StringComparer.Ordinal);
+		var found = new Dictionary<string, List<MemberInfo>>(StringComparer.Ordinal);
 		Collect(type.GetMembers(flags));
 		if (instance && type.IsInterface)
 		{
@@ -482,17 +510,20 @@ abstract class Completer
 			Collect(typeof(object).GetMembers(BindingFlags.Public | BindingFlags.Instance));
 		}
 
-		foreach (var (name, (member, count)) in found.OrderBy(m => m.Key, StringComparer.OrdinalIgnoreCase))
+		foreach (var (name, all) in found.OrderBy(m => m.Key, StringComparer.OrdinalIgnoreCase))
 		{
+			if (!items.Wants(name))
+				continue;
+			var member = all[0];
 			var (kind, detail) = member switch
 			{
-				MethodInfo method => (ScriptCompletionKind.Method, Signature(method) + Overloads(count)),
+				MethodInfo method => (ScriptCompletionKind.Method, Signature(method) + Overloads(all.Count)),
 				PropertyInfo property => (ScriptCompletionKind.Property, $"{name} as {ReqqText.TypeName(property.PropertyType)}" + (property.CanWrite && property.SetMethod is { IsPublic: true } ? "" : " (read-only)")),
 				FieldInfo field => (ScriptCompletionKind.Field, $"{name} as {ReqqText.TypeName(field.FieldType)}" + (field.IsLiteral || field.IsInitOnly ? " (read-only)" : "")),
 				Type nested => (ScriptCompletionKind.Type, TypeTitle(nested)),
 				_ => throw new InvalidOperationException("Not a member that Collect keeps: " + member),
 			};
-			items.Add(name, kind, detail);
+			items.Add(name, kind, detail, brackets: BracketsOf(all.OfType<MethodInfo>()));
 		}
 
 		void Collect(MemberInfo[] members)
@@ -510,7 +541,10 @@ abstract class Completer
 				if (!keep)
 					continue;
 				var name = member is Type t ? SimpleName(t) : member.Name;
-				found[name] = found.TryGetValue(name, out var seen) ? (seen.First, seen.Count + 1) : (member, 1);
+				if (found.TryGetValue(name, out var seen))
+					seen.Add(member);
+				else
+					found[name] = [member];
 			}
 		}
 	}
@@ -519,7 +553,30 @@ abstract class Completer
 	void AddExtensions(Type type, Completions items)
 	{
 		foreach (var (name, methods) in Scope.ExtensionsFor(type).OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase))
-			items.Add(name, ScriptCompletionKind.Method, Signature(methods[0], isExtension: true) + Overloads(methods.Length) + ", an extension method");
+			items.Add(name, ScriptCompletionKind.Method, Signature(methods[0], isExtension: true) + Overloads(methods.Length) + ", an extension method", brackets: BracketsOf(methods, isExtension: true));
+	}
+
+	/// <summary>
+	/// The brackets of a call of one of <paramref name="methods"/>, the overloads of a name; an extension method's first parameter is not passed in them. None when each needs its
+	/// type arguments written, <c>xs.OfType of int()</c>: no parameter could tell them.
+	/// </summary>
+	static CallBrackets BracketsOf(IEnumerable<MethodInfo> methods, bool isExtension = false)
+	{
+		var brackets = CallBrackets.None;
+		foreach (var method in methods)
+		{
+			var parameters = method.GetParameters();
+			if (method.IsGenericMethodDefinition && !Array.TrueForAll(method.GetGenericArguments(), a => Array.Exists(parameters, p => Mentions(p.ParameterType, a))))
+				continue;
+			if (parameters.Length > (isExtension ? 1 : 0))
+				return CallBrackets.Arguments;
+			brackets = CallBrackets.Empty;
+		}
+
+		return brackets;
+
+		static bool Mentions(Type type, Type argument) =>
+			type == argument || type.HasElementType && Mentions(type.GetElementType()!, argument) || Array.Exists(type.GetGenericArguments(), a => Mentions(a, argument));
 	}
 
 	public static string Overloads(int count) => count > 1 ? $" (+{count - 1} overload{(count > 2 ? "s" : "")})" : "";

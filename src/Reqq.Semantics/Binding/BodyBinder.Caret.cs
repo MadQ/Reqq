@@ -1,3 +1,4 @@
+using System.Reflection;
 using Reqq.Semantics.Symbols;
 using Reqq.Syntax.Parsing;
 
@@ -37,6 +38,23 @@ sealed partial class BodyBinder
 			constants.AddRange(program.Constants.Values.Where(c => FindConstant(c.Name) == c));
 		procedures.AddRange(program.Procedures.Values.Where(p => FindProcedure(p.Name) == p));
 		caret.Saw(node, variables, constants, procedures);
+	}
+
+	/// <summary>Tells the caret's view whether <paramref name="value"/>, when it is the word to complete, is to be a function, as it goes to <paramref name="type"/>.</summary>
+	void LookWhereTo(SyntaxNode value, TypeSymbol? type)
+	{
+		if (program.Caret is { Word: >= 0 } caret && caret.IsWord(Unparenthesized(ArgumentValue(value))))
+			caret.TakesFunction = type is { IsDelegate: true };
+	}
+
+	/// <summary>As <see cref="LookWhereTo"/> for the arguments of a call, before a method is chosen: a function where every method it may be of takes one.</summary>
+	void LookAtArguments(List<SyntaxNode> nodes, IReadOnlyList<MethodBase> methods, MethodInfo[] extensions)
+	{
+		if (program.Caret is not { Word: >= 0 } caret)
+			return;
+		for (var i = 0; i < nodes.Count; i++)
+			if (ArgumentValue(nodes[i]) is var value && caret.IsWord(Unparenthesized(value)))
+				caret.TakesFunction = !program.HasItem(value) && Taken(i, nodes, methods, extensions, type => type.IsSubclassOf(typeof(MulticastDelegate))).All;
 	}
 
 	/// <summary>Tells the view of the words what <paramref name="node"/>, which has a name for its token, means, when it asks for that word. The rest is as in <see cref="NameView"/>.</summary>

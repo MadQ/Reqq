@@ -27,12 +27,13 @@ public sealed partial class ReqqSession
 	/// <para>
 	/// Only what a script may use: the members of a type the host did not grant are not offered (RQ0133), nor
 	/// indexers, operators, constructors and events. A variable the entry itself assigns is not offered yet, as the
-	/// entry has not run; its members are after its dot, when the entry gives it a type. Nothing runs, but for a dot the entry
-	/// is bound, so call it when the user asks for completion, not for every key.
+	/// entry has not run; its members are after its dot, when the entry gives it a type. Nothing runs, but the entry
+	/// is bound for a dot, and for a word that can be a procedure's, so call it when the user asks for completion, not for every key.
 	/// </para>
 	/// <para>
 	/// Binding the left side of a dot asks the engine's <see cref="ReqqEngine.Modules"/> for the session's modules, as an
-	/// entry does (language design §7, <i>Modules</i>): an exception the resolver throws is thrown to the caller. The engine's
+	/// entry does (language design §7, <i>Modules</i>): an exception the resolver throws is thrown to the caller. For a word it is not: what is offered
+	/// is known without it. The engine's
 	/// <see cref="ReqqEngine.Libraries"/> is not asked: a library's types are known once the entry that requires it has run.
 	/// </para>
 	/// <para>
@@ -61,6 +62,7 @@ public sealed partial class ReqqSession
 		// The entry up to the word, with a name in the word's place: whether there is one to complete, the parser says.
 		var before = text.AsSpan(0, start);
 		var tree = Parser.ParseEntry(SourceText.From(string.Concat(before, "x")), abutment);
+		tree = Closed(tree);
 		var at = Encoding.UTF8.GetByteCount(before);
 		var place = Completer.PlaceOf(tree, at, out var access);
 		var takesDefault = false;
@@ -73,11 +75,13 @@ public sealed partial class ReqqSession
 		// An entry that runs (RunAsync) keeps what it defined when it ends, on its script thread.
 		lock (state)
 		{
-			var completer = new SessionCompleter(this);
+			var completer = new SessionCompleter(this, at);
 			if (access >= 0)
 				completer.Members(tree, access, place, items);
 			else
 				completer.Words(place, takesDefault, items);
+			if (items.HasCalls && (Completer.IsCallee(tree, at, access) || completer.TakesFunction(tree)))
+				items.NameOnly();
 		}
 		return new(start, word.Length, items.List);
 	}
@@ -102,9 +106,74 @@ public sealed partial class ReqqSession
 		return start;
 	}
 
-	/// <summary>Completion with what the entries so far have defined.</summary>
-	sealed class SessionCompleter(ReqqSession session) : Completer
+	/// <summary>
+	/// <paramref name="tree"/> with the brackets and the blocks closed that it has open at its end. The session's procedures are bound below an entry
+	/// (<see cref="Bind"/>), and what is still open would take them in, so that the entry could call none.
+	/// </summary>
+	/// <remarks>A block lambda's brackets are closed after every block, so in a lambda inside another block that is a guess.</remarks>
+	ParseResult Closed(ParseResult tree)
 	{
+		const int maxBlocks = 32;
+		var inner = new Stack<char>();
+		var outer = new Stack<char>(); // of the clauses around the last one: a block lambda's
+		foreach (var token in tree.Lex.Tokens)
+			switch (token.Kind)
+			{
+				case TokenKind.OpenParen:
+					inner.Push(')');
+					break;
+				case TokenKind.OpenBracket:
+					inner.Push(']');
+					break;
+				case TokenKind.CloseParen or TokenKind.CloseBracket:
+					if (!inner.TryPop(out _))
+						outer.TryPop(out _);
+					break;
+				case TokenKind.EndOfClause when token.Start < tree.Source.Length:
+					foreach (var bracket in inner.Reverse())
+						outer.Push(bracket);
+					inner.Clear();
+					break;
+			}
+
+		if (inner.Count == 0 && outer.Count == 0 && !tree.IsIncomplete)
+			return tree;
+		var text = tree.Source.ToString() + string.Concat(inner);
+		var closed = Parser.ParseEntry(SourceText.From(text), abutment);
+		for (var i = 0; i < maxBlocks && closed.IsIncomplete; i++)
+			closed = Parser.ParseEntry(SourceText.From(text += "\nend"), abutment);
+		return outer.Count == 0 ? closed : Parser.ParseEntry(SourceText.From(text + string.Concat(outer)), abutment);
+	}
+
+	/// <summary>Completion with what the entries so far have defined.</summary>
+	sealed class SessionCompleter(ReqqSession session, int word) : Completer
+	{
+		/// <summary>What the entry has around the word, once it is bound: a member's is for the value left of its dot.</summary>
+		CaretView? view;
+
+		/// <summary>Whether the word in <paramref name="tree"/> goes where only a function can, which the binder says.</summary>
+		public bool TakesFunction(ParseResult tree)
+		{
+			try
+			{
+				return (view ?? Look(tree, -1)).TakesFunction;
+			}
+			catch (Exception)
+			{
+				// The host's module resolver, which is asked only for the brackets here: the names are found without it.
+				return false;
+			}
+		}
+
+		/// <summary>Binds the entry with a view of the word and of the node <paramref name="left"/> of its dot.</summary>
+		CaretView Look(ParseResult tree, int left)
+		{
+			view = new CaretView(tree.Source.Length, left) { Word = word };
+			// Without the libraries the entry itself requires: to look for one can load it, or tell a user it needs allowing, for an entry not yet entered.
+			session.Bind(tree, Scope.WithLibraryLookup(null).WithPackageLookup(null), echo: true, trace: TraceBinding.Default, session.engine.Modules, out _, out _, view);
+			return view;
+		}
+
 		protected override TypeScope Scope => session.Scope;
 
 		protected override void OwnNames(CaretPlace place, Completions items)
@@ -119,9 +188,23 @@ public sealed partial class ReqqSession
 			foreach (var (name, (type, _)) in Scope.ExposedNames.OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
 				items.Add(name, ScriptCompletionKind.Variable, $"{name} as {TypeSymbol.From(type.IsVisible ? type : Scope.Seen(type)).Name}, exposed by the host");
 			foreach (var procedure in session.procedures.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
-				items.Add(procedure.Name, ScriptCompletionKind.Procedure, FirstLine(procedure.Text));
+				items.Add(procedure.Name, ScriptCompletionKind.Procedure, FirstLine(procedure.Text), brackets: BracketsOf(procedure.Name, procedure.Text));
 			foreach (var (name, procedure, text) in session.moduleDeclarations.OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
-				items.Add(name, procedure ? ScriptCompletionKind.Procedure : ScriptCompletionKind.Constant, FirstLine(text));
+				items.Add(name, procedure ? ScriptCompletionKind.Procedure : ScriptCompletionKind.Constant, FirstLine(text), brackets: procedure ? BracketsOf(name, text) : CallBrackets.None);
+
+			// Its text is all that is kept of it, so it is parsed, if it is offered at all.
+			CallBrackets BracketsOf(string name, string text)
+			{
+				if (!items.Wants(name))
+					return CallBrackets.None;
+				var tree = Parser.ParseEntry(SourceText.From(text), session.abutment);
+				for (var n = 0; n < tree.Nodes.Length; n++)
+					if (tree.Nodes[n].Kind == NodeKind.Procedure && new SyntaxNode(tree, n) is var node && node.Children is [var named, ..] && named.Text == name)
+						foreach (var child in node.Children)
+							if (child.Kind == NodeKind.Parameter)
+								return CallBrackets.Arguments;
+				return CallBrackets.Empty;
+			}
 		}
 
 		/// <summary>
@@ -132,10 +215,7 @@ public sealed partial class ReqqSession
 		protected override TypeSymbol? ValueType(SyntaxNode target, SyntaxNode inner, out bool isDynamic)
 		{
 			isDynamic = false;
-			var caret = new CaretView(target.Tree.Source.Length, target.Index);
-			// Without the libraries the entry itself requires: to look for one can load it, or tell a user it needs allowing, for an entry not yet entered.
-			session.Bind(target.Tree, Scope.WithLibraryLookup(null).WithPackageLookup(null), echo: true, trace: TraceBinding.Default, session.engine.Modules, out _, out _, caret);
-			if (caret.Value is { Kind: TypeKind.Clr } known)
+			if (Look(target.Tree, target.Index).Value is { Kind: TypeKind.Clr } known)
 				return known;
 
 			var own = Parser.ParseEntry(SourceText.From(target.Tree.Source.ToString(target.Span)), session.abutment, isChecked: session.isChecked);

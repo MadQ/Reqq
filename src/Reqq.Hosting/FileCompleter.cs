@@ -51,7 +51,7 @@ sealed class FileCompleter : Completer
 		if (place == CaretPlace.None)
 			return [];
 
-		var view = new CaretView(at, access < 0 ? -1 : new SyntaxNode(tree, access).Children[0].Index);
+		var view = new CaretView(at, access < 0 ? -1 : new SyntaxNode(tree, access).Children[0].Index) { Word = at };
 		var program = Binder.BindInterpreted(tree, scope, given: null, grantUses: grantUses, caret: view);
 		var completer = new FileCompleter(program, view, name, grantUses);
 		var items = new Completions(word);
@@ -62,6 +62,8 @@ sealed class FileCompleter : Completer
 				items.Add(member, ScriptCompletionKind.Property, $"{member} as string (read-only)");
 		else
 			completer.Members(tree, access, place, items);
+		if (view.TakesFunction || IsCallee(tree, at, access))
+			items.NameOnly();
 		return items.List;
 	}
 
@@ -87,7 +89,7 @@ sealed class FileCompleter : Completer
 		foreach (var (name, (type, _)) in Scope.ExposedNames.OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
 			items.Add(name, ScriptCompletionKind.Variable, $"{name} as {TypeSymbol.From(type.IsVisible ? type : Scope.Seen(type)).Name}, exposed by the host");
 		foreach (var procedure in Known(view.Procedures ?? program.Procedures))
-			items.Add(procedure.Name, ScriptCompletionKind.Procedure, TextOf(procedure.Declaration));
+			items.Add(procedure.Name, ScriptCompletionKind.Procedure, TextOf(procedure.Declaration), brackets: procedure.Parameters.Length > 0 ? CallBrackets.Arguments : CallBrackets.Empty);
 		// After the script's own of these names, which come first in the script too (language design §7, Script arguments).
 		items.Add("args", ScriptCompletionKind.Variable, $"args as {TypeSymbol.From(typeof(string[])).Name}, the script's arguments");
 		items.Add("script", ScriptCompletionKind.Variable, "script: its path and its folder");

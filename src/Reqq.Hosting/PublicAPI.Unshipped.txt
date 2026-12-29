@@ -237,7 +237,7 @@ Reqq.Hosting.ReqqEngine.Packages.get -> Reqq.Hosting.PackageResolver?
 Reqq.Hosting.ReqqEngine.Packages.set -> void
 Reqq.Hosting.ReqqEngine.Rename(string! source, int position, string? newName, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptFile!>? others = null) -> Reqq.Hosting.ScriptRename!
 Reqq.Hosting.ScriptCompletion.TakesBlank.get -> bool
-Reqq.Hosting.ScriptCompletion.TextAt(string! text, int caret) -> string!
+Reqq.Hosting.ScriptCompletion.TextAt(string! text, int caret) -> (string! Text, int Caret)
 Reqq.Hosting.ScriptEdit
 Reqq.Hosting.ScriptEdit.NewText.get -> string!
 Reqq.Hosting.ScriptEdit.Place.get -> Reqq.Hosting.ScriptRange!

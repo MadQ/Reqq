@@ -797,6 +797,9 @@ sealed partial class BodyBinder
 
 		MeanArguments(argumentNodes, procedure);
 		var parameters = procedure.Parameters;
+		if (program.Caret is not null)
+			foreach (var (i, argument) in argumentNodes.Index())
+				LookWhereTo(argument, (argument.Kind == NodeKind.NamedArgument ? parameters.FirstOrDefault(p => p.Name == argument.Text) : parameters.ElementAtOrDefault(i))?.Type);
 		var required = procedure.RequiredParameters;
 		if (arguments.Count > parameters.Length || arguments.Count < required)
 		{
@@ -980,6 +983,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression Convert(BoundExpression expression, TypeSymbol type, SyntaxNode where)
 	{
+		LookWhereTo(where, type);
 		if (ownTypes)
 			return ConvertPlain(expression, type, where);
 		if (EnumOf(type) is { } e && ClashIn(expression, e) is { } clash)

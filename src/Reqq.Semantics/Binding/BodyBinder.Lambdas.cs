@@ -420,20 +420,23 @@ sealed partial class BodyBinder
 	/// take as many arguments, by position and name, or all of them when none does, so that the error is the call's. One is
 	/// enough, whatever the others take: <c>.Max(.price)</c>, where another <c>Max</c> takes a comparer.
 	/// </summary>
-	static bool TakesLambda(int i, List<SyntaxNode> nodes, IReadOnlyList<MethodBase> methods, MethodInfo[] extensions)
+	static bool TakesLambda(int i, List<SyntaxNode> nodes, IReadOnlyList<MethodBase> methods, MethodInfo[] extensions) => Taken(i, nodes, methods, extensions, TakesOneValue).Any;
+
+	/// <summary>Whether argument <paramref name="i"/> goes to a type that is <paramref name="wanted"/> in any, and in all, of the methods <see cref="TakesLambda"/> looks at.</summary>
+	static (bool Any, bool All) Taken(int i, List<SyntaxNode> nodes, IReadOnlyList<MethodBase> methods, MethodInfo[] extensions, Func<Type, bool> wanted)
 	{
 		var names = ArgumentNames(nodes);
 		var receiverNames = names.IsDefault ? default : names.Insert(0, null);
 		foreach (var all in (ReadOnlySpan<bool>)[true, false])
 		{
 			var fits = false;
-			var takes = false;
+			var (any, every) = (false, true);
 			foreach (var method in methods)
 				Ask(method, nodes.Count, i, names, false);
 			foreach (var method in extensions)
 				Ask(method, nodes.Count + 1, i + 1, receiverNames, true);
 			if (fits)
-				return takes;
+				return (any, every);
 
 			void Ask(MethodBase method, int count, int at, ImmutableArray<string?> given, bool extension)
 			{
@@ -446,12 +449,14 @@ sealed partial class BodyBinder
 						|| all && !TakesAll(parameters, count, expanded, map))
 						continue;
 					fits = true;
-					takes |= TakesOneValue(ParameterTypes(method, taken, expanded, map)![at]);
+					var takes = wanted(ParameterTypes(method, taken, expanded, map)![at]);
+					any |= takes;
+					every &= takes;
 				}
 			}
 		}
 
-		return false;
+		return (false, false);
 	}
 
 	/// <summary>Whether <paramref name="type"/> is a delegate type of one parameter.</summary>
