@@ -41,6 +41,16 @@ public sealed class CaretView(int position, int left = -1)
 	/// <summary>The type that is named left of the dot, such as <c>(Comparer of int)</c>; null when none is.</summary>
 	public TypeSymbol? Type { get; private set; }
 
+	/// <summary>Where the name that stands for the word to complete starts, in UTF-8 bytes; -1 when nobody asks for <see cref="TakesFunction"/>.</summary>
+	public int Word { get; init; } = -1;
+
+	/// <summary>Whether that word goes where only a function can: an argument or a value that is to be a delegate, so that a method there is named and not called.</summary>
+	public bool TakesFunction { get; internal set; }
+
+	/// <summary>Whether <paramref name="value"/> is nothing but the word, or ends with it after a dot.</summary>
+	internal bool IsWord(SyntaxNode value) =>
+		(value.Kind == NodeKind.MemberAccess ? value.Children[^1] : value) is { Kind: NodeKind.Name, IsMissing: false } name && name.Span.Start == Word;
+
 	internal bool IsIn(SyntaxNode node) => node.Span is var span && span.Start <= position && position < span.Start + span.Length;
 
 	internal bool IsLeft(SyntaxNode node) => node.Index == left;

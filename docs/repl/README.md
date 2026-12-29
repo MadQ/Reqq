@@ -37,7 +37,9 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	`as` and `of`, only types and namespaces are listed. A
 	`dynamic` variable lists the members of the value it holds now. **Tab** indents where nothing
 	completes the word before the caret, in a string or a comment too; with the list open, Tab or
-	Enter picks the item, and puts a blank after a keyword that needs something after it.
+	Enter picks the item, and puts a blank after a keyword that needs something after it. A method or a procedure
+	comes with its brackets, and the caret between them if there is something to pass:
+	`int.TryPa` becomes `int.TryParse()`.
 - **Ctrl+D**, or **Ctrl+Z** on Windows, at an empty prompt ends the REPL with 0.
 
 The entry is colored as you type: keywords, types, numbers, strings, comments and directives,

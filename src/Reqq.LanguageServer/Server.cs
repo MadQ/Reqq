@@ -48,7 +48,7 @@ public sealed partial class Server
 	readonly ModuleResolver? files;
 	readonly Dictionary<string, Document> documents = new(StringComparer.Ordinal);
 	readonly OpenFolders folders = new();
-	bool initialized, shutDown, linksCodes, relates, recolors, plainHover, hasStatusBar;
+	bool initialized, shutDown, linksCodes, relates, recolors, plainHover, hasStatusBar, takesSnippets;
 
 	/// <summary>The requests not answered yet, in order. <c>ColorsOf</c> is the document whose text the answer is only good for: one whose colors are asked for, or a name of which is to change; null for one that a change of the document leaves as it was.</summary>
 	readonly List<(JsonNode Id, string? ColorsOf, Func<JsonNode?> Answer)> asked = [];
@@ -340,6 +340,7 @@ public sealed partial class Server
 		recolors = (parameters["capabilities"] as JsonObject)?["workspace"]?["semanticTokens"]?["refreshSupport"]?.GetValue<bool>() == true;
 		// The formats the editor takes, the one it likes best first. Without a list it gets Markdown, as editors did before there was one.
 		plainHover = (parameters["capabilities"] as JsonObject)?["textDocument"]?["hover"]?["contentFormat"] is JsonArray { Count: > 0 } formats && Text(formats[0]) == "plaintext";
+		takesSnippets = (parameters["capabilities"] as JsonObject)?["textDocument"]?["completion"]?["completionItem"]?["snippetSupport"]?.GetValue<bool>() == true;
 		// The protocol wants the longer answer only for an editor that says it asks first whether there can be another name.
 		var asksFirst = (parameters["capabilities"] as JsonObject)?["textDocument"]?["rename"]?["prepareSupport"]?.GetValue<bool>() == true;
 		// Ours, from the extension for Visual Studio: that editor says nowhere what it is.
@@ -587,10 +588,18 @@ public sealed partial class Server
 					_ => (9, 2), // a namespace, which the protocol calls a module
 				};
 				var shown = new JsonObject { ["label"] = item.Text, ["kind"] = kind, ["detail"] = item.Detail, ["sortText"] = $"{rank}{item.Text}" };
-				if (item.TextAt(text, caret) is var inserted && inserted != item.Text)
+				var (inserted, at) = item.TextAt(text, caret);
+				// The caret can only be put between the brackets by a snippet, so an editor without them gets the name alone.
+				if (inserted != item.Text && (at == inserted.Length || takesSnippets))
 				{
+					if (at < inserted.Length)
+					{
+						inserted = inserted.Insert(at, "$0");
+						shown["insertTextFormat"] = 2;
+					}
+
 					shown["insertText"] = inserted;
-					// Only Tab and Enter pick it: a blank that did would be a second one.
+					// Only Tab and Enter pick it: a blank or a bracket that did would be a second one.
 					shown["commitCharacters"] = new JsonArray();
 				}
 

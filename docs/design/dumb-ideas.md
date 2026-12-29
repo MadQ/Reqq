@@ -752,7 +752,7 @@ C#'s `n < 10 ? "small" : "big"`, in words. A `select` said it already, with more
 
 ## 28. Tab brings the brackets of a call, and `{` in a string brings the `$`
 
-**Status:** promising (2026-12-28). Its first part, a blank after a keyword, is built ([language design §13](language-design.md#13-repl)). `|` is the caret:
+**Status:** promising (2026-12-28). A blank after a keyword and the brackets of a call are built ([language design §13](language-design.md#13-repl)). `|` is the caret:
 
 | Typed | Becomes |
 |---|---|
@@ -763,14 +763,14 @@ C#'s `n < 10 ? "small" : "big"`, in words. A `select` said it already, with more
 ### How it could work
 
 - **The brackets of a call.** Completion knows the overloads: `Trim(|)` where one takes something, `ToArray()|` where none does. None where a `(` follows already.
-	The REPL can place the caret (PrettyPrompt's `CompletionEdit`), and the editors take a *snippet*. Whether Visual Studio does has to be tried.
-- **Typing over the closing one.** Visual Studio Code lets `)` be typed over only when it made the pair itself. After a snippet, `)` may come twice, and Tab steps out.
-	Letting `(` pick the item too avoids that: `int.TryPa(` becomes `int.TryParse(|)`, with a pair of the editor's own.
+	Built. The REPL places the caret (PrettyPrompt's `CompletionEdit`), and the editors take a *snippet*. Whether Visual Studio does has to be tried.
+- **Typing over the closing one.** Visual Studio Code lets `)` be typed over only when it made the pair itself, unless `editor.autoClosingOvertype` is `always`, which the extension
+	now sets for Reqq. In the REPL, `(` could pick the item too.
 - **Quotes.** Both editors close them already. The REPL closes nothing yet; `FormatInput` lets it, for brackets as well, with typing over them.
 - **The `$`.** The language server can answer the `{` (`textDocument/onTypeFormatting`), the REPL in `FormatInput`.
 
-### Questions
+### Questions, answered 2026-12-28
 
-- **When does `{` bring the `$`?** A string can want a real `{`, as in `"{ \"a\": 1 }"`, which a `$` breaks. Proposed: only in a string that is still empty, `"|"`, and one undo
+- **When does `{` bring the `$`?** A string can want a real `{`, as in `"{ \"a\": 1 }"`, which a `$` breaks. So only in a string that is still empty, `"|"`, and one undo
 	takes it back.
-- **A method given as a value,** `xs.Select(int.Parse)`, wants no brackets. Proposed: none where the place takes a function, if the binder can say so cheaply.
+- **A method given as a value,** `xs.Select(int.Parse)`, wants no brackets. So none where the place takes a function, which the binder says.

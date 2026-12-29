@@ -480,6 +480,59 @@ public class CompleteTests
 	}
 
 	/// <summary>
+	/// A method or a procedure that is picked brings the brackets of its call, with the caret between them when there is something to pass and after them when
+	/// there is not (language design §13, <i>Completion</i>). <paramref name="after"/> is the entry once <paramref name="word"/> is picked, with <c>|</c> for the caret.
+	/// </summary>
+	/// <remarks>
+	/// The rest are the places where brackets would be wrong: they are there already, the method is given as a value (an argument, a variable or an event that takes a
+	/// function), a <c>call</c> calls it, or its type arguments come first. <c>Regex.Replace</c> takes a string or a function in third place, so a method there is called.
+	/// </remarks>
+	[Test]
+	[Arguments("say int.TryPa|", "TryParse", "say int.TryParse(|)")]
+	[Arguments("say xs.ToArr|", "ToArray", "say xs.ToArray()|")]
+	[Arguments("say s.Tri|", "Trim", "say s.Trim(|)")]
+	[Arguments("say s.Leng|", "Length", "say s.Length|")]
+	[Arguments("say xs.Firs|", "First", "say xs.First(|)")]
+	[Arguments("say twi|", "twice", "say twice(|)")]
+	[Arguments("gre|", "greet", "greet()|")]
+	[Arguments("say int.TryPa|(\"5\")", "TryParse", "say int.TryParse|(\"5\")")]
+	[Arguments("say int.Pa|se", "Parse", "say int.Parse|se")]
+	[Arguments("say xs.OfT|", "OfType", "say xs.OfType|")]
+	[Arguments("say xs.Sel| of (int, int)(twice)", "Select", "say xs.Select| of (int, int)(twice)")]
+	[Arguments("say xs.Select(twi|", "twice", "say xs.Select(twice|")]
+	[Arguments("say xs.Select(twi|)", "twice", "say xs.Select(twice|)")]
+	[Arguments("say words.Select(int.Pa|", "Parse", "say words.Select(int.Parse|")]
+	[Arguments("say Math.Max(twi|", "twice", "say Math.Max(twice(|)")]
+	[Arguments("say Regex.Replace(s, s, s.ToUp|", "ToUpper", "say Regex.Replace(s, s, s.ToUpper(|)")]
+	[Arguments("f as Func of (int, int) = twi|", "twice", "f as Func of (int, int) = twice|")]
+	[Arguments("say apply(twi|", "twice", "say apply(twice|")]
+	[Arguments("say apply(twice, twi|", "twice", "say apply(twice, twice(|)")]
+	[Arguments("say apply(\n\ttwi|", "twice", "say apply(\n\ttwice|")]
+	[Arguments("say (1 + apply(twi|", "twice", "say (1 + apply(twice|")]
+	[Arguments("do 3\n\tsay apply(twi|", "twice", "do 3\n\tsay apply(twice|")]
+	[Arguments("xs.ForEach(lam x do\n\tsay apply(twi|", "twice", "xs.ForEach(lam x do\n\tsay apply(twice|")]
+	[Arguments("AppDomain.CurrentDomain.ProcessExit += ended|", "ended", "AppDomain.CurrentDomain.ProcessExit += ended|")]
+	[Arguments("call gre|", "greet", "call greet|")]
+	[Arguments("call Console.WriteL|", "WriteLine", "call Console.WriteLine|")]
+	[Arguments("call show twi|", "twice", "call show twice(|)")]
+	public async Task A_call_brings_its_brackets(string entry, string word, string after)
+	{
+		var engine = new ReqqEngine { Output = TextWriter.Null };
+		foreach (var type in (Type[])[typeof(AppDomain), typeof(EventArgs), typeof(Console), typeof(System.Text.RegularExpressions.Regex)])
+			engine.Allow(type);
+		var session = new ReqqSession(engine);
+		foreach (var defined in (string[])["s = \"hi\"", "xs = List of int()", "words = List of string()",
+			"procedure twice(n as int) as int\n\treturn n * 2\nend", "procedure greet\n\tsay \"hello\"\nend", "procedure show(n as int)\n\tsay n\nend",
+			"procedure apply(f as Func of (int, int), n as int = 1) as int\n\treturn f(n)\nend", "procedure ended(sender as object, e as EventArgs)\n\tsay \"ended\"\nend"])
+			await Assert.That(session.Run(defined).Diagnostics).IsEmpty();
+		var caret = entry.IndexOf('|');
+		var text = entry.Remove(caret, 1);
+		var completions = session.Complete(text, caret);
+
+		var (inserted, at) = Item(completions, word).TextAt(text, caret);
+		await Assert.That(text[..completions.Start] + inserted.Insert(at, "|") + text[caret..]).IsEqualTo(after);
+	}
+	/// <summary>
 	/// <see cref="ReqqSession.WordStart"/> is the start of the word <see cref="ReqqSession.Complete"/> replaces, which
 	/// the REPL's editor asks for at every key without binding: the start of the letters, digits and <c>_</c> before
 	/// the caret (<c>s.Tri</c> gives the <c>T</c>, a word after a dot is just the part after it), the caret itself with

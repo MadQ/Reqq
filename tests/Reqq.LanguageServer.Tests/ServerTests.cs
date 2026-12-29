@@ -289,6 +289,28 @@ public class ServerTests
 	}
 
 	/// <summary>
+	/// A method that takes something is put in as a snippet, whose <c>$0</c> is where the caret goes: between its brackets. An editor that knows no snippets can't be told
+	/// where, so it gets the name alone. One that takes nothing needs no snippet: its brackets are plain text. No typed character picks either, as a typed <c>(</c> would come twice.
+	/// </summary>
+	[Test]
+	[Arguments(true, "say int.TryPa|", "TryParse", "TryParse($0)", 2)]
+	[Arguments(false, "say int.TryPa|", "TryParse", null, null)]
+	[Arguments(true, "say \"a\".ToUpperI|", "ToUpperInvariant", "ToUpperInvariant()", null)]
+	[Arguments(false, "say \"a\".ToUpperI|", "ToUpperInvariant", "ToUpperInvariant()", null)]
+	public async Task A_call_brings_its_brackets(bool snippets, string text, string word, string? inserted, int? format)
+	{
+		using var editor = new Editor(initialize: false);
+		editor.Request("initialize", new() { ["capabilities"] = new JsonObject { ["textDocument"] = new JsonObject { ["completion"] = new JsonObject { ["completionItem"] = new JsonObject { ["snippetSupport"] = snippets } } } } });
+		var caret = text.IndexOf('|');
+		editor.Open(Untitled, text.Remove(caret, 1));
+		editor.Published();
+
+		var item = editor.Request("textDocument/completion", At(Untitled, 0, caret))["result"]!.AsArray().Single(item => (string)item!["label"]! == word)!;
+		await Assert.That((string?)item["insertText"]).IsEqualTo(inserted);
+		await Assert.That((int?)item["insertTextFormat"]).IsEqualTo(format);
+		await Assert.That(item["commitCharacters"]?.AsArray().Count).IsEqualTo(inserted is null ? null : 0);
+	}
+	/// <summary>
 	/// A hover comes in the format the editor names first of those it takes, as the protocol has it. One that names plain text would show the marks of
 	/// Markdown as they are; Visual Studio and Visual Studio Code name Markdown first, and color what is in it.
 	/// </summary>

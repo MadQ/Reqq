@@ -31,6 +31,19 @@ public enum ScriptCompletionKind
 	Field,
 }
 
+/// <summary>The brackets that follow the name of a method or a procedure when it is picked.</summary>
+enum CallBrackets
+{
+	/// <summary>None: nothing to call, or a place where it is named and not called.</summary>
+	None,
+
+	/// <summary>There is nothing to pass: <c>ToArray()</c>, with the caret after them.</summary>
+	Empty,
+
+	/// <summary>The caret goes between them.</summary>
+	Arguments,
+}
+
 /// <summary>One thing a REPL can offer to complete a word with (<see cref="ReqqSession.Complete"/>).</summary>
 /// <param name="text">The word that replaces the one typed.</param>
 /// <param name="kind">What it names.</param>
@@ -63,15 +76,38 @@ public readonly struct ScriptCompletion(string text, ScriptCompletionKind kind, 
 	/// <summary>Whether it can end its line at this place, though elsewhere it doesn't: <c>default</c> in a <c>select</c>, whose clause may be on the next line.</summary>
 	internal bool EndsLine { get; init; }
 
-	/// <summary>What to put in place of the word typed before <paramref name="caret"/> in <paramref name="text"/>: the word, with its blank (<see cref="TakesBlank"/>) where none is there yet.</summary>
+	/// <summary>The brackets it brings where it was offered.</summary>
+	internal CallBrackets Brackets { get; init; }
+
+	/// <summary>
+	/// What to put in place of the word typed before <paramref name="caret"/> in <paramref name="text"/>, and where the caret goes in it: the word, with its blank
+	/// (<see cref="TakesBlank"/>) or the brackets of its call where none are there yet. The caret goes between the brackets, as in <c>TryParse(|)</c>, or after them when there is
+	/// nothing to pass, as in <c>ToArray()|</c>.
+	/// </summary>
+	/// <remarks>
+	/// There are no brackets where a method is named and not called: after <c>call</c>, before an <c>of</c>, for a method that needs one, such as <c>OfType</c>, and where a function is
+	/// wanted, as in <c>words.Select(int.Parse)</c>.
+	/// </remarks>
 	/// <param name="text">The text it is picked in.</param>
 	/// <param name="caret">Where the caret is, in UTF-16 characters.</param>
-	public string TextAt(string text, int caret)
+	/// <returns>The text, and the caret's place in it, in UTF-16 characters from its start.</returns>
+	public (string Text, int Caret) TextAt(string text, int caret)
 	{
 		ArgumentNullException.ThrowIfNull(text);
 		ArgumentOutOfRangeException.ThrowIfNegative(caret);
 		// Nor in the middle of a word, whose rest would be cut off.
-		return TakesBlank && (caret >= text.Length || text[caret] is not (' ' or '\t' or '_') && !char.IsLetterOrDigit(text[caret])) ? Text + " " : Text;
+		var rest = text.AsSpan(Math.Min(caret, text.Length));
+		if (rest is ['_', ..] || rest.Length > 0 && char.IsLetterOrDigit(rest[0]))
+			return (Text, Text.Length);
+		if (TakesBlank && rest is not [' ' or '\t', ..])
+			return (Text + " ", Text.Length + 1);
+		if (Brackets != CallBrackets.None && rest is not ['(', ..] && !StartsWithOf(rest))
+			return (Text + "()", Text.Length + (Brackets == CallBrackets.Arguments ? 1 : 2));
+		return (Text, Text.Length);
+
+		// 'xs.Cast of int()'
+		static bool StartsWithOf(ReadOnlySpan<char> rest) =>
+			rest.TrimStart(" \t") is var word && word.Length < rest.Length && word is ['o', 'f', ..] && (word.Length == 2 || word[2] != '_' && !char.IsLetterOrDigit(word[2]));
 	}
 
 	/// <inheritdoc/>

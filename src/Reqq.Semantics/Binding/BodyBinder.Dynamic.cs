@@ -22,6 +22,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	List<BoundExpression> BindArguments(List<SyntaxNode> nodes, IReadOnlyList<MethodBase>? methods = null, MethodInfo[]? extensions = null)
 	{
+		LookAtArguments(nodes, methods ?? [], extensions ?? []);
 		var arguments = new List<BoundExpression>(nodes.Count);
 		for (var i = 0; i < nodes.Count; i++)
 			arguments.Add(ArgumentValue(nodes[i]) is { Kind: NodeKind.ByReference } reference ? BindByReference(reference)

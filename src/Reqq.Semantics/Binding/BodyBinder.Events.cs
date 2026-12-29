@@ -83,6 +83,7 @@ sealed partial class BodyBinder
 		// forgotten) has no operator, RQ0105 as in C# and as the run-time site says, not a conversion
 		// error on the operand that is fine.
 		var other = left.Type.IsDelegate ? right : left;
+		LookWhereTo(other.Syntax, type);
 		if (!(other.Type.IsDelegate || other is BoundUnboundFunction or BoundError
 			|| Conversions.ClassifyImplicit(other.Type, type, null) != ConversionKind.None))
 			return null;

@@ -197,6 +197,26 @@ public class FileCompleteTests
 	}
 
 	/// <summary>
+	/// In a script a picked call brings its brackets as in a REPL's entry (<c>CompleteTests.A_call_brings_its_brackets</c>, which has the rules). Here the binder
+	/// sees the whole script, so these are what only a script shows: a procedure declared further down, a function given to one, a lambda's parameter, and text after the caret.
+	/// </summary>
+	[Test]
+	[Arguments("say twi|", "twice", "twice(|)")]
+	[Arguments("gre|\nsay 1", "greet", "greet()|")]
+	[Arguments("say apply(twi|)", "twice", "twice|")]
+	[Arguments("say apply(f: twi|)", "twice", "twice|")]
+	[Arguments("call gre|", "greet", "greet|")]
+	[Arguments("xs = List of string()\nsay xs.Select(lam s to s.ToUpperI|)", "ToUpperInvariant", "ToUpperInvariant()|")]
+	[Arguments("xs = List of string()\nsay xs.Select(int.Pa|)", "Parse", "Parse|")]
+	[Arguments("xs = List of string()\nsay xs.Select(.ToUpperI|)", "ToUpperInvariant", "ToUpperInvariant()|")]
+	public async Task A_call_brings_its_brackets(string script, string word, string expected)
+	{
+		script += "\nprocedure twice(n as int) as int\n\treturn n * 2\nend\nprocedure greet\n\tsay 1\nend\nprocedure apply(f as Func of (int, int)) as int\n\treturn f(1)\nend\n";
+		var caret = script.IndexOf('|');
+		var (inserted, at) = Complete(script).Items.Single(i => i.Text == word).TextAt(script.Remove(caret, 1), caret);
+		await Assert.That(inserted.Insert(at, "|")).IsEqualTo(expected);
+	}
+	/// <summary>
 	/// The word to replace counts in UTF-16 characters, as the caret does, though the compiler counts bytes: the pirate flag before it has more of
 	/// those. And the name that stands in for the word while the script is compiled, <c>completed</c>, is told from the script's own of that name.
 	/// </summary>
