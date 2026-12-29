@@ -44,6 +44,8 @@ takes the full path in the setting `reqq.path`.
 - **`{` in a string that is still empty** puts the `$` before it, so `"{}"` becomes `$"{}"`. Undo takes the `$` back, for a string that starts with a brace of its own.
 - **Hold the mouse over a name** to see what it is: a variable's type, a procedure's first line, the overload a call uses. Ctrl+click, or F12, goes to
 	where the script or a module declares it. What .NET declares has no place to go to.
+- **Inside a call's brackets** you see what it takes, with the argument you are at marked. It opens at `(` and `,`, or with Ctrl+Shift+Space. The up and down arrows
+	go through the overloads. A `dynamic` value's methods have none.
 - **Find all references** (Shift+F12) to a variable, a constant, a procedure, a parameter or a label lists every place that names it, in the script, the modules
 	it requires, and every other script of the open folder that can use the name. Without a folder, the scripts you have open are searched. The editor marks the other uses of the name the caret is on.
 - **Rename Symbol** (F2) gives any of them another name, wherever it is named, in the other scripts of the open folder too. Every script it would change is compiled first: with a new

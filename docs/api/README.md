@@ -23,6 +23,7 @@ The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which
 | [`ReqqSession`](reqqsession.md) | A REPL session ([language design §13](../design/language-design.md#13-repl)). |
 | [`RequiredPackage`](requiredpackage.md) | A NuGet package that a script requires. |
 | [`RunResult`](runresult.md) | What [`Run`](reqqengine.md#run) made of a script. |
+| [`ScriptCall`](scriptcall.md) | What the call around a place in a script takes, and which argument the place is in ([`DescribeCall`](reqqengine.md#describecall)). |
 | [`ScriptCompletion`](scriptcompletion.md) | One thing a REPL can offer to complete a word with ([`Complete`](reqqsession.md#complete)). |
 | [`ScriptCompletionKind`](scriptcompletionkind.md) | What a [`ScriptCompletion`](scriptcompletion.md) names. |
 | [`ScriptCompletions`](scriptcompletions.md) | What [`Complete`](reqqsession.md#complete) offers. |
@@ -33,11 +34,13 @@ The types are in the namespace `Reqq.Hosting`, but for the two exceptions, which
 | [`ScriptModule`](scriptmodule.md) | A module a [`ModuleResolver`](moduleresolver.md) found. |
 | [`ScriptOutlineItem`](scriptoutlineitem.md) | A procedure or a constant in the outline of a script ([`Outline`](reqqengine.md#outline)). |
 | [`ScriptPackages`](scriptpackages.md) | What a [`PackageResolver`](packageresolver.md) found. |
+| [`ScriptParameter`](scriptparameter.md) | A parameter of a [`ScriptSignature`](scriptsignature.md), and where it is in its text. |
 | [`ScriptPlace`](scriptplace.md) | Where in a script a run-time error happened ([language design §7](../design/language-design.md#7-control-flow), run-time errors). |
 | [`ScriptRange`](scriptrange.md) | A piece of a script's text, by its lines and columns, as editors count them. |
 | [`ScriptReferences`](scriptreferences.md) | Every place a script, its modules and the others given with it name one variable, constant, procedure, parameter or label ([`FindReferences`](reqqengine.md#findreferences)). |
 | [`ScriptRename`](scriptrename.md) | What gives a name of a script another one, or why nothing does ([`Rename`](reqqengine.md#rename)). |
 | [`ScriptSeverity`](scriptseverity.md) | How serious a [`ScriptDiagnostic`](scriptdiagnostic.md) is. |
+| [`ScriptSignature`](scriptsignature.md) | A procedure, a method or a constructor that a call may be of ([`ScriptCall`](scriptcall.md)). |
 | [`ScriptTextGroup`](scripttextgroup.md) | A group of a condition in a script's text ([`Groups`](reqqsession.md#groups)). |
 | [`ScriptTextKind`](scripttextkind.md) | What a piece of a script's text is, for coloring it. |
 | [`ScriptTextSpan`](scripttextspan.md) | A piece of a script's text and what it is ([`Classify`](reqqsession.md#classify), [`Classify`](reqqengine.md#classify)). |

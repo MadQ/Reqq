@@ -169,6 +169,18 @@ Reqq.Hosting.ScriptTextKind.Method = 10 -> Reqq.Hosting.ScriptTextKind
 Reqq.Hosting.ScriptTextKind.Member = 11 -> Reqq.Hosting.ScriptTextKind
 Reqq.Hosting.ScriptTextKind.Namespace = 12 -> Reqq.Hosting.ScriptTextKind
 Reqq.Hosting.ReqqEngine.Describe(string! source, int position, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null) -> Reqq.Hosting.ScriptWord?
+Reqq.Hosting.ReqqEngine.DescribeCall(string! source, int position, string! path = "", bool grantUses = false, System.Collections.Generic.IEnumerable<Reqq.Hosting.ScriptLibrary!>? references = null) -> Reqq.Hosting.ScriptCall?
+Reqq.Hosting.ScriptCall
+Reqq.Hosting.ScriptCall.Current.get -> int
+Reqq.Hosting.ScriptCall.Signatures.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptSignature!>!
+Reqq.Hosting.ScriptParameter
+Reqq.Hosting.ScriptParameter.Length.get -> int
+Reqq.Hosting.ScriptParameter.Name.get -> string!
+Reqq.Hosting.ScriptParameter.Start.get -> int
+Reqq.Hosting.ScriptSignature
+Reqq.Hosting.ScriptSignature.Current.get -> int?
+Reqq.Hosting.ScriptSignature.Parameters.get -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptParameter!>!
+Reqq.Hosting.ScriptSignature.Text.get -> string!
 Reqq.Hosting.ReqqEngine.Outline(string! source, string! path = "") -> System.Collections.Generic.IReadOnlyList<Reqq.Hosting.ScriptOutlineItem!>!
 Reqq.Hosting.ScriptOutlineItem
 Reqq.Hosting.ScriptOutlineItem.Detail.get -> string!

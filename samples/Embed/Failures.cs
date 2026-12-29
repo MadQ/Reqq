@@ -13,6 +13,7 @@ static class Failures
 		Colored(output);
 		Completed(output);
 		Described(output);
+		DescribedCall(output);
 		Referenced(output);
 		Renamed(output);
 		RenamedEverywhere(output);
@@ -93,6 +94,15 @@ static class Failures
 			output.WriteLine($"{item.Kind} {item.Name}, lines {item.Place.Line} to {item.Place.EndLine}");
 	}
 
+	static void DescribedCall(TextWriter output)
+	{
+		var engine = new ReqqEngine();
+		const string Script = "say \"Reqq\".Substring(1, ";
+		var call = engine.DescribeCall(Script, Script.Length)!;
+		var signature = call.Signatures[call.Current];
+		var parameter = signature.Parameters[signature.Current!.Value];
+		output.WriteLine($"{signature.Text}: {parameter.Name}");
+	}
 	static void Referenced(TextWriter output)
 	{
 		var engine = new ReqqEngine();

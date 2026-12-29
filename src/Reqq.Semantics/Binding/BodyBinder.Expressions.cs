@@ -784,6 +784,8 @@ sealed partial class BodyBinder
 			return new BoundError(syntax);
 		}
 
+		if (program.Call is { } view && view.Asks(syntax) && FindProcedure(callee.Text) is { } asked)
+			view.Offers(asked);
 		var arguments = new List<BoundExpression>(argumentNodes.Count);
 		for (var i = 0; i < argumentNodes.Count; i++)
 			arguments.Add(BindArgument(argumentNodes, i, TakesLambda));

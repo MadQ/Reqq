@@ -1126,6 +1126,36 @@ public sealed class ReqqEngine
 	}
 
 	/// <summary>
+	/// What the call around <paramref name="position"/> in <paramref name="source"/>, a script, takes, and which of its arguments is there, for an editor that
+	/// helps with them as they are typed (language design §13, <i>Editors</i>).
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// The call is the innermost one whose brackets the place is in, of a procedure, a method, a constructor or a delegate, or a <c>call</c> without brackets.
+	/// It may lack its closing bracket and its arguments, and there may be errors elsewhere.
+	/// </para>
+	/// <para>The whole script is compiled for it, as <see cref="Check"/> does, and nothing runs.</para>
+	/// </remarks>
+	/// <param name="source">The script.</param>
+	/// <param name="position">Where the caret is, in UTF-16 characters from the start of <paramref name="source"/>.</param>
+	/// <param name="path">The script's file name, to find its modules; empty for none.</param>
+	/// <param name="grantUses">Whether a <c>use</c> counts as a grant of what it names, as for <see cref="Check"/>.</param>
+	/// <param name="references">Libraries that the script has without a <c>requires library</c>, as for <see cref="Build"/>.</param>
+	/// <returns>What may be called there; <see langword="null"/> outside a call, for a cast such as <c>int(x)</c>, and for what is found only when the script runs, as a member of a <c>dynamic</c> value is.</returns>
+	/// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="path"/> is null.</exception>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not in <paramref name="source"/>.</exception>
+	/// <exception cref="ArgumentException">One of the <paramref name="references"/> is no library, but a <see cref="ScriptLibrary.Refuse"/>.</exception>
+	public ScriptCall? DescribeCall(string source, int position, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
+	{
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(path);
+		ArgumentOutOfRangeException.ThrowIfNegative(position);
+		ArgumentOutOfRangeException.ThrowIfGreaterThan(position, source.Length);
+		var scope = ScopeWith(references);
+		var modules = Modules;
+		return OnScriptThread(() => CallDescriber.Describe(source, position, path, modules, scope, grantUses));
+	}
+	/// <summary>
 	/// Every place that names what the word at <paramref name="position"/> in <paramref name="source"/>, a script, names: the same variable, constant,
 	/// procedure, parameter or label, not another one that is called the same (language design §13, <i>Editors</i>).
 	/// </summary>

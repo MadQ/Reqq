@@ -555,6 +555,32 @@ Throws:
 
 The whole script is compiled for it, as [`Check`](reqqengine.md#check) does, and nothing runs. It may have errors. A member of a `dynamic` value is found only when the script runs, so little is said of one.
 
+### DescribeCall
+
+```csharp
+public ScriptCall? DescribeCall(string source, int position, string path = "", bool grantUses = false, IEnumerable<ScriptLibrary>? references = null)
+```
+
+What the call around `position` in `source`, a script, takes, and which of its arguments is there, for an editor that helps with them as they are typed ([language design §13](../design/language-design.md#13-repl), *Editors*).
+
+- `source`: The script.
+- `position`: Where the caret is, in UTF-16 characters from the start of `source`.
+- `path`: The script's file name, to find its modules; empty for none.
+- `grantUses`: Whether a `use` counts as a grant of what it names, as for [`Check`](reqqengine.md#check).
+- `references`: Libraries that the script has without a `requires library`, as for [`Build`](reqqengine.md#build).
+
+Returns: What may be called there; `null` outside a call, for a cast such as `int(x)`, and for what is found only when the script runs, as a member of a `dynamic` value is.
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): `source` or `path` is null.
+- [`ArgumentOutOfRangeException`](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception): `position` is not in `source`.
+- [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): One of the `references` is no library, but a [`Refuse`](scriptlibrary.md#refuse).
+
+The call is the innermost one whose brackets the place is in, of a procedure, a method, a constructor or a delegate, or a `call` without brackets. It may lack its closing bracket and its arguments, and there may be errors elsewhere.
+
+The whole script is compiled for it, as [`Check`](reqqengine.md#check) does, and nothing runs.
+
 ### Expose
 
 ```csharp
