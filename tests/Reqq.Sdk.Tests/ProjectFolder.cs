@@ -112,7 +112,7 @@ sealed class ProjectFolder : IDisposable
 	/// </summary>
 	public void Dispose()
 	{
-		var kept = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Reqq", "packages");
+		var kept = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ".reqq", "packages");
 		if (OperatingSystem.IsWindows() && Directory.Exists(kept))
 			foreach (var list in Directory.EnumerateFiles(kept, "*.json"))
 				try

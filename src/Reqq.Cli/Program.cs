@@ -998,7 +998,7 @@ static class Command
 		}
 		else
 		{
-			using var editor = new ReplEditor(session, StatePath("history"));
+			using var editor = new ReplEditor(session, StatePath("history"), settingsPath: StatePath("settings"));
 			loop = new ReplLoop(session, editor, Console.Error) { Links = !Console.IsErrorRedirected, Allow = allow, Address = address, Register = register, MissingGrants = hint, Failed = failed };
 
 			// Added after the editor's handler (see ReplEditor), so this one decides. Ending reqq gives the
@@ -1020,32 +1020,8 @@ static class Command
 		return session.Ended ? ProgramConsole.ExitCode(value) : 0;
 	}
 
-	/// <summary>
-	/// The file <paramref name="name"/> the command keeps for its user, the REPL's <c>history</c> or the <c>grants</c> of
-	/// scripts: in <c>%LOCALAPPDATA%\Reqq</c> on Windows, <c>$XDG_STATE_HOME/reqq</c> elsewhere
-	/// (<c>~/.local/state</c> when it is not set). Null, for nothing kept, when there is no such folder (an account with no profile) or it cannot be
-	/// made: never a folder relative to where reqq was started.
-	/// </summary>
-	static string? StatePath(string name)
-	{
-		var root = OperatingSystem.IsWindows() ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
-			// The XDG spec: a relative XDG_STATE_HOME is invalid and ignored, as an unset one is.
-			: Environment.GetEnvironmentVariable("XDG_STATE_HOME") is { } state && Path.IsPathFullyQualified(state) ? state
-			: Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home ? Path.Combine(home, ".local", "state")
-			: "";
-		if (!Path.IsPathFullyQualified(root))
-			return null;
-		var folder = Path.Combine(root, OperatingSystem.IsWindows() ? "Reqq" : "reqq");
-		try
-		{
-			Directory.CreateDirectory(folder);
-			return Path.Combine(folder, name);
-		}
-		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-		{
-			return null;
-		}
-	}
+	/// <summary>The file or folder <paramref name="name"/> the command keeps for its user (<see cref="Store"/>); null for nothing kept.</summary>
+	static string? StatePath(string name) => Store.PathOf(name);
 
 	/// <summary>
 	/// The line that tells the user which <c>--allow</c> options grant <paramref name="types"/>, <paramref name="namespaces"/> and

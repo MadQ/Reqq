@@ -8,6 +8,9 @@ sealed class CompletionMenu(ReqqSession session)
 	/// <summary>Whether it opens at the first letter of a word; otherwise only after a dot, and when it is asked for.</summary>
 	public bool AsYouType { get; set; } = true;
 
+	/// <summary>How long the user pauses in a word before it opens; not after a dot, where it is what they typed the dot for.</summary>
+	public TimeSpan Delay { get; set; }
+
 	/// <summary>Where the word starts for which the user closed it; -1 for none.</summary>
 	int dismissed = -1;
 

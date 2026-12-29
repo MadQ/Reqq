@@ -35,18 +35,26 @@ public sealed class ReplEditor : IDisposable
 {
 	readonly Prompt prompt;
 	readonly Callbacks callbacks;
+	readonly SettingsFile? settings;
 	int disposed;
 
 	/// <summary>Starts an editor for <paramref name="session"/>'s entries.</summary>
 	/// <param name="session">The session whose <see cref="ReqqSession.IsComplete"/> says when an entry is whole.</param>
 	/// <param name="historyPath">The file the history is kept in; null for none kept.</param>
 	/// <param name="promptText">The prompt before an entry.</param>
-	public ReplEditor(ReqqSession session, string? historyPath, string promptText = "reqq> ")
+	/// <param name="settingsPath">The text file that keeps what the user sets with <c>#complete</c>, read here; null for none kept.</param>
+	public ReplEditor(ReqqSession session, string? historyPath, string promptText = "reqq> ", string? settingsPath = null)
 	{
 		ArgumentNullException.ThrowIfNull(session);
 		var colors = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
 		var console = new AskingConsole();
 		callbacks = new Callbacks(session, colors, console);
+		if (settingsPath is not null)
+		{
+			settings = new(settingsPath);
+			Completion = settings.Read(Completion);
+		}
+
 		prompt = new Prompt(historyPath, callbacks, console, new PromptConfiguration(
 			// Not Enter, which would then never be asked about: see TransformKeyPressAsync.
 			keyBindings: new KeyBindings(commitCompletion: new([new(ConsoleKey.Tab)])), prompt: promptText));
@@ -64,6 +72,45 @@ public sealed class ReplEditor : IDisposable
 		get => callbacks.Menu.AsYouType;
 		set => callbacks.Menu.AsYouType = value;
 	}
+
+	/// <summary>
+	/// How long the user pauses in a word before the list opens by itself; zero, for at once, by default. After a dot it opens at once whatever this is, and an open
+	/// list follows the typing without a delay. The loop's <c>#complete on 400ms</c> sets it.
+	/// </summary>
+	/// <exception cref="ArgumentOutOfRangeException">It is negative, or longer than five seconds.</exception>
+	public TimeSpan CompletionDelay
+	{
+		get => callbacks.Menu.Delay;
+		set
+		{
+			ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
+			ArgumentOutOfRangeException.ThrowIfGreaterThan(value, CompletionSetting.Longest);
+			callbacks.Menu.Delay = value;
+		}
+	}
+
+	/// <summary>Both together, as <c>#complete</c> says and sets them; one without a delay leaves that as it is.</summary>
+	internal CompletionSetting Completion
+	{
+		get => new(CompletesAsYouType, CompletionDelay);
+		set => (CompletesAsYouType, CompletionDelay) = (value.AsYouType, value.Delay ?? CompletionDelay);
+	}
+
+	/// <summary>Keeps what the user set for the next session, where the host gave a file for it.</summary>
+	/// <returns>Why it could not be kept; null when it was, or there is no file.</returns>
+	internal string? KeepSettings()
+	{
+		try
+		{
+			settings?.Write(Completion);
+			return null;
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+		{
+			return e.Message;
+		}
+	}
+
 	/// <summary>The next entry: <c>""</c> when the user cleared it with Ctrl+C, null when the input ended.</summary>
 	public string? ReadEntry()
 	{
@@ -275,7 +322,15 @@ public sealed class ReplEditor : IDisposable
 		{
 			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Spacebar, Modifiers: ConsoleModifiers.Control })
 				return Task.FromResult(true);
-			return Task.FromResult(Guarded(() => Menu.OpensAt(text, caret, keyPress.ConsoleKeyInfo.KeyChar), false));
+			var typed = keyPress.ConsoleKeyInfo.KeyChar;
+			var opens = Guarded(() => Menu.OpensAt(text, caret, typed), false);
+			if (opens && typed != '.' && Menu.Delay > TimeSpan.Zero)
+			{
+				console.AskForListAfter(Menu.Delay);
+				return Task.FromResult(false);
+			}
+
+			return Task.FromResult(opens);
 		}
 
 		/// <summary>

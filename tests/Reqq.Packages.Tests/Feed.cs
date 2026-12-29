@@ -110,7 +110,7 @@ sealed class Feed : IDisposable
 	/// <summary>Deletes the folder, and the lists of files in it that <c>reqq</c> keeps in the user's own folder.</summary>
 	public void Dispose()
 	{
-		var kept = OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Reqq", "packages") : Path.Combine(Folder, "state", "reqq", "packages");
+		var kept = OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ".reqq", "packages") : Path.Combine(Folder, "state", "reqq", "packages");
 		if (Directory.Exists(kept))
 			foreach (var list in Directory.EnumerateFiles(kept, "*.json"))
 				try

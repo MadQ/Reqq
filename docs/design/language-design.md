@@ -2818,7 +2818,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	- **An entry is edited whole.** Enter runs it when `ReqqSession.IsComplete` says it is whole and
 		adds a line otherwise; Shift+Enter always adds one. The history recalls whole entries, not
 		their lines one by one as Python's does, and is kept between sessions in
-		`%LOCALAPPDATA%\Reqq\history` on Windows and `$XDG_STATE_HOME/reqq/history` elsewhere
+		`%LOCALAPPDATA%\.reqq\history` on Windows and `$XDG_STATE_HOME/reqq/history` elsewhere
 		(`~/.local/state` when it is not set); PrettyPrompt keeps the last 500. With no such folder
 		(an account with no profile) no history is kept, rather than a folder made where `reqq` was
 		started.
@@ -3000,6 +3000,11 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		word, and `#complete off` goes back to the dot.
 		- *Enter runs the entry though the list is open,* as the user may not have looked at it: `say to` would otherwise become `say total`. It picks once the user has moved
 			in the list with Up or Down. Tab always picks. With `#complete off` Enter picks too, since the user asked for the list.
+		- *`#complete on 400ms`, since 2026-12-29,* opens it only after a pause in a word, for who types faster than they read. Not after a dot, which is typed for the list, nor
+			for a list that is open. The wait is where the next key is read, which then gives Ctrl+Space: PrettyPrompt draws a letter only after it has decided about the list, so a
+			wait there would hold the letter back.
+		- *What `#complete` sets is remembered,* on or off and the pause, in a text file of the lines the user would type (`settings`, beside the history), so it can be edited by hand and needs
+			no format of its own. A host gives `ReplEditor` a file for it, or none.
 		- *The list is asked for again at each letter,* well under a millisecond, so it narrows to what still fits. PrettyPrompt alone keeps the rest below.
 	- *A keyword brings its blank, since 2026-12-28:* `d`, Tab gives `default ` in the REPL and both editors. Not one that can end its line (`end`, `do`, `return`):
 		Visual Studio Code's list is open while one types, and Enter would put the blank in instead of starting a line. Nor a value or a type (`null`, `dynamic`), nor where a blank follows already. Only Tab and Enter pick it, as a typed blank
@@ -3911,3 +3916,6 @@ Open questions elsewhere:
 - 2026-12-28: §13: the REPL closes brackets and quotes as they are typed.
 - 2026-12-28: §13: a `{` typed in an empty string brings the `$` before it.
 - 2026-12-28: §13, *Completion*: the REPL's list opens as a word is typed, Enter runs the entry unless the user moved in the list, and `#complete off` turns it off.
+- 2026-12-29: §13, *Completion*: `#complete on 400ms` opens the list after a pause, and what `#complete` sets is kept between sessions.
+- 2026-12-29: §13: on Windows the command keeps its files in `%LOCALAPPDATA%\.reqq`, not `%LOCALAPPDATA%\Reqq`. The first run moves the old folder. Elsewhere it stays `$XDG_STATE_HOME/reqq`,
+	in a folder that is hidden already.

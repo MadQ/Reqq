@@ -21,7 +21,7 @@ At a console, an entry is edited whole, in as many lines as it takes:
 - **Enter** runs the entry when it is whole, and adds a line when it is not (a `do` without its
 	`end`, an open bracket, …). **Shift+Enter** always adds a line.
 - **Up** and **Down** recall earlier entries, each whole, from this session and the ones before:
-	the history keeps the last 500, in `%LOCALAPPDATA%\Reqq\history` on Windows and
+	the history keeps the last 500, in `%LOCALAPPDATA%\.reqq\history` on Windows and
 	`$XDG_STATE_HOME/reqq/history` elsewhere (`~/.local/state/reqq/history` when that is not set);
 	none is kept for an account with no profile folder.
 - **Ctrl+C** clears the entry. While an entry or a `#load` runs, it stops it at its next loop
@@ -148,7 +148,10 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 	`--register` and `--unregister` do ([running a script by its name](../language/command.md#running-a-script-by-its-name)).
 	An embedded REPL has them only when its host offers them (`ReplLoop.Register`).
 - **`#complete off`** makes the list of what can complete a word open only after a dot, on Ctrl+Space, and on Tab after part of a word. Enter then picks the
-	marked one, as you asked for the list. **`#complete on`** is how the REPL starts. Only a REPL with its editor has it.
+	marked one, as you asked for the list. **`#complete on`** is how the REPL starts.
+	**`#complete on 400ms`** opens the list only when you pause that long in a word (`0.4s` and `400` are the same; 5 seconds at the most). After a dot, on
+	Ctrl+Space and on Tab it still opens at once. A later `#complete on` keeps the pause, and `#complete on 0` takes it away. `#complete` alone says what is set. The
+	next session has it too: it is kept in the file `settings` beside the history, as the lines you would type. Only a REPL with its editor has `#complete`.
 - **`#help`** lists these, and the keys when the REPL has its editor.
 
 `#abutment` is not a meta-command but Reqq's own directive, so it goes to the session as an entry.

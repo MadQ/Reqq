@@ -7,7 +7,8 @@ namespace Reqq.Repl;
 
 /// <summary>
 /// PrettyPrompt's console, which can also ask the terminal for its background color. The answer comes as if it were typed, so it
-/// is taken out of the keys here, and what the user typed meanwhile is passed on.
+/// is taken out of the keys here, and what the user typed meanwhile is passed on. It can also type Ctrl+Space itself when the user pauses, for a completion
+/// list that opens after a delay.
 /// </summary>
 sealed class AskingConsole : SystemConsole, IConsole
 {
@@ -50,9 +51,30 @@ sealed class AskingConsole : SystemConsole, IConsole
 		}
 	}
 
+	/// <summary>The pause after which the next <see cref="ReadKey"/> gives Ctrl+Space; null for none.</summary>
+	TimeSpan? pause;
+
+	/// <summary>
+	/// Has the next <see cref="ReadKey"/> give Ctrl+Space when the user types nothing for <paramref name="delay"/>. The wait is there, and not where the list opens, as
+	/// PrettyPrompt draws a typed letter only after it has asked whether to open the list, and before it reads the next key.
+	/// </summary>
+	public void AskForListAfter(TimeSpan delay) => pause = delay;
+
 	/// <inheritdoc/>
 	public override ConsoleKeyInfo ReadKey(bool intercept)
 	{
+		if (pause is { } delay)
+		{
+			pause = null;
+			var started = Stopwatch.GetTimestamp();
+			while (!KeyAvailable)
+			{
+				if (Stopwatch.GetElapsedTime(started) >= delay)
+					return new(' ', ConsoleKey.Spacebar, shift: false, alt: false, control: true);
+				Thread.Sleep(10);
+			}
+		}
+
 		while (answers.Typed.Count == 0)
 		{
 			// The user's own Esc starts as an answer does, but nothing comes right behind it. More than that is an answer on its way.
