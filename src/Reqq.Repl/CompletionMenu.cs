@@ -11,6 +11,9 @@ sealed class CompletionMenu(ReqqSession session)
 	/// <summary>Where the word starts for which the user closed it; -1 for none.</summary>
 	int dismissed = -1;
 
+	/// <summary>Whether that word had a letter yet; after a dot, or Ctrl+Space, it need not have one.</summary>
+	bool dismissedBegun;
+
 	/// <summary>The last answer, as one key asks several times.</summary>
 	(string Text, int Caret, IReadOnlyList<ScriptCompletion> Items)? last;
 
@@ -30,7 +33,18 @@ sealed class CompletionMenu(ReqqSession session)
 	}
 
 	/// <summary>The user closed it: it stays so for the rest of the word.</summary>
-	public void Dismiss(string text, int caret) => dismissed = ReqqSession.WordStart(text, caret);
+	public void Dismiss(string text, int caret)
+	{
+		dismissed = ReqqSession.WordStart(text, caret);
+		dismissedBegun = dismissed < caret;
+	}
+
+	/// <summary>Before each key: a closed word that has been erased is over, and what is typed in its place is another one.</summary>
+	public void BeforeKey(string text, int caret)
+	{
+		if (dismissedBegun && dismissed == caret && ReqqSession.WordStart(text, caret) == caret)
+			dismissed = -1;
+	}
 
 	/// <summary>Whether it opens now that <paramref name="typed"/>, the character before <paramref name="caret"/>, was typed.</summary>
 	public bool OpensAt(string text, int caret, char typed)

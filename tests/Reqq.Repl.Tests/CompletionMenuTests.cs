@@ -83,6 +83,24 @@ public class CompletionMenuTests
 	}
 
 	/// <summary>
+	/// The word Esc was for is over once it is erased, so another word in the same place opens the menu again; a word that is only cut back is still the same one. After a dot
+	/// Esc comes before the word has a letter, and the empty word there must not count as erased, or the first letter would bring the menu back.
+	/// </summary>
+	[Test]
+	public async Task An_erased_word_is_not_the_closed_one_any_more()
+	{
+		var menu = Menu();
+		menu.Dismiss("say ex", 6);
+		menu.BeforeKey("say e", 5);
+		await Assert.That(Opens(menu, "say en|")).IsFalse();
+		menu.BeforeKey("say ", 4);
+		await Assert.That(Opens(menu, "say t|")).IsTrue();
+
+		menu.Dismiss("total.", 6);
+		menu.BeforeKey("total.", 6);
+		await Assert.That(Opens(menu, "total.C|")).IsFalse();
+	}
+	/// <summary>
 	/// An open menu closes when it has nothing left to say: the word is whole, matches nothing, or was deleted. After a dot no letter is needed. One longer name is
 	/// enough to stay: <c>tot</c> after <c>total</c> was typed and cut back.
 	/// </summary>

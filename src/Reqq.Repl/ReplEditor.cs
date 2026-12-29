@@ -207,6 +207,7 @@ public sealed class ReplEditor : IDisposable
 		{
 			before = (text, caret);
 			seen = before;
+			Menu.BeforeKey(text, caret);
 			if (CompletionOpen)
 			{
 				var key = keyPress.ConsoleKeyInfo;
@@ -338,6 +339,7 @@ public sealed class ReplEditor : IDisposable
 			public override int GetCompletionItemPriority(string text, int caret, TextSpan spanToBeReplaced) =>
 				base.GetCompletionItemPriority(text, caret, TextSpan.FromBounds(ReqqSession.WordStart(text, caret), caret));
 		}
+
 		/// <summary>What can complete the word; nothing when completion throws (see <see cref="Guarded"/>).</summary>
 		protected override Task<IReadOnlyList<CompletionItem>> GetCompletionItemsAsync(string text, int caret, TextSpan spanToBeReplaced, CancellationToken cancellationToken) =>
 			Task.FromResult(Guarded<IReadOnlyList<CompletionItem>>(() =>
