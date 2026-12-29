@@ -271,6 +271,12 @@ public sealed partial class Server
 				var completions = Completions(parameters);
 				asked.Add((id.DeepClone(), null, completions));
 			}
+			else if (method == "textDocument/onTypeFormatting")
+			{
+				var typed = Text(parameters["ch"]);
+				var about = About<JsonArray>(parameters, (_, text, at) => typed == "{" ? Dollar(text, at) : null, (edits, _) => edits);
+				asked.Add((id.DeepClone(), Text(parameters["textDocument"]?["uri"]), about));
+			}
 			else if (method is "textDocument/hover" or "textDocument/definition")
 			{
 				var about = About(parameters, Describe, method == "textDocument/hover" ? Hover : Definition);
@@ -357,6 +363,7 @@ public sealed partial class Server
 				["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = 1 }, // 1: the whole text
 				["semanticTokensProvider"] = new JsonObject { ["legend"] = SemanticTokens.Legend(inVisualStudio), ["full"] = true },
 				["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") },
+				["documentOnTypeFormattingProvider"] = new JsonObject { ["firstTriggerCharacter"] = "{" },
 				["hoverProvider"] = true,
 				["definitionProvider"] = true,
 				["referencesProvider"] = true,
@@ -723,6 +730,23 @@ public sealed partial class Server
 		}
 	}
 
+	/// <summary>
+	/// The <c>$</c> before a string whose first character is the <c>{</c> just typed, before <paramref name="at"/>; null where there is none to put in. The string is
+	/// <c>"{"</c> and no more, or <c>"{}"</c> where the editor has closed the brace: a longer one is a text, which can have a brace of its own.
+	/// </summary>
+	JsonArray? Dollar(string text, int at)
+	{
+		var start = at - 2;
+		if (start < 0 || !text.AsSpan(start).StartsWith("\"{"))
+			return null;
+		var length = text.AsSpan(at).StartsWith("}") ? 4 : 3;
+		if (!new ReqqSession(engine).Classify(text).Any(span => span.Kind == ScriptTextKind.String && span.Start == start && span.Length == length))
+			return null;
+		var before = text.AsSpan(0, start);
+		var line = before.Count('\n') + 1;
+		var column = start - (before.LastIndexOf('\n') + 1) + 1;
+		return [new JsonObject { ["range"] = Range(line, column, line, column), ["newText"] = "$" }];
+	}
 	/// <summary>The changes of a rename, by the file each is in.</summary>
 	JsonObject Edits(ScriptRename rename, Document document)
 	{

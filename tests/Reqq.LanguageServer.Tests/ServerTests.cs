@@ -383,6 +383,36 @@ public class ServerTests
 		$"{range["start"]!["line"]},{range["start"]!["character"]}-{range["end"]!["line"]},{range["end"]!["character"]}";
 
 	/// <summary>
+	/// A <c>{</c> typed in a string that is still empty is for a value, and the server puts in the <c>$</c> that takes. Editors differ in whether they have closed the brace by
+	/// then. Anywhere else nothing changes: another <c>$</c> or a string that has a text would be broken by it. The rows with a line before pin the place, which counts from 0.
+	/// </summary>
+	[Test]
+	[Arguments("say \"{|}\"", "0,4-0,4")]
+	[Arguments("say \"{|\"", "0,4-0,4")]
+	[Arguments("x = 1\r\nsay int.TryParse(\"{|}\")", "1,17-1,17")]
+	[Arguments("say $\"{|}\"", null)]
+	[Arguments("say \"a{|}\"", null)]
+	[Arguments("say \"{|}a\"", null)]
+	[Arguments("-- \"{|}\"", null)]
+	[Arguments("{|", null)]
+	public async Task A_brace_in_an_empty_string_brings_the_dollar(string text, string? place)
+	{
+		using var editor = new Editor(initialize: false);
+		var can = editor.Request("initialize", new() { ["capabilities"] = new JsonObject() })["result"]!["capabilities"]!;
+		await Assert.That((string?)can["documentOnTypeFormattingProvider"]!["firstTriggerCharacter"]).IsEqualTo("{");
+		var caret = text.IndexOf('|');
+		editor.Open(Untitled, text.Remove(caret, 1));
+		editor.Published();
+
+		var line = text.AsSpan(0, caret).Count('\n');
+		var asked = At(Untitled, line, caret - text.LastIndexOf('\n', caret) - 1);
+		asked["ch"] = "{";
+		asked["options"] = new JsonObject { ["tabSize"] = 4, ["insertSpaces"] = false };
+		var edits = editor.Request("textDocument/onTypeFormatting", asked)["result"]?.AsArray();
+		await Assert.That(edits is null ? null : string.Join("; ", edits.Select(edit => Place(edit!["range"]!)))).IsEqualTo(place);
+		await Assert.That((string?)edits?[0]!["newText"]).IsEqualTo(place is null ? null : "$");
+	}
+	/// <summary>
 	/// <i>Find references</i> gives places in the document and in its module, each under its file's name, and leaves out the declaration when the editor
 	/// says so; an editor that says nothing of it gets all. The marks at the other uses are the document's alone, as the protocol's have no file. Where a word
 	/// is declared by no script, both are null. The server says that it has the two, or no editor would ask.

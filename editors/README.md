@@ -41,6 +41,7 @@ takes the full path in the setting `reqq.path`.
 	every type .NET has. Tab picks what is marked. Enter does too, but not when the word is whole already, so it ends a line after `end`. A keyword comes with
 	a blank after it, unless it can end its line, as `end` and `do` can. A method or a procedure comes with its brackets, and the caret between them if there is
 	something to pass. Where a function is wanted, as in `words.Select(int.Parse)`, it comes without them.
+- **`{` in a string that is still empty** puts the `$` before it, so `"{}"` becomes `$"{}"`. Undo takes the `$` back, for a string that starts with a brace of its own.
 - **Hold the mouse over a name** to see what it is: a variable's type, a procedure's first line, the overload a call uses. Ctrl+click, or F12, goes to
 	where the script or a module declares it. What .NET declares has no place to go to.
 - **Find all references** (Shift+F12) to a variable, a constant, a procedure, a parameter or a label lists every place that names it, in the script, the modules

@@ -19,7 +19,7 @@ public class PairsTests
 		foreach (var key in keys)
 		{
 			caret++;
-			text = pairs.Typed(text.Insert(caret - 1, key.ToString()), caret);
+			(text, caret) = pairs.Typed(text.Insert(caret - 1, key.ToString()), caret);
 		}
 
 		return text.Insert(caret, "|");
@@ -48,6 +48,28 @@ public class PairsTests
 	public async Task A_pair_is_closed_and_the_closing_one_typed_over(string entry, string keys, string expected) =>
 		await Assert.That(Type(entry, keys)).IsEqualTo(expected);
 
+	/// <summary>
+	/// A <c>{</c> as the first thing in a string is for a value, which needs a <c>$</c> before the string: it comes by itself. With anything in the string already, the user
+	/// has begun a text, which can have a brace of its own (<c>"a {"</c>), and a <c>$</c> would break it. In a string with a <c>$</c> it is closed, and <c>{{</c>, which is a brace
+	/// of the text, ends with as many as are typed.
+	/// </summary>
+	[Test]
+	[Arguments("say int.TryParse(\"|\")", "{", "say int.TryParse($\"{|}\")")]
+	[Arguments("say |", "\"{x}\"", "say $\"{x}\"|")]
+	[Arguments("say $\"|\"", "{", "say $\"{|}\"")]
+	[Arguments("say $\"a |\"", "{x} {y:N2}", "say $\"a {x} {y:N2}|\"")]
+	[Arguments("say \"a{\" $\"|\"", "{x}", "say \"a{\" $\"{x}|\"")]
+	[Arguments("say \"a}\" $\"|\"", "{{x}}", "say \"a}\" $\"{{x}}|\"")]
+	[Arguments("say \"a}|}\"", "}", "say \"a}}|}\"")]
+	[Arguments("say |", "$\"{{x}}\"", "say $\"{{x}}\"|")]
+	[Arguments("say |", "$$\"\"\"{{x}}\"\"\"", "say $$\"\"\"{{x}}\"\"\"|")]
+	[Arguments("say \"a|\"", "{", "say \"a{|\"")]
+	[Arguments("say \"|a\"", "{", "say \"{|a\"")]
+	[Arguments("say @\"|\"", "{", "say @\"{|\"")]
+	[Arguments("-- \"|\"", "{", "-- \"{|\"")]
+	[Arguments("say \"a\"|\"b\"", "{", "say \"a\"{|}\"b\"")]
+	public async Task A_brace_in_an_empty_string_brings_the_dollar(string entry, string keys, string expected) =>
+		await Assert.That(Type(entry, keys)).IsEqualTo(expected);
 	/// <summary>
 	/// Where a closing one would be in the way, only what is typed goes in: in a string or a comment, where a bracket is text; before a word that is to go in the brackets;
 	/// after a word, where a quote is an apostrophe. And a <c>)</c> is not typed over when it closes another bracket, which would leave one open.
@@ -79,6 +101,8 @@ public class PairsTests
 	[Arguments("say f(|)", "say f|")]
 	[Arguments("x = [|]", "x = |")]
 	[Arguments("say \"|\"", "say |")]
+	[Arguments("say $\"{|}\"", "say $\"|\"")]
+	[Arguments("say \"a{|}\"", "say \"a|}\"")]
 	[Arguments("say f(1|)", "say f(|)")]
 	[Arguments("say f()|", "say f(|")]
 	[Arguments("say \"(|)\"", "say \"|)\"")]

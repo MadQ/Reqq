@@ -42,6 +42,8 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	`int.TryPa` becomes `int.TryParse()`. Typing `(` picks it too.
 - **Brackets and quotes** close themselves: `(` gives `()` with the caret in between, and typing the closing one goes over it. **Backspace** in an empty
 	pair takes both. Enter runs the entry from inside the brackets too; for a call over several lines, use Shift+Enter.
+	`{` in a string that is still empty puts the `$` before it, so `"{` becomes `$"{}"`. For a string that starts with a brace of its own, undo that
+	(Ctrl+Z) and type `{` again.
 - **Ctrl+D**, or **Ctrl+Z** on Windows, at an empty prompt ends the REPL with 0.
 
 The entry is colored as you type: keywords, types, numbers, strings, comments and directives,
