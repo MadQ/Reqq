@@ -23,7 +23,8 @@ public class ShellLineTests
 			await Assert.That(File.ReadLines(file).Select(line => line.Trim())).IsEquivalentTo(["one", "two"]);
 
 			var program = Path.Combine(folder, OperatingSystem.IsWindows() ? "three.cmd" : "three");
-			File.WriteAllText(program, OperatingSystem.IsWindows() ? "@exit /b %1" : "#!/bin/sh\nexit $1\n");
+			// '%~1' is the argument without its quotes; cmd's exit takes a "3" in quotes for 0.
+			File.WriteAllText(program, OperatingSystem.IsWindows() ? "@exit /b %~1" : "#!/bin/sh\nexit $1\n");
 			if (!OperatingSystem.IsWindows())
 				File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 			await Assert.That(await ShellEnvironment.RunLine($"\"{program}\" \"3\"", CancellationToken.None)).IsEqualTo(3);
