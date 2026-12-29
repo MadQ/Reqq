@@ -53,7 +53,7 @@ public partial class ReplTranscriptTests
 	/// The session's host lets <c>#allow</c> grant, by <see cref="Type.GetType(string)"/>, as the <c>reqq</c>
 	/// command does: a transcript of <c>#allow</c> then shows what it leads to. The user is in the
 	/// transcript's folder, where a <c>#load</c> path counts from, until a <c>#cd</c>: which the test only remembers, as the process's folder is every
-	/// test's. The transcript's folder is taken out of the output, so a place in a script loaded after one
+	/// test's. The transcript's folder is taken out of the output, and a place has <c>/</c> between folders on Windows too, so one in a script loaded after one
 	/// reads <c>loaded/tools.rq(2,1)</c> on every machine. An entry's <c>requires</c> count from the transcript's folder too
 	/// (language design §7, <i>Modules</i>). An entry's <c>parse pull</c> reads the line typed after it, from the same input. The <c>halt</c> environment stops the entry or
 	/// <c>#load</c> that sends it a command, with <see cref="ReplLoop.CancelEntry"/>, as the command's
@@ -178,7 +178,7 @@ public partial class ReplTranscriptTests
 			output.Write($"=> {Convert.ToString(value, CultureInfo.InvariantCulture)}\n");
 
 		var actual = ErrorLine().Replace(output.ToString().Replace(folder, ""), error =>
-			error.Groups[1].Success ? $"!! {error.Groups[1].Value} {error.Groups[2].Value}" : $"!! {error.Groups[2].Value}");
+			error.Groups[1].Success ? $"!! {error.Groups[1].Value.Replace('\\', '/')} {error.Groups[2].Value}" : $"!! {error.Groups[2].Value}");
 		await Assert.That(actual).IsEqualTo(expected).Because($"the output in {Path.GetFileName(outFile)}");
 	}
 }
