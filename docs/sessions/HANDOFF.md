@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-29 15:36 EST (Eastern Standard Time)**
+**2026-12-29 16:07 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `c333c50`, no exit code after a Ctrl+C in a `!` command. All 4,074 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merges are `4f87b77`, `#cd` in the REPL, and `bd51aee`, which makes its transcript test pass on Windows. All 4,087 tests passed on Linux on Arm before the first; the push of `dev` runs them on Linux, macOS and Windows too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -127,6 +127,7 @@ merged into `dev` and pushed. The last merge is `c333c50`, no exit code after a 
 | `7317906` | The same help in the REPL, below the call; `ReqqSession.DescribeCall` for hosts. Up and Down go to the other overloads, Esc closes it, and `#complete off` leaves it. Tried with real keys beside the completion list and its pause. Not in a published version yet |
 | `2b0c824` | `!git status` in the REPL runs a command in the platform's shell, once `#address shell` allows it (RQ9011); `ReplLoop.Shell` and `IsInCommand` for hosts. Tried with real keys on Linux and at a Windows console, Ctrl+C included. Not in a published version yet |
 | `c333c50` | A `!` command that Ctrl+C ended says no exit code (it was -1073741510 on Windows, 130 elsewhere). Not in a published version yet |
+| `4f87b77` | `#cd` in the REPL goes to another folder (RQ9012), and `requires`, `#load` and `!` count from it; what is loaded keeps its own folder ([why](../design/language-design.md#13-repl)). `ReqqSession.Folder`, `ReplLoop.Folder` and `ChangeFolder` for hosts. Tried with real keys on Linux only. Not in a published version yet |
 
 What comes next is the owner's choice: see *Next*.
 
