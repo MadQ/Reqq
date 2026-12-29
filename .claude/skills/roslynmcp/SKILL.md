@@ -1,6 +1,6 @@
 ---
 name: roslynmcp
-description: "C# and .NET work with the roslyn_* tools (MadQ.RoslynMcp): reading, searching, editing, renaming or refactoring .cs files; solutions and projects (.sln, .slnx, .csproj, .props, .targets, Directory.Build.*, NuGet references); compiler errors and warnings, builds and restores. Load before the first read, search or edit of such a file, and before running dotnet build, grep or sed on one."
+description: "C# and .NET work with the roslyn_* tools (MadQ.RoslynMcp): reading, searching, editing, renaming or refactoring .cs files; solutions and projects (.sln, .slnx, .csproj, .props, .targets, Directory.Build.*, NuGet references); compiler errors and warnings, builds, restores and test runs. Load before the first read, search or edit of such a file, and before running dotnet build, dotnet test, grep or sed on one."
 ---
 
 # C# and .NET work with the roslyn_* tools
@@ -16,13 +16,14 @@ Claude Code defers most MCP tools. The server has it load `roslyn_read_file`, `r
 ## Reading
 
 - `roslyn_get_file_outline`: a file's types and members without bodies. Start here in a file not seen before.
-- `roslyn_get_member_body`: one member or type by name, instead of the whole file.
-- `roslyn_read_file`: a line range of any text file.
+- `roslyn_get_member_body`: one member or type by name, instead of the whole file. Several in one call: `symbolName: "A|B|Type.C"`.
+- `roslyn_read_file`: a line range of any text file. Several places in one call, in one file or several: `ranges: [{ "filePath": "A.cs", "lines": "10-40" }, { "filePath": "B.cs", "lines": "5-9" }]`, with `lines` as a search reports them.
+- Gathering the places for a change is one call of each, not one call per place.
 
 ## Finding
 
 - Text: `roslyn_search_files` (regex). Each hit comes under the declaration it is in, with the `lines` to read that member and the `at` to edit it. C# source by default; name other files in `filePattern` (`*.csproj`, `Directory.Build.*`, `*.md`, `*`).
-- A symbol: `roslyn_get_symbol_definition` for where it is declared, `roslyn_find_references` and `roslyn_find_callers` for its uses, `roslyn_find_implementations` for what implements it, each by `symbolName`, with `containingType` to pick one of several symbols of a name. The first two take several names in one call (`symbolName: "A|B"`). `roslyn_get_type_hierarchy` answers a type's bases and derived types by `typeName`.
+- A symbol: `roslyn_get_symbol_definition` for where it is declared, `roslyn_find_references` and `roslyn_find_callers` for its uses, `roslyn_find_implementations` for what implements it, each by `symbolName`, with `containingType` to pick one of several symbols of a name. The first three take several names in one call (`symbolName: "A|B"`). `roslyn_get_type_hierarchy` answers a type's bases and derived types by `typeName`.
 - Only in comments, strings or identifiers: `roslyn_semantic_search`; string values: `roslyn_find_string_literal`.
 - What a referenced package offers: `roslyn_search_metadata`.
 - Files by name: `roslyn_list_files`.
@@ -34,7 +35,7 @@ Pick by the size of the change:
 - A few lines: `roslyn_replace_in_file`, quoting the old lines. A literal snippet that matches several times replaces nothing and lists the places; say which with `inMember`, or set `replaceAll`.
 - A whole member or type: `roslyn_replace_in_code`, by `nodeKind` and name, with nothing of the old text to quote. It keeps the comments and blank lines around the node.
 - New lines at a place: `roslyn_insert_lines`. A new file, or a file rewritten whole: `roslyn_write_file`.
-- More than one edit, in one file or several: `roslyn_multi_edit`, one call. Every position is that of the files before the batch, and nothing is written when any edit cannot be made. A write that fails after others succeeded is reported file by file: go on from those states and their backup tokens, do not send the batch again.
+- More than one edit, in one file or several: `roslyn_multi_edit`, one call. Every position is that of the files before the batch, and nothing is written when any edit cannot be made. A write that fails after others succeeded is reported file by file: go on from those states and their backup tokens, do not send the batch again. A new file can be an edit of the batch: op `roslyn_write_file` with `content`, the only edit of that file, so that the file and the edits that use it are checked and written together. For a change that must compile as a whole, such as a signature with its callers, add `checkCompiles: true`: the batch is compiled first, in a copy of the solution, and refused when it adds compile errors, also in files it does not touch. With `dryRun: true` that answers whether a change would compile, and writes nothing. A batch that was not written (refused, or a dry run) answers `retry_token`: call again with `retry: "<token>"` and only the edits that change, each with `edit: <its number>` and the fields to change, instead of sending the batch again (one place of a long `content`, `text` or `replacement`: `patch: [{ "find": "…", "with": "…" }]` on that entry, not the whole text); with no edits it runs the kept batch as it is, which writes a batch a dry run passed.
 
 The two replace tools and a batch check the C# they leave, and an edit refused for a syntax error quotes the parser: correct the text, do not turn the check off. `roslyn_write_file` and `roslyn_insert_lines` alone write what they are given: check new code with `roslyn_check_syntax` first, or with `roslyn_get_diagnostics` after. An edit answers a backup token for each file it wrote over (a newly created file has none). `roslyn_local_history` restores a file from its token, and lists a file's snapshots when no token is at hand, as after a rename or a refactoring.
 
@@ -43,15 +44,17 @@ The two replace tools and a batch check the C# they leave, and an edit refused f
 Each is a preview that answers a diff and a token, then an apply that takes the token:
 
 - Rename: `roslyn_preview_rename`, then `roslyn_apply_rename`. Every reference in the loaded solution is updated; a `_caution` on the preview names other solutions that hold the symbol's project, which the rename does not reach.
-- Move a type to its own file, extract a method, introduce a local, invert an `if`: `roslyn_list_refactorings` at the place, `roslyn_preview_refactoring` for one action at the same place, `roslyn_apply_refactoring`.
-- A fix for a diagnostic: `roslyn_preview_code_fix`, then `roslyn_apply_code_fix`.
+- Move a type to its own file, extract a method, introduce a local, invert an `if`: `roslyn_preview_refactoring` at the place with the refactoring's name (`action: "Extract method"`), then `roslyn_apply_refactoring` with its token: two calls, as a rename. A name that fits nothing is answered with what applies there; `roslyn_list_refactorings` asks that outright.
+- A fix for a diagnostic: `roslyn_preview_code_fix`, then `roslyn_apply_code_fix`. The same diagnostic many times: `fixAll: "document"` or `"project"` on the preview, one diff for all of them.
 - A new parameter with callers kept working: `roslyn_change_signature`, then `roslyn_apply_signature_change`.
 
 ## Checking
 
 - After an edit: `roslyn_get_diagnostics`. It says whether the code compiles, without a build. In a project with standing warnings add `changedOnly: true`, which lists warnings only for the files the git working tree changes; errors are always listed.
-- `roslyn_build_project` only when the binaries are needed, such as before running tests: one call for the solution, never one per project, and not `dotnet build` in the shell. Without `projectPath` that is the session's solution; for code in another solution, or where the session's root holds several, pass that solution's `.sln` or `.slnx`. `roslyn_restore_packages` restores.
-- A project's properties as MSBuild evaluates them, and where each is set: `roslyn_get_project_info`.
+- `roslyn_build_project` only when the binaries are needed, such as before starting the application: one call for the solution, never one per project, and not `dotnet build` in the shell. Without `projectPath` that is the session's solution; for code in another solution, or where the session's root holds several, pass that solution's `.sln` or `.slnx`. `roslyn_restore_packages` restores.
+- Tests: `roslyn_run_tests`, not `dotnet test` in the shell. It builds first, so no build call goes before it, and answers each failed test with its message and the place in source its stack leads to. `filter` runs some of the tests, in the runner's own syntax (`FullyQualifiedName~OrderTests` for xunit, NUnit and MSTest; a tree filter such as `/*/*/OrderTests/*` for TUnit); `noBuild: true` runs again what is built.
+- A project's properties as MSBuild evaluates them, and where each is set: `roslyn_get_project_info`. With `items: ["PackageReference:Some.Package"]` it answers where an item is declared, over every project of a solution.
+- A property or an item changed by its name: `roslyn_edit_project` (experimental), with `action` `set_property`, `remove_property`, `set_item` or `remove_item`. It finds the file that sets the thing (the project file, a `Directory.Build.props` above it, `Directory.Packages.props` for a centrally managed version) and changes that element alone. A package's version in every project of a solution is one call: `action: "set_item", itemType: "PackageReference", include: "Some.Package", metadata: { "Version": "2.0.0" }` with no `projectPath`. Several elements that could be meant are listed, never guessed between; `dryRun: true` shows the change first.
 
 ## Paging
 
@@ -64,4 +67,4 @@ An answer with `has_more` carries a `page_token`. Pass it back with the same arg
 - Hundreds of errors for types and namespaces after a small edit, or results that look stale: `roslyn_check_drift`. Its hint names the remedy, usually `roslyn_restore_packages` or `roslyn_reload`.
 - Which workspace an omitted `projectPath` stands for, and what is loaded: `roslyn_info`.
 
-<!-- Written by madq-roslynmcp setup-project, which rewrites this file when a later version brings another text. A file edited by hand is left alone. [text r2 3b77d3bbeb1f27cd] -->
+<!-- Written by madq-roslynmcp setup-project, which rewrites this file when a later version brings another text. A file edited by hand is left alone. [text r12 7229b4de368c4783] -->
