@@ -799,4 +799,4 @@ One the user can customize. Best would be if it stayed at the bottom, but how do
 	out still reach the scrollback is the terminal's choice.
 - **A dim line above each prompt** needs none of that. It scrolls away with the entry, and so says later in which folder each one ran. The better start.
 - **Customized how?** By a procedure that gives the text, rather than by a format language of its own. There is no file yet that the REPL runs at its start, to define it in.
-- **The folder never changes** in the REPL today, and a `!cd` changes only its own shell's. So it goes with a `#cd`, and then with what `#load` and `requires` are relative to.
+- **The folder changes with `#cd`** (built 2026-12-29), which says the new one, as no prompt does. A `!cd` changes only its own shell's.

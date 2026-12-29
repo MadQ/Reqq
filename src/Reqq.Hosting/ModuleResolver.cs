@@ -6,7 +6,7 @@ namespace Reqq.Hosting;
 /// Finds the module a script's <c>requires</c> names (language design §7, <i>Modules</i>): <paramref name="name"/> is the
 /// text of the <c>requires</c>, and <paramref name="requiredBy"/> the path of the file it is in, the script's or another
 /// module's, so a name can be found relative to it: for an <c>interpret</c>'s code, the file the <c>interpret</c> is in,
-/// and empty for a REPL entry, which has no file. Returns null when there is no such module, which is the error RQ0047,
+/// and empty for a REPL entry, which has no file, or its folder (<see cref="ReqqSession.Folder"/>). Returns null when there is no such module, which is the error RQ0047,
 /// or <see cref="ScriptModule.Refuse"/>, with the reason, for one the script may not load, which is RQ0051.
 /// </summary>
 /// <remarks>
@@ -104,6 +104,9 @@ public static class ModuleResolvers
 
 	/// <summary>How this system tells whether two paths are one file.</summary>
 	internal static readonly StringComparer Paths = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+	/// <summary>The folder a <c>requires</c> in the file at the full path <paramref name="file"/> counts from. A drive's root, which only a session's folder is (<see cref="ReqqSession.Folder"/>), is its own.</summary>
+	internal static string FolderOf(string file) => Path.GetDirectoryName(file) ?? file;
 	/// <summary>The resolver of both; <paramref name="within"/> is the folder's full path with a separator at its end, or null for any.</summary>
 	static ModuleResolver Reader(string? directory, bool shares, string? within)
 	{
@@ -126,7 +129,7 @@ public static class ModuleResolvers
 					return File.Exists(self) ? new ScriptModule(spellings.GetOrAdd(self, self), "") : null;
 				}
 
-				var from = requiredBy.Length == 0 ? root : Path.GetDirectoryName(Path.GetFullPath(requiredBy, root)) ?? root;
+				var from = requiredBy.Length == 0 ? root : FolderOf(Path.GetFullPath(requiredBy, root));
 				var path = Path.GetFullPath(name, from);
 				// Before the disk is asked anything, so a refusal says nothing about what is there.
 				if (within is not null && !path.StartsWith(within, comparer == StringComparer.Ordinal ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))

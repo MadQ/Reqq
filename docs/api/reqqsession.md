@@ -40,6 +40,21 @@ public bool Ended { get; }
 
 Whether an entry ran `exit`, which ends the session: it runs no more entries.
 
+### Folder
+
+```csharp
+public string Folder { get; set; }
+```
+
+The folder the `requires` of the entries that follow count from, and those of the code they `interpret`, for a REPL whose user can go to another: a full path. Empty, the default, for the one the engine's resolvers were made for.
+
+Throws:
+
+- [`ArgumentNullException`](https://learn.microsoft.com/dotnet/api/system.argumentnullexception): The value is null.
+- [`ArgumentException`](https://learn.microsoft.com/dotnet/api/system.argumentexception): The value is neither empty nor a full path.
+
+An entry has no file, so a [`ModuleResolver`](moduleresolver.md) and a [`LibraryResolver`](libraryresolver.md) are given an empty `requiredBy` for it. With a folder set they are given that, with a separator at its end, which those of [`ModuleResolvers`](moduleresolvers.md) and [`LibraryResolvers`](libraryresolvers.md) take as a file in it. A module that an entry required before is asked for again from the folder that entry had. The packages are the engine's to find, wherever this is, and a script that [`RunScript`](reqqsession.md#runscript) runs has its path: give a full one.
+
 ## Methods
 
 ### Classify

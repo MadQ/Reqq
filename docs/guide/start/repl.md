@@ -131,6 +131,7 @@ Type Reqq: an entry runs when it is whole, and an expression says its value.
   #allow <type> …   grant .NET types or namespaces by their full names, or a library (.dll) by
                     its path, as --allow does
   #address <name>   add an address environment, as --address does
+  #cd <folder>      go to a folder, for what comes after; '#cd' alone says where you are
   #load <path>      run a script in the session; its variables and procedures stay
   #register         run .reqq files by their name, on Windows; #unregister takes it back
   #help             this list

@@ -251,7 +251,7 @@ sealed partial class BodyBinder
 		}
 
 		var tree = program.Tree;
-		var from = tree.InModule(clause.Span.Start) ? tree.Source.GetPlace(clause.Span.Start).Path : tree.Source.Path;
+		var from = tree.InterpretedFrom(clause.Span.Start);
 		var index = program.InterpretSites.Count;
 		program.InterpretSites.Add((variables.ToImmutable(), writable.ToImmutable(), from, true, tree.ModuleName(clause.Span.Start) ?? ""));
 		return new BoundPause(clause, tree.AbutmentAt(clause.Span.Start), IsChecked, index, variables.ToImmutable());

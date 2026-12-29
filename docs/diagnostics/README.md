@@ -243,3 +243,4 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ9009](RQ9009.md) | A built program can't be written | error |
 | [RQ9010](RQ9010.md) | A project that can't be built | error |
 | [RQ9011](RQ9011.md) | A command the REPL is not allowed to run | error |
+| [RQ9012](RQ9012.md) | The REPL can't go to a folder | error |

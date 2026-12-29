@@ -54,8 +54,9 @@ public sealed partial class ReqqSession
 	readonly List<VariableCell> cells = [];
 
 	/// <summary>The text of each procedure the entries defined, in the order they were first defined, with the <c>#abutment</c> and <c>#checked</c> modes of the entry that defined it.</summary>
-	// File: the full path of the loaded script it is from, which its 'script.path' stays; null for one typed at the prompt.
-	readonly List<(string Name, string Text, bool Abutment, bool Checked, string? File)> procedures = [];
+	// File: the full path of the loaded script it is from, which its 'script.path' stays; null for one typed at the prompt. From: that path as it was given, which the
+	// 'requires' of the code it interprets count from; empty for one typed at the prompt.
+	readonly List<(string Name, string Text, bool Abutment, bool Checked, string? File, string From)> procedures = [];
 
 	/// <summary>The text of each constant the entries defined at their top level, kept as <see cref="procedures"/> are (language design §13).</summary>
 	readonly List<(string Name, string Text, bool Abutment, bool Checked)> constants = [];
@@ -121,18 +122,27 @@ public sealed partial class ReqqSession
 		get
 		{
 			var scope = engine.Scope;
+			var folder = Folder;
 			if (Volatile.Read(ref used) is { } more)
-				return (scope.AllowsEverything ? scope.With(more.Granted) : scope).WithLibrariesOf(more).WithPackageLookup(engine.PackagesAfter(Volatile.Read(ref packages)));
-			if (Volatile.Read(ref first) is var (of, known) && of == scope)
+				return (scope.AllowsEverything ? scope.With(more.Granted) : scope).WithLibrariesOf(more).WithPackageLookup(engine.PackagesAfter(Volatile.Read(ref packages))).WithLibraryLookup(From(folder, scope.LibraryLookup));
+			if (Volatile.Read(ref first) is var (of, at, known) && of == scope && at == folder)
 				return known;
-			var own = scope.WithPackageLookup(engine.PackagesAfter(null));
-			Volatile.Write(ref first, Tuple.Create(scope, own));
+			var own = scope.WithPackageLookup(engine.PackagesAfter(null)).WithLibraryLookup(From(folder, scope.LibraryLookup));
+			Volatile.Write(ref first, Tuple.Create(scope, folder, own));
 			return own;
 		}
 	}
 
-	/// <summary>The engine's scope and the session's of it, while <see cref="used"/> is null: one object for all entries, as it keeps what they look up in it.</summary>
-	Tuple<TypeScope, TypeScope>? first;
+	/// <summary><paramref name="lookup"/>, asked from <paramref name="folder"/> where an entry asks, which has no file.</summary>
+	static LibraryLookup? From(string folder, LibraryLookup? lookup) =>
+		lookup is null || folder.Length == 0 ? lookup : (name, requiredBy) => lookup(name, requiredBy.Length == 0 ? folder : requiredBy);
+
+	/// <summary><paramref name="resolver"/>, asked in the same way.</summary>
+	static ModuleResolver? From(string folder, ModuleResolver? resolver) =>
+		resolver is null || folder.Length == 0 ? resolver : (name, requiredBy) => resolver(name, requiredBy.Length == 0 ? folder : requiredBy);
+
+	/// <summary>The engine's scope, the <see cref="Folder"/> and the session's scope of them, while <see cref="used"/> is null: one object for all entries, as it keeps what they look up in it.</summary>
+	Tuple<TypeScope, string, TypeScope>? first;
 
 	/// <summary>The packages the entries so far required; null for none.</summary>
 	SessionPackages? packages;
@@ -150,6 +160,30 @@ public sealed partial class ReqqSession
 		trace = engine.Trace.ToSetting();
 		pauses = engine.TracePauses;
 	}
+
+	/// <summary>
+	/// The folder the <c>requires</c> of the entries that follow count from, and those of the code they <c>interpret</c>, for a REPL whose user
+	/// can go to another: a full path. Empty, the default, for the one the engine's resolvers were made for.
+	/// </summary>
+	/// <remarks>
+	/// An entry has no file, so a <see cref="ModuleResolver"/> and a <see cref="LibraryResolver"/> are given an empty <c>requiredBy</c> for it. With a folder set they are given
+	/// that, with a separator at its end, which those of <see cref="ModuleResolvers"/> and <see cref="LibraryResolvers"/> take as a file in it. A module that an entry required
+	/// before is asked for again from the folder that entry had. The packages are the engine's to find, wherever this is, and a script that
+	/// <see cref="RunScript"/> runs has its path: give a full one.
+	/// </remarks>
+	/// <exception cref="ArgumentNullException">The value is null.</exception>
+	/// <exception cref="ArgumentException">The value is neither empty nor a full path.</exception>
+	public string Folder
+	{
+		get;
+		set
+		{
+			ArgumentNullException.ThrowIfNull(value);
+			if (value.Length > 0 && !Path.IsPathFullyQualified(value))
+				throw new ArgumentException($"'{value}' is not the full path of a folder.", nameof(value));
+			field = value.Length == 0 || Path.EndsInDirectorySeparator(value) ? value : value + Path.DirectorySeparatorChar;
+		}
+	} = "";
 
 	/// <summary>Whether an entry ran <c>exit</c>, which ends the session: it runs no more entries.</summary>
 	public bool Ended { get; private set; }
@@ -398,6 +432,7 @@ public sealed partial class ReqqSession
 
 		// Read on the caller's thread: the properties as they are when the entry starts.
 		var scope = Scope;
+		var folder = Folder;
 		var output = engine.Output;
 		var errors = engine.ErrorOutput;
 		var input = engine.Input;
@@ -428,7 +463,8 @@ public sealed partial class ReqqSession
 		}
 
 		Delegate[] environments = [.. program.Environments.Select(name => scope.FindEnvironment(name)!.Value.Handler)];
-		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, program.Types, program.InterpretSites, program.CanPause, program.IsTypedLine, engine.InterpretModules ?? engine.Modules, own.Source.Path, "").Run : (InterpretCode?)null;
+		// From no file where an interpret has none: a procedure typed at the prompt that a loaded script calls, which is not in that script.
+		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, program.Types, program.InterpretSites, program.CanPause, program.IsTypedLine, From(folder, engine.InterpretModules ?? engine.Modules), "", "").Run : (InterpretCode?)null;
 		var given = cells.ToArray();
 		// One for an entry that interprets too, so the setting its code makes carries on, as the entry's own would.
 		var tracer = ScriptTraces.Tracer(program, traceOutput, culture, trace, pauses, input);
@@ -463,7 +499,7 @@ public sealed partial class ReqqSession
 			{
 				// Kept after a run-time error too: what the entry assigned and defined before it stays, as in Python's REPL.
 				lock (state)
-					Keep(program, made, length, mode, sessionMode, loads);
+					Keep(program, made, length, mode, sessionMode, loads, folder);
 				if (required is not null)
 					Volatile.Write(ref packages, required);
 				if (program.Types != scope)
@@ -499,6 +535,7 @@ public sealed partial class ReqqSession
 		replaced = [];
 		var entry = own.Source.ToString();
 		var entryPath = own.Source.Path;
+		var folder = Folder;
 		var length = own.Source.Length;
 		var mode = own.Abutment;
 
@@ -530,7 +567,7 @@ public sealed partial class ReqqSession
 				// the kept ones first, then the entry's.
 				HashSet<string>? required = null;
 				foreach (var (_, requiredBy, found) in asked.AsSpan(Math.Min(modules.Count, asked.Length)))
-					if (found is { } module && requiredBy == entryPath)
+					if (found is { } module && requiredBy == (entryPath.Length > 0 ? entryPath : folder))
 						(required ??= new(StringComparer.Ordinal)).Add(module.Path);
 				replaced = Replaced(tree, names, defined, declared, required);
 			}
@@ -546,7 +583,7 @@ public sealed partial class ReqqSession
 				foreach (var (name, constant, constantMode, constantChecked) in constants)
 					if ((declared is null || !declared.Contains(name)) && (replaced is null || !replaced.Contains(name)))
 						Append($"<constant {name}>", constant, constantMode, constantChecked);
-				foreach (var (name, procedure, procedureMode, procedureChecked, _) in procedures)
+				foreach (var (name, procedure, procedureMode, procedureChecked, _, _) in procedures)
 					if ((defined is null || !defined.Contains(name)) && (replaced is null || !replaced.Contains(name)))
 						Append($"<procedure {name}>", procedure, procedureMode, procedureChecked);
 
@@ -560,9 +597,9 @@ public sealed partial class ReqqSession
 					bytes += Encoding.UTF8.GetByteCount(kept);
 				}
 
-				var parsed = Modules.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked, lookup, modules, out asked);
+				var parsed = Modules.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked, lookup, modules, out asked, folder);
 				if (procedures.Count > 0)
-					parsed.PartFiles = procedures.ToDictionary(p => $"<procedure {p.Name}>", p => p.File, StringComparer.Ordinal);
+					parsed.PartFiles = procedures.ToDictionary(p => $"<procedure {p.Name}>", p => (p.File, p.From), StringComparer.Ordinal);
 				return parsed;
 			}
 		}
@@ -622,13 +659,14 @@ public sealed partial class ReqqSession
 	/// Keeps what an entry defined: its variables' cells, from <paramref name="made"/>, and its procedures'
 	/// text, each with the entry's <c>#abutment</c> and <c>#checked</c> <paramref name="mode"/>; and
 	/// <paramref name="sessionMode"/> as the session's modes from now on; and the <c>requires</c> it made, of <paramref name="loads"/>,
-	/// with what earlier entries defined of a name a module holds forgotten.
+	/// with what earlier entries defined of a name a module holds forgotten. An entry's own were asked from <paramref name="folder"/>, and are
+	/// asked from there again, whatever <see cref="Folder"/> is then.
 	/// </summary>
-	void Keep(BoundProgram program, VariableCell?[] made, int length, (bool Abutment, bool Checked) mode, (bool Abutment, bool Checked) sessionMode, ModuleLoad[] loads)
+	void Keep(BoundProgram program, VariableCell?[] made, int length, (bool Abutment, bool Checked) mode, (bool Abutment, bool Checked) sessionMode, ModuleLoad[] loads, string folder)
 	{
 		(abutment, isChecked) = sessionMode;
 		// The entry's own requires, which it found, as it compiled; those of its modules are asked again through them.
-		var from = program.Syntax.Source.Path;
+		var from = program.Syntax.Source.Path is { Length: > 0 } path ? path : folder;
 		foreach (var (name, requiredBy, found) in loads)
 			if (found is not null && requiredBy == from && !modules.Contains((name, requiredBy)))
 				modules.Add((name, requiredBy));
@@ -699,9 +737,9 @@ public sealed partial class ReqqSession
 			var text = program.Syntax.Source.ToString(span);
 			var at = procedures.FindIndex(p => p.Name == procedure.Name);
 			if (at < 0)
-				procedures.Add((procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start)));
+				procedures.Add((procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start), tree.InterpretedFrom(span.Start)));
 			else
-				procedures[at] = (procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start));
+				procedures[at] = (procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start), tree.InterpretedFrom(span.Start));
 		}
 	}
 

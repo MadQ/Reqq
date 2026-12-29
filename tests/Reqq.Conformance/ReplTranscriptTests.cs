@@ -31,10 +31,6 @@ public partial class ReplTranscriptTests
 	[GeneratedRegex(@"^-- grant:(.+)$", RegexOptions.Multiline)]
 	private static partial Regex GrantLine();
 
-	/// <summary>A line <c>#load path</c>: the path, relative to the transcript's folder.</summary>
-	[GeneratedRegex(@"^#load (.+)$", RegexOptions.Multiline)]
-	private static partial Regex LoadLine();
-
 	/// <summary>An error line as the loop writes it: an optional place (a path, which may hold blanks, and a line and column), <c>error</c>, the ID, the message.</summary>
 	[GeneratedRegex(@"^(?:(.*?\(\d+,\d+\)): )?error (\S+): .*$", RegexOptions.Multiline)]
 	private static partial Regex ErrorLine();
@@ -55,9 +51,9 @@ public partial class ReplTranscriptTests
 	/// </summary>
 	/// <remarks>
 	/// The session's host lets <c>#allow</c> grant, by <see cref="Type.GetType(string)"/>, as the <c>reqq</c>
-	/// command does: a transcript of <c>#allow</c> then shows what it leads to. A <c>#load</c> path is
-	/// taken from the transcript's folder rather than the test run's, so it is made absolute before the
-	/// lines are typed, and the folder is taken out of the output again: a place in a loaded script
+	/// command does: a transcript of <c>#allow</c> then shows what it leads to. The user is in the
+	/// transcript's folder, where a <c>#load</c> path counts from, until a <c>#cd</c>: which the test only remembers, as the process's folder is every
+	/// test's. The transcript's folder is taken out of the output, so a place in a script loaded after one
 	/// reads <c>loaded/tools.rq(2,1)</c> on every machine. An entry's <c>requires</c> count from the transcript's folder too
 	/// (language design §7, <i>Modules</i>). An entry's <c>parse pull</c> reads the line typed after it, from the same input. The <c>halt</c> environment stops the entry or
 	/// <c>#load</c> that sends it a command, with <see cref="ReplLoop.CancelEntry"/>, as the command's
@@ -96,15 +92,24 @@ public partial class ReplTranscriptTests
 		// Errors go to the same writer as the output, so the two stay in the order they happened.
 		var session = new ReqqSession(engine);
 		var folder = Path.GetDirectoryName(file)! + Path.DirectorySeparatorChar;
-		var typed = LoadLine().Replace(input, load => $"#load {folder}{load.Groups[1].Value}");
+		var userFolder = Path.GetDirectoryName(file)!;
 		// One reader for the entries and their 'parse pull', as the reqq command's REPL reads both from the console: an
 		// entry's pull takes the line typed after it.
-		var lines = new StringReader(typed);
+		var lines = new StringReader(input);
 		engine.Input = lines;
 		var runsCommands = false;
 		ReplLoop loop = null!;
 		loop = new ReplLoop(session, lines, output, prompts: null)
 		{
+			Folder = () => userFolder,
+			ChangeFolder = path =>
+			{
+				path = Path.GetFullPath(path, userFolder);
+				if (!Directory.Exists(path))
+					return "no such folder";
+				userFolder = path;
+				return null;
+			},
 			Shell = (command, cancellationToken) =>
 			{
 				if (!runsCommands)

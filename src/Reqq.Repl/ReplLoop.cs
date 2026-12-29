@@ -108,6 +108,23 @@ public sealed partial class ReplLoop
 	public Func<string, string?>? Address { get; init; }
 
 	/// <summary>
+	/// Goes to the folder a <c>#cd</c> names, as typed but for a <c>~</c> at its start, which is the user's own folder: returns null when
+	/// <see cref="Folder"/> is that one now, or why not, an error RQ9012. Null, the default, when the host's folder is not the user's to change, as it is a whole
+	/// process's: <c>#cd</c> is then no meta-command, and <c>#help</c> does not list it. It takes <see cref="Folder"/> too.
+	/// </summary>
+	public Func<string, string?>? ChangeFolder { get; init; }
+
+	/// <summary>
+	/// The full path of the folder the user is in, asked before each entry, as one may change it too: a <c>#load</c>'s path and the entries' <c>requires</c>
+	/// count from it (<see cref="ReqqSession.Folder"/>). The engine's resolvers must have been made for the one it gives first. Null, the default, for the
+	/// process's current folder in a <c>#load</c>, and the resolvers' own in a <c>requires</c>.
+	/// </summary>
+	public Func<string>? Folder { get; init; }
+
+	/// <summary>Where the user was when the loop started, and is now, of <see cref="Folder"/>; null without it.</summary>
+	string? startFolder, folder;
+
+	/// <summary>
 	/// Runs the command after a <c>!</c> (<c>!git status</c>), the rest of the line as typed, in the platform's shell, and gives its exit code when it has ended; or gives
 	/// null and runs nothing while the user has not allowed commands, an error RQ9011. The token is cancelled by <see cref="CancelEntry"/>. Null, the default, when the
 	/// host runs none: <c>!</c> then means nothing, and <c>#help</c> does not list it.
@@ -160,6 +177,7 @@ public sealed partial class ReplLoop
 	{
 		if (editor is not null)
 			editor.IsCommand = text => ShellCommand(text) is not null;
+		startFolder = folder = Folder?.Invoke();
 		while (true)
 		{
 			var text = editor is not null ? editor.ReadEntry() : ReadLines();
@@ -208,6 +226,7 @@ public sealed partial class ReplLoop
 			return false;
 		}
 
+		FindFolder();
 		if (ShellCommand(text) is { } command)
 		{
 			RunShell(command);
@@ -278,7 +297,7 @@ public sealed partial class ReplLoop
 	/// <summary>
 	/// The meta-command <paramref name="text"/> starts with, and the rest of its first line; null when it
 	/// starts with none. <c>#abutment</c> and any other <c>#</c> word is the language's, for the session, and so is
-	/// <c>#address</c> when the host offers no environments (<see cref="Address"/>), and <c>#register</c> and
+	/// <c>#address</c> when the host offers no environments (<see cref="Address"/>), <c>#cd</c> when its folder can't be changed (<see cref="ChangeFolder"/>), and <c>#register</c> and
 	/// <c>#unregister</c> when it does not register (<see cref="Register"/>), and <c>#complete</c> without an editor.
 	/// </summary>
 	(string Name, string Argument)? MetaCommand(string text)
@@ -289,6 +308,7 @@ public sealed partial class ReplLoop
 		var end = line.IndexOfAny([' ', '\t', '\n', '\r']);
 		var name = (end < 0 ? line[1..] : line[1..end]).ToString();
 		if (Array.IndexOf(metaCommands, name) < 0 && !(name == "address" && Address is not null)
+			&& !(name == "cd" && ChangeFolder is not null && Folder is not null)
 			&& !(name is "register" or "unregister" && Register is not null) && !(name == "complete" && editor is not null))
 			return null;
 		var rest = end < 0 ? ReadOnlySpan<char>.Empty : line[end..];
@@ -370,6 +390,9 @@ public sealed partial class ReplLoop
 			case "address":
 				AddEnvironment(argument);
 				break;
+			case "cd":
+				GoTo(argument);
+				break;
 			case "complete":
 				Complete(argument);
 				break;
@@ -381,6 +404,8 @@ public sealed partial class ReplLoop
 				break;
 			default:
 				var help = Address is null ? Help : Help.Replace("  #load", AddressHelp + "  #load");
+				if (ChangeFolder is not null && Folder is not null)
+					help = help.Replace("  #load", FolderHelp + "  #load");
 				if (Shell is not null)
 					help = help.Replace("  exit  ", ShellHelp + "  exit  ");
 				errors.WriteLine((Register is null ? help : help.Replace("  #help", RegisterHelp + "  #help")) + (editor is null ? "" : EditorKeys));
@@ -474,6 +499,37 @@ public sealed partial class ReplLoop
 			MetaError("RQ9001", refusal);
 	}
 
+	/// <summary>Learns where the user is, for what counts from there; where they were when that can't be said, as in a folder that is gone.</summary>
+	void FindFolder()
+	{
+		try
+		{
+			folder = Folder?.Invoke();
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+		{
+		}
+
+		// None while the user never left: the resolvers count from there, and a host's own may know no folders.
+		session.Folder = folder is null || folder == startFolder ? "" : folder;
+	}
+
+	/// <summary>Goes to the folder <paramref name="argument"/> names, and says which that is, as no prompt does; says it when there is none.</summary>
+	void GoTo(string argument)
+	{
+		var path = argument is ['"', .. var quoted, '"'] ? quoted : argument;
+		if (path is ['~'] or ['~', '/' or '\\', ..])
+			path = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..];
+		if (path.Length > 0 && ChangeFolder!(path) is { } refusal)
+		{
+			MetaError("RQ9012", $"cannot go to '{path}': {refusal}");
+			return;
+		}
+
+		FindFolder();
+		errors.WriteLine(folder);
+	}
+
 	void Load(string argument)
 	{
 		var path = argument is ['"', .. var quoted, '"'] ? quoted : argument;
@@ -483,10 +539,14 @@ public sealed partial class ReplLoop
 			return;
 		}
 
+		FindFolder();
 		string text;
 		try
 		{
-			text = File.ReadAllText(path);
+			// In full once the user went elsewhere: the script's own 'requires' go by its path, and the user may leave again. Else as typed, as its errors name it.
+			if (folder != startFolder)
+				path = Path.GetFullPath(path, folder!);
+			text = File.ReadAllText(folder is null ? path : Path.GetFullPath(path, folder));
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 		{
@@ -510,6 +570,9 @@ public sealed partial class ReplLoop
 
 	/// <summary>The line <c>#help</c> adds for <c>#address</c>, when the host offers environments.</summary>
 	const string AddressHelp = "  #address <name>   add an address environment, as --address does\n";
+
+	/// <summary>The line <c>#help</c> adds for <c>#cd</c>, when the host lets its folder be changed.</summary>
+	const string FolderHelp = "  #cd <folder>      go to a folder, for what comes after; '#cd' alone says where you are\n";
 
 	/// <summary>The line <c>#help</c> adds for <c>!</c>, when the host runs commands.</summary>
 	const string ShellHelp = "  !<command>        run a command in the system's shell, once '#address shell' allows it\n";

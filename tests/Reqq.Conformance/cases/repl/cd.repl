@@ -1,0 +1,17 @@
+-- '#cd' goes to a folder, and says which that is; alone it only says it. The 'requires' and the '#load'
+-- after it count from there. A module an earlier entry required stays, though its name leads nowhere
+-- now. A folder that is not there is RQ9012, and changes nothing. A path may have quotes.
+requires "lib/greet.reqq"
+#cd lib
+greet("matey")
+requires "tool.reqq"
+useful()
+#cd nowhere
+#cd
+requires "nowhere.reqq"
+#cd "../loaded"
+#load tools.rq
+twice(4)
+#load broken.rq
+useful()
+greet("again")

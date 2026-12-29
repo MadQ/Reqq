@@ -542,7 +542,7 @@
 		{ "page": "repl/README.md", "words": {
 			"REPL": "", "read eval print loop": "", "interactive": "", "console": "",
 			"history": "editing", "tab completion": "editing", "autocomplete": "editing", "syntax highlighting": "editing", "multi-line": "editing", "Shift+Enter": "editing", "Ctrl+D": "editing", "Ctrl+C": "editing",
-			"#help": "meta-commands", "#allow": "meta-commands", "#load": "meta-commands", "#address": "meta-commands", "#register": "meta-commands", "meta-command": "meta-commands", "!": "commands-for-your-shell", "shell command": "commands-for-your-shell",
+			"#help": "meta-commands", "#allow": "meta-commands", "#load": "meta-commands", "#address": "meta-commands", "#cd": "the-folder-you-are-in", "current folder": "the-folder-you-are-in", "#register": "meta-commands", "meta-command": "meta-commands", "!": "commands-for-your-shell", "shell command": "commands-for-your-shell",
 			"entry": "entries", "session": "entries", "#abutment": "entries", "trace results": "entries", "requires": "entries",
 			"interactive tracing": "not-yet"
 		} }
