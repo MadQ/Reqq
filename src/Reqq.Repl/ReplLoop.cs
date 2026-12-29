@@ -249,7 +249,7 @@ public sealed partial class ReplLoop
 	/// The meta-command <paramref name="text"/> starts with, and the rest of its first line; null when it
 	/// starts with none. <c>#abutment</c> and any other <c>#</c> word is the language's, for the session, and so is
 	/// <c>#address</c> when the host offers no environments (<see cref="Address"/>), and <c>#register</c> and
-	/// <c>#unregister</c> when it does not register (<see cref="Register"/>).
+	/// <c>#unregister</c> when it does not register (<see cref="Register"/>), and <c>#complete</c> without an editor.
 	/// </summary>
 	(string Name, string Argument)? MetaCommand(string text)
 	{
@@ -259,7 +259,7 @@ public sealed partial class ReplLoop
 		var end = line.IndexOfAny([' ', '\t', '\n', '\r']);
 		var name = (end < 0 ? line[1..] : line[1..end]).ToString();
 		if (Array.IndexOf(metaCommands, name) < 0 && !(name == "address" && Address is not null)
-			&& !(name is "register" or "unregister" && Register is not null))
+			&& !(name is "register" or "unregister" && Register is not null) && !(name == "complete" && editor is not null))
 			return null;
 		var rest = end < 0 ? ReadOnlySpan<char>.Empty : line[end..];
 		var newline = rest.IndexOfAny('\n', '\r');
@@ -286,6 +286,12 @@ public sealed partial class ReplLoop
 				break;
 			case "address":
 				AddEnvironment(argument);
+				break;
+			case "complete":
+				if (argument is "on" or "off")
+					editor!.CompletesAsYouType = argument == "on";
+				else
+					MetaError("RQ9001", "'#complete' takes 'on' or 'off': whether the completion list opens as you type.");
 				break;
 			case "register" or "unregister":
 				if (argument.Length > 0)
@@ -414,8 +420,10 @@ public sealed partial class ReplLoop
 	const string EditorKeys = """
 
 		Keys: Enter runs a whole entry and adds a line to one that is not; Shift+Enter adds a line;
-		Up and Down recall earlier entries; Ctrl+Space, or Tab after part of a word, lists what can
-		complete it, as a dot does; Ctrl+C clears the entry; Ctrl+D (Ctrl+Z on Windows) at an empty
-		prompt ends the REPL.
+		Up and Down recall earlier entries; Ctrl+C clears the entry; Ctrl+D (Ctrl+Z on Windows) at an
+		empty prompt ends the REPL.
+		What can complete a word is listed as you type it: Tab picks the marked one, Up and Down move,
+		and Enter picks what you moved to; Esc closes the list. '#complete off' lists it only after a
+		dot, and on Ctrl+Space, or Tab after part of a word; Enter then picks too.
 		""";
 }

@@ -2994,10 +2994,13 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	- *Only what the script may use*: no member of a type the host did not grant (RQ0133), no
 		namespace without a granted type, and only members a script can reach: no indexers,
 		operators, constructors or events.
-	- *When it opens*: by itself after a dot, and on Ctrl+Space or Tab after part of a word; not
-		on every letter. Tab still indents where nothing completes the word before the caret (in a
-		string, a comment, a number, or after a blank). *Rejected:* opening on
-		every letter, which covers the line while the user types words they know.
+	- *When it opens*: by itself after a dot and, since 2026-12-28, at the first letter of a word; and on Ctrl+Space or Tab after part of a word. Tab still indents where
+		nothing completes the word before the caret (in a string, a comment, a number, or after a blank). *Rejected at first, 2026-12-16,* was the first letter, as the list
+		covers the line while the user types words they know. What answers that: it closes when the word is whole and starts no other, Esc closes it for the rest of the
+		word, and `#complete off` goes back to the dot.
+		- *Enter runs the entry though the list is open,* as the user may not have looked at it: `say to` would otherwise become `say total`. It picks once the user has moved
+			in the list with Up or Down. Tab always picks. With `#complete off` Enter picks too, since the user asked for the list.
+		- *The list is asked for again at each letter,* well under a millisecond, so it narrows to what still fits. PrettyPrompt alone keeps the rest below.
 	- *A keyword brings its blank, since 2026-12-28:* `d`, Tab gives `default ` in the REPL and both editors. Not one that can end its line (`end`, `do`, `return`):
 		Visual Studio Code's list is open while one types, and Enter would put the blank in instead of starting a line. Nor a value or a type (`null`, `dynamic`), nor where a blank follows already. Only Tab and Enter pick it, as a typed blank
 		would be a second one. `ScriptCompletion.TakesBlank` tells any host.
@@ -3907,3 +3910,4 @@ Open questions elsewhere:
 - 2026-12-28: §13, *Completion*: a method or a procedure is put in with the brackets of its call.
 - 2026-12-28: §13: the REPL closes brackets and quotes as they are typed.
 - 2026-12-28: §13: a `{` typed in an empty string brings the `$` before it.
+- 2026-12-28: §13, *Completion*: the REPL's list opens as a word is typed, Enter runs the entry unless the user moved in the list, and `#complete off` turns it off.

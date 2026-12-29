@@ -28,18 +28,21 @@ At a console, an entry is edited whole, in as many lines as it takes:
 	pass, `jump`, call or `interpret`: the error is RQ1010, placed where it stopped, what it
 	assigned stays, and the REPL reads the next entry. A second Ctrl+C, for an entry waiting in a
 	.NET call that has not stopped yet, ends `reqq`.
-- **Ctrl+Space**, or **Tab** after part of a word, lists what can complete the word: the
+- **What can complete a word** is listed as you type it: the
 	session's variables, constants and procedures, then keywords, then the types and namespaces
-	you may use. Typing a **dot** lists the members of what is left of it: `s.` lists a string's
+	you may use. **Tab** picks the marked one. **Enter** still runs the entry, unless you moved in the list with **Up** or **Down**: then it
+	picks what you moved to. The list closes when the word is whole, and **Esc** closes it for the rest of the word. **Ctrl+Space** opens it anywhere, also where no word has
+	begun. [`#complete off`](#meta-commands) stops it from opening as you type.
+- **A dot** lists the members of what is left of it: `s.` lists a string's
 	members, `Math.` its static ones, `System.Collections.` what that namespace holds. For a generic
 	type, `(Comparer of int).` lists its static members and `Dictionary.` the types nested in it. In
 	`xs.Where(.`, a [terse lambda](../language/lambdas.md#terse-lambdas), it lists the members of an item of `xs`. After
 	`as` and `of`, only types and namespaces are listed. A
-	`dynamic` variable lists the members of the value it holds now. **Tab** indents where nothing
-	completes the word before the caret, in a string or a comment too; with the list open, Tab or
-	Enter picks the item, and puts a blank after a keyword that needs something after it. A method or a procedure
+	`dynamic` variable lists the members of the value it holds now.
+- **What Tab picks** comes with a blank after a keyword that needs something after it. A method or a procedure
 	comes with its brackets, and the caret between them if there is something to pass:
-	`int.TryPa` becomes `int.TryParse()`. Typing `(` picks it too.
+	`int.TryPa` becomes `int.TryParse()`. Typing `(` picks it too. With no list open, Tab after part of a word opens it, and **indents** where nothing
+	completes the word before the caret, in a string or a comment too.
 - **Brackets and quotes** close themselves: `(` gives `()` with the caret in between, and typing the closing one goes over it. **Backspace** in an empty
 	pair takes both. Enter runs the entry from inside the brackets too; for a call over several lines, use Shift+Enter.
 	`{` in a string that is still empty puts the `$` before it, so `"{` becomes `$"{}"`. For a string that starts with a brace of its own, undo that
@@ -144,6 +147,8 @@ itself. Their errors have IDs from [RQ9001](../diagnostics/RQ9001.md).
 - **`#register`** makes Windows run `.reqq` files by their name, and **`#unregister`** takes it back, as
 	`--register` and `--unregister` do ([running a script by its name](../language/command.md#running-a-script-by-its-name)).
 	An embedded REPL has them only when its host offers them (`ReplLoop.Register`).
+- **`#complete off`** makes the list of what can complete a word open only after a dot, on Ctrl+Space, and on Tab after part of a word. Enter then picks the
+	marked one, as you asked for the list. **`#complete on`** is how the REPL starts. Only a REPL with its editor has it.
 - **`#help`** lists these, and the keys when the REPL has its editor.
 
 `#abutment` is not a meta-command but Reqq's own directive, so it goes to the session as an entry.
