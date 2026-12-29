@@ -148,12 +148,12 @@ script.reqq(3,5): error RQ0106: '+' does not concatenate; use '||' or a blank.
 
 Joining is where a number becomes text: with a blank, with `||`, with no blank between, or in a
 [`$"…"` string](../../language/strings.md#interpolated-strings). Each of those says that you want text. To go the other way, ask for
-the number with `Parse`.
+the number with a cast.
 
 ```rexx
 quantity = "5"
 say quantity || 1
-say int.Parse(quantity) + 1
+say int(quantity) + 1
 label as string = "" || 42
 say label.Length
 ```

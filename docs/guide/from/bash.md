@@ -225,11 +225,11 @@ b = 2
 say a + b
 ```
 
-Read the number out of the text with `int.Parse`. How `<` and `=` compare depends on the type too:
+Read the number out of the text with a cast, `int(a)`. How `<` and `=` compare depends on the type too:
 
 ```rexx
 a = "1"
-say int.Parse(a) + 2
+say int(a) + 2
 say "10" < "9"
 say 10 < 9
 say "1.0" = "1"

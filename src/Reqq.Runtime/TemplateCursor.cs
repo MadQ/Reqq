@@ -214,44 +214,25 @@ public struct TemplateCursor
 		return rest.IsEmpty ? null : ReadEnum<T>(rest, name, type);
 	}
 
-	/// <summary>
-	/// <paramref name="word"/>, trimmed of blanks, as a member's name of <typeparamref name="T"/>. <c>Enum.TryParse</c>
-	/// also reads a number, any number, and names joined by commas, after trimming every kind of white space; so a
-	/// word is refused before it is asked when it starts with white space (<c>"\n3"</c> would otherwise read as 3) or
-	/// as a number does to .NET (a digit, <c>+</c> or <c>-</c>), or when it holds a comma. Any other first character
-	/// is left to the names, which may start with a letter number (<c>Ⅰ</c>) as well as a letter or <c>_</c>. White
-	/// space after the name, as a CRLF line's <c>\r</c>, is trimmed by <c>Enum.TryParse</c> and ignored, as a number's is.
-	/// </summary>
+	/// <summary><paramref name="word"/> as a member's name of <typeparamref name="T"/>, by <see cref="TextReading.TryReadEnum{T}"/>.</summary>
 	T ReadEnum<T>(ReadOnlySpan<char> word, string name, string type) where T : struct, Enum
 	{
 		word = word.Trim(Blanks);
 		if (word.IsEmpty)
 			throw ReqqErrors.NoWordFor(name, type);
-		var first = word[0];
-		if (char.IsWhiteSpace(first) || char.IsAsciiDigit(first) || first is '+' or '-' || word.Contains(',') || !Enum.TryParse<T>(word, caseless, out var value))
-			throw ReqqErrors.WordNotRead(word.ToString(), name, type);
-		return value;
+		return TextReading.TryReadEnum<T>(word, caseless, out var value) ? value : throw ReqqErrors.WordNotRead(word.ToString(), name, type);
 	}
 
 	/// <summary>A space or a tab: what a word ends at, and what a typed target's text is trimmed of.</summary>
-	const string Blanks = " \t";
+	const string Blanks = TextReading.Blanks;
 
-	/// <summary>
-	/// <paramref name="word"/>, trimmed of blanks, read by the type's own parser straight from the span, with no
-	/// string made of it. <c>TryParse</c>, not <c>Parse</c>, so a word the type cannot read costs no .NET
-	/// exception before Reqq's own. The value must start the word, as an enum's name must (<see cref="ReadEnum{T}"/>):
-	/// a word splits at blanks only, and .NET's parsers skip other white space before a value, so <c>"\n3"</c> would
-	/// otherwise read as 3. White space after the value, as a CRLF line's <c>\r</c>, is trimmed here and ignored for
-	/// every type, not only for those whose parser allows it (a <c>char</c>'s does not).
-	/// </summary>
+	/// <summary><paramref name="word"/> read by the type's own parser, by <see cref="TextReading.TryRead{T}"/>.</summary>
 	static T Read<T>(ReadOnlySpan<char> word, CultureInfo culture, string name, string type) where T : ISpanParsable<T>
 	{
 		word = word.Trim(Blanks);
 		if (word.IsEmpty)
 			throw ReqqErrors.NoWordFor(name, type);
-		return !char.IsWhiteSpace(word[0]) && T.TryParse(word.TrimEnd(), culture, out var value)
-			? value
-			: throw ReqqErrors.WordNotRead(word.ToString(), name, type);
+		return TextReading.TryRead<T>(word, culture, out var value) ? value : throw ReqqErrors.WordNotRead(word.ToString(), name, type);
 	}
 
 	/// <summary>Skips the next word of the segment, for a <c>.</c> that is not its last target.</summary>

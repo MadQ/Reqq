@@ -1282,7 +1282,7 @@ sealed partial class BodyBinder
 			return BindDynamicCreation(call, type, constructors, arguments, argumentNodes);
 		// One value that no constructor takes: the type's cast, as int(x) is (numeric model §4), so every type is called one way.
 		// A constructor that takes it wins, so a call that can make an object always does. With no cast either, the
-		// constructors' error says why, but text a type parses is RQ0145, which points to Parse, as for int("10"). A null
+		// constructors' error says why, but text is read where the type reads it, as for int("10"). A null
 		// literal is not cast: calling a type never gives null for one, which is a mistake, not a conversion.
 		(MethodBase Method, ImmutableArray<BoundExpression> Arguments, TypeSymbol[]? TypeArguments)? resolved = null;
 		if (arguments is [{ Type.Kind: not (TypeKind.Error or TypeKind.Null) } only] && only is not BoundByReference && ArgumentNames(argumentNodes).IsDefault)
@@ -1295,11 +1295,8 @@ sealed partial class BodyBinder
 			{
 				if (TryConvertExplicitly(only, type, call) is { } cast)
 					return cast;
-				if (only.Type == TypeSymbol.String && Parses(type))
-				{
-					Report(DiagnosticCode.CastIsNotParse, call, type.Name);
-					return new BoundError(call);
-				}
+				if (only.Type == TypeSymbol.String && ReadFromText(only, type, call) is { } read)
+					return read;
 			}
 		}
 

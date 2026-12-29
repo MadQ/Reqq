@@ -117,7 +117,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0142](RQ0142.md) | Type arguments break a constraint | error |
 | [RQ0143](RQ0143.md) | Not indexable | error |
 | [RQ0144](RQ0144.md) | Not a method | error |
-| [RQ0145](RQ0145.md) | A cast does not read text | error |
+| [RQ0145](RQ0145.md) | A cast cannot read this type from text | error |
 | [RQ0146](RQ0146.md) | Not a collection | error |
 | [RQ0147](RQ0147.md) | A lambda parameter needs a type | error |
 | [RQ0148](RQ0148.md) | A lambda where no delegate is expected | error |
@@ -202,6 +202,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ0227](RQ0227.md) | A script that can't be built into a program | error |
 | [RQ0228](RQ0228.md) | A type that two libraries have | error |
 | [RQ0229](RQ0229.md) | An `if` or a `select` whose values have no common type | error |
+| [RQ0230](RQ0230.md) | A cast of a digit in single quotes | error |
 | [RQ0666](RQ0666.md) | Jump considered harmful | warning |
 
 | ID | Title | Severity |
@@ -218,7 +219,7 @@ cannot be granted or a script that cannot be read, has one ID.
 | [RQ1009](RQ1009.md) | The code given to `interpret` does not compile | error |
 | [RQ1010](RQ1010.md) | The run was cancelled by its host | error |
 | [RQ1011](RQ1011.md) | A dynamic value that cannot be deconstructed | error |
-| [RQ1012](RQ1012.md) | Word a typed parse target cannot read | error |
+| [RQ1012](RQ1012.md) | Text that cannot be read as its type | error |
 | [RQ1013](RQ1013.md) | `trace value` that names no setting | error |
 | [RQ1014](RQ1014.md) | `parse pull` with no input | error |
 | [RQ1015](RQ1015.md) | `trace ?` with no input | error |

@@ -1,5 +1,6 @@
 -- A dynamic value whose run-time type has no implicit conversion to the target, predefined or
--- its own, is the InvalidCastException of a conversion from dynamic: text is never parsed.
+-- its own, is the InvalidCastException of a conversion from dynamic: text is read by a
+-- cast, int(s), and never by an assignment.
 s as dynamic = "5"
 x as BigInteger = s
 say x

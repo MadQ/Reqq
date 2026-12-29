@@ -64,6 +64,10 @@ public static class ReqqErrors
 	public static ReqqException WordNotRead(string word, string name, string type) =>
 		new(1012, $"'{word}' cannot be read as {type}, for '{name} as {type}'.");
 
+	/// <summary>RQ1012: a cast of text its type cannot read, <c>int("ahoy")</c>, or that is null or blank.</summary>
+	public static ReqqException TextNotRead(string? text, string type) =>
+		new(1012, string.IsNullOrWhiteSpace(text) ? $"There is no text to read as {type}: it is empty." : $"'{text}' cannot be read as {type}.");
+
 	/// <summary>RQ1013: <c>trace value</c> given a string that names no setting.</summary>
 	public static ReqqException UnknownTraceSetting(string text) =>
 		new(1013, $"'{text}' is not a trace setting: 'trace value' takes off, labels, all or results.");

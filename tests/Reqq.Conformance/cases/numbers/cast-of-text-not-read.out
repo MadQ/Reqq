@@ -1,0 +1,13 @@
+fraction: '1.5' cannot be read as int.
+separator: '1,234' cannot be read as int.
+word: 'ahoy' cannot be read as int.
+byte: '300' cannot be read as byte.
+empty: There is no text to read as int: it is empty.
+blank: There is no text to read as decimal: it is empty.
+newline: '
+3' cannot be read as int.
+case: 'friday' cannot be read as DayOfWeek.
+number: '3' cannot be read as DayOfWeek.
+nullable: 'x' cannot be read as int.
+null: There is no text to read as int: it is empty.
+!! RQ1012

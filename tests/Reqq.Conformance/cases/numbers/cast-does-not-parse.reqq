@@ -1,5 +1,0 @@
--- invalid: RQ0145 RQ0111
--- A cast never reads text: int("10") is RQ0145, which points to int.Parse. A cast takes one
--- value, so int(1, 2) is RQ0111.
-x = int("10")
-y = int(1, 2)

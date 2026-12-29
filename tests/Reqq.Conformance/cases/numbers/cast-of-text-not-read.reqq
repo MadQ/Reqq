@@ -1,0 +1,31 @@
+#checked off
+-- Text the type cannot read is RQ1012 when the line runs (numeric model §4): a fraction for a whole number, a separator, a word, a value
+-- that does not fit, also with '#checked off', which lets a number wrap but never misreads one, and no text. A null string reads as
+-- empty (language design §5). An enum reads a member's name in its own case, and no number.
+procedure attempt(what as string)
+	try
+		select what
+			when "fraction" then say int("1.5")
+			when "separator" then say int("1,234")
+			when "word" then say int("ahoy")
+			when "byte" then say byte("300")
+			when "empty" then say int("")
+			when "blank" then say decimal("  ")
+			when "newline" then say int("\n3")
+			when "case" then say DayOfWeek("friday")
+			when "number" then say DayOfWeek("3")
+			when "nullable" then say Nullable of int("x")
+			default
+				none as string? = null
+				say int(none)
+		end
+	catch e as ReqqException
+		say what || ":" e.Message.Substring(e.Message.IndexOf("): ") + 3)  -- without the place
+	end
+end
+
+do what over ["fraction", "separator", "word", "byte", "empty", "blank", "newline", "case", "number", "nullable", "null"]
+	attempt(what)
+end
+d as dynamic = "x"
+say int(d)

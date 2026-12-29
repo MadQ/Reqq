@@ -1,0 +1,37 @@
+-- grant: System.Numerics System.Half System.Int128
+-- A cast of a string reads it (numeric model §4), as a typed 'parse' target does: every numeric type, blanks around it left out.
+say int("42") + 1 int(" 42 ") int("-7") long("5000000000") short("12") sbyte("-128") byte("255")
+say uint("7") ulong("18446744073709551615") ushort("65535") nint("9")
+say double("1.5") * 2 double("1e3") float("0.25") decimal("1.50") Half("2.5")
+say BigInteger("123456789012345678901") + 1 Int128("-3")
+
+-- Other types with a parser of their own, an enum by a member's name, and a nullable type, which is null for no text
+say bool("true") char("A") DayOfWeek("Friday") TimeSpan("1:30")
+none = Nullable of int("  ")
+day = Nullable of DayOfWeek("Monday")
+say (none is null) (Nullable of int("5")) day (Nullable of DayOfWeek("") is null)
+
+-- The text can be any string expression, and the cast a part of one
+parse value "3 4" with a b
+say int(a) * int(b) int("1" || "2") + 1
+
+-- A dynamic value that holds text is read too; any other is converted as before
+d as dynamic = "5"
+say int(d) + 1 decimal(d)
+d = 300.7
+say int(d)
+d = "Sunday"
+say DayOfWeek(d)
+d = 'A'
+say int(d)
+
+-- A plain number is a Complex too, beside .NET's own form, also in a 'parse'
+parse value "5" with c as Complex
+say (Complex("5") = Complex(5, 0)) (Complex("<1; 2>") = Complex(1, 2)) (c = Complex(5, 0))
+
+-- A string is text already: its cast changes nothing, blanks and all, and no text is no error, in a dynamic value too
+d = "  x "
+say "[" || string(" ahoy ") || "][" || string("") || "][" || string(d) || "]"
+d = ""
+none2 as string? = null
+say string(d).Length (string(none2) is null)

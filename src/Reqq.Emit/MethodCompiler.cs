@@ -1988,7 +1988,9 @@ sealed partial class MethodCompiler
 			case ConversionKind.FromDynamic:
 				EmitSite(conversion.Site!);
 				Emit(conversion.Operand);
-				il.Emit(OpCodes.Callvirt, Members.SiteConvert);
+				if (conversion.ReadsText)
+					Emit(new BoundScriptCulture(conversion.Syntax));
+				il.Emit(OpCodes.Callvirt, conversion.ReadsText ? Members.SiteCast : Members.SiteConvert);
 				il.Emit(OpCodes.Call, Members.To.MakeGenericMethod(to.ClrType));
 				return;
 			default:
