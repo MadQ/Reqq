@@ -86,7 +86,7 @@
 			}
 		],
 		"configurationDefaults": {
-			"[reqq]": { "editor.semanticHighlighting.enabled": true, "editor.acceptSuggestionOnEnter": "smart", "editor.autoClosingOvertype": "always" }
+			"[reqq]": { "editor.semanticHighlighting.enabled": true, "editor.acceptSuggestionOnEnter": "smart", "editor.autoClosingOvertype": "always", "editor.formatOnType": true }
 		},
 		"configuration": {
 			"title": "Reqq",

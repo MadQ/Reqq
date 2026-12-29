@@ -752,7 +752,7 @@ C#'s `n < 10 ? "small" : "big"`, in words. A `select` said it already, with more
 
 ## 28. Tab brings the brackets of a call, and `{` in a string brings the `$`
 
-**Status:** promising (2026-12-28). A blank after a keyword, the brackets of a call, and brackets and quotes that close themselves in the REPL are built ([language design §13](language-design.md#13-repl)). `|` is the caret:
+**Status:** adopted and built (2026-12-28), with a blank after a keyword, and brackets and quotes that close themselves in the REPL ([language design §13](language-design.md#13-repl)). `|` is the caret:
 
 | Typed | Becomes |
 |---|---|
@@ -768,6 +768,7 @@ C#'s `n < 10 ? "small" : "big"`, in words. A `select` said it already, with more
 	now sets for Reqq. In the REPL, `(` picks the item too.
 - **Quotes.** Both editors close them already, and the REPL now does, brackets as well (`FormatInput`), with typing over them.
 - **The `$`.** The language server can answer the `{` (`textDocument/onTypeFormatting`), the REPL in `FormatInput`.
+	Built. Visual Studio Code asks only with `editor.formatOnType`, which the extension now sets for Reqq.
 
 ### Questions, answered 2026-12-28
 

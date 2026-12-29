@@ -181,7 +181,7 @@ public sealed class ReplEditor : IDisposable
 			if (key is { Key: ConsoleKey.Backspace, Modifiers: 0 })
 				formatted = Guarded(() => pairs.Erased(before.Text, before.Caret, text), text);
 			else if (keyPress.PastedText is null && caret > 0 && !char.IsControl(key.KeyChar) && text[caret - 1] == key.KeyChar)
-				formatted = Guarded(() => pairs.Typed(text, caret), text);
+				return Task.FromResult(Guarded(() => pairs.Typed(text, caret), (text, caret)));
 			return Task.FromResult((formatted, caret));
 		}
 

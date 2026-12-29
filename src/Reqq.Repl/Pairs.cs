@@ -4,7 +4,7 @@ namespace Reqq.Repl;
 
 /// <summary>
 /// The brackets and quotes the REPL's editor closes as they are typed (language design §13): <c>(</c> becomes <c>(|)</c>, with <c>|</c> for the caret,
-/// the closing one is typed over, and Backspace in an empty pair takes both.
+/// the closing one is typed over, and Backspace in an empty pair takes both. A <c>{</c> in a string that is still empty brings the <c>$</c> it needs.
 /// </summary>
 /// <remarks>
 /// Nothing is remembered between keys: what is a pair is read from the text, so an entry from the history or the clipboard is edited as one typed here.
@@ -12,30 +12,38 @@ namespace Reqq.Repl;
 /// </remarks>
 sealed class Pairs(ReqqSession session)
 {
-	/// <summary>What <paramref name="text"/> becomes, now that the character before <paramref name="caret"/> has been typed; the caret stays where it is.</summary>
-	public string Typed(string text, int caret)
+	/// <summary>What <paramref name="text"/> becomes, now that the character before <paramref name="caret"/> has been typed, and where the caret goes.</summary>
+	public (string Text, int Caret) Typed(string text, int caret)
 	{
 		if (caret < 1 || caret > text.Length)
-			return text;
+			return (text, caret);
 		var typed = text[caret - 1];
-		if (typed is not ('(' or '[' or ')' or ']' or '"' or '\''))
-			return text;
+		if (typed is not ('(' or '[' or '{' or ')' or ']' or '}' or '"' or '\''))
+			return (text, caret);
 		var before = text.Remove(caret - 1, 1);
 		var at = caret - 1;
 		var next = at < before.Length ? before[at] : '\0';
 		switch (typed)
 		{
 			case '(' or '[':
-				return EndsHere(next) && !IsText(before, at) ? text.Insert(caret, typed == '(' ? ")" : "]") : text;
+				return (EndsHere(next) && !IsText(before, at) ? text.Insert(caret, typed == '(' ? ")" : "]") : text, caret);
+			case '{':
+				// The first thing in a string: one with a value in it, which takes a '$'.
+				if (KindOfAll(before, at - 1, 2) && before[at - 1] == '"' && next == '"')
+					return (text.Insert(caret, "}").Insert(at - 1, "$"), caret + 1);
+				return ((next == '"' || EndsHere(next)) && OpensHole(before, at) ? text.Insert(caret, "}") : text, caret);
 			case ')' or ']':
-				return next == typed && !IsText(before, at) && IsClosed(before, typed == ')' ? '(' : '[', typed) ? text.Remove(caret, 1) : text;
+				return (next == typed && !IsText(before, at) && IsClosed(before, typed == ')' ? '(' : '[', typed) ? text.Remove(caret, 1) : text, caret);
+			case '}':
+				// Counted in strings too, where most of them are, so that the second one of a '{{ }}' goes in.
+				return (next == typed && before.AsSpan().Count('}') >= before.AsSpan().Count('{') ? text.Remove(caret, 1) : text, caret);
 			default:
 				// Over the quote that ends the string, which one after a '\' doesn't.
 				if (next == typed && EndsText(before, at))
-					return text.Remove(caret, 1);
+					return (text.Remove(caret, 1), caret);
 				// Not after a word, as in "it's", nor after a quote: three start a raw string.
 				var previous = at > 0 ? before[at - 1] : '\0';
-				return EndsHere(next) && !char.IsLetterOrDigit(previous) && previous is not ('_' or '"' or '\'') && !IsText(before, at) ? text.Insert(caret, typed.ToString()) : text;
+				return (EndsHere(next) && !char.IsLetterOrDigit(previous) && previous is not ('_' or '"' or '\'') && !IsText(before, at) ? text.Insert(caret, typed.ToString()) : text, caret);
 		}
 	}
 
@@ -47,6 +55,7 @@ sealed class Pairs(ReqqSession session)
 		var isPair = (before[caret - 1], before[caret]) switch
 		{
 			('(', ')') or ('[', ']') => !IsText(before, caret - 1),
+			('{', '}') => OpensHole(before, caret - 1),
 			('"', '"') or ('\'', '\'') => !IsText(before, caret - 1) && EndsText(before, caret),
 			_ => false,
 		};
@@ -59,6 +68,11 @@ sealed class Pairs(ReqqSession session)
 	/// <summary>Whether what is typed at <paramref name="at"/> goes into a string, a character or a comment.</summary>
 	bool IsText(string text, int at) => KindAt(text[..at] + "+", at) is ScriptTextKind.String or ScriptTextKind.Comment;
 
+	/// <summary>Whether a <c>{</c> at <paramref name="at"/> is followed by code: in a string with a <c>$</c>, or in no string. Elsewhere it is text, as the second of two is.</summary>
+	bool OpensHole(string text, int at) => !IsText(text[..at] + "{", at + 1);
+
+	/// <summary>Whether the <paramref name="length"/> characters at <paramref name="start"/> are a string and all of it, without a <c>$</c> or an <c>@</c>.</summary>
+	bool KindOfAll(string text, int start, int length) => session.Classify(text).Any(span => span.Kind == ScriptTextKind.String && span.Start == start && span.Length == length);
 	/// <summary>Whether <paramref name="caret"/> is in the empty brackets of a list, where Enter adds a line though the entry is whole.</summary>
 	public bool IsInEmptyList(string text, int caret) => caret > 0 && caret < text.Length && text[caret - 1] == '[' && text[caret] == ']' && !IsText(text, caret - 1);
 

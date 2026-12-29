@@ -3009,6 +3009,8 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		empty pair takes both. Nothing is remembered: what is a pair is read from the text, so an entry from the history works too, and a `)` that would leave another bracket
 		open is put in. Typing both gives what it always did. Enter runs an entry whose closing bracket is still to the right of the caret, and adds a line inside `[|]` or a block.
 		In the REPL a typed `(` picks the marked method or procedure; an editor would put a second bracket in.
+	- *`{` brings the `$`, since 2026-12-28:* typed in a string that is still empty, `"|"` becomes `$"{|}"`, in the REPL and in the editors (`textDocument/onTypeFormatting`).
+		With anything in the string already it is text, which can have a brace of its own, and a `$` would break that.
 	- *An unfinished entry is closed before it is bound:* its open brackets and blocks would take in the session's procedures, which are bound below it, and hide them.
 	- *Nothing* in a string, a comment or a number (`1.5`).
 	- *In the hosting API* (`ReqqSession.Complete`), as `Classify` is.
@@ -3904,3 +3906,4 @@ Open questions elsewhere:
 - 2026-12-28: §13, *Completion*: a keyword that something follows is put in with a blank.
 - 2026-12-28: §13, *Completion*: a method or a procedure is put in with the brackets of its call.
 - 2026-12-28: §13: the REPL closes brackets and quotes as they are typed.
+- 2026-12-28: §13: a `{` typed in an empty string brings the `$` before it.
