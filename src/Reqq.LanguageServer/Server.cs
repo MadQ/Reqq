@@ -586,7 +586,15 @@ public sealed partial class Server
 					ScriptCompletionKind.Type => (7, 2),
 					_ => (9, 2), // a namespace, which the protocol calls a module
 				};
-				items.Add((JsonNode)new JsonObject { ["label"] = item.Text, ["kind"] = kind, ["detail"] = item.Detail, ["sortText"] = $"{rank}{item.Text}" });
+				var shown = new JsonObject { ["label"] = item.Text, ["kind"] = kind, ["detail"] = item.Detail, ["sortText"] = $"{rank}{item.Text}" };
+				if (item.TextAt(text, caret) is var inserted && inserted != item.Text)
+				{
+					shown["insertText"] = inserted;
+					// Only Tab and Enter pick it: a blank that did would be a second one.
+					shown["commitCharacters"] = new JsonArray();
+				}
+
+				items.Add((JsonNode)shown);
 			}
 
 			return items;

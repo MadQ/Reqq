@@ -239,7 +239,9 @@ public sealed class ReplEditor : IDisposable
 				foreach (var item in session.Complete(text, caret).Items)
 				{
 					FormattedString detail = item.Detail;
-					items.Add(new CompletionItem(item.Text, item.Text, getExtendedDescription: _ => Task.FromResult(detail)));
+					items.Add(new CompletionItem(item.Text, item.Text, getExtendedDescription: _ => Task.FromResult(detail),
+						getComplexTextEdit: !item.TakesBlank ? null : (now, at, _) => Task.FromResult(
+							new CompletionEdit(TextSpan.FromBounds(ReqqSession.WordStart(now, at), at), item.TextAt(now, at), newCaret: null))));
 				}
 				return items;
 			}, []));

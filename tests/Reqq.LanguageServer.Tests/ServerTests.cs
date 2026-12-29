@@ -683,6 +683,32 @@ public class ServerTests
 	}
 
 	/// <summary>
+	/// A keyword that something follows is put in with a blank, so that typing goes on at once. A key that types a character doesn't pick it, as a blank would come twice.
+	/// None for <c>end</c> and <c>do</c>, after which the line can be over, for a name, or where a blank is there already. With one, Enter after a <c>do</c> typed in full would
+	/// pick it in Visual Studio Code, and start no line.
+	/// </summary>
+	[Test]
+	[Arguments("say int.TryParse(\"x\") d|", "default", "default ")]
+	[Arguments("sa|", "say", "say ")]
+	[Arguments("sa| 1", "say", null)]
+	[Arguments("do forever\n\tleave\nen|", "end", null)]
+	[Arguments("if true then d|", "do", null)]
+	[Arguments("try\n\tsay 1\ncat|", "catch", null)]
+	[Arguments("n = 1\nselect\n\twhen n = 1 then say 1\n\tdef|", "default", null)]
+	[Arguments("say Mat|", "Math", null)]
+	public async Task A_keyword_brings_its_blank(string text, string word, string? inserted)
+	{
+		using var editor = new Editor();
+		var caret = text.IndexOf('|');
+		editor.Open(Untitled, text.Remove(caret, 1));
+		editor.Published();
+		var item = editor.Request("textDocument/completion", At(Untitled, text[..caret].Count(c => c == '\n'), caret - text[..caret].LastIndexOf('\n') - 1))["result"]!
+			.AsArray().Single(item => (string)item!["label"]! == word)!;
+		await Assert.That((string?)item["insertText"]).IsEqualTo(inserted);
+		await Assert.That(item["commitCharacters"]?.AsArray().Count).IsEqualTo(inserted is null ? null : 0);
+	}
+
+	/// <summary>
 	/// Document names as Visual Studio Code writes them on Windows, with a small drive letter and its colon escaped, and as others
 	/// do; a blank, <c>#</c> and <c>%</c> in a name; a share. Back again, each is a URI of the same path.
 	/// </summary>

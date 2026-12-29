@@ -66,10 +66,10 @@ abstract class Completer
 
 		public List<ScriptCompletion> List { get; } = [];
 
-		public void Add(string name, ScriptCompletionKind kind, string detail)
+		public void Add(string name, ScriptCompletionKind kind, string detail, bool endsLine = false)
 		{
 			if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && names.Add(name))
-				List.Add(new(name, kind, detail));
+				List.Add(new(name, kind, detail) { EndsLine = endsLine });
 		}
 
 		/// <summary>Whether <paramref name="name"/> could be offered: whether it starts with the word typed.</summary>
@@ -224,7 +224,7 @@ abstract class Completer
 		if (place is CaretPlace.Case or CaretPlace.Default)
 		{
 			foreach (var keyword in (ReadOnlySpan<string>)(place == CaretPlace.Case ? ["when", "default", "end"] : ["default"]))
-				items.Add(keyword, ScriptCompletionKind.Keyword, "keyword");
+				items.Add(keyword, ScriptCompletionKind.Keyword, "keyword", endsLine: keyword == "default" && place == CaretPlace.Case);
 			return;
 		}
 

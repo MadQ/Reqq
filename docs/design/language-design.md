@@ -2998,6 +2998,9 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 		on every letter. Tab still indents where nothing completes the word before the caret (in a
 		string, a comment, a number, or after a blank). *Rejected:* opening on
 		every letter, which covers the line while the user types words they know.
+	- *A keyword brings its blank, since 2026-12-28:* `d`, Tab gives `default ` in the REPL and both editors. Not one that can end its line (`end`, `do`, `return`):
+		Visual Studio Code's list is open while one types, and Enter would put the blank in instead of starting a line. Nor a value or a type (`null`, `dynamic`), nor where a blank follows already. Only Tab and Enter pick it, as a typed blank
+		would be a second one. `ScriptCompletion.TakesBlank` tells any host.
 	- *Nothing* in a string, a comment or a number (`1.5`).
 	- *In the hosting API* (`ReqqSession.Complete`), as `Classify` is.
 - Not yet: help with a call's overloads (PrettyPrompt's overload callback); the members of a
@@ -3889,3 +3892,4 @@ Open questions elsewhere:
 - 2026-12-28: §5, §7: **Breaking:** `default` takes the place of `otherwise`, as the operator and in `select` and `change`. `otherwise` is an error that says so.
 - 2026-12-28: §13, *Completion*: `default` only where it fits, and `when`, `default` and `end` where a `select` or a `change` goes on.
 - 2026-12-28: §13, *Editors*: the third slice, finding and renaming a name in the other scripts of the open folder, is built.
+- 2026-12-28: §13, *Completion*: a keyword that something follows is put in with a blank.
