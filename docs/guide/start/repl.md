@@ -78,8 +78,8 @@ To change it, define it again. A procedure has variables of its own; to use the 
 
 Reqq's values are .NET objects, with their properties and methods. A date, for one:
 
-At a console, typing a dot opens a list of members. In an entry that ends in a member's name, such as `day.DayOfWeek` below, the
-first **Enter** picks the name from the list and the second runs the entry.
+At a console, a list of what can complete a word opens as you type it, and typing a dot lists the members of what is before it.
+**Tab** picks the marked one. **Enter** runs the entry, whether the list is open or not.
 
 ```text
 reqq> day = DateTime(2026, 7, 4)
@@ -99,8 +99,8 @@ reqq> name.ToUpper()
 ADA LOVELACE
 ```
 
-You don't have to know the members by heart: the list after the dot has them. **Up** and **Down** move in it, and **Tab** or
-**Enter** picks one. **Ctrl+Space** lists what can complete a word you have begun.
+You don't have to know the members by heart: the list after the dot has them. **Up** and **Down** move in it, and then **Enter** picks one too.
+**Esc** closes the list, and **Ctrl+Space** opens it again. If you would rather have it only when you ask, and after a dot, type `#complete off`.
 
 ## When an entry is wrong
 

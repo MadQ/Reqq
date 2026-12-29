@@ -15,7 +15,7 @@ namespace Reqq.Repl;
 /// <c>historyPath</c> between sessions (PrettyPrompt keeps the last 500). The entry is colored as it is typed
 /// (<see cref="ReqqSession.Classify"/>), with a shade of the terminal's background behind the groups of a condition
 /// (<see cref="ReqqSession.Groups"/>) where the terminal says what that is, unless the <c>NO_COLOR</c> environment variable is set to anything.
-/// A completion list (<see cref="ReqqSession.Complete"/>) opens after a dot, on Ctrl+Space, and on Tab after part
+/// A completion list (<see cref="ReqqSession.Complete"/>) opens as a word is typed (<see cref="CompletesAsYouType"/>), after a dot, on Ctrl+Space, and on Tab after part
 /// of a word; Tab elsewhere indents. A bracket or a quote is closed as it is typed (<see cref="Pairs"/>).
 /// </summary>
 /// <remarks>
@@ -47,17 +47,29 @@ public sealed class ReplEditor : IDisposable
 		var colors = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
 		var console = new AskingConsole();
 		callbacks = new Callbacks(session, colors, console);
-		prompt = new Prompt(historyPath, callbacks, console, new PromptConfiguration(prompt: promptText));
+		prompt = new Prompt(historyPath, callbacks, console, new PromptConfiguration(
+			// Not Enter, which would then never be asked about: see TransformKeyPressAsync.
+			keyBindings: new KeyBindings(commitCompletion: new([new(ConsoleKey.Tab)])), prompt: promptText));
 		// After PrettyPrompt has set the console up, and before it reads a key.
 		if (colors)
 			console.Ask();
 	}
 
+	/// <summary>
+	/// Whether the completion list opens at the first letter of a word; true by default. Enter then runs the entry though the list is open, unless the user moved in
+	/// it. When false, the list opens after a dot and when it is asked for, and Enter picks the marked item. The loop's <c>#complete</c> sets it.
+	/// </summary>
+	public bool CompletesAsYouType
+	{
+		get => callbacks.Menu.AsYouType;
+		set => callbacks.Menu.AsYouType = value;
+	}
 	/// <summary>The next entry: <c>""</c> when the user cleared it with Ctrl+C, null when the input ended.</summary>
 	public string? ReadEntry()
 	{
 		// No list is open when a read starts, whether or not PrettyPrompt said the last one closed (Ctrl+C with it open).
 		callbacks.CompletionOpen = false;
+		callbacks.Menu.Reset();
 		var result = prompt.ReadLineAsync().GetAwaiter().GetResult();
 		if (result is EndOfInput)
 			return null;
@@ -188,20 +200,36 @@ public sealed class ReplEditor : IDisposable
 		/// <summary>
 		/// Enter on an entry that is not whole adds a line, as Shift+Enter does, and so does one in the empty brackets of a list. Tab after part of a word that something
 		/// can complete opens the completion list, as Ctrl+Space does; elsewhere, in a string, a comment or a number
-		/// included, it indents. Neither while the list is open: there both pick the item.
+		/// included, it indents. While the list is open Tab picks the item, and PrettyPrompt doesn't ask here. Enter does if the user moved in the list, or had to
+		/// ask for it; a list that opened by itself doesn't change what Enter means.
 		/// </summary>
 		protected override Task<KeyPress> TransformKeyPressAsync(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
 		{
 			before = (text, caret);
+			seen = before;
+			Menu.BeforeKey(text, caret);
 			if (CompletionOpen)
-				return Task.FromResult(keyPress);
+			{
+				var key = keyPress.ConsoleKeyInfo;
+				if (key is not { Key: ConsoleKey.Enter, Modifiers: 0 })
+				{
+					moved = key is { Key: ConsoleKey.UpArrow or ConsoleKey.DownArrow, Modifiers: 0 } or { Key: ConsoleKey.P or ConsoleKey.N, Modifiers: ConsoleModifiers.Control };
+					if (key.Key == ConsoleKey.Escape)
+						Menu.Dismiss(text, caret);
+					return Task.FromResult(keyPress);
+				}
+
+				if (moved || !Menu.AsYouType)
+					return Task.FromResult(new KeyPress(new ConsoleKeyInfo('\t', ConsoleKey.Tab, shift: false, alt: false, control: false), null));
+			}
+
 			// Unparsable to the point of throwing: Enter submits, and running the entry reports what is wrong.
 			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Enter, Modifiers: 0 }
 				&& Guarded(() => pairs.IsInEmptyList(text, caret) || !session.IsComplete(text), false))
 				keyPress = new(new ConsoleKeyInfo('\r', ConsoleKey.Enter, shift: true, alt: false, control: false), null);
 			else if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Tab, Modifiers: 0 } && ReqqSession.WordStart(text, caret) < caret
 				// Complete binds, but only on Tab; it says where nothing is to be completed better than a look at the text.
-				&& Guarded(() => session.Complete(text, caret).Items.Count > 0, false))
+				&& Guarded(() => Menu.Items(text, caret).Count > 0, false))
 				keyPress = new(new ConsoleKeyInfo(' ', ConsoleKey.Spacebar, shift: false, alt: false, control: true), null);
 			return Task.FromResult(keyPress);
 		}
@@ -211,9 +239,26 @@ public sealed class ReplEditor : IDisposable
 		/// <summary>Whether the completion list is open, which changes what Enter and Tab do. Cleared at each read too (<see cref="ReadEntry"/>).</summary>
 		public bool CompletionOpen { get; set; }
 
+		/// <summary>When the list opens by itself and closes again.</summary>
+		public CompletionMenu Menu { get; } = new(session);
+
+		/// <summary>Whether the last key moved in the open list, so that Enter picks what the user went to.</summary>
+		bool moved;
+
+		/// <summary>The entry when <see cref="GetSpanToReplaceByCompletionAsync"/> was last asked, or the key came: with another, the key has changed it, or moved the caret.</summary>
+		(string Text, int Caret) seen = ("", 0);
+
+		/// <summary>Whether the open list is to close: the next items it asks for are none.</summary>
+		bool closes;
+
+		/// <summary>The word before the key changed the entry.</summary>
+		TextSpan wordBefore;
+
 		protected override Task CompletionWindowOpenedAsync(string text, int caret, CancellationToken cancellationToken)
 		{
 			CompletionOpen = true;
+			moved = closes = false;
+			seen = (text, caret);
 			return Task.CompletedTask;
 		}
 
@@ -224,66 +269,95 @@ public sealed class ReplEditor : IDisposable
 		}
 
 		/// <summary>
-		/// The list opens by itself after a dot, and on Ctrl+Space (or Tab after part of a word, which becomes it); not
-		/// on every letter, which would cover the line while the user types words they know. Nor after a dot in a string
-		/// or a comment, a full stop in a sentence: Classify says where those are, without binding anything.
+		/// The list opens on Ctrl+Space (or Tab after part of a word, which becomes it), and by itself where <see cref="CompletionMenu.OpensAt"/> says.
 		/// </summary>
 		protected override Task<bool> ShouldOpenCompletionWindowAsync(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
 		{
 			if (keyPress.ConsoleKeyInfo is { Key: ConsoleKey.Spacebar, Modifiers: ConsoleModifiers.Control })
 				return Task.FromResult(true);
-			if (keyPress.ConsoleKeyInfo.KeyChar != '.')
-				return Task.FromResult(false);
-			// Whether the dot is in the text yet or not, an unclosed string or a comment reaches the caret.
-			return Task.FromResult(Guarded(() =>
-			{
-				foreach (var span in session.Classify(text))
-					if (span.Kind is ScriptTextKind.String or ScriptTextKind.Comment && span.Start < caret && caret <= span.Start + span.Length)
-						return false;
-				return true;
-			}, false));
+			return Task.FromResult(Guarded(() => Menu.OpensAt(text, caret, keyPress.ConsoleKeyInfo.KeyChar), false));
 		}
 
 		/// <summary>
 		/// The word before the caret, the one <see cref="ReqqSession.Complete"/> replaces: from
-		/// <see cref="ReqqSession.WordStart"/>, which neither parses nor binds, as PrettyPrompt asks for it as the user types.
+		/// <see cref="ReqqSession.WordStart"/>, which neither parses nor binds.
 		/// </summary>
-		protected override Task<TextSpan> GetSpanToReplaceByCompletionAsync(string text, int caret, CancellationToken cancellationToken) =>
-			Task.FromResult(TextSpan.FromBounds(ReqqSession.WordStart(text, caret), caret));
+		/// <remarks>
+		/// PrettyPrompt asks before a key and after it while the list is open, and what it does with the two answers is the only say there is in the open list. It closes
+		/// the list when both ends of the span differ, and it asks for the items again when the ones it has are none, which the list it was given can become; when it gets
+		/// none, it closes too. Without this it would keep the items that don't match any more, below those that do, and a dot would close the list instead of listing
+		/// the members.
+		/// </remarks>
+		protected override Task<TextSpan> GetSpanToReplaceByCompletionAsync(string text, int caret, CancellationToken cancellationToken)
+		{
+			var word = TextSpan.FromBounds(ReqqSession.WordStart(text, caret), caret);
+			if (seen == (text, caret))
+			{
+				wordBefore = word;
+				return Task.FromResult(word);
+			}
 
-		/// <summary>What the list was opened with.</summary>
-		IReadOnlyList<ScriptCompletion> offered = [];
+			var isEdited = text != seen.Text;
+			seen = (text, caret);
+			if (isEdited && word.IsEmpty && caret > 0 && text[caret - 1] == '.' && Guarded(() => Menu.OpensAt(text, caret, '.'), false))
+			{
+				listed.Clear();
+				// From where the last one started, so that the list stays open; Item knows what the word is.
+				return Task.FromResult(TextSpan.FromBounds(Math.Min(wordBefore.Start, caret), caret));
+			}
+
+			if (isEdited && word.Start == wordBefore.Start && Guarded(() => Menu.Helps(text, caret), false))
+			{
+				listed.Clear();
+				return Task.FromResult(word);
+			}
+
+			listed.Clear();
+			closes = true;
+			return Task.FromResult(word);
+		}
+
+		/// <summary>What PrettyPrompt was given last, and goes on using: emptied, it is asked for again.</summary>
+		List<CompletionItem> listed = [];
 
 		/// <summary>Whether a typed <c>(</c> picks the item: the editor puts it in after the name, so the name comes without its brackets.</summary>
 		bool pickedByBracket;
 
-		/// <summary>Tab and Enter always pick the marked item. A <c>(</c> does when what is typed is the start of a name offered; after a whole name, or one the list doesn't have, it is only the bracket.</summary>
+		/// <summary>Tab always picks the marked item. A <c>(</c> does when what is typed is the start of a name offered; after a whole name, or one the list doesn't have, it is only the bracket.</summary>
 		protected override Task<bool> ConfirmCompletionCommit(string text, int caret, KeyPress keyPress, CancellationToken cancellationToken)
 		{
 			pickedByBracket = keyPress.ConsoleKeyInfo.KeyChar == '(';
-			var word = text[ReqqSession.WordStart(text, caret)..caret];
-			return Task.FromResult(!pickedByBracket || word.Length > 0 && offered.Any(i => i.Text.StartsWith(word, StringComparison.OrdinalIgnoreCase)) && !offered.Any(i => i.Text == word));
+			return Task.FromResult(!pickedByBracket || Guarded(() => Menu.PicksByBracket(text, caret), false));
 		}
 
 		static readonly ImmutableArray<CharacterSetModificationRule> bracketPicks = [new(CharacterSetModificationKind.Add, ['('])];
+
+		/// <summary>An item ranked by the word before the caret, and not by the span PrettyPrompt was given, which after a dot is longer (<see cref="GetSpanToReplaceByCompletionAsync"/>).</summary>
+		sealed class Item(string text, CompletionItem.GetExtendedDescriptionHandler detail, CompletionItem.GetComplexTextEditHandler edit, ImmutableArray<CharacterSetModificationRule> rules)
+			: CompletionItem(text, text, getExtendedDescription: detail, commitCharacterRules: rules, getComplexTextEdit: edit)
+		{
+			public override int GetCompletionItemPriority(string text, int caret, TextSpan spanToBeReplaced) =>
+				base.GetCompletionItemPriority(text, caret, TextSpan.FromBounds(ReqqSession.WordStart(text, caret), caret));
+		}
 
 		/// <summary>What can complete the word; nothing when completion throws (see <see cref="Guarded"/>).</summary>
 		protected override Task<IReadOnlyList<CompletionItem>> GetCompletionItemsAsync(string text, int caret, TextSpan spanToBeReplaced, CancellationToken cancellationToken) =>
 			Task.FromResult(Guarded<IReadOnlyList<CompletionItem>>(() =>
 			{
-				var items = new List<CompletionItem>();
-				offered = session.Complete(text, caret).Items;
-				foreach (var item in offered)
+				var items = listed = [];
+				if (closes)
+					return items;
+				foreach (var item in Menu.Items(text, caret))
 				{
 					FormattedString detail = item.Detail;
-					items.Add(new CompletionItem(item.Text, item.Text, getExtendedDescription: _ => Task.FromResult(detail),
-						getComplexTextEdit: (now, at, _) =>
+					items.Add(new Item(item.Text, _ => Task.FromResult(detail),
+						(now, at, _) =>
 						{
 							var start = ReqqSession.WordStart(now, at);
 							var (inserted, caretIn) = pickedByBracket ? (item.Text, item.Text.Length) : item.TextAt(now, at);
 							return Task.FromResult(new CompletionEdit(TextSpan.FromBounds(start, at), inserted, newCaret: start + caretIn));
 						},
-						commitCharacterRules: item.Kind is ScriptCompletionKind.Method or ScriptCompletionKind.Procedure ? bracketPicks : default));
+						item.Kind is ScriptCompletionKind.Method or ScriptCompletionKind.Procedure ? bracketPicks : default));
 				}
 				return items;
 			}, []));
