@@ -22,21 +22,20 @@ static class CallDescriber
 		var tree = ProgramCache.Parse(source, path, modules, out _);
 		if (tree.IsTooDeep || Find(tree, at) is not { } call)
 			return null;
-		if (!call.IsClosed)
-		{
-			// An open bracket takes the lines below for arguments, and a procedure there is none then. So it is closed first, after the word the caret is in.
-			var end = position;
-			while (end < source.Length && (char.IsLetterOrDigit(source[end]) || source[end] == '_' || char.IsSurrogate(source[end])))
-				end++;
-			tree = ProgramCache.Parse(string.Concat(source.AsSpan(0, end), Closers(tree, at), source.AsSpan(end)), path, modules, out _);
-			if (tree.IsTooDeep || Find(tree, at) is not { } closed)
-				return null;
-			call = closed;
-		}
+		if (call.IsClosed && Bound(tree, call) is { } known)
+			return known;
+		// An open bracket, of this call or around it, takes the lines below for arguments, and a procedure there is none then. So those the line leaves open are closed.
+		if (Closed(source, tree, position, at) is not { } text)
+			return call.IsClosed ? null : Bound(tree, call);
+		tree = ProgramCache.Parse(text, path, modules, out _);
+		return !tree.IsTooDeep && Find(tree, at) is { } closed ? Bound(tree, closed) : null;
 
-		var view = new CallView(call.Node.Index);
-		Binder.BindInterpreted(tree, scope, given: null, grantUses: grantUses, call: view);
-		return Show(call, view);
+		ScriptCall? Bound(ParseResult tree, CallAt call)
+		{
+			var view = new CallView(call.Node.Index);
+			Binder.BindInterpreted(tree, scope, given: null, grantUses: grantUses, call: view);
+			return Show(call, view);
+		}
 	}
 
 	/// <summary>The innermost call whose arguments <paramref name="at"/>, in UTF-8 bytes, is among; null for none, and in the lines of a block lambda that is an argument, as those are code of their own.</summary>
@@ -100,14 +99,28 @@ static class CallDescriber
 		return found;
 	}
 
-	/// <summary>The brackets that close those open at <paramref name="at"/>, in its clause and, in an interpolated string, in its hole.</summary>
-	static string Closers(ParseResult tree, int at)
+	/// <summary>
+	/// <paramref name="source"/> with the brackets closed that are open at the caret and that its line doesn't close, in its clause and, in an interpolated string, in its
+	/// hole; null when there are none.
+	/// </summary>
+	static string? Closed(string source, ParseResult tree, int position, int at)
 	{
 		const char hole = '}';
+		var line = source.IndexOf('\n', position) is var next and >= 0 ? Encoding.UTF8.GetByteCount(source.AsSpan(0, next)) : int.MaxValue;
 		var open = new Stack<char>();
+		// Those open at the caret that still are, once it is passed, and where to close them: after the last of them that was closed, else after the word the caret is in.
+		var left = -1;
+		var word = position;
+		while (word < source.Length && (char.IsLetterOrDigit(source[word]) || source[word] == '_' || char.IsSurrogate(source[word])))
+			word++;
+		var place = Encoding.UTF8.GetByteCount(source.AsSpan(0, word));
+		var isPastHole = false;
+		var closers = new List<(int Place, string Text)>();
 		foreach (var token in tree.Lex.Tokens)
 		{
-			if (token.Start >= at)
+			if (token.Start >= at && left < 0)
+				left = open.Count;
+			if (token.Start >= line)
 				break;
 			switch (token.Kind)
 			{
@@ -120,19 +133,42 @@ static class CallDescriber
 				case TokenKind.InterpolationStart:
 					open.Push(hole);
 					break;
-				case TokenKind.CloseParen or TokenKind.CloseBracket:
-					open.TryPop(out _);
+				case TokenKind.CloseParen or TokenKind.CloseBracket when open.TryPeek(out var bracket) && bracket != hole:
+					open.Pop();
+					if (open.Count < left)
+						(left, place) = (open.Count, token.End);
 					break;
 				case TokenKind.InterpolationEnd:
+					CloseLeft();
 					while (open.TryPop(out var bracket) && bracket != hole) { }
+					if (open.Count < left)
+						(left, isPastHole) = (open.Count, true);
 					break;
-				case TokenKind.EndOfClause:
+				// What is open around the string the caret is in is closed after the string.
+				case TokenKind.InterpolatedStringEnd when isPastHole && open.Count == left:
+					place = token.End;
+					break;
+				case TokenKind.EndOfClause when left < 0:
 					open.Clear();
 					break;
 			}
 		}
 
-		return string.Concat(open.TakeWhile(bracket => bracket != hole));
+		CloseLeft();
+		if (closers.Count == 0)
+			return null;
+		var bytes = Encoding.UTF8.GetBytes(source);
+		foreach (var (start, text) in Enumerable.Reverse(closers))
+			source = source.Insert(Encoding.UTF8.GetCharCount(bytes, 0, start), text);
+		return source;
+
+		// Closes those of the caret's that are open, up to the hole they are in.
+		void CloseLeft()
+		{
+			var text = left < 0 ? "" : string.Concat(open.Skip(open.Count - left).TakeWhile(bracket => bracket != hole));
+			if (text.Length > 0)
+				closers.Add((place, text));
+		}
 	}
 
 	static ScriptCall? Show(CallAt call, CallView view)

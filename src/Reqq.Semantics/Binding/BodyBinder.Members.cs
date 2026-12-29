@@ -1268,6 +1268,7 @@ sealed partial class BodyBinder
 		// 'array 2d of int(3, 4)' takes a length for each dimension, as C#'s 'new int[3, 4]'; .NET's other constructor, with lower bounds too, is no C#.
 		if (clr.IsVariableBoundArray)
 			constructors = [.. constructors.Where(c => c.GetParameters().Length == clr.GetArrayRank())];
+		LookAtCall(call, constructors);
 		if (clr.IsValueType && argumentNodes.Count == 0 && !constructors.Any(c => c.GetParameters().Length == 0))
 			return new BoundDefault(call, type);
 		if (constructors.Length == 0)
@@ -1276,7 +1277,6 @@ sealed partial class BodyBinder
 			return BindArgumentsOnly(call, argumentNodes);
 		}
 
-		LookAtCall(call, constructors);
 		var arguments = BindArguments(argumentNodes, constructors);
 		if (HasDynamic(arguments, constructors))
 			return BindDynamicCreation(call, type, constructors, arguments, argumentNodes);

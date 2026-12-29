@@ -51,7 +51,8 @@ public class DescribeCallTests
 
 	/// <summary>
 	/// A call that is still being written, which is when help is wanted: without its closing bracket the lines below, the procedure among them, would be its arguments. In
-	/// brackets of another kind, in a string's hole, in another call, in the condition of an <c>if</c>, and in a word.
+	/// brackets of another kind, in a string's hole, in another call, in the condition of an <c>if</c>, and in a word. Then a call that is closed, in brackets that are not,
+	/// which hides the procedure as well; one in a block lambda, whose last bracket would close it; and one over several lines, which lacks nothing and must stay whole.
 	/// </summary>
 	[Test]
 	[Arguments("say add(|", "add(«a as int», b as int = 2) as int")]
@@ -62,6 +63,12 @@ public class DescribeCallTests
 	[Arguments("say Math.Abs(add(1, |", "add(a as int, «b as int = 2») as int")]
 	[Arguments("say $\"{add(1, |}\"", "add(a as int, «b as int = 2») as int")]
 	[Arguments("if add(1, | then say 1", "add(a as int, «b as int = 2») as int")]
+	[Arguments("say Math.Abs(add(1, |2)", "add(a as int, «b as int = 2») as int")]
+	[Arguments("say [\"é\", add(1, |2)", "add(a as int, «b as int = 2») as int")]
+	[Arguments("call add (1), (|2", "add(a as int, «b as int = 2») as int")]
+	[Arguments("say Math.Abs($\"{add(1, |2)}\"", "add(a as int, «b as int = 2») as int")]
+	[Arguments("[1].ToList().ForEach(lam w do\n\tadd(w, |\nend)", "add(a as int, «b as int = 2») as int")]
+	[Arguments("say add(\n\t1,\n\t|2\n)", "add(a as int, «b as int = 2») as int")]
 	public async Task An_unfinished_call_has_help(string script, string expected) =>
 		await Assert.That(Describe(script + Add)).IsEqualTo(expected);
 
@@ -96,6 +103,20 @@ public class DescribeCallTests
 	public async Task A_call_of_dotnet_shows_the_overload_it_is_of(string script, string expected) =>
 		await Assert.That(Describe(script)).IsEqualTo(expected);
 
+	/// <summary>
+	/// A procedure as it is declared: a default value as it is written, a sign or a constant's name included, an <c>async</c> one with the task a call gives, and a return
+	/// type that only its <c>return</c> says. A nullable value's own method, which the binder makes no call of, has help as well.
+	/// </summary>
+	[Test]
+	[Arguments("f(|)\nprocedure f(a as int = -1)\nend", "f(«a as int = -1»)")]
+	[Arguments("constant Top = 3\nf(|)\nprocedure f(a as int = Top)\nend", "f(«a as int = Top»)")]
+	[Arguments("t = f(|1)\nasync procedure f(a as int) as int\n\treturn a\nend", "f(«a as int») as Task of int")]
+	[Arguments("t = f(|1)\nasync procedure f(a as int)\nend", "f(«a as int») as Task")]
+	[Arguments("say f(|1)\nprocedure f(a as int)\n\treturn \"x\"\nend", "f(«a as int») as string")]
+	[Arguments("n as int? = null\nsay n.GetValueOrDefault(|5)", "GetValueOrDefault(«defaultValue as int») as int")]
+	public async Task A_signature_is_as_it_is_declared(string script, string expected) =>
+		await Assert.That(Describe(script)).IsEqualTo(expected);
+
 	/// <summary>While the arguments fit no overload, the first with room for them is marked: <c>Substring</c> has one with one parameter and one with two, listed in that order.</summary>
 	[Test]
 	[Arguments("say \"abc\".Substring(|", 0)]
@@ -118,6 +139,13 @@ public class DescribeCallTests
 	[Arguments("words = [\"a\"]\nwords.ToList().ForEach(lam w do\n\tsay w|\nend)", "nothing")]
 	public async Task A_call_in_a_lambda(string script, string expected) =>
 		await Assert.That(Describe(script)).IsEqualTo(expected);
+
+	/// <summary>A struct without arguments is its default value, not a constructor's call, yet the <c>(</c> just typed is where the help with its constructors opens.</summary>
+	[Test]
+	[Arguments("d = DateTime(|")]
+	[Arguments("d = DateTime(|)")]
+	public async Task A_struct_has_help_before_its_first_argument(string script) =>
+		await Assert.That(Describe(script)).IsEqualTo("DateTime(«ticks as long»)");
 
 	/// <summary>What has no parameters to show: a cast, a <c>dynamic</c> value's method, which is found when the script runs, and a name of nothing. An index is no call.</summary>
 	[Test]
