@@ -46,11 +46,11 @@ public static class Binder
 	/// says which it is, the code of an <c>interpret</c> or a script. With <paramref name="grantUses"/>, each <c>use</c> is taken
 	/// for a grant of what it asks for, but not of what the host denied: for a check of a script that does not run it.
 	/// <paramref name="names"/>, when there is one, gets what names were found to be, by the index of the node that owns each, for
-	/// <see cref="TextClassifier.Classify"/>, <paramref name="caret"/> what there is at its place, and <paramref name="word"/> what its words mean.
+	/// <see cref="TextClassifier.Classify"/>, <paramref name="caret"/> what there is at its place, <paramref name="word"/> what its words mean, and <paramref name="call"/> what its call may be of.
 	/// <paramref name="built"/>: a built program interprets it, whose file <c>script</c> is there, as for <see cref="Bind"/>.
 	/// </summary>
-	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, bool code = false, bool grantUses = false, Dictionary<int, TextKind>? names = null, CaretView? caret = null, NameView? word = null, bool built = false) =>
-		new ProgramBinder(tree, grantUses ? types.ForCheck() : types, given, trace) { IsBuilt = built, IsInterpreted = code, GrantsUses = grantUses, Names = names, Caret = caret, Word = word }.Bind();
+	public static BoundProgram BindInterpreted(ParseResult tree, TypeScope types, GivenVariables? given, TraceBinding trace = TraceBinding.Default, bool code = false, bool grantUses = false, Dictionary<int, TextKind>? names = null, CaretView? caret = null, NameView? word = null, bool built = false, CallView? call = null) =>
+		new ProgramBinder(tree, grantUses ? types.ForCheck() : types, given, trace) { IsBuilt = built, IsInterpreted = code, GrantsUses = grantUses, Names = names, Caret = caret, Word = word, Call = call }.Bind();
 
 	/// <summary>
 	/// Binds <paramref name="tree"/> as <see cref="Bind"/> does, for a run that may move from the interpreter to the IL tier
@@ -116,6 +116,9 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 
 	/// <summary>The word whose meaning is asked for, or every word (<see cref="BodyBinder.Mean"/>); null when nobody asked, as for every run.</summary>
 	public NameView? Word { get; init; }
+
+	/// <summary>The call whose methods are asked for (<see cref="BodyBinder.LookAtCall"/>); null when nobody asked, as for every run.</summary>
+	public CallView? Call { get; init; }
 
 	/// <summary>
 	/// Whether the program can trace (<see cref="BoundProgram.Traces"/>): its host asked, or it has a <c>trace</c> that

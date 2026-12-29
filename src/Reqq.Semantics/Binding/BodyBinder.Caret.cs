@@ -57,6 +57,19 @@ sealed partial class BodyBinder
 				caret.TakesFunction = !program.HasItem(value) && Taken(i, nodes, methods, extensions, type => type.IsSubclassOf(typeof(MulticastDelegate))).All;
 	}
 
+	/// <summary>Tells the view of a call what <paramref name="call"/> may be of, when it is the one asked for.</summary>
+	void LookAtCall(SyntaxNode call, IReadOnlyList<MethodBase> methods, MethodInfo[]? extensions = null)
+	{
+		if (program.Call is { } view && view.Asks(call))
+			view.Offers(methods, extensions ?? []);
+	}
+
+	/// <summary>Tells the view of a call which method <paramref name="call"/> turned out to be of, when it is the one asked for.</summary>
+	void LookAtChosen(SyntaxNode call, MethodBase method)
+	{
+		if (program.Call is { } view && view.Asks(call))
+			view.Chose(method);
+	}
 	/// <summary>Tells the view of the words what <paramref name="node"/>, which has a name for its token, means, when it asks for that word. The rest is as in <see cref="NameView"/>.</summary>
 	void Mean(SyntaxNode node, object? meaning, TypeSymbol? type = null, int? others = 0, bool isExtension = false)
 	{

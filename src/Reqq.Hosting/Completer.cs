@@ -591,14 +591,7 @@ abstract class Completer
 		{
 			if (i > first)
 				text.Append(", ");
-			var parameter = parameters[i];
-			var type = parameter.ParameterType;
-			if (type.IsByRef)
-			{
-				text.Append(parameter.IsOut ? "out " : "ref ");
-				type = type.GetElementType()!;
-			}
-			text.Append(parameter.Name).Append(" as ").Append(ReqqText.TypeName(type));
+			text.Append(ParameterText(parameters[i]));
 		}
 
 		text.Append(')');
@@ -607,6 +600,13 @@ abstract class Completer
 		return text.ToString();
 	}
 
+	/// <summary><c>length as int</c>, <c>out result as int</c>: a parameter of a method, as <see cref="Signature"/> writes it.</summary>
+	public static string ParameterText(ParameterInfo parameter)
+	{
+		var type = parameter.ParameterType;
+		var passing = type.IsByRef ? parameter.IsOut ? "out " : "ref " : "";
+		return $"{passing}{parameter.Name} as {ReqqText.TypeName(type.IsByRef ? type.GetElementType() : type)}";
+	}
 	/// <summary>A type's name as a script writes it: <c>List</c> for <c>List`1</c>.</summary>
 	static string SimpleName(Type type) => type.Name.IndexOf('`') is var tick and > 0 ? type.Name[..tick] : type.Name;
 

@@ -365,6 +365,92 @@ public class ServerTests
 		}
 	}
 
+	/// <summary>
+	/// Help with a call's arguments as an editor asks for it: the signatures, the marked one, and its marked parameter. An editor that takes places gets a parameter as
+	/// its start and end in the signature, one that doesn't gets its text. Outside a call there is none.
+	/// </summary>
+	[Test]
+	[Arguments(true, "[12,20]")]
+	[Arguments(false, "\"b as int\"")]
+	public async Task Help_with_a_call_marks_the_argument(bool byPlace, string expected)
+	{
+		using var editor = new Editor(initialize: false);
+		var takes = new JsonObject { ["signatureInformation"] = new JsonObject { ["parameterInformation"] = new JsonObject { ["labelOffsetSupport"] = byPlace } } };
+		editor.Request("initialize", new() { ["capabilities"] = new JsonObject { ["textDocument"] = new JsonObject { ["signatureHelp"] = takes } } });
+		editor.Open(Untitled, "n = f(1, 2)\nprocedure f(a as int, b as int) as int\n\treturn a + b\nend");
+		editor.Published();
+
+		var help = editor.Request("textDocument/signatureHelp", At(Untitled, 0, 9))["result"]!;
+		var signature = help["signatures"]!.AsArray().Single()!;
+		await Assert.That((string)signature["label"]!).IsEqualTo("f(a as int, b as int) as int");
+		await Assert.That((int)help["activeSignature"]!).IsEqualTo(0);
+		await Assert.That((int)help["activeParameter"]!).IsEqualTo(1);
+		await Assert.That(signature["parameters"]![1]!["label"]!.ToJsonString()).IsEqualTo(expected);
+		await Assert.That(editor.Request("textDocument/signatureHelp", At(Untitled, 0, 2))["result"]).IsNull();
+	}
+
+	/// <summary>
+	/// The overload the user went to with the arrow keys stays while they type in the call, also at the request after the next, where the editor sends back what the server
+	/// marked. A new request, not one while help is shown, starts afresh. Otherwise each letter would take the user back to the server's choice.
+	/// </summary>
+	[Test]
+	public async Task The_overload_the_user_went_to_stays()
+	{
+		using var editor = new Editor();
+		editor.Open(Untitled, "say \"abc\".IndexOf()");
+		editor.Published();
+		var first = Ask(null);
+		var marked = (int)first["activeSignature"]!;
+		var other = marked + 2;
+
+		var shown = first.DeepClone();
+		shown["activeSignature"] = other;
+		var second = Ask(shown);
+		await Assert.That((int)second["activeSignature"]!).IsEqualTo(other);
+		await Assert.That((int)Ask(second.DeepClone())["activeSignature"]!).IsEqualTo(other);
+		var afresh = Ask(null);
+		await Assert.That((int)afresh["activeSignature"]!).IsEqualTo(marked);
+		await Assert.That((int)Ask(afresh.DeepClone())["activeSignature"]!).IsEqualTo(marked);
+
+		JsonNode Ask(JsonNode? shown)
+		{
+			var asked = At(Untitled, 0, 18);
+			asked["context"] = new JsonObject { ["triggerKind"] = 3, ["isRetrigger"] = shown is not null, ["activeSignatureHelp"] = shown };
+			return editor.Request("textDocument/signatureHelp", asked)["result"]!;
+		}
+	}
+	/// <summary>
+	/// The user's overload stays also when an argument says what the types of a generic method are, which changes the text of one: <c>Take(range as Range)</c> is picked, then
+	/// a <c>1</c> makes the other a <c>Take(count as int) as IEnumerable of int</c>.
+	/// </summary>
+	[Test]
+	public async Task The_overload_the_user_went_to_stays_when_types_become_known()
+	{
+		using var editor = new Editor();
+		editor.Open(Untitled, "xs = [1, 2]\nsay xs.Take()");
+		editor.Published();
+		var shown = Ask(null);
+		var before = Labels(shown);
+		var other = 1 - (int)shown["activeSignature"]!;
+		shown = shown.DeepClone();
+		shown["activeSignature"] = other;
+
+		editor.Change(Untitled, "xs = [1, 2]\nsay xs.Take(1)");
+		editor.Published();
+		var typed = Ask(shown);
+		await Assert.That(Labels(typed)).IsNotEqualTo(before);
+		await Assert.That((int)typed["activeSignature"]!).IsEqualTo(other);
+
+		static string Labels(JsonNode help) => string.Join("; ", help["signatures"]!.AsArray().Select(s => (string)s!["label"]!));
+
+		JsonNode Ask(JsonNode? shown)
+		{
+			var asked = At(Untitled, 1, 12);
+			asked["context"] = new JsonObject { ["triggerKind"] = 3, ["isRetrigger"] = shown is not null, ["activeSignatureHelp"] = shown };
+			return editor.Request("textDocument/signatureHelp", asked)["result"]!;
+		}
+	}
+
 	/// <summary>The outline as the protocol has it, with its kinds (12 a function, 14 a constant), and a nested procedure under the one it is in.</summary>
 	[Test]
 	public async Task The_outline_is_a_tree_of_symbols()

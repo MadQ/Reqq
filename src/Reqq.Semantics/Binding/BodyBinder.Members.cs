@@ -823,6 +823,8 @@ sealed partial class BodyBinder
 		{
 			if (program.Word is not null)
 				MeanMethods(callee, MethodsOf(FindMembers(receiverType.ClrType, name), isStatic: false), []);
+			if (program.Call is not null && MethodsOf(FindMembers(receiverType.ClrType, name), isStatic: false) is { Count: > 0 } nullable)
+				LookAtCall(call, nullable);
 			return BindNullableCall(call, callee, receiver, name, argumentNodes);
 		}
 
@@ -899,6 +901,7 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression BindInstanceOrExtensionCall(SyntaxNode call, SyntaxNode callee, BoundExpression receiver, string name, List<MemberInfo> found, List<MethodInfo> instance, MethodInfo[] extensions, List<SyntaxNode> argumentNodes, TypeSymbol[]? typeArguments)
 	{
+		LookAtCall(call, instance, extensions);
 		var arguments = BindArguments(argumentNodes, instance, extensions);
 		List<BoundExpression> withReceiver = [receiver, .. arguments];
 		var names = ArgumentNames(argumentNodes);
@@ -1190,6 +1193,7 @@ sealed partial class BodyBinder
 
 	BoundExpression BindMethodCall(SyntaxNode call, SyntaxNode at, BoundExpression? receiver, string name, List<MethodInfo> methods, List<SyntaxNode> argumentNodes, TypeSymbol[]? typeArguments = null, TypeSymbol? type = null)
 	{
+		LookAtCall(call, methods);
 		var arguments = BindArguments(argumentNodes, methods);
 		if (HasDynamic(arguments, methods))
 		{
@@ -1218,6 +1222,7 @@ sealed partial class BodyBinder
 		// Not a delegate's Invoke: the name called is the delegate's then, which may be 'Invoke' too, and 'f.Invoke()' has been noted.
 		if (program.Word is not null && !(method.Name == "Invoke" && typeof(Delegate).IsAssignableFrom(method.DeclaringType)))
 			MeanMember(call, method, others: null, isExtension: method.IsStatic && type is null, named: method.Name);
+		LookAtChosen(call, method);
 		(method, arguments) = RegexTimed(call, method, arguments);
 		var made = new BoundMethodCall(call, receiver, method, arguments);
 		if (arguments is not [.., BoundByReference { Variable: { Kind: VariableKind.Temporary } hidden }])
@@ -1263,6 +1268,7 @@ sealed partial class BodyBinder
 		// 'array 2d of int(3, 4)' takes a length for each dimension, as C#'s 'new int[3, 4]'; .NET's other constructor, with lower bounds too, is no C#.
 		if (clr.IsVariableBoundArray)
 			constructors = [.. constructors.Where(c => c.GetParameters().Length == clr.GetArrayRank())];
+		LookAtCall(call, constructors);
 		if (clr.IsValueType && argumentNodes.Count == 0 && !constructors.Any(c => c.GetParameters().Length == 0))
 			return new BoundDefault(call, type);
 		if (constructors.Length == 0)
@@ -1300,6 +1306,7 @@ sealed partial class BodyBinder
 		resolved ??= ResolveOverload(at, type.Name, constructors, arguments, argumentNodes, receiver: type);
 		if (resolved is not var (constructor, converted, _))
 			return new BoundError(call);
+		LookAtChosen(call, constructor);
 		var (timed, withTimeout) = RegexTimed(call, (ConstructorInfo)constructor, converted);
 		return new BoundObjectCreation(call, timed, withTimeout, type);
 	}

@@ -282,6 +282,12 @@ public sealed partial class Server
 				var about = About(parameters, Describe, method == "textDocument/hover" ? Hover : Definition);
 				asked.Add((id.DeepClone(), null, about));
 			}
+			else if (method == "textDocument/signatureHelp")
+			{
+				var context = parameters["context"] as JsonObject;
+				var about = About(parameters, DescribeCall, (call, _) => CallHelp(call, context));
+				asked.Add((id.DeepClone(), null, about));
+			}
 			else if (method is "textDocument/references" or "textDocument/documentHighlight")
 			{
 				var withDefinition = parameters["context"]?["includeDeclaration"]?.GetValue<bool>() != false;
@@ -337,6 +343,13 @@ public sealed partial class Server
 		Answer(id, given);
 	}
 
+	/// <summary>Whether the editor takes a parameter's place in its signature, and not only its text.</summary>
+	bool marksByPlace;
+
+	/// <summary>The names of the overloads and their parameters in the last help with a call, the one that was marked, and whether it was the user who went to it.</summary>
+	string helpedNames = "";
+	int markedSignature;
+	bool hasPicked;
 	JsonObject Initialize(JsonObject parameters)
 	{
 		initialized = true;
@@ -347,6 +360,7 @@ public sealed partial class Server
 		// The formats the editor takes, the one it likes best first. Without a list it gets Markdown, as editors did before there was one.
 		plainHover = (parameters["capabilities"] as JsonObject)?["textDocument"]?["hover"]?["contentFormat"] is JsonArray { Count: > 0 } formats && Text(formats[0]) == "plaintext";
 		takesSnippets = (parameters["capabilities"] as JsonObject)?["textDocument"]?["completion"]?["completionItem"]?["snippetSupport"]?.GetValue<bool>() == true;
+		marksByPlace = (parameters["capabilities"] as JsonObject)?["textDocument"]?["signatureHelp"]?["signatureInformation"]?["parameterInformation"]?["labelOffsetSupport"]?.GetValue<bool>() == true;
 		// The protocol wants the longer answer only for an editor that says it asks first whether there can be another name.
 		var asksFirst = (parameters["capabilities"] as JsonObject)?["textDocument"]?["rename"]?["prepareSupport"]?.GetValue<bool>() == true;
 		// Ours, from the extension for Visual Studio: that editor says nowhere what it is.
@@ -364,6 +378,8 @@ public sealed partial class Server
 				["semanticTokensProvider"] = new JsonObject { ["legend"] = SemanticTokens.Legend(inVisualStudio), ["full"] = true },
 				["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(".") },
 				["documentOnTypeFormattingProvider"] = new JsonObject { ["firstTriggerCharacter"] = "{" },
+				// ')' only while help is shown: the caret is then in the call around the one it ends, or in none.
+				["signatureHelpProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray("(", ","), ["retriggerCharacters"] = new JsonArray(")") },
 				["hoverProvider"] = true,
 				["definitionProvider"] = true,
 				["referencesProvider"] = true,
@@ -636,6 +652,11 @@ public sealed partial class Server
 		return EngineFor(document).Describe(text, at, document.Path, grantUses: true, references);
 	}
 
+	ScriptCall? DescribeCall(Document document, string text, int at)
+	{
+		var references = LookAt(document);
+		return EngineFor(document).DescribeCall(text, at, document.Path, grantUses: true, references);
+	}
 	/// <summary>Every place of the name, with <paramref name="everywhere"/> in the scripts of the open folders and those that are open too.</summary>
 	ScriptReferences? FindReferences(Document document, string text, int at, bool everywhere)
 	{
@@ -787,6 +808,43 @@ public sealed partial class Server
 		["range"] = Range(word.Place),
 	};
 
+	/// <summary>
+	/// What the call at the caret takes, as the protocol has it. The overload the user went to with the arrow keys stays marked while they type on in the same call:
+	/// the editor sends back what it shows, and it is the user's when the server had marked another.
+	/// </summary>
+	JsonObject CallHelp(ScriptCall call, JsonObject? context)
+	{
+		var signatures = call.Signatures;
+		var current = call.Current;
+		var isPicked = false;
+		// By the names, as a generic method's types are known only once an argument is there.
+		var names = string.Join('\n', signatures.Select(s => $"{s.Text.AsSpan(0, s.Text.IndexOf('('))}({string.Join(", ", s.Parameters.Select(p => p.Name))})"));
+		if (context?["isRetrigger"]?.GetValue<bool>() == true && context["activeSignatureHelp"] is JsonObject shown && names == helpedNames
+			&& shown["activeSignature"]?.GetValue<int>() is { } marked && marked >= 0 && marked < signatures.Count
+			&& (hasPicked || marked != markedSignature) && signatures[marked].Current is not null)
+			(current, isPicked) = (marked, true);
+		(helpedNames, markedSignature, hasPicked) = (names, current, isPicked);
+
+		return new()
+		{
+			["signatures"] = new JsonArray([.. signatures.Select(Shown)]),
+			["activeSignature"] = current,
+			["activeParameter"] = Marked(signatures[current]),
+		};
+
+		JsonObject Shown(ScriptSignature signature) => new()
+		{
+			["label"] = signature.Text,
+			["parameters"] = new JsonArray([.. signature.Parameters.Select(parameter => new JsonObject
+			{
+				["label"] = marksByPlace ? new JsonArray(parameter.Start, parameter.Start + parameter.Length) : signature.Text.Substring(parameter.Start, parameter.Length),
+			})]),
+			["activeParameter"] = Marked(signature),
+		};
+
+		// One past the last where no parameter takes the argument: without a number, the first would be marked.
+		static int Marked(ScriptSignature signature) => signature.Current ?? signature.Parameters.Count;
+	}
 	/// <summary>Where the word is declared, in the document or a module of it.</summary>
 	JsonNode? Definition(ScriptWord word, Document document) => word.Definition is { } place ? Location(place, document) : null;
 

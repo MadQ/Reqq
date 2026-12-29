@@ -2940,6 +2940,16 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 			- *The outline is the parser's alone:* procedures, those in them, and constants. A script with errors has one too.
 			- *Not shown:* keywords, .NET's own documentation, which a program that runs scripts doesn't have at hand, and comments above a
 				procedure. A module's name in a `requires` leads nowhere yet.
+		- *Help with a call's arguments,* built 2026-12-29: opens at the `(` and the `,` of a call, and marks the argument the caret is in. `ReqqEngine.DescribeCall`
+			gives it to any host.
+			- *The parser says which call and which argument,* the binder what may be called: it notes that before it looks at the arguments, so a call that is still
+				being written has help.
+			- *A call without its `)` is closed first,* in a copy of the text, or the lines below would be its arguments, and the procedure it calls would be gone.
+			- *The overload marked* is the one the binder chose; while the arguments fit none, the first that has room for them. One the user goes to with the arrow keys
+				stays, until the help opens anew.
+			- *Not in the lines of a block lambda* that is an argument: the help would stay open over all of them.
+			- *Not for* a cast, a `dynamic` value's method, or .NET's own documentation, as in a hover. *Not yet* for an index: most take one argument that is
+				plain from the value, and a `[` starts a list too.
 		- *Find references and rename,* agreed 2026-12-28, in three slices, all built the same day: references in a script and its modules, rename there,
 			and the other scripts of the open folder.
 			- *What a script declares:* variables, constants, parameters, procedures and labels. Not .NET's names, nor those a host exposes.
@@ -3022,7 +3032,7 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 	- *An unfinished entry is closed before it is bound:* its open brackets and blocks would take in the session's procedures, which are bound below it, and hide them.
 	- *Nothing* in a string, a comment or a number (`1.5`).
 	- *In the hosting API* (`ReqqSession.Complete`), as `Classify` is.
-- Not yet: help with a call's overloads (PrettyPrompt's overload callback); the members of a
+- Not yet: help with a call's arguments in the REPL (PrettyPrompt's overload callback), as the editors have it; the members of a
 	variable the REPL's entry itself assigns, as only the session's are known before it runs; and colors from the binder
 	in the REPL.
 
@@ -3920,3 +3930,4 @@ Open questions elsewhere:
 - 2026-12-29: §13: on Windows the command keeps its files in `%LOCALAPPDATA%\.reqq`, not `%LOCALAPPDATA%\Reqq`. The first run moves what is in the old folder, and leaves
 	that empty, for a REPL that still runs with it. Elsewhere it stays `$XDG_STATE_HOME/reqq`,
 	in a folder that is hidden already.
+- 2026-12-29: §13, *Editors*: help with a call's arguments, from the language server. The hosting API has `ReqqEngine.DescribeCall`.

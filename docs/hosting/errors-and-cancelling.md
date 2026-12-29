@@ -148,6 +148,26 @@ Procedure twice, lines 3 to 5
 - `Definition` is null for what no script declares, such as a type or a method of .NET. `Describe` itself is null for a keyword.
 - `Outline` only parses, so it is fast. A procedure's `Items` are the procedures and constants in it.
 
+`DescribeCall` says what the call around a place takes, and which argument is there. The call may be unfinished:
+
+<!-- from: samples/Embed/Failures.cs -->
+```csharp
+var engine = new ReqqEngine();
+const string Script = "say \"Reqq\".Substring(1, ";
+var call = engine.DescribeCall(Script, Script.Length)!;
+var signature = call.Signatures[call.Current];
+var parameter = signature.Parameters[signature.Current!.Value];
+output.WriteLine($"{signature.Text}: {parameter.Name}");
+```
+
+```output
+Substring(startIndex as int, length as int) as string: length
+```
+
+- `Signatures` has every overload. `Current` is the one the call is of, or the first that has room for the arguments.
+- A signature's `Current` is null when it has no parameter for the argument.
+- It is null outside a call, for a cast such as `int(x)`, and for a method of a `dynamic` value.
+
 `FindReferences` gives every place that names the same variable, constant, procedure, parameter or label:
 
 <!-- from: samples/Embed/Failures.cs -->
