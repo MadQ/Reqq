@@ -781,3 +781,8 @@ C#'s `n < 10 ? "small" : "big"`, in words. A `select` said it already, with more
 
 - Let's discuss.
 
+**Status:** promising (2026-12-29). Agreed for the REPL, as a command of its own like those with `#`; not built yet.
+
+- **In the REPL only,** at the start of an entry: `!git status`. IPython has it too.
+- **Not in a script:** there `address shell` says it in words, and words go over symbols ([§2](language-design.md#2-guiding-principles)).
+- **It needs what `address shell` needs,** `#address shell` or `--address shell`, or it would be a way around that. Without it, the error says what to type.
