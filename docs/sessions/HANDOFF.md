@@ -1,11 +1,11 @@
 # Session handoff
 
-**2026-12-28 19:06 EST (Eastern Standard Time)**
+**2026-12-28 19:43 EST (Eastern Standard Time)**
 
 ## Summary
 
 **The first samples, what writing them asked for, the documentation with its API reference, the sandbox's gaps and the silent mistakes.** All of it is
-merged into `dev` and pushed. The last merge is `9743535`, a blank after a keyword that completion puts in. All 3,814 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
+merged into `dev` and pushed. The last merge is `5ca9db0`, a `{` in an empty string that brings the `$`. All 3,915 tests passed on Windows before it; the push of `dev` runs them on Linux, macOS and Windows on Arm too (the workflow *Tests*). No branch waits.
 
 **The repository is public since 2026-12-27,** and the site is at [madq.github.io/Reqq](https://madq.github.io/Reqq/). The four packages are on nuget.org as version 0.2.0, made from `2f9b53ad`, tag `v0.2.0`.
 
@@ -117,6 +117,10 @@ merged into `dev` and pushed. The last merge is `9743535`, a blank after a keywo
 | `50d7416` | **Breaking:** `default` takes the place of `otherwise`, as the operator (`int.TryParse(text) default 8080`) and in `select` and `change`; the old word is an error that says so ([why](../design/language-design.md#5-null-and-absence)). Completion offers `default` only where it fits, and `when`, `default` and `end` where a block goes on |
 | `0402472` | Find references and rename look in the other scripts of the open folder, so a module's names can be renamed; every script that loads a changed file is checked first. Slice 3 of 3. For hosts: `others` of `ReqqEngine.Rename` and `FindReferences`, with `ScriptFile`. Not in a published version yet |
 | `9743535` | Completion puts a blank after a keyword that something follows (`default `, `say `), in the REPL and both editors; not after one that can end its line. Not in a published version yet |
+| `cf34b17` | A test waits for a thread to end instead of 20 ms: it had failed once on GitHub's Linux |
+| `e83187c` | Completion puts in the brackets of a call, with the caret between them if there is something to pass; none where a function is wanted. REPL and both editors |
+| `be45be3` | The REPL closes brackets and quotes, types over the closing one, and Backspace takes an empty pair (`Pairs.cs`); `(` picks a method in the list |
+| `5ca9db0` | A `{` typed in a string that is still empty brings the `$`, in the REPL and the editors (`onTypeFormatting`). None of these four is in a published version yet |
 
 What comes next is the owner's choice: see *Next*.
 
@@ -299,7 +303,7 @@ Candidates, none started and in no order:
 - **No pull requests for now,** decided 2026-12-27: the owner's sessions go on merging into `dev` themselves, until someone else shows an interest (AGENTS.md, *Git Rules*).
 - **Idea 26** in `dumb-ideas.md`: all built: `or` in templates, `change`, and `select` as a value. Idea 27, `if` as a value, is built too. The site is to be published with the next release, as its pages now show what 0.2.0 does not have.
 - **Ideas 14, 17, 21, 22 and 23** in `dumb-ideas.md` are raw, from the owner, and not talked about yet.
-- **Idea 28** in `dumb-ideas.md`: Tab brings the brackets of a call, and `{` in an empty string the `$`. Proposed to the owner, not agreed yet.
+- **Idea 28** in `dumb-ideas.md` is built. Still to be tried by hand: whether Visual Studio puts the caret between the brackets, and whether it asks for the `$`. The Visual Studio Code extension has to be built and installed again for both, as its settings changed.
 - **A crash of the REPL seen once** (2026-12-28), in `ReplEditor.ReadEntry`, with three REPLs started by a script in one pseudo console each, on one history file. The exception itself was not caught, and about 90 more sessions did not repeat it.
 - **Rename in editors** is built, all three slices ([design § 13](../design/language-design.md), *Find references and rename*). The owner tried slices 1 and 2 in both editors, slice 3 not yet. Not verified: that Visual Studio tells the server which folder is open; without it, a module's names are refused there. The test `A_folder_that_cant_be_read_keeps_the_name` checks nothing when run from an administrator's Git Bash, which can list every folder: run it from PowerShell.
 - **More from the language server:** formatting, help with a call's arguments. Each needs a plan.
