@@ -1,0 +1,4 @@
+-- invalid: RQ0102 RQ0111
+-- A char is no string, and a cast makes none of it, as in C#. A cast takes one value (numeric model §4).
+t = string('5')
+w = int(1, 2)

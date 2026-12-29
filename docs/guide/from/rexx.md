@@ -231,8 +231,8 @@ C:\temp
 He said "hi"
 ```
 
-Single quotes hold one character, not a string ([RQ0005](../../diagnostics/RQ0005.md)). So `int('5')` would be that character's
-code and not 5, and is an error ([RQ0230](../../diagnostics/RQ0230.md)): write `int("5")`.
+Single quotes hold one character, not a string ([RQ0005](../../diagnostics/RQ0005.md)). As a number, `'5'` is that character's
+code, 53, and not 5, with a warning ([RQ0230](../../diagnostics/RQ0230.md)): write `5`, or `int("5")`.
 
 ### `=` compares exactly
 

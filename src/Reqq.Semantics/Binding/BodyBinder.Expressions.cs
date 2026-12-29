@@ -430,6 +430,23 @@ sealed partial class BodyBinder
 	/// </summary>
 	BoundExpression BindBinary(SyntaxNode node, BinaryOperator op, BoundExpression left, BoundExpression right)
 	{
+		var outer = digitsAreCodes;
+		digitsAreCodes = op is not (BinaryOperator.Multiply or BinaryOperator.Divide or BinaryOperator.Remainder or BinaryOperator.Power
+			or BinaryOperator.ShiftLeft or BinaryOperator.ShiftRight or BinaryOperator.UnsignedShiftRight);
+		var bound = BindOperator(node, op, left, right);
+		digitsAreCodes = outer;
+		return bound;
+	}
+
+	/// <summary>
+	/// Whether the operands of the binary operator being bound may be digits in single quotes without a RQ0230: <c>c - '0'</c>, <c>'0' + n</c> and
+	/// <c>c >= '0'</c> mean the codes, and bits do too, of a built-in type and of one with operators of its own. Nobody multiplies by a character.
+	/// </summary>
+	bool digitsAreCodes;
+
+	/// <summary><see cref="BindBinary"/> itself.</summary>
+	BoundExpression BindOperator(SyntaxNode node, BinaryOperator op, BoundExpression left, BoundExpression right)
+	{
 		// Before the error check: an unbound lambda's type is of the error kind until a delegate gives it one.
 		if (BindDelegateBinary(node, op, left, right) is { } delegates)
 			return delegates;
@@ -1019,6 +1036,8 @@ sealed partial class BodyBinder
 
 		var literal = expression as BoundLiteral;
 		var kind = Conversions.ClassifyImplicit(expression.Type, type, literal);
+		if (kind != ConversionKind.None)
+			WarnOfDigit(expression, type, where);
 		switch (kind)
 		{
 			case ConversionKind.None:
@@ -1067,14 +1086,6 @@ sealed partial class BodyBinder
 		if (operand.Type.Kind == TypeKind.Dynamic && ReadsText(type))
 			return new BoundConversion(call, operand, type, ConversionKind.FromDynamic, IsChecked, DynamicOperatorBinder.ForExplicitConversion(program.Types, type, IsChecked)) { ReadsText = true };
 
-		// Both quotes make a string in Rexx, where int('5') is 5: here it would silently be 53. A char variable, or a letter, is cast.
-		if (operand is BoundLiteral { Value: char digit } && char.IsAsciiDigit(digit) && arguments[0].Kind == NodeKind.Literal && ReadsText(type) && !type.ClrType.IsEnum
-			&& type.ClrType != typeof(char) && type != TypeSymbol.Bool)
-		{
-			Report(DiagnosticCode.CastOfDigit, call, type.Name, digit.ToString());
-			return new BoundError(call);
-		}
-
 		var converted = ConvertExplicitly(operand, type, call);
 		// 'DayOfWeek(Monday)' says which Monday is meant, so what expects the enum takes the cast's value, not the name (ClashIn).
 		if (EnumOf(converted.Type) is null)
@@ -1082,6 +1093,20 @@ sealed partial class BodyBinder
 		return converted is BoundLiteral { Value: var value }
 			? new BoundLiteral(call, value, converted.Type)
 			: new BoundConversion(call, converted, converted.Type, ConversionKind.Identity, false);
+	}
+
+	/// <summary>
+	/// RQ0230 for a digit in single quotes that becomes a number (numeric model §4): both quotes make a string in Rexx, where <c>n = '5'</c> can be
+	/// counted with, and here <c>n</c> would be 53 without a word. A letter's code, and a variable's, is asked for on purpose.
+	/// </summary>
+	void WarnOfDigit(BoundExpression expression, TypeSymbol type, SyntaxNode where)
+	{
+		// Written there: a constant's name was given on purpose.
+		if (!digitsAreCodes && expression is BoundLiteral { Value: char digit, Syntax.Kind: NodeKind.Literal } && char.IsAsciiDigit(digit) && type.Kind == TypeKind.Clr && type.WithoutNullable.ClrType is var number && number != typeof(char) && IsNumber(number))
+			Report(DiagnosticCode.DigitAsNumber, where, digit.ToString());
+
+		static bool IsNumber(Type type) =>
+			type.GetInterfaces().Any(face => face.IsGenericType && face.GetGenericTypeDefinition() == typeof(System.Numerics.INumberBase<>));
 	}
 
 	static readonly System.Reflection.MethodInfo TextRead = typeof(TextReading).GetMethod(nameof(TextReading.Read))!;
@@ -1155,6 +1180,7 @@ sealed partial class BodyBinder
 		var kind = Conversions.ClassifyExplicit(expression.Type, type);
 		if (kind != ConversionKind.None)
 		{
+			WarnOfDigit(expression, type, where);
 			if (literal?.Value is { } value && Conversions.FoldsExplicitly(kind) && !type.IsNullableValue)
 			{
 				var converted = kind == ConversionKind.ExplicitEnum
@@ -1182,7 +1208,10 @@ sealed partial class BodyBinder
 			return ConvertExplicitly(new BoundConversion(expression.Syntax, expression, underlying, ConversionKind.ExplicitNullable, IsChecked), type, where);
 
 		if (Conversions.FindUserDefined(expression.Type, type, literal, isExplicit: true, IsChecked) is { } user)
+		{
+			WarnOfDigit(expression, type, where);
 			return UserConversion(expression, type, user, where, isExplicit: true);
+		}
 
 		return null;
 	}

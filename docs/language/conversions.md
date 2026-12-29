@@ -158,8 +158,8 @@ Friday 5
 - **An enum casts to and from a number,** of any type with a keyword, and to another enum. A number that names no member stays a
 	number: `DayOfWeek(42)` is written `42`.
 - **`bool` casts to and from no number.** Write `n <> 0`.
-- **A digit in single quotes is a character,** so `int('5')` would be its code, 53. It is an error, [RQ0230](../diagnostics/RQ0230.md):
-	write `int("5")` for the number. A `char` variable, or a letter, gives its code.
+- **A digit in single quotes is a character,** so `int('5')` is its code, 53, and `n as int = '5'` makes `n` 53 too. That is a warning,
+	[RQ0230](../diagnostics/RQ0230.md): write `5` or `int("5")` for the number. A `char` variable, or a letter, gives its code without one.
 - **A type's own explicit operator counts,** such as the one from `BigInteger` to `long`.
 - **A cast to a keyword type or an enum takes one value** ([RQ0111](../diagnostics/RQ0111.md)).
 - **`int` cuts and does not round.** To round, call `Math.Round` or `Convert.ToInt32`, which take a half to the even neighbor.

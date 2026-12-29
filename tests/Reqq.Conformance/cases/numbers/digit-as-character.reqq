@@ -1,0 +1,20 @@
+-- No warning where the character is meant (numeric model §4): its distance from another, a comparison with a character or its code, text,
+-- an enum, and a code asked for by another name than the digit's own. RQ0230 is for the others (digit-as-number).
+c = '7'
+code as int = 55
+say (c - '0') ('0' + 3) (c >= '0') (code is >= '0' and <= '9') (code = '7')
+big as BigInteger = 60
+wide as UInt128 = 60
+say (big - '0') (big >= '0') (wide - '0') (wide >= '0')
+say '5' '6' "a5".IndexOf('5') "555".Replace('5', '4')
+say int(c) int('A')
+o as object = '5'
+say o
+constant Seven = '7'
+seven as int = Seven
+say seven
+do i = '1' to '3'
+	say i
+end
+#warn off RQ0230
+say int('5')
