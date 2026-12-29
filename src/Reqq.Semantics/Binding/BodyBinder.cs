@@ -280,7 +280,10 @@ sealed partial class BodyBinder
 				continue;
 			}
 
-			labels[name.Text] = new LabelSymbol(name.Text) { NamesBlock = i + 1 < clauses.Count && clauses[i + 1].Kind is NodeKind.Do or NodeKind.Try or NodeKind.Select };
+			var next = i + 1;
+			while (next < clauses.Count && clauses[next].Kind == NodeKind.Directive)
+				next++;
+			labels[name.Text] = new LabelSymbol(name.Text) { NamesBlock = next < clauses.Count && clauses[next].Kind is NodeKind.Do or NodeKind.Try or NodeKind.Select };
 			program.Word?.Defines(labels[name.Text], name);
 			Mean(name, labels[name.Text]);
 		}
@@ -304,6 +307,10 @@ sealed partial class BodyBinder
 				label = name?.Text;
 				continue;
 			}
+
+			// A '#warn' between a label and its loop leaves the loop its name.
+			if (clause.Kind == NodeKind.Directive)
+				continue;
 
 			if (BindStatement(clause, label) is { } statement)
 				statements.Add(statement);

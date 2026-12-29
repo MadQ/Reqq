@@ -142,9 +142,18 @@ because it is not an identifier character.
 - `#abutment on|off`: see [§6](#blank-concatenation-and-abutment).
 - `#checked on|off`: `off` for wrapping integer arithmetic; see the [numeric model](numeric-model.md#overflow-checked-by-default).
 - `#culture <name>`: pin the culture; see the [numeric model](numeric-model.md#culture).
-- `#dijkstra on|off`: `on` for the warning about every `jump`; see [§7](#labels-leave-iterate-jump). A file's own, or a REPL entry's.
+- `#dijkstra on|off`: `on` for the warning about every `jump`; see [§7](#labels-leave-iterate-jump). Short for `#warn on|off RQ0666`.
+- `#warn off|on RQ0205 RQ0224`: warnings and hints by their ID, off by default for RQ0666 alone. *Decided and built 2026-12-29.*
+	The setting comes first, as in the other directives, and then one ID or more. It counts from its line to the end of its file, or to
+	the next that names the ID, as C#'s `#pragma warning` does, so it may be anywhere a clause starts: a warning is most often
+	meant to be ignored in one place. It goes by position, not by what runs. A bare `#warn off` is RQ0060: it would silence warnings
+	that did not exist when it was written. An error's ID, or one that is no diagnostic's, is RQ0061, so a typo does not
+	quietly leave the warning on. Between a `then` and its clause it is RQ0019, as the directive would be
+	the clause and the real one would run unconditionally. Not reported means not in the diagnostics at all (`ParseResult.Reports`), so
+	an editor, the `reqq` command and a host's `Warned` follow it without knowing of it. The code of an
+	`interpret` needs no setting: only its errors are ever told.
 - REPL meta-commands share the same syntax (`#load`, `#r`, …): see [§13](#13-repl).
-- Every directive comes before the file's first clause (RQ0031). Any other is RQ0041: a misspelt
+- Every directive but `#warn` comes before the file's first clause (RQ0031). Any other is RQ0041: a misspelt
 	`#cheked off` that did nothing would hide the very overflow it was meant to allow. *Decided
 	2026-12-16;* until then other directives were ignored. A REPL meta-command is handled
 	before the entry is read, so it is not one of them. Only a comment may follow a directive's
@@ -1144,7 +1153,7 @@ end shout
 - **One program.** The script and every module it requires, directly or through another module,
 	are bound together and run as one, on both tiers: a call into a module costs what any call
 	costs. A module loads once however many files require it, so two modules may require each
-	other. A file's directives (`#abutment`, `#checked`) are its own; `#culture` sets the run's
+	other. A file's directives (`#abutment`, `#checked`, `#warn`) are its own; `#culture` sets the run's
 	culture, which is the script's to set, so in a module it is RQ0048. A diagnostic and a
 	run-time error name the file and line they are in; a `trace` line gives its line in its own
 	file, and (*decided and built 2026-12-20,* [#20](https://github.com/MadQ/Reqq/issues/20))
@@ -2785,10 +2794,10 @@ editor and the meta-commands `#allow`, `#load`, `#help` and `#address`. Highligh
 - **`parse pull` reads the REPL's input** (§7, [Parsing text](#parsing-text-parse)): the session's
 	entries read the engine's `Input`, and the `reqq` REPL gives it the console, so an entry's pull
 	takes the next line its user types, as data, not as an entry. *Decided 2026-12-18.*
-- **Directives last.** First in an entry, as in a file, `#abutment`, `#checked` and `#culture`
+- **Directives last.** First in an entry, as in a file, `#abutment`, `#checked` and `#culture` (and anywhere in one, `#warn`)
 	set the mode for that entry and the ones after it, until an entry sets it again; an entry that
 	does not compile sets nothing. A kept procedure is parsed in the `#abutment` and `#checked`
-	modes of the entry that defined it, whatever they are now (`Parser.ParseEntry` turns the modes
+	modes of the entry that defined it, and with the warnings off that were off there, whatever they are now (`Parser.ParseEntry` turns the modes
 	at the start of each appended procedure), so turning a mode back does not change what a
 	procedure means. The culture is the run's: a kept procedure writes in the culture of the entry
 	that calls it.
@@ -3966,3 +3975,6 @@ Open questions elsewhere:
 - 2026-12-29: §9 and §13, a fix: the code that a `#load`ed script's procedure interprets counts its `requires` from that script's file, also when an entry calls it, not from the entry's folder.
 - 2026-12-29: §2 a principle more: stay close to Rexx and ARexx, within reason. By it a cast reads text, `int("10")`
 	([numeric model §4](numeric-model.md#cast-syntax-the-functional-cast)).
+- 2026-12-29: §3: the directive `#warn off RQ0205` turns a warning off, and `on` turns it on again, from its line on. New diagnostics RQ0060 and RQ0061.
+	`#dijkstra on` is short for `#warn on RQ0666`, so in the REPL it now holds for the entries after it too.
+- 2026-12-29: §3, a fix: a `//` comment may follow a directive, as `--` and `/*` could.

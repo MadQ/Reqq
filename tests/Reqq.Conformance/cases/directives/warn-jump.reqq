@@ -1,0 +1,10 @@
+-- warning: RQ0666
+-- '#dijkstra on' is short for '#warn on RQ0666', and '#warn' can turn it off again for the 'jump' it is worth.
+#dijkstra on
+n = 0
+again:
+n += 1
+if n < 3 then jump again
+#warn off RQ0666
+if n < 5 then jump again
+say n

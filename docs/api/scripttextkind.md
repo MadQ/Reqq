@@ -14,7 +14,7 @@ What a piece of a script's text is, for coloring it. The kinds after [`ScriptTex
 - `Number` (3): A number.
 - `String` (4): A string of any kind, a character, or the text of an interpolated string around its holes.
 - `Comment` (5): A comment, `--` to the end of the line or `/* … */`.
-- `Directive` (6): A directive line, `#abutment`, `#checked`, `#culture` or `#dijkstra`.
+- `Directive` (6): A directive line, `#abutment`, `#checked`, `#culture`, `#dijkstra` or `#warn`.
 - `Operator` (7): An operator written with symbols, `+`, `||`, `=`, `<=`.
 - `Constant` (8): The name of a constant, where it is declared and used.
 - `Procedure` (9): The name of a procedure, where it is declared and used.

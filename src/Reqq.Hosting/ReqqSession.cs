@@ -1,9 +1,11 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using Reqq.Interpreter;
 using Reqq.Runtime;
 using Reqq.Semantics.Binding;
 using Reqq.Semantics.Symbols;
+using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
 using Reqq.Syntax.Parsing;
 using Reqq.Syntax.Text;
@@ -25,8 +27,8 @@ namespace Reqq.Hosting;
 /// </para>
 /// <para>
 /// <c>#abutment</c>, <c>#checked</c> and <c>#culture</c>, first in an entry, set the mode for that entry
-/// and the ones after it, until another entry sets it again. A procedure keeps the <c>#abutment</c> and
-/// <c>#checked</c> modes of the entry that defined it; the culture is the run's, so it formats in the
+/// and the ones after it, until another entry sets it again; <c>#warn</c> does too, from its line on. A procedure keeps the <c>#abutment</c>,
+/// <c>#checked</c> and <c>#warn</c> settings it was defined under; the culture is the run's, so it formats in the
 /// culture of the entry that calls it.
 /// </para>
 /// <para>
@@ -55,11 +57,11 @@ public sealed partial class ReqqSession
 
 	/// <summary>The text of each procedure the entries defined, in the order they were first defined, with the <c>#abutment</c> and <c>#checked</c> modes of the entry that defined it.</summary>
 	// File: the full path of the loaded script it is from, which its 'script.path' stays; null for one typed at the prompt. From: that path as it was given, which the
-	// 'requires' of the code it interprets count from; empty for one typed at the prompt.
-	readonly List<(string Name, string Text, bool Abutment, bool Checked, string? File, string From)> procedures = [];
+	// 'requires' of the code it interprets count from; empty for one typed at the prompt. Off: the warnings that were off where it was defined.
+	readonly List<(string Name, string Text, bool Abutment, bool Checked, string? File, string From, ImmutableHashSet<DiagnosticCode> Off)> procedures = [];
 
 	/// <summary>The text of each constant the entries defined at their top level, kept as <see cref="procedures"/> are (language design §13).</summary>
-	readonly List<(string Name, string Text, bool Abutment, bool Checked)> constants = [];
+	readonly List<(string Name, string Text, bool Abutment, bool Checked, ImmutableHashSet<DiagnosticCode> Off)> constants = [];
 
 	/// <summary>
 	/// The <c>requires</c> of the entries so far, by the name and the path they were asked from, in the order they were
@@ -84,6 +86,9 @@ public sealed partial class ReqqSession
 
 	/// <summary>The session's <c>#checked</c> mode, kept as <see cref="abutment"/> is.</summary>
 	bool isChecked = true;
+
+	/// <summary>The warnings the session has off (<c>#warn</c>), kept as <see cref="abutment"/> is.</summary>
+	ImmutableHashSet<DiagnosticCode> warningsOff = WarningSettings.Default;
 
 	/// <summary>The culture the last entry with a <c>#culture</c> named, for it and the entries after it; null, for the engine's, until one does.</summary>
 	CultureInfo? culture;
@@ -276,7 +281,7 @@ public sealed partial class ReqqSession
 	public RunResult Run(string entry, CancellationToken cancellationToken = default)
 	{
 		ArgumentNullException.ThrowIfNull(entry);
-		return Run(Parser.ParseEntry(SourceText.From(entry), abutment, isChecked: isChecked), script: false, cancellationToken);
+		return Run(Parser.ParseEntry(SourceText.From(entry), abutment, isChecked: isChecked, warnings: [(0, warningsOff)]), script: false, cancellationToken);
 	}
 
 	/// <summary>
@@ -319,7 +324,7 @@ public sealed partial class ReqqSession
 	public Task<RunResult> RunAsync(string entry, CancellationToken cancellationToken = default)
 	{
 		ArgumentNullException.ThrowIfNull(entry);
-		return RunAsync(Parser.ParseEntry(SourceText.From(entry), abutment, isChecked: isChecked), script: false, cancellationToken);
+		return RunAsync(Parser.ParseEntry(SourceText.From(entry), abutment, isChecked: isChecked, warnings: [(0, warningsOff)]), script: false, cancellationToken);
 	}
 
 	/// <summary>
@@ -452,9 +457,10 @@ public sealed partial class ReqqSession
 
 		var program = Bind(own, scope, echo: !script, trace: ScriptTraces.Binding(trace, pauses), engine.Modules, out var loads, out var replaced);
 		var length = own.Source.Length;
-		// A script's #abutment and #checked are its own: the session's modes stay.
+		// A script's #abutment, #checked and #warn are its own: the session's modes stay.
 		var mode = (own.Abutment, own.IsChecked);
 		var sessionMode = script ? (abutment, isChecked) : mode;
+		var sessionOff = script ? warningsOff : own.WarningsOffAt(length);
 		var diagnostics = replaced.Length == 0 ? ScriptDiagnostic.From(program) : [.. ScriptDiagnostic.From(program), .. replaced];
 		if (program.HasErrors)
 		{
@@ -499,7 +505,7 @@ public sealed partial class ReqqSession
 			{
 				// Kept after a run-time error too: what the entry assigned and defined before it stays, as in Python's REPL.
 				lock (state)
-					Keep(program, made, length, mode, sessionMode, loads, folder);
+					Keep(program, made, length, mode, sessionMode, sessionOff, loads, folder);
 				if (required is not null)
 					Volatile.Write(ref packages, required);
 				if (program.Types != scope)
@@ -578,26 +584,28 @@ public sealed partial class ReqqSession
 				var bytes = length;
 				var parts = new List<(int Start, string Path)>();
 				var modes = new List<(int Start, bool Abutment, bool Checked)>();
+				var warnings = new List<(int Start, ImmutableHashSet<DiagnosticCode> Off)> { (0, own.WarningsOffAt(0)) };
 				// The kept constants before the procedures, in the order they were defined. Each is a part of its own, so a
 				// constant of the entry or a later one can use it though it is placed below (BodyBinder.KeptConstantBelow).
-				foreach (var (name, constant, constantMode, constantChecked) in constants)
+				foreach (var (name, constant, constantMode, constantChecked, off) in constants)
 					if ((declared is null || !declared.Contains(name)) && (replaced is null || !replaced.Contains(name)))
-						Append($"<constant {name}>", constant, constantMode, constantChecked);
-				foreach (var (name, procedure, procedureMode, procedureChecked, _, _) in procedures)
+						Append($"<constant {name}>", constant, constantMode, constantChecked, off);
+				foreach (var (name, procedure, procedureMode, procedureChecked, _, _, off) in procedures)
 					if ((defined is null || !defined.Contains(name)) && (replaced is null || !replaced.Contains(name)))
-						Append($"<procedure {name}>", procedure, procedureMode, procedureChecked);
+						Append($"<procedure {name}>", procedure, procedureMode, procedureChecked, off);
 
-				void Append(string path, string kept, bool keptAbutment, bool keptChecked)
+				void Append(string path, string kept, bool keptAbutment, bool keptChecked, ImmutableHashSet<DiagnosticCode> keptOff)
 				{
 					text.Append('\n');
 					bytes++;
 					parts.Add((bytes, path));
 					modes.Add((bytes, keptAbutment, keptChecked));
+					warnings.Add((bytes, keptOff));
 					text.Append(kept);
 					bytes += Encoding.UTF8.GetByteCount(kept);
 				}
 
-				var parsed = Modules.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked, lookup, modules, out asked, folder);
+				var parsed = Modules.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked, lookup, modules, out asked, folder, warnings);
 				if (procedures.Count > 0)
 					parsed.PartFiles = procedures.ToDictionary(p => $"<procedure {p.Name}>", p => (p.File, p.From), StringComparer.Ordinal);
 				return parsed;
@@ -658,13 +666,14 @@ public sealed partial class ReqqSession
 	/// <summary>
 	/// Keeps what an entry defined: its variables' cells, from <paramref name="made"/>, and its procedures'
 	/// text, each with the entry's <c>#abutment</c> and <c>#checked</c> <paramref name="mode"/>; and
-	/// <paramref name="sessionMode"/> as the session's modes from now on; and the <c>requires</c> it made, of <paramref name="loads"/>,
+	/// <paramref name="sessionMode"/> and the warnings <paramref name="sessionOff"/> as the session's from now on; and the <c>requires</c> it made, of <paramref name="loads"/>,
 	/// with what earlier entries defined of a name a module holds forgotten. An entry's own were asked from <paramref name="folder"/>, and are
 	/// asked from there again, whatever <see cref="Folder"/> is then.
 	/// </summary>
-	void Keep(BoundProgram program, VariableCell?[] made, int length, (bool Abutment, bool Checked) mode, (bool Abutment, bool Checked) sessionMode, ModuleLoad[] loads, string folder)
+	void Keep(BoundProgram program, VariableCell?[] made, int length, (bool Abutment, bool Checked) mode, (bool Abutment, bool Checked) sessionMode, ImmutableHashSet<DiagnosticCode> sessionOff, ModuleLoad[] loads, string folder)
 	{
 		(abutment, isChecked) = sessionMode;
+		warningsOff = sessionOff;
 		// The entry's own requires, which it found, as it compiled; those of its modules are asked again through them.
 		var from = program.Syntax.Source.Path is { Length: > 0 } path ? path : folder;
 		foreach (var (name, requiredBy, found) in loads)
@@ -721,9 +730,9 @@ public sealed partial class ReqqSession
 			var text = program.Syntax.Source.ToString(span);
 			var at = constants.FindIndex(c => c.Name == constant.Name);
 			if (at < 0)
-				constants.Add((constant.Name, text, mode.Abutment, mode.Checked));
+				constants.Add((constant.Name, text, mode.Abutment, mode.Checked, tree.WarningsOffAt(span.Start)));
 			else
-				constants[at] = (constant.Name, text, mode.Abutment, mode.Checked);
+				constants[at] = (constant.Name, text, mode.Abutment, mode.Checked, tree.WarningsOffAt(span.Start));
 		}
 
 		foreach (var variable in program.EntryVariables)
@@ -737,9 +746,9 @@ public sealed partial class ReqqSession
 			var text = program.Syntax.Source.ToString(span);
 			var at = procedures.FindIndex(p => p.Name == procedure.Name);
 			if (at < 0)
-				procedures.Add((procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start), tree.InterpretedFrom(span.Start)));
+				procedures.Add((procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start), tree.InterpretedFrom(span.Start), tree.WarningsOffAt(span.Start)));
 			else
-				procedures[at] = (procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start), tree.InterpretedFrom(span.Start));
+				procedures[at] = (procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start), tree.InterpretedFrom(span.Start), tree.WarningsOffAt(span.Start));
 		}
 	}
 

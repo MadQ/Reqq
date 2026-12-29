@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Reqq.Syntax.Diagnostics;
@@ -58,18 +59,22 @@ public static class Parser
 	/// procedures of earlier entries to an entry's text, each in the modes of the entry that defined it
 	/// (<see cref="ParseResult.AbutmentAt"/>, <see cref="ParseResult.CheckedAt"/>). <paramref name="isChecked"/>
 	/// is the entry's own until a <c>#checked</c> says otherwise. With <paramref name="echo"/> false an
-	/// expression alone is an error, as in a script: a REPL's <c>#load</c> runs a script so.
+	/// expression alone is an error, as in a script: a REPL's <c>#load</c> runs a script so. <paramref name="warnings"/>, in the order
+	/// of their starts, are the warnings that are off from each start on, until a <c>#warn</c> says otherwise: the session's for the entry, and
+	/// for each procedure those it was defined under (<see cref="ParseResult.WarningsOffAt"/>).
 	/// </remarks>
-	public static ParseResult ParseEntry(SourceText text, bool abutment, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes = null, bool echo = true, bool isChecked = true) =>
-		Parse(Lexer.Lex(text), abutment, entry: echo, modes, isChecked);
+	public static ParseResult ParseEntry(SourceText text, bool abutment, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes = null, bool echo = true, bool isChecked = true,
+		IReadOnlyList<(int Start, ImmutableHashSet<DiagnosticCode> Off)>? warnings = null) =>
+		Parse(Lexer.Lex(text), abutment, entry: echo, modes, isChecked, warnings);
 
 	/// <summary>Parses the tokens of <paramref name="lex"/>, with blank concatenation on unless <paramref name="abutment"/> or an <c>#abutment</c> says otherwise; as a REPL entry when <paramref name="entry"/> is set.</summary>
 	public static ParseResult Parse(LexResult lex, bool abutment = true, bool entry = false) => Parse(lex, abutment, entry, null, isChecked: true);
 
 	/// <summary>Parses the tokens of <paramref name="lex"/>, as a REPL entry with <paramref name="modes"/> when <paramref name="entry"/> is set (see <see cref="ParseEntry"/>).</summary>
-	internal static ParseResult Parse(LexResult lex, bool abutment, bool entry, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes, bool isChecked)
+	internal static ParseResult Parse(LexResult lex, bool abutment, bool entry, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes, bool isChecked,
+		IReadOnlyList<(int Start, ImmutableHashSet<DiagnosticCode> Off)>? warnings = null)
 	{
-		var parser = new State(lex, abutment, entry, modes is { Count: > 0 } ? [.. modes] : null, isChecked);
+		var parser = new State(lex, abutment, entry, modes is { Count: > 0 } ? [.. modes] : null, isChecked, warnings: warnings);
 		parser.ParseCompilationUnit();
 		return parser.Finish();
 	}
@@ -84,9 +89,10 @@ public static class Parser
 	/// <see cref="ParseEntry"/> takes them; a module never echoes.
 	/// </summary>
 	internal static ParseResult ParseModules(LexResult lex, bool abutment, bool isChecked, int[] moduleStarts, IEnumerable<Diagnostic> loading,
-		bool entry = false, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes = null, (bool Abutment, bool Checked)? moduleStart = null)
+		bool entry = false, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes = null, (bool Abutment, bool Checked)? moduleStart = null,
+		IReadOnlyList<(int Start, ImmutableHashSet<DiagnosticCode> Off)>? warnings = null)
 	{
-		var parser = new State(lex, abutment, entry, modes is { Count: > 0 } ? [.. modes] : null, isChecked, moduleStarts, loading, moduleStart);
+		var parser = new State(lex, abutment, entry, modes is { Count: > 0 } ? [.. modes] : null, isChecked, moduleStarts, loading, moduleStart, warnings);
 		parser.ParseCompilationUnit();
 		return parser.Finish();
 	}
@@ -201,6 +207,15 @@ public static class Parser
 
 	static bool IsTypeName(NodeKind kind) => kind is NodeKind.Name or NodeKind.MemberAccess or NodeKind.Nullable;
 
+	/// <summary>How much of <paramref name="line"/>, a directive's whole line, is the directive: all before a comment and the blanks in front of that.</summary>
+	internal static int DirectiveLength(ReadOnlySpan<byte> line)
+	{
+		for (var i = 0; i + 1 < line.Length; i++)
+			if (line[i] == '-' && line[i + 1] == '-' || line[i] == '/' && line[i + 1] is ((byte)'/' or (byte)'*'))
+				return line[..i].TrimEnd(" \t"u8).Length;
+		return line.TrimEnd(" \t\r"u8).Length;
+	}
+
 	ref struct State
 	{
 		readonly LexResult lex;
@@ -288,8 +303,9 @@ public static class Parser
 		/// <summary>The file's <see cref="isChecked"/>, as it was before the first of <see cref="modes"/>.</summary>
 		bool fileChecked;
 
-		/// <summary>Whether <c>#dijkstra on</c> asked for a warning at each <c>jump</c> without <c>anyway</c> (RQ0666): for its own file or entry, off in each other part.</summary>
-		bool warnsJump;
+		/// <summary>The warnings that are off from each place on, in order (<see cref="WarningSettings"/>): the caller's, each module's, which starts with the default, and each <c>#warn</c>'s; null for the default throughout.</summary>
+		List<(int Start, ImmutableHashSet<DiagnosticCode> Off)>? warnings;
+
 		/// <summary>The name a <c>#culture</c> gives, <c>""</c> for none, and where it is; null without one. The binder looks the name up.</summary>
 		string? cultureName;
 		TextSpan cultureSpan;
@@ -304,7 +320,7 @@ public static class Parser
 		List<(int Start, bool Abutment, bool Checked)>? moduleModes;
 
 		public State(LexResult lex, bool abutment, bool entry, (int Start, bool Abutment, bool Checked)[]? modes, bool isChecked, int[]? moduleStarts = null, IEnumerable<Diagnostic>? loading = null,
-			(bool Abutment, bool Checked)? moduleStart = null)
+			(bool Abutment, bool Checked)? moduleStart = null, IReadOnlyList<(int Start, ImmutableHashSet<DiagnosticCode> Off)>? warnings = null)
 		{
 			this.lex = lex;
 			this.abutment = abutment;
@@ -315,6 +331,12 @@ public static class Parser
 			this.moduleStarts = moduleStarts;
 			if (loading is not null)
 				diagnostics.AddRange(loading);
+			if (warnings is { Count: > 0 })
+			{
+				this.warnings = [.. warnings];
+				AddModuleWarnings();
+			}
+
 			tokens = lex.Tokens;
 			text = lex.Source.Utf8.Span;
 			// A node per token, more or less, plus the implicit ones.
@@ -369,8 +391,14 @@ public static class Parser
 				diagnostics.Add(new Diagnostic(DiagnosticCode.NestedTooDeeply, tokens[deep.Token].Span));
 			}
 
+			// All at the end, and not where each is found, so that this is the one place that asks.
+			for (var i = diagnostics.Count - 1; i >= 0; i--)
+				if (!WarningSettings.Reports(warnings, diagnostics[i]))
+					diagnostics.RemoveAt(i);
+
 			var result = Make();
 			result.IsTooDeep = tooDeep;
+			result.warnings = warnings;
 			return result;
 		}
 
@@ -698,7 +726,6 @@ public static class Parser
 						if (nextMode == 0)
 							(fileAbutment, fileChecked) = (abutment, isChecked);
 						(_, abutment, isChecked) = modes[nextMode++];
-						warnsJump = false;
 					}
 
 				var before = pos;
@@ -729,7 +756,7 @@ public static class Parser
 
 			moduleModes.Add((moduleStarts![moduleModes.Count], startAbutment, startChecked));
 			(abutment, isChecked) = (startAbutment, startChecked);
-			sawClause = sawInstruction = warnsJump = false;
+			sawClause = sawInstruction = false;
 		}
 
 		void ParseStatement()
@@ -737,16 +764,17 @@ public static class Parser
 			if (TooDeep())
 				return;
 			reported = false;
-			var label = pendingLabel;
-			pendingLabel = -1;
-
 			ref readonly var first = ref Current;
+			// Before the label is taken: a '#warn' between a label and its loop leaves the loop its name.
 			if (first.Kind == TokenKind.Directive)
 			{
 				ParseDirective();
 				ExpectEndOfClause();
 				return;
 			}
+
+			var label = pendingLabel;
+			pendingLabel = -1;
 
 			sawClause = true;
 			if (first.Kind == TokenKind.Identifier)
@@ -1034,7 +1062,7 @@ public static class Parser
 			var keyword = pos++;
 			if (At(Keyword.Anyway) && Peek(1).Kind == TokenKind.Identifier)
 				Leaf(NodeKind.Token);
-			else if (warnsJump)
+			else // Off by default (WarningSettings).
 				diagnostics.Add(new Diagnostic(DiagnosticCode.JumpConsideredHarmful, tokens[keyword].Span));
 			ExpectName();
 			Close(NodeKind.Jump, start, keyword);
@@ -1174,17 +1202,25 @@ public static class Parser
 		/// <summary>
 		/// A directive (language design §3): <c>#abutment</c>, <c>#checked</c> and <c>#dijkstra</c>, <c>on</c> or <c>off</c>, and
 		/// <c>#culture</c> with a name, which the binder looks up. Each comes before the first clause
-		/// (RQ0031); any other is RQ0041, so a misspelt one does not quietly do nothing.
+		/// (RQ0031), but for <c>#warn</c>, which counts from where it is; any other is RQ0041, so a misspelt one does not quietly do nothing.
 		/// </summary>
 		void ParseDirective()
 		{
 			var span = Current.Span;
 			Leaf(NodeKind.Directive);
 
-			var rest = text.Slice(span.Start + 1, span.Length - 1);
+			// Without the comment that may follow.
+			var end = span.Start + DirectiveLength(text.Slice(span.Start, span.Length));
+			var rest = text[(span.Start + 1)..end];
 			var word = TakeArgument(ref rest);
 			string? name = word.SequenceEqual("abutment"u8) ? "abutment" : word.SequenceEqual("checked"u8) ? "checked" : word.SequenceEqual("culture"u8) ? "culture"
 				: word.SequenceEqual("dijkstra"u8) ? "dijkstra" : null;
+			if (word.SequenceEqual("warn"u8))
+			{
+				ParseWarnDirective(span, end, rest);
+				return;
+			}
+
 			if (name is null)
 			{
 				Report(DiagnosticCode.UnknownDirective, span, Encoding.UTF8.GetString(word));
@@ -1205,11 +1241,8 @@ public static class Parser
 				var culture = TakeArgument(ref rest);
 				// More than one word ('nl BE') is all of it, so the binder reports the whole as no culture (RQ0190)
 				// rather than quietly pinning the first.
-				if (!IsBlankOrComment(rest))
-				{
-					var comment = all.IndexOf("--"u8);
-					culture = (comment < 0 ? all : all[..comment]).Trim(" \t\r"u8);
-				}
+				if (!IsBlank(rest))
+					culture = all.Trim(" \t\r"u8);
 				cultureName = Encoding.UTF8.GetString(culture);
 				cultureSpan = span;
 				return;
@@ -1218,22 +1251,66 @@ public static class Parser
 			var setting = TakeWord(ref rest);
 			bool? on = setting.SequenceEqual("on"u8) ? true : setting.SequenceEqual("off"u8) ? false : null;
 			// 'off, please' is no setting either: only a comment may follow it.
-			if (on is not { } value || !IsBlankOrComment(rest))
+			if (on is not { } value || !IsBlank(rest))
 				Report(DiagnosticCode.InvalidSwitchDirective, span, name);
 			else if (name == "abutment")
 				abutment = value;
 			else if (name == "dijkstra")
-				warnsJump = value;
+				SetWarnings(span, [DiagnosticCode.JumpConsideredHarmful], value);
 			else
 				isChecked = value;
 		}
 
-		/// <summary>Whether <paramref name="s"/>, the rest of a directive's line, holds nothing but blanks and perhaps a comment.</summary>
-		static bool IsBlankOrComment(ReadOnlySpan<byte> s)
+		/// <summary><c>#warn off RQ0205 RQ0224</c>: <paramref name="rest"/> is what follows the word, up to <paramref name="end"/>, in the directive at <paramref name="span"/>.</summary>
+		void ParseWarnDirective(TextSpan span, int end, ReadOnlySpan<byte> rest)
 		{
-			s = s.TrimStart(" \t\r"u8);
-			return s.IsEmpty || s.StartsWith("--"u8) || s.StartsWith("/*"u8);
+			var setting = TakeArgument(ref rest);
+			bool? on = setting.SequenceEqual("on"u8) ? true : setting.SequenceEqual("off"u8) ? false : null;
+			if (on is not { } value || IsBlank(rest))
+			{
+				Report(DiagnosticCode.InvalidWarnDirective, span);
+				return;
+			}
+
+			List<DiagnosticCode> codes = [];
+			while (!IsBlank(rest))
+			{
+				var id = TakeArgument(ref rest);
+				if (WarningSettings.Find(id) is { } code)
+					codes.Add(code);
+				else
+					Report(DiagnosticCode.NotAWarning, new(end - rest.Length - id.Length, id.Length), Encoding.UTF8.GetString(id));
+			}
+
+			SetWarnings(span, codes, value);
 		}
+
+		/// <summary>Turns <paramref name="codes"/> on or off from the end of the directive at <paramref name="span"/> to the end of its file, or the next that names them.</summary>
+		void SetWarnings(TextSpan span, List<DiagnosticCode> codes, bool on)
+		{
+			if (warnings is null)
+			{
+				warnings = [(0, WarningSettings.Default)];
+				AddModuleWarnings();
+			}
+
+			var off = WarningSettings.At(warnings, span.Start);
+			off = on ? off.Except(codes) : off.Union(codes);
+			// Before the settings of the parts and the modules that come after it.
+			var i = warnings.Count;
+			while (i > 0 && warnings[i - 1].Start > span.End)
+				i--;
+			warnings.Insert(i, (span.End, off));
+		}
+
+		/// <summary>Each module starts with the default, whatever the file before it said.</summary>
+		readonly void AddModuleWarnings()
+		{
+			foreach (var start in moduleStarts ?? [])
+				warnings!.Add((start, WarningSettings.Default));
+		}
+
+		static bool IsBlank(ReadOnlySpan<byte> s) => s.IndexOfAnyExcept(" \t\r"u8) < 0;
 
 		/// <summary>The next run of characters that are not blanks: a directive's name, or a culture's (<c>nl-BE</c>).</summary>
 		static ReadOnlySpan<byte> TakeArgument(ref ReadOnlySpan<byte> s)
@@ -1365,7 +1442,8 @@ public static class Parser
 			// Nothing after 'then': the text ends, or the 'end' (or the next 'when') of the enclosing
 			// block follows, and belongs to that block. The clause ends stay for the caller.
 			var atEnd = tokens[i].Kind == TokenKind.EndOfFile;
-			if (atEnd || IsTerminatorAt(i, blockEnds | Bit(Keyword.When) | Bit(Keyword.Default)))
+			// Nor is a directive the clause: '#warn' does nothing when it runs, and the clause after it would run whatever the condition is.
+			if (atEnd || tokens[i].Kind == TokenKind.Directive || IsTerminatorAt(i, blockEnds | Bit(Keyword.When) | Bit(Keyword.Default)))
 			{
 				if (!tooDeep)
 				{

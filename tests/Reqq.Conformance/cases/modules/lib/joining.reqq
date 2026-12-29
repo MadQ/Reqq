@@ -1,0 +1,3 @@
+procedure joined() as string
+	return "a""b"
+end joined

@@ -34,7 +34,7 @@ What stays between entries:
 	value of [another type](../repl/README.md#a-variables-type). One declared with a type, such as `n as int = 1`, keeps it until it is declared again.
 - Procedures and constants. An entry that defines a procedure again replaces it. As in a script, a procedure sees the
 	session's variables [only through `expose`](../language/procedures.md#variables-and-expose).
-- The `#abutment`, `#checked` and `#culture` directives of an entry, until another entry sets them again.
+- What the `#abutment`, `#checked`, `#culture`, `#dijkstra` and `#warn` directives of an entry set, until another entry sets it again.
 
 The entries use the engine's output, culture, grants and `address` environments as they are when each one starts, so what you
 [allow](permissions.md) between two entries counts for the second. Entries are interpreted, whatever `engine.Tier` is.

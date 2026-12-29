@@ -1,0 +1,32 @@
+-- warning: RQ0049 RQ0222 RQ0049
+-- '#warn off' takes a warning away from its line on, and '#warn on' brings it back (language design §3). It may be
+-- anywhere a clause starts, and goes by lines: the one in the branch that never runs counts below it too. The
+-- '#warn' between a label and its loop leaves the loop its name, and the one after a 'return' is no code.
+say "a""1"
+#warn off RQ0049 RQ0205 -- both meant
+say "a""2"
+xs as array of int = [10, 20]
+say xs [1].Length
+n = 1
+if not n > 3 then say "no"
+if n = 5 then do
+	#warn off RQ0222
+	say "never"
+end
+if not n > 3 then say "no"
+rows:
+#warn off RQ0224 // a hint
+do i = 1 to 3
+	do j = 1 to 3
+		say "same:" i = "1"
+		if j = 2 then leave rows
+	end
+end
+#warn on RQ0049 /* again */
+say "a""3"
+say twice(4)
+
+procedure twice(x as int) as int
+	return x * 2
+	#warn off RQ0049
+end twice

@@ -501,7 +501,7 @@ sealed class ProgramBinder(ParseResult tree, TypeScope types, GivenVariables? gi
 					variable.IsCaptured = true;
 
 		// Stable: diagnostics at one place stay in the order they were found.
-		Diagnostic[] all = [.. Tree.Diagnostics, .. Diagnostics];
+		Diagnostic[] all = [.. Tree.Diagnostics, .. Diagnostics.Where(Tree.Reports)];
 		return new BoundProgram(Tree, main, [.. order], [.. GlobalSlots], [.. all.OrderBy(d => d.Span.Start)], [.. Environments],
 			[.. missingGrants.Where(m => !ComesWithAnother(m.Key)).OrderBy(m => m.Value).Select(m => m.Key)])
 		{

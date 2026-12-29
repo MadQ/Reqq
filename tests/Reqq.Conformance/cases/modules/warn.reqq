@@ -1,0 +1,6 @@
+-- warning: RQ0049
+-- A module's warnings are its own: the script's '#warn off' does not reach it, and the script's own two strings stay unsaid.
+requires "lib/joining.reqq"
+#warn off RQ0049
+say "c""d"
+say joined()

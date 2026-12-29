@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Reqq.Syntax.Diagnostics;
 using Reqq.Syntax.Lexing;
 using Reqq.Syntax.Text;
@@ -52,10 +53,12 @@ public static class Modules
 	/// </summary>
 	/// <param name="kept">The <c>requires</c> of earlier entries, by the name and the path they were asked from.</param>
 	/// <param name="loads">Every question asked of <paramref name="lookup"/>, the kept ones first, and its answer.</param>
+	/// <param name="warnings">The warnings that are off from each start on, as <see cref="Parser.ParseEntry"/> takes them; each module starts with the default.</param>
 	/// <param name="folder">Where the entry's own <c>requires</c> are asked from when it has no path; empty for nowhere. It is not the entry's file, which it still has none of.</param>
 	public static ParseResult ParseEntry(SourceText entry, bool abutment, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? modes, bool echo,
-		bool isChecked, ModuleLookup? lookup, IReadOnlyList<(string Name, string RequiredBy)> kept, out ModuleLoad[] loads, string folder = "") =>
-		Load(entry, new(abutment, isChecked, echo, modes, (true, true), Folder: folder), lookup, entry.Path, kept, out loads);
+		bool isChecked, ModuleLookup? lookup, IReadOnlyList<(string Name, string RequiredBy)> kept, out ModuleLoad[] loads, string folder = "",
+		IReadOnlyList<(int Start, ImmutableHashSet<DiagnosticCode> Off)>? warnings = null) =>
+		Load(entry, new(abutment, isChecked, echo, modes, (true, true), Folder: folder, Warnings: warnings), lookup, entry.Path, kept, out loads);
 
 	/// <summary>
 	/// Parses the code of an <c>interpret</c> (language design §9) with the modules its <c>requires</c> name, which count
@@ -76,7 +79,8 @@ public static class Modules
 	/// in a module. Its <c>requires</c> count from the folder when it has no path.
 	/// </summary>
 	readonly record struct Options(bool Abutment, bool IsChecked, bool Echo = false, IReadOnlyList<(int Start, bool Abutment, bool Checked)>? Modes = null,
-		(bool Abutment, bool Checked)? ModuleStart = null, string FromName = "", string Folder = "");
+		(bool Abutment, bool Checked)? ModuleStart = null, string FromName = "", string Folder = "",
+		IReadOnlyList<(int Start, ImmutableHashSet<DiagnosticCode> Off)>? Warnings = null);
 
 	/// <summary>Loads and parses as <see cref="Parse"/>, <see cref="ParseEntry"/> and <see cref="ParseCode"/> say; the first file's <c>requires</c> count from <paramref name="from"/>.</summary>
 	static ParseResult Load(SourceText script, Options options, ModuleLookup? lookup, string from, IReadOnlyList<(string Name, string RequiredBy)> kept, out ModuleLoad[] loads)
@@ -92,7 +96,7 @@ public static class Modules
 		var self = lookup is not null && from.Length > 0 && (requires || script.Utf8.Span.IndexOf("script"u8) >= 0) && lookup(from, from) is { Refused: null } itself ? itself.Path : null;
 		if (!requires)
 		{
-			var alone = Parser.Parse(lex, options.Abutment, options.Echo, options.Modes, options.IsChecked);
+			var alone = Parser.Parse(lex, options.Abutment, options.Echo, options.Modes, options.IsChecked, options.Warnings);
 			alone.scriptFile = self ?? from;
 			return alone;
 		}
@@ -180,7 +184,7 @@ public static class Modules
 		var source = SourceText.FromParts(script.Path, bytes, parts);
 		var result = Parser.ParseModules(Combine(source, files, starts), options.Abutment, options.IsChecked, starts[1..],
 			problems.Select(p => p.Diagnostic with { Span = new(p.Diagnostic.Span.Start + starts[p.File], p.Diagnostic.Span.Length) }),
-			options.Echo, options.Modes, options.ModuleStart);
+			options.Echo, options.Modes, options.ModuleStart, options.Warnings);
 		result.moduleNames = [.. names.Skip(1)];
 		result.scriptFile = self ?? from;
 		result.IsScriptRequired = scriptRequired;

@@ -1,0 +1,6 @@
+-- invalid: RQ0019
+-- A '#warn' is not the clause of a 'then': 'say 1' below it would run whatever n is, so that is an error.
+n = 5
+if n = 1 then
+	#warn off RQ0049
+	say 1
