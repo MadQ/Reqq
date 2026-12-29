@@ -54,8 +54,9 @@ public sealed partial class ReqqSession
 	readonly List<VariableCell> cells = [];
 
 	/// <summary>The text of each procedure the entries defined, in the order they were first defined, with the <c>#abutment</c> and <c>#checked</c> modes of the entry that defined it.</summary>
-	// File: the full path of the loaded script it is from, which its 'script.path' stays; null for one typed at the prompt.
-	readonly List<(string Name, string Text, bool Abutment, bool Checked, string? File)> procedures = [];
+	// File: the full path of the loaded script it is from, which its 'script.path' stays; null for one typed at the prompt. From: that path as it was given, which the
+	// 'requires' of the code it interprets count from; empty for one typed at the prompt.
+	readonly List<(string Name, string Text, bool Abutment, bool Checked, string? File, string From)> procedures = [];
 
 	/// <summary>The text of each constant the entries defined at their top level, kept as <see cref="procedures"/> are (language design §13).</summary>
 	readonly List<(string Name, string Text, bool Abutment, bool Checked)> constants = [];
@@ -462,7 +463,8 @@ public sealed partial class ReqqSession
 		}
 
 		Delegate[] environments = [.. program.Environments.Select(name => scope.FindEnvironment(name)!.Value.Handler)];
-		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, program.Types, program.InterpretSites, program.CanPause, program.IsTypedLine, From(folder, engine.InterpretModules ?? engine.Modules), own.Source.Path, "").Run : (InterpretCode?)null;
+		// From no file where an interpret has none: a procedure typed at the prompt that a loaded script calls, which is not in that script.
+		var interpret = program.Interprets ? new CodeInterpreter(engine.Interpreted, program.Types, program.InterpretSites, program.CanPause, program.IsTypedLine, From(folder, engine.InterpretModules ?? engine.Modules), "", "").Run : (InterpretCode?)null;
 		var given = cells.ToArray();
 		// One for an entry that interprets too, so the setting its code makes carries on, as the entry's own would.
 		var tracer = ScriptTraces.Tracer(program, traceOutput, culture, trace, pauses, input);
@@ -581,7 +583,7 @@ public sealed partial class ReqqSession
 				foreach (var (name, constant, constantMode, constantChecked) in constants)
 					if ((declared is null || !declared.Contains(name)) && (replaced is null || !replaced.Contains(name)))
 						Append($"<constant {name}>", constant, constantMode, constantChecked);
-				foreach (var (name, procedure, procedureMode, procedureChecked, _) in procedures)
+				foreach (var (name, procedure, procedureMode, procedureChecked, _, _) in procedures)
 					if ((defined is null || !defined.Contains(name)) && (replaced is null || !replaced.Contains(name)))
 						Append($"<procedure {name}>", procedure, procedureMode, procedureChecked);
 
@@ -597,7 +599,7 @@ public sealed partial class ReqqSession
 
 				var parsed = Modules.ParseEntry(SourceText.From(text.ToString(), own.Source.Path, parts), mode, modes, echo, own.IsChecked, lookup, modules, out asked, folder);
 				if (procedures.Count > 0)
-					parsed.PartFiles = procedures.ToDictionary(p => $"<procedure {p.Name}>", p => p.File, StringComparer.Ordinal);
+					parsed.PartFiles = procedures.ToDictionary(p => $"<procedure {p.Name}>", p => (p.File, p.From), StringComparer.Ordinal);
 				return parsed;
 			}
 		}
@@ -735,9 +737,9 @@ public sealed partial class ReqqSession
 			var text = program.Syntax.Source.ToString(span);
 			var at = procedures.FindIndex(p => p.Name == procedure.Name);
 			if (at < 0)
-				procedures.Add((procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start)));
+				procedures.Add((procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start), tree.InterpretedFrom(span.Start)));
 			else
-				procedures[at] = (procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start));
+				procedures[at] = (procedure.Name, text, mode.Abutment, mode.Checked, tree.FileOf(span.Start), tree.InterpretedFrom(span.Start));
 		}
 	}
 

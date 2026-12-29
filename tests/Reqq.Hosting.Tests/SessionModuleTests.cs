@@ -274,9 +274,14 @@ public class SessionModuleTests
 	/// The code that a loaded script's procedure interprets requires from that script's file, also when an entry calls the procedure later, from another folder:
 	/// the file the <c>interpret</c> is in, as in any script. It was asked from the entry, so beside a <c>#cd</c> the module was gone.
 	/// </summary>
-	/// <remarks>The same procedure typed at the prompt has no file, so its code counts from the session's folder: that is the second question.</remarks>
+	/// <remarks>
+	/// The path is asked as the host gave it, full or not: a <c>#load</c> gives it as typed, and no full one is known of a script with no <c>requires</c> of its own. The same
+	/// procedure typed at the prompt has no file, so its code counts from the session's folder, though a loaded script calls it: that is the second question.
+	/// </remarks>
 	[Test]
-	public async Task Code_a_loaded_procedure_interprets_requires_from_its_script()
+	[Arguments(true)]
+	[Arguments(false)]
+	public async Task Code_a_loaded_procedure_interprets_requires_from_its_script(bool full)
 	{
 		const string Interprets = """
 			procedure run()
@@ -286,14 +291,14 @@ public class SessionModuleTests
 		var asked = new List<(string Name, string RequiredBy)>();
 		var session = new ReqqSession(new ReqqEngine { Output = TextWriter.Null, Modules = Resolver(new() { ["text.reqq"] = Shout("s") }, asked) });
 		var root = Path.GetPathRoot(Path.GetTempPath())!;
-		var script = Path.Combine(root, "one", "tools.reqq");
+		var script = full ? Path.Combine(root, "one", "tools.reqq") : "one/tools.reqq";
 		var two = Path.Combine(root, "two") + Path.DirectorySeparatorChar;
 
 		session.RunScript(Interprets, script);
 		session.Folder = two;
 		session.Run("run()");
 		session.Run(Interprets);
-		session.Run("run()");
+		session.RunScript("run()", "three/main.reqq");
 
 		await Assert.That(asked.Where(question => question.Name == "text.reqq").Distinct()).IsEquivalentTo([("text.reqq", script), ("text.reqq", two)]);
 	}

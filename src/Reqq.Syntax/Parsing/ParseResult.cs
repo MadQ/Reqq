@@ -79,9 +79,10 @@ public sealed class ParseResult
 
 	/// <summary>
 	/// The files that parts of the text came from, by the part's path, where that is no file's: a procedure an earlier REPL entry
-	/// loaded, <c>&lt;procedure config&gt;</c>, whose <c>script.path</c> stays its own script's. A null file is none.
+	/// loaded, <c>&lt;procedure config&gt;</c>, whose <c>script.path</c> stays its own script's. A null file is none. <c>From</c> is
+	/// what <see cref="InterpretedFrom"/> gave for it then: the path as the host gave it, full or not, and empty for a procedure typed in an entry.
 	/// </summary>
-	public IReadOnlyDictionary<string, string?>? PartFiles { get; set; }
+	public IReadOnlyDictionary<string, (string? File, string From)>? PartFiles { get; set; }
 
 	/// <summary>
 	/// The full path of the file that <paramref name="position"/> is in, the script's or a module's, for <c>script.path</c>
@@ -90,8 +91,8 @@ public sealed class ParseResult
 	/// </summary>
 	public string? FileOf(int position)
 	{
-		if (PartFiles is not null && PartFiles.TryGetValue(Source.GetPlace(position).Path, out var file))
-			return file;
+		if (PartFiles is not null && PartFiles.TryGetValue(Source.GetPlace(position).Path, out var kept))
+			return kept.File;
 		var path = PathOf(position);
 		return Path.IsPathFullyQualified(path) ? path : null;
 	}
@@ -109,7 +110,7 @@ public sealed class ParseResult
 	public string InterpretedFrom(int position)
 	{
 		var part = Source.GetPlace(position).Path;
-		return InModule(position) ? part : PartFiles?.GetValueOrDefault(part) ?? Source.Path;
+		return InModule(position) ? part : PartFiles is not null && PartFiles.TryGetValue(part, out var kept) ? kept.From : Source.Path;
 	}
 
 	/// <summary>The tokens the tree was parsed from.</summary>
